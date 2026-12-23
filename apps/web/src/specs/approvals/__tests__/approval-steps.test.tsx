@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { DEFAULT_APPROVAL_POLICY, SpecApprovals, type ApprovalPolicy, type ApprovalStep, type ApprovalTemplate, type SpecApprovalStepStatus, type SpecPhaseApproval, type SpecPhaseStatus, VersionCompare } from '@nexgile/platform-client'
-import { render, textOf } from '../../__tests__/fixtures'
+import { en, render, textOf } from '../../__tests__/fixtures'
 import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { ApprovalsSettingsView, templateProblem } from '../ApprovalsSettings'
 import { ApproveSummary } from '../ApproveDialog'
@@ -193,6 +193,18 @@ describe('the Approvals panel with steps', () => {
     expect(text).toContain('The approval of Lena Legal on requirements.md was withdrawn: a step sent the file back')
     expect(text).not.toContain('withdrew their approval')
   })
+
+  test('IMP-1: an approval says how many entries of its impact report nobody had looked at, with a way to the report', () => {
+    const value = view({}, { history: { approvals: [approval(1, { impact: { open: 2, isOld: true } }), approval(2, { impact: { open: 0, isOld: false } }), approval(3)], reopens: [], reviewRequests: [] } })
+    const html = render(<ApprovalsHistory approvals={value} now={NOW} impactHref={(approvalId) => `/impact?approval=${approvalId}`} />)
+    expect([...html.matchAll(/data-history-impact="(\d+)"/g)].map((m) => m[1]).sort()).toEqual(['0', '2'])
+    expect([...html.matchAll(/href="(\/impact[^"]+)"/g)].map((m) => m[1]).sort()).toEqual([`/impact?approval=${id(101)}`, `/impact?approval=${id(102)}`])
+    expect(textOf(html)).toContain(en('specs.approvals.history.impactOld'))
+    // without a page to go to (the switch is off) the line stays and the link does not
+    const bare = render(<ApprovalsHistory approvals={value} now={NOW} />)
+    expect(bare).toContain('data-history-impact="2"')
+    expect(bare).not.toContain('data-history-impact-link')
+  })
 })
 
 describe('the fields of a policy', () => {
@@ -217,6 +229,17 @@ describe('the fields of a policy', () => {
     expect(box(older, true)).not.toContain('checked')
     expect(box(DEFAULT_APPROVAL_POLICY, false)).toBeNull()
     expect(textOf(fields(DEFAULT_APPROVAL_POLICY, { short: [], openPoints: true }))).toContain('Open points about the spec block an approval')
+  })
+
+  test('IMP-1: the look at the impact, off unless the policy asks for it, only while the tab is switched on; said in the summary', () => {
+    const on: ApprovalPolicy = { ...DEFAULT_APPROVAL_POLICY, requireImpactLookedAt: true }
+    const box = (policy: ApprovalPolicy, impact: boolean) => /<input[^>]*data-policy-block="impact"[^>]*>/.exec(fields(policy, { short: [], impact }))?.[0] ?? null
+    expect(box(DEFAULT_APPROVAL_POLICY, true)).not.toContain('checked')
+    expect(box(on, true)).toContain('checked')
+    expect(box(on, false)).toBeNull()
+    const summary = (policy: ApprovalPolicy) => textOf(render(<PolicySummary policy={policy} />))
+    expect(summary(on)).toContain(en('specs.impact.policy.summary'))
+    expect(summary(DEFAULT_APPROVAL_POLICY)).not.toContain(en('specs.impact.policy.summary'))
   })
 
   test('a guest who may approve is named with their mail domain and the files they were invited for (SGN-2)', () => {

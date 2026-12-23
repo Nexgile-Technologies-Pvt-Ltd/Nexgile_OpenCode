@@ -154,6 +154,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'spec_document_versions.named_by',
     'spec_exports.created_by',
     'spec_feature_links.created_by',
+    'spec_impact_marks.marked_by',
     'spec_impact_reports.asked_by',
     'spec_imports.created_by',
     'spec_migration_rehearsals.created_by',

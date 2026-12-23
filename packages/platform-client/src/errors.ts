@@ -276,6 +276,8 @@ export const ERROR_CODES = {
   open_points: { status: 409, i18nKey: 'specs.approvals.errors.openPoints' },
   /** The policy blocks approval while sources of the document changed and nobody looked at them (`details.count`). */
   changed_sources: { status: 409, i18nKey: 'specs.approvals.errors.changedSources' },
+  /** IMP-1: the policy has the spec's impact looked at before its design is approved: `details.count` entries are open, or `details.reason` `no_report`. */
+  impact_not_looked_at: { status: 409, i18nKey: 'specs.approvals.errors.impact' },
   /** The person already has an open approval of this phase: nothing changed. */
   already_approved: { status: 409, i18nKey: 'specs.approvals.errors.alreadyApproved' },
   /** The phase is neither approved nor has open approvals, so there is nothing to reopen. */

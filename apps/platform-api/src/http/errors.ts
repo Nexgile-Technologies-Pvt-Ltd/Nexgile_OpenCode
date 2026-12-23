@@ -130,6 +130,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   open_comments: 'The document has open comments: resolve them before approving.',
   open_points: 'Open points concern this spec: decide them before approving.',
   changed_sources: 'Sources of the document changed: look at each of them before approving.',
+  impact_not_looked_at: "What this spec touches has to be looked at before its design is approved: mark each open entry on the spec's Impact tab.",
   already_approved: 'You already approved this phase.',
   phase_not_approved: 'This phase is not approved, so there is nothing to reopen.',
   guest_not_allowed: 'This organisation does not allow this guest.',

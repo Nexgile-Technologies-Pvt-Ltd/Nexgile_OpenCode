@@ -97,6 +97,7 @@ describe('the registry', () => {
       // IMP-1: what a spec touches
       'specs.impact.get': 'specs.impact',
       'specs.impact.look': 'specs.impact',
+      'specs.impact.mark': 'specs.impact',
       // IMP-6: open specs that change the same
       'specs.overlaps.list': 'specs.overlaps',
       'specs.overlaps.agree': 'specs.overlaps',

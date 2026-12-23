@@ -285,6 +285,7 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   security: 'specs',
   urgentFixes: 'specs',
   overlaps: 'specs',
+  impact: 'specs',
   // Specs product: RPO epic (new code that no document links, RPO-8).
   newCode: 'specs',
   // Specs product: CIX epic (what the code index and the code coverage leave out).

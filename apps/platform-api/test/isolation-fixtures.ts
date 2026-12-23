@@ -72,7 +72,7 @@ import { importExport } from './helpers/code-imports.ts'
 import { exportText } from '../src/testing/db-export.ts'
 import { aRuleChange, writeMarkdown } from './helpers/feature-rules.ts'
 import { newCodeFolder } from './helpers/new-code.ts'
-import { anImpactReport } from './helpers/impact.ts'
+import { anEntry, anImpactReport } from './helpers/impact.ts'
 import { anOverlap } from './helpers/overlaps.ts'
 import { anUrgentFix } from './helpers/urgent-fixes.ts'
 import { guestInvitationRows, guestRows } from './helpers/guests.ts'
@@ -742,8 +742,8 @@ function impactFixture(body?: unknown): IsolationFixture {
       const p = await aSpecProject(ctx)
       const askedBy = ctx.members.A.owner.userId
       const name = `payroll_${crypto.randomUUID()}`
-      const id = await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => anImpactReport(tx, { projectId: p.projectId, specId: p.specId, askedBy, name, now: ctx.world.clock.now }), { userId: askedBy })
-      const input = { params: { orgId: A(ctx), specId: p.specId }, ...(body ? { body } : {}) }
+      const id = await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => anImpactReport(tx, { projectId: p.projectId, specId: p.specId, askedBy, name, now: ctx.world.clock.now, groups: { rules: [anEntry(name)] } }), { userId: askedBy })
+      const input = { params: { orgId: A(ctx), specId: p.specId }, ...(body ? { body: typeof body === 'function' ? body(id, anEntry(name).key) : body } : {}) }
       return { input, ids: [...p.ids, id, name], mixed: underB(ctx, input) }
     },
   }
@@ -2764,6 +2764,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'webhooks.figma': {
     exempt: "Figma's webhook: carries the passcode of the one file it belongs to and takes no organisation id; an unknown id, a wrong passcode and none all answer 401 (specs/frames/__tests__/frames.integration.ts)",
+    // the passcode is in the message, so one without a body is no message (400)
+    signedOut: { request: { params: { hookId: '00000000-0000-7000-8000-000000000000' }, body: {} }, status: 401, code: 'unauthenticated' },
   },
   'webhooks.github': {
     exempt: "GitHub's webhook: signed with the App's secret and takes no organisation id; deliveries are routed by their installation (github-webhooks.integration.ts)",
@@ -3446,6 +3448,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // IMP-1: what a spec of another organisation touches, and having it looked at
   'specs.impact.get': impactFixture(),
   'specs.impact.look': impactFixture({ names: [{ name: 'employees' }] }),
+  'specs.impact.mark': impactFixture((reportId: string, key: string) => ({ reportId, keys: [key], mark: 'looked_at' })),
   // IMP-6: another organisation's overlapping specs, and what was agreed about them
   'specs.overlaps.list': overlapFixture(null),
   'specs.overlaps.agree': overlapFixture({ how: 'Agreed by B', key: 'a'.repeat(64) }),

@@ -156,6 +156,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <SpecPage key={`${route.key}/${route.specSlug}`} projectKey={route.key} specSlug={route.specSlug} documentKind={route.documentKind} />
     case 'contract':
       return <SpecPage key={`${route.key}/${route.specSlug}`} projectKey={route.key} specSlug={route.specSlug} documentKind={null} contractId={route.documentId} />
+    case 'specImpact':
+      return <SpecPage key={`${route.key}/${route.specSlug}`} projectKey={route.key} specSlug={route.specSlug} documentKind={null} impact />
     case 'product':
       return <ProductPage key={`${route.key}/product`} projectKey={route.key} />
     case 'projectDoc':

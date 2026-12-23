@@ -1032,9 +1032,11 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **When**: the impact report of a spec (IMP-1) misbehaves: it names what a reader may not see, its job
   `specs.impact.report` asks the runners too often or uses up the database, or machines are started that nobody asked for.
 - **What people see**: the routes (`.../impact`) answer 403 `feature_disabled`, and the agent's `get_spec_impact` says that
-  it is off. A report that is under way ends as failed; pushes are not compared with reports.
+  it is off. A report that is under way ends as failed; pushes are not compared with reports. The Impact tab and the line in
+  the Approve dialog are gone, and the policy "Impact must be looked at" keeps nobody from approving; no report is kept with
+  an approval given meanwhile.
   **Keeps working**: where a piece of code is used (`specs.code_uses`), the evidence of rules, and everything else on a
-  spec's page. Reports that are done stay.
+  spec's page. Reports that are done, their marks, and those kept with an approval stay.
 - **Command and back on**: `kill specs.impact`, then `set specs.impact --enabled true`. The reports are back at once; one
   whose files changed meanwhile says so after the next push to its repository, or when somebody looks again. Per
   organisation with a rule. Guide: [../specs/impact.md](../specs/impact.md).

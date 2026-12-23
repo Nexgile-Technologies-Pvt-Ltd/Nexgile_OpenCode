@@ -86,7 +86,7 @@ const HOLDS_NONE: Record<string, string> = {
   'money, use and limits': `billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events abuse_signals subprocessor_notices`,
   'what happened, by ids and codes': `activity_events audit_anchors audit_chain_heads audit_events audit_export_locks data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events
     schema_migrations design_standard_checks drift_checks spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters test_counters spec_exports knowledge_removals knowledge_removal_places
-    knowledge_never_copied feature_place_changes control_states recovery_runs`,
+    knowledge_never_copied feature_place_changes control_states recovery_runs spec_impact_approvals`,
   'code and repositories': `code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code spec_design_files spec_project_repositories
     spec_impact_repositories spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections`,
   'links between things, by ids and names': `feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria work_item_dependencies work_item_links contract_scope_marks`,
@@ -310,6 +310,7 @@ describe('what the report reads', () => {
     restricted_findings: 'kind severity state source_ref',
     change_requests: 'state release_name currency policy outside_name outside_domain decision source',
     change_request_decisions: 'step_id step_name decision guest_domain signed_name source',
+    spec_impact_marks: 'entry_key print mark',
     spec_impact_reports: 'status counts missing starts_key design_sha256',
     uncovered_code: 'folder files first_commit',
     recovery_areas: 'repository_name name paths state commit_sha last_error',

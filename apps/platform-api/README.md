@@ -1331,13 +1331,14 @@ off, the caps, the page addresses), the matrix of `api.integration.ts`, `test/is
 
 ### What a spec touches (IMP-1)
 
-`src/specs/impact/`, migration `0246_spec_impact.sql`, guide [docs/specs/impact.md](../../docs/specs/impact.md), kill switch
+`src/specs/impact/`, migrations `0246_spec_impact.sql` and `0267_spec_impact_marks.sql`, guide [docs/specs/impact.md](../../docs/specs/impact.md), kill switch
 `specs.impact`.
 
 | Method and path | Route id | Action |
 |---|---|---|
 | `GET /specs/:specId/impact` | `specs.impact.get` | `specs.document.read` |
 | `POST /specs/:specId/impact` `{ names?, wake? }` (202) | `specs.impact.look` | `specs.document.edit` |
+| `PUT /specs/:specId/impact/marks` `{ keys, mark, reason? }` | `specs.impact.mark` | `specs.document.edit` |
 
 - **Asking** (`routes.ts`): one report of a spec is under way at a time; the same question joins it, another one replaces
   it. `wake` starts the agent's machine (`code-uses/machine.ts`); without it nothing is woken.
@@ -1350,10 +1351,18 @@ off, the caps, the page addresses), the matrix of `api.integration.ts`, `test/is
   only counted. The stored digests of the starts and of the design are compared with today's.
 - **Pushes** (`pushes.ts`, job `specs.impact.push`): a push to a default branch compares it with the commit of each report
   that looked at the repository, once for a commit, and counts commits and touched files.
+- **Marks** (`marks.ts`, table `spec_impact_marks`): one open mark for each person and entry; another mark, or none, ends the
+  row and never overwrites it. A mark holds the `print` of the entry it was given for and counts while that is the entry's,
+  in the next reports too. `mark: null` takes one's own back.
+- **Approvals** (`approval.ts`, table `spec_impact_approvals`): each approval keeps the newest report, and
+  `GET ...?approval=<id>` reads it with the marks of that moment. The step rule `requireImpactLookedAt` refuses the approval
+  of the design with 409 `impact_not_looked_at` (`count`, or `reason: 'no_report'`); it counts the listed entries that the
+  approver may open and nobody marked. A newer report sets `replaced_at`, and pushes compare only the newest.
 - **Agent**: the read tool `get_spec_impact` (`src/mcp/tools/get-spec-impact.ts`).
 
 Tests: `impact/__tests__/join.test.ts` and `impact.integration.ts` (its runner answers from a graph the packed engine built),
-the matrix of `api.integration.ts` and `test/isolation-fixtures.ts`.
+`impact-marks.integration.ts` (marks, the policy, the report of an
+approval), the matrix of `api.integration.ts` and `test/isolation-fixtures.ts`.
 
 ### Open specs that change the same (IMP-6)
 

@@ -741,6 +741,11 @@
  * searches as plain text only, the field that says a hit is in words, and the kill switch `specs.rule_files`, which the
  * web app reads, add 369 bytes minified and 157 gzip (748,291 and 174,363 on Linux before them; 748,660 and 174,520
  * with them), past 731 KB by 116 bytes. The budget is now 732 KB minified; 171 KB gzip holds.
+ *
+ * IMP-1.2 (2026-12-23): marks on what a spec touches (the route `specs.impact.mark`, the marks and the report of an
+ * approval in the answers, the step rule `requireImpactLookedAt`) add 1,345 bytes minified and 309 gzip (748,660 and
+ * 174,520 on Linux before them, with CIX-8; 750,005 and 174,829 with them), past 732 KB by 437 bytes. The budget is now
+ * 733 KB minified and 171 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -756,7 +761,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 732 * 1024, gzipBytes: 171 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 733 * 1024, gzipBytes: 171 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

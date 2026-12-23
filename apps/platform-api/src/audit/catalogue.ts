@@ -1632,6 +1632,12 @@ export const AUDIT_ACTIONS = {
     description: 'The impact report of a spec was worked out: how many places it started from, the repositories whose code graph answered, and the parts that could not be looked at. Written by the job.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', starts: 4, repositories: 1, missing: 0 },
   },
+  'specs.impact.marked': {
+    targetType: 'spec_impact_report',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, mark: z.enum(['looked_at', 'not_affected', 'none']), entries: Count }),
+    description: 'A person marked entries of an impact report as looked at or as not affected, or took their marks back (`none`): how many. Never the entries or the reason.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', mark: 'looked_at', entries: 3 },
+  },
   'specs.impact.outdated': {
     targetType: 'spec_impact_report',
     details: z.strictObject({ project_id: Uuid, spec_id: Uuid }),
@@ -2622,7 +2628,7 @@ export const AUDIT_ACTIONS = {
     targetType: 'approval',
     details: z.strictObject({
       specId: Uuid,
-      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'blockOnOpenPoints', 'blockOnAssumptions', 'requireBreakingChangeReasons', 'blockOnChangedSources', 'requireRehearsal', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(15),
+      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'blockOnOpenPoints', 'blockOnAssumptions', 'requireImpactLookedAt', 'requireBreakingChangeReasons', 'blockOnChangedSources', 'requireRehearsal', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(15),
       approverRoles: z.array(z.enum(['owner', 'admin', 'editor'])).max(3),
       approvers: Count,
       required: ApprovalsRequired,

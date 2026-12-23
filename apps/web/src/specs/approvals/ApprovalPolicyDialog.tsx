@@ -31,6 +31,7 @@ export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesD
   const id = useId()
   const stepsAllowed = useFlag('specs.approval_steps', target.orgId)
   const openPoints = useFlag('specs.open_points', target.orgId)
+  const impact = useFlag('specs.impact', target.orgId)
   const [draft, setDraft] = useState<PolicyDraft>(() => draftOf(policy))
   /** The people who can be named; null while they load. */
   const [candidates, setCandidates] = useState<PolicyCandidate[] | null>(null)
@@ -175,7 +176,7 @@ export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesD
           <p id={`${id}-template-hint`} className="text-label-sm text-foreground/70">{t('specs.approvals.policy.startFromHint')}</p>
         </div>
       )}
-      <PolicyFields draft={draft} onChange={change} candidates={candidates} phases={phases} short={short} stepsAllowed={stepsAllowed} savedStepIds={savedStepIds} openPoints={openPoints} rehearsal={movesData || policy.requireRehearsal} contracts={asksReasons} busy={busy} peopleHint={t('specs.approvals.policy.peopleHint')} />
+      <PolicyFields draft={draft} onChange={change} candidates={candidates} phases={phases} short={short} stepsAllowed={stepsAllowed} savedStepIds={savedStepIds} openPoints={openPoints} rehearsal={movesData || policy.requireRehearsal} contracts={asksReasons} impact={impact} busy={busy} peopleHint={t('specs.approvals.policy.peopleHint')} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

@@ -267,6 +267,8 @@ export interface HistoryEntry {
   contracts?: ApprovedContract[]
   /** SGN-1: the step an approval was given in, or that sent the phase back. */
   step?: string
+  /** IMP-1: the approval whose impact report was kept, and how many of its entries were open. */
+  impact?: { approvalId: string; open: number; isOld: boolean }
   /** SCP-3: the change request, or the urgent fix, a phase was reopened for. */
   changeRequest?: { number: number; key: string; title: string }
   urgentFix?: { id: string; text: string }
@@ -301,7 +303,7 @@ export function historyOf(approvals: SpecApprovals, words: NameWords, limit = 20
   for (const a of approvals.history.approvals) {
     const file = SPEC_DOC_FILE_NAMES[a.phase]
     const actor = approverName(a, words)
-    out.push({ id: `a:${a.id}`, kind: a.step ? 'approvedInStep' : 'approved', at: a.createdAt, phase: a.phase, file, actor, text: a.note, source: a.source, also: [], ...(a.step ? { step: a.step.name } : {}), ...(a.contracts?.length ? { contracts: a.contracts } : {}) })
+    out.push({ id: `a:${a.id}`, kind: a.step ? 'approvedInStep' : 'approved', at: a.createdAt, phase: a.phase, file, actor, text: a.note, source: a.source, also: [], ...(a.step ? { step: a.step.name } : {}), ...(a.contracts?.length ? { contracts: a.contracts } : {}), ...(a.impact ? { impact: { approvalId: a.id, ...a.impact } } : {}) })
     if (a.withdrawnAt) {
       const kind = WITHDRAWN_KINDS[a.withdrawReason ?? 'withdrawn']
       const by = a.withdrawnBy ? a.withdrawnBy === a.userId ? actor : nameOf(names.get(a.withdrawnBy), someone) : actor
@@ -362,6 +364,8 @@ export const APPROVAL_CODE_KEYS: Readonly<Record<string, string>> = {
   // RPL-2: a policy that asks for a rehearsal
   rehearsal_missing: 'specs.migration.errors.rehearsalMissing',
   rehearsal_no_checks: 'specs.migration.errors.policyNoChecks',
+  // IMP-1: a policy that wants it looked at what the spec touches
+  impact_not_looked_at: 'specs.approvals.errors.impact',
   // SCP-3: a phase of a spec that is in a frozen version
   change_request_required: 'specs.changes.errors.required',
 }
@@ -400,6 +404,7 @@ export function approvalProblem(error: unknown): ApprovalProblem {
     const problem: ApprovalProblem = { key: APPROVAL_CODE_KEYS[code]! }
     const reason = reasonOf(error)
     if (code === 'rehearsal_missing' && reason && Object.hasOwn(REHEARSAL_MISSING_KEYS, reason)) return { key: REHEARSAL_MISSING_KEYS[reason as keyof typeof REHEARSAL_MISSING_KEYS] }
+    if (code === 'impact_not_looked_at' && reason === 'no_report') return { key: 'specs.approvals.errors.impactNone' }
     const count = detailNumber(error, 'count')
     if (count !== undefined) problem.values = { count }
     // REG-4: nothing but assumptions, where the policy waits for those too

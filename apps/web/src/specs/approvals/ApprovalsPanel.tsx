@@ -8,12 +8,13 @@
 import { useTranslation } from 'react-i18next'
 import type { ApprovalPolicy, ApprovalStep, ApprovedContract, SpecApprovals, SpecPhase } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
+import { useFlag } from '../../shell/flags'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDateTime } from '../../format'
 import { ROLE_KEYS, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { changePath, projectOfPath, urgentFixPath } from '../paths'
+import { changePath, projectOfPath, specImpactPath, specOfPath, urgentFixPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { historyOf, type HistoryEntry } from './model'
 import { nameWords } from './name-words'
@@ -67,6 +68,7 @@ export function PolicySummary({ policy, phases = [] }: { policy: ApprovalPolicy;
       {policy.approvers.length > 0 && <> {t('specs.approvals.panel.named', { count: policy.approvers.length })}</>}
       {policy.requireRehearsal && <> {t('specs.migration.summary.required')}</>}
       {policy.requireBreakingChangeReasons && <> {t('specs.contracts.approval.policySummary')}</>}
+      {policy.requireImpactLookedAt && <> {t('specs.impact.policy.summary')}</>}
     </p>
   )
 }
@@ -80,7 +82,7 @@ export function stepsInWords(steps: readonly ApprovalStep[], t: (key: string, va
 }
 
 /** The history list itself (unit tests render it with `react-dom/server`). */
-export function ApprovalsHistory({ approvals, now }: { approvals: SpecApprovals; now: number }) {
+export function ApprovalsHistory({ approvals, now, impactHref }: { approvals: SpecApprovals; now: number; /** IMP-1: the page with the report of an approval. */ impactHref?: ((approvalId: string) => string) | undefined }) {
   const { t, i18n } = useTranslation()
   const entries = historyOf(approvals, nameWords(t))
   if (entries.length === 0) return <p className="text-label-sm text-foreground/70" data-approvals-empty="">{t('specs.approvals.panel.empty')}</p>
@@ -94,12 +96,25 @@ export function ApprovalsHistory({ approvals, now }: { approvals: SpecApprovals;
           </p>
           {entry.kind === 'reopened' && entry.also.length > 1 && <p className="text-foreground/70">{t('specs.approvals.history.alsoReopened', { files: entry.also.slice(1).join(', ') })}</p>}
           <ReopenedFor entry={entry} />
+          {entry.impact && <KeptImpact impact={entry.impact} href={impactHref?.(entry.impact.approvalId) ?? null} />}
           {entry.contracts?.map((contract) => <ApprovedContractLine key={contract.documentId} contract={contract} />)}
           {entry.text && <p className="whitespace-pre-wrap break-words text-foreground/80" data-history-text="">“{entry.text}”</p>}
           <time dateTime={entry.at} title={formatDateTime(entry.at, { locale: i18n.language || 'en' })} className="text-foreground/60">{relativeTime(entry.at, now, i18n.language || 'en') ?? ''}</time>
         </li>
       ))}
     </ol>
+  )
+}
+
+/** What the spec touched when an approval was given (IMP-1): how many entries nobody had looked at, with a link to the report of that day. */
+function KeptImpact({ impact, href }: { impact: NonNullable<HistoryEntry['impact']>; href: string | null }) {
+  const { t } = useTranslation()
+  return (
+    <p className="min-w-0 wrap-anywhere text-foreground/70" data-history-impact={impact.open}>
+      {t(impact.open === 0 ? 'specs.approvals.history.impactLookedAt' : 'specs.approvals.history.impactOpen', { count: impact.open })}
+      {impact.isOld && ` ${t('specs.approvals.history.impactOld')}`}
+      {href && <>{' '}<ShellLink href={href} className="underline underline-offset-2" data-history-impact-link="">{t('specs.approvals.history.impactShow')}</ShellLink></>}
+    </p>
   )
 }
 
@@ -144,12 +159,15 @@ function ApprovedContractLine({ contract }: { contract: ApprovedContract }) {
 export function ApprovalsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: { client: SpecsClient } }) {
   const { t } = useTranslation()
   const { state, reload } = useSpecApprovals(deps.client, ctx.orgId, ctx.specId)
+  const impactOn = useFlag('specs.impact', ctx.orgId)
+  const at = typeof window === 'undefined' ? null : specOfPath(window.location.pathname)
+  const impactHref = impactOn && at ? (approvalId: string) => specImpactPath(at.orgSlug, at.key, at.slug, approvalId) : undefined
   if (!state || state.status === 'loading') return <SkeletonRows rows={3} label={t('specs.approvals.panel.loading')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void reload()} />
   return (
     <section aria-label={t('specs.approvals.panel.title')} className="flex flex-col gap-2" data-approvals-panel="">
       {state.value.gated ? <PolicySummary policy={state.value.policy} phases={state.value.phases.map((p) => p.phase)} /> : <p className="text-label-sm text-foreground/70">{t('specs.approvals.bar.noGates')}</p>}
-      <ApprovalsHistory approvals={state.value} now={Date.now()} />
+      <ApprovalsHistory approvals={state.value} now={Date.now()} impactHref={impactHref} />
     </section>
   )
 }

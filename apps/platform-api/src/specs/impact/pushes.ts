@@ -7,11 +7,12 @@
  * - The job compares the commit each report was made at with the head the branch has by then, once for each such commit,
  *   so what a push takes back is no longer counted. When the branch no longer has the report's commit, or the host cuts
  *   the list of files, the report counts as changed (`is_rewritten`).
+ * - Only the newest report of a spec is compared; one that is kept for an approval alone stays as it was.
  * - A project's people read of it on the open page (`specs.impact.outdated`), the first time only.
  *
  * While `specs.impact` is off nothing happens; the next push compares from the report's own commit again.
  */
-import { createJobQueue, type Db, type JobQueue } from '@nexgile/db'
+import { createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
 import { IMPACT_LIMITS } from '@nexgile/platform-client'
 import { repositoryOf } from '../../code-index/store.ts'
 import { RetryJobAt, type JobRegistry } from '../../jobs/registry.ts'
@@ -29,6 +30,9 @@ const MAX_ATTEMPTS = 12
 /** Commits of reports one job compares with the head; the rest wait for the next push. */
 const BASES = 40
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+/** Of the repository `r` of a report: no newer report of the spec is there. */
+const NEWEST = (tx: OrgTx) => tx.fragment`exists (select 1 from spec_impact_reports n where n.org_id = r.org_id and n.id = r.report_id and n.replaced_at is null)`
 
 export interface ImpactPushOptions {
   bus: GitEventBus
@@ -50,7 +54,7 @@ export async function impactJobForPush(o: Omit<ImpactPushOptions, 'bus'>, e: Git
       const commit = repo ? defaultBranchCommit(push, repo.defaultBranch) : null
       if (!commit) return false
       const [found] = await tx.named('specs.impact.push_reports')<{ any: boolean }>`
-        select exists (select 1 from spec_impact_repositories where org_id = ${tx.orgId} and git_repository_id = ${gitRepositoryId} and commit_sha is not null) as "any"`
+        select exists (select 1 from spec_impact_repositories r where r.org_id = ${tx.orgId} and r.git_repository_id = ${gitRepositoryId} and r.commit_sha is not null and ${NEWEST(tx)}) as "any"`
       if (!found!.any) return false
       await queue.enqueue({ kind: IMPACT_PUSH_JOB, orgId: e.orgId, payload: { gitRepositoryId }, dedupeKey: `specs-impact-push:${gitRepositoryId}:${commit}`, maxAttempts: MAX_ATTEMPTS }, tx)
       return true
@@ -72,7 +76,7 @@ export async function compareReports(env: ImpactPushEnv, orgId: string, gitRepos
         select c.project_id as "projectId" from spec_project_repositories c where c.org_id = ${tx.orgId} and c.git_repository_id = ${gitRepositoryId} order by c.created_at, c.id limit 1`
       const repo = where && (await codeRepositories(tx, where.projectId)).find((r) => r.gitRepositoryId === gitRepositoryId)
       const bases = await tx.named('specs.impact.push_bases')<{ commit: string }>`
-        select commit_sha as commit from spec_impact_repositories where org_id = ${tx.orgId} and git_repository_id = ${gitRepositoryId} and commit_sha is not null group by 1 order by max(built_at) desc, 1 limit ${BASES}`
+        select r.commit_sha as commit from spec_impact_repositories r where r.org_id = ${tx.orgId} and r.git_repository_id = ${gitRepositoryId} and r.commit_sha is not null and ${NEWEST(tx)} group by 1 order by max(r.built_at) desc, 1 limit ${BASES}`
       return { repo: repo && !repo.silent ? repo : null, bases }
     },
     { name: 'specs.impact.push_read' },
@@ -95,7 +99,7 @@ export async function compareReports(env: ImpactPushEnv, orgId: string, gitRepos
           with was as (
             select report_id, changed_files > 0 or is_rewritten or commits > ${IMPACT_LIMITS.commits} as is_old,
               (select count(*)::int from jsonb_array_elements_text((${{ files }}::jsonb) -> 'files') f where f = any(r.files)) as changed
-            from spec_impact_repositories r where r.org_id = ${tx.orgId} and r.git_repository_id = ${gitRepositoryId} and r.commit_sha = ${commit} for update
+            from spec_impact_repositories r where r.org_id = ${tx.orgId} and r.git_repository_id = ${gitRepositoryId} and r.commit_sha = ${commit} and ${NEWEST(tx)} for update
           )
           update spec_impact_repositories r set commits = ${changes?.totalCommits ?? 0}, changed_files = was.changed, is_rewritten = ${isUnsure}
           from was where r.org_id = ${tx.orgId} and r.git_repository_id = ${gitRepositoryId} and r.report_id = was.report_id

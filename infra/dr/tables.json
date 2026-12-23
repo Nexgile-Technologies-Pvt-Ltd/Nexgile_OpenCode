@@ -653,6 +653,12 @@
   "spec_github_deliveries": {
     "optional": true
   },
+  "spec_impact_approvals": {
+    "optional": true
+  },
+  "spec_impact_marks": {
+    "optional": true
+  },
   "spec_impact_reports": {
     "optional": true
   },

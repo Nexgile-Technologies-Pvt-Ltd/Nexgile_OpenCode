@@ -1,6 +1,6 @@
-/** The rows of `spec_impact_reports` and `spec_impact_repositories` (IMP-1, migration 0246). */
+/** The rows of `spec_impact_reports` and `spec_impact_repositories` (IMP-1, migrations 0246 and 0247), and which one an approval was given with. */
 import type { OrgTx } from '@nexgile/db'
-import type { ImpactCounts, ImpactMissingReason, ImpactName, ImpactOld } from '@nexgile/platform-client'
+import type { ImpactCounts, ImpactMissingReason, ImpactName, ImpactOld, SpecPhase } from '@nexgile/platform-client'
 import type { StoredGroup, StoredStart, TouchedFiles } from './join.ts'
 import type { NexgileGroups } from './nexgile.ts'
 
@@ -45,7 +45,9 @@ const ASKED = (tx: OrgTx) => tx.fragment`
 /** The newest report that is done, the one under way, and when the last one failed, if nothing came after it. */
 export async function reportsOf(tx: OrgTx, specId: string): Promise<{ done: DoneReport | null; open: AskedReport | null; failedAt: Date | null }> {
   const rows = await tx.named('specs.impact.reports')<AskedReport>`
-    select ${ASKED(tx)} from spec_impact_reports r where r.org_id = ${tx.orgId} and r.spec_id = ${specId} order by r.asked_at desc, r.id desc limit 20`
+    select ${ASKED(tx)} from spec_impact_reports r where r.org_id = ${tx.orgId} and r.spec_id = ${specId} and (r.status in ('queued', 'waiting')
+      or r.id in (select distinct on (l.status) l.id from spec_impact_reports l where l.org_id = ${tx.orgId} and l.spec_id = ${specId} and l.status in ('done', 'failed') and l.replaced_at is null order by l.status, l.asked_at desc, l.id desc))
+    order by r.asked_at desc, r.id desc`
   const last = rows.find((r) => r.status === 'done')
   const failed = rows[0]?.status === 'failed' ? rows[0].finishedAt : null
   return { done: last ? await doneReport(tx, last.id) : null, open: rows.find((r) => r.status === 'queued' || r.status === 'waiting') ?? null, failedAt: failed }
@@ -62,6 +64,26 @@ export async function repositoriesOf(tx: OrgTx, reportId: string): Promise<Repor
   return tx.named('specs.impact.report_repositories')<ReportRepository>`
     select git_repository_id as "gitRepositoryId", full_name as "fullName", commit_sha as commit, built_at as "builtAt", commits, changed_files as "changedFiles", is_rewritten as "isRewritten"
     from spec_impact_repositories where org_id = ${tx.orgId} and report_id = ${reportId} order by full_name, git_repository_id`
+}
+
+/** The report an approval was given with (`spec_impact_approvals`). */
+export interface KeptReport {
+  approvalId: string
+  reportId: string
+  phase: SpecPhase
+  at: Date
+  byName: string | null
+  /** Entries that were open then, of those whoever gave it may open. */
+  open: number
+  old: ImpactOld | null
+}
+
+export async function keptWith(tx: OrgTx, specId: string, approvalId: string): Promise<KeptReport | null> {
+  const [row] = await tx.named('specs.impact.kept')<KeptReport>`
+    select a.id as "approvalId", k.report_id as "reportId", a.phase, a.created_at as at, left(coalesce(a.signed_name, u.display_name), 200) as "byName", k.open_entries as open, k.old
+    from spec_impact_approvals k join spec_phase_approvals a on a.id = k.approval_id and a.org_id = k.org_id left join users u on u.id = a.user_id
+    where k.org_id = ${tx.orgId} and k.approval_id = ${approvalId} and a.spec_id = ${specId}`
+  return row ?? null
 }
 
 /** The report a job works on, locked; null when it is no longer asked for. */
@@ -103,9 +125,12 @@ export async function writeReport(
       from jsonb_to_recordset((${{ rows }}::jsonb) -> 'rows') as v(id uuid, name text, commit text, at timestamptz, files jsonb)
       where exists (select 1 from repositories g where g.org_id = ${tx.orgId} and g.id = v.id)`
   }
-  // the newest one is kept, with what is under way
+  // the newest one is kept, with what is under way and what approvals were given with
   await tx.named('specs.impact.prune')`
-    delete from spec_impact_reports where org_id = ${tx.orgId} and spec_id = ${report.specId} and id <> ${report.id} and status in ('done', 'failed')`
+    delete from spec_impact_reports r where r.org_id = ${tx.orgId} and r.spec_id = ${report.specId} and r.id <> ${report.id} and r.status in ('done', 'failed')
+      and not exists (select 1 from spec_impact_approvals a where a.org_id = r.org_id and a.report_id = r.id)`
+  await tx.named('specs.impact.replace')`
+    update spec_impact_reports set replaced_at = ${done.at} where org_id = ${tx.orgId} and spec_id = ${report.specId} and id <> ${report.id} and status = 'done' and replaced_at is null`
 }
 
 /** The text of the spec's design, by its digest: a report is older than another text. */

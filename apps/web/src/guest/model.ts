@@ -48,12 +48,13 @@ export function lastDay(day: string, locale: string): string {
   return Number.isFinite(at) ? dateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(at)) : day
 }
 
-/** Why the policy lets nobody approve yet: open comments, pending suggestions, open points (REG-1.3), sources that changed (TRC-2); null when nothing is in the way. */
+/** Why the policy lets nobody approve yet: open comments, pending suggestions, open points (REG-1.3), sources that changed (TRC-2), what the design touches (IMP-1); null when nothing is in the way. */
 export function blockedKey(blockedBy: GuestSigningView['blockedBy']): string | null {
   if (blockedBy.comments > 0) return 'web.guest.signing.blockedByComments'
   if (blockedBy.suggestions > 0) return 'web.guest.signing.blockedBySuggestions'
   if (blockedBy.openPoints > 0) return 'web.guest.signing.blockedByPoints'
-  return blockedBy.sources ? 'web.guest.signing.blockedBySources' : null
+  if (blockedBy.sources) return 'web.guest.signing.blockedBySources'
+  return blockedBy.impact ? 'web.guest.signing.blockedByImpact' : null
 }
 
 export interface GuestProblem extends ApprovalProblem {
@@ -67,6 +68,8 @@ export function guestApprovalProblem(error: unknown): GuestProblem {
   const problem = approvalProblem(error)
   // a guest writes no reasons: somebody of the organisation has to, and approves first
   if (problem.key === 'specs.contracts.approval.reasonsMissing') return { key: 'web.guest.signing.reasonsMissing', contract: true }
+  // IMP-1: nor can they look at what the spec touches
+  if (codeOf(error) === 'impact_not_looked_at') return { key: 'web.guest.signing.blockedByImpact' }
   return problem
 }
 

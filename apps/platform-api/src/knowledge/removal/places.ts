@@ -69,14 +69,15 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'spec',
-    tables: ['specs', 'spec_phase_approvals', 'spec_phase_reopens', 'spec_rule_changes', 'spec_impact_reports'],
+    tables: ['specs', 'spec_phase_approvals', 'spec_phase_reopens', 'spec_rule_changes', 'spec_impact_marks', 'spec_impact_reports'],
     // its impact reports repeat the wording of up to some hundred rules
     rows: 20,
     read: (tx, after, limit) => tx.named('knowledge.places.specs')<ScanRow>`
       select s.id::text as id, s.id::text as object, s.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(s.title,
         (select jsonb_agg(jsonb_build_array(a.note, a.withdraw_reason)) from spec_phase_approvals a where a.org_id = s.org_id and a.spec_id = s.id),
         (select jsonb_agg(r.reason) from spec_phase_reopens r where r.org_id = s.org_id and r.spec_id = s.id),
-        (select jsonb_agg(jsonb_build_array(c.criterion_text, c.reason)) from spec_rule_changes c where c.org_id = s.org_id and c.spec_id = s.id)) as text,
+        (select jsonb_agg(jsonb_build_array(c.criterion_text, c.reason)) from spec_rule_changes c where c.org_id = s.org_id and c.spec_id = s.id),
+        (select jsonb_agg(m.reason) from spec_impact_marks m where m.org_id = s.org_id and m.spec_id = s.id and m.reason is not null)) as text,
         (select jsonb_agg(jsonb_build_array(i.names, i.starts, i.groups)) from spec_impact_reports i where i.org_id = s.org_id and i.spec_id = s.id) as old
       from specs s where s.org_id = ${tx.orgId} and s.id > ${after}::uuid order by s.id limit ${limit}`,
   },

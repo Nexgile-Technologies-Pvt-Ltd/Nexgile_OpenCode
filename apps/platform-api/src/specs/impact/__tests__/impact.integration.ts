@@ -17,7 +17,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
-import { FeatureRuleList, IMPACT_GROUPS, ProjectDocumentSummary, Spec, SpecImpact, type ImpactGroupName, type ImpactReport } from '@nexgile/platform-client'
+import { FeatureRuleList, IMPACT_GROUPS, ProjectDocumentSummary, Spec, SpecApprovals, SpecImpact, type ImpactGroupName, type ImpactReport } from '@nexgile/platform-client'
 import { CODE_REACH_GROUPS, type CodeReachAnswer, type CodeReachRequest } from '@nexgile/shared/protocol'
 import { build, ask as askGraph, hasNode } from '../../../../../../packages/code-graph/src/__tests__/helpers.ts'
 import { OFFERS, PAYROLL_SYSTEM } from '../../../../../../packages/code-graph/src/__tests__/payroll-system.ts'
@@ -233,8 +233,8 @@ interface Made {
 const REQUIREMENTS = ['# Requirements Document: Pay', '', '## Requirements', '', '### Requirement 1: Pay', '', '**User Story:** As a clerk, I want to pay, so that people have money.', '', '#### Acceptance Criteria', '', '1. WHEN a raise is approved THEN the system SHALL pay it within 3 days.', ''].join('\n')
 const DESIGN = (text: string, ...files: string[]) => ['# Design Document: Pay', '', '## Overview', '', text, '', '## Modules and Files', '', ...files.map((f) => `- ${f}`), ''].join('\n')
 
-async function aSpec(p: Project, who: Person, name: string, o: { features?: string[]; files?: string[]; criteria?: boolean } = {}): Promise<Made> {
-  const res = await w.call(who, 'POST', `${org()}/spec-projects/${p.id}/specs`, { name, type: 'feature', features: o.features ?? [], flow: 'quick' })
+async function aSpec(p: Project, who: Person, name: string, o: { features?: string[]; files?: string[]; criteria?: boolean; flow?: 'quick' | 'requirements-first' } = {}): Promise<Made> {
+  const res = await w.call(who, 'POST', `${org()}/spec-projects/${p.id}/specs`, { name, type: 'feature', features: o.features ?? [], flow: o.flow ?? 'quick' })
   expect([res.status, res.body?.error ?? null]).toEqual([201, null])
   const spec = Spec.parse(res.body)
   const rows = (await w.t.admin`select kind, id from spec_documents where spec_id = ${spec.id}`) as Array<{ kind: string; id: string }>
@@ -700,6 +700,26 @@ describe('a report gets old', () => {
     expect((await report(P.ann, spec)).old).toBeNull()
   })
 
+  test('after a push, looking again keeps the marks of what is the same; the report of an approval is not compared any more', async () => {
+    const spec = await aSpec(pay, P.ann, 'Pay by card', { features: [feature], files: ['web/pay.ts'], flow: 'requirements-first' })
+    const first = await report(P.ann, spec)
+    const keys = Object.values(first.groups).flatMap((g) => g.entries.map((e) => e.key))
+    expect(keys.length).toBeGreaterThan(1)
+    expect((await w.call(P.ann, 'PUT', `${org()}/specs/${spec.id}/impact/marks`, { reportId: first.id, keys, mark: 'looked_at' })).status).toBe(200)
+    const { phases } = SpecApprovals.parse((await w.call(P.olga, 'GET', `${org()}/specs/${spec.id}/approvals`)).body)
+    expect((await w.call(P.olga, 'POST', `${org()}/specs/${spec.id}/phases/requirements/approve`, { revision: phases[0]!.revision! })).status).toBe(200)
+    expect(await push(compared(['db/payroll_api.pkb']))).toContain(spec.id)
+    // one piece of code is another one at that commit
+    runner.onCall('codeGraph:reach', recorded({}, [REACHED, { ...REACHED, name: 'PAY_BONUS', line: 9, print: 'p9' }]))
+    const again = await report(P.ann, spec)
+    expect(again.old).toBeNull()
+    expect(Object.fromEntries(again.groups.code.entries.map((e) => [e.name, e.marks.length]))).toEqual({ RAISE_SALARY: 1, PAY_BONUS: 0 })
+    expect(again.open).toBe(1)
+    await push(compared(['db/payroll_api.pkb', 'web/pay.ts'], { totalCommits: 7 }))
+    const rows = (await w.t.admin`select report_id as id, commits from spec_impact_repositories where report_id in (${first.id}, ${again.id})`) as Array<{ id: string; commits: number }>
+    expect(Object.fromEntries(rows.map((r) => [r.id, r.commits]))).toEqual({ [first.id]: 1, [again.id]: 7 })
+  })
+
   test('after 51 commits, a rewritten branch, and a comparison the host cuts', async () => {
     await report(P.ann, spec)
     await push(compared(['README.md'], { totalCommits: 50 }))
@@ -742,7 +762,7 @@ describe('asking', () => {
   const waiting = () => count(w.t.admin`select count(*)::int as n from jobs where kind = ${IMPACT_JOB} and status = 'queued'`)
 
   test('before the first report there is none', async () => {
-    expect(await read(P.vic, spec)).toEqual({ specId: spec.id, report: null, looking: null, failedAt: null })
+    expect(await read(P.vic, spec)).toEqual({ specId: spec.id, report: null, looking: null, failedAt: null, approval: null })
   })
 
   test('two people who ask at once wait for one report; other names, or waking the machine, ask anew', async () => {

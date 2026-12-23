@@ -4,6 +4,7 @@
  *
  * GET  /api/v1/orgs/:orgId/specs/:specId/impact   specs.impact.get    specs.document.read
  * POST /api/v1/orgs/:orgId/specs/:specId/impact   specs.impact.look   specs.document.edit   (202)
+ * PUT  /api/v1/orgs/:orgId/specs/:specId/impact/marks   specs.impact.mark   specs.document.edit
  *
  * A person asks for a report (`look`), a job works it out, and `get` answers the newest one with the job that is under way.
  * A report starts from the rules the spec changes and the code they rest on, the features it links, the files its design
@@ -15,12 +16,18 @@
  * `starts`). A group lists at most 200 entries; `total` counts all. Things of a project the caller may not see, and code
  * of a repository they may not read, are only counted (`hidden`). `old` says why a report is to be made again.
  *
+ * A person marks an entry as looked at, or as not affected with the reason (`mark`). Everybody has a mark of their own, so
+ * nobody's is lost. It counts while the entry is the same (`isChanged` says when it is not), also in the next report; an
+ * entry is open while no mark counts, and `open` is their number among those the caller may see. An approval keeps the
+ * newest report with the marks of that moment: `get` with `approval` reads it.
+ *
  * 403 `feature_disabled` while the kill switch `specs.impact` is off.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { CODE_USE_KINDS, CODE_USES_LIMITS, CODE_USES_NO_GRAPH } from './specs-code-uses.ts'
+import { SpecPhaseSchema } from './specs-approvals.ts'
 import { SpecDocumentKindSchema } from './specs.ts'
 
 export const IMPACT_LIMITS = {
@@ -35,6 +42,10 @@ export const IMPACT_LIMITS = {
   /** A report is old after this many commits on a repository's default branch. */
   commits: 50,
   textChars: 500,
+  /** Why an entry is not affected. */
+  reasonChars: 500,
+  /** Marks of one entry that are listed. */
+  marks: 20,
   requestsPerMinute: 10,
 } as const
 
@@ -113,6 +124,22 @@ export const ImpactStart = z.strictObject({
 })
 export type ImpactStart = z.output<typeof ImpactStart>
 
+export const IMPACT_MARKS = ['looked_at', 'not_affected'] as const
+
+/** What somebody said of an entry. */
+export const ImpactMark = z.strictObject({
+  mark: z.enum(IMPACT_MARKS),
+  /** Of `not_affected`. */
+  reason: z.string().max(IMPACT_LIMITS.reasonChars).nullable(),
+  /** Null when the person deleted their account. */
+  byName: z.string().max(200).nullable(),
+  at: Timestamp,
+  isMine: z.boolean(),
+  /** The entry was another one then: the mark counts no more. */
+  isChanged: z.boolean(),
+})
+export type ImpactMark = z.output<typeof ImpactMark>
+
 /** What an entry opens. */
 export const ImpactTarget = z.strictObject({
   kind: z.enum(['document', 'spec', 'work_item', 'test_case', 'project']),
@@ -149,6 +176,8 @@ export const ImpactEntry = z.strictObject({
   /** Of a rule: whether a test case checks a criterion that changes it; null for one who may not read tests. */
   tested: z.boolean().nullable(),
   from: z.array(count).max(10),
+  /** The caller's own first, then the newest. */
+  marks: z.array(ImpactMark).max(IMPACT_LIMITS.marks),
 })
 export type ImpactEntry = z.output<typeof ImpactEntry>
 
@@ -188,6 +217,8 @@ export const ImpactReport = z.strictObject({
   counts: ImpactCounts,
   groups: z.record(z.enum(IMPACT_GROUPS), ImpactGroup),
   missing: z.array(z.strictObject({ reason: z.enum(IMPACT_MISSING), repository: z.string().max(512).nullable() })),
+  /** Listed entries that nobody marked as they are now. */
+  open: count,
   old: ImpactOld.nullable(),
 })
 export type ImpactReport = z.output<typeof ImpactReport>
@@ -200,8 +231,30 @@ export const SpecImpact = z.strictObject({
   looking: z.strictObject({ askedAt: Timestamp, askedByName: z.string().max(200).nullable(), state: z.enum(['queued', 'waiting']), wake: z.boolean() }).nullable(),
   /** The last try failed: nothing newer than `report` came of it. */
   failedAt: Timestamp.nullable(),
+  /** With `approval`: the approval the report was kept with, and how many entries were open then for whoever gave it. */
+  approval: z.strictObject({ id: Id, phase: SpecPhaseSchema, at: Timestamp, byName: z.string().max(200).nullable(), open: count }).nullable(),
 })
 export type SpecImpact = z.output<typeof SpecImpact>
+
+export const MarkImpactBody = z
+  .strictObject({
+    /** The report the person looks at. */
+    reportId: Id,
+    keys: z.array(ImpactEntry.shape.key).min(1).max(IMPACT_LIMITS.entries),
+    /** Null takes the person's own mark back. */
+    mark: z.enum(IMPACT_MARKS).nullable(),
+    reason: z.string().trim().min(1).max(IMPACT_LIMITS.reasonChars).optional(),
+  })
+  .refine((b) => (b.mark === 'not_affected') === (b.reason !== undefined), { path: ['reason'], message: 'is given with not_affected, and only with it' })
+export type MarkImpactBody = z.output<typeof MarkImpactBody>
+
+/** The entries that were marked, as they are now, and how many of the report are still open. */
+export const ImpactMarked = z.strictObject({
+  reportId: Id,
+  entries: z.array(ImpactEntry.pick({ key: true, marks: true })).max(IMPACT_LIMITS.entries),
+  open: count,
+})
+export type ImpactMarked = z.output<typeof ImpactMarked>
 
 const SpecParams = z.strictObject({ orgId: Id, specId: Id })
 
@@ -211,6 +264,7 @@ export const SPECS_IMPACT_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/specs/:specId/impact',
     params: SpecParams,
+    query: z.strictObject({ approval: Id.optional() }),
     response: SpecImpact,
     auth: 'session',
     scope: 'org',
@@ -224,6 +278,17 @@ export const SPECS_IMPACT_ROUTES = {
     response: SpecImpact,
     status: 202,
     idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** 409 `conflict` (`details.reason` `newer_report`) when somebody had it looked at again since; 404 for an entry the caller cannot see. */
+  'specs.impact.mark': defineRoute({
+    id: 'specs.impact.mark',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/specs/:specId/impact/marks',
+    params: SpecParams,
+    body: MarkImpactBody,
+    response: ImpactMarked,
     auth: 'session',
     scope: 'org',
   }),

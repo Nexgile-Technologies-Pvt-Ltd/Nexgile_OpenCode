@@ -96,7 +96,7 @@ the two ways has an entry:
 - Of a conversation with the agent you see whose it is, and never its title or its words.
 - **What nobody can edit** is named too. The words of a frozen version stay until it is deleted, and those of a decided
   [change request](change-requests.md) until its project is deleted. An impact report of a spec has the wording of its rules
-  as it was: look at the impact again and the new report takes its place.
+  as it was: look at the impact again and the new report takes its place. A report that an approval was given with is kept with it.
 
 Not looked through, because Nexgile cannot open them or keeps them only for a short time:
 
