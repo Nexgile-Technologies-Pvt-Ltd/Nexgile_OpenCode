@@ -1115,6 +1115,12 @@ The base tables:
   file's first part, because the parts change each time a file is read. `spec_agent_chat_messages.knowledge_read` keeps which chapters
   an answer read, `oauth_tokens.agent_job_org_id` and `agent_job_id` name the job of an agent job's token, and the function
   `knowledge_file_matches` says where a search by words matches in some files, without any text. Expand only.
+- `0261_missing_topics.sql` (SCP-12, [../specs/missing-topics.md](../specs/missing-topics.md)) adds three tables on the tenant
+  convention. `organization_topics`: the topics an organisation added to the product's list. `project_topic_checks`: which kinds
+  of system a project is, who chose them, and when its topics were last checked. `project_topics`: how one topic stands in a
+  project: what the agent found with the words that prove it (a document's id and the quote, never its place, which is worked
+  out when it is read), a person's reason why it does not matter there, and the open point made of it. They go with their
+  project or organisation, people and points are set to null. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

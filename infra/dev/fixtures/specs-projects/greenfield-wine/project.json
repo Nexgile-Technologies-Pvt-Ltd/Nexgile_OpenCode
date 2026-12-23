@@ -1,0 +1,6 @@
+{
+  "name": "Wine shop",
+  "key": "VINO",
+  "description": "A made-up web shop for wine whose documents leave five topics out (SCP-12).",
+  "kind": "greenfield"
+}

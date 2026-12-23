@@ -52,6 +52,7 @@ export const KNOWLEDGE_REMOVAL_PLACE_KINDS = [
   'finding',
   'skill',
   'quality_question',
+  'topic',
   'knowledge_file',
 ] as const
 export type KnowledgeRemovalPlaceKind = (typeof KNOWLEDGE_REMOVAL_PLACE_KINDS)[number]

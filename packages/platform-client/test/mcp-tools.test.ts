@@ -94,6 +94,8 @@ const VALID: Record<string, Record<string, unknown>> = {
   propose_cutover: { steps: [{ name: 'Close the old shop', kind: 'work', minutes: 15, waitsFor: [], conditions: [], undo: 'Open it again.' }] },
   read_demand_section: { list: DOC, section: DOC },
   list_demands: { list: DOC, requirement: 'none', state: 'open', query: 'orders', cursor: 'x' },
+  list_topics: { systems: ['web_shop'], cursor: 'undo' },
+  record_topics: { systems: ['web_shop'], topics: [{ topic: 'undo', state: 'partly', note: 'Not for a paid order.', proofs: [{ document: DOC, quote: 'can be undone for 30 seconds' }] }] },
   propose_demands: { list: DOC, section: DOC, demands: [{ place: 1, kind: 'must' }, { quote: 'The system must list orders.', number: '1.1', kind: 'must' }] },
   propose_demand_links: { list: DOC, links: [{ demand: DOC, document: DOC, place: '1.2', reason: 'It lists the orders.' }] },
   suggest_quality_targets: {
@@ -139,7 +141,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("eighty-two tools (DSI-5's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-7's one, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => {
+  test("eighty-four tools (SCP-12's two, DSI-5's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-7's one, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -161,6 +163,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'read_skill',
       'list_terms',
       'list_quality_questions',
+      'list_topics',
       'read_parity_folder',
       'list_parity',
       'list_live_features',
@@ -202,6 +205,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'propose_contract',
       'propose_test_cases',
       'suggest_quality_targets',
+      'record_topics',
       'propose_demands',
       'propose_demand_links',
       'propose_parity',
@@ -637,8 +641,8 @@ describe('SPECS_MCP_TOOLS', () => {
 
   test('AGT-2.2: the proposal tools are the chat\'s, with their limits and exactly one target', () => {
     // GRN-2's Questions card is the chat's too, and a read: it changes nothing of the project
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_cutover', 'propose_open_point', 'propose_terms', 'ask_questions'])
-    for (const name of SPECS_MCP_CHAT_ONLY_TOOLS) expect(SPECS_MCP_TOOLS[name].access).toBe(['ask_questions', 'search_web', 'read_web_page', 'read_demand_section', 'list_demands', 'read_parity_folder'].includes(name) ? 'read' : 'write')
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_cutover', 'propose_open_point', 'propose_terms', 'ask_questions'])
+    for (const name of SPECS_MCP_CHAT_ONLY_TOOLS) expect(SPECS_MCP_TOOLS[name].access).toBe(['ask_questions', 'search_web', 'read_web_page', 'read_demand_section', 'list_demands', 'list_topics', 'read_parity_folder'].includes(name) ? 'read' : 'write')
     expect(SPECS_MCP_LIMITS.proposalMarkdownChars).toBe(20_000)
     expect(SPECS_MCP_LIMITS.proposalSections).toBe(50)
     const doc = SPECS_MCP_TOOLS.propose_document.input
@@ -800,6 +804,17 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(takes([])).toBe(false)
     for (const bad of [{ place: '' }, { place: 'two\nlines' }, { reason: '' }, { reason: 'x'.repeat(DEMAND_LIMITS.linkReasonChars + 1) }, { document: 'orders' }, { state: 'met' }]) expect(takes([{ ...LINK, ...bad }])).toBe(false)
     expect(takes(Array.from({ length: SPECS_MCP_LIMITS.proposedDemandLinks + 1 }, () => LINK))).toBe(false)
+  })
+
+  test('SCP-12: record_topics takes a state for each topic, with at most 3 proofs, and no topic of its own making', () => {
+    for (const name of ['list_topics', 'record_topics'] as const) expect(SPECS_MCP_CHAT_ONLY_TOOLS).toContain(name)
+    const takes = (topics: unknown, systems?: unknown) => SPECS_MCP_TOOLS.record_topics.input.safeParse({ topics, ...(systems === undefined ? {} : { systems }) }).success
+    const proof = { document: DOC, quote: 'x' }
+    expect(takes([{ topic: 'undo', state: 'missing' }], ['web_shop', 'api'])).toBe(true)
+    expect(takes([{ topic: DOC, state: 'covered', proofs: [proof, proof, proof] }])).toBe(true)
+    for (const topics of [[], [{ topic: 'undo', state: 'open' }], [{ topic: 'Undo it', state: 'missing' }], [{ topic: 'undo', state: 'covered', proofs: Array(4).fill(proof) }], [{ topic: 'undo', state: 'missing', note: 'x'.repeat(501) }], [{ topic: 'undo', state: 'missing', name: 'Mine' }], Array(41).fill({ topic: 'undo', state: 'missing' })])
+      expect(takes(topics)).toBe(false)
+    for (const systems of [[], ['spaceship']]) expect(takes([{ topic: 'undo', state: 'missing' }], systems)).toBe(false)
   })
 
   test('SCP-5: suggest_quality_targets takes answers or reasons, each for a question; list_quality_questions reads for every client', () => {
