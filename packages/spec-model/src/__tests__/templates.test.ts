@@ -37,11 +37,15 @@ const SPEC_CASES: Array<{ kind: SpecDocKind; type: SpecType; level?: DesignLevel
   { kind: 'requirements', type: 'feature', starter: 'data_migration', expected: 'spec-migration-requirements' },
   { kind: 'design', type: 'feature', starter: 'data_migration', expected: 'spec-migration-design' },
   { kind: 'tasks', type: 'feature', starter: 'data_migration', expected: 'spec-migration-tasks' },
+  { kind: 'requirements', type: 'feature', starter: 'ai_feature', expected: 'spec-ai-requirements' },
+  { kind: 'design', type: 'feature', starter: 'ai_feature', expected: 'spec-design' },
+  { kind: 'design', type: 'feature', level: 'high-level', starter: 'ai_feature', expected: 'spec-design-high-level' },
+  { kind: 'tasks', type: 'feature', starter: 'ai_feature', expected: 'spec-tasks' },
 ];
 
 describe('the catalogue', () => {
-  test('23 types, unique, each a short lower-case name in one group', () => {
-    expect(TEMPLATE_TYPES).toHaveLength(23);
+  test('24 types, unique, each a short lower-case name in one group', () => {
+    expect(TEMPLATE_TYPES).toHaveLength(24);
     expect(new Set(TEMPLATE_TYPES).size).toBe(TEMPLATE_TYPES.length);
     for (const t of TEMPLATE_TYPES) {
       expect(t).toMatch(/^[a-z][a-z-]{0,63}$/);
@@ -50,7 +54,7 @@ describe('the catalogue', () => {
     expect(isTemplateType('spec-nothing')).toBe(false);
     expect(isTemplateType(3)).toBe(false);
     expect(TEMPLATE_TYPES.map(templateGroup)).toEqual([
-      ...Array(11).fill('spec'),
+      ...Array(12).fill('spec'),
       ...Array(7).fill('product'),
       ...Array(4).fill('design'),
       'work_item',

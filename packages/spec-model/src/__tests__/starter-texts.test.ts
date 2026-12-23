@@ -35,6 +35,7 @@ const DOCUMENTS: ReadonlyArray<{ name: string; kind: SpecDocKind; type?: SpecTyp
   { name: 'fix design', kind: 'design', type: 'bugfix' },
   { name: 'fix tasks', kind: 'tasks', type: 'bugfix' },
   { name: 'migration requirements', kind: 'requirements', options: { starter: 'data_migration', standard: BOTH } },
+  { name: 'AI feature requirements', kind: 'requirements', options: { starter: 'ai_feature', standard: BOTH } },
   { name: 'migration design', kind: 'design', options: { starter: 'data_migration' } },
   { name: 'migration tasks', kind: 'tasks', options: { starter: 'data_migration' } },
 ];

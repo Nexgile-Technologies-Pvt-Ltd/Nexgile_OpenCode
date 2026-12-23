@@ -42,6 +42,7 @@ export const TEMPLATE_TYPES = [
   'spec-migration-requirements',
   'spec-migration-design',
   'spec-migration-tasks',
+  'spec-ai-requirements',
   'steering-product',
   'steering-tech',
   'steering-structure',
@@ -72,9 +73,10 @@ export function templateGroup(type: TemplateType): TemplateGroup {
   return 'product';
 }
 
-/** The template type of a spec document, as `buildStarterDocument` chooses its text (RPL-2: `starter`, of a feature spec). */
+/** The template type of a spec document, as `buildStarterDocument` chooses its text (RPL-2, DSI-7: `starter`, of a feature spec). */
 export function specTemplateType(kind: SpecDocKind, type: SpecType = 'feature', designLevel?: DesignLevel, starter?: SpecStarter): TemplateType {
   if (starter === 'data_migration' && type === 'feature' && kind !== 'bugfix') return `spec-migration-${kind}`;
+  if (starter === 'ai_feature' && type === 'feature' && kind === 'requirements') return 'spec-ai-requirements';
   if (type === 'bugfix' && kind === 'design') return 'spec-bugfix-design';
   if (type === 'bugfix' && kind === 'tasks') return 'spec-bugfix-tasks';
   if (kind === 'design' && type === 'feature' && designLevel) return designLevel === 'high-level' ? 'spec-design-high-level' : 'spec-design-low-level';
@@ -127,6 +129,7 @@ const SPEC_TEMPLATE_SOURCES: Readonly<Record<SpecTemplateType, { kind: SpecDocKi
   'spec-migration-requirements': { kind: 'requirements', type: 'feature', starter: 'data_migration' },
   'spec-migration-design': { kind: 'design', type: 'feature', starter: 'data_migration' },
   'spec-migration-tasks': { kind: 'tasks', type: 'feature', starter: 'data_migration' },
+  'spec-ai-requirements': { kind: 'requirements', type: 'feature', starter: 'ai_feature' },
 };
 
 /**
@@ -145,7 +148,7 @@ export function builtInTemplate(type: TemplateType, standard?: RequirementsStand
   if (spec) {
     // GRN-9: the requirements follow the project's writing standard, with `{{prefix}}` where stable IDs' prefix goes
     // (RPL-2: so do a data migration's requirements, and its tasks, which cite them)
-    const follows = type === 'spec-requirements' || type === 'spec-migration-requirements' || type === 'spec-migration-tasks';
+    const follows = type === 'spec-requirements' || type === 'spec-ai-requirements' || type === 'spec-migration-requirements' || type === 'spec-migration-tasks';
     const options = { language, ...(follows && standard ? { standard, idPrefix: PREFIX_PLACEHOLDER } : {}), ...(spec.starter ? { starter: spec.starter } : {}) };
     return buildStarterDocument(spec.kind, title, description, spec.type, spec.designLevel, undefined, options);
   }

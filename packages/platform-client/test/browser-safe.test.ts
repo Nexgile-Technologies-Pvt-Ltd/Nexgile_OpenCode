@@ -1032,6 +1032,11 @@
  * mark of a document, and `acceptRestricted` on what takes a document out of its project), which the one dialog of the web app reads,
  * adds 4,058 bytes minified and 1,021 gzip (986,638 and 232,658 on Linux before them, with SRC-13; 990,696 and 233,679 with them). The
  * budget is now 969 KB minified and 229 KB gzip (964 and 228 before).
+ *
+ * DSI-7 (2026-12-23): the test sets of features that use AI (schemas/specs-ai-tests.ts: the sets with their versions,
+ * cases, runs and targets, and what an import would do), which the pages under Tests and the dialog in the editor
+ * read, add 7,603 bytes minified and 1,852 gzip (990,696 and 233,679 on Linux before them, with TRC-9; 998,299 and
+ * 235,531 with them). The budget is now 976 KB minified and 231 KB gzip (969 and 229 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1047,7 +1052,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 969 * 1024, gzipBytes: 229 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 976 * 1024, gzipBytes: 231 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

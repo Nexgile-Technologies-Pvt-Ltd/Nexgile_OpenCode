@@ -8,6 +8,21 @@
   "agent_jobs": {
     "optional": true
   },
+  "ai_target_cases": {
+    "optional": true
+  },
+  "ai_test_results": {
+    "optional": true
+  },
+  "ai_test_set_cases": {
+    "optional": true
+  },
+  "ai_test_set_versions": {
+    "optional": true
+  },
+  "ai_test_sets": {
+    "optional": true
+  },
   "api_tokens": {
     "optional": true
   },

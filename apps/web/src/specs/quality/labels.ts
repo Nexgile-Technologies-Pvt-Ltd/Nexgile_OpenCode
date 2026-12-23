@@ -8,6 +8,7 @@ export const TOPIC_KEYS: Readonly<Record<QualityTopic, string>> = {
   availability: 'specs.quality.topic.availability',
   recovery: 'specs.quality.topic.recovery',
   correctness: 'specs.quality.topic.correctness',
+  ai_answers: 'specs.quality.topic.aiAnswers',
   security: 'specs.quality.topic.security',
   privacy: 'specs.quality.topic.privacy',
   keeping: 'specs.quality.topic.keeping',

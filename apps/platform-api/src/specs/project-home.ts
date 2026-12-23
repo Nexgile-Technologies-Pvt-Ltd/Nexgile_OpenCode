@@ -61,7 +61,8 @@ import { buildDesignTemplate, currentPhase, parseWorkflowState } from '@nexgile/
 import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
 import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
 import { SPEC_LANGUAGES } from '@nexgile/spec-model/ears-languages'
-import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
+import { buildStarterDocument, SPEC_STARTERS } from '@nexgile/spec-model/starter-documents'
+import { specTemplateType } from '@nexgile/spec-model/templates'
 import { hasOwnText, starterLines } from '@nexgile/spec-model/starter-text'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -477,7 +478,7 @@ async function hasWrittenRequirements(tx: OrgTx, projectId: string): Promise<boo
     limit ${PROJECT_HOME_LIMITS.featureSpecs}`
   const unfilled = rows.filter((r) => findTemplatePlaceholders(r.markdown).length === 0)
   if (unfilled.length === 0) return false
-  const templates = await projectTemplateTexts(tx, projectId, ['spec-requirements', 'spec-bugfix', 'spec-migration-requirements'])
+  const templates = await projectTemplateTexts(tx, projectId, ['spec-requirements', 'spec-bugfix', 'spec-migration-requirements', 'spec-ai-requirements'])
   const standard = await projectWritingStandard(tx, projectId)
   return unfilled.some((r) => {
     const template = templates.get(r.kind === 'requirements' ? 'spec-requirements' : 'spec-bugfix')
@@ -488,10 +489,12 @@ async function hasWrittenRequirements(tx: OrgTx, projectId: string): Promise<boo
     ])
     if (template !== undefined) starters.push(buildStarterDocument(r.kind, r.title, undefined, r.type, undefined, template))
     if (r.kind === 'requirements') {
-      // RPL-2: a spec that moves data starts with criteria of its own
-      const migration = templates.get('spec-migration-requirements')
-      if (migration !== undefined) starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, migration, { standard, starter: 'data_migration' }))
-      for (const language of SPEC_LANGUAGES) starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, undefined, { standard, language, starter: 'data_migration' }))
+      // RPL-2, DSI-7: a spec that moves data, or uses AI, starts with a text of its own
+      for (const starter of SPEC_STARTERS) {
+        const own = templates.get(specTemplateType('requirements', r.type, undefined, starter))
+        if (own !== undefined) starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, own, { standard, starter }))
+        for (const language of SPEC_LANGUAGES) starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, undefined, { standard, language, starter }))
+      }
     }
     return hasOwnText(r.markdown, starters)
   })

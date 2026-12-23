@@ -18,6 +18,8 @@
  *   checks that must hold of its requirements, as `MIGRATION_…`. A document without such a table has no such finding;
  * - SCP-5: the quality targets of a requirements or product document without a proof (`SPEC_QUALITY_NO_PROOF`, a hint):
  *   neither a named measurement nor, in a spec, an active test case (`tested`, when the caller knows them);
+ * - DSI-7: what a requirements document leaves open about a feature that uses AI (`SPEC_AI_…`, `ai-behavior.ts`), when the caller
+ *   passes what the project's AI test sets are (`aiTestSets`);
  * - SCP-10: the marks that say for which variants of the project a rule holds, and the values that differ (`SPEC_VARIANT_…`,
  *   `variant-checks.ts`), when the caller passes the project's `variants`; two criteria are then compared only where both hold;
  * - TRC-7: the requirements without a source (`SPEC_NO_SOURCE`, `source-coverage.ts`), when the caller passes the places
@@ -37,6 +39,7 @@
  * Every line is 1-based. The desktop's `lintEarsRequirements` and `analyzeRequirements` count lines from 0; their
  * lines are moved by one here.
  */
+import { aiFindings, isAiTargetName, type AiTestSetFacts } from './ai-behavior.ts';
 import { analyzeRequirements, type RequirementsAnalysis, type RequirementsFinding } from './analyze.ts';
 import { bugfixSectionOfHeading, validateBugfixMd, type BugfixIssue, type BugfixSectionId } from './bugfix.ts';
 import { checkMapping, checkMigrationChecks } from './data-migration.ts';
@@ -71,9 +74,9 @@ export interface SpecCheckFile {
 export type SpecCheckSeverity = 'error' | 'warning' | 'info';
 
 /** Which check found it; the Checks tab groups findings by it. */
-export type SpecCheckSource = 'grammar' | 'ears' | 'analysis' | 'variants' | 'bugfix' | 'migration' | 'placeholder' | 'quality' | 'terms' | 'sources' | 'frontMatter' | 'secret' | 'contract';
+export type SpecCheckSource = 'grammar' | 'ears' | 'analysis' | 'variants' | 'bugfix' | 'migration' | 'placeholder' | 'quality' | 'ai' | 'terms' | 'sources' | 'frontMatter' | 'secret' | 'contract';
 
-export const SPEC_CHECK_SOURCES: readonly SpecCheckSource[] = ['grammar', 'ears', 'analysis', 'variants', 'bugfix', 'migration', 'placeholder', 'quality', 'terms', 'sources', 'frontMatter', 'secret', 'contract'];
+export const SPEC_CHECK_SOURCES: readonly SpecCheckSource[] = ['grammar', 'ears', 'analysis', 'variants', 'bugfix', 'migration', 'placeholder', 'quality', 'ai', 'terms', 'sources', 'frontMatter', 'secret', 'contract'];
 
 export interface SpecCheckFinding {
   /** `EARS005`, `SPEC104`, `EARS_FORM`, `ANALYZE_AMBIGUITY`, `BUGFIX_MISSING`, `SPEC_PLACEHOLDER`, `SPEC_SECRET`, … */
@@ -127,6 +130,11 @@ export interface SpecChecksOptions {
    * never do). Without it (nobody knows yet, or quality targets are turned off) no target is said to have no proof.
    */
   tested?: readonly string[];
+  /**
+   * DSI-7: the AI test sets of the project; an empty list says that it has none. Without it (they are turned off, or nobody knows
+   * yet) nothing is said about a feature that uses AI.
+   */
+  aiTestSets?: readonly AiTestSetFacts[];
   /**
    * TRC-7: the places of the requirements document that have a source, where the project wants one for every requirement;
    * an empty list says that none has. Without it (the project does not ask, or nobody knows yet) nothing is said.
@@ -448,6 +456,8 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
     const tested = new Set(file === 'requirements' ? options.tested : []);
     for (const target of qualityTargetsOf(markdown, { language: options.language, ...(file === 'requirements' ? { parsed } : {}) }).targets) {
       if (target.measuredBy || tested.has(target.criterionId)) continue;
+      // DSI-7 says that it has no test set
+      if (file === 'requirements' && options.aiTestSets && isAiTargetName(target.name)) continue;
       findings.push({
         code: 'SPEC_QUALITY_NO_PROOF',
         source: 'quality',
@@ -459,6 +469,13 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
         values: { id: target.criterionId, name: target.name },
         criterionId: target.criterionId,
       });
+    }
+  }
+
+  // DSI-7: what is still open about a feature that uses AI
+  if (requirements !== undefined && options.aiTestSets) {
+    for (const f of aiFindings(requirements, options.aiTestSets, { language: options.language, parsed })) {
+      findings.push({ code: f.code, source: 'ai', severity: f.severity, file: 'requirements', line: f.line, message: f.message, messageKey: `specs.ai.checks.${f.key}`, values: f.values, ...(f.criterionId ? { criterionId: f.criterionId } : {}), ...(f.code === 'SPEC_AI_NO_TARGET' ? { qualityTopic: 'ai_answers' as const } : {}) });
     }
   }
 

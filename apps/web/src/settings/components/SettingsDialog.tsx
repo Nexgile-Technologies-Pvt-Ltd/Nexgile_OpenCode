@@ -1,7 +1,8 @@
 /**
  * The settings pages' dialog (WEB-07): a native `<dialog>` opened with `showModal()`, as WEB-04's delete dialog. The
  * browser keeps the focus inside and the page behind inert; when it closes the focus goes back to the button that
- * opened it. Escape and clicks on the backdrop cancel it unless an action is running (`busy`).
+ * opened it. Escape and clicks on the backdrop cancel it unless an action is running (`busy`). A double click on its last
+ * button presses nothing on the page behind it.
  *
  * The dialog is rendered at the end of `<body>`, so one dialog can open another (a workspace's Secrets tab opens Add
  * secret) without a form inside a form; its submit and Escape stop there and never reach the dialog under it.
@@ -9,6 +10,7 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from './DialogSections'
+import { dropSecondClick } from './second-click'
 
 /** Pages with several dialogs can use the same scroll layout for all of them, including confirmations. */
 export const ScrollDialogBodyContext = createContext(false)
@@ -52,6 +54,7 @@ export function SettingsDialog({ title, description, children, actions, onClose,
     showDialog(dialog)
     return () => {
       dialog?.close()
+      dropSecondClick(window)
       if (opener?.isConnected && document.activeElement !== opener) opener.focus()
     }
   }, [])

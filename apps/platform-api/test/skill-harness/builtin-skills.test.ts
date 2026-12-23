@@ -100,6 +100,8 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'get-started': true,
   'import-from-jira': true,
   'link-design-to-code': true,
+  // describe-ai-behavior.test.ts
+  'describe-ai-behavior': true,
   // link-to-goals.test.ts
   'link-to-goals': true,
   'meeting-notes': true,

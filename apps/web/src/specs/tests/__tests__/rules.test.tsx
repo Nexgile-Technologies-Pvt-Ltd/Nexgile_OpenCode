@@ -134,7 +134,7 @@ describe('the page of the proposals', () => {
   })
   test('the tab Rules stands beside the others', () => {
     const html = render(<TestsNav {...AT} current="rules" />)
-    expect([...html.matchAll(/data-tests-nav-link="([^"]+)"/g)].map((m) => m[1])).toEqual(['cases', 'runs', 'bugs', 'rules'])
+    expect([...html.matchAll(/data-tests-nav-link="([^"]+)"/g)].map((m) => m[1])).toEqual(['cases', 'runs', 'bugs', 'rules', 'ai'])
     expect(html).toContain('aria-current="page" data-tests-nav-link="rules"')
   })
 })
