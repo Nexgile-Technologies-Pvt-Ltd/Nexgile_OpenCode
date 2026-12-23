@@ -31,7 +31,12 @@ const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
  * sources of all organisations spread over the hour (or the day) and one keeps its minute.
  */
 export function nextSyncAt(sourceId: string, everyMinutes: number, now: Date): Date {
-  const every = Math.min(KNOWLEDGE_SYNC_MINUTES.max, Math.max(KNOWLEDGE_SYNC_MINUTES.min, everyMinutes)) * MINUTE_MS
+  return nextTurnAt(sourceId, Math.min(KNOWLEDGE_SYNC_MINUTES.max, Math.max(KNOWLEDGE_SYNC_MINUTES.min, everyMinutes)), now)
+}
+
+/** The same for anything that has its turn every `everyMinutes`. */
+export function nextTurnAt(sourceId: string, everyMinutes: number, now: Date): Date {
+  const every = everyMinutes * MINUTE_MS
   const own = Number(BigInt(`0x${sha256(sourceId.toLowerCase()).slice(0, 12)}`) % BigInt(every))
   return new Date((Math.floor((now.getTime() - own) / every) + 1) * every + own)
 }

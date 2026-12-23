@@ -26,6 +26,8 @@ export interface TrackerShape {
   linkTypes: Array<{ name: string; outward: string; inward: string }>
   /** Jira Data Center: the own field that names a ticket's epic. */
   epicField: string | null
+  /** The own field of Jira Software that holds a ticket's sprints. */
+  sprintField: string | null
 }
 
 export interface ReadTicket {
@@ -47,9 +49,13 @@ export interface ReadTicket {
   components: string[]
   fixVersions: string[]
   affectsVersions: string[]
-  /** Names only. */
+  /** Names. */
   reporter: string | null
   assignee: string | null
+  /** The assignee's account in the tracker, which a person says whose it is (JSY-2.1). */
+  assigneeId: string | null
+  /** The name of the sprint it is in: the running one, else the next, else the last. */
+  sprint: string | null
   dueOn: string | null
   createdAt: Date
   changedAt: Date
@@ -75,6 +81,7 @@ export interface TicketQuery {
   /** Ids of own fields. */
   fields: readonly string[]
   epicField: string | null
+  sprintField: string | null
   size: number
 }
 
@@ -92,7 +99,7 @@ export interface TrackerClient {
   /** The ids of the project's tickets behind `after`, in their order. */
   ids(project: string, after: string | null): Promise<{ ids: string[]; next: string | null }>
   /** These tickets of the project; one that is not there is left out. */
-  some(ids: readonly string[], query: Pick<TicketQuery, 'project' | 'fields' | 'epicField'>): Promise<ReadTicket[]>
+  some(ids: readonly string[], query: Pick<TicketQuery, 'project' | 'fields' | 'epicField' | 'sprintField'>): Promise<ReadTicket[]>
 }
 
 /** Where a person opens a ticket. */

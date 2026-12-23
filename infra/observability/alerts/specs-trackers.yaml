@@ -1,0 +1,30 @@
+# Alerts as code for tickets from Jira that work items follow (JSY-2, apps/platform-api/src/trackers). Prometheus rule
+# format, as slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts, tests/specs-trackers.test.yaml (promtool)
+# and apps/platform-api/src/trackers/sync/__tests__/alerts.test.ts (every metric a rule reads is registered).
+#
+# No label carries an organisation, project, ticket, field or person. A lost webhook loses no change: the question every
+# five minutes finds it. So nothing here pages. `not_allowed` and `turned_off` are for the organisation's own Jira
+# administrator, and the project's page says them; they are not counted here.
+
+groups:
+  - name: specs-trackers
+    rules:
+      - alert: SpecsTrackerWebhooksNotRenewed
+        expr: |
+          sum(increase(tracker_webhook_checks_total{job="nexgile-platform-api",result="failed"}[2h])) > 0
+        for: 2h
+        labels: { severity: ticket, owner: JSY-2, service: nexgile-platform-api }
+        annotations:
+          title: A Jira webhook cannot be looked at or made again
+          summary: 'For two hours, every hourly look at a Jira webhook that Nexgile made failed.'
+          description: 'Its changes still arrive with the question every five minutes. The trackers.webhook_looked_at lines name the project and the reason.'
+          runbook_url: docs/runbooks/specs-trackers.md#webhooks
+      - alert: SpecsTrackerJobsDead
+        expr: |
+          sum(increase(jobs_dead_total{job="nexgile-platform-api",kind=~"trackers\\.(read|due|apply|hear|webhooks|remove)"}[1h])) > 0
+        labels: { severity: ticket, owner: JSY-2, service: nexgile-platform-api }
+        annotations:
+          title: Jobs of Jira projects dead
+          summary: 'A trackers.read, trackers.due, trackers.apply, trackers.hear, trackers.webhooks or trackers.remove job failed its last attempt in the last hour.'
+          description: 'A dead read or hear is caught up by the next question, a dead apply by the next change of its project; until then work items are behind their tickets. The job_dead lines of the worker name the job and the error.'
+          runbook_url: docs/runbooks/specs-trackers.md#dead-jobs

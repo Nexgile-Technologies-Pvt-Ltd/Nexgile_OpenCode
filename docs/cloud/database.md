@@ -971,6 +971,13 @@ The base tables:
   `confirmed_text`, `confirmed_key`, `unconfirmed_at`), and to `requirement_sources` the words a source was named for
   (`wording_key`) and the kind `conclusion`. The state of a rule is stored nowhere: `specs/rule-certainty.ts` works it out.
   `0225_rule_certainty_index.sql` indexes `confirmed_by` for the deletion of an account. Expand only.
+- `0226_tracker_sync.sql` (JSY-2) adds what keeps work items and tickets in step, on the tenant convention.
+  `tracker_sync`: for each copied project whether it is on, which side sets each field, what Jira's priorities mean, and its
+  webhook (the secret encrypted with the organisation's key; the index `tracker_sync_hook` finds the project of a message).
+  `tracker_links`: a work item and its ticket, one to one, with what was applied last. `tracker_people`: which member an
+  account of a Jira is, for each address of a Jira. `tracker_hints`: ids of tickets that a webhook named and that wait to be
+  read. All go with the copied project or the work item, a row of `tracker_people` with the member or the organisation.
+  `work_item_events.source` may also be `tracker` (its check is added `not valid` and then validated). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

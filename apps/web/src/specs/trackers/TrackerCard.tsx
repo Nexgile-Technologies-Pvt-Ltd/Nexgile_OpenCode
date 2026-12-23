@@ -32,6 +32,8 @@ export interface TrackerCardProps {
   detail: TrackerDetail | 'loading' | SpecsProblem | null
   /** JSY-1.2: the page **What the tickets become**. */
   mappingHref: string
+  /** JSY-2: the page **Work items follow the tickets**. */
+  syncHref: string
   /** JSY-1.2: **Import with the agent**, for whom it is. */
   importButton?: ReactNode
   onAction(action: TrackerAction): void
@@ -126,6 +128,9 @@ export function TrackerCard(p: TrackerCardProps) {
         {p.importButton}
         <ShellLink href={p.mappingHref} className="inline-flex min-h-9 items-center text-label-sm font-medium underline underline-offset-2" aria-label={t('specs.trackers.mapping.linkOf', { project: tracker.name })} data-tracker-mapping-link="">
           {t('specs.trackers.mapping.link')}
+        </ShellLink>
+        <ShellLink href={p.syncHref} className="inline-flex min-h-9 items-center text-label-sm font-medium underline underline-offset-2" aria-label={t('specs.trackers.sync.linkOf', { project: tracker.name })} data-tracker-sync-link="">
+          {t('specs.trackers.sync.link')}
         </ShellLink>
         <button
           type="button"

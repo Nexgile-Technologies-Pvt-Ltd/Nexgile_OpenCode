@@ -7,8 +7,8 @@
  * also how pausing, disconnecting and removing stop a run at once: they end it, and its job cannot store anything more.
  */
 import type { OrgTx } from '@nexgile/db'
-import { TRACKER_LIMITS, type Tracker, type TrackerConnectionKind, type TrackerDetail, type TrackerFieldRef, type TrackerRun } from '@nexgile/platform-client'
-import { nextSyncAt } from '../knowledge/sync-rules.ts'
+import { TRACKER_LIMITS, TRACKER_SYNC_LIMITS, type Tracker, type TrackerConnectionKind, type TrackerDetail, type TrackerFieldRef, type TrackerRun } from '@nexgile/platform-client'
+import { nextTurnAt } from '../knowledge/sync-rules.ts'
 import type { TrackerProjectRef, TrackerShape } from './client.ts'
 import { enqueueRead } from './queue.ts'
 
@@ -210,10 +210,15 @@ export async function setState(tx: OrgTx, trackerId: string, state: StoredState,
     where id = ${trackerId} and org_id = ${tx.orgId}`
 }
 
-/** Other own fields: every ticket is read again, from the first one. */
+/** Other own fields: every ticket is read again. */
 export async function setFields(tx: OrgTx, trackerId: string, fields: readonly string[], now: Date): Promise<void> {
-  await tx.named('trackers.fields')`
-    update tracker_projects set config = jsonb_set(config, '{fields}', ${JSON.stringify(fields)}::text::jsonb), changed_since = null, updated_at = ${now} where id = ${trackerId} and org_id = ${tx.orgId}`
+  await tx.named('trackers.fields')`update tracker_projects set config = jsonb_set(config, '{fields}', ${JSON.stringify(fields)}::text::jsonb) where id = ${trackerId} and org_id = ${tx.orgId}`
+  await readAllAgain(tx, trackerId, now)
+}
+
+/** The next run reads every ticket, from the first one. */
+export async function readAllAgain(tx: OrgTx, trackerId: string, now: Date): Promise<void> {
+  await tx.named('trackers.all_again')`update tracker_projects set changed_since = null, updated_at = ${now} where id = ${trackerId} and org_id = ${tx.orgId}`
   await tx.named('trackers.forget_bookmark')`update tracker_runs set after_id = null, page_token = null where org_id = ${tx.orgId} and tracker_id = ${trackerId}`
 }
 
@@ -221,10 +226,12 @@ export async function setAsked(tx: OrgTx, trackerId: string, now: Date): Promise
   await tx.named('trackers.asked')`update tracker_projects set asked_at = ${now} where id = ${trackerId} and org_id = ${tx.orgId}`
 }
 
-/** The next reading that nobody asked for: each project has a minute of its own. */
+/** The next reading that nobody asked for: each project has a minute of its own. One that is kept in step (JSY-2.1) is read more often. */
 export async function setNextRead(tx: OrgTx, trackerId: string, now: Date): Promise<void> {
   await tx.named('trackers.next')`
-    update tracker_projects set next_read_at = ${nextSyncAt(trackerId, TRACKER_LIMITS.everyMinutes, now)} where id = ${trackerId} and org_id = ${tx.orgId}`
+    update tracker_projects set next_read_at = case when exists (select 1 from tracker_sync where org_id = ${tx.orgId} and tracker_id = ${trackerId} and state = 'on')
+      then ${nextTurnAt(trackerId, TRACKER_SYNC_LIMITS.everyMinutes, now)}::timestamptz else ${nextTurnAt(trackerId, TRACKER_LIMITS.everyMinutes, now)}::timestamptz end
+    where id = ${trackerId} and org_id = ${tx.orgId}`
 }
 
 // ── runs ─────────────────────────────────────────────────────────────────────
@@ -236,8 +243,8 @@ export interface StartedRun {
 
 /** Tickets that changed this long before the last good run began are asked for again: two clocks, and Jira's own delay. */
 const OVERLAP_MS = 60 * 60_000
-/** How often a run also looks for tickets that are gone, when nobody asked for it. */
-const CHECK_EVERY_MS = 24 * 3_600_000
+/** How often a run also looks for tickets that are gone, when nobody asked for it; more often while work items are kept in step (JSY-2.1), for Jira tells nobody that a ticket went to another project. */
+const CHECK_EVERY_HOURS = { read: 24, inStep: 1 }
 
 /**
  * Starts a run of an active project in the caller's transaction; null when one is open. The first run reads every ticket,
@@ -246,14 +253,14 @@ const CHECK_EVERY_MS = 24 * 3_600_000
  */
 export async function startRun(tx: OrgTx, trackerId: string, opts: { now: Date; askedBy?: string | null }): Promise<StartedRun | null> {
   const id = Bun.randomUUIDv7()
-  const checkBefore = new Date(opts.now.getTime() - CHECK_EVERY_MS)
   const [run] = await tx.named('trackers.start')<StartedRun>`
     insert into tracker_runs (id, org_id, tracker_id, kind, since, after_id, checks, read, added, changed, unchanged, refused, next_step_at, asked_by, began_at, started_at)
     select ${id}, p.org_id, p.id, case when p.changed_since is null then 'full' else 'changes' end, p.changed_since - ${OVERLAP_MS} * interval '1 millisecond',
-      before.after_id, p.changed_since is null or ${opts.askedBy != null} or p.checked_at is null or p.checked_at < ${checkBefore},
+      before.after_id, p.changed_since is null or ${opts.askedBy != null} or p.checked_at is null
+        or p.checked_at < ${opts.now}::timestamptz - make_interval(hours => case when sync.state = 'on' then ${CHECK_EVERY_HOURS.inStep}::int else ${CHECK_EVERY_HOURS.read}::int end),
       coalesce(before.read, 0), coalesce(before.added, 0), coalesce(before.changed, 0), coalesce(before.unchanged, 0), coalesce(before.refused, 0),
       ${opts.now}, ${opts.askedBy ?? null}::uuid, coalesce(before.began_at, ${opts.now}), ${opts.now}
-    from tracker_projects p left join lateral (
+    from tracker_projects p left join tracker_sync sync on sync.org_id = p.org_id and sync.tracker_id = p.id left join lateral (
       select r.* from (select * from tracker_runs where org_id = p.org_id and tracker_id = p.id order by started_at desc, id desc limit 1) r
       where p.changed_since is null and r.kind = 'full' and r.state <> 'done' and r.finished_at is not null and r.after_id is not null
     ) before on true
@@ -304,11 +311,16 @@ export async function takeStep(tx: OrgTx, runId: string, step: number, holder: s
   if (!run) return null
   const tracker = await findTracker(tx, run.trackerId)
   if (!tracker) return null
+  const { trackerId: _, ...rest } = run
+  return { runId, step, holder, ...rest, tracker, heldUntil: await heldUntil(tx, tracker, now, runId) }
+}
+
+/** Until when the connection of the tracker gets no request: a run through it, other than `runId`, was told to wait. */
+export async function heldUntil(tx: OrgTx, tracker: Pick<TrackerRow, 'connectionId'>, now: Date, runId: string | null): Promise<Date | null> {
   const [held] = await tx.named('trackers.held')<{ until: Date | null }>`
     select max(r.next_step_at) as until from tracker_projects p join tracker_runs r on r.org_id = p.org_id and r.tracker_id = p.id
-    where p.org_id = ${tx.orgId} and p.connection_id = ${tracker.connectionId} and p.id <> ${tracker.id} and r.finished_at is null and r.waiting_code = 'too_many_requests' and r.next_step_at > ${now}`
-  const { trackerId: _, ...rest } = run
-  return { runId, step, holder, ...rest, tracker, heldUntil: held?.until ?? null }
+    where p.org_id = ${tx.orgId} and p.connection_id = ${tracker.connectionId} and r.id is distinct from ${runId}::uuid and r.finished_at is null and r.waiting_code = 'too_many_requests' and r.next_step_at > ${now}`
+  return held?.until ?? null
 }
 
 export type RunCounts = Partial<Record<'read' | 'added' | 'changed' | 'unchanged' | 'gone' | 'refused' | 'counted', number>>

@@ -360,7 +360,7 @@ describe('reading', () => {
   test('a project with more tickets than the limit is not read', async () => {
     const shop = own.project('SHOP', 'Web shop')
     const t = await add(await connect('own'), shop.id)
-    const [out] = [await runJob((await nextJob(t.id))!, { client: () => ({ open: async () => {}, project: async () => ({ externalId: shop.id, key: 'SHOP', name: 'Web shop' }), shape: async () => ({ types: [], statuses: [], fields: [], linkTypes: [], epicField: null }), count: async () => TRACKER_LIMITS.tickets + 1 }) as never })]
+    const [out] = [await runJob((await nextJob(t.id))!, { client: () => ({ open: async () => {}, project: async () => ({ externalId: shop.id, key: 'SHOP', name: 'Web shop' }), shape: async () => ({ types: [], statuses: [], fields: [], linkTypes: [], epicField: null, sprintField: null }), count: async () => TRACKER_LIMITS.tickets + 1 }) as never })]
     expect(out).toBe('failed')
     expect((await get(t.id)).run).toMatchObject({ state: 'failed', errorCode: 'too_many_tickets', read: 0 })
   })

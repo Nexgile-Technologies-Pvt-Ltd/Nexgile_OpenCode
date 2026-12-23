@@ -1371,6 +1371,19 @@ customers before the readers of a file are taken over (SRC-6, [#906](https://git
 - **Command and back on**: `kill specs.trackers`, then `set specs.trackers --enabled true`. Readings go on where they were,
   within 10 minutes. Guide: [../specs/jira.md](../specs/jira.md).
 
+### specs.tracker_sync
+
+- **When**: work items that follow their Jira tickets (JSY-2) get wrong values, or applying tickets loads the database.
+- **What stops**: no ticket changes a work item any more, whether Jira tells it or Nexgile asks, and no webhook is made in a Jira.
+  Messages of webhooks are still answered and change nothing. A Jira project can be told not to set fields any more, and
+  nothing else about it can be changed (403 `feature_disabled`).
+- **What people see**: the settings of a Jira project say that it is turned off. The fields that Jira sets stay read-only in work
+  items, so that nothing is typed that Jira would replace later.
+- **What stays**: reading tickets (`specs.trackers`), the import, and what tickets changed before.
+- **Command and back on**: `kill specs.tracker_sync`, then `set specs.tracker_sync --enabled true`. Each work item gets the values
+  its ticket has then, once, with the next change or question of its project. Runbook:
+  [specs-trackers.md](specs-trackers.md). Guide: [../specs/jira.md](../specs/jira.md#work-items-that-follow-their-tickets).
+
 ### specs.agent_tracker_items
 
 - **When**: importing tickets with the agent (JSY-1) misbehaves: the Specs tool `list_tracker_items` loads the database

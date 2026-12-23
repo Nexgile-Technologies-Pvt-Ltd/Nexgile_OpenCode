@@ -48,11 +48,12 @@ import {
   type RoadmapWindow,
 } from './model/roadmap-layout'
 import { NONE, type Section } from './model/sections'
-import { STATUS_KEYS } from '../items/model'
+import { setInJira, STATUS_KEYS } from '../items/model'
 import { roadmapBar, type BarPart, type RoadmapBarProps } from './RoadmapBar'
 import { MoreCards } from './BoardColumn'
 import { valueName } from './BoardView'
 import { statusLabel } from '../items/statuses'
+import { SetInJira } from '../items/ticket'
 
 export const LABEL_PX = 168
 export const AXIS_PX = 44
@@ -314,7 +315,7 @@ export function RoadmapView(props: RoadmapViewProps) {
   // ── "Unscheduled" dragged onto the chart ────────────────────────────────────
   const [ghost, setGhost] = useState<{ item: WorkItemListItem; x: number; y: number } | null>(null)
   const startGhost = (item: WorkItemListItem, e: ReactPointerEvent<HTMLElement>) => {
-    if (!editable || e.button !== 0 || props.saving.has(item.id)) return
+    if (!editable || e.button !== 0 || props.saving.has(item.id) || setInJira(item, 'dueDate')) return
     const x0 = e.clientX
     const y0 = e.clientY
     let moving = false
@@ -439,7 +440,7 @@ export function RoadmapView(props: RoadmapViewProps) {
           <li
             key={item.id}
             onPointerDown={(e) => ghostRef.current(item, e)}
-            className={`flex items-center justify-between gap-2 rounded-md border border-border bg-background px-2.5 py-2 text-label-sm ${editable ? 'cursor-grab touch-none' : ''}`}
+            className={`flex items-center justify-between gap-2 rounded-md border border-border bg-background px-2.5 py-2 text-label-sm ${editable && !setInJira(item, 'dueDate') ? 'cursor-grab touch-none' : ''}`}
             data-unscheduled={item.key}
           >
             <span className="min-w-0 truncate">
@@ -664,13 +665,14 @@ function DatesDialog(props: { item: WorkItemListItem; phases: readonly PhaseInfo
           </div>
           <div className="flex flex-col gap-1.5">
             <label htmlFor={`${id}-due`} className="text-label-sm font-medium">{t('specs.workItems.field.dueDate')}</label>
-            <input id={`${id}-due`} type="date" value={due} onChange={(e) => setDue(e.target.value)} disabled={!props.editable} className={field} data-dates-due="" />
+            <input id={`${id}-due`} type="date" value={due} onChange={(e) => setDue(e.target.value)} disabled={!props.editable || setInJira(item, 'dueDate')} className={field} data-dates-due="" />
+            <SetInJira item={item} field="dueDate" />
           </div>
         </div>
         {start !== '' && due !== '' && start > due && <p className="text-label-sm text-destructive">{t('specs.views.roadmap.datesOrder')}</p>}
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-phase`} className="text-label-sm font-medium">{t('specs.workItems.field.phase')}</label>
-          <select id={`${id}-phase`} value={phase} onChange={(e) => setPhase(e.target.value)} disabled={!props.editable} className={field} data-dates-phase="">
+          <select id={`${id}-phase`} value={phase} onChange={(e) => setPhase(e.target.value)} disabled={!props.editable || setInJira(item, 'phase')} className={field} data-dates-phase="">
             <option value={NONE}>{t('specs.views.groups.noPhase')}</option>
             {props.phases.map((p) => (
               <option key={p.id} value={p.id}>
@@ -678,6 +680,7 @@ function DatesDialog(props: { item: WorkItemListItem; phases: readonly PhaseInfo
               </option>
             ))}
           </select>
+          <SetInJira item={item} field="phase" />
         </div>
       </div>
     </SettingsDialog>

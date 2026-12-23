@@ -3,7 +3,8 @@
  * differ (the text's format, the level of a type, how a story names its epic) the caller says which one it is.
  *
  * Nothing here trusts an answer: a value of another kind than expected is as if it were not there, names are one line and
- * cut, and people are their names only: no address, no account id.
+ * cut, and people are their names only: no address. Of the assignee the account's id is kept too, by which a person says
+ * once who that is here (JSY-2.1): a name says it for nobody.
  */
 import { TRACKER_LIMITS, type TrackerCategory, type TrackerChange, type TrackerFieldKind, type TrackerLevel, type TrackerLink } from '@nexgile/platform-client'
 import type { ReadTicket, TrackerShape } from '../client.ts'
@@ -48,6 +49,18 @@ export function momentOf(value: unknown): Date | null {
   const at = new Date(value.replace(/([+-]\d{2})(\d{2})$/, '$1:$2'))
   return Number.isNaN(at.getTime()) || at.getUTCFullYear() < 1 || at.getUTCFullYear() > 9999 ? null : at
 }
+/** Cloud's `accountId`, and the `key` of Data Center, which stays when the sign-in name changes. */
+const accountOf = (value: unknown): string | null => (isObject(value) ? (lineOf(value.accountId) ?? lineOf(value.key)) : null)
+
+/** Cloud gives a sprint as an object, Data Center as `…Sprint@1f[id=7,state=ACTIVE,name=Sprint 7,startDate=…]`. */
+function sprintOf(value: unknown): string | null {
+  const sprints = (Array.isArray(value) ? value : []).slice(0, 200).flatMap((s: unknown) => {
+    const inText = (name: string) => (typeof s === 'string' ? new RegExp(`[[,]${name}=(.*?)(?=,[A-Za-z]+=|\\]$)`, 's').exec(s.slice(0, 5_000))?.[1] : isObject(s) ? s[name] : null)
+    const [name, state] = [lineOf(inText('name')), lineOf(inText('state'))]
+    return name ? [{ name, state: state?.toLowerCase() }] : []
+  })
+  return (sprints.find((s) => s.state === 'active') ?? sprints.find((s) => s.state === 'future') ?? sprints.at(-1))?.name ?? null
+}
 const dayOf = (value: unknown): string | null => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && momentOf(`${value}T00:00:00Z`) ? value : null)
 
 /** Jira's four categories; `undefined` is one of them, for a status nobody sorted. */
@@ -67,6 +80,7 @@ const FIELD_KINDS: Readonly<Record<string, TrackerFieldKind>> = { string: 'text'
 /** Fields of Jira's own apps that hold no words of a person. */
 const NO_WORDS = /:(?:gh-lexo-rank|gh-global-rank|gh-epic-(?:link|color|status)|gh-sprint|jpo-custom-field-parent|devsummarycf|viewerscustomfield)$/
 const EPIC_LINK = 'com.pyxis.greenhopper.jira:gh-epic-link'
+const SPRINT = 'com.pyxis.greenhopper.jira:gh-sprint'
 
 export function shapeOf(answers: { types: unknown; statuses: unknown; perType: unknown; fields: unknown; linkTypes: unknown }): TrackerShape {
   const inProject = new Set(listOf(answers.perType).flatMap((t) => listOf(t.statuses).flatMap((s) => idOf(s.id) ?? [])))
@@ -86,6 +100,7 @@ export function shapeOf(answers: { types: unknown; statuses: unknown; perType: u
       .slice(0, 2000),
     linkTypes: listOf(isObject(answers.linkTypes) ? answers.linkTypes.issueLinkTypes : null).flatMap((l) => (lineOf(l.name) ? [{ name: lineOf(l.name)!, outward: lineOf(l.outward) ?? '', inward: lineOf(l.inward) ?? '' }] : [])).slice(0, 200),
     epicField: idOf(own.find((f) => customOf(f) === EPIC_LINK)?.id),
+    sprintField: idOf(own.find((f) => customOf(f) === SPRINT)?.id),
   }
 }
 
@@ -128,7 +143,7 @@ function historyOf(changelog: unknown): TrackerChange[] {
 }
 
 /** A ticket of a search; null when it is none (no id, no key). `picked`: the own fields that are copied. */
-export function ticketOf(product: Product, issue: Json, picked: readonly string[], epicField: string | null): ReadTicket | null {
+export function ticketOf(product: Product, issue: Json, picked: readonly string[], { epicField, sprintField }: Pick<TrackerShape, 'epicField' | 'sprintField'>): ReadTicket | null {
   const externalId = numberIdOf(issue.id)
   const key = lineOf(issue.key)
   if (!externalId || !key) return null
@@ -156,6 +171,8 @@ export function ticketOf(product: Product, issue: Json, picked: readonly string[
     affectsVersions: namesOf(f.versions),
     reporter: nameOf(f.reporter),
     assignee: nameOf(f.assignee),
+    assigneeId: nameOf(f.assignee) ? accountOf(f.assignee) : null,
+    sprint: sprintField ? sprintOf(f[sprintField]) : null,
     dueOn: dayOf(f.duedate),
     createdAt: momentOf(f.created) ?? changedAt,
     changedAt,

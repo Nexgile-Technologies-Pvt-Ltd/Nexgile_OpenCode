@@ -113,6 +113,7 @@ import {
   WORK_ITEM_LINK_KINDS,
   WORK_ITEM_LINK_ORIGINS,
   WORK_ITEM_STATUSES,
+  WORK_ITEM_TICKET_FIELDS,
   WORK_ITEM_TABLE_COLUMNS,
   WORKSPACE_STATES,
   KNOWLEDGE_LOCKED_REASONS,
@@ -2326,6 +2327,12 @@ export const AUDIT_ACTIONS = {
     description: "A link was removed from a work item's Context.",
     sample: { item: 'NEX-12', fields: ['context'], linkId: '01a2273d-97a2-7000-9e62-918f72541ca1', contextKind: 'theme', targetId: '01a2273d-97a2-7000-9e62-918f72541ca3' },
   },
+  'specs.work_item.ticket_changed': {
+    targetType: 'work_item',
+    details: z.strictObject({ item: WorkItemDetails.shape.item, there: z.boolean(), problems: z.array(z.enum(WORK_ITEM_TICKET_FIELDS)).max(WORK_ITEM_TICKET_FIELDS.length) }),
+    description: 'JSY-2: the ticket that a work item follows was found (`there`), is not in its Jira project any more, or has other values than before that cannot be applied (the fields in `problems`). The item itself did not change.',
+    sample: { item: 'NEX-12', there: false, problems: [] },
+  },
   'specs.work_item.commented': {
     targetType: 'work_item',
     details: z.strictObject({ item: WorkItemDetails.shape.item, commentId: Uuid, source: z.enum(['person', 'agent', 'automation', 'mcp', 'api']), body_chars: Count }),
@@ -3161,6 +3168,31 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({}),
     description: 'JSY-1: such a set was removed. The projects that started from it keep their mapping.',
     sample: {},
+  },
+  // JSY-2.1: keeping work items and tickets in step (fields, ids and counts; never the name of a person or a priority).
+  'specs.tracker.sync_changed': {
+    targetType: 'tracker_project',
+    details: z.strictObject({ project_id: Uuid, on: z.boolean(), set_by_jira: z.array(z.enum(WORK_ITEM_TICKET_FIELDS)).max(WORK_ITEM_TICKET_FIELDS.length), priorities: Count, people: Count }),
+    description: 'JSY-2: a person changed how work items and the tickets of a project of the tracker are kept in step: whether they are (`on`), the fields that Jira sets, how many names of priorities got a meaning, and for how many accounts of Jira it was said who they are.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', on: true, set_by_jira: ['status', 'assignee'], priorities: 1, people: 12 },
+  },
+  'specs.tracker.webhook_made': {
+    targetType: 'tracker_project',
+    details: z.strictObject({ project_id: Uuid, by: z.enum(['person', 'nexgile']), again: z.boolean() }),
+    description: 'JSY-2: a webhook was made by which Jira tells of changed tickets: by a `person` in Jira, with the address and secret of the answer, or by `nexgile` through the connection. `again`: it replaced one.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', by: 'person', again: false },
+  },
+  'specs.tracker.webhook_removed': {
+    targetType: 'tracker_project',
+    details: z.strictObject({ project_id: Uuid, by: z.enum(['person', 'nexgile']) }),
+    description: 'JSY-2: the webhook was taken away; its messages are refused from then on. `by`: who had made it in Jira.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', by: 'nexgile' },
+  },
+  'specs.tracker.webhook_refused': {
+    targetType: 'tracker_project',
+    details: z.strictObject({ reason: z.enum(['missing', 'malformed', 'invalid']) }),
+    description: "JSY-2: a message of a project's Jira webhook was refused with 401, because its signature is missing or not made with the webhook's secret (at most one row per webhook a minute).",
+    sample: { reason: 'invalid' },
   },
   // JSY-5: a document's history from before Nexgile (ids and counts; never a name, a day or a quote).
   'specs.past_version.taken_over': {

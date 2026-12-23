@@ -8,7 +8,8 @@ export const TRACKER_DUE_JOB = 'trackers.due'
 /** Deletes the tickets of a removed project: `{ trackerId, step }`. */
 export const TRACKER_REMOVE_JOB = 'trackers.remove'
 
-const IN_TX = createJobQueue(
+/** Queues in the caller's transaction and nowhere else. */
+export const IN_TX = createJobQueue(
   new Proxy({} as Db, {
     get() {
       throw new Error('jobs of the trackers are enqueued in a transaction only')

@@ -39,7 +39,7 @@ import { openRequestsOf } from '../specs/project-requests/links.ts'
 import { keyOfRequest } from '../specs/project-requests/store.ts'
 import { dependenciesOf, keyOf, readItem, requireItem } from '../specs/work-items/records.ts'
 import { textArray } from '../specs/work-items/rules.ts'
-import { addComment, updateWorkItem, type WorkItemsContext } from '../specs/work-items/service.ts'
+import { addComment, setByTicket, updateWorkItem, type WorkItemsContext } from '../specs/work-items/service.ts'
 import { activeRuns, dailyCostDecision, lockOrgHandoff, personRateDecision, personRunsLastHour, runSpendToday, type HandoffLimit } from './limits.ts'
 import { activeRunOfItem, isFinal, itemKeyOf, readRun, type RunRow } from './store.ts'
 
@@ -331,7 +331,7 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
 
   // The claim: an unassigned item is the person's from now; a take-over reassigns it and tells the previous assignee.
   const work = input.work ?? env.work
-  if (!item.assigneeId || takeOver) {
+  if ((!item.assigneeId || takeOver) && !setByTicket(item).has('assignee')) {
     await updateWorkItem(tx, work, { userId: input.requestedBy, source: 'person', ...(input.meta ? { meta: input.meta } : {}) }, item.id, { assigneeId: input.requestedBy }, { ignoreVersion: true })
   }
 

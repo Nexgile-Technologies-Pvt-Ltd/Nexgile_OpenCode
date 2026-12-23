@@ -333,6 +333,8 @@ export const SPECS_MCP_ERROR_CODES = [
   'insufficient_scope',
   // TRC-1: a source named with a suggestion or a new document is not what it says (`details.sources`: which, and why)
   'source_refused',
+  // JSY-2: the item's ticket in Jira sets the field (`details.fields`, `details.key`): it is changed there
+  'set_in_tracker',
 ] as const
 export type SpecsMcpErrorCode = (typeof SPECS_MCP_ERROR_CODES)[number]
 

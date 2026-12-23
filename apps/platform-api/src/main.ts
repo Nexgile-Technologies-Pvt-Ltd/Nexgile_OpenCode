@@ -155,6 +155,8 @@ import { registerSourceRemovalJob } from './knowledge/connections/removal.ts'
 import { registerTrackerJobs, TRACKERS_FLAG } from './trackers/read.ts'
 import { registerTrackerRemovalJob } from './trackers/removal.ts'
 import { registerTrackerResolver } from './trackers/routes.ts'
+import { registerTrackerSyncJobs } from './trackers/sync/jobs.ts'
+import { syncEnabled } from './trackers/sync/routes.ts'
 import { registerAttachmentsJob } from './knowledge/attachments.ts'
 import { registerPageTextsJob } from './knowledge/page-corrections.ts'
 import { registerPicturesJob } from './knowledge/pictures/apply.ts'
@@ -733,12 +735,19 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SRC-2: the copies of a removed connection, when the person asked for them to go too
     registerSourceRemovalJob(registry)
     // JSY-1.1: tickets are read from the organisation's Jira page by page, and those of a removed project deleted
-    registerTrackerJobs(registry, {
-      connections: deps.knowledgeConnections,
-      enabled: (orgId) => deps.flags.isEnabled(TRACKERS_FLAG, { orgId }),
-      metrics: { tickets: metrics.trackerTickets, waits: metrics.trackerWaits, runs: metrics.trackerRuns },
-    })
+    const trackerMetrics = { tickets: metrics.trackerTickets, waits: metrics.trackerWaits, runs: metrics.trackerRuns }
+    registerTrackerJobs(registry, { connections: deps.knowledgeConnections, enabled: (orgId) => deps.flags.isEnabled(TRACKERS_FLAG, { orgId }), metrics: trackerMetrics })
     registerTrackerRemovalJob(registry)
+    // JSY-2.1: what a ticket says is applied to its work item, the tickets that a webhook named are read, and the webhooks looked after
+    registerTrackerSyncJobs(registry, {
+      connections: deps.knowledgeConnections,
+      auditSink: deps.auditSink,
+      publicUrl: config.publicUrl,
+      enabled: (orgId) => syncEnabled(deps, orgId),
+      onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+      metrics: trackerMetrics,
+      syncMetrics: { changes: metrics.trackerChanges, checks: metrics.trackerWebhookChecks },
+    })
     // DRD-1: files an older converter read, read again when an operator asks (bun run admin knowledge reconvert)
     registerReconvertJob(registry, { ...knowledgeDeps, metrics: { files: metrics.knowledgeReconvert, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
     // LNG-1.2: each passage gets its vector for the search by meaning, from the model beside this service or in the extract service

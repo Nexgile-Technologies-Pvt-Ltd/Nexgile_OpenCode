@@ -31,7 +31,7 @@ const detail = (over: Partial<TrackerDetail> = {}): TrackerDetail =>
   })
 const open = (over: Partial<TrackerRun>) => run({ state: 'running', phase: 'reading', finishedAt: null, ...over })
 const card = (over: Partial<Tracker> = {}, props: Partial<TrackerCardProps> = {}) =>
-  render(<TrackerCard tracker={tracker(over)} locale="en" now={NOW} canManage running={null} problem={null} detail={null} mappingHref="/o/acme/projects/SHOP/settings/tickets?mapping=1" onAction={nothing} onToggleDetail={nothing} {...props} />)
+  render(<TrackerCard tracker={tracker(over)} locale="en" now={NOW} canManage running={null} problem={null} detail={null} mappingHref="/o/acme/projects/SHOP/settings/tickets?mapping=1" syncHref="/o/acme/projects/SHOP/settings/tickets?sync=1" onAction={nothing} onToggleDetail={nothing} {...props} />)
 /** The actions of a card that can be pressed, and the others in brackets. */
 const buttons = (html: string) => [...html.matchAll(/<button([^>]*data-tracker-action="(\w+)"[^>]*)>/g)].map(([, attrs, action]) => (attrs!.includes('aria-disabled="true"') ? `(${action})` : action))
 const phaseIn = (html: string) => /data-tracker-phase="(\w+)"/.exec(html)![1]
@@ -146,7 +146,7 @@ describe('the card', () => {
     expect(projectHref(tracker())).toBe('https://fabrikam.atlassian.net/browse/SHOP')
     expect(projectHref(tracker({ address: 'https://jira.fabrikam.test/jira', key: 'Ü/1' }))).toBe('https://jira.fabrikam.test/jira/browse/%C3%9C%2F1')
     expect(card()).toMatch(/<a href="https:\/\/fabrikam\.atlassian\.net\/browse\/SHOP" target="_blank" rel="noopener noreferrer nofollow"/)
-    for (const address of ['http://jira.fabrikam.test', 'javascript:alert(1)//', 'nowhere']) expect([...card({ address }).matchAll(/<a [^>]*>/g)].filter(([link]) => !link.includes('data-tracker-mapping-link'))).toEqual([])
+    for (const address of ['http://jira.fabrikam.test', 'javascript:alert(1)//', 'nowhere']) expect([...card({ address }).matchAll(/<a [^>]*>/g)].filter(([link]) => !/data-tracker-(mapping|sync)-link/.test(link))).toEqual([])
   })
 
   test('names that try to be markup are text', () => {

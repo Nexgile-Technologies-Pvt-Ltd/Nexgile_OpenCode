@@ -632,6 +632,17 @@ export const FLAGS = [
     enforcedIn: 'the four route gates above, and trackers/read.ts (each start of a run and each of its jobs, per organisation)',
   },
   {
+    key: 'specs.tracker_sync',
+    description:
+      "Keeping work items and Jira tickets in step (JSY-2): while off, no change of a ticket is applied to its work item, what Jira's webhooks say is not read (they still answer 202), and the settings of a project cannot be changed (403 feature_disabled). The fields that Jira sets stay read-only, so nothing has to be sorted out afterwards; an Admin can still turn the sync of a project off, which gives the fields back, and take a webhook away. Once on again, everything that changed meanwhile is applied within minutes. Reading tickets and importing them go on.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.trackerSync.makeWebhook'] },
+    enforcedIn: 'the route gate above, trackers/sync/routes.ts (a change of the settings other than turning the sync off), and trackers/sync (each application of tickets, each message of a webhook and each look at one, per organisation)',
+  },
+  {
     key: 'specs.agent_tracker_items',
     description:
       'The Specs tool list_tracker_items (JSY-1): the tickets copied from Jira in groups with their numbers, which the built-in skill Import from Jira reads. While off it is not listed for any client and a call answers feature_disabled, telling the agent to import from an attached export instead; the project settings offer no import with the agent. Reading tickets from Jira, their mapping and what was imported stay.',
