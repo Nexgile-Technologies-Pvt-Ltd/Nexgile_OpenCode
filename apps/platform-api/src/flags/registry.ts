@@ -2138,6 +2138,17 @@ export const FLAGS = [
         'specs.testBugs.attachments',
         // TST-7: Create regression test
         'specs.testBugs.regressionCase',
+        // DSI-7: the test sets of features that use AI
+        'specs.aiTestSets.list',
+        'specs.aiTestSets.import',
+        'specs.aiTestSets.get',
+        'specs.aiTestSets.rename',
+        'specs.aiTestSets.remove',
+        'specs.aiTestSets.cases',
+        'specs.aiTestSets.export',
+        'specs.aiTestSets.importResult',
+        'specs.aiTestSets.count',
+        'specs.aiTestSets.removeResult',
       ],
     },
     enforcedIn: 'mcp/tools/list-test-cases.ts, get-test-case.ts and file-bug.ts (feature_disabled), specs/attachments.ts (an upload to a test case, an execution or a bug answers 403 feature_disabled), testing/bugs.ts (the resolution job skips while off) and the web app (the Tests tab)',
@@ -2284,6 +2295,17 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.testRuns.importResults', 'specs.testRuns.exportCases', 'specs.testAccounts.environments'] },
     enforcedIn: 'the route gates above, testing/rule-tests.ts (requireRuleTests, for rules.ts and runs.ts), testing/rule-sightings.ts (results and points), testing/agent-run.ts (the confirmation and the environments), specs/feature-rules.ts (beside the rules) and the Specs MCP tool propose_test_cases',
+  },
+  {
+    key: 'specs.ai_features',
+    description:
+      'Specs for features that use AI (DSI-7): while off, the AI behaviour section, its template and its targets are not offered, the checks say nothing about them, and no test set or result is imported, renamed or counted (403 feature_disabled). Test sets and results that are there can be read, downloaded and deleted, and the test cases that they recorded stay. Test sets are also off while specs.tests is.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.aiTestSets.import', 'specs.aiTestSets.rename', 'specs.aiTestSets.importResult', 'specs.aiTestSets.count'] },
+    enforcedIn: 'the route gates above, specs/checks/handlers.ts (the checks, per organisation), specs/specs.ts (the template of a new spec) and the web app (the section, the dialog and the buttons)',
   },
   {
     key: 'specs.old_specs',

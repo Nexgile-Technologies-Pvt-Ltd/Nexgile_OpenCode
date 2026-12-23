@@ -50,6 +50,7 @@ export const SOURCE_KEYS: Record<SpecCheckSource, string> = {
   terms: 'specs.productDocs.checks.source.terms',
   sources: 'specs.productDocs.checks.source.sources',
   quality: 'specs.productDocs.checks.source.quality',
+  ai: 'specs.productDocs.checks.source.ai',
   frontMatter: 'specs.productDocs.checks.source.frontMatter',
   secret: 'specs.productDocs.checks.source.secret',
   contract: 'specs.contracts.checks.source',

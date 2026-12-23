@@ -56,7 +56,7 @@ test('edit, discard and save a template: the next spec starts from it, an existi
 
   await openTemplates(page, team, 'TPL')
   await expect(page.locator('[data-template-placeholders]')).toContainText(en('specs.project.templates.placeholders', { titlePlaceholder: '{{title}}', descriptionPlaceholder: '{{description}}' }))
-  await expect(page.locator('[data-template-type]')).toHaveCount(23) // 19, DOC-3's Decision, and RPL-2's three of a data migration
+  await expect(page.locator('[data-template-type]')).toHaveCount(24) // 19, DOC-3's Decision, RPL-2's three of a data migration, and DSI-7's requirements of a feature that uses AI
   await expect(page.locator('[data-template-list] h3')).toHaveText([en('specs.project.templates.group.spec'), en('specs.project.templates.group.product'), en('specs.project.templates.group.design'), en('specs.project.templates.group.workItem')])
   await expect(typeButton(page, 'spec-requirements')).toHaveAttribute('aria-current', 'true')
   await expect(state(page)).toHaveAttribute('data-template-state', 'built-in')

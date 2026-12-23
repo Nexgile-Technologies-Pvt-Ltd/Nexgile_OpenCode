@@ -573,6 +573,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.testAccounts.environments', 'RUL-8'],
   ['specs.testExecutions.*', 'TST-3'],
   ['specs.testBugs.*', 'TST-5'],
+  ['specs.aiTestSets.*', 'DSI-7'],
   ['skills.library.*', 'SAG-03'],
   ['objects.*', 'PLT-17'],
   ['storage.*', 'PLT-17'],

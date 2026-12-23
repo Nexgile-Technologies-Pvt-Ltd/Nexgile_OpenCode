@@ -53,6 +53,7 @@ export const TEMPLATE_TYPE_KEYS: Record<TemplateTypeName, string> = {
   'spec-bugfix-design': 'specs.project.templates.type.specBugfixDesign',
   'spec-bugfix-tasks': 'specs.project.templates.type.specBugfixTasks',
   'spec-migration-requirements': 'specs.project.templates.type.specMigrationRequirements',
+  'spec-ai-requirements': 'specs.project.templates.type.specAiRequirements',
   'spec-migration-design': 'specs.project.templates.type.specMigrationDesign',
   'spec-migration-tasks': 'specs.project.templates.type.specMigrationTasks',
   'steering-product': 'specs.project.templates.type.steeringProduct',

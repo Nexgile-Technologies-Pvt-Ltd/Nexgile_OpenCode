@@ -302,7 +302,9 @@ test('a usual spec has no rehearsals; with the switch off the template is not of
     await openShown(page, team, specsPaths.project(team.orgSlug, KEY), page.getByRole('button', { name: en('specs.project.specs.newSpec') }))
     await page.getByRole('button', { name: en('specs.project.specs.newSpec') }).click()
     await expect(page.locator('[data-settings-dialog="new-spec"]')).toBeVisible()
-    await expect(page.locator('[data-new-spec-template]')).toHaveCount(0)
+    // the other templates have switches of their own and stay
+    await expect(page.locator('[data-spec-template="ai_feature"]')).toBeVisible()
+    await expect(page.locator('[data-spec-template="data_migration"]')).toHaveCount(0)
   } finally {
     await setFlag('specs.data_migration', '--remove-deny-org', team.orgSlug)
   }

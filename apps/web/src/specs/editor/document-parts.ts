@@ -12,6 +12,8 @@ import '../suggestions'
 // SPC-08: the Checks tab and Insert EARS criterion
 import '../checks'
 import '../quality'
+// DSI-7: AI behaviour
+import '../ai'
 // SGN-6: Insert a shared requirement, and For other projects
 import '../shared-requirements'
 import '../variants'

@@ -68,6 +68,8 @@
  *   '<KEY>/tests/bugs'                   the project's bugs (TST-5), with the list's filters in `?…`
  *   '<KEY>/tests/bugs/<n>'               a bug, `BUG-<n>` (TST-5)
  *   '<KEY>/tests/links'                  the rules proposed for the project's test cases, `?feature=<document id>` (DBR-7)
+ *   '<KEY>/tests/ai'                     the test sets of features that use AI (DSI-7)
+ *   '<KEY>/tests/ai/<setId>'             a test set, with the runs it shows in `?run=…&against=…` (DSI-7)
  *   '<KEY>/files/<id>'                   a Word file or a PDF the person asked for (SGN-3)
  *   '<KEY>/security'                     the project's security findings the person may see (IMP-10), `?state=…`
  *   '<KEY>/security/<id>'                a security finding, for the people on its list (IMP-10)
@@ -222,6 +224,9 @@ export type SpecsRoute =
   | { page: 'testBugs'; key: string }
   /** DBR-7: the rules that the agent proposed for the project's test cases. */
   | { page: 'testLinks'; key: string }
+  /** DSI-7: the test sets of features that use AI, and one by its id. */
+  | { page: 'aiTestSets'; key: string }
+  | { page: 'aiTestSet'; key: string; setId: string }
   | { page: 'testBug'; key: string; number: number }
   /** IMP-10: the security findings the person may see, and one by its id. */
   /** SGN-3: a Word file or a PDF the person asked for. */
@@ -452,6 +457,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
       return TEST_CASE_NUMBER.test(fourth) ? { page: 'testBug', key, number: Number(fourth) } : NOT_FOUND
     }
     if (third === 'links') return fourth === undefined ? { page: 'testLinks', key } : NOT_FOUND
+    if (third === 'ai') {
+      if (fourth === undefined) return { page: 'aiTestSets', key }
+      return UUID.test(fourth) ? { page: 'aiTestSet', key, setId: fourth.toLowerCase() } : NOT_FOUND
+    }
     if (third !== 'cases' || fourth === undefined || !TEST_CASE_NUMBER.test(fourth)) return NOT_FOUND
     return { page: 'testCase', key, number: Number(fourth) }
   }
@@ -1231,6 +1240,14 @@ export function testRunPath(orgSlug: string, key: string, runId: string, search 
 /** The rules proposed for the project's test cases (DBR-7), of one feature document when given. */
 export function testLinksPath(orgSlug: string, key: string, documentId: string | null = null): string {
   return `${testsPath(orgSlug, key)}/links${documentId ? `?feature=${enc(documentId)}` : ''}`
+}
+
+/** The test sets of features that use AI (DSI-7), and one of them with what its page shows (`?run=…`, `tests/ai/model.ts`). */
+export function aiTestSetsPath(orgSlug: string, key: string): string {
+  return `${testsPath(orgSlug, key)}/ai`
+}
+export function aiTestSetPath(orgSlug: string, key: string, setId: string, search = ''): string {
+  return `${aiTestSetsPath(orgSlug, key)}/${enc(setId)}${search}`
 }
 
 /** The project's bugs (TST-5), with the list's filters when given (`?status=unresolved`, `tests/bugs-model.ts`). */

@@ -79,7 +79,7 @@ approving.
 
 ## The questions
 
-The catalogue is data in [`quality-catalogue.ts`](../../packages/spec-model/src/quality-catalogue.ts): 43 entries in 19
+The catalogue is data in [`quality-catalogue.ts`](../../packages/spec-model/src/quality-catalogue.ts): 46 entries in 20
 topics, each with a question, a sentence in three languages, its blanks, the usual values and how the target is tested.
 Tests hold three rules: every sentence, filled with its examples, passes the grammar and the check for vague words;
 every usual value has a source with an https address and the day somebody read it; a web shop's questions cover the main
@@ -108,7 +108,7 @@ asks about each (`TOPICS_OF_ISO_25010`, which a test compares with this table):
 
 | Characteristic | Topics |
 |---|---|
-| Functional suitability | Right results |
+| Functional suitability | Right results, Answers of an AI |
 | Performance efficiency | Answer time, Load |
 | Compatibility | Other systems |
 | Interaction capability | Easy to use, Accessibility, Languages |

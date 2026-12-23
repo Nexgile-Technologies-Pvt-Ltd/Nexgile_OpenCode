@@ -4505,6 +4505,35 @@ database. Kill switch `specs.goals`.
 - **Events**: `specs.goals.changed` (how many were added, changed and removed), `.explained`, `.decided`, `.proposed` and
   `.work_decided`, all sent as `goals.changed`, with ids and counts; never a goal's words, a title or a reason.
 
+## Test sets of features that use AI
+
+`src/testing/ai-sets/` (DSI-7, #1103; migration `0343_ai_test_sets.sql`): the cases a feature that uses AI is tested with, in
+versions, and what each run came to ([docs/specs/ai-features.md](../../docs/specs/ai-features.md)). Nexgile runs no model: the
+customer's own program does, and its results are imported. How the section **AI behaviour** and its targets are read from a text,
+and how a run is judged and compared, is `@nexgile/spec-model/ai-behavior`, without a database. Kill switch `specs.ai_features`;
+`specs.tests` turns test sets off too.
+
+| Route | Right | Notes |
+|---|---|---|
+| `GET /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets` | `tests.read` | Every test set with its last run, the number of targets that name it and how many of them that run misses |
+| `POST …/ai-test-sets/imports?set=&name=&sheet=&check=` | `tests.write` | The body is the file, CSV or `.xlsx`. With `check=true` nothing is stored: the answer is what the import would do. The same cases again store nothing |
+| `GET …/ai-test-sets/:setId` | `tests.read` | Its versions, its newest 50 runs with their counts by group, and its targets with what the last run says. Which two runs are compared is the page's own choice |
+| `PATCH …/ai-test-sets/:setId`, `DELETE …/ai-test-sets/:setId` | `tests.write`, `tests.manage` | Another name; delete it with its versions and runs |
+| `GET …/ai-test-sets/:setId/cases`, `GET …/cases.csv` | `tests.read` | The cases of a version, also only those that a run got wrong |
+| `POST …/ai-test-sets/:setId/results?version=&model=&ranOn=&check=` | `tests.write` | What came out of a run, by case or by group |
+| `POST …/results/:resultId/count` | `tests.write` | Records the last run again, for targets that changed after it |
+| `DELETE …/results/:resultId` | `tests.write` | Removes a result; the one before it counts again |
+
+- **A version never changes** and results rest on it. `file.ts` leaves out a row of a test set that it cannot read and names it,
+  but refuses a run with one: with holes it would count for more than it is.
+- **A missed target fails its criterion** (`record.ts`). The last run is one completed test run, with a test case for each target
+  that names the test set (`ai_target_cases`), so everything that shows the tests of a criterion shows it.
+- **The document decides which targets there are.** They are read from the texts each time; a changed target is not counted
+  until somebody presses **Count the last run again** or imports the next run.
+- **Personal data** goes through the organisation's rules (DSI-6) before anything is stored, as in an import of test cases.
+- **Events**: `specs.ai_test_set.imported`, `.renamed`, `.deleted` and `.exported`, `specs.ai_test_result.imported`, `.counted` and `.deleted`,
+  with ids and counts; never a case, a name or the model.
+
 ## Questions for people
 
 `src/specs/question-sets/` (SCP-6, #1055; migrations `0308_question_sets.sql` and `0309_question_sets_index.sql`): what people of
