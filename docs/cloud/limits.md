@@ -661,6 +661,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledgeConnections.unreadFiles` (GET /api/v1/orgs/:orgId/knowledge-unread-files) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.update` (PATCH /api/v1/orgs/:orgId/knowledge-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.validity.set` (PUT /api/v1/orgs/:orgId/knowledge-connections/:connectionId/validity) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-4 |
+| `specs.knowledgeMail.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-mail-address) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-13 |
+| `specs.knowledgeMail.make` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-mail-address) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SRC-13 |
+| `specs.knowledgeMail.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-mail-address) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SRC-13 |
 | `specs.knowledgeRemovals.create` (POST /api/v1/orgs/:orgId/knowledge/:fileId/legal-deletion) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.knowledgeRemovals.get` (GET /api/v1/orgs/:orgId/knowledge-removals/:removalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.knowledgeRemovals.list` (GET /api/v1/orgs/:orgId/knowledge-removals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1280,6 +1283,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `webhooks.github` (POST /api/v1/webhooks/github) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.gitlab` (POST /api/v1/webhooks/gitlab/:installationId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.jira` (POST /api/v1/webhooks/jira/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | JSY-2 |
+| `webhooks.mail` (POST /api/v1/webhooks/mail) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
 | `workspaces.access.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/access) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.access.remove` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.access.set` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
@@ -1341,6 +1345,7 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `webhooks.jira`: messages of one Jira project's webhook | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 50 | 1 s | 202 and dropped, and the next reading finds the change; counted once the signature is good | JSY-2 |
 | `webhooks.azure_boards`: messages of the service hooks of one project of Azure DevOps | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 50 | 1 s | 202 and dropped, and the next reading finds the change; counted once the secret is good | JSY-4 |
 | `webhooks.figma`: messages of the webhook of one file in Figma | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 10 | 1 s | 200 and dropped (Figma takes no other answer for received), and the next reading finds the change; counted once the passcode is good | DSI-5 |
+| `webhooks.mail`: emails to the addresses of one organisation | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 60 | 1 min | 202 and dropped, with `later: true`: the mail service has the sender's server try again | SRC-13 |
 | `workspaces.create`: workspaces created | organisation | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.start`: starts and stops | workspace | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.stop`: starts and stops | workspace | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
@@ -1462,6 +1467,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `webhooks.github` | request | 25 MiB | — | 413 `payload_too_large` | PLT-05 |
 | A request body of `webhooks.gitlab` | request | 1 MiB | — | 413 `payload_too_large` | PLT-05 |
 | A request body of `webhooks.jira` | request | 5 MiB | — | 413 `payload_too_large` | JSY-2 |
+| A request body of `webhooks.mail` | request | 25 MiB | — | 413 `payload_too_large` | SRC-13 |
 | A request body of `workspaces.codeIndex.rebuild` | request | 1 KiB | — | 413 `payload_too_large` | SAG-07 |
 | Time to answer a request | request | 30 s (`PLATFORM_REQUEST_TIMEOUT_MS`) | — | 503 `unavailable` | PLT-01 |
 

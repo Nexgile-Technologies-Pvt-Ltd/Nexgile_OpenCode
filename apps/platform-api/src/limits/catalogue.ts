@@ -7,7 +7,7 @@
  * A handler that counts a new limit itself adds it to HAND_COUNTED_LIMITS from the constant it uses, so the document
  * and the policy test see it.
  */
-import { ORG_EXPORTS_PER_DAY, PR_RESCAN_MINUTES, ROUTES, TRACKER_SYNC_LIMITS, type HttpMethod, type RouteAuth, type RouteScope, type RouteTable } from '@nexgile/platform-client'
+import { type HttpMethod, KNOWLEDGE_MAIL_LIMITS, ORG_EXPORTS_PER_DAY, PR_RESCAN_MINUTES, ROUTES, type RouteAuth, type RouteScope, type RouteTable, TRACKER_SYNC_LIMITS } from '@nexgile/platform-client'
 import { AUDIT_EXPORTS_PER_ORG_HOUR, AUDIT_LIST_PER_ORG_MINUTE } from '../audit/handlers.ts'
 import { testConfig } from '../config.ts'
 import { createHandlers } from '../handlers.ts'
@@ -243,6 +243,15 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     limit: FIGMA_WEBHOOKS_PER_SECOND,
     windowSeconds: 1,
     over: '200 and dropped (Figma takes no other answer for received), and the next reading finds the change; counted once the passcode is good',
+  },
+  {
+    route: 'webhooks.mail',
+    action: 'webhook_deliveries',
+    what: 'emails to the addresses of one organisation',
+    key: 'installation',
+    limit: KNOWLEDGE_MAIL_LIMITS.perOrgMinute,
+    windowSeconds: 60,
+    over: '202 and dropped, with `later: true`: the mail service has the sender\'s server try again',
   },
   { route: 'workspaces.create', action: 'workspace_creates', what: 'workspaces created', key: 'org', limit: WORKSPACE_CREATES_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   ...(['workspaces.start', 'workspaces.stop'] as const).map((route) => ({

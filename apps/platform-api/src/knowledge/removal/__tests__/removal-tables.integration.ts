@@ -105,6 +105,7 @@ const HOLDS_NONE: Record<string, string> = {
   'the components of an SAP or Salesforce project, by the names in its repositories': `vendor_inventories vendor_objects vendor_files`,
   'what was measured of a system that runs, from a file of numbers that a person sends to the project': `measurement_imports measurement_series requirement_source_measurements`,
   'a question for documents that are not here yet, which goes with its answer': `knowledge_source_asks`,
+  'the address of a project for emails, and that an email came, by a digest of its id': `knowledge_mail_addresses knowledge_mails`,
   'folders and settings of a source, never a file of it': `knowledge_connections knowledge_folders knowledge_source_folders knowledge_sources knowledge_sync_runs`,
 }
 const NONE = Object.values(HOLDS_NONE).flatMap((tables) => tables.split(/\s+/).filter(Boolean))

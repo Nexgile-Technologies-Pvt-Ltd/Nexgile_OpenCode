@@ -3041,6 +3041,19 @@ function sharedSourceFixture(make: (s: { sourceId: string; projectId: string }, 
   }
 }
 
+/** SRC-13: a project of A with an address for forwarded emails. */
+function mailAddressFixture(over: { body?: unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const s = await aKnowledgeSource(ctx)
+      const localPart = `sec-asecret${String(++n).padStart(6, '0')}`
+      await ctx.world.t.admin`insert into knowledge_mail_addresses (org_id, project_id, local_part, created_by) values (${A(ctx)}, ${s.projectId}, ${localPart}, ${ctx.members.A.owner.userId})`
+      const input = (orgId: string) => ({ params: { orgId, projectId: s.projectId }, ...over })
+      return { input: input(A(ctx)), ids: [...s.ids, s.projectId, localPart], mixed: input(B(ctx)) }
+    },
+  }
+}
+
 /** KB-3: a note of A's project written in the editor (its document's title and text are secrets of A). */
 async function aKnowledgeNote(ctx: TwoOrgContext): Promise<{ fileId: string; documentId: string; ids: string[] }> {
   const f = await aKnowledgeFile(ctx)
@@ -3405,6 +3418,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     exempt: "Figma's webhook: carries the passcode of the one file it belongs to and takes no organisation id; an unknown id, a wrong passcode and none all answer 401 (specs/frames/__tests__/frames.integration.ts)",
     // the passcode is in the message, so one without a body is no message (400)
     signedOut: { request: { params: { hookId: '00000000-0000-7000-8000-000000000000' }, body: {} }, status: 401, code: 'unauthenticated' },
+  },
+  'webhooks.mail': {
+    exempt: "Emails to the addresses of projects: our mail service hands them in with a secret of the deployment and names no organisation; without the secret it answers 401, and who sent an email decides whether it is taken (knowledge/mail/__tests__/knowledge-mail.integration.ts)",
   },
   'webhooks.github': {
     exempt: "GitHub's webhook: signed with the App's secret and takes no organisation id; deliveries are routed by their installation (github-webhooks.integration.ts)",
@@ -4698,6 +4714,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledgeShared.projects.change': sharedSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId }, body: { only: false } })),
   'specs.knowledgeShared.asks': { setup: async (ctx) => { const { input, ids } = await sharedSourceFixture((_s, orgId) => ({ params: { orgId } })).setup!(ctx); return { input, ids } } },
   'specs.knowledgeShared.ask': sharedSourceFixture((s, orgId) => ({ params: { orgId, projectId: s.projectId }, body: { note: 'the policies' } })),
+  // SRC-13: the address of A's project for forwarded emails
+  'specs.knowledgeMail.get': mailAddressFixture(),
+  'specs.knowledgeMail.make': mailAddressFixture({ body: {} }),
+  'specs.knowledgeMail.remove': mailAddressFixture(),
   'specs.knowledgeShared.dropAsk': sharedSourceFixture((s, orgId) => ({ params: { orgId, projectId: s.projectId } })),
   // SRC-19: A's file, which a member of B wants gone, and the report of what A removed
   'specs.knowledgeRemovals.preview': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),

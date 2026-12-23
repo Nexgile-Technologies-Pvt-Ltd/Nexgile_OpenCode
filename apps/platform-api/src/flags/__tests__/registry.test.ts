@@ -25,9 +25,10 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models)', () => {
+  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
+      ['specs.knowledge_mail', false, '2027-06-20'],
       ['specs.hosted_model', false, '2027-06-17'],
       ['specs.knowledge_connected_sources', false, '2027-06-20'],
       ['specs.knowledge_recordings', false, '2027-06-20'],
@@ -201,6 +202,7 @@ describe('the registry', () => {
       // SRC-8: sharing a source with projects, and asking for one (reading both, and taking an ask back, are not behind it)
       'specs.knowledgeShared.projects.change': 'specs.knowledge_shared_sources',
       'specs.knowledgeShared.ask': 'specs.knowledge_shared_sources',
+      'specs.knowledgeMail.make': 'specs.knowledge_mail',
       'specs.knowledgeRemovals.preview': 'specs.knowledge_removals',
       'specs.knowledgeRemovals.create': 'specs.knowledge_removals',
       'specs.knowledgeConnections.create': 'specs.knowledge_connections',

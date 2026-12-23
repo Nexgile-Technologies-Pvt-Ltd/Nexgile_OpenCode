@@ -799,6 +799,37 @@ whom, the date and time (UTC), the names of the attached files, and what was wri
   addresses, as they do at first, each email waits for a decision; values cannot be hidden in it. An organisation that
   stores many emails may want to allow email addresses ([personal-data.md](personal-data.md)).
 - An Outlook email that was written in rich text only is read from its plain text, without its tables.
+- To send an email in without saving it, [forward it](#emails-that-you-forward).
+
+### Emails that you forward
+
+Where your operator turned it on, a project has an address of its own, and an email that you forward to it becomes a file: no
+saving, no uploading. The project's **Knowledge** page shows it under **Forwarded emails**.
+
+- **Make an address** (Editors and above). **Copy** puts it in the clipboard. It looks like `shop-qwmznxbvkdjf@…`; save it as a
+  contact to have it at hand.
+- **Who can send**: only people who can add files to this project, and only from the email address of their account. Every other
+  email is refused, and its sender is told no more than that. So the address is no secret.
+- **What arrives**: the email as a file with its subject, date and text, in the folder **Emails**, and the files attached to it
+  beside it, each leading to the other. Rename the folder or move it as you like: new emails follow it. It takes a few minutes at
+  most. Pictures inside the text do not count as attached.
+- **It counts as a conversation** ([how much a source counts](#how-much-a-source-counts)): what somebody said that day. Agents quote
+  it as that, with its date, never as a rule. When it holds a decision that counts, write the decision down in a document, or give the
+  file another level.
+- **Quoted replies are there once.** Mail programs copy the whole conversation below each answer. A quote that only repeats what
+  stands in the email anyway is left out, with `…` in its place; the file you download is whole.
+- **Change address** and **Remove address** (Owners and Admins of the project): the old address takes nothing from that moment on. The
+  files that came stay.
+- **Limits**: 50 emails a day for one person, 25 MB an email. An email that arrives twice is one file.
+
+An email is refused, and comes back to you, when:
+
+- it comes from another address than that of your account, or that address is not confirmed;
+- your company's mail server does not prove that it is yours (SPF or DKIM, which nearly every company has);
+- a rule in your mailbox redirected it: forward it yourself;
+- the project is archived, the address was changed, or you sent 50 today.
+
+Then save the email and [upload it](#how-a-saved-email-is-read).
 
 ## Recorded meetings
 

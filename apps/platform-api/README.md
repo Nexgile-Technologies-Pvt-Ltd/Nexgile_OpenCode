@@ -4783,6 +4783,16 @@ anyone else gets 404, signed out 401.
   version (`speakers.ts`), `specs.knowledge.recording.*` downloads and deletes a kept recording, `orgs.keepRecordings.*` is the
   organisation's setting (`settings.specs.keepRecordings`). `__tests__/speech-models.test.ts` hears a real recording where
   `bun run models:fetch-speech` was run; the other tests use made-up models (`__tests__/meeting.ts`).
+- **Forwarded emails** (`mail/`, SRC-13, [ADR 0030](../../docs/adr/0030-incoming-mail.md)), behind the flag `specs.knowledge_mail` and
+  the settings `PLATFORM_INBOUND_MAIL_DOMAIN` and `_SECRET`. `specs.knowledgeMail.get|make|remove` is the address of a project
+  (`address.ts`, migration `0332_knowledge_mail.sql`): whoever may add files makes the first one, `knowledge.decide` changes it.
+  `webhooks.mail` takes the raw email from our mail Worker (`infra/cloudflare/worker/mail.ts`) and answers `{ taken }`, never why not.
+  `sender.ts` says who sent it, from the field that Cloudflare writes on top and nothing below it; `receive.ts` asks whether that
+  person may add files there now, stores the email through the same service as an upload, in the folder that `folder_id` names, with
+  the trust level `conversation` and the email's own date, and keeps a digest of its id for 7 days. `ingest.ts` then makes the attached
+  files as for any `.eml`.
+- **Quoted replies once** (`convert/quotes.ts`, SRC-13): a quote whose every sentence stands elsewhere in the conversation becomes
+  `> …`; one with an answer right below it stays.
 - **Drawings and pictures** (DRD-8). `convert/flow.ts` turns boxes and lines into steps (`A -> [yes] -> B`): a line leads to
   the box it is fastened to, or to the one its end lies at, and a small text box beside it is its label.
   `convert/drawing-shapes.ts` reads the shapes of PowerPoint, Word (`convert/docx-drawings.ts`, VML too) and Excel

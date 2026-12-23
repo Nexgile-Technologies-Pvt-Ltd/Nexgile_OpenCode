@@ -17,6 +17,9 @@ const HOLDS = (tx: OrgTx) => tx.fragment`(f.trust_set is not null and (f.trust_s
 /** The level of the file `f` with its source `s` (a left join). */
 const LEVEL = (tx: OrgTx) => tx.fragment`case when ${HOLDS(tx)} then f.trust_set else coalesce(s.trust, 'working') end`
 
+/** Whether the file `f` with its source `s` counts as a conversation, and the organisation is told levels (SRC-13). */
+export const isConversation = (tx: OrgTx) => tx.fragment`(${trustOn(tx.orgId)}::boolean and ${LEVEL(tx)} = 'conversation')`
+
 export interface TrustRow {
   trustLevel: KnowledgeTrustLevel
   trustOfSource: KnowledgeTrustLevel

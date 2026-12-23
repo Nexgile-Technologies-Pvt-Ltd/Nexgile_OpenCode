@@ -1054,6 +1054,23 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   upload again what was refused, and a sync looks at those originals when they change or with the next full listing.
   Runbook: [specs-knowledge.md](specs-knowledge.md#the-extract-service).
 
+### specs.knowledge_mail
+
+Not a kill switch: emails that people forward to a project (SRC-13, [ADR 0030](../adr/0030-incoming-mail.md)), off by default. While
+it is on for an organisation, its projects can have an address, and an email that an Editor or above sends there becomes a file.
+
+- **Before it is on for anybody**: the mail domain and the Worker are set up ([fly.md](../cloud/fly.md#emails-to-projects)),
+  `PLATFORM_INBOUND_MAIL_DOMAIN` and its secret are set, Cloudflare is named to customers as a subprocessor for emails
+  ([subprocessors.md](../privacy/subprocessors.md)), and the steps of SRC-13 in
+  [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) were tried with real mail servers.
+- **To offer it**: to one organisation, `set specs.knowledge_mail --allow-org <slug>`; to everyone,
+  `set specs.knowledge_mail --enabled true --percent 100`.
+- **When to take it away**: emails come in that nobody meant to send, or a forged sender got through (then for everyone, at once).
+  `kill specs.knowledge_mail`, or `--remove-allow-org <slug>` for one organisation.
+- **What people see**: **Forwarded emails** is gone from the page after a reload, and every email is refused for good, so its sender
+  is told. **Keeps working**: the files that came by email, and saved emails that people upload. The addresses are kept: back on,
+  they work again.
+
 ### specs.knowledge_recordings
 
 Not a kill switch: recorded meetings as knowledge (DRD-14, [ADR 0029](../adr/0029-recorded-meetings.md)), off by default. While

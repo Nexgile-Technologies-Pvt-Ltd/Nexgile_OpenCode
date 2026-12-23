@@ -1404,6 +1404,10 @@ The base tables:
   JSON that the API checks, and a `version` for two people who change it at once. What holds for which variant is in the
   documents, not here. `test_cases.variant_mark` says for which variants a case is and `test_runs.variant` for which one a
   run was made; both are null for all others, and their checks are added `not valid`, then validated. Expand only.
+- `0332_knowledge_mail.sql` (SRC-13, [../adr/0030-incoming-mail.md](../adr/0030-incoming-mail.md)) adds two tables on the tenant
+  convention for emails that people forward to a project. `knowledge_mail_addresses`: the address of a project, at most one, and the
+  folder its emails go to. `knowledge_mails`: a row for each email that became a file, with who sent it and a digest of its id, for
+  the 50 a day and for an email that arrives twice; it goes after 7 days. Both have the restrictive policy `area_limit`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

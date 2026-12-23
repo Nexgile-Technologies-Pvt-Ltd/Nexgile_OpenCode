@@ -32,6 +32,7 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'knowledge/recognise-job.ts': 'job: reads scanned pages',
   'knowledge/reconvert.ts': 'job: converts files again',
   'knowledge/rollback.ts': 'operator: takes a feature back',
+  'knowledge/mail/receive.ts': 'stores an email as a file of the person who sent it, who may add files there; it answers whether it took it, and nothing of any file',
   'knowledge/recordings/job.ts': 'job: writes recorded meetings down, and deletes the recordings that waited for too long',
   'knowledge/removal/gone.ts': 'job: deletes the files that are gone at their source, by its rule',
   'knowledge/removal/job.ts': 'job: ends the deletion of a file, and looks where its words still stand',

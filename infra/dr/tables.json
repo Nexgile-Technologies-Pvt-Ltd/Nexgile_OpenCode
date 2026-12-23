@@ -338,6 +338,12 @@
   "knowledge_list_readers": {
     "optional": true
   },
+  "knowledge_mail_addresses": {
+    "optional": true
+  },
+  "knowledge_mails": {
+    "optional": true
+  },
   "knowledge_never_copied": {
     "optional": true
   },

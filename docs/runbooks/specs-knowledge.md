@@ -228,6 +228,29 @@ recording is deleted, unless the organisation keeps recordings (`knowledge_recor
 - **It takes too much of the service, or writes nonsense**: turn it off
   ([kill-switches.md](kill-switches.md#specsknowledge_recordings)).
 
+## Forwarded emails
+
+SRC-13 ([ADR 0030](../adr/0030-incoming-mail.md)), off until `specs.knowledge_mail` is on for an organisation. Cloudflare gives each
+email to our mail Worker, which posts it to `POST /api/v1/webhooks/mail`. An email that is taken is stored like an upload, by the person
+who sent it, and `knowledge.ingest` reads it. `sum by (result) (increase(knowledge_mails_total[1h]))` says what became of them:
+
+- `stored`; `known`: it arrived a second time, and is there already.
+- `spf_failed`, `dkim_failed`, `dmarc_failed`: the address in `From` is forged, or their mail server changed. `not_proven`: nothing
+  failed, and nothing proves the address. `sent_to_others`: only a signature proves it, and the project's address is not in what was
+  signed (a mailbox rule redirected it, or somebody sent an old email again). Nobody can let a single sender through; they upload the email instead.
+- `no_results`: Cloudflare did not write `Authentication-Results: mx.cloudflare.net` on top of the email. Nobody can send emails in
+  until it does, or until `sender.ts` knows its new name.
+- `unknown_address`: no project has that address (any more). `switched_off`: the flag is off for the organisation. `not_a_member`, `may_not_add`: the
+  sender is nobody who may add files there. `automatic`: an out-of-office answer or a newsletter. `over_day`: 50 emails of one person
+  in 24 hours. `too_large`, `full`, `type_off`: as with an upload.
+- `busy`: more than 60 emails a minute for the organisation. These are not refused: their servers try again.
+- **Nothing arrives at all**: 401 in the API's log for this route means that the Worker's `MAIL_SECRET` is not
+  `PLATFORM_INBOUND_MAIL_SECRET`. The senders' servers try again for some days, so emails are not lost when it is put right soon.
+- **A log line, a metric and the audit log never hold** an address, a subject or the project's address. Ask the person when they sent
+  it, and compare the time.
+- **Somebody spams an address**: the refusals cost nothing, and at most 60 emails a minute are looked at for an organisation. A project's Owner or
+  Admin gives it another address.
+
 ## First 5 minutes
 
 1. Find the files: from a person's report (the file id, as `GET /api/v1/orgs/<org>/knowledge` lists it) or from the

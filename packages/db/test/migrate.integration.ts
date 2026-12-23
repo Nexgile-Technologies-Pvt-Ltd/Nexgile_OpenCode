@@ -156,6 +156,8 @@ describe('bun run db:migrate', () => {
       'knowledge_folders',
       'knowledge_links',
       'knowledge_list_readers',
+      'knowledge_mail_addresses',
+      'knowledge_mails',
       'knowledge_never_copied',
       'knowledge_pages',
       'knowledge_parts',
