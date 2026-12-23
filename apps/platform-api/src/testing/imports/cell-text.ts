@@ -82,15 +82,16 @@ function partsOf(text: string): { from: number | null; parts: string[] } {
 
 /**
  * The steps of a cell for the actions and one for the expected results. The results belong to the steps by their numbers; without
- * any, one for each step when there are as many, and otherwise all to the last step, where the whole test's result is seen.
+ * any, one for each step when there are as many, and otherwise all to the last step, where the whole test's result is seen. A cell
+ * with the test data is read the same way; what belongs to no step is needed from the first on (`rest`).
  */
-export function stepsOfCell(action: string, expected: string): Array<{ action: string; expected: string }> {
+export function stepsOfCell(action: string, expected: string, rest: 'first' | 'last' = 'last'): Array<{ action: string; expected: string }> {
   const { from: start, parts: actions } = partsOf(action)
   if (actions.length === 0) return expected.trim() === '' ? [] : [{ action: '', expected: expected.trim() }]
   const steps = actions.map((a) => ({ action: a, expected: '' }))
   const { from, parts: results } = partsOf(expected)
   const first = from === null ? 0 : from - (start ?? 1)
   if (results.length === steps.length || (from !== null && first >= 0 && first + results.length <= steps.length)) results.forEach((r, i) => (steps[(results.length === steps.length ? 0 : first) + i]!.expected = r))
-  else steps[steps.length - 1]!.expected = expected.trim()
+  else steps[rest === 'first' ? 0 : steps.length - 1]!.expected = expected.trim()
   return steps
 }

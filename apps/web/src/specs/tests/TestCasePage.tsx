@@ -30,6 +30,7 @@ import {
   type SpecProjectMember,
   type TestCase,
   type TestCaseEvent,
+  type TestCaseOrigin,
   type TestCaseStatus,
   type TestComment,
   type TestsAction,
@@ -59,7 +60,7 @@ import { testsProblem, type TestsProblem } from './errors'
 import { caseFaults, draftedFromChat, draftsOf, faultOf, historyLine, mentionOf, parseLabelLine, reapplyCase, sameSteps, SOURCE_KEYS, STATUS_KEYS, stepsOf, testsRights, type CaseChange, type CaseFault, type StepDraft, type TestsRights } from './model'
 import { WRITER_ROLES } from './TestCasesPage'
 import { BugStatusBadge } from './bug-parts'
-import { AREA, CaseStatusBadge, FIELD, FieldFault, LabelChips, StepsEditor, TestsProblemNotice } from './parts'
+import { AREA, CaseStatusBadge, FIELD, FieldFault, LabelChips, OriginKey, StepsEditor, TestsProblemNotice } from './parts'
 import './test-case.css'
 
 const ITEM_KEY = /^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/
@@ -105,6 +106,22 @@ export interface TestCaseViewProps {
   onPickSpec(specId: string | null): void
   onComment(body: string): Promise<boolean>
   onDelete(): void
+}
+
+/** Where the case came from (DBR-7). What it was linked to there is text of the other tool: nothing here follows it. */
+function OriginNote({ origin, now }: { origin: TestCaseOrigin; now: number }) {
+  const { t, i18n } = useTranslation()
+  return (
+    <div className="col-span-full flex min-w-0 flex-col gap-0.5 border-t border-border pt-3 text-label-sm" data-case-imported={origin.key}>
+      <p className="min-w-0 wrap-anywhere">
+        <span className="font-medium">{t('specs.tests.origin.title')}</span> <OriginKey origin={origin} />
+        {origin.folder && <> · <bdi data-case-imported-folder="">{origin.folder}</bdi></>}
+        {' · '}
+        <time dateTime={origin.importedAt} className="text-foreground/70">{relativeTime(origin.importedAt, now, i18n.language || 'en') ?? ''}</time>
+      </p>
+      {origin.refs && <p className="min-w-0 text-foreground/70 wrap-anywhere" data-case-imported-refs="">{t('specs.tests.origin.refs')} <bdi>{origin.refs}</bdi></p>}
+    </div>
+  )
 }
 
 function Row({ id, name, children }: { id: string; name: string; children: ReactNode }) {
@@ -453,6 +470,7 @@ export function TestCaseView(props: TestCaseViewProps) {
             </LabelChips>
           </div>
         </div>
+        {tc.origin && <OriginNote origin={tc.origin} now={now} />}
       </section>
 
       <div className={pair}>

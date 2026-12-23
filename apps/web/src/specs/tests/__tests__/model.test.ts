@@ -40,6 +40,7 @@ function summary(n: number, overrides: Partial<TestCaseSummary> = {}): TestCaseS
     defaultAssignee: null,
     labels: [],
     stepCount: 2,
+    origin: null,
     version: 1,
     createdAt: '2026-12-19T00:00:00.000Z',
     updatedAt: '2026-12-19T00:00:00.000Z',
@@ -186,6 +187,8 @@ describe('the case page', () => {
     const words = { status: (s: string) => s.toUpperCase(), person: (id: string) => (id === ID(7) ? 'Eddie' : 'someone') }
     expect(historyLine({ field: 'status', old: 'draft', new: 'active' }, words).values).toEqual({ from: 'DRAFT', to: 'ACTIVE' })
     expect(historyLine({ field: 'created', old: null, new: { status: 'draft', fields: ['title', 'steps'] } }, words)).toEqual({ key: 'specs.tests.history.created', values: { status: 'DRAFT' } })
+    // DBR-7: from a file of another tool
+    expect(historyLine({ field: 'created', old: null, new: { status: 'draft', fields: ['title', 'steps'], importedFrom: 'qTest' } }, words)).toEqual({ key: 'specs.tests.history.imported', values: { status: 'DRAFT', tool: 'qTest' } })
     expect(historyLine({ field: 'defaultAssignee', old: null, new: ID(7) }, words)).toEqual({ key: 'specs.tests.history.defaultAssignee', values: { to: 'Eddie' } })
     expect(historyLine({ field: 'defaultAssignee', old: ID(7), new: null }, words)).toEqual({ key: 'specs.tests.history.defaultAssigneeNone', values: {} })
   })

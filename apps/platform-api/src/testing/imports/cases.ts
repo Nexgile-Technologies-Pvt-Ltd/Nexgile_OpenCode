@@ -52,6 +52,8 @@ interface Block {
 
 const cut = (text: string, max: number) => (Array.from(text).length > max ? `${Array.from(text).slice(0, max - 1).join('')}…` : text)
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
+/** A step has no place of its own for its test data: they stand below what is done. */
+const withData = (action: string, data: string) => [action, data === '' ? '' : `Test data: ${data}`].filter((part) => part !== '').join('\n\n')
 /** What the column of `test_cases` takes, with room for how PostgreSQL writes it. */
 const STEPS_BYTES = 900_000
 
@@ -109,12 +111,15 @@ export async function casesOf(table: ImportTable, mapping: TestImportMapping, cl
       continue
     }
     let steps: Array<TestStepView & { row: ImportRow }>
-    if (mapping.steps === 'cell') steps = stepsOfCell(said('action'), said('expected')).map((step) => ({ ...step, row: first }))
-    else {
+    if (mapping.steps === 'cell') {
+      const data = stepsOfCell(said('action'), said('data'), 'first')
+      steps = stepsOfCell(said('action'), said('expected')).map((step, i) => ({ action: withData(step.action, data[i]?.expected ?? ''), expected: step.expected, row: first }))
+      if (steps.length === 0 && data.length > 0) steps = [{ action: withData('', data[0]!.expected), expected: '', row: first }]
+    } else {
       steps = block.rows.flatMap((row) => {
         const [action, data, expected] = [cellText(cell(row, 'action')).trim(), cellText(cell(row, 'data')).trim(), cellText(cell(row, 'expected')).trim()]
         if (action === '' && data === '' && expected === '') return []
-        return [{ action: [action, data === '' ? '' : `Test data: ${data}`].filter((part) => part !== '').join('\n\n'), expected, row }]
+        return [{ action: withData(action, data), expected, row }]
       })
     }
     // a case has a step; one of nothing is for a person to fill in

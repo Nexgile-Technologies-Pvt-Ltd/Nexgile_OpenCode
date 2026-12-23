@@ -113,7 +113,7 @@ describe('what the columns are', () => {
 
 describe('rows to cases', () => {
   const mapping: TestImportMapping = { columns: { key: 'Key', title: 'Name', folder: 'Folder', action: 'Step', expected: 'Result' }, steps: 'row', keys: 'file', linkPattern: null }
-  const cases = (rows: ReadonlyArray<readonly unknown[]>, m = mapping) => casesOf(readImportFile(bytesOf(csv([['Key', 'Name', 'Folder', 'Step', 'Result'], ...rows], ','))), m, plain)
+  const cases = (rows: ReadonlyArray<readonly unknown[]>, m = mapping, columns = ['Key', 'Name', 'Folder', 'Step', 'Result']) => casesOf(readImportFile(bytesOf(csv([columns, ...rows], ','))), m, plain)
 
   test('further rows belong to the case above, with its key or without one; empty rows say nothing', async () => {
     const read = await cases([['A', 'First', 'f', '1a', '1b'], ['', '', '', '', ''], ['A', 'First', 'f', '2a', ''], ['', '', '', '', '3b'], ['B', 'Second', '', '', '']])
@@ -162,6 +162,10 @@ describe('rows to cases', () => {
       [{ action: 'Open', expected: '' }, { action: 'Pay\n   by card', expected: 'paid' }, { action: 'Leave', expected: 'gone' }],
       [{ action: 'Open', expected: '' }, { action: 'Pay', expected: 'It is paid' }],
     ])
+  })
+  test('the test data of one cell belong to the steps in the same way', async () => {
+    const read = await cases([['A', 'First', '', '1. Open\n2. Pay', '1. opened\n2. paid', '2. 5 EUR'], ['B', 'Second', '', 'Open\nPay', '', 'a customer with a card'], ['C', 'Third', '', '', '', 'only data']], { ...mapping, columns: { ...mapping.columns, data: 'Data' }, steps: 'cell' }, ['Key', 'Name', 'Folder', 'Step', 'Result', 'Data'])
+    expect(read.cases.map((c) => c.steps.map((s) => s.action))).toEqual([['Open', 'Pay\n\nTest data: 5 EUR'], ['Open\n\nTest data: a customer with a card', 'Pay'], ['Test data: only data']])
   })
   test('texts are cut to what a case can hold only where nobody loses a step: folder and links to requirements', async () => {
     const read = await cases([['A', 'First', 'f'.repeat(600), '', '']])

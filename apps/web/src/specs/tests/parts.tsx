@@ -5,7 +5,7 @@
  */
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TEST_LIMITS, type TestCaseStatus, type TestResult, type TestResultCounts, type TestRunStatus, type WorkItemLabel } from '@nexgile/platform-client'
+import { TEST_LIMITS, type TestCaseOrigin, type TestCaseStatus, type TestResult, type TestResultCounts, type TestRunStatus, type WorkItemLabel } from '@nexgile/platform-client'
 import { Bug, CirclePlay, ListChecks } from 'lucide-react'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
@@ -60,6 +60,20 @@ export function ResultBadge({ result }: { result: TestResult }) {
       <span aria-hidden="true">{RESULT_MARKS[result]}</span>
       {t(RESULT_KEYS[result])}
     </span>
+  )
+}
+
+/** The key that a case has in the tool it was imported from (DBR-7), with the tool's name; a link when it is known where it opens there. */
+export function OriginKey({ origin }: { origin: Pick<TestCaseOrigin, 'tool' | 'key' | 'url'> }) {
+  const { t } = useTranslation()
+  const name = <bdi className="font-mono">{origin.key}</bdi>
+  return (
+    <>
+      <bdi>{origin.tool}</bdi>{' '}
+      {origin.url ? (
+        <a href={origin.url} target="_blank" rel="noopener noreferrer nofollow" className="underline underline-offset-2" aria-label={t('specs.tests.origin.openLabel', { key: origin.key, tool: origin.tool })} data-origin-link="">{name}</a>
+      ) : name}
+    </>
   )
 }
 

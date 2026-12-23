@@ -355,8 +355,9 @@ export function historyLine(e: Pick<TestCaseEvent, 'field' | 'old' | 'new'>, wor
   const list = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').join(', ') : '')
   const text = (v: unknown) => (typeof v === 'string' ? v : '')
   if (e.field === 'created') {
-    const status = (e.new as { status?: unknown } | null)?.status
-    return { key, values: { status: typeof status === 'string' ? words.status(status) : '' } }
+    const { status, importedFrom } = (e.new ?? {}) as { status?: unknown; importedFrom?: unknown }
+    const values = { status: typeof status === 'string' ? words.status(status) : '' }
+    return typeof importedFrom === 'string' ? { key: 'specs.tests.history.imported', values: { ...values, tool: importedFrom } } : { key, values }
   }
   if (e.field === 'status') return { key, values: { from: words.status(text(e.old)), to: words.status(text(e.new)) } }
   if (e.field === 'title') return { key, values: { from: text(e.old), to: text(e.new) } }

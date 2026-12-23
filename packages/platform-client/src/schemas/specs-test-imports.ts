@@ -184,7 +184,7 @@ const PATH = '/api/v1/orgs/:orgId/spec-projects/:projectId/test-cases/imports'
 export const TEST_IMPORT_CONTENT_TYPES = ['text/csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'] as const
 
 export const ImportTestCasesQuery = z.strictObject({
-  /** The tool's name: one of `TEST_IMPORT_TOOLS` or another. `check=true` guesses it from the columns when it is missing. */
+  /** The tool's name: one of `TEST_IMPORT_TOOLS` or another. `check=true` guesses it when neither it nor a column is given. */
   tool: line(L.toolChars).regex(/[\p{L}\p{N}]/u, { message: 'must hold a letter or a digit' }).optional(),
   check: Switch,
   /** The sheet to read; the first one with a heading when it is missing. */

@@ -84,6 +84,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   // DBR-2: a configuration table (the entry names no table)
   'specs.config_table.imported': 'specs.project.activity.configTableImported',
   'specs.config_table.removed': 'specs.project.activity.configTableRemoved',
+  // DBR-7: test cases of another tool (the entry holds counts, never a case or the name of a tool that somebody wrote)
+  'specs.test_cases.imported': 'specs.project.activity.testCasesImported',
   // SCP-9: a repository a person makes on the host from one of the organisation's templates
   'specs.repository.creation_started': 'specs.project.activity.repositoryCreationStarted',
   'specs.repository.created_from_template': 'specs.project.activity.repositoryCreatedFromTemplate',

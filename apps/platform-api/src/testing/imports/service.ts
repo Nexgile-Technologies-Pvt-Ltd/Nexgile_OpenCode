@@ -83,9 +83,10 @@ export async function readImport(bytes: Uint8Array, query: ImportTestCasesQuery,
     return found.key !== undefined && found.title !== undefined
   }
   const table = readImportFile(bytes, { sheet: query.sheet, all: query.allSheets === 'true', fits })
-  const tool = toolName(query.tool ?? guessTool(table.columns) ?? '')
-  const last = tool === '' ? null : await lastMapping(toolKey(tool))
   const given = givenMapping(query)
+  // a person who says what the columns are, and not whose, is asked for the name: nothing is guessed then
+  const tool = toolName(query.tool ?? (given ? null : guessTool(table.columns)) ?? '')
+  const last = tool === '' ? null : await lastMapping(toolKey(tool))
   let mapping: TestImportMapping
   if (given) {
     const fitted = fitMapping(given, table.columns)
