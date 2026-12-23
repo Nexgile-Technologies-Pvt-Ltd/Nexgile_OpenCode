@@ -195,7 +195,8 @@ test('a page with what is below it, a label, the same space again, and places th
   await counted(page)
   await expect(page.locator('[data-counted="pages"]')).toContainText('2')
   await expect(page.locator('[data-choice="readers:source"]')).toBeChecked()
-  await expect(dialog(page).getByText(words('readers.everyoneOrg'))).toBeVisible()
+  // the question for whom the source is has the same answer (SRC-8)
+  await expect(dialog(page).getByRole('group', { name: words('readers.legend') }).getByText(words('readers.everyoneOrg'))).toBeVisible()
 
   // Something else: the count goes, the fields are as they were
   await page.locator('[data-choose-back]').click()

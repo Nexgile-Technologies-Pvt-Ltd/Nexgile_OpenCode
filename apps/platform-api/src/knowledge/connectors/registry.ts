@@ -1,4 +1,4 @@
-/** The connectors of this process: the document systems whose sources the sync copies (SRC-3, SRC-4, SRC-12, SRC-10), and how a person chooses in them. */
+/** The connectors of this process: the document systems whose sources the sync copies (SRC-3, SRC-4, SRC-12, SRC-10, SRC-13), and how a person chooses in them. */
 import type { KnowledgeConnectionKind } from '@nexgile/platform-client'
 import type { PickerCalls, SourcePicker } from '../connections/picker.ts'
 import type { ConnectionDeps } from '../connections/service.ts'
@@ -11,6 +11,7 @@ import { NotionConnector, notionPlaces } from './notion.ts'
 import { RelayConnector, relayPlaces } from './relay.ts'
 import { SharePointConnector, sharepointPlaces } from './sharepoint.ts'
 import { SlackConnector } from '../threads/slack/connector.ts'
+import { TeamsConnector } from '../threads/teams/connector.ts'
 
 export function connectorsFor(connections: ConnectionDeps): ConnectorRegistry {
   const registry = new ConnectorRegistry()
@@ -19,6 +20,7 @@ export function connectorsFor(connections: ConnectionDeps): ConnectorRegistry {
   registry.register(new NotionConnector(connections))
   registry.register(new RelayConnector(connections))
   registry.register(new SlackConnector(connections))
+  registry.register(new TeamsConnector(connections))
   registry.register(new ConfluenceConnector('confluence_cloud', connections))
   registry.register(new ConfluenceConnector('confluence_datacenter', connections))
   return registry

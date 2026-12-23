@@ -1037,6 +1037,10 @@
  * cases, runs and targets, and what an import would do), which the pages under Tests and the dialog in the editor
  * read, add 7,603 bytes minified and 1,852 gzip (990,696 and 233,679 on Linux before them, with TRC-9; 998,299 and
  * 235,531 with them). The budget is now 976 KB minified and 231 KB gzip (969 and 229 before).
+ *
+ * SRC-13 (2026-12-23), threads from Microsoft Teams: the route `webhooks.teams`, the kind `teams` with its rights and
+ * the ID of its app add 919 bytes minified and 126 gzip (998,299 and 235,531 on Linux before them, with DSI-7;
+ * 999,218 and 235,657 with them), within the 976 KB minified and 231 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

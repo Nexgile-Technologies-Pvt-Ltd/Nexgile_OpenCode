@@ -4996,21 +4996,27 @@ anyone else gets 404, signed out 401.
   person may add files there now, stores the email through the same service as an upload, in the folder that `folder_id` names, with
   the trust level `conversation` and the email's own date, and keeps a digest of its id for 7 days. `ingest.ts` then makes the attached
   files as for any `.eml`.
-- **Threads from Slack** (`threads/`, SRC-13), behind the flag `specs.knowledge_threads`, over a connection of the kind `slack` (the bot
-  token of an app that the customer makes from the manifest in the form, and its signing secret). Nothing is read until a person sends it in.
+- **Threads from Slack and Microsoft Teams** (`threads/`, SRC-13), behind the flag `specs.knowledge_threads`, over a connection of the
+  kind `slack` (the bot token of an app that the customer makes from the manifest in the form, and its signing secret) or `teams` (the app
+  of a bot in the customer's tenant). Nothing is read until a person sends it in. What both have in common is in `receive.ts` (what a
+  message may do), `save.ts`, `words.ts` (what the person reads), `reader.ts` (the sync) and `render.ts` (the file).
   - `webhooks.slack` (`slack/webhook.ts`): the message names the workspace, and the secret of one of its connections must have signed
     it (`slack/signature.ts`). It opens a dialog with the person's projects and saves the pick (`save.ts`). Who they are here is asked of
     Slack: the address of their account. No word of the message is taken from it.
-  - *What is kept*: a row of `knowledge_threads` (migration `0341_knowledge_threads.sql`) and a source of the kind `slack` in the project, one for each
+  - `webhooks.teams` (`teams/webhook.ts`): the message names the tenant, and its token must be Microsoft's, for the app of one of its
+    connections (`teams/token.ts`; the keys of `login.botframework.com` are kept for a day in each process). The answer is the dialog. Teams
+    gives back what the dialog carried, which its user could change, so the person is looked up in the channel of the thread both times.
+  - *What is kept*: a row of `knowledge_threads` (migration `0341_knowledge_threads.sql`) and a source of the kind of the chat in the project, one for each
     connection, with the level `conversation` and the readers of the origin. The row goes with the file (`forgetThread`), so a deleted thread stays away.
-  - *The sync* (`slack/connector.ts`): Slack does not say what changed, so each thread is read again and its version is the digest of its
+  - *The sync* (`reader.ts`, with `slack/connector.ts` and `teams/connector.ts`): neither is asked what changed, so each thread is read again and its version is the digest of its
     text. A run after a **Save** reads what is new only. A thread without a message, or in a channel without the app, is gone.
   - *One version*: `forgetEarlier` (`store.ts`, called by `ingest.ts`) deletes the versions before, with the passages that answers cite of them: what
-    somebody took back in Slack stands nowhere here.
-  - *Who reads it* (`slack/readers.ts`): the members of the channel, and of a public one every full member of the workspace.
-  - *The text*: `render.ts` for any chat; `slack/text.ts` turns Slack's own signs and blocks into Markdown.
-  - Tests: `threads/__tests__/`, `connections/connections-slack.test.ts`, on the made-up Slack of `test/fakes/fake-slack.ts`, which is
-    compared with Slack's documentation. No test ran against a real workspace yet (#1104).
+    somebody took back in the chat stands nowhere here.
+  - *Who reads it*: the members of the channel, and of a public one in Slack every full member of the workspace (`slack/readers.ts`,
+    `teams/readers.ts`).
+  - *The text*: `render.ts` for any chat; `slack/text.ts` turns Slack's own signs and blocks into Markdown, `teams/text.ts` Teams' HTML.
+  - Tests: `threads/__tests__/`, `connections/connections-slack.test.ts` and `-teams.test.ts`, on the made-up Slack and Teams of
+    `test/fakes/`, which are compared with the documentation of both. No test ran against a real workspace or tenant yet (#1104).
 - **Quoted replies once** (`convert/quotes.ts`, SRC-13): a quote whose every sentence stands elsewhere in the conversation becomes
   `> …`; one with an answer right below it stays.
 - **Drawings and pictures** (DRD-8). `convert/flow.ts` turns boxes and lines into steps (`A -> [yes] -> B`): a line leads to
@@ -5181,7 +5187,7 @@ anyone else gets 404, signed out 401.
 - **Connections to document systems** (SRC-2, and to Jira JSY-1, `connections/`, migrations `0181_knowledge_connections.sql` and
   `0182_knowledge_connections_index.sql`, [ADR 0023](../../docs/adr/0023-document-system-app-registrations.md)). With
   a registration of the customer's own, the organisation reads chosen sites of SharePoint Online, shared drives of Google,
-  pages of Notion (both SRC-12) or spaces of Confluence, threads of Slack (SRC-13), and tickets of its Jira ([Tickets from Jira](#tickets-from-jira)); what only its own
+  pages of Notion (both SRC-12) or spaces of Confluence, threads of Slack or Microsoft Teams (SRC-13), and tickets of its Jira ([Tickets from Jira](#tickets-from-jira)); what only its own
   network reaches comes through a relay (SRC-10, below).
   - *A connection* (`knowledge_connections`, `store.ts`): `kind` (`sharepoint`, `google_drive`, `notion`, `confluence_cloud`,
     `confluence_datacenter`, `relay`, `jira_cloud`, `jira_datacenter`, `azure_devops`, `figma`), a name (one in any case), `config` (tenant or address, app id,

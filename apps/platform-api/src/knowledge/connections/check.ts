@@ -22,6 +22,7 @@
  *   Azure DevOps is asked to look at a work item that it is told not to save.
  *   Figma is asked for a comment without words in a file that does not exist: it looks at the scope first. Notion is asked
  *   for a page in a page that does not exist, and for a change of that one. Slack names the token's rights with each answer.
+ *   Of an app in Teams each right that its token names is too much: those that are needed are given in each team.
  * - **Who may open files** (SRC-6.3): each place is asked for its permissions once, and what is missing for them is named apart
  *   (`missingReaderRights`, `readers` of a place). The connection works without them, so none of it is a problem or too much.
  *   Of Google Drive, whether the account is told who is in a group is tried with the first groups of its drives. Where no drive has
@@ -484,6 +485,22 @@ async function checkSlack(session: ConnectionSession): Promise<Found> {
   return { places: [], missingRights: missing(KNOWLEDGE_CONNECTION_RIGHTS.slack), excessRights: has ? [...has].filter((r) => !SLACK_RIGHTS.includes(r)) : [], missingReaderRights: missing(KNOWLEDGE_READER_RIGHTS.slack) }
 }
 
+// ── Microsoft Teams ──────────────────────────────────────────────────────────
+
+/**
+ * People choose the threads in Teams, and each team gives the app its rights when somebody adds it there, so no token names them
+ * (https://learn.microsoft.com/en-us/microsoftteams/platform/graph-api/rsc/resource-specific-consent). What can be looked at is that the
+ * app signs in, and of which tenant it is, which every message from Teams names. A right that the token does name is one for
+ * the whole tenant, and more than is needed.
+ */
+async function checkTeams(session: ConnectionSession): Promise<Found> {
+  await session.signIn()
+  const tenant = session.tenantId()
+  if (!tenant) throw new ConnectionProblem('unreachable', 'Microsoft did not say which tenant the app is of.')
+  session.config.workspaceId = tenant
+  return { places: [], missingRights: [], excessRights: session.granted() ?? [] }
+}
+
 function foundBy(session: ConnectionSession): Promise<Found> {
   if (session.kind === 'sharepoint') return checkSharePoint(session)
   if (session.kind === 'google_drive') return checkGoogleDrive(session)
@@ -492,6 +509,7 @@ function foundBy(session: ConnectionSession): Promise<Found> {
   if (session.kind === 'relay') throw new ConnectionProblem('relay_away', 'A relay says by itself how it does.')
   if (session.kind === 'figma') return checkFigma(session)
   if (session.kind === 'slack') return checkSlack(session)
+  if (session.kind === 'teams') return checkTeams(session)
   if (session.kind === 'azure_devops') return checkAzureDevOps(session)
   return isTrackerKind(session.kind) ? checkJira(session) : checkConfluence(session)
 }

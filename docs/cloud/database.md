@@ -1451,7 +1451,7 @@ The base tables:
   summaries of logs with the days they cover and the callers of each route (at most 5,000 pairs an import, 60 imports an API);
   `spec_api_callers`, callers that people add; and `spec_api_change_plans`, the plan for what a contract breaks. The first six go
   with the last contract that has the name (`specs.purge`), a plan with its contract. Expand only.
-- `0341_knowledge_threads.sql` (SRC-13, [../specs/connect-slack.md](../specs/connect-slack.md)) adds `knowledge_threads` on the tenant
+- `0341_knowledge_threads.sql` (SRC-13, [../specs/connect-slack.md](../specs/connect-slack.md), [../specs/connect-teams.md](../specs/connect-teams.md)) adds `knowledge_threads` on the tenant
   convention, with `area_limit`: a row for each thread of a chat that somebody saved, by its ids there, so that each sync reads it again. It
   has no word of the thread, and goes with its file or its source. An index on `knowledge_connections` finds the connections to the
   workspace that a message of Slack names. Expand only.
@@ -1468,6 +1468,7 @@ The base tables:
   to, as a whole, by group and with one letter for each case; the answers are never stored. `ai_target_cases`: the test case that
   stands for a target of a spec, so that a missed target is a failed result of its criterion. They go with their project or test
   set; people are set to null. Expand only.
+  workspace that a message of Slack names, and to the tenant that one of Microsoft Teams names. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -29,6 +29,9 @@
  * - Slack (SRC-13): the bot token of an app in the workspace. Slack answers 200 to nearly everything and says in the answer whether it
  *   worked (`ok`, `error`), so each answer is looked at. What is about a channel, a thread or a dialog is the caller's to read.
  *
+ * - Microsoft Teams (SRC-13): the app of the customer's bot, signed in to Graph as SharePoint's is. Its rights are given in each team,
+ *   so no token names them. One thing is asked of Microsoft's Bot Connector: which team in Graph a team in a message is.
+ *
  * What goes wrong is a `ConnectionProblem`: a word and our own sentence, never the answer's text, which can hold names.
  * The credential is in no message, and nothing here logs.
  */
@@ -39,7 +42,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { safeFetch, SafeFetchError, type SafeFetchOptions, type SafeResponse } from '../../http/safe-fetch.ts'
 import { AZURE_DEVOPS_SCOPE } from '../../modules/git/azure-devops/names.ts'
 import { AzurePace } from '../../modules/git/azure-devops/pace.ts'
-import { ATLASSIAN_API_HOST, BusyProblem, ConnectionProblem, FIGMA_API_HOST, GOOGLE_ADMIN_HOST, GOOGLE_API_HOST, GOOGLE_LOGIN_HOST, GRAPH_HOST, GRAPH_SCOPE, isAtlassian, isCloud, mayCall, MICROSOFT_LOGIN_HOST, NOTION_API_HOST, NOTION_VERSION, productOf, rsaKeyOf, SLACK_API_HOST, type ConnectionConfig, type ConnectionCredential, type ServiceAccount } from './kinds.ts'
+import { ATLASSIAN_API_HOST, BOT_CONNECTOR_HOST, BOT_CONNECTOR_SCOPE, BusyProblem, ConnectionProblem, FIGMA_API_HOST, GOOGLE_ADMIN_HOST, GOOGLE_API_HOST, GOOGLE_LOGIN_HOST, GRAPH_HOST, GRAPH_SCOPE, isAtlassian, isCloud, mayCall, MICROSOFT_LOGIN_HOST, NOTION_API_HOST, NOTION_VERSION, productOf, rsaKeyOf, SLACK_API_HOST, type ConnectionConfig, type ConnectionCredential, type ServiceAccount } from './kinds.ts'
 
 /** How calls leave: tests and the local stack send the made-up hosts to a fake. */
 export type FetchRules = Pick<SafeFetchOptions, 'resolve' | 'fetch' | 'timeoutMs'>
@@ -52,7 +55,7 @@ export interface SessionOptions {
   rules?: FetchRules
 }
 
-export type SignedFor = 'site' | 'organisation' | 'members' | 'users'
+export type SignedFor = 'site' | 'organisation' | 'members' | 'users' | 'bot'
 
 export type SessionRequest = Pick<SafeFetchOptions, 'method' | 'headers' | 'body' | 'timeoutMs' | 'maxBytes' | 'readBody' | 'stream' | 'maxRedirects' | 'signal'> & {
   /** An address that carries its own right, such as an upload's: the token is not sent to it. */
@@ -62,7 +65,8 @@ export type SessionRequest = Pick<SafeFetchOptions, 'method' | 'headers' | 'body
    * service, which takes it only from an app with a certificate. `organisation`: one of Atlassian's organisation, signed
    * with its key. `members`, `users`: one of Google's Directory API, signed for reading who is in a group, or who the users
    * of the company are, and nothing else. A connection works without any of them: what is refused is `rights_missing`, and no
-   * problem of the connection.
+   * problem of the connection. `bot`: one of Microsoft's Bot Connector, for the app of a bot in Teams, which signs in there as it does
+   * at Graph.
    */
   signedFor?: SignedFor
 }
@@ -75,10 +79,12 @@ export interface ConnectionSession {
   /** Signs in where that is a call of its own; throws the problem. `request` does it when it is needed. */
   signIn(): Promise<void>
   /**
-   * SharePoint, once it signed in: the app's permissions, which Entra ID writes into the token (`roles`). Null when the
+   * SharePoint and Teams, once signed in: the app's permissions, which Entra ID writes into the token (`roles`). Null when the
    * token does not say, and for the others, whose tokens do not tell.
    */
   granted(): string[] | null
+  /** The same for the id of the tenant (`tid`). */
+  tenantId(): string | null
   /**
    * The answer to a path below Graph's `/v1.0`, Drive's `/v3`, Figma's, Notion's or Slack's API or the base address of Confluence, Jira or Azure DevOps, or to a full address on a host of the
    * connection. A refused sign-in, a host that cannot be reached and a server error are problems; any other status is the
@@ -245,6 +251,7 @@ const relaySession = (config: ConnectionConfig): ConnectionSession => ({
   organisationKey: false,
   async signIn() {},
   granted: () => null,
+  tenantId: () => null,
   async request() {
     throw new ConnectionProblem('address_invalid', 'A relay is not called from here.')
   },
@@ -296,18 +303,21 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
 
   /** By what each is for: its scope. */
   const tokens = new Map<string, { value: string; until: number }>()
-  const tokenSays = (): string[] | null => {
+  /** The apps of Microsoft that are asked at Graph. */
+  const graph = kind === 'sharepoint' || kind === 'teams'
+  const tokenSays = (): { roles?: unknown; tid?: unknown } | null => {
+    if (!graph) return null
     try {
-      const { roles } = JSON.parse(Buffer.from(tokens.get(GRAPH_SCOPE)!.value.split('.')[1]!, 'base64url').toString()) as { roles?: unknown }
-      return roles === undefined ? [] : Array.isArray(roles) ? roles.filter((r): r is string => typeof r === 'string' && /^[\w.:-]{1,100}$/.test(r)).slice(0, 50) : null
+      return JSON.parse(Buffer.from(tokens.get(GRAPH_SCOPE)!.value.split('.')[1]!, 'base64url').toString()) as { roles?: unknown; tid?: unknown }
     } catch {
       return null
     }
   }
+  const rolesOf = (roles: unknown): string[] | null => (roles === undefined ? [] : Array.isArray(roles) ? roles.filter((r): r is string => typeof r === 'string' && /^[\w.:-]{1,100}$/.test(r)).slice(0, 50) : null)
   /** Atlassian's Cloud: where the site's API is. */
   const gatewayOf = (cloudId: string) => `https://${ATLASSIAN_API_HOST}/ex/${kind === 'jira_cloud' ? `jira/${cloudId}` : `confluence/${cloudId}/wiki`}`
   let gateway: string | null = config.cloudId ? gatewayOf(config.cloudId) : null
-  const product = isAtlassian(kind) ? productOf(kind) : { sharepoint: 'SharePoint', google_drive: 'Google Drive', notion: 'Notion', relay: 'Relay', figma: 'Figma', azure_devops: 'Azure DevOps', slack: 'Slack' }[kind]
+  const product = isAtlassian(kind) ? productOf(kind) : { sharepoint: 'SharePoint', google_drive: 'Google Drive', notion: 'Notion', relay: 'Relay', figma: 'Figma', azure_devops: 'Azure DevOps', slack: 'Slack', teams: 'Microsoft Teams' }[kind]
 
   async function microsoftToken(again: boolean, scope: string = azure ? AZURE_DEVOPS_SCOPE : GRAPH_SCOPE): Promise<string> {
     const known = tokens.get(scope)
@@ -344,7 +354,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
     return value
   }
   /** For those that give a token of an hour for what we sign in with; null for the others, whose token is the credential. */
-  const signsIn = kind === 'sharepoint' || (azure && !('token' in credential)) ? microsoftToken : kind === 'google_drive' ? googleToken : null
+  const signsIn = graph || (azure && !('token' in credential)) ? microsoftToken : kind === 'google_drive' ? googleToken : null
 
   /** The id of a Cloud site, which anybody may ask the site for. */
   async function findGateway(): Promise<string> {
@@ -385,6 +395,11 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
       if (kind !== 'sharepoint' || hostname === GRAPH_HOST || hostname === MICROSOFT_LOGIN_HOST || !allowHost(hostname)) throw new ConnectionProblem('address_invalid', 'The address may not be called.')
       return orMissing(microsoftToken(false, `https://${hostname}/.default`), 'The app may not ask SharePoint itself.')
     }
+    if (signedFor === 'bot') {
+      if (kind !== 'teams' || hostname !== BOT_CONNECTOR_HOST) throw new ConnectionProblem('address_invalid', 'The address may not be called.')
+      // only the app of a bot gets a message to ask about: what is refused is its credential
+      return microsoftToken(false, BOT_CONNECTOR_SCOPE)
+    }
     if (signedFor !== 'organisation') {
       if (kind !== 'google_drive' || hostname !== GOOGLE_ADMIN_HOST) throw new ConnectionProblem('address_invalid', 'The address may not be called.')
       return orMissing(googleToken(false, GOOGLE_SCOPES[signedFor]), 'The service account may not ask who is in the company.')
@@ -410,7 +425,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   const notionRefusal = (res: SafeResponse): ConnectionProblem | null =>
     jsonOf(res).code === 'restricted_resource' ? new ConnectionProblem('rights_missing', 'The connection lacks a capability that is needed.', undefined, KNOWLEDGE_CONNECTION_RIGHTS.notion) : null
 
-  const API: Partial<Record<KnowledgeConnectionKind, string>> = { sharepoint: `https://${GRAPH_HOST}/v1.0`, google_drive: `https://${GOOGLE_API_HOST}/drive/v3`, figma: `https://${FIGMA_API_HOST}`, notion: `https://${NOTION_API_HOST}`, slack: `https://${SLACK_API_HOST}/api` }
+  const API: Partial<Record<KnowledgeConnectionKind, string>> = { sharepoint: `https://${GRAPH_HOST}/v1.0`, teams: `https://${GRAPH_HOST}/v1.0`, google_drive: `https://${GOOGLE_API_HOST}/drive/v3`, figma: `https://${FIGMA_API_HOST}`, notion: `https://${NOTION_API_HOST}`, slack: `https://${SLACK_API_HOST}/api` }
   const REFUSALS: Partial<Record<KnowledgeConnectionKind, (res: SafeResponse) => ConnectionProblem | null>> = { figma: figmaRefusal, google_drive: googleRefusal, notion: notionRefusal, slack: slackRefusal }
 
   /** Whose calls Azure DevOps counts together. */
@@ -439,7 +454,14 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
       if (signsIn) await signsIn(true)
       else if (isCloud(kind)) await findGateway()
     },
-    granted: () => (kind === 'sharepoint' ? tokenSays() : null),
+    granted() {
+      const token = tokenSays()
+      return token && rolesOf(token.roles)
+    },
+    tenantId() {
+      const tid = tokenSays()?.tid
+      return typeof tid === 'string' && /^[0-9a-f-]{36}$/i.test(tid) ? tid.toLowerCase() : null
+    },
     async request(path, { unsigned = false, signedFor, ...init } = {}) {
       if (signedFor) {
         const res = await send(path, init, `Bearer ${await otherToken(signedFor, path)}`)
@@ -459,7 +481,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
         AZURE_PACE.note(identity, res, opts.now())
         if (res.status === 401 || res.status === 203) throw azureRefused()
       }
-      if (res.status === 401 && !unsigned) throw signsIn ? new ConnectionProblem('credential_refused', kind === 'sharepoint' ? "Microsoft Graph refused the app's sign-in." : "Google Drive refused the service account's sign-in.") : tokenRefused(res)
+      if (res.status === 401 && !unsigned) throw signsIn ? new ConnectionProblem('credential_refused', graph ? "Microsoft Graph refused the app's sign-in." : "Google Drive refused the service account's sign-in.") : tokenRefused(res)
       const refused = (res.status === 403 || kind === 'slack') && !unsigned ? REFUSALS[kind]?.(res) : null
       if (refused) throw refused
       if (res.status === 429 || res.status >= 500) throw statusProblem(res)

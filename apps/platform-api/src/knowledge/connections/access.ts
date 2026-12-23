@@ -13,7 +13,7 @@
  * Kill switch `specs.knowledge_connection_care`: off, such files close after 24 hours too, as every other does.
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import type { KnowledgeConnectionKind, KnowledgeConnectionProblem } from '@nexgile/platform-client'
+import { isChatKind, type KnowledgeConnectionKind, type KnowledgeConnectionProblem } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { API_SOURCE } from '../source-kind.ts'
 import { isCloud, type ConnectionCredential } from './kinds.ts'
@@ -61,11 +61,11 @@ const SERVICE_ACCOUNT = /@serviceaccount\.atlassian\.com$/i
 
 /**
  * Whether the credential belongs to a person's own account and not to one for programs; null: only a member's address says
- * so (`isAddressOfMember`). The apps of Microsoft (also in Azure DevOps) and of Slack, and the service accounts of Google belong to nobody, a
+ * so (`isAddressOfMember`). The apps of Microsoft (also in Azure DevOps and Teams) and of Slack, and the service accounts of Google belong to nobody, a
  * token of Figma always to a person, a relay has none that we know of, and Atlassian's Cloud takes a token without an address of a service account only.
  */
 export function isOwnAccount(kind: KnowledgeConnectionKind, credential: ConnectionCredential): boolean | null {
-  if (kind === 'sharepoint' || kind === 'google_drive' || kind === 'relay' || kind === 'slack') return false
+  if (kind === 'sharepoint' || kind === 'google_drive' || kind === 'relay' || isChatKind(kind)) return false
   if (kind === 'figma') return true
   if (kind === 'azure_devops' && !('token' in credential)) return false
   if (!isCloud(kind)) return null
