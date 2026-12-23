@@ -1053,6 +1053,17 @@ The base tables:
   tenant convention says which projects are in it, who added each, and whether the project's own people publish its numbers
   to it (`publishes`, `published_by`). It gives no right on a project: no policy and no role check reads it. Rows go with
   either of the two. Expand only.
+- `0246_contract_scope.sql` (SCP-2, [../specs/demands.md](../specs/demands.md#contracts)) adds what a clause of a contract
+  names besides its words to `demands` (`deliverable`, `acceptance`, `has_penalty`, `due_on`), the customer's acceptance to
+  `demand_answers`, and two tables on the tenant convention. `contract_scope_marks`: why a spec, a feature or a work item
+  that no clause asks for is done; it goes with what it is about. `demand_list_members`: who may open a list that is
+  `is_limited`. The files of such a list (`demand_lists.file_ids`) are read by the same people alone, and row-level
+  security keeps to both: the restrictive policy `limited_people` on `demand_lists` and `knowledge_files` takes away what
+  `hidden_demand_lists()` and `hidden_knowledge_files()` name for the person of the transaction (`app.user_id`). A
+  transaction without a person is a job of the platform and sees all of it; a service token (`app.service_token`) and a
+  guest are nobody by name and see none. What reads another table of a list or of a file for a person joins one of the two.
+  `demand_list_heads` gives the names of all lists of a project, for who may only know that there is one. The two searches
+  of knowledge files are replaced by ones that ask the same function. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

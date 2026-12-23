@@ -10,6 +10,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { DEMAND_LIMITS } from '@nexgile/platform-client'
+import { daysIn } from '@nexgile/spec-model/days'
 import { compareDemands, demandFinder, demandNumberKey, demandTextKey, missedPlaces, type DemandKind, type DemandProblem } from '@nexgile/spec-model/demands'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
@@ -26,12 +27,23 @@ export interface NewDemand {
   /** The words of the source. */
   quote: string
   kind: DemandKind
+  /** What a clause of a contract names besides (SCP-2); left out in a list of another kind. */
+  clause?: FoundClause
 }
+
+export interface FoundClause {
+  deliverable: string | null
+  acceptance: string | null
+  hasPenalty: boolean | null
+  /** A day the section names: another one is refused. */
+  dueOn: string | null
+}
+const NO_CLAUSE: FoundClause = { deliverable: null, acceptance: null, hasPenalty: null, dueOn: null }
 
 export interface FoundResult {
   /** `added`: it waits now. `exists`: the section has it already. `refused`: see `problem`. `full`: the list has no room. */
   result: 'added' | 'exists' | 'refused' | 'full'
-  problem: DemandProblem | null
+  problem: DemandProblem | 'date_not_found' | null
   number: string | null
   demandId: string | null
 }
@@ -66,6 +78,7 @@ export interface InsertedDemand {
   kind: DemandKind
   heading_path: string[]
   sheet_row: number | null
+  clause: FoundClause
 }
 
 /** What is new among the demands somebody names in a section, and what became of each: `known` are the ones it has. */
@@ -73,10 +86,12 @@ export function matchFound(source: SourceSection, known: readonly KnownDemand[],
   const all = [...known]
   let left = room
   const finder = demandFinder(source)
+  const days = new Set(demands.some((d) => d.clause?.dueOn) ? daysIn(source.text).map((d) => d.day) : [])
   const added: InsertedDemand[] = []
   const results = demands.map((demand): FoundResult => {
     const found = finder.find(demand.quote, demand.number ?? null)
     if (typeof found === 'string') return { result: 'refused', problem: found, number: demand.number ?? null, demandId: null }
+    if (demand.clause?.dueOn && !days.has(demand.clause.dueOn)) return { result: 'refused', problem: 'date_not_found', number: found.number, demandId: null }
     const { numberKey, textKey } = keysOf(found.number, found.text)
     const position = sectionPosition * POSITIONS_PER_SECTION + Math.min(found.line, POSITIONS_PER_SECTION - 1)
     const key = demandTextKey(found.text)
@@ -92,7 +107,7 @@ export function matchFound(source: SourceSection, known: readonly KnownDemand[],
     left--
     const id = Bun.randomUUIDv7()
     all.push({ id, number: found.number, numberKey, body: found.text, textKey, position })
-    added.push({ id, position, number: found.number, number_key: numberKey, body: found.text, text_key: textKey, kind: demand.kind, heading_path: found.headingPath.slice(-20), sheet_row: found.row })
+    added.push({ id, position, number: found.number, number_key: numberKey, body: found.text, text_key: textKey, kind: demand.kind, heading_path: found.headingPath.slice(-20), sheet_row: found.row, clause: demand.clause ?? NO_CLAUSE })
     return { result: 'added', problem: null, number: found.number, demandId: id }
   })
   return { results, added }
@@ -115,16 +130,25 @@ export async function addFound(
 ): Promise<FoundResult[]> {
   const known = await tx.named('specs.demands.section_demands')<KnownDemand>`
     select id, number, number_key as "numberKey", body, text_key as "textKey", position from demands where org_id = ${tx.orgId} and section_id = ${section.id}`
-  const { results, added } = matchFound(source, known, demands, section.position, DEMAND_LIMITS.perList - (await countDemands(tx, list)))
+  const named: readonly NewDemand[] = list.kind === 'contract' ? demands : demands.map(({ clause: _, ...d }) => d)
+  const { results, added } = matchFound(source, known, named, section.position, DEMAND_LIMITS.perList - (await countDemands(tx, list)))
   const at = new Date(ctx.now())
   if (added.length > 0) {
     // a later version is compared as a whole first: until then nothing of it can be accepted
     const pending = list.edition === 1 ? 'add' : null
     await tx.named('specs.demands.insert_found')`
-      insert into demands (id, org_id, list_id, section_id, edition, position, number, number_key, body, text_key, kind, heading_path, file_id, file_version, sheet_row, status, pending, source, created_by, created_at, updated_at)
+      insert into demands (id, org_id, list_id, section_id, edition, position, number, number_key, body, text_key, kind, heading_path, file_id, file_version, sheet_row, status, pending, source, created_by, created_at, updated_at, deliverable, acceptance, has_penalty, due_on)
       select r.id, ${tx.orgId}, ${list.id}, ${section.id}, ${list.edition}, r.position, r.number, r.number_key, r.body, r.text_key, r.kind,
-        array(select jsonb_array_elements_text(r.heading_path)), ${source.fileId}, ${source.fileVersion}, r.sheet_row, 'found', ${pending}::text, ${readBy}, ${actor.userId}, ${at}, ${at}
-      from jsonb_to_recordset((${{ rows: added }}::jsonb) -> 'rows') as r(id uuid, position int, number text, number_key text, body text, text_key text, kind text, heading_path jsonb, sheet_row int)`
+        array(select jsonb_array_elements_text(r.heading_path)), ${source.fileId}, ${source.fileVersion}, r.sheet_row, 'found', ${pending}::text, ${readBy}, ${actor.userId}, ${at}, ${at},
+        r.clause ->> 'deliverable', r.clause ->> 'acceptance', (r.clause ->> 'hasPenalty')::boolean, (r.clause ->> 'dueOn')::date
+      from jsonb_to_recordset((${{ rows: added }}::jsonb) -> 'rows') as r(id uuid, position int, number text, number_key text, body text, text_key text, kind text, heading_path jsonb, sheet_row int, clause jsonb)`
+  }
+  // one that was found before and still waits: what nobody named of it yet
+  const more = results.flatMap((r, i) => (r.result === 'exists' && named[i]!.clause ? [{ id: r.demandId, ...named[i]!.clause }] : []))
+  if (more.length > 0) {
+    await tx.named('specs.demands.name_more')`
+      update demands d set deliverable = coalesce(d.deliverable, r.deliverable), acceptance = coalesce(d.acceptance, r.acceptance), has_penalty = coalesce(d.has_penalty, r."hasPenalty"), due_on = coalesce(d.due_on, r."dueOn"), updated_at = ${at}
+      from jsonb_to_recordset((${{ rows: more }}::jsonb) -> 'rows') as r(id uuid, deliverable text, acceptance text, "hasPenalty" boolean, "dueOn" date) where d.org_id = ${tx.orgId} and d.id = r.id and d.status = 'found'`
   }
   if (results.some((d) => d.result === 'full')) ctx.onLimit?.('demands_per_list')
   if (isAll && results.every((d) => d.result === 'added' || d.result === 'exists')) await markRead(tx, actor, section.id, readBy, at)
@@ -221,6 +245,7 @@ async function takeOver(tx: OrgTx, list: ListRow, pairs: ReadonlyArray<{ before:
     with pairs as (select * from jsonb_to_recordset((${{ rows: pairs }}::jsonb) -> 'rows') as r(before uuid, after uuid)),
     gone as (delete from demands d using pairs where d.org_id = ${tx.orgId} and d.id = pairs.after returning d.*)
     update demands d set edition = ${list.edition}, position = gone.position, heading_path = gone.heading_path, file_id = gone.file_id, file_version = gone.file_version,
-      sheet_row = gone.sheet_row, section_id = gone.section_id, updated_at = ${at}
+      sheet_row = gone.sheet_row, section_id = gone.section_id, updated_at = ${at},
+      deliverable = coalesce(d.deliverable, gone.deliverable), acceptance = coalesce(d.acceptance, gone.acceptance), has_penalty = coalesce(d.has_penalty, gone.has_penalty), due_on = coalesce(d.due_on, gone.due_on)
     from pairs join gone on gone.id = pairs.after where d.org_id = ${tx.orgId} and d.id = pairs.before`
 }

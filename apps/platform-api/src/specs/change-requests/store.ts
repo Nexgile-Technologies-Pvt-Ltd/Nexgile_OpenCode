@@ -242,6 +242,14 @@ export function keptEffect(r: Pick<ChangeRequestRow, 'effect'>): ChangeEffect | 
   return parsed.success ? parsed.data : null
 }
 
+/** An effect as the person (or the guest) of the transaction may read it: without the demands of lists they may not open. */
+export async function withoutHidden<E extends ChangeEffect | null>(tx: OrgTx, effect: E): Promise<E> {
+  if (!effect || effect.demands.length === 0) return effect
+  const [row] = await tx.named('specs.change_requests.hidden_lists')<{ ids: string[] }>`select hidden_demand_lists()::text[] as ids`
+  const hidden = new Set(row?.ids)
+  return { ...effect, demands: effect.demands.filter((d) => !hidden.has(d.listId)) }
+}
+
 export async function requestJson(tx: OrgTx, r: ChangeRequestRow, verdicts: readonly VerdictRow[], myTurn: boolean): Promise<ChangeRequest> {
   const suggestions = await suggestionsFor(tx, r.suggestionIds)
   const documents = await pointDocuments(tx, [...r.places.map((p) => p.documentId), ...suggestions.map((s) => s.documentId)])
@@ -259,7 +267,7 @@ export async function requestJson(tx: OrgTx, r: ChangeRequestRow, verdicts: read
     source: r.source,
     sentBy: r.sentAt ? person(r.sentBy, r.sentByName) : null,
     outside: r.outsideDomain ? { ...person(r.outsideUserId, r.outsideName), domain: r.outsideDomain } : null,
-    effect: keptEffect(r),
+    effect: await withoutHidden(tx, keptEffect(r)),
     steps: r.policy ? progressOf(r.policy, verdicts).steps.map(({ step, state, count }) => ({ id: step.id, name: step.name, state, count, required: step.required })) : [],
     verdicts: verdicts.slice(0, 100).map(verdictJson),
     reopens: r.state === 'decided' || r.state === 'done' ? await reopensOf(tx, r.id) : [],

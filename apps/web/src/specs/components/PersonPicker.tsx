@@ -14,8 +14,8 @@ import { SpecsProblemNotice } from './parts'
 
 export type PeopleLoad<P extends Pickable = Member> = { status: 'loading' } | { status: 'ready'; value: OrgPeople<P> } | { status: 'error'; error: unknown }
 
-export function PersonPicker({ people, exclude, busy, label, addLabel, onAdd }: { people: PeopleLoad; exclude: ReadonlySet<string>; busy: boolean; label: string; addLabel: string; onAdd(person: Member): Promise<boolean> }) {
-  const [chosen, setChosen] = useState<Member | null>(null)
+export function PersonPicker<P extends Pickable = Member>({ people, exclude, busy, label, addLabel, onAdd }: { people: PeopleLoad<P>; exclude: ReadonlySet<string>; busy: boolean; label: string; addLabel: string; onAdd(person: P): Promise<boolean> }) {
+  const [chosen, setChosen] = useState<P | null>(null)
   const input = useRef<HTMLInputElement>(null)
 
   async function submit() {
@@ -26,7 +26,7 @@ export function PersonPicker({ people, exclude, busy, label, addLabel, onAdd }: 
   }
 
   return (
-    <PersonInput<Member> people={people} exclude={exclude} busy={busy} label={label} value={chosen} onChange={setChosen} onEnter={() => void submit()} inputRef={input}>
+    <PersonInput<P> people={people} exclude={exclude} busy={busy} label={label} value={chosen} onChange={setChosen} onEnter={() => void submit()} inputRef={input}>
       <SecondaryButton onClick={() => void submit()} disabled={!chosen || busy} aria-disabled={!chosen || busy} className="h-9" data-person-add="">{addLabel}</SecondaryButton>
     </PersonInput>
   )

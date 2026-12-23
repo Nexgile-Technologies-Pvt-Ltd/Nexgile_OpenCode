@@ -279,7 +279,14 @@ export async function documentDemands(tx: OrgTx, documentId: string): Promise<Do
     left join demand_answers a on a.org_id = r.org_id and a.project_id = r.project_id and a.demand_id = r.demand_id
     where r.org_id = ${tx.orgId} and r.document_id = ${documentId} and r.status <> 'declined' and r.anchor_gone_at is null
     order by l.created_at, l.id, d.position, d.id, r.id limit 1000`
-  return { items: rows.map(({ isLonger, ...d }) => ({ ...d, text: isLonger ? `${d.text}…` : d.text })) }
+  // the text keeps its source, also for who may not open it: that there is one, and of which kind
+  const limited = await tx.named('specs.demands.of_document_limited')<DocumentDemandList['limited'][number]>`
+    select distinct r.anchor, r.anchor_text as "anchorText", l.kind from demand_requirements r
+    join demands d on d.org_id = r.org_id and d.id = r.demand_id and d.status = 'listed'
+    join demand_list_heads((select project_id from spec_documents where org_id = ${tx.orgId} and id = ${documentId})) l on l.id = d.list_id and l.is_hidden
+    where r.org_id = ${tx.orgId} and r.document_id = ${documentId} and r.status = 'accepted' and r.anchor_gone_at is null
+    order by 1, 3 limit 1000`
+  return { items: rows.map(({ isLonger, ...d }) => ({ ...d, text: isLonger ? `${d.text}…` : d.text })), limited: [...limited] }
 }
 
 /** How a requirement is written in a file for the customer: `Checkout 1.2`, or its heading. */
