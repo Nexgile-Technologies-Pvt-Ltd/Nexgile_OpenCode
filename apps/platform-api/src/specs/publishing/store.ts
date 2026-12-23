@@ -40,14 +40,14 @@ export async function countsOf(tx: OrgTx, projectId: string, targetId: string): 
     select (select count(distinct w.spec_id) from published_pages w join specs s on s.org_id = w.org_id and s.id = w.spec_id
         where w.org_id = ${tx.orgId} and w.target_id = ${targetId} and w.document_id is not null and s.project_id = ${projectId})::int as published,
       (select count(*) from spec_publications u join specs s on s.org_id = u.org_id and s.id = u.spec_id
-        where u.org_id = ${tx.orgId} and u.project_id = ${projectId} and u.state in ('asks', 'failed') and s.deleted_at is null and ${isWanted(tx)})::int as "toLookAt"`
+        where u.org_id = ${tx.orgId} and u.project_id = ${projectId} and u.state in ('asks', 'edited', 'failed') and s.deleted_at is null and ${isWanted(tx)})::int as "toLookAt"`
   return row!
 }
 
 export async function needAttention(tx: OrgTx, projectId: string, limit: number): Promise<ProjectPublishing['attention']> {
   return tx.named('specs.publishing.attention')<ProjectPublishing['attention'][number]>`
     select s.slug, s.title, u.state from spec_publications u join specs s on s.org_id = u.org_id and s.id = u.spec_id
-    where u.org_id = ${tx.orgId} and u.project_id = ${projectId} and u.state in ('asks', 'failed') and s.deleted_at is null and ${isWanted(tx)} order by u.updated_at desc, s.id limit ${limit}`
+    where u.org_id = ${tx.orgId} and u.project_id = ${projectId} and u.state in ('asks', 'edited', 'failed') and s.deleted_at is null and ${isWanted(tx)} order by u.updated_at desc, s.id limit ${limit}`
 }
 
 /** Whether an approval publishes the spec of `u`: as somebody said by hand, else as its project says. */
@@ -165,18 +165,20 @@ export async function targetMended(tx: OrgTx, targetId: string, at: Date): Promi
 
 export interface HeldPublication {
   wanted: boolean | null
-  dueAt: Date
+  dueAt: Date | null
+  /** Nothing is to be published: only what somebody changed there is looked for (SRC-18). */
+  look: boolean
   failures: number
   remake: boolean
   acceptedSources: string | null
 }
 
-/** Holds a spec that is due, so that one run at a time publishes it; null when another one does, or it is not due. */
+/** Holds a spec that is due, or to be looked at, so that one run at a time is at it; null when another one is, or neither is so. */
 export async function holdPublication(tx: OrgTx, specId: string, now: Date, leaseMs: number): Promise<HeldPublication | null> {
   const [row] = await tx.named('specs.publishing.hold')<HeldPublication>`
     update spec_publications set lease_until = ${new Date(now.getTime() + leaseMs)}
-    where org_id = ${tx.orgId} and spec_id = ${specId} and due_at <= ${now} and (lease_until is null or lease_until <= ${now})
-    returning wanted, due_at as "dueAt", failures, remake, accepted_sources as "acceptedSources"`
+    where org_id = ${tx.orgId} and spec_id = ${specId} and (due_at <= ${now} or look_at <= ${now}) and (lease_until is null or lease_until <= ${now})
+    returning wanted, due_at as "dueAt", (due_at is null or due_at > ${now}) as look, failures, remake, accepted_sources as "acceptedSources"`
   return row ?? null
 }
 
@@ -185,19 +187,34 @@ export interface Outcome {
   problem?: PublicationProblem
   targetProblem?: PublishTargetProblem | null
   limitedSources?: number
-  /** When it is tried again. */
+  /** When it is tried again, or, of `edited`, when nobody is waited for any longer. */
   again?: Date
+  /** When the pages are looked at next (SRC-18). */
+  look?: Date | null
 }
 
 /** What a run came to. One that was marked as due meanwhile stays due: what came since is not published yet. */
 export async function letPublicationGo(tx: OrgTx, specId: string, held: HeldPublication, o: Outcome, now: Date): Promise<void> {
   const same = tx.fragment`due_at is not distinct from ${held.dueAt}`
   await tx.named('specs.publishing.let_go')`
-    update spec_publications set lease_until = null, updated_at = ${now}, due_at = case when ${same} then ${o.again ?? null}::timestamptz else due_at end,
+    update spec_publications set lease_until = null, look_at = ${o.look ?? null}, updated_at = ${now}, due_at = case when ${same} then ${o.again ?? null}::timestamptz else due_at end,
       state = case when ${same} then ${o.state} else state end, problem = case when ${same} then ${o.problem ?? null} else problem end,
       target_problem = case when ${same} then ${o.targetProblem ?? null} else target_problem end, limited_sources = case when ${same} then ${o.limitedSources ?? 0}::int else limited_sources end,
       failures = case when ${same} then ${o.state === 'failed' ? held.failures + 1 : 0}::int else failures end, remake = remake and (${o.state !== 'published'} or not (${same})),
       published_at = case when ${o.state === 'published'} then ${now} else published_at end
+    where org_id = ${tx.orgId} and spec_id = ${specId}`
+}
+
+/**
+ * The pages were looked at, and nothing was written (SRC-18). `until`: somebody has to decide what was changed there, until then at
+ * the latest; null: nothing is left to decide; not given: the pages could not be read, so nothing is known.
+ */
+export async function lookedAt(tx: OrgTx, specId: string, held: HeldPublication, { until, look }: { until?: Date | null; look: Date | null }, now: Date): Promise<void> {
+  // what is in the way of a publication, or on its way there, stays as it is
+  const mine = tx.fragment`${until !== undefined} and due_at is not distinct from ${held.dueAt} and state in ('published', 'edited')`
+  await tx.named('specs.publishing.looked_at')`
+    update spec_publications set lease_until = null, look_at = ${look}, due_at = case when ${mine} then ${until ?? null}::timestamptz else due_at end,
+      state = case when ${mine} then ${until ? 'edited' : 'published'} else state end, updated_at = case when ${mine} and state <> ${until ? 'edited' : 'published'} then ${now} else updated_at end
     where org_id = ${tx.orgId} and spec_id = ${specId}`
 }
 
@@ -239,6 +256,10 @@ export interface PageRow {
   url: string | null
   externalVersion: string | null
   contentHash: string | null
+  /** The approved version that it shows; null for the page of the spec, and before it was written. */
+  versionId: string | null
+  /** The version there whose text was compared last (SRC-18). */
+  seenVersion: string | null
   files: string[]
 }
 
@@ -252,7 +273,7 @@ export async function areThere(tx: OrgTx, targetId: string, specId: string, phas
 
 export async function pagesOfSpec(tx: OrgTx, targetId: string, specId: string): Promise<PageRow[]> {
   return tx.named('specs.publishing.pages')<PageRow>`
-    select id, external_id as "externalId", document_id as "documentId", title, url, external_version as "externalVersion", content_hash as "contentHash", files
+    select id, external_id as "externalId", document_id as "documentId", title, url, external_version as "externalVersion", content_hash as "contentHash", version_id as "versionId", seen_version as "seenVersion", files
     from published_pages where org_id = ${tx.orgId} and target_id = ${targetId} and spec_id = ${specId}`
 }
 
@@ -283,12 +304,14 @@ export interface PageWritten {
   at: Date
 }
 
+/** The page says what we wrote again: what somebody changed there before is settled. */
 export async function storePage(tx: OrgTx, id: string, w: PageWritten): Promise<void> {
   const a = w.approved
+  await tx.named('specs.publishing.page_edits_settled')`delete from published_page_edits where org_id = ${tx.orgId} and page_id = ${id}`
   await tx.named('specs.publishing.page_store')`
     update published_pages set title = ${w.title}, url = ${w.url}, external_version = ${w.version}, content_hash = ${w.hash},
       files = array(select jsonb_array_elements_text(${JSON.stringify(w.files)}::text::jsonb)), version_id = ${a?.versionId ?? null}, revision = ${a?.revision ?? null},
-      approved_at = ${a?.approvedAt ?? null}, approvals = ${a?.approvals ?? 0}, newer_version = ${a ? !a.current : false}, published_at = ${w.at}
+      approved_at = ${a?.approvedAt ?? null}, approvals = ${a?.approvals ?? 0}, newer_version = ${a ? !a.current : false}, seen_version = null, published_at = ${w.at}
     where org_id = ${tx.orgId} and id = ${id}`
 }
 

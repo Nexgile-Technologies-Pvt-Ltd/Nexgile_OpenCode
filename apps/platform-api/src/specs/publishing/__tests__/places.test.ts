@@ -150,14 +150,14 @@ for (const kind of ['confluence_cloud', 'confluence_datacenter'] as const) {
       if (made === 'taken') throw new Error('taken')
       expect(made).toMatchObject({ title: 'Pay: Requirements', version: 1, url: expect.stringContaining(made.id) })
       expect(wiki.pathOf(made.id)).toEqual(['Home', 'Pay: Requirements'])
-      const after = await pages.update(made, 'Pay: Rules', '<p>two</p>', 'Version 2 from Specs')
+      const after = await pages.update(made, 'Pay: Rules', '<p>two</p>', 'Version 2 from Specs', true)
       expect(after).toMatchObject({ id: made.id, title: 'Pay: Rules', version: 2 })
       expect(await pages.read(made.id)).toEqual(after as never)
       wiki.status(made.id, 'archived')
       expect(await pages.read(made.id)).toBeNull()
       wiki.remove(made.id)
       expect(await pages.read(made.id)).toBeNull()
-      expect(await pages.update(made, 'Pay: Rules', '<p>three</p>', '')).toBe('gone')
+      expect(await pages.update(made, 'Pay: Rules', '<p>three</p>', '', true)).toBe('gone')
     })
 
     test('a title that is taken is told, for a new page and for a change, and that page stays as it is', async () => {
@@ -166,7 +166,7 @@ for (const kind of ['confluence_cloud', 'confluence_datacenter'] as const) {
       expect(await pages.create('Pay', '<p>x</p>')).toBe('taken')
       const made = await pages.create('Pay (SHOP)', '<p>x</p>')
       if (made === 'taken') throw new Error('taken')
-      expect(await pages.update(made, 'Pay', '<p>y</p>', '')).toBe('taken')
+      expect(await pages.update(made, 'Pay', '<p>y</p>', '', true)).toBe('taken')
       expect(await pages.read(other)).toMatchObject({ title: 'Pay', version: 1 })
     })
 
@@ -175,7 +175,23 @@ for (const kind of ['confluence_cloud', 'confluence_datacenter'] as const) {
       const made = await pages.create('Pay', '<p>one</p>')
       if (made === 'taken') throw new Error('taken')
       wiki.change(made.id, { body: '<p>by hand</p>' })
-      expect(await pages.update(made, 'Pay', '<p>two</p>', '')).toMatchObject({ version: 3 })
+      // SRC-18: not before what they wrote is looked at
+      expect(await pages.update(made, 'Pay', '<p>two</p>', '', false)).toBe('edited')
+      expect(await pages.read(made.id)).toMatchObject({ version: 2 })
+      expect(await pages.update(made, 'Pay', '<p>two</p>', '', true)).toMatchObject({ version: 3 })
+    })
+
+    test('SRC-18: the text of the newest version and of an older one, the message of a version, and none of a page or version that is gone', async () => {
+      const pages = await writer()
+      const made = await pages.create('Pay', '<p>one</p>')
+      if (made === 'taken') throw new Error('taken')
+      wiki.change(made.id, { body: '<p>by hand</p>', message: 'Fixed a typo' })
+      expect(await pages.text(made.id, null)).toMatchObject({ storage: '<p>by hand</p>', version: 2, message: 'Fixed a typo' })
+      expect(await pages.text(made.id, 1)).toMatchObject({ storage: '<p>one</p>', version: 1 })
+      expect(await pages.text(made.id, 7)).toBeNull()
+      wiki.remove(made.id)
+      expect(await pages.text(made.id, null)).toBeNull()
+      expect(await pages.text(made.id, 1)).toBeNull()
     })
 
     test('a picture is attached, and the same one again is no error', async () => {
@@ -198,14 +214,14 @@ for (const kind of ['confluence_cloud', 'confluence_datacenter'] as const) {
       const made = await pages.create('Pay', '')
       if (made === 'taken') throw new Error('taken')
       token({})
-      expect(await problem(() => pages.update(made, 'Pay', '<p>x</p>', ''))).toBe('place_closed')
+      expect(await problem(() => pages.update(made, 'Pay', '<p>x</p>', '', true))).toBe('place_closed')
       expect(await problem(() => pages.create('Other', ''))).toBe('place_closed')
       expect(await problem(() => pages.attach(made.id, { name: 'a.png', type: 'image/png', bytes: new Uint8Array([1]) }))).toBe('place_closed')
       server.fail({ method: 'PUT', path: made.id } as never, { kind: 'status', status: 400 })
-      expect(await problem(() => pages.update(made, 'Pay', '<p>x</p>', ''))).toBe('refused')
+      expect(await problem(() => pages.update(made, 'Pay', '<p>x</p>', '', true))).toBe('refused')
       server.clearFaults()
       server.fail({ path: made.id }, { kind: 'status', status: 413 })
-      expect(await problem(() => pages.update(made, 'Pay', '<p>x</p>', ''))).toBe('too_large')
+      expect(await problem(() => pages.update(made, 'Pay', '<p>x</p>', '', true))).toBe('too_large')
     })
   })
 }

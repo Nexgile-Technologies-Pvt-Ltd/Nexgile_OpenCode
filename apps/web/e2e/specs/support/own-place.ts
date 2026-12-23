@@ -44,6 +44,8 @@ export async function ownPlace(name = 'Approved specs') {
     allow,
     revoke: (value: string) => order('token', { product: 'cloud', token: value, revoke: true }),
     remove: (pageId: string) => order('page', { product: 'cloud', id: pageId, remove: true }),
+    /** Somebody changes the text of a page there, and does not say why. */
+    change: (url: string, body: string) => order('page', { product: 'cloud', id: /\/pages\/(\d+)/.exec(url)![1]!, body }),
     /** A page as a colleague without an account at Nexgile reads it; null when it is gone. */
     async page(url: string): Promise<PageThere | null> {
       const id = /\/pages\/(\d+)/.exec(url)?.[1]

@@ -56,6 +56,7 @@ import {
   inDocumentOrder,
   keptFilter,
   matches,
+  noteOf,
   ofAgentChat,
   ofDriftCheck,
   shortText,
@@ -184,6 +185,7 @@ function PendingItem({ record, props }: { record: Suggestion; props: Suggestions
   const author = authorOf(record, t)
   const shown = props.inDocument.has(record.id)
   const changed = props.changed.has(record.id)
+  const { note, pageHref } = noteOf(record)
   return (
     <li className="flex flex-col gap-1.5 px-2 py-2" data-suggestion-id={record.id} data-suggestion-source={record.source} data-suggestion-kind={record.kind}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-label-sm">
@@ -203,10 +205,18 @@ function PendingItem({ record, props }: { record: Suggestion; props: Suggestions
         <Texts record={record} />
       </button>
       {record.truncated && <p className="text-label-sm text-foreground/70">{t('specs.suggestions.panel.truncated')}</p>}
-      {record.note !== null && record.note !== '' && (
+      {note !== '' && (
         <p className="break-words text-label-sm text-foreground/80" data-suggestion-note="">
           <span className="sr-only">{t('specs.suggestions.panel.note')} </span>
-          {shortText(record.note)}
+          {shortText(note)}
+          {pageHref && (
+            <>
+              {' '}
+              <a href={pageHref} target="_blank" rel="noopener noreferrer nofollow" className="rounded-sm text-accent underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" data-suggestion-page="">
+                {t('specs.publishing.edits.open')}
+              </a>
+            </>
+          )}
         </p>
       )}
       <SuggestionBasis basis={basisOf(record.id, props.proposed ?? [])} pathname={props.pathname ?? ''} />

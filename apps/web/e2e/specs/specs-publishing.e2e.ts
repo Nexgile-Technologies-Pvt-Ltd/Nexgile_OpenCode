@@ -8,6 +8,8 @@
  *   worked on; approved again, the same page has the new text. The token is nowhere afterwards.
  * - A place that fails: a page that was deleted there, an account that was switched off, another credential. Only chosen specs.
  *   Stop publishing, removing the place, and the kill switch, with the pages left alone.
+ * - Somebody changes a number in the published page (SRC-18): a comment in the approved document, a suggestion once it is open; accepted, the
+ *   next approval publishes it; refused, the page goes back.
  * - A folder of SharePoint gets a PDF. A Viewer sees the pages and has no button.
  *
  * axe on the pages and dialogs, the way through by keyboard, and nothing scrolls sideways at 320 px. Each test makes its own
@@ -307,6 +309,89 @@ test('a page that was deleted there, an account that was switched off, chosen sp
     await openSpec(page, team, 'PUB', target.spec.slug, 'requirements')
     await expect(step(page, 'requirements')).toBeVisible()
     await expect(line(page)).toHaveCount(0)
+  })
+})
+
+test('somebody changes a number in the page there: a comment, then a suggestion; accepted it is published, refused the page goes back', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(420_000)
+  const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  const target = await setUp(team, { [VIEWER]: 'viewer' })
+  const place = await ownPlace()
+  await chosenPlace(team, target.project.id, place)
+  await approve(team, target)
+  const reopen = (reason: string) => clientOf(team).call('specs.phases.reopen', { params: { orgId: team.orgId, specId: target.spec.id, phase: 'requirements' }, body: { reason } })
+  const change = async (from: string, to: string) => {
+    const { body } = (await place.page(url))!
+    expect(body).toContain(from)
+    await place.change(url, body.replace(from, to))
+  }
+  const tab = (name: 'comments' | 'suggestions') => page.locator(`[data-side-panel-tab="${name}"]`)
+  const suggestion = page.locator('[data-suggestion-source="automation"]')
+  let url = ''
+
+  await test.step('the document is approved: the change is a comment, nothing is written over, and the line says what waits', async () => {
+    await openSpec(page, team, 'PUB', target.spec.slug, 'requirements')
+    await published(page)
+    url = (await publicationOf(team, target)).documents[0]!.url
+    await change('500 euros', '700 euros')
+    await act(page, 'publish').press('Enter')
+    await expect(line(page)).toHaveAttribute('data-publication', 'edited', { timeout: PUBLISH_MS })
+    await expect(line(page)).toContainText(p('state.edited', { place: 'Approved specs' }))
+    await expect(line(page).locator('[data-publication-edits="1"]')).toBeVisible()
+    await expect(act(page, 'publish')).toHaveCount(0)
+    await tab('comments').click()
+    await expect(page.locator('[data-comment-thread-author]')).toHaveText([en('specs.comments.source.publishedPage')])
+    await page.locator('[data-comment-thread-item] button').press('Enter')
+    const thread = page.locator('[data-comment-thread-view]')
+    await expect(thread.locator('[data-comment-author]')).toHaveText(en('specs.comments.source.publishedPage'))
+    await expect(thread).toContainText(p('edits.changed', { before: '500 euros', after: '700 euros' }))
+    await expect(thread.getByRole('link', { name: p('edits.open') })).toHaveAttribute('href', url)
+    await expectNoSeriousViolations(page)
+    await expectNoOverflow(page)
+    expect((await place.page(url))!.body).toContain('700 euros')
+  })
+
+  await test.step('a Viewer reads that something waits; the settings of the project name the spec', async () => {
+    const other = team.people[VIEWER]!.page
+    await openSpec(other, team, 'PUB', target.spec.slug, 'requirements')
+    await expect(line(other)).toHaveAttribute('data-publication', 'edited')
+    await expect(line(other).locator('button')).toHaveCount(0)
+    await openShown(other, team, settings(team, 'PUB'), other.locator('[data-publishing-spec="edited"]'))
+    await expect(other.locator('[data-publishing-spec="edited"]')).toContainText(p('settings.edited'))
+    await expectNoSeriousViolations(other)
+  })
+
+  await test.step('opened again it is a suggestion, which somebody accepts by keyboard; the next approval publishes it', async () => {
+    await reopen('The limit was mended in the wiki')
+    await tab('suggestions').press('Enter')
+    await expect(suggestion).toHaveCount(1, { timeout: PUBLISH_MS })
+    await expect(suggestion.locator('[data-suggestion-author]')).toHaveText(en('specs.comments.source.publishedPage'))
+    await expect(suggestion.locator('[data-suggestion-before]')).toHaveText('500')
+    await expect(suggestion.locator('[data-suggestion-after]')).toHaveText('700')
+    await expect(suggestion.locator('[data-suggestion-page]')).toHaveAttribute('href', url)
+    await expectNoSeriousViolations(page)
+    await expectNoOverflow(page)
+    await suggestion.locator('[data-suggestion-accept]').press('Enter')
+    await untilStored(team, target.documents.requirements!, (markdown) => markdown.includes('700 euros'), 'the accepted number')
+    await expect(line(page)).toHaveAttribute('data-publication', 'published', { timeout: PUBLISH_MS })
+    await approve(team, target)
+    await expect.poll(async () => (await publicationOf(team, target)).documents[0]!.newerVersion, { timeout: PUBLISH_MS, intervals: [1_000] }).toBe(false)
+    const { body } = (await place.page(url))!
+    expect(body).toContain('700 euros')
+    expect(body).not.toContain(p('page.newer'))
+  })
+
+  await test.step('another change is refused: the page says the approved text again', async () => {
+    await change('by card', 'by cheque')
+    await reopen('Somebody touched the page again')
+    await expect(suggestion).toHaveCount(1, { timeout: PUBLISH_MS })
+    await expect(suggestion.locator('[data-suggestion-after]')).toHaveText('cheque')
+    expect((await place.page(url))!.body).toContain('by cheque')
+    await suggestion.locator('[data-suggestion-reject]').click()
+    await expect(suggestion).toHaveCount(0)
+    await expect.poll(async () => (await place.page(url))!.body, { timeout: PUBLISH_MS, intervals: [1_000] }).toContain('by card')
+    await published(page)
+    await expect(line(page).locator('[data-publication-edits]')).toHaveCount(0)
   })
 })
 

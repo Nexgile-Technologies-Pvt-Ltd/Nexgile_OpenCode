@@ -939,6 +939,11 @@
  * original that cannot be read answers, and the switch, which the settings pages read, add 854 bytes minified and 207 gzip
  * (906,446 and 212,092 on Linux before them, with SRC-8; 907,300 and 212,215 with them). The budget is now 887 KB minified (886
  * before); the 208 KB gzip hold.
+ *
+ * SRC-18 (2026-12-23): what somebody changed in a published page (the state of a page that waits, how many of its
+ * changes are open and until when, their source on suggestions and comments, and the kill switch's key), which the line
+ * about the published pages and the two panels read, add 165 bytes minified and 55 gzip (907,300 and 212,215 on Linux
+ * before them, with SRC-11; 907,465 and 212,270 with them). The budget of 887 KB minified and 208 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

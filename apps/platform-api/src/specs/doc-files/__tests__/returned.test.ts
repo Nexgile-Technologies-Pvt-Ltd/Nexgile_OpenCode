@@ -1,6 +1,7 @@
 /** The parts of SGN-3.3 that need no database: the turn a file waits for, and a long text in pieces. */
 import { expect, test } from 'bun:test'
-import { inTurn, pieces } from '../returned.ts'
+import { pieces } from '../placed-changes.ts'
+import { inTurn } from '../returned.ts'
 
 test('files are read one after the other, also after one that failed; one that waits too long is told to come back', async () => {
   const log: string[] = []

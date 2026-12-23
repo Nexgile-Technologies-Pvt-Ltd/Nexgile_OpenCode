@@ -976,6 +976,16 @@ export const FLAGS = [
     enforcedIn: 'the four route gates above, specs/publishing/routes.ts (these, and the choice of a project) and specs/publishing/job.ts (the publishing, per organisation)',
   },
   {
+    key: 'specs.published_edits',
+    description:
+      'What somebody changes in a published page of Confluence comes back as suggestions and comments in its document, and the next publication waits until they are decided, for 14 days at most (SRC-18). While off, nobody looks for changes there, and the next publication writes over them, as before. The suggestions and comments that are there stay.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'specs/publishing/job.ts (the look before each publication and once a day, per organisation)',
+  },
+  {
     key: 'specs.done_work_items',
     description:
       "The Specs tool list_done_work_items (KB-4): the work items of a project done in a range of dates, with their pull requests, which the built-in skill Release notes reads. While off it is not listed for any client and a call answers feature_disabled, telling the agent to list Done items with list_work_items instead and to say their dates are not known. Nothing is stored.",

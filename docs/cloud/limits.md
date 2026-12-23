@@ -1917,6 +1917,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Spaces of a Confluence that a credential for publishing may see: each is asked whether it could write there | place to publish to | 500 | — | the credential is refused (`too_many_places`) | SRC-17 |
 | A page that is published in Confluence | document | 5 MiB | — | it is not published, and the spec says so (`too_large`) | SRC-17 |
 | A PDF that is published in SharePoint | document | 250 MiB | — | it is not published, and the spec says so (`too_large`) | SRC-17 |
+| Days in which somebody decides what was changed in a published page of Confluence | published page | 14 | — | the page is written with the approved text; the suggestions and comments stay | SRC-18 |
+| Changes of a published page that become suggestions, and comments at their paragraph | published page | 50 and 20 | per look | one comment quotes 8 of the others and counts the rest | SRC-18 |
+| Changes that are found in a published page | published page | 200, each with 20,000 characters of new text | per look | the rest is only counted | SRC-18 |
+| Comparing a published page with what it says now | published page | 1 min and 768 MB of memory, in a process of its own | — | one comment says that something was changed | SRC-18 |
 | Configuration tables of a project | project | 200 | — | 422 `limit_reached` (`details.limit`: `config_tables_per_project`) | DBR-2 |
 | Rows, columns and size of the file of a configuration table | file | 5,000 rows, 100 columns and 5 MiB | — | 422 `config_table_refused` with the reason and the counts (a larger body is 413) | DBR-2 |
 | Characters of one cell, and of all cells of a configuration table | file | 1,000 and 4,000,000 | — | 422 `config_table_refused` with the reason | DBR-2 |

@@ -250,6 +250,7 @@ describe('bun run db:migrate', () => {
       'project_topics',
       'publish_projects',
       'publish_targets',
+      'published_page_edits',
       'published_pages',
       'quality_entries',
       'question_asks',

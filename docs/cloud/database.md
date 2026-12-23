@@ -1356,6 +1356,12 @@ The base tables:
 - `0321_knowledge_originals.sql` (SRC-11, [../specs/knowledge.md](../specs/knowledge.md#only-the-text-and-a-link)) adds `originals` (`copied` or
   `at_source`) and `originals_at` to `knowledge_sources`, and `original_ref` and `text_bytes` to `knowledge_versions`: a version of a source
   that keeps only the text has the id of its original instead of an object. `knowledge_files.failed_reason` gets `source_unavailable`. Expand only.
+- `0322_published_page_edits.sql` (SRC-18, [../specs/publishing.md](../specs/publishing.md#when-somebody-edits-a-page-in-confluence)) adds
+  `published_page_edits` on the tenant convention: one row for each change that somebody made in the text of a published page, with a hash of it
+  and the suggestion or comment that it became; never the text. It adds `published_pages.seen_version`, `spec_publications.look_at` (when the pages are
+  looked at next) and the state `edited`. Specs that are published already are looked at in the course of a day. Expand only.
+- `0323_published_page_looks_index.sql` (SRC-18) builds the index over `look_at`, and the one over the specs that wait for a decision,
+  concurrently.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -4160,6 +4160,12 @@ export const AUDIT_ACTIONS = {
     description: 'SRC-17: the approved versions of a spec were written to the place its project publishes to: `made` new pages or files, `changed` ones that were there. Actor: the system.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'confluence_cloud', documents: 3, made: 4, changed: 4 },
   },
+  'specs.publishing.edits_found': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid, kind: PublishKind, suggestions: Count, comments: Count }),
+    description: 'SRC-18: somebody changed the text of a published page, which became `suggestions` and `comments` in the documents of the spec. Nothing of it is published until they are decided, for 14 days at most. Actor: the system.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'confluence_cloud', suggestions: 1, comments: 0 },
+  },
   // DBR-2: configuration tables (ids and counts; never a table's name, a column or a value).
   'specs.config_table.imported': {
     targetType: 'config_table',

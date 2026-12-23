@@ -104,6 +104,7 @@ export const FLAG_KEYS = [
   'specs.test_evidence',
   'specs.test_case_import',
   'specs.test_case_rules',
+  'specs.published_edits',
   'specs.done_work_items',
   'specs.data_migration',
   'specs.theme_cases',

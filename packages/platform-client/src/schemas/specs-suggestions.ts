@@ -120,6 +120,8 @@ export const SuggestionSourceRef = z.strictObject({
   wordKey: z.string().max(64).optional(),
   /** SGN-6: the requirement of another project whose new version it takes over: `PAY REQ-SEC-003: Session timeout (v2)`. */
   sharedRequirement: z.string().max(200).optional(),
+  /** SRC-18: somebody changed the published page there. The person of the record stands in for them, and is not shown. */
+  publishedPage: z.boolean().optional(),
 })
 export type SuggestionSourceRef = z.infer<typeof SuggestionSourceRef>
 
