@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { CODE_COVERAGE_LIMITS, coveredPercent } from '@nexgile/platform-client'
-import { coverageOf, isCodeFile, leftOutFiles, type CoverageLink } from '../coverage.ts'
+import { coverageOf, isCodeFile, leftOutFiles, leftOutOf, type CoverageLink } from '../coverage.ts'
 import { treeOf } from '../tree-cache.ts'
 
 /** A tree of these paths (blobs of 100 bytes unless a size is given; `commit:` makes a submodule, `link:` a symbolic link). */
@@ -227,6 +227,20 @@ describe('what is not counted (CIX-1)', () => {
     expect(n.files + n.leftOut.files).toBe([...MIXED.files.values()].filter((f) => f.type === 'blob' && !f.link).length)
     // a link is no file: what it points at is counted where it is
     expect(isCodeFile('AGENTS.md', MIXED.files.get('AGENTS.md')!)).toBe(false)
+  })
+
+  test('a damaged process counts, is said to be searched as plain text only, and is named under its type (CIX-8)', () => {
+    const t = tree(['p/a.bpmn', 'p/b.bpmn', 'p/c.dmn', 'p/d.bpmn', 'src/app.ts', 'rules/a.xyz', 'docs/specs/shop/old.bpmn'])
+    const code = (path: string) => (path.endsWith('.xyz') ? { verdict: 'unknown_type' as const, label: '.xyz', cause: 'type' as const } : { verdict: 'indexed' as const, label: null, cause: null, ...(/[ab]\.bpmn$|c\.dmn$|old/.test(path) ? { asText: true as const } : {}) })
+    const excluded = { folders: ['docs/specs'], files: new Set<string>(), code }
+    const n = coverageOf(t, [link('d1', 'p')], excluded)
+    expect(n).toMatchObject({ files: 5, covered: 4 })
+    // the project's own document is none of the code, damaged or not
+    expect(n.leftOut).toEqual({ files: 2, groups: [{ reason: 'project_document', label: null, files: 1 }, { reason: 'unknown_type', label: '.xyz', files: 1 }], asText: [{ label: 'BPMN', files: 2 }, { label: 'DMN', files: 1 }] })
+    expect(leftOutFiles(t, { reason: 'as_text', label: 'BPMN' }, excluded)).toEqual({ items: [{ path: 'p/a.bpmn', size: expect.anything() }, { path: 'p/b.bpmn', size: expect.anything() }], files: 2 })
+    expect(leftOutFiles(t, { reason: 'as_text', label: 'COBOL' }, excluded)).toEqual({ items: [], files: 0 })
+    for (const path of ['p/a.bpmn', 'p/d.bpmn']) expect([path, isCodeFile(path, t.files.get(path)!, excluded), leftOutOf(path, t.files.get(path)!, excluded)]).toEqual([path, true, null])
+    expect(leftOutOf('rules/a.xyz', t.files.get('rules/a.xyz')!, excluded)).toEqual({ reason: 'unknown_type', label: '.xyz' })
   })
 
   test('a repository of only .xyz files: no file counted, 40 of unknown type', () => {

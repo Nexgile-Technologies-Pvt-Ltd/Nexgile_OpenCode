@@ -27,6 +27,8 @@ export interface SourceMark {
   label: string
   /** REG-3: one of them is a draft or replaced, or looks like it. */
   doubtful?: boolean
+  /** TRC-4: "from 1 July 2027", at a place whose source does not hold yet. */
+  from?: string
 }
 
 interface MarksState {
@@ -80,6 +82,12 @@ export function markElement(mark: SourceMark, open: (anchor: string) => void, do
     sign.className = 'spec-source-mark-sign'
     sign.textContent = '!'
     button.append(sign)
+  }
+  if (mark.from) {
+    const from = doc.createElement('span')
+    from.className = 'spec-source-mark-from'
+    from.textContent = mark.from
+    button.append(from)
   }
   // a click keeps the caret where it was
   button.addEventListener('mousedown', (event) => event.preventDefault())

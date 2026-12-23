@@ -85,6 +85,8 @@ export {
   isUnwatchedSession,
   setSessionVerbatim,
   isVerbatimSession,
+  setSessionReadScope,
+  getSessionReadScope,
   setDelegatedCompletionCallbacks,
   getDelegatedCompletionCallbacks,
   isDelegatedTaskSession,
@@ -106,6 +108,7 @@ export {
   forgetThreadSessions,
   type ThreadReviewRequest,
 } from './session-scoped-tool-callback-registry.ts';
+export type { SessionReadScope } from './core/read-scope.ts';
 
 // Local imports for use within this file's factory function
 import { getSessionScopedToolCallbacks } from './session-scoped-tool-callback-registry.ts';

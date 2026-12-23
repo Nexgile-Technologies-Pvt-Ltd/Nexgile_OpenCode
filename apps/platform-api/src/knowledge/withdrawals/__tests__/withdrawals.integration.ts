@@ -8,6 +8,7 @@
  * - **Told**: the requirements that rest on a withdrawn file are listed, one notification for all files of an organisation;
  *   a lost right asks after 7 days only; a file that is back closes what was asked; withdrawn again asks again.
  * - **Answered**: still right, another source, no source.
+ * - **Not for everyone** (SRC-6): who may not read the file sees the place and the date, and is not told of it by a number either.
  * - **By hand**: who may, what is refused, what another version does, the kill switch.
  * - No name, address, note or passage in a log line, an audit row, an activity event or a notification.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
@@ -27,6 +28,8 @@ import { createSpec, DEFAULT_SPECS_LIMITS } from '../../../specs/store.ts'
 import { chunkMarkdown } from '../../chunker.ts'
 import { ConnectorError, type WentAway } from '../../connectors/connector.ts'
 import { replaceChunks } from '../../ingest.ts'
+import { readerList, setFileAccess, storePrincipals } from '../../readers/store.ts'
+import { knowledgeRetrieverOf } from '../../retrieve.ts'
 import { MemoryConnector } from '../../__tests__/memory-connector.ts'
 import { A, clearSources, connected, depsWith, files, lastRun, log, MANY, now, openSyncWorld, originals, P, project, sync, w } from '../../__tests__/sync-world.ts'
 import { useWithdrawalsSwitch } from '../switch.ts'
@@ -454,6 +457,60 @@ describe('by hand', () => {
     }
     useWithdrawalsSwitch(() => true)
     expect([(await file(id)).withdrawn?.reason, await listed(), await tell()]).toEqual(['archived', ['1.1'], { withdrawn: 1, returned: 0 }])
+  })
+})
+
+describe('files that not everyone may read (SRC-6)', () => {
+  /** The Editor alone opens the files of the source there. */
+  const editorAlone = (id: string, fileIds: string[]) =>
+    inA(async (tx) => {
+      const people = await storePrincipals(tx, id, [{ kind: 'person', externalId: 'e', address: P.editor.email, signIn: null }])
+      await setFileAccess(tx, fileIds, await readerList(tx, id, [[...people.values()]]))
+    })
+
+  test('one that goes is told of to everybody as a place and a date; what it was, and why, to its readers', async () => {
+    const { m, id, fileOf, again } = await library(2, () => 'deleted')
+    const { doc, sources } = await resting([fileOf['doc-0001']!], () => words(1))
+    await editorAlone(id, Object.values(fileOf))
+    m.remove('doc-0001')
+    // the source is asked why it is gone, although nobody who runs the sync may read the file
+    expect(await again({ full: true })).toMatchObject({ state: 'done', withdrawn: 1 })
+    expect(m.calls).toContain('why doc-0001')
+    await w.t.admin`update knowledge_files set withdrawn_note = ${NOTE} where id = ${fileOf['doc-0001']!}`
+    expect(await tell()).toEqual({ withdrawn: 1, returned: 0 })
+    expect(await activity(doc)).toEqual(['withdrawn 1 system'])
+
+    const page = await toCheck(P.owner)
+    expect(page.counts).toEqual({ all: 1, approved: 0, hidden: 1 })
+    expect((await confirm(P.owner, page.items[0]!)).status).toBe(403)
+    expect(page.items[0]).toMatchObject({ allowed: [], openers: [], source: { id: sources[0], readable: false, anchor: '1.1', name: null, quote: null, fileId: null, withdrawn: { at: expect.any(String), reason: null, note: null, toCheck: true } } })
+    const mine = (await toCheck(P.editor)).items[0]!
+    expect(mine.source).toMatchObject({ readable: true, name: 'Chapter 1.md', withdrawn: { reason: 'deleted', note: NOTE, toCheck: true } })
+    expect((await confirm(P.editor, mine)).status).toBe(200)
+    expect([await listed(P.owner), await listed(P.editor)]).toEqual([[], []])
+    // and nobody but a reader marks one, or learns that it is there
+    expect((await mark(P.owner, fileOf['doc-0001']!, null)).status).toBe(404)
+
+    m.put(...originals(2))
+    await again({ full: true })
+    expect(await tell()).toEqual({ withdrawn: 0, returned: 1 })
+    expect((await file(fileOf['doc-0001']!)).withdrawn).toBeNull()
+  })
+
+  test('an agent is told how many withdrawn or older copies were left out, of those it may read alone', async () => {
+    const { m, id, fileOf, again } = await library(4, () => 'archived')
+    m.remove('doc-0001', 'doc-0002')
+    await again()
+    await w.t.admin`update knowledge_files set superseded_by = ${fileOf['doc-0000']!} where id = ${fileOf['doc-0003']!}`
+    const ask = (who: Person, include: Partial<{ includeReplaced: boolean; includeWithdrawn: boolean }> = {}) =>
+      inA((tx) => knowledgeRetrieverOf(w.deps, 'mcp').searchCounting(tx, { projectId: project, viewerId: who.userId, query: 'chapter says', limit: 20, ...include }), who)
+    const names = (found: { hits: Array<{ name: string }> }) => found.hits.map((h) => h.name).sort()
+    expect((await ask(P.owner)).leftOut).toEqual({ replaced: 1, withdrawn: 2 })
+    // one of the withdrawn ones, and the one that counts instead of the older copy
+    await editorAlone(id, [fileOf['doc-0001']!, fileOf['doc-0000']!])
+    const [owner, editor] = [await ask(P.owner), await ask(P.editor)]
+    expect([names(owner), owner.leftOut]).toEqual([['Chapter 3.md'], { replaced: 0, withdrawn: 1 }])
+    expect([names(editor), editor.leftOut]).toEqual([['Chapter 0.md'], { replaced: 1, withdrawn: 2 }])
   })
 })
 

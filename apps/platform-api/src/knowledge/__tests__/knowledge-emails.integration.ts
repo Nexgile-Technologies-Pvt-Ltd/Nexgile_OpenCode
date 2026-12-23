@@ -23,6 +23,7 @@ import { createSourceRemovalHandler } from '../connections/removal.ts'
 import { processExtractor } from '../extractor.ts'
 import { conversionPlaces, createIngestHandler } from '../ingest.ts'
 import { ATTACHMENTS_JOB, INGEST_JOB } from '../queue.ts'
+import { NOT_READ_YET, readerList, setFileAccess, storePrincipals } from '../readers/store.ts'
 import { createReconvertHandler } from '../reconvert.ts'
 import { emlFile, msgFile, type MadeMessage } from './message-file.ts'
 import { OLD_OFFICE } from './old-office-files.ts'
@@ -251,7 +252,7 @@ describe('what does not fit', () => {
 test('an email that a connected source brought: its files are nobody\'s, and go with the source', async () => {
   const email = await upload('Synced.eml', emlFile({ subject: 'Synced', text: 'From the source.', attachments: [{ name: 'inner.eml', type: EML, bytes: emlFile({ subject: 'Inner', text: 'Inside.', attachments: [{ name: 'deep.txt', bytes: 'The amber depth.' }] }) }] }), EML)
   const source = Bun.randomUUIDv7()
-  await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, state) values (${source}, ${A}, ${project}, 'sharepoint', 'Contracts', 'active')`
+  await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, state, readers_rule) values (${source}, ${A}, ${project}, 'sharepoint', 'Contracts', 'active', 'everyone')`
   await w.t.admin`update knowledge_files set source_id = ${source}, external_id = 'mail-1', source_state = 'current', created_by = null where id = ${email}`
   await w.t.admin`update knowledge_versions set uploaded_by = null where file_id = ${email}`
   expect(await work()).toEqual([{ ...run0, added: 1 }, { ...run0, added: 1 }])
@@ -263,6 +264,26 @@ test('an email that a connected source brought: its files are nobody\'s, and go 
   expect(await createSourceRemovalHandler()({ sourceId: source, step: 1 }, jobCtx())).toEqual({ files: 3, done: true })
   expect(await found('amber depth')).toEqual([])
   expect((await w.t.admin`select name from knowledge_files where name like 'Synced%' and status <> 'deleted'`)).toHaveLength(0)
+})
+
+test('SRC-6: what is attached to an email has the readers of the email, from the start and when they change', async () => {
+  const email = await upload('Board.eml', emlFile({ subject: 'Board', text: 'For the board.', attachments: [{ name: 'inner.eml', type: EML, bytes: emlFile({ subject: 'Inner', text: 'Inside.', attachments: [{ name: 'deep.txt', bytes: 'The copper ceiling.' }] }) }] }), EML)
+  const source = Bun.randomUUIDv7()
+  await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, state, readers_rule) values (${source}, ${A}, ${project}, 'sharepoint', 'Board', 'active', 'source')`
+  await w.t.admin`update knowledge_files set source_id = ${source}, external_id = 'mail-2', source_state = 'current', created_by = null where id = ${email}`
+  const readBy = (...people: Person[]) =>
+    w.t.db.withOrg(A, async (tx) => {
+      const ids = await storePrincipals(tx, source, people.map((p) => ({ kind: 'person' as const, externalId: p.userId, address: p.email, signIn: null })))
+      await setFileAccess(tx, [email], people.length > 0 ? await readerList(tx, source, [[...ids.values()]]) : { state: 'unknown', reason: NOT_READ_YET })
+    })
+  const foundBy = async (who: Person) => ((await w.call(who, 'GET', `${files()}/search?q=copper%20ceiling`)).body.hits as Array<{ name: string }>).map((h) => h.name)
+  await readBy(P.editor)
+  expect(await work()).toEqual([{ ...run0, added: 1 }, { ...run0, added: 1 }])
+  expect([await foundBy(P.editor), await foundBy(P.viewer), await foundBy(P.owner)]).toEqual([['Board - inner - deep.txt'], [], []])
+  await readBy(P.viewer)
+  expect([await foundBy(P.editor), await foundBy(P.viewer)]).toEqual([[], ['Board - inner - deep.txt']])
+  await readBy()
+  expect([await foundBy(P.editor), await foundBy(P.viewer), await foundBy(P.owner)]).toEqual([[], [], []])
 })
 
 describe('where they cannot be read', () => {

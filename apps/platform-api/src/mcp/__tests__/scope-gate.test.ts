@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_READ_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS, SPECS_MCP_WRITE_TOOLS } from '@nexgile/platform-client/mcp-tools'
 
-const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_open_point', 'propose_terms', 'suggest_quality_targets', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_cutover', 'read_ticket_file', 'set_workflow_state', 'file_bug', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes']
+const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_open_point', 'propose_terms', 'suggest_quality_targets', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'read_ticket_file', 'set_workflow_state', 'file_bug', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes']
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { newCallScope } from '../audit.ts'
 import { allowedToolsOf, allowListProblems, CLIENT_TOOL_ALLOW_LIST, clientMayCall, SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
@@ -67,6 +67,7 @@ describe('writeToolsCalled', () => {
       'propose_demands',
       'propose_demand_links',
       'propose_parity',
+      'propose_difference_reasons',
       'propose_cutover',
       'propose_open_point',
       'propose_terms',
@@ -80,6 +81,8 @@ describe('writeToolsCalled', () => {
       'create_knowledge_note',
       'suggest_knowledge_change',
       'create_feedback_theme',
+      // SGN-4.2: a programme's weekly page (agent-only)
+      'write_programme_week',
       // FB-3: the project agent's feedback triage (agent-only)
       'triage_feedback',
       'update_feedback_theme',

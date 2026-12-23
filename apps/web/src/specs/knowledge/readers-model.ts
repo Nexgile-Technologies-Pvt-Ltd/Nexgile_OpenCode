@@ -1,0 +1,88 @@
+/**
+ * SRC-6 (#908): who can read the files that a connection copies, in words, and what an Admin chooses about it: the same
+ * people as at the source, people they name, or everyone where the files go.
+ */
+import { KNOWLEDGE_READERS_MAX_PEOPLE, type KnowledgeFileReaders, type KnowledgeReadersBody, type KnowledgeReadersRule, type KnowledgeReaderStand, type KnowledgeSource } from '@nexgile/platform-client'
+import { codeOf, detailString } from '../../shell/errors'
+import type { SpecsProblem } from '../specs-errors'
+import { sourceProblem } from './sources-model'
+
+export interface ReadersDraft {
+  rule: KnowledgeReadersRule
+  /** Kept when another answer is looked at. */
+  people: readonly string[]
+  /** The second yes that `everyone` needs. */
+  sure: boolean
+}
+
+export const NEW_READERS: ReadersDraft = { rule: 'source', people: [], sure: false }
+
+const SYSTEMS: Readonly<Record<string, string>> = { confluence_cloud: 'Confluence', confluence_datacenter: 'Confluence', sharepoint: 'SharePoint' }
+/** What people call the place a source reads; null for a kind this page does not know. */
+export const systemOf = (kind: string): string | null => (Object.hasOwn(SYSTEMS, kind) ? SYSTEMS[kind]! : null)
+
+/** What is missing before the answer can be sent; null when nothing is. */
+export function readersFault(draft: ReadersDraft): { at: 'people' | 'sure'; key: string } | null {
+  if (draft.rule === 'people' && draft.people.length === 0) return { at: 'people', key: 'specs.knowledge.readers.peopleMissing' }
+  if (draft.rule === 'everyone' && !draft.sure) return { at: 'sure', key: 'specs.knowledge.readers.everyoneMissing' }
+  return null
+}
+
+/** The answer as it is sent; only for one without a fault. */
+export function readersBody(draft: ReadersDraft): KnowledgeReadersBody {
+  if (draft.rule === 'people') return { rule: 'people', people: [...draft.people] }
+  return draft.rule === 'everyone' ? { rule: 'everyone', confirmed: true } : { rule: 'source' }
+}
+
+export const isFull = (people: readonly string[]): boolean => people.length >= KNOWLEDGE_READERS_MAX_PEOPLE
+
+export interface CountedWords {
+  key: string
+  count?: number
+}
+
+/** Who reads the files of a source, for its row. */
+export function rowReaders(source: Pick<KnowledgeSource, 'readers' | 'projectId'>): CountedWords | null {
+  const { readers } = source
+  if (!readers) return null
+  if (readers.rule === 'source') return { key: 'specs.knowledge.readers.row.source' }
+  if (readers.rule === 'people') return { key: 'specs.knowledge.readers.row.people', count: readers.people ?? 0 }
+  return { key: source.projectId === null ? 'specs.knowledge.readers.row.everyoneOrg' : 'specs.knowledge.readers.row.everyoneProject' }
+}
+
+const STANDS: Readonly<Record<Exclude<KnowledgeReaderStand, 'known'>, string>> = {
+  not_chosen: 'specs.knowledge.readers.you.notChosen',
+  no_match: 'specs.knowledge.readers.you.noMatch',
+  address_not_verified: 'specs.knowledge.readers.you.notVerified',
+  not_read_yet: 'specs.knowledge.readers.you.notReadYet',
+}
+/** Why the person who looks sees none of the files; null when they are one of the readers. Who may change the list is not sent to somebody else. */
+export function standKey(stand: KnowledgeReaderStand, canChange: boolean): string | null {
+  if (stand === 'known') return null
+  return stand === 'not_chosen' && canChange ? 'specs.knowledge.readers.you.notChosenManager' : STANDS[stand]
+}
+
+/** Who reads one file. */
+export function fileReaders(readers: KnowledgeFileReaders, projectId: string | null): CountedWords {
+  if (readers.rule === 'everyone') return { key: projectId === null ? 'specs.knowledge.readers.file.everyoneOrg' : 'specs.knowledge.readers.file.everyoneProject' }
+  return { key: readers.rule === 'people' ? 'specs.knowledge.readers.file.people' : 'specs.knowledge.readers.file.source', count: readers.people ?? 0 }
+}
+
+/** An open list: a reason this page does not know reads as a general sentence. */
+const CLOSED: Readonly<Record<string, string>> = {
+  not_read_yet: 'specs.knowledge.readers.closed.notReadYet',
+  source_gone: 'specs.knowledge.readers.closed.sourceGone',
+}
+export const closedKey = (reason: string): string => (Object.hasOwn(CLOSED, reason) ? CLOSED[reason]! : 'specs.knowledge.readers.closed.other')
+
+/** The sentence of a refused answer. */
+export function readersProblem(error: unknown): SpecsProblem {
+  if (codeOf(error) === 'validation_failed') {
+    const details = (error as { details?: unknown }).details
+    if (Array.isArray(details) && details.some((d: { path?: unknown }) => typeof d?.path === 'string' && /(^|\.)people\./.test(d.path))) return { key: 'specs.knowledge.readers.errors.notMember' }
+  }
+  const reason = codeOf(error) === 'conflict' ? detailString(error, 'reason') : null
+  if (reason === 'source_removed') return { key: 'specs.knowledge.readers.errors.beingRemoved' }
+  if (reason === 'source_disconnected') return { key: 'specs.knowledge.readers.errors.disconnected' }
+  return sourceProblem(error)
+}

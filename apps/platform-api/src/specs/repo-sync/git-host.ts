@@ -7,7 +7,7 @@
  *
  * `InMemoryGitHostClient` (`__tests__/memory-host.ts`) keeps one repository in memory for the unit tests.
  */
-import { GitHubAuthError, GitHubNotFoundError, GitHubRequestError, parseComparison, type CommitChanges, type GitHubClient, type GitHubRequest } from '../../modules/git/github/client.ts'
+import { GitHubAuthError, GitHubError, GitHubNotFoundError, GitHubRequestError, parseComparison, type CommitChanges, type GitHubClient, type GitHubRequest } from '../../modules/git/github/client.ts'
 
 export interface RepoRef {
   orgId: string
@@ -60,6 +60,23 @@ export interface GitFileAt {
   /** Its bytes; null when it is larger than the caller reads. */
   bytes: Uint8Array | null
 }
+
+/** DBR-3.2: what was written at the host about a change: a pull request (GitLab's merge request) or an issue. */
+export interface HostChangeText {
+  /** `#45`; `!45` for a merge request. */
+  name: string
+  title: string
+  body: string
+  url: string | null
+  /** What people said on it, oldest first. */
+  comments: string[]
+  /** The accounts and names of who wrote these texts: only so that they can be taken out of them. */
+  people: string[]
+}
+/** Comments of one pull request, and characters of one text: more is not read. */
+export const CHANGE_COMMENTS_MAX = 20
+const CHANGE_TEXT_CHARS = 50_000
+export const changeText = (text: unknown): string => (typeof text === 'string' ? text.slice(0, CHANGE_TEXT_CHARS) : '')
 
 export interface GitHostClient {
   /** The branch's head commit and its tree; null when the branch does not exist. */
@@ -139,6 +156,13 @@ export interface GitHostClient {
   compareCommits?(repo: RepoRef, base: string, head: string): Promise<CommitChanges | null>
   /** RPL-4: when the newest commit of `ref` that changed `path` (a file or folder) was made; null when none did. */
   lastChangeOf?(repo: RepoRef, ref: string, path: string): Promise<Date | null>
+  /**
+   * DBR-3.2: the pull requests that brought a commit in, merged ones first and at most `max`, each with its first
+   * `CHANGE_COMMENTS_MAX` comments of people. Empty for a commit without one, or that the host does not know.
+   */
+  pullRequestsOf?(repo: RepoRef, commitSha: string, max: number): Promise<HostChangeText[]>
+  /** DBR-3.2: an issue, or a merge request of GitLab, by the number people name it by, without its comments; null when there is none that everybody with the repository may read. */
+  readIssue?(repo: RepoRef, kind: 'issue' | 'merge_request', number: number): Promise<HostChangeText | null>
 }
 
 /** A blob's bytes, or null when it is larger than `maxBytes`. */
@@ -191,6 +215,19 @@ interface FolderList {
 
 /** A token for the repository: `fresh` after a 401 asks PLT-05 again instead of using the cached one. */
 export type TokenSource = (opts: { fresh: boolean }) => Promise<string>
+
+/** A pull request, an issue or a comment, as far as it is read. */
+interface GitHubText {
+  number?: unknown
+  title?: unknown
+  body?: unknown
+  html_url?: unknown
+  merged_at?: unknown
+  user?: { login?: unknown; type?: unknown } | null
+}
+const byPerson = (t: GitHubText) => t.user?.type !== 'Bot'
+const loginOf = (t: GitHubText) => (typeof t.user?.login === 'string' && byPerson(t) ? [t.user.login] : [])
+const githubText = (t: GitHubText): HostChangeText => ({ name: `#${t.number}`, title: changeText(t.title), body: changeText(t.body), url: typeof t.html_url === 'string' ? t.html_url : null, comments: [], people: loginOf(t) })
 
 export class GitHubHostClient implements GitHostClient {
   /** Of the folders on the way to the one that is read (`readTreePart`), by their tree. */
@@ -253,6 +290,43 @@ export class GitHubHostClient implements GitHostClient {
       return at && !Number.isNaN(at.getTime()) ? at : null
     } catch (err) {
       if (err instanceof GitHubNotFoundError) return null
+      throw err
+    }
+  }
+
+  /** A list, or nothing where GitHub has none: an unknown commit is a 422, and a repository without issues has no comments. */
+  private async texts(repo: RepoRef, endpoint: string, path: string, perPage: number): Promise<GitHubText[]> {
+    try {
+      const list = await this.call<unknown>(repo, { endpoint, path, query: { per_page: perPage } })
+      return Array.isArray(list) ? list.filter((e): e is GitHubText => e !== null && typeof e === 'object') : []
+    } catch (err) {
+      if (err instanceof GitHubNotFoundError || (err instanceof GitHubError && (err.status === 410 || err.status === 422))) return []
+      throw err
+    }
+  }
+
+  async pullRequestsOf(repo: RepoRef, commitSha: string, max: number): Promise<HostChangeText[]> {
+    if (!SHA.test(commitSha)) throw new TypeError('pullRequestsOf takes a commit id')
+    const found = await this.texts(repo, 'repos.commit_pulls', `/commits/${commitSha}/pulls`, 20)
+    const pulls = found.filter((p) => Number.isSafeInteger(p.number)).sort((a, b) => Number(Boolean(b.merged_at)) - Number(Boolean(a.merged_at)))
+    return Promise.all(
+      pulls.slice(0, max).map(async (p) => {
+        // 50: those of bots (checks, coverage, previews) say no reason and are often the first ones
+        const said = (await this.texts(repo, 'issues.comments', `/issues/${p.number}/comments`, 50)).filter(byPerson)
+        const inCode = said.length < CHANGE_COMMENTS_MAX ? (await this.texts(repo, 'pulls.comments', `/pulls/${p.number}/comments`, 50)).filter(byPerson) : []
+        const comments = [...said, ...inCode].slice(0, CHANGE_COMMENTS_MAX)
+        return { ...githubText(p), comments: comments.map((c) => changeText(c.body)), people: [p, ...comments].flatMap(loginOf) }
+      }),
+    )
+  }
+
+  async readIssue(repo: RepoRef, _kind: 'issue' | 'merge_request', number: number): Promise<HostChangeText | null> {
+    try {
+      // a pull request is an issue too, with the same number
+      const issue = await this.call<GitHubText>(repo, { endpoint: 'issues.get', path: `/issues/${number}` })
+      return issue && typeof issue === 'object' ? githubText({ ...issue, number }) : null
+    } catch (err) {
+      if (err instanceof GitHubNotFoundError || (err instanceof GitHubError && err.status === 410)) return null
       throw err
     }
   }

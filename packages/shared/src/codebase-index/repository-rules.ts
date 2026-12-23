@@ -29,7 +29,7 @@
  */
 import type { CodePage } from './charset.ts'
 import { LFS_POINTER_MAX_BYTES } from './git-pointers.ts'
-import { classifyName, INDEXED_FILE_MAX_BYTES, indexedMaxBytes, leftOutLabel, skippedDirOf, skippedDirReason, type PathVerdict } from './file-rules.ts'
+import { canHoldDecisionTable, classifyName, INDEXED_FILE_MAX_BYTES, indexedMaxBytes, leftOutLabel, skippedDirOf, skippedDirReason, type PathVerdict } from './file-rules.ts'
 import { fileTypeOf } from './file-types.ts'
 import { parseAttributeLines, parseIgnoreLines, pathMatches, type AttributeLine, type AttributeState, type IgnoreLine } from './path-patterns.ts'
 import { fileExtension, isDatabaseCode, templateLanguage } from './symbols.ts'
@@ -91,6 +91,9 @@ function signOf(f: FolderFacts): FolderSign | null {
 
 export const IGNORE_FILE = '.nexgileignore'
 export const ATTRIBUTES_FILE = '.gitattributes'
+
+/** The file that makes a folder one of Drools' projects, with the folder that its rules are below (`$1`, '' or with a slash behind). */
+const RULE_PROJECT_RE = /^((?:.*\/)?)META-INF\/kmodule\.xml$/
 
 /** At most this many rule files of a repository are read, the ones nearest its root first, each up to this size. */
 export const RULE_FILES_MAX = 40
@@ -243,9 +246,10 @@ export function saysGenerated(path: string, lines: readonly string[]): boolean {
 
 /**
  * The reasons that need a file's bytes or its checkout. `unknown_type`: the file has the ending of a readable type and
- * is none (a `.vm` that is no template, CIX-3). `pointer`: it is the pointer of a file kept in Git LFS (RPO-11).
+ * is none (a `.vm` that is no template, CIX-3). `pointer`: it is the pointer of a file kept in Git LFS (RPO-11). `damaged` leaves nothing out: the reader of the file's type could not
+ * read it, and it is indexed as plain text (CIX-8, `LeftOut.asText`).
  */
-export const CONTENT_REASONS = ['generated', 'binary', 'too_large', 'unknown_type', 'pointer'] as const
+export const CONTENT_REASONS = ['generated', 'binary', 'too_large', 'unknown_type', 'pointer', 'damaged'] as const
 export type ContentReason = (typeof CONTENT_REASONS)[number]
 
 /** The label of the files that are too large because they are kept in Git LFS, and that only their pointers are there of. */
@@ -333,6 +337,8 @@ export type RuleCause = (typeof RULE_CAUSES)[number]
 
 export interface RuleVerdict {
   verdict: PathVerdict
+  /** It is indexed as plain text only: the reader of its type could not read it (CIX-8). */
+  asText?: true
   /** What tells the files of the reason apart, never a path (`LeftOutGroup.label`); null when nothing does. */
   label: string | null
   /** What left the file out; null when it is counted. */
@@ -412,6 +418,8 @@ export class RepositoryRules {
   private readonly ignores: RuleLayer<IgnoreLine>[] = []
   private readonly attributes: RuleLayer<AttributeLine<Attribute>>[] = []
   private readonly folders = new Map<string, FolderState>()
+  /** The folders of Drools' projects: a workbook in one of them can be a decision table (CIX-8). */
+  private readonly ruleRoots: string[] = []
   /** The folders whose name and content say that they are copied or generated, with the sign. */
   private readonly signs = new Map<string, { kind: FolderFacts['kind']; sign: FolderSign }>()
 
@@ -438,7 +446,9 @@ export class RepositoryRules {
         if (lines.length > 0) this.attributes.push({ folder, depth, lines })
       }
     }
-    if (!this.off) this.readSigns(input.files)
+    if (this.off) return
+    this.readSigns(input.files)
+    for (const path of input.files) if (RULE_PROJECT_RE.test(path)) this.ruleRoots.push(path.replace(RULE_PROJECT_RE, '$1'))
   }
 
   /** The verdict on the file at `path` of `size` bytes, or null when its size is not known. */
@@ -501,6 +511,7 @@ export class RepositoryRules {
   isSign(path: string, exactly = false): boolean {
     if (isRuleFile(path)) return true
     if (this.off) return false
+    if (RULE_PROJECT_RE.test(path)) return true
     const names = path.toLowerCase().split('/')
     const name = names.pop()!
     const kinds = names.map(kindOf)
@@ -577,7 +588,8 @@ export class RepositoryRules {
   }
 
   private byType(path: string, size: number | null, names: 'all' | 'minified' | 'none'): RuleVerdict {
-    const verdict = classifyName(path, names)
+    const named = classifyName(path, names)
+    const verdict = (named === 'binary' || named === 'unknown_type') && this.isInRuleProject(path) ? 'indexed' : named
     if (verdict === 'generated' && names === 'all' && classifyName(path, 'none') !== 'generated') return { verdict, label: null, cause: 'file_name' }
     if (verdict !== 'indexed') return { verdict, label: verdict === 'unknown_type' || verdict === 'ignored' ? leftOutLabel(path, verdict) : null, cause: 'type' }
     const found = this.content?.reasonOf(path)
@@ -585,7 +597,13 @@ export class RepositoryRules {
     if (found === 'unknown_type') return { verdict: found, label: leftOutLabel(path, found), cause: 'type' }
     if (found === 'pointer' || this.isPointer(path, size)) return { verdict: 'too_large', label: LFS_LABEL, cause: 'type' }
     if ((size !== null && size > this.maxBytesOf(path)) || found === 'too_large') return { verdict: 'too_large', label: null, cause: 'type' }
-    return found === 'binary' ? { verdict: 'binary', label: null, cause: 'type' } : { verdict, label: null, cause: null }
+    if (found === 'binary') return { verdict: 'binary', label: null, cause: 'type' }
+    return { verdict, label: null, cause: null, ...(found === 'damaged' ? { asText: true } : {}) }
+  }
+
+  /** Whether the file at `path` can be a decision table of a Drools project: its content says whether it is one. */
+  private isInRuleProject(path: string): boolean {
+    return this.ruleRoots.length > 0 && canHoldDecisionTable(path) && this.ruleRoots.some(root => path.startsWith(root))
   }
 
   /** Whether Git's blob at `path` is a pointer: `.gitattributes` keeps the file in Git LFS, and the blob is as small as one. */

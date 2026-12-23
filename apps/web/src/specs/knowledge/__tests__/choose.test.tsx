@@ -188,10 +188,11 @@ describe('the numbers', () => {
     expect(typeWord('application/x-something')).toBe('application/x-something')
   })
 
-  test('are told by type, with the reasons, what is not counted, and who will read the copies', () => {
+  test('are told by type, with the reasons and what is not counted', () => {
     const text = textOf(render(<CountedFiles preview={preview({ files, leftOut })} locale="en-GB" />))
-    for (const part of ['1,258 files will be copied', 'Pages 1,204', 'Attached: PDF 12', '31 files will be left out', "30 files of a type that can't be read", '1 over 50 MB', 'Drafts, archived pages', 'Everyone who can open this project', "can't read the originals in Confluence"]) expect(text).toContain(part)
-    expect(textOf(render(<CountedFiles preview={preview({ projectId: null, files })} locale="en-GB" />))).toContain('Everyone in the organisation')
+    for (const part of ['1,258 files will be copied', 'Pages 1,204', 'Attached: PDF 12', '31 files will be left out', "30 files of a type that can't be read", '1 over 50 MB', 'Drafts, archived pages']) expect(text).toContain(part)
+    // SRC-6: who will read the copies is asked beside it (ReadersChoice)
+    expect(text).not.toContain('Everyone')
   })
 
   test('an empty space says that there is nothing to copy now', () => {
@@ -217,7 +218,7 @@ describe('the numbers', () => {
 
 describe('a count in the list of sources', () => {
   const run = (overrides: Partial<Omit<KnowledgeSyncRun, 'counts'>>, listed = 0): KnowledgeSyncRun => ({ id: `${ID}09`, kind: 'full', state: 'listing', startedAt: new Date(NOW).toISOString(), finishedAt: null, errorCode: null, bytes: 0, counts: { listed, added: 0, changed: 0, updated: 0, unchanged: 0, withdrawn: 0, leftOut: 0, failed: 0 }, ...overrides })
-  const source = (r: KnowledgeSyncRun | null, overrides: Partial<KnowledgeSource> = {}): ConnectedSource => ({ id: `${ID}01`, projectId: null, kind: 'confluence_cloud', name: SCRIPT, state: 'preview', fileCount: 0, withdrawnCount: 0, lastFullRunAt: null, createdBy: null, connectionName: 'Wiki', deleteAfterDays: null, createdAt: new Date(NOW).toISOString(), updatedAt: new Date(NOW).toISOString(), ...overrides, sync: { everyMinutes: 60, nextAt: null, syncedAt: null, waitUntil: null, failedRuns: 0, notCopied: 0, withdrawal: null, run: r } })
+  const source = (r: KnowledgeSyncRun | null, overrides: Partial<KnowledgeSource> = {}): ConnectedSource => ({ id: `${ID}01`, projectId: null, kind: 'confluence_cloud', name: SCRIPT, state: 'preview', fileCount: 0, withdrawnCount: 0, lastFullRunAt: null, createdBy: null, connectionName: 'Wiki', deleteAfterDays: null, filterable: false, readers: null, createdAt: new Date(NOW).toISOString(), updatedAt: new Date(NOW).toISOString(), ...overrides, sync: { everyMinutes: 60, nextAt: null, syncedAt: null, waitUntil: null, failedRuns: 0, notCopied: 0, withdrawal: null, run: r } })
   const row = (s: ConnectedSource) => render(<KnowledgePreviewRow source={s} now={NOW} locale="en-GB" busy={false} problem={null} onReview={() => undefined} onDiscard={() => undefined} />)
 
   test('counting, not started, or failed; one that counted is not at work any more', () => {

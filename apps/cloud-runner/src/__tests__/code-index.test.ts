@@ -689,6 +689,31 @@ describe("whose code it is (CIX-5): copied libraries, generated files and the pr
     expect(reads.at(-1)!.report).toEqual({})
   })
 
+  it('a shop with its rules in a process and decision tables: found and shown in words, and the damaged ones are reported as plain text (CIX-8)', async () => {
+    const r = repo('acme/rules', work => cpSync(join(import.meta.dir, '../../../../infra/dev/fixtures/rules-demo'), work, { recursive: true }))
+    const reads: Read[] = []
+    const index = make(r, { onContentRead: (_root, read) => reads.push(read as Read) })
+    await index.catchUp()
+    const status = index.indexes.status()[0]!
+    expect(status).toMatchObject({ state: 'ready', fileCount: 10, leftOut: { files: 0, groups: [], asText: [{ label: 'BPMN', files: 2 }] } })
+    expect(reads).toEqual([{ commit: status.commit, report: { damaged: ['imported/', 'processes/old-approval.bpmn'] }, cut: false }])
+    expect(reportBody('0190f5b2-6f1e-7c1d-9a5e-1f2b3c4d5e70', reads[0]!)).toMatchObject({ commit: status.commit, damaged: ['imported/', 'processes/old-approval.bpmn'], cut: false })
+    const find = async (query: string) => (await index.indexes.search({ repository: 'acme/rules', query, maxHits: 5, maxChars: 20_000 })).hits
+    const row = (await find('platinum framework contract'))[0]!
+    expect(row).toMatchObject({ path: 'decisions/discount.dmn', inWords: 'DMN' })
+    expect(row.text).toContain('| 11 | >= 5000 | "platinum" | 17.5 | Framework contract |')
+    expect((await find('large order amount 25000'))[0]).toMatchObject({ path: 'processes/order-approval.bpmn', inWords: 'BPMN' })
+    expect((await find('changed mind refund'))[0]).toMatchObject({ path: 'service/src/main/resources/shop/Returns.xlsx', inWords: 'Drools decision table' })
+
+    // mended: it is read in words, and the next report no longer has it
+    writeFileSync(join(r.work, 'processes', 'old-approval.bpmn'), readFileSync(join(r.work, 'processes', 'order-approval.bpmn'), 'utf8').replace('orderApproval', 'oldApproval'))
+    r.push('mended')
+    r.sync()
+    await index.catchUp()
+    expect(index.indexes.status()[0]!.leftOut!.asText).toEqual([{ label: 'BPMN', files: 1 }])
+    expect(reads.at(-1)!.report).toEqual({ damaged: ['imported/'] })
+  })
+
   it('an order desk on Salesforce and SAP: the rules in its metadata are found, a LaTeX class is no Apex, layouts are counted as metadata without rules (CIX-7)', async () => {
     const r = repo('acme/platforms', work => cpSync(join(import.meta.dir, '../../../../infra/dev/fixtures/platforms-demo'), work, { recursive: true }))
     const reads: Read[] = []

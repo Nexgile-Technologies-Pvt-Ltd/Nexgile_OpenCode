@@ -60,6 +60,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'specs.open_point.decided', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.open_point.decided.title' },
   { type: 'specs.rule_checks.sent', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.rule_checks.sent.title' },
   { type: 'specs.rule_checks.reminder', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.rule_checks.reminder.title' },
+  { type: 'specs.controls.went_back', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.controls.went_back.title' },
   { type: 'specs.change_request.waiting', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.change_request.waiting.title' },
   { type: 'specs.change_request.decided', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.change_request.decided.title' },
   { type: 'specs.work_item.assigned', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.work_item.assigned.title' },
@@ -95,6 +96,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'automations.paused', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.automations.paused.title' },
   { type: 'specs.deputy.changed', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.deputy.changed.title' },
   { type: 'specs.programme.joined', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.programme.joined.title' },
+  { type: 'specs.programme.week_sent', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.programme.week_sent.title' },
   { type: 'handover.left', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.handover.left.title' },
   { type: 'handover.passed_on', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.handover.passed_on.title' },
 ]

@@ -1,8 +1,8 @@
 /**
  * What the coverage of a repository does not count, under its bar (CIX-1): how many files, by reason and by extension
  * or folder (`leftOut` of `specs.designDocs.coverage`, the numbers the agent's `get_code_coverage` answers), each row with
- * **Show files**: the names of at most 200 of them (`specs.designDocs.coverageLeftOut`), read when the person asks. A
- * note says when so many files are of unknown type that the share above says less than it seems.
+ * **Show files**: the names of at most 200 of them (`specs.designDocs.coverageLeftOut`), read when the person asks. Below
+ * it, in the same way, the files that count but are searched as plain text only (CIX-8). A note says when so many files are of unknown type that the share above says less than it seems.
  */
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -10,7 +10,7 @@ import type { CoverageLeftOut, CoverageLeftOutFiles } from '@nexgile/platform-cl
 import { TriangleAlert } from 'lucide-react'
 import { formatNumber } from '../../format'
 import type { LeftOutRow } from '../code/left-out'
-import { LeftOutList } from '../code/LeftOutList'
+import { AsTextFiles, LeftOutList } from '../code/LeftOutList'
 import { specsProblem } from '../specs-errors'
 
 /** Reads the files of one row; the panel passes the route's call. */
@@ -91,13 +91,18 @@ export function ManyUnknownNote() {
 export function LeftOutFiles({ leftOut, read }: { leftOut: CoverageLeftOut; read: ReadLeftOutFiles }) {
   const { t } = useTranslation()
   const id = useId()
-  if (leftOut.files === 0) return null
+  const action = (row: LeftOutRow, phrase: string) => <RowFiles row={row} phrase={phrase} read={read} />
   return (
-    <div className="flex min-w-0 flex-col gap-1" data-coverage-left-out={leftOut.files}>
-      <p id={id} className="text-label-sm font-medium">
-        {t('specs.designDocs.coverage.notCounted', { count: leftOut.files, files: formatNumber(leftOut.files) })}
-      </p>
-      <LeftOutList groups={leftOut.groups} labelledBy={id} action={(row, phrase) => <RowFiles row={row} phrase={phrase} read={read} />} />
-    </div>
+    <>
+      {leftOut.files > 0 && (
+        <div className="flex min-w-0 flex-col gap-1" data-coverage-left-out={leftOut.files}>
+          <p id={id} className="text-label-sm font-medium">
+            {t('specs.designDocs.coverage.notCounted', { count: leftOut.files, files: formatNumber(leftOut.files) })}
+          </p>
+          <LeftOutList groups={leftOut.groups} labelledBy={id} action={action} />
+        </div>
+      )}
+      <AsTextFiles asText={leftOut.asText} action={action} />
+    </>
   )
 }

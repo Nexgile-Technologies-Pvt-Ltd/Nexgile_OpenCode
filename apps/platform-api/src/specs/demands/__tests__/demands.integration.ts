@@ -661,7 +661,7 @@ describe('the switch and the records', () => {
       'specs.demand_list.deleted',
     ])
     expect(activity.map((a: { data: unknown }) => a.data)).toEqual([
-      { project_id: at.projectId, kind: 'tender', sections: 2 },
+      { project_id: at.projectId, kind: 'tender', sections: 2, is_limited: false },
       { project_id: at.projectId, sections: 2, found: 3 },
       { project_id: at.projectId, decision: 'accept', added: 3, changed: 0, dropped: 0 },
       { project_id: at.projectId, list_id: at.listId, state: 'refused', fields: ['state', 'answer', 'reason'] },

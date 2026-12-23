@@ -95,6 +95,11 @@ describe('activityWords', () => {
     expect(fix('recorded', { actorUserId: null, source: 'github' })).not.toContain('Alice')
   })
 
+  test('SCP-2: who can open a list, and marks of what stands outside the contract; no name and no title', () => {
+    expect(say(entry({ verb: 'specs.demand_list.people_changed', objectType: 'demand_list', data: { is_limited: true, people: 2, added: 2, removed: 0 } }))).toBe('Alice changed who can open a list of demands')
+    expect(say(entry({ verb: 'specs.contract_scope.marked', data: { mark: 'goodwill', features: 0, specs: 2, work_items: 1 } }))).toBe('Alice marked what stands outside the contract')
+  })
+
   test('change requests (SCP-3), by their key and never by a title', () => {
     const about = (verb: string, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.change_request.${verb}`, objectType: 'change_request', objectId: 'r', data: { project_id: 'p', request: 'CR-4' }, ...over }))
     expect(['created', 'updated', 'deleted', 'sent', 'taken_back', 'approval_given', 'decided', 'done'].map(v => about(v))).toEqual([
@@ -145,6 +150,34 @@ describe('activityWords', () => {
     expect([about('project_removed', 'project'), about('project_removed', 'programme', {}, other)]).toEqual(['Alice took this project out of a programme', 'A project left this programme'])
     expect([about('publishing_changed', 'project', { publishes: true }), about('publishing_changed', 'programme', { publishes: true }, other)]).toEqual(['Alice let a programme read the numbers of this project', 'A project now publishes its numbers here'])
     expect([about('publishing_changed', 'project', { publishes: false }), about('publishing_changed', 'programme', { publishes: false }, other)]).toEqual(['Alice no longer lets a programme read the numbers of this project', 'A project no longer publishes its numbers here'])
+  })
+
+  test('the releases and weekly states of a programme (SGN-4.2), never by name', () => {
+    const own = (verb: string) => say(entry({ verb: `specs.programme_${verb}`, objectType: 'programme_release', objectId: 'g', data: { project_id: 'p' } }))
+    expect(['release.created', 'release.updated', 'release.deleted', 'release.frozen', 'week.written', 'week.sent', 'week.deleted'].map(own)).toEqual([
+      'Alice planned a release of this programme',
+      'Alice changed a planned release of this programme',
+      'Alice deleted a planned release of this programme',
+      'Alice froze a release of this programme, with the releases of its projects',
+      'Alice wrote the weekly state of this programme',
+      'Alice sent the weekly state of this programme',
+      'Alice deleted a weekly state of this programme that was not sent',
+    ])
+    const about = (verb: string, side: 'programme' | 'project', data: Record<string, unknown>) =>
+      say(entry({ verb: `specs.programme_release.${verb}`, objectType: 'programme_release', objectId: 'g', data: { project_id: 'p', other_project_id: 'q', side, ...data }, ...(side === (verb === 'named' ? 'project' : 'programme') ? {} : { actorUserId: null, source: 'system' as const }) }))
+    expect([true, false].flatMap(left_out => [about('left_out', 'programme', { left_out }), about('left_out', 'project', { left_out })])).toEqual([
+      'Alice left a project out of a release of this programme',
+      'This project was left out of a release of a programme',
+      'Alice took a project into a release of this programme again',
+      'This project is in a release of a programme again',
+    ])
+    expect(['none', 'named', 'ready', 'frozen'].map(readiness => about('named', 'project', { readiness }))).toEqual([
+      'Alice took back which release of this project belongs to a release of a programme',
+      'Alice named the release of this project for a release of a programme',
+      'Alice said that the release of this project is ready for a release of a programme',
+      'Alice said that the release of this project is ready for a release of a programme',
+    ])
+    expect(['none', 'named', 'ready'].map(readiness => about('named', 'programme', { readiness }))).toEqual(['A project took back its release for a release of this programme', 'A project named its release for a release of this programme', 'A project is ready for a release of this programme'])
   })
 
   test('guests (SGN-2), without an address', () => {

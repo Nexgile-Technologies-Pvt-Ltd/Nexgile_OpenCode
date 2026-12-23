@@ -456,6 +456,7 @@ describe('limited, and away', () => {
 describe('many', () => {
   test("1,000 changes at once: sent within Jira's limits, and each ticket's in order", async () => {
     writerIn(cloud)
+    const failed = sends.get({ result: 'failed' })
     const { id, keys, items } = await shop(Array.from({ length: 200 }, (_, i) => ({ title: `Ticket ${i + 1}` })), { status: 'nexgile', title: 'nexgile' })
     await started(id)
     await settle()
@@ -484,6 +485,6 @@ describe('many', () => {
     // somebody's comment is on none of them: nobody changed anything in Jira
     expect(cloud.writes.filter((x) => x.what === 'comment')).toEqual([])
     expect((await settings(id)).sending).toMatchObject({ waiting: 0, problem: null })
-    expect(sends.get({ result: 'failed' })).toBe(0)
+    expect(sends.get({ result: 'failed' })).toBe(failed)
   }, 180_000)
 })

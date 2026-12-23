@@ -39,7 +39,7 @@ import { documentActions } from '../specs/authz.ts'
 import { offDocumentMaterialized, onDocumentMaterialized } from '../specs/collab/materialize.ts'
 import { ensureOrgKnowledgeProject } from '../specs/org-knowledge-project.ts'
 import { forgetCopies } from './copies/compare-job.ts'
-import { forgetState } from './states/read.ts'
+import { forgetOwnWords } from './own-words.ts'
 import { knowledgeActionsIn, knowledgeFileScope } from './authz.ts'
 import { chunkMarkdown } from './chunker.ts'
 import { ExtractError } from './extractor.ts'
@@ -149,7 +149,7 @@ export interface OpenNoteActor {
  */
 export async function openNoteDocument(db: Pick<Db, 'withOrg'>, objects: Pick<ObjectsService, 'read'>, audit: AuditSink | undefined, actor: OpenNoteActor, input: { orgId: string; fileId: string; now: () => Date }): Promise<{ documentId: string; created: boolean }> {
   for (let attempt = 0; attempt < 3; attempt++) {
-    const plan = await db.withOrg(input.orgId, (tx) => openPlan(tx, input.fileId, false), { name: 'knowledge.documents.open_plan' })
+    const plan = await db.withOrg(input.orgId, (tx) => openPlan(tx, input.fileId, false), { name: 'knowledge.documents.open_plan', files: { userId: actor.userId } })
     if (!plan) throw new ApiError('not_found')
     if (plan.kind !== 'note') throw new ApiError('conflict', 'Only a note opens in the editor: download the file instead.', { details: { reason: 'not_a_note' } })
     if (plan.documentId) return { documentId: plan.documentId, created: false }
@@ -183,7 +183,7 @@ export async function openNoteDocument(db: Pick<Db, 'withOrg'>, objects: Pick<Ob
         })
         return { documentId: doc.documentId, created: true }
       },
-      { name: 'knowledge.documents.open' },
+      { name: 'knowledge.documents.open', files: { userId: actor.userId } },
     )
     if (made) return made
   }
@@ -296,7 +296,7 @@ export function createDocumentIndexHandler(deps: DocumentIndexDeps | (() => Docu
           const reason = `${first.rule}:${line}`
           await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${orgId}`
           await forgetCopies(tx, fileId)
-          await forgetState(tx, fileId)
+          await forgetOwnWords(tx, fileId)
           await tx.named('knowledge.documents.refused')`
             update knowledge_files set status = 'refused', refused_reason = ${reason}, failed_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
           // one audit row when the note becomes refused (or for another finding), not one per edit
@@ -326,7 +326,7 @@ export function createDocumentIndexHandler(deps: DocumentIndexDeps | (() => Docu
           if (state === 'refused') {
             await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${orgId}`
             await forgetCopies(tx, fileId)
-            await forgetState(tx, fileId)
+            await forgetOwnWords(tx, fileId)
             await tx.named('knowledge.documents.refused')`
               update knowledge_files set status = 'refused', refused_reason = ${`${PERSONAL_DATA_RULE}:0`}, failed_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
             return { status: 'refused', chunks: 0, rule: PERSONAL_DATA_RULE, line: 0 }
@@ -338,7 +338,7 @@ export function createDocumentIndexHandler(deps: DocumentIndexDeps | (() => Docu
           update knowledge_files set status = 'ready', refused_reason = null, failed_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
         return { status: 'ready', chunks: chunks.length }
       },
-      { name: 'knowledge.documents.index' },
+      { files: 'platform', name: 'knowledge.documents.index' },
     )
     ctx.log.info('Knowledge note indexed', { event: 'knowledge.document_indexed', file_id: fileId, status: outcome.status, chunks: outcome.chunks, ...(outcome.rule ? { rule: outcome.rule, line: outcome.line } : {}) })
     return outcome.status
@@ -380,7 +380,7 @@ export function startKnowledgeNotes(env: { db: Pick<Db, 'withOrg'>; logger: Logg
           const [clock] = await tx.named('knowledge.documents.clock')<{ ms: number }>`select (extract(epoch from clock_timestamp()) * 1000)::float8 as ms`
           await enqueueDocumentIndex(tx, { orgId: tx.orgId, fileId: rows[0].id, now: clock!.ms })
         },
-        { name: 'knowledge.documents.materialized' },
+        { files: 'platform', name: 'knowledge.documents.materialized' },
       )
     } catch (err) {
       env.logger.warn('A knowledge note could not be queued for indexing', { event: 'knowledge.document_index_enqueue_failed', document_id: e.documentId, revision: e.revision, error_name: err instanceof Error ? err.name : typeof err })

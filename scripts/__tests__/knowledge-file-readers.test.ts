@@ -1,0 +1,87 @@
+/**
+ * SRC-6 (#908): which code sees every file, whoever may open it (`files: 'platform'` and `readFilesAs('platform', …)`,
+ * packages/db/src/db.ts). A file that was copied from a document system is shown only to who may open it there, and the
+ * database checks that for every query (the policy `source_readers`). The word `platform` takes the check away, so each
+ * file that uses it is here, with what of a file leaves it: nothing but a number, or a text that somebody who may not open
+ * the file never gets. A new row needs a second pair of eyes, and a test that asks as somebody who may not read the file.
+ */
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+const ROOT = resolve(import.meta.dir, '..', '..')
+const API = 'apps/platform-api/src'
+const USE = /\b(?:files:\s*|readFilesAs\(\s*)'platform'/
+
+const SEES_EVERY_FILE: Record<string, string> = {
+  // jobs: nobody waits for their answer
+  'knowledge/attachments.ts': 'job: makes the files of an email, with the readers of the email',
+  'knowledge/connections/removal.ts': 'job: deletes the files of a connection that went',
+  'knowledge/copies/compare-job.ts': 'job: compares files; a pair is shown to who reads both',
+  'knowledge/documents.ts': 'job: indexes a document of Specs',
+  'knowledge/embed/fill.ts': 'job: makes vectors of passages; the search checks its reader',
+  'knowledge/ingest.ts': 'job: converts a file',
+  'knowledge/languages.ts': 'job: finds the language of a file',
+  'knowledge/page-corrections.ts': 'job: puts corrected pages into the text',
+  'knowledge/personal-data/jobs.ts': 'job: looks for personal data, and ends a hold',
+  'knowledge/pictures/apply.ts': 'job: puts picture descriptions into the text',
+  'knowledge/pictures/describe-kind.ts': 'end of an agent job: stores its proposals; the job was started by who reads the file',
+  'knowledge/purge.ts': 'job: deletes what a deleted file leaves',
+  'knowledge/recognise-job.ts': 'job: reads scanned pages',
+  'knowledge/reconvert.ts': 'job: converts files again',
+  'knowledge/rollback.ts': 'operator: takes a feature back',
+  'knowledge/removal/gone.ts': 'job: deletes the files that are gone at their source, by its rule',
+  'knowledge/removal/job.ts': 'job: ends the deletion of a file, and looks where its words still stand',
+  'knowledge/removal/places.ts': 'job: where the words of a deleted file still stand, by ids',
+  'knowledge/states/read.ts': 'job: reads the state of a file from its text',
+  'knowledge/sync.ts': 'job: copies files of a source',
+  'specs/source-changes/job.ts': 'job: finds requirements whose file changed; the list leaves out names and words',
+  'specs/source-changes/withdrawn.ts': 'job: tells who looks after a document that files under it were withdrawn, or came back: a number and nothing of the file',
+  'text-search/rebuild.ts': 'job: indexes texts in another language',
+  // requests: a number, a yes or no, or the state of a row that is not shown
+  'knowledge/connections/service.ts': 'the states of a connection, by their words there, with counts: for who manages connections',
+  'knowledge/connections/store.ts': 'how many files a connection and a source have, for who manages connections',
+  'knowledge/files.ts': 'the space in use, and whether a name is taken',
+  'knowledge/folders.ts': 'whether a folder is empty, before it is deleted',
+  'knowledge/links.ts': 'how many links a target has, for the limit',
+  'knowledge/object-class.ts': 'the class of an object whose upload ends; nothing of it is answered',
+  'knowledge/passwords.ts': 'gives a file its state back after a password that nobody could use; it was read by who typed it',
+  'knowledge/outline/reads.ts': 'deletes what was kept of a file\'s chapters, and which parts an answer or a job read',
+  'knowledge/readers/folders.ts': 'deletes empty folders of a source',
+  'knowledge/readers/store.ts': 'who reads a file: the readers themselves, and the files nobody reads for who manages connections',
+  'knowledge/removal/remove.ts': 'a deletion for legal reasons takes every copy of the original that who deletes it reads; the question before counts them',
+  'knowledge/removal/report.ts': 'that a file with the same words is there, without its name for who may not read it',
+  'knowledge/sources.ts': 'the size of a source for its Admins, a free name for a new file, and letting a source go',
+  'knowledge/sync-withdrawal.ts': 'answers whether deleted originals are deleted here too; the question has a number',
+  'knowledge/version-texts.ts': 'keeps the text of a version before it is replaced, for the job of the changes',
+  'specs/agent-chat/proposals.ts': 'whether the name of a proposed note is taken',
+  'specs/requirement-sources.ts': 'locks the files of sources, so that none is deleted meanwhile',
+  'specs/source-changes/rows.ts': 'which places have a source that changed, and how many: the same for everyone, so nobody approves past one; `sourcesFor` leaves the words and names out',
+  'specs/work-items/context-count.ts': 'how much context an item has, the same number for everyone',
+  'standards/routes.ts': 'how many standards a project has, for the limit',
+}
+
+const uses = (): string[] =>
+  [...new Bun.Glob('**/*.ts').scanSync({ cwd: resolve(ROOT, API) })]
+    .map((path) => path.replaceAll('\\', '/'))
+    .filter((path) => !path.includes('__tests__/') && USE.test(readFileSync(resolve(ROOT, API, path), 'utf8')))
+    .sort()
+
+describe('code that sees every knowledge file', () => {
+  test('is listed here with its reason, and each row is still in use', () => {
+    expect(uses()).toEqual(Object.keys(SEES_EVERY_FILE).sort())
+  })
+
+  test('is only in platform-api', () => {
+    const elsewhere = ['packages/*/src/**/*.ts', 'apps/web/src/**/*.ts', 'scripts/*.ts', 'infra/**/*.ts']
+      .flatMap((pattern) => [...new Bun.Glob(pattern).scanSync({ cwd: ROOT })])
+      .map((path) => path.replaceAll('\\', '/'))
+      .filter((path) => !/(?:^|\/)(?:__tests__|node_modules)\//.test(path) && USE.test(readFileSync(resolve(ROOT, path), 'utf8')))
+    expect(elsewhere).toEqual([])
+  })
+
+  test('both ways to say it are found, and the word alone is not', () => {
+    for (const text of ["{ name: 'x', files: 'platform' }", "tx.readFilesAs('platform', () => 1)", "tx.readFilesAs(\n  'platform',"]) expect([text, USE.test(text)]).toEqual([text, true])
+    for (const text of ["files: { userId }", "readFilesAs('nobody', fn)", "app: 'platform'"]) expect([text, USE.test(text)]).toEqual([text, false])
+  })
+})

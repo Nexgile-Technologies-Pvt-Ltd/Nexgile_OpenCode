@@ -52,6 +52,12 @@ The fake GitHub (`infra/dev/fake-github/`) serves each folder here as a reposito
   more files end in `.cls`: a class of Visual Basic 6, and a LaTeX class that is no code of either. For the code index
   (CIX-7) and Reverse engineering (`brownfield-platforms`).
 
+- `rules-demo/` is `acme-dev/rules-demo` (in no installation: a test's own install copies it): a shop that keeps its
+  rules outside its code: an approval in BPMN with two decisions and a wait, a discount table of 12 rows in DMN, two
+  processes in one `.xml` file, rules of Drools and a decision table of Drools in Excel. `processes/old-approval.bpmn` is
+  damaged and `imported/partner.bpmn` names an outside file to read, both on purpose. For the code index and
+  `read_code_file_as_rules` (CIX-8) and Reverse engineering (`brownfield-rules`).
+
 `specs-projects/` is not a repository: it holds the fixture Specs projects the built-in skills are
 tested against (SSK-3.2; its README gives the layout).
 

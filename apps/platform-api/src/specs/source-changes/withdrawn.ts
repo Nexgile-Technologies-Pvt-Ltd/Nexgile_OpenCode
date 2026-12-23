@@ -10,6 +10,7 @@
  * - **Back**: what was asked is closed, because the file counts again. `specs.source.returned` has how many sources that
  *   were, those that nobody had answered; no notification. Then nothing is left of the withdrawal.
  * - Files of an organisation whose kill switch is off keep waiting.
+ * - SRC-6: every file is told of, also one that few people read: a document and a number are all that is said.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_NO_ACCESS_DAYS } from '@nexgile/platform-client'
@@ -89,8 +90,8 @@ export async function runWithdrawals(ctx: Pick<JobContext, 'db' | 'signal' | 'lo
       continue
     }
     try {
-      const withdrawn = await ctx.db.withOrg(orgId, (tx) => tellGone(tx, env), { name: 'knowledge.withdrawals.tell' })
-      const returned = await ctx.db.withOrg(orgId, (tx) => closeBack(tx, env), { name: 'knowledge.withdrawals.back' })
+      const withdrawn = await ctx.db.withOrg(orgId, (tx) => tellGone(tx, env), { name: 'knowledge.withdrawals.tell', files: 'platform' })
+      const returned = await ctx.db.withOrg(orgId, (tx) => closeBack(tx, env), { name: 'knowledge.withdrawals.back', files: 'platform' })
       out.withdrawn += withdrawn
       out.returned += returned
       if (withdrawn < BATCH && returned < BATCH) leaveOut.push(orgId)

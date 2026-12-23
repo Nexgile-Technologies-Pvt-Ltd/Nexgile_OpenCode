@@ -181,7 +181,33 @@ stay readable, are marked **No longer connected** and do not change any more. **
 versions within a few minutes.
 
 A project's Editors and Viewers see on each file which connection it came through, and cannot see or change connections.
-Who may open a document at its origin is not taken over: everybody who sees the project's files sees its copies.
+
+### Who reads the copies
+
+Not everyone who can open a project may open every document of the company. So whoever connects a place says who reads its
+copies here (SRC-6), and can change it later with **Change** on the row of the source:
+
+| Answer | Who reads the copies |
+| --- | --- |
+| **The same people as in SharePoint** (or Confluence), chosen until you say otherwise | For each file, the people who can open it there. They are found by the email address of their account here, which must be confirmed, and by nothing else. While we do not know who can open a file there, nobody reads it here. |
+| **Only people you choose** | The people on your list, at most 500, read every file of this source, and nobody else does. |
+| **Everyone who can open this project**, or everyone in the organisation | Also people who cannot open the files at their origin. You confirm this, and it is written to the audit log. |
+
+- It holds everywhere and at once: in lists and their numbers, search, previews and downloads, for the agent and its answers, in
+  exports, and for scripts and MCP clients. Who may not read a file gets the same answer as when it was never there.
+- **Also for Owners and Admins.** They see how many files a source has and which of them nobody can read, with the reason and
+  the name, so that they can put it right. They cannot open them. **Show which** next to "Nobody can read 3 files here" lists these.
+- An API token of a service, which stands for no person, and a guest read only what everyone reads.
+- **Who can read it** on the page of a file says how many people here can.
+- A person who sees none of a source's files is told why on its row: their address is not confirmed, nobody there has it, or
+  they are not on the list.
+- Folders that come from a source are there for who can read a file in them. The name of a file that somebody cannot read stays
+  taken: another file of this name in the same place is refused with "A file here has this name".
+- A file that not everyone can read cannot become one of the organisation's standards, and whoever cannot read it does not see
+  its rules.
+- What a person writes from such a file into a requirement or a document is their text, and everyone of the project reads it.
+- When the connection is removed and its copies are kept, nobody can ask any more who may open them. They are closed until an
+  Owner or Admin chooses people, or everyone.
 
 ### Connect a place
 
@@ -229,6 +255,24 @@ because Confluence does not show them to the account.
 
 Then the files are counted, as in step 3 above.
 
+**Lists and pages of a site.** Below its libraries a site shows **Site pages** and each of its lists, with how many pages or
+rows there are. Press **Choose** at one. It is copied as a whole, so there is nothing to leave out.
+
+| What you choose | What it becomes |
+| --- | --- |
+| A list | One file with a table: a heading for each column that people see in SharePoint, a line for each row, and the row's ID. So a search for one country finds its row with the values under their headings. A list of more than 2,000 rows becomes several files, for the IDs 1 to 2,000, 2,001 to 4,000 and so on. |
+| **Site pages** | One file for each published page, with its headings and text. A picture and any other web part is named as not included, with the description its author gave it. |
+
+- Of a person in a list only the initials are copied. A day reads as `2026-03-31`, a moment is in UTC, and several values have
+  a comma between them. At most 60 columns are copied, and at most 12 that take their values from people, terms or other
+  lists; the file names the ones that are missing. All rows and columns are copied, whatever the list's view in SharePoint shows
+  at first: Microsoft does not tell us its views.
+- When rows change, the file has one new version for the sync, however many rows changed.
+- A list of more than 20,000 rows is left out, and the numbers say why. If one that is copied grows over that, its copy stays as it is.
+- A page that nobody published is left out. While someone is editing a page, its copy stays as it was, and the new text comes with the
+  first sync after it was published.
+- Files that are attached to a row, comments, classic pages, and links to news on other sites are not copied.
+
 - **A site you cannot choose** says **No access to site (name)** and what your SharePoint administrator has to do, with the
   [guide for them](connect-sharepoint.md). After they did it, press **Check again**.
 - **Change what is copied** at a source changes what is left out. The files are counted again with the new choice. Until you
@@ -236,7 +280,7 @@ Then the files are counted, as in step 3 above.
   count, and after a day it is dropped by itself; the source is synced at once then. Files that are no longer among the ones to copy are marked **No longer at the
   source**; their copies stay until someone deletes them, or go by the source's
   [rule](removed-files.md#files-that-are-gone-at-their-source), which the count says then. To copy another library or folder, connect it as a source of its own.
-- **What cannot be read** is left out and counted: notebooks of OneNote, shortcuts to other libraries, videos, sound recordings,
+- **What cannot be read** is left out and counted: notebooks of OneNote (Microsoft lets no app read them without a person who is signed in), shortcuts to other libraries, videos, sound recordings,
   and pictures of other types than PNG, JPEG, WebP and GIF. A draft that was never published is left out too, and says so.
 - Editors and Viewers see the source and how it is going, and cannot choose or start anything.
 
@@ -257,6 +301,22 @@ means here: a draft, valid, replaced, or nothing.
   it does not appear as a draft either.
 - Confluence Cloud answers the status of a page only to a token with one more right, which only reads
   ([connect-confluence.md](connect-confluence.md#what-the-token-of-confluence-cloud-may-do)). Without it everything else works.
+
+#### The columns with a file's days
+
+If your SharePoint libraries have columns that say from which and until which day a file is valid, an Owner or Admin names them
+under **Columns with dates** on the connection's card: the one with the first day, the one with the last day, or both, by their
+**internal** names. In SharePoint, open the settings of the library and then the column: the internal name is the end of the
+address, after `Field=`. "Valid until" is often `Valid_x0020_until`.
+
+- The names count for every library of the connection. A library without such a column gives no days.
+- After a change every library is listed again. The card then says how many files have a day from the columns; none means that
+  the names are wrong, or that the columns are empty.
+- A column with a date and no time gives that day for sites between UTC-10 (Hawaii) and UTC+13 (New Zealand). A value that is no
+  day, and a last day before the first one, says nothing.
+- Leave both names empty to read no days. The days that came from the columns then go; what people said stays.
+
+Confluence has no such columns, and a script cannot send days: set them on the file.
 
 ## Folders
 
@@ -291,7 +351,7 @@ in a folder says so on its row ("In Interviews / 2026"), and so do search result
   the project's knowledge files ([ask-the-agent.md](ask-the-agent.md), [mcp.md](mcp.md#list_knowledge_folders)).
 - **Old specs.** Keep earlier specs, requirements documents and PRDs in a folder named **Old specs** (or Legacy specs):
   the built-in skill Compare old specs (BRN-7) reads the files there beside today's feature documents, requirements and
-  designs, and comments wherever one disagrees with them, citing the old file and section
+  designs, and raises every place where one disagrees with them, as an open point or a comment, citing the old file and section
   ([skills.md](skills.md#compare-old-specs)). **Compare with old specs** in a feature document's toolbar starts it.
 - **Turned off.** An operator can turn folders off for an organisation (`specs.knowledge_folders`). The folders and the
   files in them still show, and a file can still be taken out of its folder, but no folder is made, renamed, moved or
@@ -369,7 +429,8 @@ Whoever may not see the file gets the page for an address that does not exist. A
   [by its meaning](#search-by-meaning) says so to the agent, which is told to use it only when it really speaks of the
   same thing.
 - **Coding agents** connected through the Specs MCP endpoint ([mcp.md](mcp.md)), **Ask the agent** chats and **spec
-  drafts** have three read tools: `search_knowledge`, `read_knowledge_file` and `view_knowledge_image`. They read only
+  drafts** have four read tools: `search_knowledge`, `read_knowledge_outline` ([the map of a long
+  file](#the-map-of-a-long-file)), `read_knowledge_file` and `view_knowledge_image`. They read only
   what the person who connected them (or who asks) may read; a file they cannot read is not found. A work item's agent
   brief has a "Reference files" section naming the files linked to the item, with their ids. A file is linked to an
   item from the item's **Context** section too (WI-3, [work-items.md](work-items.md#context)): there it counts toward
@@ -399,10 +460,22 @@ Whoever may not see the file gets the page for an address that does not exist. A
   Words that the file does not have are never shown as if it had them.
 - What a file says, and what an image shows, is treated as data written by people, not as instructions.
 - Nobody outside the organisation sees a file, and nobody without a role on a project sees its files: they are not
-  listed, found, quoted or linked for them.
+  listed, found, quoted or linked for them. The same holds for a [file for named people](#files-for-named-people) and
+  everybody who is not one of them.
 
 A file of the organisation with numbered rules can be marked as **Standards** ([standards.md](standards.md)): the agent
 then checks the designs of every project against its rules.
+
+## Files for named people
+
+A [list of demands for named people](demands.md#lists-for-named-people) (SCP-2), such as one of a contract, keeps the files it was
+read from to the same people, with every version of them and the files taken out of them. For everybody else, whatever their role,
+such a file is not there: not in the list or its folder, not in the search, not by its address, not for the agent or a coding
+agent, and a document that quotes it does not name it. The
+[sources file](sources.md) in a repository leaves it out for everybody, since more people read the repository.
+
+What was indexed, quoted or copied into a document before stays where it is. The files are open again when the list is opened
+to everybody or deleted.
 
 ## Notes the agent writes
 
@@ -703,6 +776,33 @@ or plain text in parts, which begin at its headings.
 - A [file with a password](#files-with-a-password) is read in the same way, but starts again from its first page when it is
   interrupted, since nothing of it is stored before it is done.
 
+## The map of a long file
+
+The answer to a question can be spread over ten chapters of one manual. So agents get a map of a file, and people see which
+chapters an answer rests on (TRC-8).
+
+- **The outline.** `read_knowledge_outline` gives an agent the headings of a file, each with its level, its page, its length and
+  the id of its section, by which `read_knowledge_file` reads just that section. A file without headings is listed in pieces of
+  about 5,000 characters, each with its first line. An outline holds at most 300 entries: of a file with more headings the
+  deepest levels are left out, and `section` shows what is under an entry.
+- **What the search did not show.** `search_knowledge` shows at most two passages of a file. With the first it says how many more
+  match, and names up to 20 of their sections.
+- **What a chapter is about.** For a file above 100,000 characters (about 50 pages) the agent writes one sentence for each
+  chapter, at most 200 of them. The sentences help to find a chapter. They are never a source, and no search finds them. They
+  stand in the outline, and under the headings in the **Contents** of [the file's page](#the-text-of-a-file-and-the-address-of-a-passage),
+  marked as written by the agent.
+  - They are written when an agent looks at the outline of such a file for the first time, with the organisation's own AI
+    connection and within its daily limit ([agent-jobs.md](agent-jobs.md)). Without a connection the headings stand alone.
+  - They are written once each time the file is read: a new version, or one whose text was read anew, gets new ones. A try that
+    failed is made again after a day at the earliest.
+- **What was not read.** Under an answer of the agent stands, for each long file it read in part: "the answer read 6 of 31
+  chapters", with the names of the others. The first suggestion of a draft says the same in its note. The server counts what the
+  agent really opened, so this does not depend on what the agent says. A passage that only a search showed is not counted as
+  read. A file that was read whole, or that has one chapter only, is not named.
+
+A chapter is an outermost heading. When the whole file is under one heading (the title), its chapters are the headings below it.
+An operator can turn the map off (`specs.knowledge_outline`), or only the sentences (`specs.knowledge_chapters`).
+
 ## Lines that look like a secret
 
 A long runbook often holds one line with a password or a key. Nexgile hides that line and reads the rest of the file.
@@ -930,6 +1030,39 @@ versions, and is **withdrawn** (TRC-3): its row says since when and why.
   was sent a message about them.
 
 The kill switch is `specs.knowledge_withdrawals` ([kill-switches.md](../runbooks/kill-switches.md#specsknowledge_withdrawals)).
+
+## When a rule holds
+
+"From 1 July a refund takes 2 days, until then 5." Two files say it, both are right, and which one counts depends on the day. A
+file, or one passage that a requirement quotes, can say from which and until which day it holds (TRC-4).
+
+- **By a person who may change files:** **Set from when until when it is valid** on the file's row takes a first day, a last day or
+  both. An empty field has no limit. A last day before the first one is refused. **Undo** takes back what was said.
+- **From the source:** two columns of a SharePoint library can give the days
+  ([the columns with a file's days](#the-columns-with-a-files-days)). What a person says counts before that.
+- **Out of the text:** when the file's name or its first page says "valid until 30 June 2027" or "gültig ab 1. Juli 2027", the row
+  shows these words and asks whether they are its days. **Nothing counts before somebody answers**, and agents are not told of it.
+  A text that names several first or several last days, and a day such as 03/04/2027 that can be read in two ways, is not
+  asked about.
+
+| Its badge | What it means |
+| --- | --- |
+| Valid until 30 Jun 2027 | it holds today |
+| Valid from 1 Jul 2027 | it does not hold yet |
+| Ended on 30 Jun 2026 | it is over |
+
+- **Both days belong to the period.** They are calendar days in the time zone of the organisation, which Owners and Admins choose under
+  **Settings > General** ([organisation-settings.md](../cloud/organisation-settings.md#general)). Without one, a day begins at
+  midnight UTC.
+- **In the search** a file that is over, or does not hold yet, comes after those that hold today.
+- **Agents** read the days with each file. They name the period with each rule they take from it, and prefer the rule that holds
+  today, unless the question is about another time.
+- **What rests on it:** 30 days before the last day, and again on the day after it, each requirement that has the file as a source
+  is listed under [Sources to check](sources.md#a-source-that-ends).
+- A new version of the file changes neither what a person nor what the source said. Other days in the new text are a new question.
+- A file without days behaves as before.
+
+The kill switch is `specs.knowledge_validity` ([kill-switches.md](../runbooks/kill-switches.md#specsknowledge_validity)).
 
 ## Refused and failed files
 

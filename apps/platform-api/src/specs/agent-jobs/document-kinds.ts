@@ -68,6 +68,8 @@ import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { RULE_CHANGES_PROMPT_RULES } from '@nexgile/spec-model/feature-rules'
 import { parseBugfix, parseRequirements } from '@nexgile/spec-model/grammar'
 import { ApiError } from '../../http/errors.ts'
+import { readNote, readsOf } from '../../knowledge/outline/reads.ts'
+import { outlinesOn } from '../../knowledge/outline/switch.ts'
 import { stateNote, withStateNote } from '../../knowledge/states/note.ts'
 import { authorizeSpecs, findLiveProject } from '../authz.ts'
 import { createBlockSuggestion, type SuggestionActor } from '../suggestions.ts'
@@ -80,7 +82,7 @@ import { firstFoundForm, quoteForms } from '../../mcp/tools/quote-forms.ts'
 import { placeHunk, planSuggestions, type SelectionQuote, type SuggestionPlan } from './block-diff.ts'
 import { codeQueryOf } from './code-query.ts'
 import { invalid, registerAgentJobKind, type AgentJobKind, type AgentJobOutcome, type AgentJobsEnv, type CreateAgentJobInput } from './service.ts'
-import type { AgentJobRow } from './store.ts'
+import { readerOfJob, type AgentJobRow } from './store.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { ruleSkillsOf } from '../agent-chat/skill-rules.ts'
 import { readableSkill } from '../agent-chat/skills.ts'
@@ -585,8 +587,16 @@ async function draftsAtHand(env: AgentJobsEnv, job: AgentJobRow): Promise<string
         where j.id = ${job.id} and j.org_id = ${tx.orgId} and f.status <> 'deleted'`
       return rows.length > 0 ? stateNote(tx, rows.map((r) => r.id), 'at_hand') : null
     },
-    { name: 'specs.agent_jobs.drafts_at_hand' },
+    { files: readerOfJob(job), name: 'specs.agent_jobs.drafts_at_hand' },
   )
+}
+
+/**
+ * TRC-8: which chapters of the long files the agent read for this job, and which not; null when there is nothing to say. Everyone
+ * who reads the document reads the note, so a file that only some people may open is not in it (SRC-6, SCP-2).
+ */
+async function chaptersNote(env: AgentJobsEnv, job: AgentJobRow): Promise<string | null> {
+  return env.db.withOrg(job.orgId, async (tx) => (outlinesOn(tx.orgId) ? readNote(await readsOf(tx, { jobId: job.id })) : null), { files: 'nobody', isServiceToken: true, name: 'specs.agent_jobs.chapters_read' })
 }
 
 /**
@@ -634,18 +644,21 @@ export async function writeBlockSuggestions(
         }
       : { userId: job.requestedBy, source: 'agent', sourceRef: `agent-job:${job.id}`, sourceDetails: { agentRunId: job.id, ...model } })
   const drafts = plan.suggestions.some((p) => p.sources) ? null : await draftsAtHand(env, job)
+  // said once, with the first suggestion
+  const chapters = await chaptersNote(env, job)
   const own = new Set<string>()
   let made = 0
   let skipped = plan.skipped
   for (let i = 0; i < plan.suggestions.length; i++) {
     const planned = plan.suggestions[i]!
+    const more = [...(drafts ? [drafts] : []), ...(chapters && made === 0 ? [chapters] : [])].join('\n') || null
     try {
       const out = await createBlockSuggestion(env.suggestions, actor, job.orgId, documentId, {
         place: (doc) => {
           const at = placeHunk(doc, plan.baseKeys, planned.hunk, own)
           return at ? { ...at, markdown: planned.markdown } : null
         },
-        ...(planned.note || drafts ? { note: withStateNote(planned.note ?? null, drafts, SUGGESTION_LIMITS.noteChars)! } : {}),
+        ...(planned.note || more ? { note: withStateNote(planned.note ?? null, more, SUGGESTION_LIMITS.noteChars)! } : {}),
         ...(planned.sources ? { sources: planned.sources } : {}),
       })
       if ('row' in out) {

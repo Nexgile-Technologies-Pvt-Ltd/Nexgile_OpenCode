@@ -135,6 +135,15 @@ differences:
   button off at the limit. **Save** waits for the uploads, and **Cancel** deletes the files added in the form. The
   panel shows the files under the result, with their links, to everyone who reads the run.
 
+## Files that prove a control
+
+- A proof of the kind File on a control of a regulation ([controls.md](controls.md#proofs-that-people-add)) takes one file, of the types and sizes a
+  work item takes. It proves the control once it was checked.
+- People who may edit the project's documents upload and delete it; everyone who reads the project downloads it.
+- Deleting the proof takes its file with it, and so does a project that stops using the organisation's list. While the kill switch
+  `specs.controls` is off, nothing can be uploaded.
+- Uploads use the create route above with `targetType: "control_proof"`.
+
 ## What is refused
 
 | What you see | Why |
@@ -145,7 +154,7 @@ differences:
 | This prototype is larger than 5 MB. / This video is larger than 100 MB. | The prototype or the video (of a document or of an execution's evidence) is over its size limit. |
 | This image is too large to show (at most 20,000 pixels a side). | The image's header says it is too wide, too tall or has too many pixels. |
 | This file looks like it holds a credential, so it wasn't attached. Remove it and try again. | A key, token or private key was found in a text file or a prototype. The file is deleted. |
-| No more files can be attached here. | 5 per comment, 20 per work item or test case, 10 per execution of a test run, or 200 images, prototypes and videos per document. |
+| No more files can be attached here. | 5 per comment, 20 per work item or test case, 10 per execution of a test run, 1 per proof of a control, or 200 images, prototypes and videos per document. |
 | You've uploaded many files in the last hour. Try again later. | 60 uploads per person an hour. |
 | Your organisation's storage is full | The organisation reached its storage quota. |
 | Uploads are paused for now. Try again later. | An operator turned uploads off (`cloud.uploads`). Images already there still show. |

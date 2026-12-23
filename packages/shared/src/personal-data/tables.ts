@@ -233,6 +233,28 @@ export function judgeTable(table: CellTable): JudgedTable {
   }
 }
 
+/** Different values, all like a first name and a surname, that make a column of people although nothing says so. */
+const PEOPLE = { distinct: 20, share: 0.8 } as const;
+const SHORT_NAME = /^\S+(?: \S+){1,2}$/;
+
+/**
+ * Whether one column holds personal data, for a file that may have none at all (RPL-6): stricter than `judgeTable`,
+ * which only shows what it found. `Name` over first names and surnames needs no other personal column here, and a column
+ * without a known heading counts when at least twenty different values look like people. Product titles can look so too.
+ */
+export function personalColumn(heading: string, values: readonly string[]): PersonalDataKind | null {
+  const table: CellTable = { sheet: null, rows: values.length, columns: 1, cell: row => values[row]! };
+  const sample = sampleOf(table, 0, 0);
+  if (sample.length === 0) return null;
+  const known = headingKind(heading);
+  if (known?.kind && share(sample, UNDER_HEADING[known.kind]).ratio >= 0.5) return known.kind;
+  if (known?.maybePerson && share(sample, isFullName).ratio >= 0.6) return 'person_name';
+  const kind = sample.length < 3 ? undefined : BY_VALUES.find(k => share(sample, k.test).ratio >= 0.6)?.kind;
+  if (kind) return kind;
+  const people = [...new Set(sample)];
+  return people.length >= PEOPLE.distinct && share(people, v => SHORT_NAME.test(v) && isFullName(v)).ratio >= PEOPLE.share ? 'person_name' : null;
+}
+
 // ── tables in a text ────────────────────────────────────────────────────────
 
 /** A table whose cells are places in a text. */

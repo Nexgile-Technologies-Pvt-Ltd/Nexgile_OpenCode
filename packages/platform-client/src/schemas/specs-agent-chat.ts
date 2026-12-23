@@ -110,6 +110,7 @@ import { CONTRACT_LIMITS, ContractFormatSchema } from './specs-contracts.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
 import { RepositoryNotRead } from './git-identities.ts'
 import { AgentChatCodeRead } from './specs-code-repositories.ts'
+import { KNOWLEDGE_READ_FILES_MAX, KnowledgeRead } from './knowledge-outline.ts'
 import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_STATUSES, THEME_STATUSES, THEME_TYPES } from './specs-feedback.ts'
 import { ThemeCaseDraft } from './specs-theme-cases.ts'
 import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
@@ -978,6 +979,8 @@ export const AgentChatMessage = z.strictObject({
    * how many it could open, and the ones it opened. Absent for a project without any (and on questions).
    */
   codeRead: AgentChatCodeRead.optional(),
+  /** TRC-8: the knowledge files of which the answer read some chapters and not others. Absent when there is none (and on questions). */
+  knowledgeRead: z.array(KnowledgeRead).max(KNOWLEDGE_READ_FILES_MAX).optional(),
   /**
    * GRN-7: a question sent with **Plan first**, and the answer to it: that turn read only. Absent on any other message
    * (the answers to a plan's card are not: their turn may write).

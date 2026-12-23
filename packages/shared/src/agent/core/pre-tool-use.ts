@@ -72,6 +72,7 @@ import type { PermissionRule } from '../mode-types.ts';
 import { applyCommandTimeout, type CommandTimeoutContext } from './command-timeout.ts';
 import { wrapCommandForBashHost, type TerminalProfile } from '../../terminal/profiles.ts';
 import { checkToolAgainstAgentIgnore } from './ignore-guard.ts';
+import { readScopeRefusal } from './read-scope.ts';
 import { isComputerUseToolName } from '../../computer-use/types.ts';
 import { isDevServerToolName } from '../../dev-servers/types.ts';
 import { devServerStartCommand } from '../../dev-servers/tool.ts';
@@ -96,7 +97,7 @@ import type { GuardedModeRisk } from './guarded-mode.ts';
 import { isPathInside, normalizeFolderPath } from '../../config/trusted-folders.ts';
 import { shellWordToPath } from './folder-scope.ts';
 import { threadMergeRefusal } from '../../threads/pr-watch.ts';
-import { getSessionScopedToolCallbacks, getThreadApprovals, getThreadFolderAccess, getThreadMergeGrant, isDelegatedTurnCapReached, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
+import { getSessionReadScope, getSessionScopedToolCallbacks, getThreadApprovals, getThreadFolderAccess, getThreadMergeGrant, isDelegatedTurnCapReached, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
 import { TURN_CAP_TOOL_REFUSAL } from '../../modes/delegated-agent.ts';
 import { threadApprovalRules, threadBackgroundRefusal } from './thread-approval-rules.ts';
 import { threadOwnCleanup } from './thread-own-cleanup.ts';
@@ -1247,6 +1248,19 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     if (folderRefusal) {
       onDebug?.(`Thread: blocking ${toolName} — ${folderRefusal}`);
       return { type: 'block', reason: folderRefusal };
+    }
+  }
+
+  // ============================================================
+  // 1d''. THE PLACES OF ONE PIECE OF WORK (RPO-7.2): a session that works on one area of a long
+  // recovery run reads that area only, and has no tool that reaches further.
+  // ============================================================
+  const readScope = getSessionReadScope(sessionId);
+  if (readScope) {
+    const scopeRefusal = readScopeRefusal(toolName, expandToolPaths(toolName, input).input, readScope, expandPath(workingDirectory ?? workspaceRootPath));
+    if (scopeRefusal) {
+      onDebug?.(`Read scope: blocking ${toolName}`);
+      return { type: 'block', reason: scopeRefusal };
     }
   }
 

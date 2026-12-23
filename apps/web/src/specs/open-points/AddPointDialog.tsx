@@ -6,12 +6,15 @@
  * An assumption (REG-4) has what the team goes on with, how to check it and what changes when it is wrong in place of the
  * sides.
  *
+ * A rule of a feature that looks wrong (RUL-4) is added from the Rules tab of its feature (`aboutRule`): it is one side by
+ * itself, so one more is enough: what speaks against it.
+ *
  * A point about the same passages, or an assumption for the same question, is named with a way to it, and can be added
  * all the same.
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, OPEN_POINT_KINDS, OPEN_POINT_LIMITS, type CreateOpenPointBody, type OpenPoint, type OpenPointKind } from '@nexgile/platform-client'
+import { createIdempotencyKey, type CreateOpenPointBody, type OpenPoint, type OpenPointKind } from '@nexgile/platform-client'
 import { Plus } from 'lucide-react'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -22,10 +25,16 @@ import type { AddField, AddValues } from '../sources/add-source'
 import { SourceTarget } from '../sources/SourceTarget'
 import { useTicketsCopied } from '../sources/useTicketsCopied'
 import { Submitter } from '../submission'
-import { ASSUMPTION_FIELDS, ASSUMPTION_LABELS, checkPoint, emptyPoint, emptySide, isSound, KIND_CHOICE_KEYS, pointBody, pointProblem, SIDE_KINDS, today, type PointFaults, type PointProblem, type PointRights, type PointValues, type SideFaults, type SideValues } from './model'
+import { ADDED_KINDS, ASSUMPTION_FIELDS, ASSUMPTION_LABELS, checkPoint, emptyPoint, emptySide, isSound, KIND_CHOICE_KEYS, pointAboutRule, pointBody, pointProblem, SIDE_KINDS, sideLimits, today, type PointFaults, type PointProblem, type PointRights, type PointValues, type SideFaults, type SideValues } from './model'
+import { RuleWords } from './RuleOfPoint'
 import { FIELD, OwnerOptions, PointProblemNotice, type Members, type Place } from './parts'
 
-const L = OPEN_POINT_LIMITS
+/** RUL-4: the rule that looks wrong. */
+export interface AboutRule {
+  id: string
+  ref: string | null
+  text: string
+}
 type Fault = { key: string; values?: Record<string, number> } | undefined
 
 /** A labelled field with its fault under it. */
@@ -97,16 +106,18 @@ export interface AddPointDialogProps {
   specId?: string | null
   /** The kind the list is filtered by. */
   kind?: OpenPointKind | null
+  aboutRule?: AboutRule | null
   onClose(): void
   onAdded(point: OpenPoint): void
 }
 
 const NONE: PointFaults = { sides: {} }
 
-export function AddPointDialog({ client, at, projectId, members, specs, me, rights, specId = null, kind = null, onClose, onAdded }: AddPointDialogProps) {
+export function AddPointDialog({ client, at, projectId, members, specs, me, rights, specId = null, kind = null, aboutRule = null, onClose, onAdded }: AddPointDialogProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [values, setValues] = useState<PointValues>(() => emptyPoint(specId ?? '', kind ?? 'contradiction'))
+  const [values, setValues] = useState<PointValues>(() => (aboutRule ? pointAboutRule(aboutRule.id, t('specs.openPoints.rule.addTitle', { rule: aboutRule.ref ?? aboutRule.text })) : emptyPoint(specId ?? '', kind === 'assumption' ? kind : 'contradiction')))
+  const rulesOn = useFlag('specs.rule_decisions', at.orgId)
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<PointProblem | null>(null)
@@ -128,6 +139,7 @@ export function AddPointDialog({ client, at, projectId, members, specs, me, righ
     setValues((now) => ({ ...now, sides: now.sides.map((s) => (s.id === sideId ? next : s)) }))
   }
   const assumption = values.kind === 'assumption'
+  const limits = sideLimits(values.kind)
   const faults = tried ? checkPoint(values, Date.now()) : NONE
 
   const submit = async (evenIfThere = false) => {
@@ -155,8 +167,8 @@ export function AddPointDialog({ client, at, projectId, members, specs, me, righ
   return (
     <SettingsDialog
       name="add-open-point"
-      title={t('specs.openPoints.add.heading')}
-      description={<p>{t(assumption ? 'specs.openPoints.assumption.addDescription' : 'specs.openPoints.add.description')}</p>}
+      title={t(aboutRule ? 'specs.openPoints.rule.addHeading' : 'specs.openPoints.add.heading')}
+      description={<p>{t(aboutRule ? 'specs.openPoints.rule.addDescription' : assumption ? 'specs.openPoints.assumption.addDescription' : 'specs.openPoints.add.description')}</p>}
       wide="xl"
       scrollBody
       busy={busy}
@@ -170,17 +182,23 @@ export function AddPointDialog({ client, at, projectId, members, specs, me, righ
       }
     >
       <div ref={area} className="flex min-w-0 flex-col gap-4">
-        <fieldset className="flex min-w-0 flex-col gap-2">
+        {aboutRule ? (
+          <div className="flex min-w-0 flex-col gap-0.5 rounded-md border border-border bg-sunken p-3" data-add-rule={aboutRule.id}>
+            <span className="text-label-sm font-medium">{t('specs.openPoints.rule.today')}</span>
+            <RuleWords rule={aboutRule} />
+          </div>
+        ) : <fieldset className="flex min-w-0 flex-col gap-2">
           <legend className="mb-1 text-label-sm font-medium">{t('specs.openPoints.add.kind')}</legend>
-          {OPEN_POINT_KINDS.map((k) => (
+          {ADDED_KINDS.map((k) => (
             <label key={k} className="flex min-w-0 cursor-pointer items-start gap-2 text-label-sm">
               <input type="radio" name={`${id}-kind`} className="mt-1 shrink-0" checked={values.kind === k} disabled={busy} onChange={() => change({ kind: k })} data-point-kind-choice={k} />
               <span className="min-w-0">{t(KIND_CHOICE_KEYS[k])}</span>
             </label>
           ))}
-        </fieldset>
-        <Field id={`${id}-title`} label={t('specs.openPoints.add.title')} hint={t(assumption ? 'specs.openPoints.assumption.titleHint' : 'specs.openPoints.add.titleHint')} fault={faults.title}>
-          {(props) => <input {...props} dir="auto" autoFocus autoComplete="off" value={values.title} onChange={(e) => change({ title: e.target.value })} className={FIELD} data-point-title="" />}
+          {rulesOn && <p className="text-label-sm text-foreground/70">{t('specs.openPoints.add.ruleHint')}</p>}
+        </fieldset>}
+        <Field id={`${id}-title`} label={t('specs.openPoints.add.title')} hint={t(aboutRule ? 'specs.openPoints.rule.titleHint' : assumption ? 'specs.openPoints.assumption.titleHint' : 'specs.openPoints.add.titleHint')} fault={faults.title}>
+          {(props) => <input {...props} dir="auto" autoFocus={!aboutRule} autoComplete="off" value={values.title} onChange={(e) => change({ title: e.target.value })} className={FIELD} data-point-title="" />}
         </Field>
         {assumption && ASSUMPTION_FIELDS.map((field) => (
           <div key={field} className="flex min-w-0 flex-col gap-2">
@@ -190,7 +208,8 @@ export function AddPointDialog({ client, at, projectId, members, specs, me, righ
             <PersonalDataHint text={values[field]} onHide={(text) => change({ [field]: text })} />
           </div>
         ))}
-        {!assumption && <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+        {aboutRule && <h3 className="text-label-sm font-semibold">{t('specs.openPoints.rule.against')}</h3>}
+        {!assumption && <div className={`grid min-w-0 gap-4 ${values.sides.length > 1 ? 'lg:grid-cols-2' : ''}`}>
           {values.sides.map((side, i) => {
             const refused = problem?.sides?.find((s) => s.index === i)
             return (
@@ -204,12 +223,12 @@ export function AddPointDialog({ client, at, projectId, members, specs, me, righ
                 faults={faults.sides[i] ?? {}}
                 refused={refused ? t(refused.key) : null}
                 onChange={(next) => changeSide(side.id, next)}
-                onRemove={values.sides.length > L.sidesMin ? () => change({ sides: values.sides.filter((s) => s.id !== side.id) }) : null}
+                onRemove={values.sides.length > limits.min ? () => change({ sides: values.sides.filter((s) => s.id !== side.id) }) : null}
               />
             )
           })}
         </div>}
-        {!assumption && values.sides.length < L.sidesMax && <SecondaryButton className="w-fit gap-1.5" onClick={addSide} data-side-add=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('specs.openPoints.add.addSide')}</SecondaryButton>}
+        {!assumption && values.sides.length < limits.max && <SecondaryButton className="w-fit gap-1.5" onClick={addSide} data-side-add=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('specs.openPoints.add.addSide')}</SecondaryButton>}
         <Field id={`${id}-note`} label={t('specs.openPoints.add.note')} hint={t('specs.openPoints.add.noteHint')} fault={faults.note}>
           {(props) => <textarea {...props} rows={2} dir="auto" value={values.note} onChange={(e) => change({ note: e.target.value })} className={`${FIELD} py-1.5`} data-point-note="" />}
         </Field>
@@ -221,7 +240,7 @@ export function AddPointDialog({ client, at, projectId, members, specs, me, righ
           <Field id={`${id}-due`} label={t('specs.openPoints.due.label')} fault={faults.dueOn}>
             {(props) => <input {...props} type="date" min={today(Date.now())} value={values.dueOn} onChange={(e) => change({ dueOn: e.target.value })} className={FIELD} data-point-due-input="" />}
           </Field>
-          <Field id={`${id}-spec`} label={t('specs.openPoints.add.spec')}>
+          {!aboutRule && <Field id={`${id}-spec`} label={t('specs.openPoints.add.spec')}>
             {(props) => (
               <select {...props} value={values.specId} onChange={(e) => change({ specId: e.target.value })} className={FIELD} data-point-spec-select="">
                 <option value="">{t('specs.openPoints.add.noSpec')}</option>
@@ -229,9 +248,9 @@ export function AddPointDialog({ client, at, projectId, members, specs, me, righ
                 {values.specId && !specs.some((s) => s.id === values.specId) && <option value={values.specId}>{t('specs.project.activity.aSpec')}</option>}
               </select>
             )}
-          </Field>
+          </Field>}
         </div>
-        <PointProblemNotice problem={problem} at={at} busy={busy} onAddAnyway={() => void submit(true)} />
+        <PointProblemNotice aboutRule={aboutRule !== null} problem={problem} at={at} busy={busy} onAddAnyway={() => void submit(true)} />
       </div>
     </SettingsDialog>
   )

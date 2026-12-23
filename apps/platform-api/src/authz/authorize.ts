@@ -35,7 +35,7 @@
  * (`Db.withGuest`), where row-level security shows only their documents; any other route runs in the organisation's, as
  * for a member, after the same check there.
  */
-import type { Db, OrgTx } from '@nexgile/db'
+import type { Db, FileReader, OrgTx } from '@nexgile/db'
 import { PERSONAL_SPACE_BLOCKED_ACTIONS, type OrgRole } from '@nexgile/platform-client'
 import type { Principal, RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
@@ -134,6 +134,15 @@ export function memberIdOf(principal: Principal): string | null {
   const p = principal as { kind: string; userId?: unknown }
   if ((p.kind === 'user' || p.kind === 'api_token' || p.kind === 'oauth') && typeof p.userId === 'string') return p.userId
   return null
+}
+
+/**
+ * SRC-6: whose files copied from a document system the caller sees: the person's, also with a token of theirs. A service
+ * token acts for nobody who could open a file there, whoever made it, so it sees those that everyone here may read.
+ */
+export function fileReaderOf(principal: Principal): FileReader {
+  const userId = memberIdOf(principal)
+  return userId === null || (principal.kind === 'api_token' && principal.tokenKind === 'service') ? 'nobody' : { userId }
 }
 
 /** The scopes of an API token (PLT-14) or an OAuth token (HND-06); null for callers without scopes (a session has its role's rights). */
@@ -370,7 +379,7 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
           }
           return fn({ orgId: target.orgId, role: decision.role, tx, ...(decision.breakGlass ? { breakGlass: decision.breakGlass } : {}) })
         },
-        { userId, name: opts?.name ?? `authz.${action}` },
+        { userId, files: fileReaderOf(principal), name: opts?.name ?? `authz.${action}`, isServiceToken: principal.kind === 'api_token' && principal.tokenKind === 'service' },
       )
       if (!refusal) return { allowed: true, value: value as Awaited<ReturnType<typeof fn>> }
       const guests = opts?.guests
@@ -388,7 +397,7 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
         return fn({ orgId: target.orgId, role: decision.role, guest: stay, tx })
       }
       const name = opts?.name ?? `authz.${action}`
-      const guestValue = guests === 'read' ? await db.withGuest(target.orgId, userId, asGuest, { name }) : await db.withOrg(target.orgId, asGuest, { userId, name })
+      const guestValue = guests === 'read' ? await db.withGuest(target.orgId, userId, asGuest, { name }) : await db.withOrg(target.orgId, asGuest, { userId, files: 'nobody', name })
       if (refusal) return { allowed: false, decision: refusal }
       // before the answer leaves: a read that cannot be recorded is not given
       for (const visit of visits) await options.onGuest?.(visit)

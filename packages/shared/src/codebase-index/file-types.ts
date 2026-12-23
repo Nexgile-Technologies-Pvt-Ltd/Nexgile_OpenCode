@@ -99,6 +99,11 @@ export const FILE_TYPES: readonly FileType[] = [
   { language: 'ABAP', group: 'source', extensions: ['abap'], index: true, graph: 'abap' },
   { language: 'ABAP CDS', group: 'source', extensions: ['asddls', 'asdcls', 'asbdef', 'srvdsrv'], index: true },
   { language: 'Apex', group: 'source', extensions: ['apex', 'trigger'], index: true, graph: 'apex' },
+  // Rules that people draw or fill in as tables (readers/): the index shows them in words. BPMN and DMN are kept as `.xml`
+  // too, and Drools' tables in workbooks: the runner says of those whether they are any (`readRules`)
+  { language: 'BPMN', group: 'source', extensions: ['bpmn', 'bpmn2'], index: true },
+  { language: 'DMN', group: 'source', extensions: ['dmn'], index: true },
+  { language: 'Drools', group: 'source', extensions: ['drl', 'dslr'], index: true },
   { language: 'Thrift', group: 'source', extensions: ['thrift'], index: false, graph: 'thrift' },
   { language: 'Protocol Buffers', group: 'source', extensions: ['proto'], index: true, graph: 'protobuf' },
   { language: 'GraphQL', group: 'source', extensions: ['graphql', 'gql'], index: true },

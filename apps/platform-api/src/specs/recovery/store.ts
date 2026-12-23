@@ -20,7 +20,10 @@ export interface RunRow {
   budgetUsd: number | null
   spentUsd: number
   createdBy: string | null
+  /** Who started it or had it go on last: the agent works as this person. */
   startedBy: string | null
+  /** Tries that failed one after another. */
+  failures: number
   createdAt: Date
   startedAt: Date | null
   endedAt: Date | null
@@ -41,6 +44,7 @@ export interface AreaRow {
   tries: number
   lastError: string | null
   documents: number
+  questions: number
   changedFiles: number | null
   startedAt: Date | null
   finishedAt: Date | null
@@ -49,7 +53,7 @@ export interface AreaRow {
 
 const RUN = (tx: OrgTx) => tx.fragment`
   id, project_id as "projectId", state, pause, error, files_per_area as "filesPerArea", with_covered as "withCovered", with_tests as "withTests", repository_ids::text[] as "repositoryIds",
-  budget_usd::float8 as "budgetUsd", spent_usd::float8 as "spentUsd", created_by as "createdBy", started_by as "startedBy", created_at as "createdAt", started_at as "startedAt", ended_at as "endedAt"`
+  budget_usd::float8 as "budgetUsd", spent_usd::float8 as "spentUsd", created_by as "createdBy", started_by as "startedBy", failures, created_at as "createdAt", started_at as "startedAt", ended_at as "endedAt"`
 
 /** The runs of a project, the newest first. */
 export async function readRuns(tx: OrgTx, projectId: string, limit: number): Promise<RunRow[]> {
@@ -64,11 +68,11 @@ export async function readActiveRun(tx: OrgTx, projectId: string): Promise<RunRo
   return run ?? null
 }
 
-/** A run by its id; `projectId` absent: of any project (a job). */
+/** A run by its id; `projectId` absent: of any project (a job). The lock does not hold up an area that adds a document to the run's list. */
 export async function readRun(tx: OrgTx, runId: string, opts: { projectId?: string; lock?: boolean } = {}): Promise<RunRow | null> {
   const [run] = await tx.named('specs.recovery.run')<RunRow>`
     select ${RUN(tx)} from recovery_runs where org_id = ${tx.orgId} and id = ${runId.toLowerCase()} and (${opts.projectId ?? null}::uuid is null or project_id = ${opts.projectId ?? null}::uuid)
-    ${opts.lock ? tx.fragment`for update` : tx.fragment``}`
+    ${opts.lock ? tx.fragment`for no key update` : tx.fragment``}`
   return run ?? null
 }
 
@@ -85,7 +89,7 @@ export async function insertRun(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId' 
 /** Writes what of a run changes while it goes on. */
 export async function writeRun(tx: OrgTx, run: RunRow, at: Date): Promise<void> {
   await tx.named('specs.recovery.run_update')`
-    update recovery_runs set state = ${run.state}, pause = ${run.pause}, error = ${run.error}, budget_usd = ${run.budgetUsd}, spent_usd = ${run.spentUsd}, started_by = ${run.startedBy}, started_at = ${run.startedAt},
+    update recovery_runs set state = ${run.state}, pause = ${run.pause}, error = ${run.error}, budget_usd = ${run.budgetUsd}, spent_usd = ${run.spentUsd}, started_by = ${run.startedBy}, failures = ${run.failures}, started_at = ${run.startedAt},
       ended_at = ${run.endedAt}, updated_at = ${at}
     where org_id = ${tx.orgId} and id = ${run.id}`
 }
@@ -104,7 +108,7 @@ export async function readRepositories(tx: OrgTx, runId: string): Promise<Recove
 
 const AREA = (tx: OrgTx) => tx.fragment`
   id, position, repository_id as "repositoryId", repository_name as "repositoryName", name, paths, files, state, reason, commit_sha as "commitSha", cost_usd::float8 as "costUsd", tries,
-  last_error as "lastError", documents, changed_files as "changedFiles", started_at as "startedAt", finished_at as "finishedAt", version`
+  last_error as "lastError", documents, questions, changed_files as "changedFiles", started_at as "startedAt", finished_at as "finishedAt", version`
 
 /** Areas in the order of the run, from the position after `after`. */
 export async function readAreas(tx: OrgTx, runId: string, opts: { state?: RecoveryAreaState; repositoryId?: string; after?: number; limit?: number } = {}): Promise<AreaRow[]> {
@@ -154,7 +158,7 @@ export async function insertAreas(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId
 export async function writeArea(tx: OrgTx, area: AreaRow, at: Date): Promise<void> {
   await tx.named('specs.recovery.area_update')`
     update recovery_areas set name = ${area.name}, paths = (${{ v: area.paths }}::jsonb) -> 'v', files = ${area.files}, state = ${area.state}, reason = ${area.reason}, commit_sha = ${area.commitSha},
-      cost_usd = ${area.costUsd}, tries = ${area.tries}, last_error = ${area.lastError}, documents = ${area.documents}, started_at = ${area.startedAt}, finished_at = ${area.finishedAt},
+      cost_usd = ${area.costUsd}, tries = ${area.tries}, last_error = ${area.lastError}, documents = ${area.documents}, questions = ${area.questions}, started_at = ${area.startedAt}, finished_at = ${area.finishedAt},
       version = version + 1, updated_at = ${at}
     where org_id = ${tx.orgId} and id = ${area.id}`
 }

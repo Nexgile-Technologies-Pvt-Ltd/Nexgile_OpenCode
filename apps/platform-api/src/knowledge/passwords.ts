@@ -110,7 +110,7 @@ export function createUnlocker(deps: UnlockDeps): Unlocker {
       (tx) => tx.named('knowledge.password.give_back')`
         update knowledge_files set status = 'failed', failed_reason = 'needs_password', updated_at = now()
         where id = ${fileId} and org_id = ${orgId} and status = 'processing' and current_version = ${version}`,
-      { name: 'knowledge.password.give_back' },
+      { name: 'knowledge.password.give_back', files: 'platform' },
     )
   }
 

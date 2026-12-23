@@ -5,6 +5,7 @@
  * POST   /api/v1/orgs/:orgId/documents/:documentId/sources             specs.sources.create    specs.document.edit, or specs.document.suggest for one of the person's own pending suggestion (201; Idempotency-Key)
  * DELETE /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId   specs.sources.remove    the same
  * POST   /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm   specs.sources.confirm   specs.document.edit, or who could edit the document were it not approved
+ * PUT    /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/validity  specs.sources.validity.set   the same as confirm
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/sources-to-check      specs.sources.toCheck   specs.project.view, with a role on the project
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/requirements-without-source   specs.sources.without   the same
  * GET    /api/v1/orgs/:orgId/documents/:documentId/code-files          specs.sources.codeFiles specs.document.read, with a role on the project
@@ -42,6 +43,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { CodeCoverageErrorSchema } from './specs-design-docs.ts'
 import { KnowledgeStateMark } from './knowledge-states.ts'
+import { KnowledgeValidityBody, SourceValidity } from './knowledge-validity.ts'
 import { KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS, KnowledgeWithdrawnMark } from './knowledge-withdrawals.ts'
 import { FIGMA_LIMITS, RequirementSourceFrame } from './specs-figma.ts'
 import { SPEC_PHASES } from './specs-approvals.ts'
@@ -58,8 +60,10 @@ export type NamedSourceKind = (typeof NAMED_SOURCE_KINDS)[number]
 /**
  * What a source can be. `open_point`: a point of the project that is not decided yet and concerns the place (REG-1);
  * once it is, a `statement` with the decision takes its place. Both name the point: `refId`, and its key in `name`.
+ * `change` (DBR-3.2): why the code of a rule was changed, kept from the answer to "Why?" (specs-rule-why.ts): the words
+ * of a commit, a pull request, a ticket or a comment (`quote`), its `name` with the date of the change, and its `url`.
  */
-export const REQUIREMENT_SOURCE_KINDS = [...NAMED_SOURCE_KINDS, 'open_point'] as const
+export const REQUIREMENT_SOURCE_KINDS = [...NAMED_SOURCE_KINDS, 'open_point', 'change'] as const
 export type RequirementSourceKind = (typeof REQUIREMENT_SOURCE_KINDS)[number]
 
 /** How a source came to be: named by the person or agent, found in the note of an old suggestion, or imported with the spec. */
@@ -397,7 +401,7 @@ export const RequirementSource = z.strictObject({
   fileVersion: z.number().int().min(1).nullable(),
   /** The file's version now, to say that a newer one exists. */
   fileCurrentVersion: z.number().int().min(1).nullable(),
-  /** The work item, the comment or the attachment. */
+  /** The work item, the comment or the attachment; of a `change`, the project's repository. */
   refId: Id.nullable(),
   url: z.string().max(L.urlChars).nullable(),
   headingPath: z.array(z.string().max(L.headingChars)).max(L.headings).nullable(),
@@ -427,6 +431,11 @@ export const RequirementSource = z.strictObject({
    * and for another kind.
    */
   withdrawn: KnowledgeWithdrawnMark.extend({ note: z.string().max(KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS).nullable(), toCheck: z.boolean() }).nullable(),
+  /**
+   * TRC-4: from which and until which day the passage holds: its own days, or its file's. Absent while nobody says any and its
+   * words name none, and for another kind. Of one the reader may not open only whether people are asked about it (`asks`).
+   */
+  validity: SourceValidity.optional(),
   confirmed: RequirementSourceConfirmed.nullable(),
   /** REG-4: of an open point: which one, and whether it is an assumption that nobody confirmed or that was wrong. Absent for another kind. */
   point: z.strictObject({ number: z.number().int().min(1), kind: z.enum(OPEN_POINT_KINDS), state: z.enum(OPEN_POINT_STATES) }).optional(),
@@ -460,7 +469,7 @@ export type VersionRequirementSources = z.infer<typeof VersionRequirementSources
 
 /** RUL-1.2, TRC-2, DSI-5: "still right": the lines, the passage or the frame of now take the place of the old ones. */
 export const ConfirmRequirementSourceBody = z.strictObject({
-  /** The change the person looked at (`code.changedAt`, `change.changedAt`, else `withdrawn.at`, `frame.changedAt`): when it changed again since, it is refused. */
+  /** The change the person looked at (`code.changedAt`, `change.changedAt`, else `withdrawn.at`, `validity.asks.since`, `frame.changedAt`): when it changed again since, it is refused. */
   changedAt: Timestamp,
   /** Why it is still right, for who reads it later. */
   note: z.string().trim().min(1).max(L.confirmNoteChars).optional(),
@@ -602,6 +611,16 @@ export const SPECS_SOURCES_ROUTES = {
     params: z.strictObject({ orgId: Id, documentId: Id, sourceId: Id }),
     response: z.undefined(),
     status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.sources.validity.set': defineRoute({
+    id: 'specs.sources.validity.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/validity',
+    params: z.strictObject({ orgId: Id, documentId: Id, sourceId: Id }),
+    body: KnowledgeValidityBody,
+    response: RequirementSource,
     auth: 'session',
     scope: 'org',
   }),

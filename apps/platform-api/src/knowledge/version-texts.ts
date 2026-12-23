@@ -6,7 +6,8 @@
  * version a requirement was written from to the one that counts today, and two versions can be compared.
  *
  * `sourcesDue` marks a file for the job `knowledge.source_changed` (specs/source-changes/job.ts): its text changed, a
- * requirement names it for the first time, or another file counts instead of it.
+ * requirement names it for the first time, or another file counts instead of it. Whoever caused it, every such file is
+ * marked, also one that they may not read (SRC-6).
  */
 import type { OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_COMPARE_MAX_CHARS, type KnowledgeComparison, type KnowledgeContentType } from '@nexgile/platform-client'
@@ -19,6 +20,7 @@ import { sourceChangesOn } from '../specs/source-changes/switch.ts'
 import { compareMarkdown } from '../specs/versions/compare.ts'
 import { unbreakTags } from './chunker.ts'
 import type { VersionRef } from './page-store.ts'
+import { forgetOutline } from './outline/reads.ts'
 import { forgetCited } from './passages/store.ts'
 import { chunksToMarkdown, chunksToPassages, knowledgeFileText } from './text.ts'
 
@@ -41,17 +43,20 @@ export async function forgetText(tx: OrgTx, at: VersionRef): Promise<void> {
   await replacedDue(tx, at.fileId)
 }
 
-/** The passages of the file that are kept with the sources of requirements. */
+/** The passages of the file that are kept with the sources of requirements, and what is kept of its chapters. */
 export async function forgetPassages(tx: OrgTx, fileId: string): Promise<void> {
   await forgetCited(tx, fileId)
+  await forgetOutline(tx, fileId)
   await tx.named('knowledge.source_passages.forget')`delete from requirement_source_files where org_id = ${tx.orgId} and (file_id = ${fileId} or now_file_id = ${fileId})`
 }
 
 /** The file is deleted: nothing of its text stays, and the files it counted instead of count again. */
 export async function forgetTexts(tx: OrgTx, fileId: string): Promise<void> {
-  await tx.named('knowledge.version_texts.forget_all')`delete from knowledge_version_texts where org_id = ${tx.orgId} and file_id = ${fileId}`
-  await forgetPassages(tx, fileId)
-  await replacedDue(tx, fileId)
+  await tx.readFilesAs('platform', async () => {
+    await tx.named('knowledge.version_texts.forget_all')`delete from knowledge_version_texts where org_id = ${tx.orgId} and file_id = ${fileId}`
+    await forgetPassages(tx, fileId)
+    await replacedDue(tx, fileId)
+  })
 }
 
 async function keptChunks(tx: OrgTx, at: VersionRef): Promise<Array<{ headingPath: string[]; text: string }> | null> {
@@ -86,17 +91,17 @@ const ids = (values: readonly string[]) => `{${values.join()}}`
 /** Has the job look at what requirements quote from these files; for a file that counts instead of others, at theirs too. */
 export async function sourcesDue(tx: OrgTx, fileIds: readonly string[]): Promise<void> {
   if (fileIds.length === 0) return
-  await tx.named('knowledge.sources_due.mark')`
+  await tx.readFilesAs('platform', () => tx.named('knowledge.sources_due.mark')`
     update knowledge_files f set sources_due_at = clock_timestamp()
     where f.org_id = ${tx.orgId} and f.id = any(${ids(fileIds)}::uuid[]) and f.status <> 'deleted'
       and (exists (select 1 from requirement_sources r where r.org_id = f.org_id and r.file_id = f.id and r.removed_at is null)
-        or exists (select 1 from knowledge_files o where o.org_id = f.org_id and o.superseded_by = f.id))`
+        or exists (select 1 from knowledge_files o where o.org_id = f.org_id and o.superseded_by = f.id))`)
 }
 
 /** The same for the files this one counts instead of. */
 export async function replacedDue(tx: OrgTx, fileId: string): Promise<void> {
-  const replaced = await tx.named('knowledge.sources_due.replaced')<{ id: string }>`
-    select id from knowledge_files where org_id = ${tx.orgId} and superseded_by = ${fileId} and status <> 'deleted' order by id for no key update`
+  const replaced = await tx.readFilesAs('platform', () => tx.named('knowledge.sources_due.replaced')<{ id: string }>`
+    select id from knowledge_files where org_id = ${tx.orgId} and superseded_by = ${fileId} and status <> 'deleted' order by id for no key update`)
   await sourcesDue(tx, replaced.map((f) => f.id))
 }
 

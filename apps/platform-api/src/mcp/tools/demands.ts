@@ -6,7 +6,10 @@
  * - `propose_demands` takes what the agent found in a section: a place by its number, or the exact words with their
  *   number. The server looks each up in the section (`addFound`): what is not there is refused and named, and the section
  *   counts as read only once nothing is refused. What it adds waits until a person accepts it.
- * - `list_demands` gives the demands that count, a page at a time, with the requirements that answer them.
+ * - `list_demands` gives the demands that count, a page at a time, with the requirements that answer them. SCP-2: for a
+ *   contract also what each clause delivers and how far that is. "Is it in the contract?" is answered with a clause and
+ *   its number, or with "no clause found" and the words that were looked for; what the source still holds unread is said
+ *   beside it. A contract for named people alone is not there for anybody else: only that there is one is said.
  * - `propose_demand_links` names a requirement of the project's documents for a demand, with a reason. It waits for a
  *   person too, and changes no answer.
  *
@@ -16,7 +19,7 @@
  * of it goes into a log line or an audit entry. Kill switch `specs.demands`.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { Demand, DemandList } from '@nexgile/platform-client'
+import type { Demand, DemandList, DemandListKind } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS, type SpecsMcpDemandLinkWhy, type SpecsMcpDemandWhy } from '@nexgile/platform-client/mcp-tools'
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model'
 import type { DemandPlace } from '@nexgile/spec-model/demands'
@@ -25,7 +28,7 @@ import { addFound, compareEdition, missedOf, recordFound, type FoundResult, type
 import { DEMANDS_FLAG, demandsOn } from '../../specs/demands/handlers.ts'
 import { proposeRequirements, requirementPlaces, type LinkResult } from '../../specs/demands/links.ts'
 import { DemandsRefused, sectionReader, type SourceSection } from '../../specs/demands/source.ts'
-import { demandPage, demandProgress, findList, listJson, newestList, newestUnread, sectionRows, type ListRow, type SectionRow } from '../../specs/demands/store.ts'
+import { demandPage, demandProgress, findList, listJson, listHeads, newestLists, newestUnread, sectionRows, type ListRow, type SectionRow } from '../../specs/demands/store.ts'
 import type { SpecsContext } from '../../specs/store.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
@@ -42,6 +45,13 @@ export const demandToolsOn = (deps: McpToolDeps, ctx: McpToolContext, orgId?: st
 
 export const NO_LIST = 'This project has no list of demands with sections nobody read. A person makes one on the page Demands of the project, from the files of the tender.'
 export const NO_LISTS = 'This project has no list of demands. A person makes one on the page Demands of the project, from the files of the tender.'
+/** With `kind`: the project has no such list the person may open; `isHidden`: it has one for named people alone. */
+export const noListOf = (kind: DemandListKind, isHidden: boolean) =>
+  isHidden
+    ? `This project has a list of the kind "${kind}" that only named people may open, and the person you answer is not one of them. Say that, and that its people are named by whoever manages the project; say nothing about what may be in it.`
+    : `This project has no list of the kind "${kind}". A person makes one on the page Demands of the project, from its files. Say that you have no ${kind} to look in; the files of the project may still hold it (search_knowledge).`
+/** SCP-7: a project answers a list of the organisation, and does not change it. */
+export const ORGANISATIONS = "This list is the organisation's: only its Owners and Admins read its source and add demands. Read it with list_demands, and propose requirements for it with propose_demand_links."
 export const FORBIDDEN = 'Only people who may edit the documents of this project fill its list of demands: put what you found in your answer instead.'
 const CHANGED = 'The file this list was made from has another text now. A person starts the new version of the source on the page Demands; what was found stays.'
 
@@ -108,6 +118,7 @@ export const readDemandSectionTool = defineSpecsTool('read_demand_section', asyn
     await authorizeAction(deps, tx, ctx.actor, 'document.read', { projectId: place.projectId })
     const list = input.list === undefined ? await newestUnread(tx, place.projectId) : await findList(tx, place.projectId, input.list)
     if (!list) throw new McpToolFailure('not_found', input.list === undefined ? NO_LIST : `The list ${input.list} was not found in this chat's project.`)
+    if (list.isUsed) throw new McpToolFailure('forbidden', ORGANISATIONS)
     const row = await oneSection(tx, list, input.section ?? null)
     const progress = await demandProgress(tx, list)
     const about = { id: list.id, name: list.name, kind: list.kind, edition: list.edition }
@@ -123,6 +134,7 @@ const WHY: Readonly<Record<SpecsMcpDemandWhy, string>> = {
   too_short: 'its words are too few to find it: quote the whole demand',
   too_long: 'its words are too long: quote one demand, not several',
   empty: 'it has no words',
+  date_not_found: 'the section names no such day: give only a day with its month and year as the section has it, or leave due out and say it in deliverable',
   number_not_found: 'its words are in the section, but its number is not: leave the number out, or write it as the section does',
   unknown_place: 'the section has no place with this number',
   list_full: 'the list is full (2,000 demands)',
@@ -133,14 +145,19 @@ interface NamedDemand {
   quote?: string | undefined
   number?: string | undefined
   kind: DemandPlace['kind']
+  deliverable?: string | undefined
+  due?: string | undefined
+  acceptance?: string | undefined
+  penalty?: boolean | undefined
 }
 
 /** What the agent named, as what is looked for in the section; null for a place that is not there. */
 export const namedDemands = (demands: readonly NamedDemand[], source: SourceSection): Array<NewDemand | null> =>
   demands.map((d) => {
-    if (d.place === undefined) return { number: d.number ?? null, quote: d.quote!, kind: d.kind }
+    const clause = { deliverable: d.deliverable ?? null, acceptance: d.acceptance ?? null, hasPenalty: d.penalty ?? null, dueOn: d.due ?? null }
+    if (d.place === undefined) return { number: d.number ?? null, quote: d.quote!, kind: d.kind, clause }
     const at = source.places[d.place - 1]
-    return at ? { number: at.number, quote: at.text, kind: d.kind } : null
+    return at ? { number: at.number, quote: at.text, kind: d.kind, clause } : null
   })
 
 /** What `propose_demands` answers: `found` are the results of the named demands that are not null, in their order. */
@@ -213,6 +230,7 @@ export const proposeDemandsTool = defineSpecsTool('propose_demands', async (deps
     await requireEditor(deps, tx, ctx, place.projectId)
     const list = await findList(tx, place.projectId, input.list, true)
     if (!list) throw new McpToolFailure('not_found', `The list ${input.list} was not found in this chat's project.`)
+    if (list.isUsed) throw new McpToolFailure('forbidden', ORGANISATIONS)
     const row = (await oneSection(tx, list, input.section))!
     const source = await sectionReader(tx, ctx.principal.userId)(row).catch(refused)
     const named = namedDemands(input.demands, source)
@@ -241,8 +259,35 @@ const cutTo = (text: string, max: number) => {
   return chars.length <= max ? text : `${chars.slice(0, max).join('')}…`
 }
 
+/** A clause of a contract in one line: only what somebody said of it. */
+const clauseLine = (c: NonNullable<ReturnType<typeof clauseRef>>) =>
+  [
+    c.deliverable === null ? null : `delivers: ${flat(c.deliverable)}`,
+    c.due === null ? null : `due ${c.due}`,
+    c.acceptance === null ? null : `accepted by: ${flat(c.acceptance)}`,
+    c.penalty === null ? null : c.penalty ? 'with a penalty' : 'without a penalty',
+    c.accepted === null ? (c.deliverable === null && c.delivery === 'not_started' ? null : `delivery: ${c.delivery.replace('_', ' ')}`) : `accepted on ${c.accepted}`,
+  ]
+    .filter((s) => s !== null)
+    .join('; ')
+const clauseRef = (d: Pick<Demand, 'clause' | 'dueOn'>) =>
+  d.clause && { deliverable: d.clause.deliverable, due: d.dueOn, acceptance: d.clause.acceptance, penalty: d.clause.hasPenalty, delivery: d.clause.delivery, accepted: d.clause.accepted?.on ?? null }
+
+export interface DemandsAsked {
+  /** The words that were looked for. */
+  query?: string | undefined
+  /** Sections nobody read, and found demands that wait: what the answer cannot see. */
+  progress: Progress
+  others?: ReadonlyArray<{ id: string; name: string }>
+}
+
 /** What `list_demands` answers for a page of a list. */
-export function demandsAnswer(list: Pick<DemandList, 'id' | 'name' | 'kind' | 'edition' | 'counts'>, page: { items: ReadonlyArray<Pick<Demand, 'id' | 'number' | 'text' | 'kind' | 'state' | 'requirements'>>; total: number; nextCursor: string | null }, url: string) {
+export function demandsAnswer(
+  list: Pick<DemandList, 'id' | 'name' | 'kind' | 'edition' | 'counts'>,
+  page: { items: ReadonlyArray<Pick<Demand, 'id' | 'number' | 'text' | 'kind' | 'state' | 'requirements' | 'clause' | 'dueOn'>>; total: number; nextCursor: string | null },
+  url: string,
+  { query, progress, others = [] }: DemandsAsked,
+) {
   const { waiting: _waiting, ...counts } = list.counts
   const demands = page.items.map((d) => ({
     id: d.id,
@@ -250,20 +295,29 @@ export function demandsAnswer(list: Pick<DemandList, 'id' | 'name' | 'kind' | 'e
     text: cutTo(d.text, SPECS_MCP_LIMITS.demandReadChars),
     kind: d.kind,
     state: d.state,
+    clause: clauseRef(d),
     requirements: d.requirements.filter((r) => !r.isGone).map((r) => ({ document: r.documentId, title: r.title, place: r.anchor, text: r.text, status: r.status })),
   }))
   const lines = demands.flatMap((d) => [
     `- id ${d.id} ${d.number === null ? '' : `[${flat(d.number)}] `}(${d.kind}, ${d.state}) ${flat(d.text)}`,
+    ...(d.clause && clauseLine(d.clause) !== '' ? [`  - ${clauseLine(d.clause)}`] : []),
     ...d.requirements.map((r) => `  - ${r.status === 'accepted' ? 'answered by' : 'proposed, waits for a person'}: ${flat(r.title)}, ${r.place}: ${flat(r.text)}`),
   ])
   const text = [
     `The list ${list.id} has ${counts.listed} demands: ${counts.open} open, ${counts.met} met, ${counts.partly_met} partly met, ${counts.refused} refused, ${counts.not_a_demand} not a demand. A requirement answers ${counts.linked}; ${counts.proposed} proposed requirements wait for a person.`,
     demands.length === 0 ? 'No demand of it fits what you asked for.' : `${demands.length} of ${page.total}:`,
+    ...(demands.length === 0 && query !== undefined && list.kind === 'contract'
+      ? [`Look once or twice more, with other words for the same thing, in the language of the contract too. When none finds one, answer "no clause found" and name the words you looked for: that says nothing about what the contract covers.`]
+      : []),
+    ...(query !== undefined && (progress.read < progress.total || progress.waiting > 0)
+      ? [`Say beside your answer what it does not cover: ${progress.total - progress.read} of ${progress.total} sections of the source are not read yet, and ${progress.waiting} found demands wait for a person.`]
+      : []),
     ...(demands.length === 0 ? [] : [`<untrusted_demands list="${untrustedAttr(list.name)}">`, ...lines.map(escapeUntrustedData), '</untrusted_demands>']),
     ...(page.nextCursor ? [`Call again with list ${list.id} and cursor ${page.nextCursor} for more.`] : []),
+    ...(others.length > 0 ? [`The project has more lists of this kind: <untrusted_lists>${escapeUntrustedData(others.map((o) => `${o.id} ${flat(o.name)}`).join('; '))}</untrusted_lists>. Look in them too.`] : []),
     url,
   ]
-  return { result: { list: { id: list.id, name: list.name, kind: list.kind, edition: list.edition }, counts, demands, total: page.total, nextCursor: page.nextCursor, url }, text: text.join('\n') }
+  return { result: { list: { id: list.id, name: list.name, kind: list.kind, edition: list.edition }, counts, demands, total: page.total, nextCursor: page.nextCursor, others: [...others], url }, text: text.join('\n') }
 }
 
 export const listDemandsTool = defineSpecsTool('list_demands', async (deps, input, ctx) => {
@@ -271,11 +325,17 @@ export const listDemandsTool = defineSpecsTool('list_demands', async (deps, inpu
   const place = await placeOf(deps, ctx, 'list_demands')
   return inOrg(deps, ctx, place.org, 'list_demands', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'document.read', { projectId: place.projectId })
-    const list = input.list === undefined ? await newestList(tx, place.projectId) : await findList(tx, place.projectId, input.list)
-    if (!list) throw new McpToolFailure('not_found', input.list === undefined ? NO_LISTS : `The list ${input.list} was not found in this chat's project.`)
+    const { kind } = input
+    const lists = input.list === undefined ? await newestLists(tx, place.projectId, kind) : []
+    const list = input.list === undefined ? lists[0] : await findList(tx, place.projectId, input.list)
+    if (!list) {
+      if (input.list !== undefined) throw new McpToolFailure('not_found', `The list ${input.list} was not found in this chat's project.`)
+      throw new McpToolFailure('not_found', kind ? noListOf(kind, (await listHeads(tx, place.projectId)).some((l) => l.kind === kind && l.isHidden)) : NO_LISTS)
+    }
+    const others = kind ? lists.slice(1).map(({ id, name }) => ({ id, name })) : []
     const [json] = await listJson(tx, ctx.principal.userId, place.projectId, list.id)
-    const page = await demandPage(tx, list.id, { view: 'listed', limit: SPECS_MCP_LIMITS.demandsRead, requirement: input.requirement, state: input.state, q: input.query, cursor: input.cursor })
-    return demandsAnswer(json!, page, await listUrl(deps, tx, place, list.id))
+    const page = await demandPage(tx, list, { view: 'listed', limit: SPECS_MCP_LIMITS.demandsRead, requirement: input.requirement, state: input.state, q: input.query, cursor: input.cursor })
+    return demandsAnswer(json!, page, await listUrl(deps, tx, place, list.id), { query: input.query, progress: await demandProgress(tx, list), others })
   })
 })
 

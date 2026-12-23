@@ -48,14 +48,15 @@ export default function OrgKnowledgePage() {
   useEffect(() => {
     if (canErase && window.location.hash === `#${REMOVED_ANCHOR}`) showRemoved()
   }, [canErase])
+  const [reread, setReread] = useState(0)
   return (
     <SettingsColumn>
       <SettingsPageHeading title={t('specs.knowledge.org.title')}>{t('specs.knowledge.org.intro')}</SettingsPageHeading>
       <p className="text-label-sm">
         {t('specs.standards.fromKnowledge')} <ShellLink href={standardsPath(org.slug)} className="underline underline-offset-2" data-standards-link="">{t('specs.standards.title')}</ShellLink>
       </p>
-      <KnowledgeSources key={`${org.orgId}:sources`} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ orgRole: org.role })} canDecide={canDecideKnowledge({ orgRole: org.role })} canConnect={canConnect} orgSlug={org.slug} client={platform} />
-      <KnowledgePanel key={org.orgId} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ orgRole: org.role })} client={platform} orgSlug={org.slug} canErase={canErase} onErased={() => setRemovedRound((round) => round + 1)} onShowRemoved={showRemoved} />
+      <KnowledgeSources key={`${org.orgId}:sources`} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ orgRole: org.role })} canDecide={canDecideKnowledge({ orgRole: org.role })} canConnect={canConnect} orgSlug={org.slug} client={platform} onReadersChanged={() => setReread((n) => n + 1)} />
+      <KnowledgePanel key={org.orgId} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ orgRole: org.role })} client={platform} orgSlug={org.slug} canErase={canErase} onErased={() => setRemovedRound((round) => round + 1)} onShowRemoved={showRemoved} reread={reread} />
       {canErase && (
         <SettingsCard icon={FileX2} id={REMOVED_ANCHOR} title={t('specs.knowledge.removal.report.title')} subtitle={t('specs.knowledge.removal.report.intro')}>
           <RemovedFiles key={`${org.orgId}:${removedRound}`} orgId={org.orgId} client={platform} />

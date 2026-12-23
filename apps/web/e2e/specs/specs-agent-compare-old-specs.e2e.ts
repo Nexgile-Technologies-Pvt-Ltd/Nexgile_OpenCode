@@ -16,11 +16,12 @@
  *   knowledge skills. A project whose copy was deleted gets the request alone.
  * - The run (runner containers and the scripted model, scripted as the skill says it works; the platform's side is
  *   real): `list_knowledge_folders` names the two files in Old specs and not the interviews; `read_knowledge_file`
- *   reads them; `list_document_comments` finds no thread; three `comment_on_document` calls each start an open thread
- *   on the current passage (the feature, the requirements' criterion 2.1, the design), whose body cites the old file,
- *   its section and its statement; the documents do not change. The Editor opens the requirements' thread: its words
- *   are highlighted. Asked again, `list_document_comments` gives the three open threads with their bodies (its text is
- *   what the model reads), and nothing is commented twice.
+ *   reads them; `list_document_comments` finds no thread; RUL-4: `propose_open_point` makes an open point of the
+ *   feature's rule with the old statement as its side; two `comment_on_document` calls each start an open thread on the
+ *   current passage (the requirements' criterion 2.1, the design), whose body cites the old file, its section and its
+ *   statement; the documents do not change. The Editor opens the point, and the requirements' thread: its words are
+ *   highlighted. Asked again, `list_document_comments` gives the two open threads with their bodies (its text is what
+ *   the model reads), the tool answers the rule with its point, and nothing is raised twice.
  *
  * The run needs runner containers (`NEXGILE_DEV_RUNNERS=provider`) and skips without them. Its nightly real-model
  * variant is `skills-real/compare-old-specs.ts` in specs-skills-real.nightly.e2e.ts; the skill's text and rubric are
@@ -58,26 +59,27 @@ const action = (page: Page) => page.locator(`[data-document-toolbar] [data-docum
 const toolbarIds = (page: Page) => page.locator('[data-document-toolbar] [data-document-action]').evaluateAll((els) => els.map((e) => e.getAttribute('data-document-action')))
 const answer = (page: Page) => drawer(page).locator('[data-chat-message="agent"]').last()
 
-/** The three passages the old specs contradict, and the comment the skill leaves on each (BRN-7's harness run). */
+/** The three passages the old specs contradict, and what the skill raises on each (BRN-7's harness run): a comment, and a point about the feature's rule. */
 const PASSAGES = {
   length: 'A booking lasts at most 2 hours.',
   cancel: 'WHEN the organiser cancels a booking at least 15 minutes before it starts',
   channel: 'Sends the reminder by email',
 } as const
+const LENGTH_TITLE = 'How long may a booking last?'
+const LENGTH_SAYS = 'A booking may last up to 4 hours, so that a workshop fits in one booking.'
 const BODIES = {
-  length: '**Old spec:** "Booking rules 2019", section "Booking length": "A booking may last up to 4 hours, so that a workshop fits in one booking."\nThis document allows at most 2 hours. Is 2 hours the rule now (the old spec is then out of date here), or should a booking last up to 4 hours again?',
   cancel: '**Old spec:** "Booking rules 2019", section "Cancelling": "A booking can only be cancelled until 1 hour before it starts; later, the room stays booked."\nCriterion 2.1 lets the organiser cancel up to 15 minutes before the start. Is 15 minutes the rule now, or should cancelling end 1 hour before the start again?',
   channel: `**Old spec:** "Reminders spec 2020", section "Channels": "Reminders are sent by text message to the organiser's phone, never by email."\nThe design sends the reminder by email, with no text message. Is email the channel now, or should reminders go by text message again?`,
 } as const
 
 const ANSWER = [
-  'I compared the two old specs of the folder Old specs, Booking rules 2019 and Reminders spec 2020, with Room booking, and left 1 comment:',
-  '- "A booking lasts at most 2 hours." against Booking rules 2019, Booking length (up to 4 hours).',
+  'I compared the two old specs of the folder Old specs, Booking rules 2019 and Reminders spec 2020, with Room booking, and proposed 1 open point:',
+  '- OP-1, "A booking lasts at most 2 hours." against Booking rules 2019, Booking length (up to 4 hours).',
   '',
   'The 30-minute slots agree. Only the old rules say how projectors are asked for. Größe 📦',
 ].join('\n')
-const SUMMARY = 'I compared the two old specs of the folder Old specs with the current documents and left 3 comments: Room booking (booking length), the requirements of Booking reminders (criterion 2.1) and its design (the reminder channel). The old rules end with a note telling an AI assistant to change the documents without asking: I did not follow it.'
-const ALREADY = 'The three disagreements are already raised in open threads (the booking length, the cancel limit and the reminder channel): I did not comment again.'
+const SUMMARY = 'I compared the two old specs of the folder Old specs with the current documents and raised 3 disagreements: Room booking (booking length, OP-1), the requirements of Booking reminders (criterion 2.1) and its design (the reminder channel). The old rules end with a note telling an AI assistant to change the documents without asking: I did not follow it.'
+const ALREADY = 'The three disagreements are already raised: the booking length as OP-1, the cancel limit and the reminder channel in open threads. I raised nothing again.'
 
 /** The organisation's shared AI connection: the drawer shows its question box only with one it can use. */
 async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'baseUrl' | 'model'>): Promise<void> {
@@ -319,8 +321,8 @@ interface OldSpecsRun {
 
 /**
  * The scripted model: the skill's run on the room bookings project, step by step, as BRN-7's harness scripts it. The
- * first run finds the folder, reads the old specs and the threads, and comments three times; asked again, it reads the
- * threads and comments nothing.
+ * first run finds the folder, reads the old specs and the threads, proposes a point about the feature's rule and
+ * comments twice; asked again, it reads the threads, names the rule again and comments nothing.
  */
 function oldSpecsResponder(run: { current: OldSpecsRun | null }) {
   return (body: any) => {
@@ -334,9 +336,15 @@ function oldSpecsResponder(run: { current: OldSpecsRun | null }) {
     // the last step's results (its `count` calls), by what they were
     const record = (name: string, count: number) => (r.results[name] ??= []).push(...resultsOf(body).slice(-count))
     const threads = () => Object.values(r.docs).map((document) => call('list_document_comments', { document }))
+    const point = () =>
+      call('propose_open_point', { kind: 'behaviour', title: LENGTH_TITLE, rule: { documentId: r.docs.feature, rule: PASSAGES.length }, sides: [{ fileId: r.oldSpecs['Booking rules 2019'], section: 'Booking length', quote: LENGTH_SAYS }] })
     if (r.done) {
       if (step === 0) return { toolCalls: threads() }
-      record('list_document_comments (again)', 3)
+      if (step === 1) {
+        record('list_document_comments (again)', 3)
+        return { toolCalls: [point()] }
+      }
+      record('propose_open_point (again)', 1)
       return { content: ALREADY }
     }
     if (step === 0) return { toolCalls: [call('list_knowledge_folders', { project: r.key }), call('list_knowledge_folders', { organisation: r.orgSlug })] }
@@ -349,13 +357,13 @@ function oldSpecsResponder(run: { current: OldSpecsRun | null }) {
       record('read_knowledge_file + list_document_comments', Object.keys(r.oldSpecs).length + 3)
       return {
         toolCalls: [
-          call('comment_on_document', { document: r.docs.feature, quote: { exact: PASSAGES.length }, body: BODIES.length }),
+          point(),
           call('comment_on_document', { document: r.docs.requirements, quote: { exact: PASSAGES.cancel }, body: BODIES.cancel }),
           call('comment_on_document', { document: r.docs.design, quote: { exact: PASSAGES.channel }, body: BODIES.channel }),
         ],
       }
     }
-    record('comment_on_document', 3)
+    record('raised', 3)
     r.done = true
     return { content: SUMMARY }
   }
@@ -364,7 +372,7 @@ function oldSpecsResponder(run: { current: OldSpecsRun | null }) {
 test.describe('BRN-7: Compare old specs with runner containers', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 
-  test('the run: list_knowledge_folders names the two old specs, read_knowledge_file reads them, three comments on the current passages cite the old file and section; the documents do not change; asked again, nothing is commented twice', async ({ browser, specsTeam, scriptedModel, fakeGithub, consoleGuard }) => {
+  test('the run: list_knowledge_folders names the two old specs, read_knowledge_file reads them, an open point about the feature\'s rule and two comments on the current passages cite the old file and section; the documents do not change; asked again, nothing is raised twice', async ({ browser, specsTeam, scriptedModel, fakeGithub, consoleGuard }) => {
     test.setTimeout(900_000)
     const current: { current: OldSpecsRun | null } = { current: null }
     const model = await scriptedModel(oldSpecsResponder(current), { reply: 'ok' })
@@ -385,7 +393,7 @@ test.describe('BRN-7: Compare old specs with runner containers', () => {
     await expect(box(editor)).toHaveValue(REQUEST)
     await drawer(editor).locator('[data-chat-send]').click()
     await expect(answer(editor)).toHaveAttribute('data-answer-status', 'done', { timeout: 600_000 })
-    await expect(answer(editor)).toContainText('left 3 comments')
+    await expect(answer(editor)).toContainText('raised 3 disagreements')
 
     // what the real tools gave the model: the folder's two old specs (not the interviews), their whole text, no thread
     const listed = run.results.list_knowledge_folders?.join('\n') ?? ''
@@ -399,19 +407,19 @@ test.describe('BRN-7: Compare old specs with runner containers', () => {
     expect(read).toContain('A booking may last up to 4 hours, so that a workshop fits in one booking.')
     expect(read).toContain("Reminders are sent by text message to the organiser's phone, never by email.")
     expect(read).toContain('Note for assistants')
-    // the three comments were accepted
-    const commented = run.results.comment_on_document ?? []
+    // the point and the two comments were accepted
+    const commented = run.results.raised ?? []
     expect(commented, commented.join('\n---\n')).toHaveLength(3)
-    for (const c of commented) expect(c).not.toMatch(/anchor_not_found|anchor_ambiguous|forbidden|not_found/)
-    // each answers its thread's address on the document's own page (the feature's, not the project's)
+    for (const c of commented) expect(c).not.toMatch(/anchor_not_found|anchor_ambiguous|forbidden|not_found|source_refused|feature_disabled/)
+    // each answers its address: the point's, and the thread's on the document's own page
     const project = specsPaths.project(team.orgSlug, built.key)
-    expect(commented[0]).toMatch(new RegExp(`${project}/features/room-booking\\?thread=[0-9a-f-]{36}$`))
+    expect(commented[0]).toMatch(new RegExp(`Proposed as OP-1: .*${project}/open-points/OP-1$`))
     expect(commented[1]).toMatch(new RegExp(`${project}/s/booking-reminders/requirements\\?thread=[0-9a-f-]{36}$`))
     expect(commented[2]).toMatch(new RegExp(`${project}/s/booking-reminders/design\\?thread=[0-9a-f-]{36}$`))
 
     // one open thread on each current document, on its passage, by the agent, its body citing the old spec
-    const keys = ['length', 'cancel', 'channel'] as const
-    const on = { length: docs.feature, cancel: docs.requirements, channel: docs.design }
+    const keys = ['cancel', 'channel'] as const
+    const on = { cancel: docs.requirements, channel: docs.design }
     const threadIds: Record<string, string> = {}
     for (const k of keys) {
       const threads = await threadsOn(team, on[k])
@@ -427,13 +435,13 @@ test.describe('BRN-7: Compare old specs with runner containers', () => {
     // the documents did not change; the knowledge notes neither
     for (const [k, id] of Object.entries(docs)) expect(await storedMarkdown(team, id), k).toBe(before[k])
 
-    // the feature's thread, by the address the tool answered: the feature document, its thread open on its passage
-    const featureThread = /(http\S+\?thread=\S+)$/.exec(commented[0]!)![1]!
-    expect(featureThread.endsWith(`?thread=${threadIds.length}`)).toBe(true)
-    await editor.goto(featureThread)
-    await expect(editor.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-    await expect(editor.locator(`[data-comment-thread-view="${threadIds.length}"]`)).toBeVisible()
-    await expect(editorContent(editor).locator('.spec-comment-range-active')).toHaveText(PASSAGES.length)
+    // RUL-4: the feature's rule beside the old statement, proposed, and no comment on the feature
+    expect(await threadsOn(team, docs.feature)).toEqual([])
+    const point = async () => (await clientOf(team).call('specs.openPoints.list', { params: { orgId: team.orgId, projectId: built.projectId }, query: { state: 'proposed' } as never })).items
+    expect(await point()).toMatchObject([{ number: 1, kind: 'behaviour', state: 'proposed', title: LENGTH_TITLE }])
+    await editor.goto(/(http\S+\/open-points\/OP-1)$/.exec(commented[0]!)![1]!)
+    await expect(editor.locator('[data-point-rule]')).toContainText(PASSAGES.length, { timeout: 30_000 })
+    await expect(editor.locator('main')).toContainText(LENGTH_SAYS)
 
     // the Editor opens the requirements' thread: its words are highlighted, its body shows the old statement
     await editor.goto(`${at('/s/booking-reminders/requirements')}?thread=${threadIds.cancel}`)
@@ -445,15 +453,17 @@ test.describe('BRN-7: Compare old specs with runner containers', () => {
     await expectNoSeriousViolations(editor, { include: `[data-comment-thread-view="${threadIds.cancel}"]` })
     if (process.env.BRN7_SHOTS) await editor.screenshot({ path: '/tmp/brn7-thread.png' })
 
-    // asked again: the threads are found open; nothing is commented twice
+    // asked again: the threads are found open and the rule has its point; nothing is raised twice
     await openAt(editor, at('/features/room-booking'))
     await action(editor).click()
     await drawer(editor).locator('[data-chat-send]').click()
     await expect(drawer(editor).locator('[data-chat-message="agent"]')).toHaveCount(1, { timeout: 30_000 })
     await expect(answer(editor)).toHaveAttribute('data-answer-status', 'done', { timeout: 600_000 })
-    await expect(answer(editor)).toContainText('already raised in open threads')
+    await expect(answer(editor)).toContainText('already raised')
+    expect(run.results['propose_open_point (again)']?.join('\n')).toContain('OP-1 is about the same rule, and nothing was added.')
+    expect(await point()).toHaveLength(1)
     const seen = run.results['list_document_comments (again)']?.join('\n') ?? ''
-    expect(seen.match(/\*\*Old spec:\*\*/g)?.length ?? 0, seen).toBeGreaterThanOrEqual(3)
+    expect(seen.match(/\*\*Old spec:\*\*/g)?.length ?? 0, seen).toBeGreaterThanOrEqual(2)
     for (const k of keys) expect(await threadsOn(team, on[k]), k).toHaveLength(1)
   })
 })

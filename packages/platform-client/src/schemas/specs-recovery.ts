@@ -41,6 +41,15 @@ export const RECOVERY_LIMITS = {
   /** Folders that one reason names, those with the most files first; one with a longer name (in bytes) is not named. */
   leftOutFolders: 10,
   leftOutFolderBytes: 200,
+  /** Areas that are worked on at the same time, each in another repository. */
+  areasAtOnce: 2,
+  /** Tries of an area before it counts as failed. */
+  tries: 3,
+  /** Tries that fail one after another before the run pauses. */
+  failuresInARow: 5,
+  /** Features that the last job of a run may propose to put together. */
+  merges: 60,
+  mergeReasonChars: 200,
 } as const
 
 export const RECOVERY_RUN_STATES = [
@@ -151,8 +160,11 @@ export const RecoveryArea = z.strictObject({
   tries: Count,
   /** Why the last try failed: a code. */
   lastError: z.string().nullable(),
-  /** The documents it proposed. */
+  /** The documents it proposed, and the questions it asked. */
   documents: Count,
+  questions: Count,
+  /** The chat that has them: of the person the agent worked for (`startedBy` of the run). */
+  chatId: Id.nullable(),
   /** The commit its files were read at; of the plan while it waits. */
   commitSha: z.string().nullable(),
   /** Once the run ended: how many of its files changed since; null while that is not known. */
@@ -201,6 +213,11 @@ export type RecoveryEstimate = z.infer<typeof RecoveryEstimate>
 export const RECOVERY_ACTIONS = ['plan', 'start', 'pause', 'continue', 'stop', 'budget'] as const
 export type RecoveryAction = (typeof RECOVERY_ACTIONS)[number]
 
+const Feature = z.strictObject({ name: z.string(), title: z.string() })
+/** Two features of different areas that describe the same thing, as the last job of the run found: a person puts them together. */
+export const RecoveryMerge = z.strictObject({ keep: Feature, drop: Feature, reason: z.string() })
+export type RecoveryMerge = z.infer<typeof RecoveryMerge>
+
 const Person = z.strictObject({ id: Id, name: z.string().nullable() }).nullable()
 const Head = {
   id: Id,
@@ -236,6 +253,8 @@ export const RecoveryRun = z.strictObject({
   repositories: z.array(RecoveryRepository),
   /** Null while the areas are being listed, and once the run ended. */
   estimate: RecoveryEstimate.nullable(),
+  /** Empty until the areas are done, and when none is needed. */
+  merges: z.array(RecoveryMerge).max(RECOVERY_LIMITS.merges),
   allowed: z.array(z.enum(RECOVERY_ACTIONS)),
   enabled: z.boolean(),
 })

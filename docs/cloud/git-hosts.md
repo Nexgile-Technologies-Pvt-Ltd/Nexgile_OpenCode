@@ -2,7 +2,8 @@
 
 Besides the [GitHub App](github-app.md), an organisation can connect repositories on GitLab (gitlab.com or a
 self-managed GitLab) and on any Git server that speaks Git smart HTTP (Gitea, Forgejo, Bitbucket Server, a plain
-`git http-backend`), each with an access token. A connection appears in the same lists as a GitHub installation
+`git http-backend`), each with an access token, and an [Azure DevOps organisation](#azure-devops-services) with an application of
+the customer's Microsoft Entra ID. A connection appears in the same lists as a GitHub installation
 (`git.installations.list`, `repositories.list` with `provider`, `host`, `canPush` and `credentialState`), and its
 repositories can be picked for workspaces like GitHub's.
 
@@ -13,6 +14,7 @@ repositories, sync), `gitlab.ts` (GitLab's REST API), `smart-http.ts` (Git's `in
 
 - [Creating a GitLab token](#creating-a-gitlab-token)
 - [Connecting a generic Git server](#connecting-a-generic-git-server)
+- [Azure DevOps Services](#azure-devops-services)
 - [Routes](#routes)
 - [What is checked before anything is stored](#what-is-checked-before-anything-is-stored)
 - [Private hosts and the network rules](#private-hosts-and-the-network-rules)
@@ -78,6 +80,43 @@ repository (`canPush` is per repository for generic servers). More repositories 
 `POST …/git/connections/:installationId/repositories` `{ cloneUrls }` and one is removed with
 `DELETE …/git/connections/:installationId/repositories/:repositoryId`.
 
+## Azure DevOps Services
+
+An Azure DevOps organisation is connected through a service principal of the customer's Microsoft Entra tenant (RPO-3.1). What
+the customer's administrator does, what the check needs and what each refusal means is in
+[azure-devops.md](azure-devops.md), which the app also shows at `/guides/connect-azure-devops`. Here is what the platform does:
+
+- **The switch.** `cloud.azure_devops`, off by default until workspaces, exports and checks work with these repositories (RPO-3.2
+  and RPO-3.3). Off: connecting, a new credential and branches answer 403 `feature_disabled`, the sync and the daily validation
+  skip these connections, and nothing is asked of Azure DevOps. Connections stay in the list and can be removed.
+- **The request.** `{ "provider": "azure_devops", "baseUrl": "https://dev.azure.com/contoso", "label": "contoso", "signIn": … }`.
+  `baseUrl` may also be `https://contoso.visualstudio.com`, the name alone or a clone URL; `https://dev.azure.com/contoso` is
+  stored. `signIn` is one of `{ method: "certificate", tenant, clientId, certificate, privateKey }`,
+  `{ method: "client_secret", tenant, clientId, secret, expiresAt? }` and `{ method: "token", token, expiresAt? }`. A rotation
+  sends `{ signIn }`, which may be of another method.
+- **The checks**, in this order, before anything is stored: the certificate fits its key and has not ended; the sign-in at
+  `login.microsoftonline.com`; the organisation and the identity (`_apis/connectionData`); the access level (Stakeholder has no
+  repositories; Azure DevOps does not tell it to everybody, and then the next check decides); the list of repositories, which must
+  not be empty; the right to push to each (`permissionevaluationbatch`, 500 a call; without it the warning `cannot_push`). A
+  refusal's `details` have the `path` of the field and a `reason` of `AZURE_DEVOPS_PROBLEMS`
+  (`packages/platform-client/src/schemas/git-connections.ts`).
+- **What is stored.** The secret, the token, or the private key with its certificate in `git_token_credentials`, encrypted as
+  [below](#where-the-token-is-kept), with `sign_in`, `tenant` and `client_id` in the clear. Access tokens of the sign-in live an
+  hour and stay in the process's memory.
+- **Repositories.** `external_id` is `<repository id>@<installation id>`, so a renamed repository or project stays the same row
+  with new names. `full_name` is `organisation/project/repository`, names as they are; addresses have them percent-encoded. A
+  repository that is turned off at Azure DevOps counts as archived. At most 2,000 a connection: the ones it has already come
+  first. Azure DevOps' list has no date of the last push.
+- **Limits of Azure DevOps.** `Retry-After` is honoured also when the answer has status 200, and calls are spread out when
+  `X-RateLimit-Remaining` is under a tenth of the limit. A person's request waits 15 seconds in all, a job 2 minutes; past that
+  it is 503 with `Retry-After`, or the job's next try.
+- **What does not work yet** says so: a workspace leaves such a repository out, exports and imports answer 409
+  `provider_not_supported`, and code links, the coverage and new code say that this host is not read.
+
+The code is `apps/platform-api/src/modules/git/azure-devops/`: `entra.ts` (the sign-in), `api.ts` (calls and waits),
+`organisation.ts` (names, checks, repositories, branches), `connection.ts` (what `connections.ts` and the jobs use). The local
+stack has a made-up organisation ([local stack](local-stack.md#fake-azure-devops)).
+
 ## Routes
 
 All for owners and admins (`git.installation.manage`), signed in with a session and the CSRF token; editors and
@@ -87,15 +126,15 @@ viewers get 403 `forbidden` (and an `authz.denied` audit row), another organisat
 | Route | Method and path | Answer |
 | --- | --- | --- |
 | `git.connections.create` | `POST /api/v1/orgs/:orgId/git/connections` | 201 `{ installation, repositories, warnings }`; `Idempotency-Key` supported |
-| `git.connections.rotate` | `PUT /api/v1/orgs/:orgId/git/connections/:installationId/token` `{ token, username? }` | 200 `{ installation, repositories, warnings }` |
-| `git.connections.repositories.add` | `POST /api/v1/orgs/:orgId/git/connections/:installationId/repositories` `{ cloneUrls }` | 201 with the added repositories; generic only (409 `not_generic` for GitLab) |
+| `git.connections.rotate` | `PUT /api/v1/orgs/:orgId/git/connections/:installationId/token` `{ token, username? }`, for Azure DevOps `{ signIn }` | 200 `{ installation, repositories, warnings }` |
+| `git.connections.repositories.add` | `POST /api/v1/orgs/:orgId/git/connections/:installationId/repositories` `{ cloneUrls }` | 201 with the added repositories; generic only (409 `not_generic` for the others) |
 | `git.connections.repositories.remove` | `DELETE /api/v1/orgs/:orgId/git/connections/:installationId/repositories/:repositoryId` | 204; generic only |
 | `git.connections.webhook` | `POST /api/v1/orgs/:orgId/git/connections/:installationId/webhook` `{ signingToken? }` | 200 `{ url, secretToken? }`; GitLab only (409 `not_gitlab`); `Idempotency-Key` refused ([Webhooks](#webhooks)) |
 | `webhooks.gitlab` | `POST /api/v1/webhooks/gitlab/:installationId` | GitLab's deliveries: 202, 200 for a repeat, 401, 400, 413 |
 
 Removing a connection is PLT-05's `DELETE /api/v1/orgs/:orgId/git/installations/:id` with `{ "confirm": "<namespace
 or host>" }`; it also deletes the stored token and answers, as `uninstallUrl`, the page where the token is revoked
-on GitLab (Nexgile cannot revoke it there). Listing is PLT-05's `repo.list` routes, so viewers see the repositories.
+on GitLab, or where the application is taken out of the organisation on Azure DevOps (Nexgile cannot do either). Listing is PLT-05's `repo.list` routes, so viewers see the repositories.
 
 `warnings` may hold `project_limit_reached` (a group with more than 2000 projects: the 2000 with the newest
 activity are listed), `cannot_push` and `clone_url_skipped` (a GitLab project whose clone URL is not `https` on the

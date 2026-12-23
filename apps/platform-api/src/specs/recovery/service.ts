@@ -10,6 +10,8 @@
  * - Its files stay whole: an area is divided only between its places, and two become one only as a whole, so that every
  *   file stays in exactly one area.
  * - What a run may cost is set by an admin of the project; nothing starts without it.
+ * - Who starts a run, or has it go on, is who the agent works as from then on (work.ts): each of these, and a stop, has
+ *   the work looked at at once.
  * - Audit entries and activity hold ids, codes and counts, never a path, a name or a reason.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
@@ -36,6 +38,7 @@ import { peopleOf } from '../parity/reads.ts'
 import { limitReached, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { estimateOf } from './estimate.ts'
 import { areaName } from './plan.ts'
+import { enqueueWork, moveDocuments, readAreaChats, readMerges } from './work-store.ts'
 import { countAreas, deleteArea, insertAreas, insertRun, readActiveRun, readArea, readAreas, readCosts, readOrder, readRepositories, readRun, writeArea, writeOrder, writeRun, type AreaRow, type RunRow } from './store.ts'
 
 export const RECOVERY_FLAG = 'specs.recovery_runs'
@@ -112,22 +115,29 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer): P
     withCovered: run.withCovered,
     withTests: run.withTests,
     repositories: await readRepositories(tx, run.id),
+    merges: run.state === 'done' ? await readMerges(tx, run.id) : [],
     estimate: going ? estimateOf({ spentUsd: run.spentUsd, ended: await readCosts(tx, run.id), left: { areas: areas.waiting + areas.running, files: files - filesDone - failedFiles } }) : null,
     allowed: !viewer.enabled ? [] : (Object.keys(ACTIONS) as RecoveryAction[]).filter((a) => ACTIONS[a].includes(run.state) && (a === 'budget' ? viewer.maySetBudget : viewer.mayPlan)),
     enabled: viewer.enabled,
   }
 }
 
-export function areaJson(a: AreaRow): RecoveryArea {
-  const { repositoryId, repositoryName, startedAt, finishedAt, ...rest } = a
-  return { ...rest, repository: { id: repositoryId, fullName: repositoryName }, startedAt: iso(startedAt), finishedAt: iso(finishedAt) }
+export async function areasJson(tx: OrgTx, runId: string, areas: readonly AreaRow[]): Promise<RecoveryArea[]> {
+  const chats = await readAreaChats(tx, runId)
+  return areas.map(({ repositoryId, repositoryName, startedAt, finishedAt, ...rest }) => ({
+    ...rest,
+    repository: { id: repositoryId, fullName: repositoryName },
+    chatId: chats.get(rest.id) ?? null,
+    startedAt: iso(startedAt),
+    finishedAt: iso(finishedAt),
+  }))
 }
 
 export async function areaPage(tx: OrgTx, runId: string, query: { state?: RecoveryAreaState; repositoryId?: string; after?: number; limit?: number }): Promise<RecoveryAreaPage> {
   const limit = query.limit ?? RECOVERY_LIMITS.areasPage
   const rows = await readAreas(tx, runId, { ...query, limit: limit + 1 })
   const items = rows.slice(0, limit)
-  return { items: items.map(areaJson), next: rows.length > limit ? items.at(-1)!.position : null }
+  return { items: await areasJson(tx, runId, items), next: rows.length > limit ? items.at(-1)!.position : null }
 }
 
 // ---- the run ----
@@ -213,6 +223,7 @@ export async function startRun(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeA
   const at = new Date(ctx.now())
   const next: RunRow = { ...run, state: 'running', startedBy: actor.userId, startedAt: at }
   await writeRun(tx, next, at)
+  await enqueueWork(tx, run.id, 'started', at)
   await said(tx, ctx, actor, run, 'started', { areas, budget_usd: run.budgetUsd! })
   return next
 }
@@ -231,8 +242,10 @@ export async function continueRun(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
   inState(run, 'continue')
   await mayWork(tx, run)
   await ready()
-  const next: RunRow = { ...run, state: 'running', pause: null }
-  await writeRun(tx, next, new Date(ctx.now()))
+  const at = new Date(ctx.now())
+  const next: RunRow = { ...run, state: 'running', pause: null, startedBy: actor.userId, failures: 0 }
+  await writeRun(tx, next, at)
+  await enqueueWork(tx, run.id, `continued:${at.getTime()}`, at)
   await said(tx, ctx, actor, run, 'continued')
   return next
 }
@@ -251,7 +264,10 @@ export async function endRun(db: Db, tx: OrgTx, ctx: SpecsEventContext, actor: S
 export async function stopRun(db: Db, tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, runId: string): Promise<RunRow> {
   const run = await openRun(tx, projectId, runId)
   inState(run, 'stop')
-  return endRun(db, tx, ctx, actor, run, 'stopped', new Date(ctx.now()))
+  const at = new Date(ctx.now())
+  // what works on it now is stopped at once
+  await enqueueWork(tx, run.id, 'stopped', at)
+  return endRun(db, tx, ctx, actor, run, 'stopped', at)
 }
 
 // ---- its areas ----
@@ -342,7 +358,8 @@ export async function mergeAreas(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   const paths = [...area.paths, ...other.paths]
   const at = new Date(ctx.now())
   const again = area.state === 'failed' ? { state: 'waiting' as const, tries: 0, lastError: null, finishedAt: null } : {}
-  await writeArea(tx, { ...area, ...again, name: renamed(area, paths), paths, files, costUsd: area.costUsd + other.costUsd }, at)
+  await writeArea(tx, { ...area, ...again, name: renamed(area, paths), paths, files, costUsd: area.costUsd + other.costUsd, documents: area.documents + other.documents, questions: area.questions + other.questions }, at)
+  await moveDocuments(tx, other.id, area.id)
   await deleteArea(tx, other.id)
   await writeOrder(tx, run.id, (await readOrder(tx, run.id)).map((a) => a.id))
   await said(tx, ctx, actor, run, 'areas_merged', { areas: 1, files })

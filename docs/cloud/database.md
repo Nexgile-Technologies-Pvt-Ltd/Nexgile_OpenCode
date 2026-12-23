@@ -136,9 +136,9 @@ The base tables:
   also has a `user_attempts` policy on `user_id = app.user_id`, because the install callback knows the person before the
   organisation and reads the attempt through `withUser`. `webhook_deliveries` is global: a delivery arrives before its
   organisation is known, so only `Db.system('webhook.route')` reaches it ([github-app.md](github-app.md)).
-- `git_token_credentials` (PLT-06) follows the tenant convention: the encrypted token of a GitLab or generic Git
-  connection, one row per `git_installations` row of provider `gitlab` or `generic`, deleted with the connection
-  ([git-hosts.md](git-hosts.md)). `repositories.can_push` (null for GitHub) is a generic server's push right per
+- `git_token_credentials` (PLT-06) follows the tenant convention: the encrypted token of a GitLab, Azure DevOps or
+  generic Git connection, one row per `git_installations` row of provider `gitlab`, `azure_devops` or `generic`, deleted
+  with the connection ([git-hosts.md](git-hosts.md)). `repositories.can_push` (null for GitHub) is a generic server's push right per
   repository.
 - `workspaces`, `workspace_repositories`, `workspace_access`, `runner_instances` and `workspace_events` (PLT-07)
   follow the tenant convention. `runner_instances_active_key` (unique on `workspace_id` where `stopped_at is null`)
@@ -1098,7 +1098,70 @@ The base tables:
   a source rests on are kept. `requirement_source_frames`: the version each source rests on and what is different since.
   `spec_projects.figma_ready_only` is the project's setting, and `requirement_sources.kind` may be `frame`; the check is
   added `not valid` and then validated. Expand only.
-- `0257_tracker_comments.sql` (JSY-3, [../specs/jira.md](../specs/jira.md#comments-and-attached-files)) adds two tables on the
+- `0257_contract_scope.sql` (SCP-2, [../specs/demands.md](../specs/demands.md#contracts)) adds what a clause of a contract
+  names besides its words to `demands` (`deliverable`, `acceptance`, `has_penalty`, `due_on`), the customer's acceptance to
+  `demand_answers`, and two tables on the tenant convention. `contract_scope_marks`: why a spec, a feature or a work item
+  that no clause asks for is done; it goes with what it is about. `demand_list_members`: who may open a list that is
+  `is_limited`. The files of such a list (`demand_lists.file_ids`) are read by the same people alone, and row-level
+  security keeps to both: the restrictive policy `limited_people` on `demand_lists` and `knowledge_files` takes away what
+  `hidden_demand_lists()` and `hidden_knowledge_files()` name for the person of the transaction (`app.user_id`). A
+  transaction without a person is a job of the platform and sees all of it; a service token (`app.service_token`) and a
+  guest are nobody by name and see none. What reads another table of a list or of a file for a person joins one of the two.
+  `demand_list_heads` gives the names of all lists of a project, for who may only know that there is one. The two searches
+  of knowledge files are replaced by ones that ask the same function. Expand only.
+- `0258_knowledge_outline.sql` (TRC-8, [../specs/knowledge.md](../specs/knowledge.md#the-map-of-a-long-file)) adds two tables on the
+  tenant convention. `knowledge_chapters`: one sentence that an agent wrote of each chapter of a long file. `knowledge_reads`: the
+  parts of a file that the agent read for an answer or a job, while it works. A run of parts is of one `reading`, the id of the
+  file's first part, because the parts change each time a file is read. `spec_agent_chat_messages.knowledge_read` keeps which chapters
+  an answer read, `oauth_tokens.agent_job_org_id` and `agent_job_id` name the job of an agent job's token, and the function
+  `knowledge_file_matches` says where a search by words matches in some files, without any text. Expand only.
+- `0261_azure_devops.sql` (RPO-3.1, [azure-devops.md](azure-devops.md)) lets `git_installations` and `repositories` have the
+  provider `azure_devops`. `git_token_credentials` gets `sign_in` (`token`, `client_secret` or `certificate`; every row so
+  far is a `token`), `tenant` and `client_id`: the application of the customer's Microsoft Entra tenant that signs in.
+  `repositories.external_id` takes 100 characters, because an Azure DevOps repository's holds two UUIDs. Expand only.
+- `0262_programme_releases.sql` (SGN-4.2, [../specs/programmes.md](../specs/programmes.md#the-releases-of-a-programme)) adds
+  three tables on the tenant convention. `programme_releases` are the releases of a whole programme. `programme_release_projects`
+  says of each project which of its own releases is meant, whether its people said that it is ready (`ready_version`: of which
+  version), and whether it is left out; the freeze writes the names, the numbers and whether the project published then, and
+  such a row stays when the project leaves or is deleted (`project_id` is set to null). `programme_weeks` are the pages about a
+  week with the numbers they were written from; a partial unique index lets one of a programme wait to be sent. Expand only.
+- `0264_recovery_work.sql` (RPO-7, [../specs/recovery-runs.md](../specs/recovery-runs.md)) adds two tables on the tenant convention
+  for the work on a long recovery run. `recovery_jobs`: each answer of the agent that worked on an area or looked for features to put
+  together, with its limit, its cost and the time until which somebody holds it. `recovery_documents`: the documents that the areas
+  proposed; the two unique indexes keep each name and each title once in a run. `recovery_runs` gets how many tries failed one
+  after another, `recovery_areas` how many questions were asked. Rows go with their run; a job outlives its chat. Expand only.
+- `0265_rule_why.sql` (DBR-3.2, [../specs/rule-evidence.md](../specs/rule-evidence.md#why-a-rule-is-as-it-is)) lets
+  `requirement_sources.kind` be `change`: what somebody wrote about a change of a rule's code. Its `ref_id` is the connection of
+  the repository. The answers to **Why?** are in `agent_jobs.result`; `0266_rule_why_index.sql` builds the index
+  that finds them by the rule, concurrently. Expand only.
+- `0267_spec_impact_marks.sql` (IMP-1, [../specs/impact.md](../specs/impact.md)) adds two tables on the tenant convention:
+  `spec_impact_marks`, that a person looked at an entry of the report or says it is not affected (one open mark for each
+  person and entry; a mark that is changed or taken back is ended, never written over), and `spec_impact_approvals`, the
+  report an approval was given with. `spec_impact_reports.replaced_at` says since when a report is not the newest: one that an
+  approval was given with is kept, any other goes when the next one is done. Rows go with the spec. Expand only.
+- `0268_parity_runs.sql` (RPL-6, [../specs/parallel-runs.md](../specs/parallel-runs.md)) adds five tables on the tenant
+  convention for what an old and a new system answered differently on the same input. `parity_runs`: one row for each day of a
+  parity plan, with its sums. `parity_run_rows`: the differences themselves, which a daily job deletes 90 days after they were sent;
+  `rule_id` and `group_id` there are no foreign keys, because up to 100,000 rows a run would be looked at when a rule goes.
+  `parity_run_rules`: the expected differences. `parity_run_groups`: a kind of difference and what a person decided on it.
+  `parity_run_sums`: how many differences of a run are under a rule or in a group, for good. `parity_plans.quiet_goal` is how many runs in a
+  row without a new difference are enough.
+- `0269_knowledge_readers.sql` (SRC-6, [ADR 0026](../adr/0026-who-may-read-a-copied-file.md)) lets the database check who may
+  read a file that was copied from a document system ([Who reads a copied file](#who-reads-a-copied-file)). On the tenant
+  convention: `knowledge_principals` (people and groups of a source), `knowledge_principal_members` (who is in a group),
+  `knowledge_reader_lists` and `knowledge_list_readers` (one set of readers, which every file with the same readers names).
+  `knowledge_sources.readers_rule` is what an Admin chose; `knowledge_files.access_state`, `readers_id` and `access_reason` are
+  what holds for a file. It adds the restrictive policy `source_readers` to the tables with a file's name or text, and the
+  same check to the search functions, which run as their owner; those that only a service of the version before asks call the others now. The files of connected sources that are there already are
+  closed until an Admin says who reads them. `0270_knowledge_readers_index.sql` (no transaction) builds two indexes: on
+  `readers_id`, and one that alone answers which files of a place a person may read, which every search asks. Expand only.
+- `0271_knowledge_validity.sql` (TRC-4, [../specs/knowledge.md](../specs/knowledge.md#when-a-rule-holds)) adds to `knowledge_files`
+  from which and until which day a file holds: what counts, what a person said and who, what its source says, and what its own
+  words name with the version of the reading. `requirement_sources` gets the same for one passage, and for which end a person
+  answered or people were told. `knowledge_connections` gets the names of the columns a SharePoint library keeps the days in. The checks
+  and foreign keys are added `not valid` and then validated. `0272_knowledge_validity_indexes.sql` builds five indexes concurrently.
+  Expand only.
+- `0273_tracker_comments.sql` (JSY-3, [../specs/jira.md](../specs/jira.md#comments-and-attached-files)) adds two tables on the
   tenant convention: `tracker_comments` (a comment of a copied ticket as it was last read, known by Jira's own id, with its number)
   and `tracker_files` (which knowledge file an attached file became). `tracker_items` gets `comments_total`, `comments_out` (the
   numbers of the comments that are not here, by why), `files` (what Jira says of the attached files) and `aside_digest`;
@@ -1118,6 +1181,23 @@ from zero and fails when:
 - `nexgile_app` holds `UPDATE` or `DELETE` on `audit_events`;
 - a table has no `org_id` and no row in `GLOBAL_TABLES.md`;
 - `organizations` loses its policy on `id`.
+
+## Who reads a copied file
+
+A file that was copied from a document system is read only by who may open it there (SRC-6). The database checks it, so a new
+query, route or tool cannot forget it:
+
+- A transaction has a reader, the setting `app.file_reader`: the person of `withOrg(orgId, fn, { userId })`, or what `files`
+  says: `{ userId }`, `'nobody'` (a service token, a guest) or `'platform'` (every file). `tx.readFilesAs(reader, fn)` changes it
+  for one call. Without any of them only the files that everyone of the place may read are there. A job that has to see every
+  file and does not say `files: 'platform'` therefore does nothing with a copied one: say it, add the file of the code to the
+  list in `scripts/__tests__/knowledge-file-readers.test.ts`, and let no name, word or number of a file out.
+- The policy `source_readers` is restrictive, so it only takes rows away. It is on `knowledge_files` and on each table with a
+  file's words. **A new table that names a knowledge file needs it too**, or a line in `WITHOUT` of
+  `knowledge/__tests__/knowledge-readers.integration.ts` that says who hides what of it is not for everyone.
+- An `update` or `delete` by a reader who may not see the row changes no row and is no error.
+- `knowledge_readable()` gives the lists the reader is in. A `security definer` function runs without the policy, so one that
+  reads files asks it itself, as `knowledge_search` does.
 
 ## Writing queries
 
@@ -1408,6 +1488,13 @@ connection. PostgreSQL's `max_connections` must cover every instance, the migrat
 - Plain `bun test` never needs a database. platform-api's unit tests use the fake `Db` of
   `apps/platform-api/test/helpers/fake-db.ts`: `ping` resolves, and every other method throws
   `fake Db: not available in unit tests`.
+- `0263_controls.sql` (SCP-7, [../specs/controls.md](../specs/controls.md)) adds four tables on the tenant convention.
+  `demand_list_projects`: which projects use a list of controls that belongs to the organisation (such a list is in the
+  organisation's knowledge project). `control_proofs`: the proofs a person added to a control, each good until a day.
+  `control_states` and `control_follows`: the state each control was last seen in and when it was looked at, to know since
+  when it is so and to tell its owner; the state itself is worked out when it is read. `demand_lists` gets the address and
+  the date of the official text, `demands` a title, `demand_answers` who gave the state and when, and since when the words
+  have to be looked at again. `spec_attachments` takes a proof as its target. Expand only.
 - Database tests are `*.integration.ts` files under the folders of `PLATFORM_TEST_FOLDERS` in
   `scripts/run-platform-integration-tests.ts` (`packages/db`, `apps/platform-api`). Run them with:
 

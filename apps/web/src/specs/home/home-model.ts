@@ -9,9 +9,10 @@
  * - A chip starts a new chat with its prompt in the box and opens the drawer; nothing runs until the person sends it.
  *   **Connect a repository** opens the project's Repositories settings instead: the agent cannot connect one.
  */
-import { AGENT_CHAT_LIMITS, type AgentChatMessageContext, type ProjectHome, type ProjectHomeApproval, type ProjectHomeComments, type ProjectHomePrompt, type ProjectHomeSuggestions, type SpecPhase } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, type AgentChatMessageContext, type ProjectHome, type ProjectHomeApproval, type ProjectHomeComments, type ProjectHomeContractClause, type ProjectHomePrompt, type ProjectHomeSuggestions, type SpecPhase } from '@nexgile/platform-client'
 import { documentPath } from '../agent/chat/answer-changes'
 import type { ChatState } from '../agent/chat/store'
+import { demandsHref } from '../demands/model'
 import { automationRunPath, projectSettingsPath, specPath, urgentFixPath, workItemPath, workItemsPath } from '../paths'
 
 /** Where the home's links lead: the organisation's slug and the project's key. */
@@ -57,12 +58,17 @@ export function knownPrompts(prompts: readonly string[]): ProjectHomePrompt[] {
 /** How many things need the person: the lists' counts together. */
 export function attentionTotal(home: Pick<ProjectHome, 'needsAttention'>): number {
   const n = home.needsAttention
-  return n.approvals.count + n.suggestions.count + n.comments.count + n.statusProposals.count + n.blockedItems.count + n.automationCalls.count + n.urgentFixes.count + n.ruleChecks.count
+  return n.approvals.count + n.suggestions.count + n.comments.count + n.statusProposals.count + n.blockedItems.count + n.automationCalls.count + n.urgentFixes.count + n.ruleChecks.count + n.contractClauses.count
 }
 
 /** AUTO-3: an automation's call that waits for the person: its run's page, where Approve and Reject are. */
 export function automationCallHref(runId: string, place: HomePlace): string {
   return automationRunPath(place.orgSlug, place.projectKey, runId)
+}
+
+/** SCP-2: a clause of a contract that is due: it, open in its list. */
+export function contractClauseHref(clause: Pick<ProjectHomeContractClause, 'listId' | 'demandId'>, place: HomePlace): string {
+  return demandsHref(place.orgSlug, place.projectKey, { list: clause.listId, demand: clause.demandId })
 }
 
 /** IMP-5: an urgent fix whose spec is overdue: its page, where the draft and the closing are. */

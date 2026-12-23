@@ -8,6 +8,7 @@
  */
 import type { GUEST_ROUTES, InviteGuestResult } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
+import type { FlagKey } from '../../flags/registry.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -19,6 +20,7 @@ import { registerQuotaCounter } from '../../modules/usage/quotas.ts'
 import { APPROVAL_CALLS, approvalsEnv, approvePhaseOf, sendBackPhaseOf, withdrawApprovalOf } from '../approvals.ts'
 import { commentsEnv } from '../comments.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, sharedDocumentResource, specsContext, WRITES } from '../http.ts'
+import { IMPACT_FLAG } from '../impact/job.ts'
 import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
 import { getGuestDocument, listGuestDocuments, readGuestOrgs } from './documents.ts'
 import { guestAcceptUrl, sendInvitation } from './notices.ts'
@@ -84,7 +86,8 @@ export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
   }
   const detailOf = (ctx: RequestContext, orgId: string, documentId: string) => {
     const actor = actorOf(ctx)
-    return getGuestDocument(deps.db, orgId, actor, documentId, deps.flags.isEnabled(OPEN_POINTS_FLAG, { orgId, userId: actor.userId }))
+    const isOn = (flag: FlagKey) => deps.flags.isEnabled(flag, { orgId, userId: actor.userId })
+    return getGuestDocument(deps.db, orgId, actor, documentId, { openPoints: isOn(OPEN_POINTS_FLAG), impact: isOn(IMPACT_FLAG) })
   }
   /** The phase and the spec of a document a guest approves; 404 when an approval of it is not asked of them. */
   const phaseOf = async (ctx: RequestContext, orgId: string, documentId: string) => {

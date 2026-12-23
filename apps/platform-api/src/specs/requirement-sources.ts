@@ -31,11 +31,15 @@
  * DSI-5: a source of the kind `frame` names a frame in Figma, by its link, of a file that was chosen for the project. Figma
  * is asked before the transaction (frames/service.ts); what the frame showed is in `requirement_source_frames`
  * (frames/store.ts), read by people with a role on the project. Kill switch `specs.figma_frames`.
+ * DBR-3.2: a source of the kind `change` is what somebody wrote about the change of a rule's code, kept from the answer to
+ * "Why?" (`rule-why/service.ts`, `changeSource`). It is read with a role on the project; while the organisation limits
+ * the agent to what a person can open at the Git host (BRN-4), only by who can open the repository (`SourceReader`). It
+ * is not exported: the repository of the export may be read by others.
  *
  * JSY-3: a source of the kind `ticket` names words of a ticket copied from the organisation's Jira, or of a comment of it
  * (trackers/quotes.ts), read by people with a role on the project. Kill switch `specs.tracker_comments`.
  *
- * Nothing here ever changes a document. Events: `specs.source.added`, `specs.source.removed`, `specs.source.confirmed` with ids and the kind,
+ * Nothing here ever changes a document. Events: `specs.source.added`, `specs.source.removed`, `specs.source.confirmed`, `specs.source.dated` with ids and the kind,
  * never a name, a quote or an address. Kill switch `specs.requirement_sources`: while off nothing can be added and
  * nothing is listed; rows keep following their text.
  */
@@ -45,6 +49,7 @@ import {
   openPointKey,
   REQUIREMENT_SOURCE_LIMITS,
   type CreateRequirementSourceBody,
+  type KnowledgeValidityBody,
   type OpenPointKind,
   type OpenPointState,
   type RequirementSource,
@@ -55,6 +60,7 @@ import {
   type RequirementSourceTarget,
   type RequirementSourceTicket,
   type NamedSourceKind,
+  type SourceValidity,
   type SPECS_SOURCES_ROUTES,
   type SuggestionSource,
   type SuggestionSourceRef,
@@ -78,12 +84,13 @@ import {
 } from '@nexgile/spec-model'
 import { RULE_REASON_MAX_CHARS } from '@nexgile/spec-model/rule-certainty'
 import * as Y from 'yjs'
-import { memberIdOf, orgScope, scopesOf } from '../authz/authorize.ts'
+import { memberIdOf, scopesOf } from '../authz/authorize.ts'
 import { scopesCover } from '../authz/scopes.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { Principal, RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
+import { orgGitSettings } from '../modules/git/git-settings.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { readableKnowledgeFiles, type ReadableKnowledgeFile } from '../knowledge/authz.ts'
 import { sectionsOf } from '../knowledge/chunker.ts'
@@ -91,6 +98,7 @@ import { stateMarksOf } from '../knowledge/states/read.ts'
 import { knowledgeFilePassages } from '../knowledge/text.ts'
 import { sourcesDue } from '../knowledge/version-texts.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from './activity.ts'
+import { personScopeCheck } from './agent-jobs/person-scope.ts'
 import { documentActionsOf, effectiveRole, findLiveDocumentProject } from './authz.ts'
 import { readLiveDocument } from './collab/index.ts'
 import { coverageEnv } from './design-docs/routes.ts'
@@ -107,6 +115,7 @@ import { ticketSourcesOf, ticketWords } from '../trackers/quotes.ts'
 import { wordingKey } from './rule-certainty.ts'
 import { changeJson, changesOf, stillHolds, takePassageOfNow, withdrawnSources, type StoredChange } from './source-changes/rows.ts'
 import { frameChangesShown } from './source-changes/switch.ts'
+import { answerValidity, hiddenValidity, holdsOn, setSourceValidity, validityOfSources } from './source-changes/validity.ts'
 import { lockSourceDocument, replaceSourcesInTx } from './source-rows.ts'
 import type { SpecsChangeActor } from './store.ts'
 import { versionResource } from './versions/store.ts'
@@ -185,6 +194,8 @@ export const QUOTE_PROBLEMS: Readonly<Record<QuoteProblem, RequirementSourceProb
 export interface SourceReader {
   userId: string
   scopes?: readonly string[] | null | undefined
+  /** The Git repositories (lower-case ids) they can open at their host, when that was asked (`PersonScope.readable`); a `change` needs it while BRN-4 is on. */
+  opens?: ReadonlySet<string> | null | undefined
 }
 
 export function readerOf(principal: Principal): SourceReader {
@@ -225,6 +236,25 @@ export const codeSource = (code: CheckedCode): CheckedSource => ({ ...EMPTY, kin
 /** RUL-2: why an agent concluded a rule, as a source stores it. */
 export const conclusionSource = (reason: string): CheckedSource => ({ ...EMPTY, kind: 'conclusion', quote: cutChars(oneLine(redactSecretsInText(reason)), RULE_REASON_MAX_CHARS) })
 
+/** DBR-3.2: the words that say why the code of a rule was changed: where they stand (`name`), and the day of the change. */
+export const changeSource = (c: { connectionId: string | null; name: string; date: string; url: string | null; quote: string }): CheckedSource => ({
+  ...EMPTY,
+  kind: 'change',
+  refId: c.connectionId,
+  url: c.url && c.url.length <= L.urlChars ? c.url : null,
+  label: `${cutChars(oneLine(c.name), L.labelChars - 13)} (${c.date.slice(0, 10)})`,
+  quote: cutChars(c.quote, L.quoteChars),
+})
+
+/** Whether a place has this source, of a kind that quotes words. */
+export async function hasSource(tx: OrgTx, documentId: string, anchor: string, s: CheckedSource): Promise<boolean> {
+  const rows = await tx.named('specs.sources.has')<{ id: string }>`
+    select id from requirement_sources
+    where org_id = ${tx.orgId} and document_id = ${documentId} and anchor = ${anchor} and kind = ${s.kind} and removed_at is null and activated_at is not null
+      and ref_id is not distinct from ${s.refId}::uuid and url is not distinct from ${s.url}::text and quote_sha256 = ${sha256Hex(s.quote ?? '')} limit 1`
+  return rows.length > 0
+}
+
 /** What a new source can name that the database alone can check: code is read from its host (`checkCodeSources`), a frame from Figma (`checkFrame`). */
 export type StoredTarget = Exclude<RequirementSourceTarget, { kind: 'code' | 'frame' }>
 
@@ -259,7 +289,7 @@ export class QuotedFiles {
   async text(fileId: string) {
     let text = this.texts.get(fileId)
     if (!text) {
-      text = knowledgeFilePassages(this.tx, fileId).then((t) => (t ? { version: t.version, passages: t.passages, find: quoteIndex(t.passages).find } : null))
+      text = this.tx.readFilesAs({ userId: this.reader.userId }, () => knowledgeFilePassages(this.tx, fileId)).then((t) => (t ? { version: t.version, passages: t.passages, find: quoteIndex(t.passages).find } : null))
       this.texts.set(fileId, text)
     }
     return text
@@ -544,7 +574,8 @@ export async function insertSources(
   const files = new Set(
     fileIds.length === 0
       ? []
-      : (await tx.named('specs.sources.lock_files')<{ id: string }>`select id from knowledge_files where org_id = ${tx.orgId} and id = any(${uuidArray(fileIds)}::uuid[]) and status <> 'deleted' order by id for key share`).map((f) => f.id),
+      : // whether each is still there: who names it was checked before (SRC-6)
+        (await tx.readFilesAs('platform', () => tx.named('specs.sources.lock_files')<{ id: string }>`select id from knowledge_files where org_id = ${tx.orgId} and id = any(${uuidArray(fileIds)}::uuid[]) and status <> 'deleted' order by id for key share`)).map((f) => f.id),
   )
   const have = await tx.named('specs.sources.keys')<{ anchor: string; suggestionId: string | null; active: boolean; kind: string; fileId: string | null; fileVersion: number | null; refId: string | null; url: string | null; sha: string | null; wording: string | null }>`
     select anchor, suggestion_id as "suggestionId", activated_at is not null as active, kind, coalesce(file_id, missing_file_id) as "fileId", file_version as "fileVersion", ref_id as "refId", url, quote_sha256 as sha, wording_key as wording
@@ -610,6 +641,15 @@ export async function insertSources(
 
 // ── reading ─────────────────────────────────────────────────────────────────
 
+/** Of the project's repositories (`spec_project_repositories`), those whose changes the reader may read; null: every one (BRN-4 is off, or there is none). */
+async function openedChanges(tx: OrgTx, reader: SourceReader, ids: readonly string[]): Promise<ReadonlySet<string> | null> {
+  if (ids.length === 0 || !(await orgGitSettings(tx)).agentReadsPersonAccess) return null
+  if (!reader.opens) return new Set()
+  const rows = await tx.named('specs.sources.change_repositories')<{ id: string; repositoryId: string }>`
+    select id, git_repository_id::text as "repositoryId" from spec_project_repositories where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[])`
+  return new Set(rows.flatMap((r) => (reader.opens!.has(r.repositoryId.toLowerCase()) ? [r.id] : [])))
+}
+
 /** What a reader may see of each row: rights are read now, for all of them at once. */
 export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: string, projectId: string, rows: readonly SourceRow[], at?: ReadonlyMap<string, string>): Promise<RequirementSource[]> {
   if (rows.length === 0) return []
@@ -618,9 +658,10 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   // TRC-2: a source as it is today; one of a past version counted with the words it had then
   const changes = at ? new Map<string, StoredChange>() : await changesOf(tx, rows.flatMap((r) => (r.kind === 'knowledge' && !r.removedAt ? [r.id] : [])))
   const withdrawals = at ? new Map<string, NonNullable<RequirementSource['withdrawn']>>() : await withdrawnSources(tx, rows.flatMap((r) => (r.kind === 'knowledge' && !r.removedAt ? [r.id] : [])))
+  const validity = at ? new Map<string, SourceValidity>() : await validityOfSources(tx, rows.filter((r) => r.kind === 'knowledge' && !r.removedAt))
   const named = [...rows.flatMap((r) => (r.fileId ? [r.fileId] : [])), ...[...changes.values()].flatMap((c) => (c.now ? [c.now.fileId] : []))]
   const files = knowledge ? await readableKnowledgeFiles(tx, reader.userId, named) : new Map<string, ReadableKnowledgeFile>()
-  const states = await stateMarksOf(tx, [...files.keys()])
+  const states = await tx.readFilesAs({ userId: reader.userId }, () => stateMarksOf(tx, [...files.keys()]))
   const refs = (kind: RequirementSourceKind) => [...new Set(rows.flatMap((r) => (r.kind === kind && r.refId ? [r.refId] : [])))]
   const items = new Map<string, { key: string; title: string }>()
   const itemIds = role ? refs('work_item') : []
@@ -658,6 +699,8 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       select id, title, number, kind, state from open_points where org_id = ${tx.orgId} and project_id = ${projectId} and id = any(${uuidArray(pointIds)}::uuid[])`
     for (const p of found) points.set(p.id, p)
   }
+
+  const open = await openedChanges(tx, reader, role ? refs('change') : [])
 
   // the copied tickets are read by everyone with a role on the project
   const tickets = role ? await ticketSourcesOf(tx, projectId, rows.filter((r) => r.kind === 'ticket')) : new Map<string, RequirementSourceTicket>()
@@ -704,7 +747,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
     switch (r.kind) {
       case 'knowledge': {
         const file = r.fileId ? files.get(r.fileId) : undefined
-        if (file) return full({ name: file.name, fileId: file.id, fileCurrentVersion: file.currentVersion, fileState: 'here', documentState: states.get(file.id) ?? null, change: changeJson(changes.get(r.id), (id) => files.get(id)?.name), withdrawn: withdrawals.get(r.id) ?? null })
+        if (file) return full({ name: file.name, fileId: file.id, fileCurrentVersion: file.currentVersion, fileState: 'here', documentState: states.get(file.id) ?? null, change: changeJson(changes.get(r.id), (id) => files.get(id)?.name), withdrawn: withdrawals.get(r.id) ?? null, ...(validity.has(r.id) ? { validity: validity.get(r.id)! } : {}) })
         // A file that is gone has no rights of its own: it was the project's or the organisation's, so a role on the
         // project is what reading it needed. `label` is set when a file is deleted. One that an imported spec named and
         // that is not here has what the export said of it: no name and no quote when its readers were restricted there.
@@ -739,6 +782,9 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
         if (lines) return full({ code: lines, url: lines.url })
         break
       }
+      case 'change':
+        if (role && (open === null || (r.refId !== null && open.has(r.refId)))) return full({})
+        break
       case 'frame': {
         const shown = frames.get(r.id)
         // what was read went with its connection: the address stays
@@ -759,7 +805,8 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
     }
     const change = changeJson(changes.get(r.id), () => undefined)
     const withdrawn = withdrawals.get(r.id)
-    return { ...HIDDEN, ...base, change: change && { ...change, was: null }, withdrawn: withdrawn ? { ...withdrawn, reason: null, note: null } : null }
+    const ends = hiddenValidity(validity.get(r.id))
+    return { ...HIDDEN, ...base, change: change && { ...change, was: null }, withdrawn: withdrawn ? { ...withdrawn, reason: null, note: null } : null, ...(ends ? { validity: ends } : {}) }
   })
 }
 
@@ -779,7 +826,8 @@ export async function draftSourcesOf(tx: OrgTx, reader: SourceReader, documentId
     where org_id = ${tx.orgId} and document_id = any(${uuidArray([...documentIds])}::uuid[]) and file_id is not null
       and activated_at is not null and removed_at is null and anchor_gone_at is null`
   if (rows.length === 0) return out
-  const states = await stateMarksOf(tx, [...(await readableKnowledgeFiles(tx, reader.userId, rows.map((r) => r.fileId))).keys()])
+  const readable = await readableKnowledgeFiles(tx, reader.userId, rows.map((r) => r.fileId))
+  const states = await tx.readFilesAs({ userId: reader.userId }, () => stateMarksOf(tx, [...readable.keys()]))
   const places: Record<keyof RestsOn, Set<string>> = { draft: new Set(), replaced: new Set(), likely: new Set() }
   for (const r of rows) {
     const mark = states.get(r.fileId)
@@ -962,7 +1010,7 @@ async function checkWrite(tx: OrgTx, principal: Principal, documentId: string, s
   return doc
 }
 
-function sourceEvent(verb: 'specs.source.added' | 'specs.source.removed' | 'specs.source.confirmed', id: string, doc: SourceDocument, data: { kind: RequirementSourceKind; proposed: boolean }) {
+function sourceEvent(verb: 'specs.source.added' | 'specs.source.removed' | 'specs.source.confirmed' | 'specs.source.dated', id: string, doc: SourceDocument, data: { kind: RequirementSourceKind; proposed: boolean }) {
   return {
     projectId: doc.projectId,
     verb,
@@ -997,48 +1045,69 @@ async function frameOr(env: RequirementSourcesEnv, orgId: string, projectId: str
 
 /** A person's (or their token's) new source. */
 export async function addSource(env: RequirementSourcesEnv, principal: Principal, actor: SpecsChangeActor, orgId: string, documentId: string, body: CreateRequirementSourceBody): Promise<{ projectId: string; source: RequirementSource }> {
-  if (!sourcesOn(env, orgId, actor.userId)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.requirement_sources' } })
-  const suggestionId = body.suggestionId ?? null
   const target = body.target
-  if (target.kind === 'code' && !(env.codeEnabled?.({ orgId, userId: actor.userId }) ?? true)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.rule_evidence' } })
-  if (target.kind === 'frame' && !(env.framesEnabled?.({ orgId, userId: actor.userId }) ?? true)) throw new ApiError('feature_disabled', undefined, { details: { flag: FIGMA_FRAMES_FLAG } })
+  if (target.kind === 'code' && sourcesOn(env, orgId, actor.userId) && !(env.codeEnabled?.({ orgId, userId: actor.userId }) ?? true)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.rule_evidence' } })
+  if (target.kind === 'frame' && sourcesOn(env, orgId, actor.userId) && !(env.framesEnabled?.({ orgId, userId: actor.userId }) ?? true)) throw new ApiError('feature_disabled', undefined, { details: { flag: FIGMA_FRAMES_FLAG } })
+  const at = { anchor: body.anchor, suggestionId: body.suggestionId ?? null, replaces: body.replaces ?? null, projectRole: target.kind === 'frame' }
+  return attachSource(env, principal, actor, orgId, documentId, at, async (projectId) => {
+    // the host is asked outside a transaction: it may take seconds
+    const read =
+      target.kind === 'code'
+        ? codeOr(await checkCodeSources(env.code, { orgId, projectId, userId: actor.userId }, [target]))
+        : target.kind === 'frame'
+          ? await frameOr(env, orgId, projectId, target.link)
+          : null
+    return async (tx, reader) => read ?? checkSourceTarget(tx, reader, projectId, target as StoredTarget)
+  })
+}
+
+/**
+ * Writes one source at a place of a document, in the place of another one there (`replaces`) when that is named. `prepare`
+ * runs before the transaction that writes, what it answers in it: what the source is. `projectRole`: the person needs a role
+ * on the project, not only a share of the document.
+ */
+export async function attachSource(
+  env: RequirementSourcesEnv,
+  principal: Principal,
+  actor: SpecsChangeActor,
+  orgId: string,
+  documentId: string,
+  at: { anchor: string; suggestionId: string | null; replaces?: string | null; projectRole?: boolean },
+  prepare: (projectId: string) => Promise<(tx: OrgTx, reader: SourceReader) => Promise<CheckedSource>>,
+): Promise<{ projectId: string; source: RequirementSource }> {
+  if (!sourcesOn(env, orgId, actor.userId)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.requirement_sources' } })
+  const { suggestionId } = at
   const { projectId } = await env.db.withOrg(
     orgId,
     async (tx) => {
       const doc = await checkWrite(tx, principal, documentId, suggestionId)
       // a person the document is shared with sees none of the project's frames
-      if (target.kind === 'frame' && !(await hasProjectRole(tx, readerOf(principal), doc.projectId))) throw new ApiError('forbidden')
+      if (at.projectRole && !(await hasProjectRole(tx, readerOf(principal), doc.projectId))) throw new ApiError('forbidden')
       return doc
     },
     { userId: actor.userId, name: 'specs.sources.check' },
   )
   const places = await livePlaces(env, orgId, documentId, suggestionId)
   if (!places) throw new ApiError('not_found')
-  const anchor = resolveSourceAnchor(body.anchor, places)
+  const anchor = resolveSourceAnchor(at.anchor, places)
   if (!anchor) throw new SourceRefused('anchor_not_found')
   // the place of a source that is there is the one it has
-  if (!body.replaces && isAmbiguousAnchor(body.anchor, anchor)) throw new SourceRefused('anchor_repeated')
-  // the host is asked outside a transaction: it may take seconds
-  const read =
-    target.kind === 'code'
-      ? codeOr(await checkCodeSources(env.code, { orgId, projectId, userId: actor.userId }, [target]))
-      : target.kind === 'frame'
-        ? await frameOr(env, orgId, projectId, target.link)
-        : null
+  if (!at.replaces && isAmbiguousAnchor(at.anchor, anchor)) throw new SourceRefused('anchor_repeated')
+  const check = await prepare(projectId)
   return env.db.withOrg(
     orgId,
     async (tx) => {
       // the rights again, in the transaction that writes
       const doc = await checkWrite(tx, principal, documentId, suggestionId)
       const reader = readerOf(principal)
-      const checked = read ?? (await checkSourceTarget(tx, reader, doc.projectId, target as StoredTarget))
+      const checked = await check(tx, reader)
       const [made] = await insertSources(tx, actor, doc, [{ anchor, checked, suggestionId }], new Date(env.now()))
       if (!made || 'problem' in made) {
         if (made?.problem === 'limit') throw new ApiError('limit_reached', 'This document has as many sources as it may have here.', { details: { limit: 'requirement_sources', max: made.max ?? L.perDocument } })
         throw new SourceRefused(made?.problem ?? 'already_there')
       }
       await recordSourcesAdded(tx, env.events, actor, doc, [{ id: made.id, kind: checked.kind, proposed: suggestionId !== null }])
-      if (body.replaces) await replaceSource(tx, env, actor, doc, { oldId: body.replaces, anchor: anchor.id })
+      if (at.replaces) await replaceSource(tx, env, actor, doc, { oldId: at.replaces, anchor: anchor.id })
       const rows = await readRows(tx, [made.id])
       return { projectId: doc.projectId, source: (await sourcesFor(tx, reader, doc.id, doc.projectId, rows))[0]! }
     },
@@ -1099,13 +1168,18 @@ const CONFIRM_WORDS = {
   code: { again: 'A push changed these lines again. Look at them once more.', gone: 'There are no new lines to take over: the code of this source is no longer there.', reason: 'no_lines' },
   file: { again: 'The file changed again. Look at the passage once more.', gone: 'There are no new words to take over: the passage is no longer in the file.', reason: 'no_passage' },
   withdrawn: { again: 'The file came back and was withdrawn again. Look at it once more.', gone: 'There are no new words to take over: the passage is no longer in the file.', reason: 'no_passage' },
+  validity: { again: 'Another last day counts now, or it has passed meanwhile. Look at it once more.', gone: 'There are no new words to take over: the passage is no longer in the file.', reason: 'no_passage' },
   frame: { again: 'The frame changed again. Look at it once more.', gone: 'There is nothing new to take over: the frame is no longer in the file.', reason: 'no_frame' },
 } as const
+
+/** What is asked of a source in a knowledge file, the first of it that is open: its words changed, its file was withdrawn, or what it says ends. */
+const askedOf = (s: Pick<RequirementSource, 'change' | 'withdrawn' | 'validity'>): 'file' | 'withdrawn' | 'validity' =>
+  s.change ? 'file' : s.withdrawn?.toCheck ? 'withdrawn' : s.validity?.asks ? 'validity' : s.withdrawn ? 'withdrawn' : 'file'
 
 /**
  * RUL-1.2, TRC-2, DSI-5: a person looked at lines that a push changed, at the passage of a new version of the file, or at
  * what the frame shows now, and the place rests on them still; or the file was withdrawn, and what the place takes from it
- * still holds (TRC-3). Saying it twice is fine: the second answer has who said it first (`confirmed`).
+ * still holds (TRC-3), or although its last day is near or over (TRC-4). Saying it twice is fine: the second answer has who said it first (`confirmed`).
  */
 export async function confirmSource(env: RequirementSourcesEnv, principal: Principal, actor: SpecsChangeActor, orgId: string, documentId: string, sourceId: string, body: { changedAt: string; note?: string | undefined }): Promise<{ projectId: string; source: RequirementSource }> {
   return env.db.withOrg(
@@ -1127,15 +1201,18 @@ export async function confirmSource(env: RequirementSourcesEnv, principal: Princ
       if (!before!.readable || (before!.change?.state === 'changed' && !before!.change.now)) throw new ApiError('forbidden', 'You cannot open the file of this source.')
       const at = new Date(env.now())
       const changedAt = new Date(body.changedAt)
-      const isWithdrawn = row.kind === 'knowledge' && !before!.change && before!.withdrawn !== null
-      const words = CONFIRM_WORDS[isCode ? 'code' : row.kind === 'frame' ? 'frame' : isWithdrawn ? 'withdrawn' : 'file']
+      const about = isCode ? 'code' : row.kind === 'frame' ? 'frame' : row.kind === 'knowledge' ? askedOf(before!) : 'file'
+      const words = CONFIRM_WORDS[about]
       const said = isCode ? await takeLinesOfNow(tx, sourceId, changedAt, at)
         : row.kind === 'frame' ? await takeFrameOfNow(tx, sourceId, changedAt)
         : row.kind !== 'knowledge' ? 'gone'
-        : isWithdrawn ? await stillHolds(tx, sourceId, changedAt) : await takePassageOfNow(tx, sourceId, changedAt)
+        : about === 'withdrawn' ? await stillHolds(tx, sourceId, changedAt)
+        : about === 'validity' ? await holdsOn(tx, sourceId, changedAt) : await takePassageOfNow(tx, sourceId, changedAt)
       if (said === 'again') throw new ApiError('conflict', words.again, { details: { reason: 'changed_again' } })
       if (said === 'gone') throw new ApiError('conflict', words.gone, { details: { reason: words.reason } })
       if (said === 'taken') {
+        // TRC-4: whoever looked at the new words saw beside them that they end
+        if (row.kind === 'knowledge') await answerValidity(tx, sourceId)
         // never before the withdrawal it is said of, whatever the clocks say
         await tx.named('specs.sources.confirm')`update requirement_sources set confirmed_at = greatest(${at}, (select f.withdrawn_at from knowledge_files f where f.id = requirement_sources.file_id and f.org_id = ${tx.orgId})), confirmed_by = ${actor.userId}, confirm_note = ${body.note ?? null} where org_id = ${tx.orgId} and id = ${sourceId}`
         await recordSpecsEvent(tx, env.events, { ...sourceEvent('specs.source.confirmed', sourceId, doc, { kind: row.kind, proposed: row.activatedAt === null }), ...eventActor(actor), meta: actor.meta })
@@ -1145,6 +1222,35 @@ export async function confirmSource(env: RequirementSourcesEnv, principal: Princ
       return { projectId: doc.projectId, source: (await sourcesFor(tx, reader, doc.id, doc.projectId, [now]))[0]! }
     },
     { userId: actor.userId, name: 'specs.sources.confirm' },
+  )
+}
+
+/**
+ * TRC-4: a person says from which and until which day the quoted passage holds, or with null that its file's days count.
+ * Whoever may confirm a source may do so, of an approved document too: its text stays as it is.
+ */
+export async function dateSource(env: RequirementSourcesEnv, principal: Principal, actor: SpecsChangeActor, orgId: string, documentId: string, sourceId: string, body: KnowledgeValidityBody): Promise<{ projectId: string; source: RequirementSource }> {
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const access = await documentActionsOf(tx, principal, documentId)
+      const doc = access ? await readSourceDocument(tx, documentId) : null
+      if (!access || !doc) throw new ApiError('not_found')
+      const reader = readerOf(principal)
+      if (!mayConfirmSources(access) || !(await hasProjectRole(tx, reader, doc.projectId))) throw new ApiError('forbidden')
+      const read = async () => {
+        const row = (await readRows(tx, [sourceId])).find((r) => r.documentId === documentId && r.removedAt === null)
+        if (!row) throw await removedBy(tx, documentId, sourceId)
+        return { row, source: (await sourcesFor(tx, reader, doc.id, doc.projectId, [row]))[0]! }
+      }
+      const { row, source } = await read()
+      if (!source.readable) throw new ApiError('forbidden', 'You cannot open the file of this source.')
+      if (row.kind !== 'knowledge' || source.fileState !== 'here') throw new ApiError('validation_failed', undefined, { details: [{ path: 'params.sourceId', message: 'does not quote a knowledge file that is here' }] })
+      if (!(await setSourceValidity(tx, actor.userId, sourceId, body, new Date(env.now())))) return { projectId: doc.projectId, source }
+      await recordSpecsEvent(tx, env.events, { ...sourceEvent('specs.source.dated', sourceId, doc, { kind: row.kind, proposed: row.activatedAt === null }), ...eventActor(actor), meta: actor.meta })
+      return { projectId: doc.projectId, source: (await read()).source }
+    },
+    { userId: actor.userId, name: 'specs.sources.validity' },
   )
 }
 
@@ -1158,18 +1264,30 @@ const FILE_READS: readonly RateLimitRule[] = [{ key: 'user', limit: L.filesPerMi
 
 export function requirementSourceHandlers(deps: AppDeps): Handlers<R> {
   const env = () => requirementSourcesEnv(deps)
+  const scopeOf = personScopeCheck({ db: deps.db, git: deps.git })
+  /** Reads sources; again with what the person can open at the Git host, when a `change` was hidden for want of it (BRN-4). The host is asked outside a transaction. */
+  const readSources = async <T extends { projectId: string; items: RequirementSource[] } | null>(ctx: RequestContext, orgId: string, name: string, read: (tx: OrgTx, reader: SourceReader) => Promise<T>): Promise<T> => {
+    const reader = readerOf(ctx.principal)
+    const now = (as: SourceReader) => deps.db.withOrg(orgId, (tx) => read(tx, as), { userId: reader.userId, name })
+    const first = await now(reader)
+    if (!first?.items.some((s) => s.kind === 'change' && !s.readable)) return first
+    const scope = await scopeOf({ orgId, projectId: first.projectId, userId: reader.userId })
+    return scope ? now({ ...reader, opens: scope.readable }) : first
+  }
   const on = (ctx: RequestContext, orgId: string) => sourcesOn(env(), orgId, readerOf(ctx.principal).userId)
   return {
     'specs.sources.list': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource, transaction: 'authz-only' },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
-        const { tx } = orgScope(ctx)
-        const doc = await readSourceDocument(tx, params.documentId)
-        if (!doc) throw new ApiError('not_found')
-        traceProject(ctx, doc.projectId)
-        return on(ctx, params.orgId) ? listSources(tx, readerOf(ctx.principal), doc, query) : { items: [], nextCursor: null }
+        const { projectId, ...page } = await readSources(ctx, params.orgId, 'specs.sources.list', async (tx, reader) => {
+          const doc = await readSourceDocument(tx, params.documentId)
+          if (!doc) throw new ApiError('not_found')
+          return { projectId: doc.projectId, ...(on(ctx, params.orgId) ? await listSources(tx, reader, doc, query) : { items: [], nextCursor: null }) }
+        })
+        traceProject(ctx, projectId)
+        return page
       },
     },
 
@@ -1193,6 +1311,18 @@ export function requirementSourceHandlers(deps: AppDeps): Handlers<R> {
         const { projectId } = await removeSource(env(), ctx.principal, actorOf(ctx), params.orgId, params.documentId, params.sourceId)
         traceProject(ctx, projectId)
         return undefined
+      },
+    },
+
+    'specs.sources.validity.set': {
+      // who may confirm the source: `dateSource`
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { projectId, source } = await dateSource(env(), ctx.principal, actorOf(ctx), params.orgId, params.documentId, params.sourceId, body)
+        traceProject(ctx, projectId)
+        return source
       },
     },
 
@@ -1222,11 +1352,11 @@ export function requirementSourceHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.sources.version': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: versionResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: versionResource, transaction: 'authz-only' },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        const found = await versionSources(orgScope(ctx).tx, readerOf(ctx.principal), params.versionId)
+        const found = await readSources(ctx, params.orgId, 'specs.sources.version', (tx, reader) => versionSources(tx, reader, params.versionId))
         if (!found) throw new ApiError('not_found')
         traceProject(ctx, found.projectId)
         return { items: on(ctx, params.orgId) ? found.items : [] }

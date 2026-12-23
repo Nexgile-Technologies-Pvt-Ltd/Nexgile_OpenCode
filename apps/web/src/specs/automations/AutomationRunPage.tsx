@@ -45,6 +45,8 @@ export interface RunWork {
 export interface RunDetailViewProps {
   orgSlug: string
   projectKey: string
+  /** SGN-4.2: the project is a programme, whose agent has tools of its own. */
+  programme?: boolean
   run: AutomationRun
   automation: Automation
   orgPause: AutomationsPause
@@ -63,7 +65,7 @@ function Line({ label, children, field }: { label: string; children: ReactNode; 
   )
 }
 
-export function RunDetailView({ orgSlug, projectKey, run, automation, orgPause, work, calls, conversation }: RunDetailViewProps) {
+export function RunDetailView({ orgSlug, projectKey, programme = false, run, automation, orgPause, work, calls, conversation }: RunDetailViewProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const deleted = t('specs.automations.person.deleted')
@@ -166,7 +168,7 @@ export function RunDetailView({ orgSlug, projectKey, run, automation, orgPause, 
           <>
             <p className="text-label-sm text-foreground/70">{t('specs.automations.run.permissionsIntro')}</p>
             <dl className="divide-y divide-border rounded-md border border-border px-3">
-              {permissionLines(run.effectivePermissions, (k) => t(k), (role) => (Object.hasOwn(ROLE_KEYS, role) ? ROLE_KEYS[role as SpecsRole] : null)).map((line) => (
+              {permissionLines(run.effectivePermissions, (k) => t(k), (role) => (Object.hasOwn(ROLE_KEYS, role) ? ROLE_KEYS[role as SpecsRole] : null), programme).map((line) => (
                 <Line key={line.key} label={t(line.key)} field={line.key.slice(line.key.lastIndexOf('.') + 1)}>
                   {line.value}
                 </Line>
@@ -286,6 +288,7 @@ function RunScreen({ org, project, runId, client }: { org: CurrentOrg; project: 
         <RunDetailView
           orgSlug={org.slug}
           projectKey={project.key}
+          programme={project.kind === 'programme'}
           run={loaded.run}
           automation={loaded.automation}
           orgPause={loaded.orgPause}

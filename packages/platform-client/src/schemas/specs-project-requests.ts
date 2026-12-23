@@ -176,8 +176,8 @@ export const ProjectRequestVersionBody = z.strictObject({ version: Version })
 export const UpdateProjectRequestSettingsBody = z.strictObject({ allowed: z.boolean(), personId: Id.nullable() })
 export type UpdateProjectRequestSettingsBody = z.infer<typeof UpdateProjectRequestSettingsBody>
 
-/** `open`: sent and accepted ones. */
-export const PROJECT_REQUEST_FILTERS = ['open', ...PROJECT_REQUEST_STATES] as const
+/** `open`: sent and accepted ones. `late`: those of them that come later than they are needed, or are needed before today. */
+export const PROJECT_REQUEST_FILTERS = ['open', 'late', ...PROJECT_REQUEST_STATES] as const
 export type ProjectRequestFilter = (typeof PROJECT_REQUEST_FILTERS)[number]
 
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })

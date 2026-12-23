@@ -11,7 +11,8 @@
  *   (the egress host is blocked, `/mcp` is down or turned off), or without `mcp` (OPS-16's `specs.mcp` is off), the turn
  *   runs with no source and `promptWithoutTools` (the documents inline, and the note that the tools were not reachable),
  *   and its events say `toolsUnreachable`.
- * - `specs:agentChatCancel(workspaceId, chatId)` → `{ stopped }`.
+ * - `specs:agentChatCancel(workspaceId, chatId, messageId?)` → `SpecAgentChatStopped`: with the answer's id only that
+ *   answer's turn, and with what the turn used (RPO-7.2: a long recovery run counts the cost of a stopped answer too).
  * - AGT-9: `specs:agentChatSteer(workspaceId, SpecAgentChatSteer)` → `{ steered }`: a message the person sent while the
  *   answer `messageId` streams, given to that turn's session (the engine's `steer`: delivered into the running turn,
  *   or, when the turn cannot take it now, read in the same session right after, within the same answer). `steered` is
@@ -57,11 +58,27 @@ export interface SpecAgentChatRequest {
    * or a GitLab project's path through its groups (`group/sub/name`).
    */
   repositories?: string[];
+  /**
+   * RPO-7.2: all that this turn may read (an answer that works on one area of a long recovery run): these places of one
+   * repository, as `RecoveryPath` writes them (`/`, `src/billing/`, `src/*`, `src/main.ts`). No places: no file at all.
+   * Such a turn has the file and search tools, the code graph's and its MCP source, and nothing that reaches further (a
+   * terminal, the web). Absent: whatever is in the checkouts folder.
+   */
+  reads?: SpecAgentChatReads;
   llmConnection?: string;
   model?: string;
   /** How long the session is kept after this turn (tests pass a short one). */
   idleMs?: number;
 }
+
+export interface SpecAgentChatReads {
+  repository?: string;
+  places: string[];
+}
+
+/** Places of one turn's `reads`, and the length of one. */
+export const SPEC_AGENT_CHAT_READS_MAX = 1_000;
+export const SPEC_AGENT_CHAT_PLACE_MAX_CHARS = 4_100;
 
 export interface SpecAgentChatStart {
   sessionId: string;
@@ -113,6 +130,12 @@ export interface SpecAgentChatSteer {
   text: string;
 }
 
+export interface SpecAgentChatStopped {
+  stopped: boolean;
+  /** What the turn used: of the one that was stopped, or of the named answer when its turn had ended already. */
+  usage?: SpecAgentChatUsage;
+}
+
 export interface SpecAgentChatSteered {
   steered: boolean;
 }
@@ -120,7 +143,7 @@ export interface SpecAgentChatSteered {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A full name as the runner checks repositories out (cloud-runner's `PATH_NAME`): GitLab's groups nest up to 20 deep, a generic server may have one part. */
 const REPOSITORY = /^[A-Za-z0-9_.-]{1,100}(?:\/[A-Za-z0-9_.-]{1,100}){0,21}$/;
-const KNOWN = new Set(['chatId', 'messageId', 'prompt', 'promptWithoutTools', 'followUp', 'mcp', 'maxCostUsd', 'timeoutMs', 'workingDirectory', 'repositories', 'llmConnection', 'model', 'idleMs']);
+const KNOWN = new Set(['chatId', 'messageId', 'prompt', 'promptWithoutTools', 'followUp', 'mcp', 'maxCostUsd', 'timeoutMs', 'workingDirectory', 'repositories', 'reads', 'llmConnection', 'model', 'idleMs']);
 
 function text(v: unknown, name: string, max: number): string {
   if (typeof v !== 'string' || !v.trim() || v.length > max) throw new TypeError(`${name} must be 1 to ${max.toLocaleString('en-US')} characters`);
@@ -136,6 +159,21 @@ export function checkSpecAgentChatSteer(value: unknown): SpecAgentChatSteer {
   if (typeof v.chatId !== 'string' || !UUID.test(v.chatId)) throw new TypeError('chatId must be a UUID');
   if (typeof v.messageId !== 'string' || !UUID.test(v.messageId)) throw new TypeError('messageId must be a UUID');
   return { chatId: v.chatId.toLowerCase(), messageId: v.messageId.toLowerCase(), text: text(v.text, 'text', SPEC_AGENT_CHAT_STEER_MAX_CHARS) };
+}
+
+/** A place inside a repository: never one that leads out of it. */
+const placeProblem = (p: unknown): boolean =>
+  typeof p !== 'string' || !p || p.length > SPEC_AGENT_CHAT_PLACE_MAX_CHARS || p.includes('\0') || (p !== '/' && p.startsWith('/')) || p.split('/').some((part) => part === '..' || part === '.');
+
+function checkReads(value: unknown, repositories: readonly string[]): SpecAgentChatReads {
+  const v = value as Record<string, unknown> | null;
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new TypeError('reads must be an object');
+  const extra = Object.keys(v).find((k) => k !== 'repository' && k !== 'places');
+  if (extra) throw new TypeError(`reads has an unknown field: ${extra.slice(0, 40)}`);
+  if (!Array.isArray(v.places) || v.places.length > SPEC_AGENT_CHAT_READS_MAX || v.places.some(placeProblem)) throw new TypeError(`reads.places must be a list of at most ${SPEC_AGENT_CHAT_READS_MAX} places of a repository`);
+  if (v.repository !== undefined && !repositories.includes(v.repository as string)) throw new TypeError('reads.repository must be one of repositories');
+  if (v.repository === undefined && v.places.length > 0) throw new TypeError('reads.places need a repository');
+  return { ...(v.repository !== undefined ? { repository: v.repository as string } : {}), places: v.places as string[] };
 }
 
 /** The request after checking each field; throws a `TypeError` naming the first bad one (never its value). */
@@ -183,6 +221,7 @@ export function checkSpecAgentChatRequest(value: unknown): SpecAgentChatRequest 
     });
     if (repositories.length > 0 && v.workingDirectory === undefined) throw new TypeError('repositories need a workingDirectory');
   }
+  const reads = v.reads === undefined ? undefined : checkReads(v.reads, repositories ?? []);
   for (const name of ['llmConnection', 'model'] as const) {
     const s = v[name];
     if (s !== undefined && (typeof s !== 'string' || !s || s.length > 200)) throw new TypeError(`${name} must be 1 to 200 characters`);
@@ -201,6 +240,7 @@ export function checkSpecAgentChatRequest(value: unknown): SpecAgentChatRequest 
     timeoutMs: v.timeoutMs,
     ...(v.workingDirectory !== undefined ? { workingDirectory: v.workingDirectory as string } : {}),
     ...(repositories ? { repositories } : {}),
+    ...(reads ? { reads } : {}),
     ...(v.llmConnection !== undefined ? { llmConnection: v.llmConnection as string } : {}),
     ...(v.model !== undefined ? { model: v.model as string } : {}),
     ...(v.idleMs !== undefined ? { idleMs: v.idleMs as number } : {}),
@@ -232,7 +272,7 @@ export function specAgentChatSourceSlug(chatId: string): string {
  * a comment in a work item's discussion, and the proposals of AGT-2.2 (a new document, work items, a rename, a move, a
  * delete) and TST-2's Draft test cases that the person applies in the chat, GRN-1.1's saved progress of a guided
  * workflow (it changes no document), TST-5's `file_bug` (an Unresolved bug from an execution of a test run, which
- * the team triages), REG-1's `propose_open_point` (a contradiction a person accepts and decides), DSI-4's `propose_terms` (terms a person agrees to in the project's settings), SCP-5's `suggest_quality_targets` (suggestions with the person's answers), SCP-1's `propose_demands` and `propose_demand_links` (demands of a tender and what answers them, which a person accepts), RPL-1's `propose_parity` (what stands for the features of an old system, which a person accepts on the parity page), JSY-3's `read_ticket_file` (a file attached to a copied ticket becomes a knowledge file, as an upload of the person would) and FB-3's feedback triage (`triage_feedback`, `update_feedback_theme`, `merge_feedback_themes`).
+ * the team triages), REG-1's `propose_open_point` (a contradiction a person accepts and decides), DSI-4's `propose_terms` (terms a person agrees to in the project's settings), SCP-5's `suggest_quality_targets` (suggestions with the person's answers), SCP-1's `propose_demands` and `propose_demand_links` (demands of a tender and what answers them, which a person accepts), RPL-1's `propose_parity` (what stands for the features of an old system, which a person accepts on the parity page), SGN-4.2's `write_programme_week` (the page about a programme's week, which a person sends), RPL-6's `propose_difference_reasons` (why the two systems answer differently, which a person decides there), JSY-3's `read_ticket_file` (a file attached to a copied ticket becomes a knowledge file, as an upload of the person would) and FB-3's feedback triage (`triage_feedback`, `update_feedback_theme`, `merge_feedback_themes`).
  * Each only proposes, comments, keeps progress, reports or brings a source; a person decides. HND-01 answers them
  * only for a turn's token with `specs:write` (`specs.agent_writes` on); never `update_work_item_status`,
  * `link_pull_request` or `submit_feedback`.
@@ -266,6 +306,8 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   'propose_demand_links',
   // RPL-1: what stands for the features of an old system, on the parity page
   'propose_parity',
+  // RPL-6: why both systems answer differently, beside the difference that waits for a decision
+  'propose_difference_reasons',
   // RPL-5: the steps of a switch-over, on its page
   'propose_cutover',
   // JSY-3: a file attached to a copied ticket, into the project's knowledge files
@@ -275,6 +317,7 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   // TST-5: a bug from a test run's execution, for TST-4's test agent (the team triages it)
   'file_bug',
   // FB-3: feedback triage and theme grooming (a proposal in a chat; an automation's run waits for a person to confirm)
+  'write_programme_week',
   'triage_feedback',
   'update_feedback_theme',
   'merge_feedback_themes',

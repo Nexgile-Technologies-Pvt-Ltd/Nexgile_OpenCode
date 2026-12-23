@@ -13,7 +13,7 @@ import { estimateToolDefinitionTokens, MCP_ALWAYS_LOAD_SHARE, shouldDeferMcpTool
 import { SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { newCallScope } from '../audit.ts'
-import type { McpToolContext, McpToolDeps } from '../tools/define.ts'
+import { shortDefinition, type McpToolContext, type McpToolDeps } from '../tools/define.ts'
 import { registerSpecsMcpTools } from '../tools/index.ts'
 import { principal } from './helpers.ts'
 
@@ -75,6 +75,20 @@ describe('the tools clients see', () => {
     expect(tools.filter((t) => t.outputSchema && !(t.outputSchema as { $schema?: string }).$schema)).toEqual([])
   })
 
+  test('a definition says nothing twice: no pattern that a format or its description says in words, no text that is only "not empty"', async () => {
+    const written = JSON.stringify((await listedTools(true, SPECS_AGENT_CLIENT_ID)).map((t) => t.inputSchema))
+    expect(written).toContain('"format":"uuid"')
+    expect(written).toContain('"minLength":8')
+    expect(written).not.toContain('"minLength":1,')
+    expect(written).not.toMatch(/"minLength":1\}/)
+    // the server still checks them, and refuses with the same words (an organisation's slug, a request id, an empty title)
+    expect(SPECS_MCP_TOOLS.list_projects.input.safeParse({ organisation: 'Not a slug' }).success).toBe(false)
+    expect(shortDefinition({ type: 'string', pattern: '^[A-Za-z0-9_-]+$', minLength: 1 })).toEqual({ type: 'string', pattern: '^[A-Za-z0-9_-]+$' } as never)
+    expect(shortDefinition({ type: 'string', description: 'letters', pattern: '^[A-Za-z0-9_-]+$', minLength: 8 })).toEqual({ type: 'string', description: 'letters', minLength: 8 } as never)
+    // an argument that is called pattern stays
+    expect(shortDefinition({ properties: { pattern: { type: 'string', minLength: 1 } } })).toEqual({ properties: { pattern: { type: 'string' } } } as never)
+  })
+
   test("the chat's tools fit the room its runner keeps for them, also in a context of 128,000 tokens", async () => {
     // past a quarter of the context the runner puts them behind a search, and a skill's text names tools the model does
     // not see (packages/shared/src/mcp-config/tool-settings.ts): shorten descriptions before raising anything here
@@ -85,13 +99,13 @@ describe('the tools clients see', () => {
   })
 
   test('AGT-2.2: without an Ask the agent turn, the proposal tools (and GRN-2\'s Questions card, AGT-8\'s web tools) are not listed', async () => {
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_cutover', 'propose_open_point', 'propose_terms', 'ask_questions'])
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_open_point', 'propose_terms', 'ask_questions'])
     const tools = await listedTools(false)
     expect(tools.map((t) => t.name)).toEqual(SPECS_MCP_TOOL_NAMES.filter((n) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(n) && !SPECS_MCP_AGENT_ONLY_TOOLS.includes(n)))
   })
 
   test("AGT-4.2, AGT-3.1, RPO-5, IMP-10, GRN-1.1, TST-5 and FB-3: read_chat_attachment, the skill tools, open_repository, search_code_all, report_security_finding, the workflow tools, file_bug and the feedback writes are listed for the chat's own client alone, with or without a turn", async () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'open_repository', 'search_code_all', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
     for (const name of SPECS_MCP_AGENT_ONLY_TOOLS.filter((n) => !SPECS_MCP_TEST_ONLY_TOOLS.includes(n))) {
       expect((await listedTools(true)).map((t) => t.name)).not.toContain(name)
       expect((await listedTools(true, SPECS_AGENT_CLIENT_ID)).map((t) => t.name)).toContain(name)

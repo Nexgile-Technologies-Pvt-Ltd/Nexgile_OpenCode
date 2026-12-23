@@ -1,6 +1,7 @@
 /**
  * SharePoint Online and OneDrive for work through Microsoft Graph (SRC-3, #897): the connector of sources of the kind
- * `sharepoint`, over a connection of the same kind (SRC-2). A source is one document library, or one folder of it.
+ * `sharepoint`, over a connection of the same kind (SRC-2). A source is one document library, or one folder of it; or one
+ * list (`sharepoint-lists.ts`), or the pages of a site (`sharepoint-pages.ts`), which SRC-14 added.
  *
  * - **What is there and what changed** is the library's `delta`, in pages of `PAGE_SIZE`. Microsoft documents it for the
  *   whole library only, so a source of one folder reads the library's list too, and the sync drops what is outside. The
@@ -20,8 +21,9 @@
  *
  * Everything an answer says is a value from outside: checked for its type here, cleaned by the sync. Nothing here logs.
  */
+import type { KnowledgeValidityColumns } from '@nexgile/platform-client'
 import { knowledgeTypeOfName } from '@nexgile/platform-client/schemas/specs-knowledge'
-import { GRAPH_HOST, type StoredPlace } from '../connections/kinds.ts'
+import type { StoredPlace } from '../connections/kinds.ts'
 import { lookAgain, type ConnectionDeps } from '../connections/service.ts'
 import { listOf, momentOf, openConnectionReader, openSourceConnection, recordOf, textOf, type ConnectionReader, type Json } from './connection-reader.ts'
 import {
@@ -35,19 +37,21 @@ import {
   type SourceReader,
   type SyncedSource,
 } from './connector.ts'
+import { GRAPH, PAGE_TIMEOUT_MS, part, wentWhere, type GraphCalls } from './graph-calls.ts'
+import { chosenList, countLists, LIST, listReader, listSettingsOf, type Holds } from './sharepoint-lists.ts'
+import { countPages, pagesReader, pagesSettingsOf } from './sharepoint-pages.ts'
 import { sharePointVersions } from './versions.ts'
+import { dayOfColumn, type SourceDays } from '../validity/source-days.ts'
 
 export const SHAREPOINT = 'sharepoint'
-const GRAPH = `https://${GRAPH_HOST}/v1.0`
 const PAGE_SIZE = 200
-/** A page of a large library takes Microsoft its time; the sync gives a page two minutes. */
-const PAGE_TIMEOUT_MS = 90_000
 /** Pages of a folder's children read for one page of folders to choose from: files are between them. */
 const CHILD_PAGES = 5
 const LISTED = 'id,name,size,webUrl,eTag,file,folder,package,remoteItem,root,deleted,parentReference,publication,lastModifiedDateTime,lastModifiedBy'
 const READ = 'id,name,size,eTag,file,publication,lastModifiedDateTime,lastModifiedBy,@microsoft.graph.downloadUrl'
 /** REG-3: the approval state is a column of the library's list. Graph's guide names no such field: what refuses it is asked without. */
-const WITH_APPROVAL = '&$expand=listItem($expand=fields($select=_ModerationStatus))'
+const APPROVAL_FIELD = '_ModerationStatus'
+const withFields = (fields: readonly string[]) => `&$expand=listItem($expand=fields($select=${fields.join(',')}))`
 /**
  * SharePoint's own numbers for it (SPModerationStatusType). A file in a library where nobody approves anything has the same
  * number as an approved one, so the word says both, and means nothing until an Admin says what it does.
@@ -55,8 +59,6 @@ const WITH_APPROVAL = '&$expand=listItem($expand=fields($select=_ModerationStatu
 const APPROVAL_STATES = ['Approved, or needs no approval', 'Rejected', 'Pending', 'Draft', 'Scheduled'] as const
 const APPROVAL_NUMBERS: ReadonlyMap<string, number> = new Map(['approved', 'rejected', 'pending', 'draft', 'scheduled'].map((word, number) => [word, number]))
 const ONENOTE = 'application/msonenote'
-
-const part = (value: string) => encodeURIComponent(value)
 
 /** What `knowledge_sources.settings` keeps of a chosen library or folder. */
 export interface SharePointSettings {
@@ -95,6 +97,14 @@ export function approvalOf(item: Json, published: Published): { stateWords?: str
   return { stateWords: [published.state === 'earlier' ? APPROVAL_STATES[0] : state] }
 }
 
+/** TRC-4: what the columns an Admin named say of the file. Nothing when none are named, or when the answer has no columns at all. */
+export function daysOf(item: Json, columns: KnowledgeValidityColumns | null): { validity?: SourceDays } {
+  const { fields } = recordOf(item.listItem)
+  if (!columns || typeof fields !== 'object' || fields === null) return {}
+  const said = recordOf(fields)
+  return { validity: { from: columns.from ? dayOfColumn(said[columns.from]) : null, to: columns.to ? dayOfColumn(said[columns.to]) : null } }
+}
+
 const changedBy = (item: Json): string | null => textOf(recordOf(recordOf(item.lastModifiedBy).user).displayName) ?? textOf(recordOf(recordOf(item.lastModifiedBy).application).displayName)
 
 function versionOf(item: Json, published: Published): string | null {
@@ -104,7 +114,7 @@ function versionOf(item: Json, published: Published): string | null {
 }
 
 /** The lines of one item of a library's list: none for one that says nothing we know. */
-export function linesOf(item: Json): SourceChange[] {
+export function linesOf(item: Json, columns: KnowledgeValidityColumns | null = null): SourceChange[] {
   const externalId = textOf(item.id)
   if (!externalId) return []
   if (item.deleted !== undefined) return [{ externalId, gone: true }]
@@ -123,6 +133,7 @@ export function linesOf(item: Json): SourceChange[] {
     modifiedAt: momentOf(item.lastModifiedDateTime),
     modifiedBy: changedBy(item),
     ...approvalOf(item, published),
+    ...daysOf(item, columns),
     contentType: item.package === undefined ? (knowledgeTypeOfName(name) ?? textOf(recordOf(item.file).mimeType) ?? 'application/octet-stream') : ONENOTE,
     // the size is the draft's, and so may be larger or smaller than what is read
     sizeBytes: published.state === 'current' ? size : null,
@@ -134,15 +145,17 @@ export function linesOf(item: Json): SourceChange[] {
 
 // ── the places to choose from ────────────────────────────────────────────────
 
-/** Something a person can look into; a source is made of a library or a folder. */
+/** Something a person can look into or choose: a source is made of a library, a folder, a list or the pages of a site. */
 export interface SharePointPlace {
   /** What `places` and `choose` take. It holds no secret; a person's browser sees it. */
   id: string
-  kind: 'site' | 'library' | 'folder'
+  kind: 'site' | 'library' | 'folder' | 'list' | 'pages'
   name: string
   url: string | null
   /** `none`: it is one of the connection's, but we may not read it (any more). */
   access: 'read' | 'none'
+  /** The rows of a list, or the pages; absent: not counted. */
+  holds?: Holds
 }
 
 export interface SharePointPlaces {
@@ -162,8 +175,13 @@ export interface ChosenPlace {
   url: string | null
 }
 
-/** `site/<site>`, `library/<site>/<library>` or `folder/<site>/<library>/<folder>`, each part encoded. */
-type PlaceId = { kind: 'site'; siteId: string } | { kind: 'library'; siteId: string; driveId: string } | { kind: 'folder'; siteId: string; driveId: string; folderId: string }
+/** `site/<site>`, `library/<site>/<library>`, `folder/<site>/<library>/<folder>`, `list/<site>/<list>` or `pages/<site>`, each part encoded. */
+type PlaceId = { kind: 'site'; siteId: string } | { kind: 'pages'; siteId: string } | { kind: 'list'; siteId: string; listId: string } | { kind: 'library'; siteId: string; driveId: string } | { kind: 'folder'; siteId: string; driveId: string; folderId: string }
+
+/** Where a list of a site's lists goes on, which comes after its libraries. */
+const LISTS_FROM = 'lists?'
+/** SharePoint's own name of the library with a site's pages. */
+const PAGES_NAME = 'Site pages'
 
 const placeIdOf = (kind: SharePointPlace['kind'], ...parts: string[]): string => [kind, ...parts.map(part)].join('/')
 
@@ -171,13 +189,19 @@ function readPlaceId(id: string): PlaceId | null {
   try {
     const [kind, siteId, driveId, folderId, more] = id.split('/').map(decodeURIComponent)
     if (!siteId || more !== undefined) return null
-    if (kind === 'site' && driveId === undefined) return { kind, siteId }
+    if ((kind === 'site' || kind === 'pages') && driveId === undefined) return { kind, siteId }
+    if (kind === 'list' && driveId && folderId === undefined) return { kind, siteId, listId: driveId }
     if (kind === 'library' && driveId && folderId === undefined) return { kind, siteId, driveId }
     return kind === 'folder' && driveId && folderId ? { kind, siteId, driveId, folderId } : null
   } catch {
     return null
   }
 }
+
+/** What an id says it is, to somebody who shows it; null for one that is none. */
+export const placeKindOf = (id: string): SharePointPlace['kind'] | null => readPlaceId(id)?.kind ?? null
+/** What a source with these settings reads; folders, types and sizes to leave out are there in a library only. */
+export const isLibrary = (settings: unknown): boolean => placeOf(settings) !== null
 
 /** One of the connection's own sites as `places` lists it. */
 export function siteOf(place: StoredPlace): SharePointPlace {
@@ -219,16 +243,24 @@ class NotUnderstood extends ConnectorError {
 }
 
 /** The calls of one job, or of one request of a person, through a connection: what a 403, a 404 and a 410 are about. */
-class Library {
+class Library implements GraphCalls {
   private looking: Promise<StoredPlace[] | null> | null = null
-  /** Whether Graph answers with approval states; it is not asked for them again by the same job once it refused. */
-  private hasApproval = true
+  /**
+   * The columns to ask for: with the ones an Admin named, then the approval state alone, then none. What Graph refused is not
+   * asked for again by the same job.
+   */
+  private readonly asks: string[]
 
   constructor(
     private readonly deps: ConnectionDeps,
     private readonly connection: ConnectorConnection,
     private readonly reader: ConnectionReader,
-  ) {}
+    /** TRC-4. */
+    readonly columns: KnowledgeValidityColumns | null = null,
+  ) {
+    const named = [columns?.from, columns?.to].filter((c) => typeof c === 'string')
+    this.asks = [...(named.length > 0 ? [withFields([APPROVAL_FIELD, ...named]), withFields(named)] : []), withFields([APPROVAL_FIELD]), '']
+  }
 
   static async open(deps: ConnectionDeps, connection: ConnectorConnection): Promise<Library> {
     return new Library(deps, connection, await openConnectionReader(deps, connection, SHAREPOINT))
@@ -254,17 +286,16 @@ class Library {
     }
   }
 
-  /** `get` with the approval state of each file, where Graph gives it. */
-  async getWithApproval(address: string, about: { siteId: string; one?: boolean }, signal: AbortSignal, timeoutMs?: number): Promise<Json> {
-    if (this.hasApproval) {
+  /** `get` with the approval state of each file and the columns with its days, as far as Graph gives them. */
+  async getWithFields(address: string, about: { siteId: string; one?: boolean }, signal: AbortSignal, timeoutMs?: number): Promise<Json> {
+    for (;;) {
       try {
-        return await this.get(address + WITH_APPROVAL, about, signal, timeoutMs)
+        return await this.get(address + this.asks[0]!, about, signal, timeoutMs)
       } catch (err) {
-        if (!(err instanceof NotUnderstood)) throw err
-        this.hasApproval = false
+        if (!(err instanceof NotUnderstood) || this.asks.length === 1) throw err
+        this.asks.shift()
       }
     }
-    return this.get(address, about, signal, timeoutMs)
   }
 
   async download(address: string, about: { siteId: string }, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
@@ -309,11 +340,13 @@ export class SharePointConnector implements KnowledgeConnector {
 
   async open(source: SyncedSource): Promise<SourceReader> {
     const connection = await openSourceConnection(this.deps, source, SHAREPOINT)
-    const place = placeOf(connection.settings)
-    const library = new Library(this.deps, { orgId: source.orgId, connectionId: connection.connectionId }, connection)
+    const [place, list, pages] = [placeOf(connection.settings), listSettingsOf(connection.settings), pagesSettingsOf(connection.settings)]
+    const siteId = (place ?? list ?? pages)?.siteId
+    const library = new Library(this.deps, { orgId: source.orgId, connectionId: connection.connectionId }, connection, connection.validityColumns)
     // Whoever takes a site from the connection ends the reading of it, whatever the app may still open
-    if (!place || !library.site(place.siteId)) throw new ConnectorError('unauthorized')
-    return this.reader(library, place)
+    if (!siteId || !library.site(siteId)) throw new ConnectorError('unauthorized')
+    if (list) return listReader(library, list)
+    return pages ? pagesReader(library, pages) : this.reader(library, place!)
   }
 
   private reader(library: Library, { siteId, driveId, rootId }: SharePointSettings): SourceReader {
@@ -324,13 +357,13 @@ export class SharePointConnector implements KnowledgeConnector {
       async changes(marker, { signal }) {
         if (marker !== null && !marker.startsWith(`${GRAPH}/`)) throw new ConnectorError('marker_expired')
         // the address it gives for the next page and for later changes asks for the same
-        const page = marker === null ? await library.getWithApproval(`${drive}/root/delta?$select=${LISTED}&$top=${PAGE_SIZE}`, { siteId }, signal, PAGE_TIMEOUT_MS) : await library.get(marker, { siteId }, signal, PAGE_TIMEOUT_MS)
+        const page = marker === null ? await library.getWithFields(`${drive}/root/delta?$select=${LISTED}&$top=${PAGE_SIZE}`, { siteId }, signal, PAGE_TIMEOUT_MS) : await library.get(marker, { siteId }, signal, PAGE_TIMEOUT_MS)
         const more = textOf(page['@odata.nextLink'])
         const next = more ?? textOf(page['@odata.deltaLink'])
         if (!next?.startsWith(`${GRAPH}/`)) throw new ConnectorError('unavailable')
         if (!worked) await library.works(siteId)
         worked = true
-        const items = listOf(page.value).flatMap(linesOf)
+        const items = listOf(page.value).flatMap((item) => linesOf(item, library.columns))
         // The list has the top folder in it; that it does is not promised
         if (marker === null) items.unshift({ externalId: rootId, folder: true, name: '-', parentId: null })
         return { items, marker: next, more: more !== null }
@@ -338,34 +371,24 @@ export class SharePointConnector implements KnowledgeConnector {
 
       async read(item, { signal }): Promise<SourceFile> {
         const address = `${itemAt(item.externalId)}?$select=${READ}`
-        // a library whose list says nothing of approval has nothing to say of one file either
-        const found = await (item.stateWords ? library.getWithApproval(address, { siteId, one: true }, signal) : library.get(address, { siteId, one: true }, signal))
+        // a library whose list says nothing of approval and days has nothing to say of one file either
+        const found = await (item.stateWords || item.validity ? library.getWithFields(address, { siteId, one: true }, signal) : library.get(address, { siteId, one: true }, signal))
         if (found.file === undefined) throw new ConnectorError('unsupported_type')
         const published = publishedOf(found)
         const version = versionOf(found, published)
         if (published.state === 'never') throw new ConnectorError('not_published')
         if (published.state === 'current') {
           const body = await library.download(textOf(found['@microsoft.graph.downloadUrl']) ?? `${itemAt(item.externalId)}/content`, { siteId }, signal)
-          return { body, version, modifiedAt: momentOf(found.lastModifiedDateTime), modifiedBy: changedBy(found), ...approvalOf(found, published) }
+          return { body, version, modifiedAt: momentOf(found.lastModifiedDateTime), modifiedBy: changedBy(found), ...approvalOf(found, published), ...daysOf(found, library.columns) }
         }
         const versions = await sharePointVersions((address) => library.get(address, { siteId, one: true }, signal), driveId, item.externalId)
         const last = versions.find((v) => v.label === published.version)
         // A library that keeps few versions may have let the published one go
         if (!last) throw new ConnectorError('not_published')
-        return { body: await library.download(`${itemAt(item.externalId)}/versions/${part(last.label)}/content`, { siteId }, signal), version, modifiedAt: last.madeAt, modifiedBy: last.by, ...approvalOf(found, published) }
+        return { body: await library.download(`${itemAt(item.externalId)}/versions/${part(last.label)}/content`, { siteId }, signal), version, modifiedAt: last.madeAt, modifiedBy: last.by, ...approvalOf(found, published), ...daysOf(found, library.columns) }
       },
 
-      async whyGone({ externalId }, { signal }) {
-        try {
-          await library.get(`${itemAt(externalId)}?$select=id`, { siteId, one: true }, signal)
-          return 'out_of_scope'
-        } catch (err) {
-          if (!(err instanceof ConnectorError)) throw err
-          if (err.code === 'not_found') return 'deleted'
-          if (err.code === 'blocked') return 'no_access'
-          throw err
-        }
-      },
+      whyGone: ({ externalId }, { signal }) => wentWhere(library, `${itemAt(externalId)}?$select=id`, siteId, signal, 'out_of_scope'),
 
       versions: (item, { signal }) => sharePointVersions((address) => library.get(address, { siteId, one: true }, signal), driveId, item.externalId),
     }
@@ -377,10 +400,9 @@ export class SharePointConnector implements KnowledgeConnector {
     if (within === null) return { places: library.places.map(siteOf), next: null }
     const at = await this.placeAt(library, within, signal)
     const { siteId } = at
-    if (at.kind === 'site') {
-      const { items, next } = await this.pageOf(library, siteId, `/sites/${part(siteId)}/drives`, '$select=id,name,webUrl', page, signal)
-      return { places: items.flatMap((d) => (textOf(d.id) ? [{ id: placeIdOf('library', siteId, d.id as string), kind: 'library' as const, name: textOf(d.name) ?? '-', url: textOf(d.webUrl), access: 'read' as const }] : [])), next }
-    }
+    if (at.kind === 'site') return this.inSite(library, siteId, page, signal)
+    // What has no places in it is chosen as a whole
+    if (at.kind === 'list' || at.kind === 'pages') throw new ConnectorError('not_found')
     const { driveId } = at
     const folder = at.kind === 'folder' ? `/items/${part(at.folderId)}` : '/root'
     const places: SharePointPlace[] = []
@@ -397,17 +419,51 @@ export class SharePointConnector implements KnowledgeConnector {
     return { places, next }
   }
 
+  /** What a site has: its libraries, and after the last of them its pages and its lists, each with how much is in it. */
+  private async inSite(library: Library, siteId: string, page: string | null, signal: AbortSignal): Promise<SharePointPlaces> {
+    const places: SharePointPlace[] = []
+    let query: string | null = null
+    if (page?.startsWith(LISTS_FROM)) query = page.slice(LISTS_FROM.length)
+    else {
+      const { items, next } = await this.pageOf(library, siteId, `/sites/${part(siteId)}/drives`, '$select=id,name,webUrl', page, signal)
+      for (const drive of items) if (textOf(drive.id)) places.push({ id: placeIdOf('library', siteId, drive.id as string), kind: 'library', name: textOf(drive.name) ?? '-', url: textOf(drive.webUrl), access: 'read' })
+      if (next !== null) return { places, next }
+      const holds = await countPages(library, siteId, signal)
+      const site = library.site(siteId)!
+      if (holds && (holds.count > 0 || holds.more)) places.push({ id: placeIdOf('pages', siteId), kind: 'pages', name: PAGES_NAME, url: `${site.ref}/SitePages`, access: 'read', holds })
+    }
+    try {
+      const { items, next } = await this.pageOf(library, siteId, `/sites/${part(siteId)}/lists`, LIST, query, signal)
+      const lists = await countLists(library, siteId, items, signal)
+      return { places: [...places, ...lists.map(({ listId, name, url, holds }) => ({ id: placeIdOf('list', siteId, listId), kind: 'list' as const, name, url, access: 'read' as const, ...(holds ? { holds } : {}) }))], next: next === null ? null : `${LISTS_FROM}${next}` }
+    } catch (err) {
+      // An app that may read files and not lists: the files are there to choose all the same
+      if (err instanceof ConnectorError && (err.code === 'blocked' || err.code === 'not_found')) return { places, next: null }
+      throw err
+    }
+  }
+
   /** The chosen place, read once more: `not_found` when it is not one of the connection's, `unauthorized` when we may not read it. */
   async choose(connection: ConnectorConnection, id: string, { signal }: CallOptions): Promise<ChosenPlace> {
     const library = await Library.open(this.deps, connection)
     const at = await this.placeAt(library, id, signal)
     if (at.kind === 'site') throw new ConnectorError('not_found')
+    const site = library.site(at.siteId)!
+    const siteName = site.name ?? site.ref
+    if (at.kind === 'list') {
+      const { settings, name, url } = await chosenList(library, at, signal)
+      return { settings: { ...settings }, topFolder: null, names: [siteName, name], url }
+    }
+    if (at.kind === 'pages') {
+      if (!(await countPages(library, at.siteId, signal))) throw new ConnectorError('not_found')
+      return { settings: { siteId: at.siteId, pages: true }, topFolder: null, names: [siteName, PAGES_NAME], url: `${site.ref}/SitePages` }
+    }
     const { siteId, driveId } = at
     const about = { siteId, one: true }
     const rootId = textOf((await library.get(`/drives/${part(driveId)}/root?$select=id`, about, signal)).id)
     if (!rootId) throw new ConnectorError('unavailable')
     const settings = { siteId, driveId, rootId } satisfies SharePointSettings
-    const top = [library.site(siteId)!.name ?? library.site(siteId)!.ref, at.libraryName]
+    const top = [siteName, at.libraryName]
     if (at.kind === 'library' || at.folderId === rootId) return { settings, topFolder: null, names: top, url: at.libraryUrl }
     const folder = await library.get(`/drives/${part(driveId)}/items/${part(at.folderId)}?$select=id,name,webUrl,folder,package,parentReference`, about, signal)
     if (folder.folder === undefined || folder.package !== undefined || !textOf(folder.id)) throw new ConnectorError('not_found')
@@ -418,12 +474,13 @@ export class SharePointConnector implements KnowledgeConnector {
    * The place an id from a browser names, when it is one of the connection's: its site is a chosen one that we may read,
    * and its library is one of that site's. An app with the right to every site could read any library otherwise.
    */
-  private async placeAt(library: Library, id: string, signal: AbortSignal): Promise<{ kind: 'site'; siteId: string } | ((PlaceId & { kind: 'library' | 'folder' }) & { libraryName: string; libraryUrl: string | null })> {
+  private async placeAt(library: Library, id: string, signal: AbortSignal): Promise<Exclude<PlaceId, { driveId: string }> | (Extract<PlaceId, { driveId: string }> & { libraryName: string; libraryUrl: string | null })> {
     const at = readPlaceId(id)
     const site = at && library.site(at.siteId)
     if (!at || !site) throw new ConnectorError('not_found')
     if (site.access !== 'read') throw new ConnectorError('unauthorized')
-    if (at.kind === 'site') return at
+    // A list is asked for by its site, so one of another site is not there
+    if (!('driveId' in at)) return at
     for (let page: string | null = null, first = true; first || page !== null; first = false) {
       const { items, next } = await this.pageOf(library, at.siteId, `/sites/${part(at.siteId)}/drives`, '$select=id,name,webUrl', page, signal)
       const found = items.find((d) => d.id === at.driveId)

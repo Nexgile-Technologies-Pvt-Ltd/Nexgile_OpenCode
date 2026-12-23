@@ -342,6 +342,28 @@ what was asked.
   them (`includeWithdrawn`), and then each answer names the date.
 - **Turn it off**: `specs.knowledge_withdrawals` ([kill-switches.md](kill-switches.md#specsknowledge_withdrawals)).
 
+## Files that hold for a time
+
+TRC-4. `valid_from` and `valid_to` of `knowledge_files` are what counts: a person's word (`valid_set_at`, `valid_set_by`), else the source's
+(`valid_source_from`, `valid_source_to`). `valid_found_*` is what the file's own first page names; it only shows as a question.
+`requirement_sources` has the same for one passage, which counts instead of its file's while `valid_set_at` is set. Which day it
+is follows from `settings->>'timeZone'` of the organisation, else UTC. The job `knowledge.validity` (worker, every hour) tells people 30 days before
+the last day and on the day after it, and notes that in `valid_told_to` and `valid_told_step`; `knowledge.validity_read` (every minute)
+reads the files from before.
+
+- **The days of a file are wrong**: `select valid_from, valid_to, valid_set_at, valid_source_from, valid_source_to, valid_found_words from knowledge_files
+  where id = '<id>'`, as the organisation. Set by a person: they change it, or press **Undo**. From the source: look at the column there, and
+  at `valid_from_column` and `valid_to_column` of `knowledge_connections`. A day that is one off comes from a site outside UTC-10 to
+  UTC+13: a person sets the days of such files.
+- **No file has a day from the columns**: `valid_columns_at` is when the names changed. The next full run has to be over
+  (`knowledge_sync_runs`). When SharePoint does not know one of the names, the library's files are copied without days: compare the names
+  with the address of the column's settings.
+- **It ends a day too early or too late**: look at the time zone under Settings > General.
+- **Nobody was told**: `valid_told_step` is null while it waits. `knowledge.validity_failed` in the log names the organisation, and the next run
+  tries again. The list Sources to check does not wait for the job.
+- **An agent uses a rule that is over**: `valid_to` of that file must be set; days that the text names count only once a person took them.
+- **Turn it off**: `specs.knowledge_validity` ([kill-switches.md](kill-switches.md#specsknowledge_validity)).
+
 ## The text of a file and its passages
 
 TRC-6. `GET …/knowledge/:fileId/text` reads the passages of the current version from `knowledge_chunks`, and those of an earlier one from
@@ -357,6 +379,24 @@ and the words, by which a passage is looked for again in every version.
 - **A value that was hidden is in a passage**: hiding values masks `knowledge_passages` in the same transaction. If one is still there, delete
   its row: the chip then says that the passage is not kept.
 - **Turn it off**: `specs.knowledge_passages` ([kill-switches.md](kill-switches.md#specsknowledge_passages)).
+
+## The map of a long file
+
+TRC-8 ([what people see](../specs/knowledge.md#the-map-of-a-long-file)). The outline is made from `knowledge_chunks` each time it is asked for, and stored nowhere.
+The id of a section is `<reading>:<first part>-<last part>`: the parts are `knowledge_chunks.ordinal`, and the reading is the id of the
+file's first part, which is another one each time the file is read. `knowledge_chapters` holds the sentence of each chapter, for one reading.
+`knowledge_reads` holds the parts that an answer or a job has opened so far; its rows go when the answer or the job ends, and what an
+answer read then stands in `spec_agent_chat_messages.knowledge_read`.
+
+- **No sentences**: `select status, error_code, error_detail, created_at from agent_jobs where kind = 'describe_chapters' and org_id = '<org>' order by created_at desc`.
+  No row: no agent looked at the outline of the file yet, its text has at most 100,000 characters or one chapter,
+  `specs.knowledge_chapters` is off, or the job was refused (no AI connection, the daily limit): `knowledge_chapters_not_described` in the
+  log says why, and the next look tries again. After a job that failed it is tried again a day later at the earliest.
+- **A sentence is wrong**: delete the file's rows in `knowledge_chapters`. They are written again at the next look at the outline.
+- **"The file was read anew since that section was named"**: that is right after a new version, **Read again** or hidden values. The agent asks for the
+  outline again.
+- **An answer names a chapter as not read that it quotes**: it knew the passage from the search or from its prompt, and did not open the chapter.
+- **Turn it off**: `specs.knowledge_outline`, or only the sentences: `specs.knowledge_chapters` ([kill-switches.md](kill-switches.md#specsknowledge_outline)).
 
 ## Files with a password
 

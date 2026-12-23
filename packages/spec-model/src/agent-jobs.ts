@@ -69,15 +69,25 @@ export interface SpecAgentWithdrawn {
   reason: 'archived' | 'deleted' | 'out_of_scope' | 'no_access' | 'no_longer_applies' | null;
 }
 
+/** TRC-4: the days a file holds from and until (`YYYY-MM-DD`; both belong to it), and whether today is among them. */
+export interface SpecAgentValidity {
+  from: string | null;
+  to: string | null;
+  holds: 'now' | 'not_yet' | 'ended';
+}
+
 /**
  * SRC-1: where a knowledge file's original is: its source's name, its address there, and whether it still counts (`true`:
- * it is not there any more). A file that a person added and marked as withdrawn has no source (`name: null`).
+ * it is not there any more). A file that a person added and marked as withdrawn, or gave days it holds from or until, has no
+ * source (`name: null`).
  */
 export interface SpecAgentKnowledgeOrigin {
   name: string | null;
   /** The original's `https` address; null when the source gave none. */
   url: string | null;
   withdrawn: boolean | SpecAgentWithdrawn;
+  /** TRC-4: absent for a file without such days. */
+  validity?: SpecAgentValidity;
 }
 
 const WITHDRAWN_WHY: Record<NonNullable<SpecAgentWithdrawn['reason']>, string> = {
@@ -88,19 +98,31 @@ const WITHDRAWN_WHY: Record<NonNullable<SpecAgentWithdrawn['reason']>, string> =
   no_longer_applies: 'a person said that it no longer applies',
 };
 
+/** TRC-4: the period in words, and whether what the file says holds today. */
+export function validityWords({ from, to, holds }: SpecAgentValidity): string {
+  const period = from !== null && to !== null ? `Valid from ${from} until ${to}` : from !== null ? `Valid from ${from}` : `Valid until ${to}`;
+  if (holds === 'ended') return `${period}: that is over, so it does not hold today.`;
+  return holds === 'not_yet' ? `${period}: not yet, so it does not hold today.` : `${period}: it holds today.`;
+}
+
+/** TRC-4: what the agent does with these lines, in the chat and in jobs. */
+export const KNOWLEDGE_VALIDITY_RULES =
+  'A knowledge file whose lines say "Valid from …" or "Valid until …" holds in that period only, both days included. Name the period with each rule you take from it. Where files say different things for different periods, name each rule with its period, and first the one that holds today, unless the question is about another time. Never give a rule that is over or has not begun as the one of today.';
+
 /**
  * SRC-1: that origin as a line inside the file's own `<untrusted_…>` tag, never outside it: a script chose the name and
  * the address. The caller makes closing tags in it harmless (`escapeUntrustedData`), as in the rest of the tag.
  */
 export function knowledgeOriginLine(origin: SpecAgentKnowledgeOrigin | null | undefined): string | null {
   if (!origin) return null;
-  const { name, url, withdrawn } = origin;
+  const { name, url, withdrawn, validity } = origin;
   const parts = [
     name === null ? '' : `A copy from the source ${oneLine(name)}.`,
     // TRC-3: what it says is not what holds now, and why
     typeof withdrawn === 'object'
       ? `Withdrawn on ${withdrawn.at.slice(0, 10)}: ${withdrawn.reason ? WITHDRAWN_WHY[withdrawn.reason] : 'the original is no longer at its source'}. It says what held before, not what holds now.`
       : withdrawn ? 'It is no longer there, so it may be out of date.' : '',
+    validity ? validityWords(validity) : '',
     url ? `The original: ${oneLine(url)}` : '',
   ].filter(Boolean);
   return parts.length > 0 ? `[${parts.join(' ')}]` : null;
@@ -147,7 +169,15 @@ export interface SpecAgentJobTools {
   project: string;
   /** OPS-16's `specs.knowledge` is on: the knowledge tools answer. */
   knowledge: boolean;
+  /** TRC-8: `read_knowledge_outline` answers too, and the search names the sections of further hits. */
+  outline?: boolean;
+  /** TRC-4: the knowledge tools say from which and until which day a file holds. */
+  validity?: boolean;
 }
+
+/** TRC-8: how an agent reads a file that is too long for one look, in the chat and in jobs. */
+export const LONG_KNOWLEDGE_FILE_RULES =
+  'A long knowledge file: look at read_knowledge_outline first. It lists the headings with page and length, each with the id of its section. search_knowledge shows at most two passages of a file and names, below its hits, the other sections of it that match. A rule can be spread over many chapters: read every section that matches, with read_knowledge_file and its id as section, before you say what the file says.';
 
 /**
  * GRN-6.1: a source the person picked for the job ("Use these sources"), as platform-api read it as that person when
@@ -196,6 +226,8 @@ export interface SpecAgentCodeSnippet {
   related?: readonly string[];
   /** The character set of the file, as `Windows-1252`; absent for UTF-8 (CIX-9). The passage is converted. */
   charset?: string;
+  /** The passage is a process or a decision table in words, not as the file writes it (CIX-8): `BPMN`, `DMN`, `Drools decision table`. */
+  inWords?: string;
 }
 
 /** A design target gets at most this many code snippets, of at most this many characters of text in all (SAG-07). */
@@ -527,6 +559,8 @@ function toolsSection(tools: SpecAgentJobTools, openPoints: boolean): string[] {
       "- search_knowledge to find the team's knowledge files, by words and by what they mean (a hit whose match is meaning may be about something else: read it in its file before you quote it), and read_knowledge_file to read one whole: it answers a page at a time, so call it again with its next value as cursor until next is null. view_knowledge_image looks at a knowledge file that is an image (a screen, a whiteboard, a diagram).",
     );
   }
+  if (tools.knowledge && tools.validity) lines.push(`- ${KNOWLEDGE_VALIDITY_RULES}`);
+  if (tools.knowledge && tools.outline) lines.push(`- ${LONG_KNOWLEDGE_FILE_RULES} The chapters you did not read are named with your suggestions.`);
   if (openPoints) lines.push('- list_open_points for what is not settled in the project, and what was decided about it.');
   lines.push(
     `- Where a tool asks for them, pass organisation "${untrustedAttr(oneLine(tools.organisation))}" (the organisation's slug) and project "${untrustedAttr(oneLine(tools.project))}".`,
@@ -685,6 +719,9 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
     if (code.some((s) => s.related?.length)) {
       lines.push('Some code is kept in two halves: the specification and the body of an Oracle package, a .NET page and its code file. other-half says in which file and line the half that a passage does not show is.');
     }
+    if (code.some((s) => s.inWords)) {
+      lines.push('in-words names what the file is written in (a process in BPMN, a decision table in DMN or of Drools): the passage says in words what the file holds, and lines are those of the file.');
+    }
     if (code.some((s) => s.charset)) lines.push('charset names the character set of a file that is not in UTF-8; the passage is shown converted.');
   }
   lines.push('');
@@ -719,6 +756,8 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
   if ([...sources, ...(input.knowledge ?? [])].some((s) => (s.readingNotes ?? []).length > 0)) lines.push(READING_NOTES_RULE, '');
   if ([...sources, ...(input.knowledge ?? [])].some((s) => knowledgeStateLine(s.state) !== null)) lines.push(STATE_RULE, '');
   if ([...sources, ...(input.knowledge ?? [])].some((s) => typeof s.origin?.withdrawn === 'object')) lines.push(WITHDRAWN_RULE, '');
+  // with the tools it stands beside them
+  if (!(input.tools?.knowledge && input.tools.validity) && [...sources, ...(input.knowledge ?? [])].some((s) => s.origin?.validity !== undefined)) lines.push(KNOWLEDGE_VALIDITY_RULES, '');
 
   lines.push(
     '## Data',
@@ -764,7 +803,7 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
   }
   for (const snippet of code) {
     lines.push(
-      `<untrusted_code repository="${untrustedAttr(snippet.repository)}" path="${untrustedAttr(snippet.path)}" lines="${snippet.startLine}-${snippet.endLine}"${snippet.related?.length ? ` other-half="${untrustedAttr(snippet.related.join(', '))}"` : ''}${snippet.charset ? ` charset="${untrustedAttr(snippet.charset)}"` : ''}>`,
+      `<untrusted_code repository="${untrustedAttr(snippet.repository)}" path="${untrustedAttr(snippet.path)}" lines="${snippet.startLine}-${snippet.endLine}"${snippet.related?.length ? ` other-half="${untrustedAttr(snippet.related.join(', '))}"` : ''}${snippet.charset ? ` charset="${untrustedAttr(snippet.charset)}"` : ''}${snippet.inWords ? ` in-words="${untrustedAttr(snippet.inWords)}"` : ''}>`,
       escapeUntrustedData(snippet.text),
       '</untrusted_code>',
       '',

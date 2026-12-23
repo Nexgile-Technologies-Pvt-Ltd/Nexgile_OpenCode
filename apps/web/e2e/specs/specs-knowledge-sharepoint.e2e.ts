@@ -10,6 +10,9 @@
  *   the confirmed change does.
  * - A place over the limit cannot be started and says what to do; the same place again, and an answer of somebody else,
  *   are told in words.
+ * - SRC-14 (#917): a list and the pages of a site stand beside its libraries with their numbers. They are chosen as a whole; a
+ *   row of the list is found with its values, changed rows are one new version, a draft and a list that is too long are left
+ *   out with their reasons, and a page names the picture it does not have.
  * - Editors and Viewers see that other numbers wait and no button; with the feature off the buttons are gone, and what is
  *   copied goes on.
  * axe on each step, and nothing scrolls sideways at 320 px. What it shares with Confluence is tested by
@@ -31,7 +34,7 @@ const p = (key: string, values?: Record<string, string | number>) => en(`specs.k
 /** A count and a copy run in the stack's jobs; the page reads them every few seconds. */
 const JOBS_MS = 60_000
 
-async function order(command: 'app' | 'site' | 'library' | 'file' | 'fail', body: Record<string, unknown>): Promise<void> {
+async function order(command: 'app' | 'site' | 'library' | 'file' | 'list' | 'sitepage' | 'fail', body: Record<string, unknown>): Promise<void> {
   const answer = await fetch(`${stack.fakeDocuments}/_dev/${command}`, { method: 'POST', body: JSON.stringify(body) })
   if (!answer.ok) throw new Error(`the fake refused ${command}: ${answer.status} ${await answer.text()}`)
 }
@@ -70,6 +73,12 @@ const row = (page: Page, name: string) => page.locator('[data-knowledge-connecte
 const total = (page: Page) => dialog(page).locator('[data-counted-total]')
 const nameOf = (site: string) => `${site} - Documents`
 const filesOf = async (team: SpecsTeam, projectId: string) => (await clientOf(team).call('specs.knowledge.project.list', { params: { orgId: team.orgId, projectId } })).items
+
+/** SRC-6: everyone in the project reads the copies. The rules of the people at the source are in specs-knowledge-readers.e2e.ts. */
+async function forEveryone(page: Page) {
+  await dialog(page).locator('[data-choice="readers:everyone"]').check()
+  await dialog(page).locator('[data-readers-sure]').check()
+}
 
 async function fits320(page: Page) {
   const before = page.viewportSize()!
@@ -205,7 +214,8 @@ test('an Owner chooses a library by keyboard, reads the numbers before anything 
     // Archive with the folder in it, the PNG, the HEIC, the empty file, and the draft
     expect(await left()).toEqual({ filter_folder: 2, filter_type: 1, unsupported_type: 1, empty_file: 1, not_published: 1 })
     await expect(dialog(page).locator('[data-choose-status]')).toContainText('8 files')
-    await expect(dialog(page).locator('[data-counted-readers]')).toHaveText(c('readersProject', { system: 'SharePoint' }))
+    await expect(dialog(page).locator('[data-choice="readers:source"]')).toBeChecked()
+    await expect(dialog(page)).toContainText('SharePoint')
     expect(await filesOf(team, project.id)).toEqual([])
     await fits320(page)
   })
@@ -232,6 +242,7 @@ test('an Owner chooses a library by keyboard, reads the numbers before anything 
     await enter(page, '[data-knowledge-review]')
     await expect(total(page)).toContainText('4 left out')
     await dialog(page).locator('[data-choose-name]').fill('Rules of the shop')
+    await forEveryone(page)
     await enter(page, '[data-choose-start]')
     await expect(dialog(page)).toHaveCount(0)
     await expect(mine.locator('[data-knowledge-connected-name]')).toBeFocused()
@@ -269,6 +280,7 @@ test('what is copied is changed only after its numbers were confirmed', async ({
   await openShown(page, team, knowledge(team, project.key), add(page))
   await countLibrary(page, sp.open.name)
   await expect(total(page)).toHaveText(/^3 files, /, { timeout: JOBS_MS })
+  await forEveryone(page)
   await dialog(page).locator('[data-choose-start]').click()
   const mine = row(page, nameOf(sp.open.name))
   await expect(mine).toHaveAttribute('data-knowledge-connected-phase', 'synced', { timeout: JOBS_MS })
@@ -282,6 +294,8 @@ test('what is copied is changed only after its numbers were confirmed', async ({
     await dialog(page).locator('[data-choose-count]').click()
     await expect(dialog(page).locator('[data-counted-gone="1"]')).toBeVisible({ timeout: JOBS_MS })
     await expect(dialog(page).locator('[data-choose-name]')).toHaveCount(0)
+    // who reads the copies was said when it started, and is changed in its row
+    await expect(dialog(page).locator('[data-choice^="readers:"]')).toHaveCount(0)
   }
   await leaveOutOld()
   await fits320(page)
@@ -327,6 +341,125 @@ test('what is copied is changed only after its numbers were confirmed', async ({
   await expect(mine.locator('[data-knowledge-change]')).toHaveCount(0)
   await expect(mine.locator('[data-knowledge-sync-now]')).toBeEnabled()
   await expect(mine.locator('[data-knowledge-remove-source]')).toBeVisible()
+})
+
+test('a list and the pages of a site are chosen as a whole, copied, found, and follow what changes there', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(300_000)
+  const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  const project = await createProject(team, { name: 'Limits', key: 'LIM' })
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  const sp = await connected(team)
+  const [country, rule] = [`landia${sp.tag}`, `narwhal${sp.tag}`]
+  const list = (body: Record<string, unknown>) => order('list', { site: sp.open.path, list: 'Countries', columns: ['Title', 'Order limit', 'State'], ...body })
+  await list({ rows: 299 })
+  await list({ add: { Title: country, 'Order limit': '750', State: 'Open' } })
+  await order('list', { site: sp.open.path, list: 'Every order', rows: 20_001 })
+  const sitePage = (title: string, more: Record<string, unknown>) => order('sitepage', { site: sp.open.path, page: title, ...more })
+  await sitePage('Working from home', { html: `<h2>How often</h2><p>The ${rule} rule: two days a week.</p>`, webParts: ['Image'] })
+  await sitePage('Summer party', { html: '<p>Not decided yet.</p>', publish: false })
+
+  const place = (name: string) => dialog(page).locator('[data-place]').filter({ hasText: name })
+  const open = async (name: string) => {
+    await add(page).click()
+    await dialog(page).getByRole('button', { name: sp.open.name, exact: true }).click()
+    await expect(place(name)).toBeVisible()
+  }
+  const choose = async (name: string) => {
+    await dialog(page).getByRole('button', { name: p('chooseOf', { name }) }).focus()
+    await page.keyboard.press('Enter')
+    await expect(dialog(page).locator('[data-place-chosen]')).toBeFocused()
+  }
+  const listRow = row(page, `${sp.open.name} - Countries`)
+  const pagesRow = row(page, `${sp.open.name} - Site pages`)
+  const find = async (who: Page, words: string, name: string) => {
+    await who.locator('[data-knowledge-search]').fill(words)
+    await who.keyboard.press('Enter')
+    await expect(who.locator('[data-knowledge-hits]')).toContainText(name)
+  }
+
+  await test.step('what a site has: its library opens, its pages and lists do not, and say how much is in them', async () => {
+    await openShown(page, team, knowledge(team, project.key), add(page))
+    await open('Countries')
+    await expect(dialog(page).locator('[data-place]')).toHaveCount(4)
+    await expect(place('Countries')).toContainText('List, 300 rows')
+    await expect(place('Every order')).toContainText('List, 1,000 rows or more')
+    await expect(place('Site pages')).toContainText('2 pages')
+    for (const name of ['Countries', 'Site pages']) await expect(place(name).locator('[data-place-open]')).toHaveCount(0)
+    await fits320(page)
+  })
+
+  await test.step('a list: nothing to leave out, one file, and its numbers before it starts', async () => {
+    await choose('Countries')
+    await expect(dialog(page).locator('[data-place-chosen]')).toHaveText(`${sp.open.name} / Countries`)
+    await expect(dialog(page).locator('[data-place-help="list"]')).toContainText('The list becomes one file')
+    await expect(dialog(page).locator('[data-place-type], [data-place-folders-toggle]')).toHaveCount(0)
+    await fits320(page)
+    // another place: the site is open where the person was
+    await enter(page, '[data-place-another]')
+    await expect(dialog(page).locator('[data-place-here]')).toHaveText(sp.open.name)
+    await choose('Countries')
+    await enter(page, '[data-choose-count]')
+    await expect(total(page)).toHaveText('1 file', { timeout: JOBS_MS })
+    await expect(dialog(page)).toContainText(p('count.noSize'))
+    await expect(dialog(page).locator('[data-choose-filters]')).toHaveCount(0)
+    expect(await filesOf(team, project.id)).toEqual([])
+    await fits320(page)
+    await forEveryone(page)
+    await enter(page, '[data-choose-start]')
+    await expect(listRow).toHaveAttribute('data-knowledge-connected-phase', 'synced', { timeout: JOBS_MS })
+    // of a library what is left out can be changed later; here there is nothing to change
+    await expect(listRow.locator('[data-knowledge-change]')).toHaveCount(0)
+  })
+
+  await test.step('one country is found with the values of its row, also by a Viewer, who has no button to choose', async () => {
+    await expect(async () => {
+      expect((await filesOf(team, project.id)).map((f) => `${f.name} ${f.status} ${f.currentVersion}`)).toEqual(['Countries.md ready 1'])
+    }).toPass({ timeout: JOBS_MS })
+    const theirs = team.people[VIEWER]!.page
+    await openShown(theirs, team, knowledge(team, project.key), theirs.locator('[data-knowledge-search]'))
+    await expect(add(theirs)).toHaveCount(0)
+    await find(theirs, country, 'Countries.md')
+    await expect(theirs.locator('[data-knowledge-hits]')).toContainText('750')
+  })
+
+  await test.step('two changed rows are one new version', async () => {
+    await list({ change: { id: 300, 'Order limit': '9999' } })
+    await list({ change: { id: 7, 'Order limit': '1' } })
+    await listRow.locator('[data-knowledge-sync-now]').click()
+    await expect(async () => {
+      expect((await filesOf(team, project.id)).map((f) => `${f.name} ${f.status} ${f.currentVersion}`)).toEqual(['Countries.md ready 2'])
+    }).toPass({ timeout: JOBS_MS })
+  })
+
+  await test.step('the pages of the site: a draft is left out, and the text of a page is found', async () => {
+    await open('Site pages')
+    await choose('Site pages')
+    await expect(dialog(page).locator('[data-place-help="pages"]')).toContainText('Each published page becomes one file')
+    await fits320(page)
+    await enter(page, '[data-choose-count]')
+    await expect(total(page)).toHaveText('2 files, 1 left out', { timeout: JOBS_MS })
+    await expect(dialog(page).locator('[data-left-out="not_published"]')).toHaveText('1 that was never published')
+    await fits320(page)
+    await forEveryone(page)
+    await enter(page, '[data-choose-start]')
+    await expect(pagesRow).toHaveAttribute('data-knowledge-connected-phase', 'synced', { timeout: JOBS_MS })
+    await expect(async () => {
+      expect((await filesOf(team, project.id)).map((f) => `${f.name} ${f.status}`).sort()).toEqual(['Countries.md ready', 'Working from home.html ready'])
+    }).toPass({ timeout: JOBS_MS })
+    await reloadShown(page, team, page.locator('[data-knowledge-search]'))
+    await find(page, rule, 'Working from home.html')
+    await expect(page.locator('[data-knowledge-hits]').getByRole('link', { name: /original of Working from home\.html/ })).toHaveAttribute('href', new RegExp(`^https://fabrikam\\.sharepoint\\.com${sp.open.path}/SitePages/`))
+    await expectNoSeriousViolations(page)
+  })
+
+  await test.step('a list that is too long is left out, with the reason in the numbers', async () => {
+    await open('Every order')
+    await choose('Every order')
+    await enter(page, '[data-choose-count]')
+    await expect(dialog(page).locator('[data-left-out="too_many_rows"]')).toHaveText('1 list with more than 20,000 rows', { timeout: JOBS_MS })
+    await expect(dialog(page).locator('[data-counted-files="0"]')).toContainText('There is nothing to copy now.')
+    await fits320(page)
+  })
 })
 
 test('a place that is too large, the same place again, a folder that is gone and an answer of somebody else are told in words', async ({ page, browser, specsTeam, consoleGuard }) => {

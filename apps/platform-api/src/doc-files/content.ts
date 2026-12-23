@@ -82,6 +82,8 @@ export interface DocFileHead {
   title: string
   /** The lines under the title: the project, the version and state, the date. */
   subtitles: string[]
+  /** Under them in a PDF that is published (SRC-17): what the file is, and the way back. */
+  banner?: PageBanner
   version: string
   state: string
   project: string
@@ -114,6 +116,27 @@ export interface DocFileJob {
   items: DocFileItem[]
   /** The name of the organisation's template in the folder (`word-template.ts` cleaned it when it was uploaded). */
   template: string | null
+}
+
+/** The words above a page that is published (SRC-17): sentences, and the link back. */
+export interface PageBanner {
+  text: string
+  /** A sentence that must not be overlooked, such as that a newer version is being worked on. */
+  notice: string | null
+  link: { href: string; text: string }
+}
+
+/** `job.json` of the operation `pages`: documents as pages of Confluence, in storage format. */
+export interface PagesJob {
+  words: DocFileWords
+  /** The titles of the pages that `document:<id>` links lead to, by id. */
+  titles: Record<string, string>
+  pages: { kind: SpecDocumentKind; file: string; banner: PageBanner }[]
+}
+
+/** What it answers: of each page the file with its body, and the pictures to attach, each in a file. */
+export interface PagesMade {
+  pages: { storage: string; files: { name: string; type: string; file: string }[] }[]
 }
 
 /** What the maker answers. */

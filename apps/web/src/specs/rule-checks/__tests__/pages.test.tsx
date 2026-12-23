@@ -141,6 +141,15 @@ describe('the last answer', () => {
     expect(textOf(html)).toBe('Your last answer: Right. Rule number 1 holds. Somebody else gave another answer. See both answers')
     expect(html).toMatch(/href="\/o\/acme-dev\/specs\/NEX\/[^"]*12"/)
   })
+  test('RUL-4: the software does it wrong too: the document stays, and the way to the point that asks', () => {
+    const doubted = { answer: answer('corrected', { right: 'Rule number one holds.', codeWrong: true }), openPoint: 12 }
+    const html = render(<LastAnswer note={note('corrected', { notSuggested: 'code_wrong' }, doubted)} place={PLACE} onChange={null} />)
+    expect(textOf(html)).toBe('Your last answer: Not right. Rule number 1 holds. Rule number one holds. Your words are stored. The document says what the software does today, so it stays as it is. The person who asked you decides whether the software is changed. See the question whether the software is wrong')
+    expect(html).toMatch(/href="\/o\/acme-dev\/specs\/NEX\/[^"]*12"/)
+    expect(textOf(render(<AnswerRow check={check(1, doubted)} place={PLACE} onChange={nothing} />))).toContain('See the question whether the software is wrong')
+    // while that is turned off the words are a suggestion: the point is about two answers
+    expect(textOf(render(<AnswerRow check={check(1, { ...doubted, suggestion: { id: id(70), status: 'pending' } })} place={PLACE} onChange={nothing} />))).toContain('Somebody else gave another answer. See both answers')
+  })
   test('a rule that left the queue by itself is named, without a way to change an answer that is not there', () => {
     expect(view({ kind: 'gone', check: check(4) })).toBe('This rule no longer needs your answer: Rule number 4 holds.')
   })
@@ -207,6 +216,10 @@ describe('the sender sees', () => {
     // asked again because the rule has other words: what was said before is an earlier answer
     expect(row([one({ earlierWording: true, answers: [answer('confirmed', { wording: 'It held.' })] })])).toContain(`waits · asked on ${ON} The answer was about other words: It held. 1 earlier answer right`)
     expect(row([one({ state: 'confirmed', answers: [answer('confirmed')] })], { needed: 2, openPoint: 7 })).toContain('Not confirmed: two people must say that it is right Billing People disagree: decide')
+    // RUL-4: the point asks whether the software is wrong, unless the words became a suggestion
+    const doubted = (over: Partial<CheckedRule['checks'][number]> = {}) => row([one({ state: 'corrected', answers: [answer('corrected', { right: 'It holds twice.', codeWrong: true })], ...over })], { openPoint: 7 })
+    expect(doubted()).toContain('Is the software wrong? Decide')
+    expect(doubted({ suggestionId: id(9) })).toContain('People disagree: decide')
   })
   test('what they chose to see stays in the address, and a made-up address is ignored', () => {
     const chosen: ProgressFilters = { by: 'me', show: 'nobody', person: id(3), feature: id(4) }

@@ -159,8 +159,10 @@ export const AnsweredRuleCheck = z.strictObject({
   /**
    * Why a correction, which is kept with the answer, is not a suggestion in the document: `overlap` when another one
    * changes the same words already, `full` when the document has as many as it may. The same answer again tries again.
+   * `code_wrong` (RUL-4): the code does it wrong too, so the document stays as it is, and `check.openPoint` is about what
+   * is right (null when there could be none).
    */
-  notSuggested: z.enum(['overlap', 'full']).nullable(),
+  notSuggested: z.enum(['overlap', 'full', 'code_wrong']).nullable(),
 })
 export type AnsweredRuleCheck = z.infer<typeof AnsweredRuleCheck>
 

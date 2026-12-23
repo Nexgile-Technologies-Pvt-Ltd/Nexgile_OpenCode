@@ -1,5 +1,6 @@
 /** Pieces the repository dialogs share (SPC-13 step 6). */
 import { useTranslation } from 'react-i18next'
+import type { SpecRepoStatus } from '@nexgile/platform-client'
 import type { RepoProblem } from './model'
 
 /** A repository connected to the project, as the dialogs offer it. */
@@ -10,7 +11,7 @@ export interface RepoChoice {
   removed: boolean
   specsRoot?: string
   /** RUN-19: a GitLab repository's export opens a merge request. */
-  provider?: 'github' | 'gitlab' | 'generic'
+  provider?: SpecRepoStatus['provider']
 }
 
 /** At most this many paths of a refusal are listed; the rest are counted. */

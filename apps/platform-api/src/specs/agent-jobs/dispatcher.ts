@@ -44,6 +44,8 @@ import { SPEC_AGENT_CODE_SNIPPETS_MAX, SPEC_AGENT_CODE_SNIPPETS_MAX_CHARS, type 
 import { ApiError } from '../../http/errors.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
+import { KNOWLEDGE_OUTLINE_FLAG } from '../../knowledge/outline/switch.ts'
+import { validityOn } from '../../knowledge/validity/switch.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { HOSTED_RUNNER_SLUG } from '../../modules/ai-settings/hosted-model.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
@@ -73,6 +75,7 @@ import {
   type AgentJobRequestPlan,
   type AgentJobsEnv,
   type FinishInput,
+  type RunnerQuestions,
 } from './service.ts'
 import { RULE_CERTAINTY_FLAG } from '../rule-certainty.ts'
 import { promptTerms } from '../terms.ts'
@@ -311,6 +314,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
         return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'refused', errorCode: 'feature_disabled' }) }
       }
       if (!job.requestedBy) return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'failed', errorCode: 'target_gone', errorDetail: 'requester_deleted' }) }
+      const askedBy = job.requestedBy
       // ACC-2: no default AI connection that reaches the project's agent workspace: no runner is woken
       const readiness = await agentReadiness(tx, job.projectId, { flagOn: true, canFix: false, hosted: env.hostedModel ?? null })
       if (!readiness.ready) {
@@ -331,25 +335,26 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
         const specsTools = await specsToolsOf(env, tx, job)
         // GRN-6.2: a draft or refine is asked where it had to guess while `specs.agent_job_guesses` is on for the person who asked
         const guesses = Boolean(kind.takesSources && job.requestedBy && env.flagEnabled('specs.agent_job_guesses', { orgId: job.orgId, userId: job.requestedBy }))
-        plan = await kind.buildRequest(tx, job, {
+        // SRC-6: what the prompt says of files is what that person may read of them
+        plan = await tx.readFilesAs({ userId: askedBy }, async () => kind.buildRequest(tx, job, {
           repositoryAvailable: facts.repositoryIds.length > 0,
           openOnDemand: facts.unreadNames.length === 0,
           specsTools,
           sources: await sourcesOf(env, tx, job, specsTools),
-          drawings: env.flagEnabled('specs.knowledge_drawings', { orgId, userId: job.requestedBy }),
-          pastVersions: env.flagEnabled('specs.past_versions', { orgId, userId: job.requestedBy }) && env.flagEnabled('specs.knowledge', { orgId, userId: job.requestedBy }),
+          drawings: env.flagEnabled('specs.knowledge_drawings', { orgId, userId: askedBy }),
+          pastVersions: env.flagEnabled('specs.past_versions', { orgId, userId: askedBy }) && env.flagEnabled('specs.knowledge', { orgId, userId: askedBy }),
           guesses,
           namedSources: await namesSources(env, tx, job, Boolean(kind.takesSources)),
           openPoints: await namesOpenPoints(env, tx, job, Boolean(kind.takesSources)),
           // REG-4: what nobody could tell the agent is an assumption, with or without knowledge files
           assumptions: Boolean(kind.takesSources && job.requestedBy && env.openPoints && openPointsOn(env.openPoints, orgId, job.requestedBy)),
           // SSK-2.2: the team's writing rules of the target's kind, unless the kill switch is off
-          skillRules: env.flagEnabled('specs.skill_rules', { orgId, userId: job.requestedBy }),
+          skillRules: env.flagEnabled('specs.skill_rules', { orgId, userId: askedBy }),
           // DSI-4: the project's terms that occur in what the job works on, unless the kill switch is off
-          terms: (about) => promptTerms(tx, env, { ...about, projectId: job.projectId, ...(job.requestedBy ? { userId: job.requestedBy } : {}) }),
+          terms: (about) => promptTerms(tx, env, { ...about, projectId: job.projectId, userId: askedBy }),
           // IMP-3: which rules of its features the spec changes; RUL-2: and which of them are uncertain
-          ruleStates: env.flagEnabled('specs.rule_states', { orgId, userId: job.requestedBy }) ? { at: ctx.now(), certainty: env.flagEnabled(RULE_CERTAINTY_FLAG, { orgId, userId: job.requestedBy }) } : null,
-        })
+          ruleStates: env.flagEnabled('specs.rule_states', { orgId, userId: askedBy }) ? { at: ctx.now(), certainty: env.flagEnabled(RULE_CERTAINTY_FLAG, { orgId, userId: askedBy }) } : null,
+        }))
       } catch (err) {
         if (err instanceof AgentJobTargetGone) return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'failed', errorCode: err.code, errorDetail: err.detail }) }
         throw err
@@ -411,7 +416,7 @@ async function specsToolsOf(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow): Pro
   const [names] = await tx.named('specs.agent_jobs.tools_names')<{ key: string; orgSlug: string }>`
     select p.key, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${job.projectId}`
   if (!names?.key || !names.orgSlug) return null
-  return { organisation: names.orgSlug, project: names.key, knowledge: env.flagEnabled('specs.knowledge', who) }
+  return { organisation: names.orgSlug, project: names.key, knowledge: env.flagEnabled('specs.knowledge', who), outline: env.flagEnabled(KNOWLEDGE_OUTLINE_FLAG, who), validity: validityOn(tx.orgId) }
 }
 
 /**
@@ -441,6 +446,7 @@ async function jobToken(env: AgentJobsEnv, ctx: JobContext, job: AgentJobRow, pl
       scopes: ['specs:read'],
       ttlSeconds: agentJobTokenSeconds(env.config.jobTimeoutMs),
       now: new Date(env.now()),
+      jobId: job.id,
     })
     return issued.accessToken
   } catch (err) {
@@ -531,13 +537,21 @@ async function codeOf(env: AgentJobsEnv, job: AgentJobRow, workspaceId: string, 
 }
 
 /**
- * SAG-06: the plan's `prepare` (the prompt made outside the transaction). Null when the job ended or was put back (then
- * the PLT-02 job is failed, to be tried again).
+ * SAG-06: the plan's `prepare`, or DBR-3.2's `collect` (the prompt made outside the transaction). Null when the job ended
+ * or was put back (then the PLT-02 job is failed, to be tried again).
  */
-async function preparedPrompt(env: AgentJobsEnv, ctx: JobContext, job: AgentJobRow, prepare: () => Promise<string>): Promise<string | null> {
+async function preparedPrompt(env: AgentJobsEnv, ctx: JobContext, job: AgentJobRow, prepare: () => Promise<string | AgentJobOutcome>): Promise<string | null> {
   try {
-    return await prepare()
+    const made = await prepare()
+    if (typeof made === 'string') return made
+    await endJob(env, job.orgId, job.id, endOf(made))
+    return null
   } catch (err) {
+    // `collect` asks the runner
+    if (err instanceof RunnerCallError) {
+      await unreachable(env, ctx, job, err, detailOf(err))
+      return null
+    }
     if (err instanceof AgentJobTargetGone) {
       await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: err.code, errorDetail: err.detail })
       return null
@@ -606,7 +620,11 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
   } catch (err) {
     return unreachable(env, ctx, job, err, detailOf(err))
   }
-  const prompt = (prepared ?? (await promptWithContext(env, job, workspaceId, p, actingFor))) + (p.notRead.length > 0 ? notReadNote(p.notRead) : '') + (await submodulesOfJob(env, job.orgId, workspaceId, p))
+  const { collect } = p.plan
+  const runner: RunnerQuestions = { ask: (channel, payload, timeoutMs) => env.runnerCalls.callRunner(target, channel, [runnerWs.id, payload], { service: 'specs-agent', actingFor, timeoutMs }) }
+  const collected = collect ? await preparedPrompt(env, ctx, job, () => collect(runner)) : undefined
+  if (collected === null) return
+  const prompt = collected ?? (prepared ?? (await promptWithContext(env, job, workspaceId, p, actingFor))) + (p.notRead.length > 0 ? notReadNote(p.notRead) : '') + (await submodulesOfJob(env, job.orgId, workspaceId, p))
   // KB-1.2: the Specs read tools, as the person who asked; revoked when the wait ends, or below when there is none
   const token = await jobToken(env, ctx, job, p.plan)
   if (p.plan.needsTools && !token) return void (await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'turn_failed', errorDetail: 'no_tools' }))
@@ -794,6 +812,12 @@ async function waitForResult(env: AgentJobsEnv, job: AgentJobRow, runnerWsId: st
   }
 }
 
+/** How a job ends with what its kind made of it. */
+function endOf(outcome: AgentJobOutcome) {
+  const counts = { suggestionCount: outcome.suggestionCount ?? 0, skippedCount: outcome.skippedCount ?? 0, guessCount: outcome.guessCount ?? 0 }
+  return 'error' in outcome ? { status: outcome.status ?? ('failed' as const), errorCode: outcome.error, errorDetail: outcome.detail ?? null, ...counts } : { status: 'succeeded' as const, ...counts }
+}
+
 const RUNNER_ERRORS: Readonly<Record<string, AgentJobErrorCode>> = { cost_limit: 'cost_limit', timeout: 'timeout', canceled: 'canceled', turn_failed: 'turn_failed' }
 
 /** The runner's answer: a failed turn ends with its code; a reply becomes suggestions through the kind. */
@@ -820,16 +844,10 @@ async function processResult(env: AgentJobsEnv, job: AgentJobRow, result: SpecAg
     env.logger.error('Agent job: the answer could not become suggestions', { event: 'specs.agent_job.result_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
     outcome = { error: 'turn_failed', detail: 'suggestions_failed' }
   }
-  const counts = { suggestionCount: outcome.suggestionCount ?? 0, skippedCount: outcome.skippedCount ?? 0, guessCount: outcome.guessCount ?? 0 }
-  const ended = await endJob(
-    env,
-    job.orgId,
-    job.id,
-    'error' in outcome ? { status: outcome.status ?? 'failed', errorCode: outcome.error, errorDetail: outcome.detail ?? null, ...counts, usage } : { status: 'succeeded', ...counts, usage },
-  )
-  if (!ended && counts.suggestionCount > 0) {
+  const ended = await endJob(env, job.orgId, job.id, { ...endOf(outcome), usage })
+  if (!ended && outcome.suggestionCount) {
     // cancelled while its suggestions were written: they stay pending until a person accepts or rejects them (logged, ids only)
-    env.logger.warn('Agent job ended before its suggestions were counted', { event: 'specs.agent_job.late_suggestions', job_id: job.id, org_id: job.orgId, suggestion_count: counts.suggestionCount })
+    env.logger.warn('Agent job ended before its suggestions were counted', { event: 'specs.agent_job.late_suggestions', job_id: job.id, org_id: job.orgId, suggestion_count: outcome.suggestionCount })
   }
 }
 

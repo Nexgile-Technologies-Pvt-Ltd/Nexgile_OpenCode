@@ -14,6 +14,7 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { FakeLibrary } from '../../../test/fakes/fake-graph.ts'
+import type { Person } from '../../../test/helpers/two-orgs.ts'
 import { removeConnection, updateConnection } from '../connections/service.ts'
 import { listNotCopied } from '../sources.ts'
 import { mapConnectionWords } from '../states/store.ts'
@@ -229,6 +230,81 @@ describe('published versions', () => {
     expect(await states(id)).toEqual({ 'One.md': 'unknown -', 'Three.md': 'unknown -', 'Two.md': 'unknown -' })
     const refused = server.seen.filter((s) => s.path.includes('listItem')).length
     expect(refused).toBe(1)
+  })
+
+  test("the columns with a file's days (TRC-4): an Admin names them, everything is listed again, and a day that changes there changes here without the bytes being read", async () => {
+    const columns = (who: Person, body: unknown, id = connectionId) => w.call(who, 'PUT', `/api/v1/orgs/${A}/knowledge-connections/${id}/validity`, { columns: body })
+    const days = async (sourceId: string) => Object.fromEntries(((await w.t.admin`select name, valid_from::text as f, valid_to::text as t from knowledge_files where source_id = ${sourceId} and status <> 'deleted' order by name`) as Array<{ name: string; f: string | null; t: string | null }>).map((r) => [r.name, [r.f, r.t]]))
+    // a column with a date holds the midnight of its day at the site, in UTC: here in Vienna, Seattle and Auckland
+    library.addFile('Vienna.md', 'five days')
+    library.field('Vienna.md', 'Valid_x0020_from', '2026-12-31T23:00:00Z')
+    library.field('Vienna.md', 'ValidUntil', '2027-06-29T22:00:00Z')
+    library.addFile('Seattle.md', 'two days')
+    library.field('Seattle.md', 'Valid_x0020_from', '2027-07-01T07:00:00Z')
+    library.addFile('Auckland.md', 'one day')
+    library.field('Auckland.md', 'ValidUntil', '2027-12-30T11:00:00Z')
+    library.addFile('Backwards.md', 'a mistake there')
+    library.field('Backwards.md', 'Valid_x0020_from', '2027-07-01T07:00:00Z')
+    library.field('Backwards.md', 'ValidUntil', '2027-06-01T07:00:00Z')
+    library.addFile('Words.md', 'no day')
+    library.field('Words.md', 'ValidUntil', 'until further notice')
+    library.addFile('Plain.md', 'no columns')
+    const id = await librarySource()
+    expect((await sync(id, o())).run).toMatchObject({ state: 'done', added: 6 })
+    expect(new Set(Object.values(await days(id)).flat())).toEqual(new Set([null]))
+
+    for (const [who, status] of [[P.editor, 403], [P.outsider, 404]] as const) expect((await columns(who, { from: null, to: 'ValidUntil' })).status).toBe(status)
+    for (const bad of [{ from: null, to: null }, { from: 'ValidUntil', to: 'validuntil' }, { from: 'Valid from', to: null }, { from: null, to: 'x)$select=*' }, { to: 'ValidUntil' }]) expect((await columns(P.admin, bad)).status).toBe(400)
+    const set = await columns(P.admin, { from: 'Valid_x0020_from', to: 'ValidUntil' })
+    expect([set.status, set.body.connection.validityColumns]).toEqual([200, { from: 'Valid_x0020_from', to: 'ValidUntil', files: 0 }])
+    const run = await again(id)
+    expect(run).toMatchObject({ kind: 'full', state: 'done', listed: 6, changed: 0, updated: 3 })
+    expect(await days(id)).toEqual({ 'Auckland.md': [null, '2027-12-31'], 'Backwards.md': [null, null], 'Plain.md': [null, null], 'Seattle.md': ['2027-07-01', null], 'Vienna.md': ['2027-01-01', '2027-06-30'], 'Words.md': [null, null] })
+    expect((await stored(id, 'Vienna.md')).version).toBe(1)
+    const connection = async () => (await w.call(P.admin, 'GET', `/api/v1/orgs/${A}/knowledge-connections/${connectionId}`)).body.connection.validityColumns
+    expect(await connection()).toEqual({ from: 'Valid_x0020_from', to: 'ValidUntil', files: 3 })
+
+    // one that changes there, and one that is emptied; what a person said here stays
+    library.field('Vienna.md', 'ValidUntil', '2027-09-29T22:00:00Z')
+    library.field('Seattle.md', 'Valid_x0020_from', null)
+    await w.t.admin`update knowledge_files set valid_from = '2027-02-01', valid_set_at = now() where source_id = ${id} and name = 'Auckland.md'`
+    library.field('Auckland.md', 'ValidUntil', '2028-12-30T11:00:00Z')
+    expect(await again(id)).toMatchObject({ kind: 'changes', listed: 3, changed: 0 })
+    expect(await days(id)).toMatchObject({ 'Vienna.md': ['2027-01-01', '2027-09-30'], 'Seattle.md': [null, null], 'Auckland.md': ['2027-02-01', '2027-12-31'] })
+
+    // a new file has its days with its first version
+    library.addFile('New.md', 'new')
+    library.field('New.md', 'ValidUntil', '2027-03-31T00:00:00Z')
+    await again(id)
+    expect((await days(id))['New.md']).toEqual([null, '2027-03-31'])
+    // none are read any more: the days they gave go at once, a person's stay; the same said twice lists nothing again
+    expect((await columns(P.admin, null)).body.connection.validityColumns).toBeUndefined()
+    expect(await days(id)).toMatchObject({ 'Vienna.md': [null, null], 'New.md': [null, null], 'Auckland.md': ['2027-02-01', '2027-12-31'] })
+    expect(await again(id)).toMatchObject({ kind: 'full' })
+    await columns(P.admin, null)
+    expect(await again(id)).toMatchObject({ kind: 'changes', listed: 0 })
+    const audits = (await w.t.admin`select details from audit_events where org_id = ${A} and action = 'specs.knowledge.connection_validity_set' and target_id = ${connectionId} order by occurred_at, id`).map((a: { details: unknown }) => a.details)
+    expect(audits).toEqual([{ kind: 'sharepoint', from: true, to: true }, { kind: 'sharepoint', from: false, to: false }])
+  })
+
+  test('columns that Microsoft refuses to answer with leave the approval states as they were; named while a run lists, they are read by the next one', async () => {
+    library.addFile('Pending.md', 'a rule')
+    library.approval('Pending.md', 2)
+    library.field('Pending.md', 'ValidUntil', '2027-06-30T00:00:00Z')
+    graph.refusesColumns = ['NoSuchColumn']
+    const name = (body: unknown) => w.call(P.admin, 'PUT', `/api/v1/orgs/${A}/knowledge-connections/${connectionId}/validity`, { columns: body })
+    await name({ from: null, to: 'NoSuchColumn' })
+    const id = await librarySource()
+    expect((await sync(id, o())).run).toMatchObject({ state: 'done', added: 1, failed: 0 })
+    expect(await states(id)).toEqual({ 'Pending.md': 'draft Pending' })
+    // the run began before the columns were named
+    await w.t.admin`update knowledge_sources set change_marker = null where id = ${id}`
+    await name({ from: null, to: 'ValidUntil' })
+    expect(await again(id)).toMatchObject({ kind: 'full', state: 'done' })
+    expect((await w.t.admin`select valid_to::text as t from knowledge_files where source_id = ${id}`)[0].t).toBe('2027-06-30')
+    await w.t.admin`update knowledge_connections set valid_columns_at = now() + interval '10 years' where id = ${connectionId}`
+    await again(id)
+    expect((await w.t.admin`select change_marker from knowledge_sources where id = ${id}`)[0].change_marker).toBeNull()
   })
 
   test('every version of a file is listed, for the history of a document (JSY-5)', async () => {
@@ -542,9 +618,14 @@ describe('choosing', () => {
     library.addFile('File.md', 'x')
     for (const id of [`site/${e(site.id)}`, `folder/${e(site.id)}/${e(library.id)}/${library.idOf('File.md')}`, `folder/${e(site.id)}/${e(library.id)}/${salaries.idOf('2026')}`]) expect(await code(sharepoint.choose(at(), id, { signal }))).toBe('not_found')
     // the page of a list is a query of our own path, whatever is given
-    server.forget()
-    await code(sharepoint.places(at(), `site/${e(site.id)}`, '/../../../groups?x=1#', { signal }))
-    expect(server.seen.filter((s) => s.host === 'graph.microsoft.com').every((s) => s.path.startsWith(`/v1.0/sites/${e(site.id)}/drives?`))).toBe(true)
+    for (const cursor of ['/../../../groups?x=1#', 'lists?/../../../groups?x=1#']) {
+      server.forget()
+      await code(sharepoint.places(at(), `site/${e(site.id)}`, cursor, { signal }))
+      const asked = server.seen.filter((s) => s.host === 'graph.microsoft.com').map((s) => s.path)
+      expect(asked.length).toBeGreaterThan(0)
+      // after the libraries come the pages and the lists of the same site
+      expect(asked.filter((path) => !['drives', 'pages', 'lists'].some((of) => path.startsWith(`/v1.0/sites/${e(site.id)}/${of}?`)))).toEqual([])
+    }
     // another organisation's connection
     expect(await code(sharepoint.places({ orgId: B, connectionId }, null, null, { signal }))).toBe('unauthorized')
     site.grant(APP, null)

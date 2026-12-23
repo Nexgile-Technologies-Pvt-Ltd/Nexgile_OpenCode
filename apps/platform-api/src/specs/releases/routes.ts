@@ -28,7 +28,7 @@ import { createRelease, deleteRelease, listReleases, readRelease, releaseJson, s
 type R = typeof SPECS_RELEASES_ROUTES
 
 /** A freeze reads and locks a whole project: a few in a minute are a person's, more are not. */
-const FREEZES: RateLimitRule = { key: 'user', limit: RELEASE_LIMITS.freezesPerMinute, windowSeconds: 60 }
+export const FREEZES: RateLimitRule = { key: 'user', limit: RELEASE_LIMITS.freezesPerMinute, windowSeconds: 60 }
 
 /** A comparison reads two whole projects, and an export writes one. */
 const COMPARES: RateLimitRule = { key: 'user', limit: RELEASE_LIMITS.comparesPerMinute, windowSeconds: 60 }

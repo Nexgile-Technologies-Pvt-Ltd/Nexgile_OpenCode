@@ -56,6 +56,7 @@ export type SpecsLimitName =
   // SGN-4: an organisation's programmes, and the projects of one (`PROGRAMME_LIMITS`)
   | 'programmes_per_org'
   | 'projects_per_programme'
+  | 'programme_releases_per_programme'
   | 'members_per_project'
   | 'specs_per_project'
   | 'documents_per_project'
@@ -86,12 +87,18 @@ export type SpecsLimitName =
   | 'places'
   // RPL-3: the steps and kinds of record of a parity plan, and the features one step names (`TRANSITION_LIMITS`)
   | 'transition_steps'
+  // RPL-6: the expected differences of a plan (`PARITY_RUN_LIMITS`)
+  | 'parity_run_rules'
   | 'transition_records'
   | 'transition_features_per_step'
   // SCP-1: the lists of demands of a project, and the demands of one list (`DEMAND_LIMITS`)
   | 'demand_lists_per_project'
   | 'demands_per_list'
   | 'requirements_per_demand'
+  // SCP-7: the proofs of a control, the organisation's lists a project uses, and the projects that use one (`CONTROL_LIMITS`)
+  | 'proofs_per_control'
+  | 'control_lists_per_project'
+  | 'projects_per_control_list'
   // EDT-7: people one document is shared with (`SPECS_SHARE_LIMITS.perDocument`)
   | 'shares_per_document'
   // SGN-2: guests and open invitations of one document or spec (`GUEST_LIMITS.perTarget`)

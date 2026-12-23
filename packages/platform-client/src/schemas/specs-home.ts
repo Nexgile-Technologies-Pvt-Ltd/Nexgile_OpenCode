@@ -16,6 +16,8 @@
  *   AUTO-1.2), for the people who may decide them: the run's run-as person, and the project's Admins and Owners;
  * - `urgentFixes` (IMP-5): urgent fixes whose spec is owed since before today, for people who may change work items;
  * - `ruleChecks` (RUL-3): the queue of rules that wait for this person's word, as one entry, for people who may suggest.
+ * - `contractClauses` (SCP-2): clauses of a contract this person looks after that are due within 14 days, or were, and are
+ *   not delivered.
  *
  * `prompts` are the ids of {@link PROJECT_HOME_PROMPTS} that apply to the project now and that the person's role may
  * act on, in that order; the web turns each into a chip that fills the agent's question box (nothing runs until the
@@ -229,6 +231,18 @@ export const ProjectAreaStepBody = z.strictObject({
   dismissed: z.boolean(),
 })
 
+export const ProjectHomeContractClause = z.strictObject({
+  demandId: Id,
+  listId: Id,
+  listName: z.string().max(200),
+  number: z.string().max(60).nullable(),
+  /** What is delivered, or how the clause begins. */
+  text: z.string().max(1_000),
+  dueOn: z.iso.date(),
+  delivery: z.enum(['not_started', 'in_work']),
+})
+export type ProjectHomeContractClause = z.infer<typeof ProjectHomeContractClause>
+
 const list = <T extends z.ZodTypeAny>(item: T) => z.strictObject({ count: z.number().int().min(0), items: z.array(item).max(PROJECT_HOME_LIMITS.items) })
 
 export const ProjectHome = z.strictObject({
@@ -241,6 +255,7 @@ export const ProjectHome = z.strictObject({
     automationCalls: list(ProjectHomeAutomationCall),
     urgentFixes: list(ProjectHomeUrgentFix),
     ruleChecks: list(ProjectHomeRuleChecks),
+    contractClauses: list(ProjectHomeContractClause),
   }),
   prompts: z.array(ProjectHomePromptSchema).max(PROJECT_HOME_LIMITS.prompts),
   checklist: z.array(ProjectChecklistItem).max(PROJECT_CHECKLIST_STEPS.length),

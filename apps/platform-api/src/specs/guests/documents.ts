@@ -64,7 +64,12 @@ async function read(db: Db, orgId: string, userId: string, documentId: string | 
   )
 }
 
-const signingOf = (db: Db, orgId: string, actor: SpecsActor, given: readonly Given[], openPoints = false) => db.withOrg(orgId, (tx) => readGuestSigning(tx, actor, given, { openPoints }), { userId: actor.userId, name: 'guests.signing' })
+/** What may keep a guest from approving, as far as it is switched on: open points (REG-1.3), and the impact nobody looked at (IMP-1). */
+export interface GuestBlocks {
+  openPoints?: boolean
+  impact?: boolean
+}
+const signingOf = (db: Db, orgId: string, actor: SpecsActor, given: readonly Given[], blocks: GuestBlocks = {}) => db.withOrg(orgId, (tx) => readGuestSigning(tx, actor, given, blocks), { userId: actor.userId, name: 'guests.signing' })
 
 function documentJson(text: TextRow, given: Given, signing: GuestSigning | undefined): GuestDocument {
   return {
@@ -92,11 +97,11 @@ export async function listGuestDocuments(db: Db, orgId: string, actor: SpecsActo
   return { org, items: [...items.filter((i) => WAITS.has(i.approval)), ...items.filter((i) => !WAITS.has(i.approval))].slice(0, GUEST_LIMITS.documentsListed) }
 }
 
-/** One of them, or 404. `openPoints`: whether open points are switched on, which may keep a guest from approving. */
-export async function getGuestDocument(db: Db, orgId: string, actor: SpecsActor, documentId: string, openPoints: boolean): Promise<GuestDocumentDetail> {
+/** One of them, or 404. */
+export async function getGuestDocument(db: Db, orgId: string, actor: SpecsActor, documentId: string, blocks: GuestBlocks): Promise<GuestDocumentDetail> {
   const { given: [given], texts: [text] } = await read(db, orgId, actor.userId, documentId)
   if (!given || !text) throw new ApiError('not_found')
-  const signing = (await signingOf(db, orgId, actor, [given], openPoints)).get(documentId)
+  const signing = (await signingOf(db, orgId, actor, [given], blocks)).get(documentId)
   return {
     ...documentJson(text, given, signing),
     projectId: given.projectId,

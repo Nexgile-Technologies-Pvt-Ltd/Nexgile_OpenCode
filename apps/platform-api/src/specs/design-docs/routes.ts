@@ -49,7 +49,7 @@ import { commentsEnv } from '../comments.ts'
 import { actorOf, categoryResource, documentResource, OWN_AUDIT, projectResource, READS, specsContext, traceProject, WRITES } from '../http.ts'
 import { hostUnavailable } from '../repo-sync/host-refusals.ts'
 import { repoSyncHost } from '../repo-sync/hosts.ts'
-import { connectedRepository } from '../repo-sync/store.ts'
+import { connectedRepository, readsFilesOf } from '../repo-sync/store.ts'
 import { suggestionsEnv } from '../suggestions.ts'
 import { codeAreaHandlers } from './code-areas-routes.ts'
 import { codePageHandlers } from './code-page-routes.ts'
@@ -139,7 +139,7 @@ export function treeReadDeps(deps: AppDeps): TreeReadJobDeps {
   return {
     env: () => ({ db: deps.db, now: deps.now, logger: deps.logger }),
     host: repoSyncHost(deps, 'spec_link_check'),
-    enabled: (orgId, repo) => deps.flags.isEnabled('specs.repo_sync', { orgId }) && (repo.provider === 'gitlab' ? gitlab(orgId) : deps.flags.isEnabled('specs.code_areas', { orgId })),
+    enabled: (orgId, repo) => readsFilesOf(repo.provider) && deps.flags.isEnabled('specs.repo_sync', { orgId }) && (repo.provider === 'gitlab' ? gitlab(orgId) : deps.flags.isEnabled('specs.code_areas', { orgId })),
     queueChecks: (tx, o) => queueChecksOfTree(deps.db, tx, o),
   }
 }

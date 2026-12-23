@@ -6,6 +6,7 @@ import { hostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
 import { createAgentKnowledgeSearch } from '../../knowledge/agent-context.ts'
 import { knowledgeRetrieverOf } from '../../knowledge/retrieve.ts'
 import { specsCheckOf } from '../authz.ts'
+import { repoSyncHost } from '../repo-sync/hosts.ts'
 import { suggestionsEnv } from '../suggestions.ts'
 import { commentsEnv } from '../comments.ts'
 import { openPointsEnv } from '../open-points/routes.ts'
@@ -39,6 +40,8 @@ export function agentJobsEnvOf(deps: AppDeps): AgentJobsEnv {
     runners: deps.runners,
     // BRN-4: an organisation may limit the agent to the repositories the person who asked can open on GitHub
     personScope: personScopeCheck({ db: deps.db, git: deps.git }),
+    // DBR-3.2: "Why?" beside a rule reads the pull requests and issues of a change
+    changeHost: repoSyncHost(deps, 'change_reason'),
     suggestions: suggestionsEnv(deps),
     // GRN-6.2: a draft's guesses become comment threads
     comments: commentsEnv(deps),

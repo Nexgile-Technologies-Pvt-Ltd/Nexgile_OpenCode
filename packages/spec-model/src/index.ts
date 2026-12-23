@@ -103,6 +103,7 @@ export {
   type QuoteProblem,
 } from './quote-find.ts';
 export { documentPassages, sectionsOf, type MarkdownSection } from './markdown-sections.ts';
+export { chaptersOf, chaptersRead, firstLineOf, mergeRanges, outlineOf, upperOutline, type ChaptersRead, type OutlineEntry, type OutlinePart } from './outline.ts';
 export { quotePieces, sentencePieces, textBlocks, wholeSentences, type QuotePiece, type QuotePieces } from './quote-pieces.ts';
 export { samePassages, sentenceKey, sentencesTouched, type Passage } from './open-points.ts';
 export {
@@ -231,8 +232,10 @@ export {
   specAgentJobSourceSlug,
   escapeUntrustedData,
   escapeSkillTagText,
+  KNOWLEDGE_VALIDITY_RULES,
   knowledgeOriginLine,
   knowledgeStateLine,
+  validityWords,
   untrustedAttr,
   specAgentRuleActionOf,
   SPEC_AGENT_WRITING_RULES_MAX_CHARS,
@@ -267,6 +270,7 @@ export {
   type SpecAgentJobRequest,
   type SpecAgentJobError,
   type SpecAgentJobResult,
+  LONG_KNOWLEDGE_FILE_RULES,
 } from './agent-jobs.ts';
 export {
   ANALYZE_JOB_CATEGORIES,

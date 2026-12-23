@@ -21,6 +21,8 @@
  */
 import {
   AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES,
+  AGENT_PROMPT_NAMED_ONLY_TOOL_NAMES,
+  AGENT_PROMPT_PROGRAMME_TOOL_NAMES,
   AGENT_PROMPT_READ_TOOL_NAMES,
   AGENT_PROMPT_WRITE_TOOL_NAMES,
   AgentPromptSkill,
@@ -123,8 +125,11 @@ export const isAgentWriteTool = (tool: string): boolean => (AGENT_PROMPT_WRITE_T
 /** RPO-8: a tool of which a person approves each call: it cannot be set to Allow, and is Deny until somebody sets it to Confirm. */
 export const toolAlwaysAsks = (tool: string): boolean => (AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES as readonly string[]).includes(tool)
 
-/** A tool's policy when the action leaves it out: reads Allow, writes Confirm, one that always asks Deny (as platform-api decides). */
-export const defaultToolPolicy = (tool: string): AgentPromptToolPolicy => (toolAlwaysAsks(tool) ? 'deny' : isAgentWriteTool(tool) ? 'confirm' : 'allow')
+/** SGN-4.2: a tool only a programme has a use for: another project's editor does not show it. */
+export const isProgrammeTool = (tool: string): boolean => (AGENT_PROMPT_PROGRAMME_TOOL_NAMES as readonly string[]).includes(tool)
+
+/** A tool's policy when the action leaves it out: reads Allow, writes Confirm, one that always asks or that only a programme has Deny (as platform-api decides). */
+export const defaultToolPolicy = (tool: string): AgentPromptToolPolicy => ((AGENT_PROMPT_NAMED_ONLY_TOOL_NAMES as readonly string[]).includes(tool) ? 'deny' : isAgentWriteTool(tool) ? 'confirm' : 'allow')
 
 export const TOOL_POLICY_KEYS: Readonly<Record<AgentPromptToolPolicy, string>> = {
   allow: 'specs.automations.toolPolicy.allow',
@@ -143,6 +148,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   read_spec_document: 'specs.automations.tool.readSpecDocument',
   search_specs: 'specs.automations.tool.searchSpecs',
   search_knowledge: 'specs.automations.tool.searchKnowledge',
+  read_knowledge_outline: 'specs.automations.tool.knowledgeOutline',
   read_knowledge_file: 'specs.automations.tool.readKnowledgeFile',
   list_knowledge_folders: 'specs.automations.tool.listKnowledgeFolders',
   view_knowledge_image: 'specs.automations.tool.viewKnowledgeImage',
@@ -160,6 +166,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   list_repository_templates: 'specs.automations.tool.listRepositoryTemplates',
   get_spec_impact: 'specs.automations.tool.getSpecImpact',
   list_open_points: 'specs.automations.tool.listOpenPoints',
+  read_programme_state: 'specs.automations.tool.readProgrammeState',
   read_shared_chats: 'specs.automations.tool.readSharedChats',
   list_feedback_themes: 'specs.automations.tool.listFeedbackThemes',
   get_feedback_item: 'specs.automations.tool.getFeedbackItem',
@@ -169,6 +176,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   get_test_case: 'specs.automations.tool.getTestCase',
   get_code_coverage: 'specs.automations.tool.getCodeCoverage',
   get_code_index_status: 'specs.automations.tool.getCodeIndexStatus',
+  read_code_file_as_rules: 'specs.automations.tool.readCodeFileAsRules',
   open_repository: 'specs.automations.tool.openRepository',
   search_code_all: 'specs.automations.tool.searchCodeAll',
   get_push_changes: 'specs.automations.tool.getPushChanges',
@@ -179,6 +187,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   comment_on_document: 'specs.automations.tool.commentOnDocument',
   add_comment: 'specs.automations.tool.addComment',
   propose_document: 'specs.automations.tool.proposeDocument',
+  write_programme_week: 'specs.automations.tool.writeProgrammeWeek',
   triage_feedback: 'specs.automations.tool.triageFeedback',
   update_feedback_theme: 'specs.automations.tool.updateFeedbackTheme',
   merge_feedback_themes: 'specs.automations.tool.mergeFeedbackThemes',
@@ -616,7 +625,7 @@ export interface PermissionLine {
  * the cost limit, the webhook hosts and the knowledge sources ("None" for none named: a run reaches no host and uses no
  * source).
  */
-export function permissionLines(p: AutomationEffectivePermissions, t: (key: string) => string, roleKey: (role: string) => string | null): PermissionLine[] {
+export function permissionLines(p: AutomationEffectivePermissions, t: (key: string) => string, roleKey: (role: string) => string | null, programme = false): PermissionLine[] {
   const yesNo = (v: boolean) => t(v ? 'specs.automations.run.yes' : 'specs.automations.run.no')
   const role = p.projectRole ? roleKey(p.projectRole) : null
   const mode = Object.hasOwn(MODE_KEYS, p.cloudTaskPermissionMode) ? t(MODE_KEYS[p.cloudTaskPermissionMode as AutomationPermissionMode]) : p.cloudTaskPermissionMode
@@ -635,7 +644,7 @@ export function permissionLines(p: AutomationEffectivePermissions, t: (key: stri
     ...(p.mayRunAgentPrompt === undefined ? [] : [{ key: 'specs.automations.run.permAgentPrompt', value: yesNo(p.mayRunAgentPrompt) }]),
     ...(p.agentTools
       ? (['confirm', 'deny'] as const).map((policy) => {
-          const tools = AGENT_TOOLS.filter((tool) => p.agentTools?.[tool] === policy)
+          const tools = AGENT_TOOLS.filter((tool) => p.agentTools?.[tool] === policy && (programme || !isProgrammeTool(tool)))
           return { key: policy === 'confirm' ? 'specs.automations.run.permToolsConfirm' : 'specs.automations.run.permToolsDeny', value: tools.length ? tools.map((tool) => toolWords(tool, t)).join(', ') : t('specs.automations.run.noTools') }
         })
       : []),

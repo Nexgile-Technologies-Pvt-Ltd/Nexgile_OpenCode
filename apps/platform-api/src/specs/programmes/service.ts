@@ -6,42 +6,13 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { PROGRAMME_LIMITS } from '@nexgile/platform-client'
-import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
-import type { SpecsNotifier } from '../../notifications/producers.ts'
-import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { managersOf } from '../project-requests/people.ts'
-import { getProject, limitReached, type SpecsChangeActor, type SpecsContext } from '../store.ts'
+import { getProject, limitReached, type SpecsChangeActor } from '../store.ts'
+import { record, type ProgrammesContext } from './events.ts'
 import { requireProgramme } from './store.ts'
-
-export interface ProgrammesContext extends SpecsContext {
-  notifier?: SpecsNotifier
-}
-
-type ProgrammeVerb = Extract<Parameters<typeof recordSpecsEvent>[2]['verb'], `specs.programme.${string}`>
-
-async function record<V extends ProgrammeVerb>(
-  tx: OrgTx,
-  c: ProgrammesContext,
-  actor: SpecsChangeActor,
-  side: 'programme' | 'project',
-  ids: { programmeId: string; projectId: string },
-  verb: V,
-  extra: Omit<AuditDetailsOf<V>, 'project_id' | 'other_project_id' | 'side'>,
-): Promise<void> {
-  for (const at of ['programme', 'project'] as const) {
-    const [here, other] = at === 'programme' ? [ids.programmeId, ids.projectId] : [ids.projectId, ids.programmeId]
-    await recordSpecsEvent(tx, c, {
-      projectId: here,
-      verb,
-      objectType: 'spec_project',
-      objectId: other,
-      ...(at === side ? { ...eventActor(actor), meta: actor.meta } : { source: 'system' as const, actorUserId: null }),
-      data: { project_id: here, other_project_id: other, side: at, ...extra } as unknown as AuditDetailsOf<V>,
-    })
-  }
-}
+import { writeWaitingAgain } from './weeks.ts'
 
 /** Takes a project in. Nothing is published by it. One that is in already stays as it is. */
 export async function addProject(tx: OrgTx, c: ProgrammesContext, actor: SpecsChangeActor, programmeId: string, projectId: string): Promise<void> {
@@ -75,12 +46,17 @@ export async function removeProject(tx: OrgTx, c: ProgrammesContext, actor: Spec
   const gone = await tx.named('specs.programmes.remove')<{ id: string }>`
     delete from programme_projects where org_id = ${tx.orgId} and programme_id = ${programmeId} and project_id = ${projectId} returning project_id as id`
   if (gone.length === 0) throw new ApiError('not_found')
+  // out of the releases that are planned; what was frozen stays as it was handed over
+  await tx.named('specs.programmes.remove_planned')`
+    delete from programme_release_projects rp using programme_releases r
+    where r.org_id = ${tx.orgId} and r.programme_id = ${programmeId} and r.state = 'planned' and rp.org_id = r.org_id and rp.release_id = r.id and rp.project_id = ${projectId}`
+  await writeWaitingAgain(tx, c, programmeId, projectId)
   await record(tx, c, actor, side, { programmeId, projectId }, 'specs.programme.project_removed', {})
 }
 
 /** Whether the programme may read the project's numbers. */
 export async function setPublishes(tx: OrgTx, c: ProgrammesContext, actor: SpecsChangeActor, programmeId: string, projectId: string, publishes: boolean): Promise<void> {
-  await requireProgramme(tx, programmeId)
+  await requireProgramme(tx, programmeId, { forUpdate: true })
   const [row] = await tx.named('specs.programmes.lock')<{ publishes: boolean }>`
     select publishes from programme_projects where org_id = ${tx.orgId} and programme_id = ${programmeId} and project_id = ${projectId} for update`
   if (!row) throw new ApiError('not_found')
@@ -88,5 +64,6 @@ export async function setPublishes(tx: OrgTx, c: ProgrammesContext, actor: Specs
   await tx.named('specs.programmes.publish')`
     update programme_projects set publishes = ${publishes}, published_by = ${actor.userId}, updated_at = ${new Date(c.now())}
     where org_id = ${tx.orgId} and programme_id = ${programmeId} and project_id = ${projectId}`
+  if (!publishes) await writeWaitingAgain(tx, c, programmeId, projectId)
   await record(tx, c, actor, 'project', { programmeId, projectId }, 'specs.programme.publishing_changed', { publishes })
 }

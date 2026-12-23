@@ -47,7 +47,7 @@
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES, AGENT_PROMPT_READ_TOOL_NAMES, AGENT_PROMPT_WRITE_TOOL_NAMES, AUTOMATION_TRIGGER_TYPES, type Suggestion } from '@nexgile/platform-client'
+import { AGENT_PROMPT_NAMED_ONLY_TOOL_NAMES, AGENT_PROMPT_PROGRAMME_TOOL_NAMES, AGENT_PROMPT_READ_TOOL_NAMES, AGENT_PROMPT_WRITE_TOOL_NAMES, AUTOMATION_TRIGGER_TYPES, type Suggestion } from '@nexgile/platform-client'
 import { lastMessageRole, lastUserText, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
@@ -298,8 +298,8 @@ test.describe('automations with runner containers', () => {
     await field(page, 'kinds').getByLabel(en('specs.automations.documentKind.design'), { exact: true }).check()
     await field(page, 'quietMinutes').fill('5')
     await field(page, 'actionType').selectOption('agent_prompt')
-    await expect(page.locator('[data-agent-tool]')).toHaveCount(AGENT_PROMPT_READ_TOOL_NAMES.length + AGENT_PROMPT_WRITE_TOOL_NAMES.length)
-    await expect(page.locator('[data-agent-tools-group="writes"] [data-agent-tool-policy="confirm"]')).toHaveCount(AGENT_PROMPT_WRITE_TOOL_NAMES.length - AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES.length)
+    await expect(page.locator('[data-agent-tool]')).toHaveCount(AGENT_PROMPT_READ_TOOL_NAMES.length + AGENT_PROMPT_WRITE_TOOL_NAMES.length - AGENT_PROMPT_PROGRAMME_TOOL_NAMES.length)
+    await expect(page.locator('[data-agent-tools-group="writes"] [data-agent-tool-policy="confirm"]')).toHaveCount(AGENT_PROMPT_WRITE_TOOL_NAMES.length - AGENT_PROMPT_NAMED_ONLY_TOOL_NAMES.length)
     await field(page, 'agentInstructions').fill('Review the design that was edited. Comment on what is missing, and suggest the change it needs.')
     await field(page, 'agentSkill').selectOption('review-design')
     await page.locator('[data-agent-tool="comment_on_document"] [data-agent-tool-option="allow"]').check()
@@ -482,7 +482,7 @@ test('SYNC-1.1: a code push automation for pushes that change a linked file: set
   expect((await fakeGithub.sendWebhook('push', undefined, { repo: repo.fullName })).status).toBeLessThan(300)
   await expect(async () => {
     await page.reload()
-    await expect(page.locator('[data-automation-run]')).toHaveCount(1, { timeout: 2_000 })
+    await expect(page.locator('[data-automation-run]')).toHaveCount(1, { timeout: 10_000 })
   }).toPass({ timeout: 60_000, intervals: [1_000] })
   const skippedMs = Date.now() - unlinkedAt
   const skipped = page.locator('[data-automation-run]').first()

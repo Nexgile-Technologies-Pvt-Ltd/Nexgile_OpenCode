@@ -116,6 +116,12 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'NEX', pointKey: 'OP-1' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
+      if (type.startsWith('specs.controls.')) {
+        // SCP-7: the project the controls went back in
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX', listId: Bun.randomUUIDv7(), count: 2 } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
       if (type.startsWith('specs.rule_checks.')) {
         // RUL-3: the project of the rules
         const projectId = Bun.randomUUIDv7()
@@ -173,6 +179,12 @@ describe('the catalogue', () => {
         // SGN-4: the project that is in the programme, not the programme
         const projectId = Bun.randomUUIDv7()
         expect(spec.resource.of({ projectId, projectKey: 'NEX', programmeId: Bun.randomUUIDv7(), programme: 'Bank' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
+      if (type === 'specs.programme.week_sent') {
+        // SGN-4.2: the programme
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'ONE', programme: 'Bank', weekId: Bun.randomUUIDv7(), day: '2027-01-11' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
       if (type === 'guest.invitation_accepted') {

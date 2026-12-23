@@ -25,6 +25,7 @@ import {
   type TestCaseGroupCount,
   type TestCaseListQuery,
   type TestCaseStatus,
+  type TestResult,
   type TestCaseSummary,
   type TestCaseWorkItem,
   type TestComment,
@@ -249,6 +250,7 @@ interface ListRow {
 /** The filters of the list as SQL values: what each condition compares with (null: no condition). */
 interface ListFilters {
   status: TestCaseStatus | null
+  result: TestResult | null
   assignee: string | null
   noAssignee: boolean
   label: string | null
@@ -278,6 +280,12 @@ export async function specOfSlug(tx: OrgTx, projectId: string, slug: string): Pr
   return rows[0] ?? null
 }
 
+/** SQL: the last result of the case `c` in a run that is not deleted, or null; Untested is no result. */
+export const lastResult = (tx: OrgTx) => tx.fragment`(
+  select e.result from test_executions e join test_runs t on t.org_id = e.org_id and t.id = e.run_id
+  where e.org_id = c.org_id and e.case_id = c.id and e.result <> 'untested' and t.deleted_at is null
+  order by e.finished_at desc nulls last, e.id desc limit 1)`
+
 async function filtersOf(tx: OrgTx, projectId: string, q: TestCaseListQuery, viewerId: string | null): Promise<ListFilters | null> {
   let workItemId: string | null = null
   if (q.workItem) {
@@ -295,6 +303,7 @@ async function filtersOf(tx: OrgTx, projectId: string, q: TestCaseListQuery, vie
   const keyed = q.q ? /^tc-([1-9][0-9]{0,8})$/i.exec(q.q.trim()) : null
   return {
     status: q.status ?? null,
+    result: q.result ?? null,
     assignee: q.assignee === 'me' ? viewerId : q.assignee && q.assignee !== 'none' ? q.assignee : null,
     noAssignee: q.assignee === 'none',
     label: q.label ?? null,
@@ -309,6 +318,7 @@ function whereOf(tx: OrgTx, projectId: string, f: ListFilters) {
   return tx.fragment`
     c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.deleted_at is null
       and (${f.status}::text is null or c.status = ${f.status}::text)
+      and (${f.result}::text is null or coalesce(${lastResult(tx)}, 'untested') = ${f.result}::text)
       and (${f.assignee}::uuid is null or c.default_assignee_id = ${f.assignee}::uuid)
       and (not ${f.noAssignee}::boolean or c.default_assignee_id is null)
       and (${f.label}::uuid is null or exists (select 1 from test_case_labels cl where cl.org_id = c.org_id and cl.case_id = c.id and cl.label_id = ${f.label}::uuid))

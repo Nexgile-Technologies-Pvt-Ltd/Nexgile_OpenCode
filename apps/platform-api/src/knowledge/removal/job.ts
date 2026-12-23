@@ -55,6 +55,7 @@ async function take(tx: OrgTx, now: Date): Promise<Taken[]> {
 async function textsOf(db: Pick<Db, 'withOrg'>, orgId: string, fileId: string): Promise<string[]> {
   const rows = await db.withOrg(orgId, (tx) => tx.named('knowledge.removal.texts')<{ passages: Array<{ t: string }> }>`select passages from knowledge_version_texts where org_id = ${orgId} and file_id = ${fileId} order by version desc`, {
     name: 'knowledge.removal.texts',
+    files: 'platform',
   })
   // the same passage in five versions is looked for once
   return [...new Set(rows.flatMap((r) => r.passages.map((p) => unbreakTags(p.t))))]
@@ -105,13 +106,13 @@ export function createRemovalHandler(deps: RemovalDeps | (() => RemovalDeps)) {
     const done = { files: 0, places: 0 }
     for (;;) {
       ctx.signal.throwIfAborted()
-      const taken = await ctx.db.withOrg(orgId, (tx) => take(tx, ctx.now()), { name: 'knowledge.removal.take' })
+      const taken = await ctx.db.withOrg(orgId, (tx) => take(tx, ctx.now()), { name: 'knowledge.removal.take', files: 'platform' })
       if (taken.length === 0) break
       const left = new Set(taken.map((t) => t.id))
       try {
         const found = await look(ctx.db, orgId, taken, ctx.signal)
         for (const removal of taken) {
-          const objectIds = await ctx.db.withOrg(orgId, (tx) => finish(tx, objects, removal, found.get(removal.id), ctx.now()), { name: 'knowledge.removal.finish' })
+          const objectIds = await ctx.db.withOrg(orgId, (tx) => finish(tx, objects, removal, found.get(removal.id), ctx.now()), { name: 'knowledge.removal.finish', files: 'platform' })
           left.delete(removal.id)
           if (!objectIds) continue
           for (const id of objectIds) await objects.purge(orgId, id)

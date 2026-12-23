@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Db, OrgTx } from '@nexgile/db'
 import type { OrgRole } from '@nexgile/platform-client'
+import { fakeFileReader } from '../../test/helpers/fake-db.ts'
 import type { Principal, RequestContext } from '../http/context.ts'
 import type { Action } from './actions.ts'
 import {
@@ -42,7 +43,7 @@ function memTx(orgId: string, members: Record<string, OrgRole>, queries: string[
     }) as unknown as OrgTx['sql']
   return { orgId, sql: tag('tx'), named: tag, fragment: (() => {
     throw new Error('this test transaction builds no fragments')
-  }) as unknown as OrgTx['fragment'] }
+  }) as unknown as OrgTx['fragment'], ...fakeFileReader }
 }
 
 function grants(...resolvers: ResourceGrantResolver[]): ResourceGrantRegistry {

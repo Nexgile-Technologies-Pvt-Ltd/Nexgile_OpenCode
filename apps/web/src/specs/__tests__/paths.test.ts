@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { askPath, automationPath, cutoverPath, demandsPath, featurePath, featuresPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, parityPath, placesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, skillPath, skillsPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
+import { askPath, automationPath, cutoverPath, demandsPath, featurePath, featuresPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, parityPath, placesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -13,6 +13,12 @@ describe('matchSpecsRoute', () => {
     ['new-programme', { page: 'newProgramme' }],
     ['TAX/programme', { page: 'programme', key: 'TAX' }],
     ['TAX/programme/x', { page: 'notFound' }],
+    ['TAX/programme/releases', { page: 'programmeReleases', key: 'TAX' }],
+    ['TAX/programme/releases/01A2273D-97a2-7000-9e62-918f72541c90', { page: 'programmeRelease', key: 'TAX', releaseId: '01a2273d-97a2-7000-9e62-918f72541c90' }],
+    ['TAX/programme/releases/new', { page: 'notFound' }],
+    ['TAX/programme/weeks', { page: 'programmeWeeks', key: 'TAX' }],
+    ['TAX/programme/weeks/01a2273d-97a2-7000-9e62-918f72541c90', { page: 'programmeWeek', key: 'TAX', weekId: '01a2273d-97a2-7000-9e62-918f72541c90' }],
+    ['TAX/programme/weeks/01a2273d-97a2-7000-9e62-918f72541c90/x', { page: 'notFound' }],
     ['NEX', { page: 'project', key: 'NEX' }],
     ['NC', { page: 'project', key: 'NC' }],
     ['NEX/settings', { page: 'settings', key: 'NEX', tab: null }],
@@ -45,6 +51,9 @@ describe('matchSpecsRoute', () => {
     ['NEX/s/dark-mode-toggle/requirements', { page: 'spec', key: 'NEX', specSlug: 'dark-mode-toggle', documentKind: 'requirements' }],
     ['NEX/s/login-bug/bugfix', { page: 'spec', key: 'NEX', specSlug: 'login-bug', documentKind: 'bugfix' }],
     ['NEX/s/demo/tasks', { page: 'spec', key: 'NEX', specSlug: 'demo', documentKind: 'tasks' }],
+    // IMP-1: what a spec touches
+    ['NEX/s/demo/impact', { page: 'specImpact', key: 'NEX', specSlug: 'demo' }],
+    ['NEX/s/demo/impact/x', { page: 'notFound' }],
     ['NEX/items', { page: 'items', key: 'NEX' }],
     ['NEX/items/board', { page: 'items', key: 'NEX', view: 'board' }],
     ['NEX/items/roadmap', { page: 'items', key: 'NEX', view: 'roadmap' }],
@@ -247,6 +256,13 @@ describe('paths', () => {
     expect(projectOfPath('/o/acme-dev/specs/NEX')).toEqual({ orgSlug: 'acme-dev', key: 'NEX' })
     expect(projectOfPath('/o/acme%20dev/specs/NEX/product/tech')).toEqual({ orgSlug: 'acme dev', key: 'NEX' })
     for (const elsewhere of ['/o/acme-dev/specs', '/o/acme-dev/specs/new', '/o/acme-dev/settings/members', '/specs/NEX']) expect(projectOfPath(elsewhere)).toBeNull()
+  })
+
+  test('IMP-1: the Impact tab of a spec, the report of an approval, and the spec of any of its tabs', () => {
+    expect(specImpactPath('acme-dev', 'NEX', 'demo')).toBe('/o/acme-dev/specs/NEX/s/demo/impact')
+    expect(specImpactPath('a/b', 'NEX', '../x', 'a&b')).toBe('/o/a%2Fb/specs/NEX/s/..%2Fx/impact?approval=a%26b')
+    for (const rest of ['', '/design', '/impact', '/contract/01a2273d-97a2-7000-9e62-918f72541cb0']) expect(specOfPath(`/o/acme%20dev/specs/NEX/s/demo${rest}`)).toEqual({ orgSlug: 'acme dev', key: 'NEX', slug: 'demo' })
+    for (const elsewhere of ['/o/acme-dev/specs/NEX', '/o/acme-dev/specs/NEX/s/', '/o/acme-dev/specs/NEX/items/NEX-1', '/o/acme-dev/specs/NEX/s/Demo%20x', '/o/acme-dev/settings/members']) expect(specOfPath(elsewhere)).toBeNull()
   })
 
   test('KB-3: a knowledge note by its document id, lower-cased; anything else under knowledge/ is not found; the path is encoded', () => {

@@ -109,7 +109,7 @@ async function sourceOf(kind: ConfluenceKind, space: ConfluenceSpace, choice: Om
   const connectionId = (made.body.connection as { id: string }).id
   const id = Bun.randomUUIDv7()
   const settings: ConfluenceSettings = { space: { id: space.id, key: space.key }, ...choice }
-  await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, connection_id, settings) values (${id}, ${A}, ${project}, ${kind}, ${`Source ${n}`}, ${connectionId}, ${JSON.stringify(settings)}::text::jsonb)`
+  await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, connection_id, settings, readers_rule) values (${id}, ${A}, ${project}, ${kind}, ${`Source ${n}`}, ${connectionId}, ${JSON.stringify(settings)}::text::jsonb, 'everyone')`
   server.forget()
   return { id, connectionId }
 }

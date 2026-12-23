@@ -1,19 +1,39 @@
-/** A finished impact report of a spec (IMP-1) that starts from one name, without the job that makes it: for the role matrix and the isolation suite. */
-import { IMPACT_GROUPS } from '@nexgile/platform-client'
+/** A finished impact report of a spec (IMP-1), without the job that makes it: for the marks and approvals, the role matrix and the isolation suite. */
+import { IMPACT_GROUPS, type ImpactGroupName } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
-import { insertReport, writeReport, type StoredGroups } from '../../src/specs/impact/store.ts'
+import { groupOf, keyOf, type StoredEntry } from '../../src/specs/impact/join.ts'
+import { startsOf } from '../../src/specs/impact/starts.ts'
+import { designSha, insertReport, writeReport, type StoredGroups } from '../../src/specs/impact/store.ts'
 
-export async function anImpactReport(tx: OrgTx, at: { projectId: string; specId: string; askedBy: string; name: string; now: number }): Promise<string> {
+/** An entry of the spec's own project; the key goes by the name. */
+export const anEntry = (name: string, over: Partial<StoredEntry> = {}): StoredEntry => ({
+  key: keyOf('test', name), print: 'p1', name, what: '', how: 'same_feature', steps: 1, through: null, in: null, repository: null, file: null, line: null, url: null, target: null, project: null, tested: null, from: [], projectId: null, gitRepositoryId: null, ...over,
+})
+
+export interface MadeReport {
+  projectId: string
+  specId: string
+  askedBy: string
+  /** What it starts from. */
+  name: string
+  now: number
+  /** Made for other starting points than the spec has now. */
+  isOld?: boolean
+  groups?: Partial<Record<ImpactGroupName, readonly StoredEntry[]>>
+}
+
+export async function anImpactReport(tx: OrgTx, at: MadeReport): Promise<string> {
   const id = Bun.randomUUIDv7()
   const names = [{ name: at.name }]
+  const groups = Object.fromEntries(IMPACT_GROUPS.map((g) => [g, groupOf(at.groups?.[g] ?? [], (e) => e.gitRepositoryId ?? e.projectId ?? at.projectId)])) as unknown as StoredGroups
   await insertReport(tx, { id, projectId: at.projectId, specId: at.specId, askedBy: at.askedBy, at: new Date(at.now), wake: false, names })
   await writeReport(tx, { id, specId: at.specId }, {
     starts: [{ origin: 'name', name: at.name, state: 'not_asked', repository: null, rule: null, lines: null, things: [], column: null, direct: 0, total: 0, risk: 'unknown', gitRepositoryId: null }],
-    groups: Object.fromEntries(IMPACT_GROUPS.map((g) => [g, { total: 0, by: {}, entries: [] }])) as unknown as StoredGroups,
-    counts: { files: 0, modules: 0, routes: 0, jobs: 0, rules: 0, rulesWithoutTest: 0, specs: 0 },
+    groups,
+    counts: { files: 0, modules: 0, routes: groups.routes.total, jobs: groups.jobs.total, rules: groups.rules.total, rulesWithoutTest: 0, specs: groups.specs.total },
     missing: [{ reason: 'no_repository', repository: null }],
-    startsKey: '0'.repeat(64),
-    designSha: null,
+    startsKey: at.isOld ? '0'.repeat(64) : (await startsOf(tx, { id: at.specId }, names)).key,
+    designSha: await designSha(tx, at.specId),
     at: new Date(at.now),
     repositories: [],
     touched: new Map(),

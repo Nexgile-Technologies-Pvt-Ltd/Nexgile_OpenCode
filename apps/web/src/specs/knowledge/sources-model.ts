@@ -112,8 +112,7 @@ export function connectionKey(source: Pick<KnowledgeSource, 'state'>): string | 
 }
 
 /** Originals of the open run that are done, never more than were listed. */
-export function copiedOf(run: KnowledgeSyncRun): number {
-  const c = run.counts
+export function copiedOf(c: NonNullable<KnowledgeSyncRun['counts']>): number {
   return Math.min(c.listed, c.added + c.changed + c.updated + c.unchanged + c.withdrawn + c.leftOut + c.failed)
 }
 
@@ -141,6 +140,8 @@ const REASONS: Readonly<Record<string, string>> = {
   unsupported_type: 'specs.knowledge.sources.reasons.unsupportedType',
   empty_file: 'specs.knowledge.sources.reasons.emptyFile',
   not_published: 'specs.knowledge.sources.reasons.notPublished',
+  being_edited: 'specs.knowledge.sources.reasons.beingEdited',
+  too_many_rows: 'specs.knowledge.sources.reasons.tooManyRows',
   blocked: 'specs.knowledge.sources.reasons.blocked',
   filter_type: 'specs.knowledge.sources.reasons.filterType',
   filter_size: 'specs.knowledge.sources.reasons.filterSize',
@@ -156,9 +157,10 @@ export function notCopiedKey(reason: string): string {
   return Object.hasOwn(REASONS, reason) ? REASONS[reason]! : 'specs.knowledge.sources.reasons.other'
 }
 
-/** What a run did, in the order it is said: only what happened; null when nothing changed. */
+/** What a run did, in the order it is said: only what happened; null when nothing changed, or when it is not for this person (SRC-6). */
 export function didWords(run: KnowledgeSyncRun): Array<{ key: string; count: number }> | null {
   const c = run.counts
+  if (!c) return null
   const parts = [
     { key: 'specs.knowledge.sources.did.added', count: c.added },
     { key: 'specs.knowledge.sources.did.changed', count: c.changed },
@@ -191,6 +193,7 @@ const CONFLICTS: Readonly<Record<string, string>> = {
   source_not_synced: 'specs.knowledge.sources.errors.notSynced',
   withdrawal_answered: 'specs.knowledge.sources.errors.answered',
   withdrawal_changed: 'specs.knowledge.sources.errors.questionChanged',
+  files_restricted: 'specs.knowledge.sources.errors.filesRestricted',
 }
 
 /** The sentence of a failed call of this section. */

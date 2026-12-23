@@ -14,6 +14,8 @@
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/rests-on-it        specs.openPoints.restsOnIt      specs.project.view
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/changes            specs.openPoints.changes        specs.document.edit (202)
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/follow-ups         specs.openPoints.followUp       specs.workItem.write (201)
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/bug                specs.openPoints.fileBug        specs.document.edit (and tests.write)
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/wording            specs.openPoints.suggestWording specs.document.suggest
  *
  * A contradiction has two to six sides: what each says, and the source that says it (TRC-1's fields, or a document of
  * the project). What a side says is shown only to people who may open its source, checked at each read; the point
@@ -22,27 +24,35 @@
  * An assumption has no sides: `assumed` (what the team goes on with), `howToCheck` and `ifWrong` (what changes then), all
  * in the team's own words. It ends `confirmed` or `wrong`; the decision says what holds.
  *
+ * A rule that looks wrong (`behaviour`, RUL-4) has the rule of a feature document with its lines of code (`rule`), and one
+ * to five sides that say otherwise. It is decided as `keep` (this is how it stays), `fix` (the code is wrong: a bug is
+ * filed with what is right) or `unknown` (it stays open, with an owner and a date).
+ *
  * `proposed` (an agent named it) becomes `open` when a person accepts it. A decision says who, when and why. A point
  * that is decided or dismissed can be opened again; nothing of its history is ever changed or taken away.
  *
  * Refusals: 422 `source_refused` (`details.sides`: which side, by its place in the list, and why, as TRC-1 says it), 409
  * `open_point_exists` (`details.number`), 409 `version_conflict` and `already_decided` (`details.current`: the point as
- * it is now), 422 `limit_reached`, 403 `feature_disabled` while `specs.open_points` is off.
+ * it is now), 422 `limit_reached`, 403 `feature_disabled` while `specs.open_points` is off (for a rule that looks wrong
+ * also while `specs.rule_decisions` is). 409 `conflict` with `details.reason`: `not_in_text` and `reworded` (the rule is
+ * gone, or has other words than the person saw), `bug_open` and `code_unchanged` (it is too early for new words).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { OPEN_POINT_KINDS, OPEN_POINT_STATES } from './specs-open-point-kinds.ts'
+import { FEATURE_RULE_LIMITS } from './specs-feature-rules.ts'
+import { OPEN_POINT_KINDS, OPEN_POINT_STATES, RULE_FIX_STAGES, RULE_VERDICTS } from './specs-open-point-kinds.ts'
 import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
-import { REQUIREMENT_SOURCE_FILE_STATES, REQUIREMENT_SOURCE_LIMITS, WordsTarget } from './specs-sources.ts'
+import { REQUIREMENT_SOURCE_FILE_STATES, REQUIREMENT_SOURCE_LIMITS, RequirementSourceCode, WordsTarget } from './specs-sources.ts'
 import { SUGGESTION_SOURCES } from './specs-suggestions.ts'
+import { TEST_BUG_STATUSES } from './specs-tests.ts'
 
 /** What a side can be: a source as TRC-1 names it, or a document of the project. */
 export const OPEN_POINT_SIDE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'document', 'ticket'] as const
 export type OpenPointSideKind = (typeof OPEN_POINT_SIDE_KINDS)[number]
 
 /** A line of a point's history. */
-export const OPEN_POINT_EVENTS = ['created', 'accepted', 'edited', 'assigned', 'due', 'linked', 'unlinked', 'comment', 'decided', 'confirmed', 'wrong', 'dismissed', 'reopened'] as const
+export const OPEN_POINT_EVENTS = ['created', 'accepted', 'edited', 'assigned', 'due', 'linked', 'unlinked', 'comment', 'decided', 'confirmed', 'wrong', 'dismissed', 'reopened', 'keep', 'fix', 'unknown', 'bug', 'wording'] as const
 export type OpenPointEventKind = (typeof OPEN_POINT_EVENTS)[number]
 
 export const OPEN_POINT_LIMITS = {
@@ -57,6 +67,11 @@ export const OPEN_POINT_LIMITS = {
   saysChars: REQUIREMENT_SOURCE_LIMITS.quoteChars,
   sidesMin: 2,
   sidesMax: 6,
+  /** RUL-4: what speaks against a rule that looks wrong; the rule itself is no side. */
+  ruleSidesMin: 1,
+  ruleSidesMax: 5,
+  /** RUL-4: pieces of code shown of a rule that looks wrong. */
+  ruleEvidence: 20,
   /** Specs, documents and places one point concerns. */
   links: 50,
   /** Points of one project, whatever their state (422 `limit_reached`, `open_points`). */
@@ -139,8 +154,10 @@ export const CreateOpenPointBody = z
     title: Title,
     /** More about it: what depends on it, who was asked. */
     note: textOrNull(L.noteChars).optional(),
-    /** Of a contradiction, 2 to 6; an assumption has none. */
+    /** Of a contradiction, 2 to 6; an assumption has none; of a rule that looks wrong, 1 to 5: what speaks against it. */
     sides: z.array(OpenPointSideBody).max(L.sidesMax).default([]),
+    /** RUL-4: the rule of a feature that looks wrong. The point concerns its line by itself. */
+    ruleId: Id.optional(),
     ...assumptionFields,
     /** Without it, an assumption about a spec goes to the spec's author, else to who adds it. */
     ownerId: Id.nullable().optional(),
@@ -150,11 +167,15 @@ export const CreateOpenPointBody = z
     evenIfThere: z.boolean().optional(),
   })
   .superRefine((b, ctx) => {
+    if (b.kind !== 'behaviour' && b.ruleId !== undefined) ctx.addIssue({ code: 'custom', path: ['ruleId'], message: 'belongs to a rule that looks wrong only' })
     if (b.kind === 'assumption') {
       if (b.sides.length > 0) ctx.addIssue({ code: 'custom', path: ['sides'], message: 'an assumption has no sides' })
       return
     }
-    if (b.sides.length < L.sidesMin) ctx.addIssue({ code: 'custom', path: ['sides'], message: `needs at least ${L.sidesMin} sides` })
+    if (b.kind === 'behaviour') {
+      if (b.ruleId === undefined) ctx.addIssue({ code: 'custom', path: ['ruleId'], message: 'must name the rule' })
+      if (b.sides.length < L.ruleSidesMin || b.sides.length > L.ruleSidesMax) ctx.addIssue({ code: 'custom', path: ['sides'], message: `needs ${L.ruleSidesMin} to ${L.ruleSidesMax} sides` })
+    } else if (b.sides.length < L.sidesMin) ctx.addIssue({ code: 'custom', path: ['sides'], message: `needs at least ${L.sidesMin} sides` })
     for (const field of ASSUMPTION_FIELDS) if (b[field]) ctx.addIssue({ code: 'custom', path: [field], message: ONLY_ASSUMPTION })
   })
 export type CreateOpenPointBody = z.input<typeof CreateOpenPointBody>
@@ -176,6 +197,8 @@ export type UpdateOpenPointBody = z.input<typeof UpdateOpenPointBody>
 
 /** The reason that everyone who can view the project reads beside the outcome. */
 const Reason = text(L.reasonChars)
+/** RUL-4: the rule's words as the person read them: with other ones by now, 409 `conflict` (`reworded`). */
+const SeenRule = z.string().max(FEATURE_RULE_LIMITS.ruleChars)
 export const DecideOpenPointBody = z.discriminatedUnion('outcome', [
   /** A person takes over what an agent proposed. */
   z.strictObject({ outcome: z.literal('accepted'), ownerId: Id.nullable().optional(), dueOn: Day.nullable().optional(), ...seen }),
@@ -185,6 +208,12 @@ export const DecideOpenPointBody = z.discriminatedUnion('outcome', [
   z.strictObject({ outcome: z.literal('confirmed'), decision: text(L.decisionChars).optional(), reason: Reason, ...seen }),
   /** Of an assumption: it does not hold; `decision` says what does. */
   z.strictObject({ outcome: z.literal('wrong'), decision: text(L.decisionChars), reason: Reason, ...seen }),
+  /** RUL-4, of a rule that looks wrong: this is how it stays. */
+  z.strictObject({ outcome: z.literal('keep'), rule: SeenRule, reason: Reason, ...seen }),
+  /** RUL-4: the code is wrong and is to be changed; `right` is the rule as it should be. A bug is filed with it. */
+  z.strictObject({ outcome: z.literal('fix'), rule: SeenRule, right: text(L.decisionChars), reason: Reason, ...seen }),
+  /** RUL-4: nobody can say yet. The point stays open; `ownerId` finds out until `dueOn`. */
+  z.strictObject({ outcome: z.literal('unknown'), ownerId: Id, dueOn: Day, reason: Reason.optional(), ...seen }),
   /** There is nothing to decide. A proposal needs no reason. */
   z.strictObject({ outcome: z.literal('dismissed'), reason: Reason.optional(), ...seen }),
   /** A settled or dismissed point is open again. */
@@ -264,6 +293,35 @@ export const OpenPointDecision = z.strictObject({
 })
 export type OpenPointDecision = z.infer<typeof OpenPointDecision>
 
+export const OpenPointBug = z.strictObject({
+  id: Id,
+  number: z.number().int().min(1),
+  /** `BUG-31`. */
+  key: z.string().max(20),
+  title: z.string().max(400),
+  status: z.enum(TEST_BUG_STATUSES),
+  /** The work items it is planned in. */
+  workItems: z.array(z.strictObject({ id: Id, key: z.string().max(40) })).max(20),
+})
+export type OpenPointBug = z.infer<typeof OpenPointBug>
+
+/** RUL-4: the rule of a feature that looks wrong: what the product does today. */
+export const OpenPointRule = z.strictObject({
+  /** Null once its line left the document for good. */
+  id: Id.nullable(),
+  ref: z.string().max(80).nullable(),
+  /** Its words when the point was made; since a decision, those the decision is about. */
+  text: SeenRule,
+  /** Its words now; null when it is not in the document. */
+  now: SeenRule.nullable(),
+  document: OpenPointDocument.nullable(),
+  /** The lines of code it rests on now. */
+  evidence: z.array(RequirementSourceCode).max(L.ruleEvidence),
+  /** Its words or its lines of code are no longer those the decision is about. */
+  changed: z.boolean(),
+})
+export type OpenPointRule = z.infer<typeof OpenPointRule>
+
 export const OpenPoint = z.strictObject({
   id: Id,
   projectId: Id,
@@ -277,6 +335,10 @@ export const OpenPoint = z.strictObject({
   assumed: z.string().max(L.assumptionChars * 4).nullable(),
   howToCheck: z.string().max(L.assumptionChars * 4).nullable(),
   ifWrong: z.string().max(L.assumptionChars * 4).nullable(),
+  /** RUL-4: the rule that looks wrong, what a person said of it, and of `fix` what it waits for and its bug (null without one, and for who may not read bugs). Null for the other kinds. */
+  rule: OpenPointRule.nullable(),
+  verdict: z.enum(RULE_VERDICTS).nullable(),
+  fix: z.strictObject({ stage: z.enum(RULE_FIX_STAGES), bug: OpenPointBug.nullable() }).nullable(),
   ownerId: Id.nullable(),
   ownerName: PersonName,
   dueOn: Day.nullable(),
@@ -325,6 +387,8 @@ export const ListOpenPointsQuery = z.strictObject({
   state: z.enum([...OPEN_POINT_STATES, 'all']).default('open'),
   /** `me`, `none`, or a person's id. */
   owner: z.union([z.enum(['me', 'none']), Id]).optional(),
+  /** RUL-4: of the rules that look wrong, those with this answer: `keep` lists the oddities that stay. */
+  verdict: z.enum(RULE_VERDICTS).optional(),
   /** Points that concern this spec, one of its documents or a place in one. */
   specId: Id.optional(),
   documentId: Id.optional(),
@@ -416,6 +480,10 @@ export const RestsOnPoint = z.strictObject({
     .nullable(),
 })
 export type RestsOnPoint = z.infer<typeof RestsOnPoint>
+
+/** RUL-4: the new words of a rule, written into the document as a suggestion. */
+export const SuggestedWording = z.strictObject({ point: OpenPointDetail, suggestionId: Id, documentId: Id })
+export type SuggestedWording = z.infer<typeof SuggestedWording>
 
 export const PointFollowUpBody = z.strictObject({ itemId: Id })
 export type PointFollowUpBody = z.infer<typeof PointFollowUpBody>
@@ -559,6 +627,31 @@ export const SPECS_OPEN_POINT_ROUTES = {
     params: PointParams,
     body: PointFollowUpBody,
     response: PointFollowUp,
+    status: 201,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** RUL-4: files the bug of a rule that is to be fixed, where there is none: it was deleted, or could not be filed. */
+  'specs.openPoints.fileBug': defineRoute({
+    id: 'specs.openPoints.fileBug',
+    method: 'POST',
+    path: `${BASE}/:number/bug`,
+    params: PointParams,
+    body: LogOpenPointBody,
+    response: OpenPointDetail,
+    status: 201,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** RUL-4: suggests the words that were decided as right in the feature, once the bug is resolved and the code changed. */
+  'specs.openPoints.suggestWording': defineRoute({
+    id: 'specs.openPoints.suggestWording',
+    method: 'POST',
+    path: `${BASE}/:number/wording`,
+    params: PointParams,
+    response: SuggestedWording,
     status: 201,
     idempotency: 'supported',
     auth: 'session',

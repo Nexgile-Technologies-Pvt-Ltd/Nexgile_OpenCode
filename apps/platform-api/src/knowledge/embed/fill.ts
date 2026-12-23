@@ -189,13 +189,13 @@ export function createEmbedFiller(deps: EmbedFillDeps): EmbedFiller {
       const { orgId, fileId } = claimed
       if (!deps.enabled(orgId)) {
         without.push(orgId)
-        await ctx.db.withOrg(orgId, (tx) => release(tx, fileId), { name: 'knowledge.embed.release' })
+        await ctx.db.withOrg(orgId, (tx) => release(tx, fileId), { name: 'knowledge.embed.release', files: 'platform' })
         continue
       }
       const skipped = leftOut.get(fileId) ?? []
-      const passages = await ctx.db.withOrg(orgId, (tx) => missingPassages(tx, fileId, model, skipped), { name: 'knowledge.embed.missing' })
+      const passages = await ctx.db.withOrg(orgId, (tx) => missingPassages(tx, fileId, model, skipped), { name: 'knowledge.embed.missing', files: 'platform' })
       if (passages.length === 0) {
-        if (await ctx.db.withOrg(orgId, (tx) => finishFile(tx, fileId, model, skipped), { name: 'knowledge.embed.done' })) {
+        if (await ctx.db.withOrg(orgId, (tx) => finishFile(tx, fileId, model, skipped), { name: 'knowledge.embed.done', files: 'platform' })) {
           leftOut.delete(fileId)
           out.files += 1
         }
@@ -208,7 +208,7 @@ export function createEmbedFiller(deps: EmbedFillDeps): EmbedFiller {
         // a passage without a vector is the passage's fault only if the model reads another text
         if (vectors.includes(null) && !(await embedder.embed('passage', ['ok'], { signal: ctx.signal }))[0]) throw new EmbedUnavailable('the model gives no vectors')
       } catch (err) {
-        await ctx.db.withOrg(orgId, (tx) => release(tx, fileId), { name: 'knowledge.embed.release' })
+        await ctx.db.withOrg(orgId, (tx) => release(tx, fileId), { name: 'knowledge.embed.release', files: 'platform' })
         if (!(err instanceof EmbedUnavailable)) throw err
         if (err instanceof EmbedClosed) return { ...out, ended: 'time' }
         if (performance.now() - saidAt > SAY_AGAIN_MS) {
@@ -224,7 +224,7 @@ export function createEmbedFiller(deps: EmbedFillDeps): EmbedFiller {
         leftOut.set(fileId, [...skipped, ...none.map((p) => p.id)])
         ctx.log.warn('The model gives no vector for passages of a file, which are found by words only', { event: 'knowledge.embed_without', org_id: orgId, file_id: fileId, passages: none.length })
       }
-      out.stored += await ctx.db.withOrg(orgId, (tx) => store(tx, fileId, model, found), { name: 'knowledge.embed.store' })
+      out.stored += await ctx.db.withOrg(orgId, (tx) => store(tx, fileId, model, found), { name: 'knowledge.embed.store', files: 'platform' })
       out.without += none.length
       deps.metrics?.passages.inc({ result: 'stored' }, found.length)
       if (none.length > 0) deps.metrics?.passages.inc({ result: 'none' }, none.length)

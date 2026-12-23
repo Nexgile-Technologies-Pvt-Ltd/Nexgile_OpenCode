@@ -2,7 +2,7 @@
  * TRC-2.2 against PostgreSQL, through the routes: the page "Sources to check" and what follows from it.
  *
  * - The list: approved documents first, then the newest change; page by page; what each role may do with an entry; a file
- *   the reader cannot open is its place and who can open it, and is counted.
+ *   the reader cannot open is its place and who can open it, and is counted. SRC-6: one that few people may read as well.
  * - "Still right" takes the passage of today over, with a note and a name; two people at once; a file that changed again;
  *   a passage that is gone; a source somebody removed.
  * - An accepted suggestion that names the new words closes the entry it was made for.
@@ -19,6 +19,7 @@ import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrg
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { chunkMarkdown } from '../../../knowledge/chunker.ts'
 import { replaceChunks } from '../../../knowledge/ingest.ts'
+import { readerList, setFileAccess, storePrincipals } from '../../../knowledge/readers/store.ts'
 import { createSpecsNotifier } from '../../../notifications/producers.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { approvalsEnv, startApprovals } from '../../approvals.ts'
@@ -257,6 +258,42 @@ describe('the list', () => {
     const mine = (await toCheck(P.owner)).items.find((i) => i.source.id === closed.sourceId)!
     expect([mine.source.readable, mine.openers, mine.source.change!.was]).toEqual([true, [], LIMIT])
     expect(page.items.find((i) => i.source.id === open.sourceId)!.openers).toEqual([])
+  })
+
+  test('SRC-6: a copied file that few people may read: the place, the date and the number for everybody, its words for its readers', async () => {
+    const { doc, fileId, sourceId } = await changed('7')
+    const checked = await inA((tx) => checkSourceTarget(tx, { userId: P.commenter.userId }, projectId, { kind: 'knowledge', fileId, quote: 'a refund within 7 days of the purchase' }))
+    const agent = { userId: P.commenter.userId, source: 'agent' as const, sourceRef: 'job_2', sourceDetails: { model: 'test-model' } }
+    const { row } = await makeSuggestion(suggestionsEnv(w.deps), agent, A, doc.id, { kind: 'replace', anchor: { quote: { exact: 'WHEN case 1 is open' } }, text: 'WHEN the case 1 is open' }, { strict: true, items: [{ anchor: '1.1', checked }] })
+    // of this project the Editor alone may open it at the source
+    await inA(async (tx) => {
+      const source = Bun.randomUUIDv7()
+      await tx.named('test.source')`insert into knowledge_sources (id, org_id, project_id, name, kind, state, readers_rule) values (${source}, ${A}, ${projectId}, 'Policies', 'sharepoint', 'active', 'source')`
+      const people = await storePrincipals(tx, source, [{ kind: 'person', externalId: 'e', address: P.editor.email, signIn: null }])
+      await setFileAccess(tx, [fileId], await readerList(tx, source, [[...people.values()]]))
+    })
+
+    const page = await toCheck(P.owner)
+    expect(page.counts).toEqual({ all: 1, approved: 0, hidden: 1 })
+    const [item] = page.items
+    // who else may open it is not told either
+    expect(item).toMatchObject({ allowed: [], openers: [], source: { id: sourceId, readable: false, anchor: '1.1', quote: null, name: null, fileId: null, change: { state: 'changed', was: null, now: null } } })
+    expect(JSON.stringify(page)).not.toMatch(/refund/i)
+    expect((await stillRight(P.owner, item!)).status).toBe(403)
+    const mine = (await toCheck(P.editor)).items[0]!
+    expect([mine.source.readable, mine.source.change!.was, mine.source.change!.now?.fileId]).toEqual([true, LIMIT, fileId])
+    // an agent of the Owner is told of the place alone, one of the Editor of the words
+    const noteFor = (who: Person) => w.t.db.withOrg(A, (tx) => changedSourcesNote(tx, { userId: who.userId }, { id: doc.id, projectId }), { userId: who.userId })
+    expect(await noteFor(P.owner)).toEqual({ sources: [], total: 1, hidden: 1 })
+    expect(await noteFor(P.editor)).toMatchObject({ total: 1, hidden: 0, sources: [{ was: LIMIT }] })
+
+    // who may not read it does not approve past it
+    expect(await changedOf(P.owner, doc)).toBe(1)
+    expect((await w.call(P.owner, 'PATCH', orgPath(`/specs/${doc.specId}/approval-policy`), { blockOnChangedSources: true, blockOnPendingSuggestions: false })).status).toBe(200)
+    expect((await approve(P.owner, doc)).body.error).toMatchObject({ code: 'changed_sources', details: { count: 1 } })
+    // and a suggestion with the new words closes the entry, whoever accepts it
+    expect((await w.call(P.owner, 'POST', orgPath(`/suggestions/${row.id}/accept`))).status).toBe(200)
+    expect((await toCheck(P.editor)).counts.all).toBe(0)
   })
 
   test('with specs.source_changes off nothing is listed or counted; what is stored stays', async () => {

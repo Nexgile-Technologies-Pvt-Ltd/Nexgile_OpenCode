@@ -14,6 +14,7 @@
  *   Every original the run listed is in one of the two (sync-preview.ts).
  * - **Starting** (`startSource`): refused while it is over a limit, so a sync does not stop in the middle. The same run then
  *   copies what it listed.
+ *   SRC-6: it says who reads the copies (readers/rules.ts), and without a word those who may open the originals.
  * - **Removing** one source of a connection (`removeSource`), with its copies or without.
  *
  * Names of spaces, sites and folders, titles, keys and what a person looked for are in no log line and no audit row.
@@ -41,9 +42,11 @@ import type { KnowledgeConfig } from '../config.ts'
 import { recordOf } from '../connectors/connection-reader.ts'
 import { ConfluenceSettings } from '../connectors/confluence.ts'
 import { pickerOf } from '../connectors/registry.ts'
+import { isLibrary, placeKindOf } from '../connectors/sharepoint.ts'
 import { filtersJson, filtersOf } from '../connectors/sharepoint-picker.ts'
 import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
 import { cutTo } from '../limits.ts'
+import { setSourceReaders } from '../readers/rules.ts'
 import { API_SOURCE, deleteSource, getSource, listSources, nameSource, recordSource, requireApiSource } from '../sources.ts'
 import { COUNT_KEPT_MS, overLimits, RUN_COUNTED, SOURCE_PREVIEW, type FoundNumbers, type Room } from '../sync-preview.ts'
 import type { SourceFilters } from '../sync-rules.ts'
@@ -114,26 +117,33 @@ async function requirePlace(tx: OrgTx, caller: KnowledgeActor, projectId: string
 /** The same choice reads the same: the ids in the settings, without the names, which can change, and without the filters. */
 function choiceKey(kind: string, settings: unknown, topFolder: string | null): string | null {
   if (kind === 'sharepoint') {
-    const { siteId, driveId } = recordOf(settings)
-    return JSON.stringify([siteId, driveId, topFolder])
+    const { siteId, driveId, listId, pages } = recordOf(settings)
+    return JSON.stringify([siteId, driveId, topFolder, listId, pages])
   }
   const s = ConfluenceSettings.safeParse(settings)
   return s.success ? JSON.stringify([s.data.space.id, s.data.page?.id ?? null, s.data.label?.name.toLowerCase() ?? null]) : null
 }
 
+/** What a chosen place in SharePoint is. */
+function chosenKindOf(placeId: string): 'library' | 'folder' | 'list' | 'pages' {
+  const kind = placeKindOf(placeId)
+  return kind === null || kind === 'site' ? 'library' : kind
+}
+
 /** What was chosen, for the person; null for a source whose settings are not of this form. */
 function chosenJson(settings: unknown, place: ChosenPlaceRow | null): KnowledgeChosen | null {
-  if (place) return { place }
+  if (place) return { place: { ...place, kind: chosenKindOf(place.id) } }
   const s = ConfluenceSettings.safeParse(settings)
   if (!s.success) return null
   const { space, page, label } = s.data
   return { space: { key: space.key, name: space.name ?? space.key }, page: page ? { id: page.id, name: page.title ?? page.id } : null, label: label?.name ?? null }
 }
 
-/** Only SharePoint's listing has the types, sizes and folders that a person can leave out. */
+/** Only a library in SharePoint has the types, sizes and folders that a person can leave out. */
 function filtersFor(kind: string, settings: unknown, given: KnowledgeSourceFilters): SourceFilters {
-  if (kind !== 'sharepoint' && Object.keys(given).length > 0) throw otherKind('filters')
-  return kind === 'sharepoint' ? filtersOf(settings, given) : {}
+  const has = kind === 'sharepoint' && isLibrary(settings)
+  if (!has && Object.keys(given).length > 0) throw otherKind('filters')
+  return has ? filtersOf(settings, given) : {}
 }
 
 function freeSourceName(wanted: string, taken: ReadonlySet<string>): string {
@@ -176,11 +186,11 @@ export async function countSource(deps: ChooseDeps, ctx: KnowledgeContext, calle
       const id = Bun.randomUUIDv7()
       const name = freeSourceName(chosen.name, new Set(there.map((s) => s.name.toLowerCase())))
       await tx.named('knowledge.choose.insert')`
-        insert into knowledge_sources (id, org_id, project_id, kind, name, state, connection_id, settings, top_folder, place, filters, created_by, created_at, updated_at)
+        insert into knowledge_sources (id, org_id, project_id, kind, name, state, connection_id, settings, top_folder, place, filters, readers_rule, created_by, created_at, updated_at)
         values (${id}, ${tx.orgId}, ${projectId}::uuid, ${kind}, ${name}, ${SOURCE_PREVIEW}, ${connectionId}, ${JSON.stringify(chosen.settings)}::text::jsonb, ${topFolder},
-          ${chosen.place ? JSON.stringify(chosen.place) : null}::text::jsonb, ${JSON.stringify(filters)}::text::jsonb, ${caller.userId}, ${now}, ${now})`
+          ${chosen.place ? JSON.stringify(chosen.place) : null}::text::jsonb, ${JSON.stringify(filters)}::text::jsonb, 'source', ${caller.userId}, ${now}, ${now})`
       const { choice } = body
-      await recordCount(tx, ctx, caller, id, { project_id: projectId, kind, of: 'place' in choice ? (topFolder === null ? 'library' : 'folder') : choice.page ? 'page' : choice.label ? 'label' : 'space' })
+      await recordCount(tx, ctx, caller, id, { project_id: projectId, kind, of: 'place' in choice ? chosenKindOf(choice.place) : choice.page ? 'page' : choice.label ? 'label' : 'space' })
       await startSync(tx, id, { now, askedBy: caller.userId, count: { filters } })
       return previewOf(tx, deps, id)
     },
@@ -351,13 +361,16 @@ export async function previewOf(tx: OrgTx, deps: Pick<ChooseDeps, 'config' | 'qu
 
 // ── starting and removing ────────────────────────────────────────────────────
 
+/** Who chooses manages connections (the routes check it), so every number of the source is for them. */
+const CHOOSER = { connects: true, decides: true } as const
+
 /** Lets the counted source copy its files. Pressed twice, or in two tabs, it starts once and answers the same. */
 export async function startSource(tx: OrgTx, deps: ChooseDeps, ctx: KnowledgeContext, caller: KnowledgeActor, sourceId: string, body: KnowledgeSourceStartBody): Promise<{ source: KnowledgeSource; started: boolean }> {
   await lockKnowledge(tx)
   const row = await previewRow(tx, sourceId, { lock: true })
   const changed = () => new ApiError('conflict', 'The numbers changed. Read them again.', { details: { reason: 'count_changed' } })
   if (!row) {
-    const source = await getSource(tx, sourceId)
+    const source = await getSource(tx, sourceId, CHOOSER)
     if (source.kind === API_SOURCE || source.state !== 'active') throw new ApiError('not_found')
     const [mine] = body.countId ? await tx.named('knowledge.choose.started')`select 1 from knowledge_sync_runs where id = ${body.countId} and org_id = ${tx.orgId} and source_id = ${sourceId} and confirmed_at is not null` : [true]
     if (!mine) throw changed()
@@ -377,14 +390,14 @@ export async function startSource(tx: OrgTx, deps: ChooseDeps, ctx: KnowledgeCon
   const first = row.state === SOURCE_PREVIEW
   if (first && body.name !== undefined && body.name !== row.name) await nameSource(tx, sourceId, body.name)
   if (!(await startCounted(tx, sourceId, caller.userId, new Date(deps.connections.now())))) throw new Error('knowledge source: its counted run is gone')
-  const source = await getSource(tx, sourceId)
+  const { kind } = await getSource(tx, sourceId)
   const at = { id: sourceId, projectId: row.projectId }
-  if (first) await recordSource(tx, ctx, caller, 'specs.knowledge.source_created', at, { project_id: row.projectId, kind: source.kind })
+  if (first) await recordSource(tx, ctx, caller, 'specs.knowledge.source_created', at, { project_id: row.projectId, kind })
   else {
     const total = (rows: ReadonlyArray<{ files: number; bytes: number }>, of: 'files' | 'bytes') => rows.reduce((n, r) => n + r[of], 0)
     await recordSource(tx, ctx, caller, 'specs.knowledge.source_filters_changed', at, {
       project_id: row.projectId,
-      kind: source.kind,
+      kind,
       files: total(files, 'files'),
       bytes: total(files, 'bytes'),
       left_out: total(leftOut, 'files'),
@@ -392,7 +405,9 @@ export async function startSource(tx: OrgTx, deps: ChooseDeps, ctx: KnowledgeCon
       filters: Object.keys(row.filters ?? {}).map((name) => name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)).sort(),
     })
   }
-  return { source, started: true }
+  // SRC-6: before the first file is copied; nothing said is the rule it was counted with, the strictest
+  if (first && body.readers) await setSourceReaders(tx, ctx, caller, sourceId, body.readers)
+  return { source: await getSource(tx, sourceId, CHOOSER), started: true }
 }
 
 /**
@@ -402,7 +417,7 @@ export async function startSource(tx: OrgTx, deps: ChooseDeps, ctx: KnowledgeCon
  */
 export async function removeSource(tx: OrgTx, ctx: KnowledgeContext, caller: KnowledgeActor, mayDecide: () => Promise<boolean>, sourceId: string, query: KnowledgeSourceDeleteQuery, now: Date): Promise<void> {
   await lockKnowledge(tx)
-  const source = await getSource(tx, sourceId)
+  const source = await getSource(tx, sourceId, CHOOSER)
   if (source.kind === API_SOURCE) {
     if (query.copies === 'delete') throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.copies', message: 'is only for a source that a connection keeps' }] })
     return deleteSource(tx, ctx, caller, sourceId)
@@ -418,5 +433,5 @@ export async function removeSource(tx: OrgTx, ctx: KnowledgeContext, caller: Kno
     return
   }
   if (source.state === SOURCE_BEING_REMOVED) return
-  await letSourcesGo(tx, ctx, caller, [{ id: sourceId, projectId: source.projectId, kind: source.kind, files: source.fileCount }], query.copies ?? 'keep', now)
+  await letSourcesGo(tx, ctx, caller, [{ id: sourceId, projectId: source.projectId, kind: source.kind, files: source.readers?.all?.files ?? source.fileCount }], query.copies ?? 'keep', now)
 }

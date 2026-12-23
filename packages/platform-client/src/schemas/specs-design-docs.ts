@@ -93,7 +93,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { CODE_INDEX_AREAS, CodeIndexArea, CodePageSchema, LEFT_OUT_GROUPS, LEFT_OUT_REASONS, leftOutGroup, REPOSITORY_SUBMODULES, RepositorySubmodule } from './code-index.ts'
+import { CODE_INDEX_AREAS, CodeIndexArea, CodePageSchema, LEFT_OUT_GROUPS, LEFT_OUT_REASONS, leftOutGroup, readAsText, REPOSITORY_SUBMODULES, RepositorySubmodule } from './code-index.ts'
 import { Id, Timestamp } from './common.ts'
 import { SPECS_REPOSITORY_PROVIDERS } from './git.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
@@ -390,6 +390,7 @@ const FileCount = z.number().int().min(0)
 export const CoverageLeftOut = z.strictObject({
   files: FileCount,
   groups: z.array(leftOutGroup(COVERAGE_LEFT_OUT_REASONS)).max(LEFT_OUT_GROUPS),
+  asText: readAsText,
   /** More than 5 % of the repository's files are of a type nothing here reads: its figure says less than it seems. */
   manyUnknown: z.boolean(),
 })
@@ -465,12 +466,16 @@ export const CodeCoverage = z.strictObject({
 })
 export type CodeCoverage = z.infer<typeof CodeCoverage>
 
-/** One row of `leftOut.groups`: without `label`, the reason's files that no other row of it names. */
+/**
+ * One row of `leftOut.groups`: without `label`, the reason's files that no other row of it names. `as_text` with a label
+ * is a row of `leftOut.asText`.
+ */
 export const CoverageLeftOutQuery = z.strictObject({
   repositoryId: Id,
-  reason: CoverageLeftOutReasonSchema,
+  reason: z.enum([...COVERAGE_LEFT_OUT_REASONS, 'as_text']),
   label: z.string().max(100).optional(),
 })
+export type CoverageLeftOutRow = Omit<z.infer<typeof CoverageLeftOutQuery>, 'repositoryId'>
 
 export const CoverageLeftOutFiles = z.strictObject({
   /** The first files by path. */

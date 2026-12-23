@@ -43,12 +43,18 @@ export function KnowledgeTextView({ text, loading, onEarlier, onLater, onPart, t
         <details open={text.contents.length <= 12 || undefined} className="min-w-0 shrink-0 rounded-md border border-border p-2 text-label-sm lg:w-64 lg:self-start" data-knowledge-contents="">
           <summary className={`min-h-6 cursor-pointer rounded-sm font-medium ${FOCUS}`}>{t('specs.knowledge.file.contents')}</summary>
           <nav aria-label={t('specs.knowledge.file.contents')} tabIndex={0} className={`max-h-[60vh] overflow-auto ${FOCUS}`}>
+            {text.contents.some((h) => h.about) && <p className="py-1 text-foreground/70">{t('specs.knowledge.file.about')}</p>}
             <ul className="flex flex-col py-1">
               {text.contents.map((h, i) => (
                 <li key={`${h.part}:${i}`} style={{ paddingInlineStart: `${Math.min(h.depth - 1, 5) * 0.75}rem` }}>
                   <button type="button" onClick={() => onPart(h.part)} className={`min-h-6 w-full break-words rounded-sm py-0.5 text-start underline-offset-2 hover:underline ${FOCUS}`} dir="auto" data-contents-part={h.part}>
                     {h.text}
                   </button>
+                  {h.about && (
+                    <p className="break-words pb-1 text-foreground/70" dir="auto" data-contents-about="">
+                      {h.about}
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>

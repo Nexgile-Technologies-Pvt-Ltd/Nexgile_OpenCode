@@ -57,13 +57,15 @@ export interface PolicyFieldsProps {
   rehearsal?: boolean
   /** DSI-1: shows "a reason for each breaking change of an API contract" among them. */
   contracts?: boolean
+  /** IMP-1: shows "Impact must be looked at before the Design approval" (the kill switch `specs.impact`). */
+  impact?: boolean
   /** Step ids the saved policy has, which a new step does not take over. */
   savedStepIds?: readonly string[]
   busy?: boolean
   peopleHint: string
 }
 
-export function PolicyFields({ draft, onChange, candidates, phases, short, stepsAllowed, savedStepIds = [], openPoints = false, rehearsal = false, contracts = false, busy = false, peopleHint }: PolicyFieldsProps) {
+export function PolicyFields({ draft, onChange, candidates, phases, short, stepsAllowed, savedStepIds = [], openPoints = false, rehearsal = false, contracts = false, impact = false, busy = false, peopleHint }: PolicyFieldsProps) {
   const { t } = useTranslation()
   const id = useId()
   const [scope, setScope] = useState<RuleScope>(null)
@@ -167,6 +169,11 @@ export function PolicyFields({ draft, onChange, candidates, phases, short, steps
         {contracts && (
           <Check checked={draft.requireBreakingChangeReasons} disabled={busy} onChange={(on) => onChange({ ...draft, requireBreakingChangeReasons: on })} data-policy-block="breaking-changes">
             {t('specs.contracts.approval.policy')}
+          </Check>
+        )}
+        {impact && (
+          <Check checked={draft.requireImpactLookedAt} disabled={busy} onChange={(on) => onChange({ ...draft, requireImpactLookedAt: on })} data-policy-block="impact">
+            {t('specs.impact.policy.require')}
           </Check>
         )}
       </fieldset>

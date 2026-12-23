@@ -11,7 +11,9 @@
  * and **Confirm** says that a rule is right (RuleCertainty.tsx).
  *
  * RUL-2: each rule says how far it can be relied on, the numbers stand above the list, and **Show what is not confirmed**
- * leaves the rules of the text that no person has confirmed. **Send for checking** (RUL-3) asks the people who know.
+ * leaves the rules of the text that no person has confirmed. **Send for checking** (RUL-3) asks the people who know, and
+ * **Why?** beside a rule that rests on lines of code (DBR-3.2) why these are as they are (RuleWhy.tsx).
+ * RUL-4: a rule that looks wrong becomes an open point, and says what was decided about it (RuleDecision.tsx).
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -19,6 +21,7 @@ import type { FeatureRuleChange, FeatureRuleList, FeatureRuleView, RuleSpec } fr
 import { formatDate } from '../../format'
 import { nameProps } from '../../shell/display'
 import { codeOf } from '../../shell/errors'
+import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -33,6 +36,8 @@ import { countsWords, markedCounts, notConfirmed } from './certainty'
 import { changeStateKey, FILTER_KEYS, filterCounts, filterRules, ruleLabel, RULE_FILTERS, type RuleFilter } from './model'
 import { NumberRules } from './NumberRules'
 import { ConfirmProblem, ConfirmRuleButton, mayConfirmRules, RuleCertaintyState, useConfirmRule, type ConfirmState } from './RuleCertainty'
+import { hasDecisionAction, RuleDecisionAction, RuleDecisionState, useRuleDecisions, type DecisionPlace, type RuleDecisions } from './RuleDecision'
+import { hasWhy, useRuleWhy, useWhyPanelId, WhyAnswer, WhyButton, type WhyProps } from './RuleWhy'
 import { rulesChanged } from './rule-list'
 import { useSelectedRule } from './selected-rule'
 import { useQuietRead, type ReadState } from './useQuietRead'
@@ -94,10 +99,13 @@ export interface ConfirmProps {
   onPress(rule: FeatureRuleView): void
 }
 
-function RuleItem({ rule, filter, selected, marked, confirm, hrefOf, date, onShow }: { rule: FeatureRuleView; filter: RuleFilter; selected: boolean; marked: boolean; confirm: ConfirmProps | null; hrefOf: HrefOf; date(iso: string): string; onShow(ruleId: string): void }) {
+function RuleItem({ rule, filter, selected, marked, confirm, decisions, place, why, hrefOf, date, onShow }: { rule: FeatureRuleView; filter: RuleFilter; selected: boolean; marked: boolean; confirm: ConfirmProps | null; decisions: RuleDecisions | null; place: DecisionPlace | null; why: WhyProps | null; hrefOf: HrefOf; date(iso: string): string; onShow(ruleId: string): void }) {
   const { t } = useTranslation()
   // "What is live today" is the text as it holds: what is planned is left out
   const plans = filter !== 'today' && rule.changes.length > 0
+  const mayAsk = why !== null && hasWhy(rule)
+  const asked = useRuleWhy(mayAsk ? why : null, rule.id)
+  const whyId = useWhyPanelId()
   return (
     <li
       tabIndex={-1}
@@ -120,11 +128,14 @@ function RuleItem({ rule, filter, selected, marked, confirm, hrefOf, date, onSho
         </>
       )}
       {rule.certainty && <RuleCertaintyState certainty={rule.certainty} marked={marked} date={date} />}
-      {rule.inText && ((rule.certainty && (marked || confirm)) || plans) && (
+      {rule.decision && <RuleDecisionState decision={rule.decision} place={place} date={date} />}
+      {rule.inText && ((rule.certainty && (marked || confirm)) || plans || rule.decision || hasDecisionAction(rule, decisions) || mayAsk) && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           {confirm && <ConfirmRuleButton rule={rule} state={confirm.state} onPress={confirm.onPress} />}
+          {mayAsk && <WhyButton rule={rule} controls={asked} panelId={whyId} />}
+          {decisions && <RuleDecisionAction rule={rule} decisions={decisions} />}
           {/* only a rule with a mark in the text has a place to go to */}
-          {(plans || (marked && rule.certainty)) && (
+          {(plans || rule.decision || (marked && rule.certainty)) && (
             <button type="button" className="rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => onShow(rule.id)} aria-label={t('specs.rules.rule.showLabel', { rule: ruleLabel(rule, 60) })} data-rule-show="">
               {t('specs.rules.rule.show')}
             </button>
@@ -132,6 +143,7 @@ function RuleItem({ rule, filter, selected, marked, confirm, hrefOf, date, onSho
         </div>
       )}
       {confirm && <ConfirmProblem rule={rule} state={confirm.state} />}
+      {mayAsk && <WhyAnswer rule={rule} controls={asked} date={date} panelId={whyId} />}
       {rule.state !== 'retired' && rule.liveSince && (
         <p className="flex flex-wrap items-baseline gap-x-1.5 text-foreground/70" data-rule-live-since="">
           <span>{t('specs.rules.rule.liveSince', { date: date(rule.liveSince) })}</span>
@@ -164,13 +176,19 @@ export interface RulesListProps {
   onlyNotConfirmed?: boolean
   onOnlyNotConfirmed?(only: boolean): void
   confirm?: ConfirmProps | null
+  /** RUL-4: asking whether a rule is wrong, and the new words of one that was. */
+  decisions?: RuleDecisions | null
+  /** The project's pages, for the ways to open points and bugs. */
+  place?: DecisionPlace | null
+  /** DBR-3.2: what the presses of **Why?** need; null for people the document is only shared with, and while it is off. */
+  why?: WhyProps | null
   /** Go to the rule's line in the text. */
   onShow(ruleId: string): void
   onRetry(): void
 }
 
 /** The tab's body, apart from the request (unit tests render it with `react-dom/server`). */
-export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilter, onlyNotConfirmed = false, onOnlyNotConfirmed, confirm = null, onShow, onRetry }: RulesListProps) {
+export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilter, onlyNotConfirmed = false, onOnlyNotConfirmed, confirm = null, decisions = null, place = null, why = null, onShow, onRetry }: RulesListProps) {
   const { t } = useTranslation()
   const id = useId()
   if (state.status === 'loading') return <p className="text-label-sm text-foreground/70" aria-busy="true">{t('specs.rules.loading')}</p>
@@ -215,7 +233,7 @@ export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilte
             <h3 id={`${id}-${g.id}`} className="font-semibold">{t(g.title)}</h3>
             <ul className="flex min-w-0 flex-col gap-2" aria-labelledby={`${id}-${g.id}`}>
               {g.rules.map((rule) => (
-                <RuleItem key={rule.id} rule={rule} filter={filter} selected={rule.id === selectedRule} marked={numbers !== null} confirm={confirm} hrefOf={hrefOf} date={date} onShow={onShow} />
+                <RuleItem key={rule.id} rule={rule} filter={filter} selected={rule.id === selectedRule} marked={numbers !== null} confirm={confirm} decisions={decisions} place={place} why={why} hrefOf={hrefOf} date={date} onShow={onShow} />
               ))}
             </ul>
           </div>
@@ -243,11 +261,14 @@ export function RulesPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
   const { state, reload } = useQuietRead(read, orgId, eventsProjectOf(ctx))
   const [onlyNotConfirmed, setOnlyNotConfirmed] = useState(false)
   const mayConfirm = mayConfirmRules(ctx)
+  const [ruleWhyOn, evidenceOn] = [useFlag('specs.rule_why', orgId), useFlag('specs.rule_evidence', orgId)]
+  const whyOn = ruleWhyOn && evidenceOn
   const changed = useCallback(async () => {
     rulesChanged(documentId)
     await reload(true)
   }, [documentId, reload])
   const confirm = useConfirmRule(client, ctx, changed)
+  const decisions = useRuleDecisions(client, ctx, changed)
 
   // a rule that was confirmed leaves "Show what is not confirmed", and the focus goes on to the next one
   const next = useRef<string | null>(null)
@@ -299,9 +320,13 @@ export function RulesPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
         onlyNotConfirmed={onlyNotConfirmed}
         onOnlyNotConfirmed={setOnlyNotConfirmed}
         confirm={mayConfirm ? { state: confirm.state, onPress: press } : null}
+        decisions={decisions}
+        place={org && key ? { orgSlug: org.slug, projectKey: key } : null}
+        why={whyOn && ctx.shared !== true ? { client, ctx } : null}
         onShow={showInText}
         onRetry={() => void reload(false)}
       />
+      {decisions.dialog}
     </div>
   )
 }

@@ -1,6 +1,6 @@
 /**
- * SRC-3.2 (#899): choosing a library or a folder in SharePoint. A person browses from the sites of the connection down; a
- * site is only opened. The calls are the connector's (sharepoint.ts): what it finds closed is written on the connection's
+ * SRC-3.2 (#899): choosing a library or a folder in SharePoint, and with SRC-14 a list or the pages of a site. A person
+ * browses from the sites of the connection down; a site is only opened. The calls are the connector's (sharepoint.ts): what it finds closed is written on the connection's
  * page, with the right that is missing.
  *
  * - `placeProblem` says what an error of the connector means for a person who waits: a door that is closed is about the
@@ -20,7 +20,7 @@ import { folderPlaceOf, listedFolderOf, SharePointConnector, type SharePointPlac
 const NAME_CHARS = 255
 const NAMES_MAX = 50
 
-export const placeJson = (p: SharePointPlace): KnowledgePlace => ({ kind: p.kind, id: p.id, name: oneLine(p.name, NAME_CHARS) || '-', url: cleanUrl(p.url), reason: p.access === 'read' ? null : 'no_access' })
+export const placeJson = (p: SharePointPlace): KnowledgePlace => ({ kind: p.kind, id: p.id, name: oneLine(p.name, NAME_CHARS) || '-', url: cleanUrl(p.url), reason: p.access === 'read' ? null : 'no_access', ...(p.holds ? { holds: p.holds } : {}) })
 
 /** The name a source gets until the person writes another: the site and what was chosen of it. */
 export function nameOfPlace(names: readonly string[]): string {

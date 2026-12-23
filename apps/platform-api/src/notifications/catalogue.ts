@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, GUEST_ROLES, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, GUEST_ROLES, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, SOURCE_VALIDITY_STEPS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -111,8 +111,8 @@ export const KnowledgeSourcePayload = z.strictObject({
   projectId: Id.nullable(),
   projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/).nullable(),
 })
-/** TRC-2: a project, and how many of its requirements quote a file that changed, or that was withdrawn (TRC-3). Never the file's name or its words. */
-export const SourceChangedPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1), withdrawn: z.literal(true).optional() })
+/** TRC-2: a project, and how many of its requirements quote a file that changed, or that was withdrawn (TRC-3), or that ends soon or ended (TRC-4: `period`). Never the file's name or its words. */
+export const SourceChangedPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1), withdrawn: z.literal(true).optional(), period: z.enum(SOURCE_VALIDITY_STEPS).optional() })
 /** RPL-1: a parity plan of a project, and which of its lists has what waits, for the link `/o/:orgSlug/specs/:projectKey/parity?plan=…&show=waiting`. */
 export const ParityAskedPayload = z.strictObject({
   projectId: Id,
@@ -143,6 +143,8 @@ export const OpenPointDecidedPayload = OpenPointRef.extend({ actorName: z.string
 export const OpenPointDuePayload = OpenPointRef.extend({ dueOn: z.iso.date(), ...StandsInFor })
 /** RUL-3: how many rules wait for the recipient, for the link `/o/:orgSlug/specs/:projectKey/checks`. Never a rule's words. */
 export const RuleChecksReminderPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1).max(100_000) })
+/** SCP-7: how many controls of a regulation went back, for the link `/o/:orgSlug/specs/:projectKey/demands?list=:listId`. Never their words or the list's name. */
+export const ControlsWentBackPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), listId: Id, count: z.number().int().min(1).max(100_000) })
 export const RuleChecksSentPayload = RuleChecksReminderPayload.extend({ actorName: z.string().max(200).nullable() })
 /** REG-4: an assumption nobody confirmed; whose it is. */
 export const OpenPointOverduePayload = OpenPointDuePayload.extend({ ownerName: z.string().max(200).nullable() })
@@ -213,6 +215,15 @@ export const SpecsProgrammePayload = z.strictObject({
   projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
   programmeId: Id,
   programme: z.string().min(1).max(120),
+})
+/** SGN-4.2: whose weekly page, and the day its numbers are of; nothing it says (an email leaves the product). */
+export const SpecsProgrammeWeekPayload = z.strictObject({
+  /** The programme. */
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  programme: z.string().min(1).max(120),
+  weekId: Id,
+  day: z.iso.date(),
 })
 /** IMP-10: which finding, by its id; never a word of it (an email leaves the product). */
 export const SpecsSecurityFindingPayload = z.strictObject({
@@ -669,6 +680,15 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // SCP-7: controls of a regulation that stand on less than before (a test failed, a proof ended, a requirement went, or
+  // their words changed), to who owns them: one for a list, with their number. To people who may see the project.
+  'specs.controls.went_back': {
+    category: 'specs',
+    owner: 'SCP-7',
+    payload: ControlsWentBackPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // SCP-3: change requests. `waiting`: it is the recipient's turn to decide one (the people of an open step, or the one
   // outside person who decides, a guest: only while they have a document of the project to approve); `decided`: accepted,
   // refused or postponed, to who wrote it and who sent it. Never its title, its cost or a reason.
@@ -972,6 +992,14 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'SGN-4',
     payload: SpecsProgrammePayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // SGN-4.2: a person sent the weekly state of a programme: to the programme's members.
+  'specs.programme.week_sent': {
+    category: 'specs',
+    owner: 'SGN-4',
+    payload: SpecsProgrammeWeekPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },

@@ -176,11 +176,12 @@ export function isGuideRead(toolName: string | undefined, input: Record<string, 
  * KB-1.2: a page of a Specs knowledge file, read through the Specs source of an Ask the agent chat (`specs-chat-…`) or
  * of a Draft or Refine job (`specs-job-…`). HND-01 pages `read_knowledge_file` at 50,000 characters (about 12,500
  * tokens, over the usual cap) so that an agent reads a whole handbook page by page and cites what it found; a summary
- * of a page drops the facts it was read for, and the cursor to the next page. Pages get the guide cap.
+ * of a page drops the facts it was read for, and the cursor to the next page. Pages get the guide cap. TRC-8: so does the
+ * outline of a file, whose section ids a summary would lose.
  */
-const SPECS_KNOWLEDGE_READ = /^mcp__specs-(?:chat|job)-[a-z0-9]{12}__read_knowledge_file$/;
+const SPECS_KNOWLEDGE_READ = /^mcp__specs-(?:chat|job)-[a-z0-9]{12}__(?:read_knowledge_file|read_knowledge_outline)$/;
 
-/** Whether a tool call reads a page of a Specs knowledge file (see {@link SPECS_KNOWLEDGE_READ}). */
+/** Whether a tool call reads a page or the outline of a Specs knowledge file (see {@link SPECS_KNOWLEDGE_READ}). */
 export function isSpecsKnowledgeRead(toolName: string | undefined): boolean {
   return typeof toolName === 'string' && SPECS_KNOWLEDGE_READ.test(toolName);
 }

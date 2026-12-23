@@ -22,7 +22,7 @@ import type {
   AgentChatQuestions,
   AgentChatTurnChange,
 } from '@nexgile/platform-client'
-import { AgentChatCodeRead, RepositoryNotRead } from '@nexgile/platform-client'
+import { AgentChatCodeRead, RepositoryNotRead, type KnowledgeRead } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { parseReadingReport } from '../../knowledge/reading-report.ts'
 import { chatContextOf, messageContextOf, type ChatContext, type MessageContext } from './context.ts'
@@ -84,6 +84,8 @@ export interface AgentChatMessageRow {
   repositoriesNotRead: RepositoryNotRead[]
   /** RPO-5.1: what the answer read of the code (null: the project opens no repository on demand; code-read.ts). */
   codeRead: AgentChatCodeRead | null
+  /** TRC-8: the files of which the answer read some chapters and not others (knowledge/outline/reads.ts); empty while it streams. */
+  knowledgeRead: KnowledgeRead[]
   /** AGT-1: a question's context (null: none; undefined: asked before AGT-1, the chat's applies). */
   context: MessageContext | null | undefined
   /** AGT-4: what a question pointed the agent at, as stored (references.ts); empty for answers and questions without any. */
@@ -111,9 +113,10 @@ export interface AgentChatMessageRow {
 }
 
 type RawChat = Omit<AgentChatRow, 'context'> & { context: unknown }
-type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citations' | 'proposals' | 'context' | 'references' | 'questions' | 'answers' | 'attachments' | 'skills' | 'repositoriesNotRead' | 'codeRead'> & {
+type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citations' | 'proposals' | 'context' | 'references' | 'questions' | 'answers' | 'attachments' | 'skills' | 'repositoriesNotRead' | 'codeRead' | 'knowledgeRead'> & {
   repositoriesNotRead: unknown
   codeRead: unknown
+  knowledgeRead: unknown
   skills: unknown
   context: unknown
   refs: unknown
@@ -130,10 +133,11 @@ const chatOf = (r: RawChat): AgentChatRow => ({ ...r, context: chatContextOf(r.c
 
 const num = (v: string | null): number | null => (v === null ? null : Number(v))
 
-const messageOf = ({ refs, attachments, repositoriesNotRead, codeRead, ...r }: RawMessage): AgentChatMessageRow => ({
+const messageOf = ({ refs, attachments, repositoriesNotRead, codeRead, knowledgeRead, ...r }: RawMessage): AgentChatMessageRow => ({
   ...r,
   repositoriesNotRead: storedNotRead(repositoriesNotRead),
   codeRead: codeReadOf(codeRead),
+  knowledgeRead: Array.isArray(knowledgeRead) ? (knowledgeRead as KnowledgeRead[]) : [],
   citations: Array.isArray(r.citations) ? (r.citations as AgentChatCitation[]) : [],
   proposals: Array.isArray(r.proposals) ? (r.proposals as AgentChatProposal[]) : [],
   maxCostUsd: num(r.maxCostUsd),
@@ -154,7 +158,7 @@ const messageOf = ({ refs, attachments, repositoriesNotRead, codeRead, ...r }: R
 const messageColumns = (tx: OrgTx) =>
   tx.fragment`id, org_id as "orgId", chat_id as "chatId", role, text, status, error_code as "errorCode", seq, citations, proposals,
     tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, model_fallback as "modelFallback", context, refs,
-    questions, answers, attachments, skill_ids as "skillIds", repositories_not_read as "repositoriesNotRead", code_read as "codeRead",
+    questions, answers, attachments, skill_ids as "skillIds", repositories_not_read as "repositoriesNotRead", code_read as "codeRead", knowledge_read as "knowledgeRead",
     coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'name', coalesce(d.name, ''), 'title', d.title, 'deleted', d.deleted_at is not null)
                                order by array_position(spec_agent_chat_messages.skill_ids, d.id))
               from spec_documents d
@@ -283,6 +287,8 @@ export async function listChats(tx: OrgTx, input: ListChatsInput): Promise<{ ite
     select ${chatColumns(tx)}
     from spec_agent_chats c
     where c.org_id = ${tx.orgId} and c.project_id = ${input.projectId} and c.user_id = ${input.userId} and c.deleted_at is null
+      -- RPO-7.2: an area of a long recovery run has its chat on the run's page, not among the hundreds here
+      and not exists (select 1 from recovery_jobs j where j.org_id = c.org_id and j.chat_id = c.id)
       and (${input.documentId ?? null}::text is null or c.context->>'documentId' = ${input.documentId ?? null}::text)
       and (${archived}::text = 'include' or (c.archived_at is null) = (${archived}::text = 'exclude'))
       and (${after?.updatedAt ?? null}::timestamptz is null
@@ -432,6 +438,7 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     ...(m.role === 'agent' && m.modelFallback ? { modelFallback: true as const } : {}),
     ...(m.role === 'agent' && m.repositoriesNotRead.length > 0 ? { repositoriesNotRead: m.repositoriesNotRead } : {}),
     ...(m.role === 'agent' && m.codeRead ? { codeRead: m.codeRead } : {}),
+    ...(m.role === 'agent' && m.knowledgeRead.length > 0 ? { knowledgeRead: m.knowledgeRead } : {}),
     ...(m.role === 'person' && m.delivery ? { delivery: m.delivery } : {}),
     ...(m.role === 'person' && m.steeredInto ? { steeredInto: m.steeredInto } : {}),
     ...(m.role === 'person' && m.queuedAt ? { queuedAt: iso(m.queuedAt) } : {}),

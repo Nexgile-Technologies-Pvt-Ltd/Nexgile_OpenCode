@@ -74,6 +74,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('specs.work_item.blocked', SAMPLE_PAYLOADS['specs.work_item.blocked'], { ...ctx, detail: 'minimal' })
   // TST-1: a test case's notices without the actor's name
   one('specs.source.changed', { ...SAMPLE_PAYLOADS['specs.source.changed'], withdrawn: true }, ctx)
+  for (const period of ['ending', 'ended'] as const) one('specs.source.changed', { ...SAMPLE_PAYLOADS['specs.source.changed'], period }, ctx)
   for (const type of ['specs.test_case.assigned', 'specs.test_case.mentioned'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
   // TST-3: a test run's notice without the actor's name
   one('specs.test_run.assigned', { ...SAMPLE_PAYLOADS['specs.test_run.assigned'], actorName: null }, ctx)
@@ -84,6 +85,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('specs.open_point.overdue', { ...SAMPLE_PAYLOADS['specs.open_point.overdue'], ownerName: null }, ctx)
   for (const outcome of ['decided', 'confirmed', 'wrong', 'dismissed'] as const) one('specs.open_point.decided', { ...SAMPLE_PAYLOADS['specs.open_point.decided'], actorName: null, outcome }, ctx)
   // RUL-3: one rule to check, from somebody whose account is gone
+  one('specs.controls.went_back', { ...SAMPLE_PAYLOADS['specs.controls.went_back'], count: 1 }, ctx)
   one('specs.rule_checks.sent', { ...SAMPLE_PAYLOADS['specs.rule_checks.sent'], count: 1, actorName: null }, ctx)
   one('specs.rule_checks.reminder', { ...SAMPLE_PAYLOADS['specs.rule_checks.reminder'], count: 1 }, ctx)
   // SCP-3: a change request that waits, without the actor's name, and each decision on one
@@ -382,6 +384,16 @@ describe('organisation detail', () => {
 })
 
 describe('payloads', () => {
+  test('SGN-4.2: the weekly state of a programme says its day and links to its page, and the programme by name only with full detail', () => {
+    const data = SAMPLE_PAYLOADS['specs.programme.week_sent']
+    const full = renderEmail('specs.programme.week_sent', data, ctxRecording().ctx)
+    expect(full.text).toContain(data.programme)
+    expect(full.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/${data.projectKey}/programme/weeks/${data.weekId}`)
+    const minimal = renderEmail('specs.programme.week_sent', data, ctxRecording({ detail: 'minimal' }).ctx)
+    expect(minimal.html + minimal.text).not.toContain(data.programme)
+    expect(minimal.subject).toBe(full.subject)
+  })
+
   test('a payload that does not match its type is refused before rendering', () => {
     const { ctx } = ctxRecording()
     expect(() => renderEmail('thread.needs_you', { ...SAMPLE_PAYLOADS['thread.needs_you'], content: 'secret' }, ctx)).toThrow()

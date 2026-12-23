@@ -44,7 +44,9 @@ import { fileLimit, longFilesOf } from '../knowledge/long-files.ts'
 import { useCopiesSwitch } from '../knowledge/copies/switch.ts'
 import { useRemovalsSwitch } from '../knowledge/removal/switch.ts'
 import { useStatesSwitch } from '../knowledge/states/switch.ts'
+import { useOutlineSwitch } from '../knowledge/outline/switch.ts'
 import { usePassagesSwitch } from '../knowledge/passages/switch.ts'
+import { useValiditySwitch } from '../knowledge/validity/switch.ts'
 import { useWithdrawalsSwitch } from '../knowledge/withdrawals/switch.ts'
 import { useShownSourcesSwitch, useSourceChangesSwitch } from '../specs/source-changes/switch.ts'
 import { commentsOnOf } from '../trackers/comments.ts'
@@ -239,8 +241,10 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   useCopiesSwitch((orgId) => flags.isEnabled('specs.knowledge_copies', { orgId }))
   useRemovalsSwitch((orgId) => flags.isEnabled('specs.knowledge_removals', { orgId }))
   useStatesSwitch((orgId) => flags.isEnabled('specs.knowledge_states', { orgId }))
+  useOutlineSwitch({ outlines: (orgId) => flags.isEnabled('specs.knowledge_outline', { orgId }), chapters: (orgId) => flags.isEnabled('specs.knowledge_chapters', { orgId }) })
   usePassagesSwitch((orgId) => flags.isEnabled('specs.knowledge_passages', { orgId }))
   useWithdrawalsSwitch((orgId) => flags.isEnabled('specs.knowledge_withdrawals', { orgId }))
+  useValiditySwitch((orgId) => flags.isEnabled('specs.knowledge_validity', { orgId }), now)
   useSourceChangesSwitch((orgId) => flags.isEnabled('specs.source_changes', { orgId }))
   useTicketSourcesSwitch(commentsOnOf({ flags }))
   useShownSourcesSwitch((orgId) => ({
@@ -340,7 +344,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       log: logger,
       metrics: storageMetrics,
     })
-  const gitTokens = overrides.gitTokens ?? createGitTokenDeps({ db, config, auditSink, logger, keys, registry: metrics.registry, notifier, now })
+  const gitTokens = overrides.gitTokens ?? createGitTokenDeps({ db, config, auditSink, logger, keys, registry: metrics.registry, notifier, now, azureEnabled: (orgId) => flags.isEnabled('cloud.azure_devops', { orgId }) })
   const embedder = overrides.embedder !== undefined ? overrides.embedder : embedderFor(config.knowledge)
   const storageDeletion = overrides.storageDeletion ?? createDeletionHooks({ db, store: objectStore, replica: objectReplica, classes: objects.classes, auditSink, log: logger })
   return {

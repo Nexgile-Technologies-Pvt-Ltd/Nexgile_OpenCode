@@ -14,6 +14,7 @@
  *   that changed while the list is read comes again. `library.expireMarkers()` makes the markers given so far answer
  *   410 with a new start address.
  * - **What is no file:** a notebook of OneNote (`addNotebook`) and a shortcut to another library (`addShortcut`).
+ * - **Lists and site pages** (`site.list`, `site.page`): `fake-graph-lists.ts`.
  * - **OneDrive for work:** `site('/personal/mia_fabrikam_test', …)` is a person's own, at the tenant's second host.
  * - **Permissions** of an item, inherited or its own: people, Entra groups, groups of the site, links, and "Everyone
  *   except external users". Only an app with full control of the site gets all of them; another one gets none.
@@ -27,7 +28,9 @@
  *
  * What Microsoft's pages leave open is marked `Not documented` where it is decided here.
  */
-import { createHash, createHmac, createPublicKey, verify, X509Certificate } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
+import { assertionHolds } from './certificate.ts'
+import { siteContent, type SiteContent } from './fake-graph-lists.ts'
 import { countOf, pageOf, type SourceAnswer, type SourceFake, type SourceRequest } from './source-server.ts'
 
 const LOGIN_HOST = 'login.microsoftonline.com'
@@ -102,6 +105,8 @@ interface Item {
   checkedOutBy: FakePerson | null
   /** The number in the column `_ModerationStatus`, in a library where content is approved. */
   approval: number | null
+  /** What the library's own columns hold, by their internal names. */
+  fields: Record<string, string>
   grants: ItemGrant[] | null
   edits: number
   /** The place of its last change in the library's list of changes. */
@@ -154,6 +159,8 @@ export interface FakeLibrary {
   checkOut(path: string, by: FakePerson): void
   /** The approval state: 0 Approved, 1 Rejected, 2 Pending, 3 Draft, 4 Scheduled; null: the library asks for no approval. */
   approval(path: string, state: number | null): void
+  /** What a column of the library holds for the file, by its internal name; null: nothing. A date is the midnight of its day at the site, in UTC. */
+  field(path: string, column: string, value: string | null): void
   rename(path: string, name: string): void
   /** Moves it under another folder, which is made when it is missing. */
   move(path: string, folder: string): void
@@ -177,7 +184,7 @@ export interface FakeLibrary {
   expireMarkers(code?: 'resyncChangesApplyDifferences' | 'resyncChangesUploadDifferences'): void
 }
 
-export interface FakeSite {
+export interface FakeSite extends Pick<SiteContent, 'list' | 'page' | 'closePages'> {
   readonly id: string
   readonly path: string
   readonly name: string
@@ -221,6 +228,8 @@ export interface FakeGraph extends SourceFake {
   revokeTokens(): void
   /** Whether `$expand=listItem(…)` is answered; otherwise it is refused with 400. */
   answersListItems: boolean
+  /** Names of columns that no library has: a request that asks for one of them gets 400. */
+  refusesColumns: readonly string[]
 }
 
 const hex = (text: string, length: number) => createHash('sha256').update(text).digest('hex').slice(0, length)
@@ -287,6 +296,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
   interface SiteState extends FakeSite {
     grants: Map<string, SiteRole>
     libs: LibraryState[]
+    content: SiteContent
     siteGroups: FakeSiteGroup[]
     createdAt: number
   }
@@ -307,7 +317,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     let made = 0
     const newItem = (parent: Item | null, itemName: string, folder: boolean, by: FakePerson, mimeType = ''): Item => ({
       id: itemIdOf(id, made++), name: itemName, parent, children: folder ? new Map() : null, mimeType, createdAt: now(), modifiedAt: now(), createdBy: by, modifiedBy: by,
-      versions: [], checkedOutBy: null, approval: null, grants: null, edits: 1, seq: 0, sharedSeq: 0, deleted: false, closed: false, other: null,
+      versions: [], checkedOutBy: null, approval: null, fields: {}, grants: null, edits: 1, seq: 0, sharedSeq: 0, deleted: false, closed: false, other: null,
     })
     const root = newItem(null, 'root', true, system)
     root.grants = [{ siteGroup: `${site.name} Owners`, role: 'owner' }, { siteGroup: `${site.name} Members`, role: 'write' }, { siteGroup: `${site.name} Visitors`, role: 'read' }]
@@ -409,6 +419,13 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
         item.edits++
         changed(item)
       },
+      field(path, column, value) {
+        const item = find(path)
+        if (value === null) delete item.fields[column]
+        else item.fields[column] = value
+        item.edits++
+        changed(item)
+      },
       rename(path, newName) {
         const item = find(path)
         item.parent!.children!.delete(item.name.toLowerCase())
@@ -480,9 +497,11 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     const known = sites.get(clean.toLowerCase())
     if (known) return known
     const at = hostOf(clean)
+    const id = `${at},${guidOf(`site:${clean}`)},${guidOf(`web:${clean}`)}`
+    const address = `https://${at}${clean === '/' ? '' : clean}`
+    const content = siteContent({ id, address }, { now, graph: GRAPH, iso, guidOf, system, identity, error: (status, code, message, headers) => graphError(status, code, message, now(), headers), listOf })
     const site: SiteState = {
-      id: `${at},${guidOf(`site:${clean}`)},${guidOf(`web:${clean}`)}`,
-      path: clean, name, address: `https://${at}${clean === '/' ? '' : clean}`, grants: new Map(), libs: [], siteGroups: [], createdAt: now(),
+      id, path: clean, name, address, content, list: content.list, page: content.page, closePages: content.closePages, grants: new Map(), libs: [], siteGroups: [], createdAt: now(),
       grant(clientId, role) {
         if (role) site.grants.set(clientId, role)
         else site.grants.delete(clientId)
@@ -522,26 +541,6 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     }
   }
 
-  /** A client assertion: `aud` the token endpoint, `iss` and `sub` the app, signed by the certificate's key. */
-  function assertionHolds(app: FakeGraphApp, assertion: string): boolean {
-    const [header, payload, signature] = assertion.split('.')
-    if (!app.certificate || !header || !payload || !signature) return false
-    try {
-      const certificate = new X509Certificate(app.certificate)
-      const head = JSON.parse(Buffer.from(header, 'base64url').toString()) as { alg?: string; x5t?: string; 'x5t#S256'?: string }
-      const claims = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { aud?: string; iss?: string; sub?: string; exp?: number; nbf?: number }
-      const der = certificate.raw
-      const known = head['x5t#S256'] === createHash('sha256').update(der).digest('base64url') || head.x5t === createHash('sha1').update(der).digest('base64url')
-      const pss = head.alg === 'PS256'
-      if (!known || (!pss && head.alg !== 'RS256')) return false
-      if (claims.iss !== app.clientId || claims.sub !== app.clientId || !claims.aud?.startsWith(`https://${LOGIN_HOST}/`) || !(claims.exp! * 1000 > now())) return false
-      const key = createPublicKey(certificate.publicKey.export({ type: 'spki', format: 'pem' }))
-      return verify('sha256', Buffer.from(`${header}.${payload}`), pss ? { key, padding: 6, saltLength: 32 } : key, Buffer.from(signature, 'base64url'))
-    } catch {
-      return false
-    }
-  }
-
   function token(request: SourceRequest): SourceAnswer {
     const tenant = decodeURIComponent(request.url.pathname.split('/')[1] ?? '').toLowerCase()
     const form = new URLSearchParams(Buffer.from(request.body).toString())
@@ -553,7 +552,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     const audience = [GRAPH_HOST, host, personalHost].find((h) => form.get('scope') === `https://${h}/.default`)
     if (!audience) return tokenError(400, 'invalid_scope', 70011, "The provided value for the input parameter 'scope' is not valid.")
     if (form.has('client_assertion')) {
-      if (form.get('client_assertion_type') !== 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer' || !assertionHolds(app, form.get('client_assertion')!)) return tokenError(401, 'invalid_client', 700027, 'The certificate with identifier used to sign the client assertion is not registered on application.')
+      if (form.get('client_assertion_type') !== 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer' || !app.certificate || !assertionHolds(app.certificate, app.clientId, form.get('client_assertion')!, now())) return tokenError(401, 'invalid_client', 700027, 'The certificate with identifier used to sign the client assertion is not registered on application.')
     } else {
       if (!app.secret || form.get('client_secret') !== app.secret) return tokenError(401, 'invalid_client', 7000215, 'Invalid client secret provided. Ensure the secret being sent in the request is the client secret value, not the client secret ID.')
       if (app.secretExpiresAt !== undefined && app.secretExpiresAt <= now()) return tokenError(401, 'invalid_client', 7000222, 'The provided client secret keys for app are expired.')
@@ -633,7 +632,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
 
   function withColumns(item: Item, columns: string[] | null, json: Record<string, unknown>): Record<string, unknown> {
     if (!columns || item.deleted || !item.parent) return json
-    const fields = { ...(columns.includes('_ModerationStatus') && item.approval !== null ? { _ModerationStatus: item.approval } : {}) }
+    const fields = { ...(columns.includes('_ModerationStatus') && item.approval !== null ? { _ModerationStatus: item.approval } : {}), ...Object.fromEntries(Object.entries(item.fields).filter(([name]) => columns.includes(name))) }
     return { ...json, listItem: { '@odata.etag': `"${guidOf(item.id)},${item.edits}"`, id: String(item.seq), 'fields@odata.context': `${GRAPH}/$metadata`, fields: { '@odata.etag': `"${guidOf(item.id)},${item.edits}"`, ...fields } } }
   }
 
@@ -726,7 +725,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     const size = countOf(q.get('$top'), PAGE, 1000)
     const select = q.get('$select')?.split(',').map((s) => s.trim()) ?? null
     const columns = columnsOf(q.get('$expand'))
-    if (q.has('$expand') && !(columns && fake.answersListItems)) return graphError(400, 'invalidRequest', 'The expand is not valid.', now())
+    if (q.has('$expand') && !(columns && fake.answersListItems && !columns.some((c) => fake.refusesColumns.includes(c)))) return graphError(400, 'invalidRequest', 'The expand is not valid.', now())
     const keep = [...(q.has('$top') ? [`$top=${size}`] : []), ...(select ? [`$select=${select.join(',')}`] : []), ...(columns ? [`$expand=${q.get('$expand')}`] : [])]
     const text = inPath ?? q.get('token')
     const context = `${GRAPH}/$metadata#Collection(driveItem)`
@@ -837,7 +836,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     if (rest === '') {
       const expand = request.url.searchParams.get('$expand')
       const columns = columnsOf(expand)
-      if (expand !== null && !(columns && fake.answersListItems)) return graphError(400, 'invalidRequest', 'The expand is not valid.', now())
+      if (expand !== null && !(columns && fake.answersListItems && !columns.some((c) => fake.refusesColumns.includes(c)))) return graphError(400, 'invalidRequest', 'The expand is not valid.', now())
       return { status: 200, body: { '@odata.context': `${GRAPH}/$metadata#drives('${lib.id}')/items/$entity`, ...withColumns(item, columns, itemJson(lib, item, select)) } }
     }
     if (rest === '/children') {
@@ -913,7 +912,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
       const grantOf = ([clientId, r]: [string, SiteRole]) => ({ id: b64(`site:${clientId}`), roles: [r], grantedToIdentitiesV2: [{ application: { id: clientId, displayName: apps.get(clientId.toLowerCase())?.name ?? 'Test app' } }], grantedToIdentities: [{ application: { id: clientId, displayName: apps.get(clientId.toLowerCase())?.name ?? 'Test app' } }] })
       return listOf(request, 'permissions', [...site.grants].map(grantOf))
     }
-    return notFound()
+    return site.content.answer(request, after) ?? notFound()
   }
 
   const personJson = (p: FakePerson) => ({ '@odata.type': '#microsoft.graph.user', id: p.id, displayName: p.name, mail: p.email, userPrincipalName: p.signInName, userType: p.guest ? 'Guest' : 'Member' })
@@ -1013,6 +1012,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     tenantId,
     tenantName,
     answersListItems: true,
+    refusesColumns: [],
     host,
     personalHost,
     answersFor: (h) => h === LOGIN_HOST || h === GRAPH_HOST || h === host || h === personalHost,

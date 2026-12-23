@@ -13,6 +13,7 @@ import type { OrgTx, SqlFragment } from '@nexgile/db'
 import {
   DEMAND_LIMITS,
   DEMAND_REQUIREMENT_KINDS,
+  type ControlState,
   type CreateDemandLinkBody,
   type DocumentDemandList,
   type FoundRequirement,
@@ -21,6 +22,7 @@ import {
 import { exactAnchorId, isAmbiguousAnchor, kindOfAnchorId, resolveSourceAnchor, sourceAnchorsOf, writtenAnchorId, type SourceAnchor } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
+import { loadControls } from '../controls/chain.ts'
 import { touchProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { reopenDemands } from './link-rows.ts'
 import { acceptedRequirements, lockDemands, requireDemand, requireList, uuids, type ListRow } from './store.ts'
@@ -113,7 +115,7 @@ async function linkAll(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, li
   const documents = await tx.named('specs.demands.link_documents')<RequirementDocument>`
     ${documentsOf(tx, list.projectId, tx.fragment`and d.id = any(${uuids(named.map((l) => l.documentId))}::uuid[])`)} order by d.id for no key update of d`
   const places = new Map(documents.map((d) => [d.id, requirementsOf(d.markdown, d.kind)]))
-  const demands = new Set((await lockDemands(tx, list.id, named.map((l) => l.demandId))).filter((d) => d.status === 'listed' || d.status === 'found').map((d) => d.id))
+  const demands = new Set((await lockDemands(tx, list, named.map((l) => l.demandId))).filter((d) => d.status === 'listed' || d.status === 'found').map((d) => d.id))
   const links = await tx.named('specs.demands.links_of')<StoredLink>`
     select id, demand_id as "demandId", document_id as "documentId", anchor, status from demand_requirements
     where org_id = ${tx.orgId} and project_id = ${list.projectId} and demand_id = any(${uuids(demands)}::uuid[]) and anchor_gone_at is null`
@@ -193,8 +195,8 @@ export async function linkRequirement(tx: OrgTx, ctx: SpecsContext, actor: Specs
  * reason. A proposed one is declined.
  */
 export async function unlinkRequirement(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, listId: string, demandId: string, linkId: string): Promise<void> {
-  await requireList(tx, projectId, listId)
-  const demand = await requireDemand(tx, listId, demandId)
+  const list = await requireList(tx, projectId, listId)
+  const demand = await requireDemand(tx, list, demandId)
   const [link] = await tx.named('specs.demands.link_get')<{ status: StoredLink['status']; documentId: string; anchor: string; text: string }>`
     select status, document_id as "documentId", anchor, anchor_text as text from demand_requirements
     where org_id = ${tx.orgId} and project_id = ${projectId} and demand_id = ${demandId} and id = ${linkId} and status <> 'declined'`
@@ -243,12 +245,12 @@ export async function requirementPlaces(tx: OrgTx, projectId: string, documentId
 
 /** Accepts or declines proposed requirements. One that somebody decided meanwhile, or that is gone, is skipped. */
 export async function decideRequirements(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, listId: string, decision: 'accept' | 'decline', ids: readonly string[]): Promise<{ decided: number; skipped: number }> {
-  await requireList(tx, projectId, listId)
+  const list = await requireList(tx, projectId, listId)
   const wanted = [...new Set(ids)]
   const waiting = (which: SqlFragment) => tx.named('specs.demands.waiting_links')<{ id: string; demandId: string }>`
     select r.id, r.demand_id as "demandId" from demand_requirements r join demands d on d.org_id = r.org_id and d.id = r.demand_id
     where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and d.list_id = ${listId} and r.id = any(${uuids(wanted)}::uuid[]) and r.status = 'proposed' and r.anchor_gone_at is null ${which}`
-  await lockDemands(tx, listId, (await waiting(tx.fragment``)).map((l) => l.demandId))
+  await lockDemands(tx, list, (await waiting(tx.fragment``)).map((l) => l.demandId))
   const links = await waiting(tx.fragment`for update of r`)
   const at = new Date(ctx.now())
   if (links.length > 0) {
@@ -267,19 +269,34 @@ export async function decideRequirements(tx: OrgTx, ctx: SpecsContext, actor: Sp
   return { decided: links.length, skipped: wanted.length - links.length }
 }
 
-/** The demands that the places of a document answer, in the order of the lists; proposed ones too. */
-export async function documentDemands(tx: OrgTx, documentId: string): Promise<DocumentDemandList> {
+/**
+ * The demands that the places of a document answer, in the order of the lists; proposed ones too. `today`: the controls of
+ * a regulation have the state that is worked out for them (SCP-7); null while that is turned off.
+ */
+export async function documentDemands(tx: OrgTx, documentId: string, today: string | null): Promise<DocumentDemandList> {
   const max = DEMAND_LIMITS.shortTextChars
-  const rows = await tx.named('specs.demands.of_document')<DocumentDemandList['items'][number] & { isLonger: boolean }>`
+  const rows = await tx.named('specs.demands.of_document')<Omit<DocumentDemandList['items'][number], 'control'> & { isLonger: boolean; projectId: string; isRegulation: boolean }>`
     select r.anchor, r.anchor_text as "anchorText", r.status, d.id as "demandId", l.id as "listId", l.name as "listName", d.number, left(d.body, ${max}::int) as text, length(d.body) > ${max}::int as "isLonger",
-      coalesce(a.state, 'open') as state
+      coalesce(a.state, 'open') as state, r.project_id as "projectId", l.kind = 'regulation' as "isRegulation"
     from demand_requirements r
     join demands d on d.org_id = r.org_id and d.id = r.demand_id and d.status = 'listed'
     join demand_lists l on l.org_id = d.org_id and l.id = d.list_id
     left join demand_answers a on a.org_id = r.org_id and a.project_id = r.project_id and a.demand_id = r.demand_id
     where r.org_id = ${tx.orgId} and r.document_id = ${documentId} and r.status <> 'declined' and r.anchor_gone_at is null
     order by l.created_at, l.id, d.position, d.id, r.id limit 1000`
-  return { items: rows.map(({ isLonger, ...d }) => ({ ...d, text: isLonger ? `${d.text}…` : d.text })) }
+  // the text keeps its source, also for who may not open it: that there is one, and of which kind
+  const limited = await tx.named('specs.demands.of_document_limited')<DocumentDemandList['limited'][number]>`
+    select distinct r.anchor, r.anchor_text as "anchorText", l.kind from demand_requirements r
+    join demands d on d.org_id = r.org_id and d.id = r.demand_id and d.status = 'listed'
+    join demand_list_heads((select project_id from spec_documents where org_id = ${tx.orgId} and id = ${documentId})) l on l.id = d.list_id and l.is_hidden
+    where r.org_id = ${tx.orgId} and r.document_id = ${documentId} and r.status = 'accepted' and r.anchor_gone_at is null
+    order by 1, 3 limit 1000`
+  const controls = new Map<string, ControlState>()
+  for (const [listId, of] of Map.groupBy(today === null ? [] : rows.filter((r) => r.isRegulation), (r) => r.listId)) {
+    const found = await loadControls(tx, { listId, projectIds: [of[0]!.projectId], demandIds: of.map((d) => d.demandId) }, today!)
+    for (const c of found.get(of[0]!.projectId)!.values()) controls.set(c.demandId, c.state)
+  }
+  return { items: rows.map(({ isLonger, projectId: _, isRegulation: __, ...d }) => ({ ...d, text: isLonger ? `${d.text}…` : d.text, control: controls.get(d.demandId) ?? null })), limited: [...limited] }
 }
 
 /** How a requirement is written in a file for the customer: `Checkout 1.2`, or its heading. */

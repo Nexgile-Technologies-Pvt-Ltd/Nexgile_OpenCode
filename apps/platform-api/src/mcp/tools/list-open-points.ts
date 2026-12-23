@@ -1,7 +1,8 @@
 /**
  * `list_open_points` (REG-1): what is not settled in a project, so that an agent does not write as settled what is not.
  * Contradictions with their sides beside each other and assumptions with what the team goes on with (REG-4), owner, due date, what they concern and, once made, the decision;
- * the next due date first, in pages. `state` asks for the proposed, settled or dismissed ones, `kind` for one of the two, `spec` and `document`
+ * the next due date first, in pages. RUL-4: a rule that looks wrong (`behaviour`) has the rule with its lines of code, what a person said of it and its bug.
+ * `state` asks for the proposed, settled or dismissed ones, `kind` for one of the three, `spec` and `document`
  * for those that concern one spec or document, `point` (`OP-12`) for one with its history.
  *
  * - What a side says is read with the rights the caller's person has now on its source, as in the web app: without
@@ -27,6 +28,8 @@ export const openPointsToolOn = (deps: McpToolDeps, ctx: McpToolContext, orgId?:
 
 /** How the text begins what holds. */
 const SETTLED_WORD: Partial<Record<OpenPoint['state'], string>> = { confirmed: 'Confirmed', wrong: 'It was wrong. What holds' }
+/** RUL-4: what is right is not what the product does until the bug is resolved. */
+const VERDICT_WORD: Partial<Record<NonNullable<OpenPoint['verdict']>, string>> = { keep: 'It stays as it is', fix: 'The code is wrong and will be changed. What is right' }
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
 
@@ -73,6 +76,15 @@ export const listOpenPointsTool = defineSpecsTool('list_open_points', async (dep
     assumed: p.assumed,
     howToCheck: p.howToCheck,
     ifWrong: p.ifWrong,
+    rule: p.rule && {
+      id: p.rule.ref,
+      text: p.rule.now ?? p.rule.text,
+      inText: p.rule.now !== null,
+      documentId: p.rule.document?.id ?? null,
+      code: p.rule.evidence.map((c) => ({ repository: c.repository, path: c.now?.path ?? c.path, lineFrom: c.now?.lineFrom ?? c.lineFrom, lineTo: c.now?.lineTo ?? c.lineTo })),
+    },
+    verdict: p.verdict,
+    bug: p.fix?.bug ? { key: p.fix.bug.key, status: p.fix.bug.status } : null,
     owner: p.ownerName,
     dueOn: p.dueOn,
     sides: p.sides.map((s) => ({ kind: s.kind, readable: s.readable, says: s.says, source: s.name, fileId: s.fileId, fileVersion: s.fileVersion, documentId: s.document?.id ?? null, url: s.url, section: s.headingPath?.length ? s.headingPath.join(' > ') : null, date: s.date })),
@@ -89,13 +101,15 @@ export const listOpenPointsTool = defineSpecsTool('list_open_points', async (dep
   const history = read.history?.map((e: OpenPointEvent) => ({ event: e.event, at: e.at, by: e.byName, body: e.body, reason: e.reason }))
 
   const lines = points.flatMap((p) => [
-    `- **${p.key}** ${oneLine(p.title)} (${[...(p.kind === 'assumption' ? ['assumption'] : []), p.state, p.owner ? `owner ${oneLine(p.owner)}` : 'no owner', ...(p.dueOn ? [`due ${p.dueOn}`] : [])].join(', ')})`,
+    `- **${p.key}** ${oneLine(p.title)} (${[...(p.kind === 'contradiction' ? [] : [p.kind]), p.state, ...(p.verdict ? [p.verdict] : []), p.owner ? `owner ${oneLine(p.owner)}` : 'no owner', ...(p.dueOn ? [`due ${p.dueOn}`] : [])].join(', ')})`,
     ...(p.note ? [`  - Note: ${oneLine(p.note)}`] : []),
     ...(p.assumed ? [`  - Assumed: ${oneLine(p.assumed)}`] : []),
     ...(p.howToCheck ? [`  - How to check: ${oneLine(p.howToCheck)}`] : []),
     ...(p.ifWrong ? [`  - If it is wrong: ${oneLine(p.ifWrong)}`] : []),
+    ...(p.rule ? [`  - The rule${p.rule.inText ? '' : ', which is no longer in its document'}: ${p.rule.id ? `${p.rule.id}: ` : ''}${oneLine(p.rule.text)}${p.rule.code.length > 0 ? ` (${p.rule.code.map((c) => `${c.repository} ${c.path}:${c.lineFrom}-${c.lineTo}`).join(', ')})` : ''}`] : []),
     ...p.sides.map((s) => (s.readable ? `  - ${oneLine(s.source ?? 'a source that is gone')}${s.section ? `, ${oneLine(s.section)}` : ''}${s.date ? `, ${s.date}` : ''}: “${oneLine(s.says ?? '')}”` : '  - A source that you cannot open.')),
-    ...(p.decision ? [`  - ${p.state === 'dismissed' ? 'Dismissed' : `${SETTLED_WORD[p.state] ?? 'Decided'}: ${oneLine(p.decision.decision ?? '')}`}${p.decision.reason ? ` Because: ${oneLine(p.decision.reason)}` : ''}`] : []),
+    ...(p.decision ? [`  - ${p.state === 'dismissed' ? 'Dismissed' : `${(p.verdict && VERDICT_WORD[p.verdict]) ?? SETTLED_WORD[p.state] ?? 'Decided'}: ${oneLine(p.decision.decision ?? '')}`}${p.decision.reason ? ` Because: ${oneLine(p.decision.reason)}` : ''}`] : []),
+    ...(p.bug ? [`  - Bug: ${p.bug.key}, ${p.bug.status}`] : []),
     ...(p.concerns.length > 0 ? [`  - Concerns: ${p.concerns.map((c) => `${oneLine(c.title)}${c.place ? ` (${c.place})` : ''}`).join('; ')}`] : []),
   ])
   const text = lines.length > 0 ? [`Open points of ${projectKey} (${read.total}):`, ...lines] : [`${projectKey} has no open point that matches.`]

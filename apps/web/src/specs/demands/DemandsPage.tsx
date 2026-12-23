@@ -7,6 +7,9 @@
  * - **To decide**: what the agent, the rules or a comparison of two versions found, until a person accepts or declines it.
  * - **Sections**: the source piece by piece, with the places nobody named.
  *
+ * SCP-2: beside the lists, `?outside=` shows what no clause of the project's contracts asks for (`OutsideView.tsx`); a list
+ * can be for named people alone (`ListPeople.tsx`), and a clause of a contract says how far it is (`clause.tsx`).
+ *
  * Everybody who reads the project reads them; Editors, Admins and Owners change them, and Admins and Owners delete a
  * list. The address holds the list, the view and the filters, so a copied link shows the same.
  */
@@ -21,6 +24,7 @@ import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
+import { useSession } from '../../shell/session'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -30,12 +34,15 @@ import { useProjectEvents } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { demandsPath } from '../paths'
 import { askAboutDemands } from './ask-agent'
+import { DeliveryCounts } from './clause'
 import { DemandDialog, type Person } from './DemandDialog'
 import { BulkBar, DemandFilterBar, DemandListBox, DemandRow, StateCounts } from './DemandRows'
 import { ExportDialog } from './ExportDialog'
 import { AddDemandDialog, ChangeListDialog, DeleteListDialog, NewEditionDialog, NewListDialog } from './ListDialogs'
 import { AllLists, ListBadges, ListProgress } from './ListOverview'
+import { LimitedLists, ListPeopleDialog, PeopleNames, type LimitedList, type ListPerson } from './ListPeople'
 import { changeBatches, demandQuery, demandsHref, demandsProblem, hasFilters, LIST_VIEWS, placeOf, skippedBy, undoBatches, unread, type BulkChange, type DemandFilters, type DemandsProblem, type ListView } from './model'
+import { OutsideView } from './OutsideView'
 import type { DemandsClient } from './parts'
 import { SectionsView } from './SectionsView'
 import { WaitingRow } from './WaitingRow'
@@ -58,21 +65,43 @@ interface PageProps {
 function Demands({ org, project, client }: PageProps) {
   const { t } = useTranslation()
   const id = useId()
-  const listId = placeOf(useShellSearch()).list
+  const { list: listId, outside, type } = placeOf(useShellSearch())
+  const user = useSession().session?.user
+  const me = useMemo((): ListPerson | null => (user ? { userId: user.id, name: user.displayName ?? user.email } : null), [user])
   const read = useCallback(() => client.call('specs.demandLists.list', { params: { orgId: org.orgId, projectId: project.id } }), [client, org.orgId, project.id])
   const { state, reload } = useQuietRead(read, org.orgId, project.id)
   const [isMaking, setMaking] = useState(false)
+  const [peopleOf, setPeopleOf] = useState<LimitedList | null>(null)
   const lists = state.status === 'ready' ? state.value.items : []
   const list = lists.find((l) => l.id === listId) ?? null
   const isOn = state.status === 'ready' && state.value.enabled
   const mayEdit = isOn && project.allowed.includes('document.edit')
+  const mayLimit = useFlag('specs.contract_scope', org.orgId) && mayEdit
+  const controlsOn = useFlag('specs.controls', org.orgId)
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="demands">
       <div className="flex min-w-0 flex-col gap-5" data-demands="">
         {state.status === 'ready' && !state.value.enabled && <Notice tone="info">{t('specs.demands.errors.turnedOff')}</Notice>}
         {state.status === 'loading' && <SkeletonRows rows={3} label={t('specs.demands.loading')} />}
         {state.status === 'error' && <SpecsProblemNotice problem={demandsProblem(state.error)} onRetry={() => void reload(false)} />}
-        {state.status === 'ready' && listId === null && (
+        {listId === null && (
+          <nav aria-label={t('specs.demands.pages')}>
+            <ul className="flex min-w-0 flex-wrap gap-1 border-b border-border pb-2">
+              {([null, outside ?? 'open'] as const).map((to) => {
+                const isHere = (to === null) === (outside === null)
+                return (
+                  <li key={to ?? 'lists'}>
+                    <ShellLink href={demandsHref(org.slug, project.key, { list: null, outside: to })} aria-current={isHere ? 'page' : undefined} className={`inline-flex min-h-9 items-center rounded-lg px-3 text-label-sm font-medium no-underline ${isHere ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`} data-demands-page={to === null ? 'lists' : 'outside'}>
+                      {t(to === null ? 'specs.demands.lists' : 'specs.demands.outside.title')}
+                    </ShellLink>
+                  </li>
+                )
+              })}
+            </ul>
+          </nav>
+        )}
+        {listId === null && outside !== null && <OutsideView org={org} project={project} client={client} view={outside} type={type} />}
+        {state.status === 'ready' && listId === null && outside === null && (
           <section className="flex min-w-0 flex-col gap-5" aria-labelledby={`${id}-title`}>
             <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex min-w-0 flex-col gap-1">
@@ -81,7 +110,8 @@ function Demands({ org, project, client }: PageProps) {
               </div>
               {mayEdit && <PrimaryButton className="sm:shrink-0" onClick={() => setMaking(true)} data-demand-list-new="">{t('specs.demands.new.button')}</PrimaryButton>}
             </div>
-            <AllLists lists={lists} orgSlug={org.slug} projectKey={project.key} titleId={`${id}-title`} mayEdit={mayEdit} />
+            <AllLists lists={lists} hasOthers={state.value.limited.length > 0} orgSlug={org.slug} projectKey={project.key} titleId={`${id}-title`} mayEdit={mayEdit} controlsOn={controlsOn} />
+            <LimitedLists lists={state.value.limited} mayEdit={mayLimit} onPeople={setPeopleOf} />
           </section>
         )}
         {state.status === 'ready' && listId !== null && list === null && (
@@ -90,13 +120,28 @@ function Demands({ org, project, client }: PageProps) {
             <ShellLink href={demandsPath(org.slug, project.key)} className="text-label-sm font-medium underline underline-offset-2">{t('specs.demands.list.all')}</ShellLink>
           </ProjectEmpty>
         )}
-        {list !== null && <OneList key={list.id} org={org} project={project} client={client} list={list} mayEdit={mayEdit} reload={() => reload(true)} />}
+        {list !== null && <OneList key={list.id} org={org} project={project} client={client} list={list} me={me} mayEdit={mayEdit} mayLimit={mayLimit} isControls={controlsOn && list.kind === 'regulation'} reload={() => reload(true)} />}
       </div>
-      {isMaking && (
+      {peopleOf !== null && (
+        <ListPeopleDialog
+          client={client}
+          orgId={org.orgId}
+          projectId={project.id}
+          list={peopleOf}
+          me={null}
+          onClose={() => setPeopleOf(null)}
+          onSaved={() => {
+            setPeopleOf(null)
+            void reload(true)
+          }}
+        />
+      )}
+      {isMaking && me !== null && (
         <NewListDialog
           client={client}
           orgId={org.orgId}
           projectId={project.id}
+          me={me}
           onClose={() => setMaking(false)}
           onMade={async (made) => {
             // read first, so that the address of the new list finds it
@@ -136,7 +181,7 @@ function usePeople({ org, project, client }: PageProps): readonly Person[] {
   return people
 }
 
-type Dialog = 'export' | 'edition' | 'change' | 'delete' | 'add' | 'rules'
+type Dialog = 'export' | 'edition' | 'change' | 'people' | 'delete' | 'add' | 'rules'
 interface Said {
   words: string
   undo: ChangeDemandsResult['changed'] | null
@@ -156,10 +201,12 @@ const EMPTY_KEYS: Readonly<Record<Exclude<ListView, 'sections'>, string>> = {
   dropped: 'specs.demands.rows.noneDropped',
 }
 
-function OneList({ org, project, client, list, mayEdit, reload }: PageProps & { list: DemandList; mayEdit: boolean; reload(): Promise<void> }) {
+function OneList({ org, project, client, list, me, mayEdit, mayLimit, isControls, reload }: PageProps & { list: DemandList; me: ListPerson | null; mayEdit: boolean; mayLimit: boolean; isControls: boolean; reload(): Promise<void> }) {
   const { t } = useTranslation()
   const id = useId()
-  const people = usePeople({ org, project, client })
+  const members = usePeople({ org, project, client })
+  // somebody who cannot open the list has nothing to do in it
+  const people = useMemo(() => (list.people === null ? members : members.filter((m) => list.people!.some((p) => p.userId === m.userId))), [members, list.people])
   const search = useShellSearch()
   const place = useMemo(() => placeOf(search), [search])
   const { view, filters, demand: demandId } = place
@@ -321,7 +368,9 @@ function OneList({ org, project, client, list, mayEdit, reload }: PageProps & { 
 
   const agentOn = [useFlag('specs.agent_chat', org.orgId), useFlag('specs.agent_writes', org.orgId), useFlag('specs.agent_chat_skills', org.orgId)].every(Boolean)
   const ask = (key: string) => askAboutDemands({ orgId: org.orgId, projectId: project.id }, t(key, { list: list.name }))
-  const mayDelete = mayEdit && project.allowed.includes('project.manage')
+  // SCP-7: a list of the organisation is changed by its Owners and Admins; here a project gives its answers
+  const mayEditList = mayEdit && !list.isOrganisations
+  const mayDelete = mayEditList && project.allowed.includes('project.manage')
   const close = () => setDialog(null)
   const common = { client, orgId: org.orgId, projectId: project.id, onClose: close }
   const changed = (words: string) => {
@@ -333,7 +382,8 @@ function OneList({ org, project, client, list, mayEdit, reload }: PageProps & { 
   const at = rows.items.findIndex((d) => d.id === demandId)
   const next = at >= 0 ? rows.items[at + 1] : undefined
   const listProblem: DemandsProblem | null = rows.error === null || rows.error === undefined ? null : demandsProblem(rows.error)
-  const withDecisions = view === 'waiting' && mayEdit
+  const withDecisions = view === 'waiting' && mayEditList
+  const mayTick = view === 'demands' ? mayEdit : mayEditList && view !== 'dropped'
 
   return (
     <section className="flex min-w-0 flex-col gap-4" aria-labelledby={`${id}-title`} data-demand-list-page={list.id}>
@@ -345,16 +395,18 @@ function OneList({ org, project, client, list, mayEdit, reload }: PageProps & { 
             <h2 ref={heading} tabIndex={-1} id={`${id}-title`} dir="auto" className="min-w-0 text-xl font-semibold tracking-tight wrap-anywhere outline-none">{list.name}</h2>
             <ListBadges list={list} />
           </div>
-          <p className="text-label-sm wrap-anywhere text-foreground/70" dir="auto">{list.files.map((f) => f.name ?? t('specs.demands.files.hidden')).join(', ') || t('specs.demands.files.gone')}</p>
+          <p className="text-label-sm wrap-anywhere text-foreground/70" dir="auto">{list.files.map((f) => f.name ?? t('specs.demands.files.hidden')).join(', ') || t(list.sections.total === 0 ? 'specs.controls.list.noFile' : 'specs.demands.files.gone')}</p>
+          {list.people !== null && <p className="text-label-sm wrap-anywhere text-foreground/70" data-list-people-names={list.people.length}>{t('specs.demands.people.for')} <PeopleNames people={list.people} /></p>}
         </div>
         <div className="flex min-w-0 max-w-full flex-wrap gap-2">
           <SecondaryButton onClick={() => setDialog('export')} data-demands-export="">{t('specs.demands.export.button')}</SecondaryButton>
           {mayEdit && agentOn && list.counts.listed > 0 && <SecondaryButton onClick={() => ask('specs.demands.agent.links')} data-demands-agent-links="">{t('specs.demands.agent.linksButton')}</SecondaryButton>}
-          {mayEdit && (
+          {mayEditList && (
             <>
               <SecondaryButton onClick={() => setDialog('add')} data-demand-add="">{t('specs.demands.add.button')}</SecondaryButton>
               <SecondaryButton onClick={() => setDialog('edition')} data-demand-edition="">{t('specs.demands.edition.new')}</SecondaryButton>
               <SecondaryButton onClick={() => setDialog('change')} data-demand-list-change="">{t('specs.demands.changeList.button')}</SecondaryButton>
+              {mayLimit && <SecondaryButton onClick={() => setDialog('people')} data-demand-list-people="">{t('specs.demands.people.button')}</SecondaryButton>}
             </>
           )}
           {mayDelete && <SecondaryButton onClick={() => setDialog('delete')} data-demand-list-delete="">{t('specs.demands.delete.button')}</SecondaryButton>}
@@ -362,7 +414,7 @@ function OneList({ org, project, client, list, mayEdit, reload }: PageProps & { 
       </div>
       <ListProgress
         list={list}
-        mayEdit={mayEdit}
+        mayEdit={mayEditList}
         agentOn={agentOn}
         reading={reading}
         waitingHref={hrefOf({ view: 'waiting' })}
@@ -396,7 +448,7 @@ function OneList({ org, project, client, list, mayEdit, reload }: PageProps & { 
           projectId={project.id}
           list={list}
           sections={sections.state}
-          mayEdit={mayEdit}
+          mayEdit={mayEditList}
           demandsHref={(section) => hrefOf({ filters: { section } })}
           onRetry={() => void sections.reload(false)}
           onChanged={(words) => {
@@ -408,9 +460,10 @@ function OneList({ org, project, client, list, mayEdit, reload }: PageProps & { 
       )}
       {rowsView !== null && (
         <>
-          {view === 'demands' && <StateCounts counts={list.counts} state={filters.state} onState={(state) => go({ view, filters: { ...filters, state } })} />}
+          {view === 'demands' && <StateCounts counts={list.counts} state={filters.state} isControls={isControls} onState={(state) => go({ view, filters: { ...filters, state } })} />}
+          {view === 'demands' && list.delivery !== null && <DeliveryCounts counts={list.delivery} chosen={filters.delivery} onChoose={(delivery) => go({ view, filters: { ...filters, delivery } })} />}
           <DemandFilterBar filters={filters} people={people} sectionTitle={sectionTitle} isAnswered={view === 'demands'} onFilters={(f) => go({ view, filters: f })} />
-          {view === 'demands' && chosen.length > 0 && mayEdit && <BulkBar count={chosen.length} proposed={linkIds.length} people={people} busy={busy} onChange={changeAll} onLinks={decideLinks} />}
+          {view === 'demands' && chosen.length > 0 && mayEdit && <BulkBar count={chosen.length} proposed={linkIds.length} people={people} busy={busy} isControls={isControls} mayEditList={mayEditList} onChange={changeAll} onLinks={decideLinks} />}
           {rows.status === 'loading' && <SkeletonRows rows={4} label={t('specs.demands.loading')} />}
           {rows.status === 'error' && <SpecsProblemNotice problem={listProblem} onRetry={() => void rowsList.load()} />}
           {rows.status === 'ready' && rows.items.length === 0 && (
@@ -420,7 +473,7 @@ function OneList({ org, project, client, list, mayEdit, reload }: PageProps & { 
             <>
               <div className="flex min-w-0 flex-wrap items-center gap-3 text-label-sm">
                 <p className="text-foreground/70" data-demand-total={total.current}>{t('specs.demands.rows.shown', { shown: rows.items.length, total: total.current })}</p>
-                {mayEdit && view !== 'dropped' && (
+                {mayTick && (
                   <label className="inline-flex items-center gap-2">
                     <input type="checkbox" className="size-4" checked={chosen.length === rows.items.length} onChange={(event) => setTicked(event.target.checked ? new Set(shownIds) : new Set())} data-demand-tick-all="" />
                     {t('specs.demands.bulk.all')}
@@ -432,14 +485,14 @@ function OneList({ org, project, client, list, mayEdit, reload }: PageProps & { 
                     <SecondaryButton disabled={busy} onClick={() => decide('decline', chosen.map((d) => d.id))} data-demands-decline={chosen.length}>{t('specs.demands.waiting.declineMany', { count: chosen.length })}</SecondaryButton>
                   </>
                 )}
-                {view === 'declined' && mayEdit && chosen.length > 0 && <SecondaryButton disabled={busy} onClick={() => decide('restore', chosen.map((d) => d.id))} data-demands-restore={chosen.length}>{t('specs.demands.waiting.restoreMany', { count: chosen.length })}</SecondaryButton>}
+                {view === 'declined' && mayEditList && chosen.length > 0 && <SecondaryButton disabled={busy} onClick={() => decide('restore', chosen.map((d) => d.id))} data-demands-restore={chosen.length}>{t('specs.demands.waiting.restoreMany', { count: chosen.length })}</SecondaryButton>}
               </div>
               <DemandListBox label={t(VIEW_KEYS[view])}>
                 {rows.items.map((d) =>
                   view === 'demands' ? (
-                    <DemandRow key={d.id} demand={d} orgSlug={org.slug} projectKey={project.key} href={hrefOf({ ...here, demand: d.id })} ticked={ticked.has(d.id)} onTick={mayEdit ? (on) => tick(d.id, on) : null} />
+                    <DemandRow key={d.id} demand={d} orgSlug={org.slug} projectKey={project.key} href={hrefOf({ ...here, demand: d.id })} isControl={isControls} ticked={ticked.has(d.id)} onTick={mayTick ? (on) => tick(d.id, on) : null} />
                   ) : (
-                    <WaitingRow key={d.id} demand={d} files={list.files} ticked={ticked.has(d.id)} busy={busy} onTick={mayEdit && view !== 'dropped' ? (on) => tick(d.id, on) : null} onDecide={mayEdit && view !== 'dropped' ? (decision) => decide(decision, [d.id]) : null} />
+                    <WaitingRow key={d.id} demand={d} files={list.files} ticked={ticked.has(d.id)} busy={busy} onTick={mayTick ? (on) => tick(d.id, on) : null} onDecide={mayTick ? (decision) => decide(decision, [d.id]) : null} />
                   ),
                 )}
               </DemandListBox>
@@ -462,6 +515,8 @@ function OneList({ org, project, client, list, mayEdit, reload }: PageProps & { 
           demandId={demandId}
           known={rows.items.find((d) => d.id === demandId && d.status === 'listed') ?? null}
           mayEdit={mayEdit}
+          mayEditList={mayEditList}
+          isControls={isControls}
           people={people}
           onNext={next ? () => go({ ...here, demand: next.id }) : null}
           onClose={() => go(here)}
@@ -474,6 +529,19 @@ function OneList({ org, project, client, list, mayEdit, reload }: PageProps & { 
       {dialog === 'export' && <ExportDialog {...common} list={list} />}
       {dialog === 'edition' && <NewEditionDialog {...common} list={list} onStarted={(l) => changed(t('specs.demands.edition.started', { edition: l.edition }))} />}
       {dialog === 'change' && <ChangeListDialog {...common} list={list} onSaved={() => changed(t('specs.demands.changeList.saved'))} />}
+      {dialog === 'people' && (
+        <ListPeopleDialog
+          {...common}
+          list={list}
+          me={me}
+          onSaved={(saved) => {
+            if (saved) return changed(t(saved.people === null ? 'specs.demands.people.savedOpen' : 'specs.demands.people.saved'))
+            // the person took themself off
+            navigateShell(demandsPath(org.slug, project.key), { replace: true })
+            void reload()
+          }}
+        />
+      )}
       {dialog === 'delete' && (
         <DeleteListDialog
           {...common}

@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import type { AuditEventInput as WriterInput, AuditWriter, OrgTx, Tx } from '@nexgile/db'
 import type { AuditEvent } from '../../audit.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
-import { txDb } from '../../../test/helpers/fake-db.ts'
+import { fakeFileReader, txDb } from '../../../test/helpers/fake-db.ts'
 import { auditActor, auditSinkHook, routeEventScope } from '../route-hook.ts'
 import { createAuditSink } from '../sink.ts'
 
@@ -71,7 +71,7 @@ describe('auditSinkHook', () => {
 
   test("inside an organisation transaction the row is that organisation's and is written in the transaction", async () => {
     const { rows, hook: h } = hook()
-    const tx = { orgId: ORG, sql: (() => {}) as never, named: (() => {}) as never, fragment: (() => {}) as never } as OrgTx
+    const tx = { orgId: ORG, sql: (() => {}) as never, named: (() => {}) as never, fragment: (() => {}) as never, ...fakeFileReader } as OrgTx
     await h.record(event({ target: undefined }), tx)
     expect(rows[0]!.row.orgId).toBe(ORG)
     expect(rows[0]!.tx).toBe(tx)

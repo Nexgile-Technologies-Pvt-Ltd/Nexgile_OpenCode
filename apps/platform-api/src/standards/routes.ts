@@ -129,13 +129,15 @@ async function saveSettings(tx: OrgTx, env: StandardsEnv, actor: SpecsChangeActo
 async function addFile(tx: OrgTx, env: StandardsEnv, actor: SpecsChangeActor, fileId: string, ownerId: string): Promise<void> {
   await lockStandards(tx)
   await requireMember(tx, ownerId)
-  const [file] = await tx.named('standards.add_file')<{ marked: boolean }>`
-    select exists (select 1 from design_standards s where s.org_id = f.org_id and s.file_id = f.id) as marked
+  const [file] = await tx.named('standards.add_file')<{ marked: boolean; restricted: boolean }>`
+    select exists (select 1 from design_standards s where s.org_id = f.org_id and s.file_id = f.id) as marked, f.access_state <> 'open' as restricted
     from knowledge_files f where f.org_id = ${tx.orgId} and f.id = ${fileId} and f.project_id is null and f.status <> 'deleted'`
   if (!file) throw invalid('body.fileId', "is not a knowledge file of the organisation")
+  // SRC-6: every project reads the rules
+  if (file.restricted) throw new ApiError('conflict', 'Not everyone in the organisation may read this file, and everyone reads its rules.', { details: { reason: 'file_restricted' } })
   if (file.marked) throw new ApiError('conflict', 'This file is one of the standards already.', { details: { reason: 'already_added' } })
-  const [count] = await tx.named('standards.files_count')<{ n: number }>`
-    select count(*)::int as n from design_standards s join knowledge_files f on f.org_id = s.org_id and f.id = s.file_id and f.status <> 'deleted' where s.org_id = ${tx.orgId}`
+  const [count] = await tx.readFilesAs('platform', () => tx.named('standards.files_count')<{ n: number }>`
+    select count(*)::int as n from design_standards s join knowledge_files f on f.org_id = s.org_id and f.id = s.file_id and f.status <> 'deleted' where s.org_id = ${tx.orgId}`)
   if ((count?.n ?? 0) >= L.files) throw new ApiError('limit_reached', `At most ${L.files} files can be standards.`, { details: { limit: 'standards_files', max: L.files } })
   const id = Bun.randomUUIDv7()
   const at = new Date(env.now())

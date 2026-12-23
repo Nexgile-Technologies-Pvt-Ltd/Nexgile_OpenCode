@@ -24,7 +24,7 @@ import { commentAuthor } from '@nexgile/shared/specs/comment-author'
 import { ApiError } from '../../http/errors.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { readApprovals } from '../approvals.ts'
-import { readableAttachment } from '../attachments.ts'
+import { readableAttachment, type AttachmentRow } from '../attachments.ts'
 import { effectiveRole, findLiveDocumentProject, type SpecsCheck } from '../authz.ts'
 import { docOf, loadDocumentInTx } from '../collab/persistence.ts'
 import { listThreads, type ThreadView } from '../comments.ts'
@@ -143,7 +143,7 @@ export async function collectFile(env: CollectEnv, orgId: string, userId: string
   const one = entries.length === 1 && 'documentId' in request.of
   const inFile = new Set(entries.map((e) => e.document.id))
   const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: request.timeZone })
-  const pictures = new PictureFolder(env, orgId, folder)
+  const pictures = new PictureFolder(env, orgId, folder, (tx, id) => readableAttachment(tx, userId, id, env.check), userId)
 
   const items: DocFileItem[] = []
   const sources: DocFileAppendix['groups'] = []
@@ -152,7 +152,7 @@ export async function collectFile(env: CollectEnv, orgId: string, userId: string
     const file = `document-${i + 1}.json`
     const { content, revision, words } = await inOrg((tx) => readContent(tx, env, userId, document, request.include, dates, t))
     if (sample.length < DETECT_MAX_CHARS) sample += `${words.slice(0, DETECT_MAX_CHARS)}\n`
-    const attached = await pictures.take(userId, 'markdown' in content.text ? content.text.markdown : JSON.stringify(content.text.json))
+    const attached = await pictures.take('markdown' in content.text ? content.text.markdown : JSON.stringify(content.text.json))
     content.pictures = attached.pictures
     content.videos = attached.videos
     content.links = await inOrg((tx) => linksOf(tx, env, scope.project, document.id, inFile))
@@ -279,26 +279,29 @@ function commentOf(thread: ThreadView, at: { from: number; to: number } | null |
 
 // ── pictures and links ──────────────────────────────────────────────────────
 
-/** Puts the attachments a text shows into the folder, each once, up to `DOCUMENT_FILE_LIMITS.pictureBytes`. */
-class PictureFolder {
+/** Puts the attachments a text shows into the folder, each once, up to `DOCUMENT_FILE_LIMITS.pictureBytes`. SRC-17 publishes with it too. */
+export class PictureFolder {
   private readonly files = new Map<string, string | 'video' | null>()
   private bytes = 0
   leftOut = 0
 
   constructor(
-    private readonly env: CollectEnv,
+    private readonly env: Pick<CollectEnv, 'db' | 'objects' | 'publicUrl'>,
     private readonly orgId: string,
     private readonly folder: string,
+    /** The attachment, where whoever reads the file may see it. */
+    private readonly attachment: (tx: OrgTx, id: string) => Promise<AttachmentRow | null>,
+    private readonly userId?: string,
   ) {}
 
-  async take(userId: string, text: string): Promise<{ pictures: Record<string, string>; videos: string[] }> {
+  async take(text: string): Promise<{ pictures: Record<string, string>; videos: string[] }> {
     const pictures: Record<string, string> = {}
     const videos: string[] = []
     const address = new RegExp(`((?:https?://[^\\s()<>"'\\\\/]+)?)/api/v1/orgs/${this.orgId}/attachments/(${UUID})`, 'gi')
     for (const [src, origin, id] of text.matchAll(address)) {
       if (origin && origin !== new URL(this.env.publicUrl).origin) continue
       const key = id!.toLowerCase()
-      if (!this.files.has(key)) this.files.set(key, await this.fetch(userId, key))
+      if (!this.files.has(key)) this.files.set(key, await this.fetch(key))
       const file = this.files.get(key)!
       if (file === 'video') videos.push(src)
       else if (file) pictures[src] = file
@@ -306,9 +309,9 @@ class PictureFolder {
     return { pictures, videos }
   }
 
-  private async fetch(userId: string, id: string): Promise<string | 'video' | null> {
-    const { db, check, objects } = this.env
-    const a = await db.withOrg(this.orgId, (tx) => readableAttachment(tx, userId, id, check), { userId, name: 'specs.document_files.attachment' })
+  private async fetch(id: string): Promise<string | 'video' | null> {
+    const { db, objects } = this.env
+    const a = await db.withOrg(this.orgId, (tx) => this.attachment(tx, id), { ...(this.userId ? { userId: this.userId } : {}), name: 'specs.document_files.attachment' })
     if (!a?.objectId) return null
     if (isAttachmentVideoType(a.contentType)) return 'video'
     if (!(ATTACHMENT_IMAGE_TYPES as readonly string[]).includes(a.contentType)) return null
@@ -336,15 +339,21 @@ async function linksOf(tx: OrgTx, env: CollectEnv, project: Project, documentId:
     join spec_documents d on d.org_id = l.org_id and d.id = l.target_document_id and d.deleted_at is null
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where l.org_id = ${tx.orgId} and l.document_id = ${documentId} and l.kind = 'document' and d.project_id = ${project.id}`
-  const home = `${env.publicUrl}/o/${project.orgSlug}/specs/${project.key}`
-  const pages: Record<string, string> = { product: 'product', steering: 'product', system_design: 'design', skill: 'skills', feature: 'features' }
   return Object.fromEntries(
-    rows.flatMap(({ href, id, kind, name, specSlug }) => {
-      if (inFile.has(id)) return [[href, `document:${id}`]]
-      if (specSlug) return [[href, `${home}/s/${specSlug}/${kind === 'contract' ? `contract/${id}` : kind}`]]
-      return pages[kind] && name ? [[href, `${home}/${pages[kind]}/${encodeURIComponent(name)}`]] : []
+    rows.flatMap(({ href, ...d }) => {
+      const to = inFile.has(d.id) ? `document:${d.id}` : documentAddress(env.publicUrl, project, d)
+      return to === null ? [] : [[href, to]]
     }),
   )
+}
+
+const PAGES: Record<string, string> = { product: 'product', steering: 'product', system_design: 'design', skill: 'skills', feature: 'features' }
+
+/** The page of a document in the web app; null for a kind without one. */
+export function documentAddress(publicUrl: string, project: Pick<Project, 'orgSlug' | 'key'>, d: { id: string; kind: string; name: string | null; specSlug: string | null }): string | null {
+  const home = `${publicUrl}/o/${project.orgSlug}/specs/${project.key}`
+  if (d.specSlug) return `${home}/s/${d.specSlug}/${d.kind === 'contract' ? `contract/${d.id}` : d.kind}`
+  return PAGES[d.kind] && d.name ? `${home}/${PAGES[d.kind]}/${encodeURIComponent(d.name)}` : null
 }
 
 // ── approvals and sources ───────────────────────────────────────────────────

@@ -154,7 +154,7 @@ describe('the code index lines', () => {
       repositories: [
         repo(1, {
           leftOut: {
-            files: 7001,
+            files: 7001, asText: [],
             groups: [
               { reason: 'ignored', label: null, files: 5000 },
               { reason: 'over_limit', label: null, files: 1500 },
@@ -163,8 +163,8 @@ describe('the code index lines', () => {
           },
         }),
         repo(2),
-        repo(3, { leftOut: { files: 0, groups: [] } }),
-        repo(4, { leftOut: { files: 1, groups: [{ reason: 'binary', label: null, files: 1 }] } }),
+        repo(3, { leftOut: { files: 0, asText: [], groups: [] } }),
+        repo(4, { leftOut: { files: 1, asText: [], groups: [{ reason: 'binary', label: null, files: 1 }] } }),
       ],
     })
     expect(html).toContain('7,001 files are not indexed:')

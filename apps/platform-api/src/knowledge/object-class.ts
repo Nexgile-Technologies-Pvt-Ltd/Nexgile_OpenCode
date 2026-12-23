@@ -62,8 +62,12 @@ async function versionOf(tx: OrgTx | Tx, object: ObjectRow): Promise<(VersionSta
   return rows[0] ? { ...rows[0], fileId } : null
 }
 
+/** SRC-6: the storage service tells of an object whoever may read its file; a system transaction sees every file anyway. */
+const onAnyFile = (work: (tx: OrgTx | Tx, object: ObjectRow) => Promise<void>) => (tx: OrgTx | Tx, object: ObjectRow): Promise<void> =>
+  'readFilesAs' in tx ? tx.readFilesAs('platform', () => work(tx, object)) : work(tx, object)
+
 /** `onReady`: the current version of an uploading file goes to the ingest job. */
-export async function knowledgeObjectReady(tx: OrgTx | Tx, object: ObjectRow): Promise<void> {
+export const knowledgeObjectReady = onAnyFile(async (tx, object) => {
   const v = await versionOf(tx, object)
   if (!v || v.status !== 'uploading' || v.currentVersion !== v.version) return
   await tx.named('knowledge.processing')`
@@ -71,16 +75,16 @@ export async function knowledgeObjectReady(tx: OrgTx | Tx, object: ObjectRow): P
     where id = ${v.fileId} and org_id = ${object.orgId} and status = 'uploading' and current_version = ${v.version}`
   // the object's id: a version that was not stored after all (DSI-6) gives its number to the next upload
   await enqueueIngest(tx, { orgId: object.orgId!, fileId: v.fileId, version: v.version, suffix: object.id })
-}
+})
 
 /** `onRejected`: the current version's upload was refused by PLT-17's checks. */
-export async function knowledgeObjectRejected(tx: OrgTx | Tx, object: ObjectRow): Promise<void> {
+export const knowledgeObjectRejected = onAnyFile(async (tx, object) => {
   const v = await versionOf(tx, object)
   if (!v || v.status !== 'uploading' || v.currentVersion !== v.version) return
   await tx.named('knowledge.upload_rejected')`
     update knowledge_files set status = 'failed', failed_reason = 'upload_rejected', updated_at = now()
     where id = ${v.fileId} and org_id = ${object.orgId} and status = 'uploading' and current_version = ${v.version}`
-}
+})
 
 /** The class as PLT-17's registry holds it (classes.ts), with the default size limit. */
 export const KNOWLEDGE_OBJECT_CLASS: ObjectClassSpec = {

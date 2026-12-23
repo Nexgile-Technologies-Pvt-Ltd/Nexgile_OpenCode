@@ -108,7 +108,7 @@ test('three sources changed: still right with a note, the agent asked, reopened 
 
   // the open page has them without a reload
   await expect(entries(page)).toHaveCount(3)
-  await expect(page.locator('[data-check-counts]')).toHaveText('3 sources changed or were withdrawn. 3 are in approved documents.')
+  await expect(page.locator('[data-check-counts]')).toHaveText('3 sources changed, were withdrawn, or end. 3 are in approved documents.')
   const first = entry(page, '1.1')
   await expect(first.locator('[data-check-state]')).toHaveText('Approved')
   await expect(first.locator('[data-source-passage="was"]')).toContainText(PERIOD)
@@ -138,7 +138,7 @@ test('three sources changed: still right with a note, the agent asked, reopened 
     await expect(said(page)).toHaveText('Criterion 1.1 is still right, and rests on what the source says now.')
     await expect(said(page)).toBeFocused()
     await expect(entry(page, '1.1')).toHaveCount(0)
-    await expect(page.locator('[data-check-counts]')).toHaveText('2 sources changed or were withdrawn. 2 are in approved documents.')
+    await expect(page.locator('[data-check-counts]')).toHaveText('2 sources changed, were withdrawn, or end. 2 are in approved documents.')
     await expect(entries(team.people[VIEWER]!.page)).toHaveCount(2)
   })
 
@@ -203,7 +203,7 @@ test('the bar and the dialog count what changed, the policy blocks until somebod
 
   await bar.locator('[data-step-action="approve"]').click()
   const dialog = page.locator('[data-settings-dialog="approve-phase"]')
-  await expect(dialog.locator('[data-approve-changed-sources="1"]')).toContainText('1 source changed or was withdrawn, and nobody has looked at it since.')
+  await expect(dialog.locator('[data-approve-changed-sources="1"]')).toContainText('1 source changed, was withdrawn, or ends, and nobody has looked at it since.')
   await expectNoSeriousViolations(page)
   consoleGuard.allow(/\/phases\/requirements\/approve$/)
   await dialog.locator('[data-approve-confirm]').click()

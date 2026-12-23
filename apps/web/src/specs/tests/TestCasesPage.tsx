@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { TEST_CASE_GROUPS, TEST_CASE_STATUSES, type SpecProjectDetail, type SpecProjectMember, type TestCaseGroupCount, type TestCaseListQuery, type TestCaseStatus, type TestCaseSummary, type TestsAction } from '@nexgile/platform-client'
+import { TEST_CASE_GROUPS, TEST_CASE_STATUSES, TEST_RESULTS, type SpecProjectDetail, type SpecProjectMember, type TestCaseGroupCount, type TestCaseListQuery, type TestCaseStatus, type TestCaseSummary, type TestResult, type TestsAction } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton, DangerButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -36,6 +36,7 @@ import { filtersOf, filtersSearch, GROUP_KEYS, groupCases, hasFilters, listQuery
 import { NewTestCaseDialog } from './NewTestCaseDialog'
 import { DraftFromRequirementsDialog, type DraftableSpec } from './DraftFromRequirementsDialog'
 import { criteriaReference, draftTestCasesWithAgent, requestTitle } from './draft-with-agent'
+import { RESULT_KEYS } from './runs-model'
 import { CaseStatusBadge, FIELD, LabelChips, TestsNav, TestsProblemNotice } from './parts'
 
 const SEARCH_SETTLE_MS = 300
@@ -127,6 +128,13 @@ function Filters({ filters, people, labelNames, onFilters }: Pick<TestCasesViewP
         <select id={`${id}-status`} className={SELECT} value={filters.status ?? ''} onChange={(event) => onFilters({ ...filters, status: (event.target.value || null) as TestCaseStatus | null })} data-filter="status">
           <option value="">{t('specs.tests.filters.any')}</option>
           {TEST_CASE_STATUSES.map((s) => <option key={s} value={s}>{t(STATUS_KEYS[s])}</option>)}
+        </select>
+      </div>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={`${id}-result`} className="text-label-sm font-medium">{t('specs.tests.filters.result')}</label>
+        <select id={`${id}-result`} className={SELECT} value={filters.result ?? ''} onChange={(event) => onFilters({ ...filters, result: (event.target.value || null) as TestResult | null })} data-filter="result">
+          <option value="">{t('specs.tests.filters.any')}</option>
+          {TEST_RESULTS.map((r) => <option key={r} value={r}>{t(RESULT_KEYS[r])}</option>)}
         </select>
       </div>
       <div className="flex flex-col gap-1">

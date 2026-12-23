@@ -91,6 +91,22 @@ describe('#codebase in an Oracle repository (CIX-4)', () => {
     expect((await resolveCodebaseContext('amount 10000', undefined, desk)).body).not.toContain('locationX')
   })
 
+  it('shows a process and a decision table in words, says so, and gives the lines of the file (CIX-8)', async () => {
+    const shop = join(import.meta.dir, '../../../../../infra/dev/fixtures/rules-demo')
+    const { body } = await resolveCodebaseContext('framework contract platinum', undefined, shop)
+    expect(body).toMatch(/### decisions\/discount\.dmn:\d+-\d+ \([^\n]*\)\nThis says in words what the file holds \(DMN\); the lines are those of the file\.\n```markdown\n/)
+    expect(body).toContain('| 11 | >= 5000 | "platinum" | 17.5 | Framework contract |')
+    expect(body).not.toContain('<inputEntry')
+    const large = (await resolveCodebaseContext('large order amount 25000', undefined, shop)).body
+    expect(large).toContain('(BPMN); the lines are those of the file.')
+    expect(large).toContain('If amount > 25000 ("Yes"): go to 4. Ask the manager')
+    // a damaged file and one that names other documents are as they were written, and nothing says otherwise
+    const old = (await resolveCodebaseContext('old-approval', undefined, shop)).body
+    expect(old).toContain('### processes/old-approval.bpmn:')
+    expect(old.split('### ').find(part => part.startsWith('processes/old-approval.bpmn'))).not.toContain('in words')
+    expect((await suggestCodebaseArguments(shop, 'Discount of an order')).map(s => s.detail)).toContain('decision · decisions/discount.dmn:4')
+  })
+
   it('shows a page of .NET with its code file, in the language of each, without the password of a connection string (CIX-2)', async () => {
     const { body } = await resolveCodebaseContext('btnSave_Click', undefined, SHOP)
     expect(body).toContain('The code file of Order.aspx: Shop.Web/Orders/Order.aspx.vb:16\n```html\n')

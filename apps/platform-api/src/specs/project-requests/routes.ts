@@ -15,7 +15,7 @@ import { decodeCursor, encodeCursor } from '../../modules/orgs/store.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, WRITES } from '../http.ts'
 import type { WorkItemsContext } from '../work-items/service.ts'
 import { acceptRequest, createRequest, moveRequest, refuseRequest, requestWrites, updateRequest, updateRequestSettings, withdrawRequest } from './service.ts'
-import { countOpen, dayOf, projectActionsOf, readRequest, readRequestSettings, requestJson, requestsOf, settingsJson, summaryJson, takesRequests, visibleProjectKeys } from './store.ts'
+import { countOpen, dayOf, lateRequest, projectActionsOf, readRequest, readRequestSettings, requestJson, requestsOf, settingsJson, summaryJson, takesRequests, visibleProjectKeys } from './store.ts'
 
 export function projectRequestHandlers(deps: AppDeps): Handlers<typeof SPECS_PROJECT_REQUEST_ROUTES> {
   const writes = (ctx: RequestContext): WorkItemsContext => ({
@@ -52,7 +52,7 @@ export function projectRequestHandlers(deps: AppDeps): Handlers<typeof SPECS_PRO
         const userId = actorOf(ctx).userId
         const after = decodeCursor(query.cursor)
         const own = query.side === 'asked' ? tx.fragment`r.project_id = ${params.projectId}` : tx.fragment`r.to_project_id = ${params.projectId}`
-        const shown = query.show === 'open' ? tx.fragment`and r.state in ('sent', 'accepted')` : query.show ? tx.fragment`and r.state = ${query.show}` : tx.fragment``
+        const shown = query.show === 'open' ? tx.fragment`and r.state in ('sent', 'accepted')` : query.show === 'late' ? tx.fragment`and ${lateRequest(tx, today())}` : query.show ? tx.fragment`and r.state = ${query.show}` : tx.fragment``
         // of a spec: what was asked for it, and for its work items; the other project's specs are not told of
         const spec = query.specId ? (query.side === 'asked' ? tx.fragment`and (r.spec_id = ${query.specId} or i.spec_id = ${query.specId})` : tx.fragment`and a.spec_id = ${query.specId}`) : tx.fragment``
         const from = after ? tx.fragment`and (r.sent_at, r.id) < ('epoch'::timestamptz + ${after.us}::bigint * interval '1 microsecond', ${after.id}::uuid)` : tx.fragment``

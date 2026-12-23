@@ -8,6 +8,7 @@
  * is kept of it: any other error counts as `unavailable`, and its message is dropped.
  */
 import type { Db } from '@nexgile/db'
+import type { SourceDays } from '../validity/source-days.ts'
 
 /** An original at the source, as a listing names it. */
 export interface SourceItem {
@@ -41,6 +42,11 @@ export interface SourceItem {
    * there; empty: it has none (any more). Absent: the source does not say, and the file keeps what it has.
    */
   stateWords?: readonly string[]
+  /**
+   * TRC-4: the first and the last day it holds, `YYYY-MM-DD`, where the source has columns for them that somebody named;
+   * null: it has no such day (any more). Absent: the source does not say, and the file keeps what it has.
+   */
+  validity?: SourceDays
   /** The connector knows from the listing that it must not be copied: it is left out with this reason. */
   leftOut?: ItemErrorCode
 }
@@ -80,6 +86,8 @@ export interface SourceFile {
   modifiedBy?: string | null
   /** As `SourceItem.stateWords`. */
   stateWords?: readonly string[]
+  /** As `SourceItem.validity`. */
+  validity?: SourceDays
   contentType?: string
 }
 
@@ -149,9 +157,10 @@ export interface ConnectorConnection {
 /**
  * About one original: it is not there any more, or it cannot be copied whatever we do. The file is left out with this
  * reason, and the run goes on. `not_published`: the source has a draft of it only. `blocked`: the source keeps it back,
- * for its rights or for what is in it, while it gives the others.
+ * for its rights or for what is in it, while it gives the others. `being_edited`: the source gives only the draft of what
+ * was published before (SRC-14). `too_many_rows`: a table with more rows than are copied.
  */
-export const ITEM_ERRORS = ['not_found', 'too_large', 'unsupported_type', 'empty_file', 'not_published', 'blocked'] as const
+export const ITEM_ERRORS = ['not_found', 'too_large', 'unsupported_type', 'empty_file', 'not_published', 'being_edited', 'too_many_rows', 'blocked'] as const
 export type ItemErrorCode = (typeof ITEM_ERRORS)[number]
 /**
  * About the source: the run cannot go on now. `unavailable` is tried again before the run gives up. `throttled` (429, or

@@ -4,7 +4,7 @@
  * Allow, the run's first message, and how a run ends with its answer. AUTO-1.3: the web app's copy of the tool names.
  */
 import { describe, expect, test } from 'bun:test'
-import { AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES, AGENT_PROMPT_READ_TOOL_NAMES, AGENT_PROMPT_WRITE_TOOL_NAMES, AutomationAction, AutomationRestrictions, SPECS_ROLES } from '@nexgile/platform-client'
+import { AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES, AGENT_PROMPT_NAMED_ONLY_TOOL_NAMES, AGENT_PROMPT_READ_TOOL_NAMES, AGENT_PROMPT_WRITE_TOOL_NAMES, AutomationAction, AutomationRestrictions, SPECS_ROLES } from '@nexgile/platform-client'
 import { SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../../mcp/client-tools.ts'
 import { agentTurnEnd, runAgentTools, triggerContextOf, triggerDocumentOf } from '../actions/run.ts'
 import {
@@ -39,7 +39,7 @@ describe('the tools of an agent_prompt action', () => {
     for (const role of [...SPECS_ROLES, null]) expect(Object.hasOwn(effectiveAgentTools(action(), role), 'ask_questions')).toBe(false)
     // FB-3: the feedback writes need feedback.triage (SAG-05's feedback rights), not a specs action
     expect([...Object.keys(AGENT_WRITE_ACTIONS), ...AGENT_FEEDBACK_WRITE_TOOLS].sort()).toEqual([...AGENT_PROMPT_WRITE_TOOLS].sort())
-    expect(AGENT_WRITE_ACTIONS).toEqual({ suggest_spec_change: 'document.suggest', comment_on_document: 'document.comment', add_comment: 'document.comment', propose_document: 'spec.create' })
+    expect(AGENT_WRITE_ACTIONS).toEqual({ suggest_spec_change: 'document.suggest', comment_on_document: 'document.comment', add_comment: 'document.comment', propose_document: 'spec.create', write_programme_week: 'project.manage' })
     expect(unknownAgentTools({ comment_on_document: 'allow', update_work_item_status: 'allow', submit_feedback: 'deny' })).toEqual(['update_work_item_status', 'submit_feedback'])
     expect(unknownAgentTools({})).toEqual([])
   })
@@ -61,7 +61,7 @@ describe('the tools of an agent_prompt action', () => {
   })
 
   test("the chat's proposal tools (AGT-2.2, TST-2, WI-2, UX-1) but propose_document are not an automation's: a proposal waits for a person, and nobody reads its chat", () => {
-    const proposals = ['propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_open_point', 'propose_terms', 'suggest_quality_targets', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_cutover'] as const
+    const proposals = ['propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_open_point', 'propose_terms', 'suggest_quality_targets', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover'] as const
     // GRN-1.1's workflow progress, TST-5's file_bug (the test agent's, in a person's chat) and JSY-3's file of a ticket
     // (a person asks for it) are not an automation's either
     expect(SPECS_AGENT_WRITE_TOOLS.filter((t) => !AGENT_PROMPT_WRITE_TOOLS.includes(t))).toEqual([...proposals, 'read_ticket_file', 'set_workflow_state', 'file_bug'])
@@ -94,6 +94,21 @@ describe('the tools of an agent_prompt action', () => {
     expect(agentToolWords('propose_document')).toBe('create documents')
   })
 
+  test("SGN-4.2: a programme's weekly page is written by an automation that names it, and no other is told of it; only for a role that runs the programme", () => {
+    expect<string[]>([...AGENT_PROMPT_NAMED_ONLY_TOOL_NAMES]).toEqual(['propose_document', 'write_programme_week'])
+    expect(agentToolPolicy({}, 'write_programme_week')).toBe('deny')
+    // unlike a tool that always asks, it may be Allow: the page waits for a person whatever wrote it
+    expect(agentToolPolicy({ write_programme_week: 'allow' }, 'write_programme_week')).toBe('allow')
+    expect(toolsThatAlwaysAsk({ write_programme_week: 'allow' })).toEqual([])
+    for (const role of [...SPECS_ROLES, null]) {
+      expect(Object.hasOwn(effectiveAgentTools(action(), role), 'write_programme_week')).toBe(false)
+      const runs = role === 'owner' || role === 'admin'
+      expect([role, effectiveAgentTools(action({ write_programme_week: 'allow' }), role).write_programme_week]).toEqual([role, runs ? 'allow' : 'deny'])
+      expect([role, toolsTheRoleMayNotAllow(action({ write_programme_week: 'allow' }), role)]).toEqual([role, runs ? [] : ['write_programme_week']])
+    }
+    expect(agentToolWords('write_programme_week')).toBe("write a programme's weekly page")
+  })
+
   test('a tool the policy leaves out: reads Allow, writes Confirm; a policy named for a prototype key is not inherited', () => {
     expect(agentToolPolicy({}, 'read_spec_document')).toBe('allow')
     expect(agentToolPolicy({}, 'suggest_spec_change')).toBe('confirm')
@@ -108,7 +123,7 @@ describe('the tools of an agent_prompt action', () => {
     const wide = action({ suggest_spec_change: 'allow', comment_on_document: 'allow', add_comment: 'allow', search_specs: 'deny' })
     const table = [...SPECS_ROLES, null].map((role) => {
       const t = effectiveAgentTools(wide, role)
-      expect(Object.keys(t)).toEqual(AGENT_PROMPT_TOOLS.filter((name) => name !== 'propose_document'))
+      expect(Object.keys(t)).toEqual(AGENT_PROMPT_TOOLS.filter((name) => name !== 'propose_document' && name !== 'write_programme_week'))
       return [role, t.suggest_spec_change, t.comment_on_document, t.add_comment, t.search_specs, t.read_spec_document]
     })
     expect(table).toEqual([
@@ -120,7 +135,7 @@ describe('the tools of an agent_prompt action', () => {
       [null, 'deny', 'deny', 'deny', 'deny', 'allow'],
     ])
     // the defaults for an Editor: reads Allow, writes Confirm
-    expect(Object.entries(effectiveAgentTools(action(), 'editor')).filter(([, p]) => p !== 'allow')).toEqual(AGENT_PROMPT_WRITE_TOOLS.filter((t) => t !== 'propose_document').map((t) => [t, 'confirm']))
+    expect(Object.entries(effectiveAgentTools(action(), 'editor')).filter(([, p]) => p !== 'allow')).toEqual(AGENT_PROMPT_WRITE_TOOLS.filter((t) => t !== 'propose_document' && t !== 'write_programme_week').map((t) => [t, 'confirm']))
   })
 
   test('the writes a role may not set to Allow (refused at save): none for a Commenter and above; for a Viewer each Allow write, in order', () => {

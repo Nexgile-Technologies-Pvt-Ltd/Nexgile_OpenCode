@@ -26,6 +26,7 @@
  *                                        urgent-fixes (IMP-5), requests (SGN-5)
  *   '<KEY>/s/<specSlug>[/<documentKind>]' a spec (SPC-03's editor; a read-only view until it lands)
  *   '<KEY>/s/<specSlug>/contract/<id>'   an API contract of a spec (DSI-1), by its document's id
+ *   '<KEY>/s/<specSlug>/impact'          what the spec touches (IMP-1); `?approval=<id>`: the report an approval was given with
  *   '<KEY>/product'                      the project's product and steering documents (SPC-08)
  *   '<KEY>/product/<name>'               a product or steering document (SPC-08)
  *   '<KEY>/design'                       the project's system design documents (SPC-09)
@@ -81,6 +82,8 @@
  *   '<KEY>/urgent-fixes'                 the project's urgent fixes and the specs they owe (IMP-5), `?show=…`
  *   '<KEY>/urgent-fixes/<id>'            an urgent fix: what the agent wrote, its debt and how it is paid (IMP-5)
  *   '<KEY>/programme'                    the projects of a programme (SGN-4)
+ *   '<KEY>/programme/releases'           the releases of a programme, and '…/<id>' where each project stands in one
+ *   '<KEY>/programme/weeks'              the weekly states of a programme, and '…/<id>' the page of one
  *   '<KEY>/requests'                     what the project needs from others, and others from it (SGN-5), `?side=…&show=…`
  *   '<KEY>/requests/<id>'                a request between two projects, as this one sees it (SGN-5)
  *
@@ -105,9 +108,13 @@ export const ITEM_KEY_PATTERN = /^[A-Z][A-Z0-9]{1,5}-\d{1,6}$/
 export type SpecsRoute =
   | { page: 'home' }
   | { page: 'newProject' }
-  /** SGN-4: a new programme, and the projects of one. */
+  /** SGN-4: a new programme, the projects of one, its releases and its weekly states. */
   | { page: 'newProgramme' }
   | { page: 'programme'; key: string }
+  | { page: 'programmeReleases'; key: string }
+  | { page: 'programmeRelease'; key: string; releaseId: string }
+  | { page: 'programmeWeeks'; key: string }
+  | { page: 'programmeWeek'; key: string; weekId: string }
   /** The person's items across the organisation's projects (SPC-11). */
   | { page: 'myWork' }
   /** Connect a coding agent (HND-04). */
@@ -129,6 +136,8 @@ export type SpecsRoute =
   | { page: 'spec'; key: string; specSlug: string; documentKind: SpecDocKind | null }
   /** DSI-1: an API contract of a spec, by its document's id (a UUID). */
   | { page: 'contract'; key: string; specSlug: string; documentId: string }
+  /** IMP-1: what a spec touches. */
+  | { page: 'specImpact'; key: string; specSlug: string }
   | { page: 'product'; key: string }
   | { page: 'projectDoc'; key: string; name: string }
   | { page: 'design'; key: string }
@@ -250,6 +259,8 @@ const SHARED_SEGMENT = 'shared'
 const KNOWLEDGE_SEGMENT = 'knowledge'
 /** Between a spec's slug and the id of its API contract (DSI-1). */
 const CONTRACT_SEGMENT = 'contract'
+/** After a spec's slug: what it touches (IMP-1). No document kind has the name. */
+const IMPACT_SEGMENT = 'impact'
 
 /** An automation's or a run's id (a UUID). */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -312,6 +323,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (third === undefined || !isSpecSlug(third)) return NOT_FOUND
     if (fourth === undefined) return { page: 'spec', key, specSlug: third, documentKind: null }
     if (contractId !== undefined) return UUID.test(contractId) ? { page: 'contract', key, specSlug: third, documentId: contractId.toLowerCase() } : NOT_FOUND
+    if (fourth === IMPACT_SEGMENT) return { page: 'specImpact', key, specSlug: third }
     return isDocumentKind(fourth) ? { page: 'spec', key, specSlug: third, documentKind: fourth } : NOT_FOUND
   }
   if (second === 'product') {
@@ -392,7 +404,13 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     const number = /^(?:CR-)?([1-9][0-9]{0,8})$/i.exec(third)?.[1]
     return number ? { page: 'change', key, number: Number(number) } : NOT_FOUND
   }
-  if (second === 'programme') return third === undefined ? { page: 'programme', key } : NOT_FOUND
+  if (second === 'programme') {
+    if (third === undefined) return { page: 'programme', key }
+    if (third !== 'releases' && third !== 'weeks') return NOT_FOUND
+    if (fourth === undefined) return { page: third === 'releases' ? 'programmeReleases' : 'programmeWeeks', key }
+    if (!UUID.test(fourth)) return NOT_FOUND
+    return third === 'releases' ? { page: 'programmeRelease', key, releaseId: fourth.toLowerCase() } : { page: 'programmeWeek', key, weekId: fourth.toLowerCase() }
+  }
   if (second === 'requests') {
     if (third === undefined) return { page: 'projectRequests', key }
     return fourth === undefined && UUID.test(third) ? { page: 'projectRequest', key, requestId: third.toLowerCase() } : NOT_FOUND
@@ -490,6 +508,21 @@ export function programmePath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/programme`
 }
 
+/** SGN-4.2: the releases of a programme, or one of them. */
+export function programmeReleasesPath(orgSlug: string, key: string, releaseId?: string): string {
+  return `${programmePath(orgSlug, key)}/releases${releaseId ? `/${enc(releaseId)}` : ''}`
+}
+
+/** Whether `value` can be the id of a programme's weekly state (a UUID). */
+export function isProgrammeWeekId(value: string): boolean {
+  return UUID.test(value)
+}
+
+/** SGN-4.2: the weekly states of a programme, or one of them: the address the emails use too. */
+export function programmeWeeksPath(orgSlug: string, key: string, weekId?: string): string {
+  return `${programmePath(orgSlug, key)}/weeks${weekId ? `/${enc(weekId)}` : ''}`
+}
+
 export function projectPath(orgSlug: string, key: string): string {
   return `${specsHomePath(orgSlug)}/${enc(key)}`
 }
@@ -559,6 +592,12 @@ export function specPath(orgSlug: string, key: string, specSlug: string, documen
 export function specContractPath(orgSlug: string, key: string, specSlug: string, documentId: string, to: { threadId?: string | null; view?: 'read' | 'changes' | null } = {}): string {
   const base = `${projectPath(orgSlug, key)}/s/${enc(specSlug)}/${CONTRACT_SEGMENT}/${enc(documentId)}`
   return to.threadId ? `${base}?thread=${enc(to.threadId)}` : to.view ? `${base}?view=${to.view}` : base
+}
+
+/** What a spec touches (IMP-1), or the report that `approvalId` was given with. */
+export function specImpactPath(orgSlug: string, key: string, specSlug: string, approvalId?: string | null): string {
+  const base = `${projectPath(orgSlug, key)}/s/${enc(specSlug)}/${IMPACT_SEGMENT}`
+  return approvalId ? `${base}?approval=${enc(approvalId)}` : base
 }
 
 /** The page of a spec's document of any kind: its own by its kind, an API contract by its id (DSI-1); null for a kind a spec does not have. */
@@ -845,6 +884,13 @@ export function projectOfPath(pathname: string): { orgSlug: string; key: string 
   const orgSlug = decodeURIComponent(m[1]!)
   const key = decodeURIComponent(m[2]!)
   return isProjectKey(key) ? { orgSlug, key } : null
+}
+
+/** The spec whose page `pathname` is, whichever of its tabs; null on any other page. */
+export function specOfPath(pathname: string): { orgSlug: string; key: string; slug: string } | null {
+  const at = projectOfPath(pathname)
+  const slug = /^\/o\/[^/]+\/specs\/[^/]+\/s\/([^/]+)/.exec(pathname)?.[1]
+  return at && slug !== undefined && isSpecSlug(decodeURIComponent(slug)) ? { ...at, slug: decodeURIComponent(slug) } : null
 }
 
 /** The project's work items: SPC-11's table (in SPC-10's list's place), board or roadmap. */

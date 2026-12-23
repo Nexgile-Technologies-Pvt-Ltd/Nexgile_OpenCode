@@ -74,7 +74,7 @@ create policy backup_read on tracker_files as permissive for select to nexgile_b
 
 alter table requirement_sources drop constraint requirement_sources_kind_check;
 alter table requirement_sources add constraint requirement_sources_kind_check
-  check (kind in ('knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'code', 'open_point', 'conclusion', 'frame', 'ticket')) not valid;
+  check (kind in ('knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'code', 'open_point', 'conclusion', 'frame', 'change', 'ticket')) not valid;
 alter table requirement_sources validate constraint requirement_sources_kind_check;
 
 alter table open_point_sides drop constraint open_point_sides_kind_check;

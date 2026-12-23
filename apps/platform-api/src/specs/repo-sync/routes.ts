@@ -55,7 +55,7 @@ export function exportEnv(deps: AppDeps): ExportEnv {
     maxDocumentBytes: deps.config.specs.maxDocumentBytes,
     host: repoSyncHost(deps, 'spec_export'),
     assertHost: (repo) => {
-      if (repo?.provider !== 'gitlab' && !deps.git.app) throw githubNotConfigured()
+      if ((repo === null || repo.provider === 'github') && !deps.git.app) throw githubNotConfigured()
     },
     publicUrl: deps.config.publicUrl,
     now: deps.now,
@@ -77,9 +77,9 @@ export function importEnv(deps: AppDeps, ctx: RequestContext, orgId: string): Im
     approvals: approvalsEnv(deps),
     host: repoSyncHost(deps, 'repository_read'),
     assertHost: (org, repo) => {
-      if (repo?.provider !== 'gitlab') {
+      if (repo === null || repo.provider === 'github') {
         if (!deps.git.app) throw githubNotConfigured()
-      } else if (!deps.flags.isEnabled('specs.gitlab_code', { orgId: org, userId: actorOf(ctx).userId })) {
+      } else if (repo.provider === 'gitlab' && !deps.flags.isEnabled('specs.gitlab_code', { orgId: org, userId: actorOf(ctx).userId })) {
         throw new ApiError('feature_disabled', 'Reading the files of GitLab repositories is switched off for now.', { details: { flag: 'specs.gitlab_code' } })
       }
     },

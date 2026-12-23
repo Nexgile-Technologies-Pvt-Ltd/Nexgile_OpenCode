@@ -546,6 +546,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.code_index`, then `set specs.code_index --enabled true`; the next push or start
   brings each index up to date. Runbook: [code-index.md](code-index.md).
 
+### specs.rule_files
+
+- **When**: the agent's tool `read_code_file_as_rules` (CIX-8) misbehaves: it answers with wrong rules, uses up a Git host's
+  rate limit, or a file makes it slow.
+- **What people see**: agents no longer have the tool, and one that calls it still is told `feature_disabled`; an agent then
+  reads the XML of a process or a decision table itself.
+  **Keeps working**: the code index searches and shows these files in words, and evidence whose quote is a line in words is
+  still checked and followed.
+- **Command and back on**: `kill specs.rule_files`, then `set specs.rule_files --enabled true`; the next turn of a chat has the
+  tool again. Per organisation with a rule. Guide:
+  [code-index.md](../cloud/code-index.md#processes-and-decision-tables-in-words).
+
 ### specs.code_rules
 
 - **When**: leaving copied libraries and generated files out (CIX-5) leaves out code that is a repository's own, in
@@ -586,10 +598,13 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **When**: long recovery runs (RPO-7) misbehave: a plan is wrong or fills the job queue, areas cost more than they should, or
   a run does not stop.
 - **What stops**: nobody plans, starts, changes, pauses or stops a run or says what it may cost (403 `feature_disabled`), and a run
-  whose areas are still being listed ends as failed, with the reason `paused`.
+  whose areas are still being listed ends as failed, with the reason `paused`. A run that works is paused with the reason
+  `agent_unavailable` within a minute, and the answers that work on its areas are stopped. Turning off `specs.agent_chat`,
+  `specs.agent_writes` or `specs.mcp` pauses the runs too.
 - **What stays**: runs, their plans and what they made can be read. In the chat the agent goes on recovering a project area by
   area with the person.
-- **Command and back on**: `kill specs.recovery_runs`, then `set specs.recovery_runs --enabled true`. Guide:
+- **Command and back on**: `kill specs.recovery_runs`, then `set specs.recovery_runs --enabled true`. Paused runs do not go on by
+  themselves: a person of the project has each one go on. Guide:
   [../specs/recovery-runs.md](../specs/recovery-runs.md).
 
 ### specs.submodules
@@ -730,6 +745,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.open_points` (or `set specs.open_points --deny-org <slug>` for one organisation),
   then `set specs.open_points --enabled true`; everything stored shows again, and a reminder that was missed is sent
   within the hour. Docs: [open-points.md](../specs/open-points.md).
+
+### specs.rule_decisions
+
+- **When**: decisions about rules that look wrong (RUL-4) misbehave: bugs are filed twice or for the wrong rule, marks in
+  feature documents say something else than was decided, new words are suggested too early, or a decided rule is asked about again.
+- **What people see**: **It looks wrong**, **Keep the rule**, **Fix the code**, **Not known yet**, **File the bug** and
+  **Suggest the new wording** are gone, their routes answer `feature_disabled`, the marks and decisions beside the rules do not
+  show, and the agent is told to comment instead of proposing such a point. An answer "The code does it wrong too" in the
+  rule checks suggests the new words, as it did before. **Keeps working**: the points that are there are read, commented on and dismissed,
+  their bugs go on, and every other open point. `specs.open_points` turns this off too; without `specs.tests` a decision files no bug.
+- **Command and back on**: `kill specs.rule_decisions` (or `set specs.rule_decisions --deny-org <slug>` for one organisation),
+  then `set specs.rule_decisions --enabled true`; every decision is as it was. Docs:
+  [open-points.md](../specs/open-points.md#a-rule-that-looks-wrong).
 
 ### specs.approval_steps
 
@@ -988,14 +1016,27 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   worked out from what is stored at the next look. Per organisation with a rule. Guide:
   [rule-evidence.md](../specs/rule-evidence.md#read-concluded-or-confirmed).
 
+### specs.rule_why
+
+- **When**: **Why?** beside a rule (DBR-3.2) misbehaves: it gives reasons that are not in the text they name, somebody
+  reads of a repository they cannot open, or its questions use up a Git host's rate limit or the agent's budget.
+- **What people see**: **Why?** is gone from the Rules tab, and its routes (`.../documents/:id/rules/:ruleId/why`) answer 403
+  `feature_disabled`. A question at work ends without an answer (`feature_disabled`).
+  **Keeps working**: the rules, their evidence and states; reasons that were kept as sources stay and are shown.
+- **Command and back on**: `kill specs.rule_why`, then `set specs.rule_why --enabled true`: the stored answers are back
+  at once. `specs.rule_evidence` turns this off too. Per organisation with a rule. Guide:
+  [rule-evidence.md](../specs/rule-evidence.md#why-a-rule-is-as-it-is).
+
 ### specs.impact
 
 - **When**: the impact report of a spec (IMP-1) misbehaves: it names what a reader may not see, its job
   `specs.impact.report` asks the runners too often or uses up the database, or machines are started that nobody asked for.
 - **What people see**: the routes (`.../impact`) answer 403 `feature_disabled`, and the agent's `get_spec_impact` says that
-  it is off. A report that is under way ends as failed; pushes are not compared with reports.
+  it is off. A report that is under way ends as failed; pushes are not compared with reports. The Impact tab and the line in
+  the Approve dialog are gone, and the policy "Impact must be looked at" keeps nobody from approving; no report is kept with
+  an approval given meanwhile.
   **Keeps working**: where a piece of code is used (`specs.code_uses`), the evidence of rules, and everything else on a
-  spec's page. Reports that are done stay.
+  spec's page. Reports that are done, their marks, and those kept with an approval stay.
 - **Command and back on**: `kill specs.impact`, then `set specs.impact --enabled true`. The reports are back at once; one
   whose files changed meanwhile says so after the next push to its repository, or when somebody looks again. Per
   organisation with a rule. Guide: [../specs/impact.md](../specs/impact.md).
@@ -1088,12 +1129,16 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.programmes
 
-- **When**: programmes (SGN-4) misbehave: somebody reads more of a project than its name and what its people publish, or
-  projects show up in programmes they are not in.
-- **What people see**: the programmes on the Specs home, **Projects** in a programme and **Programmes** in a project's
-  settings are gone, and their routes (`.../programmes`) answer 403 `feature_disabled`. **Keeps working**: a programme's
-  own documents, members and settings, which its people open by a link and find by search like those of a project. Which
-  projects are in it and what they publish stays as it is.
+- **When**: programmes (SGN-4) misbehave: somebody reads more of a project than its name and what its people publish,
+  projects show up in programmes they are not in, a release of a programme counts or freezes what it should not, or a
+  weekly state says what nobody counted.
+- **What people see**: the programmes on the Specs home, **Projects** in a programme with its releases and its weekly
+  state, and **Programmes** in a project's settings are gone, and their routes (`.../programmes`,
+  `.../programme-releases`) answer 403 `feature_disabled`. The agent's two tools for the weekly state are gone, and the
+  runs of the automation **Weekly state of the programme** are skipped. **Keeps working**: a programme's own documents,
+  members and settings, which its people open by a link and find by search like those of a project, and the releases of
+  each project, also those that were frozen with a programme's. Which projects are in it, what they publish, its releases
+  and its weekly pages stay as they are.
 - **Command and back on**: `kill specs.programmes`, then `set specs.programmes --enabled true`. Per organisation with a
   rule. Guide: [../specs/programmes.md](../specs/programmes.md).
 
@@ -1134,6 +1179,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_withdrawals`, then `set specs.knowledge_withdrawals --enabled true`. Everything that was withdrawn
   meanwhile counts as withdrawn at once, and the people concerned are told then. Runbook: [specs-knowledge.md](specs-knowledge.md#withdrawn-files).
 
+### specs.knowledge_validity
+
+- **When**: the days from and until which knowledge holds (TRC-4) misbehave: files are said to be over that are not, the search puts what holds
+  today at the end, or people are told of an end by mistake.
+- **What people see**: no days on files, sources and search hits, for people and agents; nobody can set them (403 `feature_disabled`), and
+  **Columns with dates** is gone from the connections; nobody is asked or told whether what ends still holds, and none of it blocks an
+  approval. The time zone of the organisation can still be chosen. **Keeps working**: the files, their search and the syncs,
+  which go on storing the days of the columns.
+- **Command and back on**: `kill specs.knowledge_validity`, then `set specs.knowledge_validity --enabled true`. Everything counts again at once, and people
+  are told of what ends or ended within the hour. Runbook: [specs-knowledge.md](specs-knowledge.md#files-that-hold-for-a-time).
+
 ### specs.knowledge_passages
 
 - **When**: the text of knowledge files or the addresses of passages (TRC-6) misbehave: a wrong sentence is marked, the page of a
@@ -1144,6 +1200,25 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   search, and the chips, with the name of the file and its section.
 - **Command and back on**: `kill specs.knowledge_passages`, then `set specs.knowledge_passages --enabled true`. Chips of answers from
   meanwhile lead to the file only. Runbook: [specs-knowledge.md](specs-knowledge.md#the-text-of-a-file-and-its-passages).
+
+### specs.knowledge_outline
+
+- **When**: the map of long knowledge files (TRC-8) misbehaves: agents get wrong sections, a search takes long because it counts the
+  passages it does not show, or an answer names chapters as not read that it read.
+- **What people see**: agents have no `read_knowledge_outline` (not listed, a call answers `feature_disabled`) and their prompts say nothing
+  of it, `search_knowledge` answers no `moreHits`, and new answers and suggestions do not say which chapters were not read. **Keeps
+  working**: searching and reading, also by a section that was named already, and what older answers say.
+- **Command and back on**: `kill specs.knowledge_outline`, then `set specs.knowledge_outline --enabled true`. Runbook:
+  [specs-knowledge.md](specs-knowledge.md#the-map-of-a-long-file).
+
+### specs.knowledge_chapters
+
+- **When**: the sentences an agent writes of the chapters of long files (TRC-8, jobs of kind `describe_chapters`) misbehave: they say
+  what is not in the chapter, or cost too much of the organisations' daily limit.
+- **What people see**: no new sentences are written, a job that waits ends `feature_disabled`, and the sentences there are are not shown in the
+  outline or in a file's **Contents**. **Keeps working**: the outline with its headings, and everything of `specs.knowledge_outline`.
+- **Command and back on**: `kill specs.knowledge_chapters`, then `set specs.knowledge_chapters --enabled true`: the sentences there are are
+  shown again. Runbook: [specs-knowledge.md](specs-knowledge.md#the-map-of-a-long-file).
 
 ### specs.source_changes
 
@@ -1289,8 +1364,8 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.knowledge_connected_sources
 
-Not a kill switch: the rollout of **Connect a place** (SRC-4.2, SRC-3), off by default. While it is on for an organisation,
-its Owners and Admins choose a space or page of a connected Confluence, or a library or folder of a connected SharePoint, see
+Not a kill switch: the rollout of **Connect a place** (SRC-4.2, SRC-3, SRC-14), off by default. While it is on for an organisation,
+its Owners and Admins choose a space or page of a connected Confluence, or a library, folder or list or the pages of a site of a connected SharePoint, see
 how many files would be copied, and start the copying; in SharePoint they can change later what is left out. The copies are
 for everyone who reads the project, whoever may open the original: do not turn it on for customers before the readers of a file are taken over (SRC-6, [#906](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/906)).
 
@@ -1512,6 +1587,35 @@ for everyone who reads the project, whoever may open the original: do not turn i
 - **Command and back on**: `kill specs.demands`, then `set specs.demands --enabled true`; a page shows the change when it is
   loaded again. Guide: [../specs/demands.md](../specs/demands.md).
 
+### specs.contract_scope
+
+- **When**: what a contract says and what is delivered (SCP-2) misbehaves: how far a clause is, or what stands outside the contract,
+  is wrong or loads the database, or a project's home is slow. When somebody reads a list or a file that is for named people
+  only, no switch helps: tell the security contact at once.
+- **What stops**: nobody says who can open a list of demands, makes one for named people, says what a clause delivers, by when, how
+  it is accepted or that the customer accepted it, and nobody marks what stands outside the contract (403 `feature_disabled`). No
+  clause stands under **Needs attention** on its owner's home.
+- **What stays**: **a list for named people and its files stay closed to everybody else**; the database keeps to it, whatever a switch
+  says. Clauses, how far they are, what stands outside the contract and its marks can be read. Lists of demands work as before.
+- **Command and back on**: `kill specs.contract_scope`, then `set specs.contract_scope --enabled true`; a page shows the change when it
+  is loaded again. Guide: [../specs/demands.md](../specs/demands.md#contracts).
+
+### specs.controls
+
+- **When**: the controls of a regulation (SCP-7) misbehave: a control shows a state its requirements, tests and proofs do not
+  give, working the states out loads the database, people get many notices about controls that went back, or somebody sees a
+  project or a proof they may not open (then also tell the security contact).
+- **What stops**: nobody adds, renews or deletes a proof or uploads its file, says that a changed control still holds, makes or
+  deletes a list of the organisation, or begins or stops using one (403 `feature_disabled`). The job
+  `specs.controls.follow` looks at no list, so nobody is told. The list of demands works as for a tender: "met" and the other
+  states can be typed again.
+- **What stays**: every list, state, requirement and proof can be read. A state that was typed meanwhile does not count once
+  the switch is back. The first look after that tells about everything that went back meanwhile, one notice for a person and a
+  list. While `specs.demands` is off, this is off too.
+- **Command and back on**: `kill specs.controls` (or `set specs.controls --deny-org <slug>` for one organisation), then
+  `set specs.controls --enabled true`; a page shows the change when it is loaded again. Guide:
+  [../specs/controls.md](../specs/controls.md).
+
 ### specs.change_requests
 
 - **When**: change requests (SCP-3) misbehave: people cannot reopen a phase they must reopen, the effect of a request loads the
@@ -1551,6 +1655,18 @@ for everyone who reads the project, whoever may open the original: do not turn i
   switches.
 - **Command and back on**: `kill specs.cutover`, then `set specs.cutover --enabled true`; a page shows the change when it is
   loaded again, a run's page within seconds. Guide: [../specs/switch-over.md](../specs/switch-over.md).
+
+### specs.parity_runs
+
+- **When**: the compared results of an old and a new system (RPL-6) misbehave: an upload loads the database or the service, differences are
+  sorted under the wrong reason, or a file with personal data got in (then also delete that run, and read the last point).
+- **What stops**: nobody uploads or deletes a run, decides on a kind of difference, or changes an expected difference or the goal
+  (403 `feature_disabled`, also for a script with a token), and the agent loses `propose_difference_reasons`.
+- **What stays**: the page can be read, the job that deletes rows after 90 days runs on, and parity plans have their own switch
+  (`specs.parity`).
+- **Command and back on**: `kill specs.parity_runs`, then `set specs.parity_runs --enabled true`; a page shows the change when
+  it is loaded again. A script has to send the days it missed. A run can only be deleted while the switch is on. Guide:
+  [../specs/parallel-runs.md](../specs/parallel-runs.md).
 
 ### specs.places
 

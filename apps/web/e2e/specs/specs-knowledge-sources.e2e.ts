@@ -54,6 +54,9 @@ class FakeSources {
     createdBy: null,
     connectionName: null,
     deleteAfterDays: null as number | null,
+    filterable: true,
+    // SRC-6: everyone who opens the place reads the files (./specs-knowledge-readers.e2e.ts has the other answers)
+    readers: { rule: 'everyone', people: null, you: 'known', all: null },
     createdAt: minutes(-9000),
     updatedAt: minutes(-50),
     sync: {

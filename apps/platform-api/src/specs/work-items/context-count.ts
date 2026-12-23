@@ -28,3 +28,6 @@ export async function liveContextCount(tx: OrgTx, itemId: string): Promise<numbe
     )::int as n`
   return rows[0]?.n ?? 0
 }
+
+/** The same for the limit: a link to a file that this person may not read (SRC-6) takes a place too. */
+export const countOfContext = (tx: OrgTx, itemId: string): Promise<number> => tx.readFilesAs('platform', () => liveContextCount(tx, itemId))

@@ -165,6 +165,13 @@ export const ERROR_CODES = {
   /** The release is frozen: nothing of it changes, and it is not frozen twice. */
   release_frozen: { status: 409, i18nKey: 'specs.releases.errors.frozen' },
   release_not_frozen: { status: 409, i18nKey: 'specs.releases.errors.notFrozen' },
+  // SGN-4.2: a programme's releases and its weekly state.
+  /** Projects stop the freeze of a programme's release (`details.projects`: id, name and `reason`, one of `PROGRAMME_STOPS`). */
+  programme_not_ready: { status: 409, i18nKey: 'specs.programmes.errors.notReady' },
+  /** The weekly page was sent: nothing of it changes. */
+  week_sent: { status: 409, i18nKey: 'specs.programmes.errors.weekSent' },
+  /** Sentences of a weekly page have neither a number nor a link (`details.sentences`). */
+  week_sentence_unproven: { status: 422, i18nKey: 'specs.programmes.errors.weekUnproven' },
   /** The project's policy stops this freeze (`details.blockedBy`, and `details.<warning>`: how many). */
   release_blocked: { status: 409, i18nKey: 'specs.releases.errors.blocked' },
   /** A signed approval names the release: it cannot be deleted. */
@@ -269,6 +276,8 @@ export const ERROR_CODES = {
   open_points: { status: 409, i18nKey: 'specs.approvals.errors.openPoints' },
   /** The policy blocks approval while sources of the document changed and nobody looked at them (`details.count`). */
   changed_sources: { status: 409, i18nKey: 'specs.approvals.errors.changedSources' },
+  /** IMP-1: the policy has the spec's impact looked at before its design is approved: `details.count` entries are open, or `details.reason` `no_report`. */
+  impact_not_looked_at: { status: 409, i18nKey: 'specs.approvals.errors.impactNone' },
   /** The person already has an open approval of this phase: nothing changed. */
   already_approved: { status: 409, i18nKey: 'specs.approvals.errors.alreadyApproved' },
   /** The phase is neither approved nor has open approvals, so there is nothing to reopen. */

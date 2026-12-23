@@ -8,7 +8,7 @@
  * Nothing is stored; each export is an audit entry.
  */
 import type { OrgTx } from '@nexgile/db'
-import { DEMAND_LIMITS, DEMAND_WORKBOOK_MEDIA_TYPE, type Demand, type DemandState, type DemandWorkbook, type FillDemandWorkbookBody } from '@nexgile/platform-client'
+import { DEMAND_LIMITS, DEMAND_WORKBOOK_MEDIA_TYPE, type ClauseDelivery, type Demand, type DemandState, type DemandWorkbook, type FillDemandWorkbookBody } from '@nexgile/platform-client'
 import { csvCell } from '@nexgile/shared/audit/csv'
 import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
@@ -24,7 +24,9 @@ import { allDemands, requireList, type ListRow } from './store.ts'
 import { describeWorkbook, fillWorkbook } from './workbook.ts'
 
 export const DEMAND_EXPORT_COLUMNS = ['number', 'demand', 'kind', 'state', 'answer', 'reason', 'requirements', 'owner', 'due', 'chapter', 'file', 'row'] as const
-type ExportColumn = (typeof DEMAND_EXPORT_COLUMNS)[number]
+/** After them for a contract (SCP-2). */
+export const CLAUSE_EXPORT_COLUMNS = ['deliverable', 'delivery', 'accepted', 'proof', 'acceptance', 'penalty'] as const
+type ExportColumn = (typeof DEMAND_EXPORT_COLUMNS)[number] | (typeof CLAUSE_EXPORT_COLUMNS)[number]
 
 export const DEMAND_STATE_KEYS: Readonly<Record<DemandState, string>> = {
   open: 'specs.demands.state.open',
@@ -32,6 +34,12 @@ export const DEMAND_STATE_KEYS: Readonly<Record<DemandState, string>> = {
   partly_met: 'specs.demands.state.partlyMet',
   refused: 'specs.demands.state.refused',
   not_a_demand: 'specs.demands.state.notADemand',
+}
+const DELIVERY_KEYS: Readonly<Record<ClauseDelivery, string>> = {
+  not_started: 'specs.demands.delivery.notStarted',
+  in_work: 'specs.demands.delivery.inWork',
+  done: 'specs.demands.delivery.done',
+  accepted: 'specs.demands.delivery.accepted',
 }
 
 /** The requirements that answer a demand now, as a customer reads them. */
@@ -64,12 +72,26 @@ export function demandExportValue(column: ExportColumn, d: Demand, files: Readon
       return (d.fileId && files.get(d.fileId)?.name) || null
     case 'row':
       return d.row === null ? null : String(d.row)
+    case 'deliverable':
+      return d.clause?.deliverable ?? null
+    case 'delivery':
+      // a clause that names nothing to deliver has work only when somebody answers it
+      return d.clause && (d.clause.deliverable !== null || d.clause.work.total > 0 || d.clause.accepted) ? words(DELIVERY_KEYS[d.clause.delivery]) : null
+    case 'accepted':
+      return d.clause?.accepted?.on ?? null
+    case 'proof':
+      return d.clause?.accepted?.proof ?? null
+    case 'acceptance':
+      return d.clause?.acceptance ?? null
+    case 'penalty':
+      return typeof d.clause?.hasPenalty === 'boolean' ? words(d.clause.hasPenalty ? 'specs.demands.penalty.yes' : 'specs.demands.penalty.no') : null
   }
 }
 
-export function demandsCsv(demands: readonly Demand[], files: ReadonlyMap<string, { name: string }>, words: Words = englishWords): string {
-  const header = DEMAND_EXPORT_COLUMNS.map((c) => csvCell(words(`specs.demands.export.columns.${c}`)))
-  const rows = demands.map((d) => DEMAND_EXPORT_COLUMNS.map((c) => csvCell(demandExportValue(c, d, files, words))))
+export function demandsCsv(demands: readonly Demand[], files: ReadonlyMap<string, { name: string }>, isContract = false, words: Words = englishWords): string {
+  const columns = [...DEMAND_EXPORT_COLUMNS, ...(isContract ? CLAUSE_EXPORT_COLUMNS : [])]
+  const header = columns.map((c) => csvCell(words(`specs.demands.export.columns.${c}`)))
+  const rows = demands.map((d) => columns.map((c) => csvCell(demandExportValue(c, d, files, words))))
   return `\uFEFF${[header, ...rows].map((cells) => cells.join(',')).join('\r\n')}\r\n`
 }
 
@@ -88,10 +110,10 @@ async function recordExport(tx: OrgTx, ctx: SpecsEventContext, actor: SpecsChang
 /** Every listed demand of a list as CSV, in the order of the source. */
 export async function exportCsv(tx: OrgTx, ctx: SpecsEventContext, actor: SpecsChangeActor, projectId: string, listId: string): Promise<{ csv: string; fileName: string }> {
   const list = await requireList(tx, projectId, listId)
-  const demands = await allDemands(tx, listId)
+  const demands = await allDemands(tx, list)
   const files = await readableKnowledgeFiles(tx, actor.userId, demands.flatMap((d) => d.fileId ?? []))
   await recordExport(tx, ctx, actor, list, 'csv', demands.length)
-  return { csv: demandsCsv(demands, files), fileName: `${list.name}.csv` }
+  return { csv: demandsCsv(demands, files, list.kind === 'contract'), fileName: `${list.name}.csv` }
 }
 
 export interface WorkbookEnv {
@@ -114,7 +136,7 @@ const rowIn = (d: Demand, version: number): number | null => (d.fileVersion === 
 async function customerFile(env: WorkbookEnv, orgId: string, userId: string, projectId: string, listId: string, fileId: string): Promise<CustomerFile> {
   const { list, demands, object, version } = await env.withOrg(async (tx) => {
     const list = await requireList(tx, projectId, listId)
-    const demands = (await allDemands(tx, listId)).filter((d) => d.fileId === fileId)
+    const demands = (await allDemands(tx, list)).filter((d) => d.fileId === fileId)
     const version = Math.max(...demands.map((d) => d.fileVersion ?? 0))
     if (version < 1 || !(await readableKnowledgeFiles(tx, userId, [fileId])).has(fileId)) throw new DemandsRefused('not_found')
     const object = await versionObject(tx, fileId, version)

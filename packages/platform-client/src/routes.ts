@@ -46,9 +46,11 @@ import { SPECS_TRANSITION_ROUTES } from './schemas/specs-transition.ts'
 import { SPECS_CUTOVER_ROUTES } from './schemas/specs-cutover.ts'
 import { SPECS_RECOVERY_ROUTES } from './schemas/specs-recovery.ts'
 import { SPECS_PLACE_ROUTES } from './schemas/specs-places.ts'
+import { SPECS_PARITY_RUN_ROUTES } from './schemas/specs-parity-runs.ts'
 import { SPECS_REPOSITORY_TEMPLATE_ROUTES } from './schemas/specs-repository-templates.ts'
 import { SPECS_TERM_ROUTES } from './schemas/specs-terms.ts'
 import { SPECS_QUALITY_ROUTES } from './schemas/specs-quality.ts'
+import { SPECS_CONTROL_ROUTES } from './schemas/specs-controls.ts'
 import { SPECS_DEMAND_ROUTES } from './schemas/specs-demands.ts'
 import { SPECS_SKILLS_ROUTES } from './schemas/specs-skills.ts'
 import { SPECS_FEATURE_ROUTES } from './schemas/specs-features.ts'
@@ -59,6 +61,7 @@ import { SPECS_URGENT_FIX_ROUTES } from './schemas/specs-urgent-fixes.ts'
 import { HANDOVER_ROUTES } from './schemas/handover.ts'
 import { SPECS_DEPUTY_ROUTES } from './schemas/specs-deputies.ts'
 import { SPECS_PROJECT_REQUEST_ROUTES } from './schemas/specs-project-requests.ts'
+import { SPECS_PROGRAMME_RELEASE_ROUTES } from './schemas/specs-programme-releases.ts'
 import { SPECS_PROGRAMME_ROUTES } from './schemas/specs-programmes.ts'
 import { SPECS_OVERLAP_ROUTES } from './schemas/specs-overlaps.ts'
 import { SPECS_IMPACT_ROUTES } from './schemas/specs-impact.ts'
@@ -100,6 +103,8 @@ import { SPECS_SHARE_ROUTES } from './schemas/specs-shares.ts'
 import { SPECS_RULE_ID_ROUTES } from './schemas/specs-rule-ids.ts'
 import { SPECS_RULE_CHECK_ROUTES } from './schemas/specs-rule-checks.ts'
 import { SPECS_FIGMA_ROUTES } from './schemas/specs-figma.ts'
+import { SPECS_PUBLISHING_ROUTES } from './schemas/specs-publishing.ts'
+import { SPECS_RULE_WHY_ROUTES } from './schemas/specs-rule-why.ts'
 import { SPECS_SOURCES_ROUTES } from './schemas/specs-sources.ts'
 import { SPECS_OPEN_POINT_ROUTES } from './schemas/specs-open-points.ts'
 import { SPECS_CHANGE_REQUEST_ROUTES } from './schemas/specs-change-requests.ts'
@@ -149,6 +154,7 @@ export const ROUTES = {
   ...SPECS_SUGGESTIONS_ROUTES,
   ...SPECS_SOURCES_ROUTES,
   ...SPECS_FIGMA_ROUTES,
+  ...SPECS_PUBLISHING_ROUTES,
   ...SPECS_OPEN_POINT_ROUTES,
   ...SPECS_CHANGE_REQUEST_ROUTES,
   ...SPECS_PROJECT_DOCS_ROUTES,
@@ -160,19 +166,23 @@ export const ROUTES = {
   ...SPECS_CUTOVER_ROUTES,
   ...SPECS_RECOVERY_ROUTES,
   ...SPECS_PLACE_ROUTES,
+  ...SPECS_PARITY_RUN_ROUTES,
   ...SPECS_TERM_ROUTES,
   ...SPECS_QUALITY_ROUTES,
   ...SPECS_DEMAND_ROUTES,
+  ...SPECS_CONTROL_ROUTES,
   ...SPECS_SKILLS_ROUTES,
   ...SPECS_FEATURE_ROUTES,
   ...SPECS_CONTRACT_ROUTES,
   ...SPECS_FEATURE_RULE_ROUTES,
   ...SPECS_RULE_ID_ROUTES,
   ...SPECS_RULE_CHECK_ROUTES,
+  ...SPECS_RULE_WHY_ROUTES,
   ...SPECS_NEW_CODE_ROUTES,
   ...SPECS_URGENT_FIX_ROUTES,
   ...SPECS_PROJECT_REQUEST_ROUTES,
   ...SPECS_PROGRAMME_ROUTES,
+  ...SPECS_PROGRAMME_RELEASE_ROUTES,
   ...SPECS_OVERLAP_ROUTES,
   ...SPECS_IMPACT_ROUTES,
   ...SPECS_AGENT_JOB_ROUTES,

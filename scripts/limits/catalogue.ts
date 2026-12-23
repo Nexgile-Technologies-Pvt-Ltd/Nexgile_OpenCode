@@ -42,6 +42,7 @@ import {
   KNOWLEDGE_COMPARE_MAX_CHARS,
   KNOWLEDGE_COPY_FILES_MAX,
   KNOWLEDGE_COPY_GROUPS_MAX,
+  KNOWLEDGE_VALIDITY_WARN_DAYS,
   KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS,
   KNOWLEDGE_PASSWORD_MAX_CHARS,
   KNOWLEDGE_PASSWORD_TRIES,
@@ -52,6 +53,8 @@ import {
   KNOWLEDGE_FOLDERS_PER_PLACE,
   KNOWLEDGE_CONTENTS_MAX,
   KNOWLEDGE_QUOTES_MAX,
+  KNOWLEDGE_READ_FILES_MAX,
+  KNOWLEDGE_READ_NAMED_MAX,
   KNOWLEDGE_TEXT_PARTS,
   KNOWLEDGE_PICTURES_MAX,
   KNOWLEDGE_SEEN_MAX_IDS,
@@ -88,10 +91,12 @@ import {
   RETURNED_FILE_LIMITS,
   SPEC_DOCUMENT_MAX_BYTES,
   SPEC_QUALITY_LIMITS,
+  CONTROL_LIMITS,
   DEMAND_LIMITS,
   PARITY_LIMITS,
   CUTOVER_LIMITS,
   RECOVERY_LIMITS,
+  PARITY_RUN_LIMITS,
   PLACE_LIMITS,
   TRANSITION_LIMITS,
   REPOSITORY_TEMPLATE_LIMITS,
@@ -108,6 +113,7 @@ import {
   THEME_CASE_LIMITS,
   GUEST_LIMITS,
   PROGRAMME_LIMITS,
+  PROGRAMME_RELEASE_LIMITS,
   AGENT_WORKSPACE_REPOSITORIES,
   CODE_REPOSITORIES_OPENED_MAX,
   CODE_SEARCH_NAMED_MAX,
@@ -118,6 +124,7 @@ import {
   PROJECT_REQUEST_LIMITS,
   TRACKER_LIMITS,
   FIGMA_LIMITS,
+  PUBLISHING_LIMITS,
   TRACKER_SENDING_LIMITS,
   TRACKER_SYNC_LIMITS,
   URGENT_FIX_LIMITS,
@@ -125,14 +132,20 @@ import {
   CODE_IMPORT_LIMITS,
 } from '@nexgile/platform-client'
 import { CODE_READING_LIMITS } from '../../packages/protocol/src/code-reading.ts'
+import { DESCRIBE_CHAPTERS_MAX, DESCRIBE_CHAPTERS_TEXT_CHARS } from '../../packages/shared/src/specs/describe-chapters.ts'
 import { DESCRIBE_DRAWINGS_MAX_PICTURES } from '../../packages/shared/src/specs/describe-drawings.ts'
 import { STOPPED_MAX } from '../../apps/platform-api/src/knowledge/long-files.ts'
+import { DESCRIBED_FROM_CHARS } from '../../apps/platform-api/src/knowledge/outline/outline.ts'
 import { RECONVERT_BATCH, RECONVERT_RUN_MS } from '../../apps/platform-api/src/knowledge/reconvert.ts'
 import { SYNC_CONVERTING_MAX, SYNC_COPIES_PER_INSTANCE, SYNC_COPIES_PER_SOURCE, SYNC_ITEM_TRIES } from '../../apps/platform-api/src/knowledge/sync.ts'
+import { CHANGE_COMMENTS_MAX } from '../../apps/platform-api/src/specs/repo-sync/git-host.ts'
+import { RULE_WHY_LIMITS } from '../../apps/platform-api/src/specs/rule-why/collect.ts'
+import { WHY_FRESH_MS } from '../../apps/platform-api/src/specs/rule-why/service.ts'
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { WORKFLOW_STATE_LIMITS } from '@nexgile/platform-client/schemas/specs-workflows'
 import { SPEC_AGENT_NAMED_SOURCES_MAX } from '@nexgile/spec-model'
+import { CHANGE_REASON_LIMITS } from '@nexgile/spec-model/change-reason'
 import { MAX_CONTRACT_DEPTH, MAX_CONTRACT_NODES } from '@nexgile/spec-model/contracts/source'
 import { DESIGN_BLOCK_LIMITS } from '@nexgile/spec-model/design-blocks'
 import { MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
@@ -150,6 +163,7 @@ import { PARTS_MAX } from '../../apps/platform-api/src/specs/frames/content.ts'
 import { ASK_EVERY_MS } from '../../apps/platform-api/src/specs/frames/store.ts'
 import { MAKING_AT_ONCE } from '../../apps/platform-api/src/trackers/send/making.ts'
 import { STEER_WAIT_MS } from '../../apps/platform-api/src/specs/agent-chat/queue.ts'
+import { AREA_TIMEOUT_MS, ROUNDS_PER_TRY } from '../../apps/platform-api/src/specs/recovery/work.ts'
 import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
 import { testConfig, type PlatformConfig } from '../../apps/platform-api/src/config.ts'
 import { HAND_COUNTED_LIMITS, routeLimits, type CountedKey, type CountedLimit, type RouteLimits } from '../../apps/platform-api/src/limits/catalogue.ts'
@@ -167,6 +181,8 @@ import { WAKE_DEFER_MS } from '../../apps/platform-api/src/modules/runners/recon
 import { PLACE_REQUESTS_PER_ORG_HOUR, PREVIEWS_PER_ORG_HOUR } from '../../apps/platform-api/src/knowledge/connections/choose.ts'
 import { CONNECTION_CHECKS_PER_ORG_HOUR, CONNECTION_TRIES_PER_ORG_HOUR } from '../../apps/platform-api/src/knowledge/connections/service.ts'
 import { RECOGNISE_RUN_MS } from '../../apps/platform-api/src/knowledge/recognise-job.ts'
+import { CELL_MAX_CHARS, COLUMNS_MAX, LOOKUP_COLUMNS_MAX } from '../../apps/platform-api/src/knowledge/connectors/sharepoint-list-text.ts'
+import { LIST_ROWS_MAX, ROWS_PER_FILE } from '../../apps/platform-api/src/knowledge/connectors/sharepoint-lists.ts'
 import { SEARCH_RANKED_PASSAGES } from '../../apps/platform-api/src/knowledge/retrieve.ts'
 import { SOURCE_FILES_PER_HOUR } from '../../apps/platform-api/src/knowledge/sources.ts'
 import { ASKED_AT_ONCE, ASKED_FILES, ASKED_MS } from '../../apps/platform-api/src/knowledge/withdrawals/ask-source.ts'
@@ -176,6 +192,7 @@ import { OBJECT_CLASSES } from '../../apps/platform-api/src/modules/storage/clas
 import { PERIOD_LIMITS, type LimitKey } from '../../apps/platform-api/src/modules/usage/limits.ts'
 import { STREAMS_PER_USER } from '../../apps/platform-api/src/notifications/stream.ts'
 import { GUEST_INVITATIONS_PER_ORG_DAY, GUEST_INVITATIONS_PER_ORG_HOUR } from '../../apps/platform-api/src/specs/guests/routes.ts'
+import { PUBLISH_TARGET_TRIES_PER_ORG_HOUR } from '../../apps/platform-api/src/specs/publishing/routes.ts'
 import { CHECKS_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/specs/checks/handlers.ts'
 import { CHECKS_MAX_QUEUED, CHECKS_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/checks/runner.ts'
 import { COMPARED_FILE_BYTES } from '../../apps/platform-api/src/specs/code-imports/comparison.ts'
@@ -243,6 +260,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['me.export.*', 'OPS-07'],
   ['legal.*', 'OPS-14'],
   ['orgs.*', 'PLT-04'],
+  ['orgs.timeZone.*', 'TRC-4'],
   ['orgs.egress.*', 'RUN-09'],
   ['orgs.specsWebSearch.*', 'AGT-8'],
   ['orgs.personalData.*', 'DSI-6'],
@@ -274,6 +292,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.openPoints.*', 'REG-1'],
   ['specs.changeRequests.*', 'SCP-3'],
   ['specs.sources.confirm', 'RUL-1'],
+  ['specs.sources.validity.*', 'TRC-4'],
   ['specs.sources.codeFiles', 'RUL-1'],
   ['specs.projectDocs.*', 'SPC-08'],
   ['specs.designDocs.coverage', 'BRN-2'],
@@ -340,6 +359,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.knowledge.personalData.*', 'DSI-6'],
   ['specs.knowledge.quotes', 'TRC-1'],
   ['specs.knowledge.text', 'TRC-6'],
+  ['specs.knowledge.validity.*', 'TRC-4'],
   ['specs.knowledge.unlock', 'DRD-13'],
   ['specs.knowledge.pictures.*', 'DRD-8'],
   ['specs.knowledge.pages.*', 'DRD-5'],
@@ -356,10 +376,13 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.knowledgeConnections.choice', 'SRC-3.2'],
   ['specs.knowledgeConnections.recount', 'SRC-3.2'],
   ['specs.knowledgeConnections.discard', 'SRC-3.2'],
+  ['specs.knowledgeConnections.validity.*', 'TRC-4'],
   ['specs.search.*', 'SPC-14'],
   ['specs.shares.*', 'EDT-7'],
   ['specs.deputies.*', 'SGN-8'],
   ['specs.programmes.*', 'SGN-4'],
+  ['specs.programmeReleases.*', 'SGN-4'],
+  ['specs.programmeWeeks.*', 'SGN-4'],
   ['specs.guests.*', 'SGN-2'],
   ['guests.*', 'SGN-2'],
   ['guest.*', 'SGN-2'],
@@ -395,13 +418,20 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.trackerSync.*', 'JSY-2'],
   ['specs.trackerSending.*', 'JSY-2'],
   ['specs.figma.*', 'DSI-5'],
+  ['specs.publishTargets.*', 'SRC-17'],
+  ['specs.publishing.*', 'SRC-17'],
+  ['specs.publication.*', 'SRC-17'],
   ['specs.orgTerms.*', 'DSI-4'],
   ['specs.quality.*', 'SCP-5'],
   ['specs.parity.*', 'RPL-1'],
   ['specs.cutover.*', 'RPL-5'],
   ['specs.recovery.*', 'RPO-7'],
+  ['specs.parityRuns.*', 'RPL-6'],
   ['specs.places.*', 'RPL-7'],
   ['specs.transition.*', 'RPL-3'],
+  ['specs.controls.*', 'SCP-7'],
+  ['specs.controlProofs.*', 'SCP-7'],
+  ['specs.controlLists.*', 'SCP-7'],
   ['specs.demandLists.*', 'SCP-1'],
   ['specs.demandSections.*', 'SCP-1'],
   ['specs.demands.*', 'SCP-1'],
@@ -423,6 +453,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.overlaps.*', 'IMP-6'],
   ['specs.impact.*', 'IMP-1'],
   ['specs.ruleChecks.*', 'RUL-3'],
+  ['specs.ruleWhy.*', 'DBR-3'],
   ['specs.orgTemplates.*', 'DOC-5'],
   ['specs.testCases.*', 'TST-1'],
   ['specs.testCases.executions', 'TST-3'],
@@ -912,6 +943,10 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: "Reading files of a repository while a source's lines are compared", key: 'request or call', limit: duration(CODE_CHECK_BUDGET_MS / 1000), window: '—', over: 'the rest are stored as not checked yet, and compared later', owner: 'RUL-1' },
       { what: 'Comparing lines again while the repository does not answer', key: 'suggestion or document', limit: `${num(EVIDENCE_CHECK_MAX_ATTEMPTS)} tries`, window: '—', over: 'they stay not checked yet', owner: 'RUL-1' },
       { what: 'Sentences of a knowledge file in one answer of **Add source**', key: 'request', limit: num(KNOWLEDGE_QUOTES_MAX), window: '—', over: 'the first are answered, with `more`', owner: 'TRC-1' },
+      { what: '**Why?** of one rule while nothing of it changed', key: 'rule', limit: 'one job', window: `${WHY_FRESH_MS / 3_600_000} hours`, over: 'the stored answer', owner: 'DBR-3' },
+      { what: 'Places of code that **Why?** follows; commits of these it reads', key: 'question', limit: `${num(RULE_WHY_LIMITS.pieces)}; the ${num(RULE_WHY_LIMITS.newest)} newest and ${num(RULE_WHY_LIMITS.oldest)} oldest`, window: '—', over: 'the rest is not read', owner: 'DBR-3' },
+      { what: 'Tickets **Why?** looks up; comments it reads of a pull request', key: 'question', limit: `${num(CHANGE_REASON_LIMITS.tickets)}; ${num(CHANGE_COMMENTS_MAX)}`, window: '—', over: 'the rest is not read; a ticket is shown by its key', owner: 'DBR-3' },
+      { what: 'Asking the Git host for **Why?**', key: 'question', limit: `${num(RULE_WHY_LIMITS.callsAtOnce)} calls at once`, window: `${num(RULE_WHY_LIMITS.hostMs / 1000)} s in all`, over: 'the answer says that something may be missing', owner: 'DBR-3' },
       { what: 'Rules sent to one person that wait for their answer, in all projects', key: 'person and organisation', limit: num(RULE_CHECK_LIMITS.waitingPerPerson), window: '—', over: `${reached('rule_checks_waiting')}, with who has how many (\`details.people\`); nothing of the send is stored`, owner: 'RUL-3' },
       { what: 'Rules sent at once', key: 'request', limit: num(RULE_CHECK_LIMITS.rulesPerSend), window: '—', over: reached('rule_checks_send'), owner: 'RUL-3' },
       { what: 'Features one send names, and the people each goes to', key: 'request', limit: `${num(RULE_CHECK_LIMITS.areasPerSend)}; ${num(RULE_CHECK_LIMITS.peoplePerArea)}`, window: '—', over: '400 `validation_failed`', owner: 'RUL-3' },
@@ -949,6 +984,8 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Features one spec changes', key: 'spec', limit: num(MAX_FEATURES_PER_SPEC), window: '—', over: reached('features_per_spec'), owner: 'DOC-1' },
       { what: 'Programmes not archived', key: 'organisation', limit: num(PROGRAMME_LIMITS.perOrg), window: '—', over: reached('programmes_per_org'), owner: 'SGN-4' },
       { what: 'Projects of a programme', key: 'programme', limit: num(PROGRAMME_LIMITS.projects), window: '—', over: reached('projects_per_programme'), owner: 'SGN-4' },
+      { what: 'Releases of a programme, planned and frozen', key: 'programme', limit: num(PROGRAMME_RELEASE_LIMITS.perProgramme), window: '—', over: reached('programme_releases_per_programme'), owner: 'SGN-4' },
+      { what: 'The page about the week of a programme', key: 'page', limit: `${num(PROGRAMME_RELEASE_LIMITS.weekChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SGN-4' },
       { what: 'Deputies set, current and coming ones', key: 'person', limit: num(DEPUTY_LIMITS.perPerson), window: '—', over: reached('deputies_per_person'), owner: 'SGN-8' },
       { what: 'Projects one deputy is set for by name', key: 'deputy', limit: num(DEPUTY_LIMITS.projects), window: '—', over: '400 `validation_failed`', owner: 'SGN-8' },
       { what: 'Days somebody stands in', key: 'deputy', limit: `${num(DEPUTY_LIMITS.days)} days, from at most ${num(DEPUTY_LIMITS.aheadDays)} days away`, window: '—', over: '400 `validation_failed`', owner: 'SGN-8' },
@@ -968,6 +1005,11 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Areas of a long recovery run', key: 'run', limit: num(RECOVERY_LIMITS.areas), window: '—', over: `the files of any more are left out of the plan; dividing one more: ${reached('recovery_areas')}`, owner: 'RPO-7' },
       { what: 'Files of an area', key: 'area', limit: `${num(RECOVERY_LIMITS.filesPerAreaMin)} to ${num(RECOVERY_LIMITS.filesPerAreaMax)} (${num(RECOVERY_LIMITS.filesPerArea)})`, window: '—', over: '400 `validation_failed`; putting two together: 409 `conflict`', owner: 'RPO-7' },
       { what: 'What a long recovery run may cost', key: 'run', limit: `${num(RECOVERY_LIMITS.budgetMinUsd)} to ${num(RECOVERY_LIMITS.budgetMaxUsd)} US dollars`, window: '—', over: '400 `validation_failed`', owner: 'RPO-7' },
+      { what: 'Differences in one compared run of a parity plan', key: 'run', limit: num(PARITY_RUN_LIMITS.rows), window: '—', over: '400 `validation_failed`, `too_many_rows`', owner: 'RPL-6' },
+      { what: 'Fields that one compared run names', key: 'run', limit: num(PARITY_RUN_LIMITS.fields), window: '—', over: '400 `validation_failed`, `too_many_fields`', owner: 'RPL-6' },
+      { what: 'Differences of a compared run', key: 'run', limit: `${num(PARITY_RUN_LIMITS.keepDays)} days`, window: '—', over: 'deleted (`specs.parity_runs.sweep`); the numbers of the run stay', owner: 'RPL-6' },
+      { what: 'Expected differences of a parity plan', key: 'plan', limit: num(PARITY_RUN_LIMITS.rules), window: '—', over: reached('parity_run_rules'), owner: 'RPL-6' },
+      { what: 'Kinds of differences one parity plan keeps', key: 'plan', limit: num(PARITY_RUN_LIMITS.groups), window: '—', over: 'new ones go by their kind (more, less, to zero) and not by their values', owner: 'RPL-6' },
       { what: 'Places of a project (countries, customers or sites)', key: 'project', limit: num(PLACE_LIMITS.places), window: '—', over: reached('places'), owner: 'RPL-7' },
       { what: 'Changes of the states in places that can be taken back', key: 'project', limit: num(PLACE_LIMITS.changes), window: '—', over: 'the oldest one is no longer kept', owner: 'RPL-7' },
       { what: 'Transition steps of a parity plan', key: 'plan', limit: num(TRANSITION_LIMITS.steps), window: '—', over: reached('transition_steps'), owner: 'RPL-3' },
@@ -982,6 +1024,9 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Demands accepted or declined at once; sections a person reads at once', key: 'request', limit: `${num(DEMAND_LIMITS.decide)}; ${num(DEMAND_LIMITS.readSections)}`, window: '—', over: '400 `validation_failed`; the answer says how many sections are left', owner: 'SCP-1' },
       { what: 'Demands changed at once; proposed requirements decided at once', key: 'request', limit: `${num(DEMAND_LIMITS.changeMany)}; ${num(DEMAND_LIMITS.decideLinks)}`, window: '—', over: '400 `validation_failed`', owner: 'SCP-1' },
       { what: 'Requirements that answer a demand, proposed ones too', key: 'demand', limit: num(DEMAND_LIMITS.linksPerDemand), window: '—', over: reached('requirements_per_demand'), owner: 'SCP-1' },
+      { what: 'Proofs a person added', key: 'control and project', limit: num(CONTROL_LIMITS.proofsPerControl), window: '—', over: reached('proofs_per_control'), owner: 'SCP-7' },
+      { what: 'Files of a proof', key: 'proof', limit: num(ATTACHMENT_LIMITS.perControlProof), window: '—', over: reached('attachments_per_control_proof'), owner: 'SCP-7' },
+      { what: "The organisation's lists of controls a project uses; the projects that use one", key: 'project; list', limit: `${num(CONTROL_LIMITS.usedListsPerProject)}; ${num(CONTROL_LIMITS.projectsPerList)}`, window: '—', over: `${reached('control_lists_per_project')}; ${reached('projects_per_control_list')}`, owner: 'SCP-7' },
       { what: "The customer's Excel file that is filled in with the answers", key: 'file', limit: bytes(DEMAND_LIMITS.workbookBytes), window: '—', over: '422 `demands_refused` (`details.problem`: `too_large`)', owner: 'SCP-1' },
       { what: 'Repositories of a project', key: 'project', limit: num(PROJECT_REPOSITORIES_MAX), window: '—', over: reached('repositories_per_project'), owner: 'RPO-5' },
       { what: 'Repositories a project admin chose to keep open for the agent', key: 'project', limit: num(AGENT_WORKSPACE_REPOSITORIES), window: '—', over: '409 `conflict` (`details.reason`: `five_kept_open`)', owner: 'RPO-5' },
@@ -1343,6 +1388,7 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Copied files that wait for their conversion', key: 'source', limit: num(SYNC_CONVERTING_MAX), window: 'at once', over: 'copying waits until there is room', owner: 'SRC-5' },
     { what: 'Tries to read one original', key: 'original and sync', limit: num(SYNC_ITEM_TRIES), window: '1 sync', over: 'it is told as failed, and the next sync tries again', owner: 'SRC-5' },
     { what: 'Originals that are gone, asked for why (the others have no reason)', key: 'sync', limit: `${num(ASKED_FILES)}, ${num(ASKED_AT_ONCE)} at a time, for ${duration(ASKED_MS / 1000)}`, window: '1 sync', over: 'they are withdrawn all the same, without a reason', owner: 'TRC-3' },
+    { what: 'Days before its last day from which people are asked about a rule that ends', key: 'source of a requirement', limit: num(KNOWLEDGE_VALIDITY_WARN_DAYS), window: '—', over: 'it is listed among the sources to check, and once more on the day after its last one', owner: 'TRC-4' },
     { what: 'What a person writes about a file they mark as withdrawn', key: 'file', limit: `${num(KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS)} characters`, window: '—', over: '400 `validation_failed`', owner: 'TRC-3' },
     { what: 'Connections to document systems', key: 'organisation', limit: num(KNOWLEDGE_CONNECTION_LIMITS.perOrg), window: '—', over: reachedAt('knowledge_connections'), owner: 'SRC-2' },
     { what: 'Sites, spaces or Jira projects of one connection', key: 'connection', limit: num(KNOWLEDGE_CONNECTION_LIMITS.places), window: '—', over: '400 `validation_failed`', owner: 'SRC-2' },
@@ -1367,11 +1413,24 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Folders left out of one source', key: 'source', limit: num(KNOWLEDGE_PLACE_LIMITS.leaveOut), window: '—', over: '400 `validation_failed`', owner: 'SRC-3.2' },
     { what: 'Parts of the text of a knowledge file in one answer (each at most 1,500 characters)', key: 'request', limit: num(KNOWLEDGE_TEXT_PARTS), window: '—', over: 'the page reads the next ones on request', owner: 'TRC-6' },
     { what: 'Headings in the contents of a knowledge file', key: 'file', limit: num(KNOWLEDGE_CONTENTS_MAX), window: '—', over: 'the upper levels only, with how many are left out', owner: 'TRC-6' },
+    { what: 'Headings, or pieces of about 5,000 characters, in one answer about the outline of a knowledge file', key: 'request', limit: num(SPECS_MCP_LIMITS.outlineEntries), window: '—', over: 'the deepest levels are left out and counted, and `next` goes on', owner: 'TRC-8' },
+    { what: 'Sections named of the passages of a file that a search did not show', key: 'file of an answer', limit: num(SPECS_MCP_LIMITS.knowledgeMoreSections), window: '—', over: 'the others are counted', owner: 'TRC-8' },
+    { what: 'Chapters of a long knowledge file that an agent describes in one sentence', key: 'agent job', limit: `${num(DESCRIBE_CHAPTERS_MAX)}, of a file above ${num(DESCRIBED_FROM_CHARS)} characters, from at most ${num(DESCRIBE_CHAPTERS_TEXT_CHARS)} characters of it`, window: '1 reading of the file', over: 'the others stand in the outline with their headings alone', owner: 'TRC-8' },
+    { what: 'Long files an answer names as read in part, and chapters it names of each', key: 'answer', limit: `${num(KNOWLEDGE_READ_FILES_MAX)}, ${num(KNOWLEDGE_READ_NAMED_MAX)}`, window: '—', over: 'the other chapters are counted', owner: 'TRC-8' },
+    { what: 'Rows of a SharePoint list that is copied', key: 'list', limit: num(LIST_ROWS_MAX), window: '—', over: 'the list is left out, with this as its reason; a copy that is here stays as it is', owner: 'SRC-14' },
+    { what: 'Rows of a SharePoint list in one file', key: 'file', limit: num(ROWS_PER_FILE), window: '—', over: 'the next rows, by their IDs, are another file', owner: 'SRC-14' },
+    { what: 'Columns of a SharePoint list that are copied, and of them the ones that look up people, terms or other lists', key: 'list', limit: `${num(COLUMNS_MAX)} and ${num(LOOKUP_COLUMNS_MAX)}`, window: '—', over: 'the file names the ones that are missing', owner: 'SRC-14' },
+    { what: 'A value of a SharePoint list', key: 'row and column', limit: `${num(CELL_MAX_CHARS)} characters`, window: '—', over: 'the rest is cut, and the value says so', owner: 'SRC-14' },
     { what: 'Passages ranked for one search of Knowledge, for each language it is read in', key: 'search', limit: num(SEARCH_RANKED_PASSAGES), window: '—', over: 'only where the files a person may read have more passages than that: those with the rarest words of the question come first, then those nearest to the start of their files', owner: 'SRC-3.2' },
     { what: 'Changes that wait for a Jira, and what it refused, that the page lists', key: 'Jira project', limit: `${num(TRACKER_SENDING_LIMITS.shown)} each`, window: '—', over: 'the page says that there are more; all are sent', owner: 'JSY-2' },
     { what: 'How often one field of a ticket is put right that something in Jira changes back', key: 'field of a ticket', limit: num(TRACKER_SENDING_LIMITS.putRight), window: duration(3600), over: 'the value from Jira stays, and the work item says so', owner: 'JSY-2' },
     { what: 'Labels of the rule by which new tickets become work items', key: 'Jira project', limit: num(TRACKER_SYNC_LIMITS.newLabels), window: '—', over: '400 `validation_failed`', owner: 'JSY-2' },
     { what: 'Tickets that are being made of work items', key: 'Jira project', limit: num(MAKING_AT_ONCE), window: duration(24 * 3600), over: '409 `conflict` with `reason: too_many`; made ones do not count', owner: 'JSY-2' },
+    { what: 'Places that an organisation publishes specs to', key: 'organisation', limit: num(PUBLISHING_LIMITS.targetsPerOrg), window: '—', over: reachedAt('publish_targets'), owner: 'SRC-17' },
+    { what: 'Places to publish to that are added or checked, and credentials changed, refused ones included', key: 'organisation', limit: num(PUBLISH_TARGET_TRIES_PER_ORG_HOUR), window: '1 hour', over: '429 `rate_limited` with `Retry-After`; nothing is called', owner: 'SRC-17' },
+    { what: 'Spaces of a Confluence that a credential for publishing may see: each is asked whether it could write there', key: 'place to publish to', limit: num(PUBLISHING_LIMITS.spacesLookedAt), window: '—', over: 'the credential is refused (`too_many_places`)', owner: 'SRC-17' },
+    { what: 'A page that is published in Confluence', key: 'document', limit: bytes(PUBLISHING_LIMITS.pageBytes), window: '—', over: 'it is not published, and the spec says so (`too_large`)', owner: 'SRC-17' },
+    { what: 'A PDF that is published in SharePoint', key: 'document', limit: bytes(PUBLISHING_LIMITS.fileBytes), window: '—', over: 'it is not published, and the spec says so (`too_large`)', owner: 'SRC-17' },
     { what: 'Files in Figma that a project reads frames of', key: 'project', limit: num(FIGMA_LIMITS.filesPerProject), window: '—', over: reachedAt('figma_files_per_project'), owner: 'DSI-5' },
     { what: 'Frames of one file in Figma that sources name', key: 'file in Figma', limit: num(FIGMA_LIMITS.framesPerFile), window: '—', over: reachedAt('figma_frames_per_file'), owner: 'DSI-5' },
     { what: 'How often a file in Figma is asked for that no webhook tells of', key: 'file in Figma', limit: '1', window: duration(ASK_EVERY_MS / 1000), over: 'the next is due a day later; **Ask now** does not wait', owner: 'DSI-5' },
@@ -1716,6 +1775,7 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'Sources one Draft or Refine names for its requirements', key: 'job', limit: num(SPEC_AGENT_NAMED_SOURCES_MAX), window: '—', over: 'the rest are left out', owner: 'TRC-1' },
     { what: 'Areas of a product partly built, partly new that Get started keeps, and the folders of one the home names', key: 'project; area', limit: `${num(WORKFLOW_STATE_LIMITS.productAreas)}; ${num(PROJECT_HOME_LIMITS.areaPaths)}`, window: '—', over: 'the save answers `invalid_input` and nothing is stored; the other folders are in the saved run', owner: 'RPL-4' },
     { what: 'Folders of new code in `get_code_coverage`; files named for each', key: 'call', limit: `${num(SPECS_MCP_LIMITS.newCodeFolders)}; ${num(SPECS_MCP_LIMITS.newCodeNames)}`, window: '—', over: 'the ones that wait longest first; `newCode.more` counts the rest', owner: 'RPO-8' },
+    { what: 'A file `read_code_file_as_rules` reads; one page of it in words; processes, decisions and rules it lists', key: 'call', limit: `${bytes(CODE_FILE_MAX_BYTES)}; ${num(SPECS_MCP_LIMITS.ruleFilePageChars)} characters; ${num(SPECS_MCP_LIMITS.ruleFileEntries)}`, window: '—', over: '`too_large`; `next`, a cursor for the next page; `entriesTotal` counts the rest', owner: 'CIX-8' },
     { what: 'Folders or files one `get_code_coverage` call asks the last change of', key: 'call', limit: num(SPECS_MCP_LIMITS.lastChangedPaths), window: '—', over: '`invalid_input`', owner: 'RPL-4' },
     { what: 'Sources one suggestion or proposed document of an agent names', key: 'call', limit: num(SPECS_MCP_LIMITS.sourcesPerCall), window: '—', over: '`invalid_input`; nothing is written', owner: 'TRC-1' },
     { what: 'Pieces of code one suggestion or proposed document of an agent names as evidence, and the characters of their lines in all', key: 'call', limit: `${num(SPECS_MCP_LIMITS.evidencePerCall)}; ${num(SPECS_MCP_LIMITS.evidenceChars)}`, window: '—', over: '`invalid_input`; nothing is written', owner: 'RUL-1' },
@@ -1727,6 +1787,13 @@ function agentRows(c: PlatformConfig): Limit[] {
     // BRN-1.1: a turn that runs a workflow skill (Get started, Reverse engineering) has caps of its own
     { what: "An Ask the agent answer that runs a workflow skill (Get started, Reverse engineering, Demand list): its model cost, reserved the same way", key: 'answer', limit: withVariable(usd(a.chatWorkflowMaxCostUsd), 'SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD'), window: '—', over: "the runner stops the turn; the answer ends `failed` / `cost_limit`, and the workflow's state keeps its last finished step. When the day's agent cost has no room for it, the answer has the cap above", owner: 'BRN-1', variables: ['SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD'] },
     { what: 'An Ask the agent answer that runs a workflow skill', key: 'answer', limit: withVariable(duration(Math.max(a.chatWorkflowTimeoutMs, a.chatTimeoutMs) / 1000), 'SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS'), window: '—', over: "the answer ends `failed` / `timeout`, and the workflow's state keeps its last finished step", owner: 'BRN-1', variables: ['SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS'] },
+    // RPO-7.2: an answer that works on an area of a long recovery run
+    { what: 'One try of an area of a long recovery run: its model cost, reserved while it is worked on', key: 'try', limit: withVariable(usd(c.specsRecovery.areaMaxCostUsd), 'SPECS_RECOVERY_AREA_MAX_COST_USD'), window: '—', over: 'the runner stops the answer; the area waits for its next try, `cost_limit`', owner: 'RPO-7', variables: ['SPECS_RECOVERY_AREA_MAX_COST_USD'] },
+    { what: "Long recovery runs' cost, all together, apart from the day's agent cost", key: 'organisation', limit: withVariable(usd(c.specsRecovery.orgDailyCostUsd), 'SPECS_RECOVERY_ORG_DAILY_COST_USD'), window: '1 day (UTC)', over: 'the run pauses, `daily_limit`, and goes on the next day by itself', owner: 'RPO-7', variables: ['SPECS_RECOVERY_ORG_DAILY_COST_USD'] },
+    { what: 'Areas of a long recovery run that are worked on, each in another repository', key: 'run', limit: num(RECOVERY_LIMITS.areasAtOnce), window: 'at once', over: 'the others wait', owner: 'RPO-7' },
+    { what: 'Tries of an area of a long recovery run; tries that fail one after another', key: 'area; run', limit: `${num(RECOVERY_LIMITS.tries)}; ${num(RECOVERY_LIMITS.failuresInARow)}`, window: '—', over: 'the area failed, with the reason; the run pauses, `failures`', owner: 'RPO-7' },
+    { what: 'An answer that works on an area; answers of one try', key: 'answer; try', limit: `${duration(AREA_TIMEOUT_MS / 1000)}; ${num(ROUNDS_PER_TRY)}`, window: '—', over: 'it goes on in the next answer when it proposed something and money is left; else the try failed, `timeout`', owner: 'RPO-7' },
+    { what: 'Features a long recovery run proposes to put together', key: 'run', limit: num(RECOVERY_LIMITS.merges), window: '—', over: 'the clearest are kept', owner: 'RPO-7' },
     { what: 'Ask the agent answers a person asks for (deleted chats count)', key: 'person and organisation', limit: withVariable(num(a.chatTurnsPerPersonPerDay), 'SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY'), window: '1 day (UTC)', over: '429 `rate_limited` with `Retry-After` (the next UTC midnight)', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY'] },
     { what: 'Ask the agent answers streaming', key: 'chat', limit: '1', window: 'at once', over: '409 `turn_in_progress` (AGT-9: a send with `delivery` queues or steers instead)', owner: 'SAG-09' },
     // AGT-9: messages sent while an answer streams (Queue, Steer)

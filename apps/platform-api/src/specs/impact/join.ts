@@ -8,7 +8,7 @@ import type { Reach, ReachedCode } from './answer.ts'
 import type { PlannedStart } from './starts.ts'
 
 /** An entry as a report keeps it: with whose it is, and a digest of what it was (`print`), so that a mark can tell whether it changed. */
-export interface StoredEntry extends ImpactEntry {
+export interface StoredEntry extends Omit<ImpactEntry, 'marks'> {
   /** The project it is in, when that is another one. */
   projectId: string | null
   gitRepositoryId: string | null

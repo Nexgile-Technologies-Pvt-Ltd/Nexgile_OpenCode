@@ -38,6 +38,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   read_spec_document: { document: DOC, offset: 0, limit: 1000 },
   search_specs: { project: 'NEX', query: 'in:comments lockout decided', type: 'comment', limit: 10 },
   search_knowledge: { project: 'NEX', query: 'session expiry', limit: 5 },
+  read_knowledge_outline: { fileId: DOC, section: '4711:3-9', cursor: '300' },
   read_knowledge_file: { fileId: DOC, section: 'Login', cursor: '50000' },
   list_knowledge_folders: { organisation: 'acme', project: 'NEX' },
   view_knowledge_image: { organisation: 'acme', fileId: DOC },
@@ -47,6 +48,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   list_skills: { organisation: 'acme', project: 'NEX' },
   read_skill: { organisation: 'acme', project: 'NEX', skill: 'review-requirements', cursor: '100000' },
   get_spec_impact: { organisation: 'acme', project: 'NEX', spec: 'export', group: 'work_items' },
+  read_programme_state: {},
   list_open_points: { organisation: 'acme', project: 'NEX', state: 'all', spec: 'export', point: 'OP-12' },
   list_terms: { organisation: 'acme', project: 'NEX', query: 'client', meanings: true },
   list_quality_questions: { organisation: 'acme', project: 'NEX', system: 'web_shop', language: 'de', document: DOC },
@@ -92,6 +94,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   propose_contract: { spec: 'sign-in', name: 'sign-in.yaml', text: 'openapi: 3.1.0\ninfo: { title: Sign in 🔐, version: 1.0.0 }\npaths: {}\n', summary: 'The routes of sign-in' },
   read_parity_folder: { plan: 'Old shop to new shop', folder: null },
   propose_parity: { features: [{ item: DOC, with: [DOC], note: 'Both take a code.', rules: [{ old: DOC, new: [DOC], result: 'different', note: '7 instead of 5.' }] }] },
+  propose_difference_reasons: { field: 'Shipping cost', reasons: [{ difference: DOC, state: 'expected', reason: 'REQ-SHIP-004: free from the new warehouse 🚚', item: DOC }] },
   propose_cutover: { steps: [{ name: 'Close the old shop', kind: 'work', minutes: 15, waitsFor: [], conditions: [], undo: 'Open it again.' }] },
   read_demand_section: { list: DOC, section: DOC },
   list_demands: { list: DOC, requirement: 'none', state: 'open', query: 'orders', cursor: 'x' },
@@ -120,6 +123,7 @@ const VALID: Record<string, Record<string, unknown>> = {
     summary: 'Cases for the lockout criteria',
   },
   ask_questions: { questions: [{ question: 'Which database?', options: ['PostgreSQL', 'SQLite'], recommended: 0, other: true }, { question: 'Anything else? 🙂' }] },
+  read_code_file_as_rules: { organisation: 'acme', project: 'NEX', repository: 'acme/shop', path: 'src/main/resources/割引.dmn', commit: '6113728f27ae82c7b1a177c8d03f9e96e0adf246', cursor: '240' },
   open_repository: { repository: 'acme/billing' },
   search_code_all: { query: 'applyVat' },
   report_security_finding: { project: 'NEX', title: 'Anyone can change a price', description: 'The handler does not check the role.\n\nAdd the check of the delete route.', kind: 'access_check', severity: 'high', evidence: [{ repository: 'acme/shop', path: 'src/prices.ts', startLine: 40, endLine: 52, place: 'updatePrice' }, { path: 'src/routes.ts' }] },
@@ -134,13 +138,14 @@ const VALID: Record<string, Record<string, unknown>> = {
   create_feedback_theme: { project: 'NEX', title: 'Dark mode 🌙', description: 'People read at night.', items: ['FB-1', 'FB-2'] },
   get_feedback_item: { project: 'NEX', item: 'FB-12' },
   get_feedback_theme: { organisation: 'acme', project: 'NEX', theme: 'THM-3' },
+  write_programme_week: { markdown: 'The bank has 3 open points.', requestId: 'week-52-page' },
   triage_feedback: { project: 'NEX', item: 'FB-12', theme: 'THM-3', quote: 'the spinner keeps going 🌀', coveredBy: 'NEX-7', reason: 'It asks what THM-3 asks.' },
   update_feedback_theme: { project: 'NEX', theme: 'THM-3', brief: '## What people say\n\nPaying is slow.', priority: 'high', reason: 'Five people say so.' },
   merge_feedback_themes: { project: 'NEX', themes: ['THM-4'], into: 'THM-1', reason: 'Both ask for a faster checkout.' },
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("eighty-three tools (JSY-3's two, DSI-5's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-7's one, REG-1's two, JSY-1's one, RPO-5.1's one and RPO-5.2's one), snake_case, each read or write, with a title and a description", () => {
+  test("eighty-eight tools (JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -151,6 +156,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'read_spec_document',
       'search_specs',
       'search_knowledge',
+      'read_knowledge_outline',
       'read_knowledge_file',
       'list_knowledge_folders',
       'view_knowledge_image',
@@ -170,6 +176,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'list_repository_templates',
       'read_demand_section',
       'get_spec_impact',
+      'read_programme_state',
       'list_open_points',
       'list_demands',
       'read_shared_chats',
@@ -183,6 +190,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'get_test_case',
       'get_code_coverage',
       'get_code_index_status',
+      'read_code_file_as_rules',
       'open_repository',
       'search_code_all',
       'get_push_changes',
@@ -207,6 +215,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'propose_demands',
       'propose_demand_links',
       'propose_parity',
+      'propose_difference_reasons',
       'propose_cutover',
       'propose_open_point',
       'propose_terms',
@@ -222,11 +231,12 @@ describe('SPECS_MCP_TOOLS', () => {
       'create_knowledge_note',
       'suggest_knowledge_change',
       'create_feedback_theme',
+      'write_programme_week',
       'triage_feedback',
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(83)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(88)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -409,7 +419,7 @@ describe('SPECS_MCP_TOOLS', () => {
       files: 3,
       covered: 2,
       rootFiles: { files: 1, covered: 0 },
-      leftOut: { files: 301, groups: [{ reason: 'unknown_type', label: '.xyz', files: 300 }, { reason: 'project_document', label: null, files: 1 }], manyUnknown: true },
+      leftOut: { files: 301, groups: [{ reason: 'unknown_type', label: '.xyz', files: 300 }, { reason: 'project_document', label: null, files: 1 }], asText: [{ label: 'BPMN', files: 2 }], manyUnknown: true },
       newlyLeftOut: { folders: 3, files: 15_000 },
       documents: 1,
       links: 4,
@@ -432,7 +442,11 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(output.safeParse({ ...answer, repositories: [{ ...repository, error: 'nope' }] }).success).toBe(false)
     // CIX-1: a reason nobody knows, and a row of no files
     for (const group of [{ reason: 'other', label: null, files: 1 }, { reason: 'binary', label: null, files: 0 }]) {
-      expect(output.safeParse({ ...answer, repositories: [{ ...repository, leftOut: { files: 1, groups: [group], manyUnknown: false } }] }).success).toBe(false)
+      expect(output.safeParse({ ...answer, repositories: [{ ...repository, leftOut: { files: 1, groups: [group], asText: [], manyUnknown: false } }] }).success).toBe(false)
+    }
+    // CIX-8: a row of files searched as plain text has a type and at least one file
+    for (const row of [{ label: 'BPMN', files: 0 }, { label: 'BPMN', files: 1, path: 'a.bpmn' }]) {
+      expect(output.safeParse({ ...answer, repositories: [{ ...repository, leftOut: { files: 0, groups: [], asText: [row], manyUnknown: false } }] }).success).toBe(false)
     }
     expect(output.safeParse({ ...answer, repositories: [{ ...repository, folders: [{ path: 'a/b/c', depth: 3, files: 1, covered: 0 }] }] }).success).toBe(false)
     expect(output.safeParse({ ...answer, repositories: [{ ...repository, uncovered: Array.from({ length: CODE_COVERAGE_LIMITS.uncovered + 1 }, (_, i) => `f${i}`) }] }).success).toBe(false)
@@ -459,7 +473,7 @@ describe('SPECS_MCP_TOOLS', () => {
       filesTotal: 9000,
       truncated: true,
       areas: [{ folder: 'src/billing', open: true, files: 40, indexed: 12 }],
-      leftOut: { files: 12, groups: [{ reason: 'too_large', label: '.json', files: 12 }] },
+      leftOut: { files: 12, groups: [{ reason: 'too_large', label: '.json', files: 12 }], asText: [{ label: 'DMN', files: 1 }] },
       commit: 'c'.repeat(40),
       pendingPushes: 0,
       lastError: null,
@@ -479,6 +493,22 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(def.output.safeParse({ ...answer, repositories: [{ ...repository, extra: 1 }] }).success).toBe(false)
     const many = Array.from({ length: SPECS_MCP_LIMITS.codeIndexRepositories + 1 }, () => repository)
     expect(def.output.safeParse({ ...answer, repositories: many }).success).toBe(false)
+  })
+
+  test('CIX-8: read_code_file_as_rules takes a file of a project, and answers its lines in words with their place in the file', () => {
+    const def = SPECS_MCP_TOOLS.read_code_file_as_rules
+    expect(def.access).toBe('read')
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).not.toContain('read_code_file_as_rules')
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('read_code_file_as_rules')
+    const ask = (over: Record<string, unknown>) => def.input.safeParse({ project: 'NEX', path: 'rules/a.dmn', ...over }).success
+    expect(ask({})).toBe(true)
+    for (const over of [{ path: undefined }, { path: '' }, { path: 'a\nb' }, { path: 'x'.repeat(1025) }, { project: undefined }, { commit: 'main' }, { commit: 'abc123' }, { cursor: '' }, { cursor: '-1' }, { cursor: '12345678' }, { cursor: 'x' }, { line: 3 }]) expect([over, ask(over)]).toEqual([over, false])
+    const line = { text: '| 1 | < 100 | 0 |', lineFrom: 20, lineTo: 30, rule: true }
+    const entry = { kind: 'decision', name: 'Discount', id: 'd', lineFrom: 4, lineTo: 155, rules: 12 }
+    const answer = { project: { id: DOC, key: 'NEX', name: 'Nexgile' }, repository: { id: DOC, fullName: 'acme/shop' }, commit: 'a'.repeat(40), path: 'rules/a.dmn', language: 'DMN', entries: [entry], entriesTotal: 1, rules: 12, lines: [line], next: null }
+    expect(def.output.safeParse(answer).success).toBe(true)
+    expect(def.output.safeParse({ ...answer, language: 'Drools', entries: [{ ...entry, kind: 'rule', id: null }], next: '240' }).success).toBe(true)
+    for (const over of [{ language: 'COBOL' }, { entries: [{ ...entry, kind: 'table' }] }, { lines: [{ ...line, lineFrom: 0 }] }, { lines: [{ ...line, xml: '<rule/>' }] }, { entries: Array.from({ length: SPECS_MCP_LIMITS.ruleFileEntries + 1 }, () => entry) }]) expect(def.output.safeParse({ ...answer, ...over }).success).toBe(false)
   })
 
   test("TST-4: record_test_result is the test agent's alone: one execution, a recordable result, the turn's evidence names", () => {
@@ -509,7 +539,7 @@ describe('SPECS_MCP_TOOLS', () => {
   })
 
   test("AGT-4.2: read_chat_attachment is a read of the chat's own client, by a file id and a cursor", () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'open_repository', 'search_code_all', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
     expect(SPECS_MCP_TOOLS.read_chat_attachment.access).toBe('read')
     expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('read_chat_attachment')
     const input = SPECS_MCP_TOOLS.read_chat_attachment.input
@@ -639,7 +669,7 @@ describe('SPECS_MCP_TOOLS', () => {
 
   test('AGT-2.2: the proposal tools are the chat\'s, with their limits and exactly one target', () => {
     // GRN-2's Questions card is the chat's too, and a read: it changes nothing of the project
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_cutover', 'propose_open_point', 'propose_terms', 'ask_questions'])
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_open_point', 'propose_terms', 'ask_questions'])
     for (const name of SPECS_MCP_CHAT_ONLY_TOOLS) expect(SPECS_MCP_TOOLS[name].access).toBe(['ask_questions', 'search_web', 'read_web_page', 'read_demand_section', 'list_demands', 'read_parity_folder'].includes(name) ? 'read' : 'write')
     expect(SPECS_MCP_LIMITS.proposalMarkdownChars).toBe(20_000)
     expect(SPECS_MCP_LIMITS.proposalSections).toBe(50)

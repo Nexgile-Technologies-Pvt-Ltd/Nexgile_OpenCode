@@ -9,6 +9,7 @@ import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { KnowledgeHit, KnowledgeWithdrawalReason } from '@nexgile/platform-client'
 import type { SpecAgentKnowledgeOrigin } from '@nexgile/spec-model'
 import { textArray } from '../modules/oauth/clients.ts'
+import { validityMarksOf } from './validity/store.ts'
 import { withdrawalsOn } from './withdrawals/switch.ts'
 
 export type KnowledgeOrigin = SpecAgentKnowledgeOrigin
@@ -16,27 +17,29 @@ export type KnowledgeOrigin = SpecAgentKnowledgeOrigin
 /** The origins of these files, by file id; a file without a source that counts is not in the answer. */
 export async function originsOf(tx: OrgTx, fileIds: readonly string[]): Promise<Map<string, KnowledgeOrigin>> {
   if (fileIds.length === 0) return new Map()
+  const dated = await validityMarksOf(tx, fileIds)
   const rows = await tx.named('knowledge.files.origins')<{ fileId: string; name: string | null; url: string | null; gone: boolean; at: Date | null; reason: KnowledgeWithdrawalReason | null }>`
     select f.id as "fileId", s.name, f.source_url as url, coalesce(f.source_state = 'withdrawn', false) as gone, case when ${withdrawalsOn(tx.orgId)} then f.withdrawn_at end as at, f.withdrawn_reason as reason
     from knowledge_files f left join knowledge_sources s on s.org_id = f.org_id and s.id = f.source_id
-    where f.org_id = ${tx.orgId} and f.id = any(${textArray([...new Set(fileIds)])}::uuid[]) and (s.id is not null or (f.source_state = 'withdrawn' and ${withdrawalsOn(tx.orgId)}))`
+    where f.org_id = ${tx.orgId} and f.id = any(${textArray([...new Set(fileIds)])}::uuid[]) and (s.id is not null or (f.source_state = 'withdrawn' and ${withdrawalsOn(tx.orgId)}) or f.id = any(${textArray([...dated.keys()])}::uuid[]))`
   return new Map(
     rows.map((r) => {
       const url = r.url !== null && redactSecretsInText(r.url) === r.url ? r.url : null
-      return [r.fileId, { name: r.name, url, withdrawn: r.gone && r.at ? { at: r.at.toISOString(), reason: r.reason } : r.gone }] as const
+      const validity = dated.get(r.fileId)
+      return [r.fileId, { name: r.name, url, withdrawn: r.gone && r.at ? { at: r.at.toISOString(), reason: r.reason } : r.gone, ...(validity ? { validity } : {}) }] as const
     }),
   )
 }
 
 /** An origin as a hit and the agents' tools answer it; nothing for a file without one. */
-export function originFields(origin: KnowledgeOrigin | null | undefined): Pick<KnowledgeHit, 'sourceName' | 'sourceUrl' | 'sourceState' | 'withdrawn'> {
+export function originFields(origin: KnowledgeOrigin | null | undefined): Pick<KnowledgeHit, 'sourceName' | 'sourceUrl' | 'sourceState' | 'withdrawn' | 'validity'> {
   if (!origin) return {}
-  const { name, url, withdrawn } = origin
-  return { ...(name === null ? {} : { sourceName: name, ...(url !== null ? { sourceUrl: url } : {}), sourceState: withdrawn ? ('withdrawn' as const) : ('current' as const) }), ...(typeof withdrawn === 'object' ? { withdrawn } : {}) }
+  const { name, url, withdrawn, validity } = origin
+  return { ...(name === null ? {} : { sourceName: name, ...(url !== null ? { sourceUrl: url } : {}), sourceState: withdrawn ? ('withdrawn' as const) : ('current' as const) }), ...(typeof withdrawn === 'object' ? { withdrawn } : {}), ...(validity ? { validity } : {}) }
 }
 
 /** The origin a hit or an answer names, as `knowledgeOriginLine` says it. */
-export function originOfHit(hit: Pick<KnowledgeHit, 'sourceName' | 'sourceUrl' | 'sourceState' | 'withdrawn'>): KnowledgeOrigin | null {
-  if (hit.sourceName === undefined && !hit.withdrawn) return null
-  return { name: hit.sourceName ?? null, url: hit.sourceUrl ?? null, withdrawn: hit.withdrawn ?? hit.sourceState === 'withdrawn' }
+export function originOfHit(hit: Pick<KnowledgeHit, 'sourceName' | 'sourceUrl' | 'sourceState' | 'withdrawn' | 'validity'>): KnowledgeOrigin | null {
+  if (hit.sourceName === undefined && !hit.withdrawn && !hit.validity) return null
+  return { name: hit.sourceName ?? null, url: hit.sourceUrl ?? null, withdrawn: hit.withdrawn ?? hit.sourceState === 'withdrawn', ...(hit.validity ? { validity: hit.validity } : {}) }
 }

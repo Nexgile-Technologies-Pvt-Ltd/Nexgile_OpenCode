@@ -87,6 +87,8 @@ the file it rests on is reviewed and kept with the requirement:
 - **A file that not everyone who reads the project may read** is written as `"restricted": true`, with its id, version
   and hash and without its name, headings and quote; so is a file attached to somebody's chat. No person is named.
 - Sources that wait with a suggestion are not written, as the suggestion's text is not.
+- A reason that was kept from **Why?** beside a rule ([rule-evidence.md](rule-evidence.md)) is not written: it has the words of
+  commits, pull requests and tickets, and others may read the repository.
 - Only specs have this file: product, steering and system design documents are exported without their sources.
 
 Edit it by hand only to take an entry out before an import. An import adds and never takes away, so an entry removed

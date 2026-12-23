@@ -181,7 +181,10 @@ describe('the approval panel', () => {
     expect(textOf(panel({ blockedBy: { comments: 0, suggestions: 0, openPoints: 3 } }))).toContain('3 questions about this spec are still open. They have to be settled before anybody can approve.')
     // TRC-2: and how many sources changed, not which
     expect(blockedKey({ comments: 0, suggestions: 0, openPoints: 0, sources: 2 })).toBe('web.guest.signing.blockedBySources')
-    expect(textOf(panel({ blockedBy: { comments: 0, suggestions: 0, openPoints: 0, sources: 2 } }))).toContain('2 sources of this document changed or were withdrawn. Somebody has to check them before anybody can approve.')
+    expect(textOf(panel({ blockedBy: { comments: 0, suggestions: 0, openPoints: 0, sources: 2 } }))).toContain('2 sources of this document changed, were withdrawn, or end. Somebody has to check them before anybody can approve.')
+    // IMP-1: and that somebody has to look at what the design touches, not at what
+    expect([blockedKey({ comments: 0, suggestions: 0, openPoints: 0, impact: true }), blockedKey({ comments: 0, suggestions: 0, openPoints: 0 })]).toEqual(['web.guest.signing.blockedByImpact', null])
+    expect(textOf(panel({ blockedBy: { comments: 0, suggestions: 0, openPoints: 0, impact: true } }))).toContain(en('web.guest.signing.blockedByImpact'))
     // one approval is enough: no count to read
     expect(textOf(panel({ approvals, count: 0, required: 1 }))).not.toContain(en('web.guest.signing.count', { done: 0, required: 1 }))
   })
@@ -199,6 +202,7 @@ describe('refusals', () => {
   test("an approval's: no name yet, a break nobody of the organisation explained, a newer text, and an access that is over", () => {
     expect(guestApprovalProblem(refusal(409, 'conflict', { reason: 'name_missing' }))).toMatchObject({ key: 'web.guest.signing.nameMissing', nameMissing: true })
     expect(guestApprovalProblem(refusal(409, 'stale_revision', { revision: 9 }))).toMatchObject({ revision: 9 })
+    expect(guestApprovalProblem(refusal(409, 'impact_not_looked_at', { count: 3 }))).toEqual({ key: 'web.guest.signing.blockedByImpact' })
     expect(guestApprovalProblem(refusal(404, 'not_found')).gone).toBe(true)
   })
 

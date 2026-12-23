@@ -55,6 +55,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.parity.exported': 'specs.project.activity.parityExported',
   // RPL-3: the steps in which the old and the new system run side by side
   'specs.transition.changed': 'specs.project.activity.transitionChanged',
+  // RPL-6: a run of differences, a decision on them, or an expected one
+  'specs.parity_runs.changed': 'specs.project.activity.parityRunsChanged',
   'specs.cutover.changed': 'specs.project.activity.cutoverChanged',
   'specs.cutover.run_started': 'specs.project.activity.cutoverRunStarted',
   'specs.cutover.entered': 'specs.project.activity.cutoverEntered',
@@ -89,6 +91,7 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.impact.asked': 'specs.project.activity.impactAsked',
   'specs.impact.reported': 'specs.project.activity.impactReported',
   'specs.impact.outdated': 'specs.project.activity.impactOutdated',
+  'specs.impact.marked': 'specs.project.activity.impactMarked',
   // SPC-08: product and steering documents (named by kind; the entry holds no name)
   'specs.project_document.created': 'specs.project.activity.projectDocCreated',
   'specs.project_document.renamed': 'specs.project.activity.projectDocRenamed',
@@ -97,6 +100,14 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.project_document.moved': 'specs.project.activity.projectDocMoved',
   'specs.steering.front_matter_changed': 'specs.project.activity.frontMatterChanged',
   // SPC-07: approvals (named by the phase's file)
+  // SGN-4.2: what a programme alone has
+  'specs.programme_release.created': 'specs.project.activity.programmeReleasePlanned',
+  'specs.programme_release.updated': 'specs.project.activity.programmeReleaseChanged',
+  'specs.programme_release.deleted': 'specs.project.activity.programmeReleaseDeleted',
+  'specs.programme_release.frozen': 'specs.project.activity.programmeReleaseFrozen',
+  'specs.programme_week.written': 'specs.project.activity.programmeWeekWritten',
+  'specs.programme_week.sent': 'specs.project.activity.programmeWeekSent',
+  'specs.programme_week.deleted': 'specs.project.activity.programmeWeekDeleted',
   'specs.phase.approval_added': 'specs.project.activity.phaseApprovalAdded',
   'specs.phase.approved': 'specs.project.activity.phaseApproved',
   'specs.phase.approval_withdrawn': 'specs.project.activity.phaseApprovalWithdrawn',
@@ -135,6 +146,9 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.demands.changed': 'specs.project.activity.demandsChanged',
   'specs.demands.reopened': 'specs.project.activity.demandsReopened',
   'specs.demand_list.exported': 'specs.project.activity.demandListExported',
+  // SCP-2: who a list is for, and what stands outside the contract (the entry holds counts, never a name)
+  'specs.demand_list.people_changed': 'specs.project.activity.demandListPeople',
+  'specs.contract_scope.marked': 'specs.project.activity.contractScopeMarked',
   // SSK-2: the writing-rules skills, added by the system
   'specs.project.writing_rules_added': 'specs.project.activity.writingRulesAdded',
   'specs.skill.builtin_updated': 'specs.project.activity.skillBuiltinUpdated',
@@ -192,6 +206,9 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   // TRC-3: files that were withdrawn under them, or count again
   'specs.source.withdrawn': 'specs.project.activity.sourceWithdrawn',
   'specs.source.returned': 'specs.project.activity.sourceReturned',
+  // TRC-4: what they say that ends within 30 days, or is over
+  'specs.source.ending': 'specs.project.activity.sourceEnding',
+  'specs.source.ended': 'specs.project.activity.sourceEnded',
   // IMP-5: urgent fixes (named by nothing: the entry holds no word of them)
   'specs.new_code.left_out': 'specs.project.activity.newCodeLeftOut',
   'specs.new_code.put_back': 'specs.project.activity.newCodePutBack',
@@ -249,6 +266,13 @@ function programmeKey(entry: SpecActivityEntry): string | undefined {
     case 'specs.programme.publishing_changed':
       if (inProgramme) return entry.data.publishes === true ? 'specs.project.activity.programmeOnePublishes' : 'specs.project.activity.programmeOneStopped'
       return entry.data.publishes === true ? 'specs.project.activity.programmePublished' : 'specs.project.activity.programmeStopped'
+    case 'specs.programme_release.left_out':
+      if (inProgramme) return entry.data.left_out === true ? 'specs.project.activity.programmeReleaseLeftOut' : 'specs.project.activity.programmeReleaseTakenIn'
+      return entry.data.left_out === true ? 'specs.project.activity.programmeReleaseOut' : 'specs.project.activity.programmeReleaseIn'
+    case 'specs.programme_release.named':
+      if (entry.data.readiness === 'none') return inProgramme ? 'specs.project.activity.programmeOneUnnamed' : 'specs.project.activity.programmeUnnamed'
+      if (entry.data.readiness === 'named') return inProgramme ? 'specs.project.activity.programmeOneNamed' : 'specs.project.activity.programmeNamed'
+      return inProgramme ? 'specs.project.activity.programmeOneReady' : 'specs.project.activity.programmeReady'
     default:
       return undefined
   }

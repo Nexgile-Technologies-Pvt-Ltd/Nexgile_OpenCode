@@ -10,13 +10,14 @@
 import type { Db } from '@nexgile/db'
 import type { AgentPromptToolPolicy, OrgRole } from '@nexgile/platform-client'
 import type { ApiTokenPrincipal, OAuthPrincipal } from '../http/context.ts'
-import { agentChatTurnOfToken, testAgentTurnOfToken } from '../modules/oauth/store.ts'
+import { agentChatTurnOfToken, agentJobOfToken, testAgentTurnOfToken } from '../modules/oauth/store.ts'
 import { hashCredential, isCredential } from '../modules/oauth/tokens.ts'
 import type { McpClientInfo, McpPrincipal } from './actor.ts'
 import type { AgentTurnRef, AutomationTurnRef } from './agent-turn.ts'
 import type { TestTurnRef } from './test-turn.ts'
 import { heldCallMessage, holdAutomationCall } from '../automations/pending-calls.ts'
-import type { HeldCallAnswer } from './tools/define.ts'
+import { recoveryTurnOf } from '../specs/recovery/work-store.ts'
+import type { AgentJobRef, HeldCallAnswer } from './tools/define.ts'
 
 /**
  * The key of `oauth_grants.last_client_info` (HND-06 keeps `userAgent` there too) and of
@@ -59,6 +60,8 @@ export interface McpStore {
    * execution), or null (absent: none). A token whose agent run is gone has none.
    */
   testTurn?(accessToken: string): Promise<TestTurnRef | null>
+  /** TRC-8: the agent job a `nexgile-specs-agent` access token was issued for, or null (absent: none). */
+  agentJob?(accessToken: string): Promise<AgentJobRef | null>
   /**
    * GRN-7: whether an Ask the agent turn is a Plan first one (its answer's `plan_only`): read only when such a turn's
    * read-only token calls a write tool, to answer `insufficient_scope` (absent: never).
@@ -185,7 +188,9 @@ export function dbMcpStore(db: Db): McpStore {
       const turn = isCredential(accessToken, 'access') ? await agentChatTurnOfToken(db, hashCredential(accessToken)) : null
       if (!turn) return null
       const automation = await automationOfTurn(db, turn)
-      return automation ? { ...turn, automation } : turn
+      if (automation) return { ...turn, automation }
+      const recovery = await db.withOrg(turn.orgId, (tx) => recoveryTurnOf(tx, turn.messageId), { name: 'mcp.agent_turn.recovery' })
+      return recovery ? { ...turn, recovery } : turn
     },
     async testTurn(accessToken) {
       const bound = isCredential(accessToken, 'access') ? await testAgentTurnOfToken(db, hashCredential(accessToken)) : null
@@ -200,6 +205,9 @@ export function dbMcpStore(db: Db): McpStore {
         { name: 'mcp.test_turn' },
       )
       return row ? { orgId: bound.orgId, projectId: row.projectId, agentRunId: bound.agentRunId, testRunId: row.runId, executionId: bound.executionId } : null
+    },
+    async agentJob(accessToken) {
+      return isCredential(accessToken, 'access') ? agentJobOfToken(db, hashCredential(accessToken)) : null
     },
     async turnPlanOnly(turn) {
       const rows = await db.withOrg(

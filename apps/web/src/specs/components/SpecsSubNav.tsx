@@ -2,7 +2,7 @@ import type { LucideIcon } from 'lucide-react'
 import { ShellLink } from './parts'
 
 interface SpecsSubNavProps {
-  name: 'feedback' | 'tests'
+  name: 'feedback' | 'tests' | 'programme'
   label: string
   current: string | null
   links: readonly { id: string; label: string; href: string; icon: LucideIcon }[]

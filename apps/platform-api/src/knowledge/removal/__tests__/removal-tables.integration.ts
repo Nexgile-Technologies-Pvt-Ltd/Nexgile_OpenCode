@@ -40,6 +40,8 @@ const GOES = [
   'knowledge_picture_descriptions',
   // what answers of the agent cite of it
   'knowledge_passages',
+  // what an agent wrote of its chapters
+  'knowledge_chapters',
   'knowledge_links',
   'knowledge_fingerprints',
   'knowledge_sync_items',
@@ -75,19 +77,22 @@ const HOLDS_NONE: Record<string, string> = {
   'who may do what, and how people sign in': `api_tokens beta_allowlist email_sign_in_codes email_suppressions guest_invitations invitations legal_acceptances memberships oauth_clients oauth_codes oauth_grants
     oauth_requests oauth_tokens org_domains org_guest_grants org_guest_settings org_guests org_identity_providers sign_in_attempts signing_keys source_sign_ins sso_break_glass_uses sso_saml_assertions
     user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_document_shares spec_collab_tickets workspace_access restricted_finding_people spec_review_requests
-    spec_release_approvals person_deputies`,
+    spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists`,
   'settings and names that people choose': `approval_policy_templates feature_flags feature_flag_changes library_settings notification_preferences org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
     org_slugs org_word_templates organizations plans platform_settings design_standard_settings feedback_forms repository_templates spec_project_phases spec_work_item_statuses work_item_labels spec_saved_views parity_records
-    tracker_mappings tracker_people tracker_projects tracker_sync tracker_links code_imports demand_lists workspaces spec_document_files`,
+    tracker_mappings tracker_people tracker_projects tracker_sync tracker_links code_imports demand_lists workspaces spec_document_files
+    project_places feature_place_states`,
   'keys and secrets, encrypted': `tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
   'money, use and limits': `billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events abuse_signals subprocessor_notices`,
   'what happened, by ids and codes': `activity_events audit_anchors audit_chain_heads audit_events audit_export_locks data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events
     schema_migrations design_standard_checks drift_checks spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters test_counters spec_exports knowledge_removals knowledge_removal_places
-    knowledge_never_copied`,
+    knowledge_never_copied feature_place_changes parity_runs parity_run_sums parity_run_rows control_states recovery_runs spec_impact_approvals`,
   'code and repositories': `code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code spec_design_files spec_project_repositories
     spec_impact_repositories spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections`,
-  'links between things, by ids and names': `feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria work_item_dependencies work_item_links`,
+  'links between things, by ids and names': `feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria work_item_dependencies work_item_links contract_scope_marks
+    recovery_documents recovery_jobs`,
   'files that people attached themselves, which the report does not open': `feedback_attachments spec_attachments file_transfers library_skill_versions`,
+  'frames of a design in Figma, a source of its own that is no knowledge file': `figma_files figma_frames figma_frame_versions requirement_source_frames`,
   'folders and settings of a source, never a file of it': `knowledge_connections knowledge_folders knowledge_source_folders knowledge_sources knowledge_sync_runs`,
 }
 const NONE = Object.values(HOLDS_NONE).flatMap((tables) => tables.split(/\s+/).filter(Boolean))
@@ -158,6 +163,7 @@ describe('a file whose words stand everywhere', () => {
     const org = A
     await sql`insert into knowledge_pages (org_id, file_id, version, page, state, read_text, confidence) values (${org}, ${file}, 2, 1, 'read', ${SENTENCE}, 90)`
     await sql`insert into knowledge_passages (id, org_id, file_id, version, heading_path, quote, key) values (gen_random_uuid(), ${org}, ${file}, 2, ${`{"The ${MARK} deal"}`}::text[], ${SENTENCE}, ${KEY})`
+    await sql`insert into knowledge_chapters (org_id, file_id, reading, part_from, part_to, about) values (${org}, ${file}, 1, 0, 1, ${`About the ${MARK} deal.`})`
     await sql`insert into knowledge_parts (org_id, file_id, version, part, total, markdown, facts) values (${org}, ${file}, 2, 9, 9, ${SENTENCE}, '{}') on conflict do nothing`
     await sql`insert into knowledge_picture_descriptions (org_id, file_id, picture_key, state, by_agent, description) values (${org}, ${file}, ${'b'.repeat(32)}, 'confirmed', true, ${SENTENCE})`
     await sql`insert into knowledge_chunk_vectors (chunk_id, org_id, model, embedding) select id, org_id, 'made-up', '{0.5}' from knowledge_chunks where file_id = ${file} limit 1`
@@ -231,7 +237,7 @@ describe('what the report reads', () => {
   const NOT_READ: Record<string, string> = {
     spec_documents: 'kind name markdown_sha256 lock sources_since_version design_scope export_path skill_source position repository_path authors_since_version agent_chats_since_version',
     spec_document_versions: 'kind name state markdown_sha256 source authors sources agent_chats requirement_sources',
-    requirement_sources: 'anchor anchor_text kind url label heading_path quote_sha256 origin source source_ref wording_key confirm_note',
+    requirement_sources: 'anchor anchor_text kind url label heading_path quote_sha256 origin source source_ref wording_key confirm_note valid_seen_step valid_told_step',
     requirement_source_files: 'passage_key state now_heading_path now_key now_quote',
     spec_past_versions: 'state origin version_label author approved_by source_name proof_file_name proof_sha256 proof_url',
     feature_rules: 'ref section heading text_key confirmed_key',
@@ -269,7 +275,8 @@ describe('what the report reads', () => {
     demands: 'number number_key text_key kind heading_path status pending change previous_number source',
     demand_answers: 'state reopened_from',
     demand_requirements: 'anchor status source',
-    open_points: 'kind state source source_ref',
+    control_proofs: 'kind url',
+    open_points: 'kind state source source_ref rule_ref rule_key evidence_keys verdict',
     open_point_sides: 'kind url label heading_path quote_sha256 passage_keys',
     open_point_events: 'event source',
     feedback_items: 'source submitter status',
@@ -285,7 +292,9 @@ describe('what the report reads', () => {
     parity_proposals: 'state features rules',
     parity_events: 'kind',
     parity_plans: 'new_feature_title old_project_name old_feature_title synced',
-    parity_steps: 'features records',
+    parity_steps: 'features records places_answer',
+    parity_run_rules: 'field condition groups',
+    parity_run_groups: 'field pattern key state again',
     cutover_plans: 'time_zone starts_at ends_at',
     cutover_steps: 'kind owner_name deputy_name starts_at waits_for',
     cutover_runs: 'kind outcome',
@@ -294,7 +303,7 @@ describe('what the report reads', () => {
     spec_release_records: 'section',
     spec_release_documents: 'kind name position export_path spec_slug spec_type',
     automations: 'restrictions accepted_restrictions paused_reason recommended_id',
-    spec_projects: 'key visibility settings drift_checks drift_conclusion_on_difference kind release_policy standards_kinds',
+    spec_projects: 'key visibility settings drift_checks drift_conclusion_on_difference kind release_policy standards_kinds places_word',
     spec_design_categories: '',
     repository_creations: 'template_name full_name host_group_id state',
     handover_things: 'kind object_id state from_name',
@@ -304,8 +313,13 @@ describe('what the report reads', () => {
     restricted_findings: 'kind severity state source_ref',
     change_requests: 'state release_name currency policy outside_name outside_domain decision source',
     change_request_decisions: 'step_id step_name decision guest_domain signed_name source',
+    spec_impact_marks: 'entry_key print mark',
     spec_impact_reports: 'status counts missing starts_key design_sha256',
     uncovered_code: 'folder files first_commit',
+    recovery_areas: 'repository_name name paths state commit_sha last_error',
+    programme_releases: 'state',
+    programme_release_projects: 'project_name project_release_name numbers',
+    programme_weeks: 'numbers written_by',
   }
 
   /** Tables that a query needs for the project of a row; they hold none of the words. */

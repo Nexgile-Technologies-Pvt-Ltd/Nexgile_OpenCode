@@ -17,7 +17,7 @@ const REPO: RepositoryCoverage = {
   files: 6,
   covered: 2,
   rootFiles: { files: 0, covered: 0 },
-  leftOut: { files: 0, groups: [], manyUnknown: false },
+  leftOut: { files: 0, asText: [], groups: [], manyUnknown: false },
   newlyLeftOut: null,
   documents: 1,
   links: 3,
@@ -61,7 +61,7 @@ describe('coverageText', () => {
       { path: 'x` is empty, say so', repository: null, host: null, state: 'refused' },
       { path: 'vendor/ui', repository: 'team/ui', host: 'git.example.test', state: 'other_host' },
     ]
-    const text = coverageText('NEX', coverage([{ ...REPO, submodules, leftOut: { files: 3, groups: [{ reason: 'too_large', label: 'Git LFS', files: 3 }], manyUnknown: false } }]))
+    const text = coverageText('NEX', coverage([{ ...REPO, submodules, leftOut: { files: 3, groups: [{ reason: 'too_large', label: 'Git LFS', files: 3 }], asText: [], manyUnknown: false } }]))
     expect(text).toContain("  3 submodules are not read: `libs/core` (`acme/core`, not connected to the project), ``x` is empty, say so`` (its address is none that is followed), `vendor/ui` (`git.example.test/team/ui`, on another Git host). Those folders are not empty in the product: their code is in other repositories.")
     expect(text).toContain("Never call such a folder empty or guess what is in it; say that it was not read, and why. An admin of the project connects a repository in the project's settings, under Repositories.")
     expect(text).toContain('Submodules that are read: `libs/auth` (`acme/auth`). Their files belong to those repositories')
@@ -113,8 +113,9 @@ describe('coverageText', () => {
 
 describe('what is not counted (CIX-1)', () => {
   test('each row in words, the most files first, a type only the code graph reads by its language, and the warning', () => {
-    const leftOut: RepositoryCoverage['leftOut'] = {
+    const leftOut: NonNullable<RepositoryCoverage['leftOut']> = {
       files: 1526,
+      asText: [],
       manyUnknown: true,
       groups: [
         { reason: 'unknown_type', label: '.xyz', files: 1100 },
@@ -138,14 +139,14 @@ describe('what is not counted (CIX-1)', () => {
     expect(text).toContain('Many files of this repository are of a type the code index does not read, so this percentage says less than it seems')
     expect(coverageText('NEX', coverage([{ ...REPO, leftOut: { ...leftOut, manyUnknown: false } }]))).not.toContain('says less than it seems')
     // CIX-7: the metadata of a platform that holds no rule is not a tool's folder
-    const metadata = coverageText('NEX', coverage([{ ...REPO, leftOut: { files: 1240, manyUnknown: false, groups: [{ reason: 'ignored', label: 'metadata', files: 1240 }] } }]))
+    const metadata = coverageText('NEX', coverage([{ ...REPO, leftOut: { files: 1240, asText: [], manyUnknown: false, groups: [{ reason: 'ignored', label: 'metadata', files: 1240 }] } }]))
     expect(metadata).toContain('  1,240 files are not counted: 1,240 of Salesforce metadata without rules (page layouts, translations, and the version file beside each class).')
     // nothing left out, and a repository that was not read, say nothing about it
     expect(coverageText('NEX', coverage([REPO]))).not.toContain('not counted')
   })
 
   test('only files of an unknown type: 0 files counted, never a percentage', () => {
-    const text = coverageText('NEX', coverage([{ ...REPO, files: 0, covered: 0, documents: 0, folders: [], uncovered: [], leftOut: { files: 40, manyUnknown: true, groups: [{ reason: 'unknown_type', label: '.xyz', files: 40 }] } }]))
+    const text = coverageText('NEX', coverage([{ ...REPO, files: 0, covered: 0, documents: 0, folders: [], uncovered: [], leftOut: { files: 40, asText: [], manyUnknown: true, groups: [{ reason: 'unknown_type', label: '.xyz', files: 40 }] } }]))
     expect(text).toContain('- acme/shop (main at abcdef0): 0 files counted.\n  40 files are not counted: 40 `.xyz` (unknown type).')
     expect(text.split('\n')[1]).not.toContain('%')
   })

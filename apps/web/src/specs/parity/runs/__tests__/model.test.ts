@@ -1,0 +1,151 @@
+/** RPL-6: the words of a kind of difference and of a rule, what the form of a rule sends, and the sentence for each refusal. */
+import { describe, expect, test } from 'bun:test'
+import { AddRunRuleBody, ChangeRunRuleBody, PARITY_RUN_FAULTS, PARITY_RUN_LIMITS, RUN_DIFFERENCE_KINDS, TEST_BUG_LIMITS, type RunRuleWhen } from '@nexgile/platform-client'
+import en from '../../../../../../../packages/shared/src/i18n/locales/en.json'
+import { en as say } from '../../../__tests__/fixtures'
+import { bugDraft, dayOf, groupWords, isOver, kindName, patternWords, readRule, ruleForm, ruleOver, runsProblem, shortList, whenWords, type RuleForm } from '../model'
+import { group } from './fixtures'
+
+const t = (key: string, values?: Record<string, unknown>) => say(key, values)
+
+describe('in words', () => {
+  test('a kind of difference: its field and what its rows have in common', () => {
+    expect(kindName(group(), t)).toBe('Shipping cost, old 4.90, new 0.00')
+    expect(patternWords({ kind: 'pair', old: null, new: '' }, t)).toBe('old no value, new no value')
+    expect(patternWords({ kind: 'by', by: '0.01' }, t)).toBe('new is always 0.01 more')
+    expect(patternWords({ kind: 'by', by: '-4.9' }, t)).toBe('new is always 4.9 less')
+    const said = RUN_DIFFERENCE_KINDS.map((kind) => patternWords({ kind }, t))
+    expect(new Set(said).size).toBe(RUN_DIFFERENCE_KINDS.length)
+    expect(said.join()).not.toContain('specs.')
+  })
+  test('the groups of cases: all in one, the largest with their numbers, or nothing to say', () => {
+    const facts = group().facts!
+    expect(groupWords(group(), t)).toBe('all in group AT')
+    expect(groupWords(group({ facts: { ...facts, groups: [{ name: 'AT', rows: 1_200 }, { name: null, rows: 8 }], groupsInAll: 4 } }), t)).toBe('AT (1,200), no group (8), and 2 more groups')
+    expect(groupWords(group({ facts: { ...facts, groups: [{ name: null, rows: 48 }], groupsInAll: 1 } }), t)).toBeNull()
+    expect(groupWords(group({ facts: null }), t)).toBeNull()
+  })
+  test('when a rule holds', () => {
+    const cases: Array<[RunRuleWhen, string]> = [
+      [{ kind: 'rounded', places: 1 }, 'equal when rounded to 1 place'],
+      [{ kind: 'rounded', places: 2 }, 'equal when rounded to 2 places'],
+      [{ kind: 'rounded', places: 0 }, 'equal when rounded to whole numbers'],
+      [{ kind: 'below', amount: '0.05' }, 'the difference is below 0.05'],
+      [{ kind: 'any' }, 'every value'],
+      [{ kind: 'values', old: ['4.90', '5.90'], new: ['0'] }, 'old is 4.90 or 5.90, and new is 0'],
+      [{ kind: 'values', old: [''], new: null }, 'old is no value'],
+      [{ kind: 'values', old: null, new: ['A', 'B', 'C', 'D', 'E', 'F', 'G'] }, 'new is A, B, C, D, E, or 2 more'],
+      [{ kind: 'values', old: null, new: null }, 'every value'],
+    ]
+    for (const [when, words] of cases) expect(whenWords(when, t)).toBe(words)
+    expect(shortList(['AT'], t)).toBe('AT')
+  })
+  test('a rule is over on the day after its last one', () => {
+    expect(isOver({ until: '2026-12-20' }, '2026-12-20')).toBe(false)
+    expect(isOver({ until: '2026-12-20' }, '2026-12-21')).toBe(true)
+    expect(isOver({ until: null }, '2099-01-01')).toBe(false)
+  })
+  test('today is the day where the person is, over the ends of months and years', () => {
+    expect(dayOf(new Date(2027, 0, 1, 0, 5))).toBe('2027-01-01')
+    expect(dayOf(new Date(2027, 0, 1, 0, 5), 1)).toBe('2026-12-31')
+    expect(dayOf(new Date(2028, 2, 1, 23, 59), 1)).toBe('2028-02-29')
+  })
+  test('the draft of a bug names each kind with its numbers, never the key of a case', () => {
+    const one = bugDraft([group()], t)
+    expect(one.title).toBe('Shipping cost, old 4.90, new 0.00')
+    expect(one.description).toContain('- Shipping cost, old 4.90, new 0.00: 48 differences in 48 cases, all in group AT')
+    expect(bugDraft([group(), group()], t).title).toBe('Shipping cost: 2 kinds of differences from the old system')
+    const long = group({ field: 'F'.repeat(120), pattern: { kind: 'pair', old: 'o'.repeat(200), new: 'n'.repeat(200) } })
+    expect(bugDraft([long], t).title.length).toBeLessThanOrEqual(TEST_BUG_LIMITS.titleChars)
+  })
+})
+
+describe('the form of a rule', () => {
+  const form = (over: Partial<RuleForm> = {}) => ({ ...ruleForm({ field: 'Total', reason: 'Because.' }), kind: 'below' as const, ...over })
+  test('what it is filled with comes back out of it, and the API takes it', () => {
+    const whens: RunRuleWhen[] = [{ kind: 'rounded', places: 0 }, { kind: 'below', amount: '0.05' }, { kind: 'values', old: ['4.90', ''], new: null }, { kind: 'values', old: null, new: ['', 'a, b'].reverse() }, { kind: 'any' }]
+    for (const when of whens) {
+      const given = { field: 'Shipping cost', when, groups: ['AT', 'DE, south'], reason: 'Two\nlines', item: { id: crypto.randomUUID(), name: 'x' }, until: '2027-01-31' }
+      const { rule, faults } = readRule(ruleForm(given))
+      expect(faults).toEqual({})
+      expect(rule).toEqual({ field: 'Shipping cost', when, groups: ['AT', 'DE, south'], reason: 'Two\nlines', itemId: given.item.id, until: '2027-01-31' })
+      expect(AddRunRuleBody.parse(rule)).toEqual(rule)
+      const { field: _field, ...rest } = rule
+      expect(ChangeRunRuleBody.safeParse({ version: 1, ...rest }).success).toBe(true)
+    }
+  })
+  test('spaces, empty lines, a value named twice and a decimal comma are put right', () => {
+    const { rule, faults } = readRule(form({ kind: 'values', field: ' Total ', old: ' 4.90 \n\n4.90\n', groups: 'AT\n AT \n', reason: ' x ' }))
+    expect(faults).toEqual({})
+    expect(rule).toMatchObject({ field: 'Total', when: { kind: 'values', old: ['4.90'], new: null }, groups: ['AT'], reason: 'x', itemId: null, until: null })
+    expect(readRule(form({ amount: ' 0,05 ' })).rule.when).toEqual({ kind: 'below', amount: '0.05' })
+  })
+  test('each fault stands at its field, and what the form lets through the API takes', () => {
+    const faultsOf = (over: Partial<RuleForm>) => Object.keys(readRule(form(over)).faults)
+    const L = PARITY_RUN_LIMITS
+    expect(faultsOf({ field: ' ' })).toEqual(['field'])
+    expect(faultsOf({ field: 'x'.repeat(L.fieldChars + 1) })).toEqual(['field'])
+    for (const amount of ['', '0', '0.00', '-1', '1e3', '1,000.50', 'abc', '0.1234567']) expect(faultsOf({ amount }), amount).toEqual(['amount'])
+    for (const places of ['', '7', '-1', '1.5', 'x']) expect(faultsOf({ kind: 'rounded', places }), places).toEqual(['places'])
+    // a rule for every value needs its groups
+    expect(faultsOf({ kind: 'any' })).toEqual(['groups'])
+    expect(faultsOf({ kind: 'any', groups: 'AT' })).toEqual([])
+    expect(faultsOf({ kind: 'values' })).toEqual(['old'])
+    expect(faultsOf({ kind: 'values', newNone: true })).toEqual([])
+    expect(faultsOf({ kind: 'values', groups: 'AT' })).toEqual([])
+    const many = Array.from({ length: L.ruleValues + 1 }, (_, n) => n).join('\n')
+    expect(faultsOf({ kind: 'values', old: many, new: 'x'.repeat(L.valueChars + 1), groups: many })).toEqual(['old', 'new', 'groups'])
+    expect(faultsOf({ groups: 'x'.repeat(L.groupChars + 1) })).toEqual(['groups'])
+    expect(faultsOf({ reason: '' })).toEqual(['reason'])
+    expect(faultsOf({ reason: 'x'.repeat(L.reasonChars + 1) })).toEqual(['reason'])
+    // the values of the choice that is not open are not looked at
+    expect(faultsOf({ kind: 'rounded', amount: 'x', old: many })).toEqual([])
+  })
+  test('several kinds get the rule that covers all of them, when there is one', () => {
+    const fits = (when: RunRuleWhen, groups: string[] | null = null) => group({ facts: { ...group().facts!, fits: { when, groups } } })
+    const same = fits({ kind: 'below', amount: '0.05' })
+    expect(ruleOver([same])).toEqual({ when: { kind: 'below', amount: '0.05' }, groups: null })
+    expect(ruleOver([same, same])).toEqual({ when: { kind: 'below', amount: '0.05' }, groups: null })
+    const [a, b] = [fits({ kind: 'values', old: ['1'], new: ['0'] }, ['AT']), fits({ kind: 'values', old: ['2', '1'], new: ['0'] }, ['DE'])]
+    expect(ruleOver([a, b])).toEqual({ when: { kind: 'values', old: ['1', '2'], new: ['0'] }, groups: ['AT', 'DE'] })
+    // one for all cases makes it one for all cases
+    expect(ruleOver([a, fits({ kind: 'values', old: null, new: ['0'] })])).toEqual({ when: { kind: 'values', old: null, new: ['0'] }, groups: null })
+    expect(ruleOver([a, same])).toBeUndefined()
+    expect(ruleOver([a, group({ facts: null })])).toBeUndefined()
+  })
+})
+
+describe('refusals', () => {
+  const error = (code: string, details?: object) => Object.assign(new Error('x'), { code, details })
+  test('each fault of a file has its sentence, with the name of the column and the line', () => {
+    for (const reason of PARITY_RUN_FAULTS) {
+      const problem = runsProblem(error('validation_failed', { reason, column: 'mail', row: 1_204, most: 200 }))
+      expect(problem.key, reason).toStartWith('specs.parityRuns.fault.')
+      expect((en as Record<string, string>)[problem.key], reason).toBeString()
+      expect(say(problem.key, problem.values), reason).not.toContain('{{')
+    }
+    const said = (details: object) => {
+      const p = runsProblem(error('validation_failed', details))
+      return say(p.key, p.values)
+    }
+    expect(said({ reason: 'personal_data', column: 'mail' })).toStartWith('The column “mail” looks like names or email addresses.')
+    expect(said({ reason: 'personal_data', field: 'Contact' })).toStartWith('The values of the field “Contact” look like names')
+    expect(said({ reason: 'case_key', column: 'case', row: 1_204 })).toStartWith('The case in line 1,204 is not a number or code.')
+    expect(said({ reason: 'characters' })).toContain('UTF-8')
+  })
+  test('what the API finds wrong with a day, a bug, an end or an item, and what is out of date', () => {
+    const at = (path: string) => runsProblem(error('validation_failed', [{ path, message: 'x' }])).key
+    expect(at('query.day')).toBe('specs.parityRuns.errors.day')
+    expect(at('body.bug.number')).toBe('specs.parityRuns.errors.bug')
+    expect(at('body.point')).toBe('specs.parityRuns.errors.point')
+    expect(at('body.rule.until')).toBe('specs.parityRuns.errors.until')
+    expect(at('body.until')).toBe('specs.parityRuns.errors.until')
+    expect(at('body.rule.itemId')).toBe('specs.parityRuns.errors.item')
+    expect(runsProblem(error('version_conflict'))).toEqual({ key: 'specs.parityRuns.errors.changed', stale: true })
+    expect(runsProblem(error('not_found'))).toEqual({ key: 'specs.parityRuns.errors.gone', stale: true })
+    expect(runsProblem(error('limit_reached')).key).toBe('specs.parityRuns.errors.tooManyRules')
+    expect(runsProblem(error('payload_too_large')).key).toBe('specs.parityRuns.errors.tooLarge')
+    expect(runsProblem(error('feature_disabled'))).toEqual({ key: 'specs.parityRuns.errors.off', stale: true })
+    expect(runsProblem(error('validation_failed', { reason: 'toString' })).key).not.toStartWith('specs.parityRuns.')
+  })
+})

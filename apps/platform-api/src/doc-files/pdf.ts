@@ -106,6 +106,12 @@ export async function makePdf(head: DocFileHead, items: readonly FileItem[], tem
     `${start}#show: body => look(${[str(head.title), str(language), region ? str(region) : 'none', ['ar', 'he'].includes(language) ? 'rtl' : 'ltr', 'body'].join(', ')})\n#{\n${[
       line(head.title, 'title()'),
       ...head.subtitles.map((text) => line(text, `par(text(size: 12pt, fill: muted, ${str(text)}))`)),
+      ...(head.banner
+        ? [
+            line(head.banner.text, `par[#text(${str(`${head.banner.text} `)})#out(${str(head.banner.link.href)}, ${str(head.banner.link.text)})]`),
+            ...(head.banner.notice === null ? [] : [line(head.banner.notice, `par(strong(${str(head.banner.notice)}))`)]),
+          ]
+        : []),
       ...(authors.length > 0 ? [`par(${block([`small(${str(`${head.words.suggestions} `)})`, `added(${str(head.words.suggestionAdded)})`, '" · "', `gone(${str(head.words.suggestionGone)})`, `small(${str(` · ${authors.join(', ')}`)})`])})`] : []),
       ...(headings > 0 ? [`outline(title: ${str(head.words.contents)}, indent: 11pt)`] : []),
       ...files.map((file) => `include ${str(file)}`),

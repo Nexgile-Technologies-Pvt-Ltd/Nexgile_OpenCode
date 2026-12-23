@@ -3,7 +3,8 @@
  * everything, one page with everything below it, or the pages with a label. Then the files are counted, and only when the
  * person has seen the numbers and presses **Start copying** is anything copied.
  *
- * In SharePoint (SRC-3.2, #899) it is a library or a folder (`SiteBrowser`), and what is left out of it (`FiltersFields`).
+ * In SharePoint (SRC-3.2, #899) it is a library or a folder (`SiteBrowser`), and what is left out of it (`FiltersFields`);
+ * or a list, or the pages of a site (SRC-14, #917), of which nothing is left out: how it becomes files is said instead.
  * `change` opens the same fields for a source that is copied already: its files are counted with the other filters, and
  * until the person confirms the new numbers everything stays as it is.
  *
@@ -11,6 +12,8 @@
  *   where an address works too. Pages are looked for there.
  * - The count goes on when the dialog closes: it is a row of **Connected sources** then, and `review` opens it again.
  *   **Choose something else** gives it up.
+ * - With the numbers the person says who can read the copies (SRC-6, #908): the same people as at the source, unless they
+ *   choose something else.
  * - The server looks the choice up once more and decides every request; its refusals are worded in `choose-model.ts`.
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -20,15 +23,17 @@ import { formatNumber } from '../../format'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
-import { Choice } from '../../settings/pages/ConnectionParts'
+import { Choice } from '../../settings/components/form-fields'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { byName, choiceAgain, choiceOf, choosable, chooseProblem, COUNT_POLL_MS, countErrorKey, labelFault, LOOK_AFTER_MS, matching, PAGE_PARTS, pageStatus, SHOWN_PLACES, spaceStatus, systemKey, type ChooseProblem, type Part, type Trail, type Words } from './choose-model'
+import { byName, canLeaveOut, choiceAgain, choiceOf, choosable, chooseProblem, COUNT_POLL_MS, countErrorKey, labelFault, LOOK_AFTER_MS, matching, PAGE_PARTS, pageStatus, SHOWN_PLACES, spaceStatus, systemKey, type ChooseProblem, type Part, type Trail, type Words } from './choose-model'
 import { countSentence } from './counted-model'
 import { CountedFiles } from './CountedFiles'
 import { EVERYTHING, filtersOf, formOf, formProblems, type FiltersForm } from './filters-model'
 import { FiltersFields } from './FiltersFields'
 import type { KnowledgeScope } from './model'
 import { PlacePicker } from './PlacePicker'
+import { NEW_READERS, readersBody, readersFault, type ReadersDraft } from './readers-model'
+import { ReadersChoice } from './ReadersChoice'
 import { SiteBrowser } from './SiteBrowser'
 import { whenWords } from './sources-model'
 import { usePlaces } from './use-places'
@@ -54,9 +59,10 @@ export interface ChoosePlaceDialogProps {
 
 type Connections = { status: 'loading' } | { status: 'failed'; problem: ChooseProblem } | { status: 'ready'; items: KnowledgeConnection[] }
 type Field = 'connection' | 'space' | 'page' | 'label' | 'place' | 'name'
-/** What is copied of SharePoint: a library or a folder by its id and its names from the site down; `trail` where it was opened here. */
+/** What is copied of SharePoint, by its id and its names from the site down; `trail` where it was opened here. */
 interface ChosenPlace {
   id: string
+  kind: string
   names: readonly string[]
   trail: Trail
 }
@@ -94,6 +100,8 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
   const [previewRound, setPreviewRound] = useState(0)
   /** Null: the name the source has. */
   const [name, setName] = useState<string | null>(null)
+  const [readers, setReaders] = useState<ReadersDraft>(NEW_READERS)
+  const [readersAsked, setReadersAsked] = useState(false)
   const [asked, setAsked] = useState(false)
   const [busy, setBusy] = useState<'count' | 'start' | 'back' | null>(null)
   const [problem, setProblem] = useState<ChooseProblem | null>(null)
@@ -300,13 +308,15 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
     setPreview(next)
     setCounting(next.sourceId)
     setName(null)
+    setReaders(NEW_READERS)
+    setReadersAsked(false)
     setAsked(false)
     onChanged()
   }
   /** The fields of a place in SharePoint as they are now, of a source or of a count. */
-  function takeUp(from: string, chosen: { id: string; names: readonly string[] }, filters: KnowledgeStoredFilters) {
+  function takeUp(from: string, chosen: Omit<ChosenPlace, 'trail'>, filters: KnowledgeStoredFilters) {
     setConnectionId(from)
-    setPlace((had) => (had?.id === chosen.id ? had : { id: chosen.id, names: chosen.names, trail: NOWHERE }))
+    setPlace((had) => (had?.id === chosen.id ? had : { id: chosen.id, kind: chosen.kind, names: chosen.names, trail: NOWHERE }))
     setForm(formOf(filters))
     setAsked(false)
   }
@@ -336,7 +346,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
   const start = (counted: KnowledgeSourcePreview) =>
     run('start', async () => {
       const wantedName = name?.trim()
-      const answer = await client.call('specs.knowledgeConnections.start', { params: { orgId, sourceId: counted.sourceId }, body: { countId: counted.countId, ...(counted.first && wantedName !== undefined && wantedName !== counted.name ? { name: wantedName } : {}) } })
+      const answer = await client.call('specs.knowledgeConnections.start', { params: { orgId, sourceId: counted.sourceId }, body: { countId: counted.countId, ...(counted.first ? { readers: readersBody(readers) } : {}), ...(counted.first && wantedName !== undefined && wantedName !== counted.name ? { name: wantedName } : {}) } })
       onStarted(answer.source, counted.first)
     })
   /** The count is given up: another place is chosen then, or a source that is copied already stays as it is. */
@@ -373,6 +383,11 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
     if (choosing) return count()
     if (shownPreview?.state === 'failed') return void countAgain(shownPreview)
     if (canStart && nameBlank) return errors.show(true)
+    if (canStart && shownPreview.first && readersFault(readers)) {
+      setReadersAsked(true)
+      step.current?.querySelector<HTMLElement>('[data-person-input], [data-readers-sure]')?.focus()
+      return
+    }
     if (canStart) void start(shownPreview)
   }
   const none = changing === null && connections.status === 'ready' && connections.items.length === 0
@@ -418,7 +433,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
             <SecondaryButton onClick={() => void giveUp()} disabled={busy !== null} data-choose-back="">
               {t(keeps ? 'specs.knowledge.choose.keepOld' : 'specs.knowledge.choose.another')}
             </SecondaryButton>
-            {shownPreview && 'place' in shownPreview.choice && shownPreview.state !== 'counting' && (
+            {shownPreview && 'place' in shownPreview.choice && canLeaveOut(shownPreview.choice.place.kind) && shownPreview.state !== 'counting' && (
               <SecondaryButton key="filters" onClick={() => changeFilters(shownPreview)} disabled={busy !== null} data-choose-filters="">
                 {t('specs.knowledge.choose.changeFilters')}
               </SecondaryButton>
@@ -487,7 +502,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
                 error={words('place')}
                 onChoose={(trail) => {
                   const chosen = trail[trail.length - 1]!
-                  setPlace({ id: chosen.id, names: trail.map((p) => p.name), trail })
+                  setPlace({ id: chosen.id, kind: chosen.kind, names: trail.map((p) => p.name), trail })
                   setForm(EVERYTHING)
                   setAsked(false)
                   setProblem(null)
@@ -598,6 +613,11 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
                   </p>
                 )}
                 {changing && <p className="text-label-sm">{t('specs.knowledge.choose.changeHelp')}</p>}
+                {!canLeaveOut(place.kind) && (
+                  <p className="text-label-sm" data-place-help={place.kind}>
+                    {t(place.kind === 'list' ? 'specs.knowledge.choose.place.listHelp' : 'specs.knowledge.choose.place.pagesHelp')}
+                  </p>
+                )}
               </div>
               {!changing && (
                 <SecondaryButton
@@ -614,18 +634,20 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
                 </SecondaryButton>
               )}
             </div>
-            <FiltersFields
-              id={id}
-              form={form}
-              problems={asked ? leftOutFaults : {}}
-              busy={busy !== null}
-              now={Date.now()}
-              onChange={(next) => {
-                setForm(next)
-                if (problem?.about === 'leaveOut') setProblem(null)
-              }}
-              folders={{ client, orgId, connectionId, within: place.id }}
-            />
+            {canLeaveOut(place.kind) && (
+              <FiltersFields
+                id={id}
+                form={form}
+                problems={asked ? leftOutFaults : {}}
+                busy={busy !== null}
+                now={Date.now()}
+                onChange={(next) => {
+                  setForm(next)
+                  if (problem?.about === 'leaveOut') setProblem(null)
+                }}
+                folders={{ client, orgId, connectionId, within: place.id }}
+              />
+            )}
           </>
         )}
         {!choosing && (
@@ -664,6 +686,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
                     data-choose-name=""
                   />
                 )}
+                {canStart && shownPreview.first && <ReadersChoice draft={readers} orgId={orgId} projectId={projectId} system={system} client={client} busy={busy !== null} asked={readersAsked} onChange={setReaders} />}
                 <p className="text-label-sm text-foreground/70">{t(keeps ? 'specs.knowledge.choose.expiresChange' : 'specs.knowledge.choose.expires', { when: whenWords(shownPreview.expiresAt, Date.now(), locale) })}</p>
               </>
             )}

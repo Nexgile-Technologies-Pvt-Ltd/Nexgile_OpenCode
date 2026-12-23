@@ -16,6 +16,7 @@ import {
   resolveNexgileProjectRoot,
 } from '../nexgile-project/paths.ts';
 import { AgentIgnoreChecker, type AgentIgnoreSnapshot, type IgnoreSourceSnapshot } from './checker.ts';
+import type { AgentReadScope } from './scope.ts';
 import type { AgentIgnoreSettings, AgentIgnoreSettingsView } from './settings.ts';
 
 /**
@@ -112,6 +113,8 @@ export interface AgentIgnoreInput {
   projectRoot?: string;
   /** Settings override (tests); defaults to the stored setting. */
   settings?: AgentIgnoreSettings;
+  /** RPO-7.2: all that the session may read (`getSessionReadScope`), for the few sessions that are kept to some places. */
+  only?: AgentReadScope;
 }
 
 /** The serializable snapshot for a project: the ignore files' content plus exemptions. */
@@ -152,6 +155,7 @@ export function buildAgentIgnoreSnapshot(input: AgentIgnoreInput): AgentIgnoreSn
     internalPaths,
     protectedNames: [...PROTECTED_PROJECT_NAMES],
     nocase: process.platform === 'darwin' || process.platform === 'win32',
+    ...(input.only ? { only: input.only } : {}),
   };
 }
 

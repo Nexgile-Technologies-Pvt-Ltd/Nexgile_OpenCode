@@ -548,7 +548,7 @@ describe('by hand', () => {
 
   test('a source a connection keeps is not changed by a script', async () => {
     const id = Bun.randomUUIDv7()
-    await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name) values (${id}, ${A}, ${projectA}, 'sharepoint', ${unique('SharePoint')})`
+    await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, readers_rule) values (${id}, ${A}, ${projectA}, 'sharepoint', ${unique('SharePoint')}, 'everyone')`
     const answers = [
       await push(id, [{ id: '1', name: 'one.md', text: '1' }]),
       await by(script, 'POST', `${source(id)}/seen`, { externalIds: [] }),

@@ -4,14 +4,18 @@ A tender arrives as a Word file with 300 demands. A **list of demands** (SCP-1, 
 words of the file, with its number, the place it stands in and the project's answer. When a new version of the tender
 arrives, the list says what changed and keeps the answers to everything that did not.
 
+The demands of a **regulation or policy** are its controls: their state is worked out from requirements, tests and proofs, and one
+list can serve several projects ([controls.md](controls.md)).
+
 A project can have up to 50 lists, one for each tender, contract or regulation. A list is made from up to 10
 [knowledge files](knowledge.md) of the project or the organisation: the file must have text that was read, and the person
-who makes the list must be allowed to open it.
+who makes the list must be allowed to open it. Only a regulation or policy can be made without a file: its controls are then added by hand.
 
 The project's page **Demands** (`/o/:orgSlug/specs/:projectKey/demands`) has the lists. An open list has the views
 **Demands** (with their answers), **To decide** (what waits for a person), **Sections** (the source piece by piece),
 **Declined** and, from the second version on, **Gone from the source**. The address holds the list, the view and the filters, so a
-copied link shows the same to the next person.
+copied link shows the same to the next person. A [contract](#contracts) says more of each clause, and the tab **Outside the
+contract** beside **Lists** shows what no clause asks for.
 
 ## How demands are found
 
@@ -43,7 +47,7 @@ ever called complete: the numbers show where to look.
   section; without one, it stands at the end of the list.
 
 Each demand has a kind: **must** (binding), **should** (a wish) or **information** (something to know, not to do). In a
-table with a priority column, that column decides.
+table with a priority column, that column decides. A demand can have a title beside its words.
 
 ## Answers
 
@@ -59,7 +63,9 @@ Each demand has one answer of the project:
 
 An answer also has a text for the customer, an owner (a member of the organisation) and a day it is due. Two people who answer the
 same demand at the same time do not overwrite each other: the second one sees what the first one stored, and takes it or
-keeps their own words (`stale_revision`).
+keeps their own words (`stale_revision`). Who gave a demand its state, and when, stands with it.
+
+The state of a control is not one of these: a person says only that it is not relevant, and why ([controls.md](controls.md#the-states)).
 
 **Many at once.** Tick demands, choose the state, the kind, the owner, the day or the reason, and change them in one step. A
 demand the change does not fit is left as it was, and the page says how many: one that needs a reason and has none, one that
@@ -84,12 +90,90 @@ When a requirement is deleted, or its document is, a demand that was met or part
 again: a requirement was deleted". It comes back as it was when the requirement does (an undo, a restored spec), unless
 somebody answered it in between.
 
+## Contracts
+
+A list of the kind **Contract** (SCP-2, issue #1049) holds the clauses of a contract. Besides its number and its words, a clause
+says what is **delivered**, **by when**, **how it is accepted**, and whether a **penalty** stands on it. The agent proposes them with
+the clause, and only what the section says: a day that is not written there is refused. A person accepts them with the clause, and
+an Editor can change them. A clause that hands nothing over, such as the one about the law that applies, says nothing here.
+
+### How far each clause is
+
+The page works it out from the [requirements that answer the clause](#requirements-that-answer-a-demand):
+
+| Delivery | When |
+| --- | --- |
+| Not started | no requirement answers it, or nobody began the work on them |
+| In work | some of the work is begun or done |
+| Done | every work item is done |
+| Accepted | a person said so |
+
+The work behind a requirement is the [work items](work-items.md) that name it or one of its criteria. While none of a spec's items
+names a requirement, the tasks of its tasks document that do count instead. For a heading of a feature document it is all the work
+of the specs that change the feature. Canceled items do not count.
+
+**Accepted** needs the day and what proves it, for example the signed record; the clause then shows both, with who recorded it.
+The day cannot be in the future. The counts above the list ("25 clauses to deliver: 6 done, 4 of them accepted") filter it, and
+**Overdue** shows what is past its day and not done.
+
+Whoever answers for a clause finds it on the project's [home](getting-started.md) under **Needs attention** from 14 days before its
+day, until its work is done or the customer accepted it.
+
+### Outside the contract
+
+**Outside the contract** lists the features, specs and work items of the project without a path to a clause, so that nobody works
+for free by accident. A clause asks for the spec or feature its requirements stand in, for what is below that feature, and for the
+specs that change it. Work items of a spec stand with their spec, and items below another one with that one. A clause that was
+refused, or is no demand, asks for nothing.
+
+Tick what belongs together and say why it is done: **goodwill**, a [**change request**](change-requests.md) (with or without naming
+which one) or **internal**. What is marked leaves the list and stands under its mark; a mark can be changed, taken away and, right
+after it, undone. A project without a contract says so instead of listing everything.
+
+### Is it in the contract?
+
+Ask the agent "Is single sign-on in the contract?", and it looks in the project's contracts and answers with the clause: its number
+and its words as they stand, its day and how far it is. When nothing fits, it answers "no clause found" and names the words it
+looked for, and says when sections are not read yet or clauses still wait for a person. It quotes, and people judge: it never says
+that something is or is not owed.
+
+### An amendment
+
+An amendment to the contract is a [new version of the source](#a-new-version-of-the-source): upload it as a new version of the
+file or add it as a further file, and start a new version of the list. A clause it changes is open again with the note "The demand
+changed", also when the customer had accepted it: that was the old wording, and the note keeps its day and proof. The new day,
+deliverable, acceptance and penalty come with the new words; what the amendment does not name stays.
+
+## Lists for named people
+
+A contract is not for everybody. **Who can open it**, on a list and when one is made, keeps a list of any kind to up to 50 named
+people of the project. Then:
+
+- **Only these people** read the list, its clauses and its answers, whatever role the others have: on the page, by its address, in
+  exports, over the API, and through the agent.
+- **Its files are kept to the same people**, in [Knowledge](knowledge.md#files-for-named-people), in the search and for the agent, with every version
+  of the source. A project's Editor cannot keep a file of the whole organisation to named people (`file_shared`): somebody who
+  manages the organisation's files does.
+- **Lists that are made from the same file** are kept together: they are for the same people, or for everybody.
+- **Everybody else sees only that a requirement has a source**: "Has a source in a contract that only named people can open."
+  No name, no number, no words. What stands outside the contract, and how many clauses a
+  change request touches, is counted for everybody.
+- **Who manages the project** and is not among these people sees that the list is there, its name and for whom it is. They can
+  change its people, so that a list whose people all left is not lost; the activity and the audit log say who did. They cannot
+  open it before they add themselves.
+- **A person on the list who may edit** the project's documents says who else is on it. At least one person stays.
+- **[Handing over](handover.md)** a clause works only to somebody on its list.
+
+A list is open or limited from the moment it is made. **A file that was uploaded before is open until then**: anybody in the
+project can have read it. Delete the list, or open it to everybody, and its files are open again; the page says so before.
+An API token of a person reads what that person reads; a service token reads no limited list.
+
 ## Export
 
 **Export** on an open list, for everybody who reads the project, at most 10 times a minute:
 
 - **A table (CSV)** with every demand of the list: number, demand, kind, state, answer, reason, requirements, owner, day,
-  section, file and row.
+  section, file and row. A contract adds deliverable, delivery, the day it was accepted, the proof, how it is accepted and penalty.
 - **The customer's own Excel file.** A copy of the file the demands were read from, with the answers in the columns a person
   chooses for each sheet. The page suggests the columns by their headings and what the states are called by the choices the
   file offers. Only these cells change: formats, formulas, hidden rows and columns, other sheets and the choices stay. A cell
@@ -128,7 +212,13 @@ The rights are those of the project's documents ([roles.md](roles.md)):
 | --- | --- | --- | --- | --- |
 | Read lists, demands, answers and requirements; export | yes | yes | yes | yes |
 | Make a list, read sections, accept, decline, take back, answer, link requirements, start a new version |  |  | yes | yes |
+| In a contract: what a clause delivers, by when, its acceptance; mark what stands outside |  |  | yes | yes |
+| Say who can open a list |  |  | yes | yes |
 | Delete a list with its answers |  |  |  | yes |
+
+Of a [list for named people](#lists-for-named-people) all of this holds only for them. Admins and Owners who are not among them can
+say who is, and nothing else.
+A list of the organisation is changed by the organisation's Owners and Admins only ([controls.md](controls.md#lists-of-the-organisation)).
 
 The text of a section comes from the file, so it needs the right to open that file. So does a copy of the Excel file. A demand itself is part of the project.
 The agent fills a list and proposes requirements only for a person who may do it.
@@ -141,7 +231,8 @@ Under `/api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists`; each route is
 | Route | What |
 | --- | --- |
 | `GET`, `POST …/demand-lists` | The project's lists with their numbers; make one from files |
-| `GET`, `PATCH`, `DELETE …/:listId` | One list; its name and kind; delete it |
+| `GET`, `PATCH`, `DELETE …/:listId` | One list; its name, its kind and where the official text is; delete it |
+| `PUT …/:listId/people` | Say who can open it: up to 50 named people, or everybody |
 | `POST …/:listId/editions` | Read a newer version of the source |
 | `GET …/:listId/sections`, `GET …/sections/:sectionId` | The sections with their places and what was found; one with its text |
 | `POST …/:listId/sections/read` | Take the marked places of up to 200 sections |
@@ -153,10 +244,13 @@ Under `/api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists`; each route is
 | `GET …/:listId/export.csv` | Every demand as a table |
 | `GET`, `POST …/:listId/workbook` | The columns of the Excel file an answer can go in; the filled copy |
 | `GET …/spec-projects/:projectId/demand-requirements` | Requirements of the project by their words, to link one |
+| `GET …/spec-projects/:projectId/contract-scope`, `PUT …/contract-scope/marks` | What stands outside the contract, by mark and type; mark up to 200, or take the mark away |
 | `GET /api/v1/orgs/:orgId/documents/:documentId/demands` | The demands a document answers |
 
+The states of controls, their proofs and the organisation's lists have [routes of their own](controls.md#api).
+
 A source that cannot be taken answers 422 `demands_refused` with `details.problem`: `not_found`, `no_text`, `too_long`,
-`changed`, `waiting`, `nothing_new`, `quote_not_found`, `number_not_found`, `not_excel` or `too_large`.
+`changed`, `waiting`, `nothing_new`, `quote_not_found`, `number_not_found`, `not_excel`, `too_large`, `file_shared` or `file_limited`.
 
 The agent's tools are `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`
 ([mcp.md](mcp.md#read_demand_section)). An answer that runs
@@ -167,3 +261,7 @@ the skill Demand list has the higher limits of a [guided workflow](reverse-engin
 The kill switch `specs.demands` stops every change and the agent's tools; lists and answers can still be read and exported
 ([kill-switches.md](../runbooks/kill-switches.md#specsdemands)). The audit log records who made, read, accepted, answered, linked and exported
 ([audit-log.md](../cloud/audit-log.md)), never the words of a demand or an answer.
+
+The kill switch `specs.contract_scope` stops only what is said of clauses, who a list is for and the marks
+([kill-switches.md](../runbooks/kill-switches.md#specscontract_scope)). A list for named people stays closed to everybody else
+while either switch is off.

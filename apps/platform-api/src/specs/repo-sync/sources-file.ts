@@ -8,7 +8,8 @@
  * are written only when everyone who reads the project's documents may read the file (one of the project, or of the
  * organisation); any other is `"restricted": true` without them, as a file attached to somebody's chat always is.
  * Nobody's name is written. Lines of code (RUL-1) are named by repository, path, lines and commit: the code itself is
- * never written. A frame in Figma (DSI-5) is named by its address; what it showed is not written. A ticket in Jira or a comment
+ * never written. A frame in Figma (DSI-5) is named by its address; what it showed is not written. An open point is not
+ * written, nor is why the code of a rule was changed (DBR-3.2, `change`): others may read the repository. A ticket in Jira or a comment
  * of it (JSY-3) is named by its address, its key and the quoted words, as they were on the day it was named.
  *
  * The evidence and other sources of the feature documents are one file beside them, `.nexgile/features/sources.json`,
@@ -31,7 +32,7 @@ import { CodePath, CommitSha, FEATURE_RULE_LIMITS, figmaPlaceOf, figmaUrlOf, NAM
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { compareAnchorIds, findSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
 import { z } from 'zod'
-import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
+import { NOBODY, readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import type { SpecsEventContext } from '../activity.ts'
 import { codeSource, conclusionSource, insertSources, mayReadKnowledge, QuotedFiles, recordSourcesAdded, type CheckedSource, type NewSource, type SourceReader } from '../requirement-sources.ts'
 import { codeRepositories, type CodeRepository } from '../rule-evidence/check.ts'
@@ -224,6 +225,8 @@ export interface SourcesFileEnv {
 }
 
 const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
+/** The kinds an export writes. Any other one stays here: `entryOf` has no entry for it, and one without a kind makes the whole file unreadable. */
+const WRITTEN_KINDS = `{${NAMED_SOURCE_KINDS.join(',')}}`
 
 /** The `sources.json` of each of these specs that has, or once had, a source, by the spec's id. */
 export async function loadSourcesFiles(tx: OrgTx, projectId: string, specIds: readonly string[]): Promise<Map<string, string>> {
@@ -249,12 +252,14 @@ function put(all: Map<string, ExportSource[]>, key: string, source: ExportSource
 }
 
 async function exportRows(tx: OrgTx, projectId: string, which: ReturnType<OrgTx['fragment']>): Promise<Array<ExportSource & { specId: string | null; name: string | null; counts: boolean }>> {
-  // a file that was deleted belonged to the project or the organisation: its name was kept with the source
-  return tx.named('specs.repo_sync.sources')<ExportSource & { specId: string | null; name: string | null; counts: boolean }>`
+  // a file that was deleted belonged to the project or the organisation: its name was kept with the source. A file with
+  // readers of its own (SRC-6) is `restricted` for whoever exports: the repository is read by others, and each export is the same
+  return tx.readFilesAs('nobody', () => tx.named('specs.repo_sync.sources')<ExportSource & { specId: string | null; name: string | null; counts: boolean }>`
     select d.spec_id as "specId", d.name, d.kind as "documentKind", r.removed_at is null and r.anchor_gone_at is null as counts,
            r.id, r.anchor, r.anchor_text as "anchorText", r.kind, coalesce(r.file_id, r.missing_file_id) as "fileId", r.file_version as "fileVersion", v.sha256 as "fileSha256",
            coalesce(f.name, r.label) as "fileName", r.ref_id as "refId", r.url, r.label, r.heading_path as "headingPath", r.quote, r.quote_sha256 as "quoteSha256", r.wording_key as "wordingKey",
-           case when f.id is null then r.label is not null else f.project_id is null or f.project_id = ${projectId} end as "fileOpen",
+           -- the repository is read by more people than a list for named people alone (SCP-2)
+           case when r.file_id = any ((select hidden_knowledge_files_of(${NOBODY}::uuid))::uuid[]) then false when f.id is null then r.label is not null else f.access_state = 'open' and (f.project_id is null or f.project_id = ${projectId}) end as "fileOpen",
            case when x.source_id is not null then jsonb_build_object('repository', x.repository, 'path', x.path, 'from', x.line_from, 'to', x.line_to, 'commit', x.commit_sha, 'routine', x.routine, 'part', x.part) end as code
     from requirement_sources r
     join spec_documents d on d.id = r.document_id and d.org_id = r.org_id and d.deleted_at is null
@@ -262,8 +267,8 @@ async function exportRows(tx: OrgTx, projectId: string, which: ReturnType<OrgTx[
     left join knowledge_versions v on v.file_id = r.file_id and v.org_id = r.org_id and v.version = r.file_version
     left join requirement_source_code x on x.source_id = r.id and x.org_id = r.org_id
     where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and ${which} and r.activated_at is not null
-      and r.kind <> 'open_point'
-    order by r.id`
+      and r.kind = any(${WRITTEN_KINDS}::text[])
+    order by r.id`)
 }
 
 // ── reading ─────────────────────────────────────────────────────────────────

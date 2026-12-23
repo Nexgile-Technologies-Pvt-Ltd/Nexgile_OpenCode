@@ -348,6 +348,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.open_point.decided': (data, ctx) => openPointEmail(data.outcome, data, ctx, { actorName: data.actorName }),
   'specs.rule_checks.sent': (data, ctx) => ruleChecksEmail('sent', data, ctx, { actorName: data.actorName ?? String(ctx.t(`${P}.specs.rule_checks.someone`)) }),
   'specs.rule_checks.reminder': (data, ctx) => ruleChecksEmail('reminder', data, ctx, {}),
+  'specs.controls.went_back': controlsWentBackEmail,
   'specs.change_request.waiting': (data, ctx) => changeRequestEmail('waiting', data, ctx),
   'specs.change_request.decided': (data, ctx) => changeRequestEmail(data.decision, data, ctx),
   'specs.theme_case.returned': (data, ctx) => themeCaseEmail('returned', data, ctx),
@@ -396,6 +397,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
   'specs.deputy.changed': deputyEmail,
   'specs.programme.joined': programmeJoinedEmail,
+  'specs.programme.week_sent': programmeWeekEmail,
   'handover.left': (data, ctx) => handoverEmail('left', data, null, ctx),
   'handover.passed_on': (data, ctx) => handoverEmail(data.kind, data, data.actorName, ctx),
   'automations.paused': (data, ctx) => {
@@ -465,14 +467,14 @@ export function feedbackThemePath(ctx: RenderContext, data: { projectKey: string
   return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/feedback/themes/${enc(data.themeKey)}`
 }
 
-/** TRC-2: a file that requirements of the project quote has other words now, or was withdrawn (TRC-3). Never which file, or a word of it. */
+/** TRC-2: a file that requirements of the project quote has other words now, was withdrawn (TRC-3), or ends soon or is over (TRC-4). Never which file, or a word of it. */
 function sourceChangedEmail(data: NotificationPayload<'specs.source.changed'>, ctx: RenderContext): EmailBody {
   const params = { projectKey: data.projectKey, count: data.count }
   const subject: Msg = { key: `${P}.specs.source.changed.subject`, params }
   return {
     subject,
     heading: subject,
-    paragraphs: [{ key: data.withdrawn ? `${P}.specs.source.changed.withdrawnBody` : `${P}.specs.source.changed.body`, params }],
+    paragraphs: [{ key: data.withdrawn ? `${P}.specs.source.changed.withdrawnBody` : data.period ? `${P}.specs.source.changed.${data.period}Body` : `${P}.specs.source.changed.body`, params }],
     action: { label: { key: `${P}.specs.source.changed.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/sources-to-check` },
     reason: reason(ctx),
   }
@@ -517,6 +519,19 @@ function ruleChecksEmail(kind: 'sent' | 'reminder', data: { projectKey: string; 
     heading: subject,
     paragraphs: [{ key: `${P}.specs.rule_checks.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.rule_checks.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/checks` },
+    reason: reason(ctx),
+  }
+}
+
+/** SCP-7: controls of the recipient that went back, by their number. Never a control's words or the list's name. */
+function controlsWentBackEmail(data: NotificationPayload<'specs.controls.went_back'>, ctx: RenderContext): EmailBody {
+  const params = { count: data.count, projectKey: data.projectKey }
+  const subject: Msg = { key: `${P}.specs.controls.went_back.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.controls.went_back.body`, params }],
+    action: { label: { key: `${P}.specs.controls.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/demands?list=${enc(data.listId)}` },
     reason: reason(ctx),
   }
 }
@@ -702,6 +717,19 @@ function programmeJoinedEmail(data: NotificationPayload<'specs.programme.joined'
     heading: subject,
     paragraphs: [...(ctx.detail === 'full' ? [{ key: `${P}.specs.programme.joined.name`, params: { name: data.programme } }] : []), { key: `${P}.specs.programme.joined.body`, params }],
     action: { label: { key: `${P}.specs.programme.joined.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/settings/programmes` },
+    reason: reason(ctx),
+  }
+}
+
+/** SGN-4.2: the programme's name in full emails only; the page itself is read in the product. */
+function programmeWeekEmail(data: NotificationPayload<'specs.programme.week_sent'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey, date: plainDate(data.day) }
+  const subject: Msg = { key: `${P}.specs.programme.week_sent.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [...(ctx.detail === 'full' ? [{ key: `${P}.specs.programme.week_sent.name`, params: { name: data.programme } }] : []), { key: `${P}.specs.programme.week_sent.body`, params }],
+    action: { label: { key: `${P}.specs.programme.week_sent.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/programme/weeks/${enc(data.weekId)}` },
     reason: reason(ctx),
   }
 }

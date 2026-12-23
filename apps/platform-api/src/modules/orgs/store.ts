@@ -437,6 +437,28 @@ export class OrgStore {
     return enabled
   }
 
+  /** TRC-4: the organisation's time zone (`settings.timeZone`); null: UTC. */
+  async timeZone(tx: OrgTx): Promise<string | null> {
+    const [row] = await tx.named('orgs.time_zone')<{ timeZone: string | null }>`select settings->>'timeZone' as "timeZone" from organizations where id = ${tx.orgId} and deleted_at is null`
+    if (!row) throw new ApiError('not_found')
+    return row.timeZone
+  }
+
+  /** TRC-4: change it; `org.time_zone_changed` when it changed. */
+  async setTimeZone(tx: OrgTx, actor: Actor, timeZone: string | null): Promise<string | null> {
+    // the database works out the days: a name that only this runtime knows would fail there
+    if (timeZone !== null) {
+      const known = await tx.named('orgs.time_zone_known')`select 1 from pg_timezone_names where lower(name) = lower(${timeZone}) limit 1`
+      if (known.length === 0) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.timeZone', message: 'is not a time zone that the database knows' }] })
+    }
+    await tx.named('orgs.time_zone_lock')`select id from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    if ((await this.timeZone(tx)) === timeZone) return timeZone
+    await tx.named('orgs.time_zone_set')`
+      update organizations set settings = case when ${timeZone}::text is null then settings - 'timeZone' else jsonb_set(settings, '{timeZone}', to_jsonb(${timeZone}::text), true) end where id = ${tx.orgId}`
+    await this.record(tx, actor, 'org.time_zone_changed', { type: 'organization', id: tx.orgId }, { time_zone: timeZone })
+    return timeZone
+  }
+
   /** DRD-9: whether a knowledge file with a secret is refused (`settings.specs.refuseSecretFiles`; absent: no, its line is hidden). */
   async refuseSecretFiles(tx: OrgTx): Promise<boolean> {
     return refusesSecretFiles(tx)

@@ -185,7 +185,7 @@ class Files {
   private async now(commit: string, path: string): Promise<FileAt> {
     const got = await this.host.readFileAt(this.ref, commit, path, CODE_FILE_MAX_BYTES)
     if (!got) return null
-    const text = got.bytes && codeFileText(got.bytes, this.codePage)
+    const text = got.bytes && codeFileText(path, got.bytes, this.codePage)
     return text === null ? 'unread' : { lines: codeLinesOf(text), blob: got.sha }
   }
 }

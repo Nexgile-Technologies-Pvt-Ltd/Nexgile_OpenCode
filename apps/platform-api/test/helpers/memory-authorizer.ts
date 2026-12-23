@@ -8,6 +8,7 @@ import type { OrgRole } from '@nexgile/platform-client'
 import type { Action } from '../../src/authz/actions.ts'
 import { memberIdOf, type Authorizer, type Decision } from '../../src/authz/authorize.ts'
 import { roleAllows } from '../../src/authz/policy.ts'
+import { fakeFileReader } from './fake-db.ts'
 
 export interface MemoryAuthorizer extends Authorizer {
   /** Every decision, in order. */
@@ -18,7 +19,7 @@ function fakeTx(orgId: string): OrgTx {
   const refuse = (() => {
     throw new Error('the memory authorizer has no database')
   }) as unknown as OrgTx['sql']
-  return { orgId, sql: refuse, named: () => refuse, fragment: refuse as unknown as OrgTx['fragment'] }
+  return { orgId, sql: refuse, named: () => refuse, fragment: refuse as unknown as OrgTx['fragment'], ...fakeFileReader }
 }
 
 /** `roleOf(orgId, userId)` is the member's role, or null for someone outside the organisation. */

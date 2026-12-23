@@ -9,10 +9,12 @@
  * The table files are the organisation's rows that no named part writes: one JSON object per line with the columns of
  * `TABLE_FILES` only (never a hash, a token or an encrypted value; those columns are not even read), redacted like
  * every part. A table is read 1,000 rows at a time, each page in its own `withOrg` transaction and in key order, so a
- * long one (activity, usage, runner events) never sits in memory.
+ * long one (activity, usage, runner events) never sits in memory. SRC-6: the name of a knowledge file that the person who
+ * asked may not read is null in `objects.jsonl`.
  */
 import type { OrgTx } from '@nexgile/db'
 import { AUDIT_EXPORT_COLUMNS } from '../audit/export-stream.ts'
+import { objectIsReadable } from '../knowledge/readers/objects.ts'
 import { redactExportValue } from './export-archive.ts'
 import type { ExportPartContext } from './export-job.ts'
 import type { ExportKind } from './exports.ts'
@@ -150,10 +152,13 @@ export const TABLE_FILES: Record<string, TableFile> = {
       'last_error',
       'rotated_at',
       'created_at',
+      'sign_in',
+      'tenant',
+      'client_id',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_git_token_credentials')<Row>`
       select installation_id, org_id, base_url, host, username, label, scopes, can_push, target_id, token_expires_at, state, validated_at,
-        last_error, rotated_at, created_at
+        last_error, rotated_at, created_at, sign_in, tenant, client_id
       from git_token_credentials
       where org_id = ${tx.orgId} and (${afterId(after, 'installation_id')}::uuid is null or installation_id > ${afterId(after, 'installation_id')}::uuid)
       order by installation_id limit ${limit}`,
@@ -221,10 +226,10 @@ export const TABLE_FILES: Record<string, TableFile> = {
       'verifying_since',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_objects')<Row>`
-      select id, org_id, owner_user_id, class, bucket, key, workspace_id, owner_ref, file_name, content_type, size_bytes, sha256, version_id, etag,
-        state, reject_reason, created_by, created_at, ready_at, expires_at, verifying_since
-      from objects where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
-      order by id limit ${limit}`,
+      select o.id, o.org_id, o.owner_user_id, o.class, o.bucket, o.key, o.workspace_id, o.owner_ref, case when ${objectIsReadable(tx)} then o.file_name end as file_name, o.content_type, o.size_bytes, o.sha256,
+        o.version_id, o.etag, o.state, o.reject_reason, o.created_by, o.created_at, o.ready_at, o.expires_at, o.verifying_since
+      from objects o where o.org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or o.id > ${afterId(after)}::uuid)
+      order by o.id limit ${limit}`,
   },
   storage_usage: {
     columns: ['org_id', 'bytes', 'updated_at'],
@@ -444,7 +449,7 @@ async function writeTableFile(ctx: ExportPartContext, table: string, file: Table
         controller.close()
         return
       }
-      const page: Row[] = await ctx.db.withOrg(ctx.orgId!, (tx) => file.page(tx, after, TABLE_PAGE_ROWS), { name: `privacy.export_t_${table}` })
+      const page: Row[] = await ctx.db.withOrg(ctx.orgId!, (tx) => file.page(tx, after, TABLE_PAGE_ROWS), { name: `privacy.export_t_${table}`, files: { userId: ctx.userId } })
       if (page.length < TABLE_PAGE_ROWS) done = true
       if (page.length === 0) {
         controller.close()

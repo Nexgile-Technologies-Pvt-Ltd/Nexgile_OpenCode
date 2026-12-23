@@ -141,7 +141,7 @@ export function createPageTextsHandler(deps: PageTextsDeps | (() => PageTextsDep
     const { fileId, version } = payload
     if (!orgId || typeof fileId !== 'string' || typeof version !== 'number') throw new TypeError(`${PAGE_TEXTS_JOB}: payload needs fileId and version`)
     const at = { fileId, version }
-    const seen = await ctx.db.withOrg(orgId, (tx) => fileNow(tx, at, { lock: false }), { name: 'knowledge.page_texts.load' })
+    const seen = await ctx.db.withOrg(orgId, (tx) => fileNow(tx, at, { lock: false }), { name: 'knowledge.page_texts.load', files: 'platform' })
     // the text of an image begins with its size
     const image = seen && isKnowledgeImageType(seen.contentType) ? await imageOf(d, orgId, seen) : null
     const stored = await ctx.db.withOrg(
@@ -156,7 +156,7 @@ export function createPageTextsHandler(deps: PageTextsDeps | (() => PageTextsDep
         await relist(tx, d, at, file, now)
         return true
       },
-      { name: 'knowledge.page_texts.store' },
+      { name: 'knowledge.page_texts.store', files: 'platform' },
     )
     ctx.log.info('Corrected pages are in the text of a knowledge file', { event: 'knowledge.page_texts_stored', file_id: fileId, version, stored })
     return stored ? 'stored' : 'skipped'

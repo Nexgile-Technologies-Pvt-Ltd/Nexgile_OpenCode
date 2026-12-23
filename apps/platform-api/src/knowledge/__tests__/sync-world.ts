@@ -5,6 +5,7 @@
  */
 import { expect } from 'bun:test'
 import type { Db } from '@nexgile/db'
+import type { KnowledgeReadersRule } from '@nexgile/platform-client'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../specs/store.ts'
@@ -56,14 +57,14 @@ export async function clearSources(): Promise<void> {
 
 export const now = () => new Date(w.clock.now)
 
-/** A connected source as SRC-2 and SRC-3 will make one: a row whose kind is a connector's. */
-export async function connected(opts: { orgId?: string; projectId?: string | null; kind?: string; name?: string; topFolder?: string; filters?: SourceFilters; settings?: object; connectionId?: string } = {}): Promise<string> {
+/** A connected source as SRC-2 and SRC-3 will make one: a row whose kind is a connector's. SRC-6: everyone of its place reads it, unless a test says otherwise. */
+export async function connected(opts: { readersRule?: KnowledgeReadersRule; orgId?: string; projectId?: string | null; kind?: string; name?: string; topFolder?: string; filters?: SourceFilters; settings?: object; connectionId?: string } = {}): Promise<string> {
   const id = Bun.randomUUIDv7()
   const orgId = opts.orgId ?? A
   await w.t.admin`
-    insert into knowledge_sources (id, org_id, project_id, kind, name, top_folder, filters, settings, connection_id)
+    insert into knowledge_sources (id, org_id, project_id, kind, name, top_folder, filters, settings, connection_id, readers_rule)
     values (${id}, ${orgId}, ${opts.projectId === undefined && orgId === A ? project : (opts.projectId ?? null)}, ${opts.kind ?? 'memory'}, ${opts.name ?? `Library ${++n}`},
-      ${opts.topFolder ?? null}, ${opts.filters ?? null}::jsonb, ${opts.settings ?? null}::jsonb, ${opts.connectionId ?? null})`
+      ${opts.topFolder ?? null}, ${opts.filters ?? null}::jsonb, ${opts.settings ?? null}::jsonb, ${opts.connectionId ?? null}, ${opts.readersRule ?? 'everyone'})`
   return id
 }
 

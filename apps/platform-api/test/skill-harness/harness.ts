@@ -24,7 +24,8 @@
  *   `AGENT_CHAT_LIMITS.proposalsPerMessage` proposals.
  * - **What the reads answer** is made from the fixture and checked against the tool's output schema, so a skill's
  *   script reads what the server would send: `whoami`, `list_projects`, `list_spec_documents`, `read_spec_document`,
- *   `search_knowledge` (every word in a section of a note), `read_knowledge_file`, `list_skills`, `read_skill`,
+ *   `search_knowledge` (every word in a section of a note; two hits of a note and TRC-8's `moreHits` for the others),
+ *   `read_knowledge_outline` (a note's headings with their length), `read_knowledge_file`, `list_skills`, `read_skill`,
  *   `list_test_cases`, `list_document_comments` (the fixture's threads, open or resolved: GRN-3.1, KB-4; then the
  *   agent's: an earlier chat's given as `openThreads` and this chat's, GRN-4.1, and those of the store's other chats,
  *   open or resolved, SYNC-2.1), `list_knowledge_folders`, GRN-1.2's
@@ -48,7 +49,10 @@
  *   gives one with its comments, `read_ticket_file` makes a knowledge note of an attached file, and the words of a comment
  *   that a source or a side of an open point names are looked for in it.
  *   `propose_open_point` (REG-1.2) keeps its points on the store too (`points`), each side's words found and the same
- *   passages once, as the platform does, and `list_open_points` lists them. The writes are recorded
+ *   passages once, as the platform does (RUL-4: a rule that looks wrong found in its feature document, and asked once;
+ *   the harness's code never changes), and `list_open_points` lists them. A store with a `programme` (SGN-4.2) is a
+ *   programme's: `read_programme_state` answers its numbers, and `write_programme_week` keeps the page on the store under
+ *   the platform's own rules (`@nexgile/spec-model/programme-week`). The writes are recorded
  *   (`suggestions`, `comments`, `proposals`, the card); a note proposed and then applied with `chat.apply` is a
  *   knowledge note of the project from then on.
  * - **A project's state across chats** (GRN-1.2): a chat made with a `store` (`newSkillProjectStore`) shares it with
@@ -67,7 +71,7 @@
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type TrackerMapping, type Transition } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type DemandListKind, type KnowledgeValidityMark, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type ProgrammeWeekWriter, type TrackerMapping, type Transition } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -91,10 +95,12 @@ import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS } from '@nexgile/shared/specs/agent-ch
 import { contractPath } from '@nexgile/spec-model/contracts/files'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { changedPlaces, documentPassages, isAmbiguousAnchor, quoteIndex, resolveSourceAnchor, samePassages, sourceAnchorsOf, type Passage } from '@nexgile/spec-model'
-import { checkCode, codeLinesOf, withoutLineNumbers } from '@nexgile/spec-model/code-evidence'
+import { codeLinesOf, withoutLineNumbers } from '@nexgile/spec-model/code-evidence'
 import { repeatedRuleIds } from '@nexgile/spec-model/feature-rule-ids'
+import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
 import { NOT_YET, type PlaceCell } from '@nexgile/spec-model/places'
+import { knownNumbers, unknownNumbers, unprovenSentences, weekText, type WeekNumbers } from '@nexgile/spec-model/programme-week'
 import { countRules, isMarked, NO_RULES, ruleCountsText, rulesIn, type RuleCertaintyCounts } from '@nexgile/spec-model/rule-certainty'
 import { SKILL_CATEGORIES, skillInstructionsOf, skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { criterionIdsOf } from '@nexgile/spec-model/skills/draft-test-cases'
@@ -107,18 +113,21 @@ import { allowedToolsOf, SPECS_AGENT_CLIENT_ID } from '../../src/mcp/client-tool
 import { sourcesRefusedText, type NamedEvidence, type NamedRuleState } from '../../src/mcp/tools/named-sources.ts'
 import type { FrameBeside } from '../../src/specs/frames/agent.ts'
 import { sidesRefusedText, type NamedSide } from '../../src/specs/open-points/agent.ts'
+import { pickRule } from '../../src/specs/open-points/behaviour.ts'
 import { passageOf } from '../../src/specs/open-points/service.ts'
+import { wordingKey } from '../../src/specs/rule-certainty.ts'
 import { quoteForms, type QuotedPassage } from '../../src/mcp/tools/quote-forms.ts'
 import { nameTaken, ticketTwice } from '../../src/mcp/tools/propose.ts'
 import { checkWireframeHtml, WIREFRAMES_OFF } from '../../src/mcp/tools/propose-wireframe.ts'
-import { demandsAnswer, FORBIDDEN as DEMANDS_FORBIDDEN, isDemandTool, linksAnswer, namedDemands, NO_LIST as NO_DEMAND_LIST, NO_LISTS as NO_DEMAND_LISTS, proposedAnswer, sectionAnswer } from '../../src/mcp/tools/demands.ts'
+import { demandsAnswer, FORBIDDEN as DEMANDS_FORBIDDEN, isDemandTool, linksAnswer, namedDemands, NO_LIST as NO_DEMAND_LIST, NO_LISTS as NO_DEMAND_LISTS, noListOf, proposedAnswer, sectionAnswer } from '../../src/mcp/tools/demands.ts'
 import { QUALITY_WRONG_KIND } from '../../src/mcp/tools/quality-documents.ts'
-import { matchFound, type KnownDemand } from '../../src/specs/demands/finds.ts'
+import { matchFound, type FoundClause, type KnownDemand } from '../../src/specs/demands/finds.ts'
 import { requirementsOf, type LinkResult } from '../../src/specs/demands/links.ts'
 import { sha256, type SourceSection } from '../../src/specs/demands/source.ts'
 import { missedPlaces, type DemandKind, type DemandSection } from '@nexgile/spec-model/demands'
 import { issueText as qualityIssueText, WAITING as QUALITY_WAITING } from '../../src/mcp/tools/suggest-quality-targets.ts'
 import { framesAnswer, FRAMES_OFF } from '../../src/mcp/tools/read-frames.ts'
+import { RULE_POINTS_OFF, RULE_PROBLEMS } from '../../src/mcp/tools/propose-open-point.ts'
 import { WIREFRAME_READS_OFF } from '../../src/mcp/tools/read-wireframe.ts'
 import { McpToolFailure } from '../../src/mcp/errors.ts'
 import { groupAll, groupCovering } from '../../src/mcp/tools/list-linked-documents.ts'
@@ -126,13 +135,15 @@ import { CODE_READING_LIMITS } from '@nexgile/shared/protocol'
 import { rulesNotRead } from '../../src/mcp/turn-rules.ts'
 import { repositoryNamed } from '../../src/mcp/tools/open-repository.ts'
 import { searchCodeAllResult } from '../../src/mcp/tools/search-code-all.ts'
+import { readInWords } from '../../src/mcp/tools/read-code-file-as-rules.ts'
 import { readingSplit } from '../../src/specs/agent-jobs/project-repositories.ts'
 import { checkedAnswers, questionsCardOf } from '../../src/specs/agent-chat/questions.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from '../../src/specs/agent-chat/turn-prompt.ts'
 import { roleAllowsSpecs, type SpecsAction } from '../../src/specs/authz.ts'
 import { draftRefusal, knownRequirements, readContractDraft } from '../../src/specs/contracts/draft-reading.ts'
 import { QUOTE_PROBLEMS, type NamedSource, type RefusedSource } from '../../src/specs/requirement-sources.ts'
-import { CODE_PROBLEMS, refusedAtOnce } from '../../src/specs/rule-evidence/check.ts'
+import { checkQuote, CODE_PROBLEMS, refusedAtOnce } from '../../src/specs/rule-evidence/check.ts'
+import { rulesInWords } from '../../src/specs/rule-evidence/in-words.ts'
 import { titleKey } from '../../src/specs/work-items/extract.ts'
 import { relativePhaseIds } from '../../src/specs/work-items/phase-filters.ts'
 import { itemByRef, phaseByRef } from '../../src/specs/work-items/planning.ts'
@@ -206,6 +217,8 @@ export interface SkillChatSwitches {
   evidence?: boolean
   /** REG-1: `specs.open_points`, `list_open_points` and `propose_open_point`. */
   points?: boolean
+  /** RUL-4: `specs.rule_decisions`: off, `propose_open_point` refuses a rule that looks wrong. */
+  ruleDecisions?: boolean
   /** `specs.agent_chat_skills`: skills listed, chosen and read. */
   skills: boolean
   /** `specs.skill_rules`: SSK-2.2's writing rules. */
@@ -224,7 +237,7 @@ export interface SkillChatSwitches {
   frames?: boolean
 }
 
-export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, contracts: true, terms: true, quality: true, parity: true, demands: true, evidence: true, points: true, skills: true, rules: true, workflows: true, feedback: true, security: true, trackerItems: true }
+export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, contracts: true, terms: true, quality: true, parity: true, demands: true, evidence: true, points: true, ruleDecisions: true, skills: true, rules: true, workflows: true, feedback: true, security: true, trackerItems: true }
 
 /**
  * GRN-1.2: what the project holds beyond the fixture, kept across the chats that share it: the progress of each guided
@@ -263,9 +276,20 @@ export interface SkillProjectStore {
   places?: SkillPlaces
   /** REG-1.2: the project's open points: those the chats proposed, and what a person did with them since (`state`). */
   points: SkillOpenPoint[]
+  /** SGN-4.2: the project is a programme, with these numbers (a test sets it); left out, it is a project. */
+  programme?: SkillProgramme
   /** JSY-3: the knowledge file that each file attached to a ticket became, by the id it has in Jira. */
   ticketFiles: Map<string, string>
 }
+
+/** SGN-4.2: what the projects of a programme publish today and did on the last page that was sent, and the page that waits. */
+export interface SkillProgramme {
+  now: WeekNumbers
+  before: { numbers: WeekNumbers; day: string } | null
+  waiting: { writtenBy: ProgrammeWeekWriter; markdown: string } | null
+}
+const PROGRAMME_TOOLS: readonly string[] = ['read_programme_state', 'write_programme_week']
+const programmeHref = { projectHref: (id: string) => `../../programme#project-${id}`, releaseHref: (id: string) => `../releases/${id}` }
 
 /** REG-1.2: an open point as `list_open_points` answers it, with the passages of its sides. */
 export interface SkillOpenPoint {
@@ -280,13 +304,16 @@ export interface SkillOpenPoint {
   ifWrong: string | null
   sides: Array<{ kind: 'knowledge' | 'attachment' | 'document' | 'ticket'; name: string; fileId: string | null; documentId: string | null; section: string[]; quote: string; date: string | null; passage: Passage }>
   concerns: Array<{ title: string; spec: string | null; documentId: string | null; place: string | null }>
+  /** RUL-4: the rule that looks wrong, as its feature document has it. */
+  rule: { documentId: string; ref: string | null; text: string; key: string } | null
 }
 
 /** SCP-1: a list of demands and what the chats found in the sections of its source. */
 export interface SkillDemandList {
   id: string
   name: string
-  sections: Array<{ id: string; position: number; source: SourceSection; found: Array<KnownDemand & { kind: string }>; isRead: boolean }>
+  kind: DemandListKind
+  sections: Array<{ id: string; position: number; source: SourceSection; found: Array<KnownDemand & { kind: string; clause: FoundClause }>; isRead: boolean }>
   /** What the chats proposed, and how many of those were refused. */
   proposed: number
   refused: number
@@ -305,11 +332,12 @@ export interface SkillDemandLink {
 }
 
 /** A list of demands as a person makes it from the sections of a file. */
-export function skillDemandList(name: string, sections: readonly DemandSection[]): SkillDemandList {
+export function skillDemandList(name: string, sections: readonly DemandSection[], kind: DemandListKind = 'tender'): SkillDemandList {
   const id = (what: string) => fixtureId('demands', name, what)
   return {
     id: id('list'),
     name,
+    kind,
     sections: sections.map((s, i) => ({ id: id(`section ${i}`), position: i, source: { ...s, fileId: id('file'), fileVersion: 1, hash: sha256(s.text) }, found: [], isRead: false })),
     proposed: 0,
     refused: 0,
@@ -786,7 +814,7 @@ export function skillRunDocuments(fixture: SkillFixture, store?: SkillProjectSto
 const STAMP = '2026-12-01T00:00:00.000Z'
 /** The commit a fixture repository's index answers from. */
 export const FIXTURE_COMMIT = '0123456789abcdef0123456789abcdef01234567'
-const KNOWLEDGE_TOOLS = ['search_knowledge', 'read_knowledge_file', 'view_knowledge_image']
+const KNOWLEDGE_TOOLS = ['search_knowledge', 'read_knowledge_outline', 'read_knowledge_file', 'view_knowledge_image']
 
 /** FB-3's feedback writes: off with `specs.feedback_agent`; in a chat, each is a `feedback` proposal. */
 const FEEDBACK_WRITE_TOOLS = ['triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'] as const
@@ -903,7 +931,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   async function run(person: PersonMessage, model: SkillModel, maxSteps: number): Promise<SkillTurn> {
     const index = turns.length
     messages.push(person)
-    const tools = [...offeredTools(switches), ...(options.codeGraph ? SKILL_GRAPH_TOOLS : [])]
+    const tools = [...offeredTools(switches).filter((t) => store.programme || !PROGRAMME_TOOLS.includes(t)), ...(options.codeGraph ? SKILL_GRAPH_TOOLS : [])]
     const contextRules = rulesOn && contextDocument ? rulesFor(skillRuleActionOfKind(contextDocument.kind)) : []
     const skillInput = {
       rules: contextRules.map(asRule),
@@ -930,6 +958,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         repositories: repositories.filter((r) => !onDemand(r)).map((r) => r.fullName),
         ...(reading.length > 0 ? { repositoriesOnDemand: reading.map((r) => r.fullName), searchesAllCode: true } : {}),
         knowledgeAvailable: switches.tools && switches.knowledge,
+        outlineAvailable: switches.tools && switches.knowledge,
+        ...(switches.tools && switches.knowledge && allNotes().some((n) => n.validity) ? { validityAvailable: true } : {}),
         // TRC-1: a note the person may read (turns.ts)
         ...(switches.tools && switches.knowledge && allNotes().length > 0 ? { namedSourcesAvailable: true } : {}),
         // AGT-4.2: once a question of the chat attached a file (turns.ts)
@@ -944,6 +974,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         ...(switches.tools && switches.parity !== false && store.parity ? { parityAvailable: true } : {}),
         // RPL-7: a project that says where its features are live (turns.ts)
         ...(switches.tools && store.places ? { placesAvailable: true } : {}),
+        ...(switches.tools && store.programme ? { programmeAvailable: true } : {}),
       },
       writes: switches.tools && switches.writes,
       writeLimits: AGENT_CHAT_WRITE_LIMITS,
@@ -1070,6 +1101,18 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     return d
   }
 
+  /** RUL-4: the rule of a feature document that `propose_open_point` names, by its id or its words. */
+  function ruleOfFeature(named: { documentId: string; rule: string }): SkillOpenPoint['rule'] {
+    const refuse = (problem: keyof typeof RULE_PROBLEMS) => new Refusal('not_found', `Nothing was written: ${RULE_PROBLEMS[problem]}`)
+    const feature = docs().find((d) => d.id === named.documentId && d.kind === 'feature')
+    if (!feature) throw refuse('not_a_feature')
+    const rules = parseFeatureRules(feature.markdown).map((r, i) => ({ id: String(i), ref: r.ref, text: r.text, textKey: wordingKey(r.text) }))
+    const found = pickRule(rules, named.rule)
+    if ('problem' in found) throw refuse(found.problem)
+    const rule = rules[Number(found.id)]!
+    return { documentId: feature.id, ref: rule.ref, text: rule.text, key: rule.textKey }
+  }
+
   /** SYNC-3: a document as `get_document_changes` and `list_backlinks` answer it. */
   function documentOut(d: FixtureDocument) {
     return { id: d.id, kind: d.kind, title: d.title, spec: d.spec ? { slug: d.spec.slug, title: d.spec.title } : null, url: `https://app.test/documents/${d.id}` }
@@ -1163,23 +1206,37 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       case 'search_knowledge': {
         // without project: the organisation's own files, of which a fixture has none
         project(str('project'))
-        const hits = str('project') === undefined ? [] : searchNotes(allNotes(), str('query')!).slice(0, typeof input.limit === 'number' ? input.limit : 8)
+        const hits = str('project') === undefined ? [] : searchNotes(allNotes(), str('query')!, now.toISOString().slice(0, 10)).slice(0, typeof input.limit === 'number' ? input.limit : 8)
         // BRN-7: a note's folder path (KB-2; a fixture's notes are at the top or in a folder of one level)
         return { hits: hits.map((h) => ({ ...h, organisation: fixture.org.slug, projectId: fixture.projectId })) }
+      }
+      case 'read_knowledge_outline': {
+        const note = allNotes().find((n) => n.id === str('fileId'))
+        if (!note) throw new Refusal('not_found', `The knowledge file ${str('fileId')} was not found, or you cannot open it.`)
+        const all = noteOutline(note.markdown)
+        const under = str('section')
+        const [first, last] = under === undefined ? [0, Infinity] : sectionRun(under)
+        const inside = all.filter((e) => e.section !== under && sectionRun(e.section)[0] >= first && sectionRun(e.section)[1] <= last)
+        const from = Number(str('cursor') ?? 0)
+        const entries = inside.slice(from, from + SPECS_MCP_LIMITS.outlineEntries)
+        const next = from + entries.length < inside.length ? String(from + entries.length) : null
+        return { fileId: note.id, name: note.name, version: 1, chars: note.markdown.length, entries, next }
       }
       case 'read_knowledge_file': {
         const note = allNotes().find((n) => n.id === str('fileId'))
         if (!note) throw new Refusal('not_found', `The knowledge file ${str('fileId')} was not found, or you cannot open it.`)
         let text = note.markdown
         if (str('section')) {
-          const section = noteSections(note.markdown).find((s) => s.headingPath.at(-1) === str('section'))
-          if (!section) throw new Refusal('not_found', `The file has no section "${str('section')}".`)
-          text = section.text
+          const sections = noteSections(note.markdown)
+          const section = sections.find((s) => s.headingPath.at(-1) === str('section'))
+          const run = str('section')!.startsWith('1:') ? sections.slice(sectionRun(str('section')!)[0], sectionRun(str('section')!)[1] + 1) : []
+          if (!section && run.length === 0) throw new Refusal('not_found', `The file has no section "${str('section')}".`)
+          text = section ? section.text : run.map((s) => s.text).join('')
         }
         const from = str('cursor') ? Number(str('cursor')) : 0
         const page = text.slice(from, from + SPECS_MCP_LIMITS.knowledgePageChars)
         const next = from + page.length < text.length ? String(from + page.length) : null
-        return { fileId: note.id, name: note.name, folderPath: noteFolderPath(note), documentId: note.documentId, version: 1, status: 'ready', text: page, total: text.length, next }
+        return { fileId: note.id, name: note.name, folderPath: noteFolderPath(note), documentId: note.documentId, version: 1, status: 'ready', text: page, total: text.length, next, ...holdsOf(note, now.toISOString().slice(0, 10)) }
       }
       case 'list_skills':
         project(str('project'))
@@ -1303,6 +1360,34 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         turn.suggestions.push({ id, documentId: doc.id, input, turn: turn.index })
         return { suggestion: { id, status: 'pending', url: `https://app.test/suggestions/${id}` } }
       }
+      case 'read_programme_state': {
+        // SGN-4.2 (mcp/tools/programme-week.ts), with the platform's own page of the numbers
+        const { now, before, waiting } = store.programme!
+        const day = SKILL_CHAT_NOW.slice(0, 10)
+        return {
+          programme: { id: fixture.projectId, key: fixture.key, name: fixture.name, url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/programme` },
+          day,
+          since: before?.day ?? null,
+          projects: now.projects.map((p) => ({ name: p.name, link: programmeHref.projectHref(p.id), now: p.numbers, before: before?.numbers.projects.find((b) => b.id === p.id)?.numbers ?? null })),
+          silent: now.silent,
+          releases: now.releases.map((r) => ({ name: r.name, link: programmeHref.releaseHref(r.id), date: r.date, ready: r.ready, projects: r.projects })),
+          page: weekText({ now, before, ...programmeHref }),
+          waiting: waiting && { writtenBy: waiting.writtenBy, day },
+        }
+      }
+      case 'write_programme_week': {
+        const { now, before, waiting } = store.programme!
+        if (!may('project.manage')) throw new Refusal('forbidden', "Only the programme's Owners and Admins have its weekly page written: put the text in your answer instead.")
+        if (waiting?.writtenBy === 'person') throw new Refusal('version_conflict', 'A person changed the page that waits to be sent: it stays as it is.')
+        const markdown = str('markdown')!
+        const unproven = unprovenSentences(markdown)
+        if (unproven.length > 0) throw new Refusal('invalid_input', `Nothing was written. These sentences have neither a number nor a link: ${unproven.join(' | ')}`)
+        const names = [...now.projects, ...now.releases, ...(before?.numbers.projects ?? []), ...(before?.numbers.releases ?? [])].map((x) => x.name)
+        const unknown = unknownNumbers(markdown, knownNumbers(now, before?.numbers ?? null), [...names, fixture.name])
+        if (unknown.length > 0) throw new Refusal('invalid_input', `Nothing was written. These numbers were counted neither now nor on the last page: ${unknown.join(', ')}`)
+        store.programme!.waiting = { writtenBy: 'agent', markdown }
+        return { day: SKILL_CHAT_NOW.slice(0, 10), url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/programme/weeks/${fixtureId(fixture.folder, 'week')}` }
+      }
       case 'list_open_points': {
         // REG-1 (mcp/tools/list-open-points.ts): the points the chats proposed, in the state asked for
         project(str('project'))
@@ -1322,6 +1407,9 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           ifWrong: p.ifWrong,
           owner: null,
           dueOn: null,
+          rule: p.rule && { id: p.rule.ref, text: p.rule.text, inText: true, documentId: p.rule.documentId, code: [] },
+          verdict: null,
+          bug: null,
           sides: p.sides.map((s) => ({ kind: s.kind, readable: true, says: s.quote, source: s.name, fileId: s.fileId, fileVersion: s.kind === 'knowledge' ? 1 : null, documentId: s.documentId, url: null, section: s.section.join(' > ') || null, date: s.date })),
           decision: p.state === 'decided' || p.state === 'dismissed' ? { decision: p.state === 'decided' ? 'A person decided it.' : null, reason: 'A person said why.', by: 'Olivia Owner', at: STAMP } : null,
           concerns: p.concerns.map((c) => ({ ...c, url: `https://app.test/documents/${c.documentId ?? c.spec}` })),
@@ -1332,7 +1420,9 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // REG-1.2 (mcp/tools/propose-open-point.ts): each side's words looked for as the platform does; the same
         // passages once
         if (!may('document.comment')) throw new Refusal('forbidden', 'Your role in this project does not allow comments.')
-        const kind: OpenPointKind = str('kind') === 'assumption' ? 'assumption' : 'contradiction'
+        const kind: OpenPointKind = str('kind') === 'assumption' ? 'assumption' : str('kind') === 'behaviour' ? 'behaviour' : 'contradiction'
+        if (kind === 'behaviour' && switches.ruleDecisions === false) throw new Refusal('feature_disabled', RULE_POINTS_OFF)
+        const rule = kind === 'behaviour' ? ruleOfFeature(input.rule as { documentId: string; rule: string }) : null
         const named = (input.sides ?? []) as NamedSide[]
         const refused: Array<{ index: number; problem: RefusedSource['problem'] }> = []
         const sides = named.flatMap((side, index): SkillOpenPoint['sides'] => {
@@ -1369,17 +1459,17 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         })
         const url = (n: number) => `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/open-points/OP-${n}`
         // REG-4: an assumption is the same when it asks the same question
-        const there = store.points.findLast((p) => p.kind === kind && (kind === 'assumption' ? openQuestionKey(p.title) === openQuestionKey(String(input.title)) : samePassages(sides.map((s) => s.passage), p.sides.map((s) => s.passage))))
+        const there = store.points.findLast((p) => p.kind === kind && (kind === 'assumption' ? openQuestionKey(p.title) === openQuestionKey(String(input.title)) : rule ? p.rule!.documentId === rule.documentId && p.rule!.ref === rule.ref && p.rule!.key === rule.key : samePassages(sides.map((s) => s.passage), p.sides.map((s) => s.passage))))
         if (there) return { result: 'exists', key: `OP-${there.number}`, url: url(there.number), state: there.state }
         const number = store.points.length + 1
-        store.points.push({ number, kind, state: 'proposed', title: String(input.title), note: str('note') ?? null, assumed: str('assumed') ?? null, howToCheck: str('howToCheck') ?? null, ifWrong: str('ifWrong') ?? null, sides, concerns })
+        store.points.push({ number, kind, state: 'proposed', title: String(input.title), note: str('note') ?? null, assumed: str('assumed') ?? null, howToCheck: str('howToCheck') ?? null, ifWrong: str('ifWrong') ?? null, sides, concerns, rule })
         return { result: 'proposed', key: `OP-${number}`, url: url(number), state: 'proposed' }
       }
       case 'read_demand_section': {
         // SCP-1 (mcp/tools/demands.ts): the next section nobody read, with the tool's own text
         const list = demandListOf(str('list'))
         const at = str('section') === undefined ? list.sections.find((s) => !s.isRead) : list.sections.find((s) => s.id === str('section'))
-        const about = { id: list.id, name: list.name, kind: 'tender', edition: 1 }
+        const about = { id: list.id, name: list.name, kind: list.kind, edition: 1 }
         const progress = demandProgressOf(list)
         if (!at) return { list: about, section: null, progress }
         return { list: about, section: sectionAnswer({ listId: list.id, id: at.id, position: at.position, found: at.found.length }, at.source, missedIn(at), progress).section, progress }
@@ -1393,7 +1483,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const named = namedDemands(input.demands as Parameters<typeof namedDemands>[0], at.source)
         const known = named.filter((d) => d !== null)
         const { results, added } = matchFound(at.source, at.found, known, at.position, DEMAND_LIMITS.perList - list.sections.reduce((n, s) => n + s.found.length, 0))
-        at.found.push(...added.map((d) => ({ id: d.id, number: d.number, numberKey: d.number_key, body: d.body, textKey: d.text_key, position: d.position, kind: d.kind })))
+        at.found.push(...added.map((d) => ({ id: d.id, number: d.number, numberKey: d.number_key, body: d.body, textKey: d.text_key, position: d.position, kind: d.kind, clause: d.clause })))
         at.isRead ||= known.length === named.length && results.every((r) => r.result === 'added' || r.result === 'exists')
         const { result } = proposedAnswer(named, results, at.source, missedIn(at), demandProgressOf(list))
         list.proposed += named.length
@@ -1403,16 +1493,19 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       case 'list_demands': {
         // SCP-1: the demands a person accepted, a page at a time, with the tool's own answer
         const list = store.demands
+        const kind = str('kind') as DemandListKind | undefined
+        if (str('list') === undefined && kind && list?.kind !== kind) throw new Refusal('not_found', noListOf(kind, false))
         if (!list || (str('list') !== undefined && str('list') !== list.id)) throw new Refusal('not_found', NO_DEMAND_LISTS)
+        const words = (str('query') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
         const listed = list.isAccepted ? list.sections.flatMap((s) => s.found) : []
         const requirementsOfDemand = (id: string) =>
           list.links.filter((l) => l.demand === id).map((l) => ({ id: l.place, documentId: l.document, documentKind: 'requirements' as const, title: documentOf(l.document).title, specSlug: null, documentName: null, anchor: l.place, text: l.text, status: 'proposed' as const, reason: l.reason, source: 'agent' as const, isGone: false }))
-        const wanted = listed.filter((d) => (input.requirement === 'none' ? requirementsOfDemand(d.id).length === 0 : input.requirement === 'proposed' ? requirementsOfDemand(d.id).length > 0 : input.requirement !== 'linked') && (str('query') === undefined || `${d.number} ${d.body}`.toLowerCase().includes(str('query')!.toLowerCase())))
+        const wanted = listed.filter((d) => (input.requirement === 'none' ? requirementsOfDemand(d.id).length === 0 : input.requirement === 'proposed' ? requirementsOfDemand(d.id).length > 0 : input.requirement !== 'linked') && words.every((w) => `${d.number} ${d.body} ${d.clause.deliverable ?? ''}`.toLowerCase().includes(w)))
         const from = Number(str('cursor') ?? 0)
         const to = from + SPECS_MCP_LIMITS.demandsRead
         const counts = { listed: listed.length, waiting: 0, open: listed.length, met: 0, partly_met: 0, refused: 0, not_a_demand: 0, linked: 0, proposed: list.links.length }
-        const items = wanted.slice(from, to).map((d) => ({ id: d.id, number: d.number, text: d.body, kind: d.kind as DemandKind, state: 'open' as const, requirements: requirementsOfDemand(d.id) }))
-        return demandsAnswer({ id: list.id, name: list.name, kind: 'tender', edition: 1, counts }, { items, total: wanted.length, nextCursor: to < wanted.length ? String(to) : null }, `https://app.test/demands?list=${list.id}`).result
+        const items = wanted.slice(from, to).map((d) => ({ id: d.id, number: d.number, text: d.body, kind: d.kind as DemandKind, state: 'open' as const, dueOn: d.clause.dueOn, clause: list.kind === 'contract' ? { ...d.clause, delivery: 'not_started' as const, work: { total: 0, done: 0 }, accepted: null } : null, requirements: requirementsOfDemand(d.id) }))
+        return demandsAnswer({ id: list.id, name: list.name, kind: list.kind, edition: 1, counts }, { items, total: wanted.length, nextCursor: to < wanted.length ? String(to) : null }, `https://app.test/demands?list=${list.id}`, { query: str('query'), progress: { ...demandProgressOf(list), waiting: list.isAccepted ? 0 : demandProgressOf(list).waiting } }).result
       }
       case 'propose_demand_links': {
         // SCP-1: each place is looked up in its document, as specs/demands/links.ts does
@@ -2086,6 +2179,15 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             : {}),
         }
       }
+      case 'read_code_file_as_rules': {
+        // CIX-8's tool: a file of the fixture's repository in words, its own text for the rest
+        project(str('project'))
+        const repository = connectedNamed(str('repository') ?? repositories[0]?.fullName ?? '')
+        const text = repositoryFileText(fixture, repository.fullName, str('path')!)
+        if (text === null) throw new Refusal('not_found', `GitHub has no file \`${str('path')}\` in ${repository.fullName}.`)
+        const { id, fullName } = repository
+        return { project: projectOut(), repository: { id, fullName }, commit: FIXTURE_COMMIT, path: str('path')!, ...readInWords(str('path')!, text, str('cursor')) }
+      }
       case 'open_repository': {
         // RPO-5.1's tool, without its waits: at most five open at a time in the chat, the one used longest ago gives way
         const { id, fullName } = connectedNamed(str('repository')!)
@@ -2565,7 +2667,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         files: n.files,
         covered: n.covered,
         rootFiles: n.rootFiles,
-        leftOut: { ...n.leftOut, manyUnknown: manyUnknownTypes(n.files, n.leftOut) },
+        leftOut: { ...n.leftOut, asText: n.leftOut.asText ?? [], manyUnknown: manyUnknownTypes(n.files, n.leftOut) },
         newlyLeftOut: null,
         documents: n.documents.size,
         links: own.length,
@@ -2650,7 +2752,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       if (!repository) return { problem: 'repository_not_connected' }
       const text = repositoryFileText(fixture, repository.fullName, e.path)
       if (text === null) return { problem: 'file_not_found' }
-      const found = checkCode(codeLinesOf(text), range, quote)
+      const found = checkQuote({ lines: codeLinesOf(text), inWords: () => rulesInWords(e.path, text) }, range, quote)
       return found.ok ? null : { problem: CODE_PROBLEMS[found.problem], ...(found.places.length > 0 ? { places: found.places } : {}), lines: found.lines }
     })
     const places = sourceAnchorsOf(markdown, kind)
@@ -2927,6 +3029,8 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.parity !== false || (t !== 'read_parity_folder' && t !== 'propose_parity')) &&
       // SCP-9: the harness's organisation has no Git connection, so no templates
       t !== 'list_repository_templates' &&
+      // RPL-6: nor differences of compared runs
+      t !== 'propose_difference_reasons' &&
       // RPL-5: the harness's project has no plan for a switch-over
       t !== 'propose_cutover' &&
       (switches.demands !== false || !isDemandTool(t)) &&
@@ -3029,18 +3133,53 @@ function queryTerms(query: string): { need: string[]; not: string[] } {
 /** BRN-7: a note's folder path, as the knowledge tools give it (KB-2): its folder, or none at the top. */
 const noteFolderPath = (note: FixtureNote): string[] => (note.folder ? [note.folder] : [])
 
-function searchNotes(notes: readonly FixtureNote[], query: string) {
+/** TRC-4: a note's days with whether it holds today, as `knowledge/validity/store.ts` says them (UTC here); nothing for a note without days. */
+function holdsOf({ validity }: FixtureNote, today: string): { validity?: KnowledgeValidityMark } {
+  if (!validity) return {}
+  const { from, to } = validity
+  return { validity: { from, to, holds: to !== null && to < today ? 'ended' : from !== null && from > today ? 'not_yet' : 'now' } }
+}
+
+function searchNotes(notes: readonly FixtureNote[], query: string, today: string) {
   const { need, not } = queryTerms(query)
-  const hits: Array<{ fileId: string; name: string; folderPath: string[]; version: number; headingPath: string[]; snippet: string; score: number }> = []
+  type Hit = { fileId: string; name: string; folderPath: string[]; version: number; headingPath: string[]; snippet: string; score: number; at: number; validity?: KnowledgeValidityMark; moreHits?: { count: number; sections: Array<{ section: string; heading: string }>; sectionsLeftOut?: number } }
+  const hits: Hit[] = []
   for (const note of notes) {
-    for (const s of noteSections(note.markdown)) {
+    for (const [at, s] of noteSections(note.markdown).entries()) {
       const hay = `${note.name}\n${s.text}`.toLowerCase()
       if (need.length === 0 || !need.every((w) => hay.includes(w)) || not.some((w) => hay.includes(w))) continue
       const score = need.reduce((n, w) => n + hay.split(w).length - 1, 0)
-      hits.push({ fileId: note.id, name: note.name, folderPath: noteFolderPath(note), version: 1, headingPath: s.headingPath, snippet: s.text.trim().slice(0, 600), score })
+      hits.push({ fileId: note.id, name: note.name, folderPath: noteFolderPath(note), version: 1, headingPath: s.headingPath, snippet: s.text.trim().slice(0, 600), score, at, ...holdsOf(note, today) })
     }
   }
-  return hits.sort((a, b) => b.score - a.score)
+  // TRC-4: what holds today first, as search-knowledge.ts puts them
+  const notToday = (h: Hit) => (h.validity && h.validity.holds !== 'now' ? 1 : 0)
+  hits.sort((a, b) => notToday(a) - notToday(b) || b.score - a.score)
+  // TRC-8: two passages of a file are shown; its first says where the others are
+  const max = SPECS_MCP_LIMITS.knowledgeMoreSections
+  const shown = hits.flatMap((h) => {
+    const ofFile = hits.filter((x) => x.fileId === h.fileId)
+    const place = ofFile.indexOf(h)
+    if (place > 1) return []
+    const more = place === 0 ? ofFile.slice(2).sort((a, b) => a.at - b.at) : []
+    const sections = more.slice(0, max).map((x) => ({ section: `1:${x.at}-${x.at}`, heading: x.headingPath.join(' › ') }))
+    return [{ ...h, ...(more.length > 0 ? { moreHits: { count: more.length, sections, ...(more.length > max ? { sectionsLeftOut: more.length - max } : {}) } } : {}) }]
+  })
+  return shown.map(({ at: _at, ...h }) => h)
+}
+
+/** TRC-8: the first and the last section (`noteSections`) that a section's id names. */
+const sectionRun = (id: string): [number, number] => id.slice(2).split('-').map(Number) as [number, number]
+
+/** TRC-8: a note's headings as `read_knowledge_outline` lists them; a section is named by the sections it goes over (`noteSections`). */
+function noteOutline(markdown: string) {
+  const sections = noteSections(markdown)
+  return sections.flatMap((s, i) => {
+    if (s.headingPath.length === 0) return []
+    const next = sections.findIndex((x, k) => k > i && x.headingPath.length <= s.headingPath.length)
+    const end = next < 0 ? sections.length : next
+    return [{ section: `1:${i}-${end - 1}`, title: s.headingPath.at(-1)!, level: s.headingPath.length, page: null, chars: sections.slice(i, end).reduce((sum, x) => sum + x.text.length, 0) }]
+  })
 }
 
 /**

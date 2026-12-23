@@ -1,27 +1,37 @@
-/** The project's lists of demands (SCP-1), and the head of one: what was read, what waits, what a new version changed. */
+/** The project's lists of demands (SCP-1, SCP-2), and the head of one: what was read, what waits, what a new version changed. */
 import { useTranslation } from 'react-i18next'
-import { DEMAND_STATES, type DemandList } from '@nexgile/platform-client'
+import type { DemandList } from '@nexgile/platform-client'
 import { ClipboardList } from 'lucide-react'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ShellLink } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
-import { demandsHref, LIST_KIND_KEYS, STATE_KEYS, unread } from './model'
+import { LimitedBadge, PeopleNames } from './ListPeople'
+import { demandsHref, LIST_KIND_KEYS, stateKey, statesOf, unread } from './model'
 
 export function ListBadges({ list }: { list: DemandList }) {
   const { t } = useTranslation()
   return (
     <>
       <span className="shrink-0 rounded border border-border px-1.5 py-0.5 text-label-sm" data-list-kind={list.kind}>{t(LIST_KIND_KEYS[list.kind])}</span>
+      {list.isOrganisations && <span className="shrink-0 rounded border border-accent/40 px-1.5 py-0.5 text-label-sm text-accent" data-list-organisations="">{t('specs.controls.list.organisations')}</span>}
       {list.edition > 1 && <span className="shrink-0 rounded bg-foreground/[0.06] px-1.5 py-0.5 text-label-sm" data-list-edition={list.edition}>{t('specs.demands.list.edition', { edition: list.edition })}</span>}
+      {list.people !== null && <LimitedBadge />}
     </>
   )
 }
 
-export function AllLists({ lists, orgSlug, projectKey, titleId, mayEdit }: { lists: readonly DemandList[]; orgSlug: string; projectKey: string; titleId: string; mayEdit: boolean }) {
+/** How many demands of a list have each state that a person can give them; the state of a control is worked out, so only the ones that are not relevant are counted. */
+function countsText(list: DemandList, isControls: boolean, t: (key: string) => string): string {
+  const states = statesOf(isControls).filter((s) => list.counts[s] > 0 && !(isControls && s === 'open'))
+  return states.length === 0 ? '' : `: ${states.map((s) => `${list.counts[s]} ${t(stateKey(s, isControls))}`).join(', ')}`
+}
+
+/** `hasOthers`: the project has lists for named people that the person is not on. */
+export function AllLists({ lists, hasOthers, orgSlug, projectKey, titleId, mayEdit, controlsOn }: { lists: readonly DemandList[]; hasOthers: boolean; orgSlug: string; projectKey: string; titleId: string; mayEdit: boolean; controlsOn: boolean }) {
   const { t } = useTranslation()
-  if (lists.length === 0) return <ProjectEmpty icon={ClipboardList} data-demands-empty=""><p className="text-label-sm text-muted-foreground">{t(mayEdit ? 'specs.demands.emptyWriter' : 'specs.demands.empty')}</p></ProjectEmpty>
+  if (lists.length === 0) return <ProjectEmpty icon={ClipboardList} data-demands-empty=""><p className="text-label-sm text-muted-foreground">{t(hasOthers ? 'specs.demands.emptyLimited' : mayEdit ? 'specs.demands.emptyWriter' : 'specs.demands.empty')}</p></ProjectEmpty>
   return (
     <ul className={`${SPECS_PANEL} divide-y divide-border`} aria-labelledby={titleId} data-demand-lists={lists.length}>
       {lists.map((list) => (
@@ -30,7 +40,9 @@ export function AllLists({ lists, orgSlug, projectKey, titleId, mayEdit }: { lis
             <ShellLink href={demandsHref(orgSlug, projectKey, { list: list.id })} className="min-w-0 text-label font-semibold wrap-anywhere underline-offset-2 hover:underline" data-demand-list-link=""><span dir="auto" {...nameProps(list.name, 200)} /></ShellLink>
             <ListBadges list={list} />
           </div>
-          <p className="text-label-sm text-foreground/70">{t('specs.demands.list.demands', { count: list.counts.listed })}{list.counts.listed > 0 && `: ${DEMAND_STATES.filter((s) => list.counts[s] > 0).map((s) => `${list.counts[s]} ${t(STATE_KEYS[s])}`).join(', ')}`}</p>
+          <p className="text-label-sm text-foreground/70">{t('specs.demands.list.demands', { count: list.counts.listed })}{list.counts.listed > 0 && countsText(list, controlsOn && list.kind === 'regulation', t)}</p>
+          {list.delivery !== null && list.delivery.total > 0 && <p className="text-label-sm text-foreground/70" data-list-delivery={list.delivery.total}>{t('specs.demands.delivery.summary', { count: list.delivery.total, done: list.delivery.done + list.delivery.accepted, accepted: list.delivery.accepted })}</p>}
+          {list.people !== null && <p className="min-w-0 text-label-sm wrap-anywhere text-foreground/70"><PeopleNames people={list.people} /></p>}
           {(unread(list) > 0 || list.counts.waiting > 0) && (
             <p className="text-label-sm">
               {[unread(list) > 0 ? t('specs.demands.list.unread', { count: unread(list), total: list.sections.total }) : null, list.counts.waiting > 0 ? t('specs.demands.list.waiting', { count: list.counts.waiting }) : null].filter(Boolean).join(' · ')}
@@ -62,9 +74,11 @@ export function ListProgress({ list, mayEdit, agentOn, reading, waitingHref, pro
   const left = unread(list)
   const newer = list.files.filter((f) => f.isNewer)
   const c = list.comparison
+  // a list without a file: its demands are added by hand
+  if (list.sections.total === 0 && list.counts.waiting === 0 && list.counts.proposed === 0) return null
   return (
     <div className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 px-4 py-3 text-label-sm sm:px-5`} data-demand-progress={list.sections.read} data-sections={list.sections.total}>
-      <p>{t(left === 0 ? 'specs.demands.progress.read' : 'specs.demands.progress.reading', { read: list.sections.read, total: list.sections.total })} {t('specs.demands.progress.found', { places: list.places, count: list.found })}</p>
+      {list.sections.total > 0 && <p>{t(left === 0 ? 'specs.demands.progress.read' : 'specs.demands.progress.reading', { read: list.sections.read, total: list.sections.total })} {t('specs.demands.progress.found', { places: list.places, count: list.found })}</p>}
       {left > 0 && mayEdit && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {agentOn && <PrimaryButton disabled={reading !== null} onClick={onAgentRead} data-demands-agent-read="">{t(list.sections.read === 0 ? 'specs.demands.progress.agent' : 'specs.demands.progress.agentOn')}</PrimaryButton>}

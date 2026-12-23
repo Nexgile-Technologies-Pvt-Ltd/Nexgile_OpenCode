@@ -296,6 +296,11 @@ name the items and themes it was given; anything else in its answer is dropped a
   `view_knowledge_image`; without that tool the job ends `turn_failed` instead of guessing. Its answer only proposes. It
   counts toward the limits below as every job does. A file of the organisation is described in the agent workspace of the
   organisation's own knowledge.
+- **What each chapter is about** (TRC-8, kind `describe_chapters`) is asked for by the platform itself, when an agent looks at the
+  outline of a knowledge file of more than 100,000 characters for the first time
+  ([knowledge.md](knowledge.md#the-map-of-a-long-file)). It runs for the person whose agent looked, once for each reading of the file. The prompt has
+  the headings of up to 200 chapters and how each begins, together at most 90,000 characters, as data. The agent has no tools and no
+  files. Its answer is one sentence a chapter, for the outline only. It counts toward the limits below as every job does.
 - **Read this file** (JSY-5, kind `read_past_versions`) is asked for in a document's History tab, by the project's Admins
   and Owners ([past-versions.md](past-versions.md#from-a-file-read-by-the-agent)). The prompt has the text of one
   knowledge file as data; of a long file the parts with tables, dates and the words of a sign-off. The agent has no tools
@@ -303,10 +308,11 @@ name the items and themes it was given; anything else in its answer is dropped a
   kept of it.
 - **Draft** and **Refine** (and **Ask agent**) also get the **Specs read tools**, the read tools an Ask the agent chat
   has: `list_spec_documents`, `read_spec_document`, `search_specs`, `list_work_items`, `get_work_item`,
-  `list_document_comments`, `search_knowledge`, `read_knowledge_file`, `view_knowledge_image` and `read_wireframe`
+  `list_document_comments`, `search_knowledge`, `read_knowledge_outline`, `read_knowledge_file`, `view_knowledge_image` and `read_wireframe`
   (UX-3: a wireframe's page). They read as the person who asked, nothing more: a project or a file that person cannot
   open is not found. So when you ask the agent to use a file ("use the session handbook"), it reads the whole file page by page, not only the passages a search
-  picked, and cites the sections it used. A page (50,000 characters) reaches the model whole when it fits a quarter of
+  picked, and cites the sections it used. When it read only some chapters of a long file, the note of the first suggestion says how
+  many, and names the others (TRC-8, [knowledge.md](knowledge.md#the-map-of-a-long-file)). A page (50,000 characters) reaches the model whole when it fits a quarter of
   the model's context window (at most 40,000 tokens, as the app's own guides); on a smaller model it is saved in the
   session and summarized, as other large tool results are. The tools only read: Explore mode lets the turn call tools
   whose names start with `list_`, `get_`, `read_`, `search_` or `view_`, never the chat's suggestions and comments
@@ -359,6 +365,10 @@ name the items and themes it was given; anything else in its answer is dropped a
   source. While `specs.open_points` is off the agent is not asked.
 - `point_changes` (REG-4) is not started here: **Suggest the changes** on the page of an assumption that was wrong starts it.
   It writes suggestions for the requirements that rest on the assumption, up to 100 of them, and proposes follow-ups of finished work items. It reads those documents and nothing else, and has no tools and no repository.
+- `explain_rule` (DBR-3.2) is not started here either: **Why?** beside a rule starts it
+  ([rule-evidence.md](rule-evidence.md#why-a-rule-is-as-it-is)). Before the agent is asked, the agent machine and the Git host are asked for the
+  commits, pull requests and tickets. Where they have nothing to say the job ends without a turn and costs nothing. It has
+  no tools and no repository. This page's routes answer its numbers only.
 - When the project has a connected repository, the agent may read its checkout; otherwise it is told that no
   repository is available. A repository connected after the project's first job joins the agent's workspace at the
   next job, and one disconnected leaves it.

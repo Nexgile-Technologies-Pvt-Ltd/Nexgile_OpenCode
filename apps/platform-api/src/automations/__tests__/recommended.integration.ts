@@ -26,6 +26,7 @@ import { auditRows } from '../../../test/helpers/audit-rows.ts'
 import { orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { createNote } from '../../knowledge/files.ts'
+import { SHIPPED_CATALOGUE } from '../recommended-catalogue.ts'
 import { CODE_DRIFT, mutableCatalogue, REVIEW_DESIGN, UNSHIPPED } from './recommended-fixtures.ts'
 
 setDefaultTimeout(60_000)
@@ -48,14 +49,14 @@ const update = (who: Person, automationId: string, version: number) => call(who,
 const getA = (who: Person, id: string) => call(who, 'GET', `${org()}/automations/${id}`)
 
 /** A private project of A with the editor and the viewer in it (its writing-rules skills come with it). */
-async function project(): Promise<string> {
+async function project(kind: 'project' | 'programme' = 'project'): Promise<string> {
   const key = `RC${String.fromCharCode(65 + (keys % 26))}${String.fromCharCode(65 + (Math.floor(keys / 26) % 26))}`
   keys++
   return w.t.db.withOrg(
     A,
     async (tx) => {
       const actor = { userId: P.owner.userId, source: 'person' as const }
-      const p = await createProject(tx, sctx, actor, { name: `Recommended ${key}`, key, description: 'AUTO-2', visibility: 'private' })
+      const p = await createProject(tx, sctx, actor, { name: `Recommended ${key}`, key, description: 'AUTO-2', visibility: 'private', kind })
       await putMember(tx, sctx, actor, p.id, P.editor.userId, 'editor')
       await putMember(tx, sctx, actor, p.id, P.viewer.userId, 'viewer')
       return p.id
@@ -239,6 +240,23 @@ describe('Add', () => {
     expect((await later.call(P.editor, 'GET', `${org()}/spec-projects/${p}/recommended-automations`)).body.items.map((e: { id: string }) => e.id)).toContain(UNSHIPPED.id)
     expect((await later.call(P.editor, 'POST', `${org()}/spec-projects/${p}/recommended-automations/${UNSHIPPED.id}/add`)).status).toBe(201)
     expect(await countIn(p)).toBe(1)
+  })
+
+  test('SGN-4.2: an entry for programmes alone is offered and added in a programme, and in a project neither', async () => {
+    const shipped = w.app({ deps: { recommendedAutomations: SHIPPED_CATALOGUE } })
+    const [ordinary, programme] = [await project(), await project('programme')]
+    const offered = async (id: string) => (await shipped.call(P.editor, 'GET', `${org()}/spec-projects/${id}/recommended-automations`)).body.items.map((e: { id: string }) => e.id)
+    expect(await offered(ordinary)).not.toContain('programme-week')
+    expect(await offered(programme)).toContain('programme-week')
+    const adds = (who: Person, id: string) => shipped.call(who, 'POST', `${org()}/spec-projects/${id}/recommended-automations/programme-week/add`)
+    expect(errorOf(await adds(P.owner, ordinary))[0]).toBe(404)
+    // it writes as the person who adds it, and only those who run the programme may write its weekly state
+    const refused = await adds(P.editor, programme)
+    expect(errorOf(refused)).toEqual([422, 'invalid_action', 'run_as_not_allowed'])
+    const added = await adds(P.owner, programme)
+    expect(added.status).toBe(201)
+    expect(added.body.automation).toMatchObject({ enabled: false, trigger: { type: 'schedule', cron: '0 14 * * 5' } })
+    expect(await countIn(ordinary)).toBe(0)
   })
 
   test('the same Idempotency-Key makes one automation; the kill switch refuses Add', async () => {

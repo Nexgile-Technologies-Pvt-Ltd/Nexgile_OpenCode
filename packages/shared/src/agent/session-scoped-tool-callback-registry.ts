@@ -17,6 +17,7 @@ import type { ComputerUseFns } from '../computer-use/types.ts';
 import type { ComputerUseModelSupport } from '../computer-use/tool.ts';
 import type { DevServerFns } from '../dev-servers/types.ts';
 import type { BrowserModelVision } from './browser-screenshot-result.ts';
+import type { SessionReadScope } from './core/read-scope.ts';
 import type { AuthRequest } from '@nexgile/session-tools-core';
 import { debug } from '../utils/debug.ts';
 
@@ -272,6 +273,22 @@ export function setSessionVerbatim(sessionId: string, verbatim: boolean): void {
 /** Whether the session's messages reach the model as written (`setSessionVerbatim`). */
 export function isVerbatimSession(sessionId: string | undefined): boolean {
   return !!sessionId && verbatimSessions.has(sessionId);
+}
+
+// RPO-7.2: sessions that may read only some places of one repository (an answer that works on one area of a long
+// recovery run). `core/read-scope.ts` refuses everything else; the search tools' results, the code graph and the history
+// of lines leave out what is outside.
+const readScopes = new Map<string, SessionReadScope>();
+
+/** Keeps a session to the places of `scope`, or with null lets it read what every session may. */
+export function setSessionReadScope(sessionId: string, scope: SessionReadScope | null): void {
+  if (scope) readScopes.set(sessionId, scope);
+  else readScopes.delete(sessionId);
+}
+
+/** All that the session may read; undefined for a session that is not kept to some places. */
+export function getSessionReadScope(sessionId: string | undefined): SessionReadScope | undefined {
+  return sessionId ? readScopes.get(sessionId) : undefined;
 }
 
 // MSH-07: the sessions started by new_task / new_parallel_tasks, and how each hands its result

@@ -17,8 +17,9 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { RequirementSource } from '@nexgile/platform-client'
+import type { KnowledgeValidityBody, RequirementSource } from '@nexgile/platform-client'
 import { useFlag } from '../../shell/flags'
+import { KNOWLEDGE_VALIDITY_FLAG } from '../knowledge/validity-model'
 import { useShellSearch } from '../../shell/router'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -147,6 +148,9 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   const [onlyToCheck, setOnlyToCheck] = useState(false)
   const [withoutOpen, setWithoutOpen] = useState(false)
   const [confirming, setConfirming] = useState<string | null>(null)
+  const validityOn = useFlag(KNOWLEDGE_VALIDITY_FLAG, orgId)
+  /** TRC-4: the source whose days are being saved. */
+  const [dating, setDating] = useState<string | null>(null)
   const [confirmProblem, setConfirmProblem] = useState<SourceItemProps['confirmProblem']>(null)
 
   // a mark was pressed: its place, or the heading when the place is no longer listed
@@ -231,6 +235,22 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
     )
   }
 
+  const setDays = async (source: RequirementSource, body: KnowledgeValidityBody): Promise<string | null> => {
+    setDating(source.id)
+    setNotice(null)
+    try {
+      store.put(await client.call('specs.sources.validity.set', { params: { orgId, documentId, sourceId: source.id }, body }))
+      setNotice(t(body.validity ? 'specs.sources.validity.saved' : 'specs.sources.validity.undone'))
+      return null
+    } catch (error) {
+      void store.refresh()
+      const problem = sourceProblem(error)
+      return t(problem.key, problem.values)
+    } finally {
+      setDating(null)
+    }
+  }
+
   if (snapshot.status === 'off') return <Notice tone="info">{t('specs.sources.errors.off')}</Notice>
   const shared = ctx.shared === true
   const anyComment = comments.list().some((thread) => thread.comments.some((c) => !c.deletedAt))
@@ -268,6 +288,8 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
         onRemove={mayEdit && !version ? setRemoving : null}
         onReplace={mayEdit && !version ? setReplacing : null}
         onStillRight={!version && mayConfirmSources(ctx) ? stillRight : null}
+        onDays={!version && validityOn && mayConfirmSources(ctx) ? setDays : null}
+        dating={dating}
         codeOn={evidence}
         framesOn={frames}
         confirming={confirming}

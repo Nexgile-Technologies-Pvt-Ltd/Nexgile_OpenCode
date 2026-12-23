@@ -21,7 +21,8 @@ described in [knowledge.md](knowledge.md), tokens in [api-tokens.md](../cloud/ap
   counts as a new one.
 
 Everyone who sees a project's files sees the ones a script pushed. The permissions a document has at its source are not
-taken over: push only what every reader of the project may read.
+taken over: push only what every reader of the project may read. (A
+[connected source](knowledge.md#who-reads-the-copies) can take them over.)
 
 ## How a run works
 

@@ -6,6 +6,7 @@ import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  LONG_KNOWLEDGE_FILE_RULES,
   buildSpecAgentJobPrompt,
   checkSpecAgentJobRequest,
   explainSpecAgentDocumentReply,
@@ -259,6 +260,12 @@ describe('buildSpecAgentJobPrompt', () => {
       expect(p).toContain('(Knowledge: <file>, <section>)');
     });
 
+    it('TRC-8: how to read a long file stands there while its outline can be read', () => {
+      const p = buildSpecAgentJobPrompt({ ...base, tools: { ...tools, outline: true }, knowledge: [snippet] });
+      expect(p).toContain(`- ${LONG_KNOWLEDGE_FILE_RULES} The chapters you did not read are named with your suggestions.`);
+      for (const without of [tools, { ...tools, knowledge: false, outline: true }]) expect(buildSpecAgentJobPrompt({ ...base, tools: without, knowledge: [snippet] })).not.toContain('read_knowledge_outline');
+    });
+
     it('leaves the knowledge tools out while specs.knowledge is off', () => {
       const p = buildSpecAgentJobPrompt({ ...base, tools: { ...tools, knowledge: false }, knowledge: [snippet] });
       expect(p).toContain('## Specs tools');
@@ -366,6 +373,11 @@ describe('buildSpecAgentJobPrompt', () => {
     const old = buildSpecAgentJobPrompt({ ...base, target: 'design', codeSnippets: [{ repository: 'acme/app', path: 'src/form.vb', startLine: 1, endLine: 2, text: 'Dim Größe', charset: 'Windows-1252" x="' }] });
     expect(old).toContain('<untrusted_code repository="acme/app" path="src/form.vb" lines="1-2" charset="Windows-1252&quot; x=&quot;">\nDim Größe\n</untrusted_code>');
     expect(old).toContain('charset names the character set of a file that is not in UTF-8; the passage is shown converted.');
+    // CIX-8: a process or a decision table is in words, not as the file writes it
+    expect(p).not.toContain('in-words');
+    const table = buildSpecAgentJobPrompt({ ...base, target: 'design', codeSnippets: [{ repository: 'acme/app', path: 'rules/discount.dmn', startLine: 119, endLine: 130, text: '| 10 | "gold" | 9.5 |', inWords: 'DMN" y="' }] });
+    expect(table).toContain('<untrusted_code repository="acme/app" path="rules/discount.dmn" lines="119-130" in-words="DMN&quot; y=&quot;">\n| 10 | "gold" | 9.5 |\n</untrusted_code>');
+    expect(table).toContain('the passage says in words what the file holds, and lines are those of the file.');
     expect(buildSpecAgentJobPrompt({ ...base, codeSnippets: [{ ...snippet(1), text: '' }] })).not.toContain("Passages of the project's code");
   });
 

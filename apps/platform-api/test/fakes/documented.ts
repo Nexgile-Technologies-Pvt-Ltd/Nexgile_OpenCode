@@ -3,7 +3,8 @@
  * and ids. `test/fake-documents-shapes.test.ts` compares each fake answer with them: what an example has, the fake's answer
  * has too, with the same kind of value, and it has nothing beside it that the page (or `also`) does not name.
  *
- * Read on 22 December 2026, Figma's on 23 December. When a page changes, change the example and the fake together.
+ * Read on 22 December 2026, Figma's and the lists and pages of a site (SRC-14, #917) on 23 December. When a page changes,
+ * change the example and the fake together.
  */
 export interface Documented {
   name: string
@@ -27,6 +28,13 @@ const ODATA = 'https://learn.microsoft.com/en-us/graph/paging'
 const SHAREPOINT_REST = 'https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531432(v=office.15)'
 const app = { application: { id: '89ea5c94-7736-4e25-95ad-3fa95f62b66e', displayName: 'Rules reader' } }
 const itemFields = (at: string) => Object.fromEntries(['@microsoft.graph.downloadUrl', 'createdBy', 'createdDateTime', 'eTag', 'cTag', 'lastModifiedBy', 'lastModifiedDateTime', 'parentReference', 'webUrl', 'fileSystemInfo', 'size', 'folder', 'file', 'root', 'name'].map((k) => [`${at}${k}`, DRIVE_ITEM]))
+
+const LIST = `${LEARN}/resources/list?view=graph-rest-1.0`
+const LIST_ITEM = `${LEARN}/resources/listitem?view=graph-rest-1.0`
+const COLUMN = `${LEARN}/resources/columndefinition?view=graph-rest-1.0`
+const PAGE = `${LEARN}/resources/basesitepage?view=graph-rest-1.0`
+const from = (page: string, ...paths: string[]) => Object.fromEntries(paths.map((path) => [path, page]))
+const sitePage = { '@odata.type': '#microsoft.graph.sitePage', '@odata.etag': '"{5FA48F95-2FDF-40E8-A28C-6D0D8345BCD2},8"', eTag: '"{5FA48F95-2FDF-40E8-A28C-6D0D8345BCD2},8"', id: '5fa48f95-2fdf-40e8-a28c-6d0d8345bcd2', lastModifiedDateTime: '2026-04-16T08:37:51Z', name: 'Travel.aspx', webUrl: 'https://fabrikam.sharepoint.com/SitePages/Travel.aspx', title: 'Travel', pageLayout: 'article', showComments: false, showRecommendedPages: false, createdBy: { user: { displayName: 'Mia Member', email: 'mia@fabrikam.test' } }, lastModifiedBy: { user: { displayName: 'Mia Member', email: 'mia@fabrikam.test' } }, parentReference: { siteId: '45bb2a3b-0a4e-46f4-8c68-749c3fea75d3' }, publishingState: { level: 'draft', versionId: '0.4' } }
 
 export const GRAPH_ANSWERS = {
   token: {
@@ -89,6 +97,46 @@ export const GRAPH_ANSWERS = {
     name: 'a shortcut to another library', source: `${LEARN}/resources/remoteitem?view=graph-rest-1.0`,
     also: { '@odata.context': ODATA, id: DRIVE_ITEM },
     example: { remoteItem: { id: '1312abc!1231', name: 'Shared folder', folder: { childCount: 2 }, parentReference: { driveId: '1312def', driveType: 'documentLibrary' } } },
+  },
+  lists: {
+    name: 'the lists of a site', source: `${LEARN}/list-list?view=graph-rest-1.0`,
+    also: { ...from(ODATA, '@odata.context', 'value.@odata.etag'), ...from(LIST, 'value.displayName', 'value.description', 'value.webUrl', 'value.eTag', 'value.list.contentTypesEnabled') },
+    example: { value: [{ id: 'b57af081-936c-4803-a120-d94887b03864', name: 'Countries', createdDateTime: '2026-08-30T08:32:00Z', lastModifiedDateTime: '2026-08-30T08:32:00Z', list: { hidden: false, template: 'genericList' } }] },
+  },
+  listColumns: {
+    name: 'the columns of a list', source: `${LEARN}/list-list-columns?view=graph-rest-1.0`,
+    also: { '@odata.context': ODATA, ...from(COLUMN, 'value.columnGroup', 'value.enforceUniqueValues', 'value.hidden') },
+    example: { value: [{ description: '', displayName: 'Title', id: '99ddcf45-e2f7-4f17-82b0-6fba34445103', indexed: false, name: 'Title', readOnly: false, required: false, text: { allowMultipleLines: false, appendChangesToExistingText: false, linesForEditing: 0, maxLength: 255 } }] },
+  },
+  listItems: {
+    name: 'the rows of a list with some of their columns', source: `${LEARN}/listitem-list?view=graph-rest-1.0`,
+    also: from(ODATA, '@odata.context', 'value.@odata.etag', 'value.fields.@odata.etag'),
+    example: { value: [{ id: '2', fields: { Name: 'Gadget', Color: 'Red', Quantity: 503 } }] },
+  },
+  listDelta: {
+    name: 'the rows of a list that changed, with another page', source: `${LEARN}/listitem-delta?view=graph-rest-1.0`,
+    also: { ...from(ODATA, '@odata.context', 'value.@odata.etag'), 'value.createdBy': LIST_ITEM, 'value.lastModifiedBy': LIST_ITEM },
+    example: { value: [{ createdDateTime: '2026-06-02T22:46:58Z', eTag: '"{12AD05BB-59B8-43AA-9456-77C44E9BC066},756"', id: '1', lastModifiedDateTime: '2026-10-14T23:27:27Z', webUrl: 'http://fabrikam.sharepoint.com/Lists/Countries/1_.000', createdBy: { user: { displayName: 'Mia Member' } }, parentReference: { siteId: '12AD05BB-59B8-43AA-9456-77C44E9BC066' }, contentType: { id: '0x00123456789abc', name: 'Folder' } }], '@odata.nextLink': 'https://graph.microsoft.com/v1.0/sites/fabrikam.sharepoint.com,2C712604,2D2244C3/lists/22e03ef3-6ef4-424d-a1d3-92a337807c30/items/delta?token=1230919asd190410jlka' },
+  },
+  listDeltaGone: {
+    name: 'a row of a list that is gone, on the last page', source: `${LEARN}/listitem-delta?view=graph-rest-1.0`,
+    also: { '@odata.context': ODATA },
+    example: { value: [{ id: '3', parentReference: { siteId: '12AD05BB-59B8-43AA-9456-77C44E9BC066' }, contentType: { id: '0x00123456789abc', name: 'Document' }, deleted: { state: 'deleted' } }], '@odata.deltaLink': 'https://graph.microsoft.com/v1.0/sites/fabrikam.sharepoint.com,2C712604,2D2244C3/lists/22e03ef3-6ef4-424d-a1d3-92a337807c30/items/delta?token=1230919asd190410jlka' },
+  },
+  pages: {
+    name: 'the pages of a site', source: `${LEARN}/basesitepage-list?view=graph-rest-1.0`,
+    also: { '@odata.context': ODATA, 'value.createdDateTime': PAGE, ...from(DRIVE_ITEM, 'value.createdBy.user.id', 'value.lastModifiedBy.user.id') },
+    example: { value: [sitePage] },
+  },
+  pageContent: {
+    name: 'a page with its sections and web parts', source: `${LEARN}/sitepage-get?view=graph-rest-1.0`,
+    also: { ...from(ODATA, '@odata.context'), createdDateTime: PAGE, ...from(DRIVE_ITEM, 'createdBy.user.id', 'lastModifiedBy.user.id') },
+    example: { ...sitePage, canvasLayout: { horizontalSections: [{ layout: 'oneColumn', id: '1', emphasis: 'neutral', columns: [{ id: '1', width: 12, webparts: [{ '@odata.type': '#oneDrive.textWebPart', id: 'f6d0ef70-c977-45e4-ae4b-4676a30d5aab', innerHtml: '<h1>sample content</h1>' }] }] }] } },
+  },
+  webPart: {
+    name: 'a web part that is no text', source: `${LEARN}/resources/standardwebpart?view=graph-rest-1.0`,
+    also: from(`${LEARN}/resources/webpartdata?view=graph-rest-1.0`, 'data'),
+    example: { '@odata.type': '#microsoft.graph.standardWebPart', id: 'string (identifier)', webPartType: 'string', data: { title: 'string' } },
   },
   permissionPerson: {
     name: 'a permission of a person, from a folder above', source: `${LEARN}/driveitem-list-permissions?view=graph-rest-1.0`,
@@ -259,7 +307,7 @@ const jiraFieldMetaDc = { ...jiraFieldMeta, fieldId: 'priority', schema: { type:
 
 export const JIRA_DATA_CENTER_ANSWERS = {
   myself: { name: "the token's account", source: `${JIRA_DC}/api-group-myself/`, example: { ...jiraPersonDc, locale: 'en_US', groups: { size: 1, items: [] }, applicationRoles: { size: 1, items: [] } } },
-  projects: { name: 'the projects', source: `${JIRA_DC}/api-group-project/`, example: [{ self: 'https://…', id: '10000', key: 'SHOP', name: 'Shop', avatarUrls: jiraAvatars, archived: false }] },
+  projects: { name: 'the projects', source: `${JIRA_DC}/api-group-project/`, also: { projectTypeKey: `${JIRA_DC}/api-group-project/` }, example: [{ self: 'https://…', id: '10000', key: 'SHOP', name: 'Shop', avatarUrls: jiraAvatars, archived: false }] },
   statuses: { name: "a project's types, with the statuses of each", source: `${JIRA_DC}/api-group-project/`, example: [{ self: 'https://…', id: '1', name: 'Bug', subtask: false, statuses: [jiraStatus] }] },
   fields: { name: 'the fields', source: `${JIRA_DC}/api-group-field/`, also: { 'schema.items': `${JIRA_DC}/api-group-field/`, 'schema.custom': `${JIRA_DC}/api-group-field/`, 'schema.customId': `${JIRA_DC}/api-group-field/`, 'schema.system': `${JIRA_DC}/api-group-field/` }, example: [{ id: 'summary', name: 'Summary', custom: false, orderable: true, navigable: true, searchable: true, clauseNames: ['summary'], schema: { type: 'string' } }] },
   permissions: { name: 'what the account may do', source: `${JIRA_DC}/api-group-mypermissions/`, also: { 'permissions.EDIT_ISSUES.key': `${JIRA_DC}/api-group-mypermissions/` }, example: { permissions: { EDIT_ISSUES: { id: '12', name: 'Edit Issues', type: 'PROJECT', description: '', havePermission: true } } } },

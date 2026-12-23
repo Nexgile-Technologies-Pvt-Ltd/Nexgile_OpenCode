@@ -211,7 +211,7 @@ describe('said by the source', () => {
     const at = await project()
     const [connection, source] = [crypto.randomUUID(), crypto.randomUUID()]
     await w.t.admin`insert into knowledge_connections (id, org_id, kind, name, config, credential_encrypted) values (${connection}, ${A}, 'sharepoint', ${`Sites ${made}`}, '{}'::jsonb, ''::bytea)`
-    await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, connection_id) values (${source}, ${A}, ${at}, 'sharepoint', 'Library', ${connection})`
+    await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, connection_id, readers_rule) values (${source}, ${A}, ${at}, 'sharepoint', 'Library', ${connection}, 'everyone')`
     const id = await add(at, 'sourced.docx', '# Sourced\n\nThe heronrate is 12.')
     await w.t.admin`update knowledge_files set source_id = ${source}, external_id = ${id} where id = ${id}`
     await inA((tx) => storeSourceWords(tx, id, words))

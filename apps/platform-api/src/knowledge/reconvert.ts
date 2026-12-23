@@ -141,7 +141,7 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
     const counts: ReconvertCounts = { converted: 0, kept: 0, skipped: 0, postponed: 0 }
 
     const again = async (next: Payload, waitMs: number): Promise<void> => {
-      await ctx.db.withOrg(orgId, (tx) => enqueueReconvert(tx, { orgId, ...next, ...(waitMs > 0 ? { runAt: new Date(ctx.now().getTime() + waitMs) } : {}) }), { name: 'knowledge.reconvert.again' })
+      await ctx.db.withOrg(orgId, (tx) => enqueueReconvert(tx, { orgId, ...next, ...(waitMs > 0 ? { runAt: new Date(ctx.now().getTime() + waitMs) } : {}) }), { name: 'knowledge.reconvert.again', files: 'platform' })
     }
     const wait = async (reason: 'switch_off' | 'busy', waitMs: number): Promise<ReconvertRun> => {
       await again({ after, tries }, waitMs)
@@ -154,7 +154,7 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
     running = true
     const started = performance.now()
     try {
-      const files = await ctx.db.withOrg(orgId, (tx) => candidates(tx, after, batch), { name: 'knowledge.reconvert.next' })
+      const files = await ctx.db.withOrg(orgId, (tx) => candidates(tx, after, batch), { name: 'knowledge.reconvert.next', files: 'platform' })
       let reached = after
       /** The last file before the ones in a row that could not be read. */
       let resumeAt = after
@@ -191,7 +191,7 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
         return finish('continues')
       }
       // Stopped, or at the end of the list: are any left that could not be read?
-      const left = stopped || (await ctx.db.withOrg(orgId, (tx) => candidates(tx, FIRST_ID, 1), { name: 'knowledge.reconvert.next' })).length > 0
+      const left = stopped || (await ctx.db.withOrg(orgId, (tx) => candidates(tx, FIRST_ID, 1), { name: 'knowledge.reconvert.next', files: 'platform' })).length > 0
       if (!left) return finish('finished')
       const failed = progress ? 1 : tries + 1
       if (failed >= RECONVERT_TRIES) {
@@ -251,7 +251,7 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
         if (leftOut) await nameLeftOut(tx, file.fileId, file.version, leftOut.places)
         return { ...done, before }
       },
-      { name: 'knowledge.reconvert.store' },
+      { name: 'knowledge.reconvert.store', files: 'platform' },
     ).catch((err: unknown) => {
       if (err instanceof SecretsRefused) return err.finding
       throw err
@@ -275,7 +275,7 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
         await storeReadingReport(tx, { fileId: file.fileId, version: file.version, report, converterVersion: KNOWLEDGE_CONVERTER_VERSION })
         return true
       },
-      { name: 'knowledge.reconvert.image' },
+      { name: 'knowledge.reconvert.image', files: 'platform' },
     )
     return stored ? 'converted' : 'skipped'
   }
@@ -292,7 +292,7 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
         await storeReadingReport(tx, { fileId: file.fileId, version: file.version, report, converterVersion: KNOWLEDGE_CONVERTER_VERSION })
         return true
       },
-      { name: 'knowledge.reconvert.keep' },
+      { name: 'knowledge.reconvert.keep', files: 'platform' },
     )
     if (!kept) return 'skipped'
     get().metrics?.notes.inc({ code: note.code })
@@ -365,7 +365,7 @@ export async function startReconvert(db: Db, plan: ReconvertPlan, now: Date): Pr
         await enqueueReconvert(tx, { orgId, after: FIRST_ID, tries: 0, runAt })
         return true
       },
-      { name: 'knowledge.reconvert.start' },
+      { name: 'knowledge.reconvert.start', files: 'platform' },
     )
     if (queued) started += 1
     before += files

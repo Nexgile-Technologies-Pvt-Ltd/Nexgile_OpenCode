@@ -140,6 +140,33 @@ describe.skipIf(!vector)('the search by meaning', () => {
     expect(await w.t.db.withUser(c.members.A.owner.userId, foreign)).toEqual([])
   })
 
+  test('a file of a list for named people is found by them alone, one by one and by the index, also in the way the release before asks', async () => {
+    const [limited, open] = [await aFile('A', 'contract.md', '# Refund\n\nEvery refund is paid back.'), await aFile('A', 'open.md', '# A\n\nThe refund of an outage.')]
+    const inside = await aFile('A', 'annex.md', '# Refund\n\nA refund within a day.')
+    await w.t.admin`update knowledge_files set attached_to = ${limited} where id = ${inside}`
+    await fillMeaning(w, model)
+    const list = Bun.randomUUIDv7()
+    await w.t.admin`insert into demand_lists (id, org_id, project_id, name, kind, is_limited, file_ids) values (${list}, ${orgOf('A')}, ${projects.A}, 'Contract', 'contract', true, ${`{${limited}}`}::uuid[])`
+    await w.t.admin`insert into demand_list_members (org_id, list_id, user_id) values (${orgOf('A')}, ${list}, ${c.members.A.editor.userId})`
+    const question = vectorLiteral(meaningOf('refund'))
+    const names = (userId: string | undefined) =>
+      w.t.db.withOrg(
+        orgOf('A'),
+        async (tx) => {
+          const now = (exact: number) => tx.sql<{ name: string }>`select name from knowledge_search_meaning(${model.model}, ${question}::real[], true, ${projects.A}::uuid, 50, 0::real, '{}'::text[], null::text, ${exact})`
+          const before = tx.sql<{ name: string }>`select name from knowledge_search_meaning(${model.model}, ${question}::real[], true, ${projects.A}::uuid, 50, 0::real, false)`
+          return [await now(10_000), await now(0), await before].map((rows) => rows.map((r) => r.name).sort())
+        },
+        userId ? { userId } : {},
+      )
+    const all = ['annex.md', 'contract.md', 'open.md']
+    expect(await names(c.members.A.owner.userId)).toEqual([['open.md'], ['open.md'], ['open.md']])
+    expect(await names(c.members.A.editor.userId)).toEqual([all, all, all])
+    // a job of the platform, for nobody by name
+    expect(await names(undefined)).toEqual([all, all, all])
+    expect((await search('refund')).hits.map((h) => h.fileId)).toEqual([open])
+  })
+
   test('a small organisation beside a large one, whose passages are all nearer, finds its own; so does a larger one by the index', async () => {
     const question = vectorLiteral(meaningOf('refund'))
     /** A file with `count` passages whose vectors speak of `about`, each a little different. */

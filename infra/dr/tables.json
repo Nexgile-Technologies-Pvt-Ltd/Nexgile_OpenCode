@@ -80,6 +80,18 @@
   "code_imports": {
     "optional": true
   },
+  "contract_scope_marks": {
+    "optional": true
+  },
+  "control_follows": {
+    "optional": true
+  },
+  "control_proofs": {
+    "optional": true
+  },
+  "control_states": {
+    "optional": true
+  },
   "cutover_entries": {
     "optional": true
   },
@@ -99,6 +111,12 @@
     "optional": true
   },
   "demand_answers": {
+    "optional": true
+  },
+  "demand_list_members": {
+    "optional": true
+  },
+  "demand_list_projects": {
     "optional": true
   },
   "demand_lists": {
@@ -257,6 +275,9 @@
   "knowledge_links": {
     "optional": true
   },
+  "knowledge_list_readers": {
+    "optional": true
+  },
   "knowledge_never_copied": {
     "optional": true
   },
@@ -270,6 +291,15 @@
   "knowledge_picture_descriptions": {
     "optional": true
   },
+  "knowledge_principal_members": {
+    "optional": true
+  },
+  "knowledge_principals": {
+    "optional": true
+  },
+  "knowledge_reader_lists": {
+    "optional": true
+  },
   "knowledge_removal_places": {
     "optional": true
   },
@@ -280,6 +310,12 @@
     "optional": true
   },
   "knowledge_passages": {
+    "optional": true
+  },
+  "knowledge_chapters": {
+    "optional": true
+  },
+  "knowledge_reads": {
     "optional": true
   },
   "knowledge_source_folders": {
@@ -422,6 +458,21 @@
   "parity_records": {
     "optional": true
   },
+  "parity_run_groups": {
+    "optional": true
+  },
+  "parity_run_rows": {
+    "optional": true
+  },
+  "parity_run_rules": {
+    "optional": true
+  },
+  "parity_run_sums": {
+    "optional": true
+  },
+  "parity_runs": {
+    "optional": true
+  },
   "parity_steps": {
     "optional": true
   },
@@ -438,6 +489,15 @@
     "optional": true
   },
   "programme_projects": {
+    "optional": true
+  },
+  "programme_release_projects": {
+    "optional": true
+  },
+  "programme_releases": {
+    "optional": true
+  },
+  "programme_weeks": {
     "optional": true
   },
   "project_places": {
@@ -457,6 +517,12 @@
     "counts": false
   },
   "recovery_areas": {
+    "optional": true
+  },
+  "recovery_documents": {
+    "optional": true
+  },
+  "recovery_jobs": {
     "optional": true
   },
   "recovery_runs": {
@@ -612,6 +678,12 @@
     "optional": true
   },
   "spec_github_deliveries": {
+    "optional": true
+  },
+  "spec_impact_approvals": {
+    "optional": true
+  },
+  "spec_impact_marks": {
     "optional": true
   },
   "spec_impact_reports": {

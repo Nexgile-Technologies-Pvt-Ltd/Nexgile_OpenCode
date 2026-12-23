@@ -28,7 +28,7 @@ import type { FileAttachment } from '../utils/files.ts';
 import { expandPath } from '../utils/paths.ts';
 import { buildTransferredSessionContext } from './conversation-summary.ts';
 import { createdPrUrl } from '../pr-watch/rules.ts';
-import { getSessionScopedToolCallbacks, isVerbatimSession, noteDelegatedModelTurn } from './session-scoped-tool-callback-registry.ts';
+import { getSessionReadScope, getSessionScopedToolCallbacks, isVerbatimSession, noteDelegatedModelTurn } from './session-scoped-tool-callback-registry.ts';
 import type { ThinkingLevel } from './thinking-levels.ts';
 import type { AgentProfile } from '@nexgile/session-tools-core';
 import { DEFAULT_THINKING_LEVEL, normalizeThinkingLevel } from './thinking-levels.ts';
@@ -2556,6 +2556,8 @@ ${formattedMessages}
     if (this.isMiniAgent()) return null;
     // A /compact turn takes no context (text around it would become compaction instructions)
     if (/^\/compact(\s|$)/i.test(message.trim())) return null;
+    // RPO-7.2: a session kept to some places gets no text of files outside them, such as the AGENTS.md of a folder above
+    if (getSessionReadScope(this.config.session?.id)) return null;
     try {
       const workspaceRootPath = this.config.workspace?.rootPath;
       if (!workspaceRootPath) return null;

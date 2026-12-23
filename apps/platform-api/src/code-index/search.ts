@@ -16,6 +16,7 @@
  * `code_index_search_total{result}` and `code_index_search_seconds`.
  */
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
+import { RULES_LANGUAGES, type RulesLanguage } from '@nexgile/shared/codebase-index/readers'
 import { CODE_INDEX_LIMITS, type CodeIndexRepoStatus, type CodeIndexSearchResult } from '@nexgile/shared/protocol'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { RunnerCallError } from '../modules/runners/call-runner.ts'
@@ -33,6 +34,8 @@ export interface CodeSnippet {
   related?: string[]
   /** The character set of a file that is not in UTF-8, as `Windows-1252` (CIX-9). */
   charset?: string
+  /** The text says in words what the lines of a process or a decision table hold: `BPMN`, `DMN` (CIX-8). */
+  inWords?: RulesLanguage
 }
 
 export type CodeSearchResult = 'hits' | 'empty' | 'asleep' | 'indexing' | 'disabled' | 'error'
@@ -119,13 +122,15 @@ export function snippetsOf(repository: string, answer: Partial<CodeIndexSearchRe
     if (!h || typeof h.path !== 'string' || !h.path || h.path.length > PATH_MAX || typeof h.text !== 'string') continue
     if (!Number.isInteger(h.startLine) || !Number.isInteger(h.endLine) || h.startLine < 1 || h.endLine < h.startLine) continue
     const related = relatedOf(h.related)
-    out.push({ repository, path: h.path, startLine: h.startLine, endLine: h.endLine, text: redactSecretsInText(h.text), ...(related.length > 0 ? { related } : {}), ...(typeof h.charset === 'string' && CHARSET_NAME.test(h.charset) ? { charset: h.charset } : {}) })
+    out.push({ repository, path: h.path, startLine: h.startLine, endLine: h.endLine, text: redactSecretsInText(h.text), ...(related.length > 0 ? { related } : {}), ...(typeof h.charset === 'string' && CHARSET_NAME.test(h.charset) ? { charset: h.charset } : {}), ...(isRulesLanguage(h.inWords) ? { inWords: h.inWords } : {}) })
   }
   return out
 }
 
 /** What a runner may say of a file's character set: the names of `charsetLabel`, and those of later ones. */
 const CHARSET_NAME = /^[A-Za-z0-9][A-Za-z0-9 .()-]{0,39}$/
+/** CIX-8: what a runner may say that it shows in words. */
+const isRulesLanguage = (value: unknown): value is RulesLanguage => (RULES_LANGUAGES as readonly unknown[]).includes(value)
 const HALF_WORDS = new Map([['body', 'body'], ['spec', 'specification'], ['page', 'page'], ['code', 'code file']])
 
 /** The other halves a hit names; malformed ones are dropped. */

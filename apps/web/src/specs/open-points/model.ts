@@ -7,6 +7,7 @@ import {
   OPEN_POINT_LIMITS,
   OPEN_POINT_STATES,
   OpenPoint,
+  RULE_VERDICTS,
   type CreateOpenPointBody,
   type ListOpenPointsQuery,
   type OpenPointEvent,
@@ -15,8 +16,9 @@ import {
   type OpenPointSideBody,
   type OpenPointState,
   type RequirementSourceProblem,
+  type RuleVerdict,
 } from '@nexgile/platform-client'
-import { codeOf, detailNumber, detailsOf } from '../../shell/errors'
+import { codeOf, detailNumber, detailsOf, reasonOf } from '../../shell/errors'
 import { checkTarget, emptyValues, targetOf, type AddFaults, type AddValues, type TargetKind } from '../sources/add-source'
 import { SOURCE_PROBLEM_KEYS, ticketName } from '../sources/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -31,7 +33,7 @@ export type PointStateFilter = OpenPointState | 'all'
 /** The order of the page's tabs: what waits first. */
 export const POINT_STATE_FILTERS: readonly PointStateFilter[] = ['open', 'proposed', 'decided', 'confirmed', 'wrong', 'dismissed', 'all']
 /** The states a kind of point never has: their tabs go while only that kind is asked for. */
-const NEVER: Record<OpenPointKind, readonly PointStateFilter[]> = { contradiction: ['confirmed', 'wrong'], assumption: ['decided'] }
+const NEVER: Record<OpenPointKind, readonly PointStateFilter[]> = { contradiction: ['confirmed', 'wrong'], assumption: ['decided'], behaviour: ['confirmed', 'wrong'] }
 export const statesOf = (kind: OpenPointKind | null): PointStateFilter[] => POINT_STATE_FILTERS.filter((s) => !kind || !NEVER[kind].includes(s))
 
 export interface PointFilters {
@@ -41,9 +43,11 @@ export interface PointFilters {
   owner: string | null
   /** A spec's id. */
   spec: string | null
+  /** RUL-4: what was said of a rule that looks wrong; only with that kind. */
+  verdict: RuleVerdict | null
 }
 
-export const NO_FILTERS: PointFilters = { state: 'open', kind: null, owner: null, spec: null }
+export const NO_FILTERS: PointFilters = { state: 'open', kind: null, owner: null, spec: null, verdict: null }
 
 export function pointFiltersOf(search: string): PointFilters {
   const p = new URLSearchParams(search)
@@ -51,6 +55,7 @@ export function pointFiltersOf(search: string): PointFilters {
   return {
     state: POINT_STATE_FILTERS.find((s) => s === state) ?? 'open',
     kind: OPEN_POINT_KINDS.find((k) => k === kind) ?? null,
+    verdict: kind === 'behaviour' ? (RULE_VERDICTS.find((v) => v === p.get('verdict')) ?? null) : null,
     owner: owner === 'me' || owner === 'none' || (owner && UUID.test(owner)) ? owner : null,
     spec: spec && UUID.test(spec) ? spec : null,
   }
@@ -59,22 +64,28 @@ export function pointFiltersOf(search: string): PointFilters {
 export function pointFiltersSearch(f: PointFilters): string {
   const p = new URLSearchParams()
   if (f.state !== 'open') p.set('state', f.state)
-  for (const key of ['kind', 'owner', 'spec'] as const) if (f[key]) p.set(key, f[key])
+  for (const key of ['kind', 'verdict', 'owner', 'spec'] as const) if (f[key]) p.set(key, f[key])
   const s = p.toString()
   return s ? `?${s}` : ''
 }
 
 /** Whether more than the state is asked for: an empty list then says that nothing matches. */
-export const hasPointFilters = (f: PointFilters): boolean => f.kind !== null || f.owner !== null || f.spec !== null
+export const hasPointFilters = (f: PointFilters): boolean => f.kind !== null || f.owner !== null || f.spec !== null || f.verdict !== null
 
 export const pointListQuery = (f: PointFilters, cursor?: string | null): ListOpenPointsQuery => ({
   state: f.state,
   limit: 25,
   ...(f.kind ? { kind: f.kind } : {}),
+  ...(f.verdict ? { verdict: f.verdict } : {}),
   ...(f.owner ? { owner: f.owner } : {}),
   ...(f.spec ? { specId: f.spec } : {}),
   ...(cursor ? { cursor } : {}),
 })
+
+/** The filters with another kind: its states are others, and only a rule that looks wrong has an answer to ask for. */
+export const withKind = (f: PointFilters, kind: OpenPointKind | null): PointFilters => ({ ...f, kind, verdict: kind === 'behaviour' ? f.verdict : null, state: statesOf(kind).includes(f.state) ? f.state : 'open' })
+/** With another answer: a rule that stays or is to be fixed is decided, one that nobody can judge is open. */
+export const withVerdict = (f: PointFilters, verdict: RuleVerdict | null): PointFilters => ({ ...f, verdict, state: verdict === null || f.state === 'all' ? f.state : verdict === 'unknown' ? 'open' : 'decided' })
 
 /** How many points a tab holds. */
 export const countOf = (counts: Record<OpenPointState, number>, state: PointStateFilter): number => (state === 'all' ? OPEN_POINT_STATES.reduce((n, s) => n + counts[s], 0) : counts[state])
@@ -90,7 +101,9 @@ export const POINT_STATE_KEYS: Record<PointStateFilter, string> = {
   dismissed: 'specs.openPoints.state.dismissed',
   all: 'specs.openPoints.state.all',
 }
-export const POINT_KIND_KEYS: Record<OpenPointKind, string> = { contradiction: 'specs.openPoints.kind.contradiction', assumption: 'specs.openPoints.kind.assumption' }
+export const POINT_KIND_KEYS: Record<OpenPointKind, string> = { contradiction: 'specs.openPoints.kind.contradiction', assumption: 'specs.openPoints.kind.assumption', behaviour: 'specs.openPoints.kind.behaviour' }
+/** RUL-4: what was said of a rule that looks wrong. */
+export const VERDICT_KEYS: Record<RuleVerdict, string> = { keep: 'specs.openPoints.verdict.keep', fix: 'specs.openPoints.verdict.fix', unknown: 'specs.openPoints.verdict.unknown' }
 
 /** Today where the reader is, as `YYYY-MM-DD`. */
 export function today(now: number): string {
@@ -119,6 +132,9 @@ const EVENT_KEYS = {
   comment: 'specs.openPoints.history.comment',
   dismissed: 'specs.openPoints.history.dismissed',
   reopened: 'specs.openPoints.history.reopened',
+  keep: 'specs.openPoints.history.keep',
+  fix: 'specs.openPoints.history.fix',
+  wording: 'specs.openPoints.history.wording',
 } as const
 
 /** One line of a point's history: its sentence and what it needs. */
@@ -134,6 +150,10 @@ export function eventWords(e: OpenPointEvent, sides: readonly OpenPointSide[], t
       return e.dueOn ? t('specs.openPoints.history.due', { who, day: day(e.dueOn) }) : t('specs.openPoints.history.noDue', { who })
     case 'decided':
       return side >= 0 ? t('specs.openPoints.history.decidedSide', { who, n: side + 1 }) : t('specs.openPoints.history.decided', { who })
+    case 'unknown':
+      return t('specs.openPoints.history.unknown', { who, person: e.personName ?? t('specs.project.activity.someone'), day: e.dueOn ? day(e.dueOn) : '' })
+    case 'bug':
+      return t('specs.openPoints.history.bug', { who, bug: e.body ?? '' })
     case 'linked':
       return t('specs.openPoints.history.linked', { who, what: e.body ?? '' })
     case 'unlinked':
@@ -144,7 +164,8 @@ export function eventWords(e: OpenPointEvent, sides: readonly OpenPointSide[], t
 }
 
 /** The text under a line of the history: a comment, a decision and its reason, the words before they were changed. */
-export const eventText = (e: OpenPointEvent): { body: string | null; before: boolean; reason: string | null } => ({ body: e.event === 'comment' || e.event === 'decided' || e.event === 'confirmed' || e.event === 'wrong' || e.event === 'edited' ? e.body : null, before: e.event === 'edited', reason: e.reason })
+const WITH_TEXT: ReadonlySet<OpenPointEvent['event']> = new Set(['comment', 'decided', 'confirmed', 'wrong', 'edited', 'keep', 'fix'])
+export const eventText = (e: OpenPointEvent): { body: string | null; before: boolean; reason: string | null } => ({ body: WITH_TEXT.has(e.event) ? e.body : null, before: e.event === 'edited', reason: e.reason })
 
 // ---- rights ----
 
@@ -185,6 +206,8 @@ export interface PointValues {
   dueOn: string
   /** The spec it concerns, by its id; more can be added on the point's page. */
   specId: string
+  /** RUL-4: the rule that looks wrong, by its id. */
+  ruleId: string
 }
 export type SideFaults = AddFaults & { says?: { key: string; values?: Record<string, number> }; datedOn?: { key: string } }
 export interface PointFaults {
@@ -199,11 +222,19 @@ export interface PointFaults {
 }
 
 /** What the form asks first. */
-export const KIND_CHOICE_KEYS: Record<OpenPointKind, string> = { contradiction: 'specs.openPoints.add.kindContradiction', assumption: 'specs.openPoints.add.kindAssumption' }
+export const KIND_CHOICE_KEYS = { contradiction: 'specs.openPoints.add.kindContradiction', assumption: 'specs.openPoints.add.kindAssumption' } as const satisfies Partial<Record<OpenPointKind, string>>
+/** What a person adds on the page Open points; a rule that looks wrong is named where the rule is, in the Rules tab of its feature. */
+export type AddKindOfPoint = keyof typeof KIND_CHOICE_KEYS
+export const ADDED_KINDS = ['contradiction', 'assumption'] as const satisfies readonly AddKindOfPoint[]
 
 let made = 0
 export const emptySide = (kind: TargetKind = 'knowledge'): SideValues => ({ id: `side-${++made}`, target: emptyValues(null, kind), says: '', datedOn: '' })
-export const emptyPoint = (specId = '', kind: OpenPointKind = 'contradiction'): PointValues => ({ kind, title: '', note: '', assumed: '', howToCheck: '', ifWrong: '', sides: [emptySide(), emptySide()], ownerId: '', dueOn: '', specId })
+export const emptyPoint = (specId = '', kind: AddKindOfPoint = 'contradiction'): PointValues => ({ kind, title: '', ruleId: '', note: '', assumed: '', howToCheck: '', ifWrong: '', sides: [emptySide(), emptySide()], ownerId: '', dueOn: '', specId })
+
+/** RUL-4: a rule that looks wrong, with one side: what speaks against it. */
+export const pointAboutRule = (ruleId: string, title: string): PointValues => ({ ...emptyPoint(), kind: 'behaviour', title: Array.from(title).slice(0, L.titleChars).join(''), ruleId, sides: [emptySide('statement')] })
+/** How many sides a point of this kind takes. */
+export const sideLimits = (kind: OpenPointKind): { min: number; max: number } => (kind === 'behaviour' ? { min: L.ruleSidesMin, max: L.ruleSidesMax } : { min: L.sidesMin, max: L.sidesMax })
 
 /** The texts of an assumption, in the order of the forms. */
 export const ASSUMPTION_FIELDS = ['assumed', 'howToCheck', 'ifWrong'] as const
@@ -252,7 +283,7 @@ export const pointBody = (values: PointValues, evenIfThere = false): CreateOpenP
   title: values.title.trim().replace(/\s+/g, ' '),
   ...(values.kind === 'assumption'
     ? { kind: 'assumption' as const, ...Object.fromEntries(ASSUMPTION_FIELDS.flatMap((f) => (values[f].trim() ? [[f, values[f].trim()]] : []))) }
-    : { sides: values.sides.map(sideBody) }),
+    : { ...(values.kind === 'behaviour' ? { kind: 'behaviour' as const, ruleId: values.ruleId } : {}), sides: values.sides.map(sideBody) }),
   ...(values.note.trim() ? { note: values.note.trim() } : {}),
   ...(values.ownerId ? { ownerId: values.ownerId } : {}),
   ...(values.dueOn ? { dueOn: values.dueOn } : {}),
@@ -269,9 +300,20 @@ export interface PointProblem extends SpecsProblem {
   exists?: number
   /** Someone else changed or decided the point: how it is now. */
   current?: OpenPoint
+  /** RUL-4: the rule, its bug or its code are not as the page shows them: it is read again. */
+  stale?: boolean
 }
 
 const LIMIT_KEYS: Readonly<Record<string, string>> = { open_points: 'specs.openPoints.errors.limitPoints', open_point_links: 'specs.openPoints.errors.limitLinks', open_point_history: 'specs.openPoints.errors.limitHistory' }
+
+/** RUL-4: why a decision about a rule, or its new words, cannot be stored as things are. */
+const CONFLICT_KEYS: Readonly<Record<string, string>> = {
+  reworded: 'specs.openPoints.errors.reworded',
+  not_in_text: 'specs.openPoints.errors.notInText',
+  bug_open: 'specs.openPoints.errors.bugOpen',
+  code_unchanged: 'specs.openPoints.errors.codeUnchanged',
+  overlap: 'specs.openPoints.errors.overlap',
+}
 
 export function pointProblem(error: unknown): PointProblem {
   const code = codeOf(error)
@@ -290,8 +332,9 @@ export function pointProblem(error: unknown): PointProblem {
     const decided = code === 'already_decided' || (current.success && current.data.decision !== null)
     return { key: decided ? 'specs.openPoints.errors.decided' : 'specs.openPoints.errors.changed', ...(current.success ? { current: current.data } : {}) }
   }
+  if (code === 'conflict') return { key: CONFLICT_KEYS[reasonOf(error) ?? ''] ?? 'specs.openPoints.errors.changed', stale: true }
   if (code === 'limit_reached') return { key: LIMIT_KEYS[String(details.limit)] ?? 'specs.project.errors.limitReached', values: { max: detailNumber(error, 'max') ?? 0 } }
-  if (code === 'feature_disabled') return { key: 'specs.openPoints.errors.off' }
+  if (code === 'feature_disabled') return { key: details.flag === 'specs.rule_decisions' ? 'specs.openPoints.errors.rulesOff' : details.flag === 'specs.tests' ? 'specs.openPoints.errors.bugsOff' : 'specs.openPoints.errors.off' }
   if (code === 'validation_failed') return { key: 'specs.openPoints.errors.invalid' }
   return specsProblem(error)
 }

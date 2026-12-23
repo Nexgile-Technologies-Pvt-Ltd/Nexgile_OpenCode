@@ -18,6 +18,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { randomBytes } from 'node:crypto'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { DocumentCodeFiles, RequirementSource, RequirementSourceList } from '@nexgile/platform-client'
+import { DISCOUNT_TABLE } from '../../../../../../packages/shared/src/codebase-index/__tests__/made-up-rules.ts'
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { createFakeGitLab, type FakeGitLab } from '../../../../test/fakes/fake-gitlab.ts'
@@ -36,6 +37,7 @@ import { rebuildDocumentLinks } from '../../design-docs/store.ts'
 import { codeSource, insertSources } from '../../requirement-sources.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { codeCheckEnv } from '../env.ts'
+import { rulesInWords } from '../in-words.ts'
 import { EVIDENCE_CHECK_JOB } from '../jobs.ts'
 import { EVIDENCE_PUSH_JOB, evidenceJobsForPush, evidencePushDedupeKey, followEvidence, registerEvidencePushes, registerEvidencePushJobs, type FollowCounts } from '../pushes.ts'
 
@@ -409,6 +411,25 @@ describe.each(['github', 'gitlab'] as const)('a push on %s', (host) => {
     expect((await sources(f.documentId)).get(ids[1]!)!.code!.commit).toBe(head)
   })
 
+  test('a row of a decision table, named by its words (CIX-8): another row above it moves it, another value marks it alone', async () => {
+    const f = await aFeature(host)
+    const path = `${f.dir}/discount.dmn`
+    await commit(host, { [path]: DISCOUNT_TABLE })
+    const row = (n: number, text = DISCOUNT_TABLE) => rulesInWords('discount.dmn', text)!.lines.filter((l) => l.rule)[n - 1]!
+    const ids = [await name(f.documentId, 1, path, row(3).from, row(3).to, { quote: row(3).text }), await name(f.documentId, 2, path, row(10).from, row(10).to, { quote: row(10).text })]
+    const lines = row(1).to - row(1).from + 1
+    const first = DISCOUNT_TABLE.split('\n').slice(row(1).from - 1, row(1).to).join('\n')
+    const more = DISCOUNT_TABLE.replace(first, `${first}\n${first.replaceAll('100', '50')}`)
+    await push(host, { [path]: more })
+    expect(await states(f.documentId, ids)).toEqual([3, 10].map((n) => `checked discount.dmn:${row(n).from + lines}-${row(n).to + lines}`))
+    await push(host, { [path]: more.replace('<text>9.5</text>', '<text>11</text>') })
+    const at = `discount.dmn:${row(10).from + lines}-${row(10).to + lines}`
+    const [third, tenth] = await states(f.documentId, ids)
+    expect(third).toBe(`checked discount.dmn:${row(3).from + lines}-${row(3).to + lines}`)
+    expect(tenth).toMatch(new RegExp(`^changed discount\\.dmn:\\d+-\\d+ now ${at.replace('.', '\\.')}$`))
+    const code = (await sources(f.documentId)).get(ids[1]!)!.code!
+    expect([code.text!.includes('9.5'), code.now!.text.includes('<text>11</text>')]).toEqual([true, true])
+  })
   test('lines with a credential, and a file in another encoding', async () => {
     const f = await aFeature(host)
     const key = `ghp_${'a1B2'.repeat(9)}`

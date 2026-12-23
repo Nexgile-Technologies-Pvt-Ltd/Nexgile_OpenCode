@@ -1,6 +1,6 @@
 /**
  * `/o/<slug>/settings/general` (WEB-07 step 2): the organisation's name and URL name (owners and admins change them;
- * everyone else reads them), Transfer ownership (owners), Leave (every member) and Delete (owners, after typing the URL
+ * everyone else reads them), its time zone (TRC-4, `OrgTimeZonePanel.tsx`), Transfer ownership (owners), Leave (every member) and Delete (owners, after typing the URL
  * name). The rules and the words of each refusal are in `general-model.ts`.
  *
  * After a new URL name is saved, the session is read again and the page moves to the new address; after a delete,
@@ -11,7 +11,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'rea
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
 import { Building2, CheckCircle2, LogOut, Shield, Trash2, UserRound, UserRoundCog } from 'lucide-react'
-import type { Member } from '@nexgile/platform-client'
+import { roleAllows, type Member } from '@nexgile/platform-client'
 import { ORG_NAME_MAX } from '../../pages/create-org'
 import { useErrorSummary } from '../../pages/error-summary'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -28,6 +28,7 @@ import { LeaveOrgDialog } from '../components/LeaveOrgDialog'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsCard } from '../components/SettingsCard'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
+import { OrgTimeZonePanel } from '../OrgTimeZonePanel'
 import { settingsPath } from '../registry'
 import { deletedWelcomePath } from '../deleted-notice'
 import { checkGeneral, generalControls, generalProblem, type GeneralProblem } from './general-model'
@@ -88,6 +89,7 @@ export default function GeneralPage() {
           {controls.canEdit ? <DetailsForm key={`${org.orgId}:${org.name}:${org.slug}`} saved={saved} onSaved={setSaved} /> : <DetailsReadOnly />}
         </SettingsCard>
       )}
+      <OrgTimeZonePanel key={org.orgId} canEdit={roleAllows(org.role, 'org.update')} />
       {transferredTo && <Notice tone="info">{t('web.settings.general.transferred', { name: transferredTo })}</Notice>}
       {controls.canTransfer && (
         <SettingsCard id="settings-general-transfer" icon={UserRoundCog} title={t('web.settings.general.transferTitle')}>

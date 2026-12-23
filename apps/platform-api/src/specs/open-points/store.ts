@@ -33,6 +33,8 @@ import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { sourcesFor, type SourceReader, type SourceRow } from '../requirement-sources.ts'
+import { rulesOfNow } from '../rule-certainty.ts'
+import { bugsOf, evidenceKeys, evidenceOf, isUnchanged, shownEvidence, stageOf, type RuleOfPoint } from './behaviour-rows.ts'
 
 const L = OPEN_POINT_LIMITS
 
@@ -41,7 +43,7 @@ const iso = (d: Date) => new Date(d).toISOString()
 
 // ---- points ----
 
-export interface OpenPointRow {
+export interface OpenPointRow extends RuleOfPoint {
   id: string
   projectId: string
   number: number
@@ -56,7 +58,6 @@ export interface OpenPointRow {
   ownerName: string | null
   dueOn: string | null
   chosenSide: string | null
-  decision: string | null
   reason: string | null
   decidedBy: string | null
   decidedByName: string | null
@@ -68,10 +69,14 @@ export interface OpenPointRow {
   updatedAt: Date
   /** REG-4: the newest agent job that suggests what a wrong assumption changes. */
   changesJobId: string | null
+  /** RUL-4: the suggestion of the rule's new words, once the fix is in the code. */
+  wordingSuggestionId: string | null
 }
 
 const COLUMNS = (tx: OrgTx) => tx.fragment`
-  p.id, p.project_id as "projectId", p.number, p.kind, p.state, p.title, p.note, p.assumed, p.how_to_check as "howToCheck", p.if_wrong as "ifWrong", p.changes_job_id as "changesJobId", p.owner_user_id as "ownerId",
+  p.id, p.project_id as "projectId", p.number, p.kind, p.state, p.title, p.note, p.assumed, p.how_to_check as "howToCheck", p.if_wrong as "ifWrong", p.changes_job_id as "changesJobId",
+  p.rule_id as "ruleId", p.rule_ref as "ruleRef", p.rule_text as "ruleText", p.rule_key as "ruleKey", p.evidence_keys as "evidenceKeys", p.verdict, p.bug_id as "bugId", p.wording_suggestion_id as "wordingSuggestionId",
+  (select w.status from spec_suggestions w where w.org_id = p.org_id and w.id = p.wording_suggestion_id) as "wordingStatus", p.owner_user_id as "ownerId",
   (select u.display_name from users u where u.id = p.owner_user_id) as "ownerName", to_char(p.due_on, 'YYYY-MM-DD') as "dueOn",
   p.chosen_side as "chosenSide", p.decision, p.reason, p.decided_by as "decidedBy", (select u.display_name from users u where u.id = p.decided_by) as "decidedByName", p.decided_at as "decidedAt",
   p.source, p.created_by as "createdBy", (select u.display_name from users u where u.id = p.created_by) as "createdByName", p.created_at as "createdAt", p.updated_at as "updatedAt"`
@@ -126,7 +131,7 @@ export type OpenPointFilter = z.output<typeof ListOpenPointsQuery>
 export async function listPointRows(tx: OrgTx, projectId: string, query: OpenPointFilter, me: readonly string[]): Promise<{ rows: OpenPointRow[]; nextCursor: string | null; counts: Record<OpenPointState, number> }> {
   const after = decodeCursor(query.cursor)
   const owners = query.owner === 'me' ? me : query.owner === undefined || query.owner === 'none' ? [] : [query.owner]
-  const where = tx.fragment`p.org_id = ${tx.orgId} and p.project_id = ${projectId} and (${query.kind ?? null}::text is null or p.kind = ${query.kind ?? null})
+  const where = tx.fragment`p.org_id = ${tx.orgId} and p.project_id = ${projectId} and (${query.kind ?? null}::text is null or p.kind = ${query.kind ?? null}) and (${query.verdict ?? null}::text is null or p.verdict = ${query.verdict ?? null})
     and (${query.owner === undefined}::boolean or (${query.owner === 'none'}::boolean and p.owner_user_id is null) or p.owner_user_id = any(${uuidArray(owners)}::uuid[])) and ${concernsCondition(tx, query)}`
   const byDate = query.state === 'open'
   // the last page row's place in the order: the day it is due (`infinity` for none), then the newest first
@@ -347,6 +352,7 @@ export async function pointsFor(tx: OrgTx, reader: SourceReader, projectId: stri
   const ids = rows.map((r) => r.id)
   const sides = await sidesFor(tx, reader, projectId, await sideRowsOf(tx, ids))
   const links = await linksFor(tx, ids)
+  const rules = await rulesFor(tx, rows)
   return rows.map((r) => ({
     id: r.id,
     projectId: r.projectId,
@@ -359,6 +365,7 @@ export async function pointsFor(tx: OrgTx, reader: SourceReader, projectId: stri
     assumed: r.assumed,
     howToCheck: r.howToCheck,
     ifWrong: r.ifWrong,
+    ...(rules.get(r.id) ?? { rule: null, verdict: null, fix: null }),
     ownerId: r.ownerId,
     ownerName: nameOf(r.ownerName),
     dueOn: r.dueOn,
@@ -371,6 +378,45 @@ export async function pointsFor(tx: OrgTx, reader: SourceReader, projectId: stri
     createdAt: iso(r.createdAt),
     updatedAt: iso(r.updatedAt),
   }))
+}
+
+/** RUL-4: the features whose rules these points are about. */
+export async function documentsOfRules(tx: OrgTx, rows: ReadonlyArray<Pick<OpenPointRow, 'ruleId'>>): Promise<string[]> {
+  return [...new Set([...(await rulesOfNow(tx, rows.flatMap((r) => (r.ruleId ? [r.ruleId] : [])))).values()].map((r) => r.documentId))]
+}
+
+/** RUL-4: the rule of each point that has one, as its document has it now, what was said of it and what a fix waits for. */
+async function rulesFor(tx: OrgTx, rows: readonly OpenPointRow[]): Promise<Map<string, Pick<OpenPoint, 'rule' | 'verdict' | 'fix'>>> {
+  const out = new Map<string, Pick<OpenPoint, 'rule' | 'verdict' | 'fix'>>()
+  const mine = rows.filter((r) => r.kind === 'behaviour')
+  if (mine.length === 0) return out
+  const rules = await rulesOfNow(tx, mine.flatMap((r) => (r.ruleId ? [r.ruleId] : [])))
+  const evidence = await evidenceOf(tx, [...rules.values()])
+  const documents = await pointDocuments(tx, [...rules.values()].map((r) => r.documentId))
+  const bugs = await bugsOf(tx, mine.flatMap((r) => (r.verdict === 'fix' && r.bugId ? [r.bugId] : [])))
+  for (const r of mine) {
+    const rule = (r.ruleId && rules.get(r.ruleId)) || null
+    const code = rule ? evidence.get(rule.id) : undefined
+    const keys = evidenceKeys(code ?? [])
+    const document = rule ? documents.get(rule.documentId) : undefined
+    // a document that was deleted has no rules any more
+    const there = rule !== null && !rule.gone && document !== undefined
+    const bug = (r.verdict === 'fix' && r.bugId && bugs.get(r.bugId)) || null
+    out.set(r.id, {
+      rule: {
+        id: rule?.id ?? null,
+        ref: rule?.ref ?? r.ruleRef,
+        text: r.ruleText ?? '',
+        now: there ? rule.text : null,
+        document: document ? documentJson(document) : null,
+        evidence: there ? shownEvidence(code) : [],
+        changed: there ? !isUnchanged(r, rule, keys) : false,
+      },
+      verdict: r.verdict,
+      fix: r.verdict === 'fix' ? { stage: stageOf(r, there ? rule : null, keys, bug), bug } : null,
+    })
+  }
+  return out
 }
 
 // ---- assumptions (REG-4) ----
@@ -398,13 +444,13 @@ export async function specAuthorOf(tx: OrgTx, pointId: string): Promise<string |
 
 // ---- approvals ----
 
-/** The open points of a kind that concern a spec: `n` in all, and the first ones by their due date (REG-1.3's dialog and refusal; REG-4's assumptions, which block only where the policy says so). */
-export async function openPointsOfSpec(tx: OrgTx, specId: string, kind: OpenPointKind, limit: number): Promise<{ n: number; items: Array<{ number: number; title: string }> }> {
+/** The open points of these kinds that concern a spec: `n` in all, and the first ones by their due date (REG-1.3's dialog and refusal; REG-4's assumptions, which block only where the policy says so). */
+export async function openPointsOfSpec(tx: OrgTx, specId: string, kinds: readonly OpenPointKind[], limit: number): Promise<{ n: number; items: Array<{ number: number; title: string }> }> {
   const [spec] = await tx.named('specs.open_points.spec')<{ projectId: string }>`select project_id as "projectId" from specs where org_id = ${tx.orgId} and id = ${specId}`
   if (!spec) return { n: 0, items: [] }
   const rows = await tx.named('specs.open_points.of_spec')<{ number: number; title: string; n: number }>`
     select p.number, p.title, count(*) over ()::int as n from open_points p
-    where p.org_id = ${tx.orgId} and p.project_id = ${spec.projectId} and p.state = 'open' and p.kind = ${kind} and ${concernsCondition(tx, { specId })}
+    where p.org_id = ${tx.orgId} and p.project_id = ${spec.projectId} and p.state = 'open' and p.kind in (select value from jsonb_array_elements_text((${{ v: [...kinds] }}::jsonb) -> 'v')) and ${concernsCondition(tx, { specId })}
     order by p.due_on asc nulls last, p.number desc limit ${limit}`
   return { n: rows[0]?.n ?? 0, items: rows.map((r) => ({ number: r.number, title: r.title })) }
 }

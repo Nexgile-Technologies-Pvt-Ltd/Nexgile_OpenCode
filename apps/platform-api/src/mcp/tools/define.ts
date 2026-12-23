@@ -26,7 +26,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { SpecsRequestMeta } from '../../specs/activity.ts'
 import type { SpecsActor } from '../../specs/authz.ts'
 import { callerKeyOf, type McpClientInfo, type McpPrincipal } from '../actor.ts'
-import { automationHoldsCall, automationRefusalScope, automationToolRefusal, confirmUnavailable, turnCallerKey, type AgentTurnRef } from '../agent-turn.ts'
+import { automationHoldsCall, automationRefusalScope, confirmUnavailable, turnCallerKey, turnToolRefusal, type AgentTurnRef } from '../agent-turn.ts'
 import { newCallScope, type McpCallScope, type ToolCallRecorder } from '../audit.ts'
 import { toolError, toolErrorOf } from '../errors.ts'
 import { withRequestId } from '../idempotency.ts'
@@ -59,6 +59,8 @@ export interface McpToolContext {
   agentTurn?: AgentTurnRef | null
   /** TST-4: the test agent turn of a `nexgile-specs-agent` token bound to one (test-turn.ts); absent otherwise. */
   testTurn?: TestTurnRef | null
+  /** TRC-8: the agent job of a `nexgile-specs-agent` token bound to one; absent otherwise. */
+  agentJob?: AgentJobRef | null
   /** Records each finished call (audit event, metrics, log); absent in tests that need none. */
   recordCall?: ToolCallRecorder
   /**
@@ -70,6 +72,12 @@ export interface McpToolContext {
 
 /** What `holdCall` answers: the pending call's id and expiry, or why it could not be kept. */
 export type HeldCallAnswer = { kind: 'held'; id: string; expiresAt: Date; message: string } | { kind: 'refused'; message: string }
+
+/** TRC-8: the agent job a token was issued for. */
+export interface AgentJobRef {
+  orgId: string
+  jobId: string
+}
 
 export interface SpecsMcpToolModule {
   name: string
@@ -228,8 +236,9 @@ export async function runTool(
     await ctx.recordCall?.({ tool: name, code, durationMs: performance.now() - started, input: args, scope: call.scope })
     return out
   }
-  // AUTO-1: an automation's turn calls only what its run allows (Deny, Confirm until approvals exist, an ended run)
-  const refusal = automationToolRefusal(ctx.agentTurn ?? null, name)
+  // AUTO-1: an automation's turn calls only what its run allows (Deny, Confirm until approvals exist, an ended run);
+  // RPO-7.2: an area of a long recovery run only what its work needs
+  const refusal = turnToolRefusal(ctx.agentTurn ?? null, name)
   if (refusal) {
     call.scope = automationRefusalScope(ctx.agentTurn ?? null)
     return finish('forbidden', toolError('forbidden', refusal))
@@ -315,7 +324,7 @@ export function installToolCalls(
     const call = calls.get(name)
     if (call) return call(request.params.arguments)
     if (known.includes(name)) {
-      const refusal = automationToolRefusal(ctx?.agentTurn ?? null, name)
+      const refusal = turnToolRefusal(ctx?.agentTurn ?? null, name)
       const off = refusal ? null : (switchedOff?.(name) ?? null)
       if (off !== null) {
         await ctx?.recordCall?.({ tool: name, code: 'feature_disabled', durationMs: 0, input: request.params.arguments, scope: newCallScope() })
@@ -334,15 +343,22 @@ export function installToolCalls(
   })
 }
 
+/** Patterns that the description of their argument says in words: of an organisation's slug and of a request id. */
+const SAID_IN_WORDS: readonly unknown[] = ['^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$', '^[A-Za-z0-9_-]+$']
+
 /**
- * A definition without the pattern zod writes for each UUID: 190 characters next to `"format": "uuid"`, which says the
- * same, some fifty times in what the tools of one chat take. The arguments are checked by the tool's own schema all the same.
+ * A definition without what tells a model nothing: the pattern zod writes for each UUID and each date (190 characters
+ * next to `"format": "uuid"`, which says the same), a pattern that the description says in words, and `"minLength": 1`,
+ * which says that a text is not empty. The last two were 1,400 of the 32,000 tokens that the tools of one chat may take.
+ * The arguments are checked by the tool's own schema all the same.
  */
 export function shortDefinition<T>(value: T): T {
   if (Array.isArray(value)) return value.map(shortDefinition) as T
   if (value === null || typeof value !== 'object') return value
-  const uuid = 'format' in value && value.format === 'uuid'
-  return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (uuid && k === 'pattern' ? [] : [[k, shortDefinition(v)]]))) as T
+  const definition = value as Record<string, unknown>
+  const saidTwice = (k: string) =>
+    (k === 'pattern' && (definition.format === 'uuid' || definition.format === 'date' || (typeof definition.description === 'string' && SAID_IN_WORDS.includes(definition.pattern)))) || (k === 'minLength' && definition.minLength === 1)
+  return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (saidTwice(k) ? [] : [[k, shortDefinition(v)]]))) as T
 }
 
 /**

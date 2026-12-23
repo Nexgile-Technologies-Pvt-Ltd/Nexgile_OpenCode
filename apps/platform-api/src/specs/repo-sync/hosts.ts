@@ -3,6 +3,7 @@
  * checks, RUL-1's evidence): apart from the routes, so that a module that the routes use can ask a host too.
  */
 import type { AppDeps } from '../../http/deps.ts'
+import { ApiError } from '../../http/errors.ts'
 import { rulesOf } from '../../modules/git/connections.ts'
 import type { PushLookDeps } from '../../modules/git/gitlab-push-look.ts'
 import type { PermissionSetName } from '../../modules/git/github/permission-sets.ts'
@@ -11,7 +12,7 @@ import { importHost } from '../code-imports/host.ts'
 import { GitHubHostClient, type GitHostClient, type TokenSource } from './git-host.ts'
 import { GitLabAccessError, GitLabHostClient } from './gitlab-host-client.ts'
 import { hostFailureOf } from './host-errors.ts'
-import type { ConnectedRepository } from './store.ts'
+import { readsFilesOf, type ConnectedRepository } from './store.ts'
 
 /** GitHub through PLT-05's installation tokens of `permissionSet`, narrowed to the repository, asked per call site and never stored. */
 export function githubHost(deps: AppDeps, permissionSet: PermissionSetName): (orgId: string, repo: ConnectedRepository) => GitHostClient {
@@ -61,7 +62,10 @@ export function gitlabHost(deps: Pick<AppDeps, 'db' | 'gitTokens'>): (orgId: str
 export function repoSyncHost(deps: AppDeps, permissionSet: PermissionSetName): (orgId: string, repo: ConnectedRepository) => GitHostClient {
   const github = githubHost(deps, permissionSet)
   const gitlab = gitlabHost(deps)
-  return (orgId, repo) => (repo.provider === 'import' ? importHost(deps.db, orgId, repo.gitRepositoryId) : repo.provider === 'gitlab' ? gitlab(orgId, repo) : github(orgId, repo))
+  return (orgId, repo) => {
+    if (!readsFilesOf(repo.provider)) throw new ApiError('conflict', 'The files of repositories on this Git host are not read.', { details: { reason: 'provider_not_supported', provider: repo.provider } })
+    return repo.provider === 'import' ? importHost(deps.db, orgId, repo.gitRepositoryId) : repo.provider === 'gitlab' ? gitlab(orgId, repo) : github(orgId, repo)
+  }
 }
 
 /** RPO-2.2: what the look for pushes to GitLab repositories without a webhook needs (modules/git/gitlab-push-look.ts). */

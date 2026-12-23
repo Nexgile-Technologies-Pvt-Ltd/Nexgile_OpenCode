@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="http://shop.test/processes">
+  <bpmn:collaboration id="together">
+    <bpmn:participant id="p1" name="Shop" processRef="shopSide" />
+    <bpmn:participant id="p2" name="Supplier" processRef="supplierSide" />
+    <bpmn:messageFlow id="mf" name="Purchase order" sourceRef="order" targetRef="get" />
+    <bpmn:textAnnotation id="note1"><bpmn:text>Only suppliers of the list</bpmn:text></bpmn:textAnnotation>
+    <bpmn:association id="as1" sourceRef="order" targetRef="note1" />
+  </bpmn:collaboration>
+  <bpmn:process id="shopSide" isExecutable="false">
+    <bpmn:task id="order" name="Order the goods" />
+  </bpmn:process>
+  <bpmn:process id="supplierSide" name="Supply" isExecutable="false">
+    <bpmn:startEvent id="get" name="Order arrives"><bpmn:messageEventDefinition /></bpmn:startEvent>
+    <bpmn:task id="supply" name="Supply the goods" />
+    <bpmn:sequenceFlow id="x" sourceRef="get" targetRef="supply" />
+  </bpmn:process>
+</bpmn:definitions>

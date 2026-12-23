@@ -68,6 +68,25 @@ async function documentsAtPaths(tx: OrgTx, projectId: string, roots: DesignRoots
     where path in (select jsonb_array_elements_text((${{ v: [...paths] }}::jsonb) -> 'v'))`
 }
 
+/**
+ * SRC-17: the documents of the project that the links of a text lead to, by the links as they are written. The text need not be
+ * the document's present one: a page is published from an approved version.
+ */
+export async function documentsLinkedIn(tx: OrgTx, doc: PathDocument & { id: string; projectId: string }, markdown: string): Promise<Map<string, string>> {
+  const links = linksOfMarkdown(markdown, doc.kind).filter((l) => l.referencePath === null && mayStore(l.href, null))
+  if (links.length === 0) return new Map()
+  const roots = await designRoots(tx, doc.projectId)
+  const ownPath = documentFilePath(roots, doc) ?? `${DEFAULT_STEERING_ROOT}/${doc.id}.md`
+  const files = await documentsAtPaths(tx, doc.projectId, roots, candidatePaths(links, ownPath))
+  const documents = new Map(files.filter((f) => f.id !== doc.id).map((f) => [f.path, f.id]))
+  return new Map(
+    links.flatMap((link) => {
+      const to = resolveLink(link, ownPath, documents)
+      return to?.kind === 'document' && to.targetDocumentId ? [[link.href, to.targetDocumentId] as const] : []
+    }),
+  )
+}
+
 // ── the rebuild ─────────────────────────────────────────────────────────────
 
 interface StoredLink {

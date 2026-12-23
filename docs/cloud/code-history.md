@@ -54,6 +54,14 @@ commit touched, and it ends where the lines were cut from another file.
 - **Put back.** Lines that a commit deleted with their file and a later one brought back go on before the deletion.
 - **Not committed.** Lines are counted as the file has them in the checkout; new lines have no history yet.
 
+## Asked by the platform
+
+**Why?** beside a rule ([rule-evidence.md](../specs/rule-evidence.md#why-a-rule-is-as-it-is)) asks the same question without a
+chat: platform-api calls `codeHistory:lines` (`packages/protocol/src/code-history.ts`) of the project's agent machine with the
+repository, a commit, a file and its lines there. The answer has the same commits as data instead of a text, and besides them the names
+of who wrote them, only so that they can be taken out of what else is read. A repository that is
+[opened on demand](code-index.md#repositories-opened-on-demand) is opened for the question and given back after it.
+
 ## Old contents
 
 The runner's clones have every commit but only the contents that were checked out. The contents of old versions are fetched
@@ -76,5 +84,5 @@ second to each command: a small repository's answer took 4.6 seconds in an agent
 ## Off
 
 `cloud.code_history` ([kill-switches.md](../runbooks/kill-switches.md#cloudcode_history)) takes the tool away within a
-heartbeat. Each answer is one log line, `code_history.answer`, with how it ended (`result`), `seconds`, `changes` and
+heartbeat, and `codeHistory:lines` then answers `none` with `off`. Each answer is one log line, `code_history.answer`, with how it ended (`result`), `seconds`, `changes` and
 `fetched_kb`; never a file's name, a text or a commit.

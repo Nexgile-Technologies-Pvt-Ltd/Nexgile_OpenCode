@@ -34,6 +34,13 @@ export const CodePageSchema = z.enum(CODE_PAGES)
 export type CodePage = z.infer<typeof CodePageSchema>
 
 /**
+ * What the files are written in that hold a company's rules as such, and that are read in words (CIX-8,
+ * `@nexgile/shared/codebase-index/readers` `RULES_LANGUAGES`; a test keeps them the same).
+ */
+export const RULE_FILE_LANGUAGES = ['BPMN', 'DMN', 'Drools', 'Drools decision table'] as const
+export const RULE_FILE_ENTRY_KINDS = ['process', 'decision', 'rule'] as const
+
+/**
  * Why the index did not take a file (CIX-1, `@nexgile/shared/codebase-index/file-rules` `LEFT_OUT_REASONS`; a test
  * compares both): a type it does not read, a folder of downloaded libraries, generated or binary content, a lock file,
  * a file over the size limit of its kind, an ignore file or a tool's own settings, more files than it takes, and the project's setting.
@@ -46,6 +53,12 @@ export const LEFT_OUT_GROUPS = 40
 /** Files left out for one reason. `label` is an extension (`.xyz`, '' for none) or a folder's name; null for the rest of the reason. */
 export const leftOutGroup = <R extends readonly [string, ...string[]]>(reasons: R) =>
   z.strictObject({ reason: z.enum(reasons), label: z.string().max(100).nullable(), files: z.number().int().min(1) })
+
+/**
+ * Files that are in the index as plain text only, by their type (`BPMN`): its reader could not read them, because they
+ * are damaged or name other documents (CIX-8). They are not among `files` of what was left out.
+ */
+export const readAsText = z.array(z.strictObject({ label: z.string().max(100), files: z.number().int().min(1) })).max(LEFT_OUT_GROUPS)
 
 const Commit = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
 
@@ -108,7 +121,7 @@ export const CodeIndexRepository = z.strictObject({
   /** Pushes to the default branch since the workspace stopped. */
   pendingPushes: z.number().int().min(0),
   /** The repository's files the index did not take, by reason, the most first; null until the runner counted them. */
-  leftOut: z.strictObject({ files: z.number().int().min(0), groups: z.array(leftOutGroup(LEFT_OUT_REASONS)).max(LEFT_OUT_GROUPS) }).nullable(),
+  leftOut: z.strictObject({ files: z.number().int().min(0), groups: z.array(leftOutGroup(LEFT_OUT_REASONS)).max(LEFT_OUT_GROUPS), asText: readAsText }).nullable(),
   /** RPO-11: the submodules of the checkout, by folder; absent when there are none, or the runner did not say. */
   submodules: z.array(RepositorySubmodule).max(REPOSITORY_SUBMODULES).optional(),
   /** The last refresh's failure: a code and a fixed sentence, never a file path. */

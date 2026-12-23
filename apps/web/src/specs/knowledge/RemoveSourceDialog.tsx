@@ -8,9 +8,10 @@ import type { KnowledgeSourceDeleteQuery, PlatformClient } from '@nexgile/platfo
 import { formatNumber } from '../../format'
 import { DangerButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
-import { Choice } from '../../settings/pages/ConnectionParts'
+import { Choice } from '../../settings/components/form-fields'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
+import { systemOf } from './readers-model'
 import { isLetGo, sourceProblem, type ConnectedSource } from './sources-model'
 
 export type Copies = NonNullable<KnowledgeSourceDeleteQuery['copies']>
@@ -25,12 +26,16 @@ export interface RemoveSourceDialogProps {
 
 export function RemoveSourceDialog({ source, orgId, client, onRemoved, onClose }: RemoveSourceDialogProps) {
   const { t, i18n } = useTranslation()
-  const files = source.fileCount
-  const [copies, setCopies] = useState<Copies | null>(files === 0 ? 'keep' : null)
+  // SRC-6: the person who removes it may read none of its files, and is asked about all of them
+  const files = source.readers?.all?.files ?? source.fileCount
+  const restricted = source.readers !== null && source.readers.rule !== 'everyone'
+  // SRC-6: files that not everyone can read keep their readers with their source, so they can't stay without it
+  const bound = restricted && isLetGo(source)
+  const [copies, setCopies] = useState<Copies | null>(files === 0 && !bound ? 'keep' : bound ? 'delete' : null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const running = useRef(false)
-  const values = { count: files, number: formatNumber(files, { locale: i18n.language || 'en' }) }
+  const values = { system: systemOf(source.kind) ?? source.name, count: files, number: formatNumber(files, { locale: i18n.language || 'en' }) }
 
   async function remove() {
     if (running.current || !copies) return
@@ -71,6 +76,10 @@ export function RemoveSourceDialog({ source, orgId, client, onRemoved, onClose }
     >
       {files === 0 ? (
         <p className="text-label-sm">{t('specs.knowledge.remove.noFiles')}</p>
+      ) : bound ? (
+        <p className="text-label-sm" data-remove-bound="">
+          {t('specs.knowledge.remove.bound', values)}
+        </p>
       ) : (
         <Choice
           legend={t('specs.knowledge.remove.question', values)}
@@ -79,7 +88,7 @@ export function RemoveSourceDialog({ source, orgId, client, onRemoved, onClose }
           busy={busy}
           onPick={(next: Copies) => setCopies(next)}
           options={[
-            { value: 'keep', label: t('specs.knowledge.remove.keep'), hint: t(isLetGo(source) ? 'specs.knowledge.remove.keepHintLetGo' : 'specs.knowledge.remove.keepHint') },
+            { value: 'keep', label: t('specs.knowledge.remove.keep'), hint: t(isLetGo(source) ? 'specs.knowledge.remove.keepHintLetGo' : source.readers?.rule === 'source' ? 'specs.knowledge.remove.keepHintSource' : 'specs.knowledge.remove.keepHint', values) },
             { value: 'delete', label: t('specs.knowledge.remove.delete', values), hint: t('specs.knowledge.remove.deleteHint') },
           ]}
         />

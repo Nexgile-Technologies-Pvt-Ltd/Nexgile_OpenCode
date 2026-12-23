@@ -204,7 +204,8 @@ export function historyWords(event: Pick<WorkItemEvent, 'field' | 'old' | 'new'>
       // WI-3: `{ kind, title, key? }` of the link added or removed ("FB-3 Checkout is slow", "Checkout: Requirements › Login")
       const added = event.new !== null && event.new !== undefined
       const v = (added ? event.new : event.old) as Record<string, unknown> | null
-      const title = typeof v?.title === 'string' ? v.title : ''
+      // SRC-6: a file that not everyone can read is not named
+      const title = typeof v?.title === 'string' ? v.title : v?.restricted === true ? t('specs.workItems.history.restrictedFile') : ''
       const value = typeof v?.key === 'string' && v.key ? `${v.key} ${title}`.trim() : title
       return { key: added ? 'specs.workItems.history.added' : 'specs.workItems.history.removed', values: { field, value } }
     }

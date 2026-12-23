@@ -156,6 +156,17 @@ export const FLAGS = [
     enforcedIn: 'the runner, through the heartbeat (apps/cloud-runner/src/code-history.ts)',
   },
   {
+    key: 'cloud.azure_devops',
+    description:
+      'Azure DevOps organisations as Git connections (RPO-3): while on for an organisation, its Owners and Admins connect one with a service principal, and its repositories are listed and kept up to date. Off by default until workspaces, exports and checks work with these repositories (RPO-3.2, RPO-3.3). Off again: nothing is asked of Azure DevOps (403 feature_disabled for connecting, for a new credential and for branches; the sync and the daily check skip these connections); connections stay in the list and can be removed.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-23',
+    expires: '2027-06-20',
+    enforcedIn: 'modules/git/azure-devops/connection.ts (requireAzure, through modules/git/connections.ts) and modules/git/token-jobs.ts and token-validate.ts',
+  },
+  {
     key: 'specs.enabled',
     description: 'The Specs product: every Specs route and the Specs area of the web app.',
     owner: OWNER,
@@ -575,6 +586,28 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/states/switch.ts (statesOn: what reads the files, the lists, the search and the prompts ask it), per organisation',
   },
   {
+    key: 'specs.knowledge_outline',
+    description:
+      'The map of a long knowledge file for agents (TRC-8): while off, the tool read_knowledge_outline is not offered (403 feature_disabled), a search says nothing of further passages of a file, and neither an answer of the agent nor a suggestion says which chapters were not read. Searching and reading go on as before, also by a section that was named already.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {},
+    enforcedIn: 'mcp/tools/knowledge-outline.ts (knowledgeOutlineOn: the tool, its listing, and what is noted as read) and knowledge/outline/switch.ts (outlinesOn: the search, answers and suggestions), per organisation',
+  },
+  {
+    key: 'specs.knowledge_chapters',
+    description:
+      "What an agent writes of the chapters of a long knowledge file (TRC-8), one sentence each, once for a version: while off, no such agent job is made, and the outline shows the headings alone. Sentences that were written stay, and show again once it is on. The job also needs specs.agent_drafting and the organisation's AI connection.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {},
+    enforcedIn: 'knowledge/outline/describe-kind.ts (startDescribingChapters and authorize) and knowledge/outline/chapters.ts (chapterWords), per organisation',
+  },
+  {
     key: 'specs.knowledge_passages',
     description:
       'The exact passage of a citation (TRC-6): while off, the text of a knowledge file cannot be opened (403 feature_disabled), what an answer of the agent cites is not kept with its words, and the citations, sources and search hits lead to the list of files as before. Passages that were kept stay, and lead to their place again once it is on',
@@ -584,6 +617,17 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.knowledge.text'] },
     enforcedIn: 'the route gate, and knowledge/passages/switch.ts (passagesOn: what an answer of the agent cites asks it), per organisation; the web app links to the files as before',
+  },
+  {
+    key: 'specs.knowledge_validity',
+    description:
+      "The days from which and until which a knowledge file or a quoted passage holds (TRC-4): while off, nobody can say them (403 feature_disabled), no text and no column of a source is read for them, they are shown nowhere and not told to the agent, the search is in the order it had before, and nobody is asked about a rule that ends. What was said stays, and counts again once it is on; what ended meanwhile is asked about then.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledge.validity.set', 'specs.sources.validity.set', 'specs.knowledgeConnections.validity.set'] },
+    enforcedIn: 'the route gate, and knowledge/validity/switch.ts (validityOn: the ingest, the lists, the search, the agents\' tools and prompts, the sources to check and the jobs knowledge.validity and knowledge.validity_read ask it), per organisation',
   },
   {
     key: 'specs.knowledge_withdrawals',
@@ -760,6 +804,17 @@ export const FLAGS = [
     enforcedIn: "the two route gates above, specs/frames/routes.ts (both, and Figma's messages), specs/requirement-sources.ts (a new source of the kind frame), specs/frames/read.ts (the reading, per organisation) and specs/source-changes/switch.ts (what is shown as changed)",
   },
   {
+    key: 'specs.publishing',
+    description:
+      'Approved specs published as pages in Confluence or files in SharePoint (SRC-17): while off, nothing is written there, no place to publish to is added or checked, no project chooses one and no spec is published by hand (403 feature_disabled). The pages that are there stay as they are, a place can still be removed and a project can still turn publishing off. What is approved meanwhile is published when it is on again.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.publishTargets.create', 'specs.publishTargets.check', 'specs.publishTargets.setCredential', 'specs.publication.publish'] },
+    enforcedIn: 'the four route gates above, specs/publishing/routes.ts (these, and the choice of a project) and specs/publishing/job.ts (the publishing, per organisation)',
+  },
+  {
     key: 'specs.done_work_items',
     description:
       "The Specs tool list_done_work_items (KB-4): the work items of a project done in a range of dates, with their pull requests, which the built-in skill Release notes reads. While off it is not listed for any client and a call answers feature_disabled, telling the agent to list Done items with list_work_items instead and to say their dates are not known. Nothing is stored.",
@@ -846,13 +901,13 @@ export const FLAGS = [
   {
     key: 'specs.impact',
     description:
-      "What a spec touches (IMP-1): the report of the code, rules, features, specs and tests that a spec's changes reach, its marks, and its line in the Approve dialog. While off, its routes answer 403 feature_disabled, no report is worked out and none gets old with a push. Reports that are there stay.",
+      "What a spec touches (IMP-1): the report of the code, rules, features, specs and tests that a spec's changes reach, its marks, and its line in the Approve dialog. While off, its routes answer 403 feature_disabled, no report is worked out and none gets old with a push; the rule that the impact must be looked at keeps nobody from approving. Reports and marks that are there stay.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-23',
-    gates: { routes: ['specs.impact.get', 'specs.impact.look'] },
-    enforcedIn: 'also specs/impact/job.ts and pushes.ts (the jobs), per organisation',
+    gates: { routes: ['specs.impact.get', 'specs.impact.look', 'specs.impact.mark'] },
+    enforcedIn: 'also specs/impact/job.ts and pushes.ts (the jobs), and approvals.ts (nothing is asked of an approval or kept with it), per organisation',
   },
   {
     key: 'specs.rule_evidence',
@@ -866,6 +921,16 @@ export const FLAGS = [
     enforcedIn: 'also specs/requirement-sources.ts (addSource), the Specs MCP tools propose_document and suggest_spec_change, specs/agent-jobs (feature_update), specs/rule-evidence/jobs.ts and specs/rule-evidence/pushes.ts, per organisation',
   },
   {
+    key: 'specs.rule_files',
+    description:
+      "Processes and decision tables in words (CIX-8): the agent's tool read_code_file_as_rules, which reads a BPMN, DMN or Drools file of a connected repository and answers its steps and rows with their lines. While off, the tool is not listed and answers feature_disabled, no prompt names it, and the agent reads such a file as plain text. The search goes on showing these files in words, and evidence that is there stays.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'mcp/tools/read-code-file-as-rules.ts, mcp/tools/index.ts (its listing) and specs/agent-chat/turns.ts (what the prompt says)',
+  },
+  {
     key: 'specs.rule_certainty',
     description:
       'How far a rule can be relied on (RUL-2): each rule of a feature says whether it was read in the code, concluded by the agent or confirmed by a person, with the numbers on the document, the project home and in the answers of the Specs MCP server. While off, the routes that confirm a rule and take that back answer 403 feature_disabled, the pages show no states, agents are told none and what they conclude is left out, and an import takes over no confirmations. Conclusions and confirmations are kept, follow their rules and are exported.',
@@ -877,6 +942,17 @@ export const FLAGS = [
     enforcedIn: 'also specs/feature-rules.ts (the list of rules), specs/project-home.ts, specs/agent-chat (proposals), specs/agent-jobs (prompts), specs/repo-sync (import) and the Specs MCP tools, per organisation',
   },
   {
+    key: 'specs.rule_why',
+    description:
+      '"Why?" beside a rule (DBR-3.2): why the lines of code a rule rests on were changed, from the commits, their pull requests at GitHub or GitLab and the tickets these name. While off, its routes answer 403 feature_disabled, the button is hidden, and a question at work ends without an answer. Answers and the sources that were kept from them stay. Also off while specs.rule_evidence is.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.ruleWhy.get', 'specs.ruleWhy.ask', 'specs.ruleWhy.keep'] },
+    enforcedIn: 'the route gates above, specs/rule-why/service.ts and the agent job kind explain_rule, per organisation',
+  },
+  {
     key: 'specs.rule_checks',
     description:
       'Checks of single rules (RUL-3): rules of features sent to the people who know them, each with a queue of their own, where they say whether a rule is right. While off, its routes answer 403 feature_disabled, the pages and what sends rules are hidden, nobody is reminded, and an accepted correction confirms nothing. What was sent and answered is kept, and so are the confirmations that came of it. Also off while specs.rule_certainty is.',
@@ -886,6 +962,17 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.ruleChecks.progress', 'specs.ruleChecks.send', 'specs.ruleChecks.areas', 'specs.ruleChecks.rules', 'specs.ruleChecks.passOn', 'specs.ruleChecks.mine', 'specs.ruleChecks.answer'] },
     enforcedIn: 'the route gates above, specs/rule-checks/service.ts (requireRuleChecks, startRuleChecks) and specs/rule-checks/reminders.ts (the hourly job, by organisation)',
+  },
+  {
+    key: 'specs.rule_decisions',
+    description:
+      'Decisions on rules that look wrong (RUL-4): a person says of a rule of a feature that it stays, that the code is wrong (a bug is filed) or that nobody knows yet. While off, no such open point can be added, proposed by an agent or decided, no bug and no new wording comes of one, the rules carry no marks of them, and an expert who says that the code is wrong corrects the document as before. The points there are stay in the list of open points and can be dismissed. Also off while specs.open_points is.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.openPoints.fileBug', 'specs.openPoints.suggestWording'] },
+    enforcedIn: 'the route gates above, specs/open-points/behaviour.ts (requireRuleDecisions), specs/feature-rules.ts (the marks), specs/rule-checks/service.ts and the Specs MCP tools, per organisation',
   },
   {
     key: 'specs.new_code',
@@ -981,7 +1068,7 @@ export const FLAGS = [
   {
     key: 'specs.programmes',
     description:
-      'Programmes (SGN-4): several projects that build one thing, with documents of their own. While off, every route of programmes answers 403 feature_disabled and the pages have none. The programmes, which projects are in them and what these publish stay as they are, and so do the documents of a programme, which its people still open and find by search like those of a project.',
+      'Programmes (SGN-4): several projects that build one thing, with documents of their own, releases that name one of each project, and a weekly state. While off, every route of programmes answers 403 feature_disabled and the pages have none. The programmes, which projects are in them and what these publish stay as they are, and so do the documents of a programme, which its people still open and find by search like those of a project.',
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -996,6 +1083,22 @@ export const FLAGS = [
         'specs.programmes.ofProject',
         'specs.programmes.publish',
         'specs.programmes.leave',
+        'specs.programmeReleases.list',
+        'specs.programmeReleases.create',
+        'specs.programmeReleases.get',
+        'specs.programmeReleases.update',
+        'specs.programmeReleases.delete',
+        'specs.programmeReleases.leaveOut',
+        'specs.programmeReleases.freeze',
+        'specs.programmeReleases.export',
+        'specs.programmeReleases.ofProject',
+        'specs.programmeReleases.name',
+        'specs.programmeWeeks.list',
+        'specs.programmeWeeks.write',
+        'specs.programmeWeeks.get',
+        'specs.programmeWeeks.edit',
+        'specs.programmeWeeks.send',
+        'specs.programmeWeeks.delete',
       ],
     },
   },
@@ -1219,6 +1322,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/cutover/routes.ts (the answers say that nothing may be changed) and mcp/tools/propose-cutover.ts',
   },
   {
+    key: 'specs.parity_runs',
+    description:
+      'Compared runs of a parity plan (RPL-6): the import of what the old and the new system answered differently, the expected differences and the decisions. While off, everything there is can be read, and nobody imports a run, decides or changes a rule (403 feature_disabled).',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.parityRuns.import', 'specs.parityRuns.delete', 'specs.parityRuns.decide', 'specs.parityRuns.addRule', 'specs.parityRuns.changeRule', 'specs.parityRuns.deleteRule', 'specs.parityRuns.setGoal'] },
+    enforcedIn: 'the route gates above and specs/parity/runs/routes.ts (the answers say that nothing may be changed)',
+  },
+  {
     key: 'specs.places',
     description:
       'Where each feature is live (RPL-7): the countries, customers or sites of a project, and the state of its features in them. While off, the places and states answer enabled: false and can be read and exported, search and the agent still read them, and nobody changes a place or a state (403 feature_disabled).',
@@ -1297,6 +1411,30 @@ export const FLAGS = [
       ],
     },
     enforcedIn: 'specs/demands/handlers.ts (`demandsOn`, which the agent tools read)',
+  },
+  {
+    key: 'specs.contract_scope',
+    description:
+      "What a contract says and what is delivered (SCP-2): while off, nobody says who a list of demands is for, what a clause delivers, how it is accepted or that the customer accepted it, nor why something is done that no clause asks for (403 feature_disabled), and no clause is on its owner's home. A list that is for named people alone stays closed to everybody else, and all of it can still be read: how far each clause is, and what stands outside the contract.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.demandLists.setPeople', 'specs.contractScope.mark'] },
+    enforcedIn: 'the route gates above, specs/demands/handlers.ts (requireScopeOn: making a list for named people, the fields of a clause) and specs/project-home.ts',
+  },
+  {
+    key: 'specs.controls',
+    description:
+      "Controls of a regulation (SCP-7): the state of each demand of a regulation's list, worked out from its requirements, their tests and its proofs. While off, no proof is added, changed or deleted, no control is said to be checked, and the organisation's lists are not made, deleted, used or left (403 feature_disabled); the state of a regulation's demand is set by a person as before, nobody hears of a control that went back, and a document's side panel does not show the worked-out states. Lists, proofs and their files stay, and can be read over the API with their states (enabled: false). Also off while specs.demands is.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {
+      routes: ['specs.controls.check', 'specs.controlProofs.create', 'specs.controlProofs.update', 'specs.controlProofs.delete', 'specs.controlLists.use', 'specs.controlLists.leave', 'specs.controlLists.create', 'specs.controlLists.delete'],
+    },
+    enforcedIn: 'also specs/demands/answers.ts (which states a person may set), specs/attachments.ts (the file of a proof) and specs/controls/follow.ts (the job, by organisation)',
   },
   {
     key: 'specs.integration_sheets',

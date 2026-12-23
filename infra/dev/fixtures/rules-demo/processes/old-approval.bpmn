@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="http://shop.test/processes">
+  <bpmn:process id="orderApproval" name="Order approval" isExecutable="true">
+    <bpmn:documentation>Every order of a new customer goes through here.</bpmn:documentation>
+    <bpmn:laneSet id="lanes">
+      <bpmn:lane id="lane1" name="Sales">
+        <bpmn:flowNodeRef>checkOrder</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane2" name="Manager">
+        <bpmn:flowNodeRef>askManager</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:endEvent id="shipped" name="Order shipped" />
+    <bpmn:endEvent id="refused" name="Order refused" />
+    <bpmn:exclusiveGateway id="isApproved" name="Approved?" default="notApproved" />
+    <bpmn:userTask id="askManager" name="Ask the manager" camunda:candidateGroups="managers" camunda:dueDate="P5D">
+      <bpmn:documentation>The manager sees the last three orders.</bpmn:documentation>
+    </bpmn:userTask>
+    <bpmn:intermediateCatchEvent id="waitForPayment" name="Time to pay">
+      <bpmn:timerEventDefinition>
+        <bpmn:timeDuration xsi:type="bpmn:tFormalExpression">P14D</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:intermediateCatchEvent>
+    <bpmn:startEvent id="received" name="Order received" />
+    <bpmn:userTask id="checkOrder" name="Check the order" camunda:assignee="${clerk}" />
+    <bpmn:exclusiveGatew

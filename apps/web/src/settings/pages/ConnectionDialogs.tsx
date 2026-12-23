@@ -11,16 +11,15 @@
  * A credential lives only in a dialog's state. It is emptied when the dialog saves or closes, and never put in a URL,
  * browser storage, `console` or a crash report.
  */
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type KnowledgeConnection } from '@nexgile/platform-client'
-import { useErrorSummary } from '../../pages/error-summary'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsDialog } from '../components/SettingsDialog'
-import { useCountdown } from '../components/use-countdown'
+import { useCheckedForm } from '../components/use-checked-form'
 import { reportSettingsProblem } from '../settings-crash'
 import {
   connectionProblem,
@@ -41,7 +40,7 @@ import {
   type ConnectionProblem,
   type FormProblems,
 } from './connection-model'
-import { AddressFields, ClientIdField, CopiesQuestion, CredentialFields, ExcessQuestion, KindAndAddress, KindChoice, NameField, PlacesField, RightsExplained, type FormFieldsProps } from './ConnectionParts'
+import { AddressFields, ClientIdField, CopiesQuestion, CredentialFields, ExcessQuestion, KindAndAddress, KindChoice, NameField, PlacesField, RightsExplained } from './ConnectionParts'
 
 const report = (error: unknown, problem: ConnectionProblem) => {
   if (problem.key.startsWith('web.common.unexpected')) reportSettingsProblem(error, 'connections')
@@ -59,86 +58,21 @@ const FIELD_LABELS: Readonly<Record<Exclude<ConnectionField, 'places'>, string>>
   ends: 'web.settings.connections.form.ends',
 }
 
-/**
- * A form's state: what is typed, the problems to show, the answer of the last send, and one send at a time. `check` is
- * what the form itself finds wrong; `send` makes the request.
- */
+/** The form's state; `check` is what the form itself finds wrong, `send` makes the request. */
 function useConnectionForm(initial: ConnectionForm, check: (form: ConnectionForm) => FormProblems, send: (form: ConnectionForm, accepted: boolean) => Promise<void>) {
-  const { t } = useTranslation()
-  const id = useId()
-  const [form, setForm] = useState(initial)
-  const [left, setLeft] = useState<ReadonlySet<ConnectionField> | 'all'>(() => new Set())
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState<ConnectionProblem | null>(null)
-  const running = useRef(false)
-  const wait = useCountdown()
-  const own = check(form)
-  const shown: FormProblems = { ...problem?.fieldProblems }
-  for (const field of Object.keys(own) as ConnectionField[]) if (left === 'all' || left.has(field)) shown[field] = own[field]
-  const errors = useErrorSummary(
-    Object.entries({ ...FIELD_LABELS, places: FAMILY_KEYS[familyOf(form.kind)].places }).map(([field, label]) => {
-      const found = shown[field as ConnectionField]
-      return { id: `${id}-${field}`, label: t(label), message: found ? t(found.key, found.values) : null }
-    }),
-  )
-
-  function change(next: Partial<ConnectionForm>) {
-    setForm(current => ({ ...current, ...next }))
-    setProblem((current) => {
-      if (!current?.fieldProblems) return null
-      // the server's word about a field holds until that field changes
-      const rest = Object.fromEntries(Object.entries(current.fieldProblems).filter(([field]) => !(field in next)))
-      return hasProblems(rest) ? { ...current, fieldProblems: rest } : null
-    })
-  }
-
-  async function submit(accepted = false) {
-    if (running.current || wait.left > 0) return
-    if (hasProblems(own)) {
-      setLeft('all')
-      errors.show(true)
-      return
-    }
-    running.current = true
-    setBusy(true)
-    // the question stays while the answer to it is sent
-    if (!accepted) setProblem(null)
-    try {
-      await send(form, accepted)
-      setForm(withoutCredential)
-    } catch (error) {
+  const { refusal, ...state } = useCheckedForm<ConnectionForm, ConnectionField, ConnectionProblem>({
+    initial,
+    check,
+    send,
+    labels: form => ({ ...FIELD_LABELS, places: FAMILY_KEYS[familyOf(form.kind)].places }),
+    describe(error, form) {
       const found = connectionProblem(error, form)
       report(error, found)
-      setProblem(found.silent ? null : found)
-      if (found.fieldProblems) errors.show(true)
-      if (found.retryAfterSeconds) wait.hold(found.retryAfterSeconds)
-    } finally {
-      running.current = false
-      setBusy(false)
-    }
-  }
-
-  const fields: FormFieldsProps = {
-    id,
-    form,
-    problems: shown,
-    busy,
-    onChange: change,
-    onLeave: field => setLeft(current => (current === 'all' || current.has(field) ? current : new Set([...current, field]))),
-  }
-  return {
-    fields,
-    form,
-    busy,
-    summary: errors.summary,
-    excess: problem?.excess ?? null,
-    problem: problem && !problem.fieldProblems && !problem.excess ? problem : null,
-    waiting: wait.left,
-    change,
-    submit,
-    back: () => setProblem(null),
-    clear: () => setForm(withoutCredential),
-  }
+      return found
+    },
+    emptied: withoutCredential,
+  })
+  return { ...state, excess: refusal?.excess ?? null, problem: refusal && !refusal.fieldProblems && !refusal.excess ? refusal : null }
 }
 type FormState = ReturnType<typeof useConnectionForm>
 

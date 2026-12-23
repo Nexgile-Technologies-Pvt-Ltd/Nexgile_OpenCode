@@ -111,7 +111,7 @@ export function createRecogniseHandler(deps: RecogniseDeps | (() => RecogniseDep
         const verdict = await verdictOf(tx, file, findPersonalData(recognisedText(pages)))
         return { file, waiting: pages.filter((p) => p.state === 'waiting').map((p) => p.page), asks: verdict !== null && verdict.do !== 'store' }
       },
-      { name: 'knowledge.recognise.load' },
+      { name: 'knowledge.recognise.load', files: 'platform' },
     )
     if (!start) {
       ctx.log.debug('Text recognition skipped', { event: 'knowledge.recognise_skipped', ...fields })
@@ -134,7 +134,7 @@ export function createRecogniseHandler(deps: RecogniseDeps | (() => RecogniseDep
       if (err instanceof ExtractError) {
         // the file cannot be opened: none of its pages will ever be read
         ctx.log.warn('The scanned pages of a knowledge file cannot be read', { event: 'knowledge.recognise_failed', ...fields, reason: err.reason, pages: waiting.length })
-        await ctx.db.withOrg(orgId, (tx) => failWaiting(tx, at), { name: 'knowledge.recognise.fail' })
+        await ctx.db.withOrg(orgId, (tx) => failWaiting(tx, at), { name: 'knowledge.recognise.fail', files: 'platform' })
         d.metrics?.pages.inc({ result: 'failed' }, waiting.length)
         outcome = await index(null, true)
       } else {
@@ -194,7 +194,7 @@ export function createRecogniseHandler(deps: RecogniseDeps | (() => RecogniseDep
           await recordHidden(tx, d.auditSink, at, (page?.hidden ?? []).map((h) => ({ ...h, page: result.page })), RECOGNISE_JOB)
           return null
         },
-        { name: 'knowledge.recognise.page' },
+        { name: 'knowledge.recognise.page', files: 'platform' },
       )
       if (purge) await d.objects.purge(orgId, purge)
       if (ended) return ended
@@ -245,7 +245,7 @@ export function createRecogniseHandler(deps: RecogniseDeps | (() => RecogniseDep
           if (left && endOfRun) await enqueueRecognise(tx, at)
           return left ? 'continues' : 'read'
         },
-        { name: 'knowledge.recognise.index' },
+        { name: 'knowledge.recognise.index', files: 'platform' },
       )
       if (purge) await d.objects.purge(orgId, purge)
       return outcome
@@ -292,7 +292,7 @@ export async function queueWaiting(deps: Pick<RecogniseDeps, 'enabled' | 'scans'
     for (const { orgId, fileId, version } of due) {
       after = fileId
       if (!deps.enabled(orgId) || !deps.scans?.enabled(orgId)) continue
-      await ctx.db.withOrg(orgId, (tx) => enqueueRecognise(tx, { fileId, version }), { name: 'knowledge.recognise.due' })
+      await ctx.db.withOrg(orgId, (tx) => enqueueRecognise(tx, { fileId, version }), { name: 'knowledge.recognise.due', files: 'platform' })
       queued++
     }
     if (due.length < batch) break

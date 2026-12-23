@@ -37,7 +37,7 @@
  */
 import type { Submodule } from '../codebase-index/git-pointers.ts';
 import { submodulesText } from '../codebase-index/submodule-text.ts';
-import { escapeUntrustedData, knowledgeOriginLine, knowledgeStateLine, translatedFormsGuide, untrustedAttr, type SpecAgentFileState, type SpecAgentKnowledgeOrigin } from '@nexgile/spec-model';
+import { escapeUntrustedData, KNOWLEDGE_VALIDITY_RULES, knowledgeOriginLine, knowledgeStateLine, LONG_KNOWLEDGE_FILE_RULES, translatedFormsGuide, untrustedAttr, type SpecAgentFileState, type SpecAgentKnowledgeOrigin } from '@nexgile/spec-model';
 import { EARS_LANGUAGES, writtenLanguage, type SpecLanguage } from '@nexgile/spec-model/ears-languages';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
 
@@ -634,10 +634,12 @@ export interface AgentChatPromptInput {
   /** `orgSlug`: the tools name an organisation by its slug, never its id. */
   project: { name: string; key: string; orgId: string; orgSlug: string; projectId: string };
   /**
-   * KB-4: today's date (`YYYY-MM-DD`, UTC), so that the agent dates what it writes (a decision log's entries, meeting
+   * KB-4: today's date (`YYYY-MM-DD`; TRC-4: in the organisation's time zone, else UTC), so that the agent dates what it writes (a decision log's entries, meeting
    * notes) and reads "since the last release" against a known day. Absent: not stated.
    */
   today?: string;
+  /** TRC-4: the time zone `today` is a day of; absent: UTC. */
+  timeZone?: string;
   /** AGT-1: what the person is looking at (the question's context, else the chat's); first in the prompt. */
   context?: AgentChatPromptContext | null;
   /** The document the chat was started on: always in the prompt with its text (`context` of kind `document` when `context` is absent). */
@@ -674,6 +676,10 @@ export interface AgentChatPromptInput {
   namedSourcesAvailable?: boolean;
   /** SAG-02's `search_knowledge` and `read_knowledge_file`, and KB-1's `view_knowledge_image`, are there. */
   knowledgeAvailable: boolean;
+  /** TRC-8: `read_knowledge_outline` is there, and the search names the sections of further hits. */
+  outlineAvailable?: boolean;
+  /** TRC-4: the knowledge tools say from which and until which day a file holds. */
+  validityAvailable?: boolean;
   /**
    * AGT-2: the turn's token may write (`specs.agent_writes`): the agent suggests changes, comments and proposes with its
    * tools, always for a person to accept. Only with `toolsAvailable`.
@@ -740,13 +746,26 @@ export interface AgentChatPromptInput {
    * its steps (`propose_cutover`); a person accepts them on the plan's page.
    */
   cutoverAvailable?: boolean;
+  /**
+   * RPL-6: differences between both systems wait for a decision in a parity plan (and `specs.parity_runs` is on): with
+   * `writesAvailable` the agent suggests their reasons (`propose_difference_reasons`); a person decides on the plan's page.
+   */
+  runDifferencesAvailable?: boolean;
   /** IMP-1: what a spec touches is on (`specs.impact`): the agent reads the report a person had made (`get_spec_impact`). */
   impactAvailable?: boolean;
+  /** CIX-8: processes and decision tables are read in words (`specs.rule_files`, `read_code_file_as_rules`); only said with a repository. */
+  ruleFilesAvailable?: boolean;
   /**
    * RPL-7: the project says where each feature is live, by country, customer or site (and `specs.places` is on): the agent
    * answers for one of them with `list_live_features`.
    */
   placesAvailable?: boolean;
+  /**
+   * SGN-4.2: the project is a programme (and `specs.programmes` is on): the agent reads where its projects stand
+   * (`read_programme_state`), and with `writesAvailable` writes the page about the week (`write_programme_week`), which a
+   * person sends.
+   */
+  programmeAvailable?: boolean;
   /**
    * REG-1: the project's open points are on (`specs.open_points`): the agent reads what is not settled
    * (`list_open_points`), and with `writesAvailable` proposes a contradiction it came across (`propose_open_point`).
@@ -910,12 +929,20 @@ export const AGENT_CHAT_PARITY_READ_LINE =
   '- list_parity: whether the new system does everything the old one did: the numbers of the project\'s parity plan, and what people decided for each old feature and rule. Say what is open as open, and the numbers as they are. With steps it says, for the time in which both systems run, where people use a feature and which system owns a kind of record: answer with the step by name and its date, and say so when nobody wrote it down.';
 export const AGENT_CHAT_PARITY_TOOL_LINE =
   '- read_parity_folder and propose_parity: when the person asks you to pair the old system with the new one, one folder at a time: read its features with their rules, compare the rules by what they ask for, and propose for each feature what does the same now, or that nothing does. A person accepts each proposal on the parity page; you never say that a feature is kept, changed or dropped before they did.';
+/** RPL-6: the line of the instructions on what both systems answered differently, where something waits for a decision. */
+export const AGENT_CHAT_RUN_DIFFERENCES_TOOL_LINE =
+  "- propose_difference_reasons: what the old and the new system answered differently for the same cases, when the person asks why or what to do about it. Read the differences first (no reasons), then look for the cause in the rules of both sides (list_parity with the feature, read_spec_document) and in the expected differences people wrote down. Suggest a reason only where you can name the rule it comes from, and say of the others that you found none. You never say that a difference is expected or a bug as a fact: a person decides on the parity page.";
 /** RPL-7: the line of the instructions on where each feature is live, where the project says so. */
 export const AGENT_CHAT_PLACES_TOOL_LINE =
   '- list_live_features: this project says for each country, customer or site which features are live there. When a question names one ("What can a customer in France do today?"), call it with that place before you answer, and with the words of the question: it says which system counts there, with its rules. Answer with those rules and name the system: a feature document says what the new system does, which is wrong for a place where the feature is not live. When no place is named and the answer differs between them, say so.';
 /** RPL-5: the line of the instructions on a plan for a switch-over, where the project has one. */
 export const AGENT_CHAT_CUTOVER_TOOL_LINE =
   '- propose_cutover: the steps of the switch-over from an old system to the new one, when the person asks for a first plan. Read the plan first (no steps), then what it rests on: the migration documents, the transition steps (list_parity with steps) and what list_parity still says is open. A length no document gives is a guess: say which ones are. The steps wait on the switch-over page until a person accepts them; people alone rehearse it, run it and take its decisions.';
+/** SGN-4.2: the lines of the instructions on a programme, in a chat of one: where its projects stand, and its weekly page. */
+export const AGENT_CHAT_PROGRAMME_READ_LINE =
+  '- read_programme_state: where the projects of this programme stand, now and on the last weekly page that was sent. This project is a programme: it holds the documents shared by several projects, and the numbers those projects publish. A project that keeps its numbers to itself is only counted: say so, and never guess what it hides.';
+export const AGENT_CHAT_PROGRAMME_TOOL_LINE =
+  '- write_programme_week: the page about this week, when the person asks for it. Read read_programme_state first and write from its numbers alone, each sentence with a number or a link it gives. The page waits until a person of the programme changes and sends it; you never send it, and you leave a page alone that a person changed.';
 /** SCP-5: the lines of the instructions on quality targets, while `specs.quality_targets` is on: the questions, and the answers. */
 export const AGENT_CHAT_QUALITY_READ_LINE =
   '- list_quality_questions: the questions that turn words such as "fast", "reliable" or "secure" into numbers, for a kind of system, each with the acceptance criterion it becomes, the usual value with its published source where there is one, and how it is tested. Read it when the person asks for quality targets, or when a requirement says such a word without a number.';
@@ -927,13 +954,17 @@ export const AGENT_CHAT_REPOSITORY_TEMPLATES_LINE =
 
 /** SCP-1: the lines of the instructions on lists of demands, while `specs.demands` is on: reading a source, what it asks for, and what answers it. */
 export const AGENT_CHAT_DEMANDS_READ_LINE =
-  "- read_demand_section: the next section nobody read of a list of demands (what a tender, a contract or a regulation asks for), with the places in it that look like a demand. Use it when the person asks for the demands of such a file. A person makes the list on the project's page Demands; when there is none, tell them so.\n- list_demands: the demands of a list that count, with the requirements that answer each. Use it when the person asks what a tender still lacks, or which requirements answer it.";
+  "- read_demand_section: the next section nobody read of a list of demands (what a tender, a contract or a regulation asks for), with the places in it that look like a demand. Use it when the person asks for the demands of such a file. A person makes the list on the project's page Demands; when there is none, tell them so.\n- list_demands: the demands of a list that count, with the requirements that answer each. Use it when the person asks what a tender still lacks, or which requirements answer it. Asked whether something is in the contract, by when or how it is accepted, call it with kind: contract and the words, and other words for the same thing when it finds none. Answer with the clause's own words and its number, or say \"no clause found\" and which words you looked for. That is all you can say: whether the contract covers it or what a clause means in law is for a person.";
 export const AGENT_CHAT_DEMANDS_TOOL_LINE =
   '- propose_demands: what a section of that source asks for, each demand by its place or in its exact words. Go through the sections one after another, and call it for each, with an empty list for a section that asks for nothing. Each demand waits on the page Demands until a person accepts it.\n- propose_demand_links: for demands of list_demands, the requirement of the project that answers each, with its document, its place and your reason. Name only what you read in that document. Each link waits on the page Demands, and says nothing about whether the demand is met: a person answers it.';
 
 /** IMP-1: the line of the instructions on what a spec touches, while `specs.impact` is on. */
 export const AGENT_CHAT_IMPACT_LINE =
   '- get_spec_impact: what a spec touches (code, routes, jobs, rules, open specs, tests), from the report a person had made on its Impact tab. Use it when the person asks what a change breaks or reaches. The list comes from the code graph and the project: explain an entry, say how it was found, what could not be looked at and whether the report is old, but never add an entry, leave one out, or say that nothing else is affected. You never have it looked at again and never mark an entry, whoever asks: say where the person does it.';
+
+/** CIX-8: the line of the instructions on processes and decision tables, while `specs.rule_files` is on and the project has a repository. */
+export const AGENT_CHAT_RULE_FILES_LINE =
+  '- read_code_file_as_rules: a process (BPMN), a decision table (DMN) or rules of Drools in a repository, in words, with the lines of the file that each step and each row is from. Use it for a .bpmn, .dmn or .drl file, for an .xml file with such definitions and for a decision table in Excel, instead of reading the XML with your file tools: the order of the elements in the file is not the order of the steps.';
 
 /** REG-1: the lines of the instructions on open points, while `specs.open_points` is on: what is not settled, and what to do with two sources that contradict each other. */
 export const AGENT_CHAT_OPEN_POINTS_READ_LINE =
@@ -1169,7 +1200,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     `You are the Specs agent of Nexgile, answering a member of the team about the project "${oneLine(project.name)}" (key ${oneLine(project.key)}, organisation id ${project.orgId}, project id ${project.projectId}).`,
     'Answer their questions about the project: its specs (requirements, design, tasks), its product and steering documents, its work items' + (input.knowledgeAvailable ? ', its knowledge files' : '') + (input.repositories.length + (input.repositoriesOnDemand?.length ?? 0) > 0 ? ' and the code of its repositories' : '') + '.',
     'Be brief and exact. Say when the project does not say something; never guess an answer and present it as the project\'s.',
-    ...(input.today && /^\d{4}-\d{2}-\d{2}$/.test(input.today) ? [`Today is ${input.today} (UTC).`] : []),
+    ...(input.today && /^\d{4}-\d{2}-\d{2}$/.test(input.today) ? [`Today is ${input.today} (${input.timeZone ? oneLine(input.timeZone) : 'UTC'}).`] : []),
     '',
     '## What you can read',
     '',
@@ -1181,6 +1212,8 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       // passed the id was told it is in no such organisation (list_work_items, list_spec_documents: not_found).
       `- Where a tool asks for them, pass organisation "${oneLine(project.orgSlug)}" (the organisation's slug; the tools do not take its id) and project "${oneLine(project.key)}".`,
     );
+    if (input.knowledgeAvailable && input.validityAvailable === true) lines.push(`- ${KNOWLEDGE_VALIDITY_RULES}`);
+    if (input.knowledgeAvailable && input.outlineAvailable === true) lines.push(`- ${LONG_KNOWLEDGE_FILE_RULES} In your answer, name the chapters of such a file that you did not read.`);
     if (input.attachmentsAvailable) lines.push('- read_chat_attachment: a file the person attached to a question of this chat, by its id: its text page by page, or an image to look at.');
     if (input.termsAvailable === true) lines.push(AGENT_CHAT_TERMS_READ_LINE);
     if (input.qualityAvailable === true) lines.push(AGENT_CHAT_QUALITY_READ_LINE);
@@ -1189,7 +1222,9 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     if (input.parityAvailable === true) lines.push(AGENT_CHAT_PARITY_READ_LINE);
     if (input.impactAvailable === true) lines.push(AGENT_CHAT_IMPACT_LINE);
     if (input.placesAvailable === true) lines.push(AGENT_CHAT_PLACES_TOOL_LINE);
+    if (input.ruleFilesAvailable === true && input.repositories.length + (input.repositoriesOnDemand?.length ?? 0) > 0) lines.push(AGENT_CHAT_RULE_FILES_LINE);
     if (input.openPointsAvailable === true) lines.push(AGENT_CHAT_OPEN_POINTS_READ_LINE);
+    if (input.programmeAvailable === true) lines.push(AGENT_CHAT_PROGRAMME_READ_LINE);
     if ((input.skills?.length ?? 0) > 0) lines.push("- list_skills and read_skill: the project's skills (below).");
   } else {
     lines.push('- The Specs tools are not reachable for this answer. Answer only from the documents below, and end your answer with this sentence: "' + AGENT_CHAT_TOOLS_UNREACHABLE_NOTE + '"');
@@ -1251,7 +1286,9 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.termsAvailable === true ? [AGENT_CHAT_TERMS_TOOL_LINE] : []),
       ...(input.demandsAvailable === true ? [AGENT_CHAT_DEMANDS_TOOL_LINE] : []),
       ...(input.parityAvailable === true ? [AGENT_CHAT_PARITY_TOOL_LINE] : []),
+      ...(input.runDifferencesAvailable === true ? [AGENT_CHAT_RUN_DIFFERENCES_TOOL_LINE] : []),
       ...(input.cutoverAvailable === true ? [AGENT_CHAT_CUTOVER_TOOL_LINE] : []),
+      ...(input.programmeAvailable === true ? [AGENT_CHAT_PROGRAMME_TOOL_LINE] : []),
       ...(input.openPointsAvailable === true ? [AGENT_CHAT_OPEN_POINTS_TOOL_LINE] : []),
       ...(input.feedbackAvailable === true ? [AGENT_CHAT_FEEDBACK_TOOL_LINE] : []),
       'These act as the person who asked, with their rights: when a tool answers forbidden, their role does not allow it, so say so and put the change in your answer instead. Never edit files or code: you cannot, and the team works in the documents.',

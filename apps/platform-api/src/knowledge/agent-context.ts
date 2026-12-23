@@ -105,7 +105,10 @@ async function linkedWithoutText(tx: OrgTx, input: Pick<AgentKnowledgeInput, 'vi
  * not undo it). It throws what the database throws; the dispatcher logs it and goes on without snippets.
  */
 export function createAgentKnowledgeSearch(options: AgentKnowledgeOptions): AgentKnowledgeSearch {
-  return async (tx, input) => {
+  // SRC-6: the files linked to the document, too, are those the person who asked may open
+  return (tx, input) => tx.readFilesAs({ userId: input.viewerId }, () => search(tx, input))
+
+  async function search(tx: OrgTx, input: AgentKnowledgeInput): ReturnType<AgentKnowledgeSearch> {
     if (!options.enabled(tx.orgId)) return { snippets: [], used: [] }
     const query = agentKnowledgeQuery(input)
     if (!query) return { snippets: [], used: [] }

@@ -4,8 +4,9 @@ What is not settled in a project: a question with what each side says, an owner,
 with its reason (REG-1). When the policy says 14 days and the handbook says 30, nobody has to pick one in silence: the
 question stands in the project until somebody decides it, and everyone can read later why.
 
-There are two kinds. A **contradiction** has what each side says. An **assumption** ([below](#assumptions)) is what the
-team goes on with while nobody knows the answer yet.
+There are three kinds. A **contradiction** has what each side says. An **assumption** ([below](#assumptions)) is what the
+team goes on with while nobody knows the answer yet. **A rule that looks wrong**
+([below](#a-rule-that-looks-wrong)) is what the product does today, beside something that says otherwise.
 
 The page is **Open points** in the project (`/o/<org>/specs/<KEY>/open-points`); one point is
 `/o/<org>/specs/<KEY>/open-points/OP-12`.
@@ -104,6 +105,51 @@ are told, each once for each date.
 policy says **Assumptions nobody confirmed block an approval** waits for them ([approvals.md](approvals.md#who-may-approve)). **Run in cloud** of a work item that rests on one
 lists it and asks once: **Start anyway**.
 
+## A rule that looks wrong
+
+"The code rounds down, the policy says round up. Is it a bug?" (RUL-4). A rule of a feature document says what the
+product does today. When a policy, an old spec or a person who knows says otherwise, the point keeps the two beside each
+other: on one side **What the product does today**, the rule with its lines of code ([rule-evidence.md](rule-evidence.md)),
+on the other **What speaks against it**, one to five sides as of any point.
+
+**Where they come from:**
+
+- **By hand**: **It looks wrong** beside a rule in the **Rules** tab of its feature document, for everyone who may comment.
+- **From the agent**: in a chat, and from the skills Reverse engineering and Compare old specs
+  ([skills.md](skills.md#compare-old-specs)), as a proposal that a person accepts.
+- **From the people who know the rules**: an answer "Not right" with **The code does it wrong too**
+  ([rule-checks.md](rule-checks.md#answering)). It suggests no new words, since the document says what the code does.
+
+**Three answers**, for people who may edit the project's documents. Each shows the rule as its document has it now; when
+its words changed meanwhile, nothing is decided and the person reads the new ones first.
+
+| | |
+| --- | --- |
+| **Keep the rule** | This is how it stays, and why. The reason stands beside the rule, in the text as "Stays so: …" and in the Rules tab. The list of open points shows everything that was kept with **It stays as it is** under **Answer** (`?state=all&kind=behaviour&verdict=keep`) |
+| **Fix the code** | The code is wrong, what is right and why. A [bug](tests.md#bugs) is filed with the rule, its files and lines, what is right and the way back to the point. The text gets the mark "Will change: BUG-31" |
+| **Not known yet** | The point stays open; who finds out and until when are needed |
+
+**The document goes on saying what the product does today.** What is right is never written into it, and never becomes the
+source of today's rule, before the code changed. After **Fix the code** the point's page and the Rules tab say what is next:
+
+1. The bug waits. **Promote to work item** plans it, as on the bug's page.
+2. The bug is resolved: the point waits for a push that changes the rule's lines ([after a push](rule-evidence.md#after-a-push)).
+   A rule without lines of code does not wait for one.
+3. **Suggest the new wording** puts what is right into the text, as a suggestion that a person accepts.
+4. The rule says what is right: done, and the mark is gone.
+
+A bug that was **declined** is said beside the rule: open the point again to decide anew. While its bug is open, a point
+that is decided again adds a comment to that bug and files no second one. When the bug was deleted, when bugs are turned
+off, or when the person may not file one, the decision stands without it and **File the bug** makes it later.
+
+**Not twice.** A rule has one point that waits. After it was decided or dismissed, nobody is asked about the rule again
+while its lines of code are as they were (without any: its words): a person who tries is told which point there is (409
+`open_point_exists`; here also a person cannot add it all the same), and an agent gets the point as its answer. Once a push
+changed the lines, the rule can be asked about again, and a rule that was to stay says "changed since".
+
+A rule that looks wrong counts before an approval as a contradiction does. The kill switch is `specs.rule_decisions`
+([kill-switches.md](../runbooks/kill-switches.md#specsrule_decisions)).
+
 ## From the agent
 
 The agent finds contradictions in four places, and proposes a point for each with the words of every side:
@@ -117,6 +163,8 @@ The agent finds contradictions in four places, and proposes a point for each wit
   earlier comment, the point has both as its sides, and the text says what the later one says.
 - **In a draft** ([agent-jobs.md](agent-jobs.md)): the document names the question where the answer belongs, and the point
   concerns the spec. A question whose words are not in its sources is not kept; the text then names it without a number.
+
+For [a rule that looks wrong](#a-rule-that-looks-wrong) it names the rule and what speaks against it, and leaves the document as it is.
 
 A proposal has its number from the start and waits as **Proposed by the agent**, for a person who may edit the documents
 to accept or dismiss it. The agent cannot do more: it has no tool that accepts, assigns, decides or dismisses, whatever
@@ -195,18 +243,20 @@ All below `/api/v1/orgs/:orgId/spec-projects/:projectId/open-points`, for a brow
 
 | Route | |
 | --- | --- |
-| `GET /` | `state` (`open` by default, `proposed`, `decided`, `confirmed`, `wrong`, `dismissed`, `all`), `kind` (`contradiction`, `assumption`), `owner` (`me`, `none`, a person), `specId`, `documentId`, `limit` up to 50, `cursor`. Open ones by their date, the others the newest first; `counts` for each state |
-| `POST /` | `{ kind?, title, sides?, assumed?, howToCheck?, ifWrong?, note?, ownerId?, dueOn?, links?, evenIfThere? }`; `Idempotency-Key` |
+| `GET /` | `state` (`open` by default, `proposed`, `decided`, `confirmed`, `wrong`, `dismissed`, `all`), `kind` (`contradiction`, `assumption`, `behaviour`), `verdict` (of a rule: `keep`, `fix`, `unknown`), `owner` (`me`, `none`, a person), `specId`, `documentId`, `limit` up to 50, `cursor`. Open ones by their date, the others the newest first; `counts` for each state |
+| `POST /` | `{ kind?, title, sides?, ruleId? (a rule that looks wrong), assumed?, howToCheck?, ifWrong?, note?, ownerId?, dueOn?, links?, evenIfThere? }`; `Idempotency-Key` |
 | `POST /from-questions` | `{ chatId }`: the questions of one's own chat that nobody answered, as assumptions; answers `{ created, existing }`; `Idempotency-Key` |
 | `GET /:number` | the point, its history, and `log`: the document of the decision log that has its decision |
 | `PATCH /:number` | `title`, `note`, `assumed`, `howToCheck`, `ifWrong`, `ownerId`, `dueOn`, and `updatedAt` |
-| `POST /:number/decisions` | `outcome`: `accepted`, `decided` (`decision`, `reason`, `sideId?`), `confirmed` and `wrong` (an assumption: `decision`, `reason`), `dismissed` (`reason`, optional for a proposal), `reopened` (`reason`), and `updatedAt`; `Idempotency-Key` |
+| `POST /:number/decisions` | `outcome`: `accepted`, `decided` (`decision`, `reason`, `sideId?`), `confirmed` and `wrong` (an assumption: `decision`, `reason`), `keep` (a rule: `rule`, the words that were read, and `reason`), `fix` (`rule`, `right`, `reason`), `unknown` (`ownerId`, `dueOn`, `reason?`), `dismissed` (`reason`, optional for a proposal), `reopened` (`reason`), and `updatedAt`; `Idempotency-Key` |
 | `POST /:number/decision-log` | `{ updatedAt }`: writes the decision to the decision log; `Idempotency-Key` |
 | `POST /:number/comments` | `{ body }` up to 4,000 characters; `Idempotency-Key` |
 | `POST /:number/links` | `{ specId }` or `{ documentId, anchor? }` |
 | `DELETE /:number/links/:linkId` | |
 | `GET /:number/rests-on-it` | `requirements`, `designs`, `items`, and the newest `job` that writes what it changes |
 | `POST /:number/changes` | starts that job for one that was wrong: 202; 409 `job_running`; `Idempotency-Key` |
+| `POST /:number/bug` | `{ updatedAt }`: files the bug of a rule that is to be fixed and has none; `Idempotency-Key` |
+| `POST /:number/wording` | suggests what is right as the rule's new words; 409 `conflict` with `details.reason` `bug_open` or `code_unchanged` when it is too early; `Idempotency-Key` |
 | `POST /:number/follow-ups` | `{ itemId }`: makes the proposed follow-up of a finished work item, once; `Idempotency-Key` |
 
 A project holds 2,000 points, decided ones included (422 `limit_reached`, `open_points`), 100 of them proposals that wait

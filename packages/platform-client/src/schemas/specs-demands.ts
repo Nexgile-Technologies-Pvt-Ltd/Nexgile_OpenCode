@@ -25,6 +25,9 @@
  * POST   list/workbook                 specs.demandLists.fillWorkbook  specs.document.read
  * GET    …/spec-projects/:projectId/demand-requirements   specs.demandRequirements.search  specs.document.read
  * GET    /api/v1/orgs/:orgId/documents/:documentId/demands  specs.documentDemands.list     specs.document.read
+ * PUT    list/people                   specs.demandLists.setPeople   specs.document.edit
+ * GET    …/spec-projects/:projectId/contract-scope          specs.contractScope.list       specs.document.read
+ * PUT    …/spec-projects/:projectId/contract-scope/marks    specs.contractScope.mark       specs.document.edit
  *
  * A demand is linked to the requirements that answer it: a place of a spec, a bug report or a feature document, named as
  * the sources of a requirement are (`anchor`). The agent proposes links, and a person accepts them. A requirement that is
@@ -33,12 +36,19 @@
  * What the agent or a person finds in a section waits (`found`) until somebody accepts it. An answer names the
  * `revision` it was made from: 409 `stale_revision` when somebody changed it meanwhile. A source that cannot be read, or
  * is too long for one list, is 422 `demands_refused` with `details.problem`, and so is a file that cannot be filled in.
+ * A list of the kind `contract` says more of each clause (SCP-2): what is delivered, by when, how it is accepted, whether a
+ * penalty stands on it, and how far the work on it is (`clause`). `contract-scope` lists the specs, features and work items
+ * that no clause asks for, until a person says why they are done. The switch `specs.contract_scope` stops changes of both.
+ *
+ * A list can be for named people alone (`people`): everybody else gets 404 for it and for its files, whatever their role,
+ * and `limited` tells the people who manage the project that it is there and who may open it.
+ *
  * Past 50 lists a project answers 422 `limit_reached` (`demand_lists_per_project`), past 2,000 demands a list
  * (`demands_per_list`), past 20 requirements a demand (`requirements_per_demand`).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, ExternalUrl, Id, noBidiControls, Timestamp } from './common.ts'
 import { KNOWLEDGE_NAME_MAX_CHARS } from './specs-knowledge.ts'
 
 export const DEMAND_LIST_KINDS = ['tender', 'contract', 'regulation', 'other'] as const
@@ -50,6 +60,15 @@ export const DEMAND_KINDS = ['must', 'should', 'information'] as const
 /** A project's answer. `met` needs a requirement or a reason, `partly_met` says what is missing, `refused` why. */
 export const DEMAND_STATES = ['open', 'met', 'partly_met', 'refused', 'not_a_demand'] as const
 export type DemandState = (typeof DEMAND_STATES)[number]
+
+/**
+ * SCP-7: the state of a control (`specs-controls.ts`), which is worked out and never typed. `covered_proved`:
+ * every requirement of it passed its tests, or a proof a person added is good. `covered_no_proof`: something covers it,
+ * and nothing proves that at the moment. `proof_too_old`: its proof ended. `not_covered`: neither a requirement nor a
+ * proof. `not_relevant`: a person said so, and why.
+ */
+export const CONTROL_STATES = ['covered_proved', 'covered_no_proof', 'proof_too_old', 'not_covered', 'not_relevant'] as const
+export type ControlState = (typeof CONTROL_STATES)[number]
 
 /** `found` waits for a person, `listed` counts, `declined` is no demand, `dropped` is gone in a later version of the source. */
 export const DEMAND_STATUSES = ['found', 'listed', 'declined', 'dropped'] as const
@@ -71,6 +90,12 @@ export const DEMAND_SOURCE_PROBLEMS = [
   'not_excel',
   /** The Excel file is too large to be filled in. */
   'too_large',
+  /** The list cannot be kept to named people: a file of it is the organisation's, and somebody else manages that. */
+  'file_shared',
+  /** The list cannot be opened to everybody: another list for named people is read from the same file. */
+  'file_limited',
+  /** The list cannot be kept to named people: a list of the organisation, which every member reads, is made from a file of it (SCP-7). */
+  'organisations_list',
 ] as const
 export type DemandSourceProblem = (typeof DEMAND_SOURCE_PROBLEMS)[number]
 
@@ -85,6 +110,7 @@ export const DEMAND_LIMITS = {
   /** The longest demand and number (`DEMAND_TEXT_MAX_CHARS`, `DEMAND_NUMBER_MAX_CHARS` of `@nexgile/spec-model/demands`; a test keeps them equal). */
   textChars: 4_000,
   numberChars: 60,
+  titleChars: 300,
   answerChars: 4_000,
   reasonChars: 1_000,
   /** Demands of one page, and of one decision. */
@@ -104,9 +130,32 @@ export const DEMAND_LIMITS = {
   /** What a state is called in the customer's file. */
   stateWordChars: 100,
   exportsPerMinute: 10,
+  /** The people one list is for, when it is not for everybody. */
+  peoplePerList: 50,
+  deliverableChars: 500,
+  acceptanceChars: 1_000,
+  proofChars: 1_000,
+  /** Specs, features and work items of one page outside the contract, and marked in one call. */
+  scopePage: 100,
+  scopeMarks: 200,
+  /** A clause is on its owner's home from so many days before it is due. */
+  dueSoonDays: 14,
   /** The largest Excel file that is filled in. */
   workbookBytes: 20 * 1024 * 1024,
 } as const
+
+/**
+ * How far a clause of a contract is, by the work items (or the tasks) of the requirements that answer it: none begun, some,
+ * all of them done; `accepted` is what a person says, with a day and a proof.
+ */
+export const CLAUSE_DELIVERIES = ['not_started', 'in_work', 'done', 'accepted'] as const
+export type ClauseDelivery = (typeof CLAUSE_DELIVERIES)[number]
+
+/** What can stand outside a contract, and why it is done nevertheless. */
+export const CONTRACT_SCOPE_TYPES = ['feature', 'spec', 'work_item'] as const
+export type ContractScopeType = (typeof CONTRACT_SCOPE_TYPES)[number]
+export const CONTRACT_SCOPE_MARKS = ['goodwill', 'change_request', 'internal'] as const
+export type ContractScopeMark = (typeof CONTRACT_SCOPE_MARKS)[number]
 
 /** Documents whose places can answer a demand. */
 export const DEMAND_REQUIREMENT_KINDS = ['requirements', 'bugfix', 'feature'] as const
@@ -152,9 +201,16 @@ const DemandFile = z.strictObject({
   isWorkbook: z.boolean(),
 })
 
+const PersonName = z.string().max(200)
+/** Somebody a list is for; without a name when they left the organisation. */
+const ListPerson = z.strictObject({ userId: Id, name: PersonName.nullable() })
+
 export const DemandList = z.strictObject({
   id: Id,
+  /** The project that was asked. */
   projectId: Id,
+  /** SCP-7: the list is the organisation's: only its Owners and Admins change it, and each project that uses it has answers of its own. */
+  isOrganisations: z.boolean(),
   name: z.string().max(L.nameChars),
   kind: z.enum(DEMAND_LIST_KINDS),
   /** Which version of the source is read: 1 is the first. */
@@ -181,9 +237,16 @@ export const DemandList = z.strictObject({
     proposed: Count,
   }),
   /** What the last comparison of two versions said; null for a first version. `ready`: every section was read, and it was compared. */
+  /** SCP-7: where the official text of a public law is, and the date of the version that is meant. */
+  sourceUrl: z.string().max(2_048).nullable(),
+  sourceOn: Day.nullable(),
   comparison: z
     .strictObject({ ready: z.boolean(), same: Count, changed: Count, renumbered: Count, added: Count, dropped: Count })
     .nullable(),
+  /** The clauses of a contract that name something to deliver, and how far they are; null for a list of another kind. */
+  delivery: z.strictObject({ total: Count, not_started: Count, in_work: Count, done: Count, accepted: Count }).nullable(),
+  /** The people who may open it and its files, whatever anybody's role is; null: everybody who reads the project. */
+  people: z.array(ListPerson).max(L.peoplePerList).nullable(),
   revision: Revision,
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -192,16 +255,32 @@ export const DemandList = z.strictObject({
 export const DemandLists = z.strictObject({
   /** False while the switch `specs.demands` is off: the lists can be read, and nothing changed. */
   enabled: z.boolean(),
-  items: z.array(DemandList).max(L.listsPerProject),
+  /** The project's own, and those of the organisation it uses. */
+  items: z.array(DemandList).max(2 * L.listsPerProject),
+  /** Lists for named people the caller is not one of, as somebody who manages the project sees them; nobody else is told. */
+  limited: z.array(z.strictObject({ id: Id, name: z.string().max(L.nameChars), kind: z.enum(DEMAND_LIST_KINDS), people: z.array(ListPerson).max(L.peoplePerList), revision: Revision })).max(L.listsPerProject),
 })
 
-export const CreateDemandListBody = z.strictObject({
-  name: Name,
-  kind: z.enum(DEMAND_LIST_KINDS).default('tender'),
-  /** Knowledge files of the project or the organisation, in the order they are read. */
-  fileIds: FileIds,
-})
-export const UpdateDemandListBody = z.strictObject({ name: Name.optional(), kind: z.enum(DEMAND_LIST_KINDS).optional(), revision: Revision })
+/** The official text of a public law (`sourceUrl`), and the date of the version that is meant. */
+const SourceFields = { sourceUrl: ExternalUrl.nullable().optional(), sourceOn: Day.nullable().optional() }
+
+export const CreateDemandListBody = z
+  .strictObject({
+    name: Name,
+    kind: z.enum(DEMAND_LIST_KINDS).default('tender'),
+    /** Knowledge files of the project or the organisation, in the order they are read. */
+    fileIds: z.array(Id).max(L.filesPerList),
+    /** The people it is for, with the caller; null: everybody who reads the project. A list of the organisation is for everybody. */
+    people: z.array(Id).max(L.peoplePerList).nullable().default(null),
+    ...SourceFields,
+  })
+  // SCP-7: the text of a standard may be one nobody may copy: its controls are then added by hand
+  .refine((b) => b.kind === 'regulation' || b.fileIds.length > 0, { path: ['fileIds'], message: 'must name a file' })
+/** Null opens the list and its files to everybody who reads the project. */
+export const SetDemandListPeopleBody = z.strictObject({ people: z.array(Id).min(1).max(L.peoplePerList).nullable(), revision: Revision })
+/** `list` is null when the caller may not open it (any more). */
+export const SetDemandListPeopleResult = z.strictObject({ list: DemandList.nullable() })
+export const UpdateDemandListBody = z.strictObject({ name: Name.optional(), kind: z.enum(DEMAND_LIST_KINDS).optional(), ...SourceFields, revision: Revision })
 export const NewDemandEditionBody = z.strictObject({ fileIds: FileIds, revision: Revision })
 
 export const DemandSection = z.strictObject({
@@ -266,12 +345,29 @@ export const DemandRequirement = z.strictObject({
   isGone: z.boolean(),
 })
 
+/** What a clause of a contract says besides its words, and how far the work on it is. */
+export const ContractClause = z.strictObject({
+  /** What is handed over; null when it names nothing. */
+  deliverable: z.string().max(L.deliverableChars).nullable(),
+  /** How the customer accepts it. */
+  acceptance: z.string().max(L.acceptanceChars).nullable(),
+  /** Null: nobody said yet. */
+  hasPenalty: z.boolean().nullable(),
+  delivery: z.enum(CLAUSE_DELIVERIES),
+  /** The work items of the requirements that answer it (or the tasks, in a spec whose items name none), and how many are done. */
+  work: z.strictObject({ total: Count, done: Count }),
+  accepted: z.strictObject({ on: Day, proof: z.string().max(L.proofChars), byName: PersonName.nullable() }).nullable(),
+})
+export type ContractClause = z.infer<typeof ContractClause>
+
 export const Demand = z.strictObject({
   id: Id,
   listId: Id,
   sectionId: Id.nullable(),
   number: z.string().max(L.numberChars).nullable(),
-  /** The words of the source. */
+  /** SCP-7: what the source calls it, beside its words. */
+  title: z.string().max(L.titleChars).nullable(),
+  /** The words of the source; for a text that must not be copied, only where it stands. */
   text: Source,
   kind: z.enum(DEMAND_KINDS),
   headingPath: HeadingPath,
@@ -296,10 +392,18 @@ export const Demand = z.strictObject({
   reason: z.string().max(L.reasonChars),
   ownerUserId: Id.nullable(),
   ownerName: z.string().max(200).nullable(),
+  /** For a clause that waits, the day the contract gives. */
   dueOn: Day.nullable(),
+  /** In a list of the kind `contract` alone. */
+  clause: ContractClause.nullable(),
   /** Why it is open again. */
   note: z.enum(['demand_changed', 'requirement_gone']).nullable(),
+  /** The requirement that is gone; for a clause that changed after it was accepted, the day and the proof of that. */
   noteDetail: z.string().max(500).nullable(),
+  /** Who gave it its state, and when; null for a person who is deleted, and for a state from before this was kept. */
+  stateBy: Id.nullable(),
+  stateByName: z.string().max(200).nullable(),
+  stateAt: Timestamp.nullable(),
   /** The requirements that answer it, then the proposed ones. */
   requirements: z.array(DemandRequirement).max(L.linksPerDemand),
   /** Counts the changes of the answer; 0 while there is none. */
@@ -323,6 +427,10 @@ export const DemandQuery = z.strictObject({
   ownerUserId: Id.optional(),
   /** `none`: no requirement answers it, and none waits for a person. `proposed`: one waits. `linked`: one answers it. */
   requirement: z.enum(['none', 'proposed', 'linked']).optional(),
+  /** Clauses of a contract: how far they are. */
+  delivery: z.enum(CLAUSE_DELIVERIES).optional(),
+  /** `named`: clauses that name something to deliver, without the refused ones: those `delivery` of the list counts. */
+  deliverable: z.enum(['named']).optional(),
   /** Words of the demand, its number or its answer. */
   q: z.string().trim().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(L.page).default(L.page),
@@ -333,6 +441,7 @@ export const DemandQuery = z.strictObject({
 export const CreateDemandBody = z.strictObject({
   text: text(L.textChars).min(1),
   number: line(L.numberChars).min(1).nullable().default(null),
+  title: line(L.titleChars).min(1).nullable().default(null),
   kind: z.enum(DEMAND_KINDS).default('must'),
   sectionId: Id.nullable().default(null),
 })
@@ -340,29 +449,35 @@ export const CreateDemandBody = z.strictObject({
 export const UpdateDemandBody = z.strictObject({
   revision: z.number().int().min(0).max(2_147_483_647),
   kind: z.enum(DEMAND_KINDS).optional(),
+  title: line(L.titleChars).min(1).nullable().optional(),
   state: z.enum(DEMAND_STATES).optional(),
   answer: text(L.answerChars).optional(),
   reason: text(L.reasonChars).optional(),
   ownerUserId: Id.nullable().optional(),
   dueOn: Day.nullable().optional(),
+  /** Of a clause of a contract; an empty text takes it away. */
+  deliverable: line(L.deliverableChars).nullable().optional(),
+  acceptance: text(L.acceptanceChars).nullable().optional(),
+  hasPenalty: z.boolean().nullable().optional(),
+  /** The customer accepted what the clause asks for: on this day, by this proof. Null takes it back. */
+  accepted: z.strictObject({ on: Day, proof: text(L.proofChars).min(1) }).nullable().optional(),
 })
+/** What is changed of many demands at once. */
+const ManyFields = UpdateDemandBody.omit({ answer: true, title: true, deliverable: true, acceptance: true, hasPenalty: true, accepted: true }).extend({ demandId: Id })
 
 /**
  * Changes of many demands in one step. `isUndo`: it takes back an earlier one, so a demand that is open again shows why it
  * was, as before. What cannot be changed is skipped and named, and the rest is changed.
  */
 export const ChangeDemandsBody = z.strictObject({
-  changes: z
-    .array(UpdateDemandBody.omit({ answer: true }).extend({ demandId: Id }))
-    .min(1)
-    .max(L.changeMany),
+  changes: z.array(ManyFields).min(1).max(L.changeMany),
   isUndo: z.boolean().default(false),
 })
 /** `stale`: somebody changed it meanwhile. `needs_reason`: the state needs a reason (or, for met, a requirement). `not_listed`: it is gone, or waits for a decision. */
 export const DEMAND_SKIPS = ['stale', 'needs_reason', 'not_listed'] as const
 export const ChangeDemandsResult = z.strictObject({
   /** The demands that changed, each with what takes the change back: its new revision and the fields as they were. */
-  changed: z.array(UpdateDemandBody.omit({ answer: true }).extend({ demandId: Id })).max(L.changeMany),
+  changed: z.array(ManyFields).max(L.changeMany),
   skipped: z.array(z.strictObject({ demandId: Id, why: z.enum(DEMAND_SKIPS) })).max(L.changeMany),
 })
 
@@ -395,8 +510,68 @@ export const DocumentDemand = z.strictObject({
   /** How it begins. */
   text: z.string().max(2 * L.shortTextChars + 1),
   state: z.enum(DEMAND_STATES),
+  /** SCP-7: the state of the control, for a list of the kind `regulation`; null for any other demand. */
+  control: z.enum(CONTROL_STATES).nullable(),
 })
-export const DocumentDemandList = z.strictObject({ items: z.array(DocumentDemand).max(1_000) })
+export const DocumentDemandList = z.strictObject({
+  items: z.array(DocumentDemand).max(1_000),
+  /** Places that answer a demand of a list for named people the caller is not one of: that there is such a source, and of which kind. */
+  limited: z.array(z.strictObject({ anchor: z.string().max(200), anchorText: z.string().max(2_000), kind: z.enum(DEMAND_LIST_KINDS) })).max(1_000),
+})
+
+// ── outside the contract ────────────────────────────────────────────────────
+
+/** A spec, a feature or a work item that no clause of the project's contracts asks for. */
+export const ContractScopeItem = z.strictObject({
+  type: z.enum(CONTRACT_SCOPE_TYPES),
+  id: Id,
+  title: z.string().max(2_000),
+  /** What its address is made of: the spec's slug, the feature document's name, the work item's key. */
+  ref: z.string().max(200),
+  /** Work items of a spec that are not done; 0 for the others. */
+  openItems: Count,
+  mark: z
+    .strictObject({
+      kind: z.enum(CONTRACT_SCOPE_MARKS),
+      /** The change request that brings it. */
+      changeRequest: z.strictObject({ number: z.number().int().min(1), title: z.string().max(2_000) }).nullable(),
+      byName: PersonName.nullable(),
+      at: Timestamp,
+    })
+    .nullable(),
+})
+export const ContractScopeQuery = z.strictObject({
+  /** `open`: what nobody marked yet. */
+  view: z.enum(['open', ...CONTRACT_SCOPE_MARKS]).default('open'),
+  type: z.enum(CONTRACT_SCOPE_TYPES).optional(),
+  limit: z.coerce.number().int().min(1).max(L.scopePage).default(L.scopePage),
+  cursor: z.string().max(200).optional(),
+})
+export const ContractScope = z.strictObject({
+  /** False while the switch `specs.contract_scope` is off: it can be read, and nothing marked. */
+  enabled: z.boolean(),
+  /** Without a list of the kind `contract` nothing is outside of one, and `items` is empty. */
+  hasContract: z.boolean(),
+  counts: z.strictObject({ open: Count, goodwill: Count, change_request: Count, internal: Count }),
+  items: z.array(ContractScopeItem).max(L.scopePage),
+  total: Count,
+  nextCursor: z.string().max(200).nullable(),
+})
+export const MarkContractScopeBody = z.strictObject({
+  items: z.array(z.strictObject({ type: z.enum(CONTRACT_SCOPE_TYPES), id: Id })).min(1).max(L.scopeMarks),
+  /** Null takes the mark away. */
+  mark: z.enum(CONTRACT_SCOPE_MARKS).nullable(),
+  /** The number of the change request that brings it, for the mark `change_request`. */
+  changeRequest: z.number().int().min(1).max(2_147_483_647).nullable().default(null),
+})
+/** `skipped`: deleted meanwhile, or marked so already. */
+export const MarkContractScopeResult = z.strictObject({ marked: Count, skipped: Count })
+export type ContractScopeItem = z.infer<typeof ContractScopeItem>
+export type ContractScopeQuery = z.infer<typeof ContractScopeQuery>
+export type ContractScope = z.infer<typeof ContractScope>
+export type MarkContractScopeBody = z.infer<typeof MarkContractScopeBody>
+export type MarkContractScopeResult = z.infer<typeof MarkContractScopeResult>
+export type SetDemandListPeopleBody = z.infer<typeof SetDemandListPeopleBody>
 
 // ── the customer's own file ─────────────────────────────────────────────────
 
@@ -491,6 +666,7 @@ const ListParams = z.strictObject({ orgId: Id, projectId: Id, listId: Id })
 const DemandParams = z.strictObject({ ...ListParams.shape, demandId: Id })
 const LISTS = '/api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists' as const
 const LIST = `${LISTS}/:listId` as const
+const SCOPE = '/api/v1/orgs/:orgId/spec-projects/:projectId/contract-scope' as const
 
 export const SPECS_DEMAND_ROUTES = {
   'specs.demandLists.list': defineRoute({ id: 'specs.demandLists.list', method: 'GET', path: LISTS, params: ProjectParams, response: DemandLists, auth: 'session', scope: 'org' }),
@@ -524,6 +700,16 @@ export const SPECS_DEMAND_ROUTES = {
     params: ListParams,
     response: z.undefined(),
     status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.demandLists.setPeople': defineRoute({
+    id: 'specs.demandLists.setPeople',
+    method: 'PUT',
+    path: `${LIST}/people`,
+    params: ListParams,
+    body: SetDemandListPeopleBody,
+    response: SetDemandListPeopleResult,
     auth: 'session',
     scope: 'org',
   }),
@@ -676,6 +862,26 @@ export const SPECS_DEMAND_ROUTES = {
     path: '/api/v1/orgs/:orgId/documents/:documentId/demands',
     params: z.strictObject({ orgId: Id, documentId: Id }),
     response: DocumentDemandList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.contractScope.list': defineRoute({
+    id: 'specs.contractScope.list',
+    method: 'GET',
+    path: SCOPE,
+    params: ProjectParams,
+    query: ContractScopeQuery,
+    response: ContractScope,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.contractScope.mark': defineRoute({
+    id: 'specs.contractScope.mark',
+    method: 'PUT',
+    path: `${SCOPE}/marks`,
+    params: ProjectParams,
+    body: MarkContractScopeBody,
+    response: MarkContractScopeResult,
     auth: 'session',
     scope: 'org',
   }),

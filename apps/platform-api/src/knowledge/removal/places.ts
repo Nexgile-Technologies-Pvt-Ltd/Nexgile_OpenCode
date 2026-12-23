@@ -69,14 +69,15 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'spec',
-    tables: ['specs', 'spec_phase_approvals', 'spec_phase_reopens', 'spec_rule_changes', 'spec_impact_reports'],
+    tables: ['specs', 'spec_phase_approvals', 'spec_phase_reopens', 'spec_rule_changes', 'spec_impact_marks', 'spec_impact_reports'],
     // its impact reports repeat the wording of up to some hundred rules
     rows: 20,
     read: (tx, after, limit) => tx.named('knowledge.places.specs')<ScanRow>`
       select s.id::text as id, s.id::text as object, s.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(s.title,
         (select jsonb_agg(jsonb_build_array(a.note, a.withdraw_reason)) from spec_phase_approvals a where a.org_id = s.org_id and a.spec_id = s.id),
         (select jsonb_agg(r.reason) from spec_phase_reopens r where r.org_id = s.org_id and r.spec_id = s.id),
-        (select jsonb_agg(jsonb_build_array(c.criterion_text, c.reason)) from spec_rule_changes c where c.org_id = s.org_id and c.spec_id = s.id)) as text,
+        (select jsonb_agg(jsonb_build_array(c.criterion_text, c.reason)) from spec_rule_changes c where c.org_id = s.org_id and c.spec_id = s.id),
+        (select jsonb_agg(m.reason) from spec_impact_marks m where m.org_id = s.org_id and m.spec_id = s.id and m.reason is not null)) as text,
         (select jsonb_agg(jsonb_build_array(i.names, i.starts, i.groups)) from spec_impact_reports i where i.org_id = s.org_id and i.spec_id = s.id) as old
       from specs s where s.org_id = ${tx.orgId} and s.id > ${after}::uuid order by s.id limit ${limit}`,
   },
@@ -153,11 +154,12 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'demand_list',
-    tables: ['demands', 'demand_answers', 'demand_requirements'],
+    tables: ['demands', 'demand_answers', 'demand_requirements', 'control_proofs'],
     rows: 500,
     read: (tx, after, limit) => tx.named('knowledge.places.demands')<ScanRow>`
-      select d.id::text as id, d.list_id::text as object, l.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(d.body,
-        (select jsonb_agg(jsonb_build_array(a.answer, a.reason, a.note, a.note_detail)) from demand_answers a where a.org_id = d.org_id and a.demand_id = d.id),
+      select d.id::text as id, d.list_id::text as object, l.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(d.title, d.body, d.deliverable, d.acceptance,
+        (select jsonb_agg(p.title) from control_proofs p where p.org_id = d.org_id and p.demand_id = d.id),
+        (select jsonb_agg(jsonb_build_array(a.answer, a.reason, a.note, a.note_detail, a.accepted_proof)) from demand_answers a where a.org_id = d.org_id and a.demand_id = d.id),
         (select jsonb_agg(jsonb_build_array(r.anchor_text, r.reason)) from demand_requirements r where r.org_id = d.org_id and r.demand_id = d.id)) as text, to_jsonb(d.previous_body) as old
       from demands d join demand_lists l on l.id = d.list_id and l.org_id = d.org_id
       where d.org_id = ${tx.orgId} and d.id > ${after}::uuid order by d.id limit ${limit}`,
@@ -167,7 +169,7 @@ export const SCANS: readonly Scan[] = [
     tables: ['open_points', 'open_point_sides', 'open_point_events'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.open_points')<ScanRow>`
-      select p.id::text as id, p.id::text as object, p.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(p.title, p.note, p.decision, p.reason, p.assumed, p.how_to_check, p.if_wrong,
+      select p.id::text as id, p.id::text as object, p.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(p.title, p.note, p.decision, p.reason, p.assumed, p.how_to_check, p.if_wrong, p.rule_text,
         (select jsonb_agg(s.quote) from open_point_sides s where s.org_id = p.org_id and s.point_id = p.id)) as text,
         (select jsonb_agg(jsonb_build_array(e.body, e.reason)) from open_point_events e where e.org_id = p.org_id and e.point_id = p.id) as old
       from open_points p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
@@ -229,11 +231,13 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'parity_plan',
-    tables: ['parity_plans', 'parity_steps'],
+    tables: ['parity_plans', 'parity_steps', 'parity_run_rules', 'parity_run_groups'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.parity_plans')<ScanRow>`
       select p.id::text as id, p.id::text as object, p.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(p.name,
-        (select jsonb_agg(jsonb_build_array(s.name, s.entry, s.exit, s.way_back)) from parity_steps s where s.org_id = p.org_id and s.plan_id = p.id)) as text
+        (select jsonb_agg(jsonb_build_array(s.name, s.entry, s.exit, s.way_back)) from parity_steps s where s.org_id = p.org_id and s.plan_id = p.id),
+        (select jsonb_agg(r.reason) from parity_run_rules r where r.org_id = p.org_id and r.plan_id = p.id),
+        (select jsonb_agg(jsonb_build_array(g.note, g.suggestion)) from parity_run_groups g where g.org_id = p.org_id and g.plan_id = p.id)) as text
       from parity_plans p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
   },
   {
@@ -266,14 +270,18 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'project',
-    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code'],
+    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code', 'recovery_areas', 'programme_releases', 'programme_release_projects', 'programme_weeks'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.projects')<ScanRow>`
       select p.id::text as id, p.id::text as object, p.id as "projectId", null::uuid as "documentId", jsonb_build_array(p.name, p.description,
         (select jsonb_agg(jsonb_build_array(c.name, c.starting_text)) from spec_design_categories c where c.org_id = p.org_id and c.project_id = p.id),
         (select jsonb_agg(r.description) from repository_creations r where r.org_id = p.org_id and r.project_id = p.id),
         (select jsonb_agg(h.detail) from handover_things h where h.org_id = p.org_id and h.project_id = p.id),
-        (select jsonb_agg(u.left_out_reason) from uncovered_code u where u.org_id = p.org_id and u.project_id = p.id and u.left_out_reason is not null)) as text
+        (select jsonb_agg(u.left_out_reason) from uncovered_code u where u.org_id = p.org_id and u.project_id = p.id and u.left_out_reason is not null),
+        (select jsonb_agg(a.reason) from recovery_areas a where a.org_id = p.org_id and a.project_id = p.id and a.reason is not null),
+        (select jsonb_agg(jsonb_build_array(e.name, e.note, (select jsonb_agg(x.listed) from programme_release_projects x where x.org_id = e.org_id and x.release_id = e.id)))
+          from programme_releases e where e.org_id = p.org_id and e.programme_id = p.id),
+        (select jsonb_agg(k.markdown) from programme_weeks k where k.org_id = p.org_id and k.programme_id = p.id)) as text
       from spec_projects p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
   },
   {
@@ -381,7 +389,7 @@ export async function findPlaces(db: Pick<Db, 'withOrg'>, orgId: string, files: 
   for (const scan of SCANS) {
     for (let after = FIRST; ; ) {
       await pause()
-      const rows = await db.withOrg(orgId, (tx) => scan.read(tx, after, scan.rows), { name: 'knowledge.removal.places' })
+      const rows = await db.withOrg(orgId, (tx) => scan.read(tx, after, scan.rows), { name: 'knowledge.removal.places', files: 'platform' })
       for (const row of rows) {
         const at = { kind: scan.kind, objectId: row.object, projectId: row.projectId, documentId: row.documentId }
         look({ ...at, current: true }, row.text)
@@ -392,7 +400,7 @@ export async function findPlaces(db: Pick<Db, 'withOrg'>, orgId: string, files: 
       after = rows[rows.length - 1]!.id
     }
   }
-  const questions = await db.withOrg(orgId, (tx) => tx.named('knowledge.places.quality')<{ id: string; content: unknown }>`select entry_id as id, content from quality_entries where org_id = ${orgId}`, { name: 'knowledge.removal.places' })
+  const questions = await db.withOrg(orgId, (tx) => tx.named('knowledge.places.quality')<{ id: string; content: unknown }>`select entry_id as id, content from quality_entries where org_id = ${orgId}`, { name: 'knowledge.removal.places', files: 'platform' })
   for (const q of questions) look({ kind: 'quality_question', objectId: q.id, projectId: null, documentId: null, current: true }, q.content)
   await lookAtCopies(db, orgId, files, shared, found, pause)
   return found.map((f) => ({ places: [...f.places.values()], more: f.more }))
@@ -409,7 +417,7 @@ async function lookAtVersions(db: Pick<Db, 'withOrg'>, orgId: string, document: 
         select v.id::text as id, v.created_at::text as at, v.markdown from spec_document_versions v
         where v.org_id = ${orgId} and v.document_id = ${document.id}::uuid and (${at}::text is null or (v.created_at, v.id) < (${at}::text::timestamptz, ${before?.id ?? FIRST}::uuid))
         order by v.created_at desc, v.id desc limit ${VERSIONS_PAGE}`,
-      { name: 'knowledge.removal.places' },
+      { name: 'knowledge.removal.places', files: 'platform' },
     )
     for (const row of rows) look(row.markdown)
     if (rows.length < VERSIONS_PAGE) return
@@ -425,11 +433,11 @@ async function lookAtCopies(db: Pick<Db, 'withOrg'>, orgId: string, files: reado
       select distinct f.id, f.project_id as "projectId" from knowledge_similar_files s
         join knowledge_files f on f.org_id = s.org_id and f.id in (s.file_id, s.other_id) and f.status <> 'deleted'
       where s.org_id = ${orgId} and (s.file_id = any(${`{${files.join(',')}}`}::uuid[]) or s.other_id = any(${`{${files.join(',')}}`}::uuid[])) order by f.id`,
-    { name: 'knowledge.removal.places' },
+    { name: 'knowledge.removal.places', files: 'platform' },
   )
   for (const copy of copies) {
     await pause()
-    const rows = await db.withOrg(orgId, (tx) => tx.named('knowledge.places.copy')<{ text: string }>`select text from knowledge_chunks where org_id = ${orgId} and file_id = ${copy.id} order by ordinal`, { name: 'knowledge.removal.places' })
+    const rows = await db.withOrg(orgId, (tx) => tx.named('knowledge.places.copy')<{ text: string }>`select text from knowledge_chunks where org_id = ${orgId} and file_id = ${copy.id} order by ordinal`, { name: 'knowledge.removal.places', files: 'platform' })
     for (const [file, runs] of shared.find(rows.map((r) => r.text))) found[file]!.add({ kind: 'knowledge_file', objectId: copy.id, projectId: copy.projectId, documentId: null, current: true }, runs)
   }
 }

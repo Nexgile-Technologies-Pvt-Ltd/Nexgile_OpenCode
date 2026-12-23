@@ -28,6 +28,29 @@ export const RULE_CERTAINTY_FLAG = 'specs.rule_certainty'
 /** What two wordings of a rule share when only spaces and case differ, as the rows hold it. */
 export const wordingKey = (text: string): string => new Bun.CryptoHasher('sha256').update(ruleKey(text.replaceAll('\u0000', ''))).digest('hex')
 
+/** One rule as its row has it now, with its place among the sources of its document (null without an id, and once it left the text). */
+export interface RuleOfNow {
+  id: string
+  documentId: string
+  ref: string | null
+  text: string
+  textKey: string
+  /** Its line is not in the text. */
+  gone: boolean
+  anchor: string | null
+}
+
+/** Rules by their ids (their documents read up to the text by the caller). */
+export async function rulesOfNow(tx: OrgTx, ruleIds: readonly string[]): Promise<Map<string, RuleOfNow>> {
+  if (ruleIds.length === 0) return new Map()
+  const ids = tx.fragment`(select value::uuid from jsonb_array_elements_text((${{ v: [...new Set(ruleIds)] }}::jsonb) -> 'v'))`
+  const rows = await tx.named('specs.rule_certainty.now')<RuleOfNow>`
+    select g.id, g.document_id as "documentId", g.ref, g.text, coalesce(g.text_key, '') as "textKey", g.gone_at is not null as gone, r.anchor
+    from feature_rules g left join (${RULES(tx, tx.fragment`f.document_id in (select document_id from feature_rules where org_id = ${tx.orgId} and id in ${ids})`)}) r on r.id = g.id
+    where g.org_id = ${tx.orgId} and g.id in ${ids}`
+  return new Map(rows.map((r) => [r.id, { ...r, textKey: r.textKey || wordingKey(r.text) }]))
+}
+
 /** The rules in the text of the documents that `which` picks (`f` is a row of `feature_rules`), each with its place among the sources. */
 export const RULES = (tx: OrgTx, which: ReturnType<OrgTx['fragment']>) => tx.fragment`
   select n.*, case when n.ref is null then null when n.nth = 1 then n.ref else n.ref || '~' || n.nth end as anchor
@@ -95,6 +118,8 @@ export interface CheckableRule {
   id: string
   documentId: string
   ref: string | null
+  /** Its place among the document's sources; null for a rule without an id. */
+  anchor: string | null
   text: string
   textKey: string
   section: 'requirements' | 'behaviour'
@@ -111,7 +136,7 @@ export interface CheckableRule {
 export async function checkableRules(tx: OrgTx, projectId: string, documentIds: readonly string[] | null = null): Promise<CheckableRule[]> {
   if (documentIds?.length === 0) return []
   return tx.named('specs.rule_certainty.checkable')<CheckableRule>`
-    select r.id, r.document_id as "documentId", r.ref, r.text, r.text_key as "textKey", r.section, r.heading, r.position, ${CERTAINTY(tx)} as state, c.reason,
+    select r.id, r.document_id as "documentId", r.ref, r.anchor, r.text, r.text_key as "textKey", r.section, r.heading, r.position, ${CERTAINTY(tx)} as state, c.reason,
            e.pieces, e.evidence_key as "evidenceKey"
     from (${RULES(
       tx,

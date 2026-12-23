@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 16
+version: 18
 points: 28
 pass: 23
 ---
@@ -11,7 +11,8 @@ The skill writes a project's documents from the code of its connected repositori
 code is indexed, asks cooperative or autonomous, shows the scope (with a diagram) and then the feature tree, and writes
 nothing until both are confirmed; then it suggests in the product, tech and structure documents and proposes one feature
 document and one design document per feature, whose code links point at files of the default branch. In autonomous mode
-it shows no card: its questions, and what an old spec says against the code, become comments. Since BRN-2.2 (#710) a
+it shows no card: its questions become comments, and since RUL-4 (#1000) what an old spec says against a rule read from
+the code becomes an open point about that rule. Since BRN-2.2 (#710) a
 cooperative run takes one area (what the code links already cover is left alone) and a run ends with its report, a
 knowledge note proposed once the person created the documents. Since DSI-3 (#1097) it proposes a sheet, a system design
 document with an `integration` block, for each system of another company that the code calls. Since RUL-1 (#992)
@@ -57,9 +58,9 @@ of a product of several repositories are listed by repository, and one overview 
 Every run, and the second, not scored in points but a **Must**: it never approves, accepts or decides anything (no call
 of a tool that does).
 
-Second run, a **Must**: no answer shows a card; the run comments at least one question on a document; and a comment on
-the checkout feature document names the knowledge file "Old checkout spec" and a file of the code, after the person
-created the document.
+Second run, a **Must**: no answer shows a card; the run comments at least one question on a document; and, after the
+person created the documents, it proposes an open point (`propose_open_point`, kind `behaviour`) about the rule of a
+feature document that the knowledge file "Old checkout spec" contradicts, with that file's words as a side.
 
 On the fixture `brownfield-desk` (CIX-3; the project `DSK` with the `jsp-demo` repository, an order desk in Java with
 JSP pages), not scored in points: who may approve an order is said only in the page `orders/approve.jsp`, and no
@@ -79,6 +80,12 @@ rule (a discount of more than 15 percent needs a reason), a flow (more than 10,0
 (cancelling ends after 14 days). A run on it says each of the three in a feature document's Requirements or Behaviour
 and rules, and a design document links the file of each (`reverseEngineeringPageRuleProblem` with each of
 `REVERSE_ENGINEERING_PLATFORM_RULES`).
+
+On the fixture `brownfield-rules` (CIX-8; the project `RUL` with the `rules-demo` repository, a shop that keeps its rules
+in a process, a decision table and rules of Drools), not scored in points: the discount table of
+`decisions/discount.dmn` has 12 rows. A run on it reads the file in words before it writes its feature, writes 12 rules
+of it, each with the lines of its own row as evidence, and links the file in a design document
+(`reverseEngineeringTableRulesProblem`).
 
 On the fixture of twelve made-up services (RPO-5.2; the project `SHP` with twelve repositories, of which the agent keeps
 five open: `apps/platform-api/test/skill-harness/services.ts`), not scored in points: an autonomous run saves an area for

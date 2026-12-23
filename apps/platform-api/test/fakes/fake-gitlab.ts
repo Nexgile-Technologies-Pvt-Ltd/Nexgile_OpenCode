@@ -134,8 +134,20 @@ export interface FakeGitLabNote {
   position?: { path: string; line: number }
   /** A system note (`added 1 commit`). */
   system?: boolean
+  /** DBR-3.2: only people with the Reporter role or more read it. */
+  internal?: boolean
   resolved?: boolean
   createdAt: string
+}
+
+/** DBR-3.2: an issue of a project. */
+export interface FakeGitLabIssue {
+  projectId: number
+  iid: number
+  title: string
+  description: string
+  author: string
+  confidential: boolean
 }
 
 /** RUN-19: a merge request as the fake keeps it. */
@@ -221,6 +233,8 @@ export interface FakeGitLab {
   mergeRequest(projectId: number, iid: number): FakeGitLabMergeRequest
   /** RUN-19: opens a merge request as a person would (not through the API). */
   openMergeRequest(projectId: number, o: { source: string; target?: string; title: string; description?: string; draft?: boolean; author?: string; sourceProjectId?: number; labels?: string[] }): FakeGitLabMergeRequest
+  /** DBR-3.2: a new issue; its number. */
+  addIssue(projectId: number, o: { title: string; description?: string; author?: string; confidential?: boolean }): number
   /** RUN-19: the head pipeline's status (`running`, `failed`, …), or null for none. */
   setPipeline(projectId: number, iid: number, status: string | null): void
   approve(projectId: number, iid: number, username: string): void
@@ -455,6 +469,19 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (!p || !reached(tok).includes(p)) return notFound()
       if (m[4] !== undefined && m[3] !== 'notes') return notFound('Not')
       return mergeRequestRoute(req, url, tok, p, m[2] === undefined ? null : Number(m[2]), m[3] ?? null, m[4] === undefined ? null : Number(m[4]))
+    }
+    // DBR-3.2: the merge requests of a commit, and issues
+    m = /^\/projects\/([^/]+)\/(?:repository\/commits\/([^/]+)\/merge_requests|issues\/(\d+))$/.exec(api)
+    if (m) {
+      const p = projectOf(m[1]!)
+      if (!p || !reached(tok).includes(p)) return notFound()
+      if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
+      if (m[3] !== undefined) {
+        const issue = issues.find((i) => i.projectId === p.id && i.iid === Number(m![3]))
+        return issue ? json(issueJson(p, issue)) : notFound('Issue')
+      }
+      const sha = seeded.has(p.id) ? revParse(repoDir(p), decodeURIComponent(m[2]!)) : null
+      return sha ? page(mrsOf(p.id).filter((mr) => broughtIn(p, mr, sha)).map(mrJson), url) : notFound('Commit')
     }
     // SYNC-6: commit statuses
     m = /^\/projects\/([^/]+)\/(?:statuses\/([^/]+)|repository\/commits\/([^/]+)\/statuses)$/.exec(api)
@@ -790,6 +817,11 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
 
   // ─── RUN-19: merge requests ───────────────────────────────────────────────
 
+  const issues: FakeGitLabIssue[] = []
+  const issueJson = (p: FakeGitLabProject, i: FakeGitLabIssue) => ({
+    id: 5000 + i.iid, iid: i.iid, project_id: p.id, title: i.title, description: i.description, state: 'opened', confidential: i.confidential, author: user(i.author),
+    web_url: `${baseUrl}/${fullPathOf(p)}/-/issues/${i.iid}`,
+  })
   const mrsOf = (projectId: number) => {
     let list = mergeRequestsOf.get(projectId)
     if (!list) mergeRequestsOf.set(projectId, (list = []))
@@ -806,6 +838,12 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
   const headOf = (mr: FakeGitLabMergeRequest): string => {
     if (mr.state === 'merged') return mr.sha
     return branchHead(projects.get(mr.projectId)!, mr.sourceBranch) ?? mr.sha
+  }
+  /** DBR-3.2: whether a commit came in with the merge request: on its branch, and not on the target before it. */
+  const broughtIn = (p: FakeGitLabProject, mr: FakeGitLabMergeRequest, sha: string): boolean => {
+    if (mr.mergeCommitSha === sha) return true
+    const before = mr.mergeCommitSha ? revParse(repoDir(p), `${mr.mergeCommitSha}^1`) : branchHead(p, mr.targetBranch)
+    return isAncestor(repoDir(p), sha, headOf(mr)) && !(before && isAncestor(repoDir(p), sha, before))
   }
   /** Whether the source branch conflicts with the target (a seeded project's real merge). */
   const conflicts = (mr: FakeGitLabMergeRequest): boolean => {
@@ -875,6 +913,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       created_at: n.createdAt,
       updated_at: n.createdAt,
       system: n.system === true,
+      internal: n.internal === true,
       noteable_type: 'MergeRequest',
       noteable_iid: mr.iid,
       resolvable: n.system !== true,
@@ -1262,6 +1301,11 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (o.sourceProjectId !== undefined) mr.sourceProjectId = o.sourceProjectId
       mr.labels = [...(o.labels ?? [])]
       return mr
+    },
+    addIssue(projectId, o) {
+      const iid = issues.filter((i) => i.projectId === projectId).length + 1
+      issues.push({ projectId, iid, title: o.title, description: o.description ?? '', author: o.author ?? 'a-person', confidential: o.confidential ?? false })
+      return iid
     },
     setPipeline(projectId, iid, status) {
       const mr = mrOrThrow(projectId, iid)

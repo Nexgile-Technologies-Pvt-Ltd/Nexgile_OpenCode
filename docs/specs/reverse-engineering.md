@@ -185,6 +185,11 @@ document or approves anything.
   a second name is asked for") into the feature document's rules. Where the service does not check the same, the design
   says so and the run asks about it: whoever sends the request without the page is not stopped.
 
+  Processes and decision tables hold rules as rows and conditions (CIX-8, #960, skill version 18): the agent reads such a
+  file in words with [`read_code_file_as_rules`](mcp.md#read_code_file_as_rules) instead of its XML, and writes one rule for each
+  row and for each condition or timer, with the lines of that row as [evidence](rule-evidence.md#a-line-in-words). It never sums
+  a table up in one rule, and says how several rows that hold at once work together.
+
   The answer to a design proposal also names each code link that is no file or folder of the default branch of the
   project's first connected repository (at most eight, then how many more): a monorepo's path, a path behind the
   repository's name (`owner/name/src/index.ts`, the folder of the agent's checkout), a file that is not there, or a link
@@ -207,13 +212,15 @@ document or approves anything.
   not export are in no file: the run says so and asks for them.
 - **An overview of the links between the repositories** (RPO-5.2, skill version 15), for a run that reads several: see
   [Many repositories](#many-repositories).
-- **Comments on old specs.** For each feature the agent searches the knowledge files for an earlier spec. Where one
+- **Questions from old specs** (RUL-4, skill version 17). For each feature the agent searches the knowledge files for an earlier spec. Where one
   says the opposite of the code (an "Old checkout spec" that lets guests check out, when the code asks them to sign
-  in), it comments on the feature document, naming the knowledge file and its section and the code's file and lines,
-  and says the feature document follows the code. A comment needs the document to exist: until you press **Create**,
-  the agent keeps the difference in the run's note and comments in a later answer, after "continue". It finds the
-  document you created by its title (`search_specs` names each document's id, [mcp.md](mcp.md#search_specs)), and
-  quotes a passage only when the document holds it: accept its sections first for a comment on a passage.
+  in), it proposes an open point about that rule, with the rule and its lines of code beside the old spec's words
+  ([a rule that looks wrong](open-points.md#a-rule-that-looks-wrong)): you keep the rule, have the code fixed, or say that
+  nobody knows yet. The feature document goes on saying what the code does. A later run does not ask about a rule again
+  while its code is as it was. A point needs the rule to be in the text: until you press **Create** and accept the
+  section, the agent keeps the difference in the run's note and proposes the point in a later answer, after "continue". It
+  finds the document you created by its title (`search_specs` names each document's id, [mcp.md](mcp.md#search_specs)).
+  What an old spec says against anything else stays a comment, and so does all of it while these points are turned off.
 
 An answer holds at most 30 proposals, so after about five features the agent saves its progress and asks you to say
 "continue". Each answer ends with what it saved and wrote, and what you do next.
@@ -324,7 +331,8 @@ runs, not measured with a real model yet. The nightly test prints the numbers of
   `specs-demo` repository), `brownfield-shop` (`shop-demo`, three areas and the knowledge file "Old checkout spec") and
   `brownfield-desk` (`jsp-demo`, whose rule about who approves an order is found by the code index in a page). A fourth,
   `brownfield-platforms` (`platforms-demo`), has a rule in a validation rule, one in a flow and one in Apex, and a run
-  that reads only the code loses two of them. A fifth, `brownfield-payroll` (`payroll-demo`), has a real code graph built of its files: a run asks it about each table of its
+  that reads only the code loses two of them; `brownfield-rules` (`rules-demo`) has a decision table of 12 rows, of which a run
+  writes 12 rules with the lines of each row, and a run that sums it up is told. A fifth, `brownfield-payroll` (`payroll-demo`), has a real code graph built of its files: a run asks it about each table of its
   features and names `HRFEED`, a COBOL program of another folder that writes `employees` past the package's limit; a run
   without the graph does not find it, and the check says so. The
   harness compares evidence with the fixtures' files as the platform does, and what a run writes of the shop goes
@@ -342,7 +350,7 @@ runs, not measured with a real model yet. The nightly test prints the numbers of
   accepted, the workflow caps on the run's turns and not on a plain question, a Viewer refused, guided workflows
   turned off and on again for the organisation; the autonomous run on
   the shop with no card, a question as a comment, a turn stopped at its cost limit keeping the saved step, and
-  "continue" commenting on the checkout feature with the old spec and the code. One area at a time (BRN-2.2), on the
+  "continue" proposing an open point about the checkout feature's rule with the old spec's words. One area at a time (BRN-2.2), on the
   shop: the first run on the catalogue leaves the two other areas for a later run, and its report names them and
   their folders as not covered, with the numbers the Code coverage panel shows; a second run in a new chat shows the
   catalogue as covered and proposes nothing for it; stopped by the person during its features, "continue reverse

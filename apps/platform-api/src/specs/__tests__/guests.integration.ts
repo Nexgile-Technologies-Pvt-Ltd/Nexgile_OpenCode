@@ -23,6 +23,7 @@ import {
 } from '@nexgile/platform-client'
 import { createCollabProvider, yjsAdapter, type CollabProvider, type CollabSocket, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
 import * as Y from 'yjs'
+import { anEntry, anImpactReport } from '../../../test/helpers/impact.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { dbAuthorizer } from '../../authz/authorize.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
@@ -672,6 +673,36 @@ describe('approving', () => {
     const { number, updatedAt } = point.body.point
     expect((await w.call(P.lead, 'POST', `${org()}/spec-projects/${s.projectId}/open-points/${number}/decisions`, { outcome: 'decided', decision: 'Five', reason: 'Agreed', updatedAt })).status).toBe(200)
     expect((await approveAs(guest, doc)).body).toMatchObject({ approval: 'approved' })
+  })
+
+  test('IMP-1: a design whose impact nobody looked at keeps a guest from approving, where the policy asks for it: they are told so, never what it touches', async () => {
+    const s = await newSpec()
+    const guest = await newGuest(s, { specId: s.id, role: 'approver' }, { name: 'Gina Customer' })
+    expect((await policy(s, { requireImpactLookedAt: true })).status).toBe(200)
+    expect((await approveAs(guest, s.docs.requirements!)).body).toMatchObject({ approval: 'approved' })
+    const doc = s.docs.design!
+    const blocked = { approval: 'turn', signing: { blockedBy: { comments: 0, suggestions: 0, openPoints: 0, impact: true } } }
+    const name = 'pay_the_hidden_raise'
+    const looked = () => w.t.db.withOrg(A, (tx) => anImpactReport(tx, { projectId: s.projectId, specId: s.id, askedBy: P.lead.userId, name, now: w.clock.now, groups: { rules: [anEntry(name)] } }), { userId: P.lead.userId })
+
+    expect(await one(guest, doc)).toMatchObject(blocked)
+    const none = await approveAs(guest, doc)
+    expect([none.status, none.body.error.code, none.body.error.details]).toEqual([409, 'impact_not_looked_at', { reason: 'no_report' }])
+    const mark = { reportId: await looked(), keys: [anEntry(name).key], mark: 'looked_at' }
+    const seen = await one(guest, doc)
+    expect(seen).toMatchObject(blocked)
+    const refused = await approveAs(guest, doc)
+    expect([refused.status, refused.body.error.code, refused.body.error.details]).toEqual([409, 'impact_not_looked_at', { count: 1 }])
+    expect(JSON.stringify([seen, refused.body])).not.toContain(name)
+    // the report and its marks are not a guest's
+    expect((await w.call(guest, 'GET', `${org()}/specs/${s.id}/impact`)).status).toBe(404)
+    expect((await w.call(guest, 'PUT', `${org()}/specs/${s.id}/impact/marks`, mark)).status).toBe(404)
+
+    expect((await w.call(P.lead, 'PUT', `${org()}/specs/${s.id}/impact/marks`, mark)).status).toBe(200)
+    expect(JSON.stringify(await one(guest, doc))).not.toContain('impact')
+    expect((await approveAs(guest, doc)).body).toMatchObject({ approval: 'approved' })
+    const phase = (await approvalsOf(s)).phases.find((p: { phase: string }) => p.phase === 'design')
+    expect(phase.approvals[0]).toMatchObject({ guest: { domain: 'client.test' }, impact: { open: 0, isOld: false } })
   })
 
   test('one guest approval is enough where one is asked for; taking it back; a new name later changes nothing on what was signed', async () => {

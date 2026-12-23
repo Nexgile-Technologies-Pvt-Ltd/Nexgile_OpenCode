@@ -1,0 +1,29 @@
+package shop.pricing;
+
+import shop.Order;
+global java.util.List notes;
+
+declare Bonus
+  points : int
+end
+
+/*
+ * Agreed with the works council in 2023.
+ */
+rule "Night surcharge" extends "Surcharges"
+  salience 10
+  agenda-group "pay"
+  when
+    $s : Shift( hour >= 22, label != "rule \"when\" end" )
+    not Holiday( ) // then it is another rule
+  then
+    // the end of the shift counts
+    $s.setSurcharge( 25 );
+    update( $s );
+end
+
+rule Audit @author(finance) when then notes.add("ran"); end
+
+query "late shifts" ( int from )
+  Shift( hour >= from )
+end

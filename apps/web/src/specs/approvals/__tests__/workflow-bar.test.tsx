@@ -278,7 +278,7 @@ describe('the Approve dialog', () => {
     expect(textOf(none)).toContain('Your approval completes this phase')
     const many = html({ count: 40 })
     expect(textOf(many)).toContain('Show all 40 open points of this spec (opens in a new tab)')
-    expect(many).toContain(`href="/o/acme-dev/specs/NEX/open-points?kind=contradiction&amp;spec=${SPEC}"`)
+    expect(many).toContain(`href="/o/acme-dev/specs/NEX/open-points?spec=${SPEC}"`)
     // switched off: not a word
     expect(textOf(render(<ApproveSummary step={step} policy={DEFAULT_APPROVAL_POLICY} revision={7} />))).not.toContain('open point')
     expect(approvalProblem({ status: 409, code: 'open_points', details: { count: 2 } })).toEqual({ key: 'specs.approvals.errors.openPoints', values: { count: 2 } })
@@ -305,11 +305,11 @@ describe('the Approve dialog', () => {
     expect(bar(approvals())).not.toContain('data-step-changed-sources')
     const dialog = (blocks: boolean | null, changed = 3) =>
       textOf(render(<ApproveSummary step={{ ...step, changedSources: changed }} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: false, ...(blocks === null ? {} : { blockOnChangedSources: blocks }) }} revision={7} />))
-    expect(dialog(true)).toContain('3 sources changed or were withdrawn, and nobody has looked at them since. Decide these before approving.')
+    expect(dialog(true)).toContain('3 sources changed, were withdrawn, or end, and nobody has looked at them since. Decide these before approving.')
     expect(dialog(true)).not.toContain('Your approval completes this phase')
     // off, or a spec from before the setting: said, and nothing blocks
     for (const off of [false, null]) {
-      expect(dialog(off, 1)).toContain('1 source changed or was withdrawn, and nobody has looked at it since.')
+      expect(dialog(off, 1)).toContain('1 source changed, was withdrawn, or ends, and nobody has looked at it since.')
       expect(dialog(off, 1)).not.toContain('Decide these before approving.')
       expect(dialog(off, 1)).toContain('Your approval completes this phase')
     }
