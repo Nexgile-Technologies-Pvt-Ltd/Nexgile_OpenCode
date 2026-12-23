@@ -29,6 +29,10 @@
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/copies/:otherId             specs.knowledge.copies.compare      knowledge.read (on both; where their texts differ)
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/changes   specs.knowledge.versions.compare    knowledge.read (where a later version's text differs; TRC-2)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/copies                      specs.knowledge.copies.decide       knowledge.read, and knowledge.manage on each file that changes (which of them counts, or both; 204)
+ * GET    /api/v1/orgs/:orgId/knowledge/:fileId/speakers                    specs.knowledge.speakers.list       knowledge.read (who speaks in a transcript; DRD-14)
+ * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/speakers                    specs.knowledge.speakers.name       knowledge.manage (their names, as a new version)
+ * GET    /api/v1/orgs/:orgId/knowledge/:fileId/recording                   specs.knowledge.recording.download  knowledge.read (302 to a 5-minute link, while the recording is kept)
+ * DELETE /api/v1/orgs/:orgId/knowledge/:fileId/recording                   specs.knowledge.recording.delete    knowledge.manage (204; the transcript stays)
  * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/state                       specs.knowledge.state.set           knowledge.manage (draft, valid or replaced, or takes that back; REG-3)
  * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/trust                       specs.knowledge.trust.set           knowledge.manage (its level, or takes that back; approved and more than its source only with knowledge.connect; SRC-16)
  * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/withdrawal                  specs.knowledge.withdrawal.set      knowledge.manage (marks a file without a source as withdrawn, or takes that back; TRC-3)
@@ -105,6 +109,7 @@ import { KNOWLEDGE_DOCUMENT_STATES, KnowledgeDocumentState, KnowledgeStateMark }
 import { KnowledgeFileTrust, KnowledgeTrustBody, KnowledgeTrustLevel } from './knowledge-trust.ts'
 import { KnowledgeFileOwner, KnowledgeOwnerBody } from './knowledge-owners.ts'
 import { KnowledgeFileValidity, KnowledgeValidityBody, KnowledgeValidityMark } from './knowledge-validity.ts'
+import { KNOWLEDGE_RECORDING_CONTENT_TYPES, KNOWLEDGE_RECORDING_REASONS, KnowledgeFileRecording, KnowledgeSpeakers, KnowledgeSpeakersBody } from './knowledge-recordings.ts'
 import { KnowledgeText, KnowledgeTextQuery } from './knowledge-text.ts'
 import { KnowledgeFileWithdrawn, KnowledgeMarkWithdrawnBody, KnowledgeWithdrawnMark } from './knowledge-withdrawals.ts'
 import { ObjectCompleted } from './objects.ts'
@@ -143,6 +148,10 @@ export const KNOWLEDGE_ATTACHMENTS_MAX = 50
 /** A message attached to a message attached to a message: the files of one deeper than this stay in it. */
 export const KNOWLEDGE_ATTACHMENTS_DEPTH = 3
 
+/** DRD-14: transcripts of meetings, `.vtt` (Teams, Zoom, Webex) and `.srt`: each line has its time and often its speaker. */
+export const KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES = ['text/vtt', 'application/x-subrip'] as const
+export type KnowledgeTranscriptContentType = (typeof KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES)[number]
+
 /** The content types a knowledge file may have (PLT-17's `knowledge` object class; anything else is 415). */
 export const KNOWLEDGE_CONTENT_TYPES = [
   'application/pdf',
@@ -154,6 +163,7 @@ export const KNOWLEDGE_CONTENT_TYPES = [
   'application/vnd.jgraph.mxfile',
   ...KNOWLEDGE_OLD_OFFICE_CONTENT_TYPES,
   ...KNOWLEDGE_MESSAGE_CONTENT_TYPES,
+  ...KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES,
   'text/csv',
   'text/markdown',
   'text/plain',
@@ -162,6 +172,11 @@ export const KNOWLEDGE_CONTENT_TYPES = [
 ] as const
 export type KnowledgeContentType = (typeof KNOWLEDGE_CONTENT_TYPES)[number]
 export const KnowledgeContentTypeSchema = z.enum(KNOWLEDGE_CONTENT_TYPES)
+
+/** What a file's version may be: DRD-14's recordings too, until their transcript takes their place. Nothing else takes recordings: not a source, an email or a chat. */
+export const KNOWLEDGE_FILE_CONTENT_TYPES = [...KNOWLEDGE_CONTENT_TYPES, ...KNOWLEDGE_RECORDING_CONTENT_TYPES] as const
+export type KnowledgeFileContentType = (typeof KNOWLEDGE_FILE_CONTENT_TYPES)[number]
+const KnowledgeFileContentTypeSchema = z.enum(KNOWLEDGE_FILE_CONTENT_TYPES)
 
 /** The type of a file by the end of its name: browsers and mail programs often give none, or one of their own. */
 export const KNOWLEDGE_EXTENSIONS: Readonly<Record<string, KnowledgeContentType>> = {
@@ -180,6 +195,8 @@ export const KNOWLEDGE_EXTENSIONS: Readonly<Record<string, KnowledgeContentType>
   odp: 'application/vnd.oasis.opendocument.presentation',
   msg: 'application/vnd.ms-outlook',
   eml: 'message/rfc822',
+  vtt: 'text/vtt',
+  srt: 'application/x-subrip',
   csv: 'text/csv',
   md: 'text/markdown',
   markdown: 'text/markdown',
@@ -305,9 +322,9 @@ export type KnowledgeLockedReason = (typeof KNOWLEDGE_LOCKED_REASONS)[number]
 
 /**
  * Why a file is `failed`: the converter's time, text or memory limit, a file it cannot read, an upload PLT-17 refused, a locked
- * file, or (SRC-11) an original that its source did not give, which the next sync asks for again.
+ * file, or (SRC-11) an original that its source did not give, which the next sync asks for again, or a recording without a transcript.
  */
-export const KNOWLEDGE_FAILED_REASONS = ['timeout', 'too_large', 'convert_error', 'upload_rejected', 'source_unavailable', ...KNOWLEDGE_LOCKED_REASONS] as const
+export const KNOWLEDGE_FAILED_REASONS = ['timeout', 'too_large', 'convert_error', 'upload_rejected', 'source_unavailable', ...KNOWLEDGE_LOCKED_REASONS, ...KNOWLEDGE_RECORDING_REASONS] as const
 export type KnowledgeFailedReason = (typeof KNOWLEDGE_FAILED_REASONS)[number]
 
 /** DRD-13: the types whose password a person can enter; an old Office or OpenDocument file is only said to have one. */
@@ -360,11 +377,12 @@ export const knowledgePasswordAsked = (file: { status: string; failedReason: str
  * - `corrected_pages`: scanned pages, or an image file, whose text a person corrected;
  * - `corrections_dropped`: pages whose text was corrected in the version before; this one was read anew, without that;
  * - `reconvert_failed`: the improved converter could not read the file again, so its earlier text stays;
+ * - `transcribed` (DRD-14): speech models wrote the text down from a recording: names and numbers can be wrong, and who speaks;
  * - `personal_data`, `personal_data_hidden`: a file of a chat only (DSI-6): how many values there are, `places` naming
  *   the kinds; hidden ones are not in the text the agent reads, and the file itself was not kept;
  * - `addresses_ai`: words that speak to an AI, or that nobody who opens the file sees (SRC-16). The agent gets a placeholder instead; the places are the lines.
  */
-export const KNOWLEDGE_READING_NOTES = ['hidden_lines', 'no_text', 'little_text', 'pages_left_out', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'attachments_left_out', 'pictures', 'waiting_pages', 'recognised_pages', 'unsure_pages', 'unread_pages', 'corrected_pages', 'corrections_dropped', 'reconvert_failed', 'personal_data', 'personal_data_hidden', 'addresses_ai'] as const
+export const KNOWLEDGE_READING_NOTES = ['hidden_lines', 'no_text', 'little_text', 'pages_left_out', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'attachments_left_out', 'pictures', 'waiting_pages', 'recognised_pages', 'unsure_pages', 'unread_pages', 'corrected_pages', 'corrections_dropped', 'reconvert_failed', 'personal_data', 'personal_data_hidden', 'addresses_ai', 'transcribed'] as const
 export type KnowledgeReadingNoteCode = (typeof KNOWLEDGE_READING_NOTES)[number]
 export const KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE = 40
 /** Notes of one report, at most: each code is there once. Above the codes there are now, so that a new code changes no schema. */
@@ -577,7 +595,7 @@ export const KnowledgeFile = z.strictObject({
   status: z.enum(KNOWLEDGE_FILE_STATUSES),
   currentVersion: z.number().int().min(1),
   /** The current version's type and size. */
-  contentType: KnowledgeContentTypeSchema,
+  contentType: KnowledgeFileContentTypeSchema,
   sizeBytes: z.number().int().min(0),
   /** KB-1: what the uploader typed about the file (an image's searchable text with its name), or null. */
   description: z.string().max(KNOWLEDGE_DESCRIPTION_MAX_CHARS).nullable(),
@@ -633,6 +651,8 @@ export const KnowledgeFile = z.strictObject({
   owner: KnowledgeFileOwner.optional(),
   /** SRC-16: how much it counts when another file says something else. Absent while the capability is switched off. */
   trust: KnowledgeFileTrust.optional(),
+  /** DRD-14: the recording it is, or was written down from. Absent for every other file. */
+  recording: KnowledgeFileRecording.optional(),
 })
 export type KnowledgeFile = z.infer<typeof KnowledgeFile>
 
@@ -873,7 +893,7 @@ export type KnowledgeSeenResult = z.infer<typeof KnowledgeSeenResult>
 
 export const KnowledgeVersion = z.strictObject({
   version: z.number().int().min(1),
-  contentType: KnowledgeContentTypeSchema,
+  contentType: KnowledgeFileContentTypeSchema,
   sizeBytes: z.number().int().min(0),
   sha256: Sha256,
   uploadedBy: Id.nullable(),
@@ -920,9 +940,9 @@ export type KnowledgeUploadSource = z.infer<typeof KnowledgeUploadSource>
 
 export const KnowledgeUploadFile = z.strictObject({
   name: KnowledgeName,
-  /** One of `KNOWLEDGE_CONTENT_TYPES` (415 `unsupported_media_type` otherwise). */
+  /** One of `KNOWLEDGE_CONTENT_TYPES` (415 `unsupported_media_type` otherwise), or DRD-14's recordings while they are on. */
   contentType: z.string().min(1).max(255),
-  /** At least 1 byte; above KNOWLEDGE_FILE_MAX_BYTES (an image: KNOWLEDGE_IMAGE_MAX_BYTES) answers 413 `payload_too_large`. */
+  /** At least 1 byte; above KNOWLEDGE_FILE_MAX_BYTES (an image: KNOWLEDGE_IMAGE_MAX_BYTES, a recording: KNOWLEDGE_RECORDING_MAX_BYTES) answers 413 `payload_too_large`. */
   sizeBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
   sha256: Sha256,
   /**
@@ -937,6 +957,8 @@ export const KnowledgeUploadFile = z.strictObject({
    * level become one folder's name. Empty: in no folder. Absent: a new file goes in `folderId`, one that is here stays.
    */
   folderPath: z.array(KnowledgeFolderName).max(KNOWLEDGE_FOLDER_PATH_MAX_PARTS).optional(),
+  /** DRD-14: a recording only, and never without it (422 `recording_not_agreed`): everyone in it agreed to be recorded and that it is written down. */
+  recordingAgreed: z.literal(true).optional(),
 })
 
 export const KnowledgeUploadBody = z
@@ -1638,6 +1660,45 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     params: ScanParams,
     body: KnowledgeScanBody,
     response: KnowledgeScanText,
+    auth: 'session',
+    scope: 'org',
+  }),
+  // DRD-14: for people only, as a name of a speaker is one person's word about another
+  'specs.knowledge.speakers.list': defineRoute({
+    id: 'specs.knowledge.speakers.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/speakers',
+    params: FileParams,
+    response: KnowledgeSpeakers,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.speakers.name': defineRoute({
+    id: 'specs.knowledge.speakers.name',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/speakers',
+    params: FileParams,
+    body: KnowledgeSpeakersBody,
+    response: KnowledgeFileResult,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.recording.download': defineRoute({
+    id: 'specs.knowledge.recording.download',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/recording',
+    params: FileParams,
+    response: { kind: 'redirect' },
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.recording.delete': defineRoute({
+    id: 'specs.knowledge.recording.delete',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/recording',
+    params: FileParams,
+    response: z.undefined(),
+    status: 204,
     auth: 'session',
     scope: 'org',
   }),

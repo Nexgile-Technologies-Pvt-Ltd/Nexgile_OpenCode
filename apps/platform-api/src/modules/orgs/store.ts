@@ -22,6 +22,7 @@ import { PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type InvitableRole, type OrgR
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
 import { refusesSecretFiles } from '../../knowledge/hide-secrets.ts'
+import { keepsRecordings } from '../../knowledge/recordings/store.ts'
 import { personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import { describePicturesAllowed } from '../../knowledge/pictures/store.ts'
 import { MEMBERSHIP_ENDS, runMemberRemovedHooks, runMemberRoleChangedHooks, runOrgCreatedHooks, seatsAvailable } from './hooks.ts'
@@ -486,6 +487,24 @@ export class OrgStore {
       set settings = jsonb_set(settings, '{specs}', coalesce(settings->'specs', '{}'::jsonb) || jsonb_build_object('refuseSecretFiles', ${enabled}::boolean), true)
       where id = ${tx.orgId}`
     await this.record(tx, actor, 'org.refuse_secret_files_changed', { type: 'organization', id: tx.orgId }, { enabled })
+    return enabled
+  }
+
+  /** DRD-14: whether a meeting's recording is kept beside its transcript (`settings.specs.keepRecordings`; absent: no, it is deleted). */
+  async keepRecordings(tx: OrgTx): Promise<boolean> {
+    return keepsRecordings(tx)
+  }
+
+  /** DRD-14: keep the recordings that are written down from now on, or delete them; those that are kept stay. `org.keep_recordings_changed` when it changed. */
+  async setKeepRecordings(tx: OrgTx, actor: Actor, enabled: boolean): Promise<boolean> {
+    const rows = await tx.named('orgs.keep_recordings_lock')<{ id: string }>`select id from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    if (rows.length === 0) throw new ApiError('not_found')
+    if ((await keepsRecordings(tx)) === enabled) return enabled
+    await tx.named('orgs.keep_recordings_set')`
+      update organizations
+      set settings = jsonb_set(settings, '{specs}', coalesce(settings->'specs', '{}'::jsonb) || jsonb_build_object('keepRecordings', ${enabled}::boolean), true)
+      where id = ${tx.orgId}`
+    await this.record(tx, actor, 'org.keep_recordings_changed', { type: 'organization', id: tx.orgId }, { enabled })
     return enabled
   }
 

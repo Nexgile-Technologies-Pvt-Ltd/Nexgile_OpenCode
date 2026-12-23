@@ -47,6 +47,7 @@
 import { createHash } from 'node:crypto'
 import type { Db, OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_LOCKED_REASONS, type KnowledgeLeftOut, type KnowledgeReadingNote } from '@nexgile/platform-client'
+import { isKnowledgeRecordingType, type KnowledgeRecordingReason } from '@nexgile/platform-client/schemas/knowledge-recordings'
 import { findPersonalData, type PersonalDataFinding } from '@nexgile/shared/personal-data'
 import type { AuditSink } from '../audit/sink.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
@@ -75,8 +76,9 @@ import { droppedCorrections, hasCorrections, pagesOf, savePages } from './page-s
 import { forgetParts, keepParts, partsKept } from './part-store.ts'
 import { addFindings, countsOf, judgePersonalData, lookedFor, parseDecision, parseFindings, type PersonalDataDecision, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 import { hideInQuotes, refuseVersion, removeEarlierUndecided, setPersonalData } from './personal-data/store.ts'
+import { isTranscribed, releaseRecordings } from './recordings/store.ts'
 import { createPurgeHandler } from './purge.ts'
-import { enqueueAttachments, enqueueIngest, enqueueRecognise, INGEST_JOB, INGEST_MAX_ATTEMPTS, PURGE_JOB, SYNC_INGEST_JOB } from './queue.ts'
+import { enqueueAttachments, enqueueIngest, enqueueRecognise, enqueueTranscribe, INGEST_JOB, INGEST_MAX_ATTEMPTS, PURGE_JOB, SYNC_INGEST_JOB } from './queue.ts'
 import { confirmedDescriptions, markInText, storePictures } from './pictures/store.ts'
 import { describePages, withDescriptions, type ConfirmedDescription } from './pictures/text.ts'
 import { KNOWLEDGE_CONVERTER_VERSION } from './reading-report.ts'
@@ -317,6 +319,8 @@ export async function pruneVersions(tx: OrgTx, objects: Pick<ObjectsService, 'de
   if (drop.size === 0) return 0
   for (const r of rows) {
     if (!drop.has(r.version)) continue
+    // their bytes go with the job `storage.delete`, as the version's own
+    await releaseRecordings(tx, objects, fileId, r.version)
     await tx.named('knowledge.versions.delete')`delete from knowledge_versions where file_id = ${fileId} and org_id = ${tx.orgId} and version = ${r.version}`
     if (r.objectId) await objects.delete(tx, tx.orgId, r.objectId)
   }
@@ -325,8 +329,8 @@ export async function pruneVersions(tx: OrgTx, objects: Pick<ObjectsService, 'de
 
 /**
  * What a conversion of a version gave, in the caller's transaction, which has locked the file: its chunks, its reading
- * report, its pictures, with the descriptions that a person confirmed in their places (DRD-8), and its pages when some
- * are scans (DRD-5). Throws `SecretsRefused` when too much of it was hidden (DRD-9).
+ * report, which says when speech models wrote the text down (DRD-14), its pictures, with the descriptions that a person
+ * confirmed in their places (DRD-8), and its pages when some are scans (DRD-5). Throws `SecretsRefused` when too much of it was hidden (DRD-9).
  */
 export async function storeConversion(
   tx: OrgTx,
@@ -343,11 +347,27 @@ export async function storeConversion(
   if (tooMany) throw new SecretsRefused(tooMany)
   const pages = isScanned || !read.filePages ? whole.pages : ownPages(read.markdown, read.filePages).map((p) => p.text)
   const { chunks, notes } = await storeText(tx, at, whole.text, pages)
-  const report = [...whole.report, ...notes]
+  const report: KnowledgeReadingNote[] = [...whole.report, ...notes]
+  if (await isTranscribed(tx, at)) report.push({ code: 'transcribed', count: 1, places: [] })
   await storeReadingReport(tx, { fileId: at.fileId, version: at.version, report, converterVersion: read.converterVersion })
   await storePictures(tx, at, pictures)
   await markInText(tx, at.fileId, own.keys)
   return { chars: whole.text.length, chunks, described: own.keys.length, report, recognised: whole.recognised }
+}
+
+/** The version cannot be read: the file is `failed` with the reason, and nothing of it is found. The caller locked the file. */
+export async function failVersion(tx: OrgTx, audit: Pick<AuditSink, 'record'> | undefined, at: { fileId: string; version: number }, reason: ExtractFailure | 'source_unavailable' | KnowledgeRecordingReason, job: string): Promise<void> {
+  await keepText(tx, at)
+  await replacedDue(tx, at.fileId)
+  await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${at.fileId} and org_id = ${tx.orgId}`
+  await forgetCopies(tx, at.fileId)
+  await forgetOwnWords(tx, at.fileId)
+  await tx.named('knowledge.ingest.failed')`
+    update knowledge_files set status = 'failed', failed_reason = ${reason}, refused_reason = null, updated_at = now() where id = ${at.fileId} and org_id = ${tx.orgId}`
+  await audit?.record(
+    { action: 'specs.knowledge.file_failed', orgId: tx.orgId, actor: { type: 'system', id: job }, target: { type: 'knowledge_file', id: at.fileId }, outcome: 'success', details: { version: at.version, reason } },
+    tx,
+  )
 }
 
 function parsePayload(payload: Record<string, unknown>): { fileId: string; version: number } {
@@ -431,6 +451,12 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
       const at = ctx.now().getTime() + SWITCH_OFF_WAIT_MS
       await db.withOrg(orgId, (tx) => enqueueIngest(tx, { orgId, fileId, version, suffix: `wait-${Math.floor(at / SWITCH_OFF_WAIT_MS)}`, runAt: new Date(at), synced: opts.synced }), { name: 'knowledge.ingest.wait', files: 'platform' })
       ctx.log.info('Knowledge ingest waits for the kill switch', { event: 'knowledge.ingest_waiting', file_id: fileId, version })
+      return 'waiting'
+    }
+
+    // DRD-14: a recorded meeting is written down first; its transcript then comes here in the same version
+    if (isKnowledgeRecordingType(row.contentType)) {
+      await db.withOrg(orgId, (tx) => enqueueTranscribe(tx, { fileId, version }), { name: 'knowledge.ingest.transcribe', files: 'platform' })
       return 'waiting'
     }
 
@@ -674,6 +700,8 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
             await setPersonalData(tx, { fileId, version }, { state: 'hidden', found, decision: choice })
             await hideInQuotes(tx, fileId, choice, found)
             gone = await removeEarlierUndecided(tx, d.objects, { fileId, version })
+            // DRD-14: the recording still says aloud what is hidden in its transcript
+            gone.push(...(await releaseRecordings(tx, d.objects, fileId, version)))
             if (before?.objectId) {
               await d.objects.delete(tx, orgId, before.objectId)
               gone.push(before.objectId)
@@ -728,7 +756,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
 
     /** DSI-6: the policy refuses the file, and its bytes go. */
     async function finishRefused(found: readonly PersonalDataFinding[]): Promise<IngestOutcome> {
-      let gone: string | null = null
+      let gone: string[] = []
       const done = await db.withOrg(
         orgId,
         async (tx) => {
@@ -740,7 +768,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
         { name: 'knowledge.ingest.refuse_personal_data', files: 'platform' },
       )
       if (!done) return 'skipped'
-      if (gone) await d.objects.purge(orgId, gone)
+      for (const id of gone) await d.objects.purge(orgId, id)
       return finished('refused', { rule: 'personal_data', kinds: found.map((f) => f.kind), chars: 0, chunks: 0 })
     }
 
@@ -809,18 +837,8 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
         orgId,
         async (tx) => {
           if (!(await settle(tx))) return false
-          await keepText(tx, { fileId, version })
-          await replacedDue(tx, fileId)
-          await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${orgId}`
-          await forgetCopies(tx, fileId)
-          await forgetOwnWords(tx, fileId)
           if (clear) await setPersonalData(tx, { fileId, version }, { state: 'clear', found: [] })
-          await tx.named('knowledge.ingest.failed')`
-            update knowledge_files set status = 'failed', failed_reason = ${reason}, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
-          await d.auditSink?.record(
-            { action: 'specs.knowledge.file_failed', orgId, actor: { type: 'system', id: INGEST_JOB }, target: { type: 'knowledge_file', id: fileId }, outcome: 'success', details: { version, reason } },
-            tx,
-          )
+          await failVersion(tx, d.auditSink, { fileId, version }, reason, INGEST_JOB)
           return true
         },
         { name: 'knowledge.ingest.fail', files: 'platform' },

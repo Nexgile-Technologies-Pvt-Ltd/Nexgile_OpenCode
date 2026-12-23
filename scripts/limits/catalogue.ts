@@ -61,6 +61,8 @@ import {
   KNOWLEDGE_TEXT_PARTS,
   KNOWLEDGE_PICTURES_MAX,
   KNOWLEDGE_SEEN_MAX_IDS,
+  KNOWLEDGE_RECORDING_WAIT_DAYS,
+  KNOWLEDGE_RECORDINGS_WAITING_MAX,
   KNOWLEDGE_SOURCE_NAME_MAX_CHARS,
   KNOWLEDGE_SOURCE_URL_MAX_CHARS,
   KNOWLEDGE_SOURCE_VERSION_MAX_CHARS,
@@ -70,6 +72,8 @@ import {
   KNOWLEDGE_SOURCE_PROJECTS_MAX,
   KNOWLEDGE_PLACE_LIMITS,
   KNOWLEDGE_SOURCES_PER_PLACE,
+  KNOWLEDGE_SPEAKER_NAME_MAX_CHARS,
+  KNOWLEDGE_SPEAKERS_MAX,
   KNOWLEDGE_SYNC_ASK_MINUTES,
   KNOWLEDGE_SYNC_MINUTES,
   NEW_CODE_LIMITS,
@@ -216,6 +220,7 @@ import { WAKE_DEFER_MS } from '../../apps/platform-api/src/modules/runners/recon
 import { PLACE_REQUESTS_PER_ORG_HOUR, PREVIEWS_PER_ORG_HOUR } from '../../apps/platform-api/src/knowledge/connections/choose.ts'
 import { CONNECTION_CHECKS_PER_ORG_HOUR, CONNECTION_TRIES_PER_ORG_HOUR } from '../../apps/platform-api/src/knowledge/connections/service.ts'
 import { RECOGNISE_RUN_MS } from '../../apps/platform-api/src/knowledge/recognise-job.ts'
+import { TRANSCRIBE_RUN_MS } from '../../apps/platform-api/src/knowledge/recordings/job.ts'
 import { NOTION_CALLS_AT_ONCE } from '../../apps/platform-api/src/knowledge/connectors/notion.ts'
 import { CELL_MAX_CHARS, COLUMNS_MAX, LOOKUP_COLUMNS_MAX } from '../../apps/platform-api/src/knowledge/connectors/sharepoint-list-text.ts'
 import { LIST_ROWS_MAX, OWN_MAX, ROWS_PER_FILE } from '../../apps/platform-api/src/knowledge/connectors/sharepoint-lists.ts'
@@ -305,6 +310,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['orgs.personalData.*', 'DSI-6'],
   ['orgs.describePictures.*', 'DRD-8'],
   ['orgs.refuseSecretFiles.*', 'DRD-9'],
+  ['orgs.keepRecordings.*', 'DRD-14'],
   ['orgs.apiTokens.*', 'PLT-14'],
   ['orgs.restore', 'OPS-07'],
   ['orgs.exports.*', 'OPS-07'],
@@ -1481,6 +1487,7 @@ function documentFileRows(): Limit[] {
 function knowledgeRows(c: PlatformConfig): Limit[] {
   const k = c.knowledge
   const failed = (reason: string) => `the file ends \`failed\` / ${code(reason)} (it stays downloadable)`
+  const unheard = (reason: string) => `the file ends \`failed\` / ${code(reason)}; nobody can open the recording`
   const reachedAt = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
   const row = (what: string, key: string, value: string, variable: string, window: string, over: string): Limit => ({ what, key, limit: withVariable(value, variable), window, over, owner: 'SAG-02', variables: [variable] })
   return [
@@ -1495,6 +1502,14 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     row('Memory of one conversion', 'file', `${num(k.extractMaxRssMb)} MB`, 'KNOWLEDGE_EXTRACT_MAX_RSS_MB', '—', failed('too_large')),
     { ...row('Reading one page of a scan', 'page', `${num(k.ocrPageTimeoutMs / 1000)} s`, 'KNOWLEDGE_OCR_PAGE_TIMEOUT_MS', '—', 'the page is not read; the others are'), owner: 'DRD-5' },
     { ...row('Scanned pages that are read', 'file', num(k.ocrMaxPages), 'KNOWLEDGE_OCR_MAX_PAGES', '—', 'the pages after them are not read, and the file says so'), owner: 'DRD-5' },
+    { ...row('One recording of a meeting', 'file', bytes(k.recordingMaxBytes), 'KNOWLEDGE_RECORDING_MAX_BYTES', '—', '413 `payload_too_large`'), owner: 'DRD-14' },
+    { ...row('Length of one recording', 'file', `${num(k.recordingMaxMinutes)} minutes`, 'KNOWLEDGE_RECORDING_MAX_MINUTES', '—', unheard('too_long')), owner: 'DRD-14' },
+    { ...row('Writing five minutes of a recording down', 'file', `${num(k.speechStretchTimeoutMs / 60_000)} minutes`, 'KNOWLEDGE_SPEECH_STRETCH_TIMEOUT_MS', '—', unheard('timeout')), owner: 'DRD-14' },
+    { ...row('Memory of the process that writes a recording down', 'file', `${num(k.speechMaxRssMb)} MB`, 'KNOWLEDGE_SPEECH_MAX_RSS_MB', '—', unheard('too_large')), owner: 'DRD-14' },
+    { what: 'Recordings that wait to be written down', key: 'organisation', limit: num(KNOWLEDGE_RECORDINGS_WAITING_MAX), window: 'at once', over: reachedAt('knowledge_recordings_waiting'), owner: 'DRD-14' },
+    { what: 'Recordings that are written down (`knowledge.transcribe`)', key: 'platform-api instance', limit: '1', window: 'at once', over: `the next one waits; after ${duration(TRANSCRIBE_RUN_MS / 1000)} a recording lets the others go first`, owner: 'DRD-14' },
+    { what: 'A recording that nobody wrote down, or that failed', key: 'file', limit: `${num(KNOWLEDGE_RECORDING_WAIT_DAYS)} days`, window: '—', over: 'it is deleted, and the file says so', owner: 'DRD-14' },
+    { what: 'Names of speakers given at once', key: 'request', limit: `${num(KNOWLEDGE_SPEAKERS_MAX)}, each ${num(KNOWLEDGE_SPEAKER_NAME_MAX_CHARS)} characters`, window: '—', over: '400 `validation_failed`', owner: 'DRD-14' },
     { what: 'Files whose scanned pages are read (`knowledge.recognise`)', key: 'platform-api instance', limit: '1', window: 'at once', over: `the next one waits; after ${duration(RECOGNISE_RUN_MS / 1000)} a file lets the others go first`, owner: 'DRD-5' },
     row('Conversions running', 'platform-api instance', num(k.ingestConcurrency), 'KNOWLEDGE_INGEST_CONCURRENCY', 'at once', 'the next waits for a place'),
     row('Memory of a process that computes vectors', 'process, two an instance', `${num(k.embedMaxRssMb)} MB`, 'KNOWLEDGE_EMBED_MAX_RSS_MB', '—', 'stopped and started again; the passage waits, a question is searched by words'),

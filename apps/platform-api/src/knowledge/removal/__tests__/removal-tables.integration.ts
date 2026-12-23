@@ -37,6 +37,8 @@ const GOES = [
   'knowledge_chunk_vectors',
   'knowledge_parts',
   'knowledge_pages',
+  'knowledge_recordings',
+  'knowledge_recording_parts',
   'knowledge_picture_descriptions',
   // what answers of the agent cite of it
   'knowledge_passages',
@@ -95,7 +97,7 @@ const HOLDS_NONE: Record<string, string> = {
     spec_impact_repositories spec_rule_holds spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories release_branches workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections
     feature_rechecks feature_code_commits feature_vectors feature_looks feature_look_pairs spec_code_owner_files`,
   'links between things, by ids and names': `feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria rule_sightings work_item_dependencies work_item_links contract_scope_marks source_questions
-    recovery_documents recovery_jobs product_merge_sides feature_comparison_cells`,
+    recovery_documents recovery_jobs product_merge_sides feature_comparison_cells published_page_edits`,
   'files that people attached themselves, which the report does not open': `feedback_attachments spec_attachments file_transfers library_skill_versions`,
   'frames of a design in Figma, a source of its own that is no knowledge file': `figma_files figma_frames figma_frame_versions requirement_source_frames`,
   'configuration tables that people import, a source of their own that is no knowledge file': `config_tables config_table_versions config_table_rows requirement_source_config_rows`,
@@ -175,6 +177,8 @@ describe('a file whose words stand everywhere', () => {
     await sql`insert into knowledge_passages (id, org_id, file_id, version, heading_path, quote, key) values (gen_random_uuid(), ${org}, ${file}, 2, ${`{"The ${MARK} deal"}`}::text[], ${SENTENCE}, ${KEY})`
     await sql`insert into knowledge_chapters (org_id, file_id, reading, part_from, part_to, about) values (${org}, ${file}, 1, 0, 1, ${`About the ${MARK} deal.`})`
     await sql`insert into knowledge_parts (org_id, file_id, version, part, total, markdown, facts) values (${org}, ${file}, 2, 9, 9, ${SENTENCE}, '{}') on conflict do nothing`
+    await sql`insert into knowledge_recordings (org_id, file_id, version, content_type, size_bytes) values (${org}, ${file}, 2, 'audio/mpeg', 10)`
+    await sql`insert into knowledge_recording_parts (org_id, file_id, version, part, from_seconds, to_seconds, lines) values (${org}, ${file}, 2, 1, 0, 300, ${{ lines: [{ start: 1, end: 9, voice: 0, text: SENTENCE }] }}::jsonb -> 'lines')`
     await sql`insert into knowledge_picture_descriptions (org_id, file_id, picture_key, state, by_agent, description) values (${org}, ${file}, ${'b'.repeat(32)}, 'confirmed', true, ${SENTENCE})`
     await sql`insert into knowledge_chunk_vectors (chunk_id, org_id, model, embedding) select id, org_id, 'made-up', '{0.5}' from knowledge_chunks where file_id = ${file} limit 1`
     await sql`insert into knowledge_fingerprints (file_id, org_id, version, hashes, bands) values (${file}, ${org}, 2, array_fill(1, array[128]), array_fill(1, array[64])) on conflict do nothing`
@@ -216,7 +220,7 @@ describe('a file whose words stand everywhere', () => {
 
     const before = await tablesWith(MARK)
     // each table of the lists has the words now (or a row of the file, where it keeps no words)
-    const wordless = ['knowledge_chunk_vectors', 'knowledge_fingerprints', 'knowledge_links', 'design_standards', 'design_standard_results', 'vendor_upgrade_notes']
+    const wordless = ['knowledge_chunk_vectors', 'knowledge_fingerprints', 'knowledge_links', 'knowledge_recordings', 'design_standards', 'design_standard_results', 'vendor_upgrade_notes']
     expect([...GOES, ...CLEARED].filter((t) => !before.includes(t) && !wordless.includes(t))).toEqual([])
     for (const t of wordless.filter((x) => x !== 'design_standard_results')) expect([t, Number(((await sql.unsafe(`select count(*)::int as n from ${t} where org_id = $1`, [org])) as Array<{ n: number }>)[0]!.n) > 0]).toEqual([t, true])
     const keys = (await sql`select o.id, o.key, o.bucket from knowledge_versions v join objects o on o.id = v.object_id where v.file_id = ${file}`) as Array<{ id: string; key: string; bucket: 'objects' }>

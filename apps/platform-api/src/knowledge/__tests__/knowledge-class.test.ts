@@ -8,6 +8,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { OrgTx } from '@nexgile/db'
 import type { OrgRole } from '@nexgile/platform-client'
+import { KNOWLEDGE_RECORDING_CONTENT_TYPES } from '@nexgile/platform-client/schemas/knowledge-recordings'
 import type { Principal, RequestContext } from '../../http/context.ts'
 import { MAX_BROWSER_UPLOAD_BYTES, OBJECT_CLASSES, acceptsType, objectClassesFor, type ObjectRow } from '../../modules/storage/classes.ts'
 import { objectKey } from '../../modules/storage/keys.ts'
@@ -93,11 +94,23 @@ describe('the class', () => {
     expect(objectKey({ class: 'knowledge', orgId: ORG, ownerUserId: null, id: OBJECT })).toBe(`orgs/${ORG}/knowledge/${OBJECT}`)
   })
 
-  test('withKnowledgeLimits sets the size limit from KNOWLEDGE_FILE_MAX_BYTES and leaves every other class alone', () => {
-    const limited = withKnowledgeLimits(OBJECT_CLASSES, 1024)
+  test('withKnowledgeLimits sets the size limits from KNOWLEDGE_FILE_MAX_BYTES and KNOWLEDGE_RECORDING_MAX_BYTES and leaves every other class alone', () => {
+    const limited = withKnowledgeLimits(OBJECT_CLASSES, { fileMaxBytes: 1024, recordingMaxBytes: 2048 })
     expect(limited.knowledge.maxBytes).toBe(1024)
     expect(OBJECT_CLASSES.knowledge.maxBytes).toBe(DEFAULT_KNOWLEDGE_CONFIG.fileMaxBytes)
-    for (const name of Object.keys(OBJECT_CLASSES).filter((n) => n !== 'knowledge')) expect(limited[name as keyof typeof limited]).toBe(OBJECT_CLASSES[name as keyof typeof OBJECT_CLASSES])
+    expect(limited.knowledge_recording.maxBytes).toBe(2048)
+    expect(OBJECT_CLASSES.knowledge_recording.maxBytes).toBe(DEFAULT_KNOWLEDGE_CONFIG.recordingMaxBytes)
+    for (const name of Object.keys(OBJECT_CLASSES).filter((n) => n !== 'knowledge' && n !== 'knowledge_recording')) expect(limited[name as keyof typeof limited]).toBe(OBJECT_CLASSES[name as keyof typeof OBJECT_CLASSES])
+  })
+
+  test('DRD-14: recordings have a class of their own, and no knowledge file is one', () => {
+    const spec = OBJECT_CLASSES.knowledge_recording
+    expect(spec).toMatchObject({ bucket: 'objects', owner: 'DRD-14', uploadedBy: 'browser', retentionDays: null, countsTowardQuota: true })
+    for (const type of KNOWLEDGE_RECORDING_CONTENT_TYPES) {
+      expect(acceptsType(spec, type)).toBe(true)
+      expect(acceptsType(OBJECT_CLASSES.knowledge, type)).toBe(false)
+    }
+    expect(acceptsType(spec, 'application/pdf')).toBe(false)
   })
 
   test('owner references: knowledge_file:<uuid> only', () => {

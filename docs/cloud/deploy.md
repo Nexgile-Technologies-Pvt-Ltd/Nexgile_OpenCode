@@ -37,7 +37,7 @@ bun run typecheck:platform && bun test apps/platform-api apps/cloud-runner apps/
 bun run cloud:dev --detach && bun scripts/ci/stack-env.ts --github-env /tmp/stack.env && (set -a; . /tmp/stack.env; bun run test:platform); bun run cloud:down
 docker build -f infra/Dockerfile.api --build-arg GIT_SHA=$(git rev-parse HEAD) -t nexgile/platform-api:dev .
 NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_ONLY=platform-api bun test ./infra/tests/ && bash infra/api/smoke-test.sh
-docker build -f infra/Dockerfile.api --build-arg OFFICE=libreoffice --build-arg GIT_SHA=$(git rev-parse HEAD) -t nexgile/knowledge-extract:dev .
+docker build -f infra/Dockerfile.api --build-arg OFFICE=libreoffice --build-arg SPEECH=parakeet --build-arg GIT_SHA=$(git rev-parse HEAD) -t nexgile/knowledge-extract:dev .
 NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_ONLY=knowledge-extract bun test ./infra/tests/ && bash infra/api/extract-smoke-test.sh
 DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres bun run --cwd packages/db migrate:check
 bun scripts/deploy/web-env.ts staging --release $(git rev-parse HEAD)
@@ -45,8 +45,8 @@ bun scripts/deploy/web-env.ts staging --release $(git rev-parse HEAD)
 
 ## Image release rules
 
-`infra/images.json` lists the images CI builds: platform-api, `knowledge-extract` (the same Dockerfile with LibreOffice, by
-its `buildArgs`; no release names it yet, because no environment runs the extract service), the runner and OPS-06's backup image (the daily dump
+`infra/images.json` lists the images CI builds: platform-api, `knowledge-extract` (the same Dockerfile with LibreOffice and the
+speech models of [ADR 0029](../adr/0029-recorded-meetings.md), by its `buildArgs`; no release names it yet, because no environment runs the extract service), the runner and OPS-06's backup image (the daily dump
 job and the drill's check, [backups.md](backups.md#the-daily-dump)); later issues add theirs (OPS-08 the fake model
 image for staging). `infra/tests/image-rules.test.ts` checks each one:
 
@@ -65,7 +65,8 @@ image for staging). `infra/tests/image-rules.test.ts` checks each one:
 - **Budgets** are uncompressed sizes (the sum of the layers). platform-api: 740 MB measured plus 10 percent,
   and 394 MB for the model of the search by meaning and its runtime since LNG-1.2 (1,208 MB). The issue proposed 400 MB;
   most of the rest is the runtime dependencies `@nexgile/shared` brings in, so reaching that needs those trimmed or the
-  service bundled. The runner: RUN-02's record in
+  service bundled. `knowledge-extract`: 2,579 MB measured on 23 December 2026 plus 10 percent (2,837 MB), 733 MB of it the
+  speech models and 470 MB LibreOffice. The runner: RUN-02's record in
   `infra/runner/image-size.json` and its 10 percent budget. The backup image: 911 MB measured on 10 December 2026
   plus 10 percent (1,002 MB).
 - **The API smoke test** (`infra/api/smoke-test.sh`) starts PostgreSQL 16 (the image `infra/compose.yaml` pins, with a

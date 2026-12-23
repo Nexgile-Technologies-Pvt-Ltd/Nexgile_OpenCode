@@ -15,15 +15,23 @@
  * Search by meaning (LNG-1) computes its vectors in the same place: beside platform-api when KNOWLEDGE_EMBED_MODEL_DIR
  * names the folder of the model (platform-api's image sets it; in development the folder `bun run models:fetch` fills is
  * taken), or in the extract service. Without either it is off, and Knowledge is searched by words.
+ *
+ * Recordings (DRD-14) are written down in the same place, by the models in KNOWLEDGE_SPEECH_MODEL_DIR (`bun run
+ * models:fetch-speech`; the extract service's image has them when it was built with `SPEECH=parakeet`). Without them they
+ * are refused.
  */
 import { z } from 'zod'
 import { devModelDir, hasModelFiles } from './embed/model.ts'
+import { devSpeechModelDir, hasSpeechModel } from './recordings/model.ts'
 import { BUILT_IN_LANGUAGES, LANGUAGE_CODE, missingLanguages } from './recognise/languages.ts'
 
 export const KNOWLEDGE_EXTRACT_MODES = ['process', 'service'] as const
 export type KnowledgeExtractMode = (typeof KNOWLEDGE_EXTRACT_MODES)[number]
 
 export const MiB = 1024 * 1024
+
+/** The largest file a browser may send in one signed PUT (PLT-17's MAX_BROWSER_UPLOAD_BYTES). */
+const MAX_FILE_BYTES = 480 * MiB
 
 export interface KnowledgeConfig {
   /** KNOWLEDGE_FILE_MAX_BYTES: one file (each version); the `knowledge` object class takes this as its limit. */
@@ -76,6 +84,18 @@ export interface KnowledgeConfig {
    * file just uploaded never waits for it. Less for a machine that shares its processor.
    */
   embedFillPercent: number
+  /** KNOWLEDGE_RECORDING_MAX_BYTES: one recording (audio or video). */
+  recordingMaxBytes: number
+  /** KNOWLEDGE_RECORDING_MAX_MINUTES: a longer recording is `failed`, `too_long`. */
+  recordingMaxMinutes: number
+  /** KNOWLEDGE_SPEECH_MODEL_DIR: the folder of the speech models; null: this process writes no recordings down itself. */
+  speechModelDir: string | null
+  /** KNOWLEDGE_SPEECH_THREADS: threads the speech models compute with. */
+  speechThreads: number
+  /** KNOWLEDGE_SPEECH_MAX_RSS_MB: the process that writes a recording down is killed above this resident memory. */
+  speechMaxRssMb: number
+  /** KNOWLEDGE_SPEECH_STRETCH_TIMEOUT_MS: five minutes of a recording that take longer end it (`failed`, `timeout`). */
+  speechStretchTimeoutMs: number
   /** KNOWLEDGE_CONNECTIONS_FAKE_URL: development and test only; the made-up document systems (SRC-2, `connections/development.ts`). */
   connectionsFakeUrl: string | null
 }
@@ -105,11 +125,14 @@ export const DEFAULT_KNOWLEDGE_CONFIG: KnowledgeConfig = {
   embedThreads: 2,
   embedMaxRssMb: 1536,
   embedFillPercent: 50,
+  recordingMaxBytes: MAX_FILE_BYTES,
+  recordingMaxMinutes: 180,
+  speechModelDir: null,
+  speechThreads: 2,
+  speechMaxRssMb: 2560,
+  speechStretchTimeoutMs: 20 * 60_000,
   connectionsFakeUrl: null,
 }
-
-/** The largest file a browser may send in one signed PUT (PLT-17's MAX_BROWSER_UPLOAD_BYTES). */
-const MAX_FILE_BYTES = 480 * MiB
 
 const int = (min: number, max: number) =>
   z
@@ -147,6 +170,12 @@ export const KNOWLEDGE_ENV = {
   KNOWLEDGE_EMBED_THREADS: int(1, 64).default(DEFAULT_KNOWLEDGE_CONFIG.embedThreads),
   KNOWLEDGE_EMBED_MAX_RSS_MB: int(512, 65_536).default(DEFAULT_KNOWLEDGE_CONFIG.embedMaxRssMb),
   KNOWLEDGE_EMBED_FILL_PERCENT: int(1, 100).default(DEFAULT_KNOWLEDGE_CONFIG.embedFillPercent),
+  KNOWLEDGE_RECORDING_MAX_BYTES: int(1, MAX_FILE_BYTES).default(DEFAULT_KNOWLEDGE_CONFIG.recordingMaxBytes),
+  KNOWLEDGE_RECORDING_MAX_MINUTES: int(1, 24 * 60).default(DEFAULT_KNOWLEDGE_CONFIG.recordingMaxMinutes),
+  KNOWLEDGE_SPEECH_MODEL_DIR: z.string().max(4096).optional(),
+  KNOWLEDGE_SPEECH_THREADS: int(1, 64).default(DEFAULT_KNOWLEDGE_CONFIG.speechThreads),
+  KNOWLEDGE_SPEECH_MAX_RSS_MB: int(1024, 65_536).default(DEFAULT_KNOWLEDGE_CONFIG.speechMaxRssMb),
+  KNOWLEDGE_SPEECH_STRETCH_TIMEOUT_MS: int(60_000, 6 * 3_600_000).default(DEFAULT_KNOWLEDGE_CONFIG.speechStretchTimeoutMs),
   KNOWLEDGE_CONNECTIONS_FAKE_URL: z.string().max(2048).optional(),
 } as const
 
@@ -188,6 +217,9 @@ export function knowledgeConfigOf(e: KnowledgeEnv, env: string, problems: string
   const named = e.KNOWLEDGE_EMBED_MODEL_DIR?.trim()
   const modelDir = named || (named === undefined && env === 'development' && hasModelFiles(devModelDir()) ? devModelDir() : null)
   if (modelDir && mode === 'process' && !hasModelFiles(modelDir)) problems.push('KNOWLEDGE_EMBED_MODEL_DIR: the folder does not hold the embedding model; bring it with `bun run models:fetch <folder>`, or leave the variable out to search by words only')
+  const speechNamed = e.KNOWLEDGE_SPEECH_MODEL_DIR?.trim()
+  const speechDir = speechNamed || (speechNamed === undefined && env === 'development' && hasSpeechModel(devSpeechModelDir()) ? devSpeechModelDir() : null)
+  if (speechDir && mode === 'process' && !hasSpeechModel(speechDir)) problems.push('KNOWLEDGE_SPEECH_MODEL_DIR: the folder does not hold the speech models; bring them with `bun run models:fetch-speech <folder>`, or leave the variable out to refuse recordings')
   return {
     fileMaxBytes: e.KNOWLEDGE_FILE_MAX_BYTES,
     largeFileMaxBytes: e.KNOWLEDGE_LARGE_FILE_MAX_BYTES,
@@ -213,6 +245,12 @@ export function knowledgeConfigOf(e: KnowledgeEnv, env: string, problems: string
     embedThreads: e.KNOWLEDGE_EMBED_THREADS,
     embedMaxRssMb: e.KNOWLEDGE_EMBED_MAX_RSS_MB,
     embedFillPercent: e.KNOWLEDGE_EMBED_FILL_PERCENT,
+    recordingMaxBytes: e.KNOWLEDGE_RECORDING_MAX_BYTES,
+    recordingMaxMinutes: e.KNOWLEDGE_RECORDING_MAX_MINUTES,
+    speechModelDir: speechDir,
+    speechThreads: e.KNOWLEDGE_SPEECH_THREADS,
+    speechMaxRssMb: e.KNOWLEDGE_SPEECH_MAX_RSS_MB,
+    speechStretchTimeoutMs: e.KNOWLEDGE_SPEECH_STRETCH_TIMEOUT_MS,
     connectionsFakeUrl: fake,
   }
 }

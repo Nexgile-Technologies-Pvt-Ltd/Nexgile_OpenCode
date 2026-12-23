@@ -339,6 +339,8 @@ describe('in the database', () => {
     await w.t.admin`insert into knowledge_links (id, org_id, file_id, target_type, target_id) values (${Bun.randomUUIDv7()}, ${A}, ${f.fileId}, 'work_item', ${Bun.randomUUIDv7()})`
     await w.t.admin`insert into knowledge_passages (id, org_id, file_id, version, quote, key) values (${Bun.randomUUIDv7()}, ${A}, ${f.fileId}, 1, 'x', ${'0'.repeat(64)})`
     await w.t.admin`insert into knowledge_chapters (org_id, file_id, reading, part_from, part_to, about) values (${A}, ${f.fileId}, 1, 0, 1, 'x')`
+    await w.t.admin`insert into knowledge_recordings (org_id, file_id, version, content_type, size_bytes) values (${A}, ${f.fileId}, 1, 'audio/mpeg', 1)`
+    await w.t.admin`insert into knowledge_recording_parts (org_id, file_id, version, part, from_seconds, to_seconds, lines) values (${A}, ${f.fileId}, 1, 1, 0, 1, '[]')`
     const jobId = Bun.randomUUIDv7()
     await w.t.admin`insert into agent_jobs (id, org_id, project_id, kind, requested_by, status, base_versions, max_cost_usd) values (${jobId}, ${A}, ${project}, 'draft', ${P.editor.userId}, 'running', '[]', 1)`
     await w.t.admin`insert into knowledge_reads (org_id, reader_id, job_id, file_id, reading, parts) values (${A}, ${jobId}, ${jobId}, ${f.fileId}, 1, '{[0,1)}')`
@@ -354,12 +356,13 @@ describe('in the database', () => {
             (select count(*)::int from knowledge_version_texts where file_id = ${f.fileId}) as texts, (select count(*)::int from knowledge_links where file_id = ${f.fileId}) as links,
             (select count(*)::int from knowledge_passages where file_id = ${f.fileId}) as passages, (select count(*)::int from knowledge_chapters where file_id = ${f.fileId}) as chapters,
             (select count(*)::int from knowledge_reads where file_id = ${f.fileId}) as reads,
+            (select count(*)::int from knowledge_recordings where file_id = ${f.fileId}) as recordings, (select count(*)::int from knowledge_recording_parts where file_id = ${f.fileId}) as recorded,
             (select count(*)::int from knowledge_similar_files where file_id = ${f.fileId} or other_id = ${f.fileId}) as similar`
         return Object.values(row!)
       })
-    expect(await counted(by(P.editor))).toEqual(Array(12).fill(1))
-    expect(await counted('platform')).toEqual(Array(12).fill(1))
-    for (const reader of [by(P.owner), by(P.viewer), 'nobody'] as const) expect(await counted(reader)).toEqual(Array(12).fill(0))
+    expect(await counted(by(P.editor))).toEqual(Array(14).fill(1))
+    expect(await counted('platform')).toEqual(Array(14).fill(1))
+    for (const reader of [by(P.owner), by(P.viewer), 'nobody'] as const) expect(await counted(reader)).toEqual(Array(14).fill(0))
     // the open one is there for everyone, and tells of no copy
     const copies = await w.call(P.viewer, 'GET', `${place()}/knowledge-copies`)
     expect([copies.status, copies.text.includes('Closed')]).toEqual([200, false])

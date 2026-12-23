@@ -965,6 +965,10 @@
  * why a row is refused, and the check that an address is no production environment, which the web app and the agent's job share)
  * add 5,271 bytes minified and 1,431 bytes gzip to the client's own code: 920,198 / 215,404 bytes on main before, 925,469 /
  * 216,835 with it. The budget is now 905 KB minified and 213 KB gzip (900 and 211 before).
+ *
+ * DRD-14 (2026-12-23): transcripts and recordings as types of knowledge files, the speakers of a meeting and the
+ * setting to keep recordings add 3,011 bytes minified and 757 gzip (925,469 and 216,835 on Linux before them, with
+ * RUL-8; 928,480 and 217,592 with them). The budget is now 909 KB minified and 213 KB gzip (905 and 213 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -980,7 +984,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 905 * 1024, gzipBytes: 213 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 909 * 1024, gzipBytes: 213 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

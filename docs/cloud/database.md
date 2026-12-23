@@ -1378,6 +1378,12 @@ The base tables:
   when the case was linked to it (`rule_key`) and the limit and side of the case. The new table `rule_sightings` is on the tenant
   convention: what a result on the old system showed of a rule, and the open point about it. The cases of a part of a project
   (`area_cases_of`) are now also those of its rules. Expand only.
+- `0327_knowledge_recordings.sql` (DRD-14, [../adr/0029-recorded-meetings.md](../adr/0029-recorded-meetings.md)) adds two tables on the
+  tenant convention for recorded meetings. `knowledge_recordings`: a row for each version of a knowledge file that was made from a
+  recording, with who said that everyone in it agreed, how much of it is written down, and where the recording is after its
+  transcript took its place. `knowledge_recording_parts`: what is written down so far, gone when the transcript is stored.
+  Both have the restrictive policy `source_readers`: who may not read the file has no row of them. `knowledge_files.failed_reason`
+  may also be `no_speech`, `too_long` or `recording_deleted`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -267,6 +267,8 @@ export const ERROR_CODES = {
   secret_in_description: { status: 422, i18nKey: 'specs.knowledge.pictures.errors.secret' },
   /** DRD-5: the corrected text of a scanned page holds what looks like a credential (`details.rule`, never the value): nothing was stored. */
   secret_in_page: { status: 422, i18nKey: 'specs.knowledge.pictures.errors.secret' },
+  /** DRD-14: a recording was uploaded without the word that everyone in it agreed (`recordingAgreed`): nothing was stored. */
+  recording_not_agreed: { status: 422, i18nKey: 'specs.knowledge.recordings.errors.notAgreed' },
   // DSI-6: personal data in what is stored.
   /** The text holds personal data the policy asks about (`details.found`: kinds and counts, never a value). */
   personal_data_found: { status: 422, i18nKey: 'specs.personalData.errors.found' },

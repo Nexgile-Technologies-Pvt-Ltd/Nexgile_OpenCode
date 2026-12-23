@@ -1042,6 +1042,28 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   upload again what was refused, and a sync looks at those originals when they change or with the next full listing.
   Runbook: [specs-knowledge.md](specs-knowledge.md#the-extract-service).
 
+### specs.knowledge_recordings
+
+Not a kill switch: recorded meetings as knowledge (DRD-14, [ADR 0029](../adr/0029-recorded-meetings.md)), off by default. While
+it is on for an organisation, its people can upload a recording after they said that everyone in it agreed; it is written
+down on our own servers and then deleted.
+
+- **Before it is on for anybody**: the extract service runs the image `knowledge-extract`, built with `SPEECH=parakeet`, with
+  3 GB of memory for it (`GET <KNOWLEDGE_EXTRACT_URL>/healthz` says `"recordings":true`); whoever runs the service has looked at
+  what recording people means under the law of its customers; and the steps of DRD-14 in
+  [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) were tried with a real recording.
+- **To offer it**: to one organisation, `set specs.knowledge_recordings --allow-org <slug>`; to everyone,
+  `set specs.knowledge_recordings --enabled true --percent 100`.
+- **When to take it away**: recordings take too much of the service, their text is nonsense, or people upload recordings that
+  they should not. `kill specs.knowledge_recordings`, or `--remove-allow-org <slug>` for one organisation.
+- **What people see**: an `.mp3`, `.m4a`, `.wav` or `.mp4` file is refused like any type that is not read (415
+  `unsupported_media_type`), and the setting **Keep recordings** is gone from the page after a reload. A recording that waits
+  goes on waiting, and is deleted after 7 days. **Keeps working**: the texts that were written down, with the names of their
+  speakers; recordings that are kept, which can be downloaded and deleted; and transcripts (`.vtt`, `.srt`), which need no
+  switch.
+- **Back on**: the same command as to offer it. What waits is written down within 10 minutes. Runbook:
+  [specs-knowledge.md](specs-knowledge.md#recorded-meetings).
+
 ### specs.knowledge_passwords
 
 - **When**: entering the password of a locked file (DRD-13) misbehaves: a password turns up where it must not, or files that

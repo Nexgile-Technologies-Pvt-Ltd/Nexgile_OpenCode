@@ -40,6 +40,7 @@ may read it.
 | `workspace_download` | WEB-14 | `exports` | 2 GiB | any | the service, in parts | 1 day | no | the person who asked for it | 5 minutes |
 | `feedback_attachment` | SAG-05 | `objects` | 10 MiB | PNG, JPEG, GIF, WebP, PDF, `text/plain`, `application/json` | a browser or an API client | until its item is deleted | yes | whoever may read the feedback item, once the file passed its checks (before that, its uploader) | 5 minutes |
 | `agent_chat_attachment` | AGT-4.2 | `objects` | 25 MiB | the knowledge types (PDF, Word, PowerPoint, Excel, CSV, Markdown, text, HTML) and PNG, JPEG, GIF, WebP | a browser or an API client | until its chat is deleted (at Delete chat), or 7 days when no question took it | yes | the chat's owner alone, while the chat is not deleted | 5 minutes |
+| `knowledge_recording` | DRD-14 | `objects` | 480 MiB | MP3, M4A, WAV, MP4 | a browser or an API client | until its transcript is stored; where the organisation keeps recordings, as long as the version with the transcript; 7 days when nobody wrote it down | yes | nobody before its transcript is there, then whoever may read that | 5 minutes |
 | `spec_document_file` | SGN-3 | `exports` | 500 MiB | Word (`.docx`), PDF | the service | 7 days | no | nobody through the object routes: `specs.documentFiles.download` checks that the person who asked may still read what is in it | 5 minutes |
 | `word_template` | SGN-3 | `objects` | 20 MiB | Word (`.docx`) | the service, as a cleaned copy of the upload | until it is replaced or taken away | yes | nobody (the file maker alone) | none |
 | `code_import_upload` | DBR-1.2 | `objects` | 128 MiB | `text/plain`, `.zip`, `.gz` | a browser or an API client | until it was read: minutes, or 1 day when its upload stopped | no | nobody (the job that reads it alone: a secret in it is not hidden yet) | none |
@@ -53,7 +54,7 @@ where files live.
 
 **Adding a class** (SAG-02 `knowledge`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, WEB-14
 `workspace_upload` and `workspace_download`, AGT-4.2 `agent_chat_attachment`, SGN-3 `spec_document_file` and `word_template`, DBR-1.2 `code_import_upload`, DSI-5
-`figma_picture`): add its name to `OBJECT_CLASS_NAMES` and its entry to `OBJECT_CLASSES`
+`figma_picture`, DRD-14 `knowledge_recording`): add its name to `OBJECT_CLASS_NAMES` and its entry to `OBJECT_CLASSES`
 in the consumer's own change, with the values its issue gives:
 
 ```ts
