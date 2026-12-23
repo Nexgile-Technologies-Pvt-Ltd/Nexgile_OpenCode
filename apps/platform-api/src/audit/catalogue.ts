@@ -3529,6 +3529,25 @@ export const AUDIT_ACTIONS = {
     description: "JSY-2: a message of a project's Jira webhook was refused with 401, because its signature is missing or not made with the webhook's secret (at most one row per webhook a minute).",
     sample: { reason: 'invalid' },
   },
+  // DSI-5: files in Figma whose frames requirements show (ids and counts; never a name or an address).
+  'specs.figma.file_added': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, connection_id: Uuid, file_id: Uuid, again: z.boolean() }),
+    description: 'DSI-5: a file in Figma was chosen for a project, through `connection_id`: its frames can become sources of requirements. `again`: it was there before, with frames that sources name.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', connection_id: '01a2273d-97a2-7000-9e62-918f72541c91', file_id: '01a2273d-97a2-7000-9e62-918f72541c92', again: false },
+  },
+  'specs.figma.file_removed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, file_id: Uuid, frames: Count }),
+    description: 'DSI-5: a file in Figma was taken off a project: it is not read any more. The `frames` that sources name stay as they were read last.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', file_id: '01a2273d-97a2-7000-9e62-918f72541c92', frames: 3 },
+  },
+  'specs.figma.settings_changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, ready_only: z.boolean() }),
+    description: 'DSI-5: whether only frames that are marked ready for development in Figma can become sources in a project.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', ready_only: true },
+  },
   // JSY-5: a document's history from before Nexgile (ids and counts; never a name, a day or a quote).
   'specs.past_version.taken_over': {
     targetType: 'spec_document',

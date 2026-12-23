@@ -115,7 +115,7 @@ test('the hosts of each kind, and no other', () => {
 test('no right that is asked for lets us write', () => {
   const asked = Object.values(KNOWLEDGE_CONNECTION_RIGHTS).flat()
   expect(asked.length).toBeGreaterThan(5)
-  for (const right of asked) expect(right).toMatch(/^read:|^Sites\.Selected$/)
+  for (const right of asked) expect(right).toMatch(/^read:|^[a-z_]+:read$|^Sites\.Selected$/)
 })
 
 test('the name we call with has our version and nothing that a header cannot hold', () => {
@@ -168,6 +168,7 @@ const configs: Record<Exclude<KnowledgeConnectionKind, TrackerConnectionKind>, (
   sharepoint: (places = ['https://fabrikam.sharepoint.com/sites/handbook']) => ({ tenant: 'fabrikam.onmicrosoft.test', clientId: CLIENT, credential: 'secret', places: placesOf('sharepoint', places) }),
   confluence_cloud: (places = ['SHOP']) => ({ address: 'https://fabrikam.atlassian.net/wiki', credential: 'token', places: placesOf('confluence_cloud', places) }),
   confluence_datacenter: (places = ['SHOP']) => ({ address: 'https://confluence.fabrikam.test', credential: 'token', places: placesOf('confluence_datacenter', places) }),
+  figma: () => ({ credential: 'token', places: [] }),
 }
 const session = (kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential) => openSession(kind, config, credential, { version: '1.2.3', now: () => time, rules: { resolve: net.resolve, fetch: net.fetch, timeoutMs: 2000 } })
 const checked = async (kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential) => {

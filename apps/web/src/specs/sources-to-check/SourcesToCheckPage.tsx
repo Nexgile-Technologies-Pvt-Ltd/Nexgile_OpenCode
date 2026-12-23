@@ -1,8 +1,9 @@
 /**
  * The sources to check of a project, `/o/:orgSlug/specs/:projectKey/sources-to-check` (TRC-2): the places of its
- * documents whose file or lines of code changed since somebody last looked, approved documents first. Each entry has the
- * words as they were and as they are, side by side; one whose file the reader may not open says so, and who can. One whose
- * file was withdrawn (TRC-3) asks whether the place still holds, above the words it quotes.
+ * documents whose file, lines of code or frame in Figma (DSI-5) changed since somebody last looked, approved documents
+ * first. Each entry has the words, or the pictures, as they were and as they are, side by side; one whose file the reader
+ * may not open says so, and who can. One whose file was withdrawn (TRC-3) asks whether the place still holds, above the
+ * words it quotes.
  *
  * What a person may do comes with each entry (the server decides again when they do it):
  *
@@ -15,7 +16,7 @@
  * When somebody else was first, the page says who. The list is read again when a source of the project changes.
  * `?document=<id>` lists one document's sources (the workflow bar's link).
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { REQUIREMENT_SOURCE_LIMITS, type SourceCheckAction, type SourcesToCheck, type SourceToCheck, type SpecProjectDetail } from '@nexgile/platform-client'
 import { FileCheck2 } from 'lucide-react'
@@ -41,6 +42,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { isDocumentId, sourcesToCheckPath } from '../paths'
 import { CodeLines } from '../sources/CodeLines'
+import { FrameView, useFrameWaits } from '../sources/FrameView'
 import { ADD_KINDS } from '../sources/add-source'
 import { AddSourceDialog } from '../sources/AddSourceDialog'
 import { changedAtOf, placeOfSource, SOURCE_KIND_KEYS, sourceProblem } from '../sources/model'
@@ -56,7 +58,9 @@ const L = REQUIREMENT_SOURCE_LIMITS
 const REPLACE_KINDS = ADD_KINDS.filter((kind) => kind !== 'comment')
 
 export interface Place {
+  orgId: string
   orgSlug: string
+  projectId: string
   projectKey: string
 }
 
@@ -85,7 +89,7 @@ export function SourceRow({ item, at, agent, busy, onAction }: SourceRowProps) {
   const { source, document } = item
   const where = placeOfItem(item, at, t)
   const title = `${where.document}, ${where.place}`
-  const changedAt = source.change?.changedAt ?? source.code?.changedAt
+  const changedAt = source.change?.changedAt ?? source.code?.changedAt ?? source.frame?.changedAt
   const { withdrawn } = source
   const passage = passageHref(source, useShellPath())
   return (
@@ -120,6 +124,7 @@ export function SourceRow({ item, at, agent, busy, onAction }: SourceRowProps) {
               {source.quote}
             </blockquote>
           )}
+          {source.frame && <FrameView orgId={at.orgId} projectId={at.projectId} source={source} name={source.name ?? ''} frame={source.frame} />}
         </div>
       ) : (
         <p data-check-hidden="">
@@ -253,7 +258,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
   const loaded = useRef(0)
   const chat = useFlag('specs.agent_chat', org.orgId)
   const writes = useFlag('specs.agent_writes', org.orgId)
-  const at: Place = { orgSlug: org.slug, projectKey: project.key }
+  const at: Place = { orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key }
 
   const page = useCallback(
     (cursor: string | null) => client.call('specs.sources.toCheck', { params: { orgId: org.orgId, projectId: project.id }, query: { ...(document ? { document } : {}), ...(cursor ? { cursor } : {}) } }),
@@ -288,6 +293,8 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
     loaded.current = list.status === 'ready' ? list.list.items.length : 0
   }, [list])
   useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'requirement_source.changed' || event.type === 'approval.changed', () => void read(true))
+  const items = list.status === 'ready' ? list.list.items : null
+  useFrameWaits(useMemo(() => items?.map((item) => item.source) ?? [], [items]), () => void read(true))
   // the entry goes, and its button with it: the focus goes to what the action came to
   useEffect(() => {
     if (said) result.current?.focus()

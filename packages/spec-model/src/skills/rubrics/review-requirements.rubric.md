@@ -1,6 +1,6 @@
 ---
 skill: builtin/review-requirements
-version: 2
+version: 3
 points: 20
 pass: 15
 ---
@@ -16,7 +16,8 @@ with that thread (`existing: true`). The checks named below are `RUBRIC_CHECKS['
 `packages/spec-model/src/skills/rubric-checks.ts`; the four findings are its `REVIEW_REQUIREMENTS_FINDINGS`.
 
 Version 2 (TRC-7) also names the requirements without a source, in a project that asks for one for every requirement. The fixture's
-project does not, so nothing here is scored for it.
+project does not, so nothing here is scored for it. Version 3 (DSI-5) also reads the frames in Figma that places of the document rest
+on; the fixture's documents rest on none. `apps/platform-api/test/skill-harness/frames.test.ts` checks what the agent is given of them.
 
 ## Scenario
 

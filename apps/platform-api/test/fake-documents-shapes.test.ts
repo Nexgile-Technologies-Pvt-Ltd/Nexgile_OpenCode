@@ -1,11 +1,12 @@
 /**
- * Every kind of answer of the fake Microsoft, the two fake Confluences and the two fake Jiras (JSY-1.1, #1087) has the
- * shape its documentation gives it (SRC-2.2, #895). `test/fakes/documented.ts` holds the documented answers, each with the page it is from.
+ * Every kind of answer of the fake Microsoft, the two fake Confluences, the two fake Jiras (JSY-1.1, #1087) and the fake
+ * Figma (DSI-5, #1099) has the shape its documentation gives it (SRC-2.2, #895). `test/fakes/documented.ts` holds the documented answers, each with the page it is from.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { madeUpCertificate, signedInWith } from './fakes/certificate.ts'
-import { CLOUD_ANSWERS, DATA_CENTER_ANSWERS, GRAPH_ANSWERS, JIRA_CLOUD_ANSWERS, JIRA_DATA_CENTER_ANSWERS, type Documented } from './fakes/documented.ts'
+import { CLOUD_ANSWERS, DATA_CENTER_ANSWERS, FIGMA_ANSWERS, GRAPH_ANSWERS, JIRA_CLOUD_ANSWERS, JIRA_DATA_CENTER_ANSWERS, type Documented } from './fakes/documented.ts'
 import { createFakeConfluence } from './fakes/fake-confluence.ts'
+import { createFakeFigma, draw } from './fakes/fake-figma.ts'
 import { createFakeGraph } from './fakes/fake-graph.ts'
 import { createFakeJira, jiraText } from './fakes/fake-jira.ts'
 import { shapeProblems } from './fakes/shape.ts'
@@ -265,11 +266,39 @@ for (const product of ['cloud', 'datacenter'] as const) {
   })
 }
 
+describe('Figma', () => {
+  test('a file, frames, pictures, a webhook with its messages, and an error', async () => {
+    const figma = createFakeFigma()
+    const server = await serveSources([figma])
+    const ask = async (path: string, body?: object): Promise<any> => (await server.ask(`https://api.figma.com${path}`, { headers: { 'x-figma-token': 'made-up' }, ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) })).json()
+    const show = (name: keyof typeof FIGMA_ANSWERS, answer: unknown) => same('figma', name, FIGMA_ANSWERS[name], answer)
+    try {
+      show('error', await ask('/v1/files/shop/meta'))
+      figma.token('made-up', { account: 'dana', scopes: ['file_content:read', 'file_metadata:read', 'webhooks:write'] })
+      const button = draw.instance('Button', { State: 'Enabled' }, [20, 20, 100, 40], [draw.text('Pay now', [30, 30, 60, 20])])
+      const frame = draw.frame('Pay', [0, 0, 375, 300], [button])
+      figma.file('shop', 'Shop', { readers: [], editors: ['dana'] }).add(frame)
+      show('meta', await ask('/v1/files/shop/meta'))
+      // the ids of nodes and components are keys here: the example has made-up ones
+      const { nodes, ...file } = await ask(`/v1/files/shop/nodes?ids=${frame.id}`)
+      const { components, componentSets, ...node } = nodes[frame.id]
+      show('nodes', { ...file, nodes: { '1:1': { ...node, components: { '2:1': Object.values(components)[0] }, componentSets: { '2:0': Object.values(componentSets)[0] } } } })
+      const { err, images } = await ask(`/v1/images/shop?ids=${frame.id}&format=png&scale=1`)
+      show('pictures', { err, images: { '1:1': images[frame.id] } })
+      show('webhook', await ask('/v2/webhooks', { event_type: 'FILE_UPDATE', context: 'file', context_id: 'shop', endpoint: 'https://nexgile.test/hook', passcode: 'made-up', description: 'Tells Nexgile of changes' }))
+      show('message', figma.message(figma.webhooks[0]!))
+      show('ping', figma.message(figma.webhooks[0]!, 'PING'))
+    } finally {
+      await server.stop()
+    }
+  })
+})
+
 test('no documented answer is left out, and each names its page', () => {
-  const all = { graph: GRAPH_ANSWERS, cloud: CLOUD_ANSWERS, datacenter: DATA_CENTER_ANSWERS, jira: JIRA_CLOUD_ANSWERS, 'jira-datacenter': JIRA_DATA_CENTER_ANSWERS } as Record<string, Record<string, Documented>>
+  const all = { graph: GRAPH_ANSWERS, cloud: CLOUD_ANSWERS, datacenter: DATA_CENTER_ANSWERS, jira: JIRA_CLOUD_ANSWERS, 'jira-datacenter': JIRA_DATA_CENTER_ANSWERS, figma: FIGMA_ANSWERS } as Record<string, Record<string, Documented>>
   const names = Object.entries(all).flatMap(([group, answers]) => Object.keys(answers).map((name) => `${group}.${name}`))
   expect(names.filter((n) => !compared.has(n))).toEqual([])
-  for (const d of Object.values(all).flatMap((a) => Object.values(a))) for (const page of [d.source, ...Object.values(d.also ?? {})]) expect(page).toMatch(/^https:\/\/(learn\.microsoft\.com|developer\.atlassian\.com|docs\.atlassian\.com)\//)
+  for (const d of Object.values(all).flatMap((a) => Object.values(a))) for (const page of [d.source, ...Object.values(d.also ?? {})]) expect(page).toMatch(/^https:\/\/(learn\.microsoft\.com|developers\.figma\.com|developer\.atlassian\.com|docs\.atlassian\.com)\//)
 })
 
 test('a missing field, another kind of value and an undocumented field are found', () => {

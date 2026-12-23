@@ -189,7 +189,7 @@ async function store(tx: OrgTx, env: TellEnv, fileId: string, texts: Texts, resu
   }
   if (!isLast) return true
   if (!(await done(tx, fileId, texts.due))) return false
-  await tellOfChanges(tx, env, fileId)
+  await tellOfChanges(tx, env, { fileId })
   return true
 }
 

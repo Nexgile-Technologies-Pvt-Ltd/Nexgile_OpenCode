@@ -103,6 +103,7 @@ import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { knowledgeActionsIn } from '../../src/knowledge/authz.ts'
 import { allowedToolsOf, SPECS_AGENT_CLIENT_ID } from '../../src/mcp/client-tools.ts'
 import { sourcesRefusedText, type NamedEvidence, type NamedRuleState } from '../../src/mcp/tools/named-sources.ts'
+import type { FrameBeside } from '../../src/specs/frames/agent.ts'
 import { sidesRefusedText, type NamedSide } from '../../src/specs/open-points/agent.ts'
 import { passageOf } from '../../src/specs/open-points/service.ts'
 import { quoteForms, type QuotedPassage } from '../../src/mcp/tools/quote-forms.ts'
@@ -115,6 +116,7 @@ import { requirementsOf, type LinkResult } from '../../src/specs/demands/links.t
 import { sha256, type SourceSection } from '../../src/specs/demands/source.ts'
 import { missedPlaces, type DemandKind, type DemandSection } from '@nexgile/spec-model/demands'
 import { issueText as qualityIssueText, WAITING as QUALITY_WAITING } from '../../src/mcp/tools/suggest-quality-targets.ts'
+import { framesAnswer, FRAMES_OFF } from '../../src/mcp/tools/read-frames.ts'
 import { WIREFRAME_READS_OFF } from '../../src/mcp/tools/read-wireframe.ts'
 import { McpToolFailure } from '../../src/mcp/errors.ts'
 import { groupAll, groupCovering } from '../../src/mcp/tools/list-linked-documents.ts'
@@ -214,6 +216,8 @@ export interface SkillChatSwitches {
   security?: boolean
   /** JSY-1.2: `specs.agent_tracker_items`, `list_tracker_items` (absent: on). */
   trackerItems?: boolean
+  /** DSI-5: `specs.figma_frames`, `read_frames` (absent: on). */
+  frames?: boolean
 }
 
 export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, contracts: true, terms: true, quality: true, parity: true, demands: true, evidence: true, points: true, skills: true, rules: true, workflows: true, feedback: true, security: true, trackerItems: true }
@@ -443,6 +447,8 @@ export interface SkillChatOptions {
    * proposes: accepted when their document's text holds their embed.
    */
   wireframes?: readonly SkillDocumentWireframe[]
+  /** DSI-5: the frames in Figma that places of the project's documents rest on, which `read_frames` reads; default none. */
+  frames?: ReadonlyArray<FrameBeside & { documentId: string }>
   /** DSI-4: the project's agreed terms (`spec_terms`); default none. */
   terms?: readonly Term[]
   /** DBR-4.2: the code graph of the fixture's repository; without one the turn has no `nxgraph_*` tool. */
@@ -1142,7 +1148,11 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const offset = typeof input.offset === 'number' ? input.offset : 0
         const limit = typeof input.limit === 'number' ? input.limit : SPECS_MCP_LIMITS.documentPageChars
         const markdown = doc.markdown.slice(offset, offset + limit)
-        return { id: doc.id, kind: doc.kind, revision: doc.revision, markdown, offset, total: doc.markdown.length, truncated: offset + markdown.length < doc.markdown.length }
+        // DSI-5: that places of it rest on frames (specs/frames/agent.ts `framesNote`)
+        const beside = switches.frames === false || offset > 0 ? [] : (options.frames ?? []).filter((f) => f.documentId === doc.id)
+        const places = (of: typeof beside) => new Set(of.flatMap((f) => f.places)).size
+        const frames = beside.length > 0 ? { places: places(beside), frames: beside.length, changed: places(beside.filter((f) => f.changed.length > 0 || f.state === 'gone')) } : null
+        return { id: doc.id, kind: doc.kind, revision: doc.revision, markdown, offset, total: doc.markdown.length, truncated: offset + markdown.length < doc.markdown.length, ...(frames ? { frames } : {}) }
       }
       case 'search_knowledge': {
         // without project: the organisation's own files, of which a fixture has none
@@ -1906,6 +1916,12 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const next = from + page.length < html.length ? String(from + page.length) : null
         const name = `${(given?.label ?? proposed!.label).replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'wireframe'}.html`
         return { attachmentId: id, name, wireframe, accepted: embedsWireframe(doc.markdown, id), html: page, total: html.length, next }
+      }
+      case 'read_frames': {
+        // DSI-5 (mcp/tools/read-frames.ts): what the frames beside the places of a document show
+        const doc = documentOf(str('document')!)
+        if (switches.frames === false) throw new Refusal('feature_disabled', FRAMES_OFF)
+        return framesAnswer((options.frames ?? []).flatMap(({ documentId, ...f }) => (documentId === doc.id ? [f] : [])), { place: str('place'), cursor: str('cursor') }).result
       }
       case 'read_chat_attachment': {
         // AGT-4.2: a file a question of this chat attached
@@ -2884,7 +2900,8 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.workflows || !WORKFLOW_TOOLS.includes(t)) &&
       (switches.feedback || !(FEEDBACK_WRITE_TOOLS as readonly string[]).includes(t)) &&
       (switches.security !== false || t !== 'report_security_finding') &&
-      (switches.trackerItems !== false || t !== 'list_tracker_items'),
+      (switches.trackerItems !== false || t !== 'list_tracker_items') &&
+      (switches.frames !== false || t !== 'read_frames'),
   )
 }
 

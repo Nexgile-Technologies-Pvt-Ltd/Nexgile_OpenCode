@@ -1447,6 +1447,8 @@ describe('the permission matrix over HTTP', () => {
             !id.startsWith('specs.trackerSync.') &&
             // JSY-2.2: sending to Jira, and tickets for work items (src/trackers/send/__tests__/making.integration.ts)
             !id.startsWith('specs.trackerSending.') &&
+            // DSI-5: files in Figma are chosen by the organisation's Owners and Admins, with its own (src/specs/frames/__tests__/frames.integration.ts)
+            !id.startsWith('specs.figma.') &&
             !['specs.workItems.makeTicket', 'specs.workItems.retryTicket', 'specs.workItems.ticketTargets'].includes(id) &&
             !(id in SPECS_FEEDBACK_ROUTES) &&
             // SCP-8: business cases take the feedback.* actions, with their own (src/feedback/__tests__/theme-cases.integration.ts)

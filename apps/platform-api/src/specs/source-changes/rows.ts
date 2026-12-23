@@ -7,6 +7,7 @@
  * - TRC-3: a file that was withdrawn, for as long as nobody says that the place still holds, or the file comes back. Nothing
  *   is stored for it: the file says since when, and the source when it was last confirmed. A file that another one counts
  *   instead of is not asked about: its passages are looked for in that one.
+ * - Frames in Figma: `requirement_source_frames` (DSI-5, ../frames/store.ts), while `specs.figma_frames` is on.
  *
  * Locks, always in this order: the files' rows, the source's row. The job locks a file before it writes its sources.
  */
@@ -16,7 +17,7 @@ import { textKey } from '@nexgile/spec-model'
 import { replacesIt } from '../../knowledge/files.ts'
 import { sourcesDue } from '../../knowledge/version-texts.ts'
 import { asksNow } from '../../knowledge/withdrawals/store.ts'
-import { codeChangesShown, fileChangesShown, withdrawalsShown } from './switch.ts'
+import { codeChangesShown, fileChangesShown, frameChangesShown, withdrawalsShown } from './switch.ts'
 
 const L = REQUIREMENT_SOURCE_LIMITS
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -120,8 +121,9 @@ export async function stillHolds(tx: OrgTx, sourceId: string, withdrawnAt: Date)
   return now.at.getTime() === withdrawnAt.getTime() ? 'taken' : 'again'
 }
 
-/** What counts as a source to check, for a statement that joins the two tables as `s` and `c`, and the file as `f`. */
-const isOpen = (tx: OrgTx) => tx.fragment`((${fileChangesShown(tx.orgId)} and s.state <> 'same') or (${codeChangesShown(tx.orgId)} and c.state in ('changed', 'gone', 'wrong')) or ${asksOfWithdrawn(tx)})`
+/** What counts as a source to check, for a statement that joins the three tables as `s`, `c` and `g`, and the file as `f`. */
+const isOpen = (tx: OrgTx) =>
+  tx.fragment`((${fileChangesShown(tx.orgId)} and s.state <> 'same') or (${codeChangesShown(tx.orgId)} and c.state in ('changed', 'gone', 'wrong')) or ${asksOfWithdrawn(tx)} or (${frameChangesShown(tx.orgId)} and g.state <> 'same'))`
 
 /** Of each document, how many of its sources changed since somebody looked (those without any are left out). */
 export async function changedSourcesOf(tx: OrgTx, documentIds: readonly string[]): Promise<Map<string, number>> {
@@ -131,7 +133,8 @@ export async function changedSourcesOf(tx: OrgTx, documentIds: readonly string[]
       left join requirement_source_files s on s.source_id = r.id and s.org_id = r.org_id
       left join requirement_source_code c on c.source_id = r.id and c.org_id = r.org_id
       left join knowledge_files f on f.id = r.file_id and f.org_id = r.org_id
-    where r.org_id = ${tx.orgId} and r.document_id = any(${uuidArray(documentIds)}::uuid[]) and r.kind in ('knowledge', 'code')
+      left join requirement_source_frames g on g.source_id = r.id and g.org_id = r.org_id
+    where r.org_id = ${tx.orgId} and r.document_id = any(${uuidArray(documentIds)}::uuid[]) and r.kind in ('knowledge', 'code', 'frame')
       and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null and ${isOpen(tx)}
     group by 1`
   return new Map(rows.map((r) => [r.documentId, r.n]))
@@ -181,6 +184,8 @@ const openSources = (tx: OrgTx, projectId: string, documentId: string | null) =>
     select r.id, r.file_id, f.withdrawn_at from requirement_sources r join knowledge_files f on f.id = r.file_id and f.org_id = r.org_id
     where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and ${asksOfWithdrawn(tx)}
       and not (${fileChangesShown(tx.orgId)} and exists (select 1 from requirement_source_files s where s.org_id = r.org_id and s.source_id = r.id and s.state <> 'same'))
+    union all
+    select source_id, null::uuid, changed_at from requirement_source_frames where org_id = ${tx.orgId} and project_id = ${projectId} and state <> 'same' and ${frameChangesShown(tx.orgId)}
   ),
   listed as (
     select r.id, r.document_id, o.file_id, d.lock = 'approved' as approved, o.changed_at from open o
@@ -204,7 +209,7 @@ export async function openSourcesPage(tx: OrgTx, input: { projectId: string; doc
   return { ids: page.map((r) => ({ id: r.id, documentId: r.documentId })), next: last ? { approved: last.approved, changedAt: last.changedAt, id: last.id } : null }
 }
 
-/** How many there are, of approved documents and of each file (null: lines of code). */
+/** How many there are, of approved documents and of each file (null: lines of code and frames). */
 export async function openSourcesByFile(tx: OrgTx, projectId: string, documentId: string | null): Promise<Array<{ fileId: string | null; all: number; approved: number }>> {
   return tx.named('specs.source_changes.by_file')<{ fileId: string | null; all: number; approved: number }>`
     ${openSources(tx, projectId, documentId)}

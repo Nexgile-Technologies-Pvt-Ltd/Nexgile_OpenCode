@@ -8,12 +8,12 @@ import { createElement, type FormEvent } from 'react'
 import { SourcesToCheck, type SourceToCheck } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import type { SettingsDialogProps } from '../../../settings/components/SettingsDialog'
-import { CHANGED, code, DOCUMENT, FILE, hidden, source } from '../../sources/__tests__/fixtures'
+import { CHANGED, code, DOCUMENT, FILE, frame, FRAME_CHANGED, hidden, ORG, PROJECT, source } from '../../sources/__tests__/fixtures'
 import { actionsOf, confirmedWords, countWords, placeOfItem, without } from '../model'
 import { CheckSection, SourceRow, StillRightDialog, type CheckList } from '../SourcesToCheckPage'
 
 const noop = () => undefined
-const AT = { orgSlug: 'acme-dev', projectKey: 'NEX' }
+const AT = { orgId: ORG, orgSlug: 'acme-dev', projectId: PROJECT, projectKey: 'NEX' }
 const CHANGE = {
   state: 'changed' as const,
   changedAt: '2026-12-20T10:00:00.000Z',
@@ -56,6 +56,22 @@ describe('the counts', () => {
 })
 
 describe('an entry', () => {
+  test('DSI-5: a frame in Figma that changed: both pictures, what differs in words, the way to Figma; one that is gone has its last picture and can be taken away', () => {
+    const changed = entry({ source: frame(FRAME_CHANGED) })
+    const markup = row(changed)
+    const said = textOf(markup)
+    for (const part of ['A frame in Figma: Checkout / Pay', 'The frame changed (Dec 20, 2026).', 'The text “Pay now” is now “Pay by card”.', 'As it was', 'As it is now']) expect(said).toContain(part)
+    for (const version of [1, 2]) expect(markup).toContain(`src="/api/v1/orgs/${ORG}/spec-projects/${PROJECT}/figma/frames/00000000-0000-4000-8000-00000000ff01/versions/${version}/picture"`)
+    expect(markup).toContain('href="https://www.figma.com/design/Made0Up?node-id=1-2"')
+    // "Still right" is the row's own button, with its note
+    expect(markup).not.toContain('data-source-still-right')
+    expect(buttons(markup)).toEqual(['confirm', 'suggest', 'reopen'])
+    const gone = entry({ source: frame({ state: 'gone', changedAt: '2026-12-21T10:00:00.000Z' }), allowed: ['suggest', 'reopen', 'remove'] })
+    expect(textOf(row(gone))).toContain('The frame is no longer in the file (Dec 21, 2026). This is how it looked last.')
+    expect(row(gone)).toContain('/versions/1/picture"')
+    expect(buttons(row(gone))).toEqual(['suggest', 'reopen', 'remove'])
+  })
+
   test('a passage of a file: the document and the place with a link, its state, both passages with the words that differ, the file, who owns it', () => {
     const markup = row(entry())
     const said = textOf(markup)

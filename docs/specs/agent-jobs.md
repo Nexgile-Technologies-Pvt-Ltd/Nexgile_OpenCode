@@ -145,6 +145,9 @@ Commenters, Editors, Admins and Owners (anyone who may suggest). It opens the **
   block (the **Spec agent** badge, accepted or rejected like any other); the finding has **Show suggestion**. A rewrite
   that is not in EARS form, names a criterion the document does not have, or cannot be placed is not suggested: its
   finding says **No fix proposed**.
+- When requirements rest on frames in Figma ([figma-frames.md](figma-frames.md)), the agent also reads what these frames show, at
+  most 60,000 characters of them, and a sixth group, **Compared with the frames**, says what the two do not both say: a state that a
+  requirement names and no frame shows, and a field or button of a frame that no requirement names.
 - Each finding's **Go to criterion**, **Go to requirement** or **Go to line** selects its block in the document as it
   is now, from the keyboard too. The status line is read out by screen readers as it changes.
 - The analysis is the document's agent job: one at a time with Draft and Refine, and the same limits. When the agent's
@@ -160,7 +163,7 @@ Commenters, Editors, Admins and Owners (anyone who may suggest). It opens the **
 | Documents | A spec's requirements and bugfix documents | Those, feature documents, a spec's design and system design documents |
 | Who | Commenter and up (anyone who may suggest) | Commenter and up (anyone who may comment) |
 | What runs | The deterministic checks at once, then an agent job | A chat with the review skill (Review requirements or Review design), sent when the person sends it |
-| What it reads | The document and the checks' report | The document, its open threads, the documents it links to and that name it, the project's other documents on the same terms, the writing rules |
+| What it reads | The document, the checks' report and the frames in Figma that its requirements rest on | The document, its open threads, the documents it links to and that name it, the project's other documents on the same terms, the writing rules |
 | Where the findings go | The **Analyze** tab, grouped; EARS rewrites as suggestions | A comment thread on each passage that would block building or cause rework (Ambiguity, Gap, Conflict with a link to the other document, Duplicate with a delete suggestion), for the team to discuss and resolve; "Nothing that blocks building" when there is none |
 | Run twice | A new analysis replaces the tab's list | No second comment on a passage whose open thread already says the same |
 | Kill switches | `specs.agent_drafting` (the agent's pass; the checks still answer) | `specs.agent_chat`, `specs.agent_writes`, `specs.agent_chat_skills` (each hides the button) |

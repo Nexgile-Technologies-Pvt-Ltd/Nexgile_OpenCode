@@ -240,7 +240,11 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   usePassagesSwitch((orgId) => flags.isEnabled('specs.knowledge_passages', { orgId }))
   useWithdrawalsSwitch((orgId) => flags.isEnabled('specs.knowledge_withdrawals', { orgId }))
   useSourceChangesSwitch((orgId) => flags.isEnabled('specs.source_changes', { orgId }))
-  useShownSourcesSwitch((orgId) => ({ sources: flags.isEnabled('specs.requirement_sources', { orgId }), code: flags.isEnabled('specs.rule_evidence', { orgId }) }))
+  useShownSourcesSwitch((orgId) => ({
+    sources: flags.isEnabled('specs.requirement_sources', { orgId }),
+    code: flags.isEnabled('specs.rule_evidence', { orgId }),
+    frames: flags.isEnabled('specs.figma_frames', { orgId }),
+  }))
   const authorizer =
     overrides.authorizer ??
     dbAuthorizer(db, {

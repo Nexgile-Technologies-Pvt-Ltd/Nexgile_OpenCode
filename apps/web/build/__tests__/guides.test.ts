@@ -78,6 +78,6 @@ describe("the guides' plugin", () => {
     const { start, load, warnings } = run('serve')
     start()
     expect(warnings).toHaveLength(1)
-    expect(Object.keys(load())).toEqual(['connect-sharepoint', 'connect-jira'])
+    expect(Object.keys(load())).toEqual(['connect-sharepoint', 'connect-jira', 'connect-figma'])
   })
 })

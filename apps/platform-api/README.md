@@ -4525,6 +4525,51 @@ project and kept up to date, and work items can follow its tickets (JSY-2.1). No
   the groups, no second item), `test/skill-harness/import-jira-connected.test.ts` (the skill on 300 tickets), and in the browser
   `apps/web/e2e/specs/specs-jira-tickets.e2e.ts` and `specs-jira-mapping.e2e.ts`.
 
+## Frames from Figma
+
+DSI-5 (#1099): `src/specs/frames`, migration `0256_figma_frames.sql`. A frame of a design file can be the source of a
+requirement. Nexgile only reads in Figma, but for the webhook that it makes there. For people:
+[docs/specs/figma-frames.md](../../docs/specs/figma-frames.md).
+
+- **The connection** is one of [Connections to document systems](#knowledge-files) (kind `figma`): the same store, encryption,
+  check, address rules and page. It copies nothing by itself: a project chooses files (`figma_files`, at most 20).
+- **What a frame shows** (`content.ts`, without a database or a call): the visible parts with their words, component, states,
+  a digest of their look and their place in the part around them. `frameDifferences` says what a person would see
+  differently between two versions. The frame's place on its page, hidden parts and the layers' order are not in it, so a
+  change of them is none; up to 4 pixels count as the same place.
+- **Versions** (`store.ts`: `figma_frames`, `figma_frame_versions`, `requirement_source_frames`): a new one only when the frame
+  shows something else than its newest one. A source is compared with the version it rests on, so a change that was taken
+  back is none. A frame that is `gone` keeps its last version and picture. Kept are the newest version and those that a source rests on.
+- **Reading** (`read.ts`, job `specs.figma.read`, every 15 seconds for the files that are due): the file's version is asked first, on
+  Figma's widest limit; only when it moved are its frames read, all of a file in as few calls as they fit in. `lease_until`
+  holds a file for one instance. A file that several projects show is read once. Pictures follow the content and are
+  objects of the class `figma_picture`.
+- **Waiting**: a 429 stops every question through that connection until Figma's `Retry-After` is over (`wait_until`), which the
+  project's page and each source show. Other failures are tried again after a growing time; a file that the account does not
+  see, the next day.
+- **The webhook** (`webhook.ts`, `POST /api/v1/webhooks/figma/:hookId`) is made for `FILE_UPDATE` where the account may edit the
+  file and the public address is https. The message carries the passcode, compared in constant time; it only makes the file
+  due. Without a webhook a file is asked for once a day, or on **Ask now**.
+- **Rights**: a file is added by who may use the connection (`mayChooseFromConnections` in `authz.ts`), since from then on
+  everyone with a role on the project sees its frames, whoever they are in Figma. The picture (`specs.figma.picture`)
+  checks the role on the project for each request; a person with only a shared document gets the source without it.
+- **Texts and personal data** follow the organisation's policy as with files (`allowedContent`): when it refuses personal data
+  and a text of the frame holds some, neither the text nor a picture is kept.
+- **For agents**: `read_frames` (`src/mcp/tools/read-frames.ts`) and the job **Analyze requirements** (`agent.ts`) give the texts, parts
+  and states inside `<untrusted_…>` tags. A finding of the category `frames` names the place and the frame.
+- **Routes** (`routes.ts`, `service.ts`): `specs.figma.{get,update,addFile,askFile,removeFile,picture}`; a source of the kind `frame`
+  goes through `specs.sources.{add,confirm,remove}`. 409 `conflict` with `details.reason` `already_there`, `wait` (with `until`) or
+  `no_frame`; 422 `source_refused` with `details.problem`; 422 `limit_reached` at 20 files.
+- **Removing**: a file taken off keeps the frames that sources show. `of-connection.ts` lets the files go or deletes them with
+  the connection. `specs.figma.sweep` (daily) deletes frames that no source names and pictures without a version.
+- **Kill switch** `specs.figma_frames` (default on): nothing is read and nothing new can be named; what was read is shown. Audit:
+  `specs.figma.{file_added,file_removed,settings_changed}`. Metrics: `figma_reads_total{result}`, `figma_frames_total{result}`,
+  `figma_webhooks_total{result}`. No name, text or address of a file is in a log line, an audit row or a label.
+- **Tests**: `frames/__tests__/content.test.ts` (the comparison), `frames.integration.ts` (routes, roles, the limit answer, the
+  webhook), `frames-agent.integration.ts`, `test/skill-harness/frames.test.ts` (a missing state, a field nobody names), and in the
+  browser `apps/web/e2e/specs/specs-figma-frames.e2e.ts`. `test/fakes/fake-figma.ts` answers in Figma's published shapes
+  (`test/fake-documents-shapes.test.ts`).
+
 ## Search
 
 `src/specs/search/` is the search in Specs (SPC-14): one search over a project's or an organisation's spec documents,

@@ -21,6 +21,10 @@
  * are gone, has a `change` with the passage before and now, until a person says that the place is still right, changes
  * the document, or removes the source. `specs.sources.toCheck` lists them for the project, lines of code included.
  *
+ * DSI-5: a source of the kind `frame` names a frame in Figma by its link, of a file that the project reads frames of
+ * (`schemas/specs-figma.ts`). Nexgile keeps what the frame shows and its picture (`frame`); while Figma lets us wait it is
+ * `waiting`. When the frame shows something else, it is one of the sources to check, with both pictures.
+ *
  * TRC-7: `specs.sources.without` lists the requirements that nobody named a source for, and how many of the project's
  * requirements have one. A source of a criterion is one of its requirement.
  *
@@ -36,16 +40,17 @@ import { Id, Timestamp } from './common.ts'
 import { CodeCoverageErrorSchema } from './specs-design-docs.ts'
 import { KnowledgeStateMark } from './knowledge-states.ts'
 import { KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS, KnowledgeWithdrawnMark } from './knowledge-withdrawals.ts'
+import { FIGMA_LIMITS, RequirementSourceFrame } from './specs-figma.ts'
 import { SPEC_PHASES } from './specs-approvals.ts'
 import { OPEN_POINT_KINDS, OPEN_POINT_STATES } from './specs-open-point-kinds.ts'
 import { SUGGESTION_SOURCES, SuggestionSourceRef } from './specs-suggestions.ts'
 
 /**
  * What a person or an agent can name as a source: a knowledge file, a web page, a file attached to a chat, a work item, a
- * comment, what a person said, or lines of code. `conclusion` (RUL-2) is named by agents only: why one concluded a rule
+ * comment, what a person said, lines of code, or a frame in Figma. `conclusion` (RUL-2) is named by agents only: why one concluded a rule
  * that no line of code says, in one sentence (`quote`).
  */
-export const NAMED_SOURCE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'code', 'conclusion'] as const
+export const NAMED_SOURCE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'code', 'conclusion', 'frame'] as const
 export type NamedSourceKind = (typeof NAMED_SOURCE_KINDS)[number]
 /**
  * What a source can be. `open_point`: a point of the project that is not decided yet and concerns the place (REG-1);
@@ -146,6 +151,18 @@ export const REQUIREMENT_SOURCE_PROBLEMS = [
   'too_many_lines',
   /** The lines have more characters than one source may hold. */
   'lines_too_long',
+  // DSI-5, frames in Figma
+  /** The address is not that of a frame in Figma. */
+  'link_invalid',
+  /** The project reads no frames of that file: an Owner or Admin of the organisation chooses it first. */
+  'figma_file_not_chosen',
+  /** The file has nothing there, or a whole page. */
+  'frame_not_found',
+  /** The project takes only frames that are marked ready for development. */
+  'frame_not_ready',
+  /** The same, and Figma does not answer now, so nobody knows whether it is. */
+  'frame_not_read',
+  'frame_too_large',
 ] as const
 export type RequirementSourceProblem = (typeof REQUIREMENT_SOURCE_PROBLEMS)[number]
 
@@ -180,7 +197,7 @@ export const CommitSha = z
   .regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/, 'must be a whole commit id (40 characters)')
 const CodeWord = (max: number) => z.string().trim().min(1).max(max).refine((value) => !/\p{Cc}/u.test(value), 'must be one line')
 
-/** What a new source names, all but lines of code: also what a side of an open point can name (REG-1). */
+/** What a new source names, all but lines of code and frames: also what a side of an open point can name (REG-1). */
 export const WordsTarget = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('knowledge'),
@@ -215,6 +232,8 @@ export const RequirementSourceTarget = z.discriminatedUnion('kind', [
     /** A word for what the lines show: "the limit", "the exception". */
     part: CodeWord(L.codePartChars).optional(),
   }),
+  /** The link that Figma gives for a frame (**Copy link to selection**). */
+  z.strictObject({ kind: z.literal('frame'), link: z.string().trim().min(1).max(FIGMA_LIMITS.linkChars) }),
 ])
 export type RequirementSourceTarget = z.infer<typeof RequirementSourceTarget>
 
@@ -345,6 +364,8 @@ export const RequirementSource = z.strictObject({
   documentState: KnowledgeStateMark.nullable(),
   /** The lines of a source of the kind `code`; null for another kind. */
   code: RequirementSourceCode.nullable(),
+  /** DSI-5: of a source of the kind `frame`; null for another kind, and when what was read is not kept any more. */
+  frame: RequirementSourceFrame.nullable(),
   /** TRC-2: the words it quotes are not in the file any more as they were; null while they are, and for another kind. */
   change: RequirementSourceChange.nullable(),
   /**
@@ -382,9 +403,9 @@ export type RequirementSourceList = z.infer<typeof RequirementSourceList>
 export const VersionRequirementSources = z.strictObject({ items: z.array(RequirementSource).max(L.perDocument) })
 export type VersionRequirementSources = z.infer<typeof VersionRequirementSources>
 
-/** RUL-1.2, TRC-2: "still right": the lines or the passage that stand there now take the place of the old ones. */
+/** RUL-1.2, TRC-2, DSI-5: "still right": the lines, the passage or the frame of now take the place of the old ones. */
 export const ConfirmRequirementSourceBody = z.strictObject({
-  /** The change the person looked at (`code.changedAt`, `change.changedAt`, else `withdrawn.at`): when it changed again since, it is refused. */
+  /** The change the person looked at (`code.changedAt`, `change.changedAt`, else `withdrawn.at`, `frame.changedAt`): when it changed again since, it is refused. */
   changedAt: Timestamp,
   /** Why it is still right, for who reads it later. */
   note: z.string().trim().min(1).max(L.confirmNoteChars).optional(),
@@ -398,7 +419,7 @@ export type ConfirmRequirementSourceBody = z.infer<typeof ConfirmRequirementSour
 export const SOURCE_CHECK_ACTIONS = ['confirm', 'suggest', 'replace', 'reopen', 'remove'] as const
 export type SourceCheckAction = (typeof SOURCE_CHECK_ACTIONS)[number]
 
-/** A source whose file or lines changed, or whose file was withdrawn, with the document it belongs to. */
+/** A source whose file, lines or frame changed, or whose file was withdrawn, with the document it belongs to. */
 export const SourceToCheck = z.strictObject({
   source: RequirementSource,
   document: z.strictObject({
