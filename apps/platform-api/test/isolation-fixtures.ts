@@ -32,6 +32,7 @@ import { act as actInCutover, startRun as startCutoverRun } from '../src/specs/c
 import { readSteps as readCutoverSteps } from '../src/specs/cutover/store.ts'
 import { createRun as createRecoveryRun } from '../src/specs/recovery/service.ts'
 import { insertAreas as insertRecoveryAreas, writeRun as writeRecoveryRun } from '../src/specs/recovery/store.ts'
+import { importRun as importParityRun, addRule as addParityRunRule, runsOf as parityRunsOf } from '../src/specs/parity/runs/service.ts'
 import { addPlaces, placesOf, setStates } from '../src/specs/places/service.ts'
 import { writeProposals } from '../src/specs/parity/proposals.ts'
 import { createPlan, decideItems, pairItem } from '../src/specs/parity/service.ts'
@@ -1238,6 +1239,33 @@ function cutoverFixture(make: (p: { projectId: string; planId: string; stepId: s
         ids: [...p.ids, ...Object.values(made), 'A secret switch-over', 'A secret contact', 'A secret step of the night', 'A secret person', 'A secret way back of the night', 'A secret proposed step', 'A secret note of the night'],
         mixed: underB(ctx, input),
       }
+    },
+  }
+}
+
+/** RPL-6: a compared run of a parity plan of A's with an expected difference and one that nobody decided on. */
+function parityRunFixture(make: (p: { projectId: string; planId: string; runId: string; ruleId: string; groupId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  const base = parityFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } }))
+  return {
+    setup: async (ctx) => {
+      const plan = await base.setup!(ctx)
+      const { projectId, planId } = plan.input.params as { projectId: string; planId: string }
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const actor = { userId: owner, source: 'person' as const }
+      const made = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          await addParityRunRule(tx, sctx, actor, projectId, planId, { field: 'A secret field', when: { kind: 'below', amount: '0.05' }, groups: null, reason: 'A secret reason to expect it', itemId: null, until: null })
+          const row = { case: 'SECRET-1', field: 'A secret field', old: '1.00', new: '1.01', group: 'A secret country' }
+          const { run } = await importParityRun(tx, sctx, actor, projectId, planId, { day: '2026-12-01', cases: 10, rows: [row, { ...row, case: 'SECRET-2', new: '77.77' }], digest: 'a'.repeat(64), replace: false })
+          const { rules, open } = await parityRunsOf(tx, planId, { enabled: true, mayEdit: true, mayFile: true })
+          return { runId: run.id, ruleId: rules[0]!.id, groupId: open[0]!.id }
+        },
+        { userId: owner },
+      )
+      const input = make({ projectId, planId, ...made }, ctx)
+      return { input, ids: [...plan.ids, ...Object.values(made), 'A secret field', 'A secret reason to expect it', 'SECRET-1', 'SECRET-2', '77.77', 'A secret country'], mixed: underB(ctx, input) }
     },
   }
 }
@@ -3108,6 +3136,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.recovery.updateArea': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId, areaId: p.areaId }, body: { version: 1, name: 'B was here' } })),
   'specs.recovery.splitArea': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId, areaId: p.areaId }, body: { version: 1, paths: ['a-secret-folder/'] } })),
   'specs.recovery.mergeAreas': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId, areaId: p.areaId }, body: { version: 1, areaId: p.otherId, areaVersion: 1 } })),
+  'specs.parityRuns.get': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
+  'specs.parityRuns.import': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, query: { day: '2026-12-02', cases: '10' }, body: [{ case: 1, field: 'B was here', old: '1', new: '2' }] })),
+  'specs.parityRuns.delete': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, runId: p.runId } })),
+  'specs.parityRuns.rows': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, runId: p.runId } })),
+  'specs.parityRuns.decide': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { state: 'unknown', groups: [{ id: p.groupId, version: 1 }], note: 'B was here' } })),
+  'specs.parityRuns.addRule': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { field: 'B was here', when: { kind: 'any' }, groups: ['B'], reason: 'B was here', itemId: null, until: null } })),
+  'specs.parityRuns.changeRule': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, ruleId: p.ruleId }, body: { version: 1, when: { kind: 'any' }, groups: ['B'], reason: 'B was here', itemId: null, until: null } })),
+  'specs.parityRuns.deleteRule': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, ruleId: p.ruleId } })),
+  'specs.parityRuns.setGoal': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { goal: 3 } })),
   'specs.places.get': placesFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.places.add': placesFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { names: ['B was here'] } })),
   'specs.places.change': placesFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { word: 'B was here' } })),

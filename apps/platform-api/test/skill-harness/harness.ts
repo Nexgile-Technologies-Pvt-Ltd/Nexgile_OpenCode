@@ -2994,6 +2994,8 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.parity !== false || (t !== 'read_parity_folder' && t !== 'propose_parity')) &&
       // SCP-9: the harness's organisation has no Git connection, so no templates
       t !== 'list_repository_templates' &&
+      // RPL-6: nor differences of compared runs
+      t !== 'propose_difference_reasons' &&
       // RPL-5: the harness's project has no plan for a switch-over
       t !== 'propose_cutover' &&
       (switches.demands !== false || !isDemandTool(t)) &&

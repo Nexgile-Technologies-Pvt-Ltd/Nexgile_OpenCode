@@ -55,6 +55,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.parity.exported': 'specs.project.activity.parityExported',
   // RPL-3: the steps in which the old and the new system run side by side
   'specs.transition.changed': 'specs.project.activity.transitionChanged',
+  // RPL-6: a run of differences, a decision on them, or an expected one
+  'specs.parity_runs.changed': 'specs.project.activity.parityRunsChanged',
   'specs.cutover.changed': 'specs.project.activity.cutoverChanged',
   'specs.cutover.run_started': 'specs.project.activity.cutoverRunStarted',
   'specs.cutover.entered': 'specs.project.activity.cutoverEntered',

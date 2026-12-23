@@ -111,6 +111,7 @@ import {
   CUTOVER_ENTRIES,
   CUTOVER_OUTCOMES,
   CUTOVER_RUN_KINDS,
+  PARITY_RUN_CHANGES,
   PLACE_CHANGES,
   TRANSITION_CHANGES,
   PARITY_LEVELS,
@@ -1406,6 +1407,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, change: z.enum(TRANSITION_CHANGES), steps: Count.optional(), features: Count.optional(), records: Count.optional() }),
     description: 'The transition steps of a parity plan were changed: a step or a kind of record added, changed or deleted, what a step says about features and records, or a spec made from its rules for copying. `steps`: with a moved date also the later steps that moved. The entry holds no name and no rule.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'set', features: 12, records: 0 },
+  },
+  'specs.parity_runs.changed': {
+    targetType: 'parity_plan',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(PARITY_RUN_CHANGES), rows: Count.optional(), fresh: Count.optional(), groups: Count.optional() }),
+    description: 'The compared runs of a parity plan were changed: a run came in or was deleted, somebody decided on differences, or changed the expected ones or how many runs without a new difference are wanted. The entry holds counts, no key of a case, field, value or reason.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'imported', rows: 3000, fresh: 50 },
   },
   'specs.places.changed': {
     targetType: 'spec_project',

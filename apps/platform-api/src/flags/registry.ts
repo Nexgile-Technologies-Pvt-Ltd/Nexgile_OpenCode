@@ -1290,6 +1290,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/cutover/routes.ts (the answers say that nothing may be changed) and mcp/tools/propose-cutover.ts',
   },
   {
+    key: 'specs.parity_runs',
+    description:
+      'Compared runs of a parity plan (RPL-6): the import of what the old and the new system answered differently, the expected differences and the decisions. While off, everything there is can be read, and nobody imports a run, decides or changes a rule (403 feature_disabled).',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.parityRuns.import', 'specs.parityRuns.delete', 'specs.parityRuns.decide', 'specs.parityRuns.addRule', 'specs.parityRuns.changeRule', 'specs.parityRuns.deleteRule', 'specs.parityRuns.setGoal'] },
+    enforcedIn: 'the route gates above and specs/parity/runs/routes.ts (the answers say that nothing may be changed)',
+  },
+  {
     key: 'specs.places',
     description:
       'Where each feature is live (RPL-7): the countries, customers or sites of a project, and the state of its features in them. While off, the places and states answer enabled: false and can be read and exported, search and the agent still read them, and nobody changes a place or a state (403 feature_disabled).',

@@ -1645,6 +1645,18 @@ for everyone who reads the project, whoever may open the original: do not turn i
 - **Command and back on**: `kill specs.cutover`, then `set specs.cutover --enabled true`; a page shows the change when it is
   loaded again, a run's page within seconds. Guide: [../specs/switch-over.md](../specs/switch-over.md).
 
+### specs.parity_runs
+
+- **When**: the compared results of an old and a new system (RPL-6) misbehave: an upload loads the database or the service, differences are
+  sorted under the wrong reason, or a file with personal data got in (then also delete that run, and read the last point).
+- **What stops**: nobody uploads or deletes a run, decides on a kind of difference, or changes an expected difference or the goal
+  (403 `feature_disabled`, also for a script with a token), and the agent loses `propose_difference_reasons`.
+- **What stays**: the page can be read, the job that deletes rows after 90 days runs on, and parity plans have their own switch
+  (`specs.parity`).
+- **Command and back on**: `kill specs.parity_runs`, then `set specs.parity_runs --enabled true`; a page shows the change when
+  it is loaded again. A script has to send the days it missed. A run can only be deleted while the switch is on. Guide:
+  [../specs/parallel-runs.md](../specs/parallel-runs.md).
+
 ### specs.places
 
 - **When**: the page that says where each feature is live (RPL-7) misbehaves: an action changes cells nobody chose, an undo puts

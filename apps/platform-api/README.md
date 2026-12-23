@@ -3453,6 +3453,27 @@ for the page, the API's tests and `list_parity` (`steps: true`, `agent.ts`) alik
 `transition_record_exists`, `transition_no_copies`. At most 30 steps and 100 kinds of record a plan (422 `limit_reached`).
 Kill switch `specs.transition`.
 
+**Compared results (RPL-6, #1042; migration `0268_parity_runs.sql`; guide
+[docs/specs/parallel-runs.md](../../docs/specs/parallel-runs.md)).** `src/specs/parity/runs/`: what the old and the new system of a plan
+answered differently on the same input. `read-rows.ts` (pure) reads a CSV or JSON file and refuses it with the name of the column or
+the number of the line; `service.ts` sorts the rows under the plan's rules and kinds; `store.ts` has the SQL; `agent.ts` what the agent
+reads and suggests (`propose_difference_reasons`); `keep.ts` the daily job `specs.parity_runs.sweep`, which deletes rows after 90 days.
+
+| Route below `…/parity/:planId` | Who | |
+| --- | --- | --- |
+| `GET /runs`, `GET /runs/:runId/rows` | `specs.document.read` | The page; a page of rows of a run or of one kind (`of`) |
+| `POST /runs?day=&cases=&decimal=&replace=` | `tests.write`, also with a token of the scope `specs:write` | A run: `text/csv` or `application/json`, up to 100,000 rows and 24 MiB |
+| `DELETE /runs/:runId` | `specs.document.edit` | With its rows and the kinds that only it had |
+| `POST /run-decisions` | `specs.document.edit`, for a bug also `tests.write` | One decision for up to 50 kinds |
+| `POST /run-rules`, `PATCH` and `DELETE /run-rules/:ruleId` | `specs.document.edit` | An expected difference |
+| `PUT /run-goal` | `specs.document.edit` | How many runs in a row are enough |
+
+`@nexgile/spec-model/run-differences` (pure) compares amounts as decimals (`bigint`), says whether a rule holds, and finds the patterns. The rows
+come in as one JSON parameter in batches, so that 100,000 of them take a few seconds and the other requests go on. Every change holds
+the plan's row. The digest of the rows makes the same file count once; another one for the day is a 409 `parity_run_exists` without
+`replace`. The numbers of a run stay as they were found: a decision moves only the rows of the newest run under its rule. At most 200
+rules and 5,000 kinds a plan. Kill switch `specs.parity_runs`.
+
 **The plan for a switch-over (RPL-5, #1041; migration `0234_cutover_plans.sql`; guide
 [docs/specs/switch-over.md](../../docs/specs/switch-over.md)).** `src/specs/cutover/`: `plans.ts` (the plan, its steps and the
 agent's proposal), `runs.ts` (a rehearsal or the real run, and its log), `record.ts` (both as a document), `store.ts` (the rows).

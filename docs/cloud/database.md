@@ -1139,6 +1139,13 @@ The base tables:
   person and entry; a mark that is changed or taken back is ended, never written over), and `spec_impact_approvals`, the
   report an approval was given with. `spec_impact_reports.replaced_at` says since when a report is not the newest: one that an
   approval was given with is kept, any other goes when the next one is done. Rows go with the spec. Expand only.
+- `0268_parity_runs.sql` (RPL-6, [../specs/parallel-runs.md](../specs/parallel-runs.md)) adds five tables on the tenant
+  convention for what an old and a new system answered differently on the same input. `parity_runs`: one row for each day of a
+  parity plan, with its sums. `parity_run_rows`: the differences themselves, which a daily job deletes 90 days after they were sent;
+  `rule_id` and `group_id` there are no foreign keys, because up to 100,000 rows a run would be looked at when a rule goes.
+  `parity_run_rules`: the expected differences. `parity_run_groups`: a kind of difference and what a person decided on it.
+  `parity_run_sums`: how many differences of a run are under a rule or in a group, for good. `parity_plans.quiet_goal` is how many runs in a
+  row without a new difference are enough.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

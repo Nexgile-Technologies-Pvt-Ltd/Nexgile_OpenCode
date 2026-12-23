@@ -742,6 +742,11 @@ export interface AgentChatPromptInput {
    * its steps (`propose_cutover`); a person accepts them on the plan's page.
    */
   cutoverAvailable?: boolean;
+  /**
+   * RPL-6: differences between both systems wait for a decision in a parity plan (and `specs.parity_runs` is on): with
+   * `writesAvailable` the agent suggests their reasons (`propose_difference_reasons`); a person decides on the plan's page.
+   */
+  runDifferencesAvailable?: boolean;
   /** IMP-1: what a spec touches is on (`specs.impact`): the agent reads the report a person had made (`get_spec_impact`). */
   impactAvailable?: boolean;
   /** CIX-8: processes and decision tables are read in words (`specs.rule_files`, `read_code_file_as_rules`); only said with a repository. */
@@ -920,6 +925,9 @@ export const AGENT_CHAT_PARITY_READ_LINE =
   '- list_parity: whether the new system does everything the old one did: the numbers of the project\'s parity plan, and what people decided for each old feature and rule. Say what is open as open, and the numbers as they are. With steps it says, for the time in which both systems run, where people use a feature and which system owns a kind of record: answer with the step by name and its date, and say so when nobody wrote it down.';
 export const AGENT_CHAT_PARITY_TOOL_LINE =
   '- read_parity_folder and propose_parity: when the person asks you to pair the old system with the new one, one folder at a time: read its features with their rules, compare the rules by what they ask for, and propose for each feature what does the same now, or that nothing does. A person accepts each proposal on the parity page; you never say that a feature is kept, changed or dropped before they did.';
+/** RPL-6: the line of the instructions on what both systems answered differently, where something waits for a decision. */
+export const AGENT_CHAT_RUN_DIFFERENCES_TOOL_LINE =
+  "- propose_difference_reasons: what the old and the new system answered differently for the same cases, when the person asks why or what to do about it. Read the differences first (no reasons), then look for the cause in the rules of both sides (list_parity with the feature, read_spec_document) and in the expected differences people wrote down. Suggest a reason only where you can name the rule it comes from, and say of the others that you found none. You never say that a difference is expected or a bug as a fact: a person decides on the parity page.";
 /** RPL-7: the line of the instructions on where each feature is live, where the project says so. */
 export const AGENT_CHAT_PLACES_TOOL_LINE =
   '- list_live_features: this project says for each country, customer or site which features are live there. When a question names one ("What can a customer in France do today?"), call it with that place before you answer, and with the words of the question: it says which system counts there, with its rules. Answer with those rules and name the system: a feature document says what the new system does, which is wrong for a place where the feature is not live. When no place is named and the answer differs between them, say so.';
@@ -1273,6 +1281,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.termsAvailable === true ? [AGENT_CHAT_TERMS_TOOL_LINE] : []),
       ...(input.demandsAvailable === true ? [AGENT_CHAT_DEMANDS_TOOL_LINE] : []),
       ...(input.parityAvailable === true ? [AGENT_CHAT_PARITY_TOOL_LINE] : []),
+      ...(input.runDifferencesAvailable === true ? [AGENT_CHAT_RUN_DIFFERENCES_TOOL_LINE] : []),
       ...(input.cutoverAvailable === true ? [AGENT_CHAT_CUTOVER_TOOL_LINE] : []),
       ...(input.programmeAvailable === true ? [AGENT_CHAT_PROGRAMME_TOOL_LINE] : []),
       ...(input.openPointsAvailable === true ? [AGENT_CHAT_OPEN_POINTS_TOOL_LINE] : []),

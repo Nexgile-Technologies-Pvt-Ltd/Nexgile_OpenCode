@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'bun:test';
 import { findPersonalData, scanPersonalData } from '../find.ts';
 import { columnLetters } from '../kinds.ts';
-import { csvDelimiter, csvTable, headingKind } from '../tables.ts';
+import { csvDelimiter, csvTable, headingKind, personalColumn } from '../tables.ts';
 
 const csv = (text: string) => findPersonalData(text, { format: 'csv' });
 const columns = (text: string, format: 'csv' | 'text' = 'csv') =>
@@ -112,5 +112,25 @@ describe('the tables of a Markdown text', () => {
       ['person_name', '0:0', 'Maja \\| Nyberg'],
       ['email', '0:1', 'm.nyberg@web-post.net'],
     ]);
+  });
+});
+
+describe('one column of a file that may have no personal data', () => {
+  const people = Array.from({ length: 25 }, (_, n) => `${['Anna', 'Jürgen', 'Maja', 'Peter', 'Zoë'][n % 5]} ${['Brandtner', 'Özkan', 'Nyberg', 'de Vries', "O'Neill"][Math.floor(n / 5)]}`);
+  it('finds people under a heading, and many of them without one', () => {
+    expect(personalColumn('Customer name', people.slice(0, 2))).toBe('person_name');
+    expect(personalColumn('Name', people.slice(0, 2))).toBe('person_name');
+    expect(personalColumn('Approved by', people)).toBe('person_name');
+    expect(personalColumn('Approved by', people.slice(0, 5))).toBeNull();
+    // the same few words again and again are no people
+    expect(personalColumn('Shipping', Array.from({ length: 1000 }, (_, n) => ['Standard Parcel', 'Express Parcel', 'Bulky Goods'][n % 3]!))).toBeNull();
+    expect(personalColumn('Name', ['Basic', 'Premium', 'Basic'])).toBeNull();
+  });
+  it('finds what has a shape of its own, and leaves amounts and codes alone', () => {
+    expect(personalColumn('old', ['a@web-post.net', 'b@web-post.net', 'c@web-post.net'])).toBe('email');
+    expect(personalColumn('E-Mail', ['', ''])).toBeNull();
+    expect(personalColumn('Total', ['4.90', '1200.00', '0', '-3.5'])).toBeNull();
+    expect(personalColumn('case', Array.from({ length: 1000 }, (_, n) => `INV-${100000 + n}`))).toBeNull();
+    expect(personalColumn('case', Array.from({ length: 1000 }, (_, n) => String(4000000000000 + n)))).toBeNull();
   });
 });

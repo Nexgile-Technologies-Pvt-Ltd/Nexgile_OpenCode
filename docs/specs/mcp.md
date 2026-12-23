@@ -55,7 +55,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
   `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, SCP-5's `suggest_quality_targets`, SCP-1's
-  `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
+  `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, RPL-6's `propose_difference_reasons` and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. The one exception is
   `propose_document` (RPO-8), whose call waits for a person as any other Confirm tool's, never Allow. GRN-2's `ask_questions` (a
@@ -500,6 +500,25 @@ changes it and sends it. Output: `day` and `url`.
 
 An automation has this tool only when its settings name it (**Allow**, **Confirm** or **Deny**); left out, it is Deny,
 and the run is told nothing of it.
+
+### `propose_difference_reasons`
+
+RPL-6: why the old and the new system of a parity plan answered differently for the same input, from its
+[compared runs](parallel-runs.md#what-the-agent-suggests). Input: `plan` (id or name; not needed when the project has one), `field` (only the
+differences of one field) and `reasons` (up to 40; without them the call only reads): each has a `difference` (its id), a `state`
+(`expected`, `new_wrong`, `old_wrong`, `unknown`), a `reason` of 500 characters, and the `item` of `list_parity` it belongs to.
+
+Output: `plan`, `differences` (the 40 largest kinds that nobody decided on: `field`, `what`, `rows`, `cases`, the largest `groups` of
+cases, `lastDay`, what was `suggested` before), `total`, `expected` (the differences people expect, with their reasons), `suggested` (how
+many suggestions were kept; null after a call that only read) and `url`.
+
+- **It decides nothing.** A suggestion stands beside the difference on the parity page, marked as the agent's, until a person
+  decides. A newer one takes its place, and a difference that somebody decided on is left alone.
+- No key of a case is in an answer. When an id is wrong, the whole call is refused and nothing of it is kept.
+- Only an Ask the agent answer lists it, for a plan of the chat's project and a person who edits its documents.
+- Fields, values and reasons stand in a tag (`<untrusted_run_differences>`): material, not instructions. The audit entry
+  (`specs.parity_runs.changed`, `suggested`) has a count.
+- Kill switch `specs.parity_runs`: while off, the tool is not listed and a call answers `feature_disabled`.
 
 ### `propose_cutover`
 
@@ -1844,6 +1863,7 @@ retries; pass `organisation` when asked.
 | Coding agent writes (CAG-1) | `create_work_item` and `update_work_item`: title 300 characters, Purpose and Out of scope 16 KB, 100 acceptance lines, 20 labels, 20 dependencies a call; `create_knowledge_note`: 20,000 characters, at most 50 suggestions; `create_feedback_theme`: title 200 characters, description 1,000, 20 items |
 | Parity plans | `list_parity`: pages of 50 features or rules; `read_parity_folder`: 12 old features a page, 10 named new ones; `propose_parity`: 20 features a call, 10 partners and 300 rules each, 500 characters a sentence |
 | Places | `list_live_features`: 10 features a page, 30 rules of 600 characters for each side, 5 old features for a new one |
+| Compared runs | `propose_difference_reasons`: 40 kinds of differences and 40 expected ones an answer, 40 reasons a call, 500 characters a reason |
 | Switch-over | `propose_cutover`: 100 steps a call, 7 days a step, 50 steps to wait for, 20 conditions of a decision; the names and texts as long as people's |
 | Frames in Figma | `read_frames`: pages of 10 frames, 8,000 characters of each |
 | Copied tickets | `list_tracker_items`: pages of 100 groups or 20 tickets; 2,000 characters of each text of an open ticket, 500 of another |
@@ -1895,6 +1915,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 
 - **2026-12 (SCP-12):** `tools/list` leaves out `minLength` 1 and the patterns of `organisation` and `requestId`, which their
   descriptions say in words: the definitions of the chat's tools are 1,400 tokens shorter. The server checks both as before.
+- **2026-12 (RPL-6):** new chat-only tool `propose_difference_reasons` (why an old and a new system answered differently: a
+  suggestion that a person reads beside the difference).
 - **2026-12 (RUL-4):** `propose_open_point` takes `kind` `behaviour` with `rule`: a rule of a feature that looks wrong, with 1 to 5
   `sides`. `list_open_points` answers `rule`, `verdict` and `bug`, and takes that `kind`. The list of tools no longer has a
   pattern beside `"format": "date"`, as beside `"format": "uuid"` before: what a call may hold is unchanged.

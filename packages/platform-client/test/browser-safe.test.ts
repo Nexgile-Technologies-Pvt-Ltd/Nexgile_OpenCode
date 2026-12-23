@@ -746,6 +746,11 @@
  * approval in the answers, the step rule `requireImpactLookedAt`) add 1,345 bytes minified and 309 gzip (748,660 and
  * 174,520 on Linux before them, with CIX-8; 750,005 and 174,829 with them), past 732 KB by 437 bytes. The budget is now
  * 733 KB minified and 171 KB gzip.
+ *
+ * RPL-6 (2026-12-23): the schemas and routes of the compared results of two systems (schemas/specs-parity-runs.ts: the runs,
+ * the kinds of differences with their patterns, the rules and the decisions) and the tool `propose_difference_reasons` add
+ * 8,954 bytes minified and 2,019 gzip (750,005 and 174,829 on Linux before them; 758,959 and 176,848 with them).
+ * The budget is now 743 KB minified and 174 KB gzip (733 and 171 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -761,7 +766,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 733 * 1024, gzipBytes: 171 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 743 * 1024, gzipBytes: 174 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

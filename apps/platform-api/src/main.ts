@@ -212,6 +212,7 @@ import { registerSeatsHook } from './modules/orgs/hooks.ts'
 import { registerStorageUsageSink } from './modules/storage/lifecycle.ts'
 import { createStorageMetrics } from './modules/storage/metrics.ts'
 import { registerCollabJobs } from './specs/collab/jobs.ts'
+import { registerParityRunJobs } from './specs/parity/runs/keep.ts'
 import { registerVersionJobs } from './specs/versions/prune.ts'
 import { registerRepoSyncJobs } from './specs/repo-sync/jobs.ts'
 import { gitlabPushLookDeps } from './specs/repo-sync/hosts.ts'
@@ -917,6 +918,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-02: the hourly clean-up of collaboration tickets
     registerCollabJobs(registry)
     // SPC-06: the hourly retention of document versions
+    // RPL-6: the differences of compared runs older than 90 days, daily
+    registerParityRunJobs(registry)
     registerVersionJobs(registry, { config: config.specsVersions, auditSink: deps.auditSink, metrics: { pruned: metrics.specsVersionsPruned } })
     // SPC-13: exports to a repository (resumed from their last step) and the hourly sweep of abandoned ones
     registerRepoSyncJobs(registry, { env: () => exportEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
