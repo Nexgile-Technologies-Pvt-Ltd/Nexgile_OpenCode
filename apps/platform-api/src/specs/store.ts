@@ -151,8 +151,19 @@ export const PROJECT_COLUMNS = (tx: OrgTx) => tx.fragment`
   id, org_id as "orgId", key, name, description, visibility, next_item_number as "nextItemNumber", created_by as "createdBy",
   archived_at as "archivedAt", created_at as "createdAt", updated_at as "updatedAt"`
 
+/**
+ * SCP-4: a freeze of the project (`all`) and whoever adds to it (`shared`, many at a time) wait for each other. A lock of
+ * its own: the lock on the row lets foreign keys through, and the freeze's lets every `updated_at` through.
+ */
+export async function waitForFreeze(tx: OrgTx, projectId: string, as: 'shared' | 'all'): Promise<void> {
+  const key = `specs.freeze:${projectId}`
+  if (as === 'all') await tx.named('specs.project.freeze_lock')`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`
+  else await tx.named('specs.project.freeze_wait')`select pg_advisory_xact_lock_shared(hashtextextended(${key}, 0))`
+}
+
 /** A live project of the transaction's organisation; `forUpdate` locks its row (member changes of one project run one at a time), but not against the foreign keys of rows that others add. */
 export async function getProject(tx: OrgTx, projectId: string, opts: { forUpdate?: boolean } = {}): Promise<SpecProjectRow | null> {
+  if (opts.forUpdate) await waitForFreeze(tx, projectId, 'shared')
   const rows = opts.forUpdate
     ? await tx.named('specs.project.lock')<SpecProjectRow>`select ${PROJECT_COLUMNS(tx)} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null for no key update`
     : await tx.named('specs.project.get')<SpecProjectRow>`select ${PROJECT_COLUMNS(tx)} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null`
