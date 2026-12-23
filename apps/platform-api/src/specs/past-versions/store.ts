@@ -187,6 +187,7 @@ interface PastVersionRow extends PastVersionFacts {
   fileVersion: number | null
   fileName: string | null
   sha256: string | null
+  removedAt: Date | null
   url: string | null
   takenOverBy: string | null
   takenOverByName: string | null
@@ -196,12 +197,12 @@ interface PastVersionRow extends PastVersionFacts {
 const columns = (tx: OrgTx) => tx.fragment`
   p.id, p.document_id as "documentId", p.state, p.origin, p.version_label as version, p.dated_on::text as "datedOn", p.dated_at as "datedAt", p.author, p.approved_by as "approvedBy",
   p.approved_on::text as "approvedOn", p.meaning, p.quote, p.source_name as "sourceName", p.names_left_out as "namesLeftOut", p.proof_file_id as "fileId", p.proof_file_version as "fileVersion",
-  p.proof_file_name as "fileName", p.proof_sha256 as sha256, p.proof_url as url, p.taken_over_by as "takenOverBy", u.display_name as "takenOverByName", p.taken_over_at as "takenOverAt"`
+  p.proof_file_name as "fileName", p.proof_sha256 as sha256, p.proof_url as url, p.proof_removed_at as "removedAt", p.taken_over_by as "takenOverBy", u.display_name as "takenOverByName", p.taken_over_at as "takenOverAt"`
 
-const pastVersionJson = ({ fileId, fileVersion, fileName, sha256, url, datedAt, takenOverAt, ...row }: PastVersionRow): PastVersion => ({
+const pastVersionJson = ({ fileId, fileVersion, fileName, sha256, removedAt, url, datedAt, takenOverAt, ...row }: PastVersionRow): PastVersion => ({
   ...row,
   datedAt: datedAt?.toISOString() ?? null,
-  proof: { fileId, fileVersion, fileName, sha256, url },
+  proof: { fileId, fileVersion, fileName, sha256, removedAt: removedAt?.toISOString() ?? null, url },
   takenOverAt: takenOverAt?.toISOString() ?? null,
 })
 

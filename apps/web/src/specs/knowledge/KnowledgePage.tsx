@@ -18,6 +18,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { canManageKnowledge } from './model'
 import { KnowledgePanel, type KnowledgeClient } from './KnowledgePanel'
 import { KnowledgeSources } from './KnowledgeSources'
+import { canEraseKnowledge } from './removal-model'
 import { canDecideKnowledge } from './sources-model'
 import { useCanConnectPlaces } from './use-can-connect'
 
@@ -36,7 +37,7 @@ function ProjectKnowledge({ org, project, client }: { org: CurrentOrg; project: 
           <p className="max-w-3xl text-label-sm text-muted-foreground">{t('specs.knowledge.intro')}</p>
         </div>
         <KnowledgeSources scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManageKnowledge({ projectRole: project.myRole })} canDecide={canDecideKnowledge({ projectRole: project.myRole })} canConnect={canConnect} orgSlug={org.slug} client={client} />
-        <KnowledgePanel scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManageKnowledge({ projectRole: project.myRole })} client={client} orgSlug={org.slug} />
+        <KnowledgePanel scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManageKnowledge({ projectRole: project.myRole })} client={client} orgSlug={org.slug} canErase={canEraseKnowledge(org.role)} />
       </section>
     </ProjectFrame>
   )

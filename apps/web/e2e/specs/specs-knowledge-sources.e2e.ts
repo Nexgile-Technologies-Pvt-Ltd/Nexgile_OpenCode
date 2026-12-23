@@ -10,6 +10,9 @@
  *   is asked once more with the focus on Cancel; the answer names the question, and the focus stays in the row.
  * - An Editor may sync but not answer; a Viewer reads the same words without a button.
  * - The organisation's page shows its own sources, and a page without a source has no such section.
+ * - SRC-19: an Owner lets the copies of files that are gone there be deleted: asked once more with the focus on Cancel and the
+ *   number that is gone already, read out, and taken back without a question; the question before many files are marked says
+ *   then when their copies go; an Editor reads the rule as a sentence.
  * - A refusal is worded in the row, and names that are HTML stay text.
  * Axe on each state, at 320 px too.
  */
@@ -50,6 +53,7 @@ class FakeSources {
     lastFullRunAt: minutes(-60),
     createdBy: null,
     connectionName: null,
+    deleteAfterDays: null as number | null,
     createdAt: minutes(-9000),
     updatedAt: minutes(-50),
     sync: {
@@ -94,7 +98,8 @@ class FakeSources {
       if (body.answer === 'withdraw') this.source.withdrawnCount += sync.withdrawal!.files
       sync.withdrawal = null
     }
-    if (request.method() === 'PATCH') sync.everyMinutes = body.syncEveryMinutes
+    if (request.method() === 'PATCH' && 'deleteAfterDays' in body) this.source.deleteAfterDays = body.deleteAfterDays
+    else if (request.method() === 'PATCH') sync.everyMinutes = body.syncEveryMinutes
     return json({ source: this.source })
   }
 }
@@ -248,6 +253,55 @@ test('many files gone: the notification leads to the question, marking is asked 
   await row(page).locator('[data-knowledge-withdrawal-keep]').click()
   await expect(row(page).locator('[data-knowledge-withdrawal]')).toHaveCount(0)
   expect(fake.sent.at(-1)).toEqual({ what: 'withdrawal', body: { id: QUESTION, answer: 'keep' } })
+})
+
+test('files that are gone at the source: an Owner lets their copies be deleted, which is asked once more; an Editor reads the rule', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const project = await createProject(team, { name: 'Rule', key: 'RUL' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  const fake = new FakeSources()
+  fake.source.withdrawnCount = 12
+  const editor = team.people[EDITOR]!.page
+  for (const p of [page, editor]) await fake.on(p)
+  await openShown(page, team, knowledgePath(team, project.key), row(page))
+  const rule = row(page).getByLabel('Files that are gone there: what happens here to files that are gone at Team site')
+  await expect(rule).toHaveValue('keep')
+  await rule.focus()
+  await rule.selectOption({ label: 'Delete the copies with the next sync' })
+  const question = row(page).getByRole('group', { name: /Delete the copy of a file with the next sync after it is gone at Team site\?.*12 files are gone there already and are deleted right away\./ })
+  await expect(question).toBeVisible()
+  await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await fits320(page)
+  await page.keyboard.press('Enter')
+  await expect(question).toHaveCount(0)
+  await expect(rule).toBeFocused()
+  await expect(rule).toHaveValue('keep')
+  expect(fake.sent).toEqual([])
+
+  await rule.selectOption({ label: 'Delete the copies after 30 days' })
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await expect(rule).toHaveValue('30')
+  await expect(rule).toBeFocused()
+  await expect(said(page)).toContainText('Team site: files that are gone there are deleted here after 30 days.')
+  expect(fake.sent).toEqual([{ what: 'PATCH', body: { deleteAfterDays: 30 } }])
+  await fits320(page)
+
+  await openShown(editor, team, knowledgePath(team, project.key), row(editor))
+  await expect(row(editor).locator('[data-knowledge-deletion="30"]')).toHaveText('Files that are gone there are deleted here after 30 days.')
+  await expect(row(editor).locator('[data-knowledge-deletion-rule]')).toHaveCount(0)
+
+  fake.source.sync.withdrawal = { id: QUESTION, files: 400, of: 1204, askedAt: minutes(-5) }
+  await page.reload()
+  await row(page).locator('[data-knowledge-withdrawal-ask]').click()
+  await expect(row(page).locator('[data-knowledge-withdrawal]')).toContainText('Mark 400 files as no longer at the source? Files that are gone there are deleted here after 30 days.')
+  await row(page).getByRole('button', { name: 'Cancel' }).click()
+
+  await rule.selectOption({ label: 'Keep the copies' })
+  await expect(rule).toHaveValue('keep')
+  await expect(said(page)).toContainText('Team site: the copies of files that are gone there stay.')
+  expect(fake.sent.at(-1)).toEqual({ what: 'PATCH', body: { deleteAfterDays: null } })
 })
 
 test("the organisation's page shows its own sources and why one fails; a page without a source has no such section", async ({ page, browser, specsTeam }) => {

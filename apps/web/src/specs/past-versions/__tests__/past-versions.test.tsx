@@ -29,14 +29,14 @@ const entry = (over: Partial<PastVersion> = {}): PastVersion => ({
   datedAt: null,
   quote: null,
   sourceName: 'SharePoint',
-  proof: { fileId: null, fileVersion: null, fileName: null, sha256: null, url: 'https://finance.example.test/refunds.docx' },
+  proof: { fileId: null, fileVersion: null, fileName: null, sha256: null, removedAt: null, url: 'https://finance.example.test/refunds.docx' },
   namesLeftOut: false,
   takenOverBy: null,
   takenOverByName: 'Ana Lima',
   takenOverAt: '2026-05-04T10:00:00.000Z',
   ...over,
 })
-const proof = { fileId: FILE, fileVersion: 3, fileName: 'Minutes.docx', sha256: 'ab'.repeat(32), url: null }
+const proof = { fileId: FILE, fileVersion: 3, fileName: 'Minutes.docx', sha256: 'ab'.repeat(32), removedAt: null, url: null }
 const ready = { ready: true, reason: null, canFix: true, connection: null } as never
 const manage = (over: Record<string, unknown> = {}): NonNullable<PastVersionList['manage']> => ({ enabled: true, agent: { enabled: true, readiness: ready, job: null }, sourceKinds: [], ...over }) as never
 const view = (data: Partial<PastVersionList>) =>
