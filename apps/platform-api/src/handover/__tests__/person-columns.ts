@@ -185,6 +185,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'tracker_projects.created_by',
     'tracker_runs.asked_by',
     'tracker_sync.updated_by',
+    'tracker_writers.set_by',
     'uncovered_code.left_out_by',
     'urgent_fixes.closed_by',
     'urgent_fixes.recorded_by',
