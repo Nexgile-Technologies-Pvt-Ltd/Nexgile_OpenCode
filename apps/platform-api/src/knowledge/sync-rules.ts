@@ -18,7 +18,7 @@ import {
   knowledgeSourceUrlProblem,
 } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { createHash } from 'node:crypto'
-import type { ConnectorErrorCode, SourceChange, SourceItem } from './connectors/connector.ts'
+import type { ItemErrorCode, SourceChange, SourceItem } from './connectors/connector.ts'
 import { cutTo, IMAGE_MAX_BYTES, isKnowledgeContentType, isKnowledgeImageType } from './limits.ts'
 
 const MINUTE_MS = 60_000
@@ -104,11 +104,48 @@ export interface ListedItem {
   size: number | null
   /** The `external_id` of the original it is attached to; null: to none (any more). */
   attachedTo?: string | null
+  /** Who changed it last, by name. */
+  by?: string | null
+  /** The folder it is in, by the source's id, while `folders` waits for the tree (sync-tree.ts). */
+  parent?: string
 }
+
+/** Why an original is not copied: the source's file cannot be, or a person chose not to have it. */
+export type LeftOutCode = ItemErrorCode | FilterCode
 
 export type CleanChange =
   | { externalId: string; action: 'withdraw' }
-  | { externalId: string; action: 'copy'; item: ListedItem; listed: string | null; problem: ConnectorErrorCode | null }
+  | { externalId: string; action: 'copy'; item: ListedItem; listed: string | null; problem: LeftOutCode | null }
+
+export interface CleanFolder {
+  externalId: string
+  name: string
+  parent: string | null
+}
+
+/** SRC-3 step 3: what a person chose not to have from a source (`knowledge_sources.filters`); nothing in it: everything. */
+export interface SourceFilters {
+  /** The content types to copy; every type we read when absent. */
+  types?: string[]
+  /** The largest file, in bytes. */
+  maxBytes?: number
+  /** Only what changed at this moment or later, as an ISO date and time. An original without a date is copied. */
+  changedSince?: string
+  /** Folders left out with all that is in them, by the source's ids. */
+  leaveOut?: string[]
+}
+
+export const FILTER_CODES = ['filter_type', 'filter_size', 'filter_date', 'filter_folder'] as const
+export type FilterCode = (typeof FILTER_CODES)[number]
+export const isFiltered = (code: string): code is FilterCode => (FILTER_CODES as readonly string[]).includes(code)
+
+/** Which of a person's filters leaves the original out, as far as its own line says (its folder is sync-tree.ts's). */
+export function filterProblem(item: Pick<ListedItem, 'contentType' | 'size' | 'modifiedAt'>, filters: SourceFilters): FilterCode | null {
+  if (filters.types && !filters.types.includes(item.contentType)) return 'filter_type'
+  if (filters.maxBytes !== undefined && item.size !== null && item.size > filters.maxBytes) return 'filter_size'
+  if (filters.changedSince !== undefined && item.modifiedAt !== null && Date.parse(item.modifiedAt) < Date.parse(filters.changedSince)) return 'filter_date'
+  return null
+}
 
 /**
  * A digest of what the source says of an original (its name, folders, address, version and type): a listing with the same
@@ -120,7 +157,7 @@ export function listedDigest(item: ListedItem): string | null {
 }
 
 /** Why an original is left out before its bytes are read, as far as its listing says. */
-export function itemProblem(item: Pick<ListedItem, 'contentType' | 'size'>, limitOf: FileLimits): ConnectorErrorCode | null {
+export function itemProblem(item: Pick<ListedItem, 'contentType' | 'size'>, limitOf: FileLimits): ItemErrorCode | null {
   if (!isKnowledgeContentType(item.contentType)) return 'unsupported_type'
   if (item.size === null) return null
   if (item.size === 0) return 'empty_file'
@@ -139,6 +176,14 @@ export function cleanVersion(value: string | null | undefined): string | null {
   return value.length <= KNOWLEDGE_SOURCE_VERSION_MAX_CHARS && value.isWellFormed() && !/\p{Cc}/u.test(value) ? value : `sha256:${sha256(value)}`
 }
 
+const PERSON_NAME_MAX_CHARS = 200
+
+/** The name of who changed an original, on one line; null when the source gives none. */
+export function cleanPerson(name: string | null | undefined): string | null {
+  const text = (name ?? '').toWellFormed().replace(BIDI, '').replace(/[\p{Cc}\u2028\u2029]+/gu, ' ').trim()
+  return text === '' ? null : cutTo(text, PERSON_NAME_MAX_CHARS)
+}
+
 export function cleanItem(item: SourceItem): ListedItem {
   const externalId = cleanId(item.externalId)
   const url = item.url && item.url.length <= KNOWLEDGE_SOURCE_URL_MAX_CHARS && knowledgeSourceUrlProblem(item.url) === null ? item.url : null
@@ -153,22 +198,39 @@ export function cleanItem(item: SourceItem): ListedItem {
     contentType: item.contentType.split(';')[0]!.trim().toLowerCase().slice(0, 255),
     size: item.sizeBytes !== null && Number.isFinite(item.sizeBytes) && item.sizeBytes >= 0 ? Math.trunc(item.sizeBytes) : null,
     ...(item.attachedTo === undefined ? {} : { attachedTo: item.attachedTo && cleanId(item.attachedTo) }),
+    ...(item.modifiedBy === undefined ? {} : { by: cleanPerson(item.modifiedBy) }),
+    ...(item.parentId === undefined ? {} : { parent: cleanId(item.parentId) }),
   }
 }
 
-/** The lines of a page as they are stored: cleaned, and each original once (the last line about it counts). */
-export function cleanPage(items: readonly SourceChange[], limitOf: FileLimits): CleanChange[] {
-  const out = new Map<string, CleanChange>()
+export interface CleanPage {
+  /** Originals; one line says no more than that an id is gone, and it may be a folder's. */
+  changes: CleanChange[]
+  folders: CleanFolder[]
+}
+
+/**
+ * The lines of a page as they are stored: cleaned, and each original or folder once (the last line about it counts). One
+ * id may be both, for a file that has others in it, such as a notebook.
+ */
+export function cleanPage(items: readonly SourceChange[], limits: { limitOf: FileLimits; filters?: SourceFilters }): CleanPage {
+  const changes = new Map<string, CleanChange>()
+  const folders = new Map<string, CleanFolder>()
   for (const change of items) {
     const externalId = cleanId(change.externalId)
     if ('gone' in change) {
-      out.set(externalId, { externalId, action: 'withdraw' })
-      continue
+      folders.delete(externalId)
+      changes.set(externalId, { externalId, action: 'withdraw' })
+    } else if ('folder' in change) {
+      folders.set(externalId, { externalId, name: cleanName(change.name, KNOWLEDGE_FOLDER_NAME_MAX_CHARS), parent: change.parentId === null ? null : cleanId(change.parentId) })
+    } else {
+      const item = cleanItem(change)
+      const problem = change.leftOut ?? itemProblem(item, limits.limitOf) ?? filterProblem(item, limits.filters ?? {})
+      // Its folders, and with them its digest, are known when everything is listed
+      changes.set(externalId, { externalId, action: 'copy', item, listed: item.parent === undefined ? listedDigest(item) : null, problem })
     }
-    const item = cleanItem(change)
-    out.set(externalId, { externalId, action: 'copy', item, listed: listedDigest(item), problem: itemProblem(item, limitOf) })
   }
-  return [...out.values()]
+  return { changes: [...changes.values()], folders: [...folders.values()] }
 }
 
 /** The original as the connector is asked for its bytes. */
@@ -177,6 +239,7 @@ export function sourceItemOf(externalId: string, item: ListedItem): SourceItem {
     externalId: item.id ?? externalId,
     name: item.name,
     folderPath: item.folders,
+    ...(item.by === undefined ? {} : { modifiedBy: item.by }),
     url: item.url,
     version: item.version,
     modifiedAt: item.modifiedAt ? new Date(item.modifiedAt) : null,

@@ -117,9 +117,12 @@ the organisation's files, asks for it (at most every 5 minutes). Which systems c
 described; none can in this release. For these files:
 
 - The row names the source as the one who added the file. Folders follow the source, also when the original moves.
-- Another version comes when the original has other bytes. A new name, folder or address changes the row only.
+- Another version comes when the original has other bytes. A new name, folder or address changes the row only. Where the
+  system says who changed the original, the file's page does too.
 - An original that is too large, empty or of a type that is not taken is left out. One that cannot be read is tried three
   times, and again with every later sync.
+- Where a library works with drafts, the last published version is copied. A file that was never published is left out,
+  and comes with the first sync after somebody published it.
 - Nobody is there to ask about personal data, so the organisation's rules decide alone, as for a script's files
   ([personal-data.md](personal-data.md)). A refused original is read again when it, or the rule, has changed; after a new
   rule that is with its next change, or with the next sync that lists everything.

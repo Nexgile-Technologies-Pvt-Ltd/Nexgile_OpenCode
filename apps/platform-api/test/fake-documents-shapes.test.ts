@@ -56,6 +56,10 @@ describe('Microsoft', () => {
     show('drives', await get(`/sites/${site.id}/drives`))
     show('children', await get(`/drives/${library.id}/items/${library.idOf('Rules')}/children?$top=1`))
     show('versions', await get(`/drives/${library.id}/items/${library.idOf('Rules/Refunds.docx')}/versions`))
+    library.addNotebook('Rules/Notes')
+    library.addShortcut('Rules/Elsewhere')
+    show('notebook', await get(`/drives/${library.id}/items/${library.idOf('Rules/Notes')}?$select=id,package`))
+    show('shortcut', await get(`/drives/${library.id}/items/${library.idOf('Rules/Elsewhere')}?$select=id,remoteItem`))
     show('publication', await get(`/drives/${library.id}/items/${library.idOf('Rules/Refunds.docx')}?$select=id,publication`))
   })
 

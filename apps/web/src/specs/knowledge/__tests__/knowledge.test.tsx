@@ -475,9 +475,17 @@ describe('the parts of the page', () => {
       disconnected: false,
       version: '7',
       modifiedAt: '2026-12-01T08:30:00.000Z',
+      modifiedBy: null,
       ...overrides,
     })
     const row = (overrides: Partial<KnowledgeFileSource> = {}, props: Partial<FileRowProps> = {}) => render(<FileRow {...rowProps({ file: file({ source: source(overrides) }), ...props })} />)
+
+    test('says who changed the original, when the source and the day of it are known (SRC-3)', () => {
+      expect(textOf(row({ modifiedBy: 'Mia Member' }))).toMatch(/From Company handbook, changed there on [^.]*2026.* by Mia Member/)
+      expect(textOf(row({ modifiedBy: 'Mia Member', modifiedAt: null }))).not.toContain('Mia Member')
+      expect(textOf(row({ modifiedBy: null }))).not.toContain(' by ')
+      expect(row({ modifiedBy: '<img src=x onerror=alert(1)>' })).not.toContain('<img src=x')
+    })
 
     test('says the source, when the original was changed there, and links to it in a new tab without a referrer', () => {
       const html = row()

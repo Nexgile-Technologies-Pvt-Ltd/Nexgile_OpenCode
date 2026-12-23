@@ -207,6 +207,9 @@
   "knowledge_picture_descriptions": {
     "optional": true
   },
+  "knowledge_source_folders": {
+    "optional": true
+  },
   "knowledge_source_nodes": {
     "optional": true
   },
