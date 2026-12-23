@@ -122,8 +122,14 @@ without a webhook a push is noticed within 15 minutes ([pushes](../cloud/git-hos
 - **A forced push** that takes the commit of the evidence out of the branch: the stored lines stay, and the Sources tab
   says that the commit is gone. Evidence whose lines still stand in the branch gets the branch's newest commit.
 - Evidence an agent read on a branch that is not merged yet is taken over once its lines arrive on the default branch.
+- A push of many files (a host names only the first some hundred of them) is compared by the two lists of files, so that a
+  refactoring that moves everything loses no evidence.
 - When the host does not answer, the job tries again for about four hours; the next push catches up with what was
   missed.
+
+**What changed since the rules were read**, over many pushes and in the whole code of each feature, says **What
+changed?** on the Features page ([feature-rechecks.md](feature-rechecks.md), RUL-7). It can also make the lines of now the
+evidence of rules that are still right, in one go.
 
 ### Sources to check
 

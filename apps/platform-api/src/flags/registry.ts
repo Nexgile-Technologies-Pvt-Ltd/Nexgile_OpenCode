@@ -1767,6 +1767,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/recovery/routes.ts (the answers say that nothing may be changed) and specs/recovery/jobs.ts (the plan)',
   },
   {
+    key: 'specs.feature_rechecks',
+    description:
+      'What changed in the code since the rules were read (RUL-7): while off, the newest look can be read, nobody looks again, has the agent read what changed, stops it, takes new lines over or says that a feature is right as it is (403 feature_disabled), a look at work ends as failed, and a reading stops before its next feature; what the agent answers then is not used. Suggestions it made before stay. The evidence of rules is still found again after each push (specs.rule_evidence).',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.rechecks.create', 'specs.rechecks.start', 'specs.rechecks.stop', 'specs.rechecks.settle', 'specs.rechecks.takeLines'] },
+    enforcedIn: 'the route gates above, specs/feature-rechecks/look.ts (the look) and specs/feature-rechecks/reading.ts (each feature the agent reads, and its answer)',
+  },
+  {
     key: 'specs.submodules',
     description:
       'Submodules and large files in Git LFS (RPO-11): while off, a checkout gets no submodule (the ones that are there stay as they are), the status, the code coverage and the agent name none, a code link into a submodule is not checked, and the agent has no tool that fetches a large file; the pointer files of Git LFS are still counted as large files, not read. Runners read the switch with their heartbeat.',

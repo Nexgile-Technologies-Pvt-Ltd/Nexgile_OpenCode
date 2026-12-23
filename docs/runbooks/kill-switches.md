@@ -607,6 +607,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   themselves: a person of the project has each one go on. Guide:
   [../specs/recovery-runs.md](../specs/recovery-runs.md).
 
+### specs.feature_rechecks
+
+- **When**: **What changed?** (RUL-7) misbehaves: looks fill the job queue or read too much from a Git host, features are
+  sorted wrongly, or the agent's suggestions are wrong or cost more than they should.
+- **What stops**: nobody looks, has features read, settles one or takes over lines (403 `feature_disabled`); the Features page has no
+  link to it. A look that works ends as failed with the reason `paused`; a reading stops with `feature_disabled` after the features the agent works on.
+- **What stays**: the newest result can be read at its address, and suggestions it made wait as any others. Evidence follows
+  pushes as before ([`specs.rule_evidence`](#specsrule_evidence)). A confirmed rule that waits in somebody's queue is
+  still answered there. Turning off `specs.agent_drafting` stops only the reading: a look goes on.
+- **Command and back on**: `kill specs.feature_rechecks`, then `set specs.feature_rechecks --enabled true`. Nobody has to look
+  again: each feature is still compared from the same commit. A stopped reading goes on when a person starts it. Guide:
+  [../specs/feature-rechecks.md](../specs/feature-rechecks.md).
+
 ### specs.submodules
 
 - **When**: submodules or large files (RPO-11) go wrong: a workspace's disk fills with their clones, a checkout or a thread

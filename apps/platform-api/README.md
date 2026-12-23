@@ -1018,6 +1018,32 @@ about it: [docs/specs/rule-checks.md](../../docs/specs/rule-checks.md). All path
 - **Events** `specs.rule_check.sent|answered|passed_on|taken_back`: ids and counts. Kill switch `specs.rule_checks`. Tests:
   `rule-checks/__tests__/`.
 
+**What changed since the rules were read (RUL-7, `src/specs/feature-rechecks/`, migration `0282_feature_rechecks.sql`).** What
+people read about it: [docs/specs/feature-rechecks.md](../../docs/specs/feature-rechecks.md). All paths are under
+`/spec-projects/:projectId/feature-rechecks`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …` | `specs.rechecks.latest` | `specs.document.read` |
+| `POST …` | `specs.rechecks.create` | `specs.document.edit` |
+| `POST …/:recheckId/start`, `/stop` | `specs.rechecks.start`, `.stop` | `specs.document.edit` |
+| `POST …/:recheckId/features/:documentId/settle` | `specs.rechecks.settle` | `specs.document.edit` |
+| `POST …/:recheckId/features/:documentId/take-lines` | `specs.rechecks.takeLines` | `specs.document.edit` |
+
+- **From where** (`commits.ts`): `feature_code_commits` has a commit for each feature and repository. A push keeps the first one
+  before it moves the evidence on (`rememberFirstCommits` in `rule-evidence/pushes.ts`); after that only a look, a reading or a
+  person moves it.
+- **The look** (`look.ts`, job `specs.recheck.look`) reads the lists of files at both commits, brings the evidence up to now
+  (`followEvidence`), pairs the files (`feature-files.ts`) and takes out what only moved or is written differently
+  (`differences.ts`); both of these are pure. No agent, and only names of files are stored.
+- **The reading** (`reading.ts`, job `specs.recheck.read`) has at most three agent jobs of the kind `feature_recheck` at a time,
+  as the person who started it. The prompt reads the difference from the host again. A refusal of one feature marks that
+  feature, one of the organisation or the person stops the run.
+- **What it found** (`findings.ts`) is one suggestion for each rule, with its lines as evidence. For a confirmed rule
+  `rule-checks/store.ts` `propose` puts it into the queue of who confirmed it.
+- **Events** `specs.feature_recheck.changed`: ids, counts and what happened. Kill switch `specs.feature_rechecks`. Tests:
+  `feature-rechecks/__tests__/`.
+
 Tests: `packages/spec-model/src/__tests__/feature-rules.test.ts`, `src/specs/__tests__/feature-rules.integration.ts` (the
 finish, reopening, cancelling, two specs on one rule, a renumbered spec, the coding agent's answer, drafts, roles, limits),
 the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/feature-rules/__tests__/` and

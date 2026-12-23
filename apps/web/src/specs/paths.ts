@@ -83,6 +83,7 @@
  *   '<KEY>/switch-over'                  the plans for a switch-over, their rehearsals and their run, `?plan=…&run=…` (RPL-5)
  *   '<KEY>/recovery'                     the long recovery runs, `?run=…&show=…&repository=…` (RPO-7.3)
  *   '<KEY>/places'                       where each feature is live: the matrix of features and places (RPL-7)
+ *   '<KEY>/what-changed'                 the features whose code changed since their rules were last right (RUL-7)
  *   '<KEY>/urgent-fixes'                 the project's urgent fixes and the specs they owe (IMP-5), `?show=…`
  *   '<KEY>/urgent-fixes/<id>'            an urgent fix: what the agent wrote, its debt and how it is paid (IMP-5)
  *   '<KEY>/programme'                    the projects of a programme (SGN-4)
@@ -226,6 +227,8 @@ export type SpecsRoute =
   | { page: 'recovery'; key: string }
   /** RPL-7: where each feature is live. */
   | { page: 'places'; key: string }
+  /** RUL-7: the features whose code changed since their rules were last right. */
+  | { page: 'whatChanged'; key: string }
   /** IMP-5: the project's urgent fixes, and one by its id. */
   | { page: 'urgentFixes'; key: string }
   | { page: 'urgentFix'; key: string; fixId: string }
@@ -404,6 +407,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND
   if (second === 'places') return third === undefined ? { page: 'places', key } : NOT_FOUND
   if (second === 'topics') return third === undefined ? { page: 'topics', key } : NOT_FOUND
+  if (second === 'what-changed') return third === undefined ? { page: 'whatChanged', key } : NOT_FOUND
   if (second === 'demands') return third === undefined ? { page: 'demands', key } : NOT_FOUND
   if (second === 'releases') {
     if (third === undefined) return { page: 'releases', key }
@@ -820,6 +824,11 @@ export function recoveryPath(orgSlug: string, key: string, runId?: string): stri
 /** Where each feature of the project is live (RPL-7). */
 export function placesPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/places`
+}
+
+/** The features whose code changed since their rules were last right (RUL-7). */
+export function whatChangedPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/what-changed`
 }
 
 /** What waits for a second person in one of the project's parity plans, as its notification opens it; the plans without a usable id. */

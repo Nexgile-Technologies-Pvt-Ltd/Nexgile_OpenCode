@@ -30,6 +30,8 @@ import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { addStep as addCutoverStep, createPlan as createCutoverPlan, propose as proposeCutover } from '../src/specs/cutover/plans.ts'
 import { act as actInCutover, startRun as startCutoverRun } from '../src/specs/cutover/runs.ts'
 import { readSteps as readCutoverSteps } from '../src/specs/cutover/store.ts'
+import { createRecheck } from '../src/specs/feature-rechecks/service.ts'
+import { insertItems as insertRecheckItems, readItems as readRecheckItems, writeItem as writeRecheckItem, writeRecheck } from '../src/specs/feature-rechecks/store.ts'
 import { createRun as createRecoveryRun } from '../src/specs/recovery/service.ts'
 import { insertAreas as insertRecoveryAreas, writeRun as writeRecoveryRun } from '../src/specs/recovery/store.ts'
 import { addDate as addClosingDate, addPoint as addClosingPoint, closeSystem, propose as proposeClosing, startClosing } from '../src/specs/parity/closing/service.ts'
@@ -1241,6 +1243,35 @@ function recoveryFixture(make: (p: { projectId: string; runId: string; areaId: s
       )
       const input = make({ projectId: p.projectId, ...made }, ctx)
       return { input, ids: [...p.ids, ...Object.values(made), 'a-secret/repository', 'a-secret-folder/', 'A secret area', 'Another secret area'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** RUL-7: a look at what changed in A's code: one feature, with what the agent found of its rules. */
+function recheckFixture(make: (p: { projectId: string; recheckId: string; documentId: string }, ctx: TwoOrgContext) => { params: Record<string, string> }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx, { repository: true })
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const actor = { userId: owner, source: 'person' as const }
+      const made = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const doc = await createProjectDoc(tx, sctx, actor, p.projectId, { kind: 'feature', name: `a-secret-change-${p.key.toLowerCase()}`, title: 'A secret feature that changed' })
+          const recheck = await createRecheck(tx, sctx, actor, p.projectId)
+          const at = new Date(sctx.now())
+          const commits = [{ repositoryId: p.connectionId!, repository: 'a-secret/changed', from: 'a'.repeat(40), to: 'b'.repeat(40) }]
+          await insertRecheckItems(tx, recheck, [{ documentId: doc.id, position: 1, verdict: 'changed', reason: null, commits, filesMoved: 0, filesChanged: 1, filesGone: 0, evidenceFound: 1, evidenceLost: 0, pairs: [{ repositoryId: p.connectionId!, path: 'a-secret-changed.ts', previousPath: 'a-secret-changed.ts' }], settled: false }], at)
+          const [item] = await readRecheckItems(tx, recheck.id)
+          await writeRecheckItem(tx, { ...item!, state: 'failed', error: 'no_verdict', findings: [{ verdict: 'changed', ref: 'SECRET-R1', before: 'A secret rule before', after: 'A secret rule after', why: 'A secret reason for the change', suggestionId: null, asked: [owner], sources: [] }] }, at)
+          await writeRecheck(tx, { ...recheck, state: 'ready', lookedAt: at }, at)
+          return { recheckId: recheck.id, documentId: doc.id }
+        },
+        { userId: owner },
+      )
+      const input = make({ projectId: p.projectId, ...made }, ctx)
+      return { input, ids: [...p.ids, ...Object.values(made), 'a-secret/changed', 'a-secret-changed.ts', 'A secret feature that changed', 'SECRET-R1', 'A secret rule before', 'A secret rule after', 'A secret reason for the change'], mixed: underB(ctx, input) }
     },
   }
 }
@@ -3190,6 +3221,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.cutover.startRun': cutoverFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { kind: 'rehearsal' } })),
   'specs.cutover.run': cutoverFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, runId: p.runId } })),
   'specs.cutover.act': cutoverFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, runId: p.runId }, body: { action: 'start', stepId: p.stepId } })),
+  'specs.rechecks.latest': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.rechecks.create': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.rechecks.start': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, recheckId: p.recheckId } })),
+  'specs.rechecks.stop': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, recheckId: p.recheckId } })),
+  'specs.rechecks.settle': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, recheckId: p.recheckId, documentId: p.documentId } })),
+  'specs.rechecks.takeLines': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, recheckId: p.recheckId, documentId: p.documentId } })),
   'specs.recovery.list': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.recovery.create': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: {} })),
   'specs.recovery.get': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),

@@ -245,6 +245,9 @@ entry.
   documents that cover them, and the run neither analyses them again nor proposes documents for them. A later run so
   adds to what the earlier ones wrote. A product or steering section that already says what the code shows gets a
   suggestion only for what the new area adds.
+- **When the code has changed since**, no new run is needed for what is written already: **What changed?** on the
+  Features page finds the features that do something else now, and the agent reads only those differences
+  ([feature-rechecks.md](feature-rechecks.md)).
 - **What the search cannot read** (CIX-1, skill version 6). `get_code_coverage` also says which files it does not count,
   by type. The agent names the unknown types in the scope, under **Left out** ("This repository has 300 .xyz files that I
   cannot search. I can read them one by one."), reads those of the run's area one by one, and names them again in the

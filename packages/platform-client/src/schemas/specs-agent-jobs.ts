@@ -494,7 +494,14 @@ export const ExplainRuleJobReport = z.object({
 })
 export type ExplainRuleJobReport = z.infer<typeof ExplainRuleJobReport>
 
-export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, ClearedReport])
+/** RUL-7's `feature_recheck` report (what changed in the code of a feature): counts. What was found is in `specs.rechecks.latest`. */
+export const FeatureRecheckJobReport = z.object({
+  kind: z.literal('feature_recheck'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+export type FeatureRecheckJobReport = z.infer<typeof FeatureRecheckJobReport>
+
+export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, ClearedReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

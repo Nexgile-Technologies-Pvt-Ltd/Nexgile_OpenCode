@@ -336,6 +336,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   rules: 'specs',
   // RUL-3: rules sent to the people who know them.
   ruleChecks: 'specs',
+  // RUL-7: what changed in the code since the rules of the features were read.
+  whatChanged: 'specs',
   // Specs product: TST epic (test cases, runs and plans).
   releases: 'specs',
   tests: 'specs',

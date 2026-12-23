@@ -508,7 +508,8 @@ files, chosen by area:" with the folders that come first, and links an Admin to
 
 **New code.** Between the documents and the components, **New code** lists by folder what came to the repositories and no
 document links, with **Write its document**, **Link to a document** and **Leave out** (RPO-8): see
-[new-code.md](new-code.md).
+[new-code.md](new-code.md). What changed in code that is linked already is **What changed?** on the Features page:
+[feature-rechecks.md](feature-rechecks.md).
 
 **Link to code with agent.** In the toolbar of a spec's design, a system design document and a feature document, for
 a person of the project who may suggest changes to it (Commenter and up; not on a document only shared with them),

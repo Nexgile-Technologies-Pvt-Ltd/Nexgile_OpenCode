@@ -750,6 +750,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.quality.list` (GET /api/v1/orgs/:orgId/quality-entries) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-5 |
 | `specs.quality.put` (PUT /api/v1/orgs/:orgId/quality-entries/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-5 |
 | `specs.quality.reset` (DELETE /api/v1/orgs/:orgId/quality-entries/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-5 |
+| `specs.rechecks.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/feature-rechecks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-7 |
+| `specs.rechecks.latest` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/feature-rechecks) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-7 |
+| `specs.rechecks.settle` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/feature-rechecks/:recheckId/features/:documentId/settle) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-7 |
+| `specs.rechecks.start` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/feature-rechecks/:recheckId/start) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-7 |
+| `specs.rechecks.stop` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/feature-rechecks/:recheckId/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-7 |
+| `specs.rechecks.takeLines` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/feature-rechecks/:recheckId/features/:documentId/take-lines) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-7 |
 | `specs.recovery.areas` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/areas) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.continue` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/continue) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
@@ -1445,6 +1451,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Later dates of a closed system | parity plan | 500 | — | 422 `limit_reached` (`details.limit`: `closing_dates`) | RPL-9 |
 | Points the agent proposes for closing an old system, and the passages of each | call | 100 and 5 | — | refused (`invalid_input`) | RPL-9 |
 | Reminders of a later date that nobody ticked | date | one | 30 days | the next one comes after that | RPL-9 |
+| Looks at what changed since the rules were read, at work | project | 1 | — | 409 `conflict` (`details.reason`: `recheck_active`) | RUL-7 |
+| Changed files of one feature that are compared | feature document | 300 | — | the feature is not compared, and the page says so | RUL-7 |
+| Changed files one look compares | look | 2,000 | — | the features after that wait for the next look | RUL-7 |
+| Features whose changes the agent reads at the same time | project | 3 | — | the others wait | RUL-7 |
 | Places of a project (countries, customers or sites) | project | 300 | — | 422 `limit_reached` (`details.limit`: `places`) | RPL-7 |
 | Changes of the states in places that can be taken back | project | 100 | — | the oldest one is no longer kept | RPL-7 |
 | Transition steps of a parity plan | plan | 30 | — | 422 `limit_reached` (`details.limit`: `transition_steps`) | RPL-3 |

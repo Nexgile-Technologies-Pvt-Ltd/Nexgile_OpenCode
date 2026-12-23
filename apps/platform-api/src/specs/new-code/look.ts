@@ -73,7 +73,7 @@ async function pagedFiles(host: GitHostClient, ref: RepoRef, commit: string): Pr
 }
 
 /** The files of a commit the branch was at before; null when the host does not have them any more. */
-async function earlierFiles(host: GitHostClient, ref: RepoRef, env: CoverageEnv, repo: ProjectRepository, commit: string, now: RepositoryTree): Promise<RepositoryTree | null> {
+export async function earlierFiles(host: GitHostClient, ref: RepoRef, env: CoverageEnv, repo: ProjectRepository, commit: string, now: RepositoryTree): Promise<RepositoryTree | null> {
   const known = env.trees.tree(repo.id, commit)
   if (known) return known
   if (!host.readTreePage) {
@@ -93,7 +93,7 @@ async function earlierFiles(host: GitHostClient, ref: RepoRef, env: CoverageEnv,
 }
 
 /** The host's comparison; null when a commit is not there, or when the comparison is too much for the host. */
-async function compare(host: GitHostClient, ref: RepoRef, from: string, to: string): Promise<CommitComparison | null> {
+export async function compare(host: GitHostClient, ref: RepoRef, from: string, to: string): Promise<CommitComparison | null> {
   try {
     return (await host.compareCommits?.(ref, from, to)) ?? null
   } catch (err) {

@@ -17,6 +17,8 @@
  * - **A forced push.** When the branch does not follow from that commit, the comparison says nothing of what was dropped:
  *   the head's list of files (GitHub), or a direct comparison (GitLab), says which files differ. Evidence that is still
  *   right gets the new head as its commit; of the rest `commit_gone` says that its commit is no longer in the branch.
+ * - **A push of many files** (RUL-7). A host names the first some hundred files of a comparison only. The two lists of files
+ *   say the rest (`wholeList`), so that a refactoring that moves everything loses no evidence.
  * - **A commit that was never on the default branch** (an agent read a branch that is not merged yet): its evidence is taken
  *   over when the lines are there, and left as it is when they are not.
  * - Evidence that waits for its first check (`unchecked`) gets another one.
@@ -32,9 +34,12 @@ import { codeLinesOf, codeText, type CodeFinder, type CodeRange } from '@nexgile
 import { repositoryOf } from '../../code-index/store.ts'
 import { RetryJobAt, type JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
-import type { CommitChanges } from '../../modules/git/github/client.ts'
+import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { defaultBranchCommit, PUSH_EVENTS, pushOf } from '../../modules/git/push.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { treeOf } from '../design-docs/tree-cache.ts'
+import { rememberFirstCommits } from '../feature-rechecks/commits.ts'
+import { changesOfTrees, renamesOf } from '../new-code/changes.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { atMost, CODE_FILE_MAX_BYTES, codeFileText, codeRepositories, hostFailure, READS_AT_ONCE, type CodeCheckEnv, type CodeRepository } from './check.ts'
 import { addedPlaces, fileChange, fits, followCode, isTelling, newPlace, type FileChange } from './follow.ts'
@@ -49,8 +54,8 @@ export const EVIDENCE_PUSH_MAX_ATTEMPTS = 12
 const BASES = 40
 /** How often what another run changed meanwhile is worked out again. */
 const ROUNDS = 3
-/** Files without a diff (too large to be shown) that are read to look for lines that moved. */
-const FILES_WITHOUT_DIFF = 20
+/** Files without a diff (too large, or too many to be shown) that are read to look for lines that moved. */
+const FILES_WITHOUT_DIFF = 200
 /** Files that hold no text: never read to look for lines. */
 const NOT_CODE = /\.(?:png|jpe?g|gif|webp|ico|svg|pdf|zip|gz|tgz|jar|war|exe|dll|so|dylib|class|woff2?|ttf|eot|mp[34]|mov|lock|min\.(?:js|css)|map)$/i
 
@@ -210,12 +215,12 @@ class Compared {
 /** What a comparison of the host says that helps to find lines again. */
 class Moves {
   private readonly finders = new Map<string, CodeFinder>()
-  private withoutDiff = 0
+  private readonly withoutDiff = new Set<string>()
   constructor(
     private readonly files: Files,
     private readonly base: string,
     private readonly head: string,
-    private readonly changes: CommitChanges | null,
+    private readonly changed: readonly ComparedFileChanges[],
   ) {}
 
   private added(path: string, patch: string, words: string): CodeRange[] {
@@ -229,7 +234,7 @@ class Moves {
   /** The words in a file that the push put them into, but for `skip`, which was looked at: of several, the one most like the old file. */
   async find(words: string, from: string, skip: string | null): Promise<Place | null> {
     const unlike = (path: string) => (extensionOf(path) === extensionOf(from) ? 0 : 2) + (folderOf(path) === folderOf(from) ? 0 : 1)
-    const others = (this.changes?.files ?? []).filter((f) => f.status !== 'removed' && f.status !== 'unchanged' && f.path !== skip)
+    const others = this.changed.filter((f) => f.status !== 'removed' && f.status !== 'unchanged' && f.path !== skip)
     others.sort((a, b) => unlike(a.path) - unlike(b.path) || (a.path < b.path ? -1 : 1))
     for (const f of others) {
       let hint = 0
@@ -238,8 +243,9 @@ class Moves {
         if (!added) continue
         hint = added.from
       } else {
-        if (NOT_CODE.test(f.path) || (f.status === 'renamed' && f.additions === 0 && !f.edited) || this.withoutDiff >= FILES_WITHOUT_DIFF) continue
-        this.withoutDiff++
+        if (NOT_CODE.test(f.path) || (f.status === 'renamed' && f.additions === 0 && !f.edited)) continue
+        if (!this.withoutDiff.has(f.path) && this.withoutDiff.size >= FILES_WITHOUT_DIFF) continue
+        this.withoutDiff.add(f.path)
       }
       const after = await this.files.at(this.head, f.path)
       if (!after || after === 'unread') continue
@@ -299,15 +305,45 @@ const atBase = (tx: OrgTx, repositoryId: string, base: string) => tx.fragment`${
 /** Whether `head` of a comparison has `base` in its history. */
 const follows = (changes: Pick<CommitChanges, 'status'> | null): boolean => changes?.status === 'ahead' || changes?.status === 'identical'
 
-/** Whether a piece's file differs between two commits of which one does not follow from the other; null: read it to know. */
-async function differing(run: Run, base: string, pieces: readonly Piece[]): Promise<((p: Piece) => boolean) | null> {
+/**
+ * Every file that differs between two commits, where the host's comparison cannot say it: it was cut, or it starts at the
+ * commit both histories share. Null when the two lists of files cannot be had (whole).
+ */
+async function wholeList(run: Run, base: string, changes: CommitChanges | null): Promise<ComparedFileChanges[] | null> {
   const { host, ref } = run.files
+  const said = new Map((changes?.files ?? []).map((f) => [f.path, f]))
+  const renames = renamesOf(changes)
+  const entry = (path: string, status: ComparedFileChanges['status'], previousPath: string | null = null, additions = 1): ComparedFileChanges => {
+    const { patch = null } = said.get(path) ?? {}
+    return { path, status, previousPath, additions, deletions: 0, patch }
+  }
   if (host.changedFiles) {
     const direct = await host.changedFiles(ref, base, run.head.commitSha)
     if (!direct || direct.truncated) return null
-    const paths = new Set(direct.files.map((f) => f.path))
-    return (p) => p.state !== 'checked' || paths.has(p.path)
+    const now = new Set(direct.files.flatMap((f) => (f.mode === null ? [] : [f.path])))
+    const gone = new Set(direct.files.flatMap((f) => (f.mode === null && !now.has(f.path) ? [f.path] : [])))
+    const moved = new Map([...renames].filter(([to, from]) => now.has(to) && gone.has(from)))
+    const from = new Set(moved.values())
+    return [...[...now].map((p) => (moved.has(p) ? entry(p, 'renamed', moved.get(p)!) : entry(p, 'modified'))), ...[...gone].filter((p) => !from.has(p)).map((p) => entry(p, 'removed'))]
   }
+  const commit = await host.getCommit(ref, base)
+  if (!commit) return null
+  const [old, now] = [await host.readTreeListing(ref, commit.treeSha), await host.readTreeListing(ref, run.head.treeSha)]
+  if (old.truncated || now.truncated) return null
+  const before = treeOf(run.repo.id, base, old).files
+  const after = treeOf(run.repo.id, run.head.commitSha, now).files
+  const { added, moved } = changesOfTrees(before, after, renames)
+  const from = new Set(moved.values())
+  return [
+    ...added.map((p) => entry(p, 'added')),
+    ...[...moved].map(([to, was]) => entry(to, 'renamed', was, after.get(to)!.sha === before.get(was)!.sha ? 0 : 1)),
+    ...[...before].flatMap(([p, file]) => (after.has(p) ? (after.get(p)!.sha === file.sha ? [] : [entry(p, 'modified')]) : from.has(p) ? [] : [entry(p, 'removed')])),
+  ]
+}
+
+/** Whether a piece's file differs when nothing lists the files that do; null: read it to know. */
+async function differing(run: Run, pieces: readonly Piece[]): Promise<((p: Piece) => boolean) | null> {
+  const { host, ref } = run.files
   if (host.readTreePage || !pieces.some((p) => p.state === 'checked' && p.blob)) return null
   const tree = await host.readTreeListing(ref, run.head.treeSha)
   const blobs = new Map(tree.entries.filter((e) => e.type === 'blob').map((e) => [e.path, e.sha]))
@@ -327,11 +363,12 @@ async function followFrom(run: Run, base: string, wasSeen: boolean): Promise<boo
            x.now_path as "nowPath", x.now_line_from as "nowFrom", x.now_line_to as "nowTo", x.now_lines as "nowText"
     from requirement_source_code x join requirement_sources r on r.org_id = x.org_id and r.id = x.source_id
     where ${atBase(tx, repo.id, base)} and r.removed_at is null order by x.path, x.source_id`)
-  const moves = new Moves(files, base, head.commitSha, changes)
-  const listed = new Map((changes?.files ?? []).map((f) => [f.path, f]))
-  const renamed = new Map((changes?.files ?? []).flatMap((f) => (f.status === 'renamed' && f.previousPath ? [[f.previousPath, f.path] as const] : [])))
-  const complete = ahead && !changes!.truncated
-  const differs = complete ? (p: Piece) => listed.has(standing(p).path) || renamed.has(standing(p).path) : await differing(run, base, pieces)
+  const whole = ahead && !changes!.truncated ? changes!.files : pieces.length === 0 ? [] : await wholeList(run, base, changes)
+  const changed = whole ?? changes?.files ?? []
+  const moves = new Moves(files, base, head.commitSha, changed)
+  const listed = new Map(changed.map((f) => [f.path, f]))
+  const renamed = new Map(changed.flatMap((f) => (f.status === 'renamed' && f.previousPath ? [[f.previousPath, f.path] as const] : [])))
+  const differs = whole ? (p: Piece) => listed.has(standing(p).path) || renamed.has(standing(p).path) : await differing(run, pieces)
 
   /** As they were: their file is the same. */
   const same: Piece[] = []
@@ -444,6 +481,8 @@ export async function followEvidence(env: CodeCheckEnv, orgId: string, p: Pick<E
       // evidence whose connection was taken away and made again belongs to the new one
       await tx.named('specs.rule_evidence.adopt')`
         update requirement_source_code set repository_id = ${found.id} where org_id = ${tx.orgId} and project_id = ${p.projectId} and repository_id is null and lower(repository) = lower(${found.fullName})`
+      // RUL-7: evidence that is found again gets a newer commit: the one its feature is compared with is kept before
+      await rememberFirstCommits(tx, p.projectId, found.id)
       const waiting = await tx.named('specs.rule_evidence.waiting_documents')<{ documentId: string }>`
         select distinct r.document_id as "documentId" from requirement_source_code x join requirement_sources r on r.org_id = x.org_id and r.id = x.source_id
         where x.org_id = ${tx.orgId} and x.repository_id = ${found.id} and x.state = 'unchecked' and r.removed_at is null order by r.document_id`

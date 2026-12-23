@@ -132,6 +132,7 @@ describe('matchSpecsRoute', () => {
     ['NEX/recovery', { page: 'recovery', key: 'NEX' }],
     // RPL-7: where each feature is live
     ['NEX/places', { page: 'places', key: 'NEX' }],
+    ['NEX/what-changed', { page: 'whatChanged', key: 'NEX' }],
     // RUL-3: the reader's rules to check, and how far those that were sent are
     ['NEX/checks', { page: 'ruleChecks', key: 'NEX' }],
     ['NEX/checks/progress', { page: 'ruleCheckProgress', key: 'NEX' }],

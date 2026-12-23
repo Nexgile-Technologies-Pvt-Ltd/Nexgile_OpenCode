@@ -350,10 +350,10 @@ export function exclusionsOf(project: Pick<ProjectLinks, 'exportPaths'>, repo: P
  * repository's own code. With `stale` it may be an earlier head's (link-check.ts): a figure of a moment ago is better than
  * none.
  */
-export async function headCode(env: Omit<CoverageEnv, 'enabled' | 'githubConfigured' | 'hostOn'>, orgId: string, repo: ProjectRepository, opts: { stale: boolean }): Promise<{ tree: RepositoryTree; code: RepositoryCode }> {
+export async function headCode(env: Omit<CoverageEnv, 'enabled' | 'githubConfigured' | 'hostOn'>, orgId: string, repo: ProjectRepository, opts: { stale: boolean; cachedHead?: boolean }): Promise<{ tree: RepositoryTree; code: RepositoryCode }> {
   const ref: RepoRef = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }
   const host = env.host(orgId, repo)
-  const tree = await defaultBranchTree(env, host, ref, repo, { cachedHead: true, stale: opts.stale })
+  const tree = await defaultBranchTree(env, host, ref, repo, { cachedHead: opts.cachedHead ?? true, stale: opts.stale })
   return { tree, code: await repositoryCode(env, orgId, host, repo, tree) }
 }
 

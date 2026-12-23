@@ -1200,6 +1200,13 @@ The base tables:
   convention: a rule, the work item whose tests hold how it behaves today, and the spec that waits for it. Several specs can
   wait for one item, each with a row of its own. `case_id` is the test case of a rule that a person tests by hand, `tests` the
   test files of the item's pull request that name the rule. Rows go with the spec, the rule and the item. Expand only.
+- `0282_feature_rechecks.sql` (RUL-7, [../specs/feature-rechecks.md](../specs/feature-rechecks.md)) adds three tables on the
+  tenant convention. `feature_code_commits`: for each feature and repository the commit its rules are known to be right at.
+  `feature_rechecks`: a look at what changed since, and the reading of it by the agent; a partial unique index keeps two of a
+  project from working at the same time. `feature_recheck_items`: what it says of each feature, the names of the files
+  that differ, and what the agent found. `rule_checks` gets the agent's suggestion for a rule that a person confirmed
+  (`proposal_id`, `proposal_text`, `proposal_why`); `0283_rule_checks_proposal_index.sql` builds the index that finds a check
+  by it, concurrently. Everything goes with the project, a feature's part with the feature. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

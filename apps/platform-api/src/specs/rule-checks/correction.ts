@@ -5,10 +5,14 @@
  *
  * The rule is found again in the live document, for somebody may have typed since: by its id and the words the expert
  * saw. Where another suggestion changes the same words already, none is written; the answer keeps what is right.
+ *
+ * `takeRuleOut` (RUL-7) does the same with a rule that is gone from the product: a line in italics says why, as after an
+ * urgent fix, and is no rule itself.
  */
 import { FEATURE_RULE_LIMITS } from '@nexgile/platform-client'
-import { proposeSuggestion, suggestionPartKind, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { proposeSuggestion, suggestionMark, suggestionPartKind, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { parseFeatureRules, plainRuleText, splitRuleRef } from '@nexgile/spec-model/feature-rules'
+import { removedRuleNote } from '@nexgile/spec-model/urgent-fix'
 import { wordingKey } from '../rule-certainty.ts'
 import { textBlocks, type LiveDoc } from '../rule-ids.ts'
 import type { SuggestionWriter } from '../suggestions.ts'
@@ -58,8 +62,17 @@ export interface RuleInText {
   nth: number
 }
 
-/** Writes `right` as a suggestion on the rule's line. The writer answers false when the rule is not there with these words, or its words are being changed already. */
-export function correctRule(rule: RuleInText, right: string): (live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocumentKind) => SuggestionWriter {
+/** A rule's line in the live document: where its text starts, its letters, and where a suggestion waits to add some. */
+interface RuleLine {
+  start: number
+  letters: Letter[]
+  inserted: number[]
+}
+
+type LiveWriter = (live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocumentKind) => SuggestionWriter
+
+/** Writes on the rule's own line. The writer answers false when the rule is not there with these words, or its line is being taken away. */
+function onRuleLine(rule: RuleInText, write: (tr: Parameters<SuggestionWriter>[0], id: string, line: RuleLine) => boolean): LiveWriter {
   return (live, adapter, kind) => {
     const { markdown, of } = textBlocks(live, adapter, kind)
     const line = parseFeatureRules(markdown).filter((r) => r.ref === rule.ref && wordingKey(r.text.slice(0, FEATURE_RULE_LIMITS.ruleChars)) === rule.key)[rule.nth]
@@ -78,23 +91,40 @@ export function correctRule(rule: RuleInText, right: string): (live: LiveDoc, ad
         // by code units, as the document counts its places
         else for (let i = 0; i < node.text!.length; i++) letters.push({ char: node.text![i]!, pos: pos + i, fixed: parts.includes('delete') })
       })
-      const text = letters.map((l) => l.char).join('')
-      const start = text.length - splitRuleRef(text.trimStart()).rest.length
-      const change = changedWords(text.slice(start), right)
-      if (!change) return false
-      const gone = letters.slice(start + change.from, start + change.to)
-      if (gone.length === 0) {
-        const before = letters[start + change.from - 1]
-        const after = letters[start + change.from]
-        if (before?.fixed && after?.fixed) return false
-        const at = after?.pos ?? (before ? before.pos + 1 : block.pos)
-        proposeSuggestion(tr, { id, kind: 'insert', from: at, to: at, text: change.text })
-        return true
-      }
-      const range = { from: gone[0]!.pos, to: gone.at(-1)!.pos + 1 }
-      if (gone.some((l) => l.fixed) || inserted.some((pos) => pos > range.from && pos < range.to)) return false
-      proposeSuggestion(tr, { id, kind: change.text === '' ? 'delete' : 'replace', ...range, ...(change.text === '' ? {} : { text: change.text }) })
-      return true
+      return write(tr, id, { start: block.pos, letters, inserted })
     }
   }
 }
+
+/** Writes `right` as a suggestion on the rule's line. The writer answers false also when its words are being changed already. */
+export const correctRule = (rule: RuleInText, right: string): LiveWriter =>
+  onRuleLine(rule, (tr, id, { start: lineStart, letters, inserted }) => {
+    const text = letters.map((l) => l.char).join('')
+    const start = text.length - splitRuleRef(text.trimStart()).rest.length
+    const change = changedWords(text.slice(start), right)
+    if (!change) return false
+    const gone = letters.slice(start + change.from, start + change.to)
+    if (gone.length === 0) {
+      const before = letters[start + change.from - 1]
+      const after = letters[start + change.from]
+      if (before?.fixed && after?.fixed) return false
+      const at = after?.pos ?? (before ? before.pos + 1 : lineStart)
+      proposeSuggestion(tr, { id, kind: 'insert', from: at, to: at, text: change.text })
+      return true
+    }
+    const range = { from: gone[0]!.pos, to: gone.at(-1)!.pos + 1 }
+    if (gone.some((l) => l.fixed) || inserted.some((pos) => pos > range.from && pos < range.to)) return false
+    proposeSuggestion(tr, { id, kind: change.text === '' ? 'delete' : 'replace', ...range, ...(change.text === '' ? {} : { text: change.text }) })
+    return true
+  })
+
+/** Puts a line in italics that says why in the place of the rule, its id included. The writer answers false also when anything on the line waits for a decision. */
+export const takeRuleOut = (rule: RuleInText, why: string): LiveWriter =>
+  onRuleLine(rule, (tr, id, { letters, inserted }) => {
+    if (letters.length === 0 || inserted.length > 0 || letters.some((l) => l.fixed && l.char !== '\ufffc')) return false
+    const { schema } = tr.doc.type
+    const to = letters.at(-1)!.pos + 1
+    tr.addMark(letters[0]!.pos, to, suggestionMark(schema, 'delete', id))
+    tr.insert(to, schema.text(removedRuleNote(why).slice(1, -1), [schema.marks.italic!.create(), suggestionMark(schema, 'insert', id)]))
+    return true
+  })

@@ -472,6 +472,11 @@ describe('the registry', () => {
       'specs.recovery.updateArea': 'specs.recovery_runs',
       'specs.recovery.splitArea': 'specs.recovery_runs',
       'specs.recovery.mergeAreas': 'specs.recovery_runs',
+      'specs.rechecks.create': 'specs.feature_rechecks',
+      'specs.rechecks.start': 'specs.feature_rechecks',
+      'specs.rechecks.stop': 'specs.feature_rechecks',
+      'specs.rechecks.settle': 'specs.feature_rechecks',
+      'specs.rechecks.takeLines': 'specs.feature_rechecks',
       // SGN-3: new files and templates (a made file can be downloaded and a template taken away without it)
       'specs.documentFiles.createForDocument': 'specs.document_files',
       'specs.documentFiles.create': 'specs.document_files',

@@ -84,6 +84,7 @@ import { registerCodeImportResolver } from './specs/code-imports/store.ts'
 import { registerLinkRecheckJobs, registerLinkRecheckPushes } from './specs/design-docs/push-rechecks.ts'
 import { linkCheckEnv, treeReadDeps } from './specs/design-docs/routes.ts'
 import { registerTreeReadJobs } from './specs/design-docs/tree-store.ts'
+import { registerFeatureRecheckJobs, startRechecks } from './specs/feature-rechecks/index.ts'
 import { registerRecoveryJobs } from './specs/recovery/jobs.ts'
 import { recoveryPlanEnv, recoveryWorkEnv } from './specs/recovery/routes.ts'
 import { registerRecoveryWork } from './specs/recovery/work.ts'
@@ -613,6 +614,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // hosts' webhook jobs run)
     const stopUrgentFixes = startUrgentFixes(urgentFixesEnv(deps), config.roles.has('worker') ? deps.git.bus : null)
     deps.lifecycle.onShutdown('specs.urgent_fixes', async () => stopUrgentFixes())
+    // RUL-7: the agent reads what changed in the code of a feature
+    const stopRechecks = startRechecks(deps)
+    deps.lifecycle.onShutdown('specs.feature_rechecks', async () => stopRechecks())
     // SAG-04: project events start automations (both roles enqueue the subscriber's job in the change's transaction);
     // GitHub pushes are taken where the github.webhook job runs (worker)
     const stopAutomations = startAutomationTriggers({ db, logger, bus: config.roles.has('worker') ? deps.git.bus : null })
@@ -957,6 +961,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // RPO-7: the plan of a long recovery run, the work on its areas, and those compared with the code once it ended
     registerRecoveryJobs(registry, () => recoveryPlanEnv(deps))
     registerRecoveryWork(registry, () => recoveryWorkEnv(deps))
+    // RUL-7: what changed in the code since the rules of the features were read, and the agent's reading of it
+    registerFeatureRecheckJobs(registry, deps)
     // BRN-3: a push to a connected repository's default branch re-checks the code links that point into it
     registerLinkRecheckJobs(registry, { enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     const removeLinkRecheckPushes = registerLinkRecheckPushes({ bus: deps.git.bus, db, logger, enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })

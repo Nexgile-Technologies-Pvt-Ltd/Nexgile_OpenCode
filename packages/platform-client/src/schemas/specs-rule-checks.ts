@@ -98,6 +98,11 @@ export const RuleCheck = z.strictObject({
   sentAt: Timestamp,
   /** Who said that this person knows. */
   passedBy: Person.nullable(),
+  /**
+   * RUL-7: they confirmed the rule, and its code changed: what the agent says instead (`suggestionId` in the document), or
+   * that the rule is gone (`text` null), and why. `right` keeps the rule as it is; `wrong` with `text` takes the new words.
+   */
+  proposal: z.strictObject({ suggestionId: Id, text: RuleText.nullable(), why: z.string().max(1_000), confirmedAt: Timestamp.nullable() }).nullable(),
   /** Their answer; null while it waits. */
   answer: Answered.nullable(),
   /** The correction in the document, and what became of it. */

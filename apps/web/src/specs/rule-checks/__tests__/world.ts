@@ -18,6 +18,7 @@ export const check = (n: number, over: Partial<RuleCheck> = {}): RuleCheck =>
     sentBy: { id: id(2), name: 'Eddie Editor' },
     sentAt: T0,
     passedBy: null,
+    proposal: null,
     answer: null,
     suggestion: null,
     openPoint: null,

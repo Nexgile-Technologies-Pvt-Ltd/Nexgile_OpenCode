@@ -178,6 +178,15 @@
   "feature_place_states": {
     "optional": true
   },
+  "feature_code_commits": {
+    "optional": true
+  },
+  "feature_recheck_items": {
+    "optional": true
+  },
+  "feature_rechecks": {
+    "optional": true
+  },
   "feature_rules": {
     "optional": true
   },
