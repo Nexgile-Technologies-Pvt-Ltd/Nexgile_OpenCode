@@ -6,6 +6,7 @@
  *
  * - 40 areas in two repositories, with a deployment and a crash in the middle: all done, in order, never two in one
  *   repository; each answer may read its area only; the estimate's range holds what it cost in the end.
+ * - Twelve repositories over two days: the second begins by itself, and the budget holds.
  * - Money: the budget, the limit of a day (also of two runs), an area's limit, a runner that says nothing any more.
  * - Failures: three tries of an area, five in a row, a lease that is over, an answer that ran out of time.
  * - The common list: one name and one title for one feature, also at the same moment; the pairs that a run proposes.
@@ -56,8 +57,11 @@ let chat: AgentChatEnv
 let runner: FakeRunnerCalls
 let A = ''
 let connection: SharedAiConnection
-const git = { alpha: '', beta: '' }
-const names = { alpha: '', beta: '' }
+/** The repositories by a short name: `alpha` and `beta`, and ten more for a system of twelve. */
+type ByName = Record<'alpha' | 'beta', string> & Record<string, string>
+const MORE = Array.from({ length: 10 }, (_, i) => `service-${String(i + 3).padStart(2, '0')}`)
+const git: ByName = { alpha: '', beta: '' }
+const names: ByName = { alpha: '', beta: '' }
 const P = {} as Record<Who, Person>
 const off = new Set<string>()
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
@@ -216,7 +220,7 @@ beforeAll(async () => {
   await w.t.admin`
     insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
     values (${installation}, ${A}, 'github', ${String(Date.now())}, 'acme', 'organization', 'selected', ${{ contents: 'read' }}::jsonb, ${P.owner.userId}, ${now}, ${now})`
-  for (const key of ['alpha', 'beta'] as const) {
+  for (const key of ['alpha', 'beta', ...MORE]) {
     git[key] = Bun.randomUUIDv7()
     names[key] = `acme-${stamp}/${key}`
     await w.t.admin`
@@ -317,21 +321,22 @@ function ok<T = RecoveryRun>(a: Answer): T {
 const inOrg = <T>(fn: Parameters<typeof w.t.db.withOrg<T>>[1]) => w.t.db.withOrg(A, fn, { userId: P.owner.userId })
 
 let n = 0
-type Plan = Array<{ place: string; repo?: 'alpha' | 'beta'; files?: number }>
-/** A project with the two repositories and a run whose plan has these areas, in this order. */
-async function planned(plan: Plan, opts: { withCovered?: boolean; withUnused?: boolean } = {}): Promise<Ids & { connections: Record<'alpha' | 'beta', string> }> {
+type Plan = Array<{ place: string; repo?: string; files?: number }>
+/** A project with the two repositories, and the others of the plan, and a run whose plan has these areas, in this order. */
+async function planned(plan: Plan, opts: { withCovered?: boolean; withUnused?: boolean } = {}): Promise<Ids & { connections: ByName }> {
   const by = { userId: P.owner.userId, source: 'person' as const }
   const at = new Date(w.clock.now)
   return inOrg(async (tx) => {
     const project = await createProject(tx, sctx, by, { name: `Recovery ${++n}`, key: `RW${n}`, description: 'RPO-7.2', visibility: 'private' })
     for (const [who, role] of [['editor', 'admin'], ['second', 'editor'], ['viewer', 'viewer']] as const) await putMember(tx, sctx, by, project.id, P[who].userId, role)
-    const connections = { alpha: (await connectRepository(tx, sctx, by, project.id, { gitRepositoryId: git.alpha })).id, beta: (await connectRepository(tx, sctx, by, project.id, { gitRepositoryId: git.beta })).id }
+    const connections: ByName = { alpha: '', beta: '' }
+    for (const key of new Set(['alpha', 'beta', ...plan.map((a) => a.repo ?? 'alpha')])) connections[key] = (await connectRepository(tx, sctx, by, project.id, { gitRepositoryId: git[key]! })).id
     const runId = Bun.randomUUIDv7()
     await insertRun(tx, { id: runId, projectId: project.id, filesPerArea: 100, withCovered: opts.withCovered ?? false, withTests: false, withUnused: opts.withUnused ?? false, repositoryIds: null, budgetUsd: null, createdAt: at, createdBy: P.editor.userId })
     await insertAreas(
       tx,
       { id: runId, projectId: project.id },
-      plan.map((a, i) => ({ id: Bun.randomUUIDv7(), position: i + 1, repositoryId: connections[a.repo ?? 'alpha'], repositoryName: names[a.repo ?? 'alpha'], name: a.place, paths: [{ path: a.place, files: a.files ?? 50 }], files: a.files ?? 50, state: 'waiting', reason: null, commitSha: 'a'.repeat(40) })),
+      plan.map((a, i) => ({ id: Bun.randomUUIDv7(), position: i + 1, repositoryId: connections[a.repo ?? 'alpha']!, repositoryName: names[a.repo ?? 'alpha']!, name: a.place, paths: [{ path: a.place, files: a.files ?? 50 }], files: a.files ?? 50, state: 'waiting', reason: null, commitSha: 'a'.repeat(40) })),
       at,
     )
     await writePlanned(tx, runId, [], at)
@@ -476,6 +481,46 @@ describe('a run without a person (RPO-7.2)', () => {
     expect(Number(((await w.t.admin`select count(*)::int as n from spec_documents where project_id = ${ids.projectId} and kind in ('feature', 'system_design')`) as Array<{ n: number }>)[0]!.n)).toBe(0)
     // one look at the end, and nothing is due any more
     expect(await look(ids)).toBe(false)
+  })
+})
+
+describe('a system of twelve repositories (epic RPO, #857)', () => {
+  test('is recovered over two days, with nobody pressing anything after the start, inside its budget', async () => {
+    const all = ['alpha', 'beta', ...MORE]
+    // two areas in each; the money of a day is enough for about half of them
+    const plan: Plan = all.flatMap((repo) => ['src/orders/', 'src/billing/'].map((place) => ({ place: `${place}${repo}/`, repo })))
+    const costs = (place: string) => 2 + (plan.findIndex((a) => a.place === place) % 5) * 0.25
+    Object.assign(limits, { orgDailyCostUsd: 40 })
+    script = (t) => (t.place === 'merge' ? noMerge : { ...(usual(t) as Act), costUsd: costs(t.place), minutes: 5 })
+    const start = w.clock.now
+    const ids = await started(plan, { budgetUsd: 80 })
+
+    // from here on the page is only read: the first day ends with its money, and the second begins by itself
+    await work(ids)
+    const evening = await run(ids)
+    expect(evening).toMatchObject({ state: 'paused', pause: 'daily_limit' })
+    expect(evening.areas.done).toBeGreaterThan(8)
+    expect(evening.areas.done).toBeLessThan(24)
+    const midnight = (Math.floor(start / 86_400_000) + 1) * 86_400_000
+    expect(w.clock.now).toBeLessThan(midnight)
+    w.clock.now = midnight
+    await work(ids)
+
+    const end = await run(ids)
+    expect(problems).toEqual([])
+    expect(end).toMatchObject({ state: 'done', pause: null, areas: { waiting: 0, running: 0, done: 24, failed: 0, left_out: 0 } })
+    expect(end.spentUsd).toBe(sum([...plan.map((a) => costs(a.place)), 0.1]))
+    expect(end.spentUsd).toBeLessThanOrEqual(80)
+    // two days, each inside what a day may cost
+    const byDay = new Map<string, number>()
+    for (const j of await jobs(ids)) byDay.set(j.finishedAt!.toISOString().slice(0, 10), (byDay.get(j.finishedAt!.toISOString().slice(0, 10)) ?? 0) + j.cost)
+    expect([...byDay.keys()]).toHaveLength(2)
+    for (const spent of byDay.values()) expect(spent).toBeLessThanOrEqual(40)
+    // each of the twelve has its features and designs, each written from its own code
+    expect(await documents(ids)).toHaveLength(48)
+    const done = await areas(ids)
+    for (const repo of all) expect(done.filter((a) => a.repository.fullName === names[repo]).map((a) => [a.state, a.documents])).toEqual([['done', 2], ['done', 2]])
+    for (const t of turns.filter((o) => o.place !== 'merge')) expect(t.req.reads).toEqual({ repository: names[plan.find((a) => a.place === t.place)!.repo!]!, places: [t.place] })
   })
 })
 

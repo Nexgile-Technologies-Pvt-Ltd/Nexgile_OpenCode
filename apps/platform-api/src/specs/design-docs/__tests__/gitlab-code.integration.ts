@@ -341,6 +341,37 @@ describe('a project with both', () => {
     expect(c.totals).toMatchObject({ files: 12, covered: 3 })
   })
 
+  test('a feature with links into repositories on GitHub, GitLab, Azure DevOps and Bitbucket: each link is checked on its own server (epic RPO, #857)', async () => {
+    const hosts = ['github', 'gitlab', 'azure_devops', 'bitbucket'] as const
+    const m = await aProject(hosts.map((h) => git[h]))
+    const made = await app.call(P.owner, 'POST', `${org()}/spec-projects/${m.projectId}/documents`, { kind: 'feature', name: `feature-${++n}`, title: 'Pay an invoice' })
+    expect(made.status).toBe(201)
+    // in each one a file with its line, a folder, a file that is not there and a line past the end
+    const inEach = hosts.map((h) => `- ${h}: #[[file:${names[h]}//src/billing/invoice.ts#L12]] #[[folder:${names[h]}//src/billing]] #[[file:${names[h]}//src/billing/gone.ts]] #[[file:${names[h]}//src/billing/invoice.ts#L13]]`)
+    await write(made.body.id, `# Pay an invoice\n\n## Overview\n\n${inEach.join('\n')}\n`)
+    expect((await run(LINK_CHECK_JOB)).filter(Boolean)).toEqual([])
+
+    const l = await links(made.body.id)
+    expect(statuses(l)).toEqual(
+      Object.fromEntries(
+        hosts.flatMap((h) => [
+          [`${names[h]}//src/billing/invoice.ts#L12`, 'ok'],
+          [`${names[h]}//src/billing`, 'ok'],
+          [`${names[h]}//src/billing/gone.ts`, 'missing'],
+          [`${names[h]}//src/billing/invoice.ts#L13`, 'missing'],
+        ]),
+      ),
+    )
+    // each repository was read at a commit of its own, without a problem
+    expect(l.items.map((i) => i.repository?.id)).toEqual(m.at.flatMap((id) => [id, id, id, id]))
+    expect(l.items.filter((i) => !/^[0-9a-f]{40}$/.test(i.checkedCommitSha ?? ''))).toEqual([])
+    expect(l.check).toMatchObject({ repositoryId: m.at[0], error: null })
+    expect(l.check.others!.map((o) => [o.repositoryId, o.error]).sort()).toEqual(m.at.slice(1).map((id) => [id, null]).sort())
+    // and its files count as covered there
+    const c = await coverage(m.projectId)
+    expect(c.repositories.map((r) => [r.fullName, r.covered, r.error])).toEqual(hosts.map((h) => [names[h], 2, null]))
+  })
+
   test('a path that is missing in the GitHub repository is looked up in the GitLab one, with its groups in the suggestion', async () => {
     gitlab.commitFiles(GITLAB_PROJECT, 'main', { 'mobile/pay.ts': 'export {}\n' }, 'Pay on phones')
     const m = await aProject([git.github, git.gitlab])
