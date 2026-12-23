@@ -197,7 +197,7 @@ import { GITHUB_WAKE_WINDOW_SECONDS } from '../../apps/platform-api/src/modules/
 import { OBJECT_CLASSES } from '../../apps/platform-api/src/modules/storage/classes.ts'
 import { PERIOD_LIMITS, type LimitKey } from '../../apps/platform-api/src/modules/usage/limits.ts'
 import { STREAMS_PER_USER } from '../../apps/platform-api/src/notifications/stream.ts'
-import { GUEST_INVITATIONS_PER_ORG_DAY, GUEST_INVITATIONS_PER_ORG_HOUR } from '../../apps/platform-api/src/specs/guests/routes.ts'
+import { GUEST_INVITATIONS_PER_ORG_DAY, GUEST_INVITATIONS_PER_ORG_HOUR } from '../../apps/platform-api/src/specs/guests/invitation-quota.ts'
 import { CHECKS_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/specs/checks/handlers.ts'
 import { CHECKS_MAX_QUEUED, CHECKS_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/checks/runner.ts'
 import { COMPARED_FILE_BYTES } from '../../apps/platform-api/src/specs/code-imports/comparison.ts'

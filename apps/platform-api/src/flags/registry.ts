@@ -1439,6 +1439,38 @@ export const FLAGS = [
     enforcedIn: 'the route gate of the four changes, and `scopeOn` in specs/scope/flag.ts, which the board, the work items, the checks and read_spec_document read',
   },
   {
+    key: 'specs.question_sets',
+    description:
+      'Questions for each role (SCP-6): while off, no set is written, sent or answered and no answer is read (403 feature_disabled), the link of somebody who is asked opens nothing, the agent proposes none, nobody is reminded, and no set is closed. What was asked and answered stays, as do the suggestions and open points made from it; a set whose last day passed meanwhile is closed within the hour after the flag is on again.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {
+      routes: [
+        'specs.questionSets.list',
+        'specs.questionSets.create',
+        'specs.questionSets.send',
+        'specs.questionSets.get',
+        'specs.questionSets.save',
+        'specs.questionSets.delete',
+        'specs.questionSets.close',
+        'specs.questionSets.until',
+        'specs.questionSets.addPerson',
+        'specs.questionSets.removePerson',
+        'specs.questionSets.remind',
+        'specs.questionAnswers.list',
+        'specs.questionAnswers.settle',
+        'specs.questionSets.mine',
+        'specs.questionSets.answer',
+        'guest.questionSets.list',
+        'guest.questionSets.get',
+        'guest.questionSets.answer',
+      ],
+    },
+    enforcedIn: 'the route gate, and `questionSetsOn` in specs/question-sets/flag.ts, which the hourly job and the agent tools read',
+  },
+  {
     key: 'specs.past_versions',
     description:
       "The history a document had before Nexgile (JSY-5): while off, nobody takes an earlier version or approval over (403 feature_disabled): not by hand, from a file, a table or a connected source, and a job that waits to read a file ends feature_disabled. What was taken over stays readable, also in an export, and can still be removed.",

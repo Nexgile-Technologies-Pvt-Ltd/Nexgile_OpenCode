@@ -145,6 +145,7 @@ import { qualityHandlers } from './quality.ts'
 import { controlHandlers } from './controls/handlers.ts'
 import { demandHandlers } from './demands/handlers.ts'
 import { topicHandlers } from './topics/routes.ts'
+import { questionSetHandlers } from './question-sets/routes.ts'
 import { scopeHandlers } from './scope/routes.ts'
 import { workItemHandlers } from './work-items/routes.ts'
 import { savedViewHandlers } from './work-items/view-routes.ts'
@@ -285,6 +286,7 @@ export function specsHandlers(
     ...controlHandlers(deps),
     ...topicHandlers(deps),
     ...scopeHandlers(deps),
+    ...questionSetHandlers(deps),
     ...shareHandlers(deps),
     ...rehearsalHandlers(deps),
     ...findingHandlers(deps),
