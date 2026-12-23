@@ -1,0 +1,108 @@
+/**
+ * The rules of a Bitbucket connection on the Git settings page (RPO-4, #973), without React: the form's fields and what is
+ * wrong with them, the requests it makes, and the words for each refusal (`BITBUCKET_PROBLEMS`), which name what is missing
+ * and who can give it. The address says how much is connected: a workspace, one of its projects, or one repository. The
+ * server reads it (`modules/git/bitbucket/place.ts`); the form only finds what cannot be one.
+ */
+import type { CreateConnectionBody } from '@nexgile/platform-client'
+import type { FieldProblems } from '../components/use-checked-form'
+import { endsProblem, secretProblem } from './connection-model'
+import { hostRefusal, problemKeyOf, type HostRefusal } from './host-connection-model'
+import { expiresAtOf } from './secret-rules'
+
+export interface BitbucketForm {
+  address: string
+  token: string
+  /** `yyyy-mm-dd`, or empty. */
+  ends: string
+}
+export type BitbucketField = keyof BitbucketForm
+
+export const FIELD_LABELS: Readonly<Record<BitbucketField, string>> = {
+  address: 'web.settings.git.bitbucket.address',
+  token: 'web.settings.git.bitbucket.token',
+  ends: 'web.settings.connections.form.ends',
+}
+
+/** An empty form, or the one for a new token of the connection at `address`. */
+export const bitbucketForm = (address = ''): BitbucketForm => ({ address, token: '', ends: '' })
+
+/** Without what must not stay in memory once it was sent or the dialog closed. */
+export const withoutToken = (form: BitbucketForm): BitbucketForm => ({ ...form, token: '' })
+
+const SLUG = /^[a-z0-9_.-]{1,128}$/i
+
+/**
+ * What an address at Bitbucket Cloud names, as the page writes it: `contoso`, `contoso/SHOP` for a project, `contoso/shop`
+ * for a repository. Null when it cannot be one.
+ */
+export function placeName(text: string): string | null {
+  const given = text.trim()
+  if (!given || /\s/.test(given)) return null
+  const ssh = /^(?:ssh:\/\/)?git@(?:ssh\.)?bitbucket\.org[:/](.+)$/i.exec(given)
+  let path = ssh?.[1]
+  if (path === undefined) {
+    const address = /^[a-z][a-z0-9+.-]*:\/\//i.test(given) ? given : `https://${given}`
+    if (!URL.canParse(address)) return null
+    const url = new URL(address)
+    if (url.protocol !== 'https:' || url.password || url.port || url.hostname.replace(/^www\./, '') !== 'bitbucket.org') return null
+    path = url.pathname
+  }
+  const [workspace, second, third, key] = path.split('/').filter(Boolean)
+  if (!workspace || !SLUG.test(workspace)) return null
+  if (second === undefined) return workspace
+  if (second === 'workspace') return third === 'projects' && key ? `${workspace}/${key.toUpperCase()}` : workspace
+  const repository = second.replace(/\.git$/i, '')
+  return SLUG.test(repository) ? `${workspace}/${repository}` : null
+}
+
+/** What is wrong with the form before it is sent. */
+export function bitbucketProblems(form: BitbucketForm, now: Date): FieldProblems<BitbucketField> {
+  const out: FieldProblems<BitbucketField> = {}
+  if (!form.address.trim()) out.address = { key: 'web.settings.git.bitbucket.addressMissing' }
+  else if (!placeName(form.address)) out.address = { key: 'web.settings.git.bitbucket.problem.addressInvalid' }
+  const token = secretProblem(form.token, 'web.settings.connections.form.tokenMissing', TOKEN_MAX_CHARS)
+  if (token) out.token = token
+  const ends = endsProblem(form.ends, now)
+  if (ends) out.ends = ends
+  return out
+}
+
+/** As the server takes one. */
+const TOKEN_MAX_CHARS = 512
+
+export const tokenBody = (form: BitbucketForm) => ({ token: form.token.trim(), expiresAt: expiresAtOf(form.ends) })
+
+export const connectBody = (form: BitbucketForm): CreateConnectionBody => ({
+  provider: 'bitbucket',
+  baseUrl: form.address.trim(),
+  label: (placeName(form.address) ?? form.address.trim()).slice(0, 80),
+  ...tokenBody(form),
+})
+
+// ── refusals ─────────────────────────────────────────────────────────────────
+
+const PROBLEM_KEYS: Readonly<Record<string, string>> = {
+  address_invalid: 'web.settings.git.bitbucket.problem.addressInvalid',
+  workspace_unknown: 'web.settings.git.bitbucket.problem.workspaceUnknown',
+  repository_unknown: 'web.settings.git.bitbucket.problem.repositoryUnknown',
+  no_repository: 'web.settings.git.bitbucket.problem.noRepository',
+  token_refused: 'web.settings.git.bitbucket.problem.tokenRefused',
+  scope_missing: 'web.settings.git.bitbucket.problem.scopeMissing',
+  token_for_repository: 'web.settings.git.bitbucket.problem.tokenForRepository',
+  credential_expired: 'web.settings.git.bitbucket.problem.credentialExpired',
+  too_large: 'web.settings.git.bitbucket.problem.tooLarge',
+  address_blocked: 'web.settings.connections.problem.addressPrivate',
+  too_many_requests: 'web.settings.git.bitbucket.problem.tooManyRequests',
+  unreachable: 'web.settings.git.bitbucket.problem.unreachable',
+}
+export const bitbucketProblemKey = (reason: string | null): string => problemKeyOf(PROBLEM_KEYS, reason)
+
+const FIELDS: Readonly<Record<string, BitbucketField>> = { baseUrl: 'address', token: 'token', expiresAt: 'ends' }
+
+/** The words for a refused connection or token; the ones about a field go under it. A new token's form has no address: what the server says of it stands under the token. */
+export const bitbucketRefusal = (error: unknown, replacing = false): HostRefusal<BitbucketField> =>
+  hostRefusal(error, PROBLEM_KEYS, (path) => {
+    const field = Object.hasOwn(FIELDS, path) ? FIELDS[path]! : null
+    return field === 'address' && replacing ? 'token' : field
+  })

@@ -25,8 +25,8 @@ import { FIELD } from '../../apps/platform-api/test/fakes/azure-processes.ts'
 import { madeUpCertificate, type AppCertificate } from '../../apps/platform-api/test/fakes/certificate.ts'
 import type { AddWorkItem, ChangeWorkItem } from '../../apps/platform-api/test/fakes/fake-azure-boards.ts'
 import { createFakeAzureDevOps, type AccessLevel, type FakeAzureDevOps, type ProjectRole } from '../../apps/platform-api/test/fakes/fake-azure-devops.ts'
-import { serveSources, type FaultMatch, type SourceFake, type SourceFault, type SourceServer } from '../../apps/platform-api/test/fakes/source-server.ts'
-import { refuseOutsideDevelopment } from './guard.ts'
+import { serveSources, type SourceServer } from '../../apps/platform-api/test/fakes/source-server.ts'
+import { BadCommand, failCommand, need, ownPages, portOf, runMadeUp, type Commands, type Input } from './made-up-server.ts'
 import { deliverHere } from './webhooks.ts'
 
 export const FAKE_AZURE_DEVOPS_PORT = 4141
@@ -145,15 +145,7 @@ function fillBoards(azure: FakeAzureDevOps, org: ReturnType<FakeAzureDevOps['org
 
 // ── commands ───────────────────────────────────────────────────────────────
 
-type Input = Record<string, any>
-
-class BadCommand extends Error {}
-
-function commandsOf({ azure, server }: FakeAzureDevOpsServer): Record<string, { takes: string; run(input: Input): unknown }> {
-  const need = <T>(value: T | null | undefined, what: string): T => {
-    if (value === undefined || value === null || value === '') throw new BadCommand(`${what} is missing`)
-    return value
-  }
+function commandsOf(azure: FakeAzureDevOps, server: () => SourceServer): Commands {
   const orgOf = (i: Input) => azure.organisation(need(i.organisation, 'organisation'))
   return {
     app: {
@@ -269,100 +261,43 @@ function commandsOf({ azure, server }: FakeAzureDevOpsServer): Record<string, { 
       },
     },
     throttle: { takes: '{ retryAfter?, remaining?, limit?, reset?, times? }: the next answers say to slow down, with status 200 as Azure DevOps does', run: ({ times, ...headers }) => azure.throttle(headers, times) },
-    fail: {
-      takes: '{ match: { method?, host?, path?, skip?, times? }, fault: { kind: "status", status, retryAfter? } | { kind: "slow", ms } | { kind: "cut", afterBytes? } } orders a failure; { clear: true } takes every one back',
-      run(i) {
-        if (i.clear) return server.clearFaults()
-        const fault = need(i.fault, 'fault') as SourceFault
-        if (!['status', 'slow', 'cut'].includes(fault.kind)) throw new BadCommand('fault.kind is status, slow or cut')
-        server.fail((i.match ?? {}) as FaultMatch, fault)
-      },
-    },
-  }
-}
-
-/** The server under its own name: health, what is in it, and the commands. */
-function ownPages(made: () => FakeAzureDevOpsServer): SourceFake {
-  const json = (status: number, body: object) => ({ status, body })
-  const mine = (host: string) => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)
-  let commands: ReturnType<typeof commandsOf> | null = null
-  return {
-    answersFor: mine,
-    failure: status => json(status, { error: 'ordered' }),
-    handle(request) {
-      const { pathname } = request.url
-      if (pathname === '/healthz') return json(200, { ok: true })
-      const { azure, certificate, server } = made()
-      commands ??= commandsOf(made())
-      if (pathname === '/_dev' && request.method === 'GET') {
-        const { organisation, app, certificateApp, stakeholder, person, boards, boardsWriter } = DEV_AZURE_DEVOPS
-        return json(200, {
-          organisation: `https://dev.azure.com/${organisation}`,
-          tenant: azure.tenantName,
-          tenantId: azure.tenantId,
-          apps: { app, certificateApp: { ...certificateApp, ...certificate }, stakeholder },
-          person,
-          repositories: REPOSITORIES.map(([project, name]) => `${project}/${name}`),
-          boards,
-          boardsWriter,
-          commands: Object.fromEntries(Object.entries(commands).map(([name, c]) => [`POST /_dev/${name}`, c.takes])),
-        })
-      }
-      if (pathname === '/_dev/requests' && request.method === 'GET') return json(200, { requests: server.requests, last: server.seen.filter(s => !mine(s.host)).slice(-200) })
-      const command = commands[/^\/_dev\/(\w+)$/.exec(pathname)?.[1] ?? '']
-      if (!command) return json(404, { error: 'not here: GET /_dev lists the commands' })
-      if (request.method !== 'POST') return json(405, { error: `POST ${pathname} takes ${command.takes}` })
-      try {
-        const done = (command.run(JSON.parse(Buffer.from(request.body).toString() || '{}') as Input) as object | undefined) ?? { ok: true }
-        deliverHere(azure.messages())
-        return json(200, done)
-      } catch (error) {
-        return json(400, { error: (error as Error).message, takes: command.takes })
-      }
-    },
+    fail: failCommand(server),
   }
 }
 
 export async function startFakeAzureDevOps(options: { port?: number; hostname?: string } = {}): Promise<FakeAzureDevOpsServer> {
   const azure = createFakeAzureDevOps()
   const certificate = fill(azure)
-  let made: FakeAzureDevOpsServer | null = null
-  const server = await serveSources([azure, ownPages(() => made!)], { port: options.port ?? FAKE_AZURE_DEVOPS_PORT, hostname: options.hostname })
-  made = { server, azure, certificate }
+  let made: SourceServer | null = null
+  const server = () => made!
+  const deliver = () => deliverHere(azure.messages())
+  const holds = () => {
+    const { organisation, app, certificateApp, stakeholder, person, boards, boardsWriter } = DEV_AZURE_DEVOPS
+    return {
+      organisation: `https://dev.azure.com/${organisation}`,
+      tenant: azure.tenantName,
+      tenantId: azure.tenantId,
+      apps: { app, certificateApp: { ...certificateApp, ...certificate }, stakeholder },
+      person,
+      repositories: REPOSITORIES.map(([project, name]) => `${project}/${name}`),
+      boards,
+      boardsWriter,
+    }
+  }
+  made = await serveSources([azure, ownPages({ server, holds, commands: commandsOf(azure, server), done: deliver })], { port: options.port ?? FAKE_AZURE_DEVOPS_PORT, hostname: options.hostname })
   // a change that Nexgile sent brings a message too, as a change by hand does
-  const messages = setInterval(() => deliverHere(azure.messages()), 250)
+  const messages = setInterval(deliver, 250)
   messages.unref()
-  const stop = server.stop.bind(server)
-  server.stop = () => (clearInterval(messages), stop())
-  return made
+  const stop = made.stop.bind(made)
+  made.stop = () => (clearInterval(messages), stop())
+  return { server: made, azure, certificate }
 }
 
-export function parseArgs(argv: readonly string[], env: Record<string, string | undefined> = process.env): { port: number } {
-  let port = Number(env.NEXGILE_DEV_AZURE_DEVOPS_PORT || FAKE_AZURE_DEVOPS_PORT)
-  for (let i = 0; i < argv.length; i++) {
-    if (argv[i] !== '--port') throw new Error(`unknown option ${argv[i]}`)
-    port = Number(argv[++i])
-  }
-  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`--port ${port} is not a port number`)
-  return { port }
-}
-
-async function main(): Promise<void> {
-  refuseOutsideDevelopment('fake-azure-devops')
-  const { port } = parseArgs(process.argv.slice(2))
-  const { server, azure } = await startFakeAzureDevOps({ port })
-  console.log(`[fake-azure-devops] listening on ${server.url}: https://dev.azure.com/${DEV_AZURE_DEVOPS.organisation}, tenant ${azure.tenantName} (made up); what to enter in Nexgile and the commands: ${server.url}/_dev`)
-  const stop = async () => {
-    await server.stop()
-    process.exit(0)
-  }
-  process.on('SIGINT', stop)
-  process.on('SIGTERM', stop)
-}
+export const parseArgs = (argv: readonly string[], env: Record<string, string | undefined> = process.env) => portOf(argv, env.NEXGILE_DEV_AZURE_DEVOPS_PORT, FAKE_AZURE_DEVOPS_PORT)
 
 if (import.meta.main) {
-  main().catch((error) => {
-    console.error(`[fake-azure-devops] ${error instanceof Error ? error.message : String(error)}`)
-    process.exit(1)
+  runMadeUp('fake-azure-devops', async () => {
+    const { server, azure } = await startFakeAzureDevOps(parseArgs(process.argv.slice(2)))
+    return { server, says: `https://dev.azure.com/${DEV_AZURE_DEVOPS.organisation}, tenant ${azure.tenantName} (made up)` }
   })
 }

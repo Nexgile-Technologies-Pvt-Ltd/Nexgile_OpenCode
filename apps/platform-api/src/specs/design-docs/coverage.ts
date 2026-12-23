@@ -302,7 +302,7 @@ export interface CoverageEnv extends CodeRulesEnv {
   githubConfigured: boolean
   /** `specs.submodules` for the organisation (RPO-11); on when not given (unit tests). */
   submodules?: (orgId: string) => boolean
-  /** False while the switch of a host is off for the organisation (`specs.gitlab_code`, `cloud.azure_devops`): its repositories are not read. On when not given. */
+  /** False while the switch of a host is off for the organisation (`specs.gitlab_code`, `cloud.azure_devops`, `cloud.bitbucket`): its repositories are not read. On when not given. */
   hostOn?: (orgId: string, provider: string) => boolean
   metrics?: Pick<LinkCheckMetrics, 'treeCache'>
 }

@@ -142,7 +142,7 @@ approved them (display names, never email addresses), the number of work items a
 findings (they do not stop the export) and a link back to the project. It never holds comments.
 
 **What an export publishes.** The documents' text, the workflow (phases and approval state), approvers' display names
-and work item keys go into the customer's repository on GitHub, GitLab or Azure DevOps, where everyone with access to that repository can
+and work item keys go into the customer's repository on GitHub, GitLab, Azure DevOps or Bitbucket, where everyone with access to that repository can
 read them, and stay in its history after the pull request is closed.
 
 ### Limits
@@ -168,7 +168,8 @@ read them, and stay in its history after the pull request is closed.
 For a GitLab repository the export and the import answer `gitlab_refused`, `gitlab_unavailable`, `gitlab_rate_limited` and
 `gitlab_access_unavailable` ([Git hosts](../cloud/git-hosts.md#spec-export-as-a-merge-request)). For one on Azure DevOps they are
 `azure_devops_refused`, `azure_devops_unavailable`, `azure_devops_rate_limited` and `azure_devops_access_unavailable`
-([Git hosts](../cloud/git-hosts.md#files-exports-and-drift-checks)).
+([Git hosts](../cloud/git-hosts.md#files-exports-and-drift-checks)), and on Bitbucket the same with `bitbucket_`, with
+`bitbucket_scope_missing` for a token that may not write ([Git hosts](../cloud/git-hosts.md#bitbucket)).
 
 An expired GitHub token is renewed once during the export without anyone noticing. A deploy during an export does not
 lose it: it carries on from the last step it finished, and opens exactly one pull request.

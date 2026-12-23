@@ -121,7 +121,7 @@ describe('the status line', () => {
     expect(admin).toContain('data-repo-status-import=""')
     const gone = render(createElement(StatusRows, { statuses: [status({ repository: 'acme/specs', provider: 'gitlab', removed: true })], mayExport: true, mayImport: true, onExport: noop, onImport: noop }))
     expect(textOf(gone)).toBe('acme/specs Removed from the GitLab connection')
-    expect([importsFrom('github'), importsFrom('gitlab'), importsFrom('azure_devops'), importsFrom('generic'), importsFrom(undefined)]).toEqual([true, true, true, false, true])
+    expect([importsFrom('github'), importsFrom('gitlab'), importsFrom('azure_devops'), importsFrom('bitbucket'), importsFrom('generic'), importsFrom(undefined)]).toEqual([true, true, true, true, false, true])
   })
 
   test('RPO-3.2, an Azure DevOps repository: its pull request as !N, Import, and gone from the connection', () => {
@@ -132,6 +132,16 @@ describe('the status line', () => {
     expect(admin).toContain(`href="${url}"`)
     const gone = render(createElement(StatusRows, { statuses: [status({ repository: 'contoso/Fabrikam/shop', provider: 'azure_devops', removed: true })], mayExport: true, mayImport: true, onExport: noop, onImport: noop }))
     expect(textOf(gone)).toBe('contoso/Fabrikam/shop Removed from the Azure DevOps connection')
+  })
+
+  test('RPO-4, a Bitbucket repository: its pull request as #N, Import, and gone from the connection', () => {
+    const url = 'https://bitbucket.org/contoso/web/pull-requests/9'
+    const row = status({ repository: 'contoso/web', provider: 'bitbucket', lastExport: { id: '00000000-0000-4000-8000-000000000604', status: 'opened', baseBranch: 'main', pullRequest: { number: 9, url }, error: null, at: '2026-12-04T09:00:00.000Z' }, changedThere: ['.nexgile/specs/demo/tasks.md'] })
+    const admin = render(createElement(StatusRows, { statuses: [row], mayExport: true, mayImport: true, onExport: noop, onImport: noop }))
+    expect(textOf(admin)).toBe('contoso/web In sync with main at abc1234 Export PR #9 open Repository changed 1 file since last sync Import Export Import')
+    expect(admin).toContain(`href="${url}"`)
+    const gone = render(createElement(StatusRows, { statuses: [status({ repository: 'contoso/web', provider: 'bitbucket', removed: true })], mayExport: true, mayImport: true, onExport: noop, onImport: noop }))
+    expect(textOf(gone)).toBe('contoso/web Removed from the Bitbucket connection')
   })
 
   test("RUN-19: an export's request in words by its address: a merge request on GitLab (also under a sub-path), else a pull request", () => {
@@ -180,6 +190,18 @@ describe('refusals', () => {
     expect(repoProblem(err('conflict', { reason: 'azure_devops_refused', hostStatus: 403, endpoint: 'pushes.create' })).key).toBe('specs.repo.errors.azureDevOpsRefused')
     for (const reason of ['azure_devops_unavailable', 'azure_devops_rate_limited']) expect(repoProblem(err('unavailable', { reason, hostStatus: 503 }, 503))).toEqual({ key: 'specs.repo.errors.azureDevOpsUnavailable', retryable: true })
     expect(repoProblem(err('conflict', { reason: 'repository_removed', provider: 'azure_devops' })).key).toBe('specs.repo.errors.repositoryRemovedAzureDevOps')
+  })
+
+  test("RPO-4, Bitbucket's reasons: the scope by its name, the token refused, a refusal, busy (retryable), turned off, a repository gone from the connection", () => {
+    const missing = repoProblem(err('conflict', { reason: 'bitbucket_scope_missing', scope: 'pullrequest:write' }))
+    expect(en(missing.key, missing.values)).toBe("The connection's token may not do this. It needs the scope pullrequest:write in Bitbucket.")
+    expect(repoProblem(err('conflict', { reason: 'bitbucket_access_unavailable', cause: 'credential_expired' })).key).toBe('specs.repo.errors.bitbucketAccessUnavailable')
+    expect(repoProblem(err('conflict', { reason: 'bitbucket_access_unavailable', cause: 'turned_off' })).key).toBe('specs.repo.errors.disabled')
+    expect(repoProblem(err('conflict', { reason: 'bitbucket_refused', hostStatus: 403, endpoint: 'src.create' })).key).toBe('specs.repo.errors.bitbucketRefused')
+    for (const reason of ['bitbucket_unavailable', 'bitbucket_rate_limited']) expect(repoProblem(err('unavailable', { reason, hostStatus: 503 }, 503))).toEqual({ key: 'specs.repo.errors.bitbucketUnavailable', retryable: true })
+    expect(repoProblem(err('conflict', { reason: 'repository_removed', provider: 'bitbucket' })).key).toBe('specs.repo.errors.repositoryRemovedBitbucket')
+    // a provider that no version of the app knows, and none
+    for (const details of [{ provider: 'constructor' }, {}]) expect(repoProblem(err('conflict', { reason: 'repository_removed', ...details })).key).toBe('specs.repo.errors.repositoryRemoved')
   })
 
   test("RUN-19, GitLab's reasons: the api scope sentence, the token refused, a refusal, busy (retryable), a project gone from the connection", () => {

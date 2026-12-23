@@ -1260,7 +1260,7 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `billing.portal`: billing checkouts and portal sessions started | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `specs.repositories.rescan`: re-scans of a repository's pull requests (SPC-12), across every project connected to it | repository | 1 | 10 min | 429 `rescan_too_soon` with `Retry-After` | SPC-12 |
 | `git.install`: GitHub App installations started | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
-| `git.connections.create`: connections to GitLab, Azure DevOps and generic servers created, refused ones included | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `git.connections.create`: connections to GitLab, Azure DevOps, Bitbucket and generic servers created, refused ones included | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.connections.rotate`: connection token rotations, refused ones included | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.connections.webhook`: webhook setups of GitLab and Azure DevOps connections (each replaces the previous key or secret) | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.gitlab`: deliveries of one GitLab connection | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 20 | 1 s | 202 and dropped, logged `gitlab_webhook_dropped` (GitLab disables a webhook that keeps failing); counted once the signature or secret token is good | PLT-05 |

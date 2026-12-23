@@ -13,11 +13,12 @@ import { createElement } from 'react'
 import { GUIDE_FILES, readGuide } from '../../guides/guides'
 import { inlineText } from '../../legal/markdown'
 import { en, render } from '../../specs/__tests__/fixtures'
-import { AzureDevOpsConnection } from '../pages/AzureDevOpsConnection'
 import { HookValues } from '../pages/AzureDevOpsHooksDialog'
-import { azureForm, azureProblemKey, azureProblems, azureRefusal, azureState, connectBody, FIELD_LABELS, METHOD_KEYS, organisationName, SIGN_IN_METHODS, signInOf, withoutSignIn, type AzureForm } from '../pages/azure-devops-model'
+import { azureForm, azureProblemKey, azureProblems, azureRefusal, connectBody, FIELD_LABELS, METHOD_KEYS, organisationName, SIGN_IN_METHODS, signInOf, withoutSignIn, type AzureForm } from '../pages/azure-devops-model'
+import { ConnectionCredential } from '../pages/ConnectionCredential'
 import { ConnectionFunctions } from '../pages/ConnectionFunctions'
 import { azureFunctions } from '../pages/git-model'
+import { connectionState } from '../pages/host-connection-model'
 
 const REPO = resolve(import.meta.dir, '../../../../..')
 const NOW = new Date(2026, 11, 23, 12)
@@ -142,10 +143,10 @@ describe('a refusal', () => {
 describe('the card', () => {
   const at = (days: number) => new Date(NOW.getTime() + days * 86_400_000).toISOString()
   const connection: GitConnection = { baseUrl: 'https://dev.azure.com/contoso', host: 'dev.azure.com', label: 'contoso', scopes: [], canPush: true, signIn: 'certificate', tenant: 'contoso.onmicrosoft.com', clientId: CLIENT, credentialState: 'valid', tokenExpiresAt: at(300), validatedAt: at(-1), lastError: null, webhook: false }
-  const shown = (change: Partial<GitConnection>) => render(createElement(AzureDevOpsConnection, { connection: { ...connection, ...change }, now: NOW.getTime() }))
+  const shown = (change: Partial<GitConnection>) => render(createElement(ConnectionCredential, { connection: { ...connection, ...change }, kind: en(METHOD_KEYS[change.signIn ?? connection.signIn].label), now: NOW.getTime() }))
 
   test('says what counts first', () => {
-    const state = (change: Partial<GitConnection>) => azureState({ ...connection, ...change }, NOW.getTime())
+    const state = (change: Partial<GitConnection>) => connectionState({ ...connection, ...change }, NOW.getTime())
     expect(state({})).toBe('ok')
     expect(state({ tokenExpiresAt: null })).toBe('ok')
     expect(state({ tokenExpiresAt: at(14) })).toBe('ends_soon')
@@ -160,17 +161,17 @@ describe('the card', () => {
     const html = shown({})
     expect(html).toContain(en(METHOD_KEYS.certificate.label))
     expect(html).toContain('2027')
-    expect(html).toContain(en('web.settings.git.azure.canPush'))
+    expect(html).toContain(en('web.settings.git.credential.canPush'))
     expect(html).not.toContain('border-destructive')
-    expect(shown({ signIn: 'token', canPush: false, tokenExpiresAt: null })).toContain(en('web.settings.git.azure.readsOnly'))
+    expect(shown({ signIn: 'token', canPush: false, tokenExpiresAt: null })).toContain(en('web.settings.git.credential.readsOnly'))
   })
 
   test('why it no longer works, as text', () => {
     const html = shown({ credentialState: 'invalid', lastError: 'The service principal has an access level without repositories (<b>Stakeholder</b>).' })
-    expect(html).toContain(en('web.settings.git.azure.refused'))
+    expect(html).toContain(en('web.settings.git.credential.refused'))
     expect(html).toContain('(&lt;b&gt;Stakeholder&lt;/b&gt;)')
     expect(shown({ lastError: 'Azure DevOps answered with an error (500).' })).toContain('(500)')
-    expect(shown({ credentialState: 'expired' })).toContain(en('web.settings.git.azure.expired'))
+    expect(shown({ credentialState: 'expired' })).toContain(en('web.settings.git.credential.expired'))
   })
 })
 

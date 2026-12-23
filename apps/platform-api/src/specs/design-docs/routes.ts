@@ -134,7 +134,7 @@ export function linkCheckEnv(deps: AppDeps): LinkCheckEnv {
     submodules: (orgId) => deps.flags.isEnabled('specs.submodules', { orgId }),
     releases: (orgId) => deps.flags.isEnabled(CODE_RELEASES_FLAG, { orgId }),
     supported: (orgId, repo) => readsFilesOf(repo.provider) && on(orgId, repo.provider),
-    metrics: { duration: m.specsLinkCheckSeconds, githubCalls: m.specsLinkCheckGithubCalls, gitlabCalls: m.specsLinkCheckGitlabCalls, azureCalls: m.specsLinkCheckAzureCalls, treeCache: m.specsLinkTreeCache, statuses: m.specsLinkStatuses },
+    metrics: { duration: m.specsLinkCheckSeconds, githubCalls: m.specsLinkCheckGithubCalls, gitlabCalls: m.specsLinkCheckGitlabCalls, azureCalls: m.specsLinkCheckAzureCalls, bitbucketCalls: m.specsLinkCheckBitbucketCalls, treeCache: m.specsLinkTreeCache, statuses: m.specsLinkStatuses },
     follow: (input) => followMissingLinks((moved ??= movedLinksEnv(deps)), input),
     owners: (input) => refreshOwners({ db: deps.db, now: deps.now, logger: deps.logger, codeOwners: codeOwnersOn(deps) }, input),
   }
@@ -174,7 +174,7 @@ export function designDocHandlers(deps: AppDeps): Handlers<R> {
         const tx = orgScope(ctx).tx
         const items = await listDesignDocs(tx, params.projectId, query.scope)
         // while the switch is off nothing can be looked up, so there is nothing to offer
-        const missing = paused(params.orgId) ? null : await missingHere(tx, params.projectId, (['github', 'gitlab', 'azure_devops', 'import'] as const).filter((p) => (p === 'github' ? deps.git.app !== null : hostOn(deps)(params.orgId, p))))
+        const missing = paused(params.orgId) ? null : await missingHere(tx, params.projectId, (['github', 'gitlab', 'azure_devops', 'bitbucket', 'import'] as const).filter((p) => (p === 'github' ? deps.git.app !== null : hostOn(deps)(params.orgId, p))))
         return { items, ...(missing ? { missingHere: missing } : {}) }
       },
     },

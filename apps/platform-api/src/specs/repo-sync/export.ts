@@ -320,7 +320,7 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
       })
       env.assertHost?.(input.orgId, repo)
       if (repo.removed) throw new ApiError('conflict', `The repository was removed from the ${removedFrom(repo.provider)}.`, { details: { reason: 'repository_removed', provider: repo.provider } })
-      if (!syncsWith(repo.provider)) throw new ApiError('conflict', 'Export goes to repositories on GitHub, GitLab and Azure DevOps only.', { details: { reason: 'provider_not_supported', provider: repo.provider } })
+      if (!syncsWith(repo.provider)) throw new ApiError('conflict', 'Export goes to repositories on GitHub, GitLab, Azure DevOps and Bitbucket only.', { details: { reason: 'provider_not_supported', provider: repo.provider } })
       // an import being applied from this repository holds the lock exclusively
       if (!(await trySyncLock(tx, input.projectId, repo.id, 'shared'))) throw importRunning()
       const sel = await loadSelection(tx, input.projectId, { specIds: input.body.specIds ?? null, projectDocuments: input.body.includeProjectDocuments === true, repositoryId: repo.id, ...(env.terms ? { terms: env.terms } : {}), ...(env.sources ? { sources: env.sources } : {}) })
@@ -380,11 +380,14 @@ const rootsOfRepo = (repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot
 /** The host's status, under the name that GitLab's had first. */
 const statusOf = (err: HostRateLimitError | HostRequestError) => (err.provider === 'gitlab' ? { gitlabStatus: err.status } : { hostStatus: err.status })
 
+/** What a missing right is called: GitLab's reasons had their names first. */
+const scopeReason = (err: HostScopeError) => (err.provider === 'azure_devops' ? 'azure_devops_permission_missing' : err.provider === 'bitbucket' ? 'bitbucket_scope_missing' : err.writes ? 'api_scope_missing' : 'missing_scope')
+
 /** An error as the API's refusal: GitHub's, GitLab's and PLT-05's become 409 or 503 answers that name no secret. */
 export function refusalOf(err: unknown, what: 'export' | 'import' = 'export'): ApiError {
   if (err instanceof ApiError) return err
   if (err instanceof GitHostBranchMovedError) return repositoryChanged([err.branch])
-  if (err instanceof HostScopeError) return new ApiError('conflict', err.message, { details: { reason: err.provider === 'azure_devops' ? 'azure_devops_permission_missing' : err.writes ? 'api_scope_missing' : 'missing_scope', scope: err.scope } })
+  if (err instanceof HostScopeError) return new ApiError('conflict', err.message, { details: { reason: scopeReason(err), scope: err.scope } })
   if (err instanceof HostAccessError) return new ApiError('conflict', err.message, { details: { reason: `${err.provider}_access_unavailable`, cause: err.reason } })
   if (err instanceof HostRateLimitError) return new ApiError('unavailable', `${HOST_NAMES[err.provider]} is limiting calls; try again later.`, { details: { reason: `${err.provider}_rate_limited`, ...statusOf(err) } })
   if (err instanceof HostRequestError) {

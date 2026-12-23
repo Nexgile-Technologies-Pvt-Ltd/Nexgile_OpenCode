@@ -434,6 +434,7 @@ export interface HttpMetrics {
   /** RPO-2.1: the same for GitLab (the pages of a kept file list are not counted here). */
   specsLinkCheckGitlabCalls: Counter
   specsLinkCheckAzureCalls: Counter
+  specsLinkCheckBitbucketCalls: Counter
   specsLinkTreeCache: Counter
   specsLinkStatuses: Counter
   /** SAG-02: finished ingests of knowledge files by status (`ready`, `refused`, `failed`). */
@@ -701,6 +702,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsLinkCheckGithubCalls: registry.counter('specs_link_check_github_calls_total', 'GitHub calls of link checks and the path picker, by result (ok, error, rate_limited; SPC-09).', ['result']),
     specsLinkCheckGitlabCalls: registry.counter('specs_link_check_gitlab_calls_total', 'GitLab calls of link checks and the path picker, by result (ok, error, rate_limited; RPO-2.1).', ['result']),
     specsLinkCheckAzureCalls: registry.counter('specs_link_check_azure_devops_calls_total', 'Azure DevOps calls of link checks and the path picker, by result (ok, error, rate_limited; RPO-3.2).', ['result']),
+    specsLinkCheckBitbucketCalls: registry.counter('specs_link_check_bitbucket_calls_total', 'Bitbucket calls of link checks and the path picker, by result (ok, error, rate_limited; RPO-4).', ['result']),
     specsLinkTreeCache: registry.counter('specs_link_tree_cache_total', 'Reads of a repository tree by link checks and the path picker, by result (hit, miss; SPC-09).', ['result']),
     specsLinkStatuses: registry.counter('specs_links_status_total', 'Code links checked, by the status the check gave (ok, missing, unchecked; SPC-09).', ['status']),
     knowledgeIngest: registry.counter('knowledge_ingest_total', 'Finished ingests of knowledge files, by status (ready, held, refused, failed, or locked for a file that needs a password; SAG-02).', ['status']),

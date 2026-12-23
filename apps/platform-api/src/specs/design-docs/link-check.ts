@@ -95,6 +95,7 @@ export interface LinkCheckMetrics {
   githubCalls?: { inc(labels: { result: string }): void }
   gitlabCalls?: { inc(labels: { result: string }): void }
   azureCalls?: { inc(labels: { result: string }): void }
+  bitbucketCalls?: { inc(labels: { result: string }): void }
   treeCache?: { inc(labels: { result: string }): void }
   statuses?: { inc(labels: { status: string }, value?: number): void }
 }
@@ -398,7 +399,7 @@ export async function checkLinksAgainst(
   into?: SubmoduleCheck,
   at?: CodeReleaseRef,
 ): Promise<{ commitSha: string; statuses: Map<string, DocumentLinkStatus>; tree: RepositoryTree; through: Map<string, LinkThroughSubmodule | null> }> {
-  const calls = { gitlab: env.metrics?.gitlabCalls, azure_devops: env.metrics?.azureCalls }[repo.provider as string] ?? env.metrics?.githubCalls
+  const calls = { gitlab: env.metrics?.gitlabCalls, azure_devops: env.metrics?.azureCalls, bitbucket: env.metrics?.bitbucketCalls }[repo.provider as string] ?? env.metrics?.githubCalls
   const call = async <T>(fn: () => Promise<T>): Promise<T> => {
     try {
       const out = await fn()

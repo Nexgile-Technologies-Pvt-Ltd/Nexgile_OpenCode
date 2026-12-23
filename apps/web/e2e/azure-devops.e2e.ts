@@ -28,11 +28,11 @@ const FLAG = 'cloud.azure_devops'
 const words = (key: string, values?: Record<string, string | number>) => en(`web.settings.git.azure.${key}`, values)
 const gitPage = (org: TestOrg) => `/o/${org.slug}/settings/git`
 const installation = (page: Page, name: string) => page.locator(`[data-installation="${name}"]`)
-const connectButton = (page: Page) => page.locator('[data-azure-connect]')
+const connectButton = (page: Page) => page.locator('[data-host-connect="azure_devops"]')
 const dialog = (page: Page, name: 'azure-devops-connect' | 'azure-devops-credential' | 'remove-installation') => page.locator(`dialog[data-settings-dialog="${name}"]`)
 const field = (page: Page, name: string) => page.locator(`[data-connection-field="${name}"]`)
 const way = (page: Page, method: 'certificate' | 'client_secret' | 'token') => page.locator(`[data-choice="method:${method}"]`)
-const save = (page: Page) => page.locator('[data-azure-save]')
+const save = (page: Page) => page.locator('[data-host-save]')
 /** What stands under a field. */
 const problemOf = (page: Page, name: string) => field(page, name).locator('xpath=ancestor::*[.//p][1]')
 
@@ -86,7 +86,7 @@ test('an Admin connects with a client secret; each thing that is missing is name
   await expect(form).toContainText(words('method.tokenHint'))
 
   // the guide opens without an account
-  const guide = await page.locator('[data-azure-guide]').getAttribute('href')
+  const guide = await page.locator('[data-host-guide]').getAttribute('href')
   const visitor = await browser.newContext()
   try {
     const it = await visitor.newPage()
@@ -129,10 +129,10 @@ test('an Admin connects with a client secret; each thing that is missing is name
   await own.ready()
   await save(page).click()
   await expect(form).toHaveCount(0)
-  await expect(page.locator('[data-azure-saved]')).toHaveText(words('connected_other', { account: own.organisation, number: 3 }))
+  await expect(page.locator('[data-host-saved]')).toHaveText(words('connected_other', { account: own.organisation, number: 3 }))
   await expect(repositoriesOf(page, own.organisation)).toHaveText([`${own.organisation}/${SHOP}/Rückgaben`, `${own.organisation}/Shop/Order service`, `${own.organisation}/Shop/web`])
-  await expect(installation(page, own.organisation).locator('[data-azure-connection]')).toHaveAttribute('data-azure-connection', 'ok')
-  await expect(installation(page, own.organisation)).toContainText(words('canPush'))
+  await expect(installation(page, own.organisation).locator('[data-connection-credential]')).toHaveAttribute('data-connection-credential', 'ok')
+  await expect(installation(page, own.organisation)).toContainText(en('web.settings.git.credential.canPush'))
   await expect(connectButton(page)).toBeFocused()
   await expectNoSeriousViolations(page)
 
@@ -147,7 +147,7 @@ test('an Admin connects with a client secret; each thing that is missing is name
   // the same organisation once more: said before it is sent
   await connectButton(page).click()
   await field(page, 'organisation').fill(own.organisation.toUpperCase())
-  await expect(page.locator('[data-azure-again]')).toHaveText(words('again', { name: own.organisation.toUpperCase() }))
+  await expect(page.locator('[data-host-again]')).toHaveText(words('again', { name: own.organisation.toUpperCase() }))
 })
 
 test.describe('at 320 px', () => {
@@ -187,9 +187,9 @@ test.describe('at 320 px', () => {
     await press('Enter')
     await expect(dialog(page, 'azure-devops-connect')).toHaveCount(0)
     // a reader: it lists, and says that it cannot push
-    await expect(page.locator('[data-azure-saved]')).toContainText(words('cannotPush'))
+    await expect(page.locator('[data-host-saved]')).toContainText(words('cannotPush'))
     const mine = installation(page, own.organisation)
-    await expect(mine).toContainText(words('readsOnly'))
+    await expect(mine).toContainText(en('web.settings.git.credential.readsOnly'))
     await expect(repositoriesOf(page, own.organisation)).toHaveText([`${own.organisation}/Shop/Order service`, `${own.organisation}/Shop/web`])
     await fits()
     await expectNoSeriousViolations(page)
@@ -222,7 +222,7 @@ test('Replace sign-in: what is known is filled in, a wrong one changes nothing, 
   await openPage(page, org)
   const mine = installation(page, own.organisation)
   await expect(mine).toContainText(words('method.secret'))
-  await mine.locator('[data-azure-replace]').click()
+  await mine.locator('[data-replace-sign-in]').click()
   const form = dialog(page, 'azure-devops-credential')
   await expect(field(page, 'organisation')).toHaveCount(0)
   await expect(way(page, 'client_secret')).toBeChecked()
@@ -239,12 +239,12 @@ test('Replace sign-in: what is known is filled in, a wrong one changes nothing, 
   await form.getByRole('button', { name: en('cloud.common.cancel') }).click()
   await expect(form).toHaveCount(0)
   await expect(mine).toContainText(words('method.secret'))
-  await expect(mine.locator('[data-azure-connection]')).toHaveAttribute('data-azure-connection', 'ok')
+  await expect(mine.locator('[data-connection-credential]')).toHaveAttribute('data-connection-credential', 'ok')
 
   const [person, token] = [`${randomUUID().slice(0, 8)}@fabrikam.test`, `made-up-${randomUUID()}`]
   await order('user', { organisation: own.organisation, identity: person, projects: { Shop: 'contributor' } })
   await order('token', { organisation: own.organisation, token, person })
-  await mine.locator('[data-azure-replace]').click()
+  await mine.locator('[data-replace-sign-in]').click()
   await way(page, 'token').check()
   await expect(field(page, 'token')).toHaveValue('')
   await field(page, 'token').fill(token)
@@ -253,9 +253,9 @@ test('Replace sign-in: what is known is filled in, a wrong one changes nothing, 
   await save(page).click()
   await expect(form).toHaveCount(0)
   // the person sees one project less than the application did
-  await expect(page.locator('[data-azure-saved]')).toHaveText(words('replaced_other', { account: own.organisation, number: 2 }))
+  await expect(page.locator('[data-host-saved]')).toHaveText(words('replaced_other', { account: own.organisation, number: 2 }))
   await expect(mine).toContainText(words('method.token'))
-  await expect(mine.locator('[data-azure-connection]')).toHaveAttribute('data-azure-connection', 'ends_soon')
+  await expect(mine.locator('[data-connection-credential]')).toHaveAttribute('data-connection-credential', 'ends_soon')
   await expect(repositoriesOf(page, own.organisation)).toHaveCount(2)
   await expectNoSeriousViolations(page)
 })

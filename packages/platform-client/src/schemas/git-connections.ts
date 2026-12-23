@@ -1,7 +1,7 @@
 /**
  * GitLab and other Git hosts through access tokens (PLT-06, docs/cloud/git-hosts.md), and an Azure DevOps organisation
- * through a service principal (RPO-3.1, docs/cloud/azure-devops.md), for owners and admins
- * (`git.installation.manage`):
+ * through a service principal (RPO-3.1, docs/cloud/azure-devops.md), and Bitbucket through an access token (RPO-4,
+ * docs/cloud/bitbucket.md), for owners and admins (`git.installation.manage`):
  *
  * POST   /api/v1/orgs/:orgId/git/connections                                              git.connections.create
  * PUT    /api/v1/orgs/:orgId/git/connections/:installationId/token                        git.connections.rotate
@@ -18,6 +18,9 @@
  * Azure DevOps: `baseUrl` is the organisation (`https://dev.azure.com/<organisation>`, its older
  * `https://<organisation>.visualstudio.com`, or its name alone) and `signIn` what Nexgile signs in with. The refusal's
  * path is the part to change (`signIn.tenant`, `signIn.secret`, …) and its `reason` one of `AZURE_DEVOPS_PROBLEMS`.
+ *
+ * Bitbucket: `baseUrl` is the address of a workspace, a project or one repository, as the browser shows it or as it is
+ * cloned from; it says how much is connected. The refusal's `reason` is one of `BITBUCKET_PROBLEMS`.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -64,6 +67,27 @@ export const AZURE_DEVOPS_PROBLEMS = [
 ] as const
 export type AzureDevOpsProblem = (typeof AZURE_DEVOPS_PROBLEMS)[number]
 
+/** Why a workspace, project or repository of Bitbucket could not be connected, or no longer answers. An open list, as the one above. */
+export const BITBUCKET_PROBLEMS = [
+  // the address
+  'address_invalid',
+  'workspace_unknown',
+  'repository_unknown',
+  'no_repository',
+  // the token
+  'token_refused',
+  'scope_missing',
+  'token_for_repository',
+  'credential_expired',
+  // its list of repositories is too long to read
+  'too_large',
+  // the network
+  'address_blocked',
+  'too_many_requests',
+  'unreachable',
+] as const
+export type BitbucketProblem = (typeof BITBUCKET_PROBLEMS)[number]
+
 /**
  * What an Azure DevOps connection signs in with. A service principal of the customer's Microsoft Entra tenant, by its
  * certificate (which says itself when it ends) or its client secret, or a person's own access token.
@@ -93,13 +117,23 @@ const AzureDevOpsConnectionBody = z.strictObject({
   label: z.string().min(1).max(80),
   signIn: AzureDevOpsSignIn,
 })
-export const CreateConnectionBody = z.discriminatedUnion('provider', [TokenConnectionBody, AzureDevOpsConnectionBody])
+/** Bitbucket does not say when a token ends, so a person may give the day: `expiresAt`. */
+const BitbucketConnectionBody = z.strictObject({
+  provider: z.literal('bitbucket'),
+  /** The address of the workspace, the project or the repository. */
+  baseUrl: z.string().min(1).max(2048),
+  label: z.string().min(1).max(80),
+  token: Token,
+  expiresAt: Timestamp.nullable().optional(),
+})
+export const CreateConnectionBody = z.discriminatedUnion('provider', [TokenConnectionBody, AzureDevOpsConnectionBody, BitbucketConnectionBody])
 export type CreateConnectionBody = z.infer<typeof CreateConnectionBody>
 
-/** GitLab and generic: the new `token`. Azure DevOps: the new `signIn`, which may be of another method. */
+/** GitLab, generic and Bitbucket: the new `token`, and for Bitbucket the day it ends. Azure DevOps: the new `signIn`, which may be of another method. */
 export const RotateTokenBody = z
-  .strictObject({ token: Token.optional(), username: z.string().min(1).max(100).regex(/^[^\s:]+$/, 'no spaces or colons').optional(), signIn: AzureDevOpsSignIn.optional() })
+  .strictObject({ token: Token.optional(), username: z.string().min(1).max(100).regex(/^[^\s:]+$/, 'no spaces or colons').optional(), expiresAt: Timestamp.nullable().optional(), signIn: AzureDevOpsSignIn.optional() })
   .refine((b) => (b.token === undefined) !== (b.signIn === undefined), { message: 'either token or signIn', path: ['token'] })
+export type RotateTokenBody = z.infer<typeof RotateTokenBody>
 export const AddRepositoriesBody = z.strictObject({ cloneUrls: CloneUrls })
 
 export const ConnectionParams = z.strictObject({ orgId: Id, installationId: Id })

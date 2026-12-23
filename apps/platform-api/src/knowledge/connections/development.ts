@@ -15,16 +15,18 @@ export const FAKE_DOCUMENT_HOSTS = ['login.microsoftonline.com', 'graph.microsof
 /** A public address (of example.com's range, never called): the fake's own is this machine's, which the rules refuse. */
 const SHOWN_ADDRESS = '93.184.215.14'
 
-export function developmentRules(fakeUrl: string, hosts: readonly string[] = FAKE_DOCUMENT_HOSTS): FetchRules {
-  const fake = new URL(fakeUrl)
-  const isFake = (host: string) => hosts.includes(host.toLowerCase())
+/** The fakes with the hosts that each answers for; an address alone is the document systems'. */
+export function developmentRules(fakes: string | ReadonlyArray<{ url: string; hosts: readonly string[] }>): FetchRules {
+  const servers = (typeof fakes === 'string' ? [{ url: fakes, hosts: FAKE_DOCUMENT_HOSTS as readonly string[] }] : fakes).map((f) => ({ ...f, url: new URL(f.url) }))
+  const fakeOf = (host: string) => servers.find((f) => f.hosts.includes(host.toLowerCase()))?.url
   return {
     async resolve(host) {
-      return isFake(host) ? [SHOWN_ADDRESS] : (await lookup(host, { all: true, verbatim: true })).map((a) => a.address)
+      return fakeOf(host) ? [SHOWN_ADDRESS] : (await lookup(host, { all: true, verbatim: true })).map((a) => a.address)
     },
     fetch(input, init) {
       const url = new URL(input)
-      if (!isFake(url.hostname)) return fetch(input, init)
+      const fake = fakeOf(url.hostname)
+      if (!fake) return fetch(input, init)
       const headers = new Headers(init.headers)
       headers.set('x-fake-host', url.host)
       return fetch(new URL(url.pathname + url.search, fake), { ...init, headers })

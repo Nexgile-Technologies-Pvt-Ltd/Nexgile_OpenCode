@@ -12,9 +12,9 @@ import type { StoredSignIn } from './azure-devops/entra.ts'
 
 export const TOKEN_LABEL = 'git-token'
 
-/** A Postgres array literal of scope names (GitLab's are `read_api`, `write_repository`, …). */
+/** A Postgres array literal of scope names (GitLab's are `read_api`, `write_repository`, …, Bitbucket's `repository:write`, …). */
 function scopeArray(values: readonly string[]): string {
-  for (const v of values) if (!/^[a-z_]{1,64}$/.test(v)) throw new TypeError(`git tokens: not a scope name: ${JSON.stringify(v).slice(0, 80)}`)
+  for (const v of values) if (!/^[a-z_][a-z_:-]{0,63}$/.test(v)) throw new TypeError(`git tokens: not a scope name: ${JSON.stringify(v).slice(0, 80)}`)
   return `{${values.join(',')}}`
 }
 

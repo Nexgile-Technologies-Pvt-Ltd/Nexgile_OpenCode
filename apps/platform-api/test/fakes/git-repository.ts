@@ -166,6 +166,24 @@ export class FakeGitRepository {
     return out
   }
 
+  /** The unified diff between two commits, of these paths only when some are named. */
+  diff(from: string, to: string, paths: readonly string[] = []): string {
+    return this.git(['diff', '-M', '--no-color', from, to, '--', ...paths.map((p) => `:(literal)${p}`)])
+  }
+
+  /** How many lines each file won and lost, by its path now (of one that is gone, where it was). */
+  lineCounts(from: string, to: string): Map<string, { added: number; removed: number }> {
+    const words = this.git(['diff', '-M', '--numstat', '-z', from, to]).split('\0').filter(Boolean)
+    const out = new Map<string, { added: number; removed: number }>()
+    for (let i = 0; i < words.length; ) {
+      const [added, removed, path] = words[i++]!.split('\t') as [string, string, string]
+      // a renamed file has its two paths after the numbers
+      const name = path || (i++, words[i++]!)
+      out.set(name, { added: Number(added) || 0, removed: Number(removed) || 0 })
+    }
+    return out
+  }
+
   /**
    * One commit with these files on `branch`, on `parent` (the branch's head without it; null for a first commit); `merges`
    * makes it a merge of these commits too, whose files are to be given. Answers the commit, or null when the branch is not at

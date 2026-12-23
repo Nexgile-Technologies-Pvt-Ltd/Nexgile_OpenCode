@@ -172,9 +172,10 @@ export type DocumentLink = z.infer<typeof DocumentLink>
 const RepositoryHost = z.enum(SPECS_REPOSITORY_PROVIDERS).optional()
 
 /**
- * Why the last check of a document's links failed (its links keep their last status). RPO-2.1 and RPO-3.2: for a repository on
- * GitLab or Azure DevOps, `host_unavailable` (it did not answer), `access_refused` (it refuses the connection's credential),
- * `missing_scope` (GitLab's token lacks `read_api`, or the application may not read in Azure DevOps) and `reading_files` (its list of files is being read; the links are checked after that);
+ * Why the last check of a document's links failed (its links keep their last status). RPO-2.1, RPO-3.2 and RPO-4: for a
+ * repository on GitLab, Azure DevOps or Bitbucket, `host_unavailable` (it did not answer), `access_refused` (it refuses the
+ * connection's credential), `missing_scope` (GitLab's token lacks `read_api`, Bitbucket's `repository`, or the application may
+ * not read in Azure DevOps) and `reading_files` (its list of files is being read; the links are checked after that);
  * `not_supported` for a repository whose host is not read. RPO-10: for a document that describes a release,
  * `release_not_found` (its branch, tag or commit is not in the repository any more, or the release was deleted) and
  * `release_without_code` (the release names none in this repository).

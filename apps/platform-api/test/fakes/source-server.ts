@@ -59,6 +59,8 @@ export interface SeenRequest {
   path: string
   signIn: 'bearer' | 'basic' | 'token' | 'none'
   userAgent: string
+  /** The ids that a request of Git asks for. */
+  wants?: string[]
   /** 0: the connection was cut. */
   status: number
 }
@@ -136,6 +138,7 @@ export async function serveSources(fakes: readonly SourceFake[], options: { port
     const host = (headers['x-fake-host'] ?? headers.host ?? '').toLowerCase()
     const request: SourceRequest = { method: incoming.method ?? 'GET', host, url: new URL(incoming.url ?? '/', `https://${host || 'localhost'}`), headers, body: await bodyOf(incoming) }
     const entry: SeenRequest = { at: now(), method: request.method, host, path: request.url.pathname + request.url.search, signIn: signInOf(headers), userAgent: headers['user-agent'] ?? '', status: 0 }
+    if (request.url.pathname.endsWith('/git-upload-pack')) entry.wants = [...Buffer.from(request.body).toString('latin1').matchAll(/want ([0-9a-f]{40})/g)].map((m) => m[1]!)
     requests++
     seen.push(entry)
     if (seen.length > SEEN_KEPT) seen.splice(0, seen.length - SEEN_KEPT)

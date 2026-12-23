@@ -14,7 +14,8 @@ import { azureProblem, azureRepo } from '../connection.ts'
 import { AzureSignInError, checkCredential, credentialOfInput, credentialOfStored, EntraTokens, type AzureCredential } from '../entra.ts'
 import { organisationOf } from '../names.ts'
 import { AzureOrganisationError, inspectOrganisation, listAzureBranches, listAzureRepositories, readRepositories, repositoryAddress, repositoryOf } from '../organisation.ts'
-import { AzurePace, retryAfterSecondsOf } from '../pace.ts'
+import { AzurePace } from '../pace.ts'
+import { retryAfterSecondsOf } from '../../host-pace.ts'
 
 const APP = '3f0a1c5e-1111-4222-8333-444455556666'
 const PUBLIC = ['13.107.42.20']
