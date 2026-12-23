@@ -219,7 +219,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
   const wikiOf = (i: Input) => (i.product === 'datacenter' ? docs.dataCenter : docs.cloud)
   const wikiPerson = (i: Input, email: string) => wikiOf(i).person(email.split('@')[0]!, email)
   const jiraOf = (i: Input) => (i.product === 'datacenter' ? docs.jiraDataCenter : docs.jira)
-  const jiraPerson = (i: Input, email: string) => jiraOf(i).person(email.split('@')[0]!, email, { editor: i.editor === true, admin: i.admin === true })
+  const jiraPerson = (i: Input, email: string) => jiraOf(i).person(email.split('@')[0]!, email, { editor: i.editor === true, admin: i.admin === true, ...(i.groups ? { groups: i.groups } : {}) })
   const readersOf = (i: Input, readers: unknown[]): Array<Exclude<Reader, { anonymous: true }>> => (readers as string[]).map(email => ({ person: wikiPerson(i, email) }))
   const grantOf = (g: Input): ItemGrant =>
     'person' in g ? { person: personOf(g.person), role: g.role } : 'group' in g ? { group: groupOf(g.group), role: g.role } : 'link' in g && g.people ? { link: g.link, type: g.type, people: (g.people as string[]).map(personOf) } : (g as ItemGrant)
@@ -362,7 +362,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
       },
     },
     token: {
-      takes: '{ product, of?: "confluence" | "jira", token, person: email, scopes?, editor?, admin?, expiresAt?, revoke? }: a token of a Confluence or Jira account (Cloud: with scopes for api.atlassian.com, without them for the site); { of: "figma", token, person, scopes?, revoke? }: one of a Figma account',
+      takes: '{ product, of?: "confluence" | "jira", token, person: email, scopes?, editor?, admin?, groups?, expiresAt?, revoke? }: a token of a Confluence or Jira account (Cloud: with scopes for api.atlassian.com, without them for the site; Jira: the groups whose limited comments it sees); { of: "figma", token, person, scopes?, revoke? }: one of a Figma account',
       run(i) {
         if (i.of === 'figma') return docs.figma.token(need(i.token, 'token'), { account: i.revoke ? '' : need(i.person, 'person'), ...(i.scopes ? { scopes: i.scopes } : {}), expired: i.revoke === true })
         if (i.of === 'jira') {

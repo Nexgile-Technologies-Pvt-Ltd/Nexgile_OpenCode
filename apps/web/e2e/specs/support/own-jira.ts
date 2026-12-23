@@ -15,12 +15,12 @@ export async function order<T = Record<string, unknown>>(command: 'jira' | 'tick
   return (await answer.json()) as T
 }
 
-/** A Jira project of this test alone, an account that may read it, and one that may write there (JSY-2.2). */
-export async function ownJira(tickets = 0, types: readonly string[] = ['Epic', 'Story', 'Bug', 'Anforderung']) {
+/** A Jira project of this test alone, an account that may read it (and what is limited to its `groups`, JSY-3), and one that may write there (JSY-2.2). */
+export async function ownJira(tickets = 0, types: readonly string[] = ['Epic', 'Story', 'Bug', 'Anforderung'], groups: readonly string[] = []) {
   const tag = randomUUID().slice(0, 6).toUpperCase()
   const [key, person, token] = [`J${tag}`, `reader-${tag.toLowerCase()}@fabrikam.test`, `made-up-${randomUUID()}`]
   const [writer, writerToken] = [`writer-${tag.toLowerCase()}@fabrikam.test`, `made-up-${randomUUID()}`]
-  await order('token', { product: 'cloud', of: 'jira', token, person, scopes: ['read:jira-work', 'read:jira-user'] })
+  await order('token', { product: 'cloud', of: 'jira', token, person, groups, scopes: ['read:jira-work', 'read:jira-user'] })
   await order('token', { product: 'cloud', of: 'jira', token: writerToken, person: writer, editor: true, scopes: ['read:jira-work', 'write:jira-work'] })
   const { id } = await order<{ id: string }>('jira', { product: 'cloud', project: key, name: `Shop ${tag}`, tickets, types, readers: [person, writer] })
   return { key, id, name: `Shop ${tag}`, token, writerToken }
