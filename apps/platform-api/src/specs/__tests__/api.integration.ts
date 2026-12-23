@@ -1439,6 +1439,9 @@ describe('the permission matrix over HTTP', () => {
             !id.startsWith('specs.trackers.') &&
             // JSY-2.1: and so is keeping one in step (src/trackers/sync/__tests__/sync.integration.ts)
             !id.startsWith('specs.trackerSync.') &&
+            // JSY-2.2: sending to Jira, and tickets for work items (src/trackers/send/__tests__/making.integration.ts)
+            !id.startsWith('specs.trackerSending.') &&
+            !['specs.workItems.makeTicket', 'specs.workItems.retryTicket', 'specs.workItems.ticketTargets'].includes(id) &&
             !(id in SPECS_FEEDBACK_ROUTES) &&
             // SCP-8: business cases take the feedback.* actions, with their own (src/feedback/__tests__/theme-cases.integration.ts)
             !(id in SPECS_THEME_CASES_ROUTES) &&
