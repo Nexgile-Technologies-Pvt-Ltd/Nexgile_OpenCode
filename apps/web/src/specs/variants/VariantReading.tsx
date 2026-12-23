@@ -9,14 +9,18 @@ import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import type { Transaction } from '@tiptap/pm/state'
 import { EditorContent, useEditor } from '@tiptap/react'
-import { parseSpecMarkdown, specEditorExtensions, type SpecDocumentKind } from '@nexgile/spec-editor'
+import type { PlatformClient } from '@nexgile/platform-client'
+import { parseSpecMarkdown, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { documentLanguage } from '@nexgile/spec-model/ears-languages'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { hasVariantMarks, variantView, type VariantView } from '@nexgile/spec-model/variant-view'
 import { formatList } from '../../format'
+import { ensureWebFrames } from '../../host/frames'
+import { webCrashReporter } from '../../host/shell-host'
 import { Notice, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { serializedDoc } from '../checks/serialized'
+import { withNodeViews } from '../editor/extensions'
 import { reportEditorProblem } from '../editor/report'
 import { isPersonEdit } from '../suggestions/suggest-plugin'
 import { VariantSelects } from './fields'
@@ -80,9 +84,22 @@ export function VariantBar({ variants, codes, onShow }: { variants: ProjectVaria
   )
 }
 
-/** The Markdown of one variant in a read-only editor of the document's schema. */
-function ReadOnlyText({ markdown, kind, label }: { markdown: string; kind: SpecDocumentKind; label: string }) {
-  const extensions = useMemo(() => specEditorExtensions(kind), [kind])
+/** The document that the text is of: its images and prototypes are read there. */
+export interface VariantSource {
+  orgId: string
+  projectId: string
+  documentId: string
+  client: Pick<PlatformClient, 'call'>
+}
+
+/** The Markdown of one variant in a read-only editor of the document's schema, drawn as the page draws the whole text. */
+function ReadOnlyText({ markdown, kind, label, source }: { markdown: string; kind: SpecDocumentKind; label: string; source: VariantSource }) {
+  const { t } = useTranslation()
+  const { orgId, projectId, documentId, client } = source
+  const extensions = useMemo(
+    () => withNodeViews(kind, t, { orgId, projectId, documentId, deps: { client }, frames: () => ensureWebFrames({ crash: webCrashReporter }) }, true),
+    [kind, t, orgId, projectId, documentId, client],
+  )
   const content = useMemo(() => {
     try {
       return parseSpecMarkdown(markdown, kind).doc
@@ -110,7 +127,7 @@ function ReadOnlyText({ markdown, kind, label }: { markdown: string; kind: SpecD
   }, [content, editor])
   if (content === null) return <pre className="whitespace-pre-wrap break-words rounded-md border border-border p-3 text-label-sm" data-variant-text={kind}>{markdown}</pre>
   return (
-    <div className="rounded-md border border-border p-3">
+    <div className="spec-editor min-w-0">
       <EditorContent editor={editor} />
     </div>
   )
@@ -126,11 +143,12 @@ export interface VariantStageProps {
   title: string
   /** The address of the same text as a file. */
   downloadHref: string
+  source: VariantSource
   onBack(): void
 }
 
 /** What stands in place of the editor while a variant is shown (unit tests render it with `react-dom/server`). */
-export function VariantStage({ view, kind, name, title, downloadHref, onBack }: VariantStageProps) {
+export function VariantStage({ view, kind, name, title, downloadHref, source, onBack }: VariantStageProps) {
   const { t } = useTranslation()
   if (view === null) return <div className="min-h-64 rounded-md border border-border" aria-busy="true" data-variant-stage="loading" />
   const missing = view.missing.slice(0, MISSING_SHOWN).map((m) => t('specs.variants.show.missingAt', { value: m.name, rule: m.rule }))
@@ -138,7 +156,7 @@ export function VariantStage({ view, kind, name, title, downloadHref, onBack }: 
     <section className="flex min-w-0 flex-col gap-3" aria-label={t('specs.variants.show.region', { name })} data-variant-stage="ready">
       <div className="flex min-w-0 flex-col gap-2 rounded-md border border-accent/40 bg-accent/5 p-3 text-label-sm" data-variant-banner="">
         <p className="wrap-anywhere" role="status" data-variant-left={view.left}>
-          <strong className="font-medium" dir="auto">{t('specs.variants.show.region', { name })}</strong>{' '}
+          <strong className="block font-medium" dir="auto">{t('specs.variants.show.region', { name })}</strong>{' '}
           {view.left === 0 ? t('specs.variants.show.leftNone') : t('specs.variants.show.left', { count: view.left })} {t('specs.variants.show.readOnly')}
         </p>
         <div className="flex flex-wrap gap-2">
@@ -159,13 +177,21 @@ export function VariantStage({ view, kind, name, title, downloadHref, onBack }: 
           <Notice>{t('specs.variants.show.unknown', { count: view.unknown.length, codes: formatList(view.unknown) })}</Notice>
         </div>
       )}
-      <ReadOnlyText markdown={view.markdown} kind={kind} label={t('specs.variants.show.text', { title, name })} />
+      <ReadOnlyText markdown={view.markdown} kind={kind} label={t('specs.variants.show.text', { title, name })} source={source} />
     </section>
   )
 }
 
+export interface VariantReadingProps extends VariantSource {
+  editor: Editor | null
+  kind: SpecDocumentKind
+  title: string
+  variants: ProjectVariants
+  shown: ReturnType<typeof useShownVariant>
+}
+
 /** The bar, and while a variant is shown its text; the page hides the editor meanwhile. */
-export function VariantReading({ editor, orgId, documentId, kind, title, variants, shown }: { editor: Editor | null; orgId: string; documentId: string; kind: SpecDocumentKind; title: string; variants: ProjectVariants; shown: ReturnType<typeof useShownVariant> }) {
+export function VariantReading({ editor, orgId, projectId, documentId, client, kind, title, variants, shown }: VariantReadingProps) {
   const { codes, show } = shown
   const bar = useRef<HTMLDivElement>(null)
   const view = useVariantView(codes.length > 0 ? editor : null, kind, variants, codes, documentId)
@@ -200,7 +226,8 @@ export function VariantReading({ editor, orgId, documentId, kind, title, variant
           kind={kind}
           name={oneName(codes, variants)}
           title={title}
-          downloadHref={`/api/v1/orgs/${encodeURIComponent(orgId)}/documents/${encodeURIComponent(documentId)}/markdown?${VARIANT_PARAM}=${codes.map(encodeURIComponent).join(',')}`}
+          downloadHref={`/api/v1/orgs/${encodeURIComponent(orgId)}/documents/${encodeURIComponent(documentId)}/markdown?download=1&${VARIANT_PARAM}=${codes.map(encodeURIComponent).join(',')}`}
+          source={{ orgId, projectId, documentId, client }}
           onBack={() => {
             show([])
             // the button goes with the text

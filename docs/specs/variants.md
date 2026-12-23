@@ -91,7 +91,7 @@ the common text with its marks.
 
 **Text for** in the dialogs **Download as one file** and **Download as Word or PDF**, on the pages of the
 specs, the product and the design documents, and **Download this text** under **Show for** make the file for one variant.
-Its name has the code (`returns-requirements-de.md`). Comments and suggestions are about the common text, so they cannot go
+Its name has the code (`requirements-de.md`). Comments and suggestions are about the common text, so they cannot go
 into it. A download of the whole spec or project, and the export to a repository, always have the common text.
 
 ## Checks
