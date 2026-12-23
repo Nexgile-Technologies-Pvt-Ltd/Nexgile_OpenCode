@@ -456,6 +456,7 @@ export interface SourceRow {
   confirmedBy: string | null
   confirmedByName: string | null
   confirmNote: string | null
+  passageRemovedAt: Date | null
 }
 
 export const SOURCE_COLUMNS = (tx: OrgTx) => tx.fragment`
@@ -463,7 +464,7 @@ export const SOURCE_COLUMNS = (tx: OrgTx) => tx.fragment`
   r.file_id as "fileId", r.file_version as "fileVersion", r.missing_file_id as "missingFileId", r.ref_id as "refId", r.url, r.label, r.heading_path as "headingPath", r.quote,
   r.origin, r.suggestion_id as "suggestionId", r.text_changed as "textChanged", r.source, r.source_ref as "sourceRef", r.created_by as "createdBy", u.display_name as "createdByName",
   r.created_at as "createdAt", r.activated_at as "activatedAt", r.removed_at as "removedAt",
-  r.confirmed_at as "confirmedAt", r.confirmed_by as "confirmedBy", r.confirm_note as "confirmNote", (select v.display_name from users v where v.id = r.confirmed_by) as "confirmedByName"`
+  r.confirmed_at as "confirmedAt", r.confirmed_by as "confirmedBy", r.confirm_note as "confirmNote", r.passage_removed_at as "passageRemovedAt", (select v.display_name from users v where v.id = r.confirmed_by) as "confirmedByName"`
 
 export interface NewSource {
   /** Its id, when that says where it came from (an import); otherwise a new one. */
@@ -638,6 +639,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       origin: r.origin,
       changedAfterNamed: r.textChanged,
       fileState: null,
+      passageRemovedAt: null,
       documentState: null,
       createdBy: r.createdBy,
       createdByName: r.createdByName,
@@ -656,6 +658,8 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
         // project is what reading it needed. `label` is set when a file is deleted. One that an imported spec named and
         // that is not here has what the export said of it: no name and no quote when its readers were restricted there.
         if (r.missingFileId !== null && role && knowledge) return full({ fileState: 'not_in_project' })
+        // SRC-19: its original had to go, so neither its name nor its words are kept
+        if (r.passageRemovedAt !== null && role && knowledge) return full({ fileState: 'removed', passageRemovedAt: r.passageRemovedAt.toISOString() })
         if (r.label !== null && role && knowledge) return full({ fileState: 'deleted' })
         break
       }
@@ -743,6 +747,7 @@ const HIDDEN = {
   origin: null,
   changedAfterNamed: null,
   fileState: null,
+  passageRemovedAt: null,
   documentState: null,
   createdBy: null,
   createdByName: null,

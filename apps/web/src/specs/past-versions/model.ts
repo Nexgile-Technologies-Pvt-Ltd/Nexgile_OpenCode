@@ -25,6 +25,8 @@ const FROM = { file: 'specs.pastVersions.entry.fromFile', source: 'specs.pastVer
 export function originWords(entry: Pick<PastVersion, 'origin' | 'sourceName' | 'proof' | 'takenOverAt'>, date: (iso: string) => string): Words | null {
   if (!entry.takenOverAt) return null
   const day = date(entry.takenOverAt)
+  // SRC-19: the file is gone with its name, because its original had to go
+  if (entry.origin !== 'person' && entry.origin !== 'source' && entry.proof.removedAt) return { key: 'specs.pastVersions.entry.fromRemoved', values: { day } }
   const name = entry.origin === 'source' ? entry.sourceName : entry.proof.fileName
   return entry.origin === 'person' || !name ? { key: 'specs.pastVersions.entry.byHand', values: { day } } : { key: FROM[entry.origin], values: { name, day } }
 }

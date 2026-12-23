@@ -81,7 +81,7 @@ describe('a new source', () => {
     const hidden = {
       id: ID, documentId: ID, anchor: '1.2', anchorText: 'Words of the document.', anchorGone: false, state: 'active', kind: 'knowledge', createdAt: '2026-12-22T10:00:00.000Z', readable: false,
       suggestionId: null, name: null, fileId: null, fileVersion: null, fileCurrentVersion: null, refId: null, url: null, headingPath: null, quote: null, origin: null, changedAfterNamed: null, fileState: null, documentState: null,
-      createdBy: null, createdByName: null, source: null, sourceRef: null, code: null, change: null, confirmed: null,
+      createdBy: null, createdByName: null, source: null, sourceRef: null, code: null, change: null, confirmed: null, passageRemovedAt: null,
     }
     expect(RequirementSource.parse(hidden)).toEqual(hidden as never)
     expect(RequirementSource.safeParse({ ...hidden, fileName: 'Refund policy.md' }).success).toBe(false)

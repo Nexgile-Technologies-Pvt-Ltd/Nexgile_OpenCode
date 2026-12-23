@@ -2,7 +2,8 @@
  * SRC-1.2: the two scripts of docs/specs/knowledge-sources.md, taken from the page and run as printed against
  * platform-api on a port of this machine: a folder of 23 documents with names that a shell or an address could break is
  * sent, a second run sends nothing, and a third one follows a changed, a removed and a returned document. Both scripts
- * see the same documents as the same files. A refused token and an empty folder end a run with an error and change nothing.
+ * see the same documents as the same files. Documents that were deleted for legal reasons (SRC-19) stay away, and the rest is
+ * sent, also when a whole request of them is left out. A refused token and an empty folder end a run with an error and change nothing.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -11,6 +12,8 @@ import { dirname, join, resolve } from 'node:path'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld } from '../../../test/helpers/two-orgs.ts'
 import { insertToken } from '../../modules/api-tokens/store.ts'
 import { createProject, DEFAULT_SPECS_LIMITS } from '../../specs/store.ts'
+import { lockKnowledge } from '../files.ts'
+import { removeFile } from '../removal/remove.ts'
 
 setDefaultTimeout(120_000)
 
@@ -143,6 +146,24 @@ describe('the scripts of the guide, as printed', () => {
       // the other script sees the same documents as the same files
       const other = script === 'push-folder.ts' ? 'push-folder.sh' : 'push-folder.ts'
       if (HAS_SHELL) expect((await run(other, folder, source)).out).toBe(lines[1]!)
+    })
+
+    test.skipIf(script === 'push-folder.sh' && !HAS_SHELL)(`${script}: what was deleted for legal reasons stays away, and the rest is sent`, async () => {
+      const folder = documents(`legal-${script}`)
+      const source = { SOURCE_NAME: `Legal ${script}` }
+      expect((await run(script, folder, source)).code).toBe(0)
+      // one of the first request, and all three of the second
+      const gone = ['page 3.md', 'page 9.md', HARD[0]!, HARD[1]!]
+      const files = await w.t.admin`select f.id, f.external_id as external from knowledge_files f join knowledge_sources s on s.id = f.source_id where s.org_id = ${orgId} and s.name = ${source.SOURCE_NAME}` as unknown as Array<{ id: string; external: string }>
+      await w.t.db.withOrg(orgId, async (tx) => {
+        await lockKnowledge(tx)
+        for (const id of gone) await removeFile(tx, { audit: w.deps.auditSink }, { userId: null }, files.find((f) => f.external === id)!.id, { reason: 'legal' }, new Date(w.clock.now))
+      })
+      appendFileSync(join(folder, 'page 1.md'), 'More.\n')
+      const next = await run(script, folder, source)
+      expect([next.code, next.err, next.out]).toEqual([0, '', '23 documents: 1 sent, 18 unchanged, 0 no longer there, 0 back again, 4 deleted here for legal reasons'])
+      expect((await rows(source.SOURCE_NAME)).map((f) => f.id).filter((id) => gone.includes(id))).toEqual([])
+      expect(await rows(source.SOURCE_NAME)).toHaveLength(19)
     })
 
     test.skipIf(script === 'push-folder.sh' && !HAS_SHELL)(`${script}: a refused token and an empty folder end it with an error, and nothing is marked`, async () => {

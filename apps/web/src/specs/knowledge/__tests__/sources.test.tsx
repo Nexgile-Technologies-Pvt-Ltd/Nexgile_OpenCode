@@ -31,6 +31,7 @@ function source(sync: Partial<ConnectedSource['sync']> = {}, overrides: Partial<
     lastFullRunAt: null,
     createdBy: null,
     connectionName: null,
+    deleteAfterDays: null,
     createdAt: at(-9000),
     updatedAt: at(-50),
     ...overrides,

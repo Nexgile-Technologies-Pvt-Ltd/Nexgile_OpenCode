@@ -5,7 +5,8 @@
  *
  * People who may change files get **Sync now**, how often it is synced and **Try the failed ones again**; Owners and
  * Admins answer the question, and marking the files as gone is asked once more in the row. They also get **Remove**
- * (SRC-4.2), whose dialog asks what happens to the copies. Who may choose places changes what is left out of a library or
+ * (SRC-4.2), whose dialog asks what happens to the copies, and choose whether copies of files that are gone there are deleted
+ * (SRC-19, SourceDeletion.tsx). Who may choose places changes what is left out of a library or
  * a folder of SharePoint (SRC-3.2): while its files are counted, or the numbers wait for an answer, the row says so and
  * nothing is synced. Everyone else reads the same words without the buttons. Names come from the source: they are shown as text, never as HTML.
  *
@@ -20,6 +21,8 @@ import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
 import { OriginalLink } from './FileSource'
 import { TONES } from './model'
+import { deleteAfterKey } from './removal-model'
+import { SourceDeletion } from './SourceDeletion'
 import { connectionKey, copiedOf, didWords, everyChoices, everyWords, isCounting, isLetGo, notCopiedKey, openRun, phaseOf, phaseWords, runErrorKey, waitingUntil, whenWords, type ConnectedSource } from './sources-model'
 
 export type NotCopiedState = { status: 'loading' } | { status: 'error'; problem: SpecsProblem } | { status: 'ready'; items: KnowledgeNotCopied[]; nextCursor: string | null; loadingMore: boolean }
@@ -32,6 +35,8 @@ export interface KnowledgeSourceRowProps {
   canDecide: boolean
   /** May choose what a connection copies here. */
   canConnect: boolean
+  /** SRC-19: files that are gone at a source can be deleted here (`specs.knowledge_removals`). */
+  canDelete?: boolean
   /** A change of this source is on its way. */
   busy: boolean
   /** Why the last change of this source failed. */
@@ -42,6 +47,8 @@ export interface KnowledgeSourceRowProps {
   notCopied: NotCopiedState | null
   onSync(): void
   onEvery(minutes: number): void
+  /** SRC-19: after how many days the copy of a file that is gone there is deleted; null: never. */
+  onDeleteAfter?(days: number | null): void
   onAskWithdraw(): void
   onCancelWithdraw(): void
   onAnswer(answer: 'withdraw' | 'keep'): void
@@ -222,6 +229,7 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
           </div>
         </div>
       )}
+      {!isLetGo(source) && <SourceDeletion source={source} locale={locale} canDecide={p.canDecide} on={p.canDelete ?? false} busy={p.busy} onSet={(days) => p.onDeleteAfter?.(days)} />}
       {p.canConnect && source.kind === 'sharepoint' && !isLetGo(source) && (
         <div>
           {/* Two buttons, not one with other words: the focus of one does not stay on the other */}
@@ -298,7 +306,7 @@ function Question({ id, source, locale, canDecide, busy, confirming, onAskWithdr
       {canDecide && confirming && (
         <div role="group" aria-labelledby={`${id}-confirm`} className="flex min-w-0 flex-col gap-2">
           <p id={`${id}-confirm`} className="break-words">
-            {t('specs.knowledge.sources.question.confirm', values)}
+            {source.deleteAfterDays === null ? t('specs.knowledge.sources.question.confirm', values) : `${t('specs.knowledge.removal.rule.mark', values)} ${t(deleteAfterKey(source.deleteAfterDays, 'line'), { count: source.deleteAfterDays })}`}
           </p>
           <div className="flex flex-wrap gap-2">
             <SecondaryButton ref={cancel} onClick={onCancelWithdraw} disabled={busy}>

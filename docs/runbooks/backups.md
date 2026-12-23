@@ -158,6 +158,32 @@ with the last drills in the log: a slow day of the provider is one point; a tren
 instance class used for restores, or the WAL to replay grew. Restore into a larger class, take snapshots more often, or
 raise the issue with the RTO's owner to change the target. Record it in the drill log either way.
 
+### A restore brings deleted files back
+
+SRC-19 ([removed-files.md](../specs/removed-files.md)). A backup holds a file that a customer had to delete for up to 35 days
+after the deletion: 14 days of point-in-time recovery and snapshots, 35 days of dumps. A restored database therefore has every
+file again that was removed after the moment it was restored to, and no longer knows that its original must not be copied again.
+
+1. **Keep the syncs off** until this is done: `kill specs.knowledge_sync` and `kill specs.knowledge_sources`, before the restored
+   database takes requests.
+2. **List what was removed since**, from the database that was replaced (keep it until this is done), as the operator role. The
+   rows have ids and no name:
+
+   ```sql
+   select org_id, file_id, reason, asked_at from knowledge_removals where asked_at > '<the moment restored to>' order by org_id, asked_at;
+   ```
+
+   Without that database, the audit log has the same: the events `specs.knowledge.file_removed`, whose target is the file
+   ([audit-log.md](../cloud/audit-log.md)).
+3. **`source`**: nothing to do. The next sync finds the originals gone, and the source's rule deletes the copies again. The days
+   count from the restored state, so none goes too early.
+4. **`legal`**: tell the Owners of each organisation which files are back, with their ids, and ask them to delete them for legal
+   reasons again. There is no command that deletes a customer's file for them. The stored bytes are gone already, so the file
+   cannot be opened; its text is still found by search until it is deleted again.
+5. Turn both switches back on, organisation by organisation as each is done.
+
+A dump that nobody restores needs nothing: it goes with its lock after 35 days.
+
 ## When to escalate
 
 - `BackupBucketUnprotected`: always a SEV2 at least, and the security on-call, until the cause is known.

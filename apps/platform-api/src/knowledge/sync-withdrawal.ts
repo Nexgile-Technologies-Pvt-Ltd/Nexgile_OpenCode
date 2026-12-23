@@ -17,6 +17,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeSource, KnowledgeWithdrawalBody } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
 import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from './files.ts'
+import { gonesDue } from './removal/gone.ts'
 import { getSource, recordSource } from './sources.ts'
 import { asksBeforeWithdrawal } from './sync-rules.ts'
 
@@ -89,6 +90,8 @@ export async function answerWithdrawal(tx: OrgTx, ctx: KnowledgeContext, actor: 
     where org_id = ${tx.orgId} and source_id = ${sourceId} and source_missing = 'asked' and status <> 'deleted'`
   await tx.named('knowledge.sync.answered')`
     update knowledge_sources set withdrawal_id = null, withdrawal_asked_at = null, updated_at = now() where id = ${sourceId} and org_id = ${tx.orgId}`
+  // SRC-19: they are withdrawn since the day they were gone, so the source's rule may delete them now
+  if (body.answer === 'withdraw') await gonesDue(tx, sourceId)
   const files = answered.count ?? 0
   await recordSource(tx, ctx, actor, 'specs.knowledge.source_withdrawal_answered', { id: sourceId, projectId: source.projectId }, { project_id: source.projectId, answer: body.answer, files })
   return { source: await getSource(tx, sourceId), files }

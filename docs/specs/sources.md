@@ -37,7 +37,9 @@ What a source says is shown only to people who may open what it names, checked a
 counts. Anyone else gets its place, its kind and its date, and nothing more:
 
 - a knowledge file: `knowledge.read` where the file is now (a role on its project; every member for an organisation's
-  file). A deleted file keeps its name, version and words for the people of the document's project;
+  file). A deleted file keeps its name, version and words for the people of the document's project. When the file had to go
+  because its original was deleted, or for legal reasons, they go too, and the source says since when
+  ([removed-files.md](removed-files.md#what-goes));
 - a work item or a comment: a role on the project (a comment on the same document: everyone who reads the document).
   The text of a comment is read when the source is shown, so a deleted comment leaves none;
 - a file attached to a chat: the person whose chat it is;

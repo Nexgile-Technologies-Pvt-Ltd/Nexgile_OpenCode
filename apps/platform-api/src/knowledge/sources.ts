@@ -67,9 +67,10 @@ import { createFolder } from './folders.ts'
 import { cutTo, type KnowledgeContentType, numberedName } from './limits.ts'
 import { ownerRefOf } from './object-class.ts'
 import { judgePersonalData, parseFindings, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
+import { neverCopied } from './removal/never-copied.ts'
+import { API_SOURCE } from './source-kind.ts'
 
-/** The kind of a source a script pushes to. */
-export const API_SOURCE = 'api'
+export { API_SOURCE }
 /** Step 9: files a source is given an upload address for, an hour. */
 export const SOURCE_FILES_PER_HOUR = 600
 const HOUR_MS = 3_600_000
@@ -97,6 +98,8 @@ interface SourceRow {
   withdrawalAskedAt: Date | null
   askedCount: number
   run: SyncRunRow | null
+  /** SRC-19: the rule for files that are gone there. */
+  deleteAfterDays: number | null
 }
 
 /** The run as the query's jsonb has it. */
@@ -136,6 +139,7 @@ const sourceJson = (r: SourceRow): KnowledgeSource => ({
           withdrawal: r.withdrawalId ? { id: r.withdrawalId, files: Number(r.askedCount), of: Number(r.fileCount) - Number(r.withdrawnCount), askedAt: iso(r.withdrawalAskedAt!) } : null,
           run: r.run ? { ...r.run, startedAt: iso(new Date(r.run.startedAt)), finishedAt: r.run.finishedAt ? iso(new Date(r.run.finishedAt)) : null } : null,
         },
+  deleteAfterDays: r.deleteAfterDays === null ? null : Number(r.deleteAfterDays),
   createdBy: r.createdBy,
   createdAt: iso(r.createdAt),
   updatedAt: iso(r.updatedAt),
@@ -152,7 +156,7 @@ async function readSources(tx: OrgTx, where: { projectId: string | null } | { id
   return tx.named('knowledge.sources.list')<SourceRow>`
     select s.id, s.project_id as "projectId", s.kind, s.name, s.state, s.last_full_run_at as "lastFullRunAt", s.created_by as "createdBy",
       s.created_at as "createdAt", s.updated_at as "updatedAt", n.files as "fileCount", n.withdrawn as "withdrawnCount", c.name as "connectionName",
-      s.sync_every_minutes as "everyMinutes", s.next_sync_at as "nextAt", s.synced_at as "syncedAt",
+      s.sync_every_minutes as "everyMinutes", s.delete_after_days as "deleteAfterDays", s.next_sync_at as "nextAt", s.synced_at as "syncedAt",
       s.wait_until as "waitUntil", s.failed_runs as "failedRuns", s.withdrawal_id as "withdrawalId", s.withdrawal_asked_at as "withdrawalAskedAt", n.asked as "askedCount",
       (select count(*)::int from knowledge_sync_items i where i.org_id = s.org_id and i.source_id = s.id and ${notCopied(tx)}) as "notCopied", last.run
     from knowledge_sources s
@@ -227,6 +231,7 @@ type SourceVerb =
   | 'specs.knowledge.source_removed'
   | 'specs.knowledge.source_sync_asked'
   | 'specs.knowledge.source_sync_set'
+  | 'specs.knowledge.source_deletion_set'
   | 'specs.knowledge.source_synced'
   | 'specs.knowledge.source_withdrawal_asked'
   | 'specs.knowledge.source_withdrawal_answered'
@@ -520,6 +525,7 @@ export async function pushFiles(tx: OrgTx, ctx: KnowledgeContext, objects: Pick<
     }
     plans.push(planOf(file, await filePushed(tx, sourceId, file.source.externalId), policy))
   }
+  await refuseDeletedForGood(tx, plans)
   for (const source of sources.values()) {
     const sent = plans.filter((p) => p.send !== 'nothing' && p.file.source.sourceId === source.id).length
     if (sent > 0) await countSent(tx, source, sent, opts.now, opts.filesPerHour ?? SOURCE_FILES_PER_HOUR)
@@ -534,6 +540,19 @@ export async function pushFiles(tx: OrgTx, ctx: KnowledgeContext, objects: Pick<
     if (upload) out.uploads.push(upload)
   }
   return out
+}
+
+/** SRC-19: 409 for originals that were deleted here for legal reasons; `details.files` are their places in the request. */
+async function refuseDeletedForGood(tx: OrgTx, plans: readonly Plan[]): Promise<void> {
+  const refused: number[] = []
+  for (const sourceId of new Set(plans.map((p) => p.file.source.sourceId))) {
+    const never = await neverCopied(tx, sourceId, plans.flatMap((p) => (p.file.source.sourceId === sourceId ? [p.file.source.externalId] : [])))
+    plans.forEach((p, i) => {
+      if (p.file.source.sourceId === sourceId && never.has(p.file.source.externalId)) refused.push(i)
+    })
+  }
+  if (refused.length === 0) return
+  throw new ApiError('conflict', 'Files that were deleted here for legal reasons cannot be sent again.', { details: { reason: 'deleted_for_legal_reasons', files: refused.sort((a, b) => a - b) } })
 }
 
 async function applyPush(tx: OrgTx, ctx: KnowledgeContext, objects: Pick<ObjectsService, 'createUpload' | 'renewUpload'>, actor: KnowledgeActor, projectId: string | null, { file, row, send }: Plan, folderId: string | null): Promise<{ fileId: string; upload: UploadResult['uploads'][number] | null }> {

@@ -67,6 +67,13 @@ export async function connected(opts: { orgId?: string; projectId?: string | nul
   return id
 }
 
+/** The connection of a source, with a made-up credential that nothing opens. */
+export async function connection(config: object = { tenant: 'fabrikam.example.test' }, orgId = A): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  await w.t.admin`insert into knowledge_connections (id, org_id, kind, name, config, credential_encrypted) values (${id}, ${orgId}, 'memory', ${`Connection ${++n}`}, ${config}::jsonb, ''::bytea)`
+  return id
+}
+
 export const depsWith = (connectors: MemoryConnector[], over: Partial<SyncDeps> = {}): SyncDeps => {
   const registry = new ConnectorRegistry()
   for (const m of connectors) registry.register(m)

@@ -24,6 +24,7 @@ const MATRIX: Record<Action, string> = {
   'repo.list': '✓ ✓ ✓ ✓',
   'git.installation.manage': '✓ ✓ · ·',
   'knowledge.connect': '✓ ✓ · ·',
+  'knowledge.erase': '✓ ✓ · ·',
   'secret.org.manage': '✓ ✓ · ·',
   'audit.read': '✓ ✓ · ·',
   'usage.read': '✓ ✓ · ·',
