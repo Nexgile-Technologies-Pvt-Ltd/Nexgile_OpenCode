@@ -2,9 +2,9 @@
  * The keyboard in a dropdown (`<select>`). Where the browser can style one, the shell does
  * (apps/web/src/shell/select.css; Chromium and WebKit), and there an arrow key opens the list instead of changing the
  * value: a second one moves in it and Enter takes the option. Elsewhere (Firefox) the arrow key changes the value of
- * the closed dropdown. The value tells which it was: not every browser that opens the list knows `:open`.
+ * the closed dropdown. The value tells which it was.
  */
-import type { Locator } from '@playwright/test'
+import { expect, type Locator } from '@playwright/test'
 
 /** Takes the option after (`ArrowDown`) or before (`ArrowUp`) the chosen one, with the keyboard only. */
 export async function pickWithArrow(select: Locator, key: 'ArrowDown' | 'ArrowUp'): Promise<void> {
@@ -13,7 +13,11 @@ export async function pickWithArrow(select: Locator, key: 'ArrowDown' | 'ArrowUp
   await select.focus()
   await keyboard.press(key)
   if ((await select.inputValue()) !== before) return
-  // the focus is on the options now: `select.press` would take it back
+  // the focus goes to the chosen option, in WebKit a moment after the list shows: a key before it would be lost
+  await expect
+    .poll(() => select.evaluate((el) => document.activeElement !== el && el.contains(document.activeElement)), { message: 'the focus in the open list' })
+    .toBe(true)
+  // `select.press` would take the focus back
   await keyboard.press(key)
   await keyboard.press('Enter')
 }

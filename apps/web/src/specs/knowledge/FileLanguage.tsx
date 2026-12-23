@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { KNOWLEDGE_LANGUAGES, type KnowledgeFile, type KnowledgeLanguage } from '@nexgile/platform-client'
 import { formatLanguageName, formatList } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useFocusWhenFree } from './useRowForm'
 
 /** "German and English"; null when no language was found. */
 function foundNames(languages: readonly KnowledgeLanguage[], locale: string): string | null {
@@ -28,10 +29,10 @@ export function FileLanguage({ file, locale, busy, onChange }: FileLanguageProps
   const [error, setError] = useState<string | null>(null)
   const change = useRef<HTMLButtonElement>(null)
   const found = foundNames(file.languages, locale)
+  const focusChange = useFocusWhenFree(busy, () => change.current)
   const close = () => {
     setOpen(false)
-    // the button is there again after the render
-    setTimeout(() => change.current?.focus(), 0)
+    focusChange()
   }
   const shown = file.language
     ? t('specs.knowledge.language.chosen', { language: formatLanguageName(file.language, { locale }) })

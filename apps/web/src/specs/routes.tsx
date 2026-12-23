@@ -13,75 +13,76 @@ import { ScrollDialogBodyContext } from '../settings/components/SettingsDialog'
 import './notification-links'
 import { matchSpecsRoute, type SpecsRoute } from './paths'
 import { SpecsSearchBar } from './search/SearchBox'
-import SearchPage from './search/SearchPage'
 import { AgentDrawerHost } from './agent/chat/AgentDrawer'
-import AskAgentPage from './agent/chat/AskAgentPage'
-import AutomationPage from './automations/AutomationPage'
-import AutomationRunPage from './automations/AutomationRunPage'
-import AutomationsPage from './automations/AutomationsPage'
-import ConnectAgentPage from './connect-agent/ConnectAgentPage'
-import FeedbackInboxPage from './feedback/FeedbackInboxPage'
-import FeedbackItemPage from './feedback/FeedbackItemPage'
-import ThemePage from './feedback/ThemePage'
-import CompareCasesPage from './feedback/CompareCasesPage'
-import ThemesPage from './feedback/ThemesPage'
-import KnowledgePage from './knowledge/KnowledgePage'
-import LibrarySkillPage from './skills-library/LibrarySkillPage'
-import SkillsLibraryPage from './skills-library/SkillsLibraryPage'
-import StandardsPage from './standards/StandardsPage'
-import OpenPointPage from './open-points/OpenPointPage'
-import OpenPointsPage from './open-points/OpenPointsPage'
-import CheckProgressPage from './rule-checks/CheckProgressPage'
-import RuleChecksPage from './rule-checks/RuleChecksPage'
-import WaitingQuestionsPage from './source-questions/WaitingQuestionsPage'
-import SourcesToCheckPage from './sources-to-check/SourcesToCheckPage'
-import ChangeRequestPage from './change-requests/ChangeRequestPage'
-import ChangeRequestsPage from './change-requests/ChangeRequestsPage'
-import RequirementsWithoutSourcePage from './without-source/RequirementsWithoutSourcePage'
-import DemandsPage from './demands/DemandsPage'
-import ReleaseComparePage from './releases/ReleaseComparePage'
-import ReleasePage from './releases/ReleasePage'
-import ReleasesPage from './releases/ReleasesPage'
-import NewProjectPage from './pages/NewProjectPage'
-import ProjectHomePage from './pages/ProjectHomePage'
-import ProjectSettingsPage from './pages/ProjectSettingsPage'
-import SpecPage from './editor/SpecPage'
-import SharedDocumentPage from './shares/SharedDocumentPage'
-import KnowledgeNotePage from './knowledge/KnowledgeNotePage'
 import SpecsHomePage from './pages/SpecsHomePage'
-import ProductPage from './product-docs/ProductPage'
-import ProjectDocPage from './product-docs/ProjectDocPage'
-import DesignComponentPage from './design-docs/DesignComponentPage'
-import CodeUsesPage from './code-uses/CodeUsesPage'
-import DatabaseImportPage from './database/DatabaseImportPage'
-import DesignPage from './design-docs/DesignPage'
-import SkillsPage from './skills/SkillsPage'
-import FeaturesPage from './features/FeaturesPage'
-import ProjectHistoryPage from './versions/ProjectHistoryPage'
-import WorkItemPage from './items/WorkItemPage'
-import TestCasePage from './tests/TestCasePage'
-import TestCasesPage from './tests/TestCasesPage'
-import TestBugPage from './tests/TestBugPage'
-import TestBugsPage from './tests/TestBugsPage'
-import TestRunPage from './tests/TestRunPage'
-import TestRunsPage from './tests/TestRunsPage'
 import { DocumentFileDialogHost } from './doc-files/DocumentFileDialog'
-import DocumentFilePage from './doc-files/DocumentFilePage'
-import SecurityFindingPage from './security/SecurityFindingPage'
-import SecurityFindingsPage from './security/SecurityFindingsPage'
-import ProgrammePage from './programmes/ProgrammePage'
-import ProgrammeReleasePage from './programmes/ProgrammeReleasePage'
-import ProgrammeReleasesPage from './programmes/ProgrammeReleasesPage'
-import ProgrammeWeekPage from './programmes/ProgrammeWeekPage'
-import ProgrammeWeeksPage from './programmes/ProgrammeWeeksPage'
-import RequestPage from './requests/RequestPage'
-import RequestsPage from './requests/RequestsPage'
-import UrgentFixesPage from './urgent/UrgentFixesPage'
-import UrgentFixPage from './urgent/UrgentFixPage'
-import MyWorkPage from './views/MyWorkPage'
-import WorkItemsPage from './views/WorkItemsPage'
 
-// (with the catalogue of quality targets, which no other page of the area needs at once)
+// Each page loads when it is first opened, so that no page waits for the code of all the others. Only the area's home
+// comes with this file.
+const SearchPage = lazy(() => import('./search/SearchPage'))
+const AskAgentPage = lazy(() => import('./agent/chat/AskAgentPage'))
+const AutomationPage = lazy(() => import('./automations/AutomationPage'))
+const AutomationRunPage = lazy(() => import('./automations/AutomationRunPage'))
+const AutomationsPage = lazy(() => import('./automations/AutomationsPage'))
+const ConnectAgentPage = lazy(() => import('./connect-agent/ConnectAgentPage'))
+const FeedbackInboxPage = lazy(() => import('./feedback/FeedbackInboxPage'))
+const FeedbackItemPage = lazy(() => import('./feedback/FeedbackItemPage'))
+const ThemePage = lazy(() => import('./feedback/ThemePage'))
+const CompareCasesPage = lazy(() => import('./feedback/CompareCasesPage'))
+const ThemesPage = lazy(() => import('./feedback/ThemesPage'))
+const KnowledgePage = lazy(() => import('./knowledge/KnowledgePage'))
+const LibrarySkillPage = lazy(() => import('./skills-library/LibrarySkillPage'))
+const SkillsLibraryPage = lazy(() => import('./skills-library/SkillsLibraryPage'))
+const StandardsPage = lazy(() => import('./standards/StandardsPage'))
+const OpenPointPage = lazy(() => import('./open-points/OpenPointPage'))
+const OpenPointsPage = lazy(() => import('./open-points/OpenPointsPage'))
+const CheckProgressPage = lazy(() => import('./rule-checks/CheckProgressPage'))
+const RuleChecksPage = lazy(() => import('./rule-checks/RuleChecksPage'))
+const WaitingQuestionsPage = lazy(() => import('./source-questions/WaitingQuestionsPage'))
+const SourcesToCheckPage = lazy(() => import('./sources-to-check/SourcesToCheckPage'))
+const ChangeRequestPage = lazy(() => import('./change-requests/ChangeRequestPage'))
+const ChangeRequestsPage = lazy(() => import('./change-requests/ChangeRequestsPage'))
+const RequirementsWithoutSourcePage = lazy(() => import('./without-source/RequirementsWithoutSourcePage'))
+const DemandsPage = lazy(() => import('./demands/DemandsPage'))
+const ReleaseComparePage = lazy(() => import('./releases/ReleaseComparePage'))
+const ReleasePage = lazy(() => import('./releases/ReleasePage'))
+const ReleasesPage = lazy(() => import('./releases/ReleasesPage'))
+const NewProjectPage = lazy(() => import('./pages/NewProjectPage'))
+const ProjectHomePage = lazy(() => import('./pages/ProjectHomePage'))
+const ProjectSettingsPage = lazy(() => import('./pages/ProjectSettingsPage'))
+const SpecPage = lazy(() => import('./editor/SpecPage'))
+const SharedDocumentPage = lazy(() => import('./shares/SharedDocumentPage'))
+const KnowledgeNotePage = lazy(() => import('./knowledge/KnowledgeNotePage'))
+const ProductPage = lazy(() => import('./product-docs/ProductPage'))
+const ProjectDocPage = lazy(() => import('./product-docs/ProjectDocPage'))
+const DesignComponentPage = lazy(() => import('./design-docs/DesignComponentPage'))
+const CodeUsesPage = lazy(() => import('./code-uses/CodeUsesPage'))
+const DatabaseImportPage = lazy(() => import('./database/DatabaseImportPage'))
+const DesignPage = lazy(() => import('./design-docs/DesignPage'))
+const SkillsPage = lazy(() => import('./skills/SkillsPage'))
+const FeaturesPage = lazy(() => import('./features/FeaturesPage'))
+const ProjectHistoryPage = lazy(() => import('./versions/ProjectHistoryPage'))
+const WorkItemPage = lazy(() => import('./items/WorkItemPage'))
+const TestCasePage = lazy(() => import('./tests/TestCasePage'))
+const TestCasesPage = lazy(() => import('./tests/TestCasesPage'))
+const TestBugPage = lazy(() => import('./tests/TestBugPage'))
+const TestBugsPage = lazy(() => import('./tests/TestBugsPage'))
+const TestRunPage = lazy(() => import('./tests/TestRunPage'))
+const TestRunsPage = lazy(() => import('./tests/TestRunsPage'))
+const DocumentFilePage = lazy(() => import('./doc-files/DocumentFilePage'))
+const SecurityFindingPage = lazy(() => import('./security/SecurityFindingPage'))
+const SecurityFindingsPage = lazy(() => import('./security/SecurityFindingsPage'))
+const ProgrammePage = lazy(() => import('./programmes/ProgrammePage'))
+const ProgrammeReleasePage = lazy(() => import('./programmes/ProgrammeReleasePage'))
+const ProgrammeReleasesPage = lazy(() => import('./programmes/ProgrammeReleasesPage'))
+const ProgrammeWeekPage = lazy(() => import('./programmes/ProgrammeWeekPage'))
+const ProgrammeWeeksPage = lazy(() => import('./programmes/ProgrammeWeeksPage'))
+const RequestPage = lazy(() => import('./requests/RequestPage'))
+const RequestsPage = lazy(() => import('./requests/RequestsPage'))
+const UrgentFixesPage = lazy(() => import('./urgent/UrgentFixesPage'))
+const UrgentFixPage = lazy(() => import('./urgent/UrgentFixPage'))
+const MyWorkPage = lazy(() => import('./views/MyWorkPage'))
+const WorkItemsPage = lazy(() => import('./views/WorkItemsPage'))
 const ParityPage = lazy(() => import('./parity/ParityPage'))
 const CutoverPage = lazy(() => import('./cutover/CutoverPage'))
 const MergePage = lazy(() => import('./merge/MergePage'))
@@ -112,7 +113,7 @@ export function SpecsArea({ params }: ShellPageProps) {
       <div className="flex min-h-full min-w-0" data-specs-area="">
         <div className="min-w-0 flex-1">
           {!hasOwnSearch && route.page !== 'notFound' && <SpecsSearchBar />}
-          <SpecsPage route={route} />
+          <Suspense fallback={null}><SpecsPage route={route} /></Suspense>
         </div>
         <AgentDrawerHost />
         <DocumentFileDialogHost place={params['*'] ?? ''} />
@@ -150,11 +151,11 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
     case 'standards':
       return <StandardsPage />
     case 'qualityQuestions':
-      return <Suspense fallback={null}><QualityEntriesPage /></Suspense>
+      return <QualityEntriesPage />
     case 'orgTopics':
-      return <Suspense fallback={null}><OwnTopicsPage /></Suspense>
+      return <OwnTopicsPage />
     case 'orgControls':
-      return <Suspense fallback={null}><OrgControlsPage /></Suspense>
+      return <OrgControlsPage />
     case 'librarySkill':
       return <LibrarySkillPage key={route.skillId} skillId={route.skillId} />
     case 'sharedDocument':
@@ -200,9 +201,9 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
     case 'knowledge':
       return <KnowledgePage key={route.key} projectKey={route.key} />
     case 'knowledgeFile':
-      return <Suspense fallback={null}><KnowledgeFilePage key={`${route.key}/knowledge/${route.fileId}`} projectKey={route.key} fileId={route.fileId} /></Suspense>
+      return <KnowledgeFilePage key={`${route.key}/knowledge/${route.fileId}`} projectKey={route.key} fileId={route.fileId} />
     case 'orgKnowledgeFile':
-      return <Suspense fallback={null}><KnowledgeFilePage key={route.fileId} projectKey={null} fileId={route.fileId} /></Suspense>
+      return <KnowledgeFilePage key={route.fileId} projectKey={null} fileId={route.fileId} />
     case 'ask':
       return <AskAgentPage key={`${route.key}/ask`} projectKey={route.key} />
     case 'automations':
@@ -248,21 +249,21 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
     case 'openPoint':
       return <OpenPointPage key={`${route.key}/open-points/${route.number}`} projectKey={route.key} number={route.number} />
     case 'parity':
-      return <Suspense fallback={null}><ParityPage key={`${route.key}/parity`} projectKey={route.key} /></Suspense>
+      return <ParityPage key={`${route.key}/parity`} projectKey={route.key} />
     case 'merge':
-      return <Suspense fallback={null}><MergePage key={`${route.key}/merge`} projectKey={route.key} /></Suspense>
+      return <MergePage key={`${route.key}/merge`} projectKey={route.key} />
     case 'cutover':
-      return <Suspense fallback={null}><CutoverPage key={`${route.key}/switch-over`} projectKey={route.key} /></Suspense>
+      return <CutoverPage key={`${route.key}/switch-over`} projectKey={route.key} />
     case 'recovery':
-      return <Suspense fallback={null}><RecoveryPage key={`${route.key}/recovery`} projectKey={route.key} /></Suspense>
+      return <RecoveryPage key={`${route.key}/recovery`} projectKey={route.key} />
     case 'places':
-      return <Suspense fallback={null}><PlacesPage key={`${route.key}/places`} projectKey={route.key} /></Suspense>
+      return <PlacesPage key={`${route.key}/places`} projectKey={route.key} />
     case 'topics':
-      return <Suspense fallback={null}><TopicsPage key={`${route.key}/topics`} projectKey={route.key} /></Suspense>
+      return <TopicsPage key={`${route.key}/topics`} projectKey={route.key} />
     case 'whatChanged':
-      return <Suspense fallback={null}><WhatChangedPage key={`${route.key}/what-changed`} projectKey={route.key} /></Suspense>
+      return <WhatChangedPage key={`${route.key}/what-changed`} projectKey={route.key} />
     case 'scope':
-      return <Suspense fallback={null}><ScopePage key={`${route.key}/scope`} projectKey={route.key} /></Suspense>
+      return <ScopePage key={`${route.key}/scope`} projectKey={route.key} />
     case 'demands':
       return <DemandsPage key={`${route.key}/demands`} projectKey={route.key} />
     case 'releases':

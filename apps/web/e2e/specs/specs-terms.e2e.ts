@@ -184,7 +184,8 @@ test('the list: add, refuse, change, define an organisation term for the project
 
   await test.step('delete asks first; a term somebody else deleted leaves the list', async () => {
     await editor.page.locator('[data-terms-scope="project"]').check()
-    await page.locator('[data-term-delete="customer"]').click()
+    // by key: the width was just changed, and in WebKit the page still moves under the pointer
+    await page.locator('[data-term-delete="customer"]').press('Enter')
     await expect(page.getByRole('dialog')).toContainText(en('specs.terms.deleteBody'))
     await page.getByRole('dialog').getByRole('button', { name: en('specs.terms.delete'), exact: true }).click()
     await expect(row(page, 'customer')).toHaveCount(0)
