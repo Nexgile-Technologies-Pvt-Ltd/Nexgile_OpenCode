@@ -18,6 +18,8 @@ export const step = (n: number, over: Partial<TransitionStep> = {}): TransitionS
   features: [],
   records: [],
   spec: null,
+  places: [],
+  placesAnswer: null,
   ...over,
 })
 export const transition = (over: Partial<Transition> = {}): Transition => ({
@@ -40,5 +42,6 @@ export const transition = (over: Partial<Transition> = {}): Transition => ({
     { itemId: F.stock, name: 'Stock', depth: 1, state: 'dropped', gone: true },
   ],
   featuresLeftOut: 0,
+  places: { enabled: true, named: true, word: null, list: [] },
   ...over,
 })

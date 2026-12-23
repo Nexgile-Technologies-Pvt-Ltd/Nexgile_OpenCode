@@ -734,6 +734,11 @@ export interface AgentChatPromptInput {
   /** IMP-1: what a spec touches is on (`specs.impact`): the agent reads the report a person had made (`get_spec_impact`). */
   impactAvailable?: boolean;
   /**
+   * RPL-7: the project says where each feature is live, by country, customer or site (and `specs.places` is on): the agent
+   * answers for one of them with `list_live_features`.
+   */
+  placesAvailable?: boolean;
+  /**
    * REG-1: the project's open points are on (`specs.open_points`): the agent reads what is not settled
    * (`list_open_points`), and with `writesAvailable` proposes a contradiction it came across (`propose_open_point`).
    */
@@ -896,6 +901,9 @@ export const AGENT_CHAT_PARITY_READ_LINE =
   '- list_parity: whether the new system does everything the old one did: the numbers of the project\'s parity plan, and what people decided for each old feature and rule. Say what is open as open, and the numbers as they are. With steps it says, for the time in which both systems run, where people use a feature and which system owns a kind of record: answer with the step by name and its date, and say so when nobody wrote it down.';
 export const AGENT_CHAT_PARITY_TOOL_LINE =
   '- read_parity_folder and propose_parity: when the person asks you to pair the old system with the new one, one folder at a time: read its features with their rules, compare the rules by what they ask for, and propose for each feature what does the same now, or that nothing does. A person accepts each proposal on the parity page; you never say that a feature is kept, changed or dropped before they did.';
+/** RPL-7: the line of the instructions on where each feature is live, where the project says so. */
+export const AGENT_CHAT_PLACES_TOOL_LINE =
+  '- list_live_features: this project says for each country, customer or site which features are live there. When a question names one ("What can a customer in France do today?"), call it with that place before you answer, and with the words of the question: it says which system counts there, with its rules. Answer with those rules and name the system: a feature document says what the new system does, which is wrong for a place where the feature is not live. When no place is named and the answer differs between them, say so.';
 /** RPL-5: the line of the instructions on a plan for a switch-over, where the project has one. */
 export const AGENT_CHAT_CUTOVER_TOOL_LINE =
   '- propose_cutover: the steps of the switch-over from an old system to the new one, when the person asks for a first plan. Read the plan first (no steps), then what it rests on: the migration documents, the transition steps (list_parity with steps) and what list_parity still says is open. A length no document gives is a guess: say which ones are. The steps wait on the switch-over page until a person accepts them; people alone rehearse it, run it and take its decisions.';
@@ -1167,6 +1175,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     if (input.demandsAvailable === true) lines.push(AGENT_CHAT_DEMANDS_READ_LINE);
     if (input.parityAvailable === true) lines.push(AGENT_CHAT_PARITY_READ_LINE);
     if (input.impactAvailable === true) lines.push(AGENT_CHAT_IMPACT_LINE);
+    if (input.placesAvailable === true) lines.push(AGENT_CHAT_PLACES_TOOL_LINE);
     if (input.openPointsAvailable === true) lines.push(AGENT_CHAT_OPEN_POINTS_READ_LINE);
     if ((input.skills?.length ?? 0) > 0) lines.push("- list_skills and read_skill: the project's skills (below).");
   } else {

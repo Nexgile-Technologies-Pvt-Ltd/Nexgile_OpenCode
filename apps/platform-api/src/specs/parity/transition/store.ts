@@ -21,6 +21,9 @@ export interface StepRow {
   features: Record<string, TransitionFeatureRule>
   records: Record<string, TransitionRecordRule>
   spec: { id: string; slug: string; name: string } | null
+  /** RPL-7: the places it is for, and what a person said about them once it was over. */
+  places: string[]
+  placesAnswer: 'set' | 'left' | null
 }
 
 export interface RecordRow {
@@ -41,7 +44,7 @@ export interface FeatureRow {
 
 export async function readSteps(tx: OrgTx, planId: string): Promise<StepRow[]> {
   return tx.named('specs.transition.steps')<StepRow>`
-    select s.id, s.position, s.version, s.name, s.planned_on::text as "plannedOn", s.done_on::text as "doneOn", s.entry, s.exit, s.way_back as "wayBack", s.features, s.records,
+    select s.id, s.position, s.version, s.name, s.planned_on::text as "plannedOn", s.done_on::text as "doneOn", s.entry, s.exit, s.way_back as "wayBack", s.features, s.records, s.places::text[] as places, s.places_answer as "placesAnswer",
       case when p.id is null then null else jsonb_build_object('id', p.id, 'slug', p.slug, 'name', p.title) end as spec
     from parity_steps s left join specs p on p.org_id = s.org_id and p.id = s.spec_id and p.deleted_at is null
     where s.org_id = ${tx.orgId} and s.plan_id = ${planId} order by s.position, s.id`
@@ -71,16 +74,22 @@ export async function knownFeatures(tx: OrgTx, planId: string, ids: readonly str
   return new Set(rows.map((r) => r.id))
 }
 
-export async function insertStep(tx: OrgTx, plan: { id: string; projectId: string }, step: Omit<StepRow, 'version' | 'features' | 'records' | 'spec' | 'doneOn'>, by: string, at: Date): Promise<void> {
+export async function insertStep(tx: OrgTx, plan: { id: string; projectId: string }, step: Omit<StepRow, 'version' | 'features' | 'records' | 'spec' | 'doneOn' | 'placesAnswer'>, by: string, at: Date): Promise<void> {
   await tx.named('specs.transition.step_insert')`
-    insert into parity_steps (id, org_id, project_id, plan_id, position, name, planned_on, entry, exit, way_back, created_by, created_at, updated_at)
-    values (${step.id}, ${tx.orgId}, ${plan.projectId}, ${plan.id}, ${step.position}, ${step.name}, ${step.plannedOn}::date, ${step.entry}, ${step.exit}, ${step.wayBack}, ${by}, ${at}, ${at})`
+    insert into parity_steps (id, org_id, project_id, plan_id, position, name, planned_on, entry, exit, way_back, places, created_by, created_at, updated_at)
+    values (${step.id}, ${tx.orgId}, ${plan.projectId}, ${plan.id}, ${step.position}, ${step.name}, ${step.plannedOn}::date, ${step.entry}, ${step.exit}, ${step.wayBack}, ${uuidArray(step.places)}::uuid[], ${by}, ${at}, ${at})`
 }
 
-/** Writes the steps as they are now, each one as another version. */
+/** The places of a step; what a person said about them no longer holds. */
+export async function writeStepPlaces(tx: OrgTx, id: string, places: readonly string[], at: Date): Promise<void> {
+  await tx.named('specs.transition.step_places')`
+    update parity_steps set places = ${uuidArray(places)}::uuid[], places_answer = null, updated_at = ${at} where org_id = ${tx.orgId} and id = ${id}`
+}
+
+/** Writes the steps as they are now, each one as another version; `writeStepPlaces` writes their places. */
 export async function writeSteps(tx: OrgTx, steps: readonly StepRow[], at: Date): Promise<void> {
   if (steps.length === 0) return
-  const values = { v: steps.map(({ spec, ...s }) => ({ ...s, specId: spec?.id ?? null })) }
+  const values = { v: steps.map(({ spec, places: _places, placesAnswer: _answer, ...s }) => ({ ...s, specId: spec?.id ?? null })) }
   await tx.named('specs.transition.step_update')`
     update parity_steps s set position = w.position, name = w.name, planned_on = w."plannedOn", done_on = w."doneOn", entry = w.entry, exit = w.exit, way_back = w."wayBack",
       features = w.features, records = w.records, spec_id = coalesce(w."specId", s.spec_id), version = s.version + 1, updated_at = ${at}

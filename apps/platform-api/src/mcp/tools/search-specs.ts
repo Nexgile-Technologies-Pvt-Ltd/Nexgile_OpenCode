@@ -11,13 +11,19 @@
  *
  * IMP-3: a hit in a document of a spec that changes rules and is not finished says so (`specState`): what it says is
  * not in the code yet.
+ *
+ * RPL-7: with `place` (a country, customer or site of the project) each hit in a feature document says the feature's state there.
  */
+import type { OrgTx } from '@nexgile/db'
 import type { SpecsSearchResult } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { McpToolFailure } from '../errors.ts'
 import { callerKeyOf } from '../actor.ts'
 import { openRuleSpecsBySlug, type OpenSpecState } from '../../specs/feature-rules-agent.ts'
 import { FEATURE_RULES_FLAG } from '../../specs/feature-rules.ts'
+import { placeNamed } from '../../specs/places/agent.ts'
+import { namesShown } from '../../specs/places/service.ts'
+import { readPlaces } from '../../specs/places/store.ts'
 import { hiddenSearchTypes, searchSpecs, SpecsSearchNotFound } from '../../specs/search/query.ts'
 import { countSearch, isSearchTimeout, SEARCHES_PER_TOKEN } from '../../specs/search/routes.ts'
 import { defineSpecsTool } from './define.ts'
@@ -26,9 +32,19 @@ import { findOne, findVisibleProject, inOrg, noteScope, organisationsOf, require
 /** One line of text for the summary. */
 const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
 
+const PLACE_WORDS = { not_yet: 'not live yet', pilot: 'in pilot', live: 'live', off: 'no longer live', not_planned: 'not planned' } as const
+
+/** The id of the place somebody named; its name only for a person who sees the names. */
+async function placeOf(tx: OrgTx, projectId: string, wanted: string, userId: string): Promise<string> {
+  const { place } = placeNamed(await readPlaces(tx, projectId), wanted, await namesShown(tx, userId, projectId))
+  if (!place) throw new McpToolFailure('not_found', 'The project has no such place, or this person may not see its name: list_live_features without place answers them all.')
+  return place.id
+}
+
 export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, input, ctx) => {
   requireScope(ctx, 'document.read')
   await countSearch(deps.app, SEARCHES_PER_TOKEN, callerKeyOf(ctx.principal))
+  if (input.place !== undefined && input.project === undefined) throw new McpToolFailure('invalid_input', 'place goes with project: the places are those of one project.')
   let orgs = await organisationsOf(deps, ctx, input.organisation)
   let projectId: string | undefined
   if (input.project !== undefined) {
@@ -46,6 +62,7 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
     if (!deps.app.flags.isEnabled('specs.enabled', { orgId: org.id, userId: ctx.principal.userId })) continue
     try {
       const { items, open } = await inOrg(deps, ctx, org, 'search_specs', async (tx) => {
+        const placeId = input.place === undefined || projectId === undefined ? undefined : await placeOf(tx, projectId, input.place, ctx.principal.userId)
         const answer = await searchSpecs(
           tx,
           { userId: ctx.principal.userId, orgRole: org.role },
@@ -53,6 +70,7 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
             q: input.query,
             ...(projectId ? { projectId } : {}),
             ...(input.type ? { type: input.type } : {}),
+            ...(placeId ? { placeId } : {}),
             limit: limit - results.length,
             // no test case and no open point while its kill switch is off
             without: hiddenSearchTypes((flag) => deps.app.flags.isEnabled(flag, { orgId: org.id, userId: ctx.principal.userId })),
@@ -85,7 +103,7 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
         ? `test case ${r.anchor.key} in ${r.projectKey}`
         : r.objectType === 'open_point'
           ? `open point ${r.anchor.key} in ${r.projectKey}`
-          : `${r.objectType === 'comment' ? `comment on ${r.documentKind}` : r.documentKind}${r.documentName ? ` \`${r.documentName}\`` : ''}${r.specSlug ? ` of spec ${r.specSlug}` : ''}${r.specState ? `, ${r.specState === 'planned' ? 'planned' : 'in work'}: not in the code yet` : ''} in ${r.projectKey}${r.documentId ? `, document \`${r.documentId}\`` : ''}${r.headingPath ? ` › ${flat(r.headingPath)}` : ''}`
+          : `${r.objectType === 'comment' ? `comment on ${r.documentKind}` : r.documentKind}${r.documentName ? ` \`${r.documentName}\`` : ''}${r.specSlug ? ` of spec ${r.specSlug}` : ''}${r.specState ? `, ${r.specState === 'planned' ? 'planned' : 'in work'}: not in the code yet` : ''}${r.place ? `, ${PLACE_WORDS[r.place.state]} in that place` : ''} in ${r.projectKey}${r.documentId ? `, document \`${r.documentId}\`` : ''}${r.headingPath ? ` › ${flat(r.headingPath)}` : ''}`
   const text =
     results.length === 0
       ? 'Nothing matches. Try other words, or fewer of them.'

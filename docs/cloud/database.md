@@ -1076,6 +1076,12 @@ The base tables:
   recovery run of a project: its state, what it may cost and did cost, what the plan found in each repository; one that has
   not ended for each project) and `recovery_areas` (the folders and files of each area in the run's order, with the work on
   it), on the tenant convention. Rows go with their project; an area outlives the connection of its repository. Expand only.
+- `0252_feature_places.sql` (RPL-7, [../specs/places.md](../specs/places.md)) adds three tables on the tenant convention for
+  where each feature is live. `project_places`: the countries, customers or sites of a project, each in one group or none.
+  `feature_place_states`: the state of a feature in a place with the day it began; no row means not yet.
+  `feature_place_changes`: one row for each action, with the cells before and after by id, so that it can be taken back as one;
+  the service keeps the latest 100 of a project. `spec_projects.places_word` is what the team calls the places, and `parity_steps`
+  gets the places a transition step is for (`places`) and what a person said once it was over (`places_answer`).
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

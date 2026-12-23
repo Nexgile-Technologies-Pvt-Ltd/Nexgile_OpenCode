@@ -56,6 +56,25 @@ describe('the tools clients see', () => {
     expect(tools).toMatchSnapshot()
   })
 
+  test('no arguments name a JSON Schema draft, and none use a keyword that two drafts read differently', async () => {
+    const drafts = new Set(['$schema', '$ref', '$defs', 'definitions', 'prefixItems', 'additionalItems', 'dependencies', '$recursiveRef', '$dynamicRef'])
+    const found: string[] = []
+    const walk = (value: unknown, path: string): void => {
+      if (value === null || typeof value !== 'object') return
+      for (const [key, inner] of Object.entries(value)) {
+        // under `properties` a key is an argument's own name
+        if (!path.endsWith('.properties') && (drafts.has(key) || (key === 'items' && Array.isArray(inner)))) found.push(`${path}.${key}`)
+        walk(inner, `${path}.${key}`)
+      }
+    }
+    const tools = [...(await listedTools(true, SPECS_AGENT_CLIENT_ID)), ...(await listedTools())]
+    for (const t of tools) walk(t.inputSchema, String(t.name))
+    expect(tools.length).toBeGreaterThan(80)
+    expect(found).toEqual([])
+    // an answer's schema is checked by clients, and keeps its draft
+    expect(tools.filter((t) => t.outputSchema && !(t.outputSchema as { $schema?: string }).$schema)).toEqual([])
+  })
+
   test("the chat's tools fit the room its runner keeps for them, also in a context of 128,000 tokens", async () => {
     // past a quarter of the context the runner puts them behind a search, and a skill's text names tools the model does
     // not see (packages/shared/src/mcp-config/tool-settings.ts): shorten descriptions before raising anything here

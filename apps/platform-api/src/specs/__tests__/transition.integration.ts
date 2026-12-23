@@ -358,7 +358,7 @@ describe('the old side changes', () => {
       insert into parity_items (id, org_id, project_id, plan_id, level, position, depth, old_name, state, created_at, updated_at)
       select gen_random_uuid(), org_id, project_id, plan_id, 'feature', 100 + n, 1, 'Made up ' || n, 'open', now(), now() from parity_items, generate_series(1, ${TRANSITION_LIMITS.featuresListed}) n where id = ${p.item.Stock!}`
     const started = performance.now()
-    const big = await inOrg((tx) => transitionOf(tx, p.planId, { enabled: true, mayEdit: true, mayMakeSpec: true }))
+    const big = await inOrg((tx) => transitionOf(tx, { id: p.planId, projectId: p.projectId }, { enabled: true, mayEdit: true, mayMakeSpec: true, places: { enabled: true, named: true } }))
     expect(performance.now() - started).toBeLessThan(1_000)
     expect([big.features.length, big.featuresLeftOut, big.steps.length]).toEqual([TRANSITION_LIMITS.featuresListed, 3, t.steps.length])
     const deleted = await w.call(P.admin, 'DELETE', `/api/v1/orgs/${A}/spec-projects/${p.projectId}/parity/${p.planId}`)

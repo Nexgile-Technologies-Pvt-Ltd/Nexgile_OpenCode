@@ -3,6 +3,7 @@ import {
   AGENT_CHAT_TEST_CASES_TOOL_LINE,
   AGENT_CHAT_PARITY_READ_LINE,
   AGENT_CHAT_CUTOVER_TOOL_LINE,
+  AGENT_CHAT_PLACES_TOOL_LINE,
   AGENT_CHAT_PARITY_TOOL_LINE,
   AGENT_CHAT_DEMANDS_READ_LINE,
   AGENT_CHAT_IMPACT_LINE,
@@ -551,6 +552,11 @@ describe('buildAgentChatInstructions', () => {
     for (const without of [input({ writesAvailable: true }), input({ cutoverAvailable: true }), input({ writesAvailable: true, cutoverAvailable: true, toolsAvailable: false })]) {
       expect(buildAgentChatInstructions(without)).not.toContain('propose_cutover');
     }
+  });
+
+  it('RPL-7: where the features are live is asked for a place, in every turn with tools, where the project says it', () => {
+    for (const on of [input({ placesAvailable: true }), input({ placesAvailable: true, writesAvailable: true })]) expect(buildAgentChatInstructions(on)).toContain(AGENT_CHAT_PLACES_TOOL_LINE);
+    for (const without of [input({}), input({ writesAvailable: true }), input({ placesAvailable: true, toolsAvailable: false })]) expect(buildAgentChatInstructions(without)).not.toContain('list_live_features');
   });
 
   it('SCP-1: the lists of demands are named while they are on: reading in every turn with tools, proposing in one that may write', () => {

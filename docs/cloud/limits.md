@@ -616,6 +616,16 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.phases.sendBack` (POST /api/v1/orgs/:orgId/specs/:specId/phases/:phase/send-back) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
 | `specs.phases.update` (PATCH /api/v1/orgs/:orgId/phases/:phaseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.phases.withdrawApproval` (POST /api/v1/orgs/:orgId/specs/:specId/phases/:phase/approvals/withdraw) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
+| `specs.places.add` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/places) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-7 |
+| `specs.places.answerStep` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/places/steps/:stepId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-7 |
+| `specs.places.change` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/places) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-7 |
+| `specs.places.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/places/:placeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-7 |
+| `specs.places.export` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/places/export.csv) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-7 |
+| `specs.places.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/places) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-7 |
+| `specs.places.ofFeature` (GET /api/v1/orgs/:orgId/documents/:documentId/places) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-7 |
+| `specs.places.rename` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/places/:placeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-7 |
+| `specs.places.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/places/states) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-7 |
+| `specs.places.undo` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/places/changes/:changeId/undo) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-7 |
 | `specs.programmes.addProject` (POST /api/v1/orgs/:orgId/programmes/:programmeId/projects) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
 | `specs.programmes.create` (POST /api/v1/orgs/:orgId/programmes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
 | `specs.programmes.get` (GET /api/v1/orgs/:orgId/programmes/:programmeId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
@@ -1316,6 +1326,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Areas of a long recovery run | run | 2,000 | — | the files of any more are left out of the plan; dividing one more: 422 `limit_reached` (`details.limit`: `recovery_areas`) | RPO-7 |
 | Files of an area | area | 20 to 300 (100) | — | 400 `validation_failed`; putting two together: 409 `conflict` | RPO-7 |
 | What a long recovery run may cost | run | 1 to 10,000 US dollars | — | 400 `validation_failed` | RPO-7 |
+| Places of a project (countries, customers or sites) | project | 300 | — | 422 `limit_reached` (`details.limit`: `places`) | RPL-7 |
+| Changes of the states in places that can be taken back | project | 100 | — | the oldest one is no longer kept | RPL-7 |
 | Transition steps of a parity plan | plan | 30 | — | 422 `limit_reached` (`details.limit`: `transition_steps`) | RPL-3 |
 | Kinds of record of the transition steps | plan | 100 | — | 422 `limit_reached` (`details.limit`: `transition_records`) | RPL-3 |
 | Features one transition step names | step | 5,000 | — | 422 `limit_reached` (`details.limit`: `transition_features_per_step`) | RPL-3 |

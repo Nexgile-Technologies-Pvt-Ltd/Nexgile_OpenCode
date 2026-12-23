@@ -19,7 +19,7 @@ const checkout = loadSkillFixture('greenfield-checkout')
 const id = (what: string) => fixtureId('transition', what)
 const feature = (name: string, depth = 1) => ({ itemId: id(name), name, depth, state: 'open' as const, gone: false })
 const step = (name: string, plannedOn: string, over: Partial<Transition['steps'][number]> = {}): Transition['steps'][number] => ({
-  id: id(name), version: 1, name, plannedOn, doneOn: null, entry: null, exit: null, wayBack: 'Point the proxy back.', features: [], records: [], spec: null, ...over,
+  id: id(name), version: 1, name, plannedOn, doneOn: null, entry: null, exit: null, wayBack: 'Point the proxy back.', features: [], records: [], places: [], placesAnswer: null, spec: null, ...over,
 })
 const TRANSITION: Transition = {
   planId: id('plan'),
@@ -37,6 +37,7 @@ const TRANSITION: Transition = {
   ],
   features: [feature('Account'), feature('Checkout'), feature('Payment', 2), feature('Stock')],
   featuresLeftOut: 0,
+  places: { enabled: true, named: true, word: null, list: [] },
 }
 
 const SYSTEM = { old: 'the old system', new: 'the new system' } as Record<string, string>

@@ -1529,6 +1529,18 @@ for everyone who reads the project, whoever may open the original: do not turn i
 - **Command and back on**: `kill specs.cutover`, then `set specs.cutover --enabled true`; a page shows the change when it is
   loaded again, a run's page within seconds. Guide: [../specs/switch-over.md](../specs/switch-over.md).
 
+### specs.places
+
+- **When**: the page that says where each feature is live (RPL-7) misbehaves: an action changes cells nobody chose, an undo puts
+  the wrong states back, or a name of a place is shown to somebody who should not see it. For names in an export or on the page the
+  switch is not enough: roll back, because reading goes on.
+- **What stops**: nobody adds, renames, groups or deletes a place, sets or takes back a state, or answers what a transition step
+  proposes (403 `feature_disabled`), and no transition step can name places. The links to the page and **Show for…** on a feature are hidden.
+- **What stays**: the page can be read and exported by its address, and the search, the agent and other clients still answer for a
+  place (`list_live_features`). Transition steps keep the places they have.
+- **Command and back on**: `kill specs.places`, then `set specs.places --enabled true`; a page shows the change when it is loaded
+  again. Guide: [../specs/places.md](../specs/places.md).
+
 ### specs.transition
 
 - **When**: the transition steps of parity plans (RPL-3) misbehave: the table is wrong or slow, or a date moves steps it

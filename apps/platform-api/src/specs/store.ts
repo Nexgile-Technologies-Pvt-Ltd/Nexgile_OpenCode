@@ -82,6 +82,8 @@ export type SpecsLimitName =
   | 'cutover_entries'
   // RPO-7: the areas of a long recovery run (`RECOVERY_LIMITS.areas`)
   | 'recovery_areas'
+  // RPL-7: the places of a project (`PLACE_LIMITS`)
+  | 'places'
   // RPL-3: the steps and kinds of record of a parity plan, and the features one step names (`TRANSITION_LIMITS`)
   | 'transition_steps'
   | 'transition_records'

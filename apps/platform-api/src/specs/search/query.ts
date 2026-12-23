@@ -34,7 +34,9 @@ import {
   type SpecsSearchObjectType,
   type SpecsSearchResult,
 } from '@nexgile/platform-client'
+import { NOT_YET } from '@nexgile/spec-model/places'
 import { viewableProjectCondition } from '../authz.ts'
+import { placeProject, statesInPlace } from '../places/store.ts'
 import { markedSnippet } from '../../text-search/highlight.ts'
 import { questionQueries } from '../../text-search/store.ts'
 import { readQuestion, type Question } from '../../text-search/words.ts'
@@ -55,6 +57,8 @@ export interface SpecsSearchInput {
   q: string
   projectId?: string
   type?: SpecsSearchObjectType
+  /** One of a project's places (RPL-7): only that project, and each result of a feature document with its state there. */
+  placeId?: string
   /** Object types left out whatever the query asks (`hiddenSearchTypes`). */
   without?: readonly SpecsSearchObjectType[]
   cursor?: SpecsSearchCursor | null
@@ -169,6 +173,11 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
     scope = projects.filter((p) => p.id === input.projectId)
     if (scope.length === 0) throw new SpecsSearchNotFound('no such project')
   }
+  if (input.placeId !== undefined) {
+    const projectId = await placeProject(tx, input.placeId)
+    scope = scope.filter((p) => p.id === projectId)
+    if (scope.length === 0) throw new SpecsSearchNotFound('no such place')
+  }
   if (filters.projectKeys) scope = scope.filter((p) => filters.projectKeys!.includes(p.key))
   const types = searchTypes(input.type, filters).filter((t) => !input.without?.includes(t))
   if (!text) return { items: [], nextCursor: null, skipped: 'no_words' }
@@ -236,7 +245,8 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
   const more = rows.length > room && page < SPECS_SEARCH_LIMITS.pages
   const first = new Set(lead.map((h) => h.id))
   const hits = [...lead, ...rows.slice(0, room).filter((h) => !first.has(h.id))]
-  const items = await resultsOf(tx, hits, known, question.marks)
+  const found = await resultsOf(tx, hits, known, question.marks)
+  const items = input.placeId === undefined ? found : await withPlace(tx, found, input.placeId)
   return { items, nextCursor: more ? encodeSpecsSearchCursor({ page: page + 1, offset: offset + room }) : null }
 }
 
@@ -260,6 +270,13 @@ async function programmeDocuments(tx: OrgTx, projectIds: readonly string[], max:
     from spec_search_chunks c join spec_documents d on d.org_id = c.org_id and d.id = c.document_id and d.kind <> 'skill'
     where c.org_id = ${tx.orgId} and c.project_id = any(${uuids(projectIds)}::uuid[]) and c.object_type = 'document' and c.chunk_index = 0
     order by c.updated_at desc, c.id desc limit ${max}`
+}
+
+/** Each result of a feature document with the feature's state in the place. */
+async function withPlace(tx: OrgTx, items: SpecsSearchResult[], placeId: string): Promise<SpecsSearchResult[]> {
+  const ofFeature = (r: SpecsSearchResult) => r.documentKind === 'feature' && r.documentId !== undefined && r.specSlug === undefined
+  const cells = await statesInPlace(tx, placeId, [...new Set(items.filter(ofFeature).map((r) => r.documentId!))])
+  return items.map((r) => (ofFeature(r) ? { ...r, place: cells.get(r.documentId!) ?? NOT_YET } : r))
 }
 
 /** The page's rows with what a result shows: titles, slugs, kinds and the web address (a row whose source went is left out). */

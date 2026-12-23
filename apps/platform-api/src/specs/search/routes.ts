@@ -86,6 +86,7 @@ export function searchHandlers(deps: AppDeps): Handlers<R> {
               q: query.q,
               ...(query.projectId ? { projectId: query.projectId } : {}),
               ...(query.type ? { type: query.type } : {}),
+              ...(query.place ? { placeId: query.place } : {}),
               cursor,
               limit: query.limit,
               // no test case and no open point while its kill switch is off for the caller

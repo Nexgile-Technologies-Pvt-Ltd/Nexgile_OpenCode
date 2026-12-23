@@ -154,6 +154,12 @@
   "feature_rule_prefixes": {
     "optional": true
   },
+  "feature_place_changes": {
+    "optional": true
+  },
+  "feature_place_states": {
+    "optional": true
+  },
   "feature_rules": {
     "optional": true
   },
@@ -420,6 +426,9 @@
     "optional": true
   },
   "programme_projects": {
+    "optional": true
+  },
+  "project_places": {
     "optional": true
   },
   "project_requests": {

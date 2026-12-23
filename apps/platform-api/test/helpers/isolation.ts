@@ -108,6 +108,9 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'co4' || row_to_json(t)::text from cutover_entries t where org_id = ${a}
       union all select 'rv1' || row_to_json(t)::text from recovery_runs t where org_id = ${a}
       union all select 'rv2' || row_to_json(t)::text from recovery_areas t where org_id = ${a}
+      union all select 'pl1' || row_to_json(t)::text from project_places t where org_id = ${a}
+      union all select 'pl2' || row_to_json(t)::text from feature_place_states t where org_id = ${a}
+      union all select 'pl3' || row_to_json(t)::text from feature_place_changes t where org_id = ${a}
       union all select 'rt1' || row_to_json(t)::text from repository_templates t where org_id = ${a}
       union all select 'rt2' || row_to_json(t)::text from repository_creations t where org_id = ${a}
       union all select 'gs1' || row_to_json(t)::text from org_git_settings t where org_id = ${a}

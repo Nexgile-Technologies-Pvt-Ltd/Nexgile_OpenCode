@@ -14,6 +14,7 @@ import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { listItems, planJson, viewerOf } from '../../specs/parity/reads.ts'
 import { readPlans, syncPlan, type PlanRow } from '../../specs/parity/sync.ts'
 import { agentTransition, transitionLines } from '../../specs/parity/transition/agent.ts'
+import { namesShown } from '../../specs/places/service.ts'
 import { transitionOf } from '../../specs/parity/transition/service.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool } from './define.ts'
@@ -51,7 +52,7 @@ export const listParityTool = defineSpecsTool('list_parity', async (deps, input,
     if (wanted !== undefined && !chosen) throw new McpToolFailure('not_found', 'The project has no such parity plan.')
     const offset = input.steps && input.cursor ? Number(input.cursor) : 0
     if (!Number.isSafeInteger(offset) || offset < 0) throw new McpToolFailure('invalid_input', 'The cursor is not one of this answer.')
-    const steps = chosen && input.steps ? agentTransition(await transitionOf(tx, chosen.id, { enabled: true, mayEdit: false, mayMakeSpec: false }), { query: input.query, offset, limit: SPECS_MCP_LIMITS.parityItems }) : null
+    const steps = chosen && input.steps ? agentTransition(await transitionOf(tx, chosen, { enabled: true, mayEdit: false, mayMakeSpec: false, places: { enabled: false, named: await namesShown(tx, ctx.actor.userId, project.id) } }), { query: input.query, offset, limit: SPECS_MCP_LIMITS.parityItems }) : null
     const page = chosen && !input.steps
       ? await listItems(tx, chosen, viewers.get(chosen.id)!, { level: input.feature ? 'rule' : (input.level ?? 'feature'), parent: input.feature, show: input.show, q: input.query, cursor: input.cursor, limit: SPECS_MCP_LIMITS.parityItems })
       : { items: [], nextCursor: null, total: 0 }

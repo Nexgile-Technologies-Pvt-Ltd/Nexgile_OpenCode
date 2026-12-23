@@ -119,6 +119,7 @@ export const FLAG_KEYS = [
   'specs.parity',
   'specs.transition',
   'specs.cutover',
+  'specs.places',
   'specs.terms',
   'specs.quality_targets',
   'specs.past_versions',

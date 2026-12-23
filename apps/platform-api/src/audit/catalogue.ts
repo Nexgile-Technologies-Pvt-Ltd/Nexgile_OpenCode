@@ -109,6 +109,7 @@ import {
   CUTOVER_ENTRIES,
   CUTOVER_OUTCOMES,
   CUTOVER_RUN_KINDS,
+  PLACE_CHANGES,
   TRANSITION_CHANGES,
   PARITY_LEVELS,
   GUEST_LIMITS,
@@ -1395,6 +1396,18 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, change: z.enum(TRANSITION_CHANGES), steps: Count.optional(), features: Count.optional(), records: Count.optional() }),
     description: 'The transition steps of a parity plan were changed: a step or a kind of record added, changed or deleted, what a step says about features and records, or a spec made from its rules for copying. `steps`: with a moved date also the later steps that moved. The entry holds no name and no rule.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'set', features: 12, records: 0 },
+  },
+  'specs.places.changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(PLACE_CHANGES), places: Count.optional(), features: Count.optional(), cells: Count.optional() }),
+    description: 'The places of a project (its countries, customers or sites) or the state of its features in them were changed, or a change was taken back. The entry holds no name of a place or a feature.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'set', features: 5, places: 10, cells: 50 },
+  },
+  'specs.places.exported': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, names: z.boolean(), places: Count, features: Count }),
+    description: 'Where the features of a project are live was exported as CSV. `names`: with the names of the places, which can be those of customers.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', names: false, places: 11, features: 60 },
   },
   'specs.cutover.changed': {
     targetType: 'cutover_plan',

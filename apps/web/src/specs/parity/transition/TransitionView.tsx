@@ -16,7 +16,9 @@ import { ProjectEmpty } from '../../components/ProjectEmpty'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../../components/parts'
 import { SPECS_FIELD, SPECS_PANEL } from '../../components/SpecsScreen'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
-import { specPath } from '../../paths'
+import { placesPath, specPath } from '../../paths'
+import { placeName } from '../../places/model'
+import { shortList } from '../../places/parts'
 import { useVersionTimes } from '../../versions/parts'
 import type { ParityProblem } from '../model'
 import { DeleteDialog, OwnerDialog, RecordDialog, StepDialog, useSave, UseDialog } from './dialogs'
@@ -66,7 +68,7 @@ export function Problems({ transition, findings }: { transition: Transition; fin
 }
 
 /** One step with everything the table has no room for. */
-function StepCard({ step, number, today, orgSlug, projectKey, mayEdit, mayMakeSpec, busy, onChange, onDelete, onSeveral, onSpec }: { step: TransitionStep; number: number; today: boolean; orgSlug: string; projectKey: string; mayEdit: boolean; mayMakeSpec: boolean; busy: boolean; onChange(): void; onDelete(): void; onSeveral(): void; onSpec(): void }) {
+function StepCard({ step, places, number, today, orgSlug, projectKey, mayEdit, mayMakeSpec, busy, onChange, onDelete, onSeveral, onSpec }: { step: TransitionStep; places: Transition['places']; number: number; today: boolean; orgSlug: string; projectKey: string; mayEdit: boolean; mayMakeSpec: boolean; busy: boolean; onChange(): void; onDelete(): void; onSeveral(): void; onSpec(): void }) {
   const { t } = useTranslation()
   const { day } = useVersionTimes()
   const texts = [
@@ -75,6 +77,7 @@ function StepCard({ step, number, today, orgSlug, projectKey, mayEdit, mayMakeSp
     [t('specs.transition.step.wayBack'), step.wayBack],
   ] as const
   const name = t('specs.transition.stepOf', { number: formatNumber(number), name: step.name })
+  const forPlaces = places.list.flatMap((p, n) => (step.places.includes(p.id) ? [placeName(p, n + 1, t)] : []))
   return (
     <li className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4`} data-transition-step={step.id}>
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
@@ -93,6 +96,12 @@ function StepCard({ step, number, today, orgSlug, projectKey, mayEdit, mayMakeSp
           </div>
         )}
       </div>
+      {forPlaces.length > 0 && (
+        <p className="text-label-sm wrap-anywhere" data-transition-places={forPlaces.length}>
+          {t('specs.places.step.for', { places: shortList(forPlaces, t) })}
+          {step.doneOn && !step.placesAnswer && places.enabled && <> · {t('specs.places.step.open')} <ShellLink href={placesPath(orgSlug, projectKey)} className="text-accent underline underline-offset-2" data-transition-to-places="">{t('specs.places.step.openLink')}</ShellLink></>}
+        </p>
+      )}
       <dl className="grid min-w-0 gap-2 text-label-sm sm:grid-cols-3">
         {texts.map(([label, text]) => (
           <div key={label} className="min-w-0">
@@ -188,7 +197,7 @@ export function TransitionView({ org, project, client, plan, seq }: { org: Curre
     })
 
   function dialogOf(d: Dialog, opened: Transition) {
-    if (d.kind === 'addStep') return <StepDialog {...common} steps={data!.steps} />
+    if (d.kind === 'addStep') return <StepDialog {...common} steps={data!.steps} places={data!.places} />
     if (d.kind === 'addRecord') return <RecordDialog {...common} features={data!.features} />
     // what someone deleted while the form is open is shown as it was, so that what was typed is not lost; saving says it is gone
     const from = isIn(d, data!) ? data! : opened
@@ -198,7 +207,7 @@ export function TransitionView({ org, project, client, plan, seq }: { org: Curre
     }
     const at = d.kind === 'cell' ? d.cell : null
     const s = from.steps.find((x) => x.id === (d.kind === 'cell' ? d.cell.step : d.step))!
-    if (d.kind === 'changeStep') return <StepDialog {...common} steps={from.steps} step={s} />
+    if (d.kind === 'changeStep') return <StepDialog {...common} steps={from.steps} step={s} places={from.places} />
     if (d.kind === 'deleteStep') return <DeleteDialog {...common} what={{ kind: 'step', step: s }} />
     if (!at) return <UseDialog {...common} step={s} features={from.features} item={null} now={null} />
     const cells = tableOf(from)
@@ -254,6 +263,7 @@ export function TransitionView({ org, project, client, plan, seq }: { org: Curre
                 <StepCard
                   key={s.id}
                   step={s}
+                  places={data.places}
                   number={n + 1}
                   today={s.id === table.today}
                   orgSlug={org.slug}

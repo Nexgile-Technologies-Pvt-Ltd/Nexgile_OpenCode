@@ -48,6 +48,7 @@
  * - what an old system did and a new one does (`SPECS_PARITY_ROUTES`, RPL-1);
  * - the steps in which the two run side by side (`SPECS_TRANSITION_ROUTES`, `TRANSITION_LIMITS`, RPL-3);
  * - the plan for the switch-over, its rehearsals and its run (`SPECS_CUTOVER_ROUTES`, `CUTOVER_LIMITS`, RPL-5);
+ * - where each feature is live, by country, customer or site (`SPECS_PLACE_ROUTES`, `PLACE_LIMITS`, RPL-7);
  * - one document shared with a member outside its project role, and "Shared with me" (`SPECS_SHARE_ROUTES`, `SPECS_SHARE_ROLES`, EDT-7);
  * - security findings that named people only see, and a project's security contacts (`SPECS_FINDING_ROUTES`, `SECURITY_FINDING_LIMITS`, IMP-10);
  * - the company's standards for designs: rules, what a design does with them, exceptions (`SPECS_STANDARDS_ROUTES`, `STANDARDS_API_LIMITS`, DSI-2);
@@ -119,6 +120,7 @@ export * from './schemas/specs-parity.ts'
 export * from './schemas/specs-transition.ts'
 export * from './schemas/specs-cutover.ts'
 export * from './schemas/specs-recovery.ts'
+export * from './schemas/specs-places.ts'
 export * from './schemas/specs-terms.ts'
 export * from './schemas/specs-quality.ts'
 export * from './schemas/specs-demands.ts'

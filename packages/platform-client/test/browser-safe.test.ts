@@ -686,6 +686,11 @@
  * key), which the page of a run will read, add 6,506 bytes minified and 1,589 gzip (703,359 and 163,939 on Linux before
  * them, with TRC-3; 709,865 and 165,528 with them). The budget is now 696 KB minified and 162 KB gzip (688 and 161
  * before).
+ *
+ * RPL-7 (2026-12-23): the schemas and routes of the places of a project (schemas/specs-places.ts: the states, the actions
+ * and their undo, the steps that are over, a feature's own states) and the search's place add 6,108 bytes minified and
+ * 1,398 gzip (709,865 and 165,528 on Linux before them, with RPO-7.1; 715,973 and 166,926 with them). The budget is now 702
+ * KB minified and 164 KB gzip (696 and 162 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -701,7 +706,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 696 * 1024, gzipBytes: 162 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 702 * 1024, gzipBytes: 164 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

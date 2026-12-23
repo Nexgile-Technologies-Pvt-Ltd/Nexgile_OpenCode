@@ -9,6 +9,8 @@
  *   before a person said so. Steps that are over (`done_on`) never move.
  * - Everyone who edits the project's documents may do it. Names of the old features are shown as in the parity plan,
  *   and no word of their rules is here.
+ * - A step can name places of the project (RPL-7). What a person said about them once it was over no longer holds when its
+ *   places or the day it was over change.
  * - Audit entries and activity hold ids, codes and counts, never a name, a condition or a rule.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -24,11 +26,12 @@ import {
 } from '@nexgile/platform-client'
 import { daysBetween, moveDate, recordThrough, type TransitionStepLike } from '@nexgile/spec-model/transition'
 import { ApiError } from '../../../http/errors.ts'
+import { readPlaces, readWord } from '../../places/store.ts'
 import { createSpec, limitReached, type SpecsChangeActor, type SpecsContext } from '../../store.ts'
 import { openPlan, recordParity } from '../service.ts'
 import type { PlanRow } from '../sync.ts'
 import { copyRulesMarkdown, isCopied } from './copy-rules.ts'
-import { deleteRecordRow, deleteStepRow, insertRecord, insertStep, knownFeatures, readFeatures, readRecords, readSteps, writeRecord, writeSteps, type RecordRow, type StepRow } from './store.ts'
+import { deleteRecordRow, deleteStepRow, insertRecord, insertStep, knownFeatures, readFeatures, readRecords, readSteps, writeRecord, writeStepPlaces, writeSteps, type RecordRow, type StepRow } from './store.ts'
 
 export const TRANSITION_FLAG = 'specs.transition'
 
@@ -40,11 +43,14 @@ const stale = (version: number) => new ApiError('version_conflict', undefined, {
 export const asStep = (s: StepRow): TransitionStepLike => ({ id: s.id, plannedOn: s.plannedOn, doneOn: s.doneOn, wayBack: s.wayBack, features: new Map(Object.entries(s.features)), records: new Map(Object.entries(s.records)) })
 
 /** The whole table, as every route answers it. */
-export async function transitionOf(tx: OrgTx, planId: string, may: Pick<Transition, 'enabled' | 'mayEdit' | 'mayMakeSpec'>): Promise<Transition> {
+export async function transitionOf(tx: OrgTx, plan: Pick<PlanRow, 'id' | 'projectId'>, { places: seen, ...may }: Pick<Transition, 'enabled' | 'mayEdit' | 'mayMakeSpec'> & { places: Pick<Transition['places'], 'enabled' | 'named'> }): Promise<Transition> {
+  const planId = plan.id
   const [steps, records] = [await readSteps(tx, planId), await readRecords(tx, planId)]
   const named = [...new Set([...steps.flatMap((s) => Object.keys(s.features)), ...records.flatMap((r) => r.features)])]
   const { list, total } = await readFeatures(tx, planId, named)
   const listed = new Set(list.map((f) => f.itemId))
+  const places = await readPlaces(tx, plan.projectId)
+  const there = new Set(places.map((p) => p.id))
   return {
     planId,
     ...may,
@@ -59,11 +65,14 @@ export async function transitionOf(tx: OrgTx, planId: string, may: Pick<Transiti
       wayBack: s.wayBack,
       features: Object.entries(s.features).flatMap(([itemId, rule]) => (listed.has(itemId) ? [{ itemId, ...rule }] : [])),
       records: Object.entries(s.records).map(([recordId, rule]) => ({ recordId, ...rule })),
+      places: s.places.filter((id) => there.has(id)),
+      placesAnswer: s.placesAnswer,
       spec: s.spec,
     })),
     records: records.map((r) => ({ id: r.id, version: r.version, name: r.name, features: r.features.filter((id) => listed.has(id)) })),
     features: list,
     featuresLeftOut: total - list.length,
+    places: { ...seen, word: await readWord(tx, plan.projectId), list: places.map((p) => ({ id: p.id, name: seen.named ? p.name : null, group: seen.named ? p.group : null })) },
   }
 }
 
@@ -100,6 +109,15 @@ function place(steps: readonly StepRow[], step: StepRow, after: string | null | 
 const said = async (tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, plan: PlanRow, change: TransitionChange, counts: { steps?: number; features?: number; records?: number } = {}) =>
   recordParity(tx, ctx, actor, plan, 'specs.transition.changed', { project_id: plan.projectId, change, ...counts })
 
+/** The places of the project with these ids; 400 for one it does not have. */
+async function placesIn(tx: OrgTx, plan: PlanRow, ids: readonly string[]): Promise<string[]> {
+  if (ids.length === 0) return []
+  const there = new Set((await readPlaces(tx, plan.projectId)).map((p) => p.id))
+  const wanted = ids.map((id) => id.toLowerCase())
+  if (wanted.some((id) => !there.has(id))) throw invalid('body.places', 'names a place that the project does not have')
+  return wanted
+}
+
 export async function addStep(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, planId: string, body: AddTransitionStepBody): Promise<void> {
   const { plan, at, steps } = await open(tx, ctx, actor, projectId, planId)
   if (steps.length >= TRANSITION_LIMITS.steps) throw limitReached(ctx, 'transition_steps', TRANSITION_LIMITS.steps)
@@ -116,6 +134,8 @@ export async function addStep(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeAc
     features: {},
     records: {},
     spec: null,
+    places: await placesIn(tx, plan, body.places ?? []),
+    placesAnswer: null,
   }
   const { moved } = place(steps, step, body.after)
   await insertStep(tx, plan, step, actor.userId, at)
@@ -143,6 +163,7 @@ export async function updateStep(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
       }
     }
   }
+  if (body.places !== undefined || (body.doneOn !== undefined && body.doneOn !== step.doneOn)) await writeStepPlaces(tx, step.id, body.places ? await placesIn(tx, plan, body.places) : step.places, at)
   if (body.name !== undefined) step.name = body.name
   for (const field of ['plannedOn', 'doneOn', 'entry', 'exit', 'wayBack'] as const) if (body[field] !== undefined) step[field] = body[field]
   await writeSteps(tx, [...changed], at)

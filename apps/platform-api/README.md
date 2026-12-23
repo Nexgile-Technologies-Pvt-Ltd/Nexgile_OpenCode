@@ -3359,6 +3359,24 @@ an answer: after the last try it fails. When a run ends, `specs.recovery.compare
 changed since. A unique index keeps one run a project that has not ended; every change holds the run's row, and an area has a version.
 Each change is a project event (`specs.recovery_run.changed`). Kill switch `specs.recovery_runs`.
 
+**Where each feature is live (RPL-7, #1043; migration `0252_feature_places.sql`; guide
+[docs/specs/places.md](../../docs/specs/places.md)).** `src/specs/places/`: `store.ts` (the rows), `service.ts` (what a person sees and
+changes), `csv.ts` (the export), `agent.ts` (what `list_live_features` and the search answer for one place).
+
+| Route below `…/spec-projects/:projectId/places` | Who | |
+| --- | --- | --- |
+| `GET`, `GET /export.csv` | `specs.document.read` | The places, every feature with its states, the open steps and the latest changes; also while the kill switch is off |
+| `POST`, `PATCH`, `PATCH /:placeId`, `DELETE /:placeId` | `specs.document.edit` | Places, their word and groups; 409 `place_exists` with the positions of the names (`details.at`) |
+| `PUT /states` | `specs.document.edit` | One state for every named feature in every named place: one action, one row in `feature_place_changes` |
+| `POST /changes/:changeId/undo` | `specs.document.edit` | Puts back the cells that are still as the action left them (`undone`, `kept`); 409 `places_undone` the second time |
+| `POST /steps/:stepId` | `specs.document.edit` | Sets what a transition step that is over means for its places, or leaves it; 409 `places_step_answered` |
+
+`GET /api/v1/orgs/:orgId/documents/:documentId/places` (`specs.places.ofFeature`) is one feature in every place, with the old features it
+stands for. `names` of places are null with `named: false` for somebody without a role of their own on the project, on every route and in the
+tool; the export has them with `names=true` only (403 without the right). Two writers of one project wait for each other on the row of
+the project. `@nexgile/spec-model/places` (pure) says which system counts for a state, and what a step means for a feature. At most
+300 places a project and 100 kept changes. Kill switch `specs.places`.
+
 ### New repositories from a template
 
 `src/specs/repository-templates.ts` (SCP-9, #1060; migration `0194_repository_templates.sql`; guide
