@@ -70,7 +70,7 @@ export const getTestCaseTool = defineSpecsTool('get_test_case', async (deps, inp
       workItems: c.workItems.map((w) => ({ key: w.key, title: w.title, status: w.status })),
       criteria: c.criteria.map((x) => ({ ref: x.ref, text: x.text })),
       bugs: c.bugs.filter((b) => !b.deleted).map((b) => ({ key: b.key, title: b.title, status: b.status })),
-      rules: answer.rules.map((l) => ({ ref: l.rule.ref, text: l.rule.text, document: l.rule.documentId, status: l.status })),
+      rules: answer.rules.map((l) => ({ ref: l.rule.ref, text: l.rule.text, document: l.rule.documentId, status: l.status, limit: l.limit, side: l.side, changed: l.changed })),
       origin: originOf(c.origin),
       version: c.version,
       createdAt: c.createdAt,
@@ -84,7 +84,7 @@ export const getTestCaseTool = defineSpecsTool('get_test_case', async (deps, inp
   if (c.description.trim()) parts.push(`## Description\n\n${c.description}`)
   parts.push(`## Steps\n\n${c.steps.map((s, i) => `${i + 1}. ${s.action}\n   Expected: ${s.expected}`).join('\n')}`)
   if (c.criteria.length > 0) parts.push(`## Acceptance criteria\n\n${c.criteria.map((x) => `- ${x.ref}${x.text ? `: ${x.text}` : ''}`).join('\n')}`)
-  if (result.case.rules.length > 0) parts.push(`## Rules\n\n${result.case.rules.map((r) => `- ${r.ref ? `${r.ref}: ` : ''}${r.text}${r.status === 'proposed' ? ' (waits for a person)' : ''}`).join('\n')}`)
+  if (result.case.rules.length > 0) parts.push(`## Rules\n\n${result.case.rules.map((r) => `- ${r.ref ? `${r.ref}: ` : ''}${r.text}${r.side ? ` [${r.side} ${r.limit}]` : ''}${r.changed ? ' (the rule had other words when this case was linked to it)' : ''}${r.status === 'proposed' ? ' (waits for a person)' : ''}`).join('\n')}`)
   if (c.workItems.length > 0) parts.push(`## Work items\n\n${c.workItems.map((w) => `- ${w.key} ${w.title} (${w.status})`).join('\n')}`)
   if (result.case.bugs.length > 0) parts.push(`## Guards against bugs\n\n${result.case.bugs.map((b) => `- ${b.key} ${b.title} (${b.status})`).join('\n')}`)
   return { result, text: parts.join('\n\n') }

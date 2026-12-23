@@ -1,6 +1,6 @@
 /**
  * A test case's runs (TST-3.3), on the case's page: the case in every run, newest run first, with its result, tester
- * and when it was recorded; each opens the run's page with that execution open. **Show more** reads the next page.
+ * and when it was recorded, and the system the run tests (RUL-8); each opens the run's page with that execution open. **Show more** reads the next page.
  */
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -13,6 +13,7 @@ import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { testRunPath } from '../paths'
 import { ResultBadge, RunStatusBadge } from './parts'
+import { SystemTag } from './run-system'
 
 export interface CaseRunsViewProps {
   orgSlug: string
@@ -49,6 +50,7 @@ export function CaseRunsView(props: CaseRunsViewProps) {
                 <span {...nameProps(x.runName, 200)} />
               </ShellLink>
               <RunStatusBadge status={x.runStatus} />
+              <SystemTag system={x.runSystem} name={x.runSystemName} />
               <ResultBadge result={x.result} />
               <span className="text-foreground/70">{x.tester ? <span {...nameProps(x.tester.name ?? t('specs.tests.assignee.former'), 120)} /> : t('specs.tests.run.noTester')}</span>
               {x.finishedAt && <time dateTime={x.finishedAt} className="text-foreground/70">{relativeTime(x.finishedAt, props.now, i18n.language) ?? ''}</time>}

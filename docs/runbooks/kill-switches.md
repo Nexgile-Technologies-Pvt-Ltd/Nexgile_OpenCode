@@ -715,6 +715,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   were. Questions that were being written have to be asked for again; answers that nobody read are read with **Read the
   answers now**, or with the next answer. Guide: [../specs/expert-interviews.md](../specs/expert-interviews.md).
 
+### specs.rule_tests
+
+- **When**: test cases for the rules of features (RUL-8) misbehave: a result on the old system marks the wrong rule or adds open
+  points nobody can use, a script's file is read wrongly, or the agent cannot be started on a test system.
+- **What stops**: no case says which limit of a rule it tests and no run gets a system (403 `feature_disabled`), a result says nothing of a rule
+  and adds no open point, the Rules tab says nothing of tests, the routes for a script's files answer 403, and the agent proposes
+  cases for specs only. **Run with agent** asks for no confirmation and does not look for a production environment: turn off
+  `specs.tests_agent` too when the agent must not test. Turning off `specs.tests` stops all this too.
+- **What stays**: every link, result, mark and open point. A result on the old system still does not count as passed for the new
+  one, and a proof of parity still needs the right system on each side.
+- **Command and back on**: `kill specs.rule_tests`, then `set specs.rule_tests --enabled true`. Results recorded meanwhile mark
+  no rule: change the system of their run to another one and back, or run the cases again. Guide:
+  [../specs/tests.md](../specs/tests.md#test-the-system-that-runs-today).
+
 ### specs.submodules
 
 - **When**: submodules or large files (RPO-11) go wrong: a workspace's disk fills with their clones, a checkout or a thread
@@ -2084,7 +2098,8 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 - **When**: the links between test cases and rules (DBR-7) misbehave: the agent proposes nonsense in great numbers, or the page or the
   search for rules loads the database.
 - **What stops**: no link is proposed, decided, made, taken away or listed (every `specs.testCaseRules` route answers 403
-  `feature_disabled`). The tool `propose_test_links` is not listed, and `get_test_case` names no rules.
+  `feature_disabled`). The tool `propose_test_links` is not listed, and `get_test_case` names no rules. The agent drafts no cases for the
+  rules of a feature, and the **Rules** tab of a feature says nothing of tests (RUL-8).
 - **What people see**: the tab **Rules** and the section on a case's page are gone. An open page says that it is turned off.
 - **What stays**: the links. Accepted ones still count in what a change touches, in features and in controls, so that no
   control loses its proof. Proposals wait.

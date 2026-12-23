@@ -41,6 +41,7 @@ import { trackerSyncHandlers } from './trackers/sync/routes.ts'
 import { searchHandlers } from './specs/search/routes.ts'
 import { feedbackHandlers } from './feedback/routes.ts'
 import { themeCaseHandlers } from './feedback/case-routes.ts'
+import { ruleTestHandlers } from './testing/rule-tests-routes.ts'
 import { testsHandlers } from './testing/routes.ts'
 import { releasesHandlers } from './specs/releases/routes.ts'
 import { skillsLibraryHandlers } from './skills-library/routes.ts'
@@ -92,6 +93,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...feedbackHandlers(deps),
     ...themeCaseHandlers(deps),
     ...testsHandlers(deps),
+    ...ruleTestHandlers(deps),
     ...releasesHandlers(deps),
     ...skillsLibraryHandlers(deps),
     ...skillsLibraryRunnerHandlers(deps),

@@ -29,6 +29,7 @@ import {
   type ParityLevel,
   type ProveParityItemBody,
   type SecondParityBody,
+  type TestSystem,
   type UndoParityBody,
   type UpdateParityPlanBody,
 } from '@nexgile/platform-client'
@@ -543,10 +544,11 @@ export async function proveItem(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
     for (const side of ['old', 'new'] as const) {
       const id = executions[side]
       if (!id) continue
-      const [found] = await tx.named('specs.parity.execution')<{ runId: string; result: string }>`
-        select e.run_id as "runId", e.result from test_executions e join test_runs r on r.org_id = e.org_id and r.id = e.run_id and r.deleted_at is null where e.org_id = ${tx.orgId} and e.id = ${id} and e.case_id = ${caseId}`
+      const [found] = await tx.named('specs.parity.execution')<{ runId: string; result: string; system: TestSystem | null }>`
+        select e.run_id as "runId", e.result, r.system from test_executions e join test_runs r on r.org_id = e.org_id and r.id = e.run_id and r.deleted_at is null where e.org_id = ${tx.orgId} and e.id = ${id} and e.case_id = ${caseId}`
       if (!found) throw invalid(`body.${side}ExecutionId`, 'is not a result of this test case')
       if (found.result !== 'pass') throw refused('parity_not_passed', 'The test did not pass in this run.', { side })
+      if (found.system !== null && (found.system === 'new') !== (side === 'new')) throw refused('parity_wrong_system', side === 'new' ? 'This run did not test the new system.' : 'This run tested the new system, not the old one.', { side })
       if (runs.has(found.runId)) throw refused('parity_same_run', 'One run tests one system: name another run for the other system.')
       runs.add(found.runId)
     }

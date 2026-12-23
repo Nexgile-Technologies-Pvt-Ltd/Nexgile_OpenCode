@@ -55,6 +55,7 @@ function rules(o: { changes?: FeatureRuleView['changes'] } = {}): FeatureRuleLis
     inText: true,
     certainty: null,
     decision: null,
+    tests: null,
     liveSince: i === 1 ? '2026-12-01T10:00:00.000Z' : null,
     liveSpec: i === 1 ? { id: id(51), slug: 'receipts', title: 'Receipts' } : null,
     changes: i === 0 ? (o.changes ?? [change()]) : [],

@@ -959,6 +959,12 @@
  * DBR-5 (2026-12-23): the states of feature flags (two routes for the flags of a list and where the code reads them, the
  * facts of a file of flags, six refusals): 3,567 bytes minified and 897 gzip (916,631 and 214,507 on Linux before them; 920,198 and 215,404
  * with them). The budget is now 900 KB minified and 211 KB gzip (896 and 210 before).
+ *
+ * RUL-8 (2026-12-23): test cases for the rules of features, and runs on the system that runs today (schemas/specs-rule-tests.ts:
+ * three routes, what a link of a case to a rule says of a limit, what was seen of a rule, a script's results with the reasons
+ * why a row is refused, and the check that an address is no production environment, which the web app and the agent's job share)
+ * add 5,271 bytes minified and 1,431 bytes gzip to the client's own code: 920,198 / 215,404 bytes on main before, 925,469 /
+ * 216,835 with it. The budget is now 905 KB minified and 213 KB gzip (900 and 211 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -974,7 +980,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 900 * 1024, gzipBytes: 211 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 905 * 1024, gzipBytes: 213 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

@@ -52,6 +52,7 @@ import { isOddityKind, OPEN_POINT_KINDS, OPEN_POINT_STATES, RULE_FIX_STAGES, RUL
 import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_STATUSES } from './specs-work-items.ts'
 import { CodePath, REQUIREMENT_SOURCE_FILE_STATES, REQUIREMENT_SOURCE_LIMITS, RequirementSourceCode, WordsTarget } from './specs-sources.ts'
 import { SUGGESTION_SOURCES } from './specs-suggestions.ts'
+import { OPEN_POINT_TESTS_LISTED, OpenPointTest } from './specs-rule-tests.ts'
 import { TEST_BUG_STATUSES } from './specs-tests.ts'
 
 /** What a side can be: a source as TRC-1 names it, or a document of the project. `code` (DBR-7): lines of a test that expects something else than a rule says, which only an agent names. */
@@ -452,6 +453,8 @@ export const OpenPointDetail = z.strictObject({
   history: z.array(OpenPointEvent).max(L.events),
   /** The document of the project's decision log that has the decision: one it concerns, made since; null while there is none. */
   log: OpenPointDocument.nullable(),
+  /** RUL-8: of a rule, the cases that did not pass on the system that runs today; empty for who may not read tests. */
+  tests: z.array(OpenPointTest).max(OPEN_POINT_TESTS_LISTED),
 })
 export type OpenPointDetail = z.infer<typeof OpenPointDetail>
 

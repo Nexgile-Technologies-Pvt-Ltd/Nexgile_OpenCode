@@ -2,7 +2,7 @@
  * The Tests tab's runs (TST-3.3), the web app's side without React: what the run list, the run page, the execution
  * panel and the run dialogs share.
  *
- * - The run list's filters live in the address (`?q=&status=&owner=&created=`), the run page's table's too
+ * - The run list's filters live in the address (`?q=&status=&owner=&system=&created=`), the run page's table's too
  *   (`?q=&result=&tester=&group=`), with the execution open in the panel (`&execution=<id>`), so a copied link, a reload
  *   and Back show the same page.
  * - `runFaults` and `resultFaults` are the API's own checks (`checkTestRunFields`, `checkResultComment`,
@@ -18,11 +18,13 @@ import {
   TEST_RESULTS,
   TEST_RUN_LIMITS,
   TEST_RUN_STATUSES,
+  TEST_SYSTEMS,
   type TestExecutionGroup,
   type TestExecutionSummary,
   type TestResult,
   type TestResultCounts,
   type TestRunStatus,
+  type TestSystem,
 } from '@nexgile/platform-client'
 import { faultsOfProblems, type CaseFault } from './model'
 
@@ -67,21 +69,25 @@ export interface RunFilters {
   status: TestRunStatus | null
   /** `me` or a person's id. */
   owner: string | null
+  /** RUL-8: the system the run tests. */
+  system: TestSystem | null
   created: CreatedPeriod
 }
 
-export const NO_RUN_FILTERS: RunFilters = { q: '', status: null, owner: null, created: 'any' }
+export const NO_RUN_FILTERS: RunFilters = { q: '', status: null, owner: null, system: null, created: 'any' }
 
 /** The filters of an address's query; anything the API would refuse is left out. */
 export function runFiltersOf(search: string): RunFilters {
   const p = new URLSearchParams(search)
   const status = p.get('status')
   const owner = p.get('owner')
+  const system = p.get('system')
   const created = p.get('created')
   return {
     q: clip(p.get('q')),
     status: status && (TEST_RUN_STATUSES as readonly string[]).includes(status) ? (status as TestRunStatus) : null,
     owner: owner && (owner === 'me' || UUID.test(owner)) ? owner : null,
+    system: system && (TEST_SYSTEMS as readonly string[]).includes(system) ? (system as TestSystem) : null,
     created: created && (CREATED_PERIODS as readonly string[]).includes(created) ? (created as CreatedPeriod) : 'any',
   }
 }
@@ -91,13 +97,14 @@ export function runFiltersSearch(f: RunFilters): string {
   if (f.q.trim()) p.set('q', f.q.trim())
   if (f.status) p.set('status', f.status)
   if (f.owner) p.set('owner', f.owner)
+  if (f.system) p.set('system', f.system)
   if (f.created !== 'any') p.set('created', f.created)
   const s = p.toString()
   return s ? `?${s}` : ''
 }
 
 export function hasRunFilters(f: RunFilters): boolean {
-  return f.q.trim() !== '' || f.status !== null || f.owner !== null || f.created !== 'any'
+  return f.q.trim() !== '' || f.status !== null || f.owner !== null || f.system !== null || f.created !== 'any'
 }
 
 const DAY_MS = 86_400_000
@@ -110,6 +117,7 @@ export function runListQuery(f: RunFilters, now: number, cursor?: string | null)
     ...(f.q.trim() ? { q: f.q.trim() } : {}),
     ...(f.status ? { status: f.status } : {}),
     ...(f.owner ? { owner: f.owner } : {}),
+    ...(f.system ? { system: f.system } : {}),
     ...(days > 0 ? { createdAfter: new Date(now - days * DAY_MS).toISOString() } : {}),
     ...(cursor ? { cursor } : {}),
   }
@@ -220,9 +228,15 @@ export function countedResults(counts: TestResultCounts): Array<{ result: TestRe
 
 // ---- checks before sending ----
 
-/** A run's name and environment as the API checks them. */
-export function runFaults(fields: { name?: string; environment?: string }): CaseFault[] {
-  return faultsOfProblems(checkTestRunFields({ ...(fields.name !== undefined ? { name: fields.name.trim() } : {}), ...(fields.environment !== undefined ? { environment: fields.environment.trim() } : {}) }))
+/** A run's name, environment and another system's name as the API checks them. */
+export function runFaults(fields: { name?: string; environment?: string; system?: TestSystem | ''; systemName?: string }): CaseFault[] {
+  return faultsOfProblems(
+    checkTestRunFields({
+      ...(fields.name !== undefined ? { name: fields.name.trim() } : {}),
+      ...(fields.environment !== undefined ? { environment: fields.environment.trim() } : {}),
+      ...(fields.system ? { system: fields.system, systemName: (fields.systemName ?? '').trim() } : {}),
+    }),
+  )
 }
 
 /** A result and its comment as the API checks them: a comment for all but Pass and Untested, at most 10,000 characters. */

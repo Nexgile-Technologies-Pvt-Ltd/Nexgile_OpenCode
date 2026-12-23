@@ -1,7 +1,7 @@
 /**
  * **+ Test run** (TST-3.3): a name (required), an environment ("staging, build 2.4.1"), the cases (`CasePicker`: Active
  * ones; **Select all** leaves out Draft ones and says how many) and who tests them: one tester for every case, and
- * another for a ticked case when it should go to someone else.
+ * another for a ticked case when it should go to someone else. RUL-8 adds which system the run tests.
  *
  * The fields are checked as the API checks them before anything is sent. Create sends one `Idempotency-Key` per
  * submission (`Submitter`), so a double press makes one run. A case that stopped being Active since it was ticked is
@@ -12,15 +12,17 @@ import { useTranslation } from 'react-i18next'
 import { TEST_RUN_LIMITS, type CreateTestRunAnswer, type CreateTestRunBody } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useFlag } from '../../shell/flags'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
 import { CasePicker } from './CasePicker'
 import { testsProblem, type TestsProblem } from './errors'
 import { faultOf, type CaseFault } from './model'
 import { FIELD, FieldFault, LABEL, TestsProblemNotice } from './parts'
+import { NO_SYSTEM, systemBody, SystemFields, type SystemValues } from './run-system'
 import { runFaults } from './runs-model'
 
-export interface RunValues {
+export interface RunValues extends SystemValues {
   name: string
   environment: string
   /** '' for nobody. */
@@ -32,7 +34,7 @@ export interface RunValues {
 }
 
 export function emptyRun(): RunValues {
-  return { name: '', environment: '', tester: '', cases: new Map(), testers: new Map() }
+  return { name: '', environment: '', ...NO_SYSTEM, tester: '', cases: new Map(), testers: new Map() }
 }
 
 /** The create route's body of the dialog's values. */
@@ -42,6 +44,7 @@ export function createRunBody(v: RunValues): CreateTestRunBody {
   return {
     name: v.name.trim(),
     ...(v.environment.trim() ? { environment: v.environment.trim() } : {}),
+    ...systemBody(v),
     caseIds,
     skipInactive: true,
     ...(v.tester ? { testerId: v.tester } : {}),
@@ -50,7 +53,7 @@ export function createRunBody(v: RunValues): CreateTestRunBody {
 }
 
 export function checkRun(v: RunValues): CaseFault[] {
-  const faults = runFaults({ name: v.name, environment: v.environment })
+  const faults = runFaults(v)
   if (v.cases.size > TEST_RUN_LIMITS.executionsPerRun) faults.push({ field: 'cases', key: 'specs.tests.errors.executionsPerRun', values: { max: TEST_RUN_LIMITS.executionsPerRun } })
   return faults
 }
@@ -119,6 +122,7 @@ export function NewTestRunDialog({ orgId, projectId, client, people, start, onCl
   const { t } = useTranslation()
   const id = useId()
   const [values, setValues] = useState<RunValues>(() => ({ ...emptyRun(), ...start }))
+  const systemOn = useFlag('specs.rule_tests', orgId)
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<TestsProblem | null>(null)
@@ -171,6 +175,7 @@ export function NewTestRunDialog({ orgId, projectId, client, people, start, onCl
       }
     >
       <RunFields values={values} faults={faults} busy={busy} onChange={(next) => setValues((v) => ({ ...v, ...next }))} />
+      {systemOn && <SystemFields values={values} saved={null} faults={faults} busy={busy} onChange={(next) => setValues((v) => ({ ...v, ...next }))} />}
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-tester`} className={LABEL}>{t('specs.tests.runs.new.tester')}</label>
         <select id={`${id}-tester`} className={`${FIELD} max-w-64`} value={values.tester} disabled={busy} onChange={(event) => setValues((v) => ({ ...v, tester: event.target.value }))} aria-describedby={`${id}-tester-hint`} data-run-tester-input="">
@@ -213,7 +218,7 @@ export function NewTestRunDialog({ orgId, projectId, client, people, start, onCl
         )}
       />
       {casesFault && <FieldFault id={`${id}-cases-fault`} fault={casesFault} />}
-      {(problem?.faults ?? []).filter((f) => !['name', 'environment', 'cases'].includes(f.field)).map((f) => (
+      {(problem?.faults ?? []).filter((f) => !['name', 'environment', 'systemName', 'cases'].includes(f.field)).map((f) => (
         <p key={f.field} role="alert" className="text-label-sm text-destructive" data-run-fault={f.field}>{t(f.key, f.values)}</p>
       ))}
       {touched && checkRun(values).length > 0 && (

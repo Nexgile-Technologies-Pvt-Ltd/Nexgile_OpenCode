@@ -956,7 +956,7 @@ export const FLAGS = [
   {
     key: 'specs.test_case_rules',
     description:
-      'The rules of features that test cases check (DBR-7): while off, no rule is linked to a case, no proposed link is shown or decided (403 feature_disabled), and the agent has no propose_test_links. Links that a person accepted stay and count on: in what a change can touch, for the test cases of a feature and for controls.',
+      'The rules of features that test cases check (DBR-7): while off, no rule is linked to a case, no proposed link is shown or decided (403 feature_disabled), the agent has no propose_test_links and drafts no cases for the rules of a feature, and nothing about tests stands beside a rule. Links that a person accepted stay and count on: in what a change can touch, for the test cases of a feature and for controls.',
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -2140,6 +2140,17 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.expertInterviews.list', 'specs.expertInterviews.start', 'specs.expertInterviews.get', 'specs.expertInterviews.write', 'specs.expertInterviews.state', 'specs.expertInterviews.read', 'specs.expertInterviews.pass', 'specs.expertInterviews.place', 'specs.expertQuestions.mine', 'specs.expertQuestions.answer', 'specs.expertQuestions.decide'] },
     enforcedIn: 'the route gates above, specs/expert-interviews/service.ts (requireInterviews, startExpertInterviews) and its two agent job kinds (questions-kind.ts, answers-kind.ts)',
+  },
+  {
+    key: 'specs.rule_tests',
+    description:
+      'Test cases for the rules of feature documents, and test runs on the system that runs today (RUL-8). While off, no case says which limit of a rule it tests, no run says which system it tests, a result says nothing of a rule and makes no open point, nothing about tests stands beside a rule, cases cannot be proposed for a feature, no results are read from a file, and Run with agent asks for no confirmation and reads no environments. What was linked, seen and asked stays. Also off while specs.tests is.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.testRuns.importResults', 'specs.testRuns.exportCases', 'specs.testAccounts.environments'] },
+    enforcedIn: 'the route gates above, testing/rule-tests.ts (requireRuleTests, for rules.ts and runs.ts), testing/rule-sightings.ts (results and points), testing/agent-run.ts (the confirmation and the environments), specs/feature-rules.ts (beside the rules) and the Specs MCP tool propose_test_cases',
   },
   {
     key: 'specs.submodules',

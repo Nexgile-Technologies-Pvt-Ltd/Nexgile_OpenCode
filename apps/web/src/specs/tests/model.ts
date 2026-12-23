@@ -2,8 +2,9 @@
  * The Tests tab of a project (TST-1 step 7), the web app's side without React: what the list, the create dialog and the
  * case page share.
  *
- * - The list's filters live in the address (`?q=&status=&result=&assignee=&label=&workItem=&criterion=&group=`), so a filtered
- *   list can be shared and the requirements page links to the cases of one criterion (`?criterion=cart:2.3`).
+ * - The list's filters live in the address (`?q=&status=&result=&assignee=&label=&workItem=&criterion=&rule=&group=`), so a
+ *   filtered list can be shared, and the requirements page links to the cases of one criterion (`?criterion=cart:2.3`), the
+ *   Rules tab of a feature to those of one rule.
  * - The steps editor works on a list of drafts with a local id each, so React keeps a step's fields when a step above it
  *   moves or goes; `stepsOf` gives the API its `{ action, expected }` list back.
  * - `caseFaults` is the API's own check (`checkTestCaseFields`) with each problem as a sentence of the page, so the
@@ -85,10 +86,12 @@ export interface CaseFilters {
   criterion: string | null
   /** DBR-7: only the cases that no rule and no criterion is linked to or proposed for. */
   noRule: boolean
+  /** RUL-8: the id of a rule of a feature (a link from the feature's Rules tab). */
+  rule: string | null
   group: TestCaseGroup
 }
 
-export const NO_FILTERS: CaseFilters = { q: '', status: null, result: null, assignee: null, label: null, workItem: null, criterion: null, noRule: false, group: 'none' }
+export const NO_FILTERS: CaseFilters = { q: '', status: null, result: null, assignee: null, label: null, workItem: null, criterion: null, noRule: false, rule: null, group: 'none' }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ITEM_KEY = /^[A-Z][A-Z0-9]{1,5}-\d{1,6}$/
@@ -103,6 +106,7 @@ export function filtersOf(search: string): CaseFilters {
   const label = p.get('label')
   const workItem = p.get('workItem')
   const criterion = p.get('criterion')
+  const rule = p.get('rule')
   const group = p.get('group')
   return {
     q: [...(p.get('q') ?? '')].slice(0, TEST_LIMITS.queryChars).join(''),
@@ -113,6 +117,7 @@ export function filtersOf(search: string): CaseFilters {
     workItem: workItem && ITEM_KEY.test(workItem) ? workItem : null,
     criterion: criterion && CRITERION.test(criterion) ? criterion : null,
     noRule: p.get('rule') === 'none',
+    rule: rule && UUID.test(rule) ? rule : null,
     group: group && (TEST_CASE_GROUPS as readonly string[]).includes(group) ? (group as TestCaseGroup) : 'none',
   }
 }
@@ -128,6 +133,7 @@ export function filtersSearch(f: CaseFilters): string {
   if (f.workItem) p.set('workItem', f.workItem)
   if (f.criterion) p.set('criterion', f.criterion)
   if (f.noRule) p.set('rule', 'none')
+  if (f.rule) p.set('rule', f.rule)
   if (f.group !== 'none') p.set('group', f.group)
   const s = p.toString()
   return s ? `?${s}` : ''
@@ -145,13 +151,14 @@ export function listQuery(f: CaseFilters, cursor?: string | null): Record<string
     ...(f.workItem ? { workItem: f.workItem } : {}),
     ...(f.criterion ? { criterion: f.criterion } : {}),
     ...(f.noRule ? { noRule: 'true' } : {}),
+    ...(f.rule ? { rule: f.rule } : {}),
     ...(f.group !== 'none' ? { groupBy: f.group } : {}),
     ...(cursor ? { cursor } : {}),
   }
 }
 
 export function hasFilters(f: CaseFilters): boolean {
-  return f.q.trim() !== '' || f.status !== null || f.result !== null || f.assignee !== null || f.label !== null || f.workItem !== null || f.criterion !== null || f.noRule
+  return f.q.trim() !== '' || f.status !== null || f.result !== null || f.assignee !== null || f.label !== null || f.workItem !== null || f.criterion !== null || f.noRule || f.rule !== null
 }
 
 // ---- grouping ----
@@ -375,6 +382,9 @@ export function historyLine(e: Pick<TestCaseEvent, 'field' | 'old' | 'new'>, wor
     return to ? { key, values: { to: words.person(to) } } : { key: 'specs.tests.history.defaultAssigneeNone', values: {} }
   }
   // DBR-7: one rule at a time, by its id or its first words
+  const [ruleBefore, ruleNow] = e.field === 'rules' ? [text(e.old), text(e.new)] : ['', '']
+  // RUL-8: another limit of the rule, or a person looked whether the case still fits it
+  if (ruleBefore && ruleNow) return ruleBefore === ruleNow ? { key: 'specs.tests.history.ruleFits', values: { rule: ruleNow } } : { key: 'specs.tests.history.ruleChanged', values: { from: ruleBefore, to: ruleNow } }
   if (e.field === 'rules') return text(e.new) ? { key: 'specs.tests.history.ruleLinked', values: { rule: text(e.new) } } : { key: 'specs.tests.history.ruleUnlinked', values: { rule: text(e.old) } }
   if (e.field === 'labels' || e.field === 'workItems' || e.field === 'criteria') return { key, values: { from: list(e.old) || '—', to: list(e.new) || '—' } }
   return { key, values: { field: e.field } }

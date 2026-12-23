@@ -94,7 +94,7 @@ const HOLDS_NONE: Record<string, string> = {
   'code and repositories': `code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code open_point_code spec_design_files spec_project_repositories
     spec_impact_repositories spec_rule_holds spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories release_branches workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections
     feature_rechecks feature_code_commits feature_vectors feature_looks feature_look_pairs spec_code_owner_files`,
-  'links between things, by ids and names': `feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria work_item_dependencies work_item_links contract_scope_marks source_questions
+  'links between things, by ids and names': `feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria rule_sightings work_item_dependencies work_item_links contract_scope_marks source_questions
     recovery_documents recovery_jobs product_merge_sides feature_comparison_cells`,
   'files that people attached themselves, which the report does not open': `feedback_attachments spec_attachments file_transfers library_skill_versions`,
   'frames of a design in Figma, a source of its own that is no knowledge file': `figma_files figma_frames figma_frame_versions requirement_source_frames`,
@@ -290,11 +290,11 @@ describe('what the report reads', () => {
     work_item_context_links: 'kind heading',
     test_cases: 'status source source_ref',
     test_comments: 'target_type source source_ref mentions',
-    test_case_rules: 'status source',
+    test_case_rules: 'status source rule_key limit_value side',
     test_case_events: 'source source_ref field',
     test_executions: 'result recorded_source',
     test_execution_events: 'source source_ref field',
-    test_runs: 'environment status',
+    test_runs: 'environment status system',
     test_agent_runs: 'status environment_url browser_environment execution_ids turn_evidence error_code',
     test_bugs: 'status evidence_ids source source_ref',
     test_bug_events: 'source source_ref field',

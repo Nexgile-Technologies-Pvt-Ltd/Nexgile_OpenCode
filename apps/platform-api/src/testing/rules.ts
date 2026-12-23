@@ -6,6 +6,10 @@
  * A link names the rule's row, so it stays when the rule gets other words or another place. While the rule is not in the text
  * of its document, or the document is deleted, the link is shown as gone, counts nowhere and waits for nobody.
  *
+ * RUL-8: a link may say which limit of the rule the case tests, and on which side of it. It keeps the key of the words that the
+ * rule had when a person last said that the case checks it: once the rule says something else the link is `changed`, and the
+ * case's results say nothing about the rule (rule-sightings.ts), until a person says that it still fits or names another limit.
+ *
  * An accepted link counts where a criterion's cases do: what a change can touch (specs/impact/nexgile.ts), the test cases
  * connected to a feature (specs/feature-connected.ts) and what proves a control (specs/controls/chain.ts).
  *
@@ -18,21 +22,22 @@ import {
   type CaseRules,
   type DecideTestRuleLinksResult,
   type FoundTestRules,
+  type LinkTestRuleBody,
   type ProposedTestRuleLink,
   type TestRule,
+  type TestLimitSide,
   type TestRuleLinkList,
 } from '@nexgile/platform-client'
+import { rulesNumber } from '@nexgile/spec-model/rule-limits'
 import { ApiError } from '../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../specs/activity.ts'
 import { syncFeatureRules, syncProjectRules } from '../specs/feature-rules.ts'
 import { pickRule } from '../specs/open-points/behaviour.ts'
 import { checkableRules, type CheckableRule } from '../specs/rule-certainty.ts'
-import { IS_THERE, RULE_OF, WITHOUT_RULE } from './rule-rows.ts'
+import { FITS, IS_THERE, RULE_OF, WITHOUT_RULE } from './rule-rows.ts'
+import { requireRuleCases, requireRuleTests } from './rule-tests.ts'
 import { clientRefOf, type TestsActor, type TestsEnv } from './service.ts'
 import { uuidArray } from './store.ts'
-
-/** The kill switch: no link is made, decided or shown; those there are count on. */
-export const TEST_CASE_RULES_FLAG = 'specs.test_case_rules'
 
 const L = TEST_RULE_LIMITS
 const cut = (text: string, max: number) => {
@@ -54,9 +59,12 @@ interface LinkRow {
   ref: string | null
   text: string
   gone: boolean
+  limit: string | null
+  side: TestLimitSide | null
+  changed: boolean
 }
 const LINK_COLUMNS = (tx: OrgTx) => tx.fragment`
-  l.id, l.status, l.reason, l.created_at as "createdAt", l.rule_id as "ruleId", f.document_id as "documentId", d.title as feature, d.name as "featureName", f.ref, f.text, not (${IS_THERE(tx)}) as gone`
+  l.id, l.status, l.reason, l.created_at as "createdAt", l.limit_value as "limit", l.side, not (${FITS(tx)}) as changed, l.rule_id as "ruleId", f.document_id as "documentId", d.title as feature, d.name as "featureName", f.ref, f.text, not (${IS_THERE(tx)}) as gone`
 
 const ruleJson = (r: Pick<LinkRow, 'ruleId' | 'documentId' | 'feature' | 'featureName' | 'ref' | 'text' | 'gone'>): TestRule => ({
   id: r.ruleId,
@@ -67,7 +75,7 @@ const ruleJson = (r: Pick<LinkRow, 'ruleId' | 'documentId' | 'feature' | 'featur
   text: cut(r.text, L.textChars),
   gone: r.gone,
 })
-const linkJson = (r: LinkRow) => ({ id: r.id, status: r.status, rule: ruleJson(r), reason: r.reason || null, createdAt: r.createdAt.toISOString() })
+const linkJson = (r: LinkRow) => ({ id: r.id, status: r.status, rule: ruleJson(r), reason: r.reason || null, limit: r.limit, side: r.side, changed: r.changed, createdAt: r.createdAt.toISOString() })
 
 /** The links of a case that are accepted or wait; the rules read up to the texts of their documents. */
 export async function rulesOfCase(tx: OrgTx, caseId: string, at: Date): Promise<CaseRules> {
@@ -117,7 +125,7 @@ export async function findRules(tx: OrgTx, projectId: string, q: string, at: Dat
     const like = `%${word.replace(/[\\%_]/g, '\\$&')}%`
     has = tx.fragment`${has} and (f.text ilike ${like} or f.ref ilike ${like} or d.title ilike ${like})`
   }
-  const rows = await tx.named('tests.rules_found')<Omit<LinkRow, 'id' | 'status' | 'reason' | 'createdAt'>>`
+  const rows = await tx.named('tests.rules_found')<Omit<LinkRow, 'id' | 'status' | 'reason' | 'createdAt' | 'limit' | 'side' | 'changed'>>`
     select f.id as "ruleId", f.document_id as "documentId", d.title as feature, d.name as "featureName", f.ref, f.text, false as gone
     from feature_rules f join spec_documents d on d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.kind = 'feature'
     where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.gone_at is null ${has}
@@ -129,25 +137,30 @@ export async function findRules(tx: OrgTx, projectId: string, q: string, at: Dat
 
 interface Changed {
   caseId: string
-  /** The rule by its id, or by its first words when it has none. */
-  rule: string
+  /** The rule by its id, or by its first words when it has none, with the limit the case is on a side of; null when it is not linked. */
+  old: string | null
+  new: string | null
 }
 const HISTORY_CHARS = 200
-const nameOf = (r: { ref: string | null; text: string }) => r.ref ?? cut(r.text, HISTORY_CHARS)
+const nameOf = (r: { ref: string | null; text: string }, of: { limit: string | null; side: TestLimitSide | null } = { limit: null, side: null }) =>
+  `${r.ref ?? cut(r.text, HISTORY_CHARS)}${of.limit && of.side ? ` (${of.side} ${of.limit})` : ''}`
 
-/** A line in the history of each case whose rules changed. */
-async function writeHistory(tx: OrgTx, actor: TestsActor, projectId: string, changed: readonly Changed[], isLinked: boolean, at: Date): Promise<void> {
+/** A line in the history of each case whose rules changed; the same words twice: a person looked, and the case still fits the rule. */
+async function writeHistory(tx: OrgTx, actor: TestsActor, projectId: string, changed: readonly Changed[], at: Date): Promise<void> {
   if (changed.length === 0) return
-  const rows = changed.map((c) => ({ id: Bun.randomUUIDv7(), case_id: c.caseId, rule: c.rule }))
+  const rows = changed.map((c) => ({ id: Bun.randomUUIDv7(), case_id: c.caseId, old: c.old, new: c.new }))
   await tx.named('tests.rule_events')`
     insert into test_case_events (id, org_id, project_id, case_id, actor_user_id, source, source_ref, field, old, new, at)
     select r.id, ${tx.orgId}, ${projectId}, r.case_id, ${actor.userId}::uuid, ${actor.source}, ${clientRefOf(actor)}, 'rules',
-      case when ${isLinked}::boolean then null else to_jsonb(r.rule) end, case when ${isLinked}::boolean then to_jsonb(r.rule) end, ${at}
-    from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as r(id uuid, case_id uuid, rule text)`
+      case when r.old is null then null else to_jsonb(r.old) end, case when r.new is null then null else to_jsonb(r.new) end, ${at}
+    from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as r(id uuid, case_id uuid, old text, new text)`
 }
 
+/** Who accepts a link looked at the rule as it reads now. */
 const setStatus = (tx: OrgTx, actor: TestsActor, ids: readonly string[], status: 'accepted' | 'declined', at: Date) => tx.named('tests.rule_links_decide')`
-  update test_case_rules set status = ${status}, decided_by = ${actor.userId}, decided_at = ${at} where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[])`
+  update test_case_rules l set status = ${status}, decided_by = ${actor.userId}, decided_at = ${at},
+    rule_key = case when ${status}::text = 'accepted' then (select f.text_key from feature_rules f where f.org_id = l.org_id and f.id = l.rule_id) else l.rule_key end
+  where l.org_id = ${tx.orgId} and l.id = any(${uuidArray(ids)}::uuid[])`
 
 /** Accepts or declines proposed links. One that somebody decided meanwhile, or whose case or rule is gone, is skipped. */
 export async function decideRuleLinks(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, decision: 'accept' | 'decline', ids: readonly string[]): Promise<DecideTestRuleLinksResult> {
@@ -161,7 +174,7 @@ export async function decideRuleLinks(tx: OrgTx, env: TestsEnv, actor: TestsActo
     order by l.id for update of l`
   if (links.length > 0) {
     await setStatus(tx, actor, links.map((l) => l.id), decision === 'accept' ? 'accepted' : 'declined', at)
-    if (decision === 'accept') await writeHistory(tx, actor, projectId, links.map((l) => ({ caseId: l.caseId, rule: nameOf(l) })), true, at)
+    if (decision === 'accept') await writeHistory(tx, actor, projectId, links.map((l) => ({ caseId: l.caseId, old: null, new: nameOf(l) })), at)
     await recordSpecsEvent(tx, env, {
       projectId,
       verb: 'specs.test_case_rules.decided',
@@ -192,20 +205,25 @@ interface StoredLink {
   ruleId: string
   status: 'proposed' | 'accepted' | 'declined'
   there: boolean
+  limit: string | null
+  side: TestLimitSide | null
+  /** The key of the rule's words that a person last looked at (`feature_rules.text_key`); null for a link from before it was kept. */
+  key: string | null
 }
 const linksOf = (tx: OrgTx, caseIds: readonly string[]) => tx.named('tests.rule_links_of')<StoredLink>`
-  select l.id, l.case_id as "caseId", l.rule_id as "ruleId", l.status, ${IS_THERE(tx)} as there from test_case_rules l ${RULE_OF(tx)}
+  select l.id, l.case_id as "caseId", l.rule_id as "ruleId", l.status, ${IS_THERE(tx)} as there, l.limit_value as "limit", l.side, l.rule_key as key from test_case_rules l ${RULE_OF(tx)}
   where l.org_id = ${tx.orgId} and l.case_id = any(${uuidArray(caseIds)}::uuid[])`
 /** How many rules a case has, with those that wait. */
 const countOf = (links: readonly StoredLink[], caseId: string) => links.filter((l) => l.caseId === caseId && l.status !== 'declined' && (l.there || l.status === 'accepted')).length
 
-async function insertLinks(tx: OrgTx, actor: TestsActor, projectId: string, rows: ReadonlyArray<{ id: string; caseId: string; ruleId: string; reason: string }>, by: 'agent' | 'person', at: Date): Promise<void> {
+type NewLink = Pick<StoredLink, 'id' | 'caseId' | 'ruleId' | 'limit' | 'side'> & { reason: string; key: string }
+async function insertLinks(tx: OrgTx, actor: TestsActor, projectId: string, rows: readonly NewLink[], by: 'agent' | 'person', at: Date): Promise<void> {
   if (rows.length === 0) return
   const isDecided = by === 'person'
   await tx.named('tests.rule_links_insert')`
-    insert into test_case_rules (id, org_id, project_id, case_id, rule_id, status, reason, source, created_by, decided_by, decided_at, created_at)
-    select r.id, ${tx.orgId}, ${projectId}, r."caseId", r."ruleId", ${isDecided ? 'accepted' : 'proposed'}, r.reason, ${by}, ${actor.userId}::uuid, ${isDecided ? actor.userId : null}::uuid, ${isDecided ? at : null}::timestamptz, ${at}
-    from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as r(id uuid, "caseId" uuid, "ruleId" uuid, reason text)`
+    insert into test_case_rules (id, org_id, project_id, case_id, rule_id, status, reason, source, created_by, decided_by, decided_at, created_at, rule_key, limit_value, side)
+    select r.id, ${tx.orgId}, ${projectId}, r."caseId", r."ruleId", ${isDecided ? 'accepted' : 'proposed'}, r.reason, ${by}, ${actor.userId}::uuid, ${isDecided ? actor.userId : null}::uuid, ${isDecided ? at : null}::timestamptz, ${at}, r.key, r."limit", r.side
+    from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as r(id uuid, "caseId" uuid, "ruleId" uuid, reason text, key text, "limit" text, side text)`
 }
 
 function limitReached(): ApiError {
@@ -224,26 +242,82 @@ async function recordLink(tx: OrgTx, env: TestsEnv, actor: TestsActor, of: CaseO
   })
 }
 
-/** A person says that a case checks a rule; a link that waits or was declined is accepted. Doing it twice changes nothing. */
-export async function linkRule(tx: OrgTx, env: TestsEnv, actor: TestsActor, caseId: string, ruleId: string): Promise<CaseRules> {
+/** A rule that a case checks, with what the link says besides. `key`: the words a case was drafted for, when the rule may have others by now. */
+export type RuleToLink = LinkTestRuleBody & { ruleId: string; key?: string }
+
+/**
+ * A person says that a case checks these rules: a link that waits or was declined is accepted. What a link says already
+ * changes nothing. A case that was drafted for other words than the rule has by now is `changed` from the start. The caller
+ * holds the case.
+ */
+async function linkToCase(tx: OrgTx, env: TestsEnv, actor: TestsActor, of: CaseOf, named: readonly RuleToLink[], at: Date): Promise<void> {
+  if (named.some((n) => typeof n.limit === 'string')) requireRuleTests(env, tx.orgId, actor.userId)
+  const rows = await tx.named('tests.rules_read')<{ id: string; documentId: string; ref: string | null; text: string; textKey: string }>`
+    select f.id, f.document_id as "documentId", f.ref, f.text, f.text_key as "textKey" from feature_rules f join spec_documents d on d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.kind = 'feature'
+    where f.org_id = ${tx.orgId} and f.id = any(${uuidArray(named.map((n) => n.ruleId))}::uuid[]) and f.project_id = ${of.projectId} and f.gone_at is null`
+  const rules = new Map(rows.map((r) => [r.id, r]))
+  const links = [...(await linksOf(tx, [of.id]))]
+  const added: NewLink[] = []
+  const history: Changed[] = []
+  const linkedIn: string[] = []
+  let isOtherwise = false
+  for (const n of named) {
+    const rule = rules.get(n.ruleId.toLowerCase())
+    if (!rule) throw new ApiError('validation_failed', 'The project has no such rule in the text of a feature.', { details: [{ path: 'params.ruleId', code: 'custom', message: 'is not a rule of the project' }] })
+    const same = links.find((l) => l.ruleId === rule.id)
+    const had = same?.status === 'accepted' ? same : null
+    const limit = n.limit === undefined ? (had?.limit ?? null) : n.limit
+    const side = limit === null ? null : (n.side ?? had?.side ?? null)
+    const isSame = had !== null && had.limit === limit && had.side === side
+    const key = n.key ?? (isSame && !n.fits ? had.key : rule.textKey)
+    if (isSame && (had.key ?? rule.textKey) === (key ?? rule.textKey)) continue
+    if (limit !== null && key === rule.textKey && !rulesNumber(rule.text, limit)) throw new ApiError('invalid_test_case', undefined, { details: { field: 'body.limit', rule: 'not_a_limit' } })
+    if (!had && same?.status !== 'proposed' && countOf(links, of.id) >= L.rulesPerCase) throw limitReached()
+    history.push({ caseId: of.id, old: had && nameOf(rule, had), new: nameOf(rule, { limit, side }) })
+    if (had) isOtherwise = true
+    else linkedIn.push(rule.documentId)
+    if (same) {
+      if (!had) await setStatus(tx, actor, [same.id], 'accepted', at)
+      await tx.named('tests.rule_link_says')`update test_case_rules set limit_value = ${limit}, side = ${side}, rule_key = ${key} where org_id = ${tx.orgId} and id = ${same.id}`
+      Object.assign(same, { status: 'accepted', limit, side, key })
+    } else {
+      const link = { id: Bun.randomUUIDv7(), caseId: of.id, ruleId: rule.id, limit, side, key: key ?? rule.textKey }
+      links.push({ ...link, status: 'accepted', there: true })
+      added.push({ ...link, reason: '' })
+    }
+  }
+  await insertLinks(tx, actor, of.projectId, added, 'person', at)
+  await writeHistory(tx, actor, of.projectId, history, at)
+  for (const documentId of linkedIn) await recordLink(tx, env, actor, of, documentId, true)
+  if (isOtherwise) {
+    await recordSpecsEvent(tx, env, {
+      projectId: of.projectId,
+      verb: 'specs.test_case.updated',
+      objectType: 'test_case',
+      objectId: of.id,
+      ...eventActor(actor),
+      data: { projectId: of.projectId, caseId: of.id, case: testCaseKey(of.number), fields: ['rules'] },
+      meta: actor.meta,
+    })
+  }
+}
+
+/** A person links a rule to a case, or says something else of a link that is there. Doing it twice changes nothing. */
+export async function linkRule(tx: OrgTx, env: TestsEnv, actor: TestsActor, caseId: string, ruleId: string, says: LinkTestRuleBody = {}): Promise<CaseRules> {
   const at = new Date(env.now())
   const [named] = await tx.named('tests.rule_document')<{ documentId: string }>`select document_id as "documentId" from feature_rules where org_id = ${tx.orgId} and id = ${ruleId}`
   if (named) await syncFeatureRules(tx, named.documentId, at)
   const [of] = await lockCases(tx, tx.fragment`c.id = ${caseId}`)
   if (!of) throw new ApiError('not_found')
-  const [rule] = await tx.named('tests.rule_read')<{ documentId: string; ref: string | null; text: string }>`
-    select f.document_id as "documentId", f.ref, f.text from feature_rules f join spec_documents d on d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.kind = 'feature'
-    where f.org_id = ${tx.orgId} and f.id = ${ruleId} and f.project_id = ${of.projectId} and f.gone_at is null`
-  if (!rule) throw new ApiError('validation_failed', 'The project has no such rule in the text of a feature.', { details: [{ path: 'params.ruleId', code: 'custom', message: 'is not a rule of the project' }] })
-  const links = await linksOf(tx, [caseId])
-  const same = links.find((l) => l.ruleId === ruleId)
-  if (same?.status === 'accepted') return rulesOfCase(tx, caseId, at)
-  if (same?.status !== 'proposed' && countOf(links, caseId) >= L.rulesPerCase) throw limitReached()
-  if (same) await setStatus(tx, actor, [same.id], 'accepted', at)
-  else await insertLinks(tx, actor, of.projectId, [{ id: Bun.randomUUIDv7(), caseId, ruleId, reason: '' }], 'person', at)
-  await writeHistory(tx, actor, of.projectId, [{ caseId, rule: nameOf(rule) }], true, at)
-  await recordLink(tx, env, actor, of, rule.documentId, true)
+  await linkToCase(tx, env, actor, of, [{ ...says, ruleId }], at)
   return rulesOfCase(tx, caseId, at)
+}
+
+/** RUL-8: links the rules that the agent drafted a case for, once a person made the case or took over its change. The caller read the feature up to its text. */
+export async function linkDraftedRules(tx: OrgTx, env: TestsEnv, actor: TestsActor, of: CaseOf, named: readonly RuleToLink[]): Promise<void> {
+  if (named.length === 0) return
+  requireRuleCases(env, tx.orgId, actor.userId)
+  await linkToCase(tx, env, actor, of, named, new Date(env.now()))
 }
 
 /** A person says that a case does not check a rule, whether the link waits or was accepted; the agent does not propose it again. */
@@ -251,12 +325,12 @@ export async function unlinkRule(tx: OrgTx, env: TestsEnv, actor: TestsActor, ca
   const at = new Date(env.now())
   const [of] = await lockCases(tx, tx.fragment`c.id = ${caseId}`)
   if (!of) throw new ApiError('not_found')
-  const [link] = await tx.named('tests.rule_link_read')<{ id: string; status: 'proposed' | 'accepted'; documentId: string; ref: string | null; text: string }>`
-    select l.id, l.status, f.document_id as "documentId", f.ref, f.text from test_case_rules l join feature_rules f on f.org_id = l.org_id and f.id = l.rule_id
+  const [link] = await tx.named('tests.rule_link_read')<Pick<LinkRow, 'id' | 'status' | 'documentId' | 'ref' | 'text' | 'limit' | 'side'>>`
+    select l.id, l.status, f.document_id as "documentId", f.ref, f.text, l.limit_value as "limit", l.side from test_case_rules l join feature_rules f on f.org_id = l.org_id and f.id = l.rule_id
     where l.org_id = ${tx.orgId} and l.case_id = ${caseId} and l.rule_id = ${ruleId} and l.status <> 'declined'`
   if (!link) throw new ApiError('not_found')
   await setStatus(tx, actor, [link.id], 'declined', at)
-  if (link.status === 'accepted') await writeHistory(tx, actor, of.projectId, [{ caseId, rule: nameOf(link) }], false, at)
+  if (link.status === 'accepted') await writeHistory(tx, actor, of.projectId, [{ caseId, old: nameOf(link, link), new: null }], at)
   await recordLink(tx, env, actor, of, link.documentId, false)
   return rulesOfCase(tx, caseId, at)
 }
@@ -288,7 +362,7 @@ export async function proposeRuleLinks(tx: OrgTx, env: TestsEnv, actor: TestsAct
   for (const rule of await checkableRules(tx, projectId, [...features.keys()])) features.get(rule.documentId)!.push(rule)
   const cases = new Map((await lockCases(tx, tx.fragment`c.project_id = ${projectId} and c.number = any(${`{${[...new Set(named.map((l) => l.number))].join(',')}}`}::int[])`)).map((c) => [c.number, c]))
   const links = [...(await linksOf(tx, [...cases.values()].map((c) => c.id)))]
-  const added: Array<{ id: string; caseId: string; ruleId: string; reason: string }> = []
+  const added: NewLink[] = []
   const results = named.map((l): RuleLinkResult => {
     const refused = (problem: RuleLinkProblem): RuleLinkResult => ({ result: 'refused', problem })
     const of = cases.get(l.number)
@@ -301,8 +375,9 @@ export async function proposeRuleLinks(tx: OrgTx, env: TestsEnv, actor: TestsAct
     if (same) return same.status === 'declined' ? refused('declined') : { result: 'exists', problem: null }
     if (countOf(links, of.id) >= L.rulesPerCase) return refused('full')
     const id = Bun.randomUUIDv7()
-    links.push({ id, caseId: of.id, ruleId: rule.id, status: 'proposed', there: true })
-    added.push({ id, caseId: of.id, ruleId: rule.id, reason: Array.from(l.reason).slice(0, L.reasonChars).join('') })
+    const link = { id, caseId: of.id, ruleId: rule.id, limit: null, side: null, key: rules.find((r) => r.id === rule.id)!.textKey }
+    links.push({ ...link, status: 'proposed', there: true })
+    added.push({ ...link, reason: Array.from(l.reason).slice(0, L.reasonChars).join('') })
     return { result: 'added', problem: null }
   })
   if (added.length === 0) return results

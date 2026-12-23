@@ -52,6 +52,8 @@ import type { Principal } from '../http/context.ts'
 import type { SpecsActor } from '../specs/authz.ts'
 import { allowedTestsActions, mayOnTests } from './authz.ts'
 import { countsOf, emptyCounts, executionCount, executionJson, readExecution, readRun, runAnswerJson, type ExecutionRow, type RunRow } from './run-store.ts'
+import { requireRuleTests } from './rule-tests.ts'
+import { sightRules } from './rule-sightings.ts'
 import type { TestsActor, TestsEnv } from './service.ts'
 import { uuidArray } from './store.ts'
 
@@ -65,7 +67,7 @@ const NOTIFY_WINDOW_MS = 5 * 60_000
 
 const invalid = (field: string, rule: string, extra: Record<string, unknown> = {}) => new ApiError('invalid_test_run', undefined, { details: { field, rule, ...extra } })
 
-function checkFields(input: { name?: string; environment?: string }): void {
+function checkFields(input: Parameters<typeof checkTestRunFields>[0]): void {
   const first = checkTestRunFields(input)[0]
   if (first) throw new ApiError('invalid_test_run', undefined, { details: first })
 }
@@ -214,7 +216,8 @@ async function insertExecutions(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId'>
 
 /** A new Draft run owned by the actor, with an execution of each Active case named. */
 export async function createTestRun(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, body: CreateTestRunBody): Promise<{ run: RunRow; skipped: SkippedTestCase[] }> {
-  checkFields({ name: body.name, environment: body.environment })
+  checkFields({ name: body.name, environment: body.environment, system: body.system, systemName: body.systemName })
+  if (body.system !== undefined) requireRuleTests(env, tx.orgId, actor.userId)
   const picked = await pickCases(tx, projectId, body.caseIds)
   const skipped = refuseInactive(picked, body.skipInactive)
   const testers = new Map<string, string | null>()
@@ -228,8 +231,8 @@ export async function createTestRun(tx: OrgTx, env: TestsEnv, actor: TestsActor,
   const id = Bun.randomUUIDv7()
   const at = new Date(env.now())
   await tx.named('tests.run_insert')`
-    insert into test_runs (id, org_id, project_id, name, environment, status, owner_id, created_by, created_at, updated_at)
-    values (${id}, ${tx.orgId}, ${projectId}, ${body.name.trim()}, ${(body.environment ?? '').trim()}, 'draft', ${actor.userId}, ${actor.userId}, ${at}, ${at})`
+    insert into test_runs (id, org_id, project_id, name, environment, system, system_name, status, owner_id, created_by, created_at, updated_at)
+    values (${id}, ${tx.orgId}, ${projectId}, ${body.name.trim()}, ${(body.environment ?? '').trim()}, ${body.system ?? null}, ${body.system === 'other' ? (body.systemName ?? '').trim() : null}, 'draft', ${actor.userId}, ${actor.userId}, ${at}, ${at})`
   const run = { id, projectId }
   const added = await insertExecutions(
     tx,
@@ -264,17 +267,26 @@ async function lockedRun(tx: OrgTx, runId: string): Promise<RunRow> {
   return row
 }
 
-/** A run's name, environment or owner (the owner: the run's owner or `tests.manage`). Not once it is completed. */
+/**
+ * A run's name, environment, system or owner (the owner: the run's owner or `tests.manage`). Not once it is completed.
+ * RUL-8: with another system, its results say other things of the rules (rule-sightings.ts).
+ */
 export async function updateTestRun(tx: OrgTx, env: TestsEnv, actor: TestsActor, runId: string, body: UpdateTestRunBody, rights: RunRights): Promise<RunRow> {
-  checkFields({ name: body.name, environment: body.environment })
   const row = await lockedRun(tx, runId)
+  const system = body.system ?? row.system
+  const systemName = system === 'other' ? (body.systemName === undefined ? row.systemName : (body.systemName?.trim() ?? null)) : null
+  checkFields({ name: body.name, environment: body.environment, system, systemName })
   if (row.status === 'completed') throw runCompleted()
   if (row.version !== body.version) throw await versionConflict(tx, row)
-  const fields: Array<'name' | 'environment' | 'owner'> = []
+  const fields: Array<'name' | 'environment' | 'system' | 'owner'> = []
   const name = body.name?.trim()
   const environment = body.environment?.trim()
   if (name !== undefined && name !== row.name) fields.push('name')
   if (environment !== undefined && environment !== row.environment) fields.push('environment')
+  if (system !== row.system || systemName !== row.systemName) {
+    requireRuleTests(env, tx.orgId, actor.userId)
+    fields.push('system')
+  }
   if (body.ownerId !== undefined && body.ownerId !== row.ownerId) {
     if (!mayManageRun(row, actor, rights)) throw forbidden("Only the run's owner or a project admin may give the run to someone else.")
     await checkWriter(tx, row.projectId, body.ownerId, 'body.ownerId')
@@ -286,6 +298,8 @@ export async function updateTestRun(tx: OrgTx, env: TestsEnv, actor: TestsActor,
     update test_runs set
       name = case when ${fields.includes('name')}::boolean then ${name ?? null}::text else name end,
       environment = case when ${fields.includes('environment')}::boolean then ${environment ?? null}::text else environment end,
+      system = case when ${fields.includes('system')}::boolean then ${system}::text else system end,
+      system_name = case when ${fields.includes('system')}::boolean then ${systemName}::text else system_name end,
       owner_id = case when ${fields.includes('owner')}::boolean then ${body.ownerId ?? null}::uuid else owner_id end,
       version = version + 1, updated_at = ${at}
     where org_id = ${tx.orgId} and id = ${row.id}`
@@ -298,6 +312,7 @@ export async function updateTestRun(tx: OrgTx, env: TestsEnv, actor: TestsActor,
     data: { projectId: row.projectId, runId: row.id, fields },
     meta: actor.meta,
   })
+  if (fields.includes('system')) await sightRules(tx, env, actor, { runId: row.id })
   return (await readRun(tx, row.id)) as RunRow
 }
 
@@ -431,6 +446,8 @@ export async function deleteTestRun(tx: OrgTx, env: TestsEnv, actor: TestsActor,
     data: { projectId: row.projectId, runId: row.id, executions: await executionCount(tx, row.id) },
     meta: actor.meta,
   })
+  // RUL-8: what only this run showed of a rule is not seen any more
+  if (row.system === 'old') await sightRules(tx, env, actor, { runId: row.id })
 }
 
 /**
@@ -468,9 +485,10 @@ export async function assignTestExecutions(tx: OrgTx, env: TestsEnv, actor: Test
 /**
  * A result (with its comment), a comment, or a tester of one execution, with the `version` read. See the file comment
  * for who may and the result rules. `startedAt`, when given with the first result, is when the tester began (the
- * panel opened), kept between the execution's creation and now; the result's time otherwise.
+ * panel opened), kept between the execution's creation and now; the result's time otherwise. RUL-8: on the old system it
+ * says something of the rules the case tests (rule-sightings.ts); `sight: false` leaves that to the caller, who records many.
  */
-export async function updateTestExecution(tx: OrgTx, env: TestsEnv, actor: TestsActor, executionId: string, body: UpdateTestExecutionBody, rights: RunRights): Promise<ExecutionRow> {
+export async function updateTestExecution(tx: OrgTx, env: TestsEnv, actor: TestsActor, executionId: string, body: UpdateTestExecutionBody, rights: RunRights, opts: { sight?: boolean } = {}): Promise<ExecutionRow> {
   const row = await readExecution(tx, executionId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
   if (row.runStatus === 'completed') throw runCompleted()
@@ -556,6 +574,7 @@ export async function updateTestExecution(tx: OrgTx, env: TestsEnv, actor: Tests
       meta: actor.meta,
     })
   }
+  if (resultChanged && row.runSystem === 'old' && opts.sight !== false) await sightRules(tx, env, actor, { runId: row.runId, executionId: row.id })
   if (testerChanged) {
     const run = { id: row.runId, projectId: row.projectId }
     await recordAssigned(tx, env, actor, run, 1, 1, body.testerId ?? null)

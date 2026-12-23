@@ -31,6 +31,7 @@
  * GET    /api/v1/orgs/:orgId/test-runs/:runId/executions                   specs.testRuns.executions tests.read
  * POST   /api/v1/orgs/:orgId/test-runs/:runId/executions/assign            specs.testRuns.assign     tests.write, and the run's owner or tests.manage
  * GET    /api/v1/orgs/:orgId/test-runs/:runId/export.csv                   specs.testRuns.export     tests.read (every execution, as CSV)
+ * (RUL-8's routes, for the files of a script and the environments of the project: specs-rule-tests.ts)
  * GET    /api/v1/orgs/:orgId/test-runs/:runId/agent-run                    specs.testRuns.agentRunGet  tests.read (TST-4: the latest agent run)
  * POST   /api/v1/orgs/:orgId/test-runs/:runId/agent-run                    specs.testRuns.agentRun     tests.write (TST-4: Run with agent)
  * POST   /api/v1/orgs/:orgId/test-runs/:runId/agent-run/stop               specs.testRuns.agentRunStop tests.write (its starter, the run's owner or tests.manage)
@@ -96,6 +97,7 @@ import { ATTACHMENT_LIMITS, AttachmentList } from './specs-attachments.ts'
 import { COMMENT_LIMITS } from './specs-comments.ts'
 import { SPECS_TEST_IMPORT_ROUTES, TestCaseOrigin } from './specs-test-imports.ts'
 import { SPECS_TEST_RULE_ROUTES } from './specs-test-rules.ts'
+import { RULE_TEST_LIMITS, TEST_SYSTEMS, TestSystemName, type TestSystem } from './specs-rule-tests.ts'
 import { WORK_ITEM_ACTOR_SOURCES, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_REF_PATTERN, WORK_ITEM_STATUSES, WorkItemLabel } from './specs-work-items.ts'
 
 /** Draft (new cases), Active (what a run picks), Deprecated (kept with its history, never in a new run). */
@@ -114,7 +116,7 @@ export const TESTS_ACTIONS = ['tests.read', 'tests.comment', 'tests.write', 'tes
 export type TestsAction = (typeof TESTS_ACTIONS)[number]
 
 /** A case's fields as its history names them. */
-export const TEST_CASE_FIELDS = ['title', 'description', 'preconditions', 'steps', 'status', 'defaultAssignee', 'labels', 'workItems', 'criteria', 'deleted'] as const
+export const TEST_CASE_FIELDS = ['title', 'description', 'preconditions', 'steps', 'status', 'defaultAssignee', 'labels', 'workItems', 'criteria', 'rules', 'deleted'] as const
 export type TestCaseField = (typeof TEST_CASE_FIELDS)[number]
 
 /** How the list groups its cases. */
@@ -339,6 +341,9 @@ export const TestCaseListQuery = z.strictObject({
   criterion: CriterionRef.optional(),
   /** DBR-7: only cases that no rule and no criterion is linked to, or a rule proposed for. */
   noRule: z.enum(['true', 'false']).optional(),
+  /** RUL-8: the cases of one rule, or of every rule of a feature document (their ids). */
+  rule: Id.optional(),
+  feature: Id.optional(),
   groupBy: z.enum(TEST_CASE_GROUPS).default('none'),
   limit: z.coerce.number().int().min(1).max(TEST_LIMITS.pageMax).default(50),
   cursor: z.string().min(1).max(512).optional(),
@@ -627,7 +632,7 @@ export function resultNeedsComment(result: TestResult): boolean {
 }
 
 /** What `checkTestRunFields` finds wrong (the same shape as a case's). */
-export function checkTestRunFields(input: { name?: string; environment?: string }, prefix = 'body'): TestFieldProblem[] {
+export function checkTestRunFields(input: { name?: string; environment?: string; system?: TestSystem | null; systemName?: string | null }, prefix = 'body'): TestFieldProblem[] {
   const out: TestFieldProblem[] = []
   if (input.name !== undefined) {
     const p = text(`${prefix}.name`, input.name, { max: TEST_RUN_LIMITS.nameChars, singleLine: true, required: true })
@@ -635,6 +640,11 @@ export function checkTestRunFields(input: { name?: string; environment?: string 
   }
   if (input.environment !== undefined) {
     const p = text(`${prefix}.environment`, input.environment, { max: TEST_RUN_LIMITS.environmentChars, singleLine: true })
+    if (p) out.push(p)
+  }
+  // RUL-8: a system that is neither the new nor the old one has a name
+  if (input.system === 'other') {
+    const p = text(`${prefix}.systemName`, input.systemName ?? '', { max: RULE_TEST_LIMITS.systemNameChars, singleLine: true, required: true })
     if (p) out.push(p)
   }
   return out
@@ -660,6 +670,9 @@ const RunIds = RunIdsOf(TEST_RUN_LIMITS.idsPerRequest)
 export const CreateTestRunBody = z.strictObject({
   name: Loose(TEST_RUN_LIMITS.nameChars).default(''),
   environment: Loose(TEST_RUN_LIMITS.environmentChars).optional(),
+  /** RUL-8: which system the run tests (without it nobody said: its results count as the product's); `systemName` counts with `other` only. */
+  system: z.enum(TEST_SYSTEMS).optional(),
+  systemName: TestSystemName.optional(),
   caseIds: RunIds.default([]),
   skipInactive: z.boolean().optional(),
   testerId: Id.nullable().optional(),
@@ -676,6 +689,9 @@ export const UpdateTestRunBody = z
     version: z.number().int().min(1),
     name: Loose(TEST_RUN_LIMITS.nameChars).optional(),
     environment: Loose(TEST_RUN_LIMITS.environmentChars).optional(),
+    system: z.enum(TEST_SYSTEMS).optional(),
+    /** Null for a system that has no name of its own. */
+    systemName: TestSystemName.nullable().optional(),
     ownerId: Id.optional(),
   })
   .refine((b) => Object.keys(b).some((k) => k !== 'version'), { message: 'must change at least one field' })
@@ -723,6 +739,7 @@ export const TestRunListQuery = z.strictObject({
   q: z.string().trim().min(1).max(TEST_RUN_LIMITS.queryChars).optional(),
   status: z.enum(TEST_RUN_STATUSES).optional(),
   owner: z.union([Id, z.literal('me')]).optional(),
+  system: z.enum(TEST_SYSTEMS).optional(),
   createdAfter: Timestamp.optional(),
   createdBefore: Timestamp.optional(),
   limit: z.coerce.number().int().min(1).max(TEST_RUN_LIMITS.pageMax).default(50),
@@ -758,6 +775,9 @@ export const TestRun = z.strictObject({
   projectId: Id,
   name: z.string().max(TEST_RUN_LIMITS.nameChars * 4),
   environment: z.string().max(TEST_RUN_LIMITS.environmentChars * 4),
+  /** RUL-8: null where nobody said it (a run from before it was asked); its results count as the product's. */
+  system: z.enum(TEST_SYSTEMS).nullable(),
+  systemName: TestSystemName.nullable(),
   status: z.enum(TEST_RUN_STATUSES),
   owner: TestPerson.nullable(),
   counts: TestResultCounts,
@@ -831,6 +851,8 @@ export type TestExecutionSummary = z.infer<typeof TestExecutionSummary>
 export const TestExecution = TestExecutionSummary.extend({
   runName: z.string().max(TEST_RUN_LIMITS.nameChars * 4),
   runStatus: z.enum(TEST_RUN_STATUSES),
+  runSystem: z.enum(TEST_SYSTEMS).nullable(),
+  runSystemName: TestSystemName.nullable(),
   casePreconditions: z.string().max(TEST_LIMITS.preconditionsChars * 4),
   caseSteps: z.array(TestStepView).max(TEST_LIMITS.stepsPerCase),
   comment: z.string().max(TEST_RUN_LIMITS.commentChars * 4),
@@ -876,6 +898,8 @@ export const TestCaseExecution = z.strictObject({
   runId: Id,
   runName: z.string().max(TEST_RUN_LIMITS.nameChars * 4),
   runStatus: z.enum(TEST_RUN_STATUSES),
+  runSystem: z.enum(TEST_SYSTEMS).nullable(),
+  runSystemName: TestSystemName.nullable(),
   result: z.enum(TEST_RESULTS),
   tester: TestPerson.nullable(),
   finishedAt: Timestamp.nullable(),
@@ -1055,7 +1079,7 @@ export const TEST_AGENT_RUN_STATUSES = ['queued', 'running', 'finished', 'stoppe
 export type TestAgentRunStatus = (typeof TEST_AGENT_RUN_STATUSES)[number]
 
 /** Why an agent run stopped or failed: a person pressed Stop, the kill switch, the run left In progress, a limit, the AI connection, the person who started it lost the right to record (or their account), the runner, or its turn. */
-export const TEST_AGENT_RUN_ERRORS = ['stopped', 'feature_disabled', 'run_not_in_progress', 'run_cost_limit', 'agent_not_ready', 'not_allowed', 'runner_unavailable', 'lost', 'turn_failed'] as const
+export const TEST_AGENT_RUN_ERRORS = ['stopped', 'feature_disabled', 'run_not_in_progress', 'run_cost_limit', 'agent_not_ready', 'not_allowed', 'runner_unavailable', 'lost', 'turn_failed', 'production_environment'] as const
 export type TestAgentRunError = (typeof TEST_AGENT_RUN_ERRORS)[number]
 
 /**
@@ -1080,6 +1104,8 @@ export const StartTestAgentRunBody = z.strictObject({
   environmentUrl: z.string().max(TEST_AGENT_LIMITS.environmentUrlChars * 2),
   browserEnvironment: z.string().max(64).optional(),
   notes: Loose(TEST_AGENT_LIMITS.notesChars).optional(),
+  /** RUL-8: the person says that the address is a test system; without it 422 `invalid_agent_run`, rule `not_confirmed`. */
+  testSystem: z.boolean().optional(),
 })
 export type StartTestAgentRunBody = z.infer<typeof StartTestAgentRunBody>
 

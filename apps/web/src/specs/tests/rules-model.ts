@@ -2,7 +2,8 @@
  * DBR-7 (docs/specs/tests.md, "Cases and rules"): the model of the page that lists which rules the agent proposed for the test
  * cases, and of the rules on a case's page. No React here, so it is tested on its own.
  */
-import { TEST_RULE_LIMITS, testCaseKey, type DecideTestRuleLinksResult, type ProposedTestRuleLink, type TestRule, type TestRuleLinkList } from '@nexgile/platform-client'
+import { RULE_TEST_LIMITS, TEST_RULE_LIMITS, testCaseKey, type DecideTestRuleLinksResult, type ProposedTestRuleLink, type TestLimitSide, type TestRule, type TestRuleLinkList } from '@nexgile/platform-client'
+import { ruleNumbers } from '@nexgile/spec-model/rule-numbers'
 import { formatNumber } from '../../format'
 import { codeOf, detailString } from '../../shell/errors'
 import { shortName } from '../../shell/display'
@@ -50,6 +51,15 @@ export function groupLinks(items: readonly ProposedTestRuleLink[]): FeatureGroup
 
 export const caseKeyOf = (link: Pick<ProposedTestRuleLink, 'case'>): string => testCaseKey(link.case.number)
 
+/** The numbers of a rule, as it writes them: what a case can be below, at or above (RUL-8). */
+export const numbersOf = (text: string): string[] => [...new Set(ruleNumbers(text).filter((n) => !n.article).map((n) => n.written))].filter((w) => w.length <= RULE_TEST_LIMITS.limitChars)
+
+export const SIDE_KEYS: Readonly<Record<TestLimitSide, string>> = {
+  below: 'specs.tests.rules.side.below',
+  at: 'specs.tests.rules.side.at',
+  above: 'specs.tests.rules.side.above',
+}
+
 /** How far the project's cases are linked. */
 export function coverageWords({ cases, withoutRule }: Pick<TestRuleLinkList['counts'], 'cases' | 'withoutRule'>): Words {
   if (cases === 0) return { key: 'specs.tests.rules.noCases' }
@@ -72,5 +82,7 @@ export function rulesProblem(error: unknown): TestsProblem {
   if (code === 'limit_reached' && detailString(error, 'limit') === 'rules_per_case') return { key: 'specs.tests.rules.tooMany', values: { max: TEST_RULE_LIMITS.rulesPerCase } }
   // the rule left the text while the person looked at it
   if (code === 'validation_failed') return { key: 'specs.tests.rules.notThere' }
+  // RUL-8: the rule got another number while the person looked at it
+  if (code === 'invalid_test_case' && detailString(error, 'rule') === 'not_a_limit') return { key: 'specs.tests.rules.notALimit' }
   return testsProblem(error)
 }

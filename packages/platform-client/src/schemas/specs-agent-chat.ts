@@ -114,6 +114,8 @@ import { KNOWLEDGE_READ_FILES_MAX, KnowledgeRead } from './knowledge-outline.ts'
 import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_STATUSES, THEME_STATUSES, THEME_TYPES } from './specs-feedback.ts'
 import { ThemeCaseDraft } from './specs-theme-cases.ts'
 import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
+import { RULE_TEST_LIMITS, TEST_LIMIT_SIDES } from './specs-rule-tests.ts'
+import { TEST_RULE_LIMITS } from './specs-test-rules.ts'
 import { TEST_LIMITS } from './specs-tests.ts'
 import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES, WorkItemRef, type WorkItemStatus } from './specs-work-items.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SPEC_MARKDOWN_MEDIA_TYPE, SpecDocumentKindSchema, SpecFlowSchema, SpecTypeSchema } from './specs.ts'
@@ -141,6 +143,8 @@ export const AGENT_CHAT_LIMITS = {
   workItemsPerProposal: 20,
   /** TST-2: test cases of one Propose test cases. */
   testCasesPerProposal: 20,
+  /** RUL-8: the characters a drafted case keeps of each rule it tests. */
+  testCaseRuleChars: 500,
   /**
    * WI-2: items one Propose work item changes changes (a plan of the project's open items fits; the bulk edit takes
    * 200), and the characters of the reason given for each change.
@@ -390,6 +394,21 @@ export const AgentChatProposedTestCase = z.strictObject({
     .min(1)
     .max(TEST_LIMITS.stepsPerCase),
   criteria: z.array(z.string().min(1).max(TEST_LIMITS.criterionIdChars)).max(TEST_LIMITS.criteriaPerCase),
+  /** RUL-8: the rules of the proposal's feature that it tests, as they were when it was drafted, each with the limit it is on a side of. */
+  rules: z
+    .array(
+      z.strictObject({
+        ruleId: Id,
+        ref: z.string().max(64).nullable(),
+        text: z.string().max(AGENT_CHAT_LIMITS.testCaseRuleChars * 2),
+        /** The key of its words then: a rule that says something else when the drafts are created marks its cases. */
+        key: z.string().regex(/^[0-9a-f]{64}$/),
+        limit: z.string().min(1).max(RULE_TEST_LIMITS.limitChars).optional(),
+        side: z.enum(TEST_LIMIT_SIDES).optional(),
+      }),
+    )
+    .max(TEST_RULE_LIMITS.rulesPerCase)
+    .optional(),
 })
 export type AgentChatProposedTestCase = z.infer<typeof AgentChatProposedTestCase>
 
@@ -639,6 +658,8 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     specId: Id.nullable(),
     /** The spec's title when the agent proposed, for the card (null without a spec). */
     specTitle: z.string().max(300).nullable(),
+    /** RUL-8: the feature document whose rules the cases test, with its title when the agent proposed. */
+    feature: z.strictObject({ id: Id, title: z.string().max(300) }).optional(),
     cases: z.array(AgentChatProposedTestCase).min(1).max(AGENT_CHAT_LIMITS.testCasesPerProposal),
     /**
      * TST-7: an update of a case that covers it already, instead of a new one: the one case of `cases` is its new title,

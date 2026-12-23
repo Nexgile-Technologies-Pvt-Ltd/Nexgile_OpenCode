@@ -44,7 +44,7 @@ const commenter = pointRights(ALLOWED.commenter)
 const viewer = pointRights(ALLOWED.viewer)
 const noop = () => {}
 const show = (p: OpenPoint, props: Partial<PointViewProps> = {}, history: OpenPointEvent[] = [event()], log: OpenPointDetail['log'] = null) =>
-  render(<PointView at={AT} detail={{ point: p, history, log } satisfies OpenPointDetail} me={ME} rights={editor} members={[{ userId: ME, displayName: 'Mia Member' }, { userId: EDDIE, displayName: 'Eddie Editor' }]} now={NOW} busy={false} problem={null} commentProblem={null} said="" agentOn onAccept={noop} onLog={noop} onAskAgent={noop} onOpen={noop} onChange={noop} onUnlink={noop} onComment={async () => true} {...props} />)
+  render(<PointView at={AT} detail={{ point: p, history, log, tests: [] } satisfies OpenPointDetail} me={ME} rights={editor} members={[{ userId: ME, displayName: 'Mia Member' }, { userId: EDDIE, displayName: 'Eddie Editor' }]} now={NOW} busy={false} problem={null} commentProblem={null} said="" agentOn onAccept={noop} onLog={noop} onAskAgent={noop} onOpen={noop} onChange={noop} onUnlink={noop} onComment={async () => true} {...props} />)
 const actions = (markup: string) => [...markup.matchAll(/data-point-action="([a-z]+)"/g)].map((m) => m[1])
 
 describe('words and filters', () => {

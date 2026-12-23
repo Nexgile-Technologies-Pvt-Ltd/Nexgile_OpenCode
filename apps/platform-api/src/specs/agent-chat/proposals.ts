@@ -19,7 +19,7 @@
  *   WI-2's `work_item_changes` sets phases and cancels or merges items (`applyItemChanges`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatProposal, type AgentChatTarget, type AgentChatTargetType } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatProposal, type AgentChatProposedTestCase, type AgentChatTarget, type AgentChatTargetType } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { agentChatDocumentSections } from '@nexgile/shared/specs/agent-chat-prompt'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
@@ -45,6 +45,8 @@ import { projectWritingStandard } from '../templates.ts'
 import { createBlockSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { readBug } from '../../testing/bug-store.ts'
 import { linkBugCase } from '../../testing/regression.ts'
+import { draftableFeature, ruleName } from '../../testing/rule-drafts.ts'
+import { linkDraftedRules } from '../../testing/rules.ts'
 import { createTestCase, linksNow, updateTestCase, type TestsActor, type TestsEnv } from '../../testing/service.ts'
 import { criteriaTextOf, readCase } from '../../testing/store.ts'
 import { bulkUpdateWorkItems } from '../work-items/bulk.ts'
@@ -526,6 +528,9 @@ async function applyKnowledgeMove(tx: OrgTx, s: ProposalServices, person: SpecsC
  * since the agent read it) and nothing is created: its title and steps, its description and preconditions when given,
  * and its criteria added to the case's own. With `bug`, every case is then linked to that bug (404 when it is gone; 422
  * `limit_reached` past 50 cases a bug).
+ *
+ * RUL-8: the cases of a feature test its rules: one whose rule left the text since refuses the proposal (422, rule
+ * `not_in_project`); one whose rule was reworded is made and marked, for the person who reviews the draft.
  */
 export async function createProposedTestCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, proposal: TestCasesProposal): Promise<NonNullable<AgentChatApplied['testCases']>> {
   const bug = proposal.bug ? await readBug(tx, proposal.bug.id, { forUpdate: true }) : null
@@ -555,7 +560,21 @@ async function proposedCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projec
       }
     }
   }
+  if (proposal.feature) {
+    const feature = await draftableFeature(tx, projectId, proposal.feature.id, new Date(env.now()))
+    if (!feature) throw new ApiError('not_found', 'The feature document this proposal names is gone.')
+    const known = new Set(feature.rules.map((r) => r.id))
+    for (const [i, c] of proposal.cases.entries()) {
+      const gone = c.rules?.find((r) => !known.has(r.ruleId))
+      if (gone) {
+        throw new ApiError('invalid_test_case', `${ruleName(gone)} is no longer a rule of the feature: nothing was created. Ask the agent to draft the cases again.`, {
+          details: { field: `cases.${i}.rules`, rule: 'not_in_project', ruleId: gone.ruleId },
+        })
+      }
+    }
+  }
   const specSlug = slug
+  const rulesOf = (c: AgentChatProposedTestCase) => (c.rules ?? []).map(({ ruleId, key, limit, side }) => ({ ruleId, key, ...(limit !== undefined && side !== undefined ? { limit, side } : {}) }))
   if (proposal.update) {
     const [c] = proposal.cases
     if (!c) throw new ApiError('invalid_test_case', 'The proposal names no case.')
@@ -574,6 +593,7 @@ async function proposedCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projec
       steps: c.steps,
       ...(added.length > 0 ? { criteria: [...own, ...added] } : {}),
     })
+    await linkDraftedRules(tx, env, actor, row, rulesOf(c))
     return [{ id: changed.id, number: changed.number }]
   }
   const made: NonNullable<AgentChatApplied['testCases']> = []
@@ -586,6 +606,7 @@ async function proposedCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projec
       status: 'draft',
       ...(specSlug && c.criteria.length > 0 ? { criteria: c.criteria.map((id) => criterionRef(specSlug, id)) } : {}),
     })
+    await linkDraftedRules(tx, env, actor, row, rulesOf(c))
     made.push({ id: row.id, number: row.number })
   }
   return made

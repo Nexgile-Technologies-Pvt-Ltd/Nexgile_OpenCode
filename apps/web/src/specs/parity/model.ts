@@ -226,6 +226,7 @@ const REASONS: Readonly<Record<string, { key: string; stale?: boolean }>> = {
   parity_in_merge: { key: 'specs.parity.errors.inMerge', stale: true },
   parity_not_passed: { key: 'specs.parity.errors.notPassed' },
   parity_same_run: { key: 'specs.parity.errors.sameRun' },
+  parity_wrong_system: { key: 'specs.parity.errors.wrongSystem' },
   old_side_hidden: { key: 'specs.parity.errors.oldHidden' },
 }
 

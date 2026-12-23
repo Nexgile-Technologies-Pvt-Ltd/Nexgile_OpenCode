@@ -56,8 +56,8 @@ function execution(n: number, extra: Partial<TestExecutionSummary> = {}): TestEx
 
 describe('the run list in the address', () => {
   test('round trip, empty ones left out', () => {
-    const f = { q: ' release 2.4 ', status: 'in_progress' as const, owner: 'me', created: '30d' as const }
-    expect(runFiltersSearch(f)).toBe('?q=release+2.4&status=in_progress&owner=me&created=30d')
+    const f = { q: ' release 2.4 ', status: 'in_progress' as const, owner: 'me', created: '30d' as const, system: 'old' as const }
+    expect(runFiltersSearch(f)).toBe('?q=release+2.4&status=in_progress&owner=me&system=old&created=30d')
     expect(runFiltersOf(runFiltersSearch(f))).toEqual({ ...f, q: 'release 2.4' })
     expect(runFiltersSearch(NO_RUN_FILTERS)).toBe('')
     expect(hasRunFilters(NO_RUN_FILTERS)).toBe(false)

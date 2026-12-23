@@ -170,7 +170,7 @@ function Filters({ filters, people, labelNames, onFilters }: Pick<TestCasesViewP
           {TEST_CASE_GROUPS.map((g) => <option key={g} value={g}>{t(GROUP_KEYS[g])}</option>)}
         </select>
       </div>
-      {(filters.workItem || filters.criterion || filters.noRule) && (
+      {(filters.workItem || filters.criterion || filters.noRule || filters.rule) && (
         <ul className="flex basis-full flex-wrap gap-2" aria-label={t('specs.tests.filters.links')}>
           {filters.workItem && (
             <li className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-label-sm" data-filter-chip="workItem">
@@ -188,6 +188,12 @@ function Filters({ filters, people, labelNames, onFilters }: Pick<TestCasesViewP
             <li className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-label-sm" data-filter-chip="noRule">
               {t('specs.tests.filters.noRule')}
               <button type="button" className="rounded px-1 hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.filters.removeNoRule')} onClick={() => onFilters({ ...filters, noRule: false })}>×</button>
+            </li>
+          )}
+          {filters.rule && (
+            <li className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-label-sm" data-filter-chip="rule">
+              {t('specs.tests.filters.rule')}
+              <button type="button" className="rounded px-1 hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.filters.removeRule')} onClick={() => onFilters({ ...filters, rule: null })}>×</button>
             </li>
           )}
         </ul>

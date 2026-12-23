@@ -16,6 +16,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { kindOfAnchorId, normalizeCriterionId, sourceAnchorsOf, writtenAnchorId } from '@nexgile/spec-model'
 import { ACCEPTED_LINKS } from '../../testing/rule-rows.ts'
+import { productRun } from '../../testing/store.ts'
 import type { ListOf } from '../demands/store.ts'
 import { specProgress } from '../feature-rules.ts'
 import { standingOf, TELLING_RESULTS, type ControlFacts, type ControlStanding, type ProofFacts, type RequirementFacts, type TellingResult } from './state.ts'
@@ -125,7 +126,7 @@ async function partsOf(tx: OrgTx, links: readonly LinkRow[]): Promise<Map<string
   return out
 }
 
-/** The Active test cases of each part, with their last result that says something, in a run nobody deleted. */
+/** The Active test cases of each part, with their last result on the product that says something, in a run nobody deleted. */
 async function testsOf(tx: OrgTx, parts: readonly Part[]): Promise<Map<string, ChainTest[]>> {
   if (parts.length === 0) return new Map()
   const wanted = new Set(parts.map(keyOf))
@@ -145,7 +146,7 @@ async function testsOf(tx: OrgTx, parts: readonly Part[]): Promise<Map<string, C
   const results = await tx.named('specs.controls.results')<{ caseId: string; result: TellingResult; resultAt: Date; runId: string }>`
     select c.id as "caseId", e.result, e.finished_at as "resultAt", e.run_id as "runId"
     from unnest(${uuids(cases.map((c) => c.caseId))}::uuid[]) as c(id) cross join lateral (
-      select x.result, x.finished_at, x.run_id from test_executions x join test_runs t on t.org_id = x.org_id and t.id = x.run_id and t.deleted_at is null
+      select x.result, x.finished_at, x.run_id from test_executions x join test_runs t on t.org_id = x.org_id and t.id = x.run_id and t.deleted_at is null and ${productRun(tx)}
       where x.org_id = ${tx.orgId} and x.case_id = c.id and x.result = any(${`{${TELLING_RESULTS.join(',')}}`}::text[])
       order by x.finished_at desc, x.id desc limit 1) e`
   const resultOf = new Map(results.map((r) => [r.caseId, r]))

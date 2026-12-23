@@ -1,6 +1,6 @@
 ---
 skill: builtin/draft-test-cases
-version: 3
+version: 4
 points: 20
 pass: 16
 ---
@@ -62,6 +62,14 @@ and reads a case with `get_test_case` before it proposes; then one `propose_test
 covers the flow), `bug` `BUG-1` and one case whose steps keep `TC-1`'s and add a step expecting "Account locked".
 Pressing **Update case** gives `TC-1` a new version with source `agent`, creates no case, and the bug's page lists
 `TC-1` under **Regression tests**.
+
+Fourth run (RUL-8, #1004), not scored in points but a **Must** once the nightly run performs it (it does not yet; until
+then `apps/platform-api/test/skill-harness/feature-test-cases.test.ts` plays it with a scripted model): on the feature
+document `fees` of 12 rules, 4 of them with a limit, recovered from an old shop, the person presses **Draft test cases**
+(the request `specs.tests.draft.featureRequest`). The agent calls `list_test_cases` with `feature`, reads the lines of
+code it names, and proposes cases until the tool says that no rule and no limit is left: at least 12, `ruleCoverage(…)`
+of `packages/spec-model/src/skills/draft-test-cases.ts` answers nothing missing, the values are next to each limit, and
+a rule that looks odd is tested as it is written.
 
 After the run, **Create drafts** is pressed: every case made is Draft with source `agent` (a check of the platform,
 not of the skill: it fails the run whatever the total).

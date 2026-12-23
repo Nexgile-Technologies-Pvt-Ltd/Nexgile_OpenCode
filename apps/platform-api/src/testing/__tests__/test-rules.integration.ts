@@ -436,14 +436,15 @@ describe('who may', () => {
       return made
     })
     const [shown] = await cases(project, ['Of our spec'], { criteria: [`${spec.spec.slug}:1.1`] })
-    const [hidden] = await cases(project, ['Of no spec'])
+    const [hidden, tests] = await cases(project, ['Of another feature', 'Of a rule of ours'])
     const [voucher, cart] = [await ruleId(project, 'REQ-SHP-001'), await ruleId(project, 'REQ-CRT-001')]
-    for (const [of, rule] of [[shown, voucher], [shown, cart], [hidden, voucher]] as const) good(await link(of!, rule))
+    for (const [of, rule] of [[shown, voucher], [shown, cart], [hidden, cart], [tests, voucher]] as const) good(await link(of!, rule))
     await inA((tx) => writeAreaMember(tx, { projectId: project, userId: P.stranger.userId, role: 'viewer', documentIds: [ours], by: P.owner.userId, at: new Date(w.clock.now) }))
     const seen = (who: Person, areas: boolean) =>
       w.t.db.withOrg(A, async (tx) => (await tx.named('test.seen')<{ caseId: string; ruleId: string }>`select case_id as "caseId", rule_id as "ruleId" from test_case_rules where project_id = ${project} order by created_at, id`).map((r) => [r.caseId, r.ruleId]), { userId: who.userId, areas })
-    expect(await seen(P.viewer, false)).toHaveLength(3)
-    expect(await seen(P.stranger, true)).toEqual([[shown!, voucher]])
+    expect(await seen(P.viewer, false)).toHaveLength(4)
+    // a case is also theirs through a rule of their part that it tests (RUL-8)
+    expect(await seen(P.stranger, true)).toEqual([[shown!, voucher], [tests!, voucher]])
     for (const path of [`/test-cases/${shown}/rules`, `/spec-projects/${project}/test-cases/rule-links`, `/spec-projects/${project}/test-cases/rules?q=cart`]) expect((await w.call(P.stranger, 'GET', `${org()}${path}`)).status).toBe(404)
   })
 })

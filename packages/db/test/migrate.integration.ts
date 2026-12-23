@@ -283,6 +283,7 @@ describe('bun run db:migrate', () => {
       'restricted_findings',
       'rule_check_answers',
       'rule_checks',
+      'rule_sightings',
       'runner_capacity',
       'runner_credentials',
       'runner_deliveries',

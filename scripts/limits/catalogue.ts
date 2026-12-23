@@ -79,6 +79,7 @@ import {
   CHANGE_REQUEST_LIMITS,
   OPEN_POINT_LIMITS,
   RULE_CHECK_LIMITS,
+  RULE_TEST_LIMITS,
   REQUIREMENT_SOURCE_LIMITS,
   SOURCE_QUESTION_LIMITS,
   SUGGESTION_LIMITS,
@@ -524,10 +525,13 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.testCaseRules.*', 'DBR-7'],
   ['specs.testCases.executions', 'TST-3'],
   ['specs.testRuns.*', 'TST-3'],
+  ['specs.testRuns.exportCases', 'RUL-8'],
+  ['specs.testRuns.importResults', 'RUL-8'],
   ['specs.testRuns.agentRunGet', 'TST-4'],
   ['specs.testRuns.agentRun', 'TST-4'],
   ['specs.testRuns.agentRunStop', 'TST-4'],
   ['specs.testAccounts.*', 'TST-4'],
+  ['specs.testAccounts.environments', 'RUL-8'],
   ['specs.testExecutions.*', 'TST-3'],
   ['specs.testBugs.*', 'TST-5'],
   ['skills.library.*', 'SAG-03'],
@@ -1774,6 +1778,9 @@ function testRunRows(): Limit[] {
       owner: 'TST-3',
     },
     { what: 'Test cases a run create or add names, executions an assignment names', key: 'request', limit: num(r.idsPerRequest), window: '—', over: '400 `validation_failed`', owner: 'TST-3' },
+    { what: 'The name of the other system that a run tests', key: 'test run', limit: `${num(RULE_TEST_LIMITS.systemNameChars)} characters`, window: '—', over: '422 `invalid_test_run` (`body.systemName`)', owner: 'RUL-8' },
+    { what: "A file of a script's results", key: 'request', limit: `${bytes(RULE_TEST_LIMITS.importBytes)}; ${num(RULE_TEST_LIMITS.importRows)} rows`, window: '—', over: '413 `payload_too_large`; 400 `validation_failed` (`details.reason`: `too_many_rows`); nothing is recorded', owner: 'RUL-8' },
+    { what: "Refused rows of a script's results that the answer names", key: 'request', limit: num(RULE_TEST_LIMITS.refusedListed), window: '—', over: 'the rest is counted only', owner: 'RUL-8' },
   ]
 }
 

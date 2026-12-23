@@ -67,6 +67,7 @@ import { createBackupMetrics, registerBackupJobs } from './backups/volume-snapsh
 import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { registerApprovalReminderJob } from './specs/approval-reminders.ts'
 import { caseRemindersEnv, registerThemeCasesJob } from './feedback/case-reminders.ts'
+import { openPointsEnv } from './specs/open-points/routes.ts'
 import { openPointRemindersEnv, registerOpenPointsJob } from './specs/open-points/reminders.ts'
 import { closingRemindersEnv, registerClosingJob } from './specs/parity/closing/reminders.ts'
 import { registerStandardsJobs, standardsSweepEnv, startStandards } from './standards/sweep.ts'
@@ -98,6 +99,7 @@ import { startTestBugs } from './testing/bugs.ts'
 import { testBugsEnvOf, testsJobEnv } from './testing/routes.ts'
 import { registerLostProgramJobs } from './specs/lost-programs/session.ts'
 import { configureTestAgent, registerTestAgentJobs, testAgentEnvOf } from './testing/agent-run.ts'
+import { registerRulePointsJob } from './testing/rule-sightings.ts'
 import { documentFilesEnv, registerDocumentFileJobs } from './specs/doc-files/routes.ts'
 import { driftEnv, registerDriftJobs, registerDriftResolver, startDrift } from './drift/index.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
@@ -754,6 +756,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerTestAgentJobs(registry)
     // DBR-10: specs.lost_programs.session (the agent goes through a program whose source is lost) and its watchdog
     registerLostProgramJobs(registry)
+    // RUL-8: tests.rule_points (the open points of rules that the running system does not follow)
+    registerRulePointsJob(registry, () => ({ db: deps.db, logger: deps.logger, points: openPointsEnv(deps), ruleTests: testsJobEnv(deps).ruleTests }))
     // DOC-1.2: specs.feature_update (one feature's update of one finish of a spec)
     registerFeatureUpdateJobs(registry)
     // IMP-5: an urgent fix's pull request and draft, the daily look at open ones, and the reminders of owed specs

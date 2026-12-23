@@ -18,6 +18,7 @@ build on these cases.
 | Labels | The project's work item labels, by name (a new name is added to the project's labels) | 20 per case |
 | Work items | Work items of the same project, by key (`NEX-12`) or id | 50 per case |
 | Acceptance criteria | `<spec slug>:<criterion id>` (`cart:2.3`), the form work items use, of a live spec of the project | 100 per case |
+| Rules | Rules of the project's [feature documents](features.md), each with the limit of the rule that the case is below, at or above ([Cases and rules](#cases-and-rules)) | 20 per case, with the proposals |
 | Attachments | Images and files, as on work items ([attachments.md](attachments.md)) | 20 per case |
 
 A project holds at most 5,000 test cases (deleted ones not counted). A case also has a **history** (one entry per
@@ -240,6 +241,11 @@ these. So a case can be linked to a **rule** of a feature document as well (DBR-
   decide that. Editors and up decide, everyone else reads. The first 200 are listed, and the next ones follow.
 - **On the case's page**, **Rules of features it checks** has the accepted ones and the proposals. Editors find a rule by its words, its ID or
   the feature's name and link it at once, or unlink one.
+- **The side of a limit** (RUL-8). For a rule with a number ("free from 50 EUR", "at most 5 pieces") **This case tests** says whether the
+  case is below, at or above it, or tests the rule as a whole.
+- **Other words since** (RUL-8). A rule may say something else after a case was linked to it. The case then says so. Whoever checked it presses
+  **It still fits**, or changes the case and chooses what it tests now. Until then, what the case found on
+  [the system that runs today](#test-the-system-that-runs-today) does not count for the rule.
 - **A declined or unlinked rule** is not proposed for the case again. A person can still link it.
 - **A rule that left the document** shows "Not in the feature any more" and counts nowhere. When it comes back, so does the link.
 
@@ -260,9 +266,10 @@ count in the figures of a requirements page, a release or a regression run, whic
 | `POST /spec-projects/:projectId/test-cases/rule-links/decisions` | `tests.write` | `decision` `accept` or `decline` for up to 200 `linkIds`; answers `decided` and `skipped` |
 | `GET /spec-projects/:projectId/test-cases/rules?q=` | `tests.read` | The project's rules with all of these words, at most 50 |
 | `GET /test-cases/:caseId/rules` | `tests.read` | The rules of a case |
-| `PUT`, `DELETE /test-cases/:caseId/rules/:ruleId` | `tests.write` | Link a rule or accept its proposal; unlink it or decline its proposal. Both can be sent twice |
+| `PUT`, `DELETE /test-cases/:caseId/rules/:ruleId` | `tests.write` | Link a rule or accept its proposal; unlink it or decline its proposal. Both can be sent twice. `PUT` takes `{ limit, side }` (a number as the rule writes it, `below`, `at` or `above`; `limit: null` for the rule as a whole) and `{ fits: true }` for a rule with other words since. A number that the rule does not have is 422 `invalid_test_case`, rule `not_a_limit` |
 
-`GET /spec-projects/:projectId/test-cases` takes `noRule=true` for the cases that no rule and no criterion is linked to or proposed for.
+`GET /spec-projects/:projectId/test-cases` takes `noRule=true` for the cases that no rule and no criterion is linked to or proposed for,
+`rule=<id>` for the cases linked to a rule, and `feature=<document id>` for those linked to any rule of a feature.
 
 ## Test runs
 
@@ -299,6 +306,10 @@ at most 500. A run is **Draft** when made, **In progress** once started (**Start
   executions by another person is told once per batch (`specs.test_run.assigned`). A person who leaves the project, or
   whose new role may no longer write tests, stops being the tester of their Untested executions in runs that are not
   completed (history entry of source `system`); a recorded result keeps its tester.
+- **Which system** (RUL-8): the run says whether it tests **the new system** (what is being built), **the old system** (the
+  one that runs today) or **another system**, which has a name. A run that says nothing counts as one on the new system, as
+  all runs did before. The list of runs has a filter for it, and a case's runs say it beside each result
+  ([Test the system that runs today](#test-the-system-that-runs-today)).
 - **Ending**: **End run** answers the counts of each result; ending a run that is not in progress answers 409
   `run_not_in_progress` (`details.status`).
 - **Export**: the CSV of every execution of the run, whatever the page's filters (UTF-8 with a byte order mark,
@@ -314,7 +325,8 @@ Who may do what in a run, besides the project role ([Who may do what](#who-may-d
 | What | Who |
 |---|---|
 | See runs, executions and results; download the CSV | everyone with `tests.read` |
-| Make a run, change its name and environment, add cases, start it | `tests.write` |
+| Make a run, change its name, environment and system, add cases, start it | `tests.write` |
+| Export the cases for a script, import its results (each for an execution they may record on) | `tests.read`; `tests.write` |
 | Record a result on an execution of yours, or of nobody, and add or delete its evidence | `tests.write` |
 | Record on another tester's execution (and change its evidence), give executions to testers, give the run to someone else, end it | the run's owner (with `tests.write`), or `tests.manage` |
 | Delete a run | `tests.manage`, signed in to the web app |
@@ -328,10 +340,10 @@ counts, results and field names, never a name, a step or a comment's text).
 
 | Route | Right | What it does |
 |---|---|---|
-| `GET /spec-projects/:projectId/test-runs` | `tests.read` | The runs, newest first, with each one's result counts. Filters: `q` (words of the name), `status`, `owner` (an id or `me`), `createdAfter`, `createdBefore`; `limit` up to 100, `cursor`; `total` |
-| `POST /spec-projects/:projectId/test-runs` | `tests.write` | Make a run (201; `Idempotency-Key` supported): `name`, `environment`, `caseIds` (up to 500), `skipInactive`, `testerId` (one for all) and `testers` (`[{caseId, testerId}]`, one per case) |
+| `GET /spec-projects/:projectId/test-runs` | `tests.read` | The runs, newest first, with each one's result counts. Filters: `q` (words of the name), `status`, `owner` (an id or `me`), `system` (`new` also finds the runs that say nothing), `createdAfter`, `createdBefore`; `limit` up to 100, `cursor`; `total` |
+| `POST /spec-projects/:projectId/test-runs` | `tests.write` | Make a run (201; `Idempotency-Key` supported): `name`, `environment`, `system` (`new`, `old` or `other`, then with `systemName`), `caseIds` (up to 500), `skipInactive`, `testerId` (one for all) and `testers` (`[{caseId, testerId}]`, one per case) |
 | `GET /test-runs/:runId` | `tests.read` | The run with its counts, the caller's `allowed` actions and `mayManage` (may end it, assign and record on anyone's execution) |
-| `PATCH /test-runs/:runId` | `tests.write` (a new owner: the owner or `tests.manage`) | `name`, `environment`, `ownerId`, with `version` |
+| `PATCH /test-runs/:runId` | `tests.write` (a new owner: the owner or `tests.manage`) | `name`, `environment`, `system`, `systemName`, `ownerId`, with `version` |
 | `DELETE /test-runs/:runId` | `tests.manage` | Delete (soft); session only |
 | `POST /test-runs/:runId/cases` | `tests.write` (a `testerId`: the owner or `tests.manage`) | Add cases: `caseIds`, `skipInactive`, `testerId`; answers `added`, `already` and `skipped` |
 | `POST /test-runs/:runId/start` | `tests.write` | Start a Draft run (a run in progress is left as it is) |
@@ -339,6 +351,8 @@ counts, results and field names, never a name, a step or a comment's text).
 | `GET /test-runs/:runId/executions` | `tests.read` | The executions by case number. Filters: `q` (words of the title or a key such as `TC-3`), `result`, `tester` (an id, `me` or `none`); `groupBy` `result`, `tester` or `none` (`groups` counts the whole filtered list); `limit` up to 100, `cursor`; `total` |
 | `POST /test-runs/:runId/executions/assign` | the owner or `tests.manage` | `ids` (up to 500 executions of the run) and `testerId` (or null); all or nothing (404 with `details.missing`) |
 | `GET /test-runs/:runId/export.csv` | `tests.read` | The CSV above; 10 a minute per person |
+| `GET /test-runs/:runId/cases.csv` | `tests.read` | The cases of the run as a table for a script; 10 a minute per person |
+| `POST /test-runs/:runId/results` | `tests.write` | What a script found, as a CSV file (`text/csv`, at most 2 MB and 1,000 rows): answers `recorded`, `unchanged`, `refusedRows` and `refused` (the row, its case and the reason) |
 | `GET /test-executions/:executionId` | `tests.read` | An execution with the case's copy, its comment, `mayRecord`, `mayAssign` and `nextUntestedId` (the next Untested execution of the same tester in the run, by case number, after this one and then from the start) |
 | `PATCH /test-executions/:executionId` | `tests.write` (see the table above) | `result`, `comment`, `testerId`, with `version`; `startedAt` (when the tester began) is kept with the first result |
 | `GET /test-executions/:executionId/attachments` | `tests.read` | The execution's evidence files that passed their checks, oldest first (upload and delete through [the attachments routes](attachments.md#evidence-on-test-results), target `test_execution`) |
@@ -349,6 +363,119 @@ Refusals: 422 `invalid_test_run` names the field and the rule (`required`, `max_
 run does not take, `untested` for a comment with the result Untested); 422 `cases_not_active`, `comment_required`,
 `limit_reached` (`executions_per_run`, and `attachments_per_test_execution` for an 11th evidence file); 409
 `run_completed`, `run_not_in_progress`, `version_conflict`; 403 for a change that needs the run's owner or an admin.
+
+## Test the system that runs today
+
+A team that rebuilds a system first writes down what the old one does ([rule-evidence.md](rule-evidence.md)). Before the
+new one is built on these rules, somebody should have seen the old one behave like this (RUL-8). That takes three steps:
+test cases for the rules, a run on the old system, and what its results say about the rules.
+
+### Cases for the rules of a feature
+
+A test case is linked to the rules of a [feature document](features.md) that it tests, and says for a rule with a limit where it
+is: **below**, **at** or **above** it ([Cases and rules](#cases-and-rules)).
+
+- **The Rules tab** of the feature says for each rule how many test cases it has, and which limit has no case below, at or
+  above it. The link opens the list with the cases of this rule. Deprecated cases do not count.
+- **Draft test cases** in the toolbar of a feature document has the agent write them (the skill
+  [Draft test cases](skills.md#draft-test-cases), for people who may write test cases). It gets the rules that have no case
+  yet, the limits with their missing sides, and the lines of code that say the rule. It writes at least one case for each
+  rule, and one below, at and above each limit, with the values from the code. **Create drafts** makes them as Draft
+  cases with their rules. A rule that got other words meanwhile marks its case at once; one that is gone refuses the
+  proposal.
+
+### Results on the old system
+
+Make a run, set **Which system** to **The old system**, and run the cases by hand, with the agent or
+[with a script](#run-the-cases-with-a-script).
+
+- When every case of a rule that was run there passes, the Rules tab says **Seen in the running system on** the date,
+  beside the state of the rule. It does not confirm the rule: that a person says ([rule-evidence.md](rule-evidence.md)).
+- When one fails, the rule says that the running system did something else, and an [open point](open-points.md) about the
+  rule is added: either the rule or the test is wrong. The point has the rule with its lines of code, and the test with its
+  comment and its evidence. One rule has one such point that waits; a later result is added to it. A person looks at both: with
+  **Keep the rule** the test is wrong, so change the case; when the rule is wrong, correct it in the text.
+- A result counts for the rules that the case named when it was recorded. A case that is linked later needs a new run.
+  When a result is taken back, or the run, the case or the link goes, so does the mark. **Blocked**, **Skipped** and
+  **Invalid** say nothing about a rule.
+- **A result on the old system, or on another one, never counts as passed for the new system**: not for the last result
+  of a case in the list, a criterion, a control or a release. In [parity.md](parity.md#proof), the old side is proved with a
+  run on the old system and the new side with one on the new system.
+
+### Run the cases with a script
+
+For a system without pages (a batch program, a service, a host in a closed network) your own script or testing tool runs
+the cases. **Run with a script** on the page of a run that is not Completed, for people who may write tests, has both
+files.
+
+1. **Export cases** gives a CSV file (UTF-8 with a byte order mark, commas, CRLF) with a row for each step:
+
+   | Column | What it has |
+   |---|---|
+   | `case` | The number of the case, `TC-12`: what the results are matched by |
+   | `step` | The number of the step, from 1 |
+   | `title`, `preconditions` | Of the case, the same in each of its rows |
+   | `input` | What the step does |
+   | `expected` | What should happen |
+   | `rules` | The rules the case tests, with the side of a limit: `REQ-3 (at 50 EUR); REQ-4` |
+
+2. The script runs each case, compares what happens with `expected`, and writes a CSV file with these columns. Their order
+   does not matter, and other columns are ignored:
+
+   | Column | What it has |
+   |---|---|
+   | `case` | `TC-12` or `12` |
+   | `result` | `pass`, `fail`, `blocked`, `skipped` or `invalid` (also `passed`, `failed` and `ok`), or `untested` for a case the script did not run |
+   | `comment` | What happened. Every result needs one, except `pass` and `untested` |
+
+3. **Import results** records each row as you. A row that cannot be taken is listed with its number and the reason, and the
+   others are kept: a case that the run does not have, a case that is there twice, an unknown result, a comment that is missing
+   or longer than 10,000 characters, a case that someone else tests, or a row with more or fewer cells than the first one
+   (put quotes around a text with a comma). A row that says what the run has already changes nothing, so the script may send
+   the same file again. `untested` takes nobody's result back.
+
+A small script in Python, for a program that reads an amount and prints the shipping cost:
+
+```python
+import csv, subprocess
+
+cases = {}
+with open("cases.csv", encoding="utf-8-sig", newline="") as f:
+    for row in csv.DictReader(f):
+        cases.setdefault(row["case"], []).append(row)
+
+with open("results.csv", "w", encoding="utf-8", newline="") as f:
+    out = csv.writer(f)
+    out.writerow(["case", "result", "comment"])
+    for number, steps in cases.items():
+        wrong = []
+        for step in steps:
+            printed = subprocess.run(["./shipping", step["input"]], capture_output=True, text=True).stdout.strip()
+            if printed != step["expected"]:
+                wrong.append(f"Step {step['step']}: expected {step['expected']}, was {printed}")
+        out.writerow([number, "fail" if wrong else "pass", "; ".join(wrong)])
+```
+
+A script with a personal API token can do the same without the web app:
+
+```sh
+API=https://<your address>/api/v1/orgs/<organisation id>/test-runs/<run id>
+curl -H "Authorization: Bearer $TOKEN" "$API/cases.csv" -o cases.csv
+curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: text/csv" --data-binary @results.csv "$API/results"
+```
+
+A cell of the exported file that starts with `=`, `+`, `-` or `@` has a `'` in front, as in every export. A file that is no
+table, is not UTF-8, lacks a column or has one twice, or has more than 1,000 rows is refused as a whole (400
+`validation_failed`, `details.reason`: `not_a_table`, `characters`, `column_missing`, `column_twice`, `too_many_rows`).
+
+### Never on production
+
+**Run with agent** fills in and sends forms, so its dialog asks you to confirm that the address is a test system, each
+time and again for another address (422 `invalid_agent_run`, rule `not_confirmed`, without it). The environments of the
+project's `.nexgile/browser.json` are offered there once the agent's workspace has the file. One with the kind `production`
+cannot be chosen, and an address that belongs to it cannot be used. The platform reads the file again before each case: when
+the address or the environment is production there, the agent run ends before it opens a page (`production_environment`), and
+the cases stay Untested. With `*.shop.example` as production and `staging.shop.example` as staging, staging may be tested.
 
 ## Bugs
 
@@ -560,7 +687,7 @@ reference, linked to their criteria. The agent never makes a case Active: review
 criterion, are the preconditions and data there, does each step have an observable result) and set it Active. Anyone
 who reads the project's tests may have the agent draft cases; Create drafts needs an Editor, Admin or Owner.
 
-Two buttons start it with the built-in skill **Draft test cases** ([skills.md](skills.md#draft-test-cases)), for
+Three buttons start it with the built-in skill **Draft test cases** ([skills.md](skills.md#draft-test-cases)), for
 people who may write cases:
 
 - **Draft test cases** in the toolbar of a spec's requirements or bugfix document (in every mode; not on a document
@@ -568,6 +695,8 @@ people who may write cases:
 - **Draft from requirements** on the Test cases list, beside **+ Test case**: pick a spec that has a requirements or
   bugfix document (the only one is picked for you). A spec deleted after the dialog listed it is said so when you press
   **Open the agent**, and the list is read again.
+- **Draft test cases** in the toolbar of a feature document, for its rules
+  ([Cases for the rules of a feature](#cases-for-the-rules-of-a-feature)).
 
 Each opens the agent drawer on a new chat with the request filled in ("Draft acceptance test cases for the spec … from
 its acceptance criteria. Include preconditions, steps and an observable expected result for each step."), the skill
@@ -591,7 +720,8 @@ organisation's [network access list](../cloud/organisations-and-roles.md) (Setti
 optionally the environment of the project's `.nexgile/browser.json` whose test accounts it may use and setup notes
 (test data, what to know about the environment; at most 4,000 characters). By default it takes every Untested
 execution you may record (yours and those given to nobody; all of them for the run's owner or a project admin); you can
-name some instead. One agent run at a time per project.
+name some instead. One agent run at a time per project. The address must be a test system
+([Never on production](#never-on-production)).
 
 For each execution the agent reads the case, sets up its preconditions through the app's own pages, follows the steps,
 compares what it sees with each expected result, and records **Pass**, **Fail** (which step, what it expected, what it
@@ -699,6 +829,13 @@ which takes only `propose_test_cases` away. The import has `specs.test_case_impo
 ([kill-switches.md](../runbooks/kill-switches.md#specstest_case_import)), the rules of cases `specs.test_case_rules`
 ([kill-switches.md](../runbooks/kill-switches.md#specstest_case_rules)). **Draft test cases** and **Draft from requirements** show only while
 `specs.agent_chat`, `specs.agent_writes`, `specs.tests` and `specs.agent_test_cases` are all on.
+
+Cases for the rules of a feature have their own switch, `specs.rule_tests`
+([kill-switches.md](../runbooks/kill-switches.md#specsrule_tests)): while it is off, no case says a limit of a rule and no run gets a
+system, the Rules tab says nothing of tests, a result on the old system marks no rule and adds no point, no cases are exported
+for a script and no results imported, and the agent drafts from specs only. What is linked and recorded stays, and still does
+not count for the new system. **Run with agent** then asks for no confirmation and does not look for a production
+environment: turn `specs.tests_agent` off too if that matters.
 
 Run with agent has its own switch too, `specs.tests_agent` ([kill-switches.md](../runbooks/kill-switches.md#specstests_agent)):
 while it is off, starting an agent run answers 403 `feature_disabled`, an agent run stops before its next execution and

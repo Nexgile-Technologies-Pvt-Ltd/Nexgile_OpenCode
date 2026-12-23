@@ -56,6 +56,11 @@
  * treats the file as approved only while its digest is that one and types the values in the browser; they are never
  * in the prompt, a log line, a job payload or the agent's text.
  *
+ * RUL-8 (`specs.rule_tests`): the agent fills in and sends forms, so the start asks for the person's word that the address
+ * is a test system (`testSystem`: 422 `invalid_agent_run`, rule `not_confirmed`), and before each turn the job reads the
+ * environments of `.nexgile/browser.json` in the workspace (test-environments.ts). One of the kind `production`, by its
+ * name or its address, ends the agent run `failed` / `production_environment` before a page is opened.
+ *
  * `tests.agent_run.watchdog` (the turn's timeout plus 90 seconds): a turn still running then (the instance that waited
  * restarted) ends the agent run `failed` / `lost`.
  *
@@ -68,6 +73,7 @@ import {
   ATTACHMENT_LIMITS,
   attachmentMaxBytes,
   isEvidenceAttachmentType,
+  productionEnvironment,
   TEST_AGENT_BROWSER_ENVIRONMENT_PATTERN,
   TEST_AGENT_LIMITS,
   testCaseKey,
@@ -76,6 +82,7 @@ import {
   type TestAgentRunAnswer,
   type TestAgentRunError,
   type TestAgentRunStatus,
+  type TestEnvironment,
   type TestsAction,
 } from '@nexgile/platform-client'
 import { isHostAllowed, normalizeDomainPattern } from '@nexgile/shared/sandbox/settings'
@@ -116,7 +123,9 @@ import { agentReadiness, refuseWhenNotReady } from '../specs/agent-jobs/readines
 import { forgetRunnerWorkspace, runnerWorkspaceId, type RunnerWorkspace } from '../specs/agent-jobs/runner-workspace.ts'
 import { mayOnTests } from './authz.ts'
 import { readExecution, readRun, type ExecutionRow, type RunRow } from './run-store.ts'
+import { ruleTestsOn } from './rule-tests.ts'
 import { testAccountsForTurn } from './test-accounts.ts'
+import { environmentsInWorkspace } from './test-environments.ts'
 import type { KeyServices } from '../modules/keys/index.ts'
 import { mayManageRun, recordEvidenceChange, updateTestExecution } from './runs.ts'
 import type { TestsActor, TestsEnv } from './service.ts'
@@ -131,6 +140,8 @@ export const WATCHDOG_GRACE_MS = 90_000
 export const WAIT_GRACE_MS = 30_000
 /** After asking the runner to stop a turn, the wait takes its result this long at most (to release its files). */
 export const CANCEL_WAIT_MS = 15_000
+/** How long the project's `.nexgile/browser.json` may take to read before a turn (RUL-8). */
+const ENVIRONMENTS_CALL_TIMEOUT_MS = 30_000
 /** How long `specs:runTestExecution` may take to answer (it checks the MCP address and opens the browser first). */
 export const START_CALL_TIMEOUT_MS = 120_000
 
@@ -409,6 +420,8 @@ export async function startTestAgentRun(tx: OrgTx, deps: AgentRunRouteDeps, acto
   if (run.status !== 'in_progress') throw new ApiError('run_not_in_progress', 'Start the test run before the agent runs its cases.', { details: { status: run.status } })
   if (!run.name.trim()) throw invalidRun('run', 'no_name', 'Give the test run a name first.')
   const url = checkEnvironmentUrl(body.environmentUrl, deps.nexgileEnv)
+  // RUL-8: an agent that fills in and sends every form is for a test system only
+  if (ruleTestsOn(deps.env, tx.orgId, actor.userId) && body.testSystem !== true) throw invalidRun('testSystem', 'not_confirmed', 'Confirm that the address is a test system, not the one your customers use.')
   const browserEnvironment = body.browserEnvironment?.trim() || null
   if (browserEnvironment !== null && !TEST_AGENT_BROWSER_ENVIRONMENT_PATTERN.test(browserEnvironment)) {
     throw invalidRun('browserEnvironment', 'name', 'Pick an environment of the project\'s .nexgile/browser.json: a letter, then up to 31 letters, digits, - or _.')
@@ -748,6 +761,17 @@ async function runTurn(env: TestAgentEnv, ctx: JobContext, turn: Turn): Promise<
     runnerWs = await runnerWorkspaceId(env.runnerCalls, target, { service: SERVICE, actingFor })
   } catch (err) {
     return unreachable(env, ctx, turn, err, detailOf(err))
+  }
+  if (turn.repositoryIds.length > 0 && ruleTestsOn(env.tests(), row.orgId, turn.startedBy)) {
+    // RUL-8: whatever was chosen when it started, the file may name the address as production by now
+    let environments: TestEnvironment[] | null
+    try {
+      environments = await environmentsInWorkspace(env.runnerCalls, target, runnerWs.id, { service: SERVICE, actingFor, timeoutMs: ENVIRONMENTS_CALL_TIMEOUT_MS })
+    } catch (err) {
+      if (err instanceof RunnerCallError && /workspace not found/i.test(err.message)) forgetRunnerWorkspace(target.workspaceId)
+      return unreachable(env, ctx, turn, err, `environments:${detailOf(err)}`)
+    }
+    if (environments && productionEnvironment(environments, row.environmentUrl, row.browserEnvironment)) return void (await endRun(env, row.orgId, row.id, 'failed', 'production_environment'))
   }
   await env.db.withOrg(row.orgId, (tx) => tx.named('tests.agent_run.workspace')`update test_agent_runs set workspace_id = ${workspaceId} where org_id = ${tx.orgId} and id = ${row.id}`, { name: 'tests.agent_run.workspace' })
   let token: string

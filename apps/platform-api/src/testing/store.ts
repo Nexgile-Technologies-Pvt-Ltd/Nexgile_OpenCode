@@ -39,7 +39,7 @@ import {
 import { parseBugfix, parseRequirements } from '@nexgile/spec-model/grammar'
 import { ApiError } from '../http/errors.ts'
 import { originsOf } from './imports/store.ts'
-import { WITHOUT_RULE } from './rule-rows.ts'
+import { IS_THERE, RULE_OF, WITHOUT_RULE } from './rule-rows.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -261,6 +261,9 @@ interface ListFilters {
   label: string | null
   workItemId: string | null
   criterion: { specId: string; criterionId: string } | null
+  /** RUL-8: a rule of a feature document, or every rule of one (the document's id). */
+  rule: string | null
+  feature: string | null
   like: string | null
   /** `TC-12`: the case of that number, and an imported one with that key in its tool. */
   key: { number: number; there: string } | null
@@ -288,10 +291,19 @@ export async function specOfSlug(tx: OrgTx, projectId: string, slug: string): Pr
   return rows[0] ?? null
 }
 
-/** SQL: the last result of the case `c` in a run that is not deleted, or null; Untested is no result. */
+/**
+ * SQL: whether the run `t` tests the product itself. Only such a run says whether the product does what a case asks: a run
+ * on the old system or on another one does not (RUL-8). A run of which nobody said it counts as the product's.
+ *
+ * Not `coalesce(t.system, 'new') = 'new'`: PostgreSQL takes that for a condition that hardly any run meets, begins with the runs
+ * instead of the case's own results, and reads a large programme five times slower.
+ */
+export const productRun = (tx: OrgTx) => tx.fragment`(t.system is null or t.system = 'new')`
+
+/** SQL: the last result of the case `c` on the product in a run that is not deleted, or null; Untested is no result. */
 export const lastResult = (tx: OrgTx) => tx.fragment`(
   select e.result from test_executions e join test_runs t on t.org_id = e.org_id and t.id = e.run_id
-  where e.org_id = c.org_id and e.case_id = c.id and e.result <> 'untested' and t.deleted_at is null
+  where e.org_id = c.org_id and e.case_id = c.id and e.result <> 'untested' and t.deleted_at is null and ${productRun(tx)}
   order by e.finished_at desc nulls last, e.id desc limit 1)`
 
 async function filtersOf(tx: OrgTx, projectId: string, q: TestCaseListQuery, viewerId: string | null): Promise<ListFilters | null> {
@@ -317,6 +329,8 @@ async function filtersOf(tx: OrgTx, projectId: string, q: TestCaseListQuery, vie
     label: q.label ?? null,
     workItemId,
     criterion,
+    rule: q.rule ?? null,
+    feature: q.feature ?? null,
     like: q.q && !keyed ? likePattern(q.q.trim()) : null,
     key: keyed ? { number: Number(keyed[1]), there: q.q!.trim().toLowerCase() } : null,
     noRule: q.noRule === 'true',
@@ -338,6 +352,9 @@ function whereOf(tx: OrgTx, projectId: string, f: ListFilters) {
         select 1 from test_case_origins o where o.org_id = c.org_id and o.case_id = c.id and (o.external_key ilike ${f.like}::text or o.folder ilike ${f.like}::text)))
       and (${f.key?.number ?? null}::int is null or c.number = ${f.key?.number ?? null}::int or exists (
         select 1 from test_case_origins o where o.org_id = c.org_id and o.case_id = c.id and lower(o.external_key) = ${f.key?.there ?? null}::text))
+      and ((${f.rule}::uuid is null and ${f.feature}::uuid is null) or exists (
+        select 1 from test_case_rules l ${RULE_OF(tx)} where l.org_id = c.org_id and l.case_id = c.id and l.status = 'accepted' and ${IS_THERE(tx)}
+          and (${f.rule}::uuid is null or f.id = ${f.rule}::uuid) and (${f.feature}::uuid is null or f.document_id = ${f.feature}::uuid)))
       ${f.noRule ? tx.fragment`and ${WITHOUT_RULE(tx)}` : tx.fragment``}`
 }
 

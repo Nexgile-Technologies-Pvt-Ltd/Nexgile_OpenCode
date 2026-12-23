@@ -15,6 +15,7 @@
  * **Why?** beside a rule that rests on lines of code (DBR-3.2) why these are as they are (RuleWhy.tsx).
  * RUL-4: a rule that looks wrong becomes an open point, and says what was decided about it (RuleDecision.tsx).
  * RUL-6: **Second look** has an agent read the code once more and compares (second-look/).
+ * RUL-8: the test cases of each rule, and what the runs on the old system showed (RuleTests.tsx).
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -39,6 +40,7 @@ import { changeStateKey, FILTER_KEYS, filterCounts, filterRules, ruleLabel, RULE
 import { NumberRules } from './NumberRules'
 import { ConfirmProblem, ConfirmRuleButton, mayConfirmRules, RuleCertaintyState, useConfirmRule, type ConfirmState } from './RuleCertainty'
 import { hasDecisionAction, RuleDecisionAction, RuleDecisionState, useRuleDecisions, type DecisionPlace, type RuleDecisions } from './RuleDecision'
+import { RuleTestsState, testedCounts } from './RuleTests'
 import { hasWhy, useRuleWhy, useWhyPanelId, WhyAnswer, WhyButton, type WhyProps } from './RuleWhy'
 import { rulesChanged } from './rule-list'
 import { useSelectedRule } from './selected-rule'
@@ -101,7 +103,7 @@ export interface ConfirmProps {
   onPress(rule: FeatureRuleView): void
 }
 
-function RuleItem({ rule, filter, selected, marked, confirm, decisions, place, why, hrefOf, date, onShow }: { rule: FeatureRuleView; filter: RuleFilter; selected: boolean; marked: boolean; confirm: ConfirmProps | null; decisions: RuleDecisions | null; place: DecisionPlace | null; why: WhyProps | null; hrefOf: HrefOf; date(iso: string): string; onShow(ruleId: string): void }) {
+function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, place, why, hrefOf, date, onShow }: { rule: FeatureRuleView; filter: RuleFilter; selected: boolean; marked: boolean; tested: boolean; confirm: ConfirmProps | null; decisions: RuleDecisions | null; place: DecisionPlace | null; why: WhyProps | null; hrefOf: HrefOf; date(iso: string): string; onShow(ruleId: string): void }) {
   const { t } = useTranslation()
   // "What is live today" is the text as it holds: what is planned is left out
   const plans = filter !== 'today' && rule.changes.length > 0
@@ -131,6 +133,7 @@ function RuleItem({ rule, filter, selected, marked, confirm, decisions, place, w
       )}
       {rule.certainty && <RuleCertaintyState certainty={rule.certainty} marked={marked} date={date} />}
       {rule.decision && <RuleDecisionState decision={rule.decision} place={place} date={date} />}
+      {rule.inText && rule.tests && <RuleTestsState ruleId={rule.id} tests={rule.tests} marked={tested} place={place} date={date} />}
       {rule.inText && ((rule.certainty && (marked || confirm)) || plans || rule.decision || hasDecisionAction(rule, decisions) || mayAsk) && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           {confirm && <ConfirmRuleButton rule={rule} state={confirm.state} onPress={confirm.onPress} />}
@@ -200,6 +203,7 @@ export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilte
   if (all.length === 0) return <p className="text-label-sm text-foreground/70" data-rules-empty="">{t('specs.rules.none')}</p>
   const counts = filterCounts(all)
   const numbers = markedCounts(state.value)
+  const tested = testedCounts(all)
   // without marks there is no such filter, also not one that was set before a confirmation was taken back
   const only = onlyNotConfirmed && numbers !== null
   const shown = only ? notConfirmed(filterRules(all, filter)) : filterRules(all, filter)
@@ -211,6 +215,12 @@ export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilte
   return (
     <section className="flex min-w-0 flex-col gap-3 text-label-sm" data-rules={shown.length} data-rules-filter={filter}>
       {numbers && <p className="font-medium" data-rules-counts="">{t(countsWords(numbers).key, countsWords(numbers).values)}</p>}
+      {tested && (
+        <p data-rules-tested={tested.tested} data-rules-seen={tested.seen}>
+          {t('specs.rules.tests.counts', { count: tested.rules, tested: tested.tested })}
+          {tested.seen > 0 && <> {t('specs.rules.tests.seenCount', { count: tested.seen })}</>}
+        </p>
+      )}
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-filter`} className="font-medium">{t('specs.rules.filter.label')}</label>
         <select id={`${id}-filter`} className={RULE_FIELD_CLASS} value={filter} onChange={(event) => onFilter(event.target.value as RuleFilter)} data-rules-filter-field="">
@@ -235,7 +245,7 @@ export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilte
             <h3 id={`${id}-${g.id}`} className="font-semibold">{t(g.title)}</h3>
             <ul className="flex min-w-0 flex-col gap-2" aria-labelledby={`${id}-${g.id}`}>
               {g.rules.map((rule) => (
-                <RuleItem key={rule.id} rule={rule} filter={filter} selected={rule.id === selectedRule} marked={numbers !== null} confirm={confirm} decisions={decisions} place={place} why={why} hrefOf={hrefOf} date={date} onShow={onShow} />
+                <RuleItem key={rule.id} rule={rule} filter={filter} selected={rule.id === selectedRule} marked={numbers !== null} tested={tested !== null} confirm={confirm} decisions={decisions} place={place} why={why} hrefOf={hrefOf} date={date} onShow={onShow} />
               ))}
             </ul>
           </div>

@@ -26,6 +26,7 @@ import {
   type TestRunListQuery,
   type TestRunStatus,
   type TestStepView,
+  type TestSystem,
 } from '@nexgile/platform-client'
 import { decodeOffset, encodeOffset, uuidArray } from './store.ts'
 
@@ -43,6 +44,9 @@ export interface RunRow {
   projectId: string
   name: string
   environment: string
+  /** RUL-8: null where nobody said which system the run tests. */
+  system: TestSystem | null
+  systemName: string | null
   status: TestRunStatus
   ownerId: string | null
   ownerName: string | null
@@ -58,7 +62,7 @@ export interface RunRow {
 }
 
 const RUN_COLUMNS = (tx: OrgTx) => tx.fragment`
-  r.id, r.project_id as "projectId", r.name, r.environment, r.status, r.owner_id as "ownerId", o.display_name as "ownerName",
+  r.id, r.project_id as "projectId", r.name, r.environment, r.system, r.system_name as "systemName", r.status, r.owner_id as "ownerId", o.display_name as "ownerName",
   r.version, r.created_by as "createdBy", cb.display_name as "createdByName", r.created_at as "createdAt", r.updated_at as "updatedAt",
   r.started_at as "startedAt", r.completed_at as "completedAt", r.completed_by as "completedBy", co.display_name as "completedByName"`
 
@@ -103,6 +107,8 @@ export function runJson(row: RunRow, counts: TestResultCounts): TestRun {
     projectId: row.projectId,
     name: row.name,
     environment: row.environment,
+    system: row.system,
+    systemName: row.systemName,
     status: row.status,
     owner: person(row.ownerId, row.ownerName),
     counts,
@@ -136,6 +142,7 @@ export async function listRuns(tx: OrgTx, projectId: string, q: TestRunListQuery
   const where = tx.fragment`
     r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.deleted_at is null
       and (${q.status ?? null}::text is null or r.status = ${q.status ?? null}::text)
+      and (${q.system ?? null}::text is null or coalesce(r.system, 'new') = ${q.system ?? null}::text)
       and (${owner}::uuid is null or r.owner_id = ${owner}::uuid)
       and (${like}::text is null or r.name ilike ${like}::text)
       and (${q.createdAfter ?? null}::timestamptz is null or r.created_at >= ${q.createdAfter ?? null}::timestamptz)
@@ -167,6 +174,8 @@ export interface ExecutionRow {
   runName: string
   runStatus: TestRunStatus
   runOwnerId: string | null
+  runSystem: TestSystem | null
+  runSystemName: string | null
   caseId: string
   caseNumber: number
   caseTitle: string
@@ -189,6 +198,7 @@ export interface ExecutionRow {
 
 const EXECUTION_COLUMNS = (tx: OrgTx) => tx.fragment`
   e.id, e.project_id as "projectId", e.run_id as "runId", r.name as "runName", r.status as "runStatus", r.owner_id as "runOwnerId",
+  r.system as "runSystem", r.system_name as "runSystemName",
   e.case_id as "caseId", e.case_number as "caseNumber", e.case_title as "caseTitle", e.case_preconditions as "casePreconditions",
   e.case_steps as "caseSteps",
   (c.deleted_at is null and (c.title <> e.case_title or c.preconditions <> e.case_preconditions or c.steps <> e.case_steps)) as "caseChanged",
@@ -213,7 +223,7 @@ export async function readExecution(tx: OrgTx, id: string, opts: { forUpdate?: b
   return rows[0] ?? null
 }
 
-export function executionSummaryJson(row: Omit<ExecutionRow, 'casePreconditions' | 'caseSteps' | 'runName' | 'runStatus' | 'runOwnerId' | 'recordedBy' | 'recordedByName' | 'createdAt'>): TestExecutionSummary {
+export function executionSummaryJson(row: Omit<ExecutionRow, 'casePreconditions' | 'caseSteps' | 'runName' | 'runStatus' | 'runOwnerId' | 'runSystem' | 'runSystemName' | 'recordedBy' | 'recordedByName' | 'createdAt'>): TestExecutionSummary {
   return {
     id: row.id,
     runId: row.runId,
@@ -237,6 +247,8 @@ export function executionJson(row: ExecutionRow): TestExecution {
     ...executionSummaryJson(row),
     runName: row.runName,
     runStatus: row.runStatus,
+    runSystem: row.runSystem,
+    runSystemName: row.runSystemName,
     casePreconditions: row.casePreconditions,
     caseSteps: row.caseSteps.map((s) => ({ action: s.action, expected: s.expected })),
     comment: row.comment,
@@ -350,13 +362,15 @@ export async function caseExecutions(tx: OrgTx, caseId: string, page: { limit: n
     runId: string
     runName: string
     runStatus: TestRunStatus
+    runSystem: TestSystem | null
+    runSystemName: string | null
     result: TestResult
     testerId: string | null
     testerName: string | null
     finishedAt: Date | null
     createdAt: Date
   }>`
-    select e.id, e.run_id as "runId", r.name as "runName", r.status as "runStatus", e.result, e.tester_id as "testerId", t.display_name as "testerName",
+    select e.id, e.run_id as "runId", r.name as "runName", r.status as "runStatus", r.system as "runSystem", r.system_name as "runSystemName", e.result, e.tester_id as "testerId", t.display_name as "testerName",
       e.finished_at as "finishedAt", r.created_at as "createdAt"
     from test_executions e join test_runs r on r.org_id = e.org_id and r.id = e.run_id left join users t on t.id = e.tester_id
     where e.org_id = ${tx.orgId} and e.case_id = ${caseId} and r.deleted_at is null
@@ -368,6 +382,8 @@ export async function caseExecutions(tx: OrgTx, caseId: string, page: { limit: n
       runId: r.runId,
       runName: r.runName,
       runStatus: r.runStatus,
+      runSystem: r.runSystem,
+      runSystemName: r.runSystemName,
       result: r.result,
       tester: person(r.testerId, r.testerName),
       finishedAt: isoOrNull(r.finishedAt),

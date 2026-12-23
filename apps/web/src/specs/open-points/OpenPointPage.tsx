@@ -6,7 +6,8 @@
  * confirmed, or it was wrong; then the agent suggests the changes there.
  *
  * A rule of a feature that looks wrong (RUL-4) stands with its lines of code beside what speaks against it. It is kept, it
- * is to be fixed (then the page has its bug, and what the fix waits for), or nobody knows yet.
+ * is to be fixed (then the page has its bug, and what the fix waits for), or nobody knows yet. The test cases that found
+ * the old system doing something else stand below it (RUL-8, TestsOfPoint.tsx).
  *
  * An oddity (IMP-7) has the files where the product does it in place of the rule and the sides. Of both, the page says who
  * relies on it, and after **Keep** the test that holds it; an editor may still change who, where and until when.
@@ -48,6 +49,7 @@ import { EditOddityDialog } from './OddityDialogs'
 import { OddityCode, PointsNav, ReliedOnBy, TestOfPoint, untilKey, UntilText } from './oddity-parts'
 import { FixRuleDialog, KeepRuleDialog, UnknownRuleDialog } from './rule-dialogs'
 import { FixState, RuleOfPoint } from './RuleOfPoint'
+import { TestsOfPoint } from './TestsOfPoint'
 import { AssumptionTexts, DueText, FIELD, OwnerOptions, PersonName, PointKindBadge, PointStateBadge, SideCards, useLinkWords, useMembers, type Members, type Place } from './parts'
 import { RestsOnIt } from './RestsOnIt'
 
@@ -124,7 +126,7 @@ export function PointView({ at, detail, me, rights, members, now, busy, problem,
   const { t } = useTranslation()
   const id = useId()
   const words = useLinkWords()
-  const { point, history, log } = detail
+  const { point, history, log, tests } = detail
   const mayChange = mayChangePoint(rights, me, point)
   // what was decided is opened again first; who relies on it, where it is and until when are not
   const mayChangeLater = odditiesOn && mayChangeAfter(rights, point)
@@ -210,7 +212,7 @@ export function PointView({ at, detail, me, rights, members, now, busy, problem,
         ) : behaviour ? (
           <div className="grid min-w-0 gap-6 xl:grid-cols-2">
             <section aria-labelledby={`${id}-rule`} className="flex min-w-0 flex-col gap-2">
-              <h3 id={`${id}-rule`} className="text-label font-semibold">{t('specs.openPoints.rule.today')}</h3>
+              <h3 id={`${id}-rule`} className="text-label font-semibold">{t(detail.tests.length > 0 ? 'specs.openPoints.rule.says' : 'specs.openPoints.rule.today')}</h3>
               <RuleOfPoint point={point} at={at} />
             </section>
             <section aria-labelledby={`${id}-sides`} className="flex min-w-0 flex-col gap-2">
@@ -224,6 +226,7 @@ export function PointView({ at, detail, me, rights, members, now, busy, problem,
             <SideCards point={point} at={at} />
           </section>
         )}
+        <TestsOfPoint tests={tests} at={at} />
         {resting}
         <section aria-labelledby={`${id}-history`} className="flex min-w-0 flex-col gap-3">
           <h3 id={`${id}-history`} className="text-label font-semibold">{t('specs.openPoints.history.title')}</h3>

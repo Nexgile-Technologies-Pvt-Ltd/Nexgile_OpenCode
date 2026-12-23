@@ -397,6 +397,26 @@ describe('an answer that ended', () => {
     expect(done).toContain('data-proposal-quote=""')
   })
 
+  test('RUL-8: a case for a rule of a feature says which one, on which side of its limit, and shows its words', () => {
+    const rule = { ruleId: DOC, ref: 'R-1', text: 'Shipping is free from 50 EUR.', key: 'k', limit: '50 EUR', side: 'at' as const }
+    const proposal: AgentChatProposal = {
+      id: 'p9',
+      kind: 'test_cases',
+      summary: 'Cases for shipping',
+      specId: null,
+      specTitle: null,
+      feature: { id: DOC, title: 'Shipping' },
+      cases: [{ title: 'Exactly 50 EUR', steps: [{ action: 'Order for 50 EUR', expected: 'Shipping is 0' }], criteria: [], rules: [rule, { ruleId: DOC.replace(/.$/, '0'), ref: null, text: 'A name is <b>needed</b>.', key: 'n' }] }],
+      applied: null,
+    }
+    const html = view({ testsWrite: true, messages: [question, answer({ proposals: [proposal] })] })
+    expect(textOf(html)).toContain('1 test case for the rules of “Shipping”')
+    expect(textOf(html)).toContain('Checks R-1 (At 50 EUR), A rule without an id')
+    expect(textOf(html)).toContain('R-1 Shipping is free from 50 EUR.')
+    expect(html).toContain('data-proposal-case-rules="2"')
+    expect(html).not.toContain('<b>needed</b>')
+  })
+
   test('TST-2.1: proposed test cases list each case with its criteria, steps and expected results; Create drafts only for a person who may create cases', () => {
     const proposal: AgentChatProposal = {
       id: 'p9',

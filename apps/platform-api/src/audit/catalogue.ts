@@ -3338,7 +3338,7 @@ export const AUDIT_ACTIONS = {
   },
   'specs.test_run.updated': {
     targetType: 'test_run',
-    details: z.strictObject({ projectId: Uuid, runId: Uuid, fields: z.array(z.enum(['name', 'environment', 'owner', 'cases'])).max(4), added: Count.optional() }),
+    details: z.strictObject({ projectId: Uuid, runId: Uuid, fields: z.array(z.enum(['name', 'environment', 'system', 'owner', 'cases'])).max(5), added: Count.optional() }),
     description: "A test run's details changed (`fields`), or cases were added to it (`added`).",
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', runId: '01a2273d-97a2-7000-9e62-918f72541cb0', fields: ['cases'], added: 3 },
   },

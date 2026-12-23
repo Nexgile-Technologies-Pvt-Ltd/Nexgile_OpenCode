@@ -22,6 +22,9 @@ const proposal = (n: number, of: TestRule, over: Partial<ProposedTestRuleLink> =
   status: 'proposed',
   rule: of,
   reason: `Step ${n} checks it.`,
+  limit: null,
+  side: null,
+  changed: false,
   createdAt: AT_TIME,
   case: { id: id(300 + n), number: n, title: `Case ${n}`, originKey: null },
   ...over,
@@ -137,8 +140,8 @@ describe('the page of the proposals', () => {
 })
 
 describe('the rules of a case', () => {
-  const link = (n: number, of: TestRule, over: Partial<TestRuleLink> = {}): TestRuleLink => ({ id: id(400 + n), status: 'accepted', rule: of, reason: null, createdAt: AT_TIME, ...over })
-  const section = (over: Partial<CaseRulesViewProps> = {}) => render(<CaseRulesView at={AT} items={[]} canEdit isBusy={false} problem={null} found={null} isSearching={false} onSearch={noop} onLink={noop} onUnlink={noop} {...over} />)
+  const link = (n: number, of: TestRule, over: Partial<TestRuleLink> = {}): TestRuleLink => ({ id: id(400 + n), status: 'accepted', rule: of, reason: null, limit: null, side: null, changed: false, createdAt: AT_TIME, ...over })
+  const section = (over: Partial<CaseRulesViewProps> = {}) => render(<CaseRulesView at={AT} items={[]} canEdit isBusy={false} problem={null} found={null} isSearching={false} onSearch={noop} onLink={noop} onUnlink={noop} onSay={null} {...over} />)
   const LINKS = [link(1, FIRST), link(2, { ...SECOND, gone: true }), link(3, RETURNS, { status: 'proposed', reason: 'Step 3 <i>returns</i> it.' })]
 
   test('an accepted one can be unlinked, a proposed one accepted or declined, one that is gone says so', () => {

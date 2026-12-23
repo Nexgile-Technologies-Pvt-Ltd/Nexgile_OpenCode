@@ -78,6 +78,12 @@ export async function viewerOf(tx: OrgTx, plan: Pick<PlanRow, 'projectId' | 'old
 
 // ---- numbers ----
 
+/** A run said to be of one system proves nothing of the other (RUL-8). */
+const RUN_OF = {
+  old: (tx: OrgTx, system: ReturnType<OrgTx['fragment']>) => tx.fragment`coalesce(${system}, 'old') <> 'new'`,
+  new: (tx: OrgTx, system: ReturnType<OrgTx['fragment']>) => tx.fragment`coalesce(${system}, 'new') = 'new'`,
+}
+
 /**
  * Whether the item `i` is proved: kept, and its test passed on both systems (a feature: or those of all its rules did).
  * What passed is read once for the plan, by the few items that have a test, and not asked about for each item. Neither
@@ -89,9 +95,9 @@ const PROVED = (tx: OrgTx, planId: string) => {
       select x.id from parity_items x
       join test_cases c on c.org_id = x.org_id and c.id = x.test_case_id and c.deleted_at is null
       join test_executions a on a.org_id = x.org_id and a.id = x.old_execution_id and a.case_id = x.test_case_id and a.result = 'pass'
-      join test_runs ar on ar.org_id = a.org_id and ar.id = a.run_id and ar.deleted_at is null
+      join test_runs ar on ar.org_id = a.org_id and ar.id = a.run_id and ar.deleted_at is null and ${RUN_OF.old(tx, tx.fragment`ar.system`)}
       join test_executions b on b.org_id = x.org_id and b.id = x.new_execution_id and b.case_id = x.test_case_id and b.result = 'pass'
-      join test_runs br on br.org_id = b.org_id and br.id = b.run_id and br.deleted_at is null
+      join test_runs br on br.org_id = b.org_id and br.id = b.run_id and br.deleted_at is null and ${RUN_OF.new(tx, tx.fragment`br.system`)}
       where x.org_id = ${tx.orgId} and x.plan_id = ${planId} and x.state = 'kept' and x.test_case_id is not null)`
   return tx.fragment`
   (i.state = 'kept' and (i.id in ${passed} or (i.level = 'feature' and i.id in (
@@ -210,9 +216,9 @@ export interface FullItem extends Omit<ItemRow, 'agreed' | 'touched' | 'oldDiges
   ord: string
 }
 
-const PASSED = (tx: OrgTx, execution: ReturnType<OrgTx['fragment']>) => tx.fragment`
+const PASSED = (tx: OrgTx, execution: ReturnType<OrgTx['fragment']>, side: 'old' | 'new') => tx.fragment`
   (select jsonb_build_object('executionId', e.id, 'runId', r.id, 'runName', r.name, 'at', to_char(e.finished_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
-   from test_executions e join test_runs r on r.org_id = e.org_id and r.id = e.run_id and r.deleted_at is null
+   from test_executions e join test_runs r on r.org_id = e.org_id and r.id = e.run_id and r.deleted_at is null and ${RUN_OF[side](tx, tx.fragment`r.system`)}
    where e.org_id = i.org_id and e.id = ${execution} and e.case_id = c.id and e.result = 'pass')`
 
 const FULL = (tx: OrgTx, planId: string) => tx.fragment`
@@ -220,7 +226,7 @@ const FULL = (tx: OrgTx, planId: string) => tx.fragment`
   i.old_gone as "oldGone", i.old_gone_at as "oldGoneAt", i.late, i.state, i.decision, i.judged, i.look_again as "lookAgain", i.look_again_at as "lookAgainAt", i.version,
   i.reason, i.decided_by as "decidedBy", i.decided_at as "decidedAt", i.second_id as "secondId", i.agreed_by as "agreedBy", i.agreed_at as "agreedAt", i.created_at as "createdAt",
   ${PROVED(tx, planId)} as proved, c.id as "caseId", c.number as "caseNumber", c.title as "caseTitle",
-  ${PASSED(tx, tx.fragment`i.old_execution_id`)} as "oldPassed", ${PASSED(tx, tx.fragment`i.new_execution_id`)} as "newPassed"`
+  ${PASSED(tx, tx.fragment`i.old_execution_id`, 'old')} as "oldPassed", ${PASSED(tx, tx.fragment`i.new_execution_id`, 'new')} as "newPassed"`
 
 const FROM = (tx: OrgTx) => tx.fragment`
   from parity_items i

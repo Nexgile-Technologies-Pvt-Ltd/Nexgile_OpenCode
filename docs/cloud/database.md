@@ -1373,6 +1373,11 @@ The base tables:
   feature flags, which are configuration tables. `config_tables.kind`: `settings` or `flags`; `config_tables.live_environments`: the
   environments that customers use, at most 50; `config_table_rows.same_since`: the day of the first export in a row with the
   state of now, null of any other table. Expand only.
+- `0326_rule_tests.sql` (RUL-8, [../specs/tests.md](../specs/tests.md#test-the-system-that-runs-today)) adds `system` (`new`, `old`,
+  `other`, or null for a run that does not say) and `system_name` to `test_runs`, and to `test_case_rules` the words the rule had
+  when the case was linked to it (`rule_key`) and the limit and side of the case. The new table `rule_sightings` is on the tenant
+  convention: what a result on the old system showed of a rule, and the open point about it. The cases of a part of a project
+  (`area_cases_of`) are now also those of its rules. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

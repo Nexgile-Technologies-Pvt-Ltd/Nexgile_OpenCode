@@ -118,7 +118,7 @@ test('a folder is the feature and everything below it', () => {
 describe('refusals', () => {
   const error = (code: string, details?: object) => Object.assign(new Error('x'), { code, details })
   test('each has its sentence, and says whether the page is out of date', () => {
-    for (const reason of ['parity_added', 'parity_changed_since', 'parity_item_changed', 'parity_no_pair', 'parity_no_proposal', 'parity_no_undo', 'parity_not_passed', 'parity_not_waiting', 'parity_proposal_gone', 'parity_rules_differ', 'parity_same_run', 'parity_sides_overlap', 'old_side_hidden']) {
+    for (const reason of ['parity_added', 'parity_changed_since', 'parity_item_changed', 'parity_no_pair', 'parity_no_proposal', 'parity_no_undo', 'parity_not_passed', 'parity_not_waiting', 'parity_proposal_gone', 'parity_rules_differ', 'parity_same_run', 'parity_wrong_system', 'parity_sides_overlap', 'old_side_hidden']) {
       const problem = parityProblem(error('conflict', { reason }))
       expect(problem.key, reason).toStartWith('specs.parity.errors.')
       expect(en[problem.key], reason).toBeString()

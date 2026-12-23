@@ -8,19 +8,23 @@
  *   setup notes. **Start** sends one `Idempotency-Key` per submission (`Submitter`), so a double press starts one agent
  *   run. A refused address names its host and links to the organisation's Network access page; a project whose AI
  *   connection cannot be used links to the AI settings (ACC-2).
+ * - RUL-8 (`specs.rule_tests`): **Start** needs the person's word that the address is a test system, given again for
+ *   another address. The environments come from the project's file when it can be read, and a production one cannot be
+ *   chosen, nor its address be typed.
  * - The progress says what the agent runs now (`TC-2`, 2 of 3), what it cost of the run's limit, and how it ended;
  *   **Stop** (who started it, the run's owner, a project admin) stops the running case and leaves the rest Untested.
  */
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TEST_AGENT_LIMITS, TEST_RUN_LIMITS, type StartTestAgentRunBody, type TestAgentRunAnswer, type TestExecutionSummary } from '@nexgile/platform-client'
+import { TEST_AGENT_LIMITS, TEST_RUN_LIMITS, type StartTestAgentRunBody, type TestAgentRunAnswer, type TestEnvironment, type TestExecutionSummary } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
+import { useFlag } from '../../shell/flags'
 import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
-import { agentRunLive, agentRunProblem, agentRunSentence, checkAgentRun, codePoints, startAgentRunBody, usd, type AgentRunProblem, type AgentRunValues } from './agent-run'
+import { agentRunLive, agentRunProblem, agentRunSentence, checkAgentRun, codePoints, productionOf, startAgentRunBody, usd, type AgentRunProblem, type AgentRunValues } from './agent-run'
 import { faultOf } from './model'
 import { FIELD, FieldFault, LABEL, TestsProblemNotice } from './parts'
 
@@ -50,6 +54,7 @@ export function AgentRunProblemNotice({ problem, orgSlug }: { problem: AgentRunP
 
 export interface RunWithAgentDialogProps {
   orgId: string
+  projectId: string
   orgSlug: string
   runId: string
   client: SpecsClient
@@ -63,11 +68,16 @@ type Loaded = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; 
 
 const keyNumber = (key: string) => Number(key.replace(/^TC-/, ''))
 
-export function RunWithAgentDialog({ orgId, orgSlug, runId, client, mayManage, onClose, onStarted }: RunWithAgentDialogProps) {
+export function RunWithAgentDialog({ orgId, projectId, orgSlug, runId, client, mayManage, onClose, onStarted }: RunWithAgentDialogProps) {
   const { t } = useTranslation()
   const id = useId()
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
-  const [values, setValues] = useState<AgentRunValues>({ executionIds: [], environmentUrl: '', browserEnvironment: '', notes: '' })
+  const [values, setValues] = useState<AgentRunValues>({ executionIds: [], environmentUrl: '', browserEnvironment: '', notes: '', testSystem: false })
+  // RUL-8: the environments of the project's file, so a production one cannot be chosen; the platform reads the file again before the agent opens a page
+  const guarded = useFlag('specs.rule_tests', orgId)
+  const [environments, setEnvironments] = useState<readonly TestEnvironment[]>([])
+  // the list takes the place of the name's field, unless the person is writing in it
+  const [listed, setListed] = useState(false)
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<AgentRunProblem | null>(null)
@@ -102,12 +112,33 @@ export function RunWithAgentDialog({ orgId, orgSlug, runId, client, mayManage, o
     }
   }, [client, orgId, runId, mayManage, reload])
 
+  useEffect(() => {
+    if (!guarded) return
+    let live = true
+    client.call('specs.testAccounts.environments', { params: { orgId, projectId } }).then(
+      (answer) => {
+        if (!live) return
+        setEnvironments(answer.environments)
+        setListed(answer.environments.length > 0 && document.activeElement?.id !== `${id}-env`)
+      },
+      // without the file the name is typed, as before
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+  }, [client, guarded, id, orgId, projectId])
+  const guard = guarded ? { environments } : null
+
   const submitter = useMemo(
     () => new Submitter<StartTestAgentRunBody, TestAgentRunAnswer>((body, idempotencyKey) => client.call('specs.testRuns.agentRun', { params: { orgId, runId }, body }, { idempotencyKey })),
     [client, orgId, runId],
   )
-  const faults = [...(touched ? checkAgentRun(values) : []), ...(problem?.faults ?? [])]
-  const urlFault = faultOf(faults, 'environmentUrl')
+  const faults = [...(touched ? checkAgentRun(values, guard) : []), ...(problem?.faults ?? [])]
+  // a production address says so while it is typed
+  const production = productionOf(values, guard)
+  const urlFault = faultOf(faults, 'environmentUrl') ?? (production ? { field: 'environmentUrl', key: 'specs.tests.agent.errors.production', values: { name: production.name } } : undefined)
+  const confirmFault = faultOf(faults, 'testSystem')
   const envFault = faultOf(faults, 'browserEnvironment')
   const notesFault = faultOf(faults, 'notes')
   const executionsFault = faultOf(faults, 'executionIds')
@@ -119,7 +150,7 @@ export function RunWithAgentDialog({ orgId, orgSlug, runId, client, mayManage, o
     event?.preventDefault()
     if (submitter.busy || loaded.status !== 'ready') return
     setTouched(true)
-    if (checkAgentRun(values).length > 0) {
+    if (checkAgentRun(values, guard).length > 0) {
       setProblem(null)
       return
     }
@@ -138,11 +169,18 @@ export function RunWithAgentDialog({ orgId, orgSlug, runId, client, mayManage, o
     setProblem((p) => (p?.faults?.some((f) => f.field === 'executionIds') ? null : p))
     setValues((v) => ({ ...v, executionIds: on ? [...v.executionIds.filter((x) => x !== executionId), executionId] : v.executionIds.filter((x) => x !== executionId) }))
   }
-  const field = (name: keyof AgentRunValues, value: string) => {
+  const field = (name: 'environmentUrl' | 'browserEnvironment' | 'notes', value: string) => {
     setProblem((p) => (p?.faults?.some((f) => f.field === name) ? null : p))
-    setValues((v) => ({ ...v, [name]: value }))
+    // what was confirmed was the address before
+    setValues((v) => ({ ...v, [name]: value, ...(name === 'environmentUrl' && value.trim() !== v.environmentUrl.trim() ? { testSystem: false } : {}) }))
   }
-  const formFaults = (problem?.faults ?? []).filter((f) => !['environmentUrl', 'browserEnvironment', 'notes', 'executionIds'].includes(f.field))
+  /** An environment of the file, with its address where none was typed yet. */
+  const pickEnvironment = (name: string) => {
+    const url = environments.find((e) => e.name === name)?.url
+    field('browserEnvironment', name)
+    if (url && values.environmentUrl.trim() === '') field('environmentUrl', url)
+  }
+  const formFaults = (problem?.faults ?? []).filter((f) => !['environmentUrl', 'browserEnvironment', 'notes', 'executionIds', 'testSystem'].includes(f.field))
 
   return (
     <SettingsDialog
@@ -229,19 +267,38 @@ export function RunWithAgentDialog({ orgId, orgSlug, runId, client, mayManage, o
 
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-env`} className={LABEL}>{t('specs.tests.agent.browserEnvironment')}</label>
-        <input
-          id={`${id}-env`}
-          autoComplete="off"
-          className={`${FIELD} h-9 max-w-64 ${envFault ? 'border-destructive' : ''}`}
-          value={values.browserEnvironment}
-          disabled={busy}
-          maxLength={64}
-          placeholder={t('specs.tests.agent.browserEnvironmentPlaceholder')}
-          aria-invalid={envFault ? true : undefined}
-          aria-describedby={`${id}-env-hint${envFault ? ` ${id}-env-fault` : ''}`}
-          onChange={(event) => field('browserEnvironment', event.target.value)}
-          data-agent-browser-environment=""
-        />
+        {listed ? (
+          <select
+            id={`${id}-env`}
+            className={`${FIELD} h-9 max-w-64 ${envFault ? 'border-destructive' : ''}`}
+            value={values.browserEnvironment}
+            disabled={busy}
+            aria-invalid={envFault ? true : undefined}
+            aria-describedby={`${id}-env-hint${envFault ? ` ${id}-env-fault` : ''}`}
+            onChange={(event) => pickEnvironment(event.target.value)}
+            data-agent-environment-choice=""
+          >
+            <option value="">{t('specs.tests.agent.noEnvironment')}</option>
+            {values.browserEnvironment && !environments.some((e) => e.name === values.browserEnvironment) && <option value={values.browserEnvironment}>{values.browserEnvironment}</option>}
+            {environments.map((e) => (
+              <option key={e.name} value={e.name} disabled={e.kind === 'production'}>{e.kind === 'production' ? t('specs.tests.agent.productionEnvironment', { name: e.name }) : e.name}</option>
+            ))}
+          </select>
+        ) : (
+          <input
+            id={`${id}-env`}
+            autoComplete="off"
+            className={`${FIELD} h-9 max-w-64 ${envFault ? 'border-destructive' : ''}`}
+            value={values.browserEnvironment}
+            disabled={busy}
+            maxLength={64}
+            placeholder={t('specs.tests.agent.browserEnvironmentPlaceholder')}
+            aria-invalid={envFault ? true : undefined}
+            aria-describedby={`${id}-env-hint${envFault ? ` ${id}-env-fault` : ''}`}
+            onChange={(event) => field('browserEnvironment', event.target.value)}
+            data-agent-browser-environment=""
+          />
+        )}
         <p id={`${id}-env-hint`} className="text-label-sm text-foreground/70">{t('specs.tests.agent.browserEnvironmentHint')}</p>
         <FieldFault id={`${id}-env-fault`} fault={envFault} />
       </div>
@@ -266,10 +323,33 @@ export function RunWithAgentDialog({ orgId, orgSlug, runId, client, mayManage, o
         <FieldFault id={`${id}-notes-fault`} fault={notesFault} />
       </div>
 
+      {guarded && (
+        <div className="flex flex-col gap-1">
+          <label className="flex min-w-0 items-start gap-2 text-label-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 shrink-0"
+              checked={values.testSystem}
+              disabled={busy}
+              aria-invalid={confirmFault ? true : undefined}
+              aria-describedby={`${id}-confirm-hint${confirmFault ? ` ${id}-confirm-fault` : ''}`}
+              onChange={(event) => {
+                setProblem((p) => (p?.faults?.some((f) => f.field === 'testSystem') ? null : p))
+                setValues((v) => ({ ...v, testSystem: event.target.checked }))
+              }}
+              data-agent-test-system=""
+            />
+            <span className="min-w-0 break-words">{t('specs.tests.agent.confirm')}</span>
+          </label>
+          <p id={`${id}-confirm-hint`} className="text-label-sm text-foreground/70">{t('specs.tests.agent.confirmHint')}</p>
+          <FieldFault id={`${id}-confirm-fault`} fault={confirmFault} />
+        </div>
+      )}
+
       {formFaults.map((f) => (
         <p key={f.field} role="alert" className="text-label-sm text-destructive" data-agent-fault={f.field}>{t(f.key, f.values)}</p>
       ))}
-      {touched && checkAgentRun(values).length > 0 && <p role="alert" className="text-label-sm text-destructive" data-agent-check="">{t('specs.tests.runs.new.fixFields')}</p>}
+      {touched && checkAgentRun(values, guard).length > 0 && <p role="alert" className="text-label-sm text-destructive" data-agent-check="">{t('specs.tests.runs.new.fixFields')}</p>}
       <AgentRunProblemNotice problem={problem && !problem.faults ? problem : problem?.setupAi ? problem : null} orgSlug={orgSlug} />
     </SettingsDialog>
   )

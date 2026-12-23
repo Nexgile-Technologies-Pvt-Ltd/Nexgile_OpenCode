@@ -36,7 +36,7 @@ const fixed = (stage: RuleFixStage, of: OpenPointBug | null = bug()) => point({ 
 
 const [editor, commenter, viewer] = [pointRights(ALLOWED.editor), pointRights(ALLOWED.commenter), pointRights(ALLOWED.viewer)]
 const show = (p: OpenPoint, props: Partial<PointViewProps> = {}) =>
-  render(<PointView at={AT} detail={{ point: p, history: [], log: null }} me={ME} rights={editor} members={[]} now={NOW} busy={false} problem={null} commentProblem={null} said="" agentOn onAccept={noop} onLog={noop} onAskAgent={noop} onOpen={noop} onChange={noop} onUnlink={noop} onComment={async () => true} {...props} />)
+  render(<PointView at={AT} detail={{ point: p, history: [], log: null, tests: [] }} me={ME} rights={editor} members={[]} now={NOW} busy={false} problem={null} commentProblem={null} said="" agentOn onAccept={noop} onLog={noop} onAskAgent={noop} onOpen={noop} onChange={noop} onUnlink={noop} onComment={async () => true} {...props} />)
 const fix = (p: OpenPoint, props: Partial<FixStateProps> = {}) => render(<FixState point={p} at={AT} busy={false} onFileBug={noop} onPromote={noop} onWording={noop} {...props} />)
 const actions = (markup: string) => [...markup.matchAll(/data-point-action="([a-z-]+)"/g)].map((m) => m[1])
 

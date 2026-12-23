@@ -1,13 +1,15 @@
 /**
- * TST-2.2: the two ways into the built-in skill **Draft test cases** (`builtin/draft-test-cases`, SSK-3's catalogue;
+ * TST-2.2: the ways into the built-in skill **Draft test cases** (`builtin/draft-test-cases`, SSK-3's catalogue;
  * the skill and its rubric are in `@nexgile/spec-model`).
  *
  * - **Draft test cases** in the toolbar of a spec's requirements (or bugfix) document: the drawer's chip is already that
  *   document (the editor names it), so the question carries the spec as its context.
  * - **Draft from requirements** on the Test cases list: the person picks a spec, and its requirements document goes
  *   with the question as a reference (AGT-4's chip), while the references' switch is on.
+ * - RUL-8: **Draft test cases** in the toolbar of a feature document, for its rules and their limits, while
+ *   `specs.rule_tests` is on too.
  *
- * Both open the agent drawer on a new chat with the request filled in (`specs.tests.draft.request`, the spec's title and
+ * All open the agent drawer on a new chat with the request filled in (`specs.tests.draft.request`, the spec's title and
  * slug: the words of the skill's description, so the agent finds the skill by itself if the copy is gone) and the
  * project's copy of the skill chosen. Nothing is sent: the person reads the request, may add to it, and sends it. What
  * they had typed in the box stays, after the request. A project without its copy (made before the skill shipped, or a
@@ -36,6 +38,9 @@ export const DRAFT_FLAGS = ['specs.agent_chat', 'specs.agent_writes', 'specs.tes
 /** Document kinds whose criteria cases are drafted from. */
 export const CRITERIA_KINDS: readonly SpecDocumentKind[] = ['requirements', 'bugfix']
 
+/** RUL-8: the request for the rules of a feature document. */
+export const FEATURE_REQUEST_KEY = 'specs.tests.draft.featureRequest'
+
 /** The four switches are on in the organisation (off only when the platform said so). */
 export function draftFlagsOn(orgId: string, isOn: (orgId: string, key: (typeof DRAFT_FLAGS)[number]) => boolean = (o, k) => flagsStore.isOn(o, k)): boolean {
   return DRAFT_FLAGS.every((key) => isOn(orgId, key))
@@ -48,6 +53,17 @@ export function draftFlagsOn(orgId: string, isOn: (orgId: string, key: (typeof D
  */
 export function draftActionShown(ctx: Pick<SpecDocumentContext, 'orgId' | 'kind' | 'specId' | 'allowed' | 'shared'>, flagsOn: (orgId: string) => boolean = draftFlagsOn): boolean {
   return ctx.specId !== null && CRITERIA_KINDS.includes(ctx.kind) && !ctx.shared && ctx.allowed.includes('document.edit') && flagsOn(ctx.orgId)
+}
+
+/**
+ * RUL-8: the same on a feature document of the project, whose rules the cases are for. A feature document is no spec's,
+ * and an approved one stays editable for this: its rules are what holds today.
+ */
+export function draftFeatureActionShown(
+  ctx: Pick<SpecDocumentContext, 'orgId' | 'kind' | 'specId' | 'allowed' | 'shared' | 'locked'>,
+  flagsOn: (orgId: string) => boolean = (orgId) => draftFlagsOn(orgId) && flagsStore.isOn(orgId, 'specs.rule_tests'),
+): boolean {
+  return ctx.kind === 'feature' && ctx.specId === null && !ctx.shared && (ctx.allowed.includes('document.edit') || (ctx.locked === true && ctx.allowed.includes('suggestion.decide'))) && flagsOn(ctx.orgId)
 }
 
 /** The spec a request names: its title and slug. */

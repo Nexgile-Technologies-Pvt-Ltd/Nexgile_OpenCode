@@ -17,6 +17,7 @@ import { NO_EXECUTION_FILTERS, NO_RUN_FILTERS } from '../runs-model'
 import { countsSentence, runActions, TestRunView, type TestRunViewProps } from '../TestRunPage'
 import { TestRunsView, type TestRunsViewProps } from '../TestRunsPage'
 import { rebaseRunValues, runChanges } from '../EditTestRunDialog'
+import { NO_SYSTEM } from '../run-system'
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const now = Date.parse('2026-12-19T12:00:00.000Z')
@@ -34,6 +35,8 @@ function run(extra: Partial<TestRun> = {}): TestRun {
     projectId: ID(900),
     name: 'Release 2.4 smoke',
     environment: 'staging, build 2.4.1',
+    system: null,
+    systemName: null,
     status: 'in_progress',
     owner: EDDIE,
     counts,
@@ -73,6 +76,8 @@ function execution(extra: Partial<TestExecution> = {}): TestExecution {
     ...summary(1),
     runName: 'Release 2.4 smoke',
     runStatus: 'in_progress',
+    runSystem: null,
+    runSystemName: null,
     casePreconditions: 'Signed in as **Olivia**',
     caseSteps: [
       { action: 'Press the toggle', expected: 'The page turns dark' },
@@ -381,14 +386,14 @@ describe('the new run and the case picker', () => {
 
   test('Edit run sends only what changed', () => {
     const r = run()
-    expect(runChanges(r, { name: r.name, environment: r.environment, ownerId: EDDIE.id, cases: new Map(), tester: '' })).toEqual({})
-    expect(runChanges(r, { name: ' New name ', environment: '', ownerId: ID(8), cases: new Map(), tester: '' })).toEqual({ name: 'New name', environment: '', ownerId: ID(8) })
+    expect(runChanges(r, { name: r.name, environment: r.environment, ownerId: EDDIE.id, cases: new Map(), tester: '', ...NO_SYSTEM })).toEqual({})
+    expect(runChanges(r, { name: ' New name ', environment: '', ownerId: ID(8), cases: new Map(), tester: '', ...NO_SYSTEM })).toEqual({ name: 'New name', environment: '', ownerId: ID(8) })
   })
 
   test('after a 409 the fields the person did not edit follow the run, so saving again keeps the other change', () => {
     const before = run({ name: 'Smoke', environment: 'env A' })
     const fresh = run({ name: 'Smoke', environment: 'env B', owner: { id: ID(8), name: 'Olivia Owner' }, version: 3 })
-    const edited = { name: 'Smoke (renamed)', environment: 'env A', ownerId: EDDIE.id, cases: new Map([[ID(50), '']]), tester: ID(8) }
+    const edited = { name: 'Smoke (renamed)', environment: 'env A', ownerId: EDDIE.id, cases: new Map([[ID(50), '']]), tester: ID(8), ...NO_SYSTEM }
     const rebased = rebaseRunValues(before, fresh, edited)
     expect(rebased).toEqual({ ...edited, environment: 'env B', ownerId: ID(8) })
     expect(runChanges(fresh, rebased)).toEqual({ name: 'Smoke (renamed)' })
@@ -403,7 +408,7 @@ describe("a case's runs", () => {
       <CaseRunsView
         orgSlug="acme-dev"
         projectKey="NEX"
-        items={[{ id: ID(101), runId: ID(1), runName: 'Release 2.4', runStatus: 'completed', result: 'fail', tester: EDDIE, finishedAt: '2026-12-19T11:00:00.000Z', createdAt: '2026-12-19T10:00:00.000Z' }]}
+        items={[{ id: ID(101), runId: ID(1), runName: 'Release 2.4', runStatus: 'completed', runSystem: null, runSystemName: null, result: 'fail', tester: EDDIE, finishedAt: '2026-12-19T11:00:00.000Z', createdAt: '2026-12-19T10:00:00.000Z' }]}
         status="ready"
         hasMore={false}
         loadingMore={false}

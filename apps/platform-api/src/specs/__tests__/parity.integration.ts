@@ -688,8 +688,8 @@ describe('proof', () => {
   async function aCase(projectId: string, title = 'A card of 100 euros is taken'): Promise<{ id: string; key: string }> {
     return good(await tests(projectId, 'test-cases', { title, steps: [{ action: 'Pay', expected: 'It is paid' }], status: 'active' }), 201).body.testCase
   }
-  async function aResult(projectId: string, caseId: string, name: string, result: 'pass' | 'fail'): Promise<{ id: string; version: number }> {
-    const run = good(await tests(projectId, 'test-runs', { name, caseIds: [caseId] }), 201).body.run.id as string
+  async function aResult(projectId: string, caseId: string, name: string, result: 'pass' | 'fail', system?: 'new' | 'old' | 'other'): Promise<{ id: string; version: number; runId: string }> {
+    const run = good(await tests(projectId, 'test-runs', { name, caseIds: [caseId], ...(system ? { system } : {}), ...(system === 'other' ? { systemName: 'Shop of the south' } : {}) }), 201).body.run.id as string
     const [e] = good(await w.call(P.editor, 'GET', `/api/v1/orgs/${A}/test-runs/${run}/executions`)).body.items
     return good(await w.call(P.editor, 'PATCH', `/api/v1/orgs/${A}/test-executions/${e.id}`, { version: e.version, result, ...(result === 'fail' ? { comment: 'It failed' } : {}) })).body.execution
   }
@@ -725,6 +725,29 @@ describe('proof', () => {
     good(await w.call(P.editor, 'PATCH', `/api/v1/orgs/${A}/test-executions/${now.id}`, { version: now.version, result: 'fail', comment: 'It was the wrong system' }))
     expect((await planOf(p)).rules).toMatchObject({ kept: 1, proved: 0 })
     expect((await detail(p, paid.id)).proof).toMatchObject({ testCase: { id: testCase.id }, old: { executionId: old.id }, new: null })
+  })
+
+  test('RUL-8: a run that says which system it tested proves that side only, and no longer once it says another one', async () => {
+    const s = await aShop()
+    const p = at(s, await aPlan(s))
+    await pair(p, await feature(p, 'Payment'), [s.f.basket])
+    let paid = await decided(p, await pair(p, await rule(p, 'REQ-PAY-001'), [await newRule(s, 'REQ-NPAY-001')]), 'kept')
+    const testCase = await aCase(s.new)
+    const ran = { new: await aResult(s.new, testCase.id, 'New', 'pass', 'new'), old: await aResult(s.new, testCase.id, 'Old', 'pass', 'old'), other: await aResult(s.new, testCase.id, 'South', 'pass', 'other') }
+    const prove = (oldExecutionId: string | null, newExecutionId: string | null) => call(P.editor, 'specs.parity.prove', { ...p, itemId: paid.id }, { version: paid.version, testCaseId: testCase.id, oldExecutionId, newExecutionId })
+    expect(reasonOf(await prove(ran.new.id, null))).toEqual([409, 'parity_wrong_system'])
+    expect(reasonOf(await prove(null, ran.old.id))).toEqual([409, 'parity_wrong_system'])
+    expect(reasonOf(await prove(ran.old.id, ran.other.id))).toEqual([409, 'parity_wrong_system'])
+    // the system that the plan compares with may be called by a name
+    paid = good(await prove(ran.other.id, ran.new.id)).body.items[0]
+    expect(paid.proved).toBe(true)
+    paid = good(await prove(ran.old.id, ran.new.id)).body.items[0]
+    expect(paid.proved).toBe(true)
+
+    const run = good(await w.call(P.editor, 'GET', `/api/v1/orgs/${A}/test-runs/${ran.old.runId}`)).body.run
+    good(await w.call(P.editor, 'PATCH', `/api/v1/orgs/${A}/test-runs/${run.id}`, { version: run.version, system: 'new' }))
+    expect((await planOf(p)).rules).toMatchObject({ kept: 1, proved: 0 })
+    expect((await detail(p, paid.id)).proof).toMatchObject({ old: null, new: { executionId: ran.new.id } })
   })
 
   test('a kept feature is proved when all its rules are', async () => {

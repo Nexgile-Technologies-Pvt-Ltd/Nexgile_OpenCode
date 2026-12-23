@@ -4734,6 +4734,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.testRuns.executions': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId }, query: { q: 'secret', groupBy: 'tester' } })),
   'specs.testRuns.assign': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId }, body: { ids: [r.executionId], testerId: null } })),
   'specs.testRuns.export': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId } })),
+  // RUL-8: the file of results is text/csv, which the caller here does not send; the 404 comes before the file is read
+  'specs.testRuns.importResults': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId } })),
+  'specs.testRuns.exportCases': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId } })),
+  'specs.testAccounts.environments': testAccountsFixture((projectId, ctx) => ({ params: { orgId: A(ctx), projectId } })),
   // TST-4: Run with agent (org A's run seen from org B is a 404 before any check of the body or the allow-list)
   'specs.testRuns.agentRunGet': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId } })),
   'specs.testRuns.agentRun': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId }, body: { environmentUrl: 'https://app.example.test/' } })),

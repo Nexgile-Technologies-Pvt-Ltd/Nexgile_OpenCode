@@ -7,11 +7,12 @@
  *   `mayStart`). The platform checks every rule again (TST-4.2).
  * - **The dialog** takes the executions (every Untested one the person may record, ticked), the test environment's
  *   address, the environment of the project's `.nexgile/browser.json` whose test accounts the agent may use, and setup
- *   notes (at most 4,000 characters). The fields are checked as the API checks them before anything is sent.
+ *   notes (at most 4,000 characters). The fields are checked as the API checks them before anything is sent. RUL-8: the
+ *   person confirms that the address is a test system, and an environment the project marks as production is refused.
  * - **The progress** says what the agent does now, how far it is and what it cost, and why it stopped; it is read
  *   again every few seconds while the agent runs.
  */
-import { TEST_AGENT_BROWSER_ENVIRONMENT_PATTERN, TEST_AGENT_LIMITS, type StartTestAgentRunBody, type TestAgentRun, type TestAgentRunAnswer, type TestRunAnswer } from '@nexgile/platform-client'
+import { productionEnvironment, TEST_AGENT_BROWSER_ENVIRONMENT_PATTERN, TEST_AGENT_LIMITS, type StartTestAgentRunBody, type TestAgentRun, type TestAgentRunAnswer, type TestEnvironment, type TestRunAnswer } from '@nexgile/platform-client'
 import { codeOf } from '../../shell/errors'
 import { agentProblem } from '../agent/model'
 import { testsProblem, type TestsProblem } from './errors'
@@ -27,7 +28,16 @@ export interface AgentRunValues {
   environmentUrl: string
   browserEnvironment: string
   notes: string
+  /** RUL-8: the person says that the address is a test system. */
+  testSystem: boolean
 }
+
+/** RUL-8, null while `specs.rule_tests` is off: the environments of the project's file, empty while it was not read. */
+export type AgentRunGuard = { environments: readonly TestEnvironment[] } | null
+
+/** The production environment that the dialog's address or environment is, if any. */
+export const productionOf = (v: Pick<AgentRunValues, 'environmentUrl' | 'browserEnvironment'>, guard: AgentRunGuard): TestEnvironment | null =>
+  guard ? productionEnvironment(guard.environments, v.environmentUrl, v.browserEnvironment.trim() || null) : null
 
 /** Characters as the platform counts them (code points). */
 export const codePoints = (text: string): number => [...text].length
@@ -51,16 +61,19 @@ function urlFault(value: string): CaseFault | null {
 }
 
 /** The fields' problems before anything is sent. */
-export function checkAgentRun(v: AgentRunValues): CaseFault[] {
+export function checkAgentRun(v: AgentRunValues, guard: AgentRunGuard = null): CaseFault[] {
   const faults: CaseFault[] = []
   if (v.executionIds.length === 0) faults.push({ field: 'executionIds', key: 'specs.tests.agent.errors.noExecutions' })
   else if (v.executionIds.length > TEST_AGENT_LIMITS.executionsPerRun) faults.push({ field: 'executionIds', key: 'specs.tests.agent.errors.tooManyExecutions', values: { max: TEST_AGENT_LIMITS.executionsPerRun } })
   const url = urlFault(v.environmentUrl)
+  const production = productionOf(v, guard)
   if (url) faults.push(url)
+  else if (production) faults.push({ field: 'environmentUrl', key: 'specs.tests.agent.errors.production', values: { name: production.name } })
   const env = v.browserEnvironment.trim()
   if (env && !TEST_AGENT_BROWSER_ENVIRONMENT_PATTERN.test(env)) faults.push({ field: 'browserEnvironment', key: 'specs.tests.agent.errors.environmentName' })
   if (codePoints(v.notes.trim()) > TEST_AGENT_LIMITS.notesChars) faults.push({ field: 'notes', key: 'specs.tests.agent.errors.notesTooLong', values: { max: TEST_AGENT_LIMITS.notesChars } })
   else if (CONTROL.test(v.notes)) faults.push({ field: 'notes', key: 'specs.tests.agent.errors.notesControl' })
+  if (guard && !v.testSystem) faults.push({ field: 'testSystem', key: 'specs.tests.agent.errors.notConfirmed' })
   return faults
 }
 
@@ -73,6 +86,7 @@ export function startAgentRunBody(v: AgentRunValues): StartTestAgentRunBody {
     environmentUrl: v.environmentUrl.trim(),
     ...(env ? { browserEnvironment: env } : {}),
     ...(notes ? { notes } : {}),
+    ...(v.testSystem ? { testSystem: true } : {}),
   }
 }
 
@@ -90,6 +104,7 @@ const RULE_KEYS: Readonly<Record<string, string>> = {
   'executionIds:not_untested': 'specs.tests.agent.errors.notUntested',
   'executionIds:not_yours': 'specs.tests.agent.errors.notYours',
   'executionIds:max_items': 'specs.tests.agent.errors.tooManyExecutions',
+  'testSystem:not_confirmed': 'specs.tests.agent.errors.notConfirmed',
   'run:no_name': 'specs.tests.agent.errors.noName',
 }
 
@@ -165,6 +180,7 @@ const END_KEYS: Readonly<Record<string, string>> = {
   not_allowed: 'specs.tests.agent.end.notAllowed',
   runner_unavailable: 'specs.tests.agent.end.runnerUnavailable',
   lost: 'specs.tests.agent.end.lost',
+  production_environment: 'specs.tests.agent.end.production',
   turn_failed: 'specs.tests.agent.end.turnFailed',
 }
 

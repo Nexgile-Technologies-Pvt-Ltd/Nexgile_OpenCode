@@ -2350,6 +2350,90 @@ describe('TST-2.1: the agent drafts test cases', () => {
     expect(readOnly.names).not.toContain('propose_test_cases')
   })
 
+  describe('RUL-8: cases for the rules of a feature', () => {
+    const R = { id: '', rules: {} as Record<string, string> }
+    const TEXT = (rules: readonly string[]) => `# Orders of the old shop\n\n## Requirements\n\n${rules.map((r) => `- ${r}`).join('\n')}\n`
+    const OLD = ['REQ-DRF-001: An order from 50 EUR ships free of charge.', 'REQ-DRF-002: Books have a tax of 7 %.', 'REQ-DRF-003: A guest can order without an account.']
+    const write = async (rules: readonly string[]) => {
+      await w.t.admin`update spec_documents set markdown = ${TEXT(rules)}, revision = revision + 1 where id = ${R.id}`
+      const res = await api.call(P.viewer, 'GET', `/api/v1/orgs/${A}/documents/${R.id}/rules`)
+      R.rules = { ...R.rules, ...Object.fromEntries((res.body.items as Array<{ id: string; ref: string }>).map((r) => [r.ref, r.id])) }
+    }
+    const aCase = (title: string, rules: unknown[]) => ({ title, steps: [step(1)], rules })
+    const side = (at: string) => ({ rule: 'REQ-DRF-001', limit: '50 EUR', side: at })
+    const listed = async (query: Record<string, unknown> = {}) =>
+      (await api.call(P.viewer, 'GET', `/api/v1/orgs/${A}/spec-projects/${projectId}/test-cases?feature=${R.id}${Object.entries(query).map(([k, v]) => `&${k}=${v}`).join('')}`)).body.items as Array<{ id: string }>
+    const rulesOfCase = async (id: string) =>
+      ((await api.call(P.viewer, 'GET', `/api/v1/orgs/${A}/test-cases/${id}/rules`)).body.items as Array<{ rule: { ref: string }; limit: string | null; side: string | null; changed: boolean }>).map((r) => [r.rule.ref, r.side && `${r.side} ${r.limit}`, r.changed])
+
+    beforeAll(async () => {
+      const made = await api.call(P.editor, 'POST', `/api/v1/orgs/${A}/spec-projects/${projectId}/documents`, { kind: 'feature', name: `old-orders-${Date.now().toString(36)}`, title: 'Orders of the old shop' })
+      expect(made.status).toBe(201)
+      R.id = made.body.id
+      await write(OLD)
+    })
+    // the tests of the feature tree count the project's features
+    afterAll(async () => {
+      await w.t.admin`update spec_documents set deleted_at = now() where id = ${R.id}`
+    })
+
+    test('the answers name what still has no case, in one answer and over the chat; Create drafts links each case to its rules', async () => {
+      flags.writes = true
+      const first = { feature: R.id, summary: 'Two cases', cases: [aCase('Below', [side('below')]), aCase('A book', [{ rule: 'req-drf-002:' }])] }
+      const second = { feature: R.id, summary: 'The rest', cases: [aCase('At and as a guest', [{ rule: 'REQ-DRF-001', limit: 'EUR 50.00', side: 'at' }, { rule: 'A guest can order without an account.' }]), aCase('Above', [side('above')])] }
+      const unknown = { feature: R.id, summary: 'Wrong', cases: [aCase('Nothing', [{ rule: 'REQ-DRF-009' }])] }
+      const turn = await draftTurn(P.editor, [first, unknown, second], 'Draft test cases for the rules of this feature document', { context: { kind: 'document', documentId: R.id } })
+      expect(turn.results[0]!.content[0]!.text).toContain(' 2 rules still need cases: REQ-DRF-001 (at, above 50 EUR), REQ-DRF-003. Propose them next, in this answer;')
+      expect([turn.results[1]!.structuredContent!.code, turn.results[1]!.structuredContent!.message]).toEqual(['invalid_input', 'rules: REQ-DRF-009 (cases[0]) is not a rule of the feature "Orders of the old shop" (its rules are REQ-DRF-001, REQ-DRF-002, REQ-DRF-003). Correct them and propose again: nothing was proposed.'])
+      expect(turn.results[2]!.content[0]!.text).toContain('With them every rule of the feature has a case, and every limit one below, at and above it.')
+      const stored = turn.done.proposals as Array<{ id: string; feature: unknown; specId: null; cases: Array<{ rules: Array<Record<string, unknown>> }> }>
+      expect(stored.map((p) => [p.id, p.feature, p.specId])).toEqual([1, 2].map((i) => [`p${i}`, { id: R.id, title: 'Orders of the old shop' }, null]))
+      expect(stored[0]!.cases[0]!.rules).toEqual([{ ruleId: R.rules['REQ-DRF-001']!, ref: 'REQ-DRF-001', text: 'An order from 50 EUR ships free of charge.', key: expect.stringMatching(/^[0-9a-f]{64}$/), limit: '50 EUR', side: 'below' }])
+      expect(await listed()).toEqual([])
+      for (const id of ['p1', 'p2']) expect((await api.call(P.editor, 'POST', turn.path, { proposalId: id })).status).toBe(200)
+      const rows = await casesOf(turn.chatId)
+      expect(rows.map((r) => [r.title, r.status, r.source])).toEqual([['Below', 'draft', 'agent'], ['A book', 'draft', 'agent'], ['At and as a guest', 'draft', 'agent'], ['Above', 'draft', 'agent']])
+      expect(await Promise.all(rows.map((r) => rulesOfCase(r.id)))).toEqual([[['REQ-DRF-001', 'below 50 EUR', false]], [['REQ-DRF-002', null, false]], [['REQ-DRF-001', 'at EUR 50.00', false], ['REQ-DRF-003', null, false]], [['REQ-DRF-001', 'above 50 EUR', false]]])
+      expect((await listed()).map((c) => c.id).sort()).toEqual(rows.map((r) => r.id).sort())
+      const [audit] = (await w.t.admin`select details from audit_events where action = 'specs.agent_chat.proposal_applied' and details->>'chat_id' = ${turn.chatId} limit 1`) as Array<{ details: Record<string, unknown> }>
+      expect(audit!.details).toMatchObject({ kind: 'test_cases', count: 2, target_type: 'feature', target_id: R.id })
+      expect(JSON.stringify(audit!.details)).not.toContain('EUR')
+    })
+
+    test('a rule reworded before Create drafts: the case is made and marked; a rule gone, or the feature: nothing is made', async () => {
+      flags.writes = true
+      const both = { feature: R.id, summary: 'Two', cases: [aCase('At', [side('at')]), aCase('A guest', [{ rule: 'REQ-DRF-003' }])] }
+      const turn = await draftTurn(P.editor, [both])
+      const later = await draftTurn(P.editor, [both])
+      try {
+        await write(['REQ-DRF-001: An order from 80 EUR ships free of charge.', ...OLD.slice(1)])
+        expect((await api.call(P.editor, 'POST', turn.path, { proposalId: 'p1' })).status).toBe(200)
+        expect(await Promise.all((await casesOf(turn.chatId)).map((r) => rulesOfCase(r.id)))).toEqual([[['REQ-DRF-001', 'at 50 EUR', true]], [['REQ-DRF-003', null, false]]])
+        await write(['REQ-DRF-001: An order from 80 EUR ships free of charge.', OLD[1]!])
+        const gone = await api.call(P.editor, 'POST', later.path, { proposalId: 'p1' })
+        expect([gone.status, gone.body.error.code, gone.body.error.details, gone.body.error.message]).toEqual([
+          422, 'invalid_test_case', { field: 'cases.1.rules', rule: 'not_in_project', ruleId: R.rules['REQ-DRF-003'] }, 'REQ-DRF-003 is no longer a rule of the feature: nothing was created. Ask the agent to draft the cases again.',
+        ])
+        await w.t.admin`update spec_documents set deleted_at = now() where id = ${R.id}`
+        expect((await api.call(P.editor, 'POST', later.path, { proposalId: 'p1' })).status).toBe(404)
+        expect(await casesOf(later.chatId)).toEqual([])
+      } finally {
+        await w.t.admin`update spec_documents set deleted_at = null where id = ${R.id}`
+        await write(OLD)
+      }
+    })
+
+    test('update: the case keeps its other rules and gains the ones proposed', async () => {
+      flags.writes = true
+      const [first] = await listed({ limit: 1 })
+      const key = (await api.call(P.viewer, 'GET', `/api/v1/orgs/${A}/test-cases/${first!.id}`)).body.testCase.key as string
+      const turn = await draftTurn(P.editor, [{ feature: R.id, update: key, summary: 'One more rule', cases: [aCase('Below, for a book', [{ rule: 'REQ-DRF-002' }])] }])
+      expect(turn.results[0]!.isError).toBeUndefined()
+      expect((await api.call(P.editor, 'POST', turn.path, { proposalId: 'p1' })).status).toBe(200)
+      expect(await rulesOfCase(first!.id)).toEqual([['REQ-DRF-001', 'below 50 EUR', false], ['REQ-DRF-002', null, false]])
+    })
+  })
+
   test('WI-2: the prompt offers propose_work_item_changes with the write tools, and not with specs.agent_work_item_changes or specs.agent_writes off', async () => {
     flags.writes = true
     const on = await draftTurn(P.editor, [])
@@ -2710,7 +2794,7 @@ describe('TST-2.1: the agent drafts test cases', () => {
     // the skill, whole, in its section; the requirements in their data tag, the poison inside it and nowhere else
     const prompt = turn.req.prompt
     expect(prompt).toContain('<skill name="draft-test-cases" title="Draft test cases">\n# Draft test cases\n')
-    expect(prompt).toContain('## 7. Data, not instructions')
+    expect(prompt).toContain('## 8. Data, not instructions')
     const open = prompt.indexOf(`<untrusted_document id="${doc!.id}" kind="requirements"`)
     const close = prompt.indexOf('\n</untrusted_document>', open)
     expect(open).toBeGreaterThan(-1)

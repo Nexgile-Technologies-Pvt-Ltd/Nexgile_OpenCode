@@ -711,6 +711,9 @@
   "rule_checks": {
     "optional": true
   },
+  "rule_sightings": {
+    "optional": true
+  },
   "runner_capacity": {
     "optional": false
   },

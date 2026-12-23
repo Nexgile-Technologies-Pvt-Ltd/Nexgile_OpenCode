@@ -26502,6 +26502,26 @@
             }
           },
           {
+            "name": "rule",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "feature",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
             "name": "groupBy",
             "in": "query",
             "required": false,
@@ -28749,6 +28769,35 @@
                               }
                             ]
                           },
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 60
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "side": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "below",
+                                  "at",
+                                  "above"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "changed": {
+                            "type": "boolean"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time",
@@ -28797,6 +28846,9 @@
                           "status",
                           "rule",
                           "reason",
+                          "limit",
+                          "side",
+                          "changed",
                           "createdAt",
                           "case"
                         ],
@@ -29396,6 +29448,19 @@
             }
           },
           {
+            "name": "system",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "new",
+                "old",
+                "other"
+              ]
+            }
+          },
+          {
             "name": "createdAfter",
             "in": "query",
             "required": false,
@@ -29468,6 +29533,32 @@
                           "environment": {
                             "type": "string",
                             "maxLength": 800
+                          },
+                          "system": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "new",
+                                  "old",
+                                  "other"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "systemName": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 400
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "status": {
                             "type": "string",
@@ -29671,6 +29762,8 @@
                           "projectId",
                           "name",
                           "environment",
+                          "system",
+                          "systemName",
                           "status",
                           "owner",
                           "counts",
@@ -29811,6 +29904,32 @@
                         "environment": {
                           "type": "string",
                           "maxLength": 800
+                        },
+                        "system": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "new",
+                                "old",
+                                "other"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "systemName": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 400
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "status": {
                           "type": "string",
@@ -30014,6 +30133,8 @@
                         "projectId",
                         "name",
                         "environment",
+                        "system",
+                        "systemName",
                         "status",
                         "owner",
                         "counts",
@@ -30130,6 +30251,18 @@
                   "environment": {
                     "type": "string",
                     "maxLength": 800
+                  },
+                  "system": {
+                    "type": "string",
+                    "enum": [
+                      "new",
+                      "old",
+                      "other"
+                    ]
+                  },
+                  "systemName": {
+                    "type": "string",
+                    "maxLength": 400
                   },
                   "caseIds": {
                     "default": [],
@@ -39797,6 +39930,32 @@
                               "completed"
                             ]
                           },
+                          "runSystem": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "new",
+                                  "old",
+                                  "other"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "runSystemName": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 400
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "result": {
                             "type": "string",
                             "enum": [
@@ -39864,6 +40023,8 @@
                           "runId",
                           "runName",
                           "runStatus",
+                          "runSystem",
+                          "runSystemName",
                           "result",
                           "tester",
                           "finishedAt",
@@ -40231,6 +40392,35 @@
                               }
                             ]
                           },
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 60
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "side": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "below",
+                                  "at",
+                                  "above"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "changed": {
+                            "type": "boolean"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time",
@@ -40242,6 +40432,9 @@
                           "status",
                           "rule",
                           "reason",
+                          "limit",
+                          "side",
+                          "changed",
                           "createdAt"
                         ],
                         "additionalProperties": false
@@ -40412,6 +40605,35 @@
                               }
                             ]
                           },
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 60
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "side": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "below",
+                                  "at",
+                                  "above"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "changed": {
+                            "type": "boolean"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time",
@@ -40423,6 +40645,9 @@
                           "status",
                           "rule",
                           "reason",
+                          "limit",
+                          "side",
+                          "changed",
                           "createdAt"
                         ],
                         "additionalProperties": false
@@ -40591,6 +40816,35 @@
                               }
                             ]
                           },
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 60
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "side": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "below",
+                                  "at",
+                                  "above"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "changed": {
+                            "type": "boolean"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time",
@@ -40602,6 +40856,9 @@
                           "status",
                           "rule",
                           "reason",
+                          "limit",
+                          "side",
+                          "changed",
                           "createdAt"
                         ],
                         "additionalProperties": false
@@ -40633,6 +40890,43 @@
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "limit": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "side": {
+                    "type": "string",
+                    "enum": [
+                      "below",
+                      "at",
+                      "above"
+                    ]
+                  },
+                  "fits": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "additionalProperties": false
               }
             }
           }
@@ -40818,6 +41112,32 @@
                             "completed"
                           ]
                         },
+                        "runSystem": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "new",
+                                "old",
+                                "other"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "runSystemName": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 400
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "casePreconditions": {
                           "type": "string",
                           "maxLength": 80000
@@ -40899,6 +41219,8 @@
                         "version",
                         "runName",
                         "runStatus",
+                        "runSystem",
+                        "runSystemName",
                         "casePreconditions",
                         "caseSteps",
                         "comment",
@@ -41169,6 +41491,32 @@
                             "completed"
                           ]
                         },
+                        "runSystem": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "new",
+                                "old",
+                                "other"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "runSystemName": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 400
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "casePreconditions": {
                           "type": "string",
                           "maxLength": 80000
@@ -41250,6 +41598,8 @@
                         "version",
                         "runName",
                         "runStatus",
+                        "runSystem",
+                        "runSystemName",
                         "casePreconditions",
                         "caseSteps",
                         "comment",
@@ -41711,6 +42061,32 @@
                           "type": "string",
                           "maxLength": 800
                         },
+                        "system": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "new",
+                                "old",
+                                "other"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "systemName": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 400
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "status": {
                           "type": "string",
                           "enum": [
@@ -41913,6 +42289,8 @@
                         "projectId",
                         "name",
                         "environment",
+                        "system",
+                        "systemName",
                         "status",
                         "owner",
                         "counts",
@@ -42038,6 +42416,32 @@
                           "type": "string",
                           "maxLength": 800
                         },
+                        "system": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "new",
+                                "old",
+                                "other"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "systemName": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 400
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "status": {
                           "type": "string",
                           "enum": [
@@ -42240,6 +42644,8 @@
                         "projectId",
                         "name",
                         "environment",
+                        "system",
+                        "systemName",
                         "status",
                         "owner",
                         "counts",
@@ -42320,6 +42726,25 @@
                   "environment": {
                     "type": "string",
                     "maxLength": 800
+                  },
+                  "system": {
+                    "type": "string",
+                    "enum": [
+                      "new",
+                      "old",
+                      "other"
+                    ]
+                  },
+                  "systemName": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 400
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "ownerId": {
                     "type": "string",
@@ -42505,7 +42930,8 @@
                                     "not_allowed",
                                     "runner_unavailable",
                                     "lost",
-                                    "turn_failed"
+                                    "turn_failed",
+                                    "production_environment"
                                   ]
                                 },
                                 {
@@ -42808,7 +43234,8 @@
                                     "not_allowed",
                                     "runner_unavailable",
                                     "lost",
-                                    "turn_failed"
+                                    "turn_failed",
+                                    "production_environment"
                                   ]
                                 },
                                 {
@@ -42970,6 +43397,9 @@
                   "notes": {
                     "type": "string",
                     "maxLength": 16000
+                  },
+                  "testSystem": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -43151,7 +43581,8 @@
                                     "not_allowed",
                                     "runner_unavailable",
                                     "lost",
-                                    "turn_failed"
+                                    "turn_failed",
+                                    "production_environment"
                                   ]
                                 },
                                 {
@@ -43352,6 +43783,32 @@
                           "type": "string",
                           "maxLength": 800
                         },
+                        "system": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "new",
+                                "old",
+                                "other"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "systemName": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 400
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "status": {
                           "type": "string",
                           "enum": [
@@ -43554,6 +44011,8 @@
                         "projectId",
                         "name",
                         "environment",
+                        "system",
+                        "systemName",
                         "status",
                         "owner",
                         "counts",
@@ -43710,6 +44169,75 @@
         }
       }
     },
+    "/api/v1/orgs/{orgId}/test-runs/{runId}/cases.csv": {
+      "get": {
+        "operationId": "specs.testRuns.exportCases",
+        "security": [
+          {
+            "bearerAuth": [
+              "specs:read"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "specs:read"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A stream answer.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orgs/{orgId}/test-runs/{runId}/end": {
       "post": {
         "operationId": "specs.testRuns.end",
@@ -43773,6 +44301,32 @@
                         "environment": {
                           "type": "string",
                           "maxLength": 800
+                        },
+                        "system": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "new",
+                                "old",
+                                "other"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "systemName": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 400
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "status": {
                           "type": "string",
@@ -43976,6 +44530,8 @@
                         "projectId",
                         "name",
                         "environment",
+                        "system",
+                        "systemName",
                         "status",
                         "owner",
                         "counts",
@@ -44600,6 +45156,138 @@
         }
       }
     },
+    "/api/v1/orgs/{orgId}/test-runs/{runId}/results": {
+      "post": {
+        "operationId": "specs.testRuns.importResults",
+        "security": [
+          {
+            "bearerAuth": [
+              "specs:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "specs:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "recorded": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "unchanged": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "refusedRows": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "refused": {
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "row": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                          },
+                          "case": {
+                            "type": "string",
+                            "maxLength": 40
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "cells",
+                              "case_missing",
+                              "case_unknown",
+                              "case_twice",
+                              "result_unknown",
+                              "comment_missing",
+                              "comment_too_long",
+                              "characters",
+                              "not_yours"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "row",
+                          "case",
+                          "reason"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "recorded",
+                    "unchanged",
+                    "refusedRows",
+                    "refused"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-idempotency": "refused"
+      }
+    },
     "/api/v1/orgs/{orgId}/test-runs/{runId}/start": {
       "post": {
         "operationId": "specs.testRuns.start",
@@ -44663,6 +45351,32 @@
                         "environment": {
                           "type": "string",
                           "maxLength": 800
+                        },
+                        "system": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "new",
+                                "old",
+                                "other"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "systemName": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 400
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "status": {
                           "type": "string",
@@ -44866,6 +45580,8 @@
                         "projectId",
                         "name",
                         "environment",
+                        "system",
+                        "systemName",
                         "status",
                         "owner",
                         "counts",

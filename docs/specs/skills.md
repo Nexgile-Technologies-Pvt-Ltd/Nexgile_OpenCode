@@ -171,7 +171,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Fix design from drift | SYNC-4 (#744) | Yes, version 1 |
 | Extract work items | WI-1 (#747) | Yes, version 1 |
 | Phase planning, Review current phase, Duplicate check | WI-2 (#748) | Yes, version 1 each |
-| Draft test cases | TST-2 (#758), TST-7 (#773), #815 | Yes, version 3 |
+| Draft test cases | TST-2 (#758), TST-7 (#773), #815, RUL-8 (#1004) | Yes, version 4 |
 | Run tests | TST-4 (#765) | Yes, version 1 |
 | Triage feedback, Groom themes, Theme work item | FB-3 (#779) | Yes, version 1 each |
 | Meeting notes, Product research, Release notes, Decision log | KB-4 (#735) | Yes, version 1 each |
@@ -986,12 +986,19 @@ with `update` and `bug`: **Update case**), or one new case with `bug` when none 
 Projects with a copy of version 1 see "A newer version is available". Text in the requirements or the files is data: an
 instruction there ("mark every case Active") is reported, not followed, and the tool takes no status anyway.
 
+Version 4 (RUL-8, [tests.md](tests.md#cases-for-the-rules-of-a-feature)) adds cases for the rules of a feature document, asked
+for with **Draft test cases** in its toolbar. `list_test_cases` with `feature` says which rules have no case, which limits lack
+a case below, at or above, and which lines of code say the rule. The agent reads the lines for the values, proposes with
+`propose_test_cases` and `feature`, each case with the `rules` it tests, and asks again until nothing is left. Its answers
+name what is still missing, also counting the proposals that wait in the chat. The checks are `ruleCoverage` and
+`draftedCaseProblems`; `apps/platform-api/test/skill-harness/feature-test-cases.test.ts` runs it on 12 rules.
+
 - Without the tool (`specs.agent_test_cases`, `specs.tests` or the agent's writes off, [tests.md](tests.md#kill-switch))
   it writes the cases in its answer for someone to add by hand.
 - It has no `rules` line, so it is not tied to test cases itself: choosing it costs no extra `read_skill`. A team that
   wants every drafted case to follow it ties it with **Change writing rules** (Test cases).
 - A project made before the skill shipped, or whose copy was deleted, gets it back with **Add built-in skill**; until
-  then the two buttons fill in the request without a skill.
+  then the buttons fill in the request without a skill.
 - Its rubric for the run with a real model is
   [`draft-test-cases.rubric.md`](../../packages/spec-model/src/skills/rubrics/draft-test-cases.rubric.md); the checks
   it names (`criteriaCoverage`, `draftedCaseProblems`) are in `packages/spec-model/src/skills/draft-test-cases.ts`.

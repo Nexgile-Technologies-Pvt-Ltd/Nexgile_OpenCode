@@ -1125,6 +1125,29 @@ people read about it: [docs/specs/expert-interviews.md](../../docs/specs/expert-
   `expert-interviews/__tests__/`, `packages/spec-model/src/__tests__/expert-interview.test.ts`,
   `test/skill-harness/expert-interview.test.ts`.
 
+**Tests of the system that runs today (RUL-8, `src/testing/`, migration `0326_rule_tests.sql`).** What people read about it:
+[docs/specs/tests.md](../../docs/specs/tests.md#test-the-system-that-runs-today).
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /test-runs/:runId/cases.csv` | `specs.testRuns.exportCases` | `tests.read` |
+| `POST /test-runs/:runId/results` | `specs.testRuns.importResults` | `tests.write` |
+| `GET /spec-projects/:projectId/test-environments` | `specs.testAccounts.environments` | `tests.write` |
+
+- **Rules of a case** (`rules.ts`, DBR-7's links): `PUT …/rules/:ruleId` takes a limit of the rule and its side. `test_case_rules.rule_key`
+  is the key of the rule's words (`feature_rules.text_key`) when a person last said that the case checks it; other words since mark the link
+  `changed`. `casesMissing` (`packages/spec-model/src/rule-limits.ts`) says which rules and which sides of a limit have no case,
+  `rule-tests.ts` what stands beside the rules of a feature.
+- **What a run says of a rule** (`rule-sightings.ts`): a result on a run with the system `old` writes `rule_sightings` in the
+  same transaction, for the rules the case names then, and one that did not pass adds one open point for each rule
+  (`specs.open_points`, `specs.rule_decisions`), or a comment to the one that waits. A run on another system never does. `productRun`
+  (`store.ts`) is the condition for everything that asks whether the new system passed: use it in every new reading of results.
+- **Files of a script** (`results-csv.ts`): what is wrong with the table refuses the file, what is wrong with a row that row.
+- **Production** (`test-environments.ts`): the agent's job reads `.nexgile/browser.json` in the workspace before each case and ends
+  with `production_environment` (`productionEnvironment` of `@nexgile/platform-client`, the web app's check too).
+- Kill switch `specs.rule_tests`. Tests: `src/testing/__tests__/rule-tests.integration.ts`, `results-csv.test.ts`,
+  `test/skill-harness/feature-test-cases.test.ts`, `packages/spec-model/src/__tests__/rule-limits.test.ts`.
+
 Tests: `packages/spec-model/src/__tests__/feature-rules.test.ts`, `src/specs/__tests__/feature-rules.integration.ts` (the
 finish, reopening, cancelling, two specs on one rule, a renumbered spec, the coding agent's answer, drafts, roles, limits),
 the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/feature-rules/__tests__/` and
