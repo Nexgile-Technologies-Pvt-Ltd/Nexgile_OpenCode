@@ -836,6 +836,22 @@ describe('read_chat_attachment through /mcp', () => {
     }
   })
 
+  test('JSY-4: a list that Rally exported: the tool says which column holds what, and so does the prompt', async () => {
+    extractor = processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 })
+    const chatId = await newChat(P.editor)
+    const list = await upload(P.editor, chatId, file(`rally-${run}.csv`, 'text/csv', bytes('Formatted ID,Name,Schedule State\nUS1001,Pay by card,Accepted\nDE1002,The total is wrong,Defined\n')))
+    const s = await sentWith(P.editor, chatId, [list.id])
+    const client = await mcpClient(await agentToken(P.editor))
+    try {
+      const read = await readTool(client, { attachmentId: list.id })
+      expect(read.structuredContent!.ticketExport).toMatchObject({ name: 'Rally list', version: 1, how: expect.stringContaining('"Formatted ID" is the key; "Name" is the title; "Schedule State" is the status.') })
+      expect(read.content[0]!.text).toStartWith('_Nexgile knows this export: ready mapping Rally list, version 1.')
+    } finally {
+      await client.close()
+    }
+    await answer(s.messageId)
+  })
+
   test('DRD-1: a scan says so in the box, in the sent question, to the tool and in the prompt; a file read whole does not', async () => {
     extractor = processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 })
     const chatId = await newChat(P.editor)

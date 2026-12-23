@@ -5,6 +5,7 @@
  *   answer, and that a ticket's words stay inside their tag.
  * - `propose_work_items` for tickets: the state a ticket has, and one work item for each ticket, also when the mapping
  *   changed, a second Create is pressed, or the ticket was moved.
+ * - A list exported from ServiceNow or Rally (JSY-4), as a knowledge file: which column holds what, on its first page only.
  * - Last: no word of a ticket is in a log line or an audit row.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
@@ -13,8 +14,11 @@ import type { TrackerMappingView, TrackerNumbers } from '@nexgile/platform-clien
 import { SPECS_MCP_LIMITS, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import type { z } from 'zod'
 import { jiraText } from '../../../test/fakes/fake-jira.ts'
+import { addKnowledgeFile } from '../../../test/helpers/knowledge-file.ts'
 import type { Person } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
+import { chunkMarkdown } from '../../knowledge/chunker.ts'
+import { convertCsv } from '../../knowledge/convert/csv.ts'
 import { ensureInternalAgentClient } from '../../modules/oauth/internal-agent.ts'
 import { updateWorkItem } from '../../specs/work-items/service.ts'
 import { A, add, app, apps, call, capture, clear, closed, closeWorld, cloud, connect, connections, drain, one, openWorld, P, project, rateLimitStore, refusal, textOf, turnOf, w, type Turn } from './trackers-world.ts'
@@ -280,6 +284,32 @@ describe('importing', () => {
     expect((await create(turn, P.editor)).workItems).toHaveLength(2)
     const after = await turnOf(P.editor)
     expect(refusal(await after.call('propose_work_items', { items: [{ title: 'Three', link }], summary: 's' }))).toBeNull()
+  })
+})
+
+describe('a list that ServiceNow or Rally exported (JSY-4)', () => {
+  test('as a knowledge file, cut into pieces: its first page says which column holds what; the next pages and other lists do not', async () => {
+    const file = async (name: string, csv: string) => {
+      const chunks = chunkMarkdown(convertCsv(csv, { maxChars: 1_000_000 }).markdown).map((c) => ({ path: [...c.headingPath], text: c.text }))
+      return { fileId: await addKnowledgeFile(w.t.admin, { orgId: A, projectId: project, name, createdBy: P.editor.userId, chunks }), pieces: chunks.length }
+    }
+    const rows = Array.from({ length: 600 }, (_, i) => `STRY00${10_000 + i},Story ${i + 1},"As a customer I want something that takes a sentence or two to say, number ${i + 1}.",Draft`)
+    const long = await file('stories.csv', ['number,short_description,description,state', ...rows].join('\n'))
+    expect(long.pieces).toBeGreaterThan(10)
+    const other = await file('chairs.csv', 'number,short_description,state\n17,A garden chair,sold out\n18,A table,there\n')
+    const turn = await turnOf(P.editor)
+    const read = async (args: Record<string, unknown>) => {
+      const r = await turn.call('read_knowledge_file', args)
+      if (r.isError) throw new Error(textOf(r))
+      return { ...SPECS_MCP_TOOLS.read_knowledge_file.output.parse(r.structuredContent), said: textOf(r) }
+    }
+    const first = await read({ fileId: long.fileId })
+    expect(first.ticketExport).toMatchObject({ name: 'ServiceNow list', version: 1, how: expect.stringContaining('"short_description" is the title') })
+    expect(first.said).toContain('_Nexgile knows this export: ready mapping ServiceNow list, version 1. Ask nothing about its columns')
+    expect(first.next).not.toBeNull()
+    const second = await read({ fileId: long.fileId, cursor: first.next })
+    expect([second.ticketExport, second.said.includes('Nexgile knows')]).toEqual([undefined, false])
+    expect((await read({ fileId: other.fileId })).ticketExport).toBeUndefined()
   })
 })
 

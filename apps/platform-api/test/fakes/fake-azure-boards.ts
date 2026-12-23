@@ -289,6 +289,7 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
     for (const s of subscriptions) {
       if (s.event !== event || s.project !== item.project || (s.status !== 'enabled' && s.status !== 'onProbation')) continue
       const number = updateCount(item)
+      const said = (words: string) => ({ text: words, html: escaped(words), markdown: words })
       const words = `${String(item.fields[FIELD.type])} #${item.id} (${String(item.fields[FIELD.title])}) ${event.split('.')[1]} by ${by.name}.`
       // Not documented: what "minimal" leaves of a work item. "Only key fields like URL and ID" is all that is said.
       const key = event === 'workitem.updated' ? { id: number, workItemId: item.id, url: urlOf(item, `/updates/${number}`) } : { id: item.id, url: urlOf(item) }
@@ -298,7 +299,7 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
         headers: { 'content-type': 'application/json; charset=utf-8', ...s.headers },
         body: JSON.stringify({
           subscriptionId: s.id, notificationId: ++lastSmall, id: crypto.randomUUID(), eventType: event, publisherId: 'tfs',
-          ...(s.messages === 'none' ? {} : { message: { text: words, html: escaped(words), markdown: words } }),
+          ...(s.messages === 'none' ? {} : { message: said(words), detailedMessage: said(words) }),
           ...(resource ? { resource } : {}),
           resourceVersion: '1.0',
           resourceContainers: { collection: { id: guidOf(`collection:${context.organisation}`), baseUrl: `${base}/` }, account: { id: guidOf(`account:${context.organisation}`), baseUrl: `${base}/` }, project: { id: item.project, baseUrl: `${base}/` } },
