@@ -598,8 +598,10 @@ describe('what is right instead', () => {
     const doc = await aFeature(project)
     await sent(project, { areas: [to(doc, P.anna)] })
     const check = (await mine(project, P.anna)).items[0]!
-    const broken = new Proxy(w.deps.db, {
-      get(db, name) {
+    // around an empty object: what the database's own object fixes (knowledge/readers/fresh.ts), a proxy around it may not change
+    const db = w.deps.db
+    const broken = new Proxy({} as typeof db, {
+      get(_, name) {
         const value = Reflect.get(db, name, db) as unknown
         if (name !== 'withOrg') return typeof value === 'function' ? value.bind(db) : value
         return (orgId: string, run: never, opts?: { name?: string }) => (opts?.name === 'specs.rule_checks.answer' ? Promise.reject(new Error('the database went away')) : db.withOrg(orgId, run, opts as never))
