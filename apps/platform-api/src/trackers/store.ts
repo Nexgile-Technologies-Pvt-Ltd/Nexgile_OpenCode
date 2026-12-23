@@ -44,6 +44,8 @@ export interface TrackerRow {
   state: StoredState
   config: TrackerConfig
   shape: Partial<TrackerShape>
+  /** Every ticket was read with its comments. */
+  commentsRead: boolean
   changedSince: Date | null
   checkedAt: Date | null
   seen: number | null
@@ -124,7 +126,7 @@ async function trackerRows(tx: OrgTx, of: { projectId: string } | { trackerId: s
   const trackerId = 'trackerId' in of ? of.trackerId : null
   return tx.named('trackers.rows')<TrackerRow>`
     select id, project_id as "projectId", connection_id as "connectionId", kind, address, external_id as "externalId", key, name, state, config, shape,
-      changed_since as "changedSince", checked_at as "checkedAt", seen, read_at as "readAt", next_read_at as "nextReadAt", asked_at as "askedAt",
+      comments_read as "commentsRead", changed_since as "changedSince", checked_at as "checkedAt", seen, read_at as "readAt", next_read_at as "nextReadAt", asked_at as "askedAt",
       created_at as "createdAt", updated_at as "updatedAt"
     from tracker_projects
     where org_id = ${tx.orgId} and (${projectId}::uuid is null or project_id = ${projectId}::uuid) and (${trackerId}::uuid is null or id = ${trackerId}::uuid) and state <> 'removing'

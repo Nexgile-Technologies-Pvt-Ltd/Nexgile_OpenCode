@@ -152,6 +152,8 @@ export interface GroupTicket {
   components: string[]
   /** The copied own fields, by their id. */
   fields: Record<string, string | number>
+  /** JSY-3: how many comments it has, as the account sees them. */
+  comments: number
   changedOn: Date
   outcome: Outcome
   /** The work item that links it. */
@@ -196,7 +198,7 @@ async function ticketTexts(tx: OrgTx, trackerId: string, ids: readonly string[])
   if (ids.length === 0) return []
   return tx.named('trackers.ticket_texts')`
     select external_id::text as id, key, title, type, status, parent_key as "parentKey", body, left_out as "leftOut",
-      coalesce(facts->'labels', '[]'::jsonb) as labels, coalesce(facts->'components', '[]'::jsonb) as components, fields, changed_on as "changedOn"
+      coalesce(facts->'labels', '[]'::jsonb) as labels, coalesce(facts->'components', '[]'::jsonb) as components, fields, comments_total as comments, changed_on as "changedOn"
     from tracker_items where org_id = ${tx.orgId} and tracker_id = ${trackerId} and external_id = any(${`{${ids.join(',')}}`}::bigint[])`
 }
 

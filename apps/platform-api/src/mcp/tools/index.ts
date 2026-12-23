@@ -43,7 +43,9 @@
  * RPL-5 adds the turn's `propose_cutover` (chat-only), not listed while `specs.cutover` is off.
  * RPL-7 added the read tool `list_live_features` (what is live in one country, at one customer or site), for every client.
  * JSY-1 added the read tool `list_tracker_items` (the tickets copied from Jira, for an import), for every client, not
- * listed while `specs.agent_tracker_items` is off.
+ * listed while `specs.agent_tracker_items` is off. JSY-3 added the read tool `read_tracker_item` (one of them with its
+ * comments) and the write tool `read_ticket_file` (a file attached to one becomes a knowledge file), for every client,
+ * neither listed while `specs.tracker_comments` or `specs.agent_tracker_items` is off.
  * SCP-9 added the read tool `list_repository_templates` (what a person can start a new repository from), for every
  * client, not listed while `specs.repository_templates` is off.
  * SCP-1 added the turn's `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links` (chat-only);
@@ -95,6 +97,8 @@ import { getSpecImpactTool, IMPACT_OFF, impactToolOn } from './get-spec-impact.t
 import { listOpenPointsTool, OPEN_POINTS_OFF, openPointsToolOn } from './list-open-points.ts'
 import { listTermsTool, TERMS_OFF, termsOn } from './list-terms.ts'
 import { listTrackerItemsTool, TRACKER_ITEMS_OFF, trackerItemsOn } from './list-tracker-items.ts'
+import { readTicketFileTool } from './read-ticket-file.ts'
+import { readTrackerItemTool, TICKET_COMMENTS_OFF, ticketToolsOn } from './read-tracker-item.ts'
 import { listQualityQuestionsTool } from './list-quality-questions.ts'
 import { QUALITY_OFF, qualityToolsOn } from './quality-documents.ts'
 import { suggestQualityTargetsTool } from './suggest-quality-targets.ts'
@@ -163,6 +167,8 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   listParityTool,
   listLiveFeaturesTool,
   listTrackerItemsTool,
+  readTrackerItemTool,
+  readTicketFileTool,
   readParityFolderTool,
   listRepositoryTemplatesTool,
   readDemandSectionTool,
@@ -274,6 +280,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const templatesOff = (name: string) => name === 'list_repository_templates' && !repositoryTemplatesOn(deps, ctx, ctx.agentTurn?.orgId)
   // JSY-1: the tickets copied from Jira only while their kill switch is on
   const trackerItemsOff = (name: string) => name === 'list_tracker_items' && !trackerItemsOn(deps, ctx, ctx.agentTurn?.orgId)
+  // JSY-3: a ticket with its comments and its files only while their kill switch is on too
+  const ticketOff = (name: string) => (name === 'read_tracker_item' || name === 'read_ticket_file') && !ticketToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // DSI-5: the frames in Figma only while their kill switch is on
   const framesOff = (name: string) => name === 'read_frames' && !framesToolOn(deps, ctx, ctx.agentTurn?.orgId)
   // SCP-1: the demands of a tender only while their kill switch is on
@@ -286,7 +294,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const parityOff = (name: string) => (name === 'read_parity_folder' || name === 'propose_parity') && !parityToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // RPL-5: what the agent proposes for a switch-over only while its kill switch is on
   const cutoverOff = (name: string) => name === 'propose_cutover' && !cutoverToolOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !templatesOff(name) && !demandsOff(name) && !impactOff(name) && !pointsOff(name) && !trackerItemsOff(name) && !framesOff(name) && !parityOff(name) && !cutoverOff(name) && !openOff(name) && !searchAllOff(name)
+  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !templatesOff(name) && !demandsOff(name) && !impactOff(name) && !pointsOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !parityOff(name) && !cutoverOff(name) && !openOff(name) && !searchAllOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
@@ -325,6 +333,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                                 ? OPEN_POINTS_OFF
                                 : trackerItemsOff(name)
                                 ? TRACKER_ITEMS_OFF
+                                : ticketOff(name)
+                                ? TICKET_COMMENTS_OFF
                                 : framesOff(name)
                                 ? FRAMES_OFF
                                 : parityOff(name)

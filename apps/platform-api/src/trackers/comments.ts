@@ -13,7 +13,7 @@
  * - Secrets and personal data: as a ticket's text (items.ts).
  */
 import type { OrgTx } from '@nexgile/db'
-import { TRACKER_BOTS, TRACKER_COMMENT_LEFT_OUT, type PersonalDataPolicy, type TrackerCommentLeftOut, type TrackerCommentReading } from '@nexgile/platform-client'
+import { TRACKER_BOTS, TRACKER_COMMENT_LEFT_OUT, type KnowledgeFileStatus, type PersonalDataPolicy, type TrackerCommentLeftOut, type TrackerCommentReading } from '@nexgile/platform-client'
 import type { FlagService } from '../flags/flags.ts'
 import type { ReadComment, ReadFile, ReadTicket } from './client.ts'
 import { PUT_RIGHT } from './send/rules.ts'
@@ -148,6 +148,48 @@ export async function forgetComments(tx: OrgTx, trackerId: string): Promise<void
   await tx.named('trackers.aside_forget')`
     update tracker_items set comments_total = 0, comments_out = '{}'::jsonb, files = '[]'::jsonb, aside_digest = null
     where org_id = ${tx.orgId} and tracker_id = ${trackerId} and (comments_total > 0 or files <> '[]'::jsonb)`
+}
+
+/** A comment as an agent or a person reads it. */
+export interface CopiedComment {
+  number: number
+  externalId: string
+  author: string | null
+  body: string
+  limited: boolean
+  createdOn: Date
+  changedOn: Date
+}
+export interface CopiedFile extends FileFacts {
+  /** The knowledge file it became. */
+  knowledge: { fileId: string; status: KnowledgeFileStatus } | null
+}
+/** What the copy knows beside a ticket's text. */
+export interface TicketAside {
+  itemId: string
+  total: number
+  leftOut: LeftOutComments
+  files: CopiedFile[]
+}
+
+/** The files of a ticket that is there, and how many comments it has; null: there is no such ticket. */
+export async function asideOfTicket(tx: OrgTx, trackerId: string, key: string): Promise<TicketAside | null> {
+  const [row] = await tx.named('trackers.ticket_aside')<{ itemId: string; total: number; leftOut: LeftOutComments; files: FileFacts[] }>`
+    select id as "itemId", comments_total as total, comments_out as "leftOut", files from tracker_items
+    where org_id = ${tx.orgId} and tracker_id = ${trackerId} and upper(key) = upper(${key}) and state = 'here' order by external_id limit 1`
+  if (!row) return null
+  const known = row.files.length === 0 ? [] : await tx.named('trackers.ticket_files')<{ id: string; fileId: string; status: KnowledgeFileStatus }>`
+    select t.external_id::text as id, f.id as "fileId", f.status from tracker_files t join knowledge_files f on f.org_id = t.org_id and f.id = t.file_id
+    where t.org_id = ${tx.orgId} and t.tracker_id = ${trackerId} and t.external_id = any(${`{${row.files.map((f) => f.id).join(',')}}`}::bigint[]) and f.status <> 'deleted'`
+  const became = new Map(known.map(({ id, ...file }) => [id, file]))
+  return { ...row, files: row.files.map((f) => ({ ...f, knowledge: became.get(f.id) ?? null })) }
+}
+
+/** The newest comments of a ticket that are older than the one numbered `before`. */
+export async function commentsBefore(tx: OrgTx, itemId: string, before: number | null, most: number): Promise<CopiedComment[]> {
+  return tx.named('trackers.ticket_comments')<CopiedComment>`
+    select number, external_id::text as "externalId", author, body, limited, created_on as "createdOn", changed_on as "changedOn" from tracker_comments
+    where org_id = ${tx.orgId} and item_id = ${itemId} and (${before}::int is null or number < ${before}::int) order by number desc limit ${most}`
 }
 
 export interface CommentCounts {
