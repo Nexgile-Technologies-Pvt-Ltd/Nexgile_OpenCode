@@ -20,6 +20,7 @@ import {
   type SpecImport,
   type SpecImportFile,
   type SpecImportStatus,
+  type SpecsRepositoryProvider,
 } from '@nexgile/platform-client'
 import { glossaryMarkdown } from '@nexgile/spec-model/terms'
 import { ApiError } from '../../http/errors.ts'
@@ -40,7 +41,8 @@ export interface ConnectedRepository {
   projectId: string
   gitRepositoryId: string
   installationId: string
-  provider: 'github' | 'gitlab' | 'generic'
+  /** `import`: an imported database export (DBR-1.2), read from the platform's own rows. */
+  provider: SpecsRepositoryProvider
   fullName: string
   owner: string
   name: string

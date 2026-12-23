@@ -2401,7 +2401,7 @@ const GetCodeIndexStatusOutput = z.strictObject({
       z.strictObject({
         repositoryId: Id,
         fullName: z.string().min(3).max(512),
-        provider: z.enum(['github', 'gitlab', 'generic']),
+        provider: z.enum(['github', 'gitlab', 'generic', 'import']),
         /** Removed from the organisation's GitHub App installation: reconnect it. */
         removed: z.boolean(),
         state: z.enum(CODE_INDEX_TOOL_STATES),

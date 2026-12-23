@@ -203,7 +203,7 @@ async function systemDesignExportTaken(tx: OrgTx, projectId: string, name: strin
     where d.project_id = ${projectId} and d.org_id = ${tx.orgId} and d.spec_id is null and d.kind = 'system_design'
       and coalesce(d.export_path, coalesce(r.steering_root, ${DEFAULT_STEERING_ROOT}) || '/design-' || d.name || '.md')
         in (coalesce(r.steering_root, ${DEFAULT_STEERING_ROOT}) || '/' || ${name} || '.md',
-            (select p.steering_root || '/' || ${name} || '.md' from spec_project_repositories p where p.org_id = d.org_id and p.project_id = d.project_id order by p.created_at, p.id limit 1))
+            (select p.steering_root || '/' || ${name} || '.md' from spec_project_repositories p where p.org_id = d.org_id and p.project_id = d.project_id order by exists (select 1 from repositories g where g.id = p.git_repository_id and g.provider = 'import'), p.created_at, p.id limit 1))
     limit 1`
   return rows.length > 0
 }

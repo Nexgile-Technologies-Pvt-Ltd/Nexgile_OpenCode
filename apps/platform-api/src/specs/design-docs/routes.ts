@@ -60,7 +60,7 @@ import { documentMentions, mentionedIn, mentionTargets } from './mentions.ts'
 import { followMissingLinks, type MovedLinksEnv } from './moved-links.ts'
 import { queueChecksOfTree } from './push-rechecks.ts'
 import { componentDefinitions, listComponents } from './registry.ts'
-import { backlinksOf, documentFileOf, documentLinks, documentRepositoryOf, linkCheckOf, linksIntoGitLab, listDesignDocs } from './store.ts'
+import { backlinksOf, documentFileOf, documentLinks, documentRepositoryOf, linkCheckOf, linksOutsideGitHub, listDesignDocs } from './store.ts'
 import type { TreeReadJobDeps } from './tree-store.ts'
 
 type R = typeof SPECS_DESIGN_DOCS_ROUTES
@@ -121,7 +121,7 @@ export function linkCheckEnv(deps: AppDeps): LinkCheckEnv {
     trees: sharedTrees,
     now: deps.now,
     logger: deps.logger,
-    supported: (orgId, repo) => repo.provider === 'github' || (repo.provider === 'gitlab' && gitlab(orgId)),
+    supported: (orgId, repo) => repo.provider === 'github' || repo.provider === 'import' || (repo.provider === 'gitlab' && gitlab(orgId)),
     metrics: { duration: m.specsLinkCheckSeconds, githubCalls: m.specsLinkCheckGithubCalls, gitlabCalls: m.specsLinkCheckGitlabCalls, treeCache: m.specsLinkTreeCache, statuses: m.specsLinkStatuses },
     follow: (input) => followMissingLinks((moved ??= movedLinksEnv(deps)), input),
   }
@@ -190,7 +190,7 @@ export function designDocHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: "a link check changes no document: it reads the repository and records the links' statuses" },
       async handle(ctx, { params }) {
         const tx = orgScope(ctx).tx
-        if (!deps.git.app && !(await linksIntoGitLab(tx, params.documentId))) throw githubNotConfigured()
+        if (!deps.git.app && !(await linksOutsideGitHub(tx, params.documentId))) throw githubNotConfigured()
         await enqueueLinkCheck(deps.db, tx, params.documentId, deps.now(), 'request')
         return { check: { ...(await linkCheckOf(tx, params.documentId)), paused: false } }
       },

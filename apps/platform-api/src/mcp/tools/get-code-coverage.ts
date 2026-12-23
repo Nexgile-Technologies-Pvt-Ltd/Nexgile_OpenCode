@@ -13,7 +13,7 @@
  * Folder names come from the repositories (code): the description tells the client to treat them as data, and the
  * text writes each as a code span. While `specs.repo_sync` is off the answer is `paused` with no counts.
  */
-import { coveredPercent, type CodeCoverage, type CodeCoverageError } from '@nexgile/platform-client'
+import { coveredPercent, type CodeCoverage, type CodeCoverageError, type SpecsRepositoryProvider } from '@nexgile/platform-client'
 import { projectCoverage, projectLastChanges, type LastChange } from '../../specs/design-docs/coverage.ts'
 import { personScopeCheck } from '../../specs/agent-jobs/person-scope.ts'
 import { coverageEnv } from '../../specs/design-docs/routes.ts'
@@ -41,7 +41,7 @@ const NOT_COUNTED: Record<CodeCoverageError, string> = {
 }
 
 /** The words for a repository's Git host. */
-export const hostWords = (provider: 'github' | 'gitlab' | 'generic' | undefined): string => (provider === 'gitlab' ? 'GitLab' : provider === 'generic' ? 'The Git host' : 'GitHub')
+export const hostWords = (provider: SpecsRepositoryProvider | undefined): string => (provider === 'gitlab' ? 'GitLab' : provider === 'import' ? 'The imported database' : provider === 'generic' ? 'The Git host' : 'GitHub')
 
 /** BRN-4: the repositories a tool did not read for the caller, by name. */
 export function notReadLine(notRead: ReadonlyArray<{ fullName: string }>): string {

@@ -4,7 +4,7 @@
  * as well as relying on row-level security, so an id of another organisation finds nothing.
  */
 import type { OrgTx, SpecDocumentRow, SpecProjectRow, SpecRow } from '@nexgile/db'
-import type { OrgRole } from '@nexgile/platform-client'
+import type { OrgRole, SpecsRepositoryProvider } from '@nexgile/platform-client'
 import { decodeCursor, encodeCursor, type Cursor } from '../modules/orgs/store.ts'
 import { combineRoles, viewableProjectCondition, type SpecsRole } from './authz.ts'
 import { DOCUMENT_COLUMNS, PROJECT_COLUMNS, SPEC_COLUMNS } from './store.ts'
@@ -148,6 +148,7 @@ export interface RepositoryView {
   removed: boolean
   specsRoot: string
   steeringRoot: string
+  provider: SpecsRepositoryProvider
   workspaceId: string | null
   connectedBy: string | null
   connectedAt: Date
@@ -156,7 +157,7 @@ export interface RepositoryView {
 const REPOSITORY_VIEW = (tx: OrgTx) => tx.fragment`
   c.id, c.git_repository_id as "gitRepositoryId", r.full_name as "fullName", r.default_branch as "defaultBranch",
   (r.removed_at is not null) as removed, c.specs_root as "specsRoot", c.steering_root as "steeringRoot",
-  c.workspace_id as "workspaceId", c.created_by as "connectedBy", c.created_at as "connectedAt"`
+  r.provider, c.workspace_id as "workspaceId", c.created_by as "connectedBy", c.created_at as "connectedAt"`
 
 /** The project's connected repositories, in the order they were connected. */
 export async function listRepositories(tx: OrgTx, projectId: string, page: PageRequest): Promise<PageOf<RepositoryView>> {

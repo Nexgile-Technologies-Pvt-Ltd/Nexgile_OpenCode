@@ -475,10 +475,12 @@ export async function listWorkspaceViews(
 }
 
 /** The organisation's repositories among `ids` (removed ones too): what a create may attach. */
-export async function repositoriesOf(tx: OrgTx, ids: readonly string[]): Promise<Array<{ id: string; removed: boolean }>> {
+/** `hosts`: those of a Git host only, not an imported database (DBR-1.2). */
+export async function repositoriesOf(tx: OrgTx, ids: readonly string[], opts: { hosts?: boolean } = {}): Promise<Array<{ id: string; removed: boolean }>> {
   if (ids.length === 0) return []
   const rows = await tx.named('runners.repositories_check')<{ id: string; removed: boolean }>`
-    select id, removed_at is not null as removed from repositories where org_id = ${tx.orgId} and id in ${tx.sql([...ids])}`
+    select id, removed_at is not null as removed from repositories
+    where org_id = ${tx.orgId} and id in ${tx.sql([...ids])} and (provider <> 'import' or not ${opts.hosts ?? false})`
   return rows
 }
 

@@ -9,6 +9,7 @@
  * id of another organisation, or of a project the caller cannot see, is 404.
  */
 import { SPEC_MARKDOWN_CONTENT_TYPE, SPEC_ZIP_MEDIA_TYPE, type SPECS_REPO_ROUTES } from '@nexgile/platform-client'
+import { importHost } from '../code-imports/host.ts'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -81,11 +82,11 @@ export function gitlabHost(deps: Pick<AppDeps, 'db' | 'gitTokens'>): (orgId: str
     )
 }
 
-/** The Git host of a connected repository: GitHub (PLT-05) or GitLab (PLT-06, RUN-19). */
+/** The Git host of a connected repository: GitHub (PLT-05), GitLab (PLT-06, RUN-19), or the rows of an imported database (DBR-1.2). */
 export function repoSyncHost(deps: AppDeps, permissionSet: PermissionSetName): (orgId: string, repo: ConnectedRepository) => GitHostClient {
   const github = githubHost(deps, permissionSet)
   const gitlab = gitlabHost(deps)
-  return (orgId, repo) => (repo.provider === 'gitlab' ? gitlab(orgId, repo) : github(orgId, repo))
+  return (orgId, repo) => (repo.provider === 'import' ? importHost(deps.db, orgId, repo.gitRepositoryId) : repo.provider === 'gitlab' ? gitlab(orgId, repo) : github(orgId, repo))
 }
 
 /** DSI-4: `specs.terms`, for the `glossary.md` of an export or a download. */

@@ -19,6 +19,7 @@
  *   `runner_code_index_errors_total{code}` are counted (`telemetry/metrics.ts`); `runner_code_index_files` is read
  *   from the indexes.
  */
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   RepoCodeIndexes,
@@ -26,7 +27,7 @@ import {
   type CodeIndexGit,
   type CodeIndexRoot,
 } from '@nexgile/server-core/services/code-index'
-import type { FolderChoice, WalkLimits } from '@nexgile/shared/codebase-index'
+import { indexCacheFileName, type FolderChoice, type WalkLimits } from '@nexgile/shared/codebase-index'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent } from './log.ts'
 import { CGROUP_ROOT, readCgroupNumber } from './telemetry/metrics.ts'
@@ -101,6 +102,8 @@ export interface RunnerCodeIndex {
   roots(): CodeIndexRoot[]
   /** Moves every repository's index to its default branch's head (after each sync). */
   catchUp(): Promise<void>
+  /** DBR-1.2: deletes the index's worktree and stored index of a repository that is no longer connected. */
+  removeFiles(repository: string): Promise<void>
 }
 
 export function createRunnerCodeIndex(opts: RunnerCodeIndexOptions): RunnerCodeIndex {
@@ -133,5 +136,12 @@ export function createRunnerCodeIndex(opts: RunnerCodeIndexOptions): RunnerCodeI
     indexes,
     roots,
     catchUp: () => indexes.catchUp(),
+    async removeFiles(repository) {
+      if (roots().some(r => r.repository === repository)) return
+      await indexes.forget(repository)
+      const path = codeIndexPath(opts.workspaceRoot, repository)
+      rmSync(path, { recursive: true, force: true })
+      if (opts.cacheDir) rmSync(join(opts.cacheDir, indexCacheFileName(path)), { force: true })
+    },
   }
 }

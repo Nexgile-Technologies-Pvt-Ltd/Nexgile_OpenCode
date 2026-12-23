@@ -19,7 +19,7 @@ export const README = 'README.md'
 /** Files of an import that no object of the database stands in. */
 export const OWN_FILES: ReadonlySet<string> = new Set([README, DB_EXPORT_MANIFEST])
 
-export type ReadingFailure = DbExportProblem | 'too_large' | 'archive_damaged' | 'archive_files' | 'other_database'
+export type ReadingFailure = DbExportProblem | 'too_large' | 'too_slow' | 'archive_damaged' | 'archive_files' | 'other_database'
 
 export class ReadingError extends Error {
   constructor(readonly code: ReadingFailure) {
@@ -120,13 +120,13 @@ const DATABASE_NAMES: Readonly<Record<string, string>> = { oracle: 'Oracle Datab
 export const databaseName = (database: string): string => DATABASE_NAMES[database] ?? database
 
 /** What a person wrote may close a code span or start a heading: names are shown as plain words. */
-const plain = (text: string): string => text.replace(/[^\p{L}\p{N} ._()-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 200)
+const plain = (text: string): string => text.replace(/[^\p{L}\p{N} .:,_()-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 200)
 
 function readme(e: DbExport, unreadable: number, masked: number): string {
   return [
     `# Definitions of the database ${plain(e.name) || 'without a name'}`,
     '',
-    `This repository is a copy of what the database defines, not code that somebody keeps in Git: ${databaseName(e.database)} ${plain(e.server)}, written ${e.time}. Nobody can push to it; a newer export becomes its next commit.`,
+    `This repository is a copy of what the database defines, not code that somebody keeps in Git: ${databaseName(e.database)} ${plain(e.server)}${e.time ? `, written ${plain(e.time)}` : ''}. Nobody can push to it; a newer export becomes its next commit.`,
     '',
     '- Each file holds one object: `<schema>/<kind>/<name>.sql`, for example `SALES/triggers/CHECK_CREDIT.sql`. What belongs to no schema is in `_database/`.',
     '- The files say what runs in the database now. When another repository of the project has the same routine with another text, this one is what runs.',
@@ -180,7 +180,7 @@ export function readUpload(input: ReadingInput): ReadingResult {
     tree: treeSha,
     parent: input.parent,
     at: input.at,
-    message: `Version ${input.version}: ${plain(exported.name)} (${databaseName(exported.database)} ${plain(exported.server)}), exported ${exported.time}`,
+    message: `Version ${input.version}: ${plain(exported.name)} (${databaseName(exported.database)} ${plain(exported.server)})${exported.time ? `, exported ${plain(exported.time)}` : ''}`,
   })
   return {
     facts: {

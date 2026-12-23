@@ -80,7 +80,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { LEFT_OUT_GROUPS, LEFT_OUT_REASONS, leftOutGroup } from './code-index.ts'
 import { Id, Timestamp } from './common.ts'
-import { GIT_PROVIDERS } from './git.ts'
+import { SPECS_REPOSITORY_PROVIDERS } from './git.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema } from './specs-project-docs.ts'
 
@@ -150,7 +150,7 @@ export const DocumentLink = z.strictObject({
 export type DocumentLink = z.infer<typeof DocumentLink>
 
 /** RPO-2.1: the host a repository is on, for the words that name it; absent for a GitHub repository. */
-const RepositoryHost = z.enum(GIT_PROVIDERS).optional()
+const RepositoryHost = z.enum(SPECS_REPOSITORY_PROVIDERS).optional()
 
 /**
  * Why the last check of a document's links failed (its links keep their last status). RPO-2.1: for a GitLab repository,

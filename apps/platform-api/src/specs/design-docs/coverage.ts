@@ -268,9 +268,9 @@ export interface CoverageEnv extends CodeRulesEnv {
 export function unreadable(env: Pick<CoverageEnv, 'enabled' | 'githubConfigured' | 'gitlabCode'>, orgId: string, repo: Pick<ConnectedRepository, 'provider' | 'removed'>): CodeCoverageError | null {
   if (!env.enabled(orgId)) return 'paused'
   if (repo.provider === 'gitlab' && env.gitlabCode && !env.gitlabCode(orgId)) return 'paused'
-  if (repo.provider !== 'github' && repo.provider !== 'gitlab') return 'not_supported'
+  if (repo.provider === 'generic') return 'not_supported'
   if (repo.removed) return 'repository_removed'
-  return repo.provider === 'gitlab' || env.githubConfigured ? null : 'github_unavailable'
+  return repo.provider !== 'github' || env.githubConfigured ? null : 'github_unavailable'
 }
 
 /** The host of a repository for an answer: absent for GitHub, as the schemas have it. */
@@ -288,7 +288,7 @@ export interface ProjectLinks {
   exportPaths: Array<{ path: string; repositoryId: string | null }>
 }
 
-/** The project's connected repositories, the first connected first (the one a document's links point into by default). */
+/** The project's connected repositories, the first connected first (the one a document's links point into by default), imported databases last. */
 export async function projectRepositories(tx: OrgTx, projectId: string): Promise<ProjectRepository[]> {
   const rows = await tx.named('specs.design_docs.coverage.repositories')<Omit<ProjectRepository, 'owner' | 'name'>>`
     select c.id, c.project_id as "projectId", c.git_repository_id as "gitRepositoryId", r.installation_id as "installationId", r.provider,
@@ -296,7 +296,7 @@ export async function projectRepositories(tx: OrgTx, projectId: string): Promise
            (r.removed_at is not null) as removed, c.code_folders as "codeFolders", c.code_rules_note as "codeRulesNote"
     from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId}
-    order by c.created_at, c.id
+    order by (r.provider = 'import'), c.created_at, c.id
     limit ${CODE_COVERAGE_LIMITS.repositories}`
   return rows.map((r) => ({ ...r, ...ownerAndName(r.fullName) }))
 }

@@ -32,6 +32,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
+import { SPECS_REPOSITORY_PROVIDERS } from './git.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 
 /** Project roles, highest first (the permission matrix is in apps/platform-api/src/specs/authz.ts and docs/specs/roles.md). */
@@ -254,6 +255,8 @@ export const SpecProjectRepository = z.strictObject({
   /** The organisation's repository (`repositories.list`, PLT-05). */
   gitRepositoryId: Id,
   fullName: z.string().max(512),
+  /** Absent for GitHub. `import`: an imported database export (DBR-1.2); specs are never exported to it. */
+  provider: z.enum(SPECS_REPOSITORY_PROVIDERS).optional(),
   defaultBranch: z.string().max(255).nullable(),
   /** True once the repository left its GitHub installation (the connection stays until someone disconnects it). */
   removed: z.boolean(),

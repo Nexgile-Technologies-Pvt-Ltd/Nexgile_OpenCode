@@ -170,7 +170,7 @@ async function putRepositories(tx: OrgTx, projectId: string, releaseId: string, 
       insert into spec_release_repositories (id, org_id, release_id, repository_id, full_name, ref_type, ref)
       select ${Bun.randomUUIDv7()}, ${tx.orgId}, ${releaseId}, p.id, left(g.full_name, 300), ${r.refType}, ${r.ref}
       from spec_project_repositories p join repositories g on g.org_id = p.org_id and g.id = p.git_repository_id
-      where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.id = ${r.repositoryId}
+      where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.id = ${r.repositoryId} and g.provider <> 'import'
       returning id`
     if (added.length === 0) throw refuse('is not a repository connected to the project')
   }

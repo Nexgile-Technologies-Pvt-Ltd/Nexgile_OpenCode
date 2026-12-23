@@ -221,6 +221,10 @@ describe('the registry', () => {
       'specs.documentFiles.createForDocument': 'specs.document_files',
       'specs.documentFiles.create': 'specs.document_files',
       'specs.wordTemplate.put': 'specs.document_files',
+      // DBR-1.2: new exports and comparisons (what is there can be read and deleted without it)
+      'specs.codeImports.create': 'specs.code_imports',
+      'specs.codeImports.addVersion': 'specs.code_imports',
+      'specs.codeImports.compare': 'specs.code_imports',
       'specs.returnedFiles.read': 'specs.returned_files',
       'specs.returnedFiles.add': 'specs.returned_files',
       // DRD-8: changing what is known of a file's pictures (reading it is not behind it)

@@ -1,0 +1,381 @@
+/**
+ * Code that comes as a file instead of from a Git host (DBR-1.2): today the export of a database's definitions that a
+ * script of `scripts/db-export` wrote. An import is a repository of its project that nobody can push to, with one commit
+ * for each upload.
+ *
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/code-imports     specs.codeImports.list         specs.project.view
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/code-imports     specs.codeImports.create       specs.repositories.manage (201: where to send the file)
+ * GET    /api/v1/orgs/:orgId/code-imports/:importId                    specs.codeImports.get          specs.document.read
+ * DELETE /api/v1/orgs/:orgId/code-imports/:importId                    specs.codeImports.delete       specs.repositories.manage (204)
+ * POST   /api/v1/orgs/:orgId/code-imports/:importId/versions           specs.codeImports.addVersion   specs.repositories.manage (201: where to send the file)
+ * GET    /api/v1/orgs/:orgId/code-imports/:importId/versions/:number   specs.codeImports.version      specs.document.read
+ * GET    /api/v1/orgs/:orgId/code-imports/:importId/file?path=…        specs.codeImports.file         specs.document.read
+ * GET    /api/v1/orgs/:orgId/code-imports/:importId/comparison         specs.codeImports.comparison   specs.document.read
+ * POST   /api/v1/orgs/:orgId/code-imports/:importId/comparison         specs.codeImports.compare      specs.document.read (202)
+ *
+ * The browser sends the file to the signed URL of the answer and calls `objects.complete`; a job reads it. A runner clones
+ * an import from here (git-upload-pack over HTTPS, with the token it gets with its other Git credentials):
+ *
+ * GET    /api/v1/git/database/:repository/info/refs?service=…          specs.codeImports.git.refs     a runner's Git token
+ * POST   /api/v1/git/database/:repository/git-upload-pack              specs.codeImports.git.fetch    a runner's Git token
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, Timestamp } from './common.ts'
+
+const MiB = 1024 * 1024
+
+export const CODE_IMPORT_LIMITS = {
+  /** Bytes of the file a person uploads. */
+  fileBytes: 128 * MiB,
+  /** Bytes of the export's text, unpacked. */
+  textBytes: 128 * MiB,
+  /** Imports of one project. */
+  perProject: 10,
+  /** Versions of one import. */
+  versions: 200,
+  /** Entries of each list of an answer; the totals count all of them. */
+  listed: 1_000,
+  /** Bytes of a file that are shown. */
+  shownBytes: 1 * MiB,
+  /** Files of another repository that a comparison reads. */
+  comparedFiles: 2_000,
+  /** Uploads one person starts in an hour. */
+  uploadsPerHour: 30,
+} as const
+
+/** The endings a browser offers, and the types it gives them. */
+export const CODE_IMPORT_FILE_ENDINGS = ['.txt', '.zip', '.gz'] as const
+export const CODE_IMPORT_CONTENT_TYPES = ['text/plain', 'application/zip', 'application/x-zip-compressed', 'application/gzip', 'application/x-gzip', 'application/octet-stream'] as const
+
+export const CODE_IMPORT_VERSION_STATES = ['uploading', 'processing', 'ready', 'failed'] as const
+export type CodeImportVersionState = (typeof CODE_IMPORT_VERSION_STATES)[number]
+
+/**
+ * Why a file did not become a version: it is no export (`not_an_export`), a newer script wrote it (`newer_version`), its
+ * end is missing (`cut_off`), a line of it is damaged (`damaged`), it has too many objects (`too_many_objects`) or bytes
+ * (`too_large`), the archive holds no file or several (`archive_files`) or cannot be unpacked (`archive_damaged`), it is
+ * of another kind of database than the versions before (`other_database`), reading it took too long (`too_slow`), the
+ * upload did not arrive as announced (`upload_rejected`) or at all (`upload_stopped`), or it failed otherwise (`failed`).
+ */
+export const CODE_IMPORT_FAILURES = [
+  'not_an_export',
+  'newer_version',
+  'cut_off',
+  'damaged',
+  'too_many_objects',
+  'too_large',
+  'archive_files',
+  'archive_damaged',
+  'other_database',
+  'too_slow',
+  'upload_rejected',
+  'upload_stopped',
+  'failed',
+] as const
+export type CodeImportFailure = (typeof CODE_IMPORT_FAILURES)[number]
+
+export const CODE_IMPORT_DATABASES = ['oracle', 'sqlserver', 'postgresql', 'db2', 'mysql', 'mariadb'] as const
+export type CodeImportDatabase = (typeof CODE_IMPORT_DATABASES)[number]
+
+const Count = z.number().int().min(0)
+const Path = z.string().max(4_000)
+const Name = z.string().max(512)
+const Sha = z.string().regex(/^[0-9a-f]{40}$/)
+
+export const CodeImportVersion = z.strictObject({
+  id: Id,
+  number: z.number().int().min(1),
+  state: z.enum(CODE_IMPORT_VERSION_STATES),
+  /** Set for `failed`. */
+  failure: z.enum(CODE_IMPORT_FAILURES).nullable(),
+  fileName: z.string().max(255),
+  sizeBytes: Count,
+  createdAt: Timestamp,
+  /** null when that person's account is gone. */
+  createdByName: z.string().max(200).nullable(),
+  /** What the file says of itself and how much is in it; set for `ready`. */
+  ready: z
+    .strictObject({
+      commitSha: Sha,
+      at: Timestamp,
+      database: z.enum(CODE_IMPORT_DATABASES),
+      server: z.string().max(500),
+      /** The database's own name. */
+      name: Name,
+      /** When the script ran, as it wrote it; empty when it did not say. */
+      exportedAt: z.string().max(40),
+      objects: Count,
+      /** Objects whose text the database keeps encrypted or encoded. */
+      unreadable: Count,
+      /** Places where a value that looks like a secret was hidden. */
+      masked: Count,
+      /** Kinds and rights the person who ran the script did not have. */
+      missing: Count,
+      changes: z.strictObject({ added: Count, changed: Count, removed: Count }),
+    })
+    .nullable(),
+})
+export type CodeImportVersion = z.infer<typeof CodeImportVersion>
+
+export const CodeImport = z.strictObject({
+  id: Id,
+  projectId: Id,
+  kind: z.literal('database'),
+  /** The database's own name, or the file's until the first one was read. */
+  name: z.string().max(200),
+  /** The connection to the project (`specs.repositories.list`); null until a version is ready. */
+  repositoryId: Id.nullable(),
+  /** The repository's name everywhere else (`database/shop`); null until a version is ready. */
+  fullName: z.string().max(512).nullable(),
+  /** The newest version that is ready, and the newest upload when that is another one. */
+  current: CodeImportVersion.nullable(),
+  latest: CodeImportVersion.nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+})
+export type CodeImport = z.infer<typeof CodeImport>
+
+export const CodeImportList = z.strictObject({ items: z.array(CodeImport).max(CODE_IMPORT_LIMITS.perProject * 2) })
+export type CodeImportList = z.infer<typeof CodeImportList>
+
+export const CodeImportDetail = CodeImport.extend({
+  /** Newest first. */
+  versions: z.array(CodeImportVersion).max(CODE_IMPORT_LIMITS.versions * 2),
+})
+export type CodeImportDetail = z.infer<typeof CodeImportDetail>
+
+const listOf = <T extends z.ZodType>(item: T) => z.strictObject({ total: Count, items: z.array(item).max(CODE_IMPORT_LIMITS.listed) })
+
+/** Why a routine's text cannot be read in the database, in the export's words. */
+const UnreadableObject = z.strictObject({ path: Path, kind: z.string().max(200), name: Name, reason: z.string().max(200) })
+
+export const CodeImportVersionDetail = CodeImportVersion.extend({
+  /** Objects of each kind. */
+  kinds: z.array(z.strictObject({ kind: z.string().max(200), objects: Count })).max(200),
+  changedFiles: z.strictObject({ added: listOf(Path), changed: listOf(Path), removed: listOf(Path) }),
+  maskedPlaces: listOf(z.strictObject({ path: Path, line: z.number().int().min(1) })),
+  unreadableObjects: listOf(UnreadableObject),
+  /** What the script could not read, as the database said it. */
+  missingRights: z.array(z.strictObject({ what: Name, reason: z.string().max(1_000) })).max(200),
+})
+export type CodeImportVersionDetail = z.infer<typeof CodeImportVersionDetail>
+
+const FileName = z.string().trim().min(1).max(255).regex(/^[^\p{Cc}/\\]*$/u, { message: 'must be a file name' })
+
+export const CodeImportUploadBody = z.strictObject({
+  fileName: FileName,
+  contentType: z.enum(CODE_IMPORT_CONTENT_TYPES),
+  sizeBytes: z.number().int().min(1).max(CODE_IMPORT_LIMITS.fileBytes),
+  /** Of the file, in small hex letters. */
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+})
+export type CodeImportUploadBody = z.input<typeof CodeImportUploadBody>
+
+export const CodeImportUpload = z.strictObject({
+  import: CodeImport,
+  version: CodeImportVersion,
+  upload: z.strictObject({
+    /** The object to complete once the bytes are sent (`objects.complete`). */
+    objectId: Id,
+    url: z.string().max(8192),
+    method: z.literal('PUT'),
+    headers: z.record(z.string().max(100), z.string().max(1024)),
+    expiresAt: Timestamp,
+  }),
+})
+export type CodeImportUpload = z.infer<typeof CodeImportUpload>
+
+export const CodeImportFile = z.strictObject({
+  path: Path,
+  version: z.number().int().min(1),
+  commitSha: Sha,
+  sizeBytes: Count,
+  text: z.string(),
+  /** Its end is left out: it is larger than `CODE_IMPORT_LIMITS.shownBytes`. */
+  truncated: z.boolean(),
+})
+export type CodeImportFile = z.infer<typeof CodeImportFile>
+
+/** A routine as a list shows it. */
+export const ComparedRoutine = z.strictObject({
+  /** `procedure`, `function`, `package`, `package body`, `trigger`, `database trigger`… in small letters. */
+  kind: z.string().max(200),
+  schema: Name.nullable(),
+  name: Name,
+  /** A trigger's table, or what tells two of one name apart. */
+  detail: z.string().max(4_000).nullable(),
+  /** Its file in the import. */
+  path: Path,
+})
+export type ComparedRoutine = z.infer<typeof ComparedRoutine>
+
+export const DifferentRoutine = ComparedRoutine.extend({
+  /** Where the project's other repository has it. */
+  other: z.strictObject({ repositoryId: Id, path: Path, line: z.number().int().min(1), endLine: z.number().int().min(1) }),
+})
+export type DifferentRoutine = z.infer<typeof DifferentRoutine>
+
+/** Why a repository was not compared, or not fully. */
+export const COMPARISON_REPOSITORY_NOTES = ['not_read', 'too_many_files', 'part'] as const
+
+export const ComparedRepository = z.strictObject({
+  repositoryId: Id,
+  fullName: z.string().max(512),
+  /** The repository's page at its Git host: `<url>/blob/<commit>/<path>` is a file; null when it is not connected any more. */
+  url: z.string().max(2048).nullable(),
+  /** The commit that was read; null when it was not. */
+  commitSha: z.string().max(64).nullable(),
+  files: Count,
+  /** Routines found in them. */
+  routines: Count,
+  /** `not_read`: the host did not answer or the provider is not read here; `too_many_files`: only the first ones; `part`: files that could not be read. */
+  note: z.enum(COMPARISON_REPOSITORY_NOTES).nullable(),
+})
+export type ComparedRepository = z.infer<typeof ComparedRepository>
+
+export const CODE_COMPARISON_STATES = ['none', 'waiting', 'running', 'ready', 'failed'] as const
+export type CodeComparisonState = (typeof CODE_COMPARISON_STATES)[number]
+
+/** The database's routines against those of the project's other repositories. */
+export const CodeComparison = z.strictObject({
+  /** `none`: no version is ready yet. The result of the last one stays while a new one is made. */
+  state: z.enum(CODE_COMPARISON_STATES),
+  result: z
+    .strictObject({
+      version: z.number().int().min(1),
+      at: Timestamp,
+      same: Count,
+      different: listOf(DifferentRoutine),
+      onlyInDatabase: listOf(ComparedRoutine),
+      unreadable: listOf(ComparedRoutine),
+      repositories: z.array(ComparedRepository).max(100),
+    })
+    .nullable(),
+})
+export type CodeComparison = z.infer<typeof CodeComparison>
+
+const OrgProject = z.strictObject({ orgId: Id, projectId: Id })
+const OrgImport = z.strictObject({ orgId: Id, importId: Id })
+/** `<name>.git` */
+const GitParams = z.strictObject({ repository: z.string().max(200).regex(/^[A-Za-z0-9_.-]{1,100}\.git$/) })
+
+export const GIT_ADVERTISEMENT_TYPES = { 'git-upload-pack': 'application/x-git-upload-pack-advertisement', 'git-receive-pack': 'application/x-git-receive-pack-advertisement' } as const
+export const GIT_FETCH_REQUEST_TYPE = 'application/x-git-upload-pack-request'
+export const GIT_FETCH_RESULT_TYPE = 'application/x-git-upload-pack-result'
+
+export const SPECS_CODE_IMPORT_ROUTES = {
+  'specs.codeImports.list': defineRoute({
+    id: 'specs.codeImports.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/code-imports',
+    params: OrgProject,
+    response: CodeImportList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.codeImports.create': defineRoute({
+    id: 'specs.codeImports.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/code-imports',
+    params: OrgProject,
+    body: CodeImportUploadBody,
+    response: CodeImportUpload,
+    status: 201,
+    idempotency: { refuse: 'the answer holds a signed URL' },
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.codeImports.get': defineRoute({
+    id: 'specs.codeImports.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/code-imports/:importId',
+    params: OrgImport,
+    response: CodeImportDetail,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.codeImports.delete': defineRoute({
+    id: 'specs.codeImports.delete',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/code-imports/:importId',
+    params: OrgImport,
+    response: z.undefined(),
+    status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.codeImports.addVersion': defineRoute({
+    id: 'specs.codeImports.addVersion',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/code-imports/:importId/versions',
+    params: OrgImport,
+    body: CodeImportUploadBody,
+    response: CodeImportUpload,
+    status: 201,
+    idempotency: { refuse: 'the answer holds a signed URL' },
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.codeImports.version': defineRoute({
+    id: 'specs.codeImports.version',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/code-imports/:importId/versions/:number',
+    params: OrgImport.extend({ number: z.coerce.number().int().min(1).max(1_000_000) }),
+    response: CodeImportVersionDetail,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.codeImports.file': defineRoute({
+    id: 'specs.codeImports.file',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/code-imports/:importId/file',
+    params: OrgImport,
+    /** `commit`: the newest version when left out. */
+    query: z.strictObject({ path: z.string().min(1).max(4_000), commit: z.string().regex(/^[0-9a-f]{7,40}$/).optional() }),
+    response: CodeImportFile,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.codeImports.comparison': defineRoute({
+    id: 'specs.codeImports.comparison',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/code-imports/:importId/comparison',
+    params: OrgImport,
+    response: CodeComparison,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.codeImports.compare': defineRoute({
+    id: 'specs.codeImports.compare',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/code-imports/:importId/comparison',
+    params: OrgImport,
+    response: CodeComparison,
+    status: 202,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.codeImports.git.refs': defineRoute({
+    id: 'specs.codeImports.git.refs',
+    method: 'GET',
+    path: '/api/v1/git/database/:repository/info/refs',
+    params: GitParams,
+    query: z.strictObject({ service: z.enum(['git-upload-pack', 'git-receive-pack']) }),
+    response: { kind: 'stream', contentTypes: Object.values(GIT_ADVERTISEMENT_TYPES) },
+    auth: 'public',
+    scope: 'none',
+  }),
+  'specs.codeImports.git.fetch': defineRoute({
+    id: 'specs.codeImports.git.fetch',
+    method: 'POST',
+    path: '/api/v1/git/database/:repository/git-upload-pack',
+    params: GitParams,
+    response: { kind: 'stream', contentTypes: [GIT_FETCH_RESULT_TYPE] },
+    auth: 'public',
+    scope: 'none',
+    maxBodyBytes: 1 * MiB,
+    rawBody: { contentTypes: [GIT_FETCH_REQUEST_TYPE], timeoutSeconds: 600 },
+  }),
+} as const
