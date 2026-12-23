@@ -59,6 +59,7 @@ export function gitControls(role: OrgRole): GitControls {
 /** The words for an installation's account type and host. */
 export function installationTypeKey(inst: Pick<GitInstallation, 'provider' | 'accountType'>): string {
   if (inst.provider === 'gitlab') return 'web.settings.git.type.gitlab'
+  if (inst.provider === 'azure_devops') return 'web.settings.git.type.azureDevOps'
   if (inst.provider === 'generic') return 'web.settings.git.type.generic'
   return inst.accountType.toLowerCase() === 'organization' ? 'web.settings.git.type.githubOrganization' : 'web.settings.git.type.githubUser'
 }
@@ -88,6 +89,14 @@ export function suspendedFixUrl(inst: Pick<GitInstallation, 'provider' | 'accoun
   return inst.accountType.toLowerCase() === 'organization'
     ? `${origin}/organizations/${encodeURIComponent(inst.accountLogin)}/settings/installations`
     : `${origin}/settings/installations`
+}
+
+/** What a person still does at the host after a connection was removed here: the words of the answer's link. */
+export function removedLinkKey(inst: Pick<GitInstallation, 'provider' | 'connection'>): string {
+  if (inst.provider === 'github') return 'web.settings.git.uninstallLink'
+  // the page of the organisation's users: a service principal is one of them
+  if (inst.provider === 'azure_devops' && inst.connection?.signIn !== 'token') return 'web.settings.git.azure.removeUserLink'
+  return 'web.settings.git.revokeTokenLink'
 }
 
 /** The removal's answer link: only an http(s) address is shown as a link. */

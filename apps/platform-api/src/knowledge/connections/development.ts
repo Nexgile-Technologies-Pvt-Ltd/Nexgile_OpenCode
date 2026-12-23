@@ -15,9 +15,9 @@ export const FAKE_DOCUMENT_HOSTS = ['login.microsoftonline.com', 'graph.microsof
 /** A public address (of example.com's range, never called): the fake's own is this machine's, which the rules refuse. */
 const SHOWN_ADDRESS = '93.184.215.14'
 
-export function developmentRules(fakeUrl: string): FetchRules {
+export function developmentRules(fakeUrl: string, hosts: readonly string[] = FAKE_DOCUMENT_HOSTS): FetchRules {
   const fake = new URL(fakeUrl)
-  const isFake = (host: string) => (FAKE_DOCUMENT_HOSTS as readonly string[]).includes(host.toLowerCase())
+  const isFake = (host: string) => hosts.includes(host.toLowerCase())
   return {
     async resolve(host) {
       return isFake(host) ? [SHOWN_ADDRESS] : (await lookup(host, { all: true, verbatim: true })).map((a) => a.address)

@@ -10,7 +10,7 @@ import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { createElement } from 'react'
 import { render } from '../../specs/__tests__/fixtures'
 import { ConnectionFunctions } from '../pages/ConnectionFunctions'
-import { gitControls, gitlabFunctions, gitProblem, INSTALL_ERROR_KEYS, INSTALL_ERROR_OTHER_KEY, installationTypeKey, installReturnOf, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from '../pages/git-model'
+import { gitControls, gitlabFunctions, gitProblem, INSTALL_ERROR_KEYS, INSTALL_ERROR_OTHER_KEY, installationTypeKey, installReturnOf, removedLinkKey, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from '../pages/git-model'
 
 const words = en as Record<string, string>
 
@@ -78,13 +78,25 @@ describe('what an installation is', () => {
     expect(installationTypeKey({ provider: 'github', accountType: 'Organization' })).toBe('web.settings.git.type.githubOrganization')
     expect(installationTypeKey({ provider: 'github', accountType: 'User' })).toBe('web.settings.git.type.githubUser')
     expect(installationTypeKey({ provider: 'gitlab', accountType: 'group' })).toBe('web.settings.git.type.gitlab')
+    expect(installationTypeKey({ provider: 'azure_devops', accountType: 'organisation' })).toBe('web.settings.git.type.azureDevOps')
     expect(installationTypeKey({ provider: 'generic', accountType: 'host' })).toBe('web.settings.git.type.generic')
     expect(selectionKey('all')).toBe('web.settings.git.selection.all')
     expect(selectionKey('selected')).toBe('web.settings.git.selection.selected')
     expect(selectionKey(null)).toBeNull()
-    for (const key of ['web.settings.git.type.githubOrganization', 'web.settings.git.type.githubUser', 'web.settings.git.type.gitlab', 'web.settings.git.type.generic', 'web.settings.git.selection.all', 'web.settings.git.selection.selected']) {
+    for (const key of ['web.settings.git.type.githubOrganization', 'web.settings.git.type.githubUser', 'web.settings.git.type.gitlab', 'web.settings.git.type.azureDevOps', 'web.settings.git.type.generic', 'web.settings.git.selection.all', 'web.settings.git.selection.selected']) {
       expect(words[key], key).toBeString()
     }
+  })
+})
+
+describe('what is left to do at the host after a removal', () => {
+  test('uninstall the App, revoke the token, or take the application out of the Azure DevOps organisation', () => {
+    const connection = (signIn: 'token' | 'client_secret' | 'certificate') => ({ signIn }) as NonNullable<Parameters<typeof removedLinkKey>[0]['connection']>
+    expect(removedLinkKey({ provider: 'github', connection: null })).toBe('web.settings.git.uninstallLink')
+    expect(removedLinkKey({ provider: 'gitlab', connection: connection('token') })).toBe('web.settings.git.revokeTokenLink')
+    expect(removedLinkKey({ provider: 'azure_devops', connection: connection('token') })).toBe('web.settings.git.revokeTokenLink')
+    for (const signIn of ['client_secret', 'certificate'] as const) expect(removedLinkKey({ provider: 'azure_devops', connection: connection(signIn) })).toBe('web.settings.git.azure.removeUserLink')
+    for (const key of ['uninstallLink', 'revokeTokenLink', 'azure.removeUserLink']) expect(words[`web.settings.git.${key}`], key).toBeString()
   })
 })
 

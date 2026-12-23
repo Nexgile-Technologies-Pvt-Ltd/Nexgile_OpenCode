@@ -8,7 +8,7 @@ import type { KnowledgeSourceDeleteQuery, PlatformClient } from '@nexgile/platfo
 import { formatNumber } from '../../format'
 import { DangerButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
-import { Choice } from '../../settings/pages/ConnectionParts'
+import { Choice } from '../../settings/components/form-fields'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
 import { isLetGo, sourceProblem, type ConnectedSource } from './sources-model'

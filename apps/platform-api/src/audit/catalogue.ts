@@ -53,7 +53,7 @@ import {
   FEEDBACK_SOURCES,
   FEEDBACK_STATUSES,
   GIT_INSTALL_ERRORS,
-  GIT_PROVIDERS,
+  GIT_PROVIDERS, GIT_SIGN_INS,
   INVITABLE_ROLES,
   LEGAL_VERSION_PATTERN,
   LIBRARY_PUBLISH_SOURCES,
@@ -418,6 +418,9 @@ const SecretDetails = z.strictObject({ label: SecretLabel, scope: SecretScope, k
 
 /** PLT-05: a Git provider, GitHub's numeric installation id, and an `X-GitHub-Delivery` id. */
 const GitProvider = z.enum(GIT_PROVIDERS)
+/** The hosts connected with a credential of the customer's (PLT-06, RPO-3.1); GitHub is an App. */
+const TokenGitProvider = z.enum(['gitlab', 'generic', 'azure_devops'])
+const GitSignInKind = z.enum(GIT_SIGN_INS)
 const GitExternalId = z.string().max(64).regex(/^[0-9A-Za-z_@-]{1,64}$/)
 /** A Git host as connections store it: `hostname` or `hostname:port` (`unknown` before the URL could be read). */
 /** A Git host as `url-normalise.ts` writes it: a name or a bracketed IPv6 address, and a port other than 443. */
@@ -792,27 +795,28 @@ export const AUDIT_ACTIONS = {
   'git.connection.created': {
     targetType: 'git_installation',
     details: z.strictObject({
-      provider: z.enum(['gitlab', 'generic']),
+      provider: TokenGitProvider,
       host: GitHost,
-      kind: z.enum(['project', 'group', 'server']),
+      kind: z.enum(['project', 'group', 'server', 'organization']),
       scopes: z.array(z.string().max(64).regex(/^[a-z_]+$/)).max(50),
       expires_at: z.iso.datetime({ offset: true }).nullable(),
       repositories: Count,
-      validation_path: z.enum(['self', 'fallback', 'smart_http']),
+      validation_path: z.enum(['self', 'fallback', 'smart_http', 'organization']),
+      sign_in: GitSignInKind.optional(),
     }),
-    description: 'An admin connected a GitLab project or group, or a Git server, with an access token, after it was validated (PLT-06).',
+    description: 'An admin connected a GitLab project or group, or a Git server, with an access token, or an Azure DevOps organisation with a service principal or a personal token (`sign_in`), after it was validated (PLT-06, RPO-3.1).',
     sample: { provider: 'gitlab', host: 'gitlab.com', kind: 'project', scopes: ['read_api', 'read_repository', 'write_repository'], expires_at: '2027-11-30T23:59:59.999Z', repositories: 1, validation_path: 'self' },
   },
   'git.connection.token_rotated': {
     targetType: 'git_installation',
-    details: z.strictObject({ provider: z.enum(['gitlab', 'generic']), host: GitHost, scopes: z.array(z.string().max(64).regex(/^[a-z_]+$/)).max(50), expires_at: z.iso.datetime({ offset: true }).nullable() }),
+    details: z.strictObject({ provider: TokenGitProvider, host: GitHost, scopes: z.array(z.string().max(64).regex(/^[a-z_]+$/)).max(50), expires_at: z.iso.datetime({ offset: true }).nullable(), sign_in: GitSignInKind.optional() }),
     description: "An admin replaced a connection's token with a new one that was validated first (PLT-06).",
     sample: { provider: 'gitlab', host: 'gitlab.com', scopes: ['read_api', 'read_repository'], expires_at: null },
   },
   'git.connection.validation_failed': {
     targetType: 'git_installation',
     details: z.strictObject({
-      provider: z.enum(['gitlab', 'generic']),
+      provider: TokenGitProvider,
       host: GitHost,
       reason: z.string().max(40).regex(/^[a-z0-9_]+$/),
       operation: z.enum(['create', 'rotate', 'add_repositories', 'daily']),

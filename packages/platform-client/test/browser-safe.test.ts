@@ -711,6 +711,11 @@
  * page of a point, the Rules tab and the rule checks read, add 2,402 bytes minified and 517 gzip (727,573 and 170,018 on
  * Linux before them, with TRC-8; 729,975 and 170,535 with them), past 711 KB by 1,911 bytes. The budget is now 714 KB
  * minified; 167 KB gzip holds.
+ *
+ * RPO-3.1 (2026-12-23): an Azure DevOps connection (its three ways to sign in, what can be missing, and what a connection
+ * says of its application), which the Git settings page sends and shows, adds 1,315 bytes minified and 453 gzip (729,975 and
+ * 170,535 on Linux before them, with TRC-8; 731,290 and 170,988 with them), past 714 KB by 154 bytes. The budget is now 716
+ * KB minified and 168 KB gzip (714 and 167 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -726,7 +731,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 714 * 1024, gzipBytes: 167 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 716 * 1024, gzipBytes: 168 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

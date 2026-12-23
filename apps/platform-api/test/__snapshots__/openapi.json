@@ -12167,7 +12167,8 @@
                             "enum": [
                               "github",
                               "gitlab",
-                              "generic"
+                              "generic",
+                              "azure_devops"
                             ]
                           },
                           "fullName": {

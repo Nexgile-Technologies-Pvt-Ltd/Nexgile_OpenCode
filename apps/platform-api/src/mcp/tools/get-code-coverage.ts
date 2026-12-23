@@ -57,7 +57,7 @@ const NOT_COUNTED: Record<CodeCoverageError, string> = {
 }
 
 /** The words for a repository's Git host. */
-export const hostWords = (provider: SpecsRepositoryProvider | undefined): string => (provider === 'gitlab' ? 'GitLab' : provider === 'import' ? 'The imported database' : provider === 'generic' ? 'The Git host' : 'GitHub')
+export const hostWords = (provider: SpecsRepositoryProvider | undefined): string => (provider === 'gitlab' ? 'GitLab' : provider === 'import' ? 'The imported database' : provider === 'azure_devops' ? 'Azure DevOps' : provider === 'generic' ? 'The Git host' : 'GitHub')
 
 /** BRN-4: the repositories a tool did not read for the caller, by name. */
 export function notReadLine(notRead: ReadonlyArray<{ fullName: string }>): string {

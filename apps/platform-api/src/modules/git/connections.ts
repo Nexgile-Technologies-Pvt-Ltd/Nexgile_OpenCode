@@ -1,5 +1,6 @@
 /**
- * GitLab and generic connections (PLT-06 steps 1, 3 to 7): create, rotate, add and remove repositories, sync, branches.
+ * GitLab and generic connections (PLT-06 steps 1, 3 to 7), and Azure DevOps organisations (RPO-3.1): create, rotate, add
+ * and remove repositories, sync, branches.
  *
  * Everything that calls the host happens before the transaction that stores the result, so a refused token, a missing
  * scope or a host that may not be called stores nothing (400 `validation_failed` naming `baseUrl`, `token`,
@@ -10,18 +11,26 @@
  * - GitLab: the project of a project token, or the projects of a group token's group and subgroups (at most 2000,
  *   newest activity first; more answers the warning `project_limit_reached`), `external_id` `<project id>@<installation>`;
  * - generic: the clone URLs given, each proven readable with Git smart HTTP, `external_id` the SHA-256 of
- *   `<installation>\n<clone url>`, push per repository (`repositories.can_push`).
+ *   `<installation>\n<clone url>`, push per repository (`repositories.can_push`);
+ * - Azure DevOps: every repository of the organisation that the service principal can read (at most 2000, by project and
+ *   name), push per repository (`azure-devops/`).
  */
 import { createHash } from 'node:crypto'
 import type { Db, OrgTx } from '@nexgile/db'
+import type { AzureDevOpsSignIn } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
 import { SafeFetchError } from '../../http/safe-fetch.ts'
+import { developmentRules } from '../../knowledge/connections/development.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter, MetricsRegistry } from '../../observability/metrics.ts'
 import type { DecryptForOrg, EncryptForOrg } from '../../notifications/email-data.ts'
 import type { Notifier } from '../../notifications/notify.ts'
+import { AzureBusyError, PATIENCE_JOB_MS, type AzureShared } from './azure-devops/api.ts'
+import { AZURE_HOSTS, azureApi, azureProblem, azureRepo, createAzureShared, requireAzure } from './azure-devops/connection.ts'
+import { checkCredential, credentialOfInput, credentialOfStored, type AzureCredential, type StoredSignIn } from './azure-devops/entra.ts'
+import { inspectOrganisation, listAzureBranches, organisationOf, readRepositories, type AzureOrganisationInfo } from './azure-devops/organisation.ts'
 import type { GitHubRepoInput, InstallationRow } from './github/store.ts'
 import { getInstallation, removeMissingRepositories, removeRepositories, repositoriesByIds, upsertRepositories } from './github/store.ts'
 import {
@@ -39,7 +48,11 @@ import { fetchAdvertisement, probeRepository, SmartHttpError, type RepositoryPro
 import { credentialOf, encryptToken, insertCredential, replaceToken, tokenOf, type CredentialRow } from './token-store.ts'
 import { CLONE_URLS_MAX, normaliseBaseUrl, normaliseCloneUrl, repositoryNameOf, type NormalisedBase } from './url-normalise.ts'
 
-export type TokenProvider = 'gitlab' | 'generic'
+export const TOKEN_PROVIDERS = ['gitlab', 'generic', 'azure_devops'] as const
+export type TokenProvider = (typeof TOKEN_PROVIDERS)[number]
+export const isTokenProvider = (provider: string): provider is TokenProvider => (TOKEN_PROVIDERS as readonly string[]).includes(provider)
+/** The hosts that list a connection's repositories themselves; a generic server cannot. */
+const listsItself = (provider: TokenProvider) => provider !== 'generic'
 export type ConnectionWarning = 'project_limit_reached' | 'cannot_push' | 'clone_url_skipped'
 
 export interface GitTokenDeps {
@@ -50,6 +63,10 @@ export interface GitTokenDeps {
   encryptForOrg: EncryptForOrg
   decryptForOrg: DecryptForOrg
   now(): number
+  /** RPO-3.1: the access tokens and the waits of Azure DevOps connections, shared by this process. */
+  azure: AzureShared
+  /** The kill switch `cloud.azure_devops`; on when left out. */
+  azureEnabled?(orgId: string): boolean
   /** Tests: the resolver and fetch of the fake hosts (`PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` still applies). */
   fetchRules?: Pick<FetchRules, 'resolve' | 'fetch' | 'timeoutMs'>
   /** Each validation (`git_token_validations_total{provider,result}`). */
@@ -74,12 +91,13 @@ export function createGitTokenDeps(base: {
   registry: MetricsRegistry
   notifier?: Notifier
   now(): number
+  azureEnabled?(orgId: string): boolean
 }): GitTokenDeps {
   let counters = validationCounters.get(base.registry)
   if (!counters) {
     counters = {
-      validations: base.registry.counter('git_token_validations_total', 'Validations of GitLab and generic tokens, by provider and result (valid, invalid, unreachable).', ['provider', 'result']),
-      issued: base.registry.counter('git_credentials_issued_total', 'GitLab and generic tokens handed to runners (git-credentials), by provider.', ['provider']),
+      validations: base.registry.counter('git_token_validations_total', 'Validations of GitLab, generic and Azure DevOps credentials, by provider and result (valid, invalid, unreachable).', ['provider', 'result']),
+      issued: base.registry.counter('git_credentials_issued_total', 'Tokens of GitLab, generic and Azure DevOps connections handed to runners (git-credentials), by provider.', ['provider']),
       webhooks: base.registry.counter(
         'git_webhooks_total',
         'GitLab webhooks, by provider and result (accepted, duplicate, requeued, rejected, bad_request, dropped when received; done, ignored, failed, dead when processed).',
@@ -97,6 +115,10 @@ export function createGitTokenDeps(base: {
     encryptForOrg: (tx, c, p) => base.keys.encryptForOrg(tx, c, p),
     decryptForOrg: (tx, c, v) => base.keys.decryptForOrg(tx, c, v),
     now: base.now,
+    azure: createAzureShared(base.now),
+    // a developer's machine: Microsoft's hosts answer from the made-up Azure DevOps
+    ...(base.config.gitHosts.azureDevOpsFakeUrl ? { fetchRules: developmentRules(base.config.gitHosts.azureDevOpsFakeUrl, AZURE_HOSTS) } : {}),
+    ...(base.azureEnabled ? { azureEnabled: base.azureEnabled } : {}),
     onValidation: (provider, result) => validations.inc({ provider, result }),
     onIssued: (provider) => issued.inc({ provider }),
     onWebhook: (result) => webhooks.inc({ provider: 'gitlab', result }),
@@ -123,9 +145,9 @@ export function rulesOf(deps: GitTokenDeps): FetchRules {
   return { ...deps.fetchRules, allowAddresses: deps.config.gitHosts.allowPrivateAddresses }
 }
 
-/** 400 `validation_failed` with the input's path and message. */
-export function inputRefused(err: ConnectionInputError): ApiError {
-  return new ApiError('validation_failed', 'The connection could not be validated.', { details: [{ path: err.path, message: err.message }] })
+/** 400 `validation_failed` with the input's path and message; for Azure DevOps also the problem as a word (`AZURE_DEVOPS_PROBLEMS`). */
+export function inputRefused(err: ConnectionInputError, provider?: TokenProvider): ApiError {
+  return new ApiError('validation_failed', 'The connection could not be validated.', { details: [{ path: err.path, message: err.message, ...(provider === 'azure_devops' ? { reason: err.reason } : {}) }] })
 }
 
 export function gitlabRepo(p: GitLabProject, installationId: string, base: NormalisedBase): GitHubRepoInput | null {
@@ -193,28 +215,55 @@ interface Checked {
   scopes: string[]
   canPush: boolean
   tokenExpiresAt: Date | null
-  kind: 'project' | 'group' | 'server'
+  kind: 'project' | 'group' | 'server' | 'organization'
   namespace: string
   targetId: number | null
-  validationPath: 'self' | 'fallback' | 'smart_http'
+  validationPath: 'self' | 'fallback' | 'smart_http' | 'organization'
   gitlabProjects?: { projects: GitLabProject[]; limitReached: boolean }
   generic?: Array<{ cloneUrl: string; path: string; probe: RepositoryProbe }>
+  azure?: AzureOrganisationInfo
+  /** What is stored of it: the text to encrypt, and how it signs in when that is not a token. */
+  secretText: string
+  signIn?: StoredSignIn
 }
 
-async function check(deps: GitTokenDeps, provider: TokenProvider, base: NormalisedBase, token: string, username: string | undefined, cloneUrls: readonly string[] | undefined): Promise<Checked> {
+/** The ids at Azure DevOps of the repositories the connection has. */
+async function knownIds(tx: OrgTx, installationId: string): Promise<Set<string>> {
+  const rows = await tx.named('git_tokens.known_ids')<{ external_id: string }>`select external_id from repositories where installation_id = ${installationId} and removed_at is null`
+  return new Set(rows.map((r) => r.external_id.split('@')[0]!))
+}
+
+/** RPO-3.1: an Azure DevOps organisation with what signs in to it; the errors name what is missing. */
+async function checkAzure(deps: GitTokenDeps, base: NormalisedBase, input: AzureDevOpsSignIn, keep?: ReadonlySet<string>): Promise<Checked> {
+  const { credential, stored, secretText, expiresAt } = credentialOfInput(input)
+  try {
+    if (expiresAt && expiresAt.getTime() <= deps.now()) throw new ConnectionInputError('signIn.expiresAt', 'this day has passed', 'credential_expired')
+    const ends = checkCredential(credential, deps.now()).expiresAt ?? expiresAt
+    const api = azureApi(deps, rulesOf(deps), base.baseUrl, credential)
+    const azure = await inspectOrganisation(api, credential, keep)
+    deps.onValidation?.('azure_devops', 'valid')
+    return { base, username: GITLAB_GIT_USERNAME, scopes: [], canPush: azure.canPush, tokenExpiresAt: ends, kind: 'organization', namespace: api.organisation, targetId: null, validationPath: 'organization', azure, secretText, signIn: stored }
+  } catch (err) {
+    const problem = err instanceof ConnectionInputError ? { refused: true, error: err } : azureProblem(err)
+    deps.onValidation?.('azure_devops', problem?.refused === false ? 'unreachable' : 'invalid')
+    throw problem?.error ?? err
+  }
+}
+
+async function check(deps: GitTokenDeps, provider: Exclude<TokenProvider, 'azure_devops'>, base: NormalisedBase, token: string, username: string | undefined, cloneUrls: readonly string[] | undefined): Promise<Checked> {
   const rules = rulesOf(deps)
   try {
     if (provider === 'gitlab') {
       const info = await validateGitLabToken(base.baseUrl, token, rules)
       const list = await listGitLabProjects(base.baseUrl, token, { kind: info.kind, targetId: info.targetId }, rules)
       deps.onValidation?.(provider, 'valid')
-      return { base, username: GITLAB_GIT_USERNAME, scopes: info.scopes, canPush: info.canPush, tokenExpiresAt: info.expiresAt, kind: info.kind, namespace: info.namespace, targetId: info.targetId, validationPath: info.path, gitlabProjects: list }
+      return { base, username: GITLAB_GIT_USERNAME, scopes: info.scopes, canPush: info.canPush, tokenExpiresAt: info.expiresAt, kind: info.kind, namespace: info.namespace, targetId: info.targetId, validationPath: info.path, gitlabProjects: list, secretText: token }
     }
     if (!username) throw new ConnectionInputError('username', 'a generic connection needs the user name of its token', 'no_username')
     const probes = await probeAll(cloneUrls ?? [], base, { username, token }, rules)
     deps.onValidation?.(provider, 'valid')
     const canPush = probes.every((p) => p.probe.canPush)
-    return { base, username, scopes: canPush ? ['read_repository', 'write_repository'] : ['read_repository'], canPush, tokenExpiresAt: null, kind: 'server', namespace: base.host, targetId: null, validationPath: 'smart_http', generic: probes }
+    return { base, username, scopes: canPush ? ['read_repository', 'write_repository'] : ['read_repository'], canPush, tokenExpiresAt: null, kind: 'server', namespace: base.host, targetId: null, validationPath: 'smart_http', generic: probes, secretText: token }
   } catch (err) {
     deps.onValidation?.(provider, err instanceof HostUnavailableError ? 'unreachable' : 'invalid')
     if (err instanceof HostUnavailableError) throw new ConnectionInputError('baseUrl', 'host answered with a server error', err.reason)
@@ -250,23 +299,26 @@ async function auditRefusal(
 export async function createConnection(
   deps: GitTokenDeps,
   caller: Caller,
-  body: { provider: TokenProvider; baseUrl: string; token: string; username?: string; label: string; cloneUrls?: readonly string[] },
+  body: { baseUrl: string; label: string } & ({ provider: 'gitlab' | 'generic'; token: string; username?: string; cloneUrls?: readonly string[] } | { provider: 'azure_devops'; signIn: AzureDevOpsSignIn }),
 ): Promise<ConnectionResult> {
-  const base = normaliseBaseUrl(body.baseUrl)
+  if (body.provider === 'azure_devops') requireAzure(deps, caller.orgId)
+  const named = body.provider === 'azure_devops' ? organisationOf(body.baseUrl) : null
+  const base = named === null ? normaliseBaseUrl(body.baseUrl) : 'problem' in named ? named : normaliseBaseUrl(named.baseUrl)
   if ('problem' in base) {
-    await auditRefusal(deps, caller, body.provider, null, 'base_url_invalid', 'create', null)
-    throw inputRefused(new ConnectionInputError('baseUrl', `baseUrl ${base.problem}`, 'base_url_invalid'))
+    const reason = named === null ? 'base_url_invalid' : 'organisation_invalid'
+    await auditRefusal(deps, caller, body.provider, null, reason, 'create', null)
+    throw inputRefused(new ConnectionInputError('baseUrl', `baseUrl ${base.problem}`, reason), body.provider)
   }
   const label = body.label.trim()
   if (!label) throw inputRefused(new ConnectionInputError('label', 'label must not be blank', 'label_blank'))
   if (body.provider === 'gitlab' && body.username !== undefined) throw inputRefused(new ConnectionInputError('username', 'GitLab connections take no user name', 'username_not_allowed'))
   let checked: Checked
   try {
-    checked = await check(deps, body.provider, base, body.token, body.username, body.cloneUrls)
+    checked = body.provider === 'azure_devops' ? await checkAzure(deps, base, body.signIn) : await check(deps, body.provider, base, body.token, body.username, body.cloneUrls)
   } catch (err) {
     if (err instanceof ConnectionInputError) {
       await auditRefusal(deps, caller, body.provider, base.host, err.reason, 'create', null, err.detail)
-      throw inputRefused(err)
+      throw inputRefused(err, body.provider)
     }
     throw err
   }
@@ -286,12 +338,13 @@ export async function createConnection(
         host: base.host,
         username: checked.username,
         label,
-        tokenEncrypted: await encryptToken(tx, deps.encryptForOrg, installationId, body.token),
+        tokenEncrypted: await encryptToken(tx, deps.encryptForOrg, installationId, checked.secretText),
         scopes: checked.scopes,
         canPush: checked.canPush,
         targetId: checked.targetId,
         tokenExpiresAt: checked.tokenExpiresAt,
         validatedAt: at,
+        ...(checked.signIn ? { signIn: checked.signIn } : {}),
       })
       const ids = await storeRepositories(tx, installationId, body.provider, checked, base, at, warnings)
       await deps.auditSink.record(
@@ -309,6 +362,7 @@ export async function createConnection(
             expires_at: checked.tokenExpiresAt ? checked.tokenExpiresAt.toISOString() : null,
             repositories: ids.length,
             validation_path: checked.validationPath,
+            ...(checked.signIn ? { sign_in: checked.signIn.signIn } : {}),
           },
           ip: caller.ip,
           requestId: caller.requestId,
@@ -323,7 +377,7 @@ export async function createConnection(
   return { installationId, repositoryIds, warnings: [...warnings] }
 }
 
-/** Upserts the checked repositories of a connection; GitLab also marks the ones no longer listed removed. */
+/** Upserts the checked repositories of a connection; a host that lists them itself also marks the ones no longer listed removed. */
 async function storeRepositories(tx: OrgTx, installationId: string, provider: TokenProvider, checked: Checked, base: NormalisedBase, at: Date, warnings: Set<ConnectionWarning>, opts: { removeMissing?: boolean } = {}): Promise<string[]> {
   if (provider === 'gitlab') {
     const list = checked.gitlabProjects!
@@ -338,6 +392,21 @@ async function storeRepositories(tx: OrgTx, installationId: string, provider: To
     if (opts.removeMissing) await removeMissingRepositories(tx, installationId, repos.map((r) => r.externalId), at)
     return ids
   }
+  if (provider === 'azure_devops') {
+    const { repositories, limitReached } = checked.azure!
+    if (limitReached) warnings.add('project_limit_reached')
+    const organisation = base.baseUrl.split('/').at(-1)!
+    const repos = repositories.map((r) => azureRepo(r, organisation, installationId))
+    // the list shows the newest push first and then the newest id; Azure DevOps tells no push, so the first name gets the last id
+    const { ids } = await upsertRepositories(tx, installationId, 'azure_devops', [...repos].reverse(), at)
+    const rows = repos.map((r) => ({ external_id: r.externalId, can_push: r.canPush }))
+    await tx.named('git_tokens.repository_pushes')`
+      update repositories r set can_push = i.can_push
+      from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as i(external_id text, can_push boolean)
+      where r.installation_id = ${installationId} and r.provider = 'azure_devops' and r.external_id = i.external_id and r.can_push is distinct from i.can_push`
+    if (opts.removeMissing) await removeMissingRepositories(tx, installationId, repos.map((r) => r.externalId), at)
+    return ids
+  }
   const repos = checked.generic!.map((g) => genericRepo(g.cloneUrl, g.path, g.probe, installationId, base))
   const { ids } = await upsertRepositories(tx, installationId, 'generic', repos, at)
   for (const r of repos) {
@@ -349,37 +418,45 @@ async function storeRepositories(tx: OrgTx, installationId: string, provider: To
 /** A token connection of `tx`'s organisation (404 for GitHub installations and removed ones). */
 export async function connectionOf(tx: OrgTx, installationId: string, opts: { lock?: boolean } = {}): Promise<{ installation: InstallationRow; credential: CredentialRow }> {
   const installation = await getInstallation(tx, installationId)
-  if (!installation || installation.removedAt || (installation.provider !== 'gitlab' && installation.provider !== 'generic')) throw new ApiError('not_found')
+  if (!installation || installation.removedAt || !isTokenProvider(installation.provider)) throw new ApiError('not_found')
   const credential = await credentialOf(tx, installationId, opts)
   if (!credential) throw new ApiError('not_found')
   return { installation, credential }
 }
 
 /** A new token in place of the old one, validated first: a refused one answers 400 and the old token stays. */
-export async function rotateToken(deps: GitTokenDeps, caller: Caller, installationId: string, body: { token: string; username?: string }): Promise<ConnectionResult> {
-  const { installation, credential, cloneUrls } = await deps.db.withOrg(
+export async function rotateToken(deps: GitTokenDeps, caller: Caller, installationId: string, body: { token?: string | undefined; username?: string | undefined; signIn?: AzureDevOpsSignIn | undefined }): Promise<ConnectionResult> {
+  const { installation, credential, cloneUrls, known } = await deps.db.withOrg(
     caller.orgId,
     async (tx) => {
       const c = await connectionOf(tx, installationId)
-      const repos = await tx.named('git_tokens.repository_urls')<{ clone_url: string }>`
+      // only a generic connection's repositories are checked one by one
+      const repos = c.installation.provider !== 'generic' ? [] : await tx.named('git_tokens.repository_urls')<{ clone_url: string }>`
         select clone_url from repositories where installation_id = ${installationId} and removed_at is null order by clone_url`
-      return { ...c, cloneUrls: repos.map((r) => r.clone_url) }
+      return { ...c, cloneUrls: repos.map((r) => r.clone_url), known: c.installation.provider === 'azure_devops' ? await knownIds(tx, installationId) : undefined }
     },
     { name: 'git_tokens.rotate_read' },
   )
   const provider = installation.provider as TokenProvider
   const base = { baseUrl: credential.baseUrl, host: credential.host }
-  if (provider === 'gitlab' && body.username !== undefined) throw inputRefused(new ConnectionInputError('username', 'GitLab connections take no user name', 'username_not_allowed'))
+  if (provider !== 'generic' && body.username !== undefined) throw inputRefused(new ConnectionInputError('username', `${provider === 'gitlab' ? 'GitLab' : 'Azure DevOps'} connections take no user name`, 'username_not_allowed'), provider)
+  if (provider === 'azure_devops') requireAzure(deps, caller.orgId)
   let checked: Checked
   try {
-    checked = await check(deps, provider, base, body.token, provider === 'generic' ? (body.username ?? credential.username) : undefined, cloneUrls)
+    if (provider === 'azure_devops') {
+      if (!body.signIn) throw new ConnectionInputError('signIn', 'an Azure DevOps connection needs signIn', 'sign_in_missing')
+      checked = await checkAzure(deps, base, body.signIn, known)
+    } else {
+      if (body.token === undefined) throw new ConnectionInputError('token', 'this connection needs a token', 'token_missing')
+      checked = await check(deps, provider, base, body.token, provider === 'generic' ? (body.username ?? credential.username) : undefined, cloneUrls)
+    }
     if (provider === 'gitlab' && (checked.targetId !== credential.targetId || checked.kind !== installation.accountType)) {
       throw new ConnectionInputError('token', `the new token reaches another ${checked.kind} than this connection's`, 'other_target')
     }
   } catch (err) {
     if (err instanceof ConnectionInputError) {
       await auditRefusal(deps, caller, provider, credential.host, err.reason, 'rotate', installationId, err.detail)
-      throw inputRefused(err)
+      throw inputRefused(err, provider)
     }
     throw err
   }
@@ -390,8 +467,8 @@ export async function rotateToken(deps: GitTokenDeps, caller: Caller, installati
     caller.orgId,
     async (tx) => {
       await connectionOf(tx, installationId, { lock: true })
-      await replaceToken(tx, installationId, { tokenEncrypted: await encryptToken(tx, deps.encryptForOrg, installationId, body.token), username: checked.username, scopes: checked.scopes, canPush: checked.canPush, tokenExpiresAt: checked.tokenExpiresAt, validatedAt: at })
-      const ids = await storeRepositories(tx, installationId, provider, checked, base, at, warnings, { removeMissing: provider === 'gitlab' })
+      await replaceToken(tx, installationId, { tokenEncrypted: await encryptToken(tx, deps.encryptForOrg, installationId, checked.secretText), username: checked.username, scopes: checked.scopes, canPush: checked.canPush, tokenExpiresAt: checked.tokenExpiresAt, validatedAt: at, ...(checked.signIn ? { signIn: checked.signIn } : {}) })
+      const ids = await storeRepositories(tx, installationId, provider, checked, base, at, warnings, { removeMissing: listsItself(provider) })
       await deps.auditSink.record(
         {
           action: 'git.connection.token_rotated',
@@ -399,7 +476,7 @@ export async function rotateToken(deps: GitTokenDeps, caller: Caller, installati
           actor: { type: 'user', id: caller.userId },
           target: { type: 'git_installation', id: installationId },
           outcome: 'success',
-          details: { provider, host: credential.host, scopes: checked.scopes, expires_at: checked.tokenExpiresAt ? checked.tokenExpiresAt.toISOString() : null },
+          details: { provider, host: credential.host, scopes: checked.scopes, expires_at: checked.tokenExpiresAt ? checked.tokenExpiresAt.toISOString() : null, ...(checked.signIn ? { sign_in: checked.signIn.signIn } : {}) },
           ip: caller.ip,
           requestId: caller.requestId,
         },
@@ -412,6 +489,9 @@ export async function rotateToken(deps: GitTokenDeps, caller: Caller, installati
   return { installationId, repositoryIds, warnings: [...warnings] }
 }
 
+const notGeneric = (provider: string) =>
+  new ApiError('conflict', provider === 'azure_devops' ? 'Azure DevOps connections list their repositories themselves.' : 'GitLab connections list their projects themselves.', { details: { reason: 'not_generic' } })
+
 /** Generic: more repositories, each proven readable with the connection's token. */
 export async function addRepositories(deps: GitTokenDeps, caller: Caller, installationId: string, cloneUrls: readonly string[]): Promise<ConnectionResult> {
   const { installation, credential, token } = await deps.db.withOrg(
@@ -422,7 +502,7 @@ export async function addRepositories(deps: GitTokenDeps, caller: Caller, instal
     },
     { name: 'git_tokens.add_read' },
   )
-  if (installation.provider !== 'generic') throw new ApiError('conflict', 'GitLab connections list their projects themselves.', { details: { reason: 'not_generic' } })
+  if (installation.provider !== 'generic') throw notGeneric(installation.provider)
   if (credential.state !== 'valid') throw new ApiError('conflict', 'The connection\'s token is not valid; rotate it first.', { details: { reason: 'credential_invalid' } })
   const base = { baseUrl: credential.baseUrl, host: credential.host }
   let probes: Checked['generic']
@@ -468,7 +548,7 @@ export async function addRepositories(deps: GitTokenDeps, caller: Caller, instal
 /** Generic: one repository less (marked removed; its workspaces lose it through PLT-05's hook). */
 export async function removeRepository(tx: OrgTx, deps: GitTokenDeps, caller: Caller, installationId: string, repositoryId: string): Promise<string[]> {
   const { installation } = await connectionOf(tx, installationId)
-  if (installation.provider !== 'generic') throw new ApiError('conflict', 'GitLab connections list their projects themselves.', { details: { reason: 'not_generic' } })
+  if (installation.provider !== 'generic') throw notGeneric(installation.provider)
   const [repo] = await repositoriesByIds(tx, [repositoryId])
   if (!repo || repo.installationId !== installationId || repo.removedAt) throw new ApiError('not_found')
   const removed = await removeRepositories(tx, installationId, [repo.externalId], new Date(deps.now()))
@@ -480,8 +560,8 @@ export async function removeRepository(tx: OrgTx, deps: GitTokenDeps, caller: Ca
 }
 
 /**
- * The 6-hourly (and on demand) sync of a connection: GitLab lists its projects again, generic re-reads each
- * repository's default branch and push right. A host that is down leaves the list as it is (`synced_at` stays).
+ * The 6-hourly (and on demand) sync of a connection: GitLab lists its projects again, Azure DevOps its repositories,
+ * generic re-reads each repository's default branch and push right. A host that is down leaves the list as it is (`synced_at` stays).
  * Returns the ids of repositories marked removed (for PLT-05's hook), or null when nothing could be synced.
  */
 export async function syncConnection(
@@ -498,25 +578,29 @@ export async function syncConnection(
       const credential = await credentialOf(tx, installationId)
       if (!credential || credential.state !== 'valid') return null
       const repos = await tx.named('git_tokens.repository_urls')<{ clone_url: string }>`select clone_url from repositories where installation_id = ${installationId} and removed_at is null order by clone_url`
-      return { installation, credential, token: await tokenOf(tx, deps.decryptForOrg, installationId), cloneUrls: repos.map((r) => r.clone_url) }
+      return { installation, credential, token: await tokenOf(tx, deps.decryptForOrg, installationId), cloneUrls: repos.map((r) => r.clone_url), known: installation.provider === 'azure_devops' ? await knownIds(tx, installationId) : undefined }
     },
     { name: 'git_tokens.sync_read' },
   )
   if (!read || !read.token) return null
   const provider = read.installation.provider as TokenProvider
+  if (provider === 'azure_devops' && deps.azureEnabled && !deps.azureEnabled(orgId)) return null
   const base = { baseUrl: read.credential.baseUrl, host: read.credential.host }
   const rules = rulesOf(deps)
   let checked: Checked
   try {
     if (provider === 'gitlab') {
       const list = await listGitLabProjects(base.baseUrl, read.token, { kind: read.installation.accountType as 'project' | 'group', targetId: read.credential.targetId! }, rules)
-      checked = { base, username: read.credential.username, scopes: read.credential.scopes, canPush: read.credential.canPush, tokenExpiresAt: read.credential.tokenExpiresAt, kind: 'project', namespace: '', targetId: read.credential.targetId, validationPath: 'self', gitlabProjects: list }
+      checked = { base, username: read.credential.username, scopes: read.credential.scopes, canPush: read.credential.canPush, tokenExpiresAt: read.credential.tokenExpiresAt, kind: 'project', namespace: '', targetId: read.credential.targetId, validationPath: 'self', gitlabProjects: list, secretText: '' }
+    } else if (provider === 'azure_devops') {
+      const azure = await readRepositories(azureApi(deps, rules, base.baseUrl, credentialOfStored(read.credential, read.token), PATIENCE_JOB_MS), read.known)
+      checked = { base, azure } as Checked
     } else {
       if (read.cloneUrls.length === 0) return { removed: [], total: 0 }
       checked = { generic: await probeAll(read.cloneUrls, base, { username: read.credential.username, token: read.token }, rules) } as Checked
     }
   } catch (err) {
-    deps.logger.warn('Git connection not synced', { event: 'git_connection_sync_failed', installation_id: installationId, provider, reason: err instanceof ConnectionInputError || err instanceof HostUnavailableError ? err.reason : err instanceof SafeFetchError ? err.reason : 'error' })
+    deps.logger.warn('Git connection not synced', { event: 'git_connection_sync_failed', installation_id: installationId, provider, reason: err instanceof ConnectionInputError || err instanceof HostUnavailableError ? err.reason : err instanceof SafeFetchError ? err.reason : (azureProblem(err)?.error.reason ?? 'error') })
     return null
   }
   const at = new Date(deps.now())
@@ -524,7 +608,7 @@ export async function syncConnection(
     orgId,
     async (tx) => {
       const before = new Set((await tx.named('git_tokens.live_ids')<{ id: string }>`select id from repositories where installation_id = ${installationId} and removed_at is null`).map((r) => r.id))
-      const ids = await storeRepositories(tx, installationId, provider, checked, base, at, new Set(), { removeMissing: provider === 'gitlab' })
+      const ids = await storeRepositories(tx, installationId, provider, checked, base, at, new Set(), { removeMissing: listsItself(provider) })
       const after = new Set((await tx.named('git_tokens.live_ids')<{ id: string }>`select id from repositories where installation_id = ${installationId} and removed_at is null`).map((r) => r.id))
       const removed = [...before].filter((id) => !after.has(id))
       // in the same transaction, with the time the rows were marked removed at (PLT-05's job finds them by it)
@@ -535,8 +619,9 @@ export async function syncConnection(
   )
 }
 
-/** Branches of a GitLab or generic repository (the route caches them 60 s); the host is called outside the transaction. */
+/** Branches of a GitLab, Azure DevOps or generic repository (the route caches them 60 s); the host is called outside the transaction. */
 export async function tokenBranches(deps: GitTokenDeps, orgId: string, repo: { installationId: string; provider: string; externalId: string; cloneUrl: string }): Promise<Array<{ name: string; sha: string; protected: boolean }>> {
+  if (repo.provider === 'azure_devops') requireAzure(deps, orgId)
   const { credential, token } = await deps.db.withOrg(
     orgId,
     async (tx) => {
@@ -550,11 +635,16 @@ export async function tokenBranches(deps: GitTokenDeps, orgId: string, repo: { i
   const rules = rulesOf(deps)
   try {
     if (repo.provider === 'gitlab') return await listGitLabBranches(credential.baseUrl, token!, Number(repo.externalId.split('@')[0]), rules)
+    if (repo.provider === 'azure_devops') return await listAzureBranches(azureApi(deps, rules, credential.baseUrl, credentialOfStored(credential, token!)), repo.externalId.split('@')[0]!)
     const ad = await fetchAdvertisement(repo.cloneUrl, 'git-upload-pack', { username: credential.username, token: token! }, rules)
     return ad.branches.map((b) => ({ name: b.name.slice(0, 255), sha: b.sha.slice(0, 64), protected: false }))
   } catch (err) {
     if (err instanceof ConnectionInputError && err.path === 'token') throw new ApiError('conflict', 'The host refused the connection\'s token.', { details: { reason: 'credential_invalid' } })
-    if (err instanceof SmartHttpError && err.reason === 'unauthorized') throw new ApiError('conflict', 'The host refused the connection\'s token.', { details: { reason: 'credential_invalid' } })
+    if ((err instanceof SmartHttpError && err.reason === 'unauthorized') || azureProblem(err)?.refused) throw new ApiError('conflict', 'The host refused the connection\'s token.', { details: { reason: 'credential_invalid' } })
+    if (err instanceof AzureBusyError) {
+      const seconds = Math.max(1, Math.ceil((err.resetAt - deps.now()) / 1000))
+      throw new ApiError('unavailable', err.message, { headers: { 'Retry-After': String(seconds) }, details: { retryAfterSeconds: seconds, reason: 'git_host_unavailable' } })
+    }
     throw new ApiError('unavailable', 'The Git host could not be reached.', { headers: { 'Retry-After': '30' }, details: { retryAfterSeconds: 30, reason: 'git_host_unavailable' } })
   }
 }

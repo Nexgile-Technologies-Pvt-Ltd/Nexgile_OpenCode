@@ -28,7 +28,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { repositoryNotRead } from '../agent-jobs/person-scope.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { GitLabAccessError, GitLabHostRateLimitError, GitLabHostRequestError, GitLabScopeError } from '../repo-sync/gitlab-host-client.ts'
-import type { ConnectedRepository } from '../repo-sync/store.ts'
+import { readsFilesOf, type ConnectedRepository } from '../repo-sync/store.ts'
 import type { CheckedCode } from './rows.ts'
 
 /** The longest a call waits for the host, in all: the rest is checked later. */
@@ -115,7 +115,7 @@ export async function codeRepositories(tx: OrgTx, projectId: string): Promise<Co
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} order by (r.provider = 'import'), c.created_at, c.id limit ${REPOSITORIES_MAX}`
   return rows.map((r) => {
     const [owner, name] = r.fullName.split('/')
-    return { ...r, owner: owner ?? '', name: name ?? '', silent: r.removed || r.provider === 'generic' }
+    return { ...r, owner: owner ?? '', name: name ?? '', silent: r.removed || !readsFilesOf(r.provider) }
   })
 }
 

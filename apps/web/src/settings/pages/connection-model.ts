@@ -16,6 +16,7 @@ import {
   type KnowledgeConnectionRight,
 } from '@nexgile/platform-client'
 import { codeOf, reasonOf } from '../../shell/errors'
+import type { FieldProblems } from '../components/use-checked-form'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import { expiresAtOf, startOfLocalDay, type FieldProblem } from './secret-rules'
 
@@ -232,7 +233,7 @@ export interface ConnectionForm {
   places: string
 }
 export type ConnectionField = Exclude<keyof ConnectionForm, 'kind' | 'proof'>
-export type FormProblems = Partial<Record<ConnectionField, FieldProblem>>
+export type FormProblems = FieldProblems<ConnectionField>
 
 export const emptyForm = (kind: KnowledgeConnectionKind = 'sharepoint'): ConnectionForm => ({
   kind,
@@ -258,10 +259,29 @@ const TENANT = /^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[a-z0-9](?:[a-z0
 const GUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const PRINTABLE = /^[\x21-\x7e]+$/
 
-function secretProblem(value: string, empty: string): FieldProblem | null {
+export const isTenant = (text: string): boolean => TENANT.test(text.trim())
+/** An application's id in Microsoft Entra ID. */
+export const isAppId = (text: string): boolean => GUID.test(text.trim())
+
+export function secretProblem(value: string, empty: string, max: number = KNOWLEDGE_CONNECTION_LIMITS.secretChars): FieldProblem | null {
   const text = value.trim()
   if (!text) return { key: empty }
-  return text.length < 8 || text.length > KNOWLEDGE_CONNECTION_LIMITS.secretChars || !PRINTABLE.test(text) ? { key: 'web.settings.connections.form.secretInvalid' } : null
+  return text.length < 8 || text.length > max || !PRINTABLE.test(text) ? { key: 'web.settings.connections.form.secretInvalid' } : null
+}
+
+/** A certificate and its key as text; whether they fit each other is the server's to say. */
+export function certificateProblems(form: { certificate: string; privateKey: string }): FieldProblems<'certificate' | 'privateKey'> {
+  const out: FieldProblems<'certificate' | 'privateKey'> = {}
+  if (!/^\s*-----BEGIN CERTIFICATE-----/.test(form.certificate) || form.certificate.length > KNOWLEDGE_CONNECTION_LIMITS.pemChars) out.certificate = { key: 'web.settings.connections.problem.certificateInvalid' }
+  if (!/^\s*-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(form.privateKey) || form.privateKey.length > KNOWLEDGE_CONNECTION_LIMITS.pemChars) out.privateKey = { key: 'web.settings.connections.problem.keyInvalid' }
+  return out
+}
+
+/** The day a credential ends, when one is given. */
+export function endsProblem(ends: string, now: Date): FieldProblem | null {
+  if (!ends) return null
+  const day = startOfLocalDay(ends)
+  return !day || day.getTime() <= now.getTime() ? { key: 'web.settings.connections.form.endsPast' } : null
 }
 
 /** The credential's fields, for the kind and the way of the form. */
@@ -273,15 +293,10 @@ function credentialProblems(form: ConnectionForm, now: Date): FormProblems {
   } else if (form.proof === 'secret') {
     const secret = secretProblem(form.secret, 'web.settings.connections.form.secretMissing')
     if (secret) out.secret = secret
-  } else {
-    if (!/^\s*-----BEGIN CERTIFICATE-----/.test(form.certificate) || form.certificate.length > KNOWLEDGE_CONNECTION_LIMITS.pemChars) out.certificate = { key: 'web.settings.connections.problem.certificateInvalid' }
-    if (!/^\s*-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(form.privateKey) || form.privateKey.length > KNOWLEDGE_CONNECTION_LIMITS.pemChars) out.privateKey = { key: 'web.settings.connections.problem.keyInvalid' }
-  }
+  } else Object.assign(out, certificateProblems(form))
   // a certificate says its end itself
-  if (form.ends && !(form.kind === 'sharepoint' && form.proof === 'certificate')) {
-    const day = startOfLocalDay(form.ends)
-    if (!day || day.getTime() <= now.getTime()) out.ends = { key: 'web.settings.connections.form.endsPast' }
-  }
+  const ends = form.kind === 'sharepoint' && form.proof === 'certificate' ? null : endsProblem(form.ends, now)
+  if (ends) out.ends = ends
   return out
 }
 
@@ -309,8 +324,8 @@ export function connectProblems(form: ConnectionForm, taken: readonly string[], 
     ...(name ? { name } : {}),
     ...(form.kind === 'sharepoint'
       ? {
-          ...(TENANT.test(form.tenant.trim()) ? {} : { tenant: { key: 'web.settings.connections.form.tenantInvalid' } }),
-          ...(GUID.test(form.clientId.trim()) ? {} : { clientId: { key: 'web.settings.connections.form.clientIdInvalid' } }),
+          ...(isTenant(form.tenant) ? {} : { tenant: { key: 'web.settings.connections.form.tenantInvalid' } }),
+          ...(isAppId(form.clientId) ? {} : { clientId: { key: 'web.settings.connections.form.clientIdInvalid' } }),
         }
       : !hasAddress(form.kind) || form.address.trim() ? {} : { address: { key: 'web.settings.connections.form.addressMissing' } }),
     ...credentialProblems(form, now),
@@ -321,7 +336,7 @@ export function connectProblems(form: ConnectionForm, taken: readonly string[], 
 /** What is wrong with a new credential of a connection that exists; an empty app id keeps the app. */
 export function credentialFormProblems(form: ConnectionForm, now: Date): FormProblems {
   return {
-    ...(form.kind === 'sharepoint' && form.clientId.trim() && !GUID.test(form.clientId.trim()) ? { clientId: { key: 'web.settings.connections.form.clientIdInvalid' } } : {}),
+    ...(form.kind === 'sharepoint' && form.clientId.trim() && !isAppId(form.clientId) ? { clientId: { key: 'web.settings.connections.form.clientIdInvalid' } } : {}),
     ...credentialProblems(form, now),
   }
 }

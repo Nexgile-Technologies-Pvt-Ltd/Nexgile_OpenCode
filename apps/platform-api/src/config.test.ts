@@ -1585,6 +1585,15 @@ describe('private Git hosts (PLT-06)', () => {
     }
     expect(redactedConfig(loadConfig({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: '10.0.0.0/8' })).git_allow_private_addresses).toEqual(['10.0.0.0/8'])
   })
+
+  test('the made-up Azure DevOps (RPO-3) is for development and tests: refused in staging and production, and only an http address', () => {
+    for (const env of ['development', 'test']) expect(loadConfig({ NEXGILE_ENV: env, AZURE_DEVOPS_FAKE_URL: ' http://127.0.0.1:4141 ' }).gitHosts.azureDevOpsFakeUrl).toBe('http://127.0.0.1:4141')
+    expect(loadConfig({ AZURE_DEVOPS_FAKE_URL: ' ' }).gitHosts).toEqual({ allowPrivateAddresses: [] })
+    for (const env of ['staging', 'production']) expect(problems({ NEXGILE_ENV: env, AZURE_DEVOPS_FAKE_URL: 'http://127.0.0.1:4141' }).join('\n')).toContain(`AZURE_DEVOPS_FAKE_URL: refused in ${env}`)
+    for (const bad of ['https://127.0.0.1:4141', 'http://a:b@127.0.0.1:4141', 'http://127.0.0.1:4141/path', 'nonsense']) {
+      expect(problems({ AZURE_DEVOPS_FAKE_URL: bad }).join('\n')).toContain('AZURE_DEVOPS_FAKE_URL: must be an http address without a path')
+    }
+  })
 })
 
 describe('NEXGILE_CLOUD (PLT-19)', () => {

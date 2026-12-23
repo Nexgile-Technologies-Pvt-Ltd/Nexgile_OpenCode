@@ -38,7 +38,7 @@ function Item({ item, onImport }: { item: StatusItem; onImport: ((importId: stri
   const { t } = useTranslation()
   switch (item.kind) {
     case 'removed':
-      return <span data-repo-status="removed">{t(item.provider === 'gitlab' ? 'specs.repo.status.removedGitLab' : 'specs.repo.status.removed')}</span>
+      return <span data-repo-status="removed">{t(item.provider === 'gitlab' ? 'specs.repo.status.removedGitLab' : item.provider === 'azure_devops' ? 'specs.repo.status.removedAzureDevOps' : 'specs.repo.status.removed')}</span>
     case 'neverSynced':
       return <span data-repo-status="neverSynced">{t('specs.repo.status.neverSynced')}</span>
     case 'inSync':

@@ -114,7 +114,7 @@ describe('runDoctor', () => {
   it('checks every plan port, the otel ports only with --profile=otel, and honours overrides', async () => {
     const asked: number[] = []
     await run({ portInUse: async p => { asked.push(p); return false } })
-    expect(asked.sort((a, b) => a - b)).toEqual([1025, 4100, 4101, 4110, 4111, 4112, 4120, 4130, 4140, 5180, 5181, 5442, 8025, 9100, 9101, 9400, 9500, 9501])
+    expect(asked.sort((a, b) => a - b)).toEqual([1025, 4100, 4101, 4110, 4111, 4112, 4120, 4130, 4140, 4141, 5180, 5181, 5442, 8025, 9100, 9101, 9400, 9500, 9501])
     const withOtel: number[] = []
     await run({ portInUse: async p => { withOtel.push(p); return false } }, { profiles: ['otel'] })
     expect(withOtel).toContain(4318)

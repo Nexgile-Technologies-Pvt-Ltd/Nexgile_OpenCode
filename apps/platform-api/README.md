@@ -3231,6 +3231,28 @@ push is `ignored` and nothing is looked at. Logs `git.pushes.sweep`, `git.pushes
 `git_push_looks_total{result}`. Tests: `push.test.ts` (messages of both hosts), `test/gitlab-pushes.integration.ts` and
 `apps/web/e2e/specs/specs-gitlab-pushes.e2e.ts`.
 
+### Azure DevOps
+
+`src/modules/git/azure-devops/` (RPO-3.1, #970; migration `0261_azure_devops.sql`; [docs/cloud/git-hosts.md](../../docs/cloud/git-hosts.md#azure-devops-services),
+for a customer's administrator [docs/cloud/azure-devops.md](../../docs/cloud/azure-devops.md)): an Azure DevOps Services organisation
+as a connection beside GitLab's, through the same routes, table, jobs and audit actions (`connections.ts`).
+
+- **Sign-in** (`entra.ts`): a service principal of the customer's Microsoft Entra tenant, by a certificate (PS256) or a client
+  secret, or a person's token. Access tokens last an hour, are kept in memory only (`EntraTokens`), and are asked for once
+  however many calls wait. What is stored is encrypted as GitLab's token is.
+- **Calls** (`api.ts`, `AzureDevOpsApi`): `dev.azure.com` and `vsaex.dev.azure.com` through `safeFetch`. `Retry-After` is
+  honoured with every status, 200 included, and calls are spread out when `X-RateLimit-Remaining` runs low (`AzurePace`, one per
+  identity in an organisation, in this process). A request waits at most 15 seconds, a job 2 minutes; then `AzureBusyError`.
+- **The check** (`organisation.ts`, `inspectOrganisation`): tenant, credential, organisation, access level, project, in this
+  order. What is missing is a 400 whose details name the form's field and one of `AZURE_DEVOPS_PROBLEMS`. At most 2,000
+  repositories; push rights are read 500 repositories at a time.
+- **Names**: `repositories.full_name` is `<organisation>/<project>/<repository>` as people see it, with spaces and Unicode;
+  addresses are percent-encoded (`repositoryAddress`). `external_id` is Azure DevOps' id, so a renamed repository stays.
+
+Rollout flag `cloud.azure_devops`, off by default: off, connecting is 403 `feature_disabled` and the jobs skip these
+connections. The fake is `test/fakes/fake-azure-devops.ts`, in the local stack `infra/dev/fake-azure-devops.ts`
+(`AZURE_DEVOPS_FAKE_URL`). Tests: `azure-devops.test.ts`, `test/azure-devops.integration.ts` and `apps/web/e2e/azure-devops.e2e.ts`.
+
 ### Demands
 
 `src/specs/demands/` (SCP-1, #1047 and #1048; SCP-2, #1049; migrations `0201_demands.sql`, `0216_demand_requirements.sql` and

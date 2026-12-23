@@ -150,10 +150,13 @@ export const TABLE_FILES: Record<string, TableFile> = {
       'last_error',
       'rotated_at',
       'created_at',
+      'sign_in',
+      'tenant',
+      'client_id',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_git_token_credentials')<Row>`
       select installation_id, org_id, base_url, host, username, label, scopes, can_push, target_id, token_expires_at, state, validated_at,
-        last_error, rotated_at, created_at
+        last_error, rotated_at, created_at, sign_in, tenant, client_id
       from git_token_credentials
       where org_id = ${tx.orgId} and (${afterId(after, 'installation_id')}::uuid is null or installation_id > ${afterId(after, 'installation_id')}::uuid)
       order by installation_id limit ${limit}`,

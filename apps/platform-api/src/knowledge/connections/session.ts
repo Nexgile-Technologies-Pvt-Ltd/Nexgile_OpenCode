@@ -116,7 +116,7 @@ export function readCertificate(credential: { certificate: string; privateKey: s
 }
 
 /** The signed statement that stands in for a secret, as Microsoft describes it (PS256, `x5t#S256`). */
-async function assertionOf(credential: { certificate: string; privateKey: string }, clientId: string, audience: string, now: number): Promise<string> {
+export async function assertionOf(credential: { certificate: string; privateKey: string }, clientId: string, audience: string, now: number): Promise<string> {
   const { thumbprint, key } = readCertificate(credential)
   const at = Math.floor(now / 1000)
   return new SignJWT({})
@@ -136,7 +136,7 @@ async function assertionOf(credential: { certificate: string; privateKey: string
 const retryAfterOf = (res: SafeResponse): string | null => res.headers.get('retry-after')?.slice(0, 40) ?? null
 
 /** Entra ID's error numbers (https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes); any other is a refused credential. */
-function signInProblem(res: SafeResponse): ConnectionProblem {
+export function signInProblem(res: SafeResponse): ConnectionProblem {
   if (res.status === 429) return new BusyProblem('too_many_requests', 'Microsoft asks us to wait before we sign in again.', retryAfterOf(res))
   if (res.status === 503) return new BusyProblem('unreachable', 'Microsoft could not answer the sign-in.', retryAfterOf(res))
   if (res.status >= 500) return new ConnectionProblem('unreachable', 'Microsoft could not answer the sign-in.')

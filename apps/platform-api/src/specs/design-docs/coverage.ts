@@ -56,7 +56,7 @@ import { classifyPath, LeftOutCounter, leftOutLabel, manyUnknownTypes, type Left
 import type { RuleVerdict } from '@nexgile/shared/codebase-index/repository-rules'
 import type { Logger } from '../../observability/logger.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
-import type { ConnectedRepository } from '../repo-sync/store.ts'
+import { readsFilesOf, type ConnectedRepository } from '../repo-sync/store.ts'
 import { areaIndexes, partlyIndexed } from './code-areas.ts'
 import { noLongerCounted, repositoryCode, type CodeRulesEnv, type ProjectRepository, type RepositoryCode } from './code-rules.ts'
 import { defaultBranchTree, failureOf, type LinkCheckMetrics } from './link-check.ts'
@@ -282,7 +282,7 @@ export interface CoverageEnv extends CodeRulesEnv {
 export function unreadable(env: Pick<CoverageEnv, 'enabled' | 'githubConfigured' | 'gitlabCode'>, orgId: string, repo: Pick<ConnectedRepository, 'provider' | 'removed'>): CodeCoverageError | null {
   if (!env.enabled(orgId)) return 'paused'
   if (repo.provider === 'gitlab' && env.gitlabCode && !env.gitlabCode(orgId)) return 'paused'
-  if (repo.provider === 'generic') return 'not_supported'
+  if (!readsFilesOf(repo.provider)) return 'not_supported'
   if (repo.removed) return 'repository_removed'
   return repo.provider !== 'github' || env.githubConfigured ? null : 'github_unavailable'
 }

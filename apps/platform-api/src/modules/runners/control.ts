@@ -224,7 +224,7 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
     .map((r, i) => ({
       id: r.id,
       // RUN-19: absent means github for runners before it, so GitHub entries stay as they were
-      ...(r.provider === 'github' ? {} : { provider: r.provider as 'gitlab' | 'generic' }),
+      ...(r.provider === 'github' ? {} : { provider: r.provider === 'gitlab' ? ('gitlab' as const) : ('generic' as const) }),
       fullName: r.full_name,
       cloneUrl: reachable(r.clone_url),
       // An empty repository has no default branch yet; RUN-03 creates `main` there.

@@ -156,6 +156,17 @@ export const FLAGS = [
     enforcedIn: 'the runner, through the heartbeat (apps/cloud-runner/src/code-history.ts)',
   },
   {
+    key: 'cloud.azure_devops',
+    description:
+      'Azure DevOps organisations as Git connections (RPO-3): while on for an organisation, its Owners and Admins connect one with a service principal, and its repositories are listed and kept up to date. Off by default until workspaces, exports and checks work with these repositories (RPO-3.2, RPO-3.3). Off again: nothing is asked of Azure DevOps (403 feature_disabled for connecting, for a new credential and for branches; the sync and the daily check skip these connections); connections stay in the list and can be removed.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-23',
+    expires: '2027-06-20',
+    enforcedIn: 'modules/git/azure-devops/connection.ts (requireAzure, through modules/git/connections.ts) and modules/git/token-jobs.ts and token-validate.ts',
+  },
+  {
     key: 'specs.enabled',
     description: 'The Specs product: every Specs route and the Specs area of the web app.',
     owner: OWNER,
