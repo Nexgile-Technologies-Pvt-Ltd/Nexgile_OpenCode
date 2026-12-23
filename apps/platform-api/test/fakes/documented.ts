@@ -1,9 +1,9 @@
 /**
- * The answers Microsoft and Atlassian document for the calls the fakes answer (SRC-2.2, #895), with made-up names and
- * ids. `test/fake-documents-shapes.test.ts` compares each fake answer with them: what an example has, the fake's answer
+ * The answers Microsoft, Atlassian and Figma document for the calls the fakes answer (SRC-2.2, #895), with made-up names
+ * and ids. `test/fake-documents-shapes.test.ts` compares each fake answer with them: what an example has, the fake's answer
  * has too, with the same kind of value, and it has nothing beside it that the page (or `also`) does not name.
  *
- * Read on 22 December 2026. When a page changes, change the example and the fake together.
+ * Read on 22 December 2026, Figma's on 23 December. When a page changes, change the example and the fake together.
  */
 export interface Documented {
   name: string
@@ -270,4 +270,30 @@ export const JIRA_DATA_CENTER_ANSWERS = {
   comment: { name: 'a new comment', source: `${JIRA_DC}/api-group-issue/`, example: { self: 'https://…', id: '10000', author: jiraPersonDc, updateAuthor: jiraPersonDc, body: '…', created: '2021-01-17T12:34:00.000+0000', updated: '2021-01-17T12:34:00.000+0000' } },
   made: { name: 'a new ticket', source: `${JIRA_DC}/api-group-issue/`, example: { id: '10000', key: 'ED-24', self: 'https://…' } },
   error: { name: 'an error', source: `${JIRA_DC}/intro/`, example: { errorMessages: ['The value does not exist.'], errors: {} } },
+} satisfies Record<string, Documented>
+
+const FIGMA = 'https://developers.figma.com/docs/rest-api'
+const figmaUser = { id: '1', handle: 'Dana Designer', img_url: '' }
+const figmaColour = [{ blendMode: 'NORMAL', type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 } }]
+const figmaBox = { x: 0, y: 0, width: 375, height: 300 }
+const figmaLayer = { id: '1:2', name: 'Pay now', blendMode: 'PASS_THROUGH', fills: figmaColour, strokes: [], effects: [], absoluteBoundingBox: figmaBox, absoluteRenderBounds: figmaBox }
+const figmaText = { ...figmaLayer, type: 'TEXT', characters: 'Pay now', style: { fontFamily: 'Inter', fontWeight: 400, fontSize: 16, textAlignHorizontal: 'LEFT', letterSpacing: 0, lineHeightPx: 19.36 }, characterStyleOverrides: [], styleOverrideTable: {} }
+const figmaButton = { ...figmaLayer, type: 'INSTANCE', componentId: '2:1', componentProperties: { State: { value: 'Enabled', type: 'VARIANT', boundVariables: {} } }, children: [figmaText] }
+const figmaMessage = { event_type: 'FILE_UPDATE', passcode: '…', timestamp: '2026-01-09T02:02:12Z', webhook_id: '22' }
+
+/** From the pages and the types that Figma publishes for them (`@figma/rest-api-spec` 0.33). */
+export const FIGMA_ANSWERS = {
+  meta: { name: 'the facts of a file', source: `${FIGMA}/file-endpoints/#get-file-metadata-endpoint`, example: { file: { name: 'Shop', folder_name: 'Shop', last_touched_at: '2026-01-09T02:02:12Z', creator: figmaUser, last_touched_by: figmaUser, editorType: 'figma', role: 'viewer', link_access: 'view', url: 'https://…', version: '2100000000' } } },
+  nodes: {
+    name: 'frames with what is in them', source: `${FIGMA}/file-endpoints/#get-file-nodes-endpoint`,
+    example: {
+      name: 'Shop', lastModified: '2026-01-09T02:02:12Z', thumbnailUrl: 'https://…', version: '2100000000', role: 'viewer', editorType: 'figma', linkAccess: 'view',
+      nodes: { '1:1': { document: { ...figmaLayer, type: 'FRAME', scrollBehavior: 'SCROLLS', children: [figmaButton] }, components: { '2:1': { key: '8b1a', name: 'State=Enabled', description: '', remote: false, componentSetId: '2:0', documentationLinks: [] } }, componentSets: { '2:0': { key: '9c2b', name: 'Button', description: '', remote: false } }, schemaVersion: 0, styles: {} } },
+    },
+  },
+  pictures: { name: 'where the pictures of frames are', source: `${FIGMA}/file-endpoints/#get-image-endpoint`, example: { err: null, images: { '1:1': 'https://…' } } },
+  webhook: { name: 'a new webhook', source: `${FIGMA}/webhooks-endpoints/#post-webhooks-v2-endpoint`, example: { id: '22', event_type: 'FILE_UPDATE', team_id: '', context: 'file', context_id: 'madeUpShop', plan_api_id: '1', status: 'ACTIVE', client_id: null, passcode: '', endpoint: 'https://…', description: 'Tells Nexgile of changes' } },
+  message: { name: 'that a file changed', source: `${FIGMA}/webhooks-events/#file_update`, example: { ...figmaMessage, file_key: 'madeUpShop', file_name: 'Shop' } },
+  ping: { name: 'that a webhook was made', source: `${FIGMA}/webhooks-events/#ping`, example: { ...figmaMessage, event_type: 'PING' } },
+  error: { name: 'an error', source: `${FIGMA}/errors/`, example: { status: 403, err: 'Invalid token' } },
 } satisfies Record<string, Documented>

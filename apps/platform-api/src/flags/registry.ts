@@ -728,6 +728,17 @@ export const FLAGS = [
     enforcedIn: 'mcp/tools/index.ts (its listing, and a call of it while unlisted) and mcp/tools/list-tracker-items.ts (each call, per organisation and person)',
   },
   {
+    key: 'specs.figma_frames',
+    description:
+      'Frames in Figma as sources of requirements (DSI-5): while off, Figma is not asked, no file is chosen for a project and no frame becomes a source (403 feature_disabled), and no source is shown as changed because its frame did. What was read of the frames, with their pictures, stays and is shown, and a file can still be taken off a project.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.figma.addFile', 'specs.figma.askFile'] },
+    enforcedIn: "the two route gates above, specs/frames/routes.ts (both, and Figma's messages), specs/requirement-sources.ts (a new source of the kind frame), specs/frames/read.ts (the reading, per organisation) and specs/source-changes/switch.ts (what is shown as changed)",
+  },
+  {
     key: 'specs.done_work_items',
     description:
       "The Specs tool list_done_work_items (KB-4): the work items of a project done in a range of dates, with their pull requests, which the built-in skill Release notes reads. While off it is not listed for any client and a call answers feature_disabled, telling the agent to list Done items with list_work_items instead and to say their dates are not known. Nothing is stored.",

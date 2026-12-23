@@ -14,6 +14,7 @@
  *   cancelled at once, before a byte is sent. Confluence is asked for a page without a title, which it never makes: it
  *   refuses the scope or the account first (401, 403), and the missing title only of one that may write (400). Jira Cloud
  *   is asked for a ticket without a project in the same way; Jira Data Center tells what the account may do.
+ *   Figma is asked for a comment without words in a file that does not exist: it looks at the scope first.
  */
 import { isTrackerKind, KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnectionProblem } from '@nexgile/platform-client'
 import type { SafeResponse } from '../../http/safe-fetch.ts'
@@ -34,6 +35,8 @@ export interface CheckResult {
   excessRights: string[]
   /** REG-3, Confluence Cloud: `ConnectionConfig.readsStates`. */
   readsStates?: boolean
+  /** DSI-5, Figma: `ConnectionConfig.makesWebhooks`. */
+  makesWebhooks?: boolean
 }
 type Found = Omit<CheckResult, 'problem'>
 
@@ -238,9 +241,30 @@ async function checkJira(session: ConnectionSession): Promise<Found> {
   return { places: read, ...rights }
 }
 
+// ── Figma ────────────────────────────────────────────────────────────────────
+
+/** A file that nobody has: Figma looks at the token's scopes before it looks for the file. */
+const NO_FILE = '/v1/files/nexgile-check'
+/** Calls that Figma counts in its wider limits, unlike the reading of a frame. */
+const FIGMA_SCOPE_CALLS: Readonly<Record<(typeof KNOWLEDGE_CONNECTION_RIGHTS.figma)[number], string>> = {
+  'file_content:read': `${NO_FILE}/images`,
+  'file_metadata:read': `${NO_FILE}/meta`,
+}
+const FIGMA_WRITES: Readonly<Record<string, string>> = {
+  'file_comments:write': `${NO_FILE}/comments`,
+  'file_dev_resources:write': '/v1/dev_resources',
+}
+
+/** The files are chosen in each project, so only the token is looked at. A webhook changes nothing in a file, so the right to make one is not too much. */
+async function checkFigma(session: ConnectionSession): Promise<Found> {
+  const missing = await eachOf(Object.entries(FIGMA_SCOPE_CALLS), async ([right, path]) => ((await inScope(session, path)) ? [] : [right]))
+  const excess = await eachOf(Object.entries(FIGMA_WRITES), async ([right, path]) => ((await inScope(session, path, asJson({}))) ? [right] : []))
+  return { places: [], missingRights: missing.flat(), excessRights: excess.flat(), makesWebhooks: await inScope(session, '/v2/webhooks', asJson({})) }
+}
+
 /** Signs in and reads the chosen places; throws the `ConnectionProblem` when the connection itself does not work. */
 export async function checkConnection(session: ConnectionSession): Promise<CheckResult> {
-  const found = session.kind === 'sharepoint' ? await checkSharePoint(session) : isTrackerKind(session.kind) ? await checkJira(session) : await checkConfluence(session)
+  const found = session.kind === 'figma' ? await checkFigma(session) : session.kind === 'sharepoint' ? await checkSharePoint(session) : isTrackerKind(session.kind) ? await checkJira(session) : await checkConfluence(session)
   const nothingRead = found.places.length > 0 && found.places.every((p) => p.access !== 'read')
   // an app that reads its sites with a stronger permission than ours works; a token of Atlassian without a scope does not copy everything
   if (found.missingRights.length > 0 && (nothingRead || found.places.length === 0 || session.kind !== 'sharepoint')) return { ...found, problem: 'rights_missing' }

@@ -193,6 +193,15 @@
   "feedback_themes": {
     "optional": true
   },
+  "figma_files": {
+    "optional": true
+  },
+  "figma_frame_versions": {
+    "optional": true
+  },
+  "figma_frames": {
+    "optional": true
+  },
   "file_transfers": {
     "optional": true
   },
@@ -466,6 +475,9 @@
     "optional": true
   },
   "requirement_source_files": {
+    "optional": true
+  },
+  "requirement_source_frames": {
     "optional": true
   },
   "requirement_sources": {

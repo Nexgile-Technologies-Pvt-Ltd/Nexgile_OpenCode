@@ -29,11 +29,16 @@ export const KIND_KEYS: Readonly<Record<KnowledgeConnectionKind, string>> = {
   confluence_datacenter: 'web.settings.connections.kind.confluenceDataCenter',
   jira_cloud: 'web.settings.connections.kind.jiraCloud',
   jira_datacenter: 'web.settings.connections.kind.jiraDataCenter',
+  figma: 'web.settings.connections.kind.figma',
 }
 
 /** What a connection leads to; its words are the same in the cloud and on a server of the customer's own. */
-export type ConnectionFamily = 'sharepoint' | 'confluence' | 'jira'
-export const familyOf = (kind: KnowledgeConnectionKind): ConnectionFamily => (kind === 'sharepoint' ? 'sharepoint' : kind === 'jira_cloud' || kind === 'jira_datacenter' ? 'jira' : 'confluence')
+export type ConnectionFamily = 'sharepoint' | 'confluence' | 'jira' | 'figma'
+export const familyOf = (kind: KnowledgeConnectionKind): ConnectionFamily =>
+  kind === 'sharepoint' || kind === 'figma' ? kind : kind === 'jira_cloud' || kind === 'jira_datacenter' ? 'jira' : 'confluence'
+/** Figma has one address, and each project chooses its files: its form has neither an address nor places. */
+export const hasAddress = (kind: KnowledgeConnectionKind): kind is Exclude<KnowledgeConnectionKind, 'sharepoint' | 'figma'> => kind !== 'sharepoint' && kind !== 'figma'
+export const hasPlaces = (kind: KnowledgeConnectionKind): boolean => kind !== 'figma'
 
 interface FamilyWords {
   /** Its places: sites, spaces or projects. */
@@ -96,10 +101,26 @@ export const FAMILY_KEYS: Readonly<Record<ConnectionFamily, FamilyWords>> = {
     removedKept: 'web.settings.connections.jira.removedKept',
     removedDeleted: 'web.settings.connections.jira.removedDeleted',
   },
+  figma: {
+    places: 'web.settings.connections.figma.files',
+    noPlaces: 'web.settings.connections.figma.perProject',
+    // a connection to Figma has no places, so nothing is said about one
+    placesHint: 'web.settings.connections.figma.perProject',
+    noAccess: 'web.settings.connections.figma.perProject',
+    placeInvalid: 'web.settings.connections.figma.perProject',
+    writes: 'web.settings.connections.figma.perProject',
+    copied: 'web.settings.connections.figma.frames',
+    editHelp: 'web.settings.connections.figma.editHelp',
+    removeNone: 'web.settings.connections.figma.removeNone',
+    removeQuestion: 'web.settings.connections.figma.removeQuestion',
+    removeDelete: 'web.settings.connections.figma.removeDelete',
+    removedKept: 'web.settings.connections.figma.removedKept',
+    removedDeleted: 'web.settings.connections.figma.removedDeleted',
+  },
 }
 
 /** The hint under the address and an example of it. */
-export const ADDRESS_WORDS: Readonly<Record<Exclude<KnowledgeConnectionKind, 'sharepoint'>, { hint: string; example: string }>> = {
+export const ADDRESS_WORDS: Readonly<Record<Exclude<KnowledgeConnectionKind, 'sharepoint' | 'figma'>, { hint: string; example: string }>> = {
   confluence_cloud: { hint: 'web.settings.connections.form.addressCloudHint', example: 'https://contoso.atlassian.net' },
   confluence_datacenter: { hint: 'web.settings.connections.form.addressDataCenterHint', example: 'https://wiki.contoso.com' },
   jira_cloud: { hint: 'web.settings.connections.jira.addressCloudHint', example: 'https://contoso.atlassian.net' },
@@ -107,6 +128,8 @@ export const ADDRESS_WORDS: Readonly<Record<Exclude<KnowledgeConnectionKind, 'sh
 }
 /** The token of a cloud is a service account's, the other one a person's own at the server. */
 export const tokenHint = (kind: KnowledgeConnectionKind): string => (kind === 'confluence_cloud' || kind === 'jira_cloud' ? 'web.settings.connections.form.tokenCloudHint' : 'web.settings.connections.form.tokenDataCenterHint')
+/** A token of Figma always ends, at the latest after 90 days. */
+export const endsHint = (kind: KnowledgeConnectionKind): string => (kind === 'figma' ? 'web.settings.connections.figma.endsHint' : 'web.settings.connections.form.endsHint')
 
 export const STATE_KEYS: Readonly<Record<KnowledgeConnection['state'], string>> = {
   ok: 'web.settings.connections.state.ok',
@@ -131,14 +154,17 @@ export const RIGHT_KEYS: Readonly<Record<KnowledgeConnectionRight, string>> = {
   'read:attachment:confluence': 'web.settings.connections.right.attachments',
   'read:jira-work': 'web.settings.connections.right.jiraWork',
   'read:jira-user': 'web.settings.connections.right.jiraUser',
+  'file_content:read': 'web.settings.connections.right.figmaContent',
+  'file_metadata:read': 'web.settings.connections.right.figmaMetadata',
 }
-/** The same for the right on each chosen site, space or project. */
+/** The same for the right on each chosen site, space, project or file. */
 export const PLACE_RIGHT_KEYS: Readonly<Record<KnowledgeConnectionPlaceRight, string>> = {
   read: 'web.settings.connections.right.siteRead',
   View: 'web.settings.connections.right.spaceView',
   // Jira Cloud and Jira Data Center write the same permission differently
   'Browse projects': 'web.settings.connections.right.jiraBrowse',
   'Browse Projects': 'web.settings.connections.right.jiraBrowse',
+  'can view': 'web.settings.connections.right.figmaView',
 }
 
 /** The words for a reason of the server (`KNOWLEDGE_CONNECTION_PROBLEMS`); an unknown one reads in general words. */
@@ -261,6 +287,7 @@ function credentialProblems(form: ConnectionForm, now: Date): FormProblems {
 
 /** Jira may have none: then every project the account sees can be chosen from. */
 export function placesProblem(text: string, kind: KnowledgeConnectionKind): FieldProblem | null {
+  if (!hasPlaces(kind)) return null
   const places = linesOf(text)
   if (places.length === 0 && familyOf(kind) !== 'jira') return { key: 'web.settings.connections.form.placesMissing' }
   if (places.length > KNOWLEDGE_CONNECTION_LIMITS.places) return { key: 'web.settings.connections.form.placesTooMany', values: { max: KNOWLEDGE_CONNECTION_LIMITS.places } }
@@ -285,7 +312,7 @@ export function connectProblems(form: ConnectionForm, taken: readonly string[], 
           ...(TENANT.test(form.tenant.trim()) ? {} : { tenant: { key: 'web.settings.connections.form.tenantInvalid' } }),
           ...(GUID.test(form.clientId.trim()) ? {} : { clientId: { key: 'web.settings.connections.form.clientIdInvalid' } }),
         }
-      : form.address.trim() ? {} : { address: { key: 'web.settings.connections.form.addressMissing' } }),
+      : !hasAddress(form.kind) || form.address.trim() ? {} : { address: { key: 'web.settings.connections.form.addressMissing' } }),
     ...credentialProblems(form, now),
     ...(places ? { places } : {}),
   }
@@ -306,10 +333,11 @@ const sharePointCredential = (form: ConnectionForm) => (form.proof === 'secret' 
 
 /** `accepted`: the person read which rights are too much and connects all the same. */
 export function createBody(form: ConnectionForm, accepted: boolean): KnowledgeConnectionCreateBody {
-  const common = { name: form.name.trim(), credentialExpiresAt: endOf(form), places: linesOf(form.places), ...(accepted ? { acceptExcessRights: true } : {}) }
-  return form.kind === 'sharepoint'
-    ? { kind: form.kind, ...common, tenant: form.tenant.trim(), clientId: form.clientId.trim(), credential: sharePointCredential(form) }
-    : { kind: form.kind, ...common, address: form.address.trim(), credential: { token: form.token.trim() } }
+  const common = { name: form.name.trim(), credentialExpiresAt: endOf(form), ...(accepted ? { acceptExcessRights: true } : {}) }
+  const places = linesOf(form.places)
+  const token = { token: form.token.trim() }
+  if (form.kind === 'sharepoint') return { kind: form.kind, ...common, places, tenant: form.tenant.trim(), clientId: form.clientId.trim(), credential: sharePointCredential(form) }
+  return form.kind === 'figma' ? { kind: form.kind, ...common, credential: token } : { kind: form.kind, ...common, places, address: form.address.trim(), credential: token }
 }
 
 export function credentialBody(form: ConnectionForm, accepted: boolean): KnowledgeConnectionCredentialBody {

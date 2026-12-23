@@ -11,6 +11,8 @@
  * - Confluence Cloud and Jira Cloud: the service account's token, at `api.atlassian.com/ex/<product>/<cloudId>`, the only
  *   address where a token with scopes works. The site's id is read from the site once.
  * - Confluence and Jira Data Center: a personal access token, at the base address.
+ * - Figma: a personal access token in a header of its own (`X-Figma-Token`). A token that is wrong, has ended or lacks a
+ *   scope is a 403 there, told apart by its words.
  *
  * What goes wrong is a `ConnectionProblem`: a word and our own sentence, never the answer's text, which can hold names.
  * The credential is in no message, and nothing here logs.
@@ -19,7 +21,7 @@ import { createHash, createPrivateKey, X509Certificate, type KeyObject } from 'n
 import type { KnowledgeConnectionKind } from '@nexgile/platform-client'
 import { importPKCS8, SignJWT } from 'jose'
 import { safeFetch, SafeFetchError, type SafeFetchOptions, type SafeResponse } from '../../http/safe-fetch.ts'
-import { ATLASSIAN_API_HOST, BusyProblem, ConnectionProblem, GRAPH_HOST, GRAPH_SCOPE, isCloud, mayCall, MICROSOFT_LOGIN_HOST, productOf, type ConnectionConfig, type ConnectionCredential } from './kinds.ts'
+import { ATLASSIAN_API_HOST, BusyProblem, ConnectionProblem, FIGMA_API_HOST, GRAPH_HOST, GRAPH_SCOPE, isCloud, mayCall, MICROSOFT_LOGIN_HOST, productOf, type ConnectionConfig, type ConnectionCredential } from './kinds.ts'
 
 /** How calls leave: tests and the local stack send the made-up hosts to a fake. */
 export type FetchRules = Pick<SafeFetchOptions, 'resolve' | 'fetch' | 'timeoutMs'>
@@ -48,7 +50,7 @@ export interface ConnectionSession {
    */
   granted(): string[] | null
   /**
-   * The answer to a path below Graph's `/v1.0` or the base address of Confluence or Jira, or to a full address on a host of the
+   * The answer to a path below Graph's `/v1.0`, Figma's API or the base address of Confluence or Jira, or to a full address on a host of the
    * connection. A refused sign-in, a host that cannot be reached and a server error are problems; any other status is the
    * caller's to read.
    */
@@ -150,14 +152,14 @@ function signInProblem(res: SafeResponse): ConnectionProblem {
 export function openSession(kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential, opts: SessionOptions): ConnectionSession {
   const allowHost = (host: string) => mayCall(kind, config, host)
   const agent = userAgentOf(opts.version)
-  /** One call as it leaves, signed by `authorization` unless that is null. */
-  const send = async (address: string, init: SessionRequest, authorization: string | null): Promise<SafeResponse> => {
+  /** One call as it leaves, signed by `signature` unless that is null. */
+  const send = async (address: string, init: SessionRequest, signature: string | null): Promise<SafeResponse> => {
     const signals = [opts.signal, init.signal].filter((s): s is AbortSignal => s !== undefined)
     try {
       return await safeFetch(address, {
         ...opts.rules,
         ...init,
-        headers: { accept: 'application/json', ...init.headers, 'user-agent': agent, ...(authorization ? { authorization } : {}) },
+        headers: { accept: 'application/json', ...init.headers, 'user-agent': agent, ...(signature ? { [kind === 'figma' ? 'x-figma-token' : 'authorization']: signature } : {}) },
         allowHost,
         ...(signals.length > 0 ? { signal: AbortSignal.any(signals) } : {}),
       })
@@ -178,7 +180,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   /** Atlassian's Cloud: where the site's API is. */
   const gatewayOf = (cloudId: string) => `https://${ATLASSIAN_API_HOST}/ex/${kind === 'jira_cloud' ? `jira/${cloudId}` : `confluence/${cloudId}/wiki`}`
   let gateway: string | null = config.cloudId ? gatewayOf(config.cloudId) : null
-  const product = kind === 'sharepoint' ? 'SharePoint' : productOf(kind)
+  const product = kind === 'sharepoint' ? 'SharePoint' : kind === 'figma' ? 'Figma' : productOf(kind)
 
   async function microsoftToken(again: boolean): Promise<string> {
     if (token && !again && token.until > opts.now()) return token.value
@@ -216,12 +218,21 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
 
   const tokenHeader = (): string => {
     if (!('token' in credential)) throw new ConnectionProblem('credential_refused', `This is not a token of ${product}.`)
+    if (kind === 'figma') return credential.token
     return credential.email ? `Basic ${Buffer.from(`${credential.email}:${credential.token}`).toString('base64')}` : `Bearer ${credential.token}`
   }
 
   /** What Atlassian's 401 means: Cloud says it also when the token is good and has not the scope. */
   const tokenRefused = (res: SafeResponse): ConnectionProblem =>
     isCloud(kind) && /scope does not match/i.test(res.text().slice(0, 2000)) ? new ConnectionProblem('rights_missing', 'The token lacks a right that is needed.') : new ConnectionProblem('credential_refused', `${product} refused the token.`)
+
+  /** What Figma's 403 says of the token; null when it is about the file. */
+  const figmaRefusal = (res: SafeResponse): ConnectionProblem | null => {
+    const { err, message } = jsonOf(res)
+    const words = String(err ?? message ?? '').slice(0, 2000)
+    if (/scope/i.test(words)) return new ConnectionProblem('rights_missing', 'The token lacks a right that is needed.')
+    return /token/i.test(words) ? new ConnectionProblem('credential_refused', 'Figma refused the token.') : null
+  }
 
   return {
     kind,
@@ -232,12 +243,14 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
     },
     granted: tokenSays,
     async request(path, { unsigned = false, ...init } = {}) {
-      const base = kind === 'sharepoint' ? `https://${GRAPH_HOST}/v1.0` : isCloud(kind) ? await findGateway() : config.address!
+      const base = kind === 'sharepoint' ? `https://${GRAPH_HOST}/v1.0` : isCloud(kind) ? await findGateway() : kind === 'figma' ? `https://${FIGMA_API_HOST}` : config.address!
       const address = path.startsWith('/') ? `${base}${path}` : path
       let res = await send(address, init, unsigned ? null : kind === 'sharepoint' ? `Bearer ${await microsoftToken(false)}` : tokenHeader())
       // a token can end before its time: when the secret is changed, or the app's rights
       if (kind === 'sharepoint' && !unsigned && res.status === 401) res = await send(address, init, `Bearer ${await microsoftToken(true)}`)
       if (res.status === 401 && !unsigned) throw kind === 'sharepoint' ? new ConnectionProblem('credential_refused', "Microsoft Graph refused the app's sign-in.") : tokenRefused(res)
+      const refused = kind === 'figma' && res.status === 403 && !unsigned ? figmaRefusal(res) : null
+      if (refused) throw refused
       if (res.status === 429 || res.status >= 500) throw statusProblem(res)
       return res
     },

@@ -179,6 +179,7 @@ import { registerSyncJobs } from './knowledge/sync.ts'
 import { startSyncLateGauge } from './knowledge/sync-health.ts'
 import { registerCompareJob } from './knowledge/copies/compare-job.ts'
 import { registerStatesJob } from './knowledge/states/read.ts'
+import { FIGMA_FRAMES_FLAG, registerFigmaJobs } from './specs/frames/read.ts'
 import { registerSourceChangesJob } from './specs/source-changes/job.ts'
 import { createSpecsNotifier } from './notifications/producers.ts'
 import { registerKnowledgeLanguageJob } from './knowledge/languages.ts'
@@ -785,6 +786,15 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
       sends: metrics.trackerSends,
     })
+    // DSI-5: the files in Figma whose frames requirements show, asked for when they are due or their webhook says so
+    registerFigmaJobs(registry, () => ({
+      connections: deps.knowledgeConnections,
+      objects: deps.objects,
+      enabled: (orgId) => deps.flags.isEnabled(FIGMA_FRAMES_FLAG, { orgId }),
+      publicUrl: config.publicUrl,
+      tell: { events: { audit: deps.auditSink, onActivityJob: (subscriber) => metrics.specsActivityJobsEnqueued.inc({ subscriber }) }, notifier: createSpecsNotifier(deps.notifier) },
+      metrics: { reads: metrics.figmaReads, frames: metrics.figmaFrames },
+    }))
     // DRD-1: files an older converter read, read again when an operator asks (bun run admin knowledge reconvert)
     registerReconvertJob(registry, { ...knowledgeDeps, metrics: { files: metrics.knowledgeReconvert, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
     // LNG-1.2: each passage gets its vector for the search by meaning, from the model beside this service or in the extract service

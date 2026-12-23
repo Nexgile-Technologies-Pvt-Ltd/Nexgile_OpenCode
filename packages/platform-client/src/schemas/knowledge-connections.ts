@@ -1,6 +1,6 @@
 /**
- * SRC-2 (#893): connections of an organisation to its document systems, and to its Jira (JSY-1, #1086), for Owners and
- * Admins (`knowledge.connect`):
+ * SRC-2 (#893): connections of an organisation to its document systems, to its Jira (JSY-1, #1086) and to Figma (DSI-5,
+ * #1099), for Owners and Admins (`knowledge.connect`):
  *
  * GET    /api/v1/orgs/:orgId/knowledge-connections                                specs.knowledgeConnections.list
  * POST   /api/v1/orgs/:orgId/knowledge-connections                                specs.knowledgeConnections.create
@@ -41,9 +41,9 @@ import { Id, Timestamp } from './common.ts'
 import { KNOWLEDGE_STATE_WORD_MAX_CHARS } from './knowledge-states.ts'
 import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_EXTERNAL_ID_MAX_CHARS, KNOWLEDGE_SOURCE_NAME_MAX_CHARS, KNOWLEDGE_SOURCE_URL_MAX_CHARS, KnowledgeContentTypeSchema, KnowledgeSourceName, KnowledgeSourceResult } from './specs-knowledge.ts'
 
-export const KNOWLEDGE_CONNECTION_KINDS = ['sharepoint', 'confluence_cloud', 'confluence_datacenter', 'jira_cloud', 'jira_datacenter'] as const
+export const KNOWLEDGE_CONNECTION_KINDS = ['sharepoint', 'confluence_cloud', 'confluence_datacenter', 'jira_cloud', 'jira_datacenter', 'figma'] as const
 export type KnowledgeConnectionKind = (typeof KNOWLEDGE_CONNECTION_KINDS)[number]
-/** The kinds whose tickets are read (`schemas/trackers.ts`); the others hold documents. */
+/** The kinds whose tickets are read (`schemas/specs-trackers.ts`). `figma` holds designs (`schemas/specs-figma.ts`), the others documents. */
 export const TRACKER_CONNECTION_KINDS = ['jira_cloud', 'jira_datacenter'] as const satisfies readonly KnowledgeConnectionKind[]
 export type TrackerConnectionKind = (typeof TRACKER_CONNECTION_KINDS)[number]
 export const isTrackerKind = (kind: KnowledgeConnectionKind): kind is TrackerConnectionKind => (TRACKER_CONNECTION_KINDS as readonly string[]).includes(kind)
@@ -57,10 +57,10 @@ export type KnowledgeConnectionState = (typeof KNOWLEDGE_CONNECTION_STATES)[numb
 
 /**
  * What our code asks a customer's administrator for, and nothing else: the one list that the check compares with, the
- * form explains and the guides (`docs/specs/connect-sharepoint.md`, `connect-confluence.md`, `connect-jira.md`) name. A
+ * form explains and the guides (`docs/specs/connect-sharepoint.md`, `connect-confluence.md`, `connect-jira.md`, `connect-figma.md`) name. A
  * call that needs another right adds it here, and the tests then ask for its sentence in the form and its row in the guide.
  *
- * SharePoint: application permissions of Microsoft Graph. Confluence Cloud and Jira Cloud: scopes of the service account's
+ * SharePoint: application permissions of Microsoft Graph. Confluence Cloud, Jira Cloud and Figma: scopes of the account's
  * token. A token of a Data Center has no scopes: it may do what its account may.
  */
 export const KNOWLEDGE_CONNECTION_RIGHTS = {
@@ -69,10 +69,11 @@ export const KNOWLEDGE_CONNECTION_RIGHTS = {
   confluence_datacenter: [],
   jira_cloud: ['read:jira-work', 'read:jira-user'],
   jira_datacenter: [],
+  figma: ['file_content:read', 'file_metadata:read'],
 } as const satisfies Record<KnowledgeConnectionKind, readonly string[]>
 export type KnowledgeConnectionRight = (typeof KNOWLEDGE_CONNECTION_RIGHTS)[KnowledgeConnectionKind][number]
-/** What the app or the account gets on each chosen place: a site's role, or a permission of a space or of a Jira project. */
-export const KNOWLEDGE_CONNECTION_PLACE_RIGHTS = { sharepoint: 'read', confluence_cloud: 'View', confluence_datacenter: 'View', jira_cloud: 'Browse projects', jira_datacenter: 'Browse Projects' } as const satisfies Record<KnowledgeConnectionKind, string>
+/** What the app or the account gets on each chosen place: a site's role, or a permission of a space, of a Jira project or of a file in Figma. */
+export const KNOWLEDGE_CONNECTION_PLACE_RIGHTS = { sharepoint: 'read', confluence_cloud: 'View', confluence_datacenter: 'View', jira_cloud: 'Browse projects', jira_datacenter: 'Browse Projects', figma: 'can view' } as const satisfies Record<KnowledgeConnectionKind, string>
 export type KnowledgeConnectionPlaceRight = (typeof KNOWLEDGE_CONNECTION_PLACE_RIGHTS)[KnowledgeConnectionKind]
 
 export const KNOWLEDGE_CONNECTION_LIMITS = {
@@ -137,7 +138,7 @@ const Tenant = z
 export const SharePointCredential = z.union([z.strictObject({ secret: Secret }), z.strictObject({ certificate: Pem, privateKey: Pem })])
 /** The service account's API token, for Confluence or Jira; with its email address, the token is sent as that account's password. */
 export const ConfluenceCloudCredential = z.strictObject({ token: Secret, email: z.email().max(254).optional() })
-/** A personal access token of the reading account. */
+/** A personal access token of the reading account, for a Data Center or for Figma. */
 export const ConfluenceDataCenterCredential = z.strictObject({ token: Secret })
 
 /** When the credential ends, where a person has to say it; a certificate says it itself. */
@@ -159,6 +160,8 @@ export const KnowledgeConnectionCreateBody = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('jira_cloud'), name: ConnectionName, address: Address, credential: ConfluenceCloudCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
   /** The base address of the customer's own Jira; a path is kept. */
   z.strictObject({ kind: z.literal('jira_datacenter'), name: ConnectionName, address: Address, credential: ConfluenceDataCenterCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
+  /** Figma has one address, and each project chooses its files (`specs.figma.addFile`). */
+  z.strictObject({ kind: z.literal('figma'), name: ConnectionName, credential: ConfluenceDataCenterCredential, credentialExpiresAt: ExpiresAt, acceptExcessRights: AcceptExcess }),
 ])
 export type KnowledgeConnectionCreateBody = z.infer<typeof KnowledgeConnectionCreateBody>
 
@@ -214,7 +217,7 @@ export const KnowledgeConnection = z.strictObject({
   lastCheckedAt: Timestamp.nullable(),
   /** One of `KNOWLEDGE_CONNECTION_PROBLEMS`; null while the last check found nothing wrong with the connection itself. */
   lastErrorCode: Word.nullable(),
-  /** The sources that read through it, and how many files they hold here; for Jira, the projects and their tickets. */
+  /** The sources that read through it, and how many files they hold here; for Jira, the projects and their tickets; for Figma, the files and their frames. */
   sourceCount: z.number().int().min(0),
   fileCount: z.number().int().min(0),
   createdBy: Id.nullable(),

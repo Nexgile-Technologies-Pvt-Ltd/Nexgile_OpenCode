@@ -1087,6 +1087,13 @@ The base tables:
   to that repository (`submodule_repository_id`, set to null with it) and the path there (`submodule_path`, empty for the
   whole repository). The link check writes both. `0254_specs_submodule_links_index.sql` builds the index concurrently.
   Expand only.
+- `0255_figma_frames.sql` (DSI-5, [../specs/figma-frames.md](../specs/figma-frames.md)) adds four tables on the tenant convention for
+  frames in Figma that requirements rest on. `figma_files`: the files a project reads frames of, when each is asked for next
+  and until when Figma lets us wait, and the webhook of the file with its passcode, encrypted. `figma_frames`: a frame that a
+  source names. `figma_frame_versions`: what it showed (texts, parts, states) and its picture; only the newest and those that
+  a source rests on are kept. `requirement_source_frames`: the version each source rests on and what is different since.
+  `spec_projects.figma_ready_only` is the project's setting, and `requirement_sources.kind` may be `frame`; the check is
+  added `not valid` and then validated. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

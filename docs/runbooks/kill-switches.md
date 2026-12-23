@@ -1601,6 +1601,19 @@ for everyone who reads the project, whoever may open the original: do not turn i
 - **Command and back on**: `kill specs.trackers`, then `set specs.trackers --enabled true`. Readings go on where they were,
   within 10 minutes. Guide: [../specs/jira.md](../specs/jira.md).
 
+### specs.figma_frames
+
+- **When**: reading frames from customers' Figma (DSI-5) misbehaves: it uses up what Figma answers to an account, marks
+  requirements that show nothing new, or loads the database.
+- **What stops**: Figma is not asked, no picture is fetched, and its messages change nothing. No file is added to a project or
+  asked for by hand, and no frame becomes a source (403 `feature_disabled`). The tool `read_frames` is not listed.
+- **What people see**: the frames that were read, with their pictures. None is shown as changed or gone, and none stands among the
+  sources to check. **Project settings > Figma** says that reading is turned off. **Add source** has no frame.
+- **What stays**: the files, frames and pictures, and every other kind of source. A file can still be taken off a project, and
+  a connection to Figma can still be paused and removed.
+- **Command and back on**: `kill specs.figma_frames`, then `set specs.figma_frames --enabled true`. Files that were due meanwhile are
+  asked for within a minute, and what changed is shown then. Guide: [../specs/figma-frames.md](../specs/figma-frames.md).
+
 ### specs.tracker_sync
 
 - **When**: work items that follow their Jira tickets (JSY-2) get wrong values, or applying tickets loads the database.

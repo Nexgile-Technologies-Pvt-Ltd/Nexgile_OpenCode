@@ -31,6 +31,7 @@ The Specs product uses these groups:
 | REG epic (#854) | `specs.openPoints.*` |
 | RPL epic (#861) | `specs.migration.*` |
 | DSI-4 (#1098) | `specs.terms.*` |
+| DSI-5 (#1099) | `specs.figma.*` (the files in Figma of a project) |
 | JSY-5 (#1094) | `specs.pastVersions.*` (the history a document had before Nexgile) |
 | JSY epic (#855) | `specs.trackers.*` (tickets copied from the organisation's Jira, JSY-1) |
 | SCP epic (#862) | `specs.cases.*` (the business case of a feedback theme, SCP-8), `specs.newRepository.*` (a new repository from a template, SCP-9) |

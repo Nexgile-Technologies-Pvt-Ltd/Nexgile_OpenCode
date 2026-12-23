@@ -32,6 +32,7 @@ import type { SpecsProblem } from '../specs-errors'
 import { ADD_KINDS, SHARED_ADD_KINDS } from './add-source'
 import { AddSourceDialog } from './AddSourceDialog'
 import { EvidenceFiles } from './EvidenceFiles'
+import { useFrameWaits } from './FrameView'
 import { changedAtOf, groupSources, groupsToCheck, isSource, placeName, placeOfSource, placesAsStored, sourceProblem, toCheck, type SourceGroup } from './model'
 import { SourceGroups, nameOf, type SourceItemProps } from './SourceList'
 import { coverageOf, useSourceRequired, type Coverage } from './coverage'
@@ -139,6 +140,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   const { version, shown, adding } = snapshot
   const mayEdit = mayEditSources(ctx) && editor !== null
   const evidence = useFlag('specs.rule_evidence', orgId)
+  const frames = useFlag('specs.figma_frames', orgId)
   const required = useSourceRequired(orgId, ctx.shared === true || kind !== 'requirements' ? null : projectId)
   const [onlyToCheck, setOnlyToCheck] = useState(false)
   const [withoutOpen, setWithoutOpen] = useState(false)
@@ -198,6 +200,8 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
     }
   }, [adding])
 
+  useFrameWaits(snapshot.active, () => void store.refresh())
+
   const comments = commentStoreFor(client, orgId, documentId)
   const threadOf = (commentId: string) => comments.list().find((thread) => thread.comments.some((c) => c.id === commentId && !c.deletedAt))
 
@@ -213,7 +217,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
         // the button goes: the focus stays at the place it was at, or at the tab's heading when only sources to check are listed
         const group = area.current?.querySelector(`[data-source="${source.id}"]`)?.closest('li:has(> h3)')?.querySelector<HTMLElement>('h3')
         store.put(next)
-        setNotice(t(source.code ? 'specs.sources.code.confirmed' : 'specs.sources.change.confirmed'))
+        setNotice(t(source.code ? 'specs.sources.code.confirmed' : source.frame ? 'specs.sources.frame.confirmed' : 'specs.sources.change.confirmed'))
         ;(group?.isConnected ? group : area.current?.querySelector<HTMLElement>('#spec-sources-heading'))?.focus()
       },
       (error: unknown) => {
@@ -228,7 +232,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   if (snapshot.status === 'off') return <Notice tone="info">{t('specs.sources.errors.off')}</Notice>
   const shared = ctx.shared === true
   const anyComment = comments.list().some((thread) => thread.comments.some((c) => !c.deletedAt))
-  const kinds = (shared ? SHARED_ADD_KINDS : ADD_KINDS).filter((k) => k !== 'comment' || anyComment)
+  const kinds = (shared ? SHARED_ADD_KINDS : ADD_KINDS).filter((k) => (k !== 'comment' || anyComment) && (k !== 'frame' || frames))
   const live = {
     status: snapshot.status,
     problem: snapshot.status === 'error' ? sourceProblem(snapshot.error) : null,
@@ -250,6 +254,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
       <SourcesPanelView
         {...(old ?? live)}
         orgId={orgId}
+        projectId={shared ? null : projectId}
         pathname={pathname}
         mayEdit={mayEdit}
         locked={ctx.locked === true && ctx.allowed.includes('document.edit')}
@@ -262,6 +267,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
         onReplace={mayEdit && !version ? setReplacing : null}
         onStillRight={!version && mayConfirmSources(ctx) ? stillRight : null}
         codeOn={evidence}
+        framesOn={frames}
         confirming={confirming}
         confirmProblem={confirmProblem}
         usesOf={page && ((code) => {

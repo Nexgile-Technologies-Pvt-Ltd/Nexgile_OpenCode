@@ -111,7 +111,8 @@ import { ASSET_LIMITS, assetAttachmentName, assetIdsIn, assetImageType, assetNam
 import type { GitHostClient, GitTreeEntry, RepoRef } from './git-host.ts'
 import { CONTRACTS_FOLDER, FEATURE_SOURCES_PATH, projectDocumentText, SPEC_FILE_KINDS, WORKFLOW_FILE, type SpecDocumentKind, type SpecType } from './layout.ts'
 import { conflictCount, planFile, resolveConflict, unresolved } from './plan.ts'
-import { entriesOfKind, importSources, parseFeatureSources, parseSourcesFile, planSources, SOURCES_FILE, SOURCES_FILE_MAX_BYTES, type FeatureSources, type SourcesDocument, type SourcesFileEnv } from './sources-file.ts'
+import { SOURCES_FILE } from './paths.ts'
+import { entriesOfKind, importSources, parseFeatureSources, parseSourcesFile, planSources, SOURCES_FILE_MAX_BYTES, type FeatureSources, type SourcesDocument, type SourcesFileEnv } from './sources-file.ts'
 import {
   connectedRepository,
   getImport,

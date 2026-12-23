@@ -66,7 +66,7 @@ export async function listConnections(tx: OrgTx, id: string | null = null): Prom
   return tx.named('knowledge.connections.list')<ConnectionRow>`
     select c.id, c.kind, c.name, c.config, c.credential_expires_at as "credentialExpiresAt", c.state, c.last_checked_at as "lastCheckedAt",
       c.last_error_code as "lastErrorCode", c.created_by as "createdBy", c.created_at as "createdAt", c.updated_at as "updatedAt",
-      n.sources + t.projects as "sourceCount", n.files + t.tickets as "fileCount"
+      n.sources + t.projects + g.files as "sourceCount", n.files + t.tickets + g.frames as "fileCount"
     from knowledge_connections c
       cross join lateral (
         select count(*)::int as sources,
@@ -78,6 +78,11 @@ export async function listConnections(tx: OrgTx, id: string | null = null): Prom
         select count(*)::int as projects, coalesce(sum((select count(*) from tracker_items i where i.org_id = p.org_id and i.tracker_id = p.id)), 0)::int as tickets
         from tracker_projects p where p.org_id = c.org_id and p.connection_id = c.id
       ) t
+      -- DSI-5: the files in Figma that projects chose, and the frames that are read of them
+      cross join lateral (
+        select count(*)::int as files, coalesce(sum((select count(*) from figma_frames x where x.org_id = m.org_id and x.file_id = m.id)), 0)::int as frames
+        from figma_files m where m.org_id = c.org_id and m.connection_id = c.id
+      ) g
     where c.org_id = ${tx.orgId} and (${id}::uuid is null or c.id = ${id}::uuid)
     order by lower(c.name), c.id`
 }

@@ -711,16 +711,16 @@ The web e2e `apps/web/e2e/gitlab-task.e2e.ts` runs only when the fake answers (`
 
 ## Fake document systems
 
-`infra/dev/fake-documents.ts` (port 4140) answers as five systems that hold made-up documents and tickets, for the
-connections of the stories SRC-2 and JSY-1: a Microsoft tenant with SharePoint sites (`login.microsoftonline.com`,
+`infra/dev/fake-documents.ts` (port 4140) answers as six systems that hold made-up documents, tickets and designs, for the
+connections of the stories SRC-2, JSY-1 and DSI-5: a Microsoft tenant with SharePoint sites (`login.microsoftonline.com`,
 `graph.microsoft.com`, `fabrikam.sharepoint.com`), a Confluence and a Jira in Atlassian's cloud
-(`fabrikam.atlassian.net`, `api.atlassian.com`), a Confluence Data Center (`confluence.fabrikam.test`) and a Jira Data
-Center (`jira.fabrikam.test`). It listens on 127.0.0.1 and calls nothing. A request names the real host in the
+(`fabrikam.atlassian.net`, `api.atlassian.com`), a Confluence Data Center (`confluence.fabrikam.test`), a Jira Data
+Center (`jira.fabrikam.test`), and Figma (`api.figma.com`). It listens on 127.0.0.1 and calls nothing. A request names the real host in the
 header `x-fake-host`, so the addresses in an answer are the ones the real system gives.
 
-The fakes themselves are `fake-graph.ts`, `fake-confluence.ts` and `fake-jira.ts` in `apps/platform-api/test/fakes/`,
+The fakes themselves are `fake-graph.ts`, `fake-confluence.ts`, `fake-jira.ts` and `fake-figma.ts` in `apps/platform-api/test/fakes/`,
 with one server for all (`source-server.ts`): the platform's tests use them directly, as `apps/platform-api/test/fake-graph.test.ts`
-shows. `documented.ts` beside them has an example of each answer with the page of Microsoft or Atlassian it follows, and
+shows. `documented.ts` beside them has an example of each answer with the page of Microsoft, Atlassian or Figma it follows, and
 `test/fake-documents-shapes.test.ts` compares every kind of answer with it. When a real system answers something else,
 change the example, its link and the fake together.
 
@@ -741,6 +741,12 @@ curl -d '{"product":"cloud","project":"SHOP","refuse":{"status":"Only the lead c
 # a webhook made by hand, with the address and secret that the page **Work items and tickets in step** shows: each change of a
 # ticket is then brought to the local API, signed (addresses of this machine only)
 curl -d '{"product":"cloud","project":"SHOP","url":"http://localhost:5180/api/v1/webhooks/jira/<id>","secret":"<secret>"}' http://127.0.0.1:4140/_dev/webhook
+# in the made-up file of Figma: another text in a frame (its id is in its link, 1-105 is 1:105), the frame moved, marked ready, and taken away
+curl -d '{"file":"madeUpShop","id":"1:105","words":{"Pay now":"Order and pay"}}' http://127.0.0.1:4140/_dev/frame
+curl -d '{"file":"madeUpShop","id":"1:105","moveBy":[500,0],"ready":true}' http://127.0.0.1:4140/_dev/frame
+curl -d '{"file":"madeUpShop","id":"1:105","remove":true}' http://127.0.0.1:4140/_dev/frame
+# Figma answers no more of its slow calls to the account for ten minutes; "calls": null takes it back
+curl -d '{"person":"nexgile-designs@fabrikam.test","calls":0,"retryAfter":600}' http://127.0.0.1:4140/_dev/figma
 # the next request for a file waits, is refused with 429, or is cut off
 curl -d '{"match":{"path":"/drives/"},"fault":{"kind":"slow","ms":5000}}' http://127.0.0.1:4140/_dev/fail
 curl -d '{"match":{"path":"/drives/"},"fault":{"kind":"status","status":429,"retryAfter":120}}' http://127.0.0.1:4140/_dev/fail

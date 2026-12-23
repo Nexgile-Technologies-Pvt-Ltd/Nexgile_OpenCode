@@ -149,7 +149,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 4 (RPL-4, #1040: a product partly built, partly new; before it GRN-1.3, #673: work items in phases, with assignees, and GRN-1, #670: the answer's text before each card) |
 | Quick requirements Q&A | GRN-3.1 (#678), in GRN-3 (#677) | Yes, version 2 |
 | Quick design Q&A | GRN-3.2 (#679), in GRN-3 (#677) | Yes, version 2 |
-| Review requirements | GRN-4.1 (#681), in GRN-4 (#680) | Yes, version 1 |
+| Review requirements | GRN-4.1 (#681), in GRN-4 (#680) | Yes, version 3 (TRC-7, #934: names the requirements without a source; DSI-5, #1099: compares with the frames in Figma) |
 | Review design | GRN-4.2 (#682), in GRN-4 (#680) | Yes, version 1 |
 | Organise features | GRN-5.1 (#685), in GRN-5 (#684) | Yes, version 1 |
 | Are the requirements done? | GRN-8 (#691) | Yes, version 1 |
@@ -383,7 +383,8 @@ reads it from the project's list. **Review with agent** in the document's toolba
 4. when it finds nothing, leaves no comment and no suggestion and says "Nothing that blocks building"; otherwise ends
    with one line per comment (label, criterion, link) and the findings that were already open. In a project that wants a
    source for every requirement (TRC-7, [sources.md](sources.md#requirements-without-a-source)) it also names the requirements
-   without one, in one line and never as a finding.
+   without one, in one line and never as a finding. Where requirements rest on frames in Figma (DSI-5,
+   [figma-frames.md](figma-frames.md)) it reads them: a state that no frame shows and a field that no requirement names are Gaps.
 
 - **Never twice.** A review run again does not repeat a finding whose thread is still open. The skill reads the open
   threads first; and `comment_on_document` itself writes no comment whose label an open thread on the same passage

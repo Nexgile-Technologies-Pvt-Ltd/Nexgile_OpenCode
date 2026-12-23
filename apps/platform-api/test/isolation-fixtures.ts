@@ -2316,6 +2316,29 @@ function trackerFixture(more: { query?: Record<string, string>; body?: unknown }
   }
 }
 
+/** DSI-5: a file in Figma that A's private Specs project reads, with a frame that was read. */
+function figmaFixture(make: (f: { fileId: string; frameId: string; connectionId: string }) => { params?: Record<string, string>; body?: unknown } = () => ({})): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const [p, c, k] = [await aKnowledgeFile(ctx), await aDocumentConnection(ctx), ++n]
+      const [fileId, frameId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const made = { key: `asecretfigmafile${k}`, file: `A secret Figma file ${k}`, frame: `A secret frame ${k}`, text: `a secret label ${k}` }
+      await ctx.world.t.db.withOrg(A(ctx), async (tx) => {
+        await tx.named('test.figma.file')`
+          insert into figma_files (id, org_id, project_id, connection_id, file_key, name, file_version, asked_at) values (${fileId}, ${tx.orgId}, ${p.projectId}, ${c.id}, ${made.key}, ${made.file}, '1', now())`
+        await tx.named('test.figma.frame')`
+          insert into figma_frames (id, org_id, project_id, file_id, node_id, name, state, version, read_at) values (${frameId}, ${tx.orgId}, ${p.projectId}, ${fileId}, '1:2', ${made.frame}, 'here', 1, now())`
+        await tx.named('test.figma.version')`
+          insert into figma_frame_versions (frame_id, version, org_id, content, width, height, read_at)
+          values (${frameId}, 1, ${tx.orgId}, ${JSON.stringify({ texts: [made.text] })}::text::jsonb, 375, 300, now())`
+      })
+      const { params, ...rest } = make({ fileId, frameId, connectionId: c.id })
+      const input = (orgId: string) => ({ params: { orgId, projectId: p.projectId, ...params }, ...rest })
+      return { input: input(A(ctx)), ids: [...p.ids, ...c.ids, fileId, frameId, ...Object.values(made)], mixed: input(B(ctx)) }
+    },
+  }
+}
+
 /** SRC-4.2: a fixture of a route that names a source of A that was counted and not started, of a space with a secret name. */
 function countedSourceFixture(more: { body?: unknown } = {}): IsolationFixture {
   return {
@@ -2676,6 +2699,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'webhooks.jira': {
     exempt: "Jira's webhook: signed with the secret of the one project it belongs to and takes no organisation id; an unknown id, a wrong signature and no signature all answer 401 (trackers/sync/__tests__/webhooks.integration.ts)",
+  },
+  'webhooks.figma': {
+    exempt: "Figma's webhook: carries the passcode of the one file it belongs to and takes no organisation id; an unknown id, a wrong passcode and none all answer 401 (specs/frames/__tests__/frames.integration.ts)",
   },
   'webhooks.github': {
     exempt: "GitHub's webhook: signed with the App's secret and takes no organisation id; deliveries are routed by their installation (github-webhooks.integration.ts)",
@@ -3954,6 +3980,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.versions.restoreToPreview': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, query: { at: new Date(ctx.world.clock.now).toISOString() } })),
   'specs.versions.restoreTo': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, body: { at: new Date(ctx.world.clock.now).toISOString(), revisions: {} } })),
   // JSY-5: the history a document had before Nexgile
+  // DSI-5: the files in Figma of A's private project, a frame's picture, and the setting
+  'specs.figma.get': figmaFixture(),
+  'specs.figma.update': figmaFixture(() => ({ body: { readyOnly: true } })),
+  'specs.figma.addFile': figmaFixture((f) => ({ body: { connectionId: f.connectionId, link: 'https://www.figma.com/design/another/x' } })),
+  'specs.figma.askFile': figmaFixture((f) => ({ params: { fileId: f.fileId } })),
+  'specs.figma.removeFile': figmaFixture((f) => ({ params: { fileId: f.fileId } })),
+  'specs.figma.picture': figmaFixture((f) => ({ params: { frameId: f.frameId, version: '1' } })),
   'specs.trackers.choices': trackerFixture({}, (t) => ({ connectionId: t.connectionId })),
   'specs.trackers.list': trackerFixture({}, (t) => ({ projectId: t.projectId })),
   'specs.trackers.add': {

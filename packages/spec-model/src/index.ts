@@ -281,7 +281,9 @@ export {
   buildCheckAgainstCodePrompt,
   parseCheckAgainstCodeReply,
   applyCriterionRewrites,
+  type AnalyzeJobCategory,
   type AnalyzeJobFinding,
+  type AnalyzeJobFrame,
   type AnalyzeRewriteDropped,
   type CheckItem,
 } from './agent-jobs-checks.ts';

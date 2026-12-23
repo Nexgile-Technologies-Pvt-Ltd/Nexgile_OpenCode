@@ -2,11 +2,11 @@
  * The values of **Add source** (TRC-1.3) and what they become: the place, the kind and what that kind needs. What is
  * wrong is said under its own field, before anything is sent.
  */
-import { REQUIREMENT_SOURCE_LIMITS, RequirementSourceTarget, type CreateRequirementSourceBody, type OpenPointSideBody } from '@nexgile/platform-client'
+import { figmaPlaceOf, REQUIREMENT_SOURCE_LIMITS, RequirementSourceTarget, type CreateRequirementSourceBody, type OpenPointSideBody } from '@nexgile/platform-client'
 import type { Choice, FileChoice, QuoteChoice } from './choices'
 
 /** What a person can name; a file of a chat is the agent's to name. */
-export const ADD_KINDS = ['knowledge', 'web', 'work_item', 'comment', 'statement'] as const
+export const ADD_KINDS = ['knowledge', 'web', 'frame', 'work_item', 'comment', 'statement'] as const
 export type AddKind = (typeof ADD_KINDS)[number]
 /** What a form can ask for: a side of an open point (REG-1) can also be a document of the project. */
 export type TargetKind = AddKind | 'document'
@@ -23,14 +23,16 @@ export interface AddValues {
   url: string
   title: string
   webQuote: string
+  /** The link of a frame in Figma (DSI-5). */
+  link: string
   item: Choice | null
   comment: Choice | null
   statement: string
 }
 
-export const emptyValues = (place: string | null, kind: TargetKind): AddValues => ({ place: place ?? '', kind, file: null, quote: null, document: null, url: '', title: '', webQuote: '', item: null, comment: null, statement: '' })
+export const emptyValues = (place: string | null, kind: TargetKind): AddValues => ({ place: place ?? '', kind, file: null, quote: null, document: null, url: '', title: '', webQuote: '', link: '', item: null, comment: null, statement: '' })
 
-export type AddField = 'place' | 'file' | 'document' | 'quote' | 'url' | 'title' | 'webQuote' | 'item' | 'comment' | 'statement'
+export type AddField = 'place' | 'file' | 'document' | 'quote' | 'url' | 'title' | 'webQuote' | 'link' | 'item' | 'comment' | 'statement'
 export type AddFaults = Partial<Record<AddField, { key: string; values?: Record<string, number> }>>
 
 const L = REQUIREMENT_SOURCE_LIMITS
@@ -41,6 +43,12 @@ const tooLong = (text: string, max: number) => (length(text) > max ? { key: 'spe
 export function webAddress(typed: string): string {
   const url = typed.trim()
   return url && !/^[a-z][a-z0-9+.-]*:/i.test(url) ? `https://${url}` : url
+}
+
+/** The link of a frame in Figma as somebody typed or pasted it; null for any other address, also for that of a whole file. */
+export function frameLinkOf(typed: string): string | null {
+  const link = webAddress(typed)
+  return figmaPlaceOf(link)?.node ? link : null
 }
 
 /** What is missing or wrong, field by field, in the order of the form. */
@@ -66,6 +74,9 @@ export function checkTarget(values: AddValues): AddFaults {
       put('title', tooLong(values.title, L.labelChars))
       put('webQuote', tooLong(values.webQuote, L.quoteChars))
       break
+    case 'frame':
+      if (!frameLinkOf(values.link)) put('link', { key: 'specs.sources.add.linkInvalid' })
+      break
     case 'work_item':
       if (!values.item) put('item', { key: 'specs.sources.add.itemMissing' })
       break
@@ -87,7 +98,7 @@ function sectionOf(path: readonly string[]): { section?: string } {
   return section ? { section } : {}
 }
 
-/** What the values name, once `checkTarget` finds nothing wrong with them. */
+/** What the values name, once `checkTarget` finds nothing wrong with them. A frame is a source, never a side of an open point. */
 export function targetOf(values: AddValues): OpenPointSideBody['target'] {
   switch (values.kind) {
     case 'knowledge':
@@ -96,6 +107,8 @@ export function targetOf(values: AddValues): OpenPointSideBody['target'] {
       return { kind: 'document', documentId: values.document!.id, quote: values.quote!.text, ...sectionOf(values.quote!.headingPath) }
     case 'web':
       return { kind: 'web', url: webAddress(values.url), ...(values.title.trim() ? { title: values.title.trim() } : {}), ...(values.webQuote.trim() ? { quote: values.webQuote.trim() } : {}) }
+    case 'frame':
+      throw new Error('a frame in Figma is no side of an open point')
     case 'work_item':
       return { kind: 'work_item', workItemId: values.item!.id }
     case 'comment':
@@ -106,4 +119,4 @@ export function targetOf(values: AddValues): OpenPointSideBody['target'] {
 }
 
 /** The request of values that `checkAdd` finds nothing wrong with. */
-export const bodyOf = (values: AddValues): CreateRequirementSourceBody => ({ anchor: values.place, target: RequirementSourceTarget.parse(targetOf(values)) })
+export const bodyOf = (values: AddValues): CreateRequirementSourceBody => ({ anchor: values.place, target: RequirementSourceTarget.parse(values.kind === 'frame' ? { kind: 'frame', link: frameLinkOf(values.link) } : targetOf(values)) })

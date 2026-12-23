@@ -1,5 +1,5 @@
 /**
- * SRC-2 (#893): the kinds of connection to a document system or to Jira (JSY-1), and what may be known of one without calling it: the hosts
+ * SRC-2 (#893): the kinds of connection to a document system, to Jira (JSY-1) or to Figma (DSI-5), and what may be known of one without calling it: the hosts
  * a connection may call, and how the addresses a person types are read. Nothing here calls anything.
  *
  * What our code asks a customer's administrator for is `KNOWLEDGE_CONNECTION_RIGHTS` of the platform client, which the
@@ -14,6 +14,12 @@ export const GRAPH_SCOPE = `https://${GRAPH_HOST}/.default`
 export const ATLASSIAN_API_HOST = 'api.atlassian.com'
 /** Where Confluence Cloud sends a download to. */
 export const ATLASSIAN_MEDIA_HOST = 'api.media.atlassian.com'
+export const FIGMA_API_HOST = 'api.figma.com'
+/**
+ * Where Figma's answer to `GET /v1/images/:key` says that the made pictures are: its own hosts, or its storage at Amazon.
+ * Figma does not document the address, so each form that is known is let through; the token is never sent there.
+ */
+const FIGMA_PICTURE_HOST = /^(?:[a-z0-9-]+\.)+figma\.com$|^(?:figma[a-z0-9-]*\.)?s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com$/
 
 /** The states of a connection's sources (`knowledge_sources.state`) besides `active`: none of them is synced. */
 export const SOURCE_PAUSED_BY_CONNECTION = 'connection_paused'
@@ -44,6 +50,8 @@ export interface ConnectionConfig {
   excessRights?: string[]
   /** REG-3, Confluence Cloud: whether the token may read the status of a page, which it need not; absent before a check looked. */
   readsStates?: boolean
+  /** DSI-5, Figma: whether the token may make webhooks, which it need not; absent before a check looked. */
+  makesWebhooks?: boolean
 }
 
 /** Why a connection does not work, or an input was refused. Its message is ours, never the document system's. */
@@ -142,7 +150,7 @@ export function projectKeyOf(text: string): string | null {
   return plain && /^\p{L}[\p{L}\p{N}_]{0,254}$/u.test(plain) ? plain : null
 }
 
-export type AtlassianKind = Exclude<KnowledgeConnectionKind, 'sharepoint'>
+export type AtlassianKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'figma'>
 export const isCloud = (kind: KnowledgeConnectionKind): kind is 'confluence_cloud' | 'jira_cloud' => kind === 'confluence_cloud' || kind === 'jira_cloud'
 export const productOf = (kind: AtlassianKind): 'Confluence' | 'Jira' => (kind.startsWith('jira_') ? 'Jira' : 'Confluence')
 
@@ -171,8 +179,9 @@ export function baseAddressOf(kind: AtlassianKind, text: string): string {
   return base.baseUrl
 }
 
-const PLACE: Readonly<Record<'sharepoint' | 'Confluence' | 'Jira', { read: (text: string) => string | null; refused: string }>> = {
+const PLACE: Readonly<Record<'sharepoint' | 'figma' | 'Confluence' | 'Jira', { read: (text: string) => string | null; refused: string }>> = {
   sharepoint: { read: siteOf, refused: 'This is not the address of a SharePoint site, such as https://contoso.sharepoint.com/sites/handbook.' },
+  figma: { read: () => null, refused: 'The files in Figma are chosen in each project.' },
   Confluence: { read: spaceKeyOf, refused: 'This is not the key of a space, such as HANDBOOK.' },
   Jira: { read: projectKeyOf, refused: 'This is not the key of a Jira project, such as SHOP.' },
 }
@@ -180,7 +189,7 @@ const PLACE: Readonly<Record<'sharepoint' | 'Confluence' | 'Jira', { read: (text
 /** The chosen places as they are stored, each once; `place_invalid` names the one that is none. */
 export function placesOf(kind: KnowledgeConnectionKind, given: readonly string[]): StoredPlace[] {
   const out = new Map<string, StoredPlace>()
-  const place = PLACE[kind === 'sharepoint' ? kind : productOf(kind)]
+  const place = PLACE[kind === 'sharepoint' || kind === 'figma' ? kind : productOf(kind)]
   for (const text of given) {
     const ref = place.read(text)
     if (!ref) throw new ConnectionProblem('place_invalid', place.refused, String(given.indexOf(text)))
@@ -193,6 +202,7 @@ export function placesOf(kind: KnowledgeConnectionKind, given: readonly string[]
 /** Whether a call of the connection may go to `host` (lower case, no port, an IPv6 address without its brackets). */
 export function mayCall(kind: KnowledgeConnectionKind, config: Pick<ConnectionConfig, 'address' | 'places'>, host: string): boolean {
   if (kind === 'sharepoint') return host === MICROSOFT_LOGIN_HOST || host === GRAPH_HOST || config.places.some((p) => new URL(p.ref).hostname === host)
+  if (kind === 'figma') return host === FIGMA_API_HOST || FIGMA_PICTURE_HOST.test(host)
   const own = new URL(config.address!).hostname.replace(/^\[|\]$/g, '')
   return host === own || (isCloud(kind) && (host === ATLASSIAN_API_HOST || (kind === 'confluence_cloud' && host === ATLASSIAN_MEDIA_HOST)))
 }

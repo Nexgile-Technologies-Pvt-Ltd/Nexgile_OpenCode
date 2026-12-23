@@ -22,6 +22,8 @@
  *   without a connection (`disconnected`), or are taken away with them by a job (removal.ts).
  * - **Jira** (JSY-1): what is read through such a connection are projects and their tickets (../../trackers), which are
  *   paused, resumed, kept and deleted with it in the same way, and counted as its sources and files.
+ * - **Figma** (DSI-5): what is read are the files that projects chose and the frames in them (../../specs/frames). A paused
+ *   connection is not asked; removed, the files stay with what was read, or go with it.
  *
  * The kill switch `specs.knowledge_connections` stops everything here that calls a document system; the routes that call
  * nothing (the list, pausing, removing) go on, so that an Admin can still take a credential away.
@@ -45,6 +47,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { DecryptForOrg, EncryptForOrg } from '../../notifications/email-data.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { letTrackersGo, pauseTrackersOf, resumeTrackersOf } from '../../trackers/of-connection.ts'
+import { countFilesOf, filesDueOf, letFilesGo } from '../../specs/frames/of-connection.ts'
 import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
 import { recordSource } from '../sources.ts'
 import { connectionStates, mapConnectionWords } from '../states/store.ts'
@@ -152,7 +155,7 @@ function fieldOf(kind: KnowledgeConnectionKind, problem: ConnectionProblem): str
       return kind === 'sharepoint' ? 'places' : 'address'
     case 'unreachable':
     case 'too_many_requests':
-      return kind === 'sharepoint' ? 'tenant' : 'address'
+      return kind === 'sharepoint' ? 'tenant' : kind === 'figma' ? 'credential' : 'address'
     default:
       return 'credential'
   }
@@ -248,9 +251,9 @@ export async function createConnection(deps: ConnectionDeps, ctx: Pick<Knowledge
   const { credential } = body
   const made = await orRefused(deps, caller, { kind: body.kind, operation: 'create' }, async () => {
     const config: ConnectionConfig = {
-      ...(body.kind === 'sharepoint' ? { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() } : { address: baseAddressOf(body.kind, body.address) }),
+      ...(body.kind === 'sharepoint' ? { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() } : body.kind === 'figma' ? {} : { address: baseAddressOf(body.kind, body.address) }),
       credential: credentialKindOf(credential),
-      places: placesOf(body.kind, body.places),
+      places: body.kind === 'figma' ? [] : placesOf(body.kind, body.places),
     }
     const expiresAt = endOf(credential, body.credentialExpiresAt, deps.now())
     const found = await check(deps, body.kind, config, credential)
@@ -274,7 +277,7 @@ export async function createConnection(deps: ConnectionDeps, ctx: Pick<Knowledge
   return connectionJson(row, deps.now())
 }
 
-const rightsOf = ({ missingRights, excessRights, readsStates }: CheckResult) => ({ missingRights, excessRights, ...(readsStates === undefined ? {} : { readsStates }) })
+const rightsOf = ({ missingRights, excessRights, readsStates, makesWebhooks }: CheckResult) => ({ missingRights, excessRights, ...(readsStates === undefined ? {} : { readsStates }), ...(makesWebhooks === undefined ? {} : { makesWebhooks }) })
 /** What the credential could do besides reading, for the audit log: the permissions' own names, and how many places it could write to. */
 const excessCounts = (found: Pick<CheckResult, 'excessRights' | 'places'>) => ({ excess_rights: found.excessRights, writable: found.places.filter((p) => p.writable).length })
 const placeCounts = (places: readonly StoredPlace[]) => ({ places: places.length, closed: places.filter((p) => p.access === 'none').length })
@@ -454,7 +457,7 @@ export async function pauseConnection(tx: OrgTx, deps: ConnectionDeps, caller: C
   await stopOpenRuns(tx, [...sources, ...counted].map((s) => s.id), new Date(deps.now()))
   const trackers = await pauseTrackersOf(tx, id, new Date(deps.now()))
   await storeState(tx, id, 'paused')
-  await record(deps, caller, 'specs.knowledge.connection_paused', id, { kind: row.kind, sources: sources.length + trackers }, tx)
+  await record(deps, caller, 'specs.knowledge.connection_paused', id, { kind: row.kind, sources: sources.length + trackers + (await countFilesOf(tx, id)) }, tx)
   return connectionJson(await requireConnection(tx, id), deps.now())
 }
 
@@ -474,7 +477,8 @@ export async function resumeConnection(deps: ConnectionDeps, caller: ConnectionC
         update knowledge_sources set state = 'active', next_sync_at = ${new Date(deps.now())}, sync_began_at = ${new Date(deps.now())}, updated_at = now()
         where org_id = ${tx.orgId} and connection_id = ${id} and state = ${SOURCE_PAUSED_BY_CONNECTION}`
       const trackers = await resumeTrackersOf(tx, id, new Date(deps.now()))
-      await record(deps, caller, 'specs.knowledge.connection_resumed', id, { kind: now.kind, sources: sources.length + trackers }, tx)
+      const files = await filesDueOf(tx, id, new Date(deps.now()))
+      await record(deps, caller, 'specs.knowledge.connection_resumed', id, { kind: now.kind, sources: sources.length + trackers + files }, tx)
       return keepCheck(deps, caller, tx, id, mark, found)
     },
     { name: 'knowledge.connections.resume' },
@@ -510,8 +514,9 @@ export async function removeConnection(tx: OrgTx, deps: ConnectionDeps, ctx: Kno
   const sources = await lockSourcesOf(tx, id)
   await letSourcesGo(tx, ctx, caller, sources, copies, new Date(deps.now()))
   const trackers = await letTrackersGo(tx, id, copies, new Date(deps.now()))
+  const figma = await letFilesGo(tx, id, copies, new Date(deps.now()))
   await deleteConnectionRow(tx, id)
-  const counts = { sources: sources.length + trackers.projects, files: sources.reduce((n, s) => n + s.files, 0) + trackers.tickets }
+  const counts = { sources: sources.length + trackers.projects + figma.files, files: sources.reduce((n, s) => n + s.files, 0) + trackers.tickets + figma.frames }
   await record(deps, caller, 'specs.knowledge.connection_removed', id, { kind: row.kind, copies, ...counts }, tx)
   return { kind: row.kind, ...counts }
 }

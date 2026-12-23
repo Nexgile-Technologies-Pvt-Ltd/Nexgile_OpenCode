@@ -60,6 +60,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'handover_things.changed_by',
     'invitations.accepted_by',
     'invitations.invited_by',
+    'figma_files.created_by',
     'knowledge_files.created_by',
     'knowledge_files.state_set_by',
     'knowledge_files.withdrawn_by',

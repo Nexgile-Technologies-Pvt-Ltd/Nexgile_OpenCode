@@ -8,7 +8,7 @@
  * are written only when everyone who reads the project's documents may read the file (one of the project, or of the
  * organisation); any other is `"restricted": true` without them, as a file attached to somebody's chat always is.
  * Nobody's name is written. Lines of code (RUL-1) are named by repository, path, lines and commit: the code itself is
- * never written.
+ * never written. A frame in Figma (DSI-5) is named by its address; what it showed is not written.
  *
  * The evidence and other sources of the feature documents are one file beside them, `.nexgile/features/sources.json`,
  * with the entries by feature (`featureSourcesJson`). It also says how far the rules can be relied on (RUL-2): why an
@@ -26,7 +26,7 @@
  * after the import (`specs.evidence.check`), and are "not checked yet" until then.
  */
 import type { OrgTx } from '@nexgile/db'
-import { CodePath, CommitSha, FEATURE_RULE_LIMITS, NAMED_SOURCE_KINDS, REQUIREMENT_SOURCE_LIMITS, type NamedSourceKind } from '@nexgile/platform-client'
+import { CodePath, CommitSha, FEATURE_RULE_LIMITS, figmaPlaceOf, figmaUrlOf, NAMED_SOURCE_KINDS, REQUIREMENT_SOURCE_LIMITS, type NamedSourceKind } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { compareAnchorIds, findSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
 import { z } from 'zod'
@@ -37,8 +37,6 @@ import { codeRepositories, type CodeRepository } from '../rule-evidence/check.ts
 import { exportConfirmations, type SealedConfirmation } from '../rule-confirmations.ts'
 import type { CheckedCode } from '../rule-evidence/rows.ts'
 import type { SpecsChangeActor } from '../store.ts'
-
-export const SOURCES_FILE = 'sources.json'
 
 /** Bytes of a `sources.json` an import reads: a spec's three documents can hold 6,000 sources with long quotes. */
 export const SOURCES_FILE_MAX_BYTES = 8 * 1024 * 1024
@@ -88,6 +86,7 @@ export const SourcesFileEntry = z
   .refine((e) => (e.kind === 'code') === (e.code !== undefined), { message: 'evidence from code names its lines' })
   .refine((e) => (e.kind === 'knowledge') === (e.file !== undefined), { message: 'a knowledge source names its file' })
   .refine((e) => e.kind !== 'web' || e.url !== undefined, { message: 'a web source names its address' })
+  .refine((e) => e.kind !== 'frame' || (e.url !== undefined && figmaPlaceOf(e.url)?.node != null), { message: 'a frame is named by its address in Figma' })
   .refine((e) => e.kind !== 'statement' || e.quote !== undefined, { message: 'a statement holds its words' })
   .refine((e) => e.kind !== 'conclusion' || e.quote !== undefined, { message: 'a conclusion says why' })
 export type SourcesFileEntry = z.infer<typeof SourcesFileEntry>
@@ -171,6 +170,8 @@ function entryOf(s: ExportSource): SourcesFileEntry {
       return { ...place, restricted: true, ...(s.refId ? { ref: s.refId } : {}) }
     case 'web':
       return { ...place, url: s.url!, ...(s.label ? { label: s.label } : {}), ...words }
+    case 'frame':
+      return { ...place, url: s.url!, ...(s.label ? { label: s.label } : {}) }
     case 'work_item':
       return { ...place, ...(s.refId ? { ref: s.refId } : {}), ...(s.label ? { label: s.label } : {}) }
     case 'comment':
@@ -337,6 +338,9 @@ async function checkedOf(entry: SourcesFileEntry, here: { fileId: string; versio
     }
     case 'web':
       return { checked: { ...base, url: new URL(entry.url!).href.slice(0, L.urlChars), label: clean(entry.label, L.labelChars), quote }, missingFileId: null }
+    case 'frame':
+      // `insertSources` finds the frame, when its file was chosen for this project
+      return { checked: { ...base, url: figmaUrlOf(figmaPlaceOf(entry.url!)!), label: clean(entry.label, L.labelChars) }, missingFileId: null }
     case 'statement':
       return { checked: { ...base, label: clean(entry.label, L.labelChars), quote }, missingFileId: null }
     case 'work_item':

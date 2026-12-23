@@ -71,11 +71,13 @@ the file it rests on is reviewed and kept with the requirement:
 }
 ```
 
-- `kind` is `knowledge`, `attachment`, `web`, `work_item`, `comment`, `statement`, `code` or `conclusion`. `anchorText` finds the place
+- `kind` is `knowledge`, `attachment`, `web`, `work_item`, `comment`, `statement`, `code`, `frame` or `conclusion`. `anchorText` finds the place
   again when the text was renumbered.
 - **Lines of code** ([rule-evidence.md](rule-evidence.md)) are written as `"code": { "repository": "acme/shop", "path":
   "src/billing/refund.ts", "lines": { "from": 41, "to": 43 }, "commit": "c0ff…" }`, with `routine` and `part` when they
   were given, and never the code itself: it is in the repository already.
+- **A frame in Figma** ([figma-frames.md](figma-frames.md)) is written as its `url` with the frame's name as `label`, and
+  never what it showed.
 - **The features** have one file, `.nexgile/features/sources.json`, written only when one of them has a source. In place of
   `documents` it has `features`: the entries by the feature's file name. A line of code and a conclusion of a feature have
   `wording`, a hash of the words they were named for, and `confirmed` lists by feature the rules a person confirmed, each

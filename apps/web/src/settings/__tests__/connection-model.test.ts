@@ -29,13 +29,14 @@ const APP = '7c1d5f0e-0000-4000-a000-000000000001'
 const CERTIFICATE = '-----BEGIN CERTIFICATE-----\nmade up\n-----END CERTIFICATE-----'
 const KEY = '-----BEGIN PRIVATE KEY-----\nmade up\n-----END PRIVATE KEY-----'
 
-const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJira', ConnectionForm> = {
+const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJira' | 'figma', ConnectionForm> = {
   secret: { ...emptyForm('sharepoint'), name: ' Handbook ', tenant: ' fabrikam.onmicrosoft.test ', clientId: ` ${APP}\n`, secret: ' made-up-secret ', places: 'https://fabrikam.sharepoint.com/sites/handbook\n\n  https://fabrikam.sharepoint.com/sites/people  \nhttps://fabrikam.sharepoint.com/sites/handbook', ends: '2027-06-30' },
   certificate: { ...emptyForm('sharepoint'), name: 'Handbook', tenant: '3f0c0b2e-0000-4000-a000-000000000001', clientId: APP, proof: 'certificate', certificate: `${CERTIFICATE}\n`, privateKey: KEY, places: 'https://fabrikam.sharepoint.com', ends: '2020-01-01' },
   cloud: { ...emptyForm('confluence_cloud'), name: 'Wiki', address: ' https://fabrikam.atlassian.net ', token: 'made-up-token', places: 'SHOP' },
   own: { ...emptyForm('confluence_datacenter'), name: 'Wiki', address: 'https://wiki.fabrikam.test/confluence', token: 'made-up-token', places: 'SHOP\r\nTEAM' },
   jira: { ...emptyForm('jira_cloud'), name: 'Tickets', address: 'https://fabrikam.atlassian.net', token: 'made-up-token' },
   ownJira: { ...emptyForm('jira_datacenter'), name: 'Tickets', address: 'https://jira.fabrikam.test/jira', token: 'made-up-token', places: 'SHOP\nhr' },
+  figma: { ...emptyForm('figma'), name: 'Designs', token: 'made-up-token', ends: '2027-01-30' },
 }
 const wrong = (form: ConnectionForm, over: Partial<ConnectionForm>, taken: string[] = []) => connectProblems({ ...form, ...over }, taken, NOW)
 /** `[field, sentence]` of each problem, in English. */
@@ -58,10 +59,12 @@ describe('what is sent', () => {
     })
     expect(createBody(forms.certificate, false)).toMatchObject({ credential: { certificate: CERTIFICATE, privateKey: KEY }, credentialExpiresAt: null })
     expect(createBody(forms.cloud, false)).toEqual({ kind: 'confluence_cloud', name: 'Wiki', address: 'https://fabrikam.atlassian.net', credential: { token: 'made-up-token' }, credentialExpiresAt: null, places: ['SHOP'] })
-    expect(createBody(forms.own, false).places).toEqual(['SHOP', 'TEAM'])
+    expect(createBody(forms.own, false)).toMatchObject({ places: ['SHOP', 'TEAM'] })
     // a Jira may be left without places: then every project its account sees can be chosen
     expect(createBody(forms.jira, false)).toEqual({ kind: 'jira_cloud', name: 'Tickets', address: 'https://fabrikam.atlassian.net', credential: { token: 'made-up-token' }, credentialExpiresAt: null, places: [] })
     expect(createBody(forms.ownJira, false)).toMatchObject({ kind: 'jira_datacenter', places: ['SHOP', 'hr'] })
+    // DSI-5: Figma has one address, and each project chooses its files
+    expect(createBody({ ...forms.figma, address: 'https://left.over.test', places: 'left over' }, false)).toEqual({ kind: 'figma', name: 'Designs', credential: { token: 'made-up-token' }, credentialExpiresAt: new Date(2027, 0, 30).toISOString() })
   })
 
   test('the yes to a credential that could do more is sent only when it was given', () => {

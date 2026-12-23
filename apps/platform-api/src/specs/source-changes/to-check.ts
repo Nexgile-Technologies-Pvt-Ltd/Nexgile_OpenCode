@@ -1,7 +1,8 @@
 /**
- * TRC-2: `GET …/spec-projects/:projectId/sources-to-check`: the sources of a project's requirements whose file or lines of
- * code changed, or whose file was withdrawn (TRC-3), since somebody last looked, as the reader may see them, and what they may do with each. Approved documents
- * come first: nobody edits those by the way, so a change there stays unseen the longest.
+ * TRC-2: `GET …/spec-projects/:projectId/sources-to-check`: the sources of a project's requirements whose file, lines of
+ * code or frame in Figma changed, or whose file was withdrawn (TRC-3), since somebody last looked, as the reader may see
+ * them, and what they may do with each. Approved documents come first: nobody edits those by the way, so a change there
+ * stays unseen the longest.
  *
  * Read by people with a role on the project. One whose file the reader may not open is listed with its place and the
  * date only (`sourcesFor`), and with names of people who can open it.
@@ -98,7 +99,7 @@ async function openersOf(tx: OrgTx, fileIds: readonly string[]): Promise<Map<str
 /** What is left of a document's actions for one source: the words of today can be taken over only where the reader sees them. */
 function allowedFor(source: SourceToCheck['source'], actions: ReadonlySet<SourceCheckAction>): SourceCheckAction[] {
   if (!source.readable) return []
-  const hasNow = source.code ? source.code.state === 'changed' && source.code.now !== null : source.change?.now != null
+  const hasNow = source.code ? source.code.state === 'changed' && source.code.now !== null : source.frame ? source.frame.now !== null : source.change?.now != null
   // TRC-3: the same words, in a file that does not count any more
   const isWithdrawn = !source.change && source.withdrawn !== null
   return [...actions].filter((a) => (a === 'confirm' ? hasNow || isWithdrawn : a !== 'replace' || source.withdrawn !== null))
