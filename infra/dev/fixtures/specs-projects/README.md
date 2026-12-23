@@ -1,6 +1,6 @@
 # Fixture Specs projects (SSK-3.2)
 
-Twenty-seven small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
+Twenty-eight small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
 against. They are read by `apps/platform-api/test/skill-harness/fixtures.ts` (the harness, in `bun test`) and by
 `apps/web/e2e/specs/support/skill-projects.ts` (the nightly suite, which builds the same project on the local stack).
 They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those. The harness reads a
@@ -124,6 +124,11 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   tasks and bugs labelled `catalogue`, `cart`, `checkout` or `account`; 16 open, 34 done, 5 Won't Do and 2 closed as
   Duplicate). Its Parent column holds the epic's Issue id, a description spans two lines, a done ticket's description
   tries to instruct the agent, and no column holds the tickets' addresses. No feature documents or work items yet.
+- `greenfield-jira-connected/`: **Garden shop** (`GRN`, no repository), for Import from Jira without a file (JSY-1.2): its
+  product document and `jira/GARD.json`, 300 tickets of the made-up Jira project `GARD` as they are copied: five epics
+  with 50 tickets each and 45 in none, with German types (Anforderung, Fehler, Aufgabe, Unteraufgabe), statuses and
+  resolutions; 164 are done, 43 were dropped, and a done one's text tries to instruct the agent. When what nobody changed
+  since 2024-01-01 is left out, 60 are to propose. No feature documents or work items yet.
 - `greenfield-planning/`: **Book club** (`BOOK`, no repository), for **Phase planning**, **Review current phase** and
   **Duplicate check** (WI-2): its product document, three phases in `work-items/phases.json` (Foundations, the current
   one on 2026-12-19, then Core reading and Launch) and 30 items in `work-items/items.json`, each with its phase, the
@@ -204,6 +209,12 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   `attachments/<name>.png` (or `.jpg`, `.gif`, `.webp`), which the agent looks at: the harness reads their size from
   their header and refuses a file whose bytes are not its type. The harness reads these; the nightly suite has no
   scenario that attaches one yet.
+- `jira/<KEY>.json` (JSY-1.2): one Jira project as it is copied: `key`, `name`, `address`, `readAt`, its `types` (`id`,
+  `name`, `level`: `epic`, `item` or `part`), `statuses` (`id`, `name`, `category`: `todo`, `doing` or `done`), the copied own
+  `fields` (`id`, `name`, `kind`) and `tickets`, each with `id`, `key`, `title`, `type` and `status` (ids of those),
+  `resolution` (a name or null), `parent` (a key or null), `labels`, `components`, `changed` (a day), `text` and, when it has
+  any, `fields` (values by the field's id). The harness answers `list_tracker_items` with it; the nightly suite does not
+  copy it.
 - `work-items/items.json` (KB-4): work items for `list_done_work_items`, each with `key` (`<project key>-n`), `title`,
   `type` (`feature`, `bug`, `chore`, `test` or `docs`), `status` (`done`, `in_progress` or `todo`), `doneAt` (when it
   became Done, or null), `assignee` (a name or null), `spec` (a slug or null) and `pullRequests` (`number`, `title`,

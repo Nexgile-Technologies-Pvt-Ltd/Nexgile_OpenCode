@@ -3782,21 +3782,36 @@ project and kept up to date. Nothing is written to Jira. For people: [docs/specs
 - **A ticket** (`items.ts`) is known by Jira's id, so a new key is a change and no second ticket. Its text goes through the
   secret check and the organisation's policy on personal data before it is stored: such a text is left out (`left_out`) and
   the ticket stays. A digest keeps an unchanged ticket from being written.
-- **Routes** (`routes.ts`, `service.ts`): `specs.trackers.{choices,list,add,get,update,read,remove}`. Reading them needs
+- **What the tickets become** (JSY-1.2, `mapping.ts`, `mappings.ts`, table `tracker_mappings`, migration
+  `0205_tracker_mappings.sql`): `mapping.ts` proposes what each type, status, resolution and own field is, by the status's
+  category and the type's level first and by words of a few languages second, and `outcomeOf` puts each ticket into exactly one
+  of the numbers. A row of `tracker_mappings` is a project's own mapping (`tracker_id`), or a set of the organisation (`name`).
+  Ids and names are both kept, so a set fits another Jira. What is not decided yet is answered as a proposal (`decided: false`).
+- **Groups** (`groups.ts`): the tickets by epic (sub-tasks go with their ticket's epic) or by component. The database counts
+  tickets that are alike and `outcomeOf` sorts the counts, so 40,000 tickets are counted without being read here. A ticket is
+  *imported* when a work item of the project, not Canceled, links its address, with its key of now or an earlier one.
+- **For agents**: `list_tracker_items` (`src/mcp/tools/list-tracker-items.ts`, kill switch `specs.agent_tracker_items`) gives the
+  groups, a group's tickets and the numbers. `propose_work_items` refuses a second item for a ticket, and Create checks it again
+  under the project's lock (`linkedTickets`).
+- **Routes** (`routes.ts`, `service.ts`): `specs.trackers.{choices,list,add,get,update,read,remove}` and
+  `specs.trackers.{mapping,saveMapping,removeMappingSet}`. Keeping a mapping needs `specs.project.manage`; removing a set is for
+  who made it and for Owners and Admins of the organisation. Reading them needs
   `specs.project.view` on the project; everything else `knowledge.connect` (Owners and Admins of the organisation) with a
   session. 409 `conflict` names the reason (`already_there`, `paused`, `connection_paused`, `disconnected`, or a word of the
   connection's problems), 422 `limit_reached` at 20 Jira projects, 429 when **Read now** comes within 5 minutes.
 - **Removing** (`removal.ts`, `of-connection.ts`): `copy=keep` leaves the tickets as they are; `copy=delete` hides them at once
   and the job `trackers.remove` deletes them 2,000 at a time. Pausing or removing the connection does the same to all its
   projects.
-- **Kill switch** `specs.trackers` (default on). Audit: `specs.tracker.{added,updated,read_asked,removed}` with ids, kinds and
-  counts. Metrics: `tracker_tickets_total{result}`, `tracker_waits_total{reason}`, `tracker_runs_total{state}`. No key, name,
+- **Kill switch** `specs.trackers` (default on). Audit: `specs.tracker.{added,updated,read_asked,removed}` and those of a
+  mapping and its sets, with ids, kinds and counts. Metrics: `tracker_tickets_total{result}`, `tracker_waits_total{reason}`, `tracker_runs_total{state}`. No key, name,
   address or word of a ticket is in a log line, an audit row or a label.
 - **In the web app**: **Project settings, Jira tickets** (`apps/web/src/specs/trackers`).
 - **Tests**: `trackers/**/*.test.ts` (Markdown, fields, both clients against `test/fakes/fake-jira.ts`, whose answers are
   checked against Atlassian's published shapes), `trackers/__tests__/trackers.integration.ts`,
   `trackers-many.integration.ts` (40,000 tickets in 12 projects with a stop and a limit answer; prints the space they take),
-  `apps/web/e2e/specs/specs-jira-tickets.e2e.ts`.
+  `mapping.test.ts`, `__tests__/mapping.integration.ts` (routes, roles, sets) and `__tests__/import.integration.ts` (the tool,
+  the groups, no second item), `test/skill-harness/import-jira-connected.test.ts` (the skill on 300 tickets), and in the browser
+  `apps/web/e2e/specs/specs-jira-tickets.e2e.ts` and `specs-jira-mapping.e2e.ts`.
 
 ## Search
 

@@ -202,6 +202,27 @@ describe('an answer that ended', () => {
     expect(lines).toEqual([`${en('specs.agent.chat.proposal.itemLink')} SHOP-14 (acme-shop.atlassian.net)`, `${en('specs.agent.chat.proposal.itemLink')} https://acme-shop.atlassian.net/browse/SHOP-15 (acme-shop.atlassian.net)`])
   })
 
+  test('JSY-1.2: an item that starts in another state than usual says which, and a blocked one why; the others say nothing', () => {
+    const imported: AgentChatProposal = {
+      id: 'p1',
+      kind: 'work_items',
+      summary: 'The open tickets of Basket',
+      specId: null,
+      items: [
+        { title: 'Share a basket', status: 'in_progress' },
+        { title: 'Show the right total', status: 'blocked', blockedReason: 'Waits for <i>tax</i> rates 🧾' },
+        { title: 'Show the cart badge' },
+      ],
+      applied: null,
+    }
+    const html = view({ messages: [question, answer({ proposals: [imported] })] })
+    expect([...html.matchAll(/data-proposal-item-status="(\w+)"/g)].map((match) => match[1])).toEqual(['in_progress', 'blocked'])
+    expect(textOf(html)).toContain(`Share a basket ${en('specs.agent.chat.proposal.itemStatus', { status: en('specs.workItems.status.inProgress') })}`)
+    // the reason opens with the item, and stays text
+    expect(html.match(/<details>/g)).toHaveLength(1)
+    expect(html).toMatch(/<details><summary[^>]*>Show the right total[\s\S]*data-proposal-item-blocked=""[\s\S]*Waits for &lt;i&gt;tax&lt;\/i&gt; rates 🧾/)
+  })
+
   test('WI-2: work item changes list each item with a link, what happens to it and why; Apply changes; once applied, the keys changed', () => {
     const ref = (n: number, title: string) => ({ id: `01a2273d-97a2-7000-9e62-0000000000${String(n).padStart(2, '0')}`, key: `BOOK-${n}`, title })
     const proposal: AgentChatProposal = {

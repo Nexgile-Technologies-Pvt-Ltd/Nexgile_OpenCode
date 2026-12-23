@@ -210,7 +210,7 @@ test('the import: the request and the skill are filled in, two tickets become wo
   await expect(cards.nth(0).locator('[data-proposal-applied]')).toBeVisible({ timeout: 30_000 })
   await cards.nth(1).locator('[data-proposal-apply]').click()
   await expect(cards.nth(1).locator('[data-proposal-applied]')).toBeVisible({ timeout: 30_000 })
-  await expect(cards.nth(1)).toContainText(en('specs.agent.chat.proposal.duplicates_other', { keys: 'SHP-1 and SHP-2', count: 2 }))
+  await expect(cards.nth(1)).toContainText(en('specs.agent.chat.proposal.duplicates_other', { keys: 'SHP-1, SHP-2', count: 2 }))
   const { items } = await clientOf(team).call('specs.workItems.list', { params: { orgId: team.orgId, projectId: project.id }, query: { limit: 100 } as never })
   expect(items.map((item) => [item.key, item.title, item.type, item.status]).toSorted()).toEqual([
     ['SHP-1', 'Share a basket', 'feature', 'in_progress'],

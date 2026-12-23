@@ -528,6 +528,12 @@
  * rights, the audit actions and the kill switch's key), which a project's settings and the Connections page read, add
  * 4,504 bytes minified and 1,143 gzip (564,811 and 131,619 on Linux before them, with SGN-5; 569,315 and 132,762 with
  * them). The budget of 570 KB minified and 133 KB gzip holds.
+ *
+ * JSY-1.2 (2026-12-23): what the tickets of a copied Jira project become (the routes `specs.trackers.mapping`,
+ * `saveMapping` and `removeMappingSet` with the mapping, its numbers and its sets, the audit actions, the kill switch's
+ * key, and the state and reason an item of a proposal may start with), which the tab Jira tickets reads, add 2,664
+ * bytes minified and 657 gzip (569,315 and 132,762 on Linux before them, with JSY-1.1; 571,979 and 133,419 with them).
+ * The budget of 570 KB minified and 133 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

@@ -1,7 +1,7 @@
 /**
  * JSY-1.2 (#1088): what the tickets of a copied Jira project become. A mapping says it for each type, status and
- * resolution of the project; a person keeps it on the page **Mapping** (mappings.ts stores it), and until then the first
- * proposal here counts.
+ * resolution of the project; a person keeps it on the page **What the tickets become** (mappings.ts stores it), and until
+ * then the first proposal here counts.
  *
  * The proposal goes by what a tracker means, not by its words, which are in any language: a status by its category, a type
  * by whether other tickets are in it. Only where that says too little do words of a few languages decide: a bug, a review,

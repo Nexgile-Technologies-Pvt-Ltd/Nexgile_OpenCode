@@ -146,7 +146,7 @@ describe('the card', () => {
     expect(projectHref(tracker())).toBe('https://fabrikam.atlassian.net/browse/SHOP')
     expect(projectHref(tracker({ address: 'https://jira.fabrikam.test/jira', key: 'Ü/1' }))).toBe('https://jira.fabrikam.test/jira/browse/%C3%9C%2F1')
     expect(card()).toMatch(/<a href="https:\/\/fabrikam\.atlassian\.net\/browse\/SHOP" target="_blank" rel="noopener noreferrer nofollow"/)
-    for (const address of ['http://jira.fabrikam.test', 'javascript:alert(1)//', 'nowhere']) expect(card({ address })).not.toContain('<a ')
+    for (const address of ['http://jira.fabrikam.test', 'javascript:alert(1)//', 'nowhere']) expect([...card({ address }).matchAll(/<a [^>]*>/g)].filter(([link]) => !link.includes('data-tracker-mapping-link'))).toEqual([])
   })
 
   test('names that try to be markup are text', () => {

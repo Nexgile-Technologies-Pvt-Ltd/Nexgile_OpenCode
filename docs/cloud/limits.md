@@ -689,8 +689,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.trackers.choices` (GET /api/v1/orgs/:orgId/knowledge-connections/:connectionId/tracker-projects) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-1 |
 | `specs.trackers.get` (GET /api/v1/orgs/:orgId/trackers/:trackerId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-1 |
 | `specs.trackers.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/trackers) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-1 |
+| `specs.trackers.mapping` (GET /api/v1/orgs/:orgId/trackers/:trackerId/mapping) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-1 |
 | `specs.trackers.read` (POST /api/v1/orgs/:orgId/trackers/:trackerId/read) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-1 |
 | `specs.trackers.remove` (DELETE /api/v1/orgs/:orgId/trackers/:trackerId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-1 |
+| `specs.trackers.removeMappingSet` (DELETE /api/v1/orgs/:orgId/tracker-mapping-sets/:setId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-1 |
+| `specs.trackers.saveMapping` (PUT /api/v1/orgs/:orgId/trackers/:trackerId/mapping) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-1 |
 | `specs.trackers.update` (PATCH /api/v1/orgs/:orgId/trackers/:trackerId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-1 |
 | `specs.urgentFixes.close` (POST /api/v1/orgs/:orgId/urgent-fixes/:fixId/close) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.urgentFixes.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/urgent-fixes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1212,6 +1215,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Tickets of one Jira project | Jira project | 100,000 | — | the reading ends as failed, `too_many_tickets` | JSY-1 |
 | A ticket's text, and one of its own fields | ticket | 100,000 and 20,000 characters | — | the rest is cut | JSY-1 |
 | Own fields of Jira that are copied | Jira project | 10 | — | 400 `validation_failed` | JSY-1 |
+| Mappings of tickets kept as a set | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `tracker_mapping_sets_per_org`) | JSY-1 |
 | How often a Jira project is read | Jira project | 1 | 1 hour | the next is due an hour later | JSY-1 |
 | Readings started by hand (**Read now**) | Jira project | 1 | 5 min | 429 `rate_limited` with `Retry-After`; not after one that failed; while one runs, the answer is that one | JSY-1 |
 | Ids of one source's full run (`seen`) | request | 10,000 | — | 400 `validation_failed` | SRC-1 |
