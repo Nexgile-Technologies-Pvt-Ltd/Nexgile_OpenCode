@@ -5,8 +5,9 @@
  * come with their file, lines and commit, and open on the repository's host (`CodeLines.tsx`). A passage that a new
  * version of its file changed is shown as it was and as it is (TRC-2, `PassageChange.tsx`).
  */
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { OPEN_POINT_KEY_PATTERN, type RequirementSource } from '@nexgile/platform-client'
+import { OPEN_POINT_KEY_PATTERN, type RequirementSource, type RequirementSourceCode } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { StateBadge } from '../knowledge/FileState'
 import { knowledgeDownloadPath } from '../knowledge/model'
@@ -50,11 +51,13 @@ export interface SourceItemProps {
   confirming?: string | null
   /** Why the last "still right" was refused, and of which source. */
   confirmProblem?: { sourceId: string; problem: SpecsProblem } | null
+  /** DBR-4: what else uses the code that a source names; null when this person may not ask. */
+  usesOf?: ((code: RequirementSourceCode) => ReactNode) | null
 }
 
 const LINK = 'min-w-0 break-words rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = null, onStillRight = null, codeOn = true, confirming = null, confirmProblem = null }: SourceItemProps) {
+export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = null, onStillRight = null, codeOn = true, confirming = null, confirmProblem = null, usesOf = null }: SourceItemProps) {
   const { t } = useTranslation()
   const name = nameOf(source, t)
   // a point is taken off its place on its own page
@@ -114,6 +117,7 @@ export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = 
         </p>
       )}
       {source.code && <CodeLines code={source.code} onStillRight={onStillRight && codeOn ? () => onStillRight(source) : null} busy={confirming === source.id} />}
+      {source.code && usesOf?.(source.code)}
       {confirmProblem?.sourceId === source.id && (
         <div data-source-confirm-problem={confirmProblem.problem.key}>
           <SpecsProblemNotice problem={confirmProblem.problem} />

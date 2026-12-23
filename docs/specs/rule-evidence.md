@@ -85,6 +85,9 @@ The **Sources** tab shows each piece with its file, lines, repository, routine a
 opens it on the host at that commit. Lines of code are shown only to people with a role in the document's project,
 checked at each read: a person the document is shared with sees that there is a source, and nothing of the code.
 
+**Uses of** under the lines lists what else in the repository uses that routine or file, from the code graph
+([code-uses.md](code-uses.md)): so whoever checks a rule sees what depends on it.
+
 ## After a push
 
 Each push to the default branch of a connected repository, on GitHub and on GitLab, is compared with the evidence of

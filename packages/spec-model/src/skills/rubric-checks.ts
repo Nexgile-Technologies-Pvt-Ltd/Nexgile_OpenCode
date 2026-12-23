@@ -2578,6 +2578,25 @@ export function reverseEngineeringPageRuleProblem(proposals: ReadonlyArray<Recor
   return linked.some((path) => rule.page === path || rule.page.startsWith(`${path}/`) || path.endsWith(`//${rule.page}`)) ? null : `no design document links ${rule.page}`;
 }
 
+/** DBR-4: the program of `payroll-demo` that writes a table of another folder's feature. */
+export const REVERSE_ENGINEERING_OUTSIDE_WRITER = { page: 'interfaces/hr-feed/HRFEED.cbl', words: [/\bHRFEED\b/, /\bemployees\b/i] } as const;
+
+/**
+ * DBR-4.2: the first of `features` that was proposed without the code graph being asked about one of its tables before
+ * (`nxgraph_callers` or `nxgraph_impact` with the table's name), or that was not proposed. Null when none was.
+ */
+export function reverseEngineeringTablesProblem(answers: readonly SkillRunAnswer[], features: ReadonlyArray<{ name: string; tables: readonly string[] }>): string | null {
+  const calls = callsOf(answers);
+  for (const feature of features) {
+    const at = calls.findIndex((c) => c.name === 'propose_document' && c.accepted !== false && c.arguments.type === 'feature' && c.arguments.name === feature.name);
+    if (at < 0) return `the feature ${feature.name} was not proposed`;
+    const asked = calls.slice(0, at).filter((c) => (c.name === 'nxgraph_callers' || c.name === 'nxgraph_impact') && c.accepted !== false).map((c) => str(c.arguments.symbol).toLowerCase().split('.').pop());
+    const missing = feature.tables.find((table) => !asked.includes(table.toLowerCase()));
+    if (missing) return `the code graph was not asked about the table ${missing} of the feature ${feature.name}`;
+  }
+  return null;
+}
+
 const reverseEngineering: SkillRubricChecks = {
   checked: [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13],
   judged: [10],

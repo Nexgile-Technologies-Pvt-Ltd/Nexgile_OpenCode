@@ -58,6 +58,9 @@
  *   that stand (`proposals`: `chat.stop` stops the last answer, which then keeps none, as the platform does). Any other offered tool is checked against its schema
  *   and answered as accepted without being simulated (`simulated: false`).
  *
+ * - **The code graph** (DBR-4.2): a chat made with a `codeGraph` offers the `nxgraph_*` tools too, which the runner adds to
+ *   a session and not the Specs MCP server; code-graph.ts answers them with the packed engine from the fixture's files.
+ *
  * The person answers a card with `chat.answer` (by question number and option number or label, checked by GRN-2's
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
@@ -159,6 +162,7 @@ import type { z } from 'zod'
 import { feedbackActionsOf } from '../../src/feedback/authz.ts'
 import { copiedTicketsAnswer, linkedWorkItems } from './copied-tickets.ts'
 import { sameFinding as sameSecurityFinding } from '../../src/specs/finding-match.ts'
+import { graphArguments, isGraphTool, SKILL_GRAPH_TOOLS, type SkillCodeGraph, type SkillGraphTool } from './code-graph.ts'
 
 // ── what a test gives and gets ──────────────────────────────────────────────
 
@@ -421,6 +425,8 @@ export interface SkillChatOptions {
   wireframes?: readonly SkillDocumentWireframe[]
   /** DSI-4: the project's agreed terms (`spec_terms`); default none. */
   terms?: readonly Term[]
+  /** DBR-4.2: the code graph of the fixture's repository; without one the turn has no `nxgraph_*` tool. */
+  codeGraph?: SkillCodeGraph
 }
 
 /** UX-3: a wireframe or HTML prototype of a document (`read_wireframe`): its attachment, label and page. */
@@ -860,7 +866,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   async function run(person: PersonMessage, model: SkillModel, maxSteps: number): Promise<SkillTurn> {
     const index = turns.length
     messages.push(person)
-    const tools = offeredTools(switches)
+    const tools = [...offeredTools(switches), ...(options.codeGraph ? SKILL_GRAPH_TOOLS : [])]
     const contextRules = rulesOn && contextDocument ? rulesFor(skillRuleActionOfKind(contextDocument.kind)) : []
     const skillInput = {
       rules: contextRules.map(asRule),
@@ -951,7 +957,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         break
       }
       for (const call of calls) {
-        const outcome = callTool(turn, step, call)
+        const outcome = isGraphTool(call.name) && options.codeGraph ? await askGraph(options.codeGraph, turn, step, call.name, call) : callTool(turn, step, call)
         turn.calls.push(outcome)
         if (outcome.accepted && call.name === 'ask_questions') {
           turn.endedBy = 'questions'
@@ -2734,6 +2740,14 @@ function createdDocuments(fixture: SkillFixture, proposal: SkillProposal, turn: 
   const name = input.name ?? docNameOf(input.title)!
   if (input.type !== 'feature' && input.type !== 'product' && input.type !== 'steering' && input.type !== 'system_design') throw new Error(`chat.create does not make a ${input.type} document yet`)
   return [{ id: id(input.type, name), kind: input.type, title: input.title, name, spec: null, markdown: body(`# ${input.title}`), revision: 1, skillSource: null }]
+}
+
+/** DBR-4.2: what the runner answers to a question of the graph: always a text, also when nothing is found. */
+async function askGraph(graph: SkillCodeGraph, turn: SkillTurn, step: number, tool: SkillGraphTool, call: SkillModelCall): Promise<SkillToolCall> {
+  const base = { turn: turn.index, step, name: call.name, arguments: call.arguments }
+  const args = graphArguments(tool, call.arguments)
+  if (!args.success) return { ...base, accepted: false, code: 'invalid_input', message: args.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '), result: null, simulated: false }
+  return { ...base, accepted: true, code: null, message: 'accepted', result: await graph.ask(tool, args.data), simulated: true }
 }
 
 /** SSK-2.2: the kind of writing each type of new document is (propose.ts). */
