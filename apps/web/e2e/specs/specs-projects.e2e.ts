@@ -941,8 +941,9 @@ test('with the keyboard only: focus order header, tabs, main action, list; New s
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(`${stack.web}${specsPaths.spec(team.orgSlug, 'KW', 'typed-with-keys')}`)
 
-  // The spec page's document tabs
-  await tabTo(page, '[data-document-tab="design"]')
+  // The spec page's document tabs, after the project's own, which are many
+  const toDesign = await tabTo(page, '[data-document-tab="design"]', { max: 60 })
+  expect(toDesign.lastIndexOf('tabs'), `focus order ${toDesign.join(', ')}`).toBeLessThan(toDesign.length - 1)
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(`${stack.web}${specsPaths.spec(team.orgSlug, 'KW', 'typed-with-keys', 'design')}`)
   await expect(page.locator('[data-document-tab="design"]')).toHaveAttribute('aria-current', 'page')
