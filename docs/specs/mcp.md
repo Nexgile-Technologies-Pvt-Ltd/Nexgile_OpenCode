@@ -290,7 +290,10 @@ or deleted, or a person said that it no longer applies) is left out too, and `wi
 `reason` (`archived`, `deleted`, `out_of_scope`, `no_access`, `no_longer_applies`, or null when the source did not say). The text of the
 answer says it too, so that an agent asked for an old rule says that it was withdrawn. TRC-4: a hit in a file that holds from or until
 a day has `validity`: `from` and `to` (`YYYY-MM-DD`, both days belong to the period, null for no limit) and `holds` (`now`, `not_yet` or `ended`,
-on the organisation's day); those that hold now come first. Days that only the file's words name are not told. TRC-8: when more passages of a file match than
+on the organisation's day); those that hold now come first. Days that only the file's words name are not told. SRC-16: each hit has `trust`, how
+much its file counts when another one says something else (`approved`, `working` or `conversation`), also in brackets in front of
+the hit in the text of the answer; it is absent while `specs.knowledge_trust` is off. `[left out 1: speaks to an AI]` in a passage stands for
+words that agents do not get ([knowledge.md](knowledge.md#words-the-agent-does-not-get)). TRC-8: when more passages of a file match than
 are shown, its first hit has `moreHits`: `count` (the passages beyond those shown), `sections` (at most 20 of the sections they are
 in, in the file's order, those of the passages shown left out, each with the id by which `read_knowledge_file` reads it and its
 `heading`) and `sectionsLeftOut` when there are more. The text of the answer lists them after the hits. The person's own permissions decide which files are searched, before the search
@@ -329,7 +332,8 @@ line about it at the start of the first page's text. REG-3: `documentState` as i
 replaced file at the start of the first page's text. TRC-3: `withdrawn` as in `search_knowledge`, and a line that the file does not say what holds
 now at the start of the first page's text. TRC-4: `validity` as in `search_knowledge`, and a line with the period at the start of the
 first page's text. JSY-4: `ticketExport` (`name`, `version`, `how`) and a first line, for a list of tickets that
-[ServiceNow or Rally exported](skills.md#an-export-of-servicenow-or-rally). A file the person cannot read, a deleted one, and any file while `specs.knowledge` is off answer `not_found`.
+[ServiceNow or Rally exported](skills.md#an-export-of-servicenow-or-rally). SRC-16: `trust` as in
+`search_knowledge`, and `[trust: working]` at the start of each page's text. A file the person cannot read, a deleted one, and any file while `specs.knowledge` is off answer `not_found`.
 Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 
 ### `list_knowledge_folders`
@@ -2204,6 +2208,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (SRC-16):** each hit of `search_knowledge` and the answer of `read_knowledge_file` have `trust`: `approved`, `working` or
+  `conversation`, how much the file counts when another one says something else. Their descriptions say so. Words of a file that
+  speak to an AI, or that nobody who opens it sees, are no longer in the text: `[left out 1: …]` stands in their place.
 - **2026-12 (DBR-2):** `read_config_tables`, a read tool of every client (`specs:read`): the configuration tables of a project,
   the rows of one, or the tables of the code that look like settings, each with a `select` for a person. `sources` of
   `suggest_spec_change` and `propose_document` may name a value of one (`cell`), and `read_spec_document` says which values changed (`tableValues`).

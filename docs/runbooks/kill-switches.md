@@ -1347,6 +1347,27 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_validity`, then `set specs.knowledge_validity --enabled true`. Everything counts again at once, and people
   are told of what ends or ended within the hour. Runbook: [specs-knowledge.md](specs-knowledge.md#files-that-hold-for-a-time).
 
+### specs.knowledge_trust
+
+- **When**: the levels of sources (SRC-16) misbehave: the agent goes by the wrong file, files count as approved that are not, or a
+  level cannot be set.
+- **What people see**: no level on sources, files, search hits, a requirement's sources and suggestions, and no way to set one (403
+  `feature_disabled`). Agents hear of no level: when two files differ, they say so and choose neither. **Keeps working**: the files,
+  their search and the syncs, and the words that agents do not get (`specs.knowledge_left_out`). What people said stays stored.
+- **Command and back on**: `kill specs.knowledge_trust`, then `set specs.knowledge_trust --enabled true`. What people said counts again at
+  once; an approval of a text that changed meanwhile has ended. Runbook:
+  [specs-knowledge.md](specs-knowledge.md#levels-and-words-the-agent-does-not-get).
+
+### specs.knowledge_left_out
+
+- **When**: leaving words out of files (SRC-16) misbehaves: ordinary sentences are left out of many files, or reading files got slow because of it.
+- **What people see**: files that are read from now on, and attachments of a chat, keep all their words: agents get what speaks to an AI, and
+  what nobody sees, marked as data like everything else. **Agents are then less protected** against orders hidden in a file; they still
+  only propose. What was left out before stays out until the file is read again. **Keeps working**: everything else.
+- **Command and back on**: `kill specs.knowledge_left_out`, then `set specs.knowledge_left_out --enabled true`. Files that were read meanwhile keep their
+  words until they are read again: their next version, or `bun run admin knowledge reconvert` after the next release that raises the converter's
+  version. Runbook: [specs-knowledge.md](specs-knowledge.md#levels-and-words-the-agent-does-not-get).
+
 ### specs.knowledge_owners
 
 - **When**: who keeps a file (TRC-5) misbehaves: files get the wrong owner, a source is slow because its people are looked up, or

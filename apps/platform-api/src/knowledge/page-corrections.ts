@@ -31,6 +31,7 @@ import { listFound } from './personal-data/store.ts'
 import { enforceText } from './personal-data/texts.ts'
 import type { PictureChange } from './pictures/store.ts'
 import { enqueuePageTexts, INGEST_MAX_ATTEMPTS, PAGE_TEXTS_JOB } from './queue.ts'
+import { textChanged } from './trust/read.ts'
 
 type ScanRow = KnowledgePage & { revision: number; correctedBy: string | null; correctedAt: Date | null }
 
@@ -100,6 +101,7 @@ export async function correctScan(tx: OrgTx, change: PictureChange, fileId: stri
     update knowledge_pages set corrected_text = ${text}, corrected_by = ${text === null ? null : userId}, corrected_at = ${text === null ? null : change.now}, revision = revision + 1
     where file_id = ${fileId} and version = ${at.version} and org_id = ${tx.orgId} and page = ${page}`
   await enqueuePageTexts(tx, at)
+  await textChanged(tx, fileId)
   await change.audit.record(
     {
       action: 'specs.knowledge.page_corrected',

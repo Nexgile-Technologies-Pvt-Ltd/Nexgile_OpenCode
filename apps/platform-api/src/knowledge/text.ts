@@ -6,7 +6,7 @@
  * SRC-1: and where its original is.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { KnowledgeFileStatus, KnowledgeStateMark } from '@nexgile/platform-client'
+import type { KnowledgeFileStatus, KnowledgeStateMark, KnowledgeTrustLevel } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { QuotePassage } from '@nexgile/spec-model'
 import type { DemandSourcePiece } from '@nexgile/spec-model/demands'
@@ -14,6 +14,7 @@ import { CHUNK_OVERLAP_CHARS, joinPieces, unbreakTags } from './chunker.ts'
 import type { FileSection } from './outline/sections.ts'
 import { originsOf, type KnowledgeOrigin } from './origins.ts'
 import { stateMarksOf } from './states/read.ts'
+import { trustOf } from './trust/read.ts'
 import { readingNoteTexts } from './reading-report.ts'
 import { readingReportsOf } from './report-store.ts'
 
@@ -34,6 +35,8 @@ export interface KnowledgeFileText {
   origin: KnowledgeOrigin | null
   /** REG-3: whether it is a draft, valid or replaced; null while nothing says so. */
   state: KnowledgeStateMark | null
+  /** SRC-16: its level; null while the kill switch is off. */
+  trust: KnowledgeTrustLevel | null
 }
 
 /** TRC-8: a part of a file (`knowledge_chunks.ordinal`) and the character of the text after its last. */
@@ -175,5 +178,6 @@ export async function knowledgeFileText(tx: OrgTx, fileId: string, section?: str
     readingNotes: readingNoteTexts(report),
     origin: (await originsOf(tx, [fileId])).get(fileId) ?? null,
     state: (await stateMarksOf(tx, [fileId])).get(fileId) ?? null,
+    trust: (await trustOf(tx, [fileId])).get(fileId) ?? null,
   }
 }

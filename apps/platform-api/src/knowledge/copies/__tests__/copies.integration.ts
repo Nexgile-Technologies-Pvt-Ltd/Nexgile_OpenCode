@@ -267,7 +267,7 @@ describe('this one counts', () => {
 
       const read = await ask('read_knowledge_file', { fileId: oldest })
       expect(read.structuredContent.replacedBy).toEqual({ id: newest, name: 'willow policy 2026 final.docx' })
-      expect(read.content[0]!.text).toStartWith(`_This is an older copy: a person said that willow policy 2026 final.docx (file ${newest}) counts instead._`)
+      expect(read.content[0]!.text).toStartWith(`[trust: working]\n\n_This is an older copy: a person said that willow policy 2026 final.docx (file ${newest}) counts instead._`)
     } finally {
       await client.close()
     }

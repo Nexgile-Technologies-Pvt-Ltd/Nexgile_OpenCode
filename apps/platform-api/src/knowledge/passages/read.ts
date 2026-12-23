@@ -9,8 +9,10 @@
 import type { OrgTx } from '@nexgile/db'
 import {
   KNOWLEDGE_CONTENTS_MAX,
+  KNOWLEDGE_LEFT_OUT_CHARS,
   KNOWLEDGE_TEXT_PARTS,
   KNOWLEDGE_TEXT_PARTS_BEFORE,
+  type KnowledgeLeftOut,
   type KnowledgeText,
   type KnowledgeTextPassage,
   type KnowledgeTextQuery,
@@ -44,6 +46,8 @@ export interface VersionText {
   parts: Part[]
   /** The stored texts of parts by their ordinals. */
   textsOf(ordinals: readonly number[]): Promise<Map<number, string>>
+  /** SRC-16: the words that are left out of parts, by the parts' ordinals. */
+  leftOutOf(ordinals: readonly number[]): Promise<Map<number, KnowledgeLeftOut[]>>
   /** The ordinals of the parts that hold most of the words, in the text's order. */
   withWords(words: readonly string[]): Promise<number[]>
 }
@@ -60,6 +64,12 @@ function lastRead(tx: OrgTx, fileId: string, version: number, parts: Part[]): Ve
       const rows = await tx.named('knowledge.passages.texts')<{ ordinal: number; text: string }>`
         select ordinal, text from knowledge_chunks where org_id = ${tx.orgId} and file_id = ${fileId} and ordinal = any(${ints(ordinals)}::int[])`
       return new Map(rows.map((r) => [r.ordinal, r.text]))
+    },
+    async leftOutOf(ordinals) {
+      const rows = await tx.named('knowledge.passages.left_out')<{ ordinal: number; leftOut: KnowledgeLeftOut[] }>`
+        select ordinal, left_out as "leftOut" from knowledge_chunks
+        where org_id = ${tx.orgId} and file_id = ${fileId} and left_out is not null and ordinal = any(${ints(ordinals)}::int[])`
+      return new Map(rows.map((r) => [r.ordinal, r.leftOut]))
     },
     async withWords(words) {
       const rows = await tx.named('knowledge.passages.words')<{ ordinal: number }>`
@@ -81,6 +91,12 @@ function earlier(tx: OrgTx, fileId: string, version: number, parts: Part[]): Ver
         select (p.at - 1)::int as ordinal, p.passage ->> 't' as text from knowledge_version_texts t, jsonb_array_elements(t.passages) with ordinality p(passage, at)
         where t.org_id = ${tx.orgId} and t.file_id = ${fileId} and t.version = ${version} and p.at - 1 = any(${ints(ordinals)}::int[])`
       return new Map(rows.map((r) => [r.ordinal, r.text]))
+    },
+    async leftOutOf(ordinals) {
+      const rows = await tx.named('knowledge.passages.earlier_left_out')<{ ordinal: number; leftOut: KnowledgeLeftOut[] }>`
+        select (p.at - 1)::int as ordinal, p.passage -> 'l' as "leftOut" from knowledge_version_texts t, jsonb_array_elements(t.passages) with ordinality p(passage, at)
+        where t.org_id = ${tx.orgId} and t.file_id = ${fileId} and t.version = ${version} and p.passage ? 'l' and p.at - 1 = any(${ints(ordinals)}::int[])`
+      return new Map(rows.map((r) => [r.ordinal, r.leftOut]))
     },
     async withWords(words) {
       const rows = await tx.named('knowledge.passages.earlier_words')<{ ordinal: number }>`
@@ -240,13 +256,18 @@ export async function knowledgeText(tx: OrgTx, fileId: string, query: KnowledgeT
   const from = Math.min(query.from ?? Math.max(0, (passage?.start?.part ?? 0) - KNOWLEDGE_TEXT_PARTS_BEFORE), parts.length)
   const to = Math.min(from + KNOWLEDGE_TEXT_PARTS, parts.length)
   const own = text ? await ownTexts(text, from, to) : []
+  const leftOut = text ? await text.leftOutOf(parts.slice(from, to).map((p) => p.ordinal)) : new Map<number, KnowledgeLeftOut[]>()
+  const leftOutOf = (part: Part) => {
+    const words = leftOut.get(part.ordinal)?.map((w) => ({ ...w, words: redactSecretsInText(w.words).slice(0, KNOWLEDGE_LEFT_OUT_CHARS) }))
+    return words ? { leftOut: words } : {}
+  }
   const version = text?.version ?? file.currentVersion
   return {
     version,
     currentVersion: file.currentVersion,
     kept: query.version === undefined || (text !== null && version === query.version),
     total: parts.length,
-    parts: own.map((o, k) => ({ part: from + k, headings: headingsBefore(parts, from + k), text: o.text, page: parts[from + k]!.page })),
+    parts: own.map((o, k) => ({ part: from + k, headings: headingsBefore(parts, from + k), text: o.text, page: parts[from + k]!.page, ...leftOutOf(parts[from + k]!) })),
     ...contentsOf(parts, text?.isLast ? await chapterWords(tx, fileId, null) : new Map()),
     passage,
   }

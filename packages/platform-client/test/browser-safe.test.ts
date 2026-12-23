@@ -903,6 +903,12 @@
  * `specs.question_sets`, which the web app read, add 12,893 bytes minified and 2,987 gzip (861,564 and 201,771 on
  * Linux before them, with JSY-4; 874,457 and 204,758 with them). The budget is now 855 KB minified and 201 KB gzip
  * (842 and 198 before).
+ *
+ * SRC-16 (2026-12-23): how much a file and a source count (schemas/knowledge-trust.ts: three levels, the word of a
+ * person, the route that sets it), and the words that were left out of a file for the agent, which the Knowledge pages,
+ * the Suggestions panel and the Sources tab read, add 1,328 bytes minified and 395 gzip (874,457 and 204,758 on Linux
+ * before them, with SCP-6; 875,785 and 205,153 with them), past 855 KB by 265 bytes. The budget is now 856 KB minified
+ * and 201 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -918,7 +924,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 855 * 1024, gzipBytes: 201 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 856 * 1024, gzipBytes: 201 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

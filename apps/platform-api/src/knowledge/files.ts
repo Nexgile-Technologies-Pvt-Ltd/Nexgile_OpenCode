@@ -37,6 +37,7 @@ import { SOURCE_DISCONNECTED } from './connections/kinds.ts'
 import { compareAgain, forgetCopies } from './copies/compare-job.ts'
 import { forgetOwnWords, readOwnWords } from './own-words.ts'
 import { STATE_COLUMNS, stateJson, type StateRow } from './states/read.ts'
+import { TRUST_COLUMNS, trustJson, type TrustRow } from './trust/read.ts'
 import { OWNER_COLUMNS, ownerJson, UNOWNED, type OwnerRow } from './owners/store.ts'
 import { VALIDITY_COLUMNS, validityJson, type ValidityRow } from './validity/store.ts'
 import { copiesOn } from './copies/switch.ts'
@@ -85,7 +86,7 @@ export interface KnowledgeContext {
   onLimit?: (limit: string) => void
 }
 
-export interface FileRow extends StateRow, WithdrawnRow, ValidityRow, OwnerRow {
+export interface FileRow extends StateRow, WithdrawnRow, ValidityRow, OwnerRow, TrustRow {
   id: string
   projectId: string | null
   name: string
@@ -176,6 +177,7 @@ function sourceOf(r: FileRow): KnowledgeFile['source'] {
 export function fileJson(r: FileRow): KnowledgeFile {
   const validity = validityJson(r)
   const owner = ownerJson(r)
+  const trust = trustJson(r)
   return {
     id: r.id,
     projectId: r.projectId,
@@ -207,6 +209,7 @@ export function fileJson(r: FileRow): KnowledgeFile {
     withdrawn: withdrawnJson(r),
     ...(validity ? { validity } : {}),
     ...(owner ? { owner } : {}),
+    ...(trust ? { trust } : {}),
   }
 }
 
@@ -234,7 +237,7 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
       f.languages, f.language,
       v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
       (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles",
-      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}, ${OWNER_COLUMNS(tx)}
+      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}, ${OWNER_COLUMNS(tx)}, ${TRUST_COLUMNS(tx)}
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
       left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
@@ -614,7 +617,7 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
       f.languages, f.language,
       v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
       (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles",
-      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}, ${OWNER_COLUMNS(tx)}
+      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}, ${OWNER_COLUMNS(tx)}, ${TRUST_COLUMNS(tx)}
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
       left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'

@@ -71,6 +71,7 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { ExtractError, ExtractUnavailable, type ExtractFailure, type ExtractResult, type KnowledgeExtractor } from '../../knowledge/extractor.ts'
 import { checkImage } from '../../knowledge/ingest.ts'
+import { leaveOutFor } from '../../knowledge/left-out/leave-out.ts'
 import { lookedFor, personalDataOn, personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import { parseReadingReport } from '../../knowledge/reading-report.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
@@ -411,7 +412,8 @@ async function convert(env: ChatAttachmentJobsEnv, a: ChatAttachmentRow, ctx: { 
     const line = first.line ?? 0
     return { kind: 'refused', reason: `secret_in_attachment:${first.rule}:${line}`.slice(0, 200), rule: first.rule, line }
   }
-  return { kind: 'ready', text: markdown, width: null, height: null, report: read.report, ...(read.personalData ? { personalData: read.personalData } : {}) }
+  const left = leaveOutFor(a.orgId, markdown)
+  return { kind: 'ready', text: left.text, width: null, height: null, report: [...read.report, ...left.notes], ...(read.personalData ? { personalData: read.personalData } : {}) }
 }
 
 /**

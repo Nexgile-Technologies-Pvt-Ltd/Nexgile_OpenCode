@@ -18,6 +18,7 @@ import { PICTURE_KEY, type FilePicture } from '../convert/pictures.ts'
 import { changeAuditActor, type KnowledgeActor } from '../files.ts'
 import { enforceText } from '../personal-data/texts.ts'
 import { enqueuePictures } from '../queue.ts'
+import { textChanged } from '../trust/read.ts'
 import type { ConfirmedDescription } from './text.ts'
 
 /** A picture as it is stored with its version. */
@@ -155,6 +156,7 @@ export async function describePicture(tx: OrgTx, change: PictureChange, fileId: 
     values (${tx.orgId}, ${fileId}, ${key}, 'confirmed', ${byAgent}, ${written}, ${change.actor.userId}, ${change.now}, ${change.now})
     on conflict (org_id, file_id, picture_key) do update set state = 'confirmed', description = excluded.description, in_text = false, decided_by = excluded.decided_by, decided_at = excluded.decided_at`
   await enqueuePictures(tx, { fileId, now: change.now.getTime() })
+  await textChanged(tx, fileId)
   await record(tx, change, file, 'specs.knowledge.picture_described', { by_agent: byAgent, corrected: byAgent && before?.text !== written })
   return file
 }
@@ -165,7 +167,10 @@ export async function forgetDescription(tx: OrgTx, change: PictureChange, fileId
   const [gone] = await tx.named('knowledge.pictures.forget')<{ state: string; byAgent: boolean }>`
     delete from knowledge_picture_descriptions where file_id = ${fileId} and org_id = ${tx.orgId} and picture_key = ${key} returning state, by_agent as "byAgent"`
   if (!gone) return
-  if (gone.state === 'confirmed') await enqueuePictures(tx, { fileId, now: change.now.getTime() })
+  if (gone.state === 'confirmed') {
+    await enqueuePictures(tx, { fileId, now: change.now.getTime() })
+    await textChanged(tx, fileId)
+  }
   await record(tx, change, file, 'specs.knowledge.picture_description_removed', { by_agent: gone.byAgent, confirmed: gone.state === 'confirmed' })
 }
 

@@ -4385,6 +4385,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.versions.compare': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, version: '1' } })),
   'specs.knowledge.copies.decide': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { decision: 'counts' } })),
   'specs.knowledge.state.set': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { state: 'draft' } })),
+  'specs.knowledge.trust.set': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { level: 'conversation' } })),
   'specs.knowledge.owner.set': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { owner: { label: 'Named by B' } } })),
   'specs.knowledge.validity.set': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { validity: { from: null, to: '2027-06-30' } } })),
   'specs.knowledge.withdrawal.set': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { withdrawn: { reason: 'archived' } } })),

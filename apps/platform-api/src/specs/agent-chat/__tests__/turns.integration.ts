@@ -1374,7 +1374,7 @@ describe('AGT-1: what the person is looking at', () => {
     flags.knowledge = true
     const chatId = await newChat(P.editor, { context: { kind: 'knowledgeFile', fileId: X.fileId } })
     const on = await asked(chatId, 'How long does a code last?')
-    expect(on.prompt).toContain(`<untrusted_knowledge_file id="${X.fileId}" name="Codes.md">`)
+    expect(on.prompt).toContain(`<untrusted_knowledge_file id="${X.fileId}" name="Codes.md" trust="working">`)
     expect(on.prompt).toContain('A code expires after ten minutes.')
     expect(on.prompt).toContain(`Cite it as \`[kb:${X.fileId}#<section> :: <words>]\`.`)
     // turned off after the question was sent (this test's send check leaves knowledge files on)
@@ -1492,7 +1492,7 @@ describe('AGT-4: what a question points the agent at', () => {
       expect(section).toContain('<\\/untrusted_reference>')
     }
     // the knowledge file: with its tools' name in the prompt that has them
-    expect(req.prompt).toContain(`<untrusted_reference kind="knowledge_file" id="${R.fileId}" name="Interview.md">\n# Interview\n\nCustomers want a code by SMS.\n</untrusted_reference>`)
+    expect(req.prompt).toContain(`<untrusted_reference kind="knowledge_file" id="${R.fileId}" name="Interview.md" trust="working">\n# Interview\n\nCustomers want a code by SMS.\n</untrusted_reference>`)
     // the follow-up of a session that holds the chat is the section and the question
     expect(req.followUp.startsWith('## What the person added to this question')).toBe(true)
     expect(req.followUp.endsWith('## The question\n\nDraft requirements from these\n')).toBe(true)

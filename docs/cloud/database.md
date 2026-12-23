@@ -1310,6 +1310,11 @@ The base tables:
   for one to the whole project (`guest_projects_of`, `guests_of_project`, `guest_open` of `0301_guest_projects.sql`) leave it
   out, and the two checks of the table are written again (`not valid`, then validated). `0309_question_sets_index.sql` builds
   the index of that column and the unique one of accesses to a whole project concurrently. Expand only.
+- `0310_knowledge_trust.sql` (SRC-16, [../specs/knowledge.md](../specs/knowledge.md#how-much-a-source-counts)) adds how much a source and a
+  file count when two of them differ: `knowledge_sources.trust` (`approved`, `working`, `conversation`; `working` for the sources
+  that are there), and on `knowledge_files` what a person said, of which version, who and when. `knowledge_chunks.left_out` has the
+  words of a passage that agents do not get. The checks on new columns read no row, and the foreign key is added `not valid` and
+  then validated. `0311_knowledge_trust_indexes.sql` builds one index concurrently. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

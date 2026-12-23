@@ -215,6 +215,7 @@ export function knowledgeProblem(error: unknown): SpecsProblem {
     const flag = detailString(error, 'flag')
     if (flag === 'specs.knowledge_folders') return { key: 'specs.knowledge.folders.errors.disabled' }
     if (flag === 'specs.knowledge_copies') return { key: 'specs.knowledge.copies.errors.disabled' }
+    if (flag === 'specs.knowledge_trust') return { key: 'specs.knowledge.trust.disabled' }
     if (flag === 'specs.knowledge_passwords') return { key: 'specs.knowledge.errors.passwordsDisabled' }
     return { key: flag === 'specs.knowledge_documents' ? 'specs.knowledge.errors.documentsDisabled' : 'specs.knowledge.errors.disabled' }
   }
@@ -224,6 +225,8 @@ export function knowledgeProblem(error: unknown): SpecsProblem {
   if (code === 'folder_not_empty') return { key: 'specs.knowledge.folders.errors.notEmpty' }
   if (code === 'tree_invalid') return { key: detailString(error, 'reason') === 'cycle' ? 'specs.knowledge.folders.errors.cycle' : 'specs.knowledge.folders.errors.tooDeep' }
   if (code === 'name_taken' && detailString(error, 'field') === 'name') return { key: 'specs.knowledge.folders.errors.nameTaken' }
+  // SRC-16: somebody approved the file, or lowered its source, while the form was open
+  if (code === 'forbidden' && detailString(error, 'reason') === 'level_needs_admin') return { key: 'specs.knowledge.trust.refused' }
   // KB-3: notes written in the editor
   if (code === 'name_taken') return { key: detailString(error, 'fileId') ? 'specs.knowledge.errors.noteInEditor' : 'specs.knowledge.errors.nameTaken' }
   if (code === 'conflict') {

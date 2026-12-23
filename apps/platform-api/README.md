@@ -4423,6 +4423,22 @@ anyone else gets 404, signed out 401.
   `specs.sourceQuestions.takeReply` makes a reply a `statement` (`said_by`, `said_at` of `requirement_sources`). Whether a question waits is
   read from its thread (`store.ts`) and stored nowhere; the hourly job `specs.source_questions.remind` reminds twice. Kill switch:
   `specs.knowledge_owners`.
+- **How much a file counts** (`trust/`, SRC-16, migrations `0310_knowledge_trust.sql` and `0311_knowledge_trust_indexes.sql`).
+  `read.ts` is the one place that says which level counts: a person's word while it holds, else the source's, else `working`. `approved`
+  given to one file holds for one text: `trust_set_version` is the version somebody looked at, and `textChanged` empties it when the
+  text of that version changes (a note, a corrected page, the words for a picture); a file that is read anew and says the
+  same keeps it (`approvedText`). `store.ts` has the rules: `PUT …/knowledge/:fileId/trust` needs `knowledge.manage`, and what is
+  `approved`, or above the source's level, needs `knowledge.connect`, as the field `trust` of a source does; both answer 403 with
+  `details.reason` `level_needs_admin`. The level travels as an attribute of the data tag (`knowledgeTrustAttrs` of `@nexgile/spec-model`)
+  or in front of a tool's text, never inside what the file says, with one rule in the prompt (`KNOWLEDGE_TRUST_RULES`). Kill switch:
+  `specs.knowledge_trust`.
+- **Words that agents do not get** (`left-out/`, SRC-16). The converters put two marks around words that nobody who opens the file sees
+  (`convert/unseen.ts` and `*-unseen.ts`: the colour of what is behind them, under two points, hidden in Word), and only where both colours are
+  known. `leaveOutFor` (`leave-out.ts`), after the checks for secrets and personal data, takes these out, and each line or cell that
+  speaks to an AI (`patterns.ts`), and leaves `[left out N: …]`. `knowledge_chunks.left_out` keeps the words for the page with the file's text
+  (`specs.knowledge.text`), nothing else reads them; the note is `addresses_ai`. Attachments of a chat go through it too. The fixed set of
+  attacks is `test/skill-harness/hidden-instructions.test.ts`. A new way to hide words needs a new `KNOWLEDGE_CONVERTER_VERSION`, a new
+  pattern does too. Kill switch: `specs.knowledge_left_out`.
 - **Lines that look like a secret** (`hide-secrets.ts`, DRD-9): `maskSecretLines` (`@nexgile/shared/artifacts/secret-check`) puts
   `[line hidden: looks like a secret]` in the place of each line one of the secret rules matches, and of a private key from its
   first line to its last, before anything is stored. Ingest, `knowledge.recognise` (each page), `knowledge.reconvert` and

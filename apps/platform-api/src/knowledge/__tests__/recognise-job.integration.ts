@@ -596,7 +596,12 @@ describe('a person corrects a page (DRD-5.3)', () => {
     const read = { version: 1, page: { page: 2, state: 'read', hardToRead: true, corrected: false }, text: 'The Quorfel fee is 40 euros', readText: 'The Quorfel fee is 40 euros', revision: 0, correctedBy: null, correctedAt: null }
     expect((await w.call(P.viewer, 'GET', page(u.fileId, 2))).body).toEqual(read)
 
+    // SRC-16: who approved the file looked at another text
+    const trust = async () => (await w.call(P.viewer, 'GET', file(u.fileId))).body.file.trust
+    expect((await w.call(P.owner, 'PUT', `${file(u.fileId)}/trust`, { level: 'approved' })).status).toBe(200)
+    expect(await trust()).toMatchObject({ level: 'approved', set: { holds: true } })
     const saved = await correct(P.editor, u.fileId, 2, '  The Quarrel fee\r\nis 10 euros\u0000 ')
+    expect(await trust()).toMatchObject({ level: 'working', set: { level: 'approved', holds: false } })
     expect(saved.status).toBe(200)
     expect(saved.body).toEqual({ ...read, page: { ...read.page, hardToRead: false, corrected: true }, text: 'The Quarrel fee\nis 10 euros', revision: 1, correctedBy: P.editor.userId, correctedAt: new Date(w.clock.now).toISOString() })
     expect(await store(u.fileId)).toBe('stored')

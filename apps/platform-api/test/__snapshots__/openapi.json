@@ -1912,7 +1912,8 @@
                                     "corrections_dropped",
                                     "reconvert_failed",
                                     "personal_data",
-                                    "personal_data_hidden"
+                                    "personal_data_hidden",
+                                    "addresses_ai"
                                   ]
                                 },
                                 "count": {
@@ -2687,6 +2688,79 @@
                               "personName",
                               "at",
                               "sourceName"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "trust": {
+                            "type": "object",
+                            "properties": {
+                              "level": {
+                                "type": "string",
+                                "enum": [
+                                  "approved",
+                                  "working",
+                                  "conversation"
+                                ]
+                              },
+                              "sourceLevel": {
+                                "type": "string",
+                                "enum": [
+                                  "approved",
+                                  "working",
+                                  "conversation"
+                                ]
+                              },
+                              "set": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "level": {
+                                        "type": "string",
+                                        "enum": [
+                                          "approved",
+                                          "working",
+                                          "conversation"
+                                        ]
+                                      },
+                                      "personName": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 200
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "at": {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      },
+                                      "holds": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "level",
+                                      "personName",
+                                      "at",
+                                      "holds"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "level",
+                              "sourceLevel",
+                              "set"
                             ],
                             "additionalProperties": false
                           }
@@ -3005,7 +3079,8 @@
                                     "corrections_dropped",
                                     "reconvert_failed",
                                     "personal_data",
-                                    "personal_data_hidden"
+                                    "personal_data_hidden",
+                                    "addresses_ai"
                                   ]
                                 },
                                 "count": {
@@ -3780,6 +3855,79 @@
                               "personName",
                               "at",
                               "sourceName"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "trust": {
+                            "type": "object",
+                            "properties": {
+                              "level": {
+                                "type": "string",
+                                "enum": [
+                                  "approved",
+                                  "working",
+                                  "conversation"
+                                ]
+                              },
+                              "sourceLevel": {
+                                "type": "string",
+                                "enum": [
+                                  "approved",
+                                  "working",
+                                  "conversation"
+                                ]
+                              },
+                              "set": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "level": {
+                                        "type": "string",
+                                        "enum": [
+                                          "approved",
+                                          "working",
+                                          "conversation"
+                                        ]
+                                      },
+                                      "personName": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 200
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "at": {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      },
+                                      "holds": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "level",
+                                      "personName",
+                                      "at",
+                                      "holds"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "level",
+                              "sourceLevel",
+                              "set"
                             ],
                             "additionalProperties": false
                           },
@@ -5083,6 +5231,14 @@
                               }
                             ]
                           },
+                          "trust": {
+                            "type": "string",
+                            "enum": [
+                              "approved",
+                              "working",
+                              "conversation"
+                            ]
+                          },
                           "createdBy": {
                             "anyOf": [
                               {
@@ -5612,6 +5768,14 @@
                             {
                               "type": "null"
                             }
+                          ]
+                        },
+                        "trust": {
+                          "type": "string",
+                          "enum": [
+                            "approved",
+                            "working",
+                            "conversation"
                           ]
                         },
                         "createdBy": {
@@ -6250,6 +6414,14 @@
                             }
                           ]
                         },
+                        "trust": {
+                          "type": "string",
+                          "enum": [
+                            "approved",
+                            "working",
+                            "conversation"
+                          ]
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -6350,6 +6522,14 @@
                       {
                         "type": "null"
                       }
+                    ]
+                  },
+                  "trust": {
+                    "type": "string",
+                    "enum": [
+                      "approved",
+                      "working",
+                      "conversation"
                     ]
                   }
                 },
@@ -7062,6 +7242,14 @@
                             }
                           ]
                         },
+                        "trust": {
+                          "type": "string",
+                          "enum": [
+                            "approved",
+                            "working",
+                            "conversation"
+                          ]
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -7602,6 +7790,14 @@
                             {
                               "type": "null"
                             }
+                          ]
+                        },
+                        "trust": {
+                          "type": "string",
+                          "enum": [
+                            "approved",
+                            "working",
+                            "conversation"
                           ]
                         },
                         "createdBy": {
@@ -8189,6 +8385,14 @@
                             }
                           ]
                         },
+                        "trust": {
+                          "type": "string",
+                          "enum": [
+                            "approved",
+                            "working",
+                            "conversation"
+                          ]
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -8571,7 +8775,8 @@
                                   "corrections_dropped",
                                   "reconvert_failed",
                                   "personal_data",
-                                  "personal_data_hidden"
+                                  "personal_data_hidden",
+                                  "addresses_ai"
                                 ]
                               },
                               "count": {
@@ -9346,6 +9551,79 @@
                             "personName",
                             "at",
                             "sourceName"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "trust": {
+                          "type": "object",
+                          "properties": {
+                            "level": {
+                              "type": "string",
+                              "enum": [
+                                "approved",
+                                "working",
+                                "conversation"
+                              ]
+                            },
+                            "sourceLevel": {
+                              "type": "string",
+                              "enum": [
+                                "approved",
+                                "working",
+                                "conversation"
+                              ]
+                            },
+                            "set": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "level": {
+                                      "type": "string",
+                                      "enum": [
+                                        "approved",
+                                        "working",
+                                        "conversation"
+                                      ]
+                                    },
+                                    "personName": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    },
+                                    "holds": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "level",
+                                    "personName",
+                                    "at",
+                                    "holds"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "level",
+                            "sourceLevel",
+                            "set"
                           ],
                           "additionalProperties": false
                         }
@@ -9879,7 +10157,8 @@
                                   "corrections_dropped",
                                   "reconvert_failed",
                                   "personal_data",
-                                  "personal_data_hidden"
+                                  "personal_data_hidden",
+                                  "addresses_ai"
                                 ]
                               },
                               "count": {
@@ -10654,6 +10933,79 @@
                             "personName",
                             "at",
                             "sourceName"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "trust": {
+                          "type": "object",
+                          "properties": {
+                            "level": {
+                              "type": "string",
+                              "enum": [
+                                "approved",
+                                "working",
+                                "conversation"
+                              ]
+                            },
+                            "sourceLevel": {
+                              "type": "string",
+                              "enum": [
+                                "approved",
+                                "working",
+                                "conversation"
+                              ]
+                            },
+                            "set": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "level": {
+                                      "type": "string",
+                                      "enum": [
+                                        "approved",
+                                        "working",
+                                        "conversation"
+                                      ]
+                                    },
+                                    "personName": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    },
+                                    "holds": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "level",
+                                    "personName",
+                                    "at",
+                                    "holds"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "level",
+                            "sourceLevel",
+                            "set"
                           ],
                           "additionalProperties": false
                         }
@@ -11168,7 +11520,8 @@
                                   "corrections_dropped",
                                   "reconvert_failed",
                                   "personal_data",
-                                  "personal_data_hidden"
+                                  "personal_data_hidden",
+                                  "addresses_ai"
                                 ]
                               },
                               "count": {
@@ -11943,6 +12296,79 @@
                             "personName",
                             "at",
                             "sourceName"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "trust": {
+                          "type": "object",
+                          "properties": {
+                            "level": {
+                              "type": "string",
+                              "enum": [
+                                "approved",
+                                "working",
+                                "conversation"
+                              ]
+                            },
+                            "sourceLevel": {
+                              "type": "string",
+                              "enum": [
+                                "approved",
+                                "working",
+                                "conversation"
+                              ]
+                            },
+                            "set": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "level": {
+                                      "type": "string",
+                                      "enum": [
+                                        "approved",
+                                        "working",
+                                        "conversation"
+                                      ]
+                                    },
+                                    "personName": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    },
+                                    "holds": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "level",
+                                    "personName",
+                                    "at",
+                                    "holds"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "level",
+                            "sourceLevel",
+                            "set"
                           ],
                           "additionalProperties": false
                         }
@@ -12437,7 +12863,8 @@
                                   "corrections_dropped",
                                   "reconvert_failed",
                                   "personal_data",
-                                  "personal_data_hidden"
+                                  "personal_data_hidden",
+                                  "addresses_ai"
                                 ]
                               },
                               "count": {
@@ -13212,6 +13639,79 @@
                             "personName",
                             "at",
                             "sourceName"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "trust": {
+                          "type": "object",
+                          "properties": {
+                            "level": {
+                              "type": "string",
+                              "enum": [
+                                "approved",
+                                "working",
+                                "conversation"
+                              ]
+                            },
+                            "sourceLevel": {
+                              "type": "string",
+                              "enum": [
+                                "approved",
+                                "working",
+                                "conversation"
+                              ]
+                            },
+                            "set": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "level": {
+                                      "type": "string",
+                                      "enum": [
+                                        "approved",
+                                        "working",
+                                        "conversation"
+                                      ]
+                                    },
+                                    "personName": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    },
+                                    "holds": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "level",
+                                    "personName",
+                                    "at",
+                                    "holds"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "level",
+                            "sourceLevel",
+                            "set"
                           ],
                           "additionalProperties": false
                         }
@@ -16016,7 +16516,8 @@
                                     "corrections_dropped",
                                     "reconvert_failed",
                                     "personal_data",
-                                    "personal_data_hidden"
+                                    "personal_data_hidden",
+                                    "addresses_ai"
                                   ]
                                 },
                                 "count": {
@@ -16791,6 +17292,79 @@
                               "personName",
                               "at",
                               "sourceName"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "trust": {
+                            "type": "object",
+                            "properties": {
+                              "level": {
+                                "type": "string",
+                                "enum": [
+                                  "approved",
+                                  "working",
+                                  "conversation"
+                                ]
+                              },
+                              "sourceLevel": {
+                                "type": "string",
+                                "enum": [
+                                  "approved",
+                                  "working",
+                                  "conversation"
+                                ]
+                              },
+                              "set": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "level": {
+                                        "type": "string",
+                                        "enum": [
+                                          "approved",
+                                          "working",
+                                          "conversation"
+                                        ]
+                                      },
+                                      "personName": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 200
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "at": {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      },
+                                      "holds": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "level",
+                                      "personName",
+                                      "at",
+                                      "holds"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "level",
+                              "sourceLevel",
+                              "set"
                             ],
                             "additionalProperties": false
                           }
@@ -17119,7 +17693,8 @@
                                     "corrections_dropped",
                                     "reconvert_failed",
                                     "personal_data",
-                                    "personal_data_hidden"
+                                    "personal_data_hidden",
+                                    "addresses_ai"
                                   ]
                                 },
                                 "count": {
@@ -17894,6 +18469,79 @@
                               "personName",
                               "at",
                               "sourceName"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "trust": {
+                            "type": "object",
+                            "properties": {
+                              "level": {
+                                "type": "string",
+                                "enum": [
+                                  "approved",
+                                  "working",
+                                  "conversation"
+                                ]
+                              },
+                              "sourceLevel": {
+                                "type": "string",
+                                "enum": [
+                                  "approved",
+                                  "working",
+                                  "conversation"
+                                ]
+                              },
+                              "set": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "level": {
+                                        "type": "string",
+                                        "enum": [
+                                          "approved",
+                                          "working",
+                                          "conversation"
+                                        ]
+                                      },
+                                      "personName": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 200
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "at": {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      },
+                                      "holds": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "level",
+                                      "personName",
+                                      "at",
+                                      "holds"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "level",
+                              "sourceLevel",
+                              "set"
                             ],
                             "additionalProperties": false
                           },
@@ -18981,6 +19629,14 @@
                               }
                             ]
                           },
+                          "trust": {
+                            "type": "string",
+                            "enum": [
+                              "approved",
+                              "working",
+                              "conversation"
+                            ]
+                          },
                           "createdBy": {
                             "anyOf": [
                               {
@@ -19522,6 +20178,14 @@
                             }
                           ]
                         },
+                        "trust": {
+                          "type": "string",
+                          "enum": [
+                            "approved",
+                            "working",
+                            "conversation"
+                          ]
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -19864,7 +20528,8 @@
                                   "corrections_dropped",
                                   "reconvert_failed",
                                   "personal_data",
-                                  "personal_data_hidden"
+                                  "personal_data_hidden",
+                                  "addresses_ai"
                                 ]
                               },
                               "count": {
@@ -20641,6 +21306,79 @@
                             "sourceName"
                           ],
                           "additionalProperties": false
+                        },
+                        "trust": {
+                          "type": "object",
+                          "properties": {
+                            "level": {
+                              "type": "string",
+                              "enum": [
+                                "approved",
+                                "working",
+                                "conversation"
+                              ]
+                            },
+                            "sourceLevel": {
+                              "type": "string",
+                              "enum": [
+                                "approved",
+                                "working",
+                                "conversation"
+                              ]
+                            },
+                            "set": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "level": {
+                                      "type": "string",
+                                      "enum": [
+                                        "approved",
+                                        "working",
+                                        "conversation"
+                                      ]
+                                    },
+                                    "personName": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    },
+                                    "holds": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "level",
+                                    "personName",
+                                    "at",
+                                    "holds"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "level",
+                            "sourceLevel",
+                            "set"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -20918,7 +21656,8 @@
                                     "corrections_dropped",
                                     "reconvert_failed",
                                     "personal_data",
-                                    "personal_data_hidden"
+                                    "personal_data_hidden",
+                                    "addresses_ai"
                                   ]
                                 },
                                 "count": {
@@ -21058,6 +21797,14 @@
                               "holds"
                             ],
                             "additionalProperties": false
+                          },
+                          "trust": {
+                            "type": "string",
+                            "enum": [
+                              "approved",
+                              "working",
+                              "conversation"
+                            ]
                           },
                           "sourceName": {
                             "type": "string",

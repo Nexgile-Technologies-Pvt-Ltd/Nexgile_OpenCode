@@ -83,6 +83,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'knowledge_files.owner_set_by',
     'knowledge_files.owner_source_user_id',
     'knowledge_files.state_set_by',
+    'knowledge_files.trust_set_by',
     'knowledge_files.valid_set_by',
     'knowledge_files.withdrawn_by',
     'knowledge_folders.created_by',

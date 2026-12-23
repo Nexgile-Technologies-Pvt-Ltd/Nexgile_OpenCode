@@ -216,8 +216,8 @@ test.describe('a chat reads a note (KB-3) with runner containers', () => {
     test.setTimeout(480_000)
     const calls: Array<{ tool: string; args: Record<string, unknown> }> = []
     let results: string[] = []
-    // the organisation and project the chat's prompt names (set once the team is made)
-    const where = { organisation: '', project: '' }
+    // the project the chat's prompt names (set once the team is made); a chat's tools ask for no organisation
+    const where = { project: '' }
     const model = await scriptedModel(body => {
       if (!JSON.stringify(body?.messages ?? []).includes(QUESTION)) return undefined
       const search = offeredToolName(body, /search_knowledge$/)
@@ -231,7 +231,7 @@ test.describe('a chat reads a note (KB-3) with runner containers', () => {
       if (lastMessageRole(body) === 'tool' && results.length === 1 && read) {
         const found = /\(file ([0-9a-f-]{36})\)/.exec(results[0]!)?.[1]
         if (found) {
-          const args = { organisation: where.organisation, fileId: found }
+          const args = { fileId: found }
           calls.push({ tool: 'read_knowledge_file', args })
           return { toolCalls: [{ name: read, arguments: args }] }
         }
@@ -244,7 +244,6 @@ test.describe('a chat reads a note (KB-3) with runner containers', () => {
     consoleGuard.allow('net::ERR_NETWORK_CHANGED')
     await shareConnection(team, model)
     const target = await editorSpec(team, {}, 'KC')
-    where.organisation = team.orgSlug
     where.project = target.project.key
     await seedDocument(team, target.documents.requirements!, '# Requirements Document\n\n## Introduction\n\nDeploys.\n')
 
@@ -271,8 +270,8 @@ test.describe('a chat reads a note (KB-3) with runner containers', () => {
     await expect(answer).toContainText('two green runs')
 
     expect(calls, `the tools' answers: ${JSON.stringify(results).slice(0, 2000)}`).toEqual([
-      { tool: 'search_knowledge', args: { organisation: team.orgSlug, project: target.project.key, query: 'saffron runbook' } },
-      { tool: 'read_knowledge_file', args: { organisation: team.orgSlug, fileId: made.file.id } },
+      { tool: 'search_knowledge', args: { project: target.project.key, query: 'saffron runbook' } },
+      { tool: 'read_knowledge_file', args: { fileId: made.file.id } },
     ])
     expect(results).toHaveLength(2)
     expect(results[0]).toContain('deploy runbook.md')

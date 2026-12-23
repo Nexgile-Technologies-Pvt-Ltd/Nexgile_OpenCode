@@ -26,6 +26,9 @@ export const CELL_END = mark(13)
 /** Around the index of a picture (`pictures.ts`), which numbers them when the whole text is there. */
 export const PICTURE_START = mark(15)
 export const PICTURE_END = mark(16)
+/** Around words that a person who opens the file does not see (SRC-16). They stay in the converter's text: `leaveOut` (left-out/) takes the words out before they are stored. */
+export const UNSEEN_START = mark(17)
+export const UNSEEN_END = mark(18)
 
 const ANY_MARK = /[\uFDD0-\uFDEF]/g
 /** The same characters written as `&#xFDD0;` or `&#64976;`. */
@@ -48,8 +51,10 @@ const WORDS: Readonly<Record<string, string>> = {
   [CHANGE_START.movedTo]: '[moved here: ',
   [CHANGE_END]: ']',
 }
-const STARTS = `${STRUCK_START}${Object.values(CHANGE_START).join('')}`
-const ENDS = `${STRUCK_END}${CHANGE_END}`
+const STARTS = `${STRUCK_START}${UNSEEN_START}${Object.values(CHANGE_START).join('')}`
+const ENDS = `${STRUCK_END}${UNSEEN_END}${CHANGE_END}`
+/** The marks that `renderMarks` leaves for the step after it. */
+const KEPT = new Set([PICTURE_START, PICTURE_END, UNSEEN_START, UNSEEN_END])
 const SPACE_AFTER_START = new RegExp(`(^|.)[ \\t]*([${STARTS}]+)[ \\t]+`, 'gm')
 const SPACE_BEFORE_END = new RegExp(`[ \\t]+([${ENDS}]+)[ \\t]*(?=(.?))`, 'g')
 
@@ -64,7 +69,7 @@ export function renderMarks(markdown: string, comments: readonly string[] = []):
     .replace(SPACE_BEFORE_END, (_, marks: string, after: string) => (after ? `${marks} ` : marks))
     .replace(ANY_MARK, (m) => WORDS[m] ?? m)
   const commented = comments.length === 0 ? text : text.split('\n').map((line) => (line.includes(COMMENT_START) ? commentedLine(line, comments) : line)).join('\n')
-  return withoutComments(commented).replace(ANY_MARK, (m) => (m === PICTURE_START || m === PICTURE_END ? m : ''))
+  return withoutComments(commented).replace(ANY_MARK, (m) => (KEPT.has(m) ? m : ''))
 }
 
 function commentedLine(line: string, comments: readonly string[]): string {

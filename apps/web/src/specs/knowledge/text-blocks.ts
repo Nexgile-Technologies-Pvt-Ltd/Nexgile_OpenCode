@@ -3,7 +3,7 @@
  * piece keeps where it stands in the part, so that a passage is marked by its characters. No Markdown is read: the page
  * shows what agents read.
  */
-import type { KnowledgeTextPassage } from '@nexgile/platform-client/schemas/knowledge-text'
+import { KNOWLEDGE_LEFT_OUT_MARKS, type KnowledgeLeftOut, type KnowledgeTextPassage } from '@nexgile/platform-client/schemas/knowledge-text'
 
 /** The kill switch: while off, no text of a file opens, and its address leads to the files. */
 export const KNOWLEDGE_PASSAGES_FLAG = 'specs.knowledge_passages'
@@ -86,4 +86,18 @@ export function piecesOf(span: Span, mark: Span | null): MarkedPiece[] {
     { from, to, marked: true },
     { from: to, to: span.to, marked: false },
   ].filter((piece) => piece.to > piece.from)
+}
+
+/** SRC-16: the text with each mark that stands for words left out for the agent as those words. A mark that names none stays text. */
+export function leftOutPieces(text: string, leftOut: readonly KnowledgeLeftOut[]): Array<string | KnowledgeLeftOut> {
+  const pieces: Array<string | KnowledgeLeftOut> = []
+  let from = 0
+  for (const mark of text.matchAll(KNOWLEDGE_LEFT_OUT_MARKS)) {
+    const words = leftOut.find((w) => w.n === Number(mark[1]))
+    if (!words) continue
+    if (mark.index > from) pieces.push(text.slice(from, mark.index))
+    pieces.push(words)
+    from = mark.index + mark[0].length
+  }
+  return from < text.length ? [...pieces, text.slice(from)] : pieces
 }

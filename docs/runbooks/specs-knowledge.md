@@ -432,6 +432,27 @@ dropped; it is in no column and no log line.
   organisation and the project. Whoever may not comment in the project any more is not reminded.
 - **Turn it off**: `specs.knowledge_owners` ([kill-switches.md](kill-switches.md#specsknowledge_owners)).
 
+## Levels, and words the agent does not get
+
+SRC-16. The level of a file is `trust_set` of `knowledge_files` while it holds, else `trust` of its source, else `working`. `approved`
+holds only while `trust_set_version` is `current_version`; a change of the text without a new version (a note, a corrected page, the
+words for a picture) empties `trust_set_version`. The other two levels hold for every version.
+
+- **A file does not count as approved any more**: `select trust_set, trust_set_version, current_version, trust_set_at from knowledge_files where id = '<id>'`,
+  as the organisation. The text changed since. An Owner or Admin looks at it and gives the level again; do not set it by hand.
+- **Who approved it**: the audit actions `specs.knowledge.trust_set` and `specs.knowledge.source_trust_set`. That an approval ended because the text
+  changed has no entry of its own; the file's new version has.
+- **An ordinary sentence is left out**: `select ordinal, left_out from knowledge_chunks where file_id = '<id>' and left_out is not null` says why
+  (`speaks_to_ai`, `unseen`). These are the customer's words: do not copy them into a ticket. For `speaks_to_ai` the list is
+  `knowledge/left-out/patterns.ts`; its test has sentences that must not match, so add this one there. There is no way to show one
+  sentence to agents. The customer can write it without speaking to a machine.
+- **`unseen`, and the words are plain to see**: the converter took a colour for the one behind the words (`convert/*-unseen.ts`). Ask for
+  the kind of file and where the words stand.
+- **Files from before the release** are read this way after `bun run admin knowledge reconvert`. Notes written here are read with their next edit.
+- **How many files have such words**: `knowledge_reading_notes_total{code="addresses_ai"}`. Many at once from one source: ask the organisation
+  whether somebody writes them there.
+- **Turn it off**: `specs.knowledge_trust` and `specs.knowledge_left_out` ([kill-switches.md](kill-switches.md#specsknowledge_trust)).
+
 ## The text of a file and its passages
 
 TRC-6. `GET …/knowledge/:fileId/text` reads the passages of the current version from `knowledge_chunks`, and those of an earlier one from

@@ -13,6 +13,7 @@
  * - **Arrows** of drawings follow the drawing (`docx-drawings.ts`, DRD-8).
  * - **Numbers** that Word works out for headings and lists (`docx-numbers.ts`, SCP-1).
  * - **Formulas, simple fields, the text of shapes** and the like, which mammoth skips (`docx-skipped.ts`).
+ * - **Words that nobody sees**, such as white on white, are marked for the step that leaves them out (`docx-unseen.ts`, SRC-16).
  *
  * Runs in the converter's child process only. A style map that a file brings along is not used
  * (`includeEmbeddedStyleMap: false`): a file does not decide how it is read. A picture's description stays in the text,
@@ -28,6 +29,7 @@ import { Numbers } from './docx-numbers.ts'
 import { pageText, shownPages, watermarks } from './docx-pages.ts'
 import { cutBody } from './docx-parts.ts'
 import { renameSkipped, showSkipped } from './docx-skipped.ts'
+import { WordLooks } from './docx-unseen.ts'
 import { htmlToMarkdown } from './html-markdown.ts'
 import { markPictures } from './docx-pictures.ts'
 import { commentMark, renderMarks, STRUCK_END, STRUCK_START, withoutMarks } from './marks.ts'
@@ -35,6 +37,7 @@ import { openPackage, partText, readPart, relationshipId, relationships, statusL
 import { Pictures, type Converted } from './pictures.ts'
 import type { OpenFile, ReadPart } from '../file-parts.ts'
 import { contentCharacters } from '../reading-report.ts'
+import { hexColour, WHITE, type Colour } from './unseen.ts'
 import { allOf, hasWords, isWord, onOff, runsOf, runText, textRun, wordElement } from './word-xml.ts'
 import { attribute, child, children, parseXml, remove, writeXml, type XmlDocument, type XmlElement } from './xml.ts'
 
@@ -143,6 +146,12 @@ function topHeadings(styles: XmlDocument | null): Set<string> {
   return new Set(children(styles?.documentElement).filter((el) => isWord(el, 'style') && isTop(el)).map((el) => attribute(el, 'styleId')))
 }
 
+/** The colour of the pages, which stands before the body. */
+function pageColour(document: string): Colour | null {
+  const [start] = document.split(/<(?:\w+:)?body\b/, 1)
+  return hexColour(/<(?:\w+:)?background\b[^>]*?\bcolor=["']([0-9a-f]{6})["']/i.exec(start!)?.[1] ?? '')
+}
+
 /** Of the notes at the foot of the pages or the end, those that `body` refers to: a part of a long file has its own. */
 function onlyReferred(notes: XmlDocument, body: string): void {
   const ids = new Set([...body.matchAll(/<(?:\w+:)?(?:foot|end)noteReference\b[^>]*?\bid=["']([^"']*)["']/g)].map((m) => m[1]!))
@@ -160,6 +169,7 @@ export function openDocx(bytes: Uint8Array, size = Infinity): OpenFile {
   const document = file.text(file.main)
   const styles = file.readKind('styles')
   const strikes = strikingStyles(styles)
+  const looks = new WordLooks(styles, pageColour(document) ?? WHITE)
   const tops = topHeadings(styles)
   const cut = document.length > 2 * size ? cutBody(document, (style) => tops.has(style), size) : null
   const bodies = cut?.parts ?? [document]
@@ -202,6 +212,7 @@ export function openDocx(bytes: Uint8Array, size = Infinity): OpenFile {
       const { changes, gone } = markChanges(document)
       found.open_changes += changes
       found.struck_text += markStruck(document, strikes, gone)
+      looks.markUnseen(document)
       return document
     }
 

@@ -47,7 +47,9 @@ import { useCopiesSwitch } from '../knowledge/copies/switch.ts'
 import { askingDb, type AskReaders } from '../knowledge/readers/fresh.ts'
 import { readersAsker } from '../knowledge/readers/now.ts'
 import { useRemovalsSwitch } from '../knowledge/removal/switch.ts'
+import { useLeftOutSwitch } from '../knowledge/left-out/leave-out.ts'
 import { useStatesSwitch } from '../knowledge/states/switch.ts'
+import { useTrustSwitch } from '../knowledge/trust/switch.ts'
 import { useOutlineSwitch } from '../knowledge/outline/switch.ts'
 import { usePassagesSwitch } from '../knowledge/passages/switch.ts'
 import { useCareSwitch } from '../knowledge/connections/access.ts'
@@ -250,6 +252,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   useCopiesSwitch((orgId) => flags.isEnabled('specs.knowledge_copies', { orgId }))
   useRemovalsSwitch((orgId) => flags.isEnabled('specs.knowledge_removals', { orgId }))
   useStatesSwitch((orgId) => flags.isEnabled('specs.knowledge_states', { orgId }))
+  useTrustSwitch((orgId) => flags.isEnabled('specs.knowledge_trust', { orgId }))
+  useLeftOutSwitch((orgId) => flags.isEnabled('specs.knowledge_left_out', { orgId }))
   useOutlineSwitch({ outlines: (orgId) => flags.isEnabled('specs.knowledge_outline', { orgId }), chapters: (orgId) => flags.isEnabled('specs.knowledge_chapters', { orgId }) })
   useAreasSwitch((orgId, userId) => flags.isEnabled('specs.areas', { orgId, userId }))
   usePassagesSwitch((orgId) => flags.isEnabled('specs.knowledge_passages', { orgId }))

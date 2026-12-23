@@ -65,6 +65,7 @@ import type { JobRegistry } from '../../jobs/registry.ts'
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
 import { KNOWLEDGE_OUTLINE_FLAG } from '../../knowledge/outline/switch.ts'
 import { todayOf } from '../../knowledge/validity/store.ts'
+import { trustOn } from '../../knowledge/trust/switch.ts'
 import { validityOn } from '../../knowledge/validity/switch.ts'
 import { readingNoteTexts } from '../../knowledge/reading-report.ts'
 import { ticketExportField } from '../../trackers/exports.ts'
@@ -548,6 +549,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         knowledgeAvailable: knowledge,
         outlineAvailable: env.flagEnabled(KNOWLEDGE_OUTLINE_FLAG, { orgId: turn.orgId, userId: turn.userId }),
         validityAvailable: validityOn(turn.orgId),
+        trustAvailable: trustOn(turn.orgId),
         // TRC-1: the files its suggestions rest on are named with them, where there is a file to name
         ...(knowledge && deps.toolFlag('specs.requirement_sources', { orgId: turn.orgId, userId: turn.userId }) && (await hasReadableKnowledge(tx, turn.userId, project.id)) ? { namedSourcesAvailable: true } : {}),
         attachmentsAvailable,

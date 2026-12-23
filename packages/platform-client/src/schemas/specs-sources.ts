@@ -45,6 +45,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { ReleaseCoverageErrorSchema } from './specs-design-docs.ts'
 import { KnowledgeStateMark } from './knowledge-states.ts'
+import { KnowledgeTrustLevel } from './knowledge-trust.ts'
 import { KnowledgeValidityBody, SourceValidity } from './knowledge-validity.ts'
 import { KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS, KnowledgeWithdrawnMark } from './knowledge-withdrawals.ts'
 import { CONFIG_TABLE_LIMITS, RequirementSourceConfigRow } from './specs-config-tables.ts'
@@ -464,6 +465,8 @@ export const RequirementSource = z.strictObject({
    * words name none, and for another kind. Of one the reader may not open only whether people are asked about it (`asks`).
    */
   validity: SourceValidity.optional(),
+  /** SRC-16: how much the file counts when another one says something else. Absent for another kind, and while the capability is switched off. */
+  trust: KnowledgeTrustLevel.optional(),
   confirmed: RequirementSourceConfirmed.nullable(),
   /** REG-4: of an open point: which one, and whether it is an assumption that nobody confirmed or that was wrong. Absent for another kind. */
   point: z.strictObject({ number: z.number().int().min(1), kind: z.enum(OPEN_POINT_KINDS), state: z.enum(OPEN_POINT_STATES) }).optional(),

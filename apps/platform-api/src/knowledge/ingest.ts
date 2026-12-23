@@ -46,7 +46,7 @@
  */
 import { createHash } from 'node:crypto'
 import type { Db, OrgTx } from '@nexgile/db'
-import { KNOWLEDGE_LOCKED_REASONS, type KnowledgeReadingNote } from '@nexgile/platform-client'
+import { KNOWLEDGE_LOCKED_REASONS, type KnowledgeLeftOut, type KnowledgeReadingNote } from '@nexgile/platform-client'
 import { findPersonalData, type PersonalDataFinding } from '@nexgile/shared/personal-data'
 import type { AuditSink } from '../audit/sink.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
@@ -66,6 +66,7 @@ import type { HiddenLines } from './hidden-lines.ts'
 import { findingOf, hideInFile, keptPart, recordHidden, refusesSecretFiles, secretIn, SecretsRefused, tooManyHidden } from './hide-secrets.ts'
 import { humanBytes, imageInfo, type ImageInfo } from './image-info.ts'
 import { readChunks, readingContext, storeLanguages } from './languages.ts'
+import { leaveOutFor, wordsIn } from './left-out/leave-out.ts'
 import { isReadInParts, readInParts, storedLimit, type LongFileSettings } from './long-files.ts'
 import { isKnowledgeImageType, versionsToPrune } from './limits.ts'
 import { ownerRefOf } from './object-ref.ts'
@@ -230,7 +231,7 @@ export async function readAll(stream: ReadableStream<Uint8Array>, max: number, s
  * change keeps its vector (LNG-1.2, embed/keep.ts); the job `knowledge.embed` computes the others. The job
  * `knowledge.compare` looks for files that say nearly the same (REG-2), and the file says anew whether it is a draft (REG-3).
  */
-export async function replaceChunks(tx: OrgTx, input: { fileId: string; version: number; projectId: string | null; chunks: readonly Chunk[] }): Promise<void> {
+export async function replaceChunks(tx: OrgTx, input: { fileId: string; version: number; projectId: string | null; chunks: readonly Chunk[]; leftOut?: readonly KnowledgeLeftOut[] }): Promise<void> {
   const stored = input.chunks.map((c) => ({ headingText: breakTags(c.headingText), text: breakTags(c.text) }))
   const vectors = await vectorsOfSameText(tx, input.fileId, stored)
   await keepText(tx, input)
@@ -241,15 +242,16 @@ export async function replaceChunks(tx: OrgTx, input: { fileId: string; version:
     // An object, as Bun binds it to jsonb (an array would be bound as a PostgreSQL array).
     const batch = input.chunks.slice(i, i + INSERT_BATCH).map((c, at) => {
       const { configs, words } = readings[i + at]!
-      return { ordinal: c.ordinal, heading_path: c.headingPath, heading_text: stored[i + at]!.headingText, text: stored[i + at]!.text, configs, words: words?.text ?? null, runs: words?.runs ?? null, page: c.page ?? null }
+      const leftOut = wordsIn(`${c.headingText}\n${c.text}`, input.leftOut ?? [])
+      return { ordinal: c.ordinal, heading_path: c.headingPath, heading_text: stored[i + at]!.headingText, text: stored[i + at]!.text, configs, words: words?.text ?? null, runs: words?.runs ?? null, page: c.page ?? null, left_out: leftOut.length > 0 ? leftOut : null }
     })
     await tx.named('knowledge.chunks.insert')`
-      insert into knowledge_chunks (org_id, file_id, version, project_id, ordinal, heading_path, heading_text, text, search_configs, search_words, page)
+      insert into knowledge_chunks (org_id, file_id, version, project_id, ordinal, heading_path, heading_text, text, search_configs, search_words, page, left_out)
       select ${tx.orgId}, ${input.fileId}, ${input.version}, ${input.projectId}, r.ordinal,
         array(select jsonb_array_elements_text(r.heading_path)), r.heading_text, r.text, c.configs,
-        case when r.words is not null then coalesce(r.runs, '')::tsvector || search_words(c.configs, r.words) end, r.page
+        case when r.words is not null then coalesce(r.runs, '')::tsvector || search_words(c.configs, r.words) end, r.page, nullif(r.left_out, 'null'::jsonb)
       from jsonb_to_recordset((${{ rows: batch }}::jsonb) -> 'rows')
-        as r(ordinal int, heading_path jsonb, heading_text text, text text, configs jsonb, words text, runs text, page int)
+        as r(ordinal int, heading_path jsonb, heading_text text, text text, configs jsonb, words text, runs text, page int, left_out jsonb)
       cross join lateral (select array(select jsonb_array_elements_text(r.configs)) as configs) c`
   }
   await storeLanguages(tx, input.fileId, languages, ctx.org, readings)
@@ -257,6 +259,17 @@ export async function replaceChunks(tx: OrgTx, input: { fileId: string; version:
   await compareAgain(tx, input.fileId)
   await readOwnWords(tx, input.fileId)
   await sourcesDue(tx, [input.fileId])
+}
+
+/**
+ * SRC-16: makes `text` what the file says to agents, to the search and to quotes: what speaks to an AI and what nobody sees is
+ * left out of it (left-out/) and kept beside it for people. `pages`: the text of each page, for a file that has some.
+ */
+export async function storeText(tx: OrgTx, at: { fileId: string; version: number; projectId: string | null }, text: string, pages: readonly string[] = []): Promise<{ chunks: number; notes: KnowledgeReadingNote[] }> {
+  const left = leaveOutFor(tx.orgId, text)
+  const chunks = withChunkPages(chunkMarkdown(left.text), pages)
+  await replaceChunks(tx, { fileId: at.fileId, version: at.version, projectId: at.projectId, chunks, leftOut: left.words })
+  return { chunks: chunks.length, notes: left.notes }
 }
 
 /** Whether the text holds personal data that the policy looks for and that nobody decided about in this version. */
@@ -338,12 +351,12 @@ export async function storeConversion(
   const tooMany = tooManyHidden(whole.text, isScanned ? whole.hidden : read.hidden, !whole.waits)
   if (tooMany) throw new SecretsRefused(tooMany)
   const pages = isScanned || !read.filePages ? whole.pages : ownPages(read.markdown, read.filePages).map((p) => p.text)
-  const chunks = withChunkPages(chunkMarkdown(whole.text), pages)
-  await replaceChunks(tx, { fileId: at.fileId, version: at.version, projectId: at.projectId, chunks })
-  await storeReadingReport(tx, { fileId: at.fileId, version: at.version, report: whole.report, converterVersion: read.converterVersion })
+  const { chunks, notes } = await storeText(tx, at, whole.text, pages)
+  const report = [...whole.report, ...notes]
+  await storeReadingReport(tx, { fileId: at.fileId, version: at.version, report, converterVersion: read.converterVersion })
   await storePictures(tx, at, pictures)
   await markInText(tx, at.fileId, own.keys)
-  return { chars: whole.text.length, chunks: chunks.length, described: own.keys.length, report: whole.report, recognised: whole.recognised }
+  return { chars: whole.text.length, chunks, described: own.keys.length, report, recognised: whole.recognised }
 }
 
 function parsePayload(payload: Record<string, unknown>): { fileId: string; version: number } {
@@ -734,13 +747,12 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
             await refuseForSecret(tx, d.auditSink, { fileId, version }, secret, INGEST_JOB)
             return { status: 'refused' as const, chars: text.length, chunks: 0, rule: secret.rule, line: secret.line }
           }
-          const chunks = chunkMarkdown(text)
-          await replaceChunks(tx, { fileId, version, projectId: place.projectId, chunks })
-          await storeReadingReport(tx, { fileId, version, report, converterVersion: KNOWLEDGE_CONVERTER_VERSION })
+          const { chunks, notes } = await storeText(tx, { fileId, version, projectId: place.projectId }, text)
+          await storeReadingReport(tx, { fileId, version, report: [...report, ...notes], converterVersion: KNOWLEDGE_CONVERTER_VERSION })
           await tx.named('knowledge.ingest.ready')`
             update knowledge_files set status = 'ready', failed_reason = null, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
           await tellChanged(tx, told, { fileId, version, contentType: row!.contentType })
-          return { status: 'ready' as const, chars: text.length, chunks: chunks.length, pruned: await pruneVersions(tx, d.objects, fileId, version, d.config.versionsKept) }
+          return { status: 'ready' as const, chars: text.length, chunks, pruned: await pruneVersions(tx, d.objects, fileId, version, d.config.versionsKept) }
         },
         { name: 'knowledge.ingest.image', files: 'platform' },
       )

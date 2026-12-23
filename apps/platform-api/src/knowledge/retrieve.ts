@@ -55,6 +55,7 @@ import { asksForMeaning, codesOf, createQuestionReader, holdsCode, LEAST_SIMILAR
 import { originFields, originsOf } from './origins.ts'
 import { unchecked } from './readers/fresh.ts'
 import { stateMarksOf } from './states/read.ts'
+import { trustOf } from './trust/read.ts'
 import { validityMarksOf } from './validity/store.ts'
 import { hasWithdrawn, withdrawnOf } from './withdrawals/store.ts'
 import { anyWordQueries, questionQueries, type QuestionQueries } from '../text-search/store.ts'
@@ -290,6 +291,7 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
     const reports = await readingReportsOf(tx, rows)
     const origins = await originsOf(tx, rows.map((r) => r.fileId))
     const states = await stateMarksOf(tx, rows.map((r) => r.fileId))
+    const levels = await trustOf(tx, rows.map((r) => r.fileId))
     const hits = rows.map((r) => ({
       fileId: r.fileId,
       name: r.name,
@@ -303,6 +305,7 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
       ...(reports.has(r.fileId) ? { readingReport: reports.get(r.fileId)! } : {}),
       ...(replacements.has(r.fileId) ? { replacedBy: replacements.get(r.fileId)! } : {}),
       ...(states.has(r.fileId) ? { documentState: states.get(r.fileId)! } : {}),
+      ...(levels.has(r.fileId) ? { trust: levels.get(r.fileId)! } : {}),
       ...originFields(origins.get(r.fileId)),
     }))
     return { hits, leftOut, rows, asked: { questions, languages, scopes }, notChecked: [...new Set(late.values())].sort((a, b) => a.localeCompare(b, 'en')) }

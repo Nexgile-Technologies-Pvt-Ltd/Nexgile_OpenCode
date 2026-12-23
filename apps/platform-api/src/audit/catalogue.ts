@@ -4327,6 +4327,13 @@ export const AUDIT_ACTIONS = {
       'A person said of this version of a knowledge file that it is a draft, valid, replaced or none of them (`unknown`), or took back what was said (null; REG-3). The words of the file that were shown are not recorded. When a person names the file that counts instead, the row is `specs.knowledge.copies_decided`.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', state: 'draft', version: 2 },
   },
+  'specs.knowledge.trust_set': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), level: z.enum(['approved', 'working', 'conversation']).nullable(), before: z.enum(['approved', 'working', 'conversation']), version: Count }),
+    description:
+      "SRC-16: a person said how much a knowledge file counts when another one says something else, or took that back (null), so that its source's level counts again. `before` is the level it had. Only an Owner or Admin of the organisation gives `approved`, and it ends when the file's text changes, without a record of its own.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', level: 'approved', before: 'working', version: 2 },
+  },
   'specs.knowledge.owner_set': {
     targetType: 'knowledge_file',
     details: z.strictObject({ project_id: Uuid.nullable(), by_person: z.boolean(), owner_user_id: Uuid.nullable(), has_label: z.boolean() }),
@@ -4615,6 +4622,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid.nullable(), delete_after_days: Count.nullable() }),
     description: 'SRC-19: an Owner or Admin set after how many days the copy of a file is deleted that is gone at the source, or that the copies stay (null).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', delete_after_days: 30 },
+  },
+  'specs.knowledge.source_trust_set': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), level: z.enum(['approved', 'working', 'conversation']), before: z.enum(['approved', 'working', 'conversation']) }),
+    description: 'SRC-16: an Owner or Admin of the organisation changed how much the files of a source count when another file says something else.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', level: 'approved', before: 'working' },
   },
   'specs.knowledge.source_synced': {
     targetType: 'knowledge_source',

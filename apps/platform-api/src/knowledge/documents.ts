@@ -41,13 +41,14 @@ import { ensureOrgKnowledgeProject } from '../specs/org-knowledge-project.ts'
 import { forgetCopies } from './copies/compare-job.ts'
 import { forgetOwnWords } from './own-words.ts'
 import { knowledgeActionsIn, knowledgeFileScope } from './authz.ts'
-import { chunkMarkdown } from './chunker.ts'
 import { ExtractError } from './extractor.ts'
 import { fileJson, findFile } from './files.ts'
-import { readAll, replaceChunks, SWITCH_OFF_WAIT_MS } from './ingest.ts'
+import { readAll, storeText, SWITCH_OFF_WAIT_MS } from './ingest.ts'
 import { countsOf, judgePersonalData, lookedFor, parseDecision, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 import { PERSONAL_DATA_RULE, setPersonalData } from './personal-data/store.ts'
 import { DOCUMENT_INDEX_JOB, enqueueDocumentIndex } from './queue.ts'
+import { replaceReadingReport } from './report-store.ts'
+import { approvedText, textChanged } from './trust/read.ts'
 
 /** A knowledge document's name (SPC-01's `name` of a document without a spec): unique in its project. */
 export function noteDocumentName(fileId: string): string {
@@ -332,11 +333,14 @@ export function createDocumentIndexHandler(deps: DocumentIndexDeps | (() => Docu
             return { status: 'refused', chunks: 0, rule: PERSONAL_DATA_RULE, line: 0 }
           }
         }
-        const chunks = chunkMarkdown(markdown)
-        await replaceChunks(tx, { ...at, projectId: row.projectId, chunks })
+        const approved = await approvedText(tx, fileId)
+        const { chunks, notes } = await storeText(tx, { ...at, projectId: row.projectId }, markdown)
+        // SRC-16: what an Admin approved is the text they read, not what is written into the note later
+        if (approved !== null && (await approvedText(tx, fileId)) !== approved) await textChanged(tx, fileId)
+        await replaceReadingReport(tx, { ...at, report: notes })
         await tx.named('knowledge.documents.ready')`
           update knowledge_files set status = 'ready', refused_reason = null, failed_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
-        return { status: 'ready', chunks: chunks.length }
+        return { status: 'ready', chunks }
       },
       { files: 'platform', name: 'knowledge.documents.index' },
     )

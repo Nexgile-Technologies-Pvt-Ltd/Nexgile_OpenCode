@@ -39,6 +39,7 @@
  *   with a reason.
  * - REG-2: files whose texts say nearly the same are listed in groups, where a person says which of them counts
  *   (SimilarFiles.tsx); a file that another one replaced says so here and in the search's results.
+ * - SRC-16: a file says how much it counts beside others (FileTrust.tsx).
  * - TRC-4: a file says from which and until which day it holds (FileValidity.tsx).
  * - TRC-5: a file says who keeps it (FileOwner.tsx), and **No owner** lists the files that nobody is known to keep.
  * - TRC-3: a file that was withdrawn says since when and why, and an uploaded one is marked here (FileWithdrawn.tsx).
@@ -51,7 +52,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEven
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, FilePlus2, Files, FolderOpen, NotebookPen, UploadCloud } from 'lucide-react'
 import { ListCount, ListEmpty } from '../../settings/components/SettingsList'
-import { Id, KNOWLEDGE_COPY_FILES_MAX, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, knowledgePasswordAsked, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileReaders, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLanguage, type KnowledgeMarkWithdrawnBody, type KnowledgeOwnerBody, type KnowledgeValidityBody, type KnowledgeStateBody, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
+import { Id, KNOWLEDGE_COPY_FILES_MAX, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, knowledgePasswordAsked, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileReaders, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLanguage, type KnowledgeMarkWithdrawnBody, type KnowledgeOwnerBody, type KnowledgeValidityBody, type KnowledgeStateBody, type KnowledgeTrustLevel, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { formatLanguageName, formatList } from '../../format'
 import { formatShortDateTime } from '../../settings/format'
@@ -71,6 +72,7 @@ import { FileSource, HitSource } from './FileSource'
 import { FileLanguage } from './FileLanguage'
 import { FilePassword } from './FilePassword'
 import { FileState, StateBadge, type FindFiles } from './FileState'
+import { FileTrust, TrustBadge } from './FileTrust'
 import { FileOwner, type FileOwnerProps } from './FileOwner'
 import { FileValidity, ValidityBadge } from './FileValidity'
 import { FileWithdrawn } from './FileWithdrawn'
@@ -85,6 +87,7 @@ import { CompareVersionsDialog, CopyQuestionLine, ReplacedLine, SimilarFilesDial
 import { LegalDeletionDialog } from './LegalDeletionDialog'
 import { erasable, REMOVED_ANCHOR } from './removal-model'
 import { DONE_KEYS, KNOWLEDGE_STATES_FLAG } from './state-model'
+import { KNOWLEDGE_TRUST_FLAG, LEVELS } from './trust-model'
 import { KNOWLEDGE_PASSAGES_FLAG } from './text-blocks'
 import { hasOwner, KNOWLEDGE_OWNERS_FLAG, ownerRefused } from './owner-model'
 import { KNOWLEDGE_VALIDITY_FLAG } from './validity-model'
@@ -169,6 +172,10 @@ export interface FileRowProps {
   /** REG-3: says what the file is; absent while that is switched off. */
   onState?(body: KnowledgeStateBody): Promise<string | null>
   findFiles?: FindFiles
+  /** SRC-16: says how much the file counts (null: as its source); absent while that is switched off. */
+  onTrust?(level: KnowledgeTrustLevel | null): Promise<string | null>
+  /** SRC-16: an Owner or Admin of the organisation, who gives Approved. */
+  canApprove?: boolean
   /** TRC-3: says that an uploaded file does not count any more, or counts again; absent while that is switched off. */
   onWithdraw?(body: KnowledgeMarkWithdrawnBody): Promise<string | null>
   /** TRC-4: says from which and until which day the file holds; absent while that is switched off. */
@@ -306,6 +313,7 @@ export function FileRow(p: FileRowProps) {
       <FileValidity file={p.file} busy={p.busy} {...(p.canManage && p.onDays && p.file.status === 'ready' ? { onSet: p.onDays } : {})} />
       {p.owners && <FileOwner file={p.file} busy={p.busy} client={p.owners.client} orgId={p.owners.orgId} {...(p.canManage ? { onSet: p.owners.onSet } : {})} />}
       <FileState file={p.file} busy={p.busy} {...(p.canManage && p.onState && p.file.status === 'ready' ? { onSet: p.onState } : {})} {...(p.findFiles ? { findFiles: p.findFiles } : {})} />
+      <FileTrust file={p.file} busy={p.busy} locale={p.locale} isAdmin={p.canApprove ?? false} {...(p.canManage && p.onTrust && p.file.status === 'ready' ? { onSet: p.onTrust } : {})} />
       <ReplacedLine file={p.file} canManage={p.canManage} busy={p.busy} {...(p.onCountAgain ? { onCountAgain: p.onCountAgain } : {})} />
       {p.question && p.onAnswer && p.onCompareCopies && <CopyQuestionLine question={p.question} busy={p.busy} onAnswer={p.onAnswer} onCompare={p.onCompareCopies} />}
       {reason && (
@@ -528,6 +536,7 @@ export function SearchHits({ hits, query, hrefOf }: { hits: readonly KnowledgeHi
             {h.projectId === null && <span className="text-label-xs text-foreground/60">{t('specs.knowledge.search.orgFile')}</span>}
             {h.replacedBy && <span className="min-w-0 break-words rounded-full border border-border px-2 py-0.5 text-label-sm" data-knowledge-hit-replaced="">{t('specs.knowledge.copies.replacedBy', { name: h.replacedBy.name })}</span>}
             {h.documentState && !h.replacedBy && <StateBadge mark={h.documentState} />}
+            {h.trust && h.trust !== 'working' && <TrustBadge level={h.trust} />}
             {h.validity && <ValidityBadge mark={h.validity} />}
             {h.match === 'meaning' && <span className="text-label-xs text-foreground/60" data-knowledge-hit-meaning="">{t('specs.knowledge.search.byMeaning')}</span>}
           </span>
@@ -566,6 +575,8 @@ export interface KnowledgePanelProps {
   orgSlug?: string
   /** SRC-19: may delete a file for legal reasons: an Owner or Admin of the organisation. */
   canErase?: boolean
+  /** SRC-16: may say that a file is approved: an Owner or Admin of the organisation. */
+  canApprove?: boolean
   /** The page has the list of removed files itself: it reads it again, and shows it instead of a link to it. */
   onErased?(): void
   onShowRemoved?(): void
@@ -602,7 +613,7 @@ function folderInAddress(): string | null {
   return id && Id.safeParse(id).success ? id.toLowerCase() : null
 }
 
-export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, canErase = false, onErased, onShowRemoved, reread = 0, part = false, guest = false }: KnowledgePanelProps) {
+export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, canErase = false, canApprove = false, onErased, onShowRemoved, reread = 0, part = false, guest = false }: KnowledgePanelProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
@@ -774,6 +785,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   // REG-2: read again when a file came, went, was read again or stopped counting
   const { data: copies, reload: reloadCopies, decide: decideCopies } = useCopies(client, orgId, projectId, !part)
   const statesOn = useFlag(KNOWLEDGE_STATES_FLAG, orgId)
+  const trustOn = useFlag(KNOWLEDGE_TRUST_FLAG, orgId)
   const eraseOn = useFlag('specs.knowledge_removals', orgId) && canErase
   const withdrawalsOn = useFlag(KNOWLEDGE_WITHDRAWALS_FLAG, orgId)
   const validityOn = useFlag(KNOWLEDGE_VALIDITY_FLAG, orgId)
@@ -1019,6 +1031,29 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     } catch (error) {
       const problem = knowledgeProblem(error)
       if (problem.gone) {
+        setActionProblem(problem)
+        refreshQuietly()
+      }
+      return t(problem.key, problem.values)
+    } finally {
+      setBusyFile(null)
+    }
+  }
+
+  /** SRC-16: how much a file counts; null: as its source has it. */
+  async function sayTrust(file: KnowledgeFile, level: KnowledgeTrustLevel | null): Promise<string | null> {
+    if (busyFile) return null
+    setBusyFile(file.id)
+    setActionProblem(null)
+    try {
+      const answer = await client.call('specs.knowledge.trust.set', { params: { orgId, fileId: file.id }, body: { level } })
+      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [answer.file]) } : l))
+      setAnnouncement(t('specs.knowledge.trust.done.file', { name: file.name, level: t(LEVELS[answer.file.trust?.level ?? 'working'].name) }))
+      return null
+    } catch (error) {
+      const problem = knowledgeProblem(error)
+      // the form goes when the file is gone or no longer theirs to change: the words stay above the list
+      if (problem.gone || problem.key === 'specs.knowledge.trust.refused') {
         setActionProblem(problem)
         refreshQuietly()
       }
@@ -1704,6 +1739,8 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
                     onCancelMove={() => setMoving(null)}
                     onLanguage={(language) => chooseLanguage(file, language)}
                     {...(statesOn ? { onState: (body: KnowledgeStateBody) => sayState(file, body), findFiles } : {})}
+                    canApprove={canApprove}
+                    {...(trustOn ? { onTrust: (level: KnowledgeTrustLevel | null) => sayTrust(file, level) } : {})}
                     {...(ownersOn ? { owners: { client, orgId, onSet: (body: KnowledgeOwnerBody) => sayOwner(file, body) } } : {})}
                     {...(validityOn ? { onDays: (body: KnowledgeValidityBody) => sayDays(file, body) } : {})}
                     {...(withdrawalsOn ? { onWithdraw: (body: KnowledgeMarkWithdrawnBody) => sayWithdrawn(file, body) } : {})}

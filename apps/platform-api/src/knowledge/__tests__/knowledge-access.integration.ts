@@ -142,6 +142,7 @@ const ROUTES: Record<string, Entry<Call>> = {
   'specs.knowledge.copies.compare': { about: 'plan', ask: (t) => ['GET', `${org()}/knowledge/${open.twin}/copies/${t.id}`], reader: 200, names: true },
   'specs.knowledge.copies.decide': { about: 'plan', ask: (t) => ['POST', `${org()}/knowledge/${open.twin}/copies`, { decision: 'only_this', others: [t.id] }], reader: 204 },
   'specs.knowledge.state.set': { about: 'plan', ask: (t) => ['PUT', `${org()}/knowledge/${open.twin}/state`, { state: 'replaced', replacedBy: t.id }], reader: 200, names: true },
+  'specs.knowledge.trust.set': { about: 'plan', ask: (t) => ['PUT', ofFile(t, '/trust'), { level: 'conversation' }], reader: 200, names: true },
   // of a file that has a source, the source says it
   'specs.knowledge.withdrawal.set': { about: 'plan', ask: (t) => ['PUT', ofFile(t, '/withdrawal'), { withdrawn: { reason: 'archived' } }], reader: 409 },
   'specs.knowledge.validity.set': { about: 'plan', ask: (t) => ['PUT', ofFile(t, '/validity'), { validity: { from: null, to: '2099-12-31' } }], reader: 200, names: true },

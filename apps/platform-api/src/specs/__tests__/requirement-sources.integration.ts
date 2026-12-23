@@ -445,6 +445,23 @@ describe('limits, pages and the switch', () => {
     expect((await w.call(P.viewer, 'GET', `${path(doc.id)}?cursor=abc`)).status).toBe(400)
   })
 
+  test('SRC-16: a source of a file says how much the file counts now, also while it waits with a suggestion; other sources and people without the file get none', async () => {
+    const doc = await newDoc()
+    const [rule, call] = (await Promise.all(['Level rule.md', 'Level call.md'].map((name) => file(projectId, name, [{ path: [], text: `${SECRET.quote}, says ${name}.` }])))) as [string, string]
+    const trust = (who: Person, fileId: string, level: string | null) => w.call(who, 'PUT', `/api/v1/orgs/${A}/knowledge/${fileId}/trust`, { level })
+    expect((await trust(P.owner, rule, 'approved')).status).toBe(200)
+    expect((await trust(P.editor, call, 'conversation')).status).toBe(200)
+    for (const [anchor, id] of [['1.1', rule], ['1.2', call]] as const) await added(P.editor, doc.id, { anchor, target: { kind: 'knowledge', fileId: id, quote: SECRET.quote } })
+    await added(P.editor, doc.id, { anchor: '1.2', target: { kind: 'statement', statement: 'Decided in the meeting' } })
+    const says = async () => Object.fromEntries((await list(P.viewer, doc.id)).map((s) => [`${s.kind} ${s.fileId === rule ? 'rule' : s.fileId === call ? 'call' : ''}`, s.trust]))
+    expect(await says()).toEqual({ 'knowledge rule': 'approved', 'knowledge call': 'conversation', 'statement ': undefined })
+    expect((await trust(P.owner, rule, null)).status).toBe(200)
+    expect(await says()).toMatchObject({ 'knowledge rule': 'working' })
+    await w.t.admin`update knowledge_files set project_id = ${otherProject} where id = ${call}`
+    const hidden = (await list(P.viewer, doc.id)).find((s) => !s.readable)!
+    expect([hidden.kind, hidden.trust]).toEqual(['knowledge', undefined])
+  })
+
   test('REG-3: a source says that its file is a draft or replaced, and the approval counts the places that rest on such files, for those who may read them', async () => {
     const doc = await newDoc()
     const names = ['Prices.md', 'Old prices.md', 'Maybe prices.md', 'Good prices.md']

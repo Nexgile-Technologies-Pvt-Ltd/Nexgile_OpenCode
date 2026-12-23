@@ -19,6 +19,7 @@ import { recordSpecsEvent, type SpecsEventSource } from '../specs/activity.ts'
 import { sourceChangesOn } from '../specs/source-changes/switch.ts'
 import { compareMarkdown } from '../specs/versions/compare.ts'
 import { unbreakTags } from './chunker.ts'
+import { leaveOutFor } from './left-out/leave-out.ts'
 import type { VersionRef } from './page-store.ts'
 import { forgetOutline } from './outline/reads.ts'
 import { forgetCited } from './passages/store.ts'
@@ -29,7 +30,7 @@ export async function keepText(tx: OrgTx, next: VersionRef): Promise<void> {
   if (!sourceChangesOn(tx.orgId)) return
   await tx.named('knowledge.version_texts.keep')`
     insert into knowledge_version_texts (org_id, file_id, version, passages)
-    select c.org_id, c.file_id, c.version, jsonb_agg(jsonb_build_object('h', to_jsonb(c.heading_path), 't', c.text, 'p', c.page) order by c.ordinal)
+    select c.org_id, c.file_id, c.version, jsonb_agg(jsonb_build_object('h', to_jsonb(c.heading_path), 't', c.text, 'p', c.page) || case when c.left_out is null then '{}'::jsonb else jsonb_build_object('l', c.left_out) end order by c.ordinal)
     from knowledge_chunks c join knowledge_versions v on v.file_id = c.file_id and v.version = c.version and v.org_id = c.org_id
     where c.org_id = ${tx.orgId} and c.file_id = ${next.fileId} and c.version < ${next.version}
     group by c.org_id, c.file_id, c.version
@@ -62,7 +63,8 @@ export async function forgetTexts(tx: OrgTx, fileId: string): Promise<void> {
 async function keptChunks(tx: OrgTx, at: VersionRef): Promise<Array<{ headingPath: string[]; text: string }> | null> {
   const [row] = await tx.named('knowledge.version_texts.read')<{ passages: Array<{ h: string[]; t: string }> }>`
     select passages from knowledge_version_texts where org_id = ${tx.orgId} and file_id = ${at.fileId} and version = ${at.version}`
-  return row ? row.passages.map((p) => ({ headingPath: p.h, text: unbreakTags(p.t) })) : null
+  // SRC-16: a text that was kept before what speaks to an AI was left out
+  return row ? row.passages.map((p) => ({ headingPath: p.h, text: leaveOutFor(tx.orgId, unbreakTags(p.t)).text })) : null
 }
 
 /** The passages of a version that a later one replaced (secrets redacted, as `knowledgeFilePassages`); null when its text is not kept. */
