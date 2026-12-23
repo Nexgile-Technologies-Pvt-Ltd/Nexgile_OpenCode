@@ -234,6 +234,9 @@ const TestCaseDetails = z.strictObject({
 /** SGN-5: a request between projects, in the log of the project `project_id`; `side` says whether that one asked or was asked. */
 /** SGN-4: the programme and the project, seen from one of them (`side`). */
 const ProgrammeDetails = z.strictObject({ project_id: Uuid, other_project_id: Uuid, side: z.enum(['programme', 'project']) })
+/** SGN-4.2: what a programme alone has. */
+const ProgrammeReleaseDetails = z.strictObject({ project_id: Uuid, release_id: Uuid })
+const ProgrammeWeekDetails = z.strictObject({ project_id: Uuid, week_id: Uuid })
 const ProjectRequestDetails = z.strictObject({ project_id: Uuid, request: z.string().max(17).regex(PROJECT_REQUEST_KEY_PATTERN), side: z.enum(['asked', 'received']) })
 /** SGN-2: ids, roles and days; never an address, a name or a title. */
 const GuestRoleName = z.enum(GUEST_ROLES)
@@ -1813,6 +1816,60 @@ export const AUDIT_ACTIONS = {
     details: ProgrammeDetails.extend({ publishes: z.boolean() }),
     description: 'The people of a project let a programme read its numbers, or no longer (SGN-4).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', other_project_id: '01a2273d-97a2-7000-9e62-918f72541c91', side: 'project', publishes: true },
+  },
+  'specs.programme_release.created': {
+    targetType: 'programme_release',
+    details: ProgrammeReleaseDetails,
+    description: 'A release of a programme was planned (SGN-4.2). `project_id` is the programme, as in every action of its own.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', release_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'specs.programme_release.updated': {
+    targetType: 'programme_release',
+    details: ProgrammeReleaseDetails.extend({ fields: z.array(z.enum(['name', 'date', 'note'])).min(1) }),
+    description: 'The name, the date or the note of a planned release of a programme was changed; never what they say.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', release_id: '01a2273d-97a2-7000-9e62-918f72541c92', fields: ['date'] },
+  },
+  'specs.programme_release.deleted': {
+    targetType: 'programme_release',
+    details: ProgrammeReleaseDetails,
+    description: 'A planned release of a programme was deleted. A frozen one cannot be.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', release_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'specs.programme_release.left_out': {
+    targetType: 'programme_release',
+    details: ProgrammeDetails.extend({ release_id: Uuid, left_out: z.boolean() }),
+    description: 'A project was left out of a planned release of a programme, or taken in again. Written in both (`side`).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', other_project_id: '01a2273d-97a2-7000-9e62-918f72541c91', side: 'programme', release_id: '01a2273d-97a2-7000-9e62-918f72541c92', left_out: true },
+  },
+  'specs.programme_release.named': {
+    targetType: 'programme_release',
+    details: ProgrammeDetails.extend({ release_id: Uuid, readiness: z.enum(['none', 'named', 'ready', 'frozen']) }),
+    description: 'The people of a project named its release for a release of a programme, or said that it is ready to be frozen, or took that back (`readiness`: where the project stands since). Written in both (`side`).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', other_project_id: '01a2273d-97a2-7000-9e62-918f72541c91', side: 'project', release_id: '01a2273d-97a2-7000-9e62-918f72541c92', readiness: 'ready' },
+  },
+  'specs.programme_release.frozen': {
+    targetType: 'programme_release',
+    details: ProgrammeReleaseDetails.extend({ projects: Count }),
+    description: "A release of a programme was frozen, with the release of each of its projects in the same transaction; each project's log has its own `specs.release.frozen`.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', release_id: '01a2273d-97a2-7000-9e62-918f72541c92', projects: 8 },
+  },
+  'specs.programme_week.written': {
+    targetType: 'programme_week',
+    details: ProgrammeWeekDetails.extend({ written_by: z.enum(['numbers', 'agent', 'person']) }),
+    description: "The page of a programme's weekly state that waits to be sent was written or changed (SGN-4.2): from the numbers alone, by the agent, or by a person. Without a person when a project left the programme or stopped publishing, and the page was written again without it.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', week_id: '01a2273d-97a2-7000-9e62-918f72541c93', written_by: 'agent' },
+  },
+  'specs.programme_week.sent': {
+    targetType: 'programme_week',
+    details: ProgrammeWeekDetails,
+    description: "A person sent the page of a programme's weekly state to its members; from then on it does not change.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', week_id: '01a2273d-97a2-7000-9e62-918f72541c93' },
+  },
+  'specs.programme_week.deleted': {
+    targetType: 'programme_week',
+    details: ProgrammeWeekDetails,
+    description: "A page of a programme's weekly state that was not sent was deleted.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', week_id: '01a2273d-97a2-7000-9e62-918f72541c93' },
   },
   'specs.handover.passed_on': {
     targetType: 'spec_project',

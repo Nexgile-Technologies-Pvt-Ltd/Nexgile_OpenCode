@@ -396,6 +396,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
   'specs.deputy.changed': deputyEmail,
   'specs.programme.joined': programmeJoinedEmail,
+  'specs.programme.week_sent': programmeWeekEmail,
   'handover.left': (data, ctx) => handoverEmail('left', data, null, ctx),
   'handover.passed_on': (data, ctx) => handoverEmail(data.kind, data, data.actorName, ctx),
   'automations.paused': (data, ctx) => {
@@ -702,6 +703,19 @@ function programmeJoinedEmail(data: NotificationPayload<'specs.programme.joined'
     heading: subject,
     paragraphs: [...(ctx.detail === 'full' ? [{ key: `${P}.specs.programme.joined.name`, params: { name: data.programme } }] : []), { key: `${P}.specs.programme.joined.body`, params }],
     action: { label: { key: `${P}.specs.programme.joined.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/settings/programmes` },
+    reason: reason(ctx),
+  }
+}
+
+/** SGN-4.2: the programme's name in full emails only; the page itself is read in the product. */
+function programmeWeekEmail(data: NotificationPayload<'specs.programme.week_sent'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey, date: plainDate(data.day) }
+  const subject: Msg = { key: `${P}.specs.programme.week_sent.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [...(ctx.detail === 'full' ? [{ key: `${P}.specs.programme.week_sent.name`, params: { name: data.programme } }] : []), { key: `${P}.specs.programme.week_sent.body`, params }],
+    action: { label: { key: `${P}.specs.programme.week_sent.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/programme/weeks/${enc(data.weekId)}` },
     reason: reason(ctx),
   }
 }

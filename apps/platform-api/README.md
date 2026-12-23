@@ -1164,7 +1164,7 @@ to the default branch and that no document links, by folder. People read about i
 
 Tests: `src/specs/new-code/__tests__/` (the folders and moves; pushes of both hosts, a forced push, the first push of a
 branch, the routes and the notices), `apps/web/e2e/specs/specs-new-code.e2e.ts`.
-**Programmes (SGN-4, `src/specs/programmes/`, migration `0245_programmes.sql`).** Several projects that build one thing,
+**Programmes (SGN-4, `src/specs/programmes/`, migrations `0245_programmes.sql` and `0262_programme_releases.sql`).** Several projects that build one thing,
 with documents of their own. People read about it in [docs/specs/programmes.md](../../docs/specs/programmes.md).
 
 | Method and path | Route id | Action |
@@ -1177,6 +1177,22 @@ with documents of their own. People read about it in [docs/specs/programmes.md](
 | `GET /orgs/:orgId/spec-projects/:projectId/programmes` | `specs.programmes.ofProject` | `specs.project.manage` on the project |
 | `PATCH /orgs/:orgId/spec-projects/:projectId/programmes/:programmeId` `{ publishes }` | `specs.programmes.publish` | the same |
 | `DELETE /orgs/:orgId/spec-projects/:projectId/programmes/:programmeId` (204) | `specs.programmes.leave` | the same |
+| `GET /orgs/:orgId/programmes/:programmeId/releases` | `specs.programmeReleases.list` | `specs.project.view` on the programme |
+| `POST /orgs/:orgId/programmes/:programmeId/releases` `{ name, date?, note? }` (201) | `specs.programmeReleases.create` | `specs.project.manage` on the programme |
+| `GET .../releases/:releaseId` | `specs.programmeReleases.get` | `specs.project.view` |
+| `GET .../releases/:releaseId/export.csv` | `specs.programmeReleases.export` | `specs.project.view` |
+| `PATCH .../releases/:releaseId` `{ version, name?, date?, note? }` | `specs.programmeReleases.update` | `specs.project.manage` |
+| `DELETE .../releases/:releaseId` (204) | `specs.programmeReleases.delete` | `specs.project.manage`; a planned one |
+| `PUT .../releases/:releaseId/projects/:projectId` `{ leftOut }` | `specs.programmeReleases.leaveOut` | `specs.project.manage` |
+| `POST .../releases/:releaseId/freeze` `{ version }` | `specs.programmeReleases.freeze` | `specs.project.manage` on the programme; no role on the projects |
+| `GET /orgs/:orgId/spec-projects/:projectId/programme-releases` | `specs.programmeReleases.ofProject` | `specs.project.manage` on the project |
+| `PUT .../programme-releases/:releaseId` `{ projectReleaseId, readyVersion }` | `specs.programmeReleases.name` | the same |
+| `GET /orgs/:orgId/programmes/:programmeId/weeks` `?cursor=&limit=` | `specs.programmeWeeks.list` | `specs.project.view` on the programme |
+| `POST /orgs/:orgId/programmes/:programmeId/weeks` | `specs.programmeWeeks.write` | `specs.project.manage`; takes the place of the page that waits |
+| `GET .../weeks/:weekId` | `specs.programmeWeeks.get` | `specs.project.view` |
+| `PATCH .../weeks/:weekId` `{ version, markdown }` | `specs.programmeWeeks.edit` | `specs.project.manage`; one that was not sent |
+| `POST .../weeks/:weekId/send` `{ version }` | `specs.programmeWeeks.send` | the same |
+| `DELETE .../weeks/:weekId` (204) | `specs.programmeWeeks.delete` | the same |
 
 - **A programme is a `spec_projects` row** with `kind` `programme`, made by the same `createProject`: documents, members,
   search and the rest have no code of their own. What asks for a project takes one too, except `org_knowledge`, which has
@@ -1189,8 +1205,20 @@ with documents of their own. People read about it in [docs/specs/programmes.md](
   `projects_per_programme`.
 - **Audit**: `specs.programme.project_added`, `.project_removed`, `.publishing_changed`, one entry on each side (`side`): with
   the person on their own, without on the other. Notification `specs.programme.joined` to the project's Owners and Admins.
+- **Releases** (SGN-4.2). `numbers.ts` counts what the project's own lists show. A caller with no role on a project gets its
+  numbers while it publishes; of a frozen release, when it did then. `readyVersion` is the version of the project's release
+  its people agreed to, so a later change of that release makes it `named` again. The freeze is one transaction for all
+  projects: 409 `programme_not_ready` with `details.projects` (`id`, `name`, `reason`) and nothing frozen. 409
+  `release_frozen`, `release_name_taken`, `version_conflict`; 422 `limit_reached` `programme_releases_per_programme`.
+- **Weekly state** (SGN-4.2). One row waits (`sent_at` null). 422 `week_sentence_unproven` with `details.sentences`; 409
+  `week_sent` for one that was sent. Only a signed-in person changes or sends one; the agent's tool `write_programme_week`
+  (`src/mcp/tools/programme-week.ts`) writes the one that waits, from published numbers alone. Notification
+  `specs.programme.week_sent` to the programme's members.
+- **Audit** of both: `specs.programme_release.created`, `.updated`, `.deleted`, `.left_out`, `.named`, `.frozen`,
+  `specs.programme_week.written`, `.sent`, `.deleted`: ids and counts, never a name or a text.
 
-Tests: `src/specs/programmes/__tests__/`, `test/isolation-fixtures.ts`, the web app's `src/specs/programmes/__tests__/` and
+Tests: `src/specs/programmes/__tests__/`, `test/isolation-fixtures.ts`, `test/skill-harness/programme-week.test.ts` (the
+page the automation writes, scripted), the web app's `src/specs/programmes/__tests__/` and
 `e2e/specs/specs-programme.e2e.ts`.
 
 **Urgent fixes (IMP-5, `src/specs/urgent-fixes/`, migration `0179_urgent_fixes.sql`).** A fix that went live before its

@@ -62,7 +62,9 @@ describe('the list an address asks for', () => {
   test('Needed from others and the open ones are the start; an unknown word is the start too', () => {
     expect(viewOf('')).toEqual({ side: 'asked', show: 'open' })
     expect(viewOf('?side=received&show=refused')).toEqual({ side: 'received', show: 'refused' })
-    expect(viewOf('?side=both&show=late')).toEqual({ side: 'asked', show: 'open' })
+    expect(viewOf('?side=both&show=soon')).toEqual({ side: 'asked', show: 'open' })
+    // where a programme's number of late dependencies leads (SGN-4.2)
+    expect(viewOf('?show=late')).toEqual({ side: 'asked', show: 'late' })
     expect(viewSearch({ side: 'asked', show: 'open' })).toBe('')
     for (const side of ['asked', 'received'] as const) for (const show of LIST_FILTERS) expect(viewOf(viewSearch({ side, show }))).toEqual({ side, show })
   })

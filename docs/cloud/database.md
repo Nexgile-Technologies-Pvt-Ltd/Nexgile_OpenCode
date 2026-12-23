@@ -1119,6 +1119,12 @@ The base tables:
   provider `azure_devops`. `git_token_credentials` gets `sign_in` (`token`, `client_secret` or `certificate`; every row so
   far is a `token`), `tenant` and `client_id`: the application of the customer's Microsoft Entra tenant that signs in.
   `repositories.external_id` takes 100 characters, because an Azure DevOps repository's holds two UUIDs. Expand only.
+- `0262_programme_releases.sql` (SGN-4.2, [../specs/programmes.md](../specs/programmes.md#the-releases-of-a-programme)) adds
+  three tables on the tenant convention. `programme_releases` are the releases of a whole programme. `programme_release_projects`
+  says of each project which of its own releases is meant, whether its people said that it is ready (`ready_version`: of which
+  version), and whether it is left out; the freeze writes the names, the numbers and whether the project published then, and
+  such a row stays when the project leaves or is deleted (`project_id` is set to null). `programme_weeks` are the pages about a
+  week with the numbers they were written from; a partial unique index lets one of a programme wait to be sent. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

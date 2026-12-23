@@ -3,27 +3,27 @@
  * programme sees which projects are in it. A project they have a role on is a link; of another they read the name and
  * whether its people publish its numbers, and nothing else. The programme's Owners and Admins take projects in and out.
  */
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Archive, Eye, EyeOff, Network, Plus } from 'lucide-react'
-import type { Programme, ProgrammeProject, SpecProjectDetail } from '@nexgile/platform-client'
+import type { Programme, ProgrammeProject } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
-import { useFlag } from '../../shell/flags'
-import NotFoundPage from '../../shell/NotFoundPage'
-import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { useShellHash } from '../../shell/router'
 import { KeyBadge, RoleBadge, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
-import { ProjectFrame } from '../components/ProjectFrame'
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
 import { projectPath } from '../paths'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { AddProjectsDialog } from './AddProjectsDialog'
-import { programmeProblem, PROGRAMMES_FLAG } from './model'
+import { programmeProblem } from './model'
+import { ProgrammeFrame, type ProgrammePlace } from './ProgrammeFrame'
+
+/** Where a weekly page links to (`#project-<id>`): the row of that project. */
+export const projectAnchor = (id: string) => `project-${id}`
 
 function ProjectState({ project: p }: { project: ProgrammeProject }) {
   const { t } = useTranslation()
@@ -66,7 +66,7 @@ export function ProgrammeProjects({ programme, orgSlug, onAdd, onRemove }: { pro
       </div>
       <ul className="divide-y divide-border rounded-xl border border-border bg-raised shadow-lift-1" data-programme-projects={projects.length}>
         {projects.map(p => (
-          <li key={p.id} className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 md:px-5" data-programme-project={p.id}>
+          <li key={p.id} id={projectAnchor(p.id)} tabIndex={-1} className="flex min-w-0 scroll-mt-24 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 outline-none target:bg-accent-tint focus:bg-accent-tint md:px-5" data-programme-project={p.id}>
             <div className="flex min-w-0 flex-1 basis-56 flex-wrap items-center gap-2">
               {p.key ? (
                 <ShellLink href={projectPath(orgSlug, p.key)} className="min-w-0 text-label font-semibold underline-offset-4 wrap-anywhere hover:text-accent hover:underline" data-programme-project-link="">
@@ -92,18 +92,11 @@ export function ProgrammeProjects({ programme, orgSlug, onAdd, onRemove }: { pro
 }
 
 export default function ProgrammePage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
-  return (
-    <WithProject
-      projectKey={projectKey}
-      client={client}
-      render={(org, project) => project.kind === 'programme' ? <ProgrammeOf key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} /> : <NotFoundPage />}
-    />
-  )
+  return <ProgrammeFrame projectKey={projectKey} client={client} current="projects" render={place => <ProgrammeOf {...place} client={client} />} />
 }
 
-function ProgrammeOf({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+function ProgrammeOf({ org, project, client }: ProgrammePlace & { client: SpecsClient }) {
   const { t } = useTranslation()
-  const on = useFlag(PROGRAMMES_FLAG, org.orgId)
   const read = useCallback(() => client.call('specs.programmes.get', { params: { orgId: org.orgId, programmeId: project.id } }), [client, org.orgId, project.id])
   const { state, reload } = useQuietRead<Programme>(read, org.orgId, project.id)
   const [changed, setChanged] = useState<Programme | null>(null)
@@ -115,9 +108,17 @@ function ProgrammeOf({ org, project, client }: { org: CurrentOrg; project: SpecP
     await reload(quiet)
     setChanged(null)
   }
-  if (!on) return <NotFoundPage />
+  // the page of a week links to a project's row, which is there only once the programme was read
+  const hash = useShellHash()
+  const shown = programme !== null
+  useEffect(() => {
+    if (!shown || !hash) return
+    const row = document.getElementById(hash.slice(1))
+    row?.scrollIntoView({ block: 'center' })
+    row?.focus({ preventScroll: true })
+  }, [hash, shown])
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="programme">
+    <>
       <div className="flex min-w-0 flex-col gap-4" data-programme-page={project.key}>
         {state.status === 'loading' && <SkeletonRows rows={3} label={t('specs.programmes.page.loading')} />}
         {state.status === 'error' && <SpecsProblemNotice problem={programmeProblem(state.error)} onRetry={() => void reload(false)} />}
@@ -159,6 +160,6 @@ function ProgrammeOf({ org, project, client }: { org: CurrentOrg; project: SpecP
           }}
         />
       )}
-    </ProjectFrame>
+    </>
   )
 }

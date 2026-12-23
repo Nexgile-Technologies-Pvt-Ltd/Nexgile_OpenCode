@@ -6,6 +6,8 @@ import {
   AGENT_CHAT_CUTOVER_TOOL_LINE,
   AGENT_CHAT_PLACES_TOOL_LINE,
   AGENT_CHAT_PARITY_TOOL_LINE,
+  AGENT_CHAT_PROGRAMME_READ_LINE,
+  AGENT_CHAT_PROGRAMME_TOOL_LINE,
   AGENT_CHAT_DEMANDS_READ_LINE,
   AGENT_CHAT_IMPACT_LINE,
   AGENT_CHAT_OPEN_POINTS_READ_LINE,
@@ -595,6 +597,18 @@ describe('buildAgentChatInstructions', () => {
   it('RPL-7: where the features are live is asked for a place, in every turn with tools, where the project says it', () => {
     for (const on of [input({ placesAvailable: true }), input({ placesAvailable: true, writesAvailable: true })]) expect(buildAgentChatInstructions(on)).toContain(AGENT_CHAT_PLACES_TOOL_LINE);
     for (const without of [input({}), input({ writesAvailable: true }), input({ placesAvailable: true, toolsAvailable: false })]) expect(buildAgentChatInstructions(without)).not.toContain('list_live_features');
+  });
+
+  it('SGN-4.2: a chat of a programme is told of its numbers in every turn with tools, and of its weekly page in one that may write', () => {
+    const both = buildAgentChatInstructions(input({ writesAvailable: true, programmeAvailable: true }));
+    expect(both).toContain(AGENT_CHAT_PROGRAMME_READ_LINE);
+    expect(both).toContain(AGENT_CHAT_PROGRAMME_TOOL_LINE);
+    const read = buildAgentChatInstructions(input({ programmeAvailable: true }));
+    expect(read).toContain(AGENT_CHAT_PROGRAMME_READ_LINE);
+    expect(read).not.toContain('write_programme_week');
+    for (const without of [input({ writesAvailable: true }), input({ writesAvailable: true, programmeAvailable: true, toolsAvailable: false })]) {
+      expect(buildAgentChatInstructions(without)).not.toContain('_programme_');
+    }
   });
 
   it('SCP-1: the lists of demands are named while they are on: reading in every turn with tools, proposing in one that may write', () => {

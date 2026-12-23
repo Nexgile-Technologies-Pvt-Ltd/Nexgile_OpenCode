@@ -314,6 +314,10 @@ export const BulkTestCasesBody = z
   })
 export type BulkTestCasesBody = z.infer<typeof BulkTestCasesBody>
 
+/** An execution's result: Untested (new, or reset) until a tester records one of the five others. */
+export const TEST_RESULTS = ['untested', 'pass', 'fail', 'blocked', 'skipped', 'invalid'] as const
+export type TestResult = (typeof TEST_RESULTS)[number]
+
 /**
  * The list's filters: a search of title and key (`TC-12` finds that case), status, default assignee (`me`, `none` or a
  * person's id), label (its id), work item (key or id), criterion (`cart:2.3`), and the grouping (`groups` counts the
@@ -322,6 +326,8 @@ export type BulkTestCasesBody = z.infer<typeof BulkTestCasesBody>
 export const TestCaseListQuery = z.strictObject({
   q: z.string().trim().min(1).max(TEST_LIMITS.queryChars).optional(),
   status: z.enum(TEST_CASE_STATUSES).optional(),
+  /** The case's last result, in any run that is not deleted; `untested` for a case that has none. */
+  result: z.enum(TEST_RESULTS).optional(),
   assignee: z.union([Id, z.literal('me'), z.literal('none')]).optional(),
   label: Id.optional(),
   workItem: z.string().max(36).regex(WORK_ITEM_REF_PATTERN, { message: 'is not a work item key or id' }).optional(),
@@ -505,10 +511,6 @@ export type TestCriteriaAnswer = z.infer<typeof TestCriteriaAnswer>
 /** Draft (made, not started), In progress (started, or a first result recorded), Completed (ended: results locked). */
 export const TEST_RUN_STATUSES = ['draft', 'in_progress', 'completed'] as const
 export type TestRunStatus = (typeof TEST_RUN_STATUSES)[number]
-
-/** An execution's result: Untested (new, or reset) until a tester records one of the five others. */
-export const TEST_RESULTS = ['untested', 'pass', 'fail', 'blocked', 'skipped', 'invalid'] as const
-export type TestResult = (typeof TEST_RESULTS)[number]
 
 /** How a result was recorded: a person in the web app, the agent, an MCP client or a program with a token. */
 export const TEST_RESULT_SOURCES = ['person', 'agent', 'mcp', 'api'] as const

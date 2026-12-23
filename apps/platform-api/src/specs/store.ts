@@ -56,6 +56,7 @@ export type SpecsLimitName =
   // SGN-4: an organisation's programmes, and the projects of one (`PROGRAMME_LIMITS`)
   | 'programmes_per_org'
   | 'projects_per_programme'
+  | 'programme_releases_per_programme'
   | 'members_per_project'
   | 'specs_per_project'
   | 'documents_per_project'

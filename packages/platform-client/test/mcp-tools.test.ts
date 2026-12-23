@@ -48,6 +48,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   list_skills: { organisation: 'acme', project: 'NEX' },
   read_skill: { organisation: 'acme', project: 'NEX', skill: 'review-requirements', cursor: '100000' },
   get_spec_impact: { organisation: 'acme', project: 'NEX', spec: 'export', group: 'work_items' },
+  read_programme_state: {},
   list_open_points: { organisation: 'acme', project: 'NEX', state: 'all', spec: 'export', point: 'OP-12' },
   list_terms: { organisation: 'acme', project: 'NEX', query: 'client', meanings: true },
   list_quality_questions: { organisation: 'acme', project: 'NEX', system: 'web_shop', language: 'de', document: DOC },
@@ -133,13 +134,14 @@ const VALID: Record<string, Record<string, unknown>> = {
   create_feedback_theme: { project: 'NEX', title: 'Dark mode 🌙', description: 'People read at night.', items: ['FB-1', 'FB-2'] },
   get_feedback_item: { project: 'NEX', item: 'FB-12' },
   get_feedback_theme: { organisation: 'acme', project: 'NEX', theme: 'THM-3' },
+  write_programme_week: { markdown: 'The bank has 3 open points.', requestId: 'week-52-page' },
   triage_feedback: { project: 'NEX', item: 'FB-12', theme: 'THM-3', quote: 'the spinner keeps going 🌀', coveredBy: 'NEX-7', reason: 'It asks what THM-3 asks.' },
   update_feedback_theme: { project: 'NEX', theme: 'THM-3', brief: '## What people say\n\nPaying is slow.', priority: 'high', reason: 'Five people say so.' },
   merge_feedback_themes: { project: 'NEX', themes: ['THM-4'], into: 'THM-1', reason: 'Both ask for a faster checkout.' },
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("eighty-two tools (DSI-5's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-7's one, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => {
+  test("eighty-four tools (DSI-5's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -168,6 +170,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'list_repository_templates',
       'read_demand_section',
       'get_spec_impact',
+      'read_programme_state',
       'list_open_points',
       'list_demands',
       'read_shared_chats',
@@ -220,11 +223,12 @@ describe('SPECS_MCP_TOOLS', () => {
       'create_knowledge_note',
       'suggest_knowledge_change',
       'create_feedback_theme',
+      'write_programme_week',
       'triage_feedback',
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(82)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(84)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -507,7 +511,7 @@ describe('SPECS_MCP_TOOLS', () => {
   })
 
   test("AGT-4.2: read_chat_attachment is a read of the chat's own client, by a file id and a cursor", () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'open_repository', 'search_code_all', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
     expect(SPECS_MCP_TOOLS.read_chat_attachment.access).toBe('read')
     expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('read_chat_attachment')
     const input = SPECS_MCP_TOOLS.read_chat_attachment.input

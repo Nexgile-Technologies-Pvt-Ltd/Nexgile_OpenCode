@@ -24,7 +24,7 @@
  */
 import { AUTOMATION_LIMITS, type AgentPromptToolPolicy, type AutomationAction, type SpecsAction } from '@nexgile/platform-client'
 import { feedbackActionsOf } from '../feedback/authz.ts'
-import { isChatOnlyTool, isConfirmOnlyTool, isTestOnlyTool, isWorkflowTool, REPORT_SECURITY_FINDING, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../mcp/client-tools.ts'
+import { isChatOnlyTool, isConfirmOnlyTool, isNamedOnlyTool, isTestOnlyTool, isWorkflowTool, REPORT_SECURITY_FINDING, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../mcp/client-tools.ts'
 import { roleAllowsSpecs, type SpecsRole } from '../specs/authz.ts'
 
 export type AgentPromptAction = Extract<AutomationAction, { type: 'agent_prompt' }>
@@ -52,6 +52,7 @@ export const AGENT_WRITE_ACTIONS: Readonly<Record<string, SpecsAction>> = Object
   comment_on_document: 'document.comment',
   add_comment: 'document.comment',
   propose_document: 'spec.create',
+  write_programme_week: 'project.manage',
 })
 
 /** FB-3: the project agent's feedback writes, which need SAG-05's `feedback.triage` (a project Editor or above). */
@@ -63,6 +64,7 @@ const WRITE_WORDS: Readonly<Record<string, string>> = Object.freeze({
   comment_on_document: 'comment on documents',
   add_comment: 'comment on work items',
   propose_document: 'create documents',
+  write_programme_week: "write a programme's weekly page",
   triage_feedback: 'triage feedback items (a theme and a quote)',
   update_feedback_theme: "change feedback themes' details",
   merge_feedback_themes: 'merge feedback themes',
@@ -80,10 +82,10 @@ export function toolsThatAlwaysAsk(tools: Readonly<Record<string, AgentPromptToo
   return Object.keys(tools).filter((t) => isConfirmOnlyTool(t) && tools[t] === 'allow')
 }
 
-/** A tool's policy: the action's, else its default (reads `allow`, writes `confirm`, one that always asks `deny`). */
+/** A tool's policy: the action's, else its default (reads `allow`, writes `confirm`, one that always asks or that only a programme has `deny`). */
 export function agentToolPolicy(tools: Readonly<Record<string, AgentPromptToolPolicy>>, tool: string): AgentPromptToolPolicy {
   if (isConfirmOnlyTool(tool)) return Object.hasOwn(tools, tool) && tools[tool] !== 'deny' ? 'confirm' : 'deny'
-  return Object.hasOwn(tools, tool) ? (tools[tool] as AgentPromptToolPolicy) : isAgentWriteTool(tool) ? 'confirm' : 'allow'
+  return Object.hasOwn(tools, tool) ? (tools[tool] as AgentPromptToolPolicy) : isNamedOnlyTool(tool) ? 'deny' : isAgentWriteTool(tool) ? 'confirm' : 'allow'
 }
 
 /** Whether `role` allows the write `tool` (true for a read tool). */
@@ -96,12 +98,12 @@ export function roleAllowsAgentTool(role: SpecsRole | null, tool: string): boole
 
 /**
  * The tools a run uses: every tool of the project agent with its policy, writes the role does not allow `deny`. RPO-8: a
- * tool that always asks is there only when the policy names it, so that a run of any other automation is told nothing of
+ * tool that always asks, and SGN-4.2's `write_programme_week`, is there only when the policy names it, so that a run of any other automation is told nothing of
  * it (a call answers as `deny`). Pure.
  */
 export function effectiveAgentTools(action: Pick<AgentPromptAction, 'tools'>, role: SpecsRole | null): Record<string, AgentPromptToolPolicy> {
   const out: Record<string, AgentPromptToolPolicy> = {}
-  for (const tool of AGENT_PROMPT_TOOLS) if (!isConfirmOnlyTool(tool) || Object.hasOwn(action.tools, tool)) out[tool] = roleAllowsAgentTool(role, tool) ? agentToolPolicy(action.tools, tool) : 'deny'
+  for (const tool of AGENT_PROMPT_TOOLS) if (!isNamedOnlyTool(tool) || Object.hasOwn(action.tools, tool)) out[tool] = roleAllowsAgentTool(role, tool) ? agentToolPolicy(action.tools, tool) : 'deny'
   return out
 }
 

@@ -165,6 +165,13 @@ export const ERROR_CODES = {
   /** The release is frozen: nothing of it changes, and it is not frozen twice. */
   release_frozen: { status: 409, i18nKey: 'specs.releases.errors.frozen' },
   release_not_frozen: { status: 409, i18nKey: 'specs.releases.errors.notFrozen' },
+  // SGN-4.2: a programme's releases and its weekly state.
+  /** Projects stop the freeze of a programme's release (`details.projects`: id, name and `reason`, one of `PROGRAMME_STOPS`). */
+  programme_not_ready: { status: 409, i18nKey: 'specs.programmes.errors.notReady' },
+  /** The weekly page was sent: nothing of it changes. */
+  week_sent: { status: 409, i18nKey: 'specs.programmes.errors.weekSent' },
+  /** Sentences of a weekly page have neither a number nor a link (`details.sentences`). */
+  week_sentence_unproven: { status: 422, i18nKey: 'specs.programmes.errors.weekUnproven' },
   /** The project's policy stops this freeze (`details.blockedBy`, and `details.<warning>`: how many). */
   release_blocked: { status: 409, i18nKey: 'specs.releases.errors.blocked' },
   /** A signed approval names the release: it cannot be deleted. */

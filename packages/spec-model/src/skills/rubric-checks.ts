@@ -370,6 +370,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_demand_links',
   'set_workflow_state',
   'file_bug',
+  'write_programme_week',
   'triage_feedback',
   'update_feedback_theme',
   'merge_feedback_themes',

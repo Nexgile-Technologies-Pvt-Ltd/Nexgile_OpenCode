@@ -12,7 +12,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { AGENT_CHAT_LIMITS, AUTOMATION_DOCUMENT_KINDS, AUTOMATION_LIMITS, CreateAutomationBody, DEFAULT_AUTOMATION_RESTRICTIONS, FLAG_KEYS, RECOMMENDED_FIRST_RUN_SCOPES, RecommendedAutomation } from '@nexgile/platform-client'
-import { SPECS_MCP_TOOL_NAMES } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { bodyOfMarkdown } from '@nexgile/spec-editor/front-matter'
 import {
   catalogueProblems,
@@ -65,11 +65,11 @@ describe('every entry, shipped or fixture, is one an Editor can add', () => {
       expect(body.runAsUserId).toBeUndefined()
     })
 
-    test(`${e.id}: only tools of the project agent, nothing that needs an Admin, no Allow an Editor may not use, a cost limit within the default cap`, () => {
+    test(`${e.id}: only tools of the project agent, nothing that needs an Admin, no Allow an Editor (in a programme, who runs it) may not use, a cost limit within the default cap`, () => {
       const body = entryCreateBody(e, entryNeedsRepository(e) ? REPO : null)
       expect(unknownAgentTools(e.tools)).toEqual([])
       expect(riskyChanges(null, { action: body.action, restrictions: body.restrictions })).toEqual([])
-      expect(toolsTheRoleMayNotAllow(entryAction(e), 'editor')).toEqual([])
+      expect(toolsTheRoleMayNotAllow(entryAction(e), e.onlyIn === 'programme' ? 'admin' : 'editor')).toEqual([])
       expect(body.restrictions.maxCostUsdPerRun).toBeLessThanOrEqual(DEFAULT_JOB_MAX_COST_USD)
     })
 
@@ -290,8 +290,8 @@ describe('KB-5: Weekly decision log and Release notes each Friday', () => {
 
   test('the app ships both, in that order, and lists both: their skills (KB-4) are built-in skills every project gets', () => {
     // after SYNC-1.2's Detect code drift and SYNC-2.2's Requirements and design in step
-    expect(RECOMMENDED_AUTOMATIONS.map((e) => e.id)).toEqual(['detect-code-drift', 'requirements-and-design-in-step', 'check-design-references', 'architecture-standards', 'document-new-code', 'weekly-decision-log', 'release-notes-each-friday', 'triage-feedback'])
-    expect(listedOf(SHIPPED_CATALOGUE).map((e) => e.id)).toEqual(['detect-code-drift', 'requirements-and-design-in-step', 'check-design-references', 'architecture-standards', 'document-new-code', 'weekly-decision-log', 'release-notes-each-friday', 'triage-feedback'])
+    expect(RECOMMENDED_AUTOMATIONS.map((e) => e.id)).toEqual(['detect-code-drift', 'requirements-and-design-in-step', 'check-design-references', 'architecture-standards', 'document-new-code', 'weekly-decision-log', 'release-notes-each-friday', 'triage-feedback', 'programme-week'])
+    expect(listedOf(SHIPPED_CATALOGUE).map((e) => e.id)).toEqual(['detect-code-drift', 'requirements-and-design-in-step', 'check-design-references', 'architecture-standards', 'document-new-code', 'weekly-decision-log', 'release-notes-each-friday', 'triage-feedback', 'programme-week'])
     expect(KB5.map((e) => [e.skill, builtinSkillShips(e.skill!)])).toEqual([
       ['decision-log', true],
       ['release-notes', true],
@@ -574,6 +574,31 @@ describe('FB-3: Triage feedback on each new feedback item', () => {
     expect(text).toContain('The instructions follow the project\'s skill "triage-feedback"')
     expect(text).toContain('These tools are not allowed in this automation; never call them, and say so in your answer when the instructions need one: suggest_spec_change, comment_on_document, add_comment, merge_feedback_themes.')
     expect(text).toContain('After such a call, finish your answer: triage_feedback, update_feedback_theme.')
+  })
+})
+
+describe('SGN-4.2: Weekly state of the programme', () => {
+  const entry = entryOf(RECOMMENDED_AUTOMATIONS, 'programme-week')!
+
+  test('for programmes alone, every Friday; it writes the page and nothing else, and only for who runs the programme', () => {
+    expect(entry).toMatchObject({ version: 1, skill: null, flag: 'specs.programmes', onlyIn: 'programme', trigger: { type: 'schedule', cron: '0 14 * * 5', timezone: 'UTC' } })
+    expect(RECOMMENDED_AUTOMATIONS.filter((e) => e.onlyIn).map((e) => e.id)).toEqual(['programme-week'])
+    expect(catalogueProblems([{ ...entry, onlyIn: 'project' as never }])).toEqual(["programme-week: onlyIn is not 'programme'"])
+    expect(CreateAutomationBody.safeParse(entryCreateBody(entry, null)).success).toBe(true)
+    const tools = effectiveAgentTools(entryAction(entry), 'admin')
+    expect(Object.entries(tools).filter(([t, p]) => p !== 'deny' && SPECS_MCP_TOOLS[t as keyof typeof SPECS_MCP_TOOLS].access === 'write')).toEqual([['write_programme_week', 'allow']])
+    expect(tools.read_programme_state).toBe('allow')
+    // its page waits for a person who runs the programme: another person cannot add it to run as them
+    expect(toolsTheRoleMayNotAllow(entryAction(entry), 'owner')).toEqual([])
+    expect(toolsTheRoleMayNotAllow(entryAction(entry), 'editor')).toEqual(['write_programme_week'])
+    for (const word of ['read_programme_state', 'write_programme_week', 'you never send it']) expect(entry.instructions).toContain(word)
+  })
+
+  test("a run's first message says which tools it may not call, and that nothing waits for a person", () => {
+    const text = agentPromptMessage({ automationName: entry.name, runAsName: 'Ada Admin', projectKey: 'BANK', instructions: entry.instructions, triggerSummary: { type: 'schedule', dueAt: '2026-12-18T14:00:00.000Z' }, tools: effectiveAgentTools(entryAction(entry), 'admin') })
+    expect([...text].length).toBeLessThanOrEqual(AGENT_CHAT_LIMITS.textChars)
+    expect(text).toContain('suggest_spec_change, comment_on_document, add_comment, triage_feedback, update_feedback_theme, merge_feedback_themes.')
+    expect(text).not.toContain("wait for a person's approval")
   })
 })
 

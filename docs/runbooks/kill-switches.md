@@ -1101,12 +1101,16 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.programmes
 
-- **When**: programmes (SGN-4) misbehave: somebody reads more of a project than its name and what its people publish, or
-  projects show up in programmes they are not in.
-- **What people see**: the programmes on the Specs home, **Projects** in a programme and **Programmes** in a project's
-  settings are gone, and their routes (`.../programmes`) answer 403 `feature_disabled`. **Keeps working**: a programme's
-  own documents, members and settings, which its people open by a link and find by search like those of a project. Which
-  projects are in it and what they publish stays as it is.
+- **When**: programmes (SGN-4) misbehave: somebody reads more of a project than its name and what its people publish,
+  projects show up in programmes they are not in, a release of a programme counts or freezes what it should not, or a
+  weekly state says what nobody counted.
+- **What people see**: the programmes on the Specs home, **Projects** in a programme with its releases and its weekly
+  state, and **Programmes** in a project's settings are gone, and their routes (`.../programmes`,
+  `.../programme-releases`) answer 403 `feature_disabled`. The agent's two tools for the weekly state are gone, and the
+  runs of the automation **Weekly state of the programme** are skipped. **Keeps working**: a programme's own documents,
+  members and settings, which its people open by a link and find by search like those of a project, and the releases of
+  each project, also those that were frozen with a programme's. Which projects are in it, what they publish, its releases
+  and its weekly pages stay as they are.
 - **Command and back on**: `kill specs.programmes`, then `set specs.programmes --enabled true`. Per organisation with a
   rule. Guide: [../specs/programmes.md](../specs/programmes.md).
 

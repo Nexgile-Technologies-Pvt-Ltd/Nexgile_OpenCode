@@ -69,6 +69,10 @@ import DocumentFilePage from './doc-files/DocumentFilePage'
 import SecurityFindingPage from './security/SecurityFindingPage'
 import SecurityFindingsPage from './security/SecurityFindingsPage'
 import ProgrammePage from './programmes/ProgrammePage'
+import ProgrammeReleasePage from './programmes/ProgrammeReleasePage'
+import ProgrammeReleasesPage from './programmes/ProgrammeReleasesPage'
+import ProgrammeWeekPage from './programmes/ProgrammeWeekPage'
+import ProgrammeWeeksPage from './programmes/ProgrammeWeeksPage'
 import RequestPage from './requests/RequestPage'
 import RequestsPage from './requests/RequestsPage'
 import UrgentFixesPage from './urgent/UrgentFixesPage'
@@ -120,6 +124,14 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <NewProjectPage key="programme" kind="programme" />
     case 'programme':
       return <ProgrammePage key={`${route.key}/programme`} projectKey={route.key} />
+    case 'programmeReleases':
+      return <ProgrammeReleasesPage key={`${route.key}/programme/releases`} projectKey={route.key} />
+    case 'programmeRelease':
+      return <ProgrammeReleasePage key={`${route.key}/programme/releases/${route.releaseId}`} projectKey={route.key} releaseId={route.releaseId} />
+    case 'programmeWeeks':
+      return <ProgrammeWeeksPage key={`${route.key}/programme/weeks`} projectKey={route.key} />
+    case 'programmeWeek':
+      return <ProgrammeWeekPage key={`${route.key}/programme/weeks/${route.weekId}`} projectKey={route.key} weekId={route.weekId} />
     case 'myWork':
       return <MyWorkPage />
     case 'connectAgent':

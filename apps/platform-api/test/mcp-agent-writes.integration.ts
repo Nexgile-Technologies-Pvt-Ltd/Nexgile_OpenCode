@@ -243,7 +243,7 @@ describe('the tools of a turn', () => {
     await withTurn(await turnOf(f.people.editor), async (c) => {
       const names = (await c.listTools()).tools.map((t) => t.name).sort()
       expect(names).toEqual(
-        [...new Set([...SPECS_MCP_READ_TOOLS, 'add_comment', 'comment_on_document', 'file_bug', 'suggest_spec_change', 'set_workflow_state', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes', ...SPECS_MCP_CHAT_ONLY_TOOLS])].sort(),
+        [...new Set([...SPECS_MCP_READ_TOOLS, 'add_comment', 'comment_on_document', 'file_bug', 'suggest_spec_change', 'set_workflow_state', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes', ...SPECS_MCP_CHAT_ONLY_TOOLS])].sort(),
       )
       // GRN-2's Questions card is the chat's own too, and AGT-8's web search
       expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual(['ask_questions', 'list_demands', 'propose_contract', 'propose_cutover', 'propose_delete', 'propose_demand_links', 'propose_demands', 'propose_document', 'propose_move', 'propose_open_point', 'propose_parity', 'propose_rename', 'propose_terms', 'propose_test_cases', 'propose_wireframe', 'propose_work_item_changes', 'propose_work_items', 'read_demand_section', 'read_parity_folder', 'read_web_page', 'search_web', 'suggest_quality_targets'])

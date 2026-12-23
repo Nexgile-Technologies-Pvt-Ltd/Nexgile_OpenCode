@@ -26,6 +26,7 @@ import type {
   SPECS_URGENT_FIX_ROUTES,
   SPECS_DEPUTY_ROUTES,
   SPECS_PROJECT_REQUEST_ROUTES,
+  SPECS_PROGRAMME_RELEASE_ROUTES,
   SPECS_PROGRAMME_ROUTES,
   GUEST_ROUTES,
   SPECS_IMPACT_ROUTES,
@@ -88,6 +89,7 @@ import { findingHandlers } from './findings.ts'
 import { impactHandlers } from './impact/routes.ts'
 import { overlapHandlers } from './overlaps/routes.ts'
 import { deputyHandlers } from './deputies/routes.ts'
+import { programmeReleaseHandlers } from './programmes/release-routes.ts'
 import { programmeHandlers } from './programmes/routes.ts'
 import { projectRequestHandlers } from './project-requests/routes.ts'
 import { guestHandlers } from './guests/routes.ts'
@@ -191,6 +193,7 @@ export function specsHandlers(
     typeof SPECS_PROJECT_REQUEST_ROUTES &
     typeof SPECS_DEPUTY_ROUTES &
     typeof SPECS_PROGRAMME_ROUTES &
+    typeof SPECS_PROGRAMME_RELEASE_ROUTES &
     typeof GUEST_ROUTES &
     typeof SPECS_OVERLAP_ROUTES &
     typeof SPECS_IMPACT_ROUTES
@@ -259,6 +262,7 @@ export function specsHandlers(
     ...projectRequestHandlers(deps),
     ...deputyHandlers(deps),
     ...programmeHandlers(deps),
+    ...programmeReleaseHandlers(deps),
     ...guestHandlers(deps),
     ...overlapHandlers(deps),
     ...impactHandlers(deps),

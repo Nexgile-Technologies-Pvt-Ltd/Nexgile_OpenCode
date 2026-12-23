@@ -13,6 +13,7 @@
  *   repository for another trigger.
  * - SYNC-1.2: an entry with a first run lists its estimate for the project (`firstRun`), and Add with `firstRun: true`
  *   starts it; an entry whose kill switch is off for the organisation is not listed, added nor updated.
+ * - SGN-4.2: an entry for programmes (`onlyIn`) is listed and added in a programme alone.
  * - SYNC-5: an entry that checks against a knowledge file (`knowledgeFileRequired`) takes one at Add
  *   (`knowledgeFileId`): a file of the project or of its organisation that the caller may read; 400 when it is missing,
  *   not such a file, or given for another entry. The added automation's action names it.
@@ -28,6 +29,7 @@ import type { z } from 'zod'
 import { ApiError } from '../http/errors.ts'
 import { addBuiltinSkill, shippedSkills } from '../specs/builtin-skills.ts'
 import { documentsWithCodeLinksByRepository } from '../specs/design-docs/linking.ts'
+import { isProgramme } from '../specs/programmes/store.ts'
 import { projectSkillBody } from './actions/run.ts'
 import { entryCreateBody, entryUpdateBody, listedOf, type RecommendedCatalogue } from './recommended-catalogue.ts'
 import { audit, checkKnowledgeFile, createAutomation, lockedAutomation, personActor, refuseWhileDisabled, startRun, updateAutomation, type AutomationsEnv } from './service.ts'
@@ -55,6 +57,12 @@ function listedTrigger(e: RecommendedAutomationEntry): z.input<typeof Recommende
  */
 export function offeredOf(catalogue: RecommendedCatalogue, env: Pick<AutomationsEnv, 'flagEnabled'>, orgId: string): RecommendedAutomationEntry[] {
   return listedOf(catalogue).filter((e) => !e.flag || env.flagEnabled?.(e.flag, orgId) !== false)
+}
+
+/** SGN-4.2: those of them the project is offered: an entry that is for programmes only in a programme. */
+async function offeredIn(tx: OrgTx, catalogue: RecommendedCatalogue, env: Pick<AutomationsEnv, 'flagEnabled'>, projectId: string): Promise<RecommendedAutomationEntry[]> {
+  const entries = offeredOf(catalogue, env, tx.orgId)
+  return entries.some((e) => e.onlyIn) && !(await isProgramme(tx, projectId)) ? entries.filter((e) => !e.onlyIn) : entries
 }
 
 /**
@@ -90,7 +98,7 @@ export async function listRecommended(
   env: Pick<AutomationsEnv, 'flagEnabled'> = {},
 ): Promise<Array<z.input<typeof RecommendedAutomation>>> {
   const rows = await listRecommendedAutomations(tx, projectId)
-  const entries = offeredOf(catalogue, env, tx.orgId).slice(0, 100)
+  const entries = (await offeredIn(tx, catalogue, env, projectId)).slice(0, 100)
   const firstRuns = new Map<string, RecommendedFirstRun | null>()
   for (const e of entries) firstRuns.set(e.id, await firstRunOf(tx, e, projectId))
   return entries
@@ -128,7 +136,7 @@ export async function addRecommended(
   body: { repositoryId?: string | undefined; firstRun?: boolean | undefined; knowledgeFileId?: string | undefined } | undefined,
 ): Promise<{ row: AutomationRow; firstRun: RunRow | null }> {
   refuseWhileDisabled(env)
-  const entry = offeredOf(catalogue, env, tx.orgId).find((e) => e.id === entryId)
+  const entry = (await offeredIn(tx, catalogue, env, projectId)).find((e) => e.id === entryId)
   if (!entry) throw new ApiError('not_found', 'The app offers no recommended automation of that id.')
   const repositoryId = body?.repositoryId ?? null
   if (entryNeedsRepository(entry) && !repositoryId) throw invalid('body.repositoryId', "is required: this automation runs on pushes to one of the project's repositories")

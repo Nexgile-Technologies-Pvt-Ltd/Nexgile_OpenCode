@@ -20157,6 +20157,22 @@
             }
           },
           {
+            "name": "result",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "untested",
+                "pass",
+                "fail",
+                "blocked",
+                "skipped",
+                "invalid"
+              ]
+            }
+          },
+          {
             "name": "assignee",
             "in": "query",
             "required": false,

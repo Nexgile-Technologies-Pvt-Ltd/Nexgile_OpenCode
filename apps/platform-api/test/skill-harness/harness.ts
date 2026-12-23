@@ -48,7 +48,9 @@
  *   platform's own rules (copied-tickets.ts), and a second work item for one of them is refused.
  *   `propose_open_point` (REG-1.2) keeps its points on the store too (`points`), each side's words found and the same
  *   passages once, as the platform does (RUL-4: a rule that looks wrong found in its feature document, and asked once;
- *   the harness's code never changes), and `list_open_points` lists them. The writes are recorded
+ *   the harness's code never changes), and `list_open_points` lists them. A store with a `programme` (SGN-4.2) is a
+ *   programme's: `read_programme_state` answers its numbers, and `write_programme_week` keeps the page on the store under
+ *   the platform's own rules (`@nexgile/spec-model/programme-week`). The writes are recorded
  *   (`suggestions`, `comments`, `proposals`, the card); a note proposed and then applied with `chat.apply` is a
  *   knowledge note of the project from then on.
  * - **A project's state across chats** (GRN-1.2): a chat made with a `store` (`newSkillProjectStore`) shares it with
@@ -67,7 +69,7 @@
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type DemandListKind, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type TrackerMapping, type Transition } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type DemandListKind, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type ProgrammeWeekWriter, type TrackerMapping, type Transition } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -96,6 +98,7 @@ import { repeatedRuleIds } from '@nexgile/spec-model/feature-rule-ids'
 import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
 import { NOT_YET, type PlaceCell } from '@nexgile/spec-model/places'
+import { knownNumbers, unknownNumbers, unprovenSentences, weekText, type WeekNumbers } from '@nexgile/spec-model/programme-week'
 import { countRules, isMarked, NO_RULES, ruleCountsText, rulesIn, type RuleCertaintyCounts } from '@nexgile/spec-model/rule-certainty'
 import { SKILL_CATEGORIES, skillInstructionsOf, skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { criterionIdsOf } from '@nexgile/spec-model/skills/draft-test-cases'
@@ -267,7 +270,18 @@ export interface SkillProjectStore {
   places?: SkillPlaces
   /** REG-1.2: the project's open points: those the chats proposed, and what a person did with them since (`state`). */
   points: SkillOpenPoint[]
+  /** SGN-4.2: the project is a programme, with these numbers (a test sets it); left out, it is a project. */
+  programme?: SkillProgramme
 }
+
+/** SGN-4.2: what the projects of a programme publish today and did on the last page that was sent, and the page that waits. */
+export interface SkillProgramme {
+  now: WeekNumbers
+  before: { numbers: WeekNumbers; day: string } | null
+  waiting: { writtenBy: ProgrammeWeekWriter; markdown: string } | null
+}
+const PROGRAMME_TOOLS: readonly string[] = ['read_programme_state', 'write_programme_week']
+const programmeHref = { projectHref: (id: string) => `../../programme#project-${id}`, releaseHref: (id: string) => `../releases/${id}` }
 
 /** REG-1.2: an open point as `list_open_points` answers it, with the passages of its sides. */
 export interface SkillOpenPoint {
@@ -909,7 +923,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   async function run(person: PersonMessage, model: SkillModel, maxSteps: number): Promise<SkillTurn> {
     const index = turns.length
     messages.push(person)
-    const tools = [...offeredTools(switches), ...(options.codeGraph ? SKILL_GRAPH_TOOLS : [])]
+    const tools = [...offeredTools(switches).filter((t) => store.programme || !PROGRAMME_TOOLS.includes(t)), ...(options.codeGraph ? SKILL_GRAPH_TOOLS : [])]
     const contextRules = rulesOn && contextDocument ? rulesFor(skillRuleActionOfKind(contextDocument.kind)) : []
     const skillInput = {
       rules: contextRules.map(asRule),
@@ -951,6 +965,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         ...(switches.tools && switches.parity !== false && store.parity ? { parityAvailable: true } : {}),
         // RPL-7: a project that says where its features are live (turns.ts)
         ...(switches.tools && store.places ? { placesAvailable: true } : {}),
+        ...(switches.tools && store.programme ? { programmeAvailable: true } : {}),
       },
       writes: switches.tools && switches.writes,
       writeLimits: AGENT_CHAT_WRITE_LIMITS,
@@ -1335,6 +1350,34 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const id = fixtureId(fixture.folder, 'suggestion', String(turn.index), String(turn.suggestions.length))
         turn.suggestions.push({ id, documentId: doc.id, input, turn: turn.index })
         return { suggestion: { id, status: 'pending', url: `https://app.test/suggestions/${id}` } }
+      }
+      case 'read_programme_state': {
+        // SGN-4.2 (mcp/tools/programme-week.ts), with the platform's own page of the numbers
+        const { now, before, waiting } = store.programme!
+        const day = SKILL_CHAT_NOW.slice(0, 10)
+        return {
+          programme: { id: fixture.projectId, key: fixture.key, name: fixture.name, url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/programme` },
+          day,
+          since: before?.day ?? null,
+          projects: now.projects.map((p) => ({ name: p.name, link: programmeHref.projectHref(p.id), now: p.numbers, before: before?.numbers.projects.find((b) => b.id === p.id)?.numbers ?? null })),
+          silent: now.silent,
+          releases: now.releases.map((r) => ({ name: r.name, link: programmeHref.releaseHref(r.id), date: r.date, ready: r.ready, projects: r.projects })),
+          page: weekText({ now, before, ...programmeHref }),
+          waiting: waiting && { writtenBy: waiting.writtenBy, day },
+        }
+      }
+      case 'write_programme_week': {
+        const { now, before, waiting } = store.programme!
+        if (!may('project.manage')) throw new Refusal('forbidden', "Only the programme's Owners and Admins have its weekly page written: put the text in your answer instead.")
+        if (waiting?.writtenBy === 'person') throw new Refusal('version_conflict', 'A person changed the page that waits to be sent: it stays as it is.')
+        const markdown = str('markdown')!
+        const unproven = unprovenSentences(markdown)
+        if (unproven.length > 0) throw new Refusal('invalid_input', `Nothing was written. These sentences have neither a number nor a link: ${unproven.join(' | ')}`)
+        const names = [...now.projects, ...now.releases, ...(before?.numbers.projects ?? []), ...(before?.numbers.releases ?? [])].map((x) => x.name)
+        const unknown = unknownNumbers(markdown, knownNumbers(now, before?.numbers ?? null), [...names, fixture.name])
+        if (unknown.length > 0) throw new Refusal('invalid_input', `Nothing was written. These numbers were counted neither now nor on the last page: ${unknown.join(', ')}`)
+        store.programme!.waiting = { writtenBy: 'agent', markdown }
+        return { day: SKILL_CHAT_NOW.slice(0, 10), url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/programme/weeks/${fixtureId(fixture.folder, 'week')}` }
       }
       case 'list_open_points': {
         // REG-1 (mcp/tools/list-open-points.ts): the points the chats proposed, in the state asked for

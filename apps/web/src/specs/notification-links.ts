@@ -33,7 +33,8 @@
  * - new code types (RPO-8, `specs.new_code.*`): the list on the project's Design page, `/o/<slug>/specs/<KEY>/design#new-code`;
  * - document source types (SRC-5, `specs.knowledge_source.*`): the sources on the project's Knowledge page, or in the
  *   organisation's settings for a source of the organisation's own files;
- * - a project taken into a programme (SGN-4, `specs.programme.joined`): the Programmes tab of its settings;
+ * - a project taken into a programme (SGN-4, `specs.programme.joined`): the Programmes tab of its settings; the weekly
+ *   state of a programme (`specs.programme.week_sent`): its page;
  * - requests between projects (SGN-5, `specs.project_request.*`): the request, `/o/<slug>/specs/<KEY>/requests/<id>`,
  *   or without a usable id the project's requests;
  * - a deputy who was set, changed or ended (SGN-8, `specs.deputy.changed`): Deputies in the account;
@@ -52,7 +53,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, changePath, changesPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, openPointPath, openPointsPath, knowledgePath, myWorkPath, newCodePath, orgKnowledgePath, parityWaitingPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, ruleChecksPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, sourcesToCheckPath } from './paths'
+import { automationPath, automationsPath, changePath, changesPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, openPointPath, openPointsPath, knowledgePath, myWorkPath, newCodePath, orgKnowledgePath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, ruleChecksPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, sourcesToCheckPath } from './paths'
 import { settingsPath } from '../settings/registry'
 import { DEPUTIES_PAGE } from './deputies/model'
 import { isThemeKey } from './feedback/model'
@@ -130,6 +131,11 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   if (item.type.startsWith('specs.standards.')) return projectSettingsPath(org.slug, key, 'standards')
   // SGN-4: where the project's people decide what the programme may read
   if (item.type === 'specs.programme.joined') return projectSettingsPath(org.slug, key, 'programmes')
+  // SGN-4.2: the page about the week, `projectKey` being the programme's
+  if (item.type === 'specs.programme.week_sent') {
+    const weekId = payloadString(item, 'weekId')
+    return programmeWeeksPath(org.slug, key, weekId && isProgrammeWeekId(weekId) ? weekId.toLowerCase() : undefined)
+  }
   // SGN-5: the request, as the recipient's own project sees it
   if (item.type.startsWith('specs.project_request.')) {
     const requestId = payloadString(item, 'requestId')

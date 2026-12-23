@@ -29,6 +29,7 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { dayWords } from '../deputies/model'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { useOneAction } from '../hooks/useOneAction'
+import { useUnsaved } from '../hooks/useUnsaved'
 import { WithProject } from '../pages/ProjectHomePage'
 import { changePath, changesPath, specPath } from '../paths'
 import { Fact } from '../releases/parts'
@@ -66,16 +67,6 @@ const byId = (documents: readonly OpenPointDocument[]): Documents => new Map(doc
 interface Ids {
   orgId: string
   projectId: string
-}
-
-/** Words that are not stored yet: the browser asks before the page goes. */
-function useUnsaved(isDirty: boolean): void {
-  useEffect(() => {
-    if (!isDirty) return
-    const ask = (event: BeforeUnloadEvent) => event.preventDefault()
-    window.addEventListener('beforeunload', ask)
-    return () => window.removeEventListener('beforeunload', ask)
-  }, [isDirty])
 }
 
 /** The form's own state: what the person wrote, over what is stored. */

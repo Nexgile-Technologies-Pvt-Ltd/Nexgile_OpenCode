@@ -815,6 +815,40 @@ function programmeFixture(make: (f: { programmeId: string; projectId: string }, 
 }
 
 /**
+ * SGN-4.2: a planned release of a programme of A that names the release of a project of A, and a weekly page that waits to
+ * be sent.
+ */
+function programmeReleaseFixture(make: (f: { programmeId: string; projectId: string; releaseId: string; ownReleaseId: string; weekId: string }) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const owner = ctx.members.A.owner.userId
+      const [programmeId, releaseId, ownReleaseId, weekId, key] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), nextKey()]
+      const [name, release, own] = [`A secret programme ${key}`, `A secret joint release ${key}`, `A secret release ${key}`]
+      await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          await tx.named('tests.programme')`
+            insert into spec_projects (id, org_id, key, name, description, visibility, created_by, kind) values (${programmeId}, ${tx.orgId}, ${key}, ${name}, 'Only for A', 'organisation', ${owner}, 'programme')`
+          await tx.named('tests.programme_owner')`insert into spec_project_members (org_id, project_id, user_id, role) values (${tx.orgId}, ${programmeId}, ${owner}, 'owner')`
+          await tx.named('tests.programme_project')`insert into programme_projects (org_id, programme_id, project_id, publishes, added_by) values (${tx.orgId}, ${programmeId}, ${p.projectId}, true, ${owner})`
+          await tx.named('tests.own_release')`insert into spec_releases (id, org_id, project_id, kind, name, created_by) values (${ownReleaseId}, ${tx.orgId}, ${p.projectId}, 'release', ${own}, ${owner})`
+          await tx.named('tests.programme_release')`insert into programme_releases (id, org_id, programme_id, name, created_by) values (${releaseId}, ${tx.orgId}, ${programmeId}, ${release}, ${owner})`
+          await tx.named('tests.programme_release_project')`
+            insert into programme_release_projects (id, org_id, release_id, project_id, project_release_id) values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${releaseId}, ${p.projectId}, ${ownReleaseId})`
+          await tx.named('tests.programme_week')`
+            insert into programme_weeks (id, org_id, programme_id, day, numbers, markdown, written_by) values (${weekId}, ${tx.orgId}, ${programmeId}, current_date, ${{ projects: [], silent: 0, releases: [] }}::jsonb, ${`1 secret of ${key}`}, 'numbers')`
+        },
+        { userId: owner },
+      )
+      const { params, body } = make({ programmeId, projectId: p.projectId, releaseId, ownReleaseId, weekId })
+      const input = { params: { orgId: ctx.orgA.id, ...params }, ...(body === undefined ? {} : { body }) }
+      return { input, ids: [...p.ids, programmeId, releaseId, ownReleaseId, weekId, name, release, own], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/**
  * SGN-9: a work item of A nobody looks after since somebody left, and a connection the caller of A was asked to look
  * after. No mixed ids for the two lists that name nothing of A, nor for passing on in the organisation: for a person B
  * has nothing of, it does nothing and answers zeros, as for a second click (handover.integration.ts).
@@ -3409,6 +3443,23 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.programmes.ofProject': programmeFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.programmes.publish': programmeFixture((f, ctx) => ({ params: { orgId: A(ctx), programmeId: f.programmeId, projectId: f.projectId }, body: { publishes: false } })),
   'specs.programmes.leave': programmeFixture((f, ctx) => ({ params: { orgId: A(ctx), programmeId: f.programmeId, projectId: f.projectId } })),
+  // SGN-4.2: the releases of a programme of A, what its projects say of them, and its weekly pages
+  'specs.programmeReleases.list': programmeReleaseFixture((f) => ({ params: { programmeId: f.programmeId } })),
+  'specs.programmeReleases.create': programmeReleaseFixture((f) => ({ params: { programmeId: f.programmeId }, body: { name: 'Planned by B' } })),
+  'specs.programmeReleases.get': programmeReleaseFixture((f) => ({ params: { programmeId: f.programmeId, releaseId: f.releaseId } })),
+  'specs.programmeReleases.update': programmeReleaseFixture((f) => ({ params: { programmeId: f.programmeId, releaseId: f.releaseId }, body: { version: 1, name: 'Named by B' } })),
+  'specs.programmeReleases.delete': programmeReleaseFixture((f) => ({ params: { programmeId: f.programmeId, releaseId: f.releaseId } })),
+  'specs.programmeReleases.leaveOut': programmeReleaseFixture((f) => ({ params: { programmeId: f.programmeId, releaseId: f.releaseId, projectId: f.projectId }, body: { leftOut: true } })),
+  'specs.programmeReleases.freeze': programmeReleaseFixture((f) => ({ params: { programmeId: f.programmeId, releaseId: f.releaseId }, body: { version: 1 } })),
+  'specs.programmeReleases.export': programmeReleaseFixture((f) => ({ params: { programmeId: f.programmeId, releaseId: f.releaseId } })),
+  'specs.programmeReleases.ofProject': programmeReleaseFixture((f) => ({ params: { projectId: f.projectId } })),
+  'specs.programmeReleases.name': programmeReleaseFixture((f) => ({ params: { projectId: f.projectId, releaseId: f.releaseId }, body: { projectReleaseId: f.ownReleaseId, readyVersion: 1 } })),
+  'specs.programmeWeeks.list': programmeReleaseFixture((f) => ({ params: { programmeId: f.programmeId } })),
+  'specs.programmeWeeks.write': programmeReleaseFixture((f) => ({ params: { programmeId: f.programmeId } })),
+  'specs.programmeWeeks.get': programmeReleaseFixture((f) => ({ params: { programmeId: f.programmeId, weekId: f.weekId } })),
+  'specs.programmeWeeks.edit': programmeReleaseFixture((f) => ({ params: { programmeId: f.programmeId, weekId: f.weekId }, body: { version: 1, markdown: '1 change by B.' } })),
+  'specs.programmeWeeks.send': programmeReleaseFixture((f) => ({ params: { programmeId: f.programmeId, weekId: f.weekId }, body: { version: 1 } })),
+  'specs.programmeWeeks.delete': programmeReleaseFixture((f) => ({ params: { programmeId: f.programmeId, weekId: f.weekId } })),
   'specs.projectRequests.list': projectRequestFixture('asked', undefined, { side: 'asked' }, false),
   'specs.projectRequests.create': projectRequestFixture('asked', (toProjectId) => ({ toProjectId, title: 'Sent by B', need: 'All of it', neededBy: '2099-01-01', item: 'BB-1' }), undefined, false),
   'specs.projectRequests.targets': projectRequestFixture('asked', undefined, { q: 'secret' }, false),

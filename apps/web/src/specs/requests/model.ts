@@ -40,7 +40,7 @@ export const WARNING_KEYS: Readonly<Record<ProjectRequestWarning, string>> = {
 /** `all`, or one of the filters of the route; the list starts with the open ones. */
 export type ListFilter = ProjectRequestFilter | 'all'
 export const LIST_FILTERS: readonly ListFilter[] = [...PROJECT_REQUEST_FILTERS, 'all']
-export const FILTER_KEYS: Readonly<Record<ListFilter, string>> = { ...STATE_KEYS, open: 'specs.projectRequests.filter.open', all: 'specs.projectRequests.filter.all' }
+export const FILTER_KEYS: Readonly<Record<ListFilter, string>> = { ...STATE_KEYS, open: 'specs.projectRequests.filter.open', late: 'specs.projectRequests.filter.late', all: 'specs.projectRequests.filter.all' }
 
 export interface ListView {
   side: ProjectRequestSide

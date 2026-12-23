@@ -80,7 +80,7 @@ const latestTable = (tx: OrgTx) => tx.fragment`,
       ) stored
     )`
 
-interface Written {
+export interface Written {
   versions: string[]
   materialized: DocumentMaterialized[]
   kinds: DocumentVersionKind[]
@@ -240,7 +240,7 @@ function specEntry(s: NonNullable<Recorded['specs']>[number]) {
 }
 
 /** Freezes a planned release whose row this transaction holds. Throws what stops it; the caller's transaction rolls back. */
-async function freezeInTx(tx: OrgTx, env: FreezeEnv, actor: SpecsChangeActor, release: ReleaseRow, written: Written): Promise<ReleaseRow> {
+export async function freezeInTx(tx: OrgTx, env: FreezeEnv, actor: SpecsChangeActor, release: ReleaseRow, written: Written): Promise<ReleaseRow> {
   const started = performance.now()
   await waitForFreeze(tx, release.projectId, 'all')
   const project = await tx.named('specs.releases.freeze.project')`select 1 from spec_projects where org_id = ${tx.orgId} and id = ${release.projectId} and archived_at is null for key share`
@@ -290,10 +290,11 @@ async function freezeInTx(tx: OrgTx, env: FreezeEnv, actor: SpecsChangeActor, re
 
 const RETRIED = new Set(['40P01', '40001'])
 
-async function inFreezeTransaction(env: FreezeEnv, actor: SpecsChangeActor, orgId: string, run: (tx: OrgTx, written: Written) => Promise<ReleaseRow>): Promise<ReleaseRow> {
+/** Runs a transaction that freezes one release or several (SGN-4.2), again after a deadlock; what it wrote is passed on once it is through. */
+export async function inFreezeTransaction<T>(env: FreezeEnv, actor: SpecsChangeActor, orgId: string, run: (tx: OrgTx, written: Written) => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     const written: Written = { versions: [], materialized: [], kinds: [] }
-    let row: ReleaseRow
+    let row: T
     try {
       row = await env.db.withOrg(orgId, (tx) => run(tx, written), { userId: actor.userId, name: 'specs.releases.freeze' })
     } catch (err) {

@@ -175,6 +175,12 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'NEX', programmeId: Bun.randomUUIDv7(), programme: 'Bank' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
+      if (type === 'specs.programme.week_sent') {
+        // SGN-4.2: the programme
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'ONE', programme: 'Bank', weekId: Bun.randomUUIDv7(), day: '2027-01-11' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
       if (type === 'guest.invitation_accepted') {
         // SGN-2: the project its inviter gave access to
         const projectId = Bun.randomUUIDv7()

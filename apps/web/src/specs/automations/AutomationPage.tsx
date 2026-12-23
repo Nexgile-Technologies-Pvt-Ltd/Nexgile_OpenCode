@@ -538,6 +538,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
                 fields={fields}
                 canManage={rights.canManage}
                 canSetRisky={rights.canSetRisky}
+                programme={project.kind === 'programme'}
                 members={choices.members}
                 specs={choices.specs}
                 repositories={choices.repositories}
