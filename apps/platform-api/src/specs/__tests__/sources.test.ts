@@ -445,6 +445,7 @@ describe('the specs module sources', () => {
         'specs.sources.remove specs.document.suggest spec_document_shared',
       'specs.sources.toCheck specs.project.view spec_project',
         'specs.sources.version specs.document.read spec_document_version',
+        'specs.sources.without specs.project.view spec_project',
         'specs.standards.add org.update -',
       'specs.standards.ask specs.document.edit spec_project',
       'specs.standards.check specs.document.comment spec_document',

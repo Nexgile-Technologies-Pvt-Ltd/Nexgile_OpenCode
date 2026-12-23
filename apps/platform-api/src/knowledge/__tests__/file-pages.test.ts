@@ -86,7 +86,7 @@ describe('where each page starts', () => {
   test('a character PostgreSQL does not store goes, and the pages start where they did', () => {
     const markdown = 'a\u0000b\n\nsecond\u0000\n\nthird'
     const answer = parseExtractAnswer({ markdown, report: [], converterVersion: 13, filePages: { starts: [0, 5, 14], scanned: [2] } })!
-    expect(ownPages(answer.markdown, answer.filePages!)).toEqual([{ text: 'ab\n\n', scanned: false }, { text: 'second\n\n', scanned: true }, { text: 'third', scanned: false }])
+    expect(ownPages(answer.markdown, answer.filePages!)).toEqual([{ text: 'ab\n\n', scanned: false, hidden: [] }, { text: 'second\n\n', scanned: true, hidden: [] }, { text: 'third', scanned: false, hidden: [] }])
   })
 })
 
