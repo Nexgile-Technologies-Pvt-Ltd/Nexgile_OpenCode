@@ -4,7 +4,7 @@
  * has too, with the same kind of value, and it has nothing beside it that the page (or `also`) does not name.
  *
  * Read on 22 December 2026, Figma's, Google's and Notion's (SRC-12, #915) the lists and pages of a site (SRC-14, #917) and
- * Slack's (SRC-13, #916) on 23 December. When a page changes, change the example and the fake together.
+ * Slack's and Teams' (SRC-13, #916) on 23 December. When a page changes, change the example and the fake together.
  */
 export interface Documented {
   name: string
@@ -623,5 +623,76 @@ export const SLACK_ANSWERS = {
       type: 'view_submission', team: { id: 'T1234567', domain: 'example-domain' }, user: { id: 'U1234567', username: 'example-user' },
       view: { id: 'VNHU13V36', type: 'modal', title: { type: 'plain_text', text: 'Modal Title' }, submit: { type: 'plain_text', text: 'Submit' }, blocks: [], private_metadata: 'shhh-its-secret', callback_id: 'modal-with-inputs', state: { values: {} }, hash: '156663117.cd33ad1f' },
     },
+  },
+} satisfies Record<string, Documented>
+
+const TEAMS_PLATFORM = 'https://learn.microsoft.com/en-us/microsoftteams/platform'
+const TEAMS_ACTION = `${TEAMS_PLATFORM}/messaging-extensions/how-to/action-commands/create-task-module`
+const BOT_AUTH = 'https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-authentication'
+/** No page of the REST API shows it: the reference of Microsoft's own library, which asks `v3/teams/{teamId}`, lists its fields. */
+const TEAM_DETAILS = 'https://learn.microsoft.com/en-us/javascript/api/botframework-schema/teamdetails?view=botbuilder-ts-latest'
+const TEAM_INFO = 'https://learn.microsoft.com/en-us/javascript/api/botframework-schema/teaminfo?view=botbuilder-ts-latest'
+const ATTACHMENT = `${LEARN}/resources/chatmessageattachment?view=graph-rest-1.0`
+const MENTION = `${LEARN}/resources/chatmessagemention?view=graph-rest-1.0`
+const teamsPerson = { '@odata.type': '#microsoft.graph.teamworkUserIdentity', id: '8ea0e38b-efb3-4757-924a-5f94061cf8c2', displayName: 'Robin Kline', userIdentityType: 'aadUser', tenantId: 'e61ef81e-8bd8-476a-92e8-4a62f8426fca' }
+const teamsReply = {
+  id: '1616989753153', replyToId: '1616989510408', etag: '1616989753153', messageType: 'message', createdDateTime: '2021-03-29T03:49:13.153Z', lastModifiedDateTime: '2021-03-29T03:49:13.153Z', lastEditedDateTime: null, deletedDateTime: null, subject: null, summary: null, chatId: null, importance: 'normal', locale: 'en-us',
+  webUrl: 'https://teams.microsoft.com/l/message/19%3A4a95f7d8db4c4e7fae857bcebe0623e6%40thread.tacv2/1616989753153?groupId=fbe2bf47-16c8-47cf-b4a5-4b9b187c508b&tenantId=2432b57b-0abd-43db-aa7b-16eadd115d34&createdTime=1616989753153&parentMessageId=1616989510408',
+  policyViolation: null, eventDetail: null, from: { application: null, device: null, user: teamsPerson }, body: { contentType: 'text', content: 'Reply3' }, channelIdentity: { teamId: 'fbe2bf47-16c8-47cf-b4a5-4b9b187c508b', channelId: '19:4a95f7d8db4c4e7fae857bcebe0623e6@thread.tacv2' }, attachments: [], mentions: [], reactions: [], messageHistory: [],
+}
+const teamsContext = '@odata.context'
+
+export const TEAMS_ANSWERS = {
+  message: { name: 'the first message of a thread', source: `${LEARN}/chatmessage-get?view=graph-rest-1.0`, also: from(ODATA, teamsContext), example: { ...teamsReply, replyToId: null } },
+  replies: {
+    name: 'the answers of a thread', source: `${LEARN}/chatmessage-list-replies?view=graph-rest-1.0`, also: { ...from(ODATA, '@odata.nextLink') },
+    example: { [teamsContext]: 'https://graph.microsoft.com/v1.0/$metadata#…', '@odata.count': 3, value: [teamsReply] },
+  },
+  attachment: { name: 'something attached to a message', source: `${LEARN}/chatmessage-get?view=graph-rest-1.0`, also: from(ATTACHMENT, 'contentUrl', 'name'), example: { id: '1727881360458', contentType: 'forwardedMessageReference', contentUrl: null, content: null, name: null, thumbnailUrl: null, teamsAppId: null } },
+  mention: {
+    name: 'somebody who is mentioned', source: `${LEARN}/chatmessage-get?view=graph-rest-1.0`, also: from(MENTION, 'mentioned.user'),
+    example: { id: 0, mentionText: 'Everyone', mentioned: { application: null, device: null, user: null, tag: null, conversation: null } },
+  },
+  members: {
+    name: 'the people of a channel', source: `${LEARN}/channel-list-allmembers?view=graph-rest-1.0`, also: from(ODATA, '@odata.nextLink'),
+    example: {
+      [teamsContext]: 'https://graph.microsoft.com/v1.0/$metadata#…', '@odata.count': 2,
+      value: [{ '@odata.type': '#microsoft.graph.aadUserConversationMember', '@microsoft.graph.originalSourceMembershipUrl': 'https://graph.microsoft.com/v1.0/tenants/…', id: 'MmFiOWM3OTYtMjkwMi00NWY4', roles: [], displayName: 'Caleb Foster', userId: 'eef9cb36-06de-469b-87cd-70f4cbe32d14', email: 'calfos@contoso.com', tenantId: 'df81db53-c7e2-418a-8803-0e68d4b88607' }],
+    },
+  },
+  channel: {
+    name: 'a channel', source: `${LEARN}/channel-get?view=graph-rest-1.0`, also: from(ODATA, teamsContext),
+    example: { id: '19:561fbdbbfca848a484f0a6f00ce9dbbd@thread.tacv2', createdDateTime: '2020-05-27T19:22:25.692Z', displayName: 'General', description: null, membershipType: 'standard', layoutType: 'post', isArchived: false },
+  },
+  channelName: { name: 'one property of a channel', source: `${LEARN}/channel-get?view=graph-rest-1.0`, example: { [teamsContext]: 'https://graph.microsoft.com/v1.0/$metadata#…', displayName: 'General' } },
+  team: { name: 'a team at the Bot Connector', source: TEAM_DETAILS, example: { id: '19:acca514e83cb497e960e0b014d405336@thread.skype', name: 'Shop', aadGroupId: '2ab9c796-2902-45f8-b712-7c5a63cf41c4', type: 'standard' } },
+  botToken: { name: 'a token for the Bot Connector', source: BOT_AUTH, example: { token_type: 'Bearer', expires_in: 3600, ext_expires_in: 3600, access_token: 'eyJhbGciOiJIUzI1Ni...' } },
+  metadata: {
+    name: 'where the keys of the Bot Connector are', source: BOT_AUTH,
+    example: { issuer: 'https://api.botframework.com', authorization_endpoint: 'https://invalid.botframework.com', jwks_uri: 'https://login.botframework.com/v1/.well-known/keys', id_token_signing_alg_values_supported: ['RS256'], token_endpoint_auth_methods_supported: ['private_key_jwt'] },
+  },
+  tokenHead: { name: 'the head of a token that Teams sends', source: BOT_AUTH, example: { typ: 'JWT', alg: 'RS256', x5t: 'a key', kid: 'a key' } },
+  /** The page writes the claim `serviceUrl`; the libraries of Microsoft read `serviceurl` (`AuthenticationConstants.ServiceUrlClaim`), which is what is sent. */
+  tokenWords: { name: 'what such a token says', source: BOT_AUTH, also: from(BOT_AUTH, 'serviceurl'), example: { aud: 'an app', iss: 'https://api.botframework.com', nbf: 1481049243, exp: 1481053143 } },
+  action: {
+    name: 'an action on a message', source: TEAMS_ACTION, also: { ...from(TEAMS_ACTION, 'timestamp', 'channelId', 'serviceUrl', 'locale', 'recipient', 'value.messagePayload.subject'), ...from(TEAM_INFO, 'channelData.team.aadGroupId') },
+    example: {
+      type: 'invoke', id: 'f:19ccc884-c792-35ef-2f40-d0ff43dcca71', from: { id: '29:1aBjVi5MwCFfhPIV03E5uDdfpBFXp', name: 'Olo Brockhouse', aadObjectId: 'b130c271-d2eb-45f9-83ab-9eb3fe3788bc' },
+      conversation: { isGroup: true, conversationType: 'channel', id: '19:6decf54d86d945e4b3924b63a9161a78@thread.skype;messageid=1611060744833', name: 'parsable', tenantId: '0d9b645f-597b-41f0-a2a3-ef103fbd91bb' },
+      channelData: { channel: { id: '19:6decf54d86d945e4b3924b63a9161a78@thread.skype' }, team: { id: '19:acca514e83cb497e960e0b014d405336@thread.skype' }, tenant: { id: '0d9b645f-597b-41f0-a2a3-ef103fbd91bb' }, source: { name: 'compose' } },
+      value: {
+        commandId: 'TEst', commandContext: 'message', requestId: '7f7d22efe5414818becebcec649a7912', context: { theme: 'default' },
+        messagePayload: {
+          linkToMessage: 'https://teams.microsoft.com/l/message/19:6decf54d86d945e4b3924b63a9161a78@thread.skype/1611060744833', id: '1611060744833', replyToId: null, createdDateTime: '2021-01-19T12:52:24.833Z', lastModifiedDateTime: null, deleted: false, summary: null, importance: 'normal', locale: 'en-us',
+          body: { contentType: 'html', content: '<div>Hi</div>' }, from: { device: null, conversation: null, user: { userIdentityType: 'aadUser', id: 'b130c271-d2eb-45f9-83ab-9eb3fe3788bc', displayName: 'Olo Brockhouse' }, application: null }, reactions: [], mentions: [], attachments: [],
+        },
+      },
+      name: 'composeExtension/fetchTask',
+    },
+  },
+  submitted: {
+    name: 'a dialog whose button was pressed', source: `${TEAMS_PLATFORM}/messaging-extensions/how-to/action-commands/respond-to-task-module-submit`,
+    also: { ...from(TEAMS_ACTION, 'type', 'id', 'timestamp', 'channelId', 'locale', 'from', 'recipient', 'channelData', 'conversation', 'value.requestId', 'value.messagePayload', 'value.data') },
+    example: { name: 'composeExtension/submitAction', serviceUrl: 'https://smba.trafficmanager.net/amer/', value: { commandId: 'giveKudos', commandContext: 'compose', context: { theme: 'default' }, data: {} }, conversation: { id: '19:7705841b240044b297123ad7f9c99217@thread.skype' } },
   },
 } satisfies Record<string, Documented>

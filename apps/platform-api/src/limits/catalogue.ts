@@ -262,6 +262,15 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     windowSeconds: 60,
     over: '200 and dropped (Slack takes no other answer for received): the person sees no dialog and tries again; counted once the signature is good',
   },
+  {
+    route: 'webhooks.teams',
+    action: 'webhook_deliveries',
+    what: 'messages of one connected app in Microsoft Teams',
+    key: 'installation',
+    limit: KNOWLEDGE_THREAD_LIMITS.webhooksPerMinute,
+    windowSeconds: 60,
+    over: '200 and dropped (Teams asks twice again after any other answer): the person sees no dialog and tries again; counted once the token is good',
+  },
   { route: 'workspaces.create', action: 'workspace_creates', what: 'workspaces created', key: 'org', limit: WORKSPACE_CREATES_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   ...(['workspaces.start', 'workspaces.stop'] as const).map((route) => ({
     route,

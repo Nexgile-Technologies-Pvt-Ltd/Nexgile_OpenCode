@@ -10,7 +10,7 @@ import { lookup } from 'node:dns/promises'
 import type { FetchRules } from './session.ts'
 
 /** Hosts that answer from the fake: Microsoft's, Google's, Atlassian's, Notion's, Slack's and Figma's own, and the made-up customer's. */
-export const FAKE_DOCUMENT_HOSTS = ['login.microsoftonline.com', 'graph.microsoft.com', 'fabrikam.sharepoint.com', 'fabrikam-my.sharepoint.com', 'oauth2.googleapis.com', 'www.googleapis.com', 'admin.googleapis.com', 'api.atlassian.com', 'api.media.atlassian.com', 'fabrikam.atlassian.net', 'confluence.fabrikam.test', 'jira.fabrikam.test', 'api.notion.com', 'slack.com', 'api.figma.com', 'figma-alpha-api.s3.us-west-2.amazonaws.com'] as const
+export const FAKE_DOCUMENT_HOSTS = ['login.microsoftonline.com', 'graph.microsoft.com', 'smba.trafficmanager.net', 'login.botframework.com', 'fabrikam.sharepoint.com', 'fabrikam-my.sharepoint.com', 'oauth2.googleapis.com', 'www.googleapis.com', 'admin.googleapis.com', 'api.atlassian.com', 'api.media.atlassian.com', 'fabrikam.atlassian.net', 'confluence.fabrikam.test', 'jira.fabrikam.test', 'api.notion.com', 'slack.com', 'api.figma.com', 'figma-alpha-api.s3.us-west-2.amazonaws.com'] as const
 
 /** A public address (of example.com's range, never called): the fake's own is this machine's, which the rules refuse. */
 const SHOWN_ADDRESS = '93.184.215.14'

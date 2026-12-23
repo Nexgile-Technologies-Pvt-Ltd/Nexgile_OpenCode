@@ -67,7 +67,7 @@ describe('what an Admin chooses', () => {
   })
 
   test('SRC-12: Notion tells nobody who may open a page: that is said, "the same people" is no answer, and a person has to choose', () => {
-    expect(['notion', 'slack', 'sharepoint', 'google_drive', 'confluence_cloud', 'confluence_datacenter', 'relay', 'script', 'constructor'].filter((kind) => !tellsReaders(kind))).toEqual(['notion'])
+    expect(['notion', 'slack', 'teams', 'sharepoint', 'google_drive', 'confluence_cloud', 'confluence_datacenter', 'relay', 'script', 'constructor'].filter((kind) => !tellsReaders(kind))).toEqual(['notion'])
     const draft = withoutSourceRule(NEW_READERS, false)
     expect([draft.rule, readersFault(draft)?.at]).toEqual(['people', 'people'])
     // a personal space has nobody to choose
@@ -183,6 +183,7 @@ describe('the row of a source', () => {
     expect(systemOf('google_drive')).toBe('Google Drive')
     expect(systemOf('notion')).toBe('Notion')
     expect(systemOf('slack')).toBe('Slack')
+    expect(systemOf('teams')).toBe('Microsoft Teams')
     expect(systemOf('confluence_datacenter')).toBe('Confluence')
     expect(systemOf('constructor')).toBeNull()
     expect(textOf(row(source({ rule: 'source', people: null, you: 'known', all: null }, { kind: 'new_place', name: SCRIPT })))).toContain(`as in ${SCRIPT}.`)

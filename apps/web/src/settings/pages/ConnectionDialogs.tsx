@@ -43,7 +43,7 @@ import {
   type ConnectionProblem,
   type FormProblems,
 } from './connection-model'
-import { AddressFields, ClientIdField, CopiesQuestion, CredentialFields, ExcessQuestion, KindAndAddress, KindChoice, NameField, PlacesField, RightsExplained, SlackAppText } from './ConnectionParts'
+import { AddressFields, ClientIdField, CopiesQuestion, CredentialFields, ExcessQuestion, KindAndAddress, KindChoice, NameField, PlacesField, RightsExplained, SlackAppText, TeamsAppParts } from './ConnectionParts'
 
 const report = (error: unknown, problem: ConnectionProblem) => {
   if (problem.key.startsWith('web.common.unexpected')) reportSettingsProblem(error, 'connections')
@@ -155,6 +155,7 @@ export function ConnectDialog({ taken, relays, onConnected, onClose }: { taken: 
           <KindChoice kind={state.form.kind} chats={chats} busy={state.busy} relays={relays} onPick={kind => state.change({ ...withoutCredential(state.form), kind, proof: emptyForm(kind).proof, places: '' })} />
           <RightsExplained key={state.form.kind} kind={state.form.kind} origin={window.location.origin} />
           {state.form.kind === 'slack' && <SlackAppText origin={window.location.origin} />}
+          {state.form.kind === 'teams' && <TeamsAppParts origin={window.location.origin} clientId={state.form.clientId} />}
           <NameField {...state.fields} />
           <AddressFields {...state.fields} />
           <CredentialFields {...state.fields} />
@@ -198,6 +199,8 @@ export function EditConnectionDialog({ connection, taken, onSaved, onClose }: { 
       {state.summary}
       <NameField {...state.fields} />
       <PlacesField {...state.fields} />
+      {/* its IT may ask for the app again, as after a change of this Nexgile */}
+      {connection.kind === 'teams' && <TeamsAppParts origin={window.location.origin} clientId={connection.clientId ?? ''} />}
       <ProblemNotice problem={state.problem} />
     </SettingsDialog>
   )

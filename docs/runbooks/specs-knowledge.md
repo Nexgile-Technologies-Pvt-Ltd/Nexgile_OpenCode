@@ -251,26 +251,33 @@ who sent it, and `knowledge.ingest` reads it. `sum by (result) (increase(knowled
 - **Somebody spams an address**: the refusals cost nothing, and at most 60 emails a minute are looked at for an organisation. A project's Owner or
   Admin gives it another address.
 
-## Threads from Slack
+## Threads from Slack and Microsoft Teams
 
-SRC-13 ([connect-slack.md](../specs/connect-slack.md)), off until `specs.knowledge_threads` is on for an organisation. Slack calls
-`POST /api/v1/webhooks/slack` when somebody chooses **Save to Specs**, and once more when they picked a project. The thread itself is
-read by the sync of the project's source of the kind `slack`. `sum by (result) (increase(knowledge_thread_messages_total[1h]))`:
+SRC-13 ([connect-slack.md](../specs/connect-slack.md), [connect-teams.md](../specs/connect-teams.md)), off until
+`specs.knowledge_threads` is on for an organisation. Slack calls `POST /api/v1/webhooks/slack`, and Teams `POST /api/v1/webhooks/teams`,
+when somebody chooses **Save to Specs**, and once more when they picked a project. The log lines name the chat in `from`. The thread
+itself is read by the sync of the project's source of the kind `slack` or `teams`. `sum by (result) (increase(knowledge_thread_messages_total[1h]))`:
 
 - `asked`, `saved`, `again`: the dialog was opened, the thread was saved, or it was there already and is read again.
-- `refused` (401): nobody's signing secret fits. The log line `knowledge.thread_message` has the `reason`: `invalid`, the secret of the
+- `refused` (401): Slack: nobody's signing secret fits. The log line `knowledge.thread_message` has the `reason`: `invalid`, the secret of the
   connection is not the one of the app, and an Owner or Admin enters it again under **Replace sign-in**; `unknown`, no connection to that
   workspace; `too_old`, the message is older than five minutes, or our clock is wrong; `missing`, `malformed`, `not_ours`: somebody else calls
   the address.
-  A wrong secret is in the audit log of the organisation, once a minute at most (`specs.knowledge.thread_refused`).
-- `failed`: Slack did not answer within its three seconds, or refused the token; the person was told to try again.
+  Teams: `invalid`, the token is not one that Microsoft signed for this address; `unknown`, no connection with this app in this tenant,
+  such as one whose app in Teams names another client ID; `keys_unread`, Microsoft's keys at `login.botframework.com` cannot be read
+  from here, so nobody can say whether a message is Microsoft's; the others as for Slack.
+  A wrong secret and a wrong token are in the audit log of the organisation, once a minute at most (`specs.knowledge.thread_refused`).
+- `failed`: the chat did not answer in time (Slack waits three seconds for us, Teams five), or refused the sign-in; the person was told to try again.
 - `dropped`: more than 120 messages a minute for one connection.
 - `not_in_channel`, `not_a_member`, `no_address`, `other_workspace`, `no_project`, `direct_message` and the others: the person read why. Nothing is broken.
 - **A thread is saved and no file comes**: as for any source, `knowledge_sync_runs` of its source says why. `knowledge_threads` has the
   row with `due` until a run read it.
 - **Files of Slack that nobody can read**: the app has no `channels:read` or `groups:read`. The card of the connection names what is missing.
+- **Files of Teams that nobody can read, or that go away**: the app was taken away from the team or from a private or shared channel, or
+  its owner did not agree to all three rights. Teams gives them in each team, so the card of the connection cannot name them: a person
+  who saves a thread there reads that the app was not added.
 - **It goes slowly**: Slack lets the app read some 50 threads a minute. An app that was made elsewhere and only installed in the
-  workspace gets 1 a minute: the customer makes the app in their own workspace.
+  workspace gets 1 a minute: the customer makes the app in their own workspace. Microsoft lets an app read far more.
 - **Somebody took back what they wrote**: the file follows with the next run, and earlier versions are deleted with it. At once: **Sync now**
   on the source. A quote in a requirement stays; [removed-files.md](../specs/removed-files.md) is the way for legal reasons.
 - **A log line, a metric and the audit log never hold** a word of a thread, a name, an address, or the name of a channel.

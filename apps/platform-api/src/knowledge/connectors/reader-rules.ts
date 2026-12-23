@@ -24,9 +24,9 @@ export interface ReaderRule {
 
 export const READER_RULES = {
   person: { kind: 'A person', where: 'All', readers: 'The person who has the same address here and has confirmed it.', lets: 'them' },
-  guest: { kind: 'A guest', where: 'SharePoint, Google Drive, Confluence, Slack', readers: 'The guest, once they have an account here with the same address.', lets: 'them' },
-  group: { kind: 'A group', where: 'All but Slack', readers: 'The people in it. They are read once for all files of a source, and again at least every 24 hours.', lets: 'them' },
-  nested_group: { kind: 'A group in a group', where: 'All but Confluence Cloud and Slack', readers: 'The people of both, at most 10 levels deep and 50,000 people. Beyond that, and when groups are in each other in a ring, nobody reads the file.', lets: 'them' },
+  guest: { kind: 'A guest', where: 'SharePoint, Google Drive, Confluence, Slack, Microsoft Teams', readers: 'The guest, once they have an account here with the same address.', lets: 'them' },
+  group: { kind: 'A group', where: 'All but Slack and Microsoft Teams', readers: 'The people in it. They are read once for all files of a source, and again at least every 24 hours.', lets: 'them' },
+  nested_group: { kind: 'A group in a group', where: 'All but Confluence Cloud, Slack and Microsoft Teams', readers: 'The people of both, at most 10 levels deep and 50,000 people. Beyond that, and when groups are in each other in a ring, nobody reads the file.', lets: 'them' },
   dynamic_group: { kind: 'A group that a rule fills (dynamic group)', where: 'SharePoint, Google Drive', readers: 'Who is in it today. It is read again at least every 24 hours.', lets: 'them' },
   group_owners: { kind: 'The owners of a group', where: 'SharePoint', readers: 'Nobody by this alone. An owner who is also a member comes in with the members.', lets: 'nobody' },
   link_people: { kind: 'A link for certain people', where: 'SharePoint', readers: 'These people.', lets: 'them' },
@@ -47,9 +47,9 @@ export const READER_RULES = {
   },
   machine_group: { kind: 'A group or an account of the server itself, such as Administrators, Users or SYSTEM', where: 'SharePoint Server, file share', readers: 'Nobody by this alone, because Active Directory does not say who is in it.', lets: 'nobody' },
   denied: { kind: 'A denial', where: 'File share', readers: 'The people it names do not come in by the entries after it, as in Windows. When we cannot tell who they are, nobody comes in by those.', lets: 'nobody' },
-  channel_members: { kind: 'The members of a channel', where: 'Slack', readers: 'The people in the channel of the thread, guests too. They are read once for all threads of the channel, and again at least every 24 hours.', lets: 'them' },
+  channel_members: { kind: 'The members of a channel', where: 'Slack, Microsoft Teams', readers: 'The people in the channel of the thread, guests too. They are read once for all threads of the channel, and again at least every 24 hours.', lets: 'them' },
   channel_open: { kind: 'A public channel', where: 'Slack', readers: 'Also every full member of the workspace who has an account here, because each of them may open the channel. Guests come in only as members of it.', lets: 'company' },
-  other_workspace: { kind: 'A person of another company in a shared channel', where: 'Slack', readers: 'Nobody by this alone, because their workspace is not the one that is connected.', lets: 'nobody' },
+  other_workspace: { kind: 'A person of another company in a shared channel', where: 'Slack, Microsoft Teams', readers: 'Nobody by this alone, because their workspace or tenant is not the one that is connected.', lets: 'nobody' },
   unknown: { kind: 'Anything else', where: 'All', readers: 'Nobody reads the file. An Admin finds it under "Files nobody can read".', lets: 'closes' },
 } as const satisfies Record<string, ReaderRule>
 export type ReaderRuleId = keyof typeof READER_RULES

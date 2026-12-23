@@ -17,6 +17,7 @@ declare module '@mixmark-io/domino' {
     /** In lower case; a Confluence element's name has its prefix, such as `ac:task`. */
     readonly localName: string
     readonly ownerDocument: HtmlDocument
+    readonly innerHTML: string
     getAttribute(name: string): string | null
     hasAttribute(name: string): boolean
     setAttribute(name: string, value: string): void

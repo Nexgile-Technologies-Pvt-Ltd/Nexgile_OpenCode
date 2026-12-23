@@ -118,7 +118,7 @@ test('no right that is asked for lets us write', () => {
   expect(asked.length).toBeGreaterThan(5)
   // `vso.project` and `vso.work` are Azure DevOps' names for "read": its rights to write end in _write or _manage. Slack's `commands` puts
   // our action into the menu of a message; its rights to write end in :write
-  for (const right of asked) expect(right).toMatch(/^read:|^[a-z_]+:read$|^Sites\.Selected$|\/auth\/drive\.readonly$|^Read content$|^vso\.(project|work)$|^(channels|groups):history$|^users:read\.email$|^commands$/)
+  for (const right of asked) expect(right).toMatch(/^read:|^[a-z_]+:read$|^Sites\.Selected$|\/auth\/drive\.readonly$|^Read content$|^vso\.(project|work)$|^(channels|groups):history$|^users:read\.email$|^commands$|^Channel(Message|Member|Settings)\.Read\.Group$/)
 })
 
 test('the name we call with has our version and nothing that a header cannot hold', () => {
@@ -166,8 +166,8 @@ beforeEach(() => {
   net.calls.length = 0
 })
 
-/** Jira's are in connections-jira.test.ts, Google Drive's in connections-google.test.ts, Notion's in connections-notion.test.ts, Slack's in connections-slack.test.ts, and nothing is called for a relay. */
-const configs: Record<Exclude<KnowledgeConnectionKind, TrackerConnectionKind | 'google_drive' | 'notion' | 'relay' | 'slack'>, (places?: string[]) => ConnectionConfig> = {
+/** Jira's are in connections-jira.test.ts, Google Drive's in connections-google.test.ts, Notion's in connections-notion.test.ts, Slack's in connections-slack.test.ts, Teams' in connections-teams.test.ts, and nothing is called for a relay. */
+const configs: Record<Exclude<KnowledgeConnectionKind, TrackerConnectionKind | 'google_drive' | 'notion' | 'relay' | 'slack' | 'teams'>, (places?: string[]) => ConnectionConfig> = {
   sharepoint: (places = ['https://fabrikam.sharepoint.com/sites/handbook']) => ({ tenant: 'fabrikam.onmicrosoft.test', clientId: CLIENT, credential: 'secret', places: placesOf('sharepoint', places) }),
   confluence_cloud: (places = ['SHOP']) => ({ address: 'https://fabrikam.atlassian.net/wiki', credential: 'token', places: placesOf('confluence_cloud', places) }),
   confluence_datacenter: (places = ['SHOP']) => ({ address: 'https://confluence.fabrikam.test', credential: 'token', places: placesOf('confluence_datacenter', places) }),

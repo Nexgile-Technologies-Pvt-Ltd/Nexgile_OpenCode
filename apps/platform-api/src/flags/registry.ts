@@ -653,13 +653,13 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_threads',
     description:
-      'Threads that people send from Slack with Save to Specs (SRC-13): while on for an organisation, an Owner or Admin can connect a Slack workspace, and an Editor or above of a project can send a thread there. Off by default until it was tried with a real workspace (#1104). Off again: no workspace is connected, and who chooses Save to Specs is told that it is turned off; the threads that came stay, and are kept as they are in Slack while specs.knowledge_connections is on.',
+      'Threads that people send from Slack and Microsoft Teams with Save to Specs (SRC-13): while on for an organisation, an Owner or Admin can connect a Slack workspace or Teams, and an Editor or above of a project can send a thread there. Off by default until it was tried with a real workspace and a real tenant (#1104). Off again: no chat is connected, and who chooses Save to Specs is told that it is turned off; the threads that came stay, and are kept as they are in the chat while specs.knowledge_connections is on.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
     created: '2026-12-23',
     expires: '2027-06-20',
-    enforcedIn: 'knowledge/threads/routes.ts (threadsOn: the messages from Slack, and connecting a workspace in knowledge/connections/routes.ts), per organisation',
+    enforcedIn: 'knowledge/threads/routes.ts (threadsOn: the messages from both chats, and connecting one in knowledge/connections/routes.ts), per organisation',
   },
   {
     key: 'specs.knowledge_left_out',
