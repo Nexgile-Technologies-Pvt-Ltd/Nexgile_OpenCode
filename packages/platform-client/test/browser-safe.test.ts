@@ -695,6 +695,11 @@
  * RPO-11 (2026-12-23): the submodules of a repository in two answers, the switch and the report of pointers add 498 bytes
  * minified and 181 gzip (715,973 and 166,926 on Linux before them, with RPL-7; 716,471 and 167,107 with them), within the
  * 702 KB minified and 164 KB gzip.
+ *
+ * DBR-3.2 (2026-12-23): "Why?" beside a rule (schemas/specs-rule-why.ts: its three routes, the answer with its source,
+ * change and tickets, the states), the source of the kind `change`, the report of the job and the switch, which the Rules
+ * tab reads, add 2,357 bytes minified and 550 gzip (718,183 and 167,465 on Linux before them, with TRC-6; 720,540 and
+ * 168,015 with them). The budget is now 704 KB minified and 165 KB gzip (702 and 164 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -710,7 +715,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 702 * 1024, gzipBytes: 164 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 704 * 1024, gzipBytes: 165 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

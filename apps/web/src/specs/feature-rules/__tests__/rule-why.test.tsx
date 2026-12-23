@@ -2,7 +2,7 @@
  * DBR-3.2 in the Rules tab: which rule has **Why?**, what opens under it (a reason with its words and its place, none
  * written, no history, one at work, one that failed, one of an earlier wording), what may be pressed, and what a refused
  * press says. Rendered with `react-dom/server` and the real English strings; the presses and the looks in between are in
- * the browser test (apps/web/e2e/specs/rule-why.e2e.ts).
+ * the browser test (apps/web/e2e/specs/specs-rule-why.e2e.ts).
  */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
