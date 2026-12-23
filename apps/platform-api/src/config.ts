@@ -452,8 +452,6 @@ export interface EmailConfig {
    * `smtp` (the default in staging and production, which refuse the other two).
    */
   provider: EmailProviderKind
-  /** Development only. Send sign-in codes through SMTP while queued mail stays in files. */
-  signInSmtp?: boolean
   /** PLATFORM_SMTP_URL (or `_FILE`): `smtp://` or `smtps://`, with the user name and password in production. Never logged. */
   smtpUrl: string | null
   /** TLS is required for SMTP (staging and production): `smtps://`, or `smtp://` with `?requireTLS=true` (STARTTLS). */
@@ -1206,7 +1204,6 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_ABUSE_SOURCE',
   'PLATFORM_DEFAULT_STORAGE_BYTES_MAX',
   'PLATFORM_EMAIL_PROVIDER',
-  'PLATFORM_EMAIL_SIGNIN_SMTP',
   'PLATFORM_SMTP_URL',
   'PLATFORM_EMAIL_FROM',
   'PLATFORM_EMAIL_REPLY_TO',
@@ -1506,7 +1503,6 @@ const EnvSchema = z.object({
   RUNNER_DOCKER_DEV_GITLAB_CA_FILE: z.string().max(4096).default('../../infra/.data/fake-gitlab/tls/cert.pem'),
   RUNNER_DOCKER_SECURITY_DIR: z.string().max(4096).optional(),
   PLATFORM_EMAIL_PROVIDER: z.enum(EMAIL_PROVIDERS).optional(),
-  PLATFORM_EMAIL_SIGNIN_SMTP: bool.optional(),
   PLATFORM_SMTP_URL: z.string().max(2048).optional(),
   PLATFORM_EMAIL_FROM: z.string().max(320).optional(),
   PLATFORM_EMAIL_REPLY_TO: z.string().max(320).optional(),
@@ -2171,12 +2167,6 @@ const MAILBOX = /^(?:[^\x00-\x1f\x7f<>]{0,200} <[^\s<>@]{1,64}@[A-Za-z0-9.-]{1,2
 function parseEmail(e: z.infer<typeof EnvSchema>, problems: string[], cwd: string): EmailConfig {
   const strict = e.NEXGILE_ENV === 'staging' || e.NEXGILE_ENV === 'production'
   const provider: EmailProviderKind = e.PLATFORM_EMAIL_PROVIDER ?? (e.NEXGILE_ENV === 'test' ? 'memory' : e.NEXGILE_ENV === 'development' ? 'log' : 'smtp')
-  const signInSmtp = e.PLATFORM_EMAIL_SIGNIN_SMTP === true
-  if (signInSmtp && (e.NEXGILE_ENV !== 'development' || provider !== 'log')) {
-    problems.push('PLATFORM_EMAIL_SIGNIN_SMTP: only available with the log provider in development')
-  }
-  if (signInSmtp && !e.PLATFORM_SMTP_URL) problems.push('PLATFORM_SMTP_URL: required for sign-in SMTP')
-  const requireTls = strict || signInSmtp
   if (e.NEXGILE_ENV === 'production' && provider !== 'smtp') problems.push(`PLATFORM_EMAIL_PROVIDER: must be smtp in production (${provider} sends nothing)`)
   let smtpUrl: string | null = null
   if (e.PLATFORM_SMTP_URL !== undefined) {
@@ -2188,18 +2178,18 @@ function parseEmail(e: z.infer<typeof EnvSchema>, problems: string[], cwd: strin
     }
     if (url) {
       if (url.protocol !== 'smtp:' && url.protocol !== 'smtps:') problems.push('PLATFORM_SMTP_URL: must start with smtp:// or smtps://')
-      else if (requireTls && url.protocol === 'smtp:' && url.searchParams.get('requireTLS') !== 'true') {
+      else if (strict && url.protocol === 'smtp:' && url.searchParams.get('requireTLS') !== 'true') {
         problems.push(`PLATFORM_SMTP_URL: TLS is required in ${e.NEXGILE_ENV}: use smtps://, or smtp:// with ?requireTLS=true (STARTTLS)`)
       } else smtpUrl = e.PLATFORM_SMTP_URL
     }
   }
   if (provider === 'smtp' && e.PLATFORM_SMTP_URL === undefined) problems.push('PLATFORM_SMTP_URL: required with PLATFORM_EMAIL_PROVIDER=smtp')
-  if ((strict || signInSmtp) && e.PLATFORM_EMAIL_FROM === undefined) problems.push(`PLATFORM_EMAIL_FROM: required in ${e.NEXGILE_ENV} (the sender, such as Nexgile <no-reply@example.com>)`)
+  if (strict && e.PLATFORM_EMAIL_FROM === undefined) problems.push(`PLATFORM_EMAIL_FROM: required in ${e.NEXGILE_ENV} (the sender, such as Nexgile <no-reply@example.com>)`)
   const from = e.PLATFORM_EMAIL_FROM ?? DEV_EMAIL_FROM
   if (!MAILBOX.test(from)) problems.push('PLATFORM_EMAIL_FROM: must be an address or Name <address> on one line')
   const replyTo = e.PLATFORM_EMAIL_REPLY_TO ?? null
   if (replyTo !== null && !MAILBOX.test(replyTo)) problems.push('PLATFORM_EMAIL_REPLY_TO: must be an address or Name <address> on one line')
-  return { provider, ...(signInSmtp ? { signInSmtp } : {}), smtpUrl, requireTls, from, replyTo, dir: resolvePath(cwd, e.PLATFORM_EMAIL_DIR), maxPerMinute: e.PLATFORM_EMAIL_MAX_PER_MINUTE }
+  return { provider, smtpUrl, requireTls: strict, from, replyTo, dir: resolvePath(cwd, e.PLATFORM_EMAIL_DIR), maxPerMinute: e.PLATFORM_EMAIL_MAX_PER_MINUTE }
 }
 
 /** PLATFORM_ALLOW_PRIVATE_GIT_HOSTS (PLT-06): a comma list of CIDRs, each checked. AZURE_DEVOPS_FAKE_URL (RPO-3) and BITBUCKET_FAKE_URL (RPO-4). */
@@ -3235,7 +3225,6 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     runner_egress_private_allow: config.runners.egressPrivateAllow,
     // Email: the provider and where it sends, never PLATFORM_SMTP_URL (it holds the password).
     email_provider: config.email.provider,
-    email_signin_provider: config.email.signInSmtp ? 'smtp' : config.email.provider,
     email_smtp_host: config.email.smtpUrl ? smtpHostOf(config.email.smtpUrl) : null,
     email_from: config.email.from,
     email_dir: config.email.provider === 'log' ? config.email.dir : null,

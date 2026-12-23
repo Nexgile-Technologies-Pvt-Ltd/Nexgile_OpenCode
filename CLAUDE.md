@@ -30,7 +30,7 @@ platform-api and the web app run in watch mode: a saved file under `apps/platfor
 picked up without a restart of the command (the API restarts itself in a few seconds; the page reloads). Their output
 is in `infra/.data/logs/local-api.log` (JSON lines), `local-web.log` and `local-oidc.log`. By default, each email
 is written to a file in `infra/.data/local-mail/`. The [local stack guide](docs/cloud/local-stack.md#without-docker)
-explains how to use an approved SMTP connection for sign-in codes with either database.
+explains how to use an approved SMTP connection with staging's database.
 
 It is written for Windows, macOS and Linux and was run on Windows so far. `scripts/local-dev.ts` is the command;
 `scripts/__tests__/local-dev.test.ts` tests it.
@@ -116,8 +116,7 @@ curl -H "Authorization: Bearer <token>" http://127.0.0.1:4100/api/v1/orgs
   [docs/cloud/api-tokens.md](docs/cloud/api-tokens.md).
 
 To sign in in a browser, open http://localhost:5180, press **Continue with your Nexgile account** and pick a person.
-For sign-in by email with the default file delivery, enter a test address and read the code in the newest file
-of `infra/.data/local-mail/`. If SMTP is enabled, use an inbox you control.
+Sign-in by email works too: enter a test address, then read the code in the newest file of `infra/.data/local-mail/`.
 
 ## What does not run locally
 
