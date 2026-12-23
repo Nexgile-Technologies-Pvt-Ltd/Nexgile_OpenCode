@@ -386,8 +386,11 @@ function closedOnce<T>(value: T, inside = false): T {
   return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (inside && k === 'additionalProperties' && v === false ? [] : [[k, closedOnce(v, true)]]))) as T
 }
 
-/** Arguments that mean the same in every tool, thirty times each: what they are stands in the first tool of a turn's list that takes them. */
-const SAID_ONCE_A_LIST: ReadonlySet<string> = new Set(['requestId', 'project', 'cursor'])
+/**
+ * Arguments that mean the same in every tool, up to thirty times each: what they are stands in the first tool of a turn's
+ * list that takes them. One that a tool describes otherwise keeps its own words.
+ */
+const SAID_ONCE_A_LIST: ReadonlySet<string> = new Set(['requestId', 'project', 'cursor', 'summary', 'spec'])
 
 /** Whether a tool before this one takes the very same argument; noted for the ones after it. */
 function sameAsBefore(name: string, definition: unknown, inList: Set<string>): boolean {
@@ -399,7 +402,7 @@ function sameAsBefore(name: string, definition: unknown, inList: Set<string>): b
 /**
  * The arguments with each description once: one of the same name that has the same words further down goes without them
  * (300 tokens in the tools of one chat: `paths` stands five times in `set_workflow_state`). `inList` has what the tools
- * before this one said of the arguments of `SAID_ONCE_A_LIST` (900 tokens): one that is the same as there has its type
+ * before this one said of the arguments of `SAID_ONCE_A_LIST` (1,250 tokens): one that is the same as there has its type
  * only, without the least and the largest length (400 more).
  */
 function describedOnce<T>(value: T, inList: Set<string>, said = new Set<string>(), name?: string): T {

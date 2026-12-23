@@ -34,6 +34,7 @@ function run(extra: Partial<TestRun> = {}): TestRun {
     projectId: ID(900),
     name: 'Release 2.4 smoke',
     environment: 'staging, build 2.4.1',
+    variant: [],
     status: 'in_progress',
     owner: EDDIE,
     counts,
@@ -165,7 +166,7 @@ function form(extra: Partial<AddResultFormProps> = {}): string {
 }
 
 function caseSummary(n: number, status: TestCaseSummary['status']): TestCaseSummary {
-  return { id: ID(300 + n), key: `TC-${n}`, number: n, projectId: ID(900), title: `Case ${n}`, status, defaultAssignee: null, labels: [], stepCount: 1, origin: null, version: 1, createdAt: '2026-12-19T10:00:00.000Z', updatedAt: '2026-12-19T10:00:00.000Z' }
+  return { id: ID(300 + n), key: `TC-${n}`, number: n, projectId: ID(900), title: `Case ${n}`, status, defaultAssignee: null, labels: [], variants: null, stepCount: 1, origin: null, version: 1, createdAt: '2026-12-19T10:00:00.000Z', updatedAt: '2026-12-19T10:00:00.000Z' }
 }
 
 function picker(extra: Partial<CasePickerViewProps> = {}): string {
@@ -403,7 +404,7 @@ describe("a case's runs", () => {
       <CaseRunsView
         orgSlug="acme-dev"
         projectKey="NEX"
-        items={[{ id: ID(101), runId: ID(1), runName: 'Release 2.4', runStatus: 'completed', result: 'fail', tester: EDDIE, finishedAt: '2026-12-19T11:00:00.000Z', createdAt: '2026-12-19T10:00:00.000Z' }]}
+        items={[{ id: ID(101), runId: ID(1), runName: 'Release 2.4', runStatus: 'completed', variant: ['DE'], result: 'fail', tester: EDDIE, finishedAt: '2026-12-19T11:00:00.000Z', createdAt: '2026-12-19T10:00:00.000Z' }]}
         status="ready"
         hasMore={false}
         loadingMore={false}

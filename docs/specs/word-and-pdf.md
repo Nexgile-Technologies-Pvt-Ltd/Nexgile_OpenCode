@@ -30,6 +30,10 @@ accepted text and nothing else.
 
 A parity plan and a switch-over have none of these choices: the file is the whole list.
 
+In a project with [variants](variants.md#as-a-file), **Text for** makes the file for one country, customer or edition: the rules
+that are not for it are left out, and each value stands in its place. Such a file has no comments or suggestions, which are
+about the common text.
+
 Resolved comments stay out. Without **Open suggestions** the text is as if none existed.
 
 The file is made in the background, usually in a few seconds, and the dialog waits for it. You can close the dialog while

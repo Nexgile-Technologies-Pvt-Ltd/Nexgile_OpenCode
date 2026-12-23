@@ -1558,6 +1558,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "maxLength": 100,
           "type": "string",
         },
+        "variant": {
+          "description": "A variant such as DE: only what holds for it",
+          "maxLength": 100,
+          "type": "string",
+        },
       },
       "type": "object",
     },
@@ -2148,6 +2153,78 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "truncated": {
           "type": "boolean",
+        },
+        "variant": {
+          "additionalProperties": false,
+          "properties": {
+            "codes": {
+              "items": {
+                "maxLength": 20,
+                "type": "string",
+              },
+              "maxItems": 2,
+              "type": "array",
+            },
+            "leftOut": {
+              "minimum": 0,
+              "type": "integer",
+            },
+            "missing": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "maxLength": 400,
+                    "type": "string",
+                  },
+                  "rule": {
+                    "maxLength": 400,
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "rule",
+                  "name",
+                ],
+                "type": "object",
+              },
+              "maxItems": 100,
+              "type": "array",
+            },
+            "name": {
+              "maxLength": 300,
+              "type": "string",
+            },
+          },
+          "required": [
+            "codes",
+            "name",
+            "leftOut",
+            "missing",
+          ],
+          "type": "object",
+        },
+        "variants": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "maxLength": 20,
+                "type": "string",
+              },
+              "name": {
+                "maxLength": 100,
+                "type": "string",
+              },
+            },
+            "required": [
+              "code",
+              "name",
+            ],
+            "type": "object",
+          },
+          "maxItems": 50,
+          "type": "array",
         },
         "withoutSource": {
           "additionalProperties": false,
@@ -18695,8 +18772,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "summary": {
-          "description": "One line the person reads on the proposal: what it does and why",
-          "maxLength": 300,
           "type": "string",
         },
       },
@@ -18777,13 +18852,9 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "spec": {
-          "description": "A spec's slug or id",
-          "maxLength": 100,
           "type": "string",
         },
         "summary": {
-          "description": "One line the person reads on the proposal: what it does and why",
-          "maxLength": 300,
           "type": "string",
         },
         "title": {
@@ -18902,8 +18973,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "summary": {
-          "description": "One line the person reads on the proposal: what it does and why",
-          "maxLength": 300,
           "type": "string",
         },
       },
@@ -18989,13 +19058,9 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "spec": {
-          "description": "A spec's slug or id",
-          "maxLength": 100,
           "type": "string",
         },
         "summary": {
-          "description": "One line the person reads on the proposal: what it does and why",
-          "maxLength": 300,
           "type": "string",
         },
       },
@@ -19112,8 +19177,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "summary": {
-          "description": "One line the person reads on the proposal: what it does and why",
-          "maxLength": 300,
           "type": "string",
         },
       },
@@ -19401,8 +19464,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "summary": {
-          "description": "One line the person reads on the proposal: what it does and why",
-          "maxLength": 300,
           "type": "string",
         },
         "text": {
@@ -19591,8 +19652,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "summary": {
-          "description": "One line the person reads on the proposal: what it does and why",
-          "maxLength": 300,
           "type": "string",
         },
         "update": {
@@ -19958,6 +20017,275 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "type": "object",
     },
     "title": "Suggest quality targets",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Bring a copy into the common document",
+    },
+    "description": "What a copy of a document, made for one variant (a country, a customer), says otherwise than the common document; with suggest, those differences as suggestions with marks. A correction that reached only one text belongs in the rule for all, not in a mark.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "copy": {
+          "format": "uuid",
+          "type": "string",
+        },
+        "document": {
+          "description": "The common document",
+          "format": "uuid",
+          "type": "string",
+        },
+        "requestId": {
+          "type": "string",
+        },
+        "suggest": {
+          "items": {
+            "properties": {
+              "id": {
+                "maxLength": 20,
+                "type": "string",
+              },
+              "names": {
+                "description": "For each value, such as Days to return; [] makes a rule of its own",
+                "items": {
+                  "maxLength": 100,
+                  "type": "string",
+                },
+                "maxItems": 3,
+                "type": "array",
+              },
+            },
+            "required": [
+              "id",
+            ],
+            "type": "object",
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array",
+        },
+        "variant": {
+          "maxLength": 20,
+          "type": "string",
+        },
+      },
+      "required": [
+        "document",
+        "copy",
+        "variant",
+      ],
+      "type": "object",
+    },
+    "name": "suggest_from_copy",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "differences": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "common": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "copy": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "copyRule": {
+                "anyOf": [
+                  {
+                    "maxLength": 400,
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "id": {
+                "maxLength": 20,
+                "type": "string",
+              },
+              "kind": {
+                "enum": [
+                  "value",
+                  "wording",
+                  "missing",
+                  "added",
+                  "also",
+                  "other",
+                ],
+                "type": "string",
+              },
+              "rule": {
+                "anyOf": [
+                  {
+                    "maxLength": 400,
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "values": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "common": {
+                      "type": [
+                        "string",
+                        "null",
+                      ],
+                    },
+                    "copy": {
+                      "type": "string",
+                    },
+                    "name": {
+                      "maxLength": 400,
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "name",
+                    "common",
+                    "copy",
+                  ],
+                  "type": "object",
+                },
+                "type": "array",
+              },
+            },
+            "required": [
+              "id",
+              "kind",
+              "rule",
+              "copyRule",
+              "common",
+              "copy",
+              "values",
+            ],
+            "type": "object",
+          },
+          "maxItems": 100,
+          "type": "array",
+        },
+        "document": {
+          "format": "uuid",
+          "type": "string",
+        },
+        "more": {
+          "minimum": 0,
+          "type": "integer",
+        },
+        "notSuggested": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+              },
+              "why": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "id",
+              "why",
+            ],
+            "type": "object",
+          },
+          "maxItems": 50,
+          "type": "array",
+        },
+        "same": {
+          "minimum": 0,
+          "type": "integer",
+        },
+        "suggestions": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "differences": {
+                "items": {
+                  "type": "string",
+                },
+                "type": "array",
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string",
+              },
+              "status": {
+                "enum": [
+                  "pending",
+                  "accepted",
+                  "rejected",
+                  "outdated",
+                  "withdrawn",
+                ],
+                "type": "string",
+              },
+              "url": {
+                "maxLength": 2048,
+                "type": "string",
+              },
+            },
+            "required": [
+              "id",
+              "status",
+              "url",
+              "differences",
+            ],
+            "type": "object",
+          },
+          "maxItems": 50,
+          "type": "array",
+        },
+        "variant": {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "maxLength": 20,
+              "type": "string",
+            },
+            "name": {
+              "maxLength": 100,
+              "type": "string",
+            },
+          },
+          "required": [
+            "code",
+            "name",
+          ],
+          "type": "object",
+        },
+      },
+      "required": [
+        "document",
+        "variant",
+        "same",
+        "differences",
+        "more",
+        "suggestions",
+        "notSuggested",
+      ],
+      "type": "object",
+    },
+    "title": "Bring a copy into the common document",
   },
   {
     "annotations": {

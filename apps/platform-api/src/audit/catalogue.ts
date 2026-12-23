@@ -2669,6 +2669,14 @@ export const AUDIT_ACTIONS = {
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', topic: 'audit', point: 12 },
   },
 
+  // SCP-10: the variants of a project (counts only: a variant can be a customer, so never a name or a code).
+  'specs.variants.changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, dimensions: Count, variants: Count }),
+    description: 'A person changed for which countries, customers or editions a project is written (in how many ways it differs, and how many variants there are; never their names).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', dimensions: 1, variants: 4 },
+  },
+
   // SCP-11: what fits before a date (ids, importances and counts; never a requirement's words or who said so).
   'specs.scope.changed': {
     targetType: 'spec_document',

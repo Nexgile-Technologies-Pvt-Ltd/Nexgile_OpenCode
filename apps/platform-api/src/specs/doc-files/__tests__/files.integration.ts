@@ -344,6 +344,56 @@ const told = async (who: Person, projectId: string) => [
   ...((await w.t.admin`select type, payload from notifications where user_id = ${who.userId} and type like 'specs.document_file%' and payload ->> 'projectId' = ${projectId} order by created_at`) as { type: string; payload: unknown }[]),
 ]
 
+describe('for one variant (SCP-10)', () => {
+  const TEXT = [
+    '# Requirements', '', '## Requirement 1: Returns', '', '1. WHEN a customer returns goods within {Days to return} days THEN THE shop SHALL refund them', '',
+    '   _Value: Days to return: 14; DE: 30_', '', '2. WHEN the parcel is large THEN THE shop SHALL collect it', '', '   _Variants: not AT_', '', '3. THE shop SHALL send a receipt', '',
+  ].join('\n')
+  const listOf = (projectId: string, codes: string[], version: number) =>
+    w.call(P.owner, 'PUT', `${org()}/spec-projects/${projectId}/variants`, { version, dimensions: [{ name: 'Country', variants: codes.map((code) => ({ code, name: { DE: 'Germany', AT: 'Austria' }[code] ?? code })) }] })
+  const fileFor = (documentId: string, body: Record<string, unknown>) => w.call(P.viewer, 'POST', `${org()}/documents/${documentId}/files`, { format: 'docx', include: [], ...body })
+
+  test("a document's file, and a page's, has the text of that variant and says which one it is", async () => {
+    const project = await newProject()
+    const spec = await newSpec(project.id, 'Returns', { requirements: TEXT })
+    const documentId = spec.docs.requirements!
+    expect((await listOf(project.id, ['DE', 'AT'], 0)).status).toBe(200)
+
+    const austria = await made(P.viewer, await fileFor(documentId, { variant: ['at'] }))
+    expect(austria.file.fileName).toBe('returns-requirements-at.docx')
+    expect(austria.word.text).toContain('returns goods within 14 days')
+    expect(austria.word.text).toContain('Austria')
+    expect(austria.word.text).not.toContain('collect it')
+    expect(austria.word.text).toContain('send a receipt')
+    expect(austria.word.text).not.toMatch(/_?Variants:|Value:|\{Days/)
+
+    const germany = await made(P.viewer, await w.call(P.viewer, 'POST', `${org()}/spec-projects/${project.id}/document-files`, { format: 'docx', of: { module: 'requirements' }, include: [], variant: ['DE'] }))
+    expect(germany.file.fileName).toBe(`${project.key.toLowerCase()}-requirements-de.docx`)
+    expect(germany.word.text).toContain('returns goods within 30 days')
+    expect(germany.word.text).toContain('collect it')
+
+    // without a variant the file is as it always was: the common text with its marks
+    const common = await made(P.viewer, await fileFor(documentId, {}))
+    expect(common.file.fileName).toBe('returns-requirements.docx')
+    expect(common.word.text).toContain('Variants: not AT')
+  })
+
+  test('comments and suggestions are refused with it, as are a variant that is not there and one that is taken away meanwhile', async () => {
+    const project = await newProject()
+    const spec = await newSpec(project.id, 'Returns', { requirements: TEXT })
+    const documentId = spec.docs.requirements!
+    expect((await listOf(project.id, ['DE', 'AT'], 0)).status).toBe(200)
+    for (const body of [{ variant: ['DE'], include: ['comments'] }, { variant: ['DE'], include: ['suggestions'] }, { variant: ['CH'] }, { variant: ['DE', 'AT'] }, { variant: [] }]) {
+      const answer = await fileFor(documentId, body)
+      expect([JSON.stringify(body), answer.status, answer.body.error?.code]).toEqual([JSON.stringify(body), 400, 'validation_failed'])
+    }
+    const waits = fileOf(await fileFor(documentId, { variant: ['AT'] }))
+    expect((await listOf(project.id, ['DE'], 1)).status).toBe(200)
+    expect(await runJobs(MAKE_JOB)).toEqual([null])
+    expect((await get(P.viewer, waits.id)).body).toMatchObject({ status: 'failed', failure: 'gone' })
+  })
+})
+
 describe('whose a file is', () => {
   test('the person who asked, while they may read the document; nobody else, an organisation owner included', async () => {
     const project = await newProject()

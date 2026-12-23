@@ -289,6 +289,9 @@ and says which questions no document answers yet ([missing-topics.md](missing-to
 The project's page **Questions for people** asks those who know, in the team and outside it, and puts their answers side by
 side ([question-sets.md](question-sets.md)).
 
+One text can serve several countries, customers or editions: the project's **Settings**, **Variants**, lists them, and a rule
+says for which it is or what its value is there ([variants.md](variants.md)).
+
 The project's page **Scope** is where the team says how important each requirement is and what it takes, and sees what fits
 before the date ([scope.md](scope.md)).
 

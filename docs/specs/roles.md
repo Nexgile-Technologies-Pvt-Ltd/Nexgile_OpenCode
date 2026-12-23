@@ -113,6 +113,13 @@ Which topics a project's documents answer and which are missing (SCP-12,
 agent check, say that a topic does not matter and why, and add an open point about one. The topics an organisation adds to
 the product's are read by every member; Owners and Admins add, change and delete them.
 
+## Variants
+
+For which countries, customers or editions a project's one text is written (SCP-10,
+[variants.md](variants.md#who-may-do-what)): every role of the whole project reads the list and a document's text for one of
+them; Editors and above change the list. Guests and people with a part of the project do not see it, because it may name
+customers.
+
 ## Questions for people
 
 What people of each role are asked, and what they said (SCP-6, [question-sets.md](question-sets.md#who-may-do-what)):

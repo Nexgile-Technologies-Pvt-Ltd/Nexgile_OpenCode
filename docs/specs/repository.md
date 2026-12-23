@@ -302,7 +302,8 @@ project or one of another organisation answers 404. One file holds at most 200 s
 ("Filter the list first"), and a person may download 60 such files an hour. Each download is recorded in the project's
 activity and the audit log (`specs.repo.combined_downloaded`: the page, how many documents and the file's size, never
 the text). **Download as Word or PDF** beside it makes a
-[Word file or a PDF](word-and-pdf.md) of the same documents.
+[Word file or a PDF](word-and-pdf.md) of the same documents. In a project with [variants](variants.md#as-a-file) each of these
+files can be for one country, customer or edition.
 
 ## In the web app
 

@@ -114,6 +114,7 @@ import { narrowFacts, personScopeCheck, type PersonScope, type PersonScopeCheck 
 import type { PersonAccessDeps } from '../modules/git/person-access.ts'
 import { agentReadiness, refuseWhenNotReady } from '../specs/agent-jobs/readiness.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId, type RunnerWorkspace } from '../specs/agent-jobs/runner-workspace.ts'
+import { projectVariants, variantWords } from '../specs/variants/store.ts'
 import { mayOnTests } from './authz.ts'
 import { readExecution, readRun, type ExecutionRow, type RunRow } from './run-store.ts'
 import { testAccountsForTurn } from './test-accounts.ts'
@@ -568,6 +569,8 @@ interface Turn extends TurnRepositories {
   organisation: string
   projectKey: string
   maxCostUsd: number
+  /** SCP-10: the variant the run is for, as the project calls it; null for a run that is for none. */
+  variant: string | null
   /** The Run tests skill's instructions (TST-4.3): the project's copy, else the catalogue's. */
   skill: string
   /** #793: the approved digest and the `secret:` values a project admin set; absent when the project set none. */
@@ -642,6 +645,7 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
       const [names] = await tx.named('tests.agent_run_names')<{ orgSlug: string; projectKey: string }>`
         select o.slug as "orgSlug", p.key as "projectKey" from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${row.projectId}`
       const facts = narrowFacts(await projectRunnerFacts(tx, row.projectId, opensOnDemand(env.flagEnabled, orgId)), scope?.startedBy === row.startedBy ? scope.scope : null)
+      const variant = run.variant ? variantWords((await projectVariants(tx, row.projectId)).dimensions, run.variant) : null
       const skill = await runTestsInstructions(tx, row.projectId)
       const testAccounts = await testAccountsForTurn(tx, env.keys, row.projectId)
       return {
@@ -659,6 +663,7 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
         workspaceReadingIds: facts.workspaceReadingIds,
         accessKey: facts.accessKey,
         maxCostUsd: Math.max(0.01, Math.min(env.config.executionMaxCostUsd, row.maxCostUsd - row.costUsd)),
+        variant,
         skill,
         ...(testAccounts ? { testAccounts } : {}),
       }
@@ -800,6 +805,7 @@ export function turnRequest(env: Pick<TestAgentEnv, 'config' | 'mcpUrl' | 'idleM
     environmentUrl: turn.row.environmentUrl,
     browserEnvironment: turn.row.browserEnvironment,
     notes: turn.row.notes,
+    variant: turn.variant,
     fileBugs: true,
     minutes: Math.round(env.config.executionTimeoutMs / 60_000),
     skill: turn.skill,

@@ -22,7 +22,8 @@
  * - **Terms** (DSI-4): the project's own words, agreed or proposed; the organisation's count in every project anyway.
  * - **Labels** and **phases**: names and colours; phases keep their order and move their dates so the first one
  *   starts today (the gaps between them kept).
- * - **Settings**: the pull request and drift check settings, and the work item statuses.
+ * - **Settings**: the pull request and drift check settings, the work item statuses, and the variants (SCP-10), which
+ *   come with documents too: their marks name them.
  * - **Automations**: each one turned off and run as the person copying (`createAutomation`, which checks it as for a
  *   new one, in a transaction of its own), still the entry's when it was added from the Recommended catalogue
  *   (AUTO-2.1): one whose trigger or action names something of the old project, or that the person may not set, is
@@ -259,6 +260,14 @@ async function insertDoc(tx: OrgTx, c: Copying, doc: SourceDoc, at: Date, place:
   return id
 }
 
+/** SCP-10: the variants that the marks in the documents and the settings are for; once, with the first part that needs them. */
+async function copyVariants(tx: OrgTx, c: Copying, at: Date): Promise<void> {
+  await tx.named('specs.project_copy.variants')`
+    insert into spec_project_variants (org_id, project_id, dimensions, version, created_at, updated_at)
+    select org_id, ${c.projectId}, dimensions, 1, ${at}, ${at} from spec_project_variants where org_id = ${tx.orgId} and project_id = ${c.sourceId}
+    on conflict (org_id, project_id) do nothing`
+}
+
 /** After the documents of a part: their links, mentions and design blocks in the new project, and their search chunks. */
 async function settle(tx: OrgTx, ids: readonly string[], index: boolean): Promise<void> {
   for (const id of ids) {
@@ -275,6 +284,7 @@ function documentsCopier(part: 'product' | 'steering' | 'features') {
       const docs = await sourceDocs(tx, c.sourceId, kind)
       checkRoom(c.env.specs, await documentCounts(tx, c.projectId), docs.length, kind === 'feature' ? 'feature' : 'project')
       const at = new Date(c.env.specs.now())
+      if (docs.length > 0) await copyVariants(tx, c, at)
       const ids: string[] = []
       const copies = new Map<string, string>()
       for (const doc of docs) {
@@ -309,6 +319,7 @@ async function copyDesign(c: Copying): Promise<void> {
     }
     const docs = await sourceDocs(tx, c.sourceId, 'system_design')
     checkRoom(c.env.specs, await documentCounts(tx, c.projectId), docs.length, 'design')
+    if (docs.length > 0) await copyVariants(tx, c, at)
     const ids: string[] = []
     for (const doc of docs) {
       // the old export path when the new project allows it (it has no repository), else the default one
@@ -426,6 +437,7 @@ async function copyPhases(c: Copying): Promise<void> {
 async function copySettings(c: Copying): Promise<void> {
   await inPart(c, 'settings', async (tx) => {
     const at = new Date(c.env.specs.now())
+    await copyVariants(tx, c, at)
     // pull request and drift check settings
     await tx.named('specs.project_copy.settings')`
       update spec_projects t

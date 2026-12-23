@@ -745,6 +745,11 @@ export interface AgentChatPromptInput {
    */
   qualityAvailable?: boolean;
   /**
+   * SCP-10: the project has variants (countries, customers, editions), and `specs.variants` is on: the agent keeps the
+   * lines that say what holds for which, and with `writesAvailable` brings copies together (`suggest_from_copy`).
+   */
+  variantsAvailable?: boolean;
+  /**
    * IMP-8: the project has measured values of the system that runs today, and `specs.measurements` is on: the agent reads
    * them with `list_measurements`, and with `writesAvailable` suggests targets from them (`suggest_measured_targets`).
    */
@@ -994,6 +999,11 @@ export const AGENT_CHAT_QUALITY_READ_LINE =
   '- list_quality_questions: the questions that turn words such as "fast", "reliable" or "secure" into numbers, for a kind of system, each with the acceptance criterion it becomes, the usual value with its published source where there is one, and how it is tested. Read it when the person asks for quality targets, or when a requirement says such a word without a number.';
 export const AGENT_CHAT_QUALITY_TOOL_LINE =
   "- suggest_quality_targets: the person's answers to those questions, as acceptance criteria of a spec's requirements document or of the project's constraints document, with what is not relevant and why. The numbers are the person's: never fill one in yourself, and never pass a usual value off as an answer.";
+/** SCP-10: the lines of the instructions on one text for several variants, where the project has some: what its marks mean, and copies. */
+export const AGENT_CHAT_VARIANTS_READ_LINE =
+  '- This project writes one text for several variants (countries, customers, editions). A line under a rule says for whom it is: "_Variants: DE, AT_" only for these, "_Variants: not DE_" for all but these, no line for all. "_Value: Days: 14; DE: 30_" gives {Days} in the rule above it: 14, and 30 for DE. When a question is about one of them, read the document with variant and name it in your answer. When you suggest a change, keep these lines and say what differs with them: never write the same rule a second time for a variant, and never fill in a value nobody gave.';
+export const AGENT_CHAT_VARIANTS_TOOL_LINE =
+  '- suggest_from_copy: a copy of a document that was made for one variant, brought into the common document, when the person asks to bring copies together. Call it without suggest first and go through what differs: a real difference between the variants you suggest, each value with a name that says what it is; a correction or a better wording that reached one text only you suggest for all with suggest_spec_change, or ask about. Say at the end what no mark can say.';
 /** IMP-8: the lines of the instructions on what was measured of the system that runs today, where the project has such values. */
 export const AGENT_CHAT_MEASUREMENTS_READ_LINE =
   "- list_measurements: what people measured of the system that runs today: average, worst day with its date, period, and how it changed since the values before. Read it before you say anything about how fast, how large or how busy today's system is, and before a target for one of these; name the period, and say when no end of a month is in it.";
@@ -1299,6 +1309,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     if (input.attachmentsAvailable) lines.push('- read_chat_attachment: a file the person attached to a question of this chat, by its id: its text page by page, or an image to look at.');
     if (input.termsAvailable === true) lines.push(AGENT_CHAT_TERMS_READ_LINE);
     if (input.qualityAvailable === true) lines.push(AGENT_CHAT_QUALITY_READ_LINE);
+    if (input.variantsAvailable === true) lines.push(AGENT_CHAT_VARIANTS_READ_LINE);
     if (input.measurementsAvailable === true) lines.push(AGENT_CHAT_MEASUREMENTS_READ_LINE);
     if (input.repositoryTemplatesAvailable === true) lines.push(AGENT_CHAT_REPOSITORY_TEMPLATES_LINE);
     if (input.demandsAvailable === true) lines.push(AGENT_CHAT_DEMANDS_READ_LINE);
@@ -1362,6 +1373,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       'You suggest; you never decide. Everything you change waits for a person of the team to accept or answer it:',
       '- suggest_spec_change proposes an insert, delete or replace in a document, anchored by quoting its text exactly. The document does not change until a person accepts the suggestion. Make one suggestion per change, in as many documents as the request needs.',
       ...(input.qualityAvailable === true ? [AGENT_CHAT_QUALITY_TOOL_LINE] : []),
+      ...(input.variantsAvailable === true ? [AGENT_CHAT_VARIANTS_TOOL_LINE] : []),
       ...(input.measurementsAvailable === true ? [AGENT_CHAT_MEASUREMENTS_TOOL_LINE] : []),
       '- comment_on_document starts a comment thread on a passage of a document (or the whole document): a question, a concern, a review note.',
       '- Where you had to guess while you drafted or changed a document (a number, a limit, a rule, a name or a behaviour that nothing you read gave you), also start a comment_on_document thread on that passage saying what you assumed and what would confirm it, so that a person confirms or corrects it.',

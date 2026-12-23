@@ -1149,6 +1149,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.urgentFixes.reopen` (POST /api/v1/orgs/:orgId/urgent-fixes/:fixId/reopen) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.urgentFixes.settings` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/urgent-fixes/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.urgentFixes.update` (PATCH /api/v1/orgs/:orgId/urgent-fixes/:fixId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.variants.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/variants) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-10 |
+| `specs.variants.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/variants) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-10 |
+| `specs.variants.state` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/variants/state) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-10 |
 | `specs.versions.compare` (GET /api/v1/orgs/:orgId/documents/:documentId/compare) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
 | `specs.versions.create` (POST /api/v1/orgs/:orgId/documents/:documentId/versions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
 | `specs.versions.download` (GET /api/v1/orgs/:orgId/document-versions/:versionId/download) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
@@ -1401,6 +1404,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.testCases.create` | request | 1 MiB | — | 413 `payload_too_large` | TST-1 |
 | A request body of `specs.testCases.import` | request | 10 MiB | — | 413 `payload_too_large` | DBR-7 |
 | A request body of `specs.testCases.update` | request | 1 MiB | — | 413 `payload_too_large` | TST-1 |
+| A request body of `specs.variants.put` | request | 128 KiB | — | 413 `payload_too_large` | SCP-10 |
 | A request body of `specs.wordTemplate.put` | request | 10 MiB | — | 413 `payload_too_large` | SGN-3 |
 | A request body of `sso.auth.discover` | request | 4 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `sso.auth.samlAcs` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
@@ -1667,6 +1671,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Places that use a shared requirement | requirement | 500 | — | 422 `limit_reached` (`details.limit`: `shared_requirement_places`) | SGN-6 |
 | Requirements a Scope board shows | spec or planned release | 3,000 | — | 422 `limit_reached` (`details.limit`: `requirements_per_scope`) | SCP-11 |
 | Requirements that one requirement needs | requirement | 50 | — | 422 `limit_reached` (`details.limit`: `needs_per_requirement`) | SCP-11 |
+| Variants of a project's text (countries, customers, editions), and the lists they are in | project | 50 and 2 | — | 400 `validation_failed` | SCP-10 |
 | Question sets | project | 500 | — | 422 `limit_reached` (`details.limit`: `question_sets`) | SCP-6 |
 | Question sets that an agent proposed and nobody sent | project | 50 | — | 422 `limit_reached` (`details.limit`: `question_sets_proposed`) | SCP-6 |
 | Questions of a set (of one that an agent proposes) | set | 30 (15) | — | 400 `validation_failed` | SCP-6 |

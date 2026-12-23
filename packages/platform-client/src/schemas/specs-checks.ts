@@ -21,7 +21,7 @@ import { QUALITY_ENTRY_TOPICS } from './specs-quality.ts'
 import { SpecDocumentKindSchema } from './specs.ts'
 
 /** Which check found it (`SpecCheckSource`; a test keeps them equal). */
-export const SPEC_CHECK_SOURCES = ['grammar', 'ears', 'analysis', 'bugfix', 'migration', 'placeholder', 'quality', 'terms', 'sources', 'frontMatter', 'secret', 'contract'] as const
+export const SPEC_CHECK_SOURCES = ['grammar', 'ears', 'analysis', 'variants', 'bugfix', 'migration', 'placeholder', 'quality', 'terms', 'sources', 'frontMatter', 'secret', 'contract'] as const
 
 /** One finding (`SpecCheckFinding` of `@nexgile/spec-model/checks`): its code, severity, document and 1-based line. */
 export const SpecCheckFinding = z.strictObject({

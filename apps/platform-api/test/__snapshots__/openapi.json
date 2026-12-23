@@ -26502,6 +26502,16 @@
             }
           },
           {
+            "name": "variant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
             "name": "groupBy",
             "in": "query",
             "required": false,
@@ -26644,6 +26654,41 @@
                               "additionalProperties": false
                             }
                           },
+                          "variants": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "only",
+                                      "not"
+                                    ]
+                                  },
+                                  "codes": {
+                                    "minItems": 1,
+                                    "maxItems": 50,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 20,
+                                      "pattern": "^[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}._-]*[\\p{L}\\p{M}\\p{N}])?$"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "codes"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "stepCount": {
                             "type": "integer",
                             "minimum": 0,
@@ -26741,6 +26786,7 @@
                           "status",
                           "defaultAssignee",
                           "labels",
+                          "variants",
                           "stepCount",
                           "version",
                           "origin",
@@ -26981,6 +27027,41 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "variants": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "only",
+                                    "not"
+                                  ]
+                                },
+                                "codes": {
+                                  "minItems": 1,
+                                  "maxItems": 50,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 20,
+                                    "pattern": "^[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}._-]*[\\p{L}\\p{M}\\p{N}])?$"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "codes"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "stepCount": {
                           "type": "integer",
@@ -27280,6 +27361,63 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "variantResults": {
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "variant": {
+                                "maxItems": 2,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 20
+                                }
+                              },
+                              "result": {
+                                "type": "string",
+                                "enum": [
+                                  "untested",
+                                  "pass",
+                                  "fail",
+                                  "blocked",
+                                  "skipped",
+                                  "invalid"
+                                ]
+                              },
+                              "runId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "runName": {
+                                "type": "string",
+                                "maxLength": 800
+                              },
+                              "finishedAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "variant",
+                              "result",
+                              "runId",
+                              "runName",
+                              "finishedAt"
+                            ],
+                            "additionalProperties": false
+                          }
                         }
                       },
                       "required": [
@@ -27291,6 +27429,7 @@
                         "status",
                         "defaultAssignee",
                         "labels",
+                        "variants",
                         "stepCount",
                         "version",
                         "origin",
@@ -27304,7 +27443,8 @@
                         "source",
                         "sourceRef",
                         "createdBy",
-                        "bugs"
+                        "bugs",
+                        "variantResults"
                       ],
                       "additionalProperties": false
                     },
@@ -27442,6 +27582,41 @@
                       "maxLength": 100,
                       "pattern": "^([a-z0-9][a-z0-9-]{0,63}):([A-Za-z0-9][A-Za-z0-9._:-]{0,31})$"
                     }
+                  },
+                  "variants": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "only",
+                              "not"
+                            ]
+                          },
+                          "codes": {
+                            "minItems": 1,
+                            "maxItems": 50,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 20,
+                              "pattern": "^[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}._-]*[\\p{L}\\p{M}\\p{N}])?$"
+                            }
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "codes"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -29469,6 +29644,14 @@
                             "type": "string",
                             "maxLength": 800
                           },
+                          "variant": {
+                            "maxItems": 2,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 20
+                            }
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -29671,6 +29854,7 @@
                           "projectId",
                           "name",
                           "environment",
+                          "variant",
                           "status",
                           "owner",
                           "counts",
@@ -29811,6 +29995,14 @@
                         "environment": {
                           "type": "string",
                           "maxLength": 800
+                        },
+                        "variant": {
+                          "maxItems": 2,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 20
+                          }
                         },
                         "status": {
                           "type": "string",
@@ -30014,6 +30206,7 @@
                         "projectId",
                         "name",
                         "environment",
+                        "variant",
                         "status",
                         "owner",
                         "counts",
@@ -30070,7 +30263,8 @@
                             "enum": [
                               "draft",
                               "deprecated",
-                              "deleted"
+                              "deleted",
+                              "other_variant"
                             ]
                           }
                         },
@@ -30143,6 +30337,17 @@
                   },
                   "skipInactive": {
                     "type": "boolean"
+                  },
+                  "variant": {
+                    "minItems": 1,
+                    "maxItems": 2,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 20,
+                      "pattern": "^[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}._-]*[\\p{L}\\p{M}\\p{N}])?$"
+                    }
                   },
                   "testerId": {
                     "anyOf": [
@@ -36276,6 +36481,41 @@
                             "additionalProperties": false
                           }
                         },
+                        "variants": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "only",
+                                    "not"
+                                  ]
+                                },
+                                "codes": {
+                                  "minItems": 1,
+                                  "maxItems": 50,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 20,
+                                    "pattern": "^[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}._-]*[\\p{L}\\p{M}\\p{N}])?$"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "codes"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "stepCount": {
                           "type": "integer",
                           "minimum": 0,
@@ -36574,6 +36814,63 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "variantResults": {
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "variant": {
+                                "maxItems": 2,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 20
+                                }
+                              },
+                              "result": {
+                                "type": "string",
+                                "enum": [
+                                  "untested",
+                                  "pass",
+                                  "fail",
+                                  "blocked",
+                                  "skipped",
+                                  "invalid"
+                                ]
+                              },
+                              "runId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "runName": {
+                                "type": "string",
+                                "maxLength": 800
+                              },
+                              "finishedAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "variant",
+                              "result",
+                              "runId",
+                              "runName",
+                              "finishedAt"
+                            ],
+                            "additionalProperties": false
+                          }
                         }
                       },
                       "required": [
@@ -36585,6 +36882,7 @@
                         "status",
                         "defaultAssignee",
                         "labels",
+                        "variants",
                         "stepCount",
                         "version",
                         "origin",
@@ -36598,7 +36896,8 @@
                         "source",
                         "sourceRef",
                         "createdBy",
-                        "bugs"
+                        "bugs",
+                        "variantResults"
                       ],
                       "additionalProperties": false
                     },
@@ -38126,6 +38425,41 @@
                             "additionalProperties": false
                           }
                         },
+                        "variants": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "only",
+                                    "not"
+                                  ]
+                                },
+                                "codes": {
+                                  "minItems": 1,
+                                  "maxItems": 50,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 20,
+                                    "pattern": "^[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}._-]*[\\p{L}\\p{M}\\p{N}])?$"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "codes"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "stepCount": {
                           "type": "integer",
                           "minimum": 0,
@@ -38424,6 +38758,63 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "variantResults": {
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "variant": {
+                                "maxItems": 2,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 20
+                                }
+                              },
+                              "result": {
+                                "type": "string",
+                                "enum": [
+                                  "untested",
+                                  "pass",
+                                  "fail",
+                                  "blocked",
+                                  "skipped",
+                                  "invalid"
+                                ]
+                              },
+                              "runId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "runName": {
+                                "type": "string",
+                                "maxLength": 800
+                              },
+                              "finishedAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "variant",
+                              "result",
+                              "runId",
+                              "runName",
+                              "finishedAt"
+                            ],
+                            "additionalProperties": false
+                          }
                         }
                       },
                       "required": [
@@ -38435,6 +38826,7 @@
                         "status",
                         "defaultAssignee",
                         "labels",
+                        "variants",
                         "stepCount",
                         "version",
                         "origin",
@@ -38448,7 +38840,8 @@
                         "source",
                         "sourceRef",
                         "createdBy",
-                        "bugs"
+                        "bugs",
+                        "variantResults"
                       ],
                       "additionalProperties": false
                     },
@@ -38634,6 +39027,41 @@
                             "additionalProperties": false
                           }
                         },
+                        "variants": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "only",
+                                    "not"
+                                  ]
+                                },
+                                "codes": {
+                                  "minItems": 1,
+                                  "maxItems": 50,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 20,
+                                    "pattern": "^[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}._-]*[\\p{L}\\p{M}\\p{N}])?$"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "codes"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "stepCount": {
                           "type": "integer",
                           "minimum": 0,
@@ -38932,6 +39360,63 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "variantResults": {
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "variant": {
+                                "maxItems": 2,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 20
+                                }
+                              },
+                              "result": {
+                                "type": "string",
+                                "enum": [
+                                  "untested",
+                                  "pass",
+                                  "fail",
+                                  "blocked",
+                                  "skipped",
+                                  "invalid"
+                                ]
+                              },
+                              "runId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "runName": {
+                                "type": "string",
+                                "maxLength": 800
+                              },
+                              "finishedAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "variant",
+                              "result",
+                              "runId",
+                              "runName",
+                              "finishedAt"
+                            ],
+                            "additionalProperties": false
+                          }
                         }
                       },
                       "required": [
@@ -38943,6 +39428,7 @@
                         "status",
                         "defaultAssignee",
                         "labels",
+                        "variants",
                         "stepCount",
                         "version",
                         "origin",
@@ -38956,7 +39442,8 @@
                         "source",
                         "sourceRef",
                         "createdBy",
-                        "bugs"
+                        "bugs",
+                        "variantResults"
                       ],
                       "additionalProperties": false
                     },
@@ -39097,6 +39584,41 @@
                       "maxLength": 100,
                       "pattern": "^([a-z0-9][a-z0-9-]{0,63}):([A-Za-z0-9][A-Za-z0-9._:-]{0,31})$"
                     }
+                  },
+                  "variants": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "only",
+                              "not"
+                            ]
+                          },
+                          "codes": {
+                            "minItems": 1,
+                            "maxItems": 50,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 20,
+                              "pattern": "^[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}._-]*[\\p{L}\\p{M}\\p{N}])?$"
+                            }
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "codes"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -39797,6 +40319,14 @@
                               "completed"
                             ]
                           },
+                          "variant": {
+                            "maxItems": 2,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 20
+                            }
+                          },
                           "result": {
                             "type": "string",
                             "enum": [
@@ -39864,6 +40394,7 @@
                           "runId",
                           "runName",
                           "runStatus",
+                          "variant",
                           "result",
                           "tester",
                           "finishedAt",
@@ -41711,6 +42242,14 @@
                           "type": "string",
                           "maxLength": 800
                         },
+                        "variant": {
+                          "maxItems": 2,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 20
+                          }
+                        },
                         "status": {
                           "type": "string",
                           "enum": [
@@ -41913,6 +42452,7 @@
                         "projectId",
                         "name",
                         "environment",
+                        "variant",
                         "status",
                         "owner",
                         "counts",
@@ -42038,6 +42578,14 @@
                           "type": "string",
                           "maxLength": 800
                         },
+                        "variant": {
+                          "maxItems": 2,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 20
+                          }
+                        },
                         "status": {
                           "type": "string",
                           "enum": [
@@ -42240,6 +42788,7 @@
                         "projectId",
                         "name",
                         "environment",
+                        "variant",
                         "status",
                         "owner",
                         "counts",
@@ -43352,6 +43901,14 @@
                           "type": "string",
                           "maxLength": 800
                         },
+                        "variant": {
+                          "maxItems": 2,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 20
+                          }
+                        },
                         "status": {
                           "type": "string",
                           "enum": [
@@ -43554,6 +44111,7 @@
                         "projectId",
                         "name",
                         "environment",
+                        "variant",
                         "status",
                         "owner",
                         "counts",
@@ -43620,7 +44178,8 @@
                             "enum": [
                               "draft",
                               "deprecated",
-                              "deleted"
+                              "deleted",
+                              "other_variant"
                             ]
                           }
                         },
@@ -43774,6 +44333,14 @@
                           "type": "string",
                           "maxLength": 800
                         },
+                        "variant": {
+                          "maxItems": 2,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 20
+                          }
+                        },
                         "status": {
                           "type": "string",
                           "enum": [
@@ -43976,6 +44543,7 @@
                         "projectId",
                         "name",
                         "environment",
+                        "variant",
                         "status",
                         "owner",
                         "counts",
@@ -44664,6 +45232,14 @@
                           "type": "string",
                           "maxLength": 800
                         },
+                        "variant": {
+                          "maxItems": 2,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 20
+                          }
+                        },
                         "status": {
                           "type": "string",
                           "enum": [
@@ -44866,6 +45442,7 @@
                         "projectId",
                         "name",
                         "environment",
+                        "variant",
                         "status",
                         "owner",
                         "counts",
