@@ -163,11 +163,12 @@ describe('the code index lines', () => {
           },
         }),
         repo(2),
-        repo(3, { leftOut: { files: 0, asText: [], groups: [] } }),
+        repo(3, { leftOut: { files: 0, asText: [{ label: 'Assembler', files: 2 }], groups: [] } }),
         repo(4, { leftOut: { files: 1, asText: [], groups: [{ reason: 'binary', label: null, files: 1 }] } }),
       ],
     })
     expect(html).toContain('7,001 files are not indexed:')
+    expect(html).toContain('2 files are found by the names in them')
     expect(html).toContain('5,000 ignored (tool settings and keys)')
     expect(html).toContain('1,500 more than the index has room for')
     expect(html).toContain('501 .xyz (unknown type)')

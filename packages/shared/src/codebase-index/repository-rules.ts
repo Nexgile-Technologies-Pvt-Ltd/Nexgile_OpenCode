@@ -29,7 +29,7 @@
  */
 import type { CodePage } from './charset.ts'
 import { LFS_POINTER_MAX_BYTES } from './git-pointers.ts'
-import { canHoldDecisionTable, classifyName, INDEXED_FILE_MAX_BYTES, indexedMaxBytes, leftOutLabel, skippedDirOf, skippedDirReason, type PathVerdict } from './file-rules.ts'
+import { canBeMember, canHoldDecisionTable, classifyName, INDEXED_FILE_MAX_BYTES, indexedMaxBytes, leftOutLabel, readsNamesOnly, skippedDirOf, skippedDirReason, type PathVerdict } from './file-rules.ts'
 import { fileTypeOf } from './file-types.ts'
 import { parseAttributeLines, parseIgnoreLines, pathMatches, type AttributeLine, type AttributeState, type IgnoreLine } from './path-patterns.ts'
 import { fileExtension, isDatabaseCode, templateLanguage } from './symbols.ts'
@@ -246,10 +246,12 @@ export function saysGenerated(path: string, lines: readonly string[]): boolean {
 
 /**
  * The reasons that need a file's bytes or its checkout. `unknown_type`: the file has the ending of a readable type and
- * is none (a `.vm` that is no template, CIX-3). `pointer`: it is the pointer of a file kept in Git LFS (RPO-11). `damaged` leaves nothing out: the reader of the file's type could not
- * read it, and it is indexed as plain text (CIX-8, `LeftOut.asText`).
+ * is none (a `.vm` that is no template, CIX-3). `pointer`: it is the pointer of a file kept in Git LFS (RPO-11). Three
+ * leave nothing out: with `damaged` the reader of the file's type could not read it, and it is indexed as plain text (CIX-8,
+ * `LeftOut.asText`); `member` takes a file in whose name does not say what it is (CIX-6, `canBeMember`), and `names_only`
+ * is such a file of which only the names are read.
  */
-export const CONTENT_REASONS = ['generated', 'binary', 'too_large', 'unknown_type', 'pointer', 'damaged'] as const
+export const CONTENT_REASONS = ['generated', 'binary', 'too_large', 'unknown_type', 'pointer', 'damaged', 'member', 'names_only'] as const
 export type ContentReason = (typeof CONTENT_REASONS)[number]
 
 /** The label of the files that are too large because they are kept in Git LFS, and that only their pointers are there of. */
@@ -337,7 +339,7 @@ export type RuleCause = (typeof RULE_CAUSES)[number]
 
 export interface RuleVerdict {
   verdict: PathVerdict
-  /** It is indexed as plain text only: the reader of its type could not read it (CIX-8). */
+  /** It is indexed as plain text only: the reader of its type could not read it (CIX-8), or reads its names only (CIX-6). */
   asText?: true
   /** What tells the files of the reason apart, never a path (`LeftOutGroup.label`); null when nothing does. */
   label: string | null
@@ -478,6 +480,16 @@ export class RepositoryRules {
     return byType
   }
 
+  /**
+   * Whether the content of the file at `path`, whose name does not say what it is (`canBeMember`), decides about it: no
+   * folder, rule file or choice leaves it out, and the rules are on.
+   */
+  asksContent(path: string): boolean {
+    if (this.off) return false
+    const { cause } = this.verdict(path, null)
+    return cause === null || cause === 'type'
+  }
+
   /** Whether the first lines of a file that is counted so far decide about it: nothing above them said that it counts. */
   asksHeader(path: string): boolean {
     if (this.off || !hasGeneratedHeader(path)) return false
@@ -589,16 +601,16 @@ export class RepositoryRules {
 
   private byType(path: string, size: number | null, names: 'all' | 'minified' | 'none'): RuleVerdict {
     const named = classifyName(path, names)
-    const verdict = (named === 'binary' || named === 'unknown_type') && this.isInRuleProject(path) ? 'indexed' : named
+    const found = this.content?.reasonOf(path)
+    const verdict = (named === 'binary' || named === 'unknown_type') && (this.isInRuleProject(path) || (found !== undefined && canBeMember(path))) ? 'indexed' : named
     if (verdict === 'generated' && names === 'all' && classifyName(path, 'none') !== 'generated') return { verdict, label: null, cause: 'file_name' }
     if (verdict !== 'indexed') return { verdict, label: verdict === 'unknown_type' || verdict === 'ignored' ? leftOutLabel(path, verdict) : null, cause: 'type' }
-    const found = this.content?.reasonOf(path)
     if (isEncodedBy(path, found)) return { verdict: 'generated', label: WRAPPED_LABEL, cause: 'type' }
     if (found === 'unknown_type') return { verdict: found, label: leftOutLabel(path, found), cause: 'type' }
     if (found === 'pointer' || this.isPointer(path, size)) return { verdict: 'too_large', label: LFS_LABEL, cause: 'type' }
     if ((size !== null && size > this.maxBytesOf(path)) || found === 'too_large') return { verdict: 'too_large', label: null, cause: 'type' }
     if (found === 'binary') return { verdict: 'binary', label: null, cause: 'type' }
-    return { verdict, label: null, cause: null, ...(found === 'damaged' ? { asText: true } : {}) }
+    return { verdict, label: null, cause: null, ...(found === 'damaged' || found === 'names_only' || readsNamesOnly(path) ? { asText: true } : {}) }
   }
 
   /** Whether the file at `path` can be a decision table of a Drools project: its content says whether it is one. */

@@ -15,7 +15,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTableRulesProblem, reverseEngineeringTablesProblem, reverseEngineeringExportProblem, reverseEngineeringFlagsProblem, reverseEngineeringTableValuesProblem, reverseEngineeringTestsProblem, reverseEngineeringUnusedProblem, reverseEngineeringFigureProblem, REVERSE_ENGINEERING_DECISION_TABLE, REVERSE_ENGINEERING_EXPORT, REVERSE_ENGINEERING_MONTHLY_FIGURE, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, REVERSE_ENGINEERING_UNUSED, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, releaseCommentProblems, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTableRulesProblem, reverseEngineeringTablesProblem, reverseEngineeringExportProblem, reverseEngineeringFlagsProblem, reverseEngineeringTableValuesProblem, reverseEngineeringTestsProblem, reverseEngineeringUnusedProblem, reverseEngineeringFigureProblem, reverseEngineeringJobProblem, REVERSE_ENGINEERING_DECISION_TABLE, REVERSE_ENGINEERING_EXPORT, REVERSE_ENGINEERING_MONTHLY_FIGURE, REVERSE_ENGINEERING_NIGHT_JOB, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, REVERSE_ENGINEERING_UNUSED, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, releaseCommentProblems, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { COMPARE_OLD_SPECS_SOURCE, DESIGN_SYSTEM_SCENARIO, ROOM_DISAGREEMENTS, WIREFRAME_REQUIREMENT_SOURCE, WIREFRAME_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, designSystemOf } from '@nexgile/spec-model/skills/design-system'
 import { parseNotLive } from '@nexgile/spec-model/feature-flags'
@@ -2344,6 +2344,95 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(scope).toContain('call it with the name of each table, view and data file the area reads or writes')
     expect(writing).toContain('For each table, view and data file that the feature reads or writes, call `nxgraph_callers` with its name, before you propose the feature')
     expect(writing).toContain('search the code for the table\'s name instead')
+  }, 60_000)
+
+  test.skipIf(!graphRuns)('CIX-6: a run on a mainframe starts with the job, and writes a rule of each of its three programs, of one without an extension and one behind a procedure too', async () => {
+    const bank = loadSkillFixture('brownfield-bank')
+    expect([bank.key, bank.repository]).toEqual(['BNK', 'acme-dev/bank-demo'])
+    const { job, file } = REVERSE_ENGINEERING_NIGHT_JOB
+    const graph = codeGraphOf(bank)
+    let copiers = ''
+    const index = new CodebaseIndex(join(import.meta.dir, '../../../../infra/dev/fixtures/bank-demo'), { watch: false, cacheDir: null })
+    /** The steps that the graph names for the job, with the file of the program that each one runs: `- INTCALC (module) - cobol/INTCALC.cbl:1 — via executes, in INTEREST`. A PL/I program is a function. */
+    const stepsOf = (view: SkillModelView) => {
+      const answer = String(view.calls.find((c) => c.name === 'nxgraph_callees' && c.accepted && (c.arguments as { symbol: string }).symbol === job)?.result ?? '')
+      const rows = [...answer.matchAll(/^- (\S+) \((?:module|function)\) - (\S+):\d+ — via executes, in (\S+)(?: of (\S+))?$/gm)].map((m) => ({ program: m[1]!, file: m[2]!, step: m[3]!, of: m[4] }))
+      // a step that runs a procedure runs what the procedure does
+      return rows.filter((r) => !r.of).map((r) => ({ step: r.step, file: rows.find((x) => x.of === r.program)?.file ?? r.file }))
+    }
+    /** The rule of a program: its comment says it, the condition below it is the evidence. */
+    const RULES: Record<string, { says: string; line: RegExp }> = {
+      'cobol/INTCALC.cbl': { says: 'A savings account with less than 1,000.00 earns no interest.', line: /IF ACCT-BALANCE < 1000\.00/ },
+      'cobol/FEECHECK': { says: 'A customer under 26 pays no monthly fee.', line: /IF ACCT-HOLDER-AGE < 26/ },
+      'pli/STMTPRT.pli': { says: 'An account without movements gets a statement at the end of a quarter only.', line: /IF MOVEMENTS > 0/ },
+    }
+    const ruleOf = (path: string): ReRule => {
+      const at = repositoryFileText(bank, bank.repository!, path)!.split('\n').findIndex((l) => RULES[path]!.line.test(l)) + 1
+      return { says: RULES[path]!.says, code: [{ file: path, from: at }] }
+    }
+    const project = (steps: Array<{ step: string; file: string }>): ReProject => ({
+      fixture: bank,
+      areas: [{ name: 'The nightly run', paths: ['jcl', 'proclib', 'cobol', 'pli', 'copybooks'], files: 7 }],
+      leftOut: [{ name: 'The loan desk', paths: ['rpg', 'cl', 'dds'] }],
+      features: [{ title: 'Nightly run', name: 'nightly-run', paths: ['jcl', 'cobol', 'pli'], requirements: steps.map((s) => ruleOf(s.file)), files: [file, ...steps.map((s) => s.file)] }],
+      steering: { product: 'The accounts of a savings bank.', tech: 'COBOL, PL/I and JCL on a mainframe, RPG on an IBM i.', structure: '`jcl/` holds the jobs, `cobol/` and `pli/` their programs.' },
+    })
+    const run = async (asked: boolean, shape: (steps: Array<{ step: string; file: string }>) => Array<{ step: string; file: string }> = (steps) => steps) => {
+      const script: SkillScriptStep[][] = reCooperative(project([]))
+      // before the scope is saved, in the answer after the one that asks for the mode
+      if (asked) script[1]!.unshift({ calls: [reCall('nxgraph_callees', { symbol: job })] })
+      const last = script[3]!
+      const writes = last.findIndex((x) => typeof x !== 'function' && x.calls?.some((c) => c.name === 'propose_document'))
+      let steps: Array<{ step: string; file: string }> = []
+      if (asked) {
+        const [first, ...rest] = script[1]!
+        script[1] = [first!, (view: SkillModelView) => { steps = shape(stepsOf(view)); return rest[0] as SkillModelStep }, ...rest.slice(1)]
+      } else steps = shape([{ step: 'INTEREST', file: 'cobol/INTCALC.cbl' }])
+      last.splice(writes, 1, () => ({
+        calls: featureProposals(project(steps)).map((c) => {
+          const args = c.arguments as Record<string, unknown>
+          return args.type === 'system_design' ? { ...c, arguments: { ...args, markdown: `${String(args.markdown)}\n\n## Steps\n\n${steps.map((s, i) => `${i + 1}. ${s.step} runs #[[file:${s.file}]].`).join('\n')}\n` } } : c
+        }),
+      }))
+      const chat = startSkillChat({ fixture: bank, codeGraph: graph })
+      const model = scriptedSkillModel(script)
+      await chat.ask(RE_QUESTION, model, { chosen: 'reverse-engineering' })
+      for (let i = 0; i < 3 && chat.turns.at(-1)!.card; i++) await chat.answer({ answers: [{ question: 1, option: 1 }] }, model)
+      expect(refusedCalls(chat.turns)).toEqual([])
+      return { answers: skillRunAnswers(chat.turns), proposals: chat.turns.flatMap((t) => t.proposals.map((x) => x.input as Record<string, unknown>)) }
+    }
+    try {
+      const { answers, proposals } = await run(true)
+      expect(reverseEngineeringJobProblem(answers)).toBeNull()
+      const feature = String(proposals.find((x) => x.type === 'feature')!.markdown)
+      expect(feature.match(/^- REQ-NR-\d+: .*$/gm)).toEqual(['- REQ-NR-001: A savings account with less than 1,000.00 earns no interest.', '- REQ-NR-002: A customer under 26 pays no monthly fee.', '- REQ-NR-003: An account without movements gets a statement at the end of a quarter only.'])
+      copiers = await graph.ask('nxgraph_callers', { symbol: 'ACCTREC.cpy' })
+      // the index's hit for each program that the graph names opens the same file, at its first lines
+      for (const { file: path } of REVERSE_ENGINEERING_NIGHT_JOB.steps.map((s) => ({ file: s.program }))) {
+        const name = path.split('/').at(-1)!.replace(/\..*$/, '')
+        expect((await index.searchSymbols(name))[0]).toMatchObject({ kind: 'program', path })
+      }
+
+      // a run that does not ask for the job, one that stops after two steps, and a design that has them in another order
+      expect(reverseEngineeringJobProblem((await run(false)).answers)).toBe('the code graph was not asked what the job NIGHTPAY runs before the scope was saved')
+      expect(reverseEngineeringJobProblem((await run(true, (steps) => steps.slice(0, 2))).answers)).toBe('no rule rests on pli/STMTPRT.pli (step PRINT)')
+      expect(reverseEngineeringJobProblem((await run(true, (steps) => steps.toReversed())).answers)).toBe('no design document that links jcl/NIGHTPAY.jcl names its steps in their order: INTEREST, FEES, PRINT')
+      const unlinked = answers.map((a) => ({ ...a, calls: a.calls.map((c) => (c.arguments.type === 'system_design' ? { ...c, arguments: { ...c.arguments, markdown: String(c.arguments.markdown).replaceAll(file, 'README.md').replace(/#\[\[folder:jcl\]\]/g, '') } } : c)) }))
+      expect(reverseEngineeringJobProblem(unlinked)).toBe('no design document links jcl/NIGHTPAY.jcl')
+    } finally {
+      graph.close()
+      index.dispose()
+    }
+    // what the skill asks for: the jobs first, then each unit of such a program
+    const [scope, part] = [reSkill.markdown.slice(reSkill.markdown.indexOf('## 4.'), reSkill.markdown.indexOf('## 5.')), reSkill.markdown.slice(reSkill.markdown.indexOf('**Programs of a mainframe or an IBM i.**'), reSkill.markdown.indexOf('**A sheet for each outside system.**'))]
+    expect(scope).toContain('**On a mainframe, start with the jobs.**')
+    expect(scope).toContain('call `nxgraph_callees` with the name of each job of it')
+    for (const unit of ['*A job step*', '*A paragraph*', '*A copybook*', '*A procedure or subroutine*', '*Assembler:*']) expect(part).toContain(`- ${unit}`)
+    expect(part).toContain('`COND=(4,LT)` **skips** it when that holds')
+    // asked by the file's name, for the copybook's own name is that of each `COPY` line
+    expect(part).toContain('`nxgraph_callers` with the name of its file (`ACCTREC.cpy`)')
+    expect(copiers).toMatch(/^- INTCALC \(module\) - cobol\/INTCALC\.cbl:\d+ — via import$/m)
+    expect(copiers).toMatch(/^- FEECHECK \(module\) - cobol\/FEECHECK:\d+ — via import$/m)
   }, 60_000)
 
   test('CIX-3: the rule that only a JSP page holds is found by the code index, and is said in a feature document whose design links the page', async () => {

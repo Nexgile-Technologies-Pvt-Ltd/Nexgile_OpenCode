@@ -7,7 +7,7 @@ import { DEFAULT_NEW_CODE_SETTINGS, type CodeCoverage, type NewCode, type NewCod
 import { codeSpan } from '../tools/code-span.ts'
 import { indexedPartText } from '../tools/indexed-part-text.ts'
 import { coverageText, longRunText, newCodeOut, newCodeText } from '../tools/get-code-coverage.ts'
-import { leftOutText } from '../tools/left-out-text.ts'
+import { asTextText, leftOutText } from '../tools/left-out-text.ts'
 
 const REPO: RepositoryCoverage = {
   repositoryId: '01900000-0000-7000-8000-000000000001',
@@ -121,7 +121,7 @@ describe('what is not counted (CIX-1)', () => {
       groups: [
         { reason: 'unknown_type', label: '.xyz', files: 1100 },
         { reason: 'dependency', label: 'node_modules', files: 300 },
-        { reason: 'unknown_type', label: '.cbl', files: 40 },
+        { reason: 'unknown_type', label: '.pas', files: 40 },
         { reason: 'generated', label: null, files: 30 },
         { reason: 'generated', label: 'wrapped', files: 14 },
         { reason: 'too_large', label: null, files: 12 },
@@ -135,7 +135,7 @@ describe('what is not counted (CIX-1)', () => {
     }
     const text = coverageText('NEX', coverage([{ ...REPO, leftOut }]))
     expect(text).toContain(
-      '  1,526 files are not counted: 1,100 `.xyz` (unknown type), 300 in `node_modules` (copied or downloaded libraries), 40 `.cbl` (COBOL: the code graph reads it, the search does not), 30 generated (by their name or first lines), 14 encoded by Oracle (wrapped PL/SQL: only the name of the package can be read, its code cannot), 12 over the size limit (4 MB for source code, 512 KB for other files), 10 without an extension (unknown type), 9 of the project\'s own documents, 6 in `.claude` (a tool\'s folder), 3 binary (pictures, fonts, archives, office files), 1 lock file, 1 of other types it does not read.',
+      '  1,526 files are not counted: 1,100 `.xyz` (unknown type), 300 in `node_modules` (copied or downloaded libraries), 40 `.pas` (Pascal and Delphi: the code graph reads it, the search does not), 30 generated (by their name or first lines), 14 encoded by Oracle (wrapped PL/SQL: only the name of the package can be read, its code cannot), 12 over the size limit (4 MB for source code, 512 KB for other files), 10 without an extension (unknown type), 9 of the project\'s own documents, 6 in `.claude` (a tool\'s folder), 3 binary (pictures, fonts, archives, office files), 1 lock file, 1 of other types it does not read.',
     )
     expect(text).toContain('Many files of this repository are of a type the code index does not read, so this percentage says less than it seems')
     expect(coverageText('NEX', coverage([{ ...REPO, leftOut: { ...leftOut, manyUnknown: false } }]))).not.toContain('says less than it seems')
@@ -158,6 +158,20 @@ describe('what is not counted (CIX-1)', () => {
     expect(leftOutText({ files: 1, groups: [{ reason: 'dependency', label: 'a`b', files: 1 }] }, 'indexed')).toBe('1 file is not indexed: 1 in ``a`b`` (copied or downloaded libraries).')
     expect(leftOutText(null, 'indexed')).toBe('')
     expect(leftOutText({ files: 0, groups: [] }, 'counted')).toBe('')
+  })
+
+  test('files of which only the names are read (assembler, CIX-6) are said apart from the damaged ones (CIX-8)', () => {
+    const damaged = { label: 'BPMN', files: 2 }
+    const names = { label: 'Assembler', files: 1200 }
+    expect(asTextText(null)).toBe('')
+    expect(asTextText({ asText: [] })).toBe('')
+    const both = asTextText({ asText: [names, damaged] })
+    expect(both).toStartWith('2 ')
+    expect(both).toContain('`BPMN`')
+    expect(both).not.toMatch(/`BPMN`[^.]*`Assembler`/)
+    expect(both).toEndWith('1,200 `Assembler` files are found by the names in them (sections, entries, macros and labels), and no code graph reads them: read the lines yourself before you say what they do.')
+    expect(asTextText({ asText: [{ ...names, files: 1 }] })).toBe('1 `Assembler` file is found by the names in it (sections, entries, macros and labels), and no code graph reads it: read the lines yourself before you say what it does.')
+    expect(coverageText('NEX', coverage([{ ...REPO, leftOut: { files: 0, asText: [names], manyUnknown: false, groups: [] } }]))).toContain('  1,200 `Assembler` files are found by the names in them')
   })
 })
 

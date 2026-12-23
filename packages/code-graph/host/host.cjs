@@ -346,6 +346,8 @@ const MAX_PARTS = 2000
 
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase()
 const lastPart = name => name.split(/[./]|::/).pop() ?? name
+/** A name as the code writes it: the engine keeps that a job's step names a procedure and not a program. */
+const written = name => name.replace(/^proc:/, '')
 
 /** `findAllSymbols` is the lookup of the engine's own tools. */
 function dataLinks(findAllSymbols) {
@@ -357,7 +359,7 @@ function dataLinks(findAllSymbols) {
     const tails = [...new Set([tail, tail.toLowerCase(), tail.toUpperCase()])]
     return db.prepare(`SELECT from_node_id AS source, reference_kind AS kind, reference_name AS name, line FROM unresolved_refs
       WHERE status = 'failed' AND name_tail IN (${placeholders(tails)}) AND reference_kind IN (${placeholders(DATA_LINKS)}) ORDER BY file_path, line`)
-      .all(...tails, ...DATA_LINKS).filter(ref => sameName(ref.name, name) || (tail === name && sameName(lastPart(ref.name), name)))
+      .all(...tails, ...DATA_LINKS).map(ref => ({ ...ref, name: written(ref.name) })).filter(ref => sameName(ref.name, name) || (tail === name && sameName(lastPart(ref.name), name)))
   }
 
   /**
@@ -382,8 +384,8 @@ function dataLinks(findAllSymbols) {
       if (found.length > 0) return { name, nodes: found, refs: [] }
     }
     const refs = spelled.size === 0 ? undeclared(db, symbol) : []
-    const written = new Set(refs.map(ref => ref.name))
-    return { name: written.size === 1 ? refs[0].name : symbol, nodes: [], refs }
+    const names = new Set(refs.map(ref => ref.name))
+    return { name: names.size === 1 ? refs[0].name : symbol, nodes: [], refs }
   }
 
   /** The package, class or program that `node` is a part of; null for one that stands alone in its file. */
@@ -411,23 +413,40 @@ function dataLinks(findAllSymbols) {
       }
       return [...rows.values()]
     }
-    // Also from inside: a program's paragraphs, a package's procedures
+    // Also from inside: a program's paragraphs, a package's procedures. And a job runs what its procedures run: their steps
+    // are parts of it too
     const ids = new Set(own)
-    for (let level = [...ids]; level.length > 0 && ids.size < MAX_PARTS;) {
-      level = graph.getOutgoingEdgesFrom(level, ['contains']).map(edge => edge.target).filter(id => !ids.has(id))
-      for (const id of level) ids.add(id)
+    const lent = new Map()
+    const depths = new Map([...own].map(id => [id, 0]))
+    for (let level = [...ids], depth = 1; level.length > 0 && ids.size < MAX_PARTS; depth++) {
+      const parts = graph.getOutgoingEdgesFrom(level, ['contains']).map(edge => edge.target)
+      const ran = graph.getOutgoingEdgesFrom(level, ['executes']).map(edge => graph.getNode(edge.target)).filter(node => node?.language === 'jcl')
+      for (const node of ran) if (!ids.has(node.id)) lent.set(node.id, node)
+      level = [...new Set([...parts, ...ran.map(node => node.id)])].filter(id => !ids.has(id))
+      for (const id of level) {
+        ids.add(id)
+        depths.set(id, depth)
+      }
     }
-    const inside = source => (own.has(source) ? null : graph.getNode(source))
+    const inside = source => {
+      if (own.has(source)) return null
+      const node = graph.getNode(source)
+      const whole = node && lent.size > 0 ? wholeOf(graph, node) : null
+      return whole && lent.has(whole.id) ? { name: `${node.name} of ${whole.name}` } : node
+    }
     for (const { source, target, kind } of graph.getOutgoingEdgesFrom([...ids], DATA_LINKS)) {
       const node = graph.getNode(target)
-      if (node) add(`${source}\0${target}`, { node, line: node.startLine, from: inside(source) }, kind)
+      if (node) add(`${source}\0${target}`, { node, line: node.startLine, source, from: inside(source) }, kind)
     }
     for (const source of ids) {
       const uses = db.prepare(`SELECT reference_kind AS kind, reference_name AS name, line, file_path AS file FROM unresolved_refs
         WHERE status = 'failed' AND from_node_id = ? AND reference_kind IN (${placeholders(DATA_LINKS)}) ORDER BY line`).all(source, ...DATA_LINKS)
-      for (const { kind, name, line, file } of uses) add(`${source}\0${name}`, { name, file, line, from: inside(source) }, kind)
+      for (const { kind, name, line, file } of uses) add(`${source}\0${name}`, { name: written(name), file, line, source, from: inside(source) }, kind)
     }
-    return [...rows.values()]
+    // In the order of the code: a job's steps, then those of its procedures
+    const places = graph.getNodesByIds([...new Set([...rows.values()].map(row => row.source))])
+    const order = row => [depths.get(row.source) ?? 0, places.get(row.source)?.startLine ?? 0]
+    return [...rows.values()].map(row => ({ row, at: order(row) })).sort((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1]).map(({ row }) => row)
   }
 
   /** The list in the shape of the engine's own (`- name (kind) - file:line — via link`), or ''. */

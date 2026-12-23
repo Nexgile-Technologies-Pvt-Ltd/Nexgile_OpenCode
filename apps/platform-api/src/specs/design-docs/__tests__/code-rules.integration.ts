@@ -346,6 +346,30 @@ describe('what a runner found', () => {
 describe('the one-time note', () => {
   const note = (who: Person | null, p: Project) => w.call(who, 'POST', `${url(p)}/note-seen`)
 
+  test('what a runner says about files whose names tell nothing is kept: a member counts, and assembler as read by its names (CIX-6)', async () => {
+    const p = await aProject()
+    const files = ['cobol/PAYROLL', 'cobol/NOTES', 'asm/ROUNDUP', 'asm/SAVEREGS.mac']
+    await pushFiles(Object.fromEntries(files.map((f) => [f, `${f}\n`])))
+    try {
+      sharedTrees.clear()
+      // before a runner has read them only `.mac` has a name that could be code
+      expect(await counted(p)).toMatchObject({ files: OWN + 1, groups: { 'unknown_type:': 3 } })
+      const id = Bun.randomUUIDv7()
+      await w.t.admin`
+        insert into workspaces (id, org_id, name, kind, state, provider, owner_user_id, spec_project_id, created_at)
+        values (${id}, ${A}, 'members', 'interactive', 'stopped', 'fake', ${P.owner.userId}, null, ${new Date(w.clock.now)})`
+      await w.t.admin`insert into workspace_repositories (workspace_id, org_id, repository_id, position) values (${id}, ${A}, ${alpha}, 0)`
+      const report = { repositoryId: alpha, commit: 'a'.repeat(40), generated: [], binary: [], tooLarge: [], unknownType: ['cobol/NOTES'], members: ['cobol/PAYROLL'], namesOnly: ['asm/'], cut: false }
+      expect(await w.t.db.withOrg(A, (tx) => keepContentReport(tx, id, report, new Date(w.clock.now)), { name: 'test.report' })).toBe(true)
+      expect(await counted(p)).toMatchObject({ files: OWN + 3, groups: { 'unknown_type:': 1 } })
+      const res = await w.call(P.viewer, 'GET', `${org()}/spec-projects/${p.projectId}/code-coverage`)
+      expect(CodeCoverage.parse(res.body).repositories[0]!.leftOut!.asText).toEqual([{ label: 'Assembler', files: 2 }])
+      await w.t.admin`update workspaces set state = 'deleted', deleted_at = now() where id = ${id}`
+    } finally {
+      await pushFiles(Object.fromEntries(files.map((f) => [f, null])))
+    }
+  })
+
   test('a repository the project had before says how much is no longer counted, until an admin puts it away', async () => {
     const p = await aProject()
     expect((await choicesOf(p)).note).toBe(false)

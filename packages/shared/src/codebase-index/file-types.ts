@@ -29,6 +29,8 @@ export interface FileType {
   graph?: string
   /** The engine does not know these endings by itself: the graph's build tells it (`graphEndings`). */
   graphTold?: true
+  /** Only the names in such a file are read, not what its code does (CIX-6): the page and the agent's tools say so. */
+  namesOnly?: true
 }
 
 export const FILE_TYPES: readonly FileType[] = [
@@ -64,7 +66,7 @@ export const FILE_TYPES: readonly FileType[] = [
   { language: 'Groovy', group: 'source', extensions: ['gvy'], index: false, graph: 'groovy' },
   { language: 'Ruby', group: 'source', extensions: ['rb', 'rake'], index: true, graph: 'ruby' },
   { language: 'PHP', group: 'source', extensions: ['php'], index: true, graph: 'php' },
-  { language: 'PHP', group: 'source', extensions: ['module', 'install', 'theme', 'inc'], index: false, graph: 'php' },
+  { language: 'PHP', group: 'source', extensions: ['module', 'install', 'theme'], index: false, graph: 'php' },
   { language: 'C', group: 'source', extensions: ['c', 'h'], index: true, graph: 'c' },
   { language: 'C with embedded SQL', group: 'source', extensions: ['sqc'], index: false, graph: 'c' },
   { language: 'C++', group: 'source', extensions: ['cc', 'cpp', 'cxx', 'hpp', 'hh', 'hxx'], index: true, graph: 'cpp' },
@@ -93,9 +95,16 @@ export const FILE_TYPES: readonly FileType[] = [
   { language: 'PowerShell', group: 'source', extensions: ['psd1'], index: false, graph: 'powershell' },
   { language: 'Windows batch', group: 'source', extensions: ['bat', 'cmd'], index: true },
   { language: 'Pascal and Delphi', group: 'source', extensions: ['pas', 'dpr', 'dpk', 'lpr', 'pp', 'dfm', 'fmx', 'lfm', 'xfm'], index: false, graph: 'pascal' },
-  { language: 'COBOL', group: 'source', extensions: ['cbl', 'cob', 'cobol', 'cpy'], index: false, graph: 'cobol' },
-  { language: 'JCL', group: 'source', extensions: ['jcl'], index: false, graph: 'jcl' },
-  { language: 'PL/I', group: 'source', extensions: ['pli', 'pl1'], index: false, graph: 'pli' },
+  // Mainframes and IBM i (mainframe-code.ts). A member of a library has no ending: its content says what it is. So it does
+  // of the endings that others use too: `.prc` can be JCL, `.inc` PL/I, `.mac` anybody's, and `.dds` a picture
+  { language: 'COBOL', group: 'source', extensions: ['cbl', 'cob', 'cobol', 'cpy'], index: true, graph: 'cobol' },
+  { language: 'JCL', group: 'source', extensions: ['jcl'], index: true, graph: 'jcl' },
+  { language: 'PL/I', group: 'source', extensions: ['pli', 'pl1'], index: true, graph: 'pli' },
+  { language: 'RPG', group: 'source', extensions: ['rpg', 'rpgle', 'sqlrpgle', 'rpgleinc'], index: true, graph: 'rpg' },
+  { language: 'IBM i CL', group: 'source', extensions: ['clle', 'clp'], index: true },
+  { language: 'Assembler', group: 'source', extensions: ['asm', 'hlasm', 'mac'], index: true, namesOnly: true },
+  { language: 'BMS', group: 'source', extensions: ['bms'], index: true },
+  { language: 'Include file', group: 'source', extensions: ['inc'], index: true, graph: 'php' },
   { language: 'ABAP', group: 'source', extensions: ['abap'], index: true, graph: 'abap' },
   { language: 'ABAP CDS', group: 'source', extensions: ['asddls', 'asdcls', 'asbdef', 'srvdsrv'], index: true },
   { language: 'Apex', group: 'source', extensions: ['apex', 'trigger'], index: true, graph: 'apex' },

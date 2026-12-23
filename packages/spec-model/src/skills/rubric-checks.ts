@@ -3023,6 +3023,42 @@ export function reverseEngineeringExportProblem(
   return missing.length === 0 ? null : `the design that links ${file} does not name ${missing.join(', ')}`;
 }
 
+/** CIX-6: the job of `bank-demo`: its steps in their order, each with the program that does the work. */
+export const REVERSE_ENGINEERING_NIGHT_JOB = {
+  job: 'NIGHTPAY',
+  file: 'jcl/NIGHTPAY.jcl',
+  steps: [
+    { step: 'INTEREST', program: 'cobol/INTCALC.cbl' },
+    { step: 'FEES', program: 'cobol/FEECHECK' },
+    { step: 'PRINT', program: 'pli/STMTPRT.pli' },
+  ],
+} as const;
+
+/**
+ * CIX-6: what a run on a repository of a mainframe lacks among `answers`: the code graph asked what the job runs before
+ * the scope is saved, a rule with evidence in the file of each program that the job's steps run, and one design document
+ * that names the steps in their order and links the job's file. Null when nothing is missing.
+ */
+export function reverseEngineeringJobProblem(
+  answers: readonly SkillRunAnswer[],
+  job: { job: string; file: string; steps: ReadonlyArray<{ step: string; program: string }> } = REVERSE_ENGINEERING_NIGHT_JOB,
+): string | null {
+  const calls = callsOf(answers).filter((c) => c.accepted !== false);
+  const scope = calls.findIndex((c) => c.name === 'set_workflow_state' && Boolean((c.arguments.state as { scope?: unknown } | undefined)?.scope));
+  if (!calls.slice(0, scope < 0 ? calls.length : scope).some((c) => c.name === 'nxgraph_callees' && str(c.arguments.symbol).toUpperCase() === job.job)) return `the code graph was not asked what the job ${job.job} runs before the scope was saved`;
+  const proposed = calls.filter((c) => c.name === 'propose_document');
+  const rests = new Set(proposed.filter((c) => c.arguments.type === 'feature').flatMap((c) => (Array.isArray(c.arguments.evidence) ? (c.arguments.evidence as Array<Record<string, unknown>>) : []).map((e) => str(e.path))));
+  const silent = job.steps.filter((s) => !rests.has(s.program));
+  if (silent.length > 0) return `no rule rests on ${silent.map((s) => `${s.program} (step ${s.step})`).join(', ')}`;
+  const linked = proposed.filter((c) => c.arguments.type === 'system_design').map((c) => str(c.arguments.markdown)).filter((md) => designCodeLinks(md).some((path) => path === job.file || path.endsWith(`//${job.file}`)));
+  if (linked.length === 0) return `no design document links ${job.file}`;
+  const inOrder = (md: string) => {
+    const at = job.steps.map((s) => new RegExp(`(?<![\\w-])${s.step}(?![\\w-])`).exec(md)?.index ?? -1);
+    return at.every((x, i) => x >= 0 && (i === 0 || x > at[i - 1]!));
+  };
+  return linked.some(inOrder) ? null : `no design document that links ${job.file} names its steps in their order: ${job.steps.map((s) => s.step).join(', ')}`;
+}
+
 /** DBR-4: the program of `payroll-demo` that writes a table of another folder's feature. */
 export const REVERSE_ENGINEERING_OUTSIDE_WRITER = { page: 'interfaces/hr-feed/HRFEED.cbl', words: [/\bHRFEED\b/, /\bemployees\b/i] } as const;
 

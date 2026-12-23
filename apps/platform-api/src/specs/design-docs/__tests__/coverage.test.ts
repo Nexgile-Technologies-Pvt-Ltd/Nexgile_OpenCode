@@ -212,7 +212,7 @@ describe('coverageOf', () => {
 
 describe('what is not counted (CIX-1)', () => {
   const MIXED = tree([
-    'README.md', 'src/app.ts', 'rules/a.xyz', 'rules/b.xyz', 'rules/deep/c.XYZ', 'bin/run', 'src/payroll.cbl', 'assets/logo.png', 'bun.lock',
+    'README.md', 'src/app.ts', 'rules/a.xyz', 'rules/b.xyz', 'rules/deep/c.XYZ', 'bin/run', 'src/payroll.pas', 'assets/logo.png', 'bun.lock',
     'node_modules/x/index.js', 'web/node_modules/y/a.xyz', '.gitignore', 'web/app.min.js', '.next/server.js', ['data/big.json', 600 * 1024],
     'docs/specs/shop/requirements.md', 'docs/specs/shop/drawing.png', 'docs/design.md', 'commit:libs/shared', 'link:AGENTS.md', 'link:rules/link.xyz',
   ])
@@ -234,7 +234,7 @@ describe('what is not counted (CIX-1)', () => {
         { reason: 'lock_file', label: null, files: 1 },
         { reason: 'too_large', label: null, files: 1 },
         { reason: 'unknown_type', label: '', files: 1 },
-        { reason: 'unknown_type', label: '.cbl', files: 1 },
+        { reason: 'unknown_type', label: '.pas', files: 1 },
       ],
     })
     expect(n.files + n.leftOut.files).toBe([...MIXED.files.values()].filter((f) => f.type === 'blob' && !f.link).length)

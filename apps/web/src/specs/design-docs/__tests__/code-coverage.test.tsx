@@ -189,6 +189,21 @@ describe('the Code coverage panel', () => {
     expect(view({})).not.toContain('plain text only')
   })
 
+  test('assembler counts and says that what its code does is not read, apart from the damaged files (CIX-6)', () => {
+    const asText = [
+      { label: 'Assembler', files: 1200 },
+      { label: 'BPMN', files: 1 },
+    ]
+    const html = view({ repositories: [{ ...REPO, leftOut: { files: 0, asText, manyUnknown: false, groups: [] } }] })
+    expect(html).toContain('1,200 files are found by the names in them (sections, entries, macros and labels): what their code does is not read')
+    expect(html).toContain('aria-label="Show files: 1,200 Assembler')
+    expect(html).toContain('1 file is searched as plain text only: it is damaged')
+    expect(html.match(/data-read-as-text="\d+"/g)).toEqual(['data-read-as-text="1"', 'data-read-as-text="1200"'])
+    const one = view({ repositories: [{ ...REPO, leftOut: { files: 0, asText: [{ label: 'Assembler', files: 1 }], manyUnknown: false, groups: [] } }] })
+    expect(one).toContain('1 file is found by the names in it (sections, entries, macros and labels): what its code does is not read')
+    expect(one).not.toContain('damaged')
+  })
+
   test('a repository of only .xyz files: 0 files counted, 40 of unknown type; no percentage and no empty panel (CIX-1)', () => {
     const html = view({
       repositories: [{ ...REPO, files: 0, covered: 0, documents: 0, folders: [], uncovered: [], rootFiles: { files: 0, covered: 0 }, leftOut: { files: 40, asText: [], manyUnknown: true, groups: [{ reason: 'unknown_type', label: '.xyz', files: 40 }] } }],

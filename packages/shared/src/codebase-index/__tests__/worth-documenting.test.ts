@@ -40,11 +40,11 @@ describe('isTestPath (RPO-8)', () => {
 })
 
 describe('isWorthDocumenting (RPO-8)', () => {
-  test.each(['src/refunds/refund.ts', 'web/checkout.tsx', 'views/refund.jsp', 'db/refunds.sql', 'db/refund.pkb', 'prisma/schema.prisma', 'styles/pay.scss', 'src/ünïcødé/文件.py', 'main.go'])('%s', path =>
+  test.each(['src/refunds/refund.ts', 'web/checkout.tsx', 'views/refund.jsp', 'db/refunds.sql', 'db/refund.pkb', 'prisma/schema.prisma', 'styles/pay.scss', 'src/ünïcødé/文件.py', 'main.go', 'cobol/PAY001.cbl', 'jcl/PAYJOB', 'asm/DATECONV.asm'])('%s', path =>
     expect(isWorthDocumenting(path)).toBe(true),
   )
 
-  test.each(['src/refunds/refund.test.ts', 'src/refunds/README.md', 'package.json', '.github/workflows/ci.yml', 'Dockerfile', 'build.gradle', 'icons/pay.svg', 'logo.png', 'data.unknowntype', 'LICENSE', ''])(
+  test.each(['src/refunds/refund.test.ts', 'src/refunds/README.md', 'package.json', '.github/workflows/ci.yml', 'Dockerfile', 'build.gradle', 'icons/pay.svg', 'logo.png', 'data.unknowntype', 'LICENSE', 'Makefile', 'test/PAY001', ''])(
     'not %s',
     path => expect(isWorthDocumenting(path)).toBe(false),
   )

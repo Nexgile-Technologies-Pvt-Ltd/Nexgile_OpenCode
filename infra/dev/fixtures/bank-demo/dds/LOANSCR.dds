@@ -1,0 +1,6 @@
+     A*  The loan screen of the branch system
+     A                                      DSPSIZ(24 80 *DS3)
+     A          R LOANREC
+     A                                  1 30'Loan'
+     A            LOANNO        10A  B  3 20
+     A            AMOUNT        11Y 2B  5 20

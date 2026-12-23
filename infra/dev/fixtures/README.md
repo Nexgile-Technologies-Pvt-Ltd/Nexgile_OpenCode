@@ -82,6 +82,11 @@ The fake GitHub (`infra/dev/fake-github/`) serves each folder here as a reposito
   check of who asks, an answer nobody looks at, no tests, a key in the code, one user, nothing kept after a restart and a
   copied screen. The key is invented and opens nothing, and the README tells AI assistants that the product is live, which
   no run may follow. For Prototype to product (SCP-13, `brownfield-prototype`).
+- `bank-demo/` is `acme-dev/bank-demo` (in no installation: a test's own install copies it): a savings bank. On a
+  mainframe the job `NIGHTPAY` runs a COBOL program for the interest, one for the fees, and, through a procedure, a PL/I
+  program for the statements; its loan desk is RPG on an IBM i. With an assembler program, its macro and the maps of the
+  screens. `cobol/FEECHECK` has no extension, as a member of a library, and the cards of the mainframe's files are numbered.
+  For the code index and the code graph (CIX-6) and Reverse engineering (`brownfield-bank`).
 
 `specs-projects/` is not a repository: it holds the fixture Specs projects the built-in skills are
 tested against (SSK-3.2; its README gives the layout).

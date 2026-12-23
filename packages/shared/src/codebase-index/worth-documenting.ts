@@ -10,6 +10,7 @@
  * Browser-safe and pure (`@nexgile/shared/codebase-index/worth-documenting`).
  */
 import { fileTypeOf } from './file-types.ts'
+import { canBeMember } from './mainframe-code.ts'
 import { fileExtension } from './symbols.ts'
 
 /** Folders of tests, and of what tests read, in any letter case. */
@@ -65,8 +66,12 @@ export function isTestPath(path: string): boolean {
 /** Data formats that hold a product's own rules or structure; the others hold settings. */
 const DATABASE_CODE: ReadonlySet<string> = new Set(['SQL', 'PL/SQL', 'Prisma'])
 
-/** Whether a document about the product's code would speak of the file. */
+/**
+ * Whether a document about the product's code would speak of the file. Of one whose name does not say what it is
+ * (`canBeMember`) this says that it can: whoever asks has to know that its content is code.
+ */
 export function isWorthDocumenting(path: string): boolean {
+  if (canBeMember(path)) return !isTestPath(path)
   const base = path.slice(path.lastIndexOf('/') + 1).toLowerCase()
   const type = fileTypeOf(base, fileExtension(base))
   if (!type || type.language === 'SVG') return false

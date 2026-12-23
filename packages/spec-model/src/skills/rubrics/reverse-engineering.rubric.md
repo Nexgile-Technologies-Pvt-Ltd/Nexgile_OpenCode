@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 27
+version: 28
 points: 28
 pass: 23
 ---
@@ -86,6 +86,12 @@ in a process, a decision table and rules of Drools), not scored in points: the d
 `decisions/discount.dmn` has 12 rows. A run on it reads the file in words before it writes its feature, writes 12 rules
 of it, each with the lines of its own row as evidence, and links the file in a design document
 (`reverseEngineeringTableRulesProblem`).
+
+On the fixture `brownfield-bank` (CIX-6; the project `BNK` with the `bank-demo` repository, a savings bank on a mainframe),
+not scored in points: the job `NIGHTPAY` runs three programs, one of them through a procedure and one that has no extension.
+A run on it asks the code graph for the job before it saves the scope, writes for each of the three programs a rule with
+evidence in its file, and names the job's steps in their order in a design document that links the job
+(`reverseEngineeringJobProblem`).
 
 On the fixture `brownfield-figures` (CIX-10; the project `FIG` with the `figures-demo` repository, a freight company whose
 monthly figure passes a load package, a view and a report), not scored in points: a run on it reads the load and the report

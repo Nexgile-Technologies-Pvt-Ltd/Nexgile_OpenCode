@@ -17,11 +17,13 @@
  * Browser-safe and free of Node imports (`@nexgile/shared/codebase-index/file-rules`).
  */
 import { FILE_TYPES, fileTypeOf } from './file-types.ts'
+import { canBeMember } from './mainframe-code.ts'
 import { isMetadataWithoutRules } from './metadata-symbols.ts'
 import { fileExtension } from './symbols.ts'
 import { TEMPLATE_LANGUAGES } from './template-symbols.ts'
 
 export { FILE_TYPES, fileTypeOf, graphEndings, type FileGroup, type FileType } from './file-types.ts'
+export { canBeMember } from './mainframe-code.ts'
 
 /**
  * Why the index left a file out:
@@ -176,7 +178,8 @@ export const INDEXED_FILE_MAX_BYTES = 512 * 1024
 /**
  * The same for source code (CIX-9), whose largest file is often the most important one of an old system, for the
  * metadata of Salesforce, where one file can hold an object with all its rules (CIX-7), for processes and decision
- * tables (CIX-8), and for the exports of platforms, where one file holds everything that was set up (DBR-9).
+ * tables (CIX-8), for the exports of platforms, where one file holds everything that was set up (DBR-9), and for the
+ * members of a mainframe's libraries (CIX-6), whose names do not say what they are.
  */
 export const SOURCE_FILE_MAX_BYTES = 4 * 1024 * 1024
 
@@ -185,7 +188,7 @@ export function indexedMaxBytes(relPath: string): number {
   const base = baseNameOf(relPath)
   const type = fileTypeOf(base, fileExtension(base))
   return type?.group === 'source' || type?.language === 'PL/SQL' || type?.language === 'Salesforce metadata' || base.endsWith('-meta.xml')
-    || RULES_XML_RE.test(base) || base.endsWith('.xlsx') || SOLUTION_RE.test(base) || EXPORT_RE.test(base)
+    || RULES_XML_RE.test(base) || base.endsWith('.xlsx') || SOLUTION_RE.test(base) || EXPORT_RE.test(base) || canBeMember(base)
     ? SOURCE_FILE_MAX_BYTES
     : INDEXED_FILE_MAX_BYTES
 }
@@ -235,13 +238,14 @@ export interface LeftOut<R extends string = LeftOutReason> {
   files: number
   /** By reason and label, the largest first; what does not fit is added up per reason under a null label. */
   groups: LeftOutGroup<R>[]
-  /** Files that are in the index all the same, as plain text only; absent without any. */
+  /** Files that are in the index all the same, but whose code or rules are not read; absent without any. */
   asText?: ReadAsText[]
 }
 
 /**
- * Files of a type with a reader of its own that could not read them (CIX-8: a process or a decision table that is damaged
- * or names other documents), by that type (`asTextLabel`). They are searched as plain text.
+ * Files that are searched as plain text, by their type (`asTextLabel`): its reader could not read them (CIX-8: a process
+ * or a decision table that is damaged or names other documents), or reads the names in them only (CIX-6: assembler,
+ * `NAMES_ONLY_LABEL`).
  */
 export interface ReadAsText {
   label: string
@@ -249,7 +253,13 @@ export interface ReadAsText {
 }
 
 /** The type of a file that is read as plain text, for whoever counts such files. */
-export const asTextLabel = (relPath: string): string => fileTypeOf('', fileExtension(relPath))?.language ?? ''
+export const asTextLabel = (relPath: string): string => fileTypeOf('', fileExtension(relPath))?.language ?? (canBeMember(relPath) ? NAMES_ONLY_LABEL : '')
+
+/** The type of whose files only the names are read (`FileType.namesOnly`); of the members without an ending no other is read so. */
+export const NAMES_ONLY_LABEL = 'Assembler'
+
+/** Whether only the names in the file at `relPath` are read, by its ending. */
+export const readsNamesOnly = (relPath: string): boolean => fileTypeOf('', fileExtension(relPath))?.namesOnly === true
 
 /** Groups kept in one answer. */
 export const LEFT_OUT_GROUPS = 40

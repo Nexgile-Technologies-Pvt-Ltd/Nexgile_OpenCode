@@ -73,11 +73,11 @@ registerContextProvider({
 })
 
 /**
- * What `#codebase` takes as its argument: a code identifier (`parseConfig`, `max_retries`), a
- * path (`src/cart.ts`) or "quoted text". Any other word after it is just the message, which is
+ * What `#codebase` takes as its argument: a code identifier (`parseConfig`, `max_retries`, COBOL's `2100-CALC-NET` in
+ * capitals: `follow-up` is a word of the message), a path (`src/cart.ts`) or "quoted text". Any other word after it is just the message, which is
  * what it searches with when there is no argument (`#codebase how are discounts applied?`).
  */
-export const CODEBASE_ARGUMENT_PATTERN = /^(?:[A-Za-z_$][\w$]*(?:_|[a-z0-9][A-Z])[\w$]*|[\w$@-]+(?:[./:]+[\w$@-]+)+|.*\s.*)$/
+export const CODEBASE_ARGUMENT_PATTERN = /^(?:[A-Za-z_$][\w$]*(?:_|[a-z0-9][A-Z])[\w$]*|(?=[\d_-]*[A-Z])[A-Z\d_]+(?:-[A-Z\d_]+)+|[\w$@-]+(?:[./:]+[\w$@-]+)+|.*\s.*)$/
 
 /** The `#` menu row for `#codebase`: index state of the composer's project folder. */
 export function codebaseMenuStatus(status: ChatContextStatus | null): ChatContextProviderStatus | null {

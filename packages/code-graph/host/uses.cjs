@@ -62,6 +62,8 @@ const plain = name => lower(name).replaceAll('::', '.')
 const short = text => (text.length > MAX_NAME ? `${text.slice(0, MAX_NAME - 1)}…` : text)
 /** The engine writes a routine's number of arguments behind its name. */
 const withoutCount = name => name.replace(/\/\d+$/, '')
+/** And that a job's step names a procedure and not a program. */
+const withoutKind = name => name.replace(/^proc:/, '')
 
 /** What a symbol is, in words the page has names for. */
 function what(node) {
@@ -129,7 +131,7 @@ function reader({ graph, db }, view, hiddenFiles) {
 
   const refsNamed = tail => db.prepare(`SELECT from_node_id AS source, reference_kind AS kind, reference_name AS name, line, language FROM unresolved_refs
     WHERE status = 'failed' AND name_tail IN (?, ?, ?) AND reference_kind IN (${UNDECLARED.map(() => '?').join(',')}) ORDER BY file_path, line LIMIT 20000`)
-    .all(tail, lower(tail), tail.toUpperCase(), ...UNDECLARED).map(ref => ({ ...ref, name: withoutCount(ref.name) }))
+    .all(tail, lower(tail), tail.toUpperCase(), ...UNDECLARED).map(ref => ({ ...ref, name: withoutKind(withoutCount(ref.name)) }))
 
   // -------------------------------------------------------------------------------------------------------------
   // The things of a name

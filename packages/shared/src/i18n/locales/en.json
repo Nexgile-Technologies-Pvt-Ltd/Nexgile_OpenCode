@@ -16980,6 +16980,8 @@
   "specs.leftOut.metadata": "{{files}} of Salesforce metadata without rules (page layouts, translations, version files)",
   "specs.leftOut.more_one": "Show {{reasons}} more reason",
   "specs.leftOut.more_other": "Show {{reasons}} more reasons",
+  "specs.leftOut.namesOnly_one": "{{files}} file is found by the names in it (sections, entries, macros and labels): what its code does is not read",
+  "specs.leftOut.namesOnly_other": "{{files}} files are found by the names in them (sections, entries, macros and labels): what their code does is not read",
   "specs.leftOut.noExtension": "{{files}} without an extension (unknown type)",
   "specs.leftOut.noFiles": "These files are not there any more. Refresh the coverage.",
   "specs.leftOut.otherTypes": "{{files}} of other unknown types",

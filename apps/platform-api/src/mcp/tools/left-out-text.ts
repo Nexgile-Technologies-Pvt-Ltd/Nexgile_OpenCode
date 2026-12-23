@@ -5,7 +5,7 @@
  * the code graph does is named with its language, so the agent asks the graph before it reads such files one by one.
  */
 import type { CoverageLeftOutReason } from '@nexgile/platform-client'
-import { fileTypeOf, INDEXED_FILE_MAX_BYTES, METADATA_LABEL, SOURCE_FILE_MAX_BYTES } from '@nexgile/shared/codebase-index/file-rules'
+import { fileTypeOf, INDEXED_FILE_MAX_BYTES, METADATA_LABEL, NAMES_ONLY_LABEL, SOURCE_FILE_MAX_BYTES } from '@nexgile/shared/codebase-index/file-rules'
 import { ATTRIBUTES_FILE, IGNORE_FILE, LFS_LABEL, WRAPPED_LABEL } from '@nexgile/shared/codebase-index/repository-rules'
 import { codeSpan } from './code-span.ts'
 
@@ -80,11 +80,18 @@ export function leftOutText(leftOut: { files: number; groups: readonly LeftOutRo
 
 /**
  * The files that are searched as plain text because the reader of their type could not read them (CIX-8), so that the
- * agent does not take a process or a decision table for read; '' without any.
+ * agent does not take a process or a decision table for read, and those of which only the names are read (assembler,
+ * CIX-6); '' without any.
  */
 export function asTextText(leftOut: { asText: ReadonlyArray<{ label: string; files: number }> } | null): string {
-  if (!leftOut || leftOut.asText.length === 0) return ''
-  const total = leftOut.asText.reduce((n, r) => n + r.files, 0)
-  const rows = leftOut.asText.map((r) => `${number(r.files)} ${codeSpan(r.label)}`)
+  const byNames = leftOut?.asText.find((r) => r.label === NAMES_ONLY_LABEL)
+  const names = byNames ? `${number(byNames.files)} ${codeSpan(byNames.label)} ${byNames.files === 1 ? 'file is' : 'files are'} found by the names in ${byNames.files === 1 ? 'it' : 'them'} (sections, entries, macros and labels), and no code graph reads ${byNames.files === 1 ? 'it' : 'them'}: read the lines yourself before you say what ${byNames.files === 1 ? 'it does' : 'they do'}.` : ''
+  return [damagedText(leftOut?.asText.filter((r) => r !== byNames) ?? []), names].filter(Boolean).join(' ')
+}
+
+function damagedText(asText: ReadonlyArray<{ label: string; files: number }>): string {
+  if (asText.length === 0) return ''
+  const total = asText.reduce((n, r) => n + r.files, 0)
+  const rows = asText.map((r) => `${number(r.files)} ${codeSpan(r.label)}`)
   return `${number(total)} ${total === 1 ? 'file is' : 'files are'} searched as plain text only, because ${total === 1 ? 'it is' : 'they are'} damaged or ${total === 1 ? 'names' : 'name'} other documents: ${rows.join(', ')}. No rule was read in ${total === 1 ? 'it' : 'them'}: say so in your answer.`
 }

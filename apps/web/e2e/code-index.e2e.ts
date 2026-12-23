@@ -45,6 +45,10 @@
  * condition of a business rule and the row of a table with the program that reads it, in words; nobody who set them up reaches the
  * model or the page, even when somebody asks. A damaged export is left out and named.
  *
+ * CIX-6: a savings bank on a mainframe (`bank-demo`), with a member in EBCDIC on top. Members without an extension are counted
+ * once the runner has read them, assembler is said to be read by its names only, a paragraph is found by its name, and the
+ * agent's `nxgraph_callees` of the job lists its programs in the order of its steps.
+ *
  * RPO-11: a repository with submodules. A workspace that does not have the submodule's repository says so; one that has it
  * checks the submodule out, `#codebase` attaches a passage of a file in it, and the hostile address stays named. A file
  * kept in Git LFS is counted as a large file.
@@ -853,6 +857,126 @@ test.describe('the code index of a workspace', () => {
     await ask('Who created and changed the update set of purchasing, sys_created_by, Lind and Tom?')
     expect(JSON.stringify(model.requests.map(r => r.body))).not.toMatch(people)
     expect(await page.locator('body').innerText()).not.toMatch(people)
+  })
+
+  test('CIX-6: a bank on a mainframe: members without an extension are told by their text, assembler is named as read by its names, a paragraph is found by its name, and a job is answered with its programs', async ({ page, browser, org, addMember, signInAs, fakeGithub, scriptedModel }, testInfo) => {
+    test.setTimeout(600_000)
+    const bank = (await fakeGithub.installApp(org, { repositories: ['bank-demo'] })).repositories[0]!
+    // a member that was copied without conversion, and two files that are no program
+    await fakeGithub.pushCommit(bank.fullName, {
+      'cobol/GEBUEHR': onMainframe('       IDENTIFICATION DIVISION.\n       PROGRAM-ID. GEBUEHR.\n      * EINE GEBÜHR FÜR ÜBERWEISUNGEN.\n       PROCEDURE DIVISION.\n       0100-GEBUEHR-PRUEFEN.\n           GOBACK.\n'),
+      'cobol/NOTES': 'what is still to do\n',
+      'tools/build.mac': 'macroScript Build category:"Tools" ( print "a" )\n',
+    }, 'A member in EBCDIC and two other files')
+    const projectId = await asOwner(org, async client => {
+      const project = await client.call('specs.projects.create', { params: { orgId: org.id }, body: { name: 'Savings bank', key: 'BNK', visibility: 'organisation' } })
+      await client.call('specs.repositories.connect', { params: { orgId: org.id, projectId: project.id }, body: { gitRepositoryId: bank.id } })
+      return project.id
+    })
+    const coverage = () => asOwner(org, async client => (await client.call('specs.designDocs.coverage', { params: { orgId: org.id, projectId } })).repositories[0]!)
+    // before a runner has read the repository only names count: a member and a screen of IBM i have none, any `.mac` has one
+    await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [1_000] }).toBe(14)
+    const ws = await asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name: 'bank', repositoryIds: [bank.id] } })).workspace)
+    const indexed = () => asOwner(org, async client => (await client.call('workspaces.codeIndex.get', { params: { orgId: org.id, workspaceId: ws.id } })).repositories[0]!)
+    await expect.poll(async () => (await indexed()).state, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe('ready')
+    const asText = [{ label: 'Assembler', files: 2 }]
+    const before = await indexed()
+    expect([before.fileCount, before.leftOut]).toEqual([15, { files: 3, groups: [{ reason: 'unknown_type', label: '', files: 2 }, { reason: 'unknown_type', label: '.mac', files: 1 }], asText }])
+    await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [2_000] }).toBe(15)
+
+    // the project names the code page: the member comes in
+    await page.goto(specsPaths.settings(org.slug, 'BNK', 'repositories'))
+    const setting = page.locator(`[data-code-page-of="${bank.fullName}"]`)
+    await setting.locator('[data-code-page-select]').selectOption('ibm1141')
+    await setting.locator('[data-code-page-save]').click()
+    await expect(setting.locator('[data-code-page-notice]')).toContainText('Saved.')
+    await expect.poll(async () => (await indexed()).fileCount, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe(16)
+    await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [2_000] }).toBe(16)
+    // two of 18 files are of no type that the index knows: more than a tenth
+    expect((await coverage()).leftOut).toEqual({ ...(await indexed()).leftOut!, manyUnknown: true })
+
+    const sentence = '2 files are found by the names in them (sections, entries, macros and labels): what their code does is not read'
+    await openCodeIndex(page, org, ws)
+    await expect(line(page, bank.fullName).locator('[data-code-index-line]')).toHaveText(/^Ready, 16 files, at /)
+    await expect(line(page, bank.fullName).locator('[data-read-as-text="2"]')).toContainText(sentence)
+    await expect(line(page, bank.fullName).locator('[data-left-out-row]')).toHaveText(['1 without an extension (unknown type)', '1 .mac (unknown type)', '2 Assembler'])
+    await expectNoSeriousViolations(page)
+    await screenshot(page, testInfo, 'code-index-bank.png')
+
+    // the coverage panel says the same, and names the files by keyboard; it fits a phone
+    await page.setViewportSize({ width: 320, height: 720 })
+    const design = `${specsPaths.project(org.slug, 'BNK')}/design`
+    await page.goto(design)
+    const names = page.locator('[data-read-as-text="2"]')
+    await expect(names).toContainText(sentence, { timeout: 30_000 })
+    await names.getByRole('button', { name: /^Show files: / }).focus()
+    await page.keyboard.press('Enter')
+    await expect(names.locator('[data-left-out-names="open"] li')).toHaveCount(2)
+    expect((await names.locator('[data-left-out-names="open"] li').allInnerTexts()).sort()).toEqual(['asm/DATECONV.asm', 'asm/SAVEREGS.mac'])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    await testInfo.attach('coverage-bank-320.png', { body: await names.screenshot(), contentType: 'image/png' })
+    await expectNoSeriousViolations(page)
+    await page.setViewportSize({ width: 1280, height: 720 })
+    // whoever may open the page reads the same; a person of another organisation and nobody signed in read nothing
+    const api = `/api/v1/orgs/${org.id}/spec-projects/${projectId}/code-coverage`
+    for (const [email, role] of [['admin@acme.test', 'admin'], ['editor@acme.test', 'editor'], ['viewer@acme.test', 'viewer'], ['owner@globex.test', null]] as const) {
+      if (role) await addMember(org, email, role)
+      const other = await (await browser.newContext()).newPage()
+      try {
+        await signInAs(other, email, design)
+        await other.goto(design)
+        if (role) await expect(other.locator('[data-read-as-text="2"]')).toContainText(sentence, { timeout: 30_000 })
+        else {
+          await expect(other.locator('main')).toBeVisible()
+          await expect(other.locator('[data-coverage-summary]')).toHaveCount(0)
+          expect((await other.request.get(api)).status()).toBe(404)
+        }
+      } finally {
+        await other.context().close()
+      }
+    }
+    const nobody = await browser.newContext()
+    expect((await nobody.request.get(api)).status()).toBe(401)
+    await nobody.close()
+
+    // a chat of the workspace: the person asks by a paragraph's name, the model asks the code graph what the job runs
+    const asked = [{ symbol: 'NIGHTPAY' }, { symbol: 'loanRate' }]
+    const model = await scriptedModel(requestBody => {
+      if (!lastUserText(requestBody).includes('CIX6_JOB')) return undefined
+      const callees = offeredToolName(requestBody, /nxgraph_callees$/)
+      if (!callees) return { content: 'No code graph tool.' }
+      const next = asked[toolResultTexts(requestBody).length]
+      return next ? { toolCalls: [{ name: callees, arguments: next }] } : { content: 'CIX6 answered.' }
+    }, { reply: 'Hello.' })
+    await page.goto(`/o/${org.slug}/agents/w/${ws.id}`)
+    await trustAndOpen(page, model)
+    await page.getByTestId('project-threads-button').click()
+    await page.getByTestId('threads-panel-new-chat').click()
+    const composer = page.locator('[contenteditable="true"]').first()
+    await expect(composer).toBeVisible({ timeout: 30_000 })
+    const details = page.getByRole('button', { name: en('sessionDetails.close') })
+    if (await details.isVisible()) await details.click()
+    await composer.click()
+    await page.keyboard.type('#codeb')
+    await page.getByRole('option', { name: /^#\s*codebase\b/ }).click({ timeout: 60_000 })
+    await expect(composer).toHaveText(/#codebase\s*$/)
+    await page.keyboard.type('what do 2100-CALC-INTEREST and 0100-GEBUEHR-PRUEFEN do CIX6_JOB')
+    await page.getByRole('button', { name: en('shortcuts.sendMessage') }).click()
+    await expect(page.getByText('CIX6 answered.')).toBeVisible({ timeout: 180_000 })
+    const own = model.requests.map(r => r.body as { tools?: unknown[] } | null).filter(b => (b?.tools?.length ?? 0) > 0 && lastUserText(b).includes('CIX6_JOB'))
+    // the paragraph at its own line, with the numbers of the cards as the file has them; the member of code page 1141 with its umlauts
+    const attached = lastUserText(own[0])
+    expect(attached).toMatch(/### cobol\/INTCALC\.cbl:43-\d+ \(2100-CALC-INTEREST\)\n/)
+    expect(attached).toContain('004300 2100-CALC-INTEREST.')
+    expect(attached).toMatch(/### cobol\/GEBUEHR:1-\d+ [^\n]*\nThe file is in [^\n]*IBM-1141[^\n]*, not in UTF-8\./)
+    expect(attached).toContain('EINE GEBÜHR FÜR ÜBERWEISUNGEN.')
+    // the job's programs in the order of its steps: one without an extension, and one behind a procedure
+    const [job, offer] = toolResultTexts(own.at(-1))
+    const runs = [...job!.matchAll(/^- (\S+) \((?:module|function)\) - (\S+):\d+ — via executes, in (.+)$/gm)].map(m => m.slice(1))
+    expect(runs).toEqual([['INTCALC', 'cobol/INTCALC.cbl', 'INTEREST'], ['FEECHECK', 'cobol/FEECHECK', 'FEES'], ['STMTPROC', 'proclib/STMTPROC.prc', 'PRINT'], ['STMTPRT', 'pli/STMTPRT.pli', 'PRINT of STMTPROC']])
+    // and what an RPG procedure calls, in its own file and in another
+    expect(offer).toMatch(/^- rateByTerm \(\w+\) - rpg\/LOANRATE\.rpgle:\d+/m)
+    expect(offer).toMatch(/^- printOffer \(\w+\) - rpg\/PRINTOFR\.rpgle:\d+/m)
   })
 
   test('RPO-11: a submodule is searched when its repository is in the workspace, and named as not read when it is not; a pointer of Git LFS is a large file', async ({ page, org, fakeGithub, scriptedModel }, testInfo) => {

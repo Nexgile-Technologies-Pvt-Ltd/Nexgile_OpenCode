@@ -1,0 +1,13 @@
+ /* Prints the statement of an account. Step 3 of job NIGHTPAY. */
+ STMTPRT: PROC OPTIONS(MAIN);
+   %INCLUDE MOVEMENT;
+   DCL MONTH FIXED DEC(2);
+   DCL MOVEMENTS FIXED BIN(31) INIT(0);
+
+   /* An account without movements gets a statement at the end of a quarter only. */
+   IF MOVEMENTS > 0 | MOD(MONTH, 3) = 0 THEN CALL PRINT_STATEMENT;
+
+   PRINT_STATEMENT: PROC;
+     PUT FILE(STMTOUT) EDIT(MOVE_TEXT, MOVE_AMOUNT) (A(30), F(12,2));
+   END PRINT_STATEMENT;
+ END STMTPRT;

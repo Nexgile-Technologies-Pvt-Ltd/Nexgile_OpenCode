@@ -229,6 +229,32 @@ END refund_api;
     expect(pack).toContain('- refunds (struct) - refunds.sql:1 — via reads, in OPEN_REFUNDS')
   }, 60_000)
 
+  it('answers a job with what its procedures run, in the order of its steps, and a procedure that is not here with the step that names it', async () => {
+    const [jobs, jobStore] = [join(dir, 'jobs'), join(dir, 'jobs-store')]
+    mkdirSync(jobs, { recursive: true })
+    const program = (name: string) => ['IDENTIFICATION DIVISION.', `PROGRAM-ID. ${name}.`, 'PROCEDURE DIVISION.', 'A-MAIN.', '    GOBACK.', ''].map(line => `       ${line}`).join('\n')
+    const files = {
+      'NIGHT.jcl': "//NIGHT    JOB (ACCT),'NIGHT'\n//LOAD     EXEC PGM=ZLOAD\n//PRINT    EXEC STMTS\n//SEND     EXEC PROC=ELSEWHER\n",
+      // the inner procedure names the outer one again: a circle is followed once
+      'STMTS.jcl': '//STMTS    PROC\n//SORT     EXEC PROC=INNER\n//WRITE    EXEC PGM=BWRITE\n//         PEND\n',
+      'INNER.jcl': '//INNER    PROC\n//LAST     EXEC PGM=AINNER\n//AGAIN    EXEC PROC=STMTS\n//         PEND\n',
+      'ZLOAD.cbl': program('ZLOAD'),
+      'BWRITE.cbl': program('BWRITE'),
+      'AINNER.cbl': program('AINNER'),
+    }
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(jobs, name), text)
+    expect(build({ root: jobs, store: jobStore }).last?.type).toBe('done')
+    const [job, procedure, missing] = await ask(jobStore, jobs, [
+      ['nxgraph_callees', { symbol: 'NIGHT' }],
+      ['nxgraph_callees', { symbol: 'STMTS' }],
+      ['nxgraph_callers', { symbol: 'ELSEWHER' }],
+    ])
+    const rows = (answer: string | undefined) => answer!.split('\n').filter(line => line.startsWith('- ')).map(line => line.replace(/ - \S+ — via executes, in /, ' in '))
+    expect(rows(job)).toEqual(['- ZLOAD (module) in LOAD', '- STMTS (module) in PRINT', '- ELSEWHER (not declared in this repository) in SEND', '- INNER (module) in SORT of STMTS', '- BWRITE (module) in WRITE of STMTS', '- AINNER (module) in LAST of INNER', '- STMTS (module) in AGAIN of INNER'])
+    expect(rows(procedure).slice(0, 3)).toEqual(['- INNER (module) in SORT', '- BWRITE (module) in WRITE', '- AINNER (module) in LAST of INNER'])
+    expect(rows(missing)).toEqual(['- SEND (function) in NIGHT'])
+  }, 60_000)
+
   it('follows them in an impact and names them in an exploration', async () => {
     const [table, undeclared, explore] = await ask(store, root, [
       ['nxgraph_impact', { symbol: 'refunds' }],
