@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { CODE_IMPORT_LIMITS, type CodeImport, type CodeImportVersion, type PlatformClient } from '@nexgile/platform-client'
 import { FileUp } from 'lucide-react'
 import { formatBytes, formatDateTime, formatNumber, formatPercent } from '../../format'
-import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
 import { SpecsProblemNotice } from '../components/parts'
@@ -97,7 +97,6 @@ export function UploadExport({ to, client, label, name, primary = false, waiting
     if (mine.signal.aborted) requestAnimationFrame(() => button.current?.focus())
   }
 
-  const Button = primary ? PrimaryButton : SecondaryButton
   return (
     <div className="flex min-w-0 flex-col items-start gap-2" data-import-upload="">
       <input
@@ -123,10 +122,11 @@ export function UploadExport({ to, client, label, name, primary = false, waiting
           <SecondaryButton onClick={() => running.current?.abort()} data-import-stop="">{t('specs.database.upload.stop')}</SecondaryButton>
         </div>
       ) : waiting ? null : (
-        <Button ref={button} className="gap-2" onClick={() => input.current?.click()} aria-label={name} data-import-choose="">
+        // one element whatever it looks like: the first import changes that, and the focus must stay on it
+        <button ref={button} type="button" className={`${primary ? PRIMARY_BUTTON_CLASS : SECONDARY_BUTTON_CLASS} gap-2`} onClick={() => input.current?.click()} aria-label={name} data-import-choose="">
           <FileUp aria-hidden="true" className="size-4 shrink-0" />
           {label}
-        </Button>
+        </button>
       )}
       <SpecsProblemNotice problem={problem} />
     </div>

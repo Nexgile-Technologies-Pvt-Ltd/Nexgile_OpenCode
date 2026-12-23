@@ -22,6 +22,7 @@ import { ImportedChanges, ImportedCode } from '../ImportedFile'
 import {
   changedLines,
   comparisonIsWorking,
+  databaseWithVersion,
   exportTime,
   hostedRepositories,
   IMPORT_FAILURE_KEYS,
@@ -181,6 +182,10 @@ describe('words', () => {
 })
 
 describe('addresses', () => {
+  test('the database with its version, once by name', () => {
+    expect([databaseWithVersion('postgresql', '17.2'), databaseWithVersion('mariadb', '11.4.2-MariaDB'), databaseWithVersion('oracle', 'Oracle Database 19c'), databaseWithVersion('db2', '')]).toEqual(['PostgreSQL 17.2', '11.4.2-MariaDB', 'Oracle Database 19c', 'Db2'])
+  })
+
   test('an import, one of its versions and a file, whose path is in the query: a path that ends in .sql is a file for the web server', () => {
     expect(databaseImportPath('acme', 'NEX', ID)).toBe(`/o/acme/specs/NEX/database/${ID}`)
     expect(databaseImportPath('acme', 'NEX', ID, 3)).toBe(`/o/acme/specs/NEX/database/${ID}?version=3`)

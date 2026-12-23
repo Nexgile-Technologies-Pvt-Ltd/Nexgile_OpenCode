@@ -7,6 +7,8 @@
  * - A routine that differs from the project's repository and one that is only in the database are listed; spaces, comments
  *   and capitals count for nothing. A push compares again.
  * - Links into an import are checked and count for coverage, as with any repository.
+ * - A scripted run of an agent: its runner's clone holds the trigger, a search finds the rule there, and the feature it
+ *   proposes over MCP has the exported file and its lines as evidence.
  * - `git clone` and `git fetch` with the token of a workspace; no other workspace, organisation or name; a push is told
  *   why it cannot be.
  * - An import is in no list of the organisation's repositories, no work runs in it and no specs are exported to it.
@@ -19,6 +21,8 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { CODE_IMPORT_LIMITS, CodeComparison, CodeImportDetail, CodeImportFile, CodeImportList, CodeImportUpload, CodeImportVersionDetail } from '@nexgile/platform-client'
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
@@ -29,6 +33,7 @@ import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type 
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { JobRegistry, RetryJobAt, type JobContext } from '../../../jobs/registry.ts'
 import { InMemoryGitEventBus } from '../../../modules/git/event-bus.ts'
+import { ensureInternalAgentClient, issueInternalAgentToken } from '../../../modules/oauth/internal-agent.ts'
 import { createRunnerDeliveries } from '../../../modules/runners/deliveries.ts'
 import { workspaceRecord } from '../../../modules/runners/control.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
@@ -150,6 +155,7 @@ beforeAll(async () => {
     webSockets: new WebSocketRouteRegistry(),
     flags: w.deps.flags,
   })
+  await ensureInternalAgentClient(w.t.db)
   registerCodeImportJobs(registry, () => codeImportsEnv(w.deps), () => comparisonEnv(w.deps))
   const now = new Date()
   const installation = Bun.randomUUIDv7()
@@ -530,6 +536,62 @@ describe("a runner's Git", () => {
     // protocol 2 asks first whether the server knows it
     const v2 = await git(['-c', 'protocol.version=2', 'clone', '--quiet', '--', remote, 'copy2'], { cwd: dir, token })
     expect([v2.code, v2.err]).toEqual([0, ''])
+  })
+
+  test('an agent searches the clone, finds the rule that is only in the trigger, and gives its file and lines as evidence', async () => {
+    const { projectId, key } = await aProject([alpha])
+    const { importId } = await imported(projectId)
+    const name = (await detail(importId)).fullName!
+    // ── its runner: the clone, and the search that the agent's Grep makes ──
+    const dir = folder()
+    const token = await tokenFor(await aWorkspace([await repositoryOf(importId)]))
+    expect((await git(['clone', '--quiet', '--', `http://127.0.0.1:${http.port}/api/v1/git/${name}.git`, 'copy'], { cwd: dir, token })).code).toBe(0)
+    const copy = join(dir, 'copy')
+    const hits = (await git(['grep', '-n', '-i', 'weekend', '--', '*.sql'], { cwd: copy })).out.split('\n')
+    expect(hits).toEqual(['sales/triggers/no_weekend.sql:1:create trigger no_weekend before insert on sales.orders', 'sales/triggers/no_weekend.sql:2:for each row execute function sales.refuse_weekend();'])
+    const [path, first] = hits[0]!.split(':') as [string, string]
+    const quote = hits.map((hit) => hit.split(':').slice(2).join(':')).join('\n')
+    const commit = (await git(['rev-parse', 'HEAD'], { cwd: copy })).out
+
+    // ── what it proposes, over the server its tools talk to ──
+    const [chatId, messageId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${projectId}, ${P.editor.userId})`
+    await w.t.admin`
+      insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd, skill_reads) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5,
+        (select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d where d.project_id = ${projectId} and d.kind = 'skill' and d.deleted_at is null))`
+    const issued = await issueInternalAgentToken(w.t.db, { userId: P.editor.userId, orgId: A, projectId, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId } })
+    const agent = new Client({ name: 'nexgile-specs-agent', version: '1' })
+    await agent.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => w.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${issued.accessToken}` } } }))
+    const propose = (over: Record<string, unknown>) =>
+      agent.callTool({
+        name: 'propose_document',
+        arguments: {
+          type: 'feature',
+          title: 'Orders',
+          summary: 'From the database',
+          markdown: '## Requirements\n\n- REQ-ORD-001: No order is taken at the weekend.\n',
+          evidence: [{ rule: 'REQ-ORD-001', repository: name, path, lineFrom: Number(first), lineTo: Number(first) + 1, quote, routine: 'no_weekend', ...over }],
+        },
+      }) as Promise<{ isError?: boolean; structuredContent?: { code?: string; message?: string }; content: Array<{ text?: string }> }>
+    // the repository not named: it is looked for in the other one, and the refusal says so
+    const refused = await propose({ repository: undefined })
+    expect([refused.isError, refused.structuredContent?.code]).toEqual([true, 'source_refused'])
+    const done = await propose({})
+    await agent.close()
+    expect([done.isError ?? false, done.content[0]?.text]).toEqual([false, expect.stringContaining('evidence')])
+    const [answer] = (await w.t.admin`select proposals from spec_agent_chat_messages where id = ${messageId}`) as Array<{ proposals: Array<{ id: string; evidenceCount: number }> }>
+    expect(answer!.proposals).toMatchObject([{ evidenceCount: 1, sources: [{ anchor: 'REQ-ORD-001', code: { repository: name, path: 'sales/triggers/no_weekend.sql', lineFrom: 1, lineTo: 2, commit, state: 'checked' } }] }])
+
+    // ── the person takes it: the rule stands with the lines of the trigger ──
+    await w.t.admin`update spec_agent_chat_messages set status = 'done', text = 'Here it is.' where id = ${messageId}`
+    const applied = await w.call(P.editor, 'POST', `${org()}/agent-chats/${chatId}/messages/${messageId}/apply`, { proposalId: answer!.proposals[0]!.id })
+    expect([applied.status, applied.body?.error ?? null]).toEqual([200, null])
+    const { created, suggestionIds } = applied.body.proposal.applied as { created: { id: string }; suggestionIds: string[] }
+    for (const id of suggestionIds) expect((await w.call(P.editor, 'POST', `${org()}/suggestions/${id}/accept`, {})).status).toBe(200)
+    const kept = await w.call(P.viewer, 'GET', `${org()}/documents/${created.id}/sources?state=active`)
+    expect(kept.body.items).toMatchObject([
+      { anchor: 'REQ-ORD-001', kind: 'code', source: 'agent', code: { repository: name, state: 'checked', text: NO_WEEKEND, routine: 'no_weekend', url: `${BASE}/o/${c.orgA.slug}/specs/${key}/database/${importId}?file=sales%2Ftriggers%2Fno_weekend.sql&commit=${commit}#L1-L2` } },
+    ])
   })
 
   test('opens nothing without the token of a workspace that has the import', async () => {

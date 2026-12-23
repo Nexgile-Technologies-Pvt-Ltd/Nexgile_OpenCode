@@ -32,6 +32,12 @@ export const DATABASE_NAMES: Readonly<Record<CodeImportDatabase, string>> = {
   mariadb: 'MariaDB',
 }
 
+/** The database with its version, which most scripts write as a bare number. */
+export const databaseWithVersion = (database: CodeImportDatabase, server: string): string => {
+  const name = DATABASE_NAMES[database]
+  return server.toLowerCase().includes(name.toLowerCase()) ? server : `${name} ${server}`.trim()
+}
+
 /** Without the imports: the repositories of a Git host, which can be exported to, watched and disconnected. */
 export const hostedRepositories = <T extends Pick<SpecProjectRepository, 'provider'>>(items: readonly T[]): T[] => items.filter((r) => r.provider !== 'import')
 

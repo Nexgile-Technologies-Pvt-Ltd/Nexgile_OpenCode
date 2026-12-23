@@ -32,7 +32,7 @@ import { projectAllows } from '../permissions'
 import { ImportComparison, OpenList } from './DatabaseComparison'
 import { Again } from './DatabaseImports'
 import { ImportedFile } from './ImportedFile'
-import { DATABASE_NAMES, exportTime, importIsWorking, importProblem } from './model'
+import { databaseWithVersion, exportTime, importIsWorking, importProblem } from './model'
 import { DeleteImportDialog, OffNotice, PendingUpload, UploadExport } from './parts'
 
 interface PageProps {
@@ -169,7 +169,7 @@ export function VersionDetails({ orgId, orgSlug, projectId, projectKey, importId
   return (
     <div className="flex min-w-0 flex-col gap-4" data-database-version={v.number}>
       <dl className="flex min-w-0 flex-wrap gap-x-8 gap-y-2">
-        <Fact label={t('specs.database.fact.database')}>{v.ready.server || DATABASE_NAMES[v.ready.database]}</Fact>
+        <Fact label={t('specs.database.fact.database')}>{databaseWithVersion(v.ready.database, v.ready.server)}</Fact>
         <Fact label={t('specs.database.fact.objects')}>{formatNumber(v.ready.objects)}</Fact>
         {at && <Fact label={t('specs.database.fact.exported')}>{formatDateTime(at)}</Fact>}
         <Fact label={t('specs.database.fact.imported')}>{v.createdByName ? t('specs.database.fact.importedBy', { when: formatDateTime(v.ready.at), name: v.createdByName }) : formatDateTime(v.ready.at)}</Fact>
