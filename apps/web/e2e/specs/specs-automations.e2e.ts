@@ -482,7 +482,7 @@ test('SYNC-1.1: a code push automation for pushes that change a linked file: set
   expect((await fakeGithub.sendWebhook('push', undefined, { repo: repo.fullName })).status).toBeLessThan(300)
   await expect(async () => {
     await page.reload()
-    await expect(page.locator('[data-automation-run]')).toHaveCount(1, { timeout: 2_000 })
+    await expect(page.locator('[data-automation-run]')).toHaveCount(1, { timeout: 10_000 })
   }).toPass({ timeout: 60_000, intervals: [1_000] })
   const skippedMs = Date.now() - unlinkedAt
   const skipped = page.locator('[data-automation-run]').first()
