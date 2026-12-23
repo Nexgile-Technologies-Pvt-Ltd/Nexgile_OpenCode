@@ -1471,6 +1471,17 @@ export const FLAGS = [
     enforcedIn: 'specs/code-imports/service.ts (readVersion: the job), comparison.ts (compareImport), routes.ts (what a runner’s Git asks)',
   },
   {
+    key: 'specs.code_uploads',
+    description:
+      'Folders of code uploaded as an archive (RPO-17): while off, no file is taken (403 feature_disabled), one that waits fails, and no runner fetches uploaded code. What was uploaded can still be read, compared and deleted.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.codeUploads.create', 'specs.codeUploads.addVersion', 'specs.codeUploads.part', 'specs.codeUploads.complete'] },
+    enforcedIn: 'specs/code-imports/uploads.ts (readArchiveVersion: the job), routes.ts (what a runner’s Git asks)',
+  },
+  {
     key: 'specs.contracts',
     description:
       "API contracts of a spec (DSI-1): while off, no OpenAPI or AsyncAPI file is added to a spec, renamed or replaced (feature_disabled), and the agent neither drafts nor takes one over. Contracts that exist can still be read and edited as text, compared, checked, exported, imported, approved with the Design phase and deleted.",

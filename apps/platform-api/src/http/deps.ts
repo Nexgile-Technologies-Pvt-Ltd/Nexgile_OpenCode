@@ -442,7 +442,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     git,
     // A process with the worker role also reconciles the workspaces its API changes, right away.
     runners,
-    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, git: () => git, gitTokens: () => gitTokens, now, notifier, usageSink: usage.runnerEventSink, hostedModel: hostedModelGate({ config, flags }), importsEnabled: (orgId) => flags.isEnabled('specs.code_imports', { orgId }) }),
+    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, git: () => git, gitTokens: () => gitTokens, now, notifier, usageSink: usage.runnerEventSink, hostedModel: hostedModelGate({ config, flags }), importsEnabled: (orgId, kind) => flags.isEnabled(kind === 'database' ? 'specs.code_imports' : 'specs.code_uploads', { orgId }) }),
     runnerCalls:
       overrides.runnerCalls ??
       createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, logger, metrics, now }),

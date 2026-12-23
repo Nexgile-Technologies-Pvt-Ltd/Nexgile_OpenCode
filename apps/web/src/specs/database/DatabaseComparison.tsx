@@ -21,7 +21,7 @@ import { useQuietRead } from '../feature-rules/useQuietRead'
 import { databaseFilePath, databaseImportPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { Again } from './DatabaseImports'
-import { comparisonIsWorking, importIsWorking, importProblem, LIST_FIRST, REPOSITORY_NOTE_KEYS, routineName } from './model'
+import { comparisonIsWorking, databasesOf, importIsWorking, importProblem, LIST_FIRST, REPOSITORY_NOTE_KEYS, routineName } from './model'
 import { PendingUpload, VersionFacts, type ImportsClient } from './parts'
 
 const LINK = 'font-medium text-accent underline underline-offset-4'
@@ -176,7 +176,7 @@ export function ImportComparison({ orgId, orgSlug, projectId, projectKey, item, 
 export function DatabasePanel({ orgId, orgSlug, projectId, projectKey, client }: { orgId: string; orgSlug: string; projectId: string; projectKey: string; client: ImportsClient }) {
   const { t } = useTranslation()
   const id = useId()
-  const read = useCallback(async () => (await client.call('specs.codeImports.list', { params: { orgId, projectId } })).items, [client, orgId, projectId])
+  const read = useCallback(async () => databasesOf((await client.call('specs.codeImports.list', { params: { orgId, projectId } })).items), [client, orgId, projectId])
   const { state, reload } = useQuietRead(read, orgId, projectId)
   const items = state.status === 'ready' ? state.value.filter((i) => i.current) : []
   if (state.status === 'loading' || (state.status === 'ready' && items.length === 0)) return null

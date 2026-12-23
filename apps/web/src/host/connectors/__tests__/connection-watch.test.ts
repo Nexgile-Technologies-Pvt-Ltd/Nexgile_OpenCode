@@ -231,6 +231,21 @@ describe('ConnectionWatch: close codes', () => {
     expect(fresh.watch.getSnapshot().closesInRow).toBe(1)
   })
 
+  test('4103 before the first connection: the runner still gets the repositories, so the start goes on; Retry after 3 minutes', () => {
+    const { client, clock, screen } = setup()
+    for (let i = 0; i < ERROR_AFTER_CLOSES + 2; i++) client.closed(4103)
+    expect(screen()).toBe('waking')
+    expect([client.count('hold'), client.count('reconnectNow')]).toEqual([0, 0])
+    clock.advance(WAKING_RETRY_AFTER_MS)
+    expect(screen()).toBe('wakingSlow')
+    client.connected()
+    expect(screen()).toBe('none')
+    // from then on a close is a dropped connection
+    client.closed(4103)
+    expect(screen()).toBe('none')
+    expect(client.count('reconnectNow')).toBe(1)
+  })
+
   test('4103: reconnect at once each time; the 10th in a row shows the error screen held, with no reconnect', () => {
     const { client, screen, watch } = setup()
     client.connected()

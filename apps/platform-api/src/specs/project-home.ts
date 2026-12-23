@@ -72,6 +72,7 @@ import { roleMayUseRiskySettings } from '../automations/authz.ts'
 import { policyOf } from './approval-policy.ts'
 import { deputyMayApprovePhase, roleMayApprovePhase } from './approvals.ts'
 import { allowedSpecsActions, effectiveRole, findLiveProject, type SpecsAction, type SpecsProjectRef, type SpecsRole } from './authz.ts'
+import { databaseCopySql } from './code-imports/kinds.ts'
 import { deputiesNow, standsInFor, type DeputiesAt } from './deputies/store.ts'
 import { specTraceability } from './checks/handlers.ts'
 import { deliveriesOf, NOT_STARTED } from './demands/delivery.ts'
@@ -364,7 +365,7 @@ export async function hasLiveSpec(tx: OrgTx, projectId: string): Promise<boolean
 async function hasRepository(tx: OrgTx, projectId: string): Promise<boolean> {
   const rows = await tx.named('specs.home.any_repository')<{ one: number }>`
     select 1 as one from spec_project_repositories c join repositories r on r.id = c.git_repository_id
-    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.provider <> 'import' limit 1`
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and not ${databaseCopySql(tx)} limit 1`
   return rows.length > 0
 }
 
@@ -497,7 +498,7 @@ export async function checklistFor(tx: OrgTx, projectId: string): Promise<Projec
         where f.org_id = ${tx.orgId} and (f.project_id = ${projectId} or f.source_id in (select g.source_id from knowledge_source_projects g where g.org_id = ${tx.orgId} and g.project_id = ${projectId}))
           and (f.status in ('processing', 'ready') or (f.status = 'uploading' and f.current_version > 1))) as knowledge,
       exists (select 1 from spec_project_repositories c join repositories r on r.id = c.git_repository_id
-              where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.provider <> 'import') as repository,
+              where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and not ${databaseCopySql(tx)}) as repository,
       exists (select 1 from work_items where org_id = ${tx.orgId} and project_id = ${projectId}) as "workItems",
       (
         exists (

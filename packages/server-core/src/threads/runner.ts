@@ -1904,7 +1904,8 @@ export class ThreadRunner {
     // A task that starts with /goal (the person's /goal in the project chat, or the coordinator's): the
     // thread's chat gets the goal and works under it, the judge checking after each turn
     const goal = this.applyGoal(sessionId, thread.task, config.slug, thread.id)
-    // RUN-19: a repository whose requests the host opens (GitLab, Azure DevOps and Bitbucket on the cloud runner): the thread only pushes
+    // RUN-19: a repository whose requests the host opens (GitLab, Azure DevOps and Bitbucket on the cloud runner): the thread only pushes.
+    // RPO-17: a read-only copy of uploaded code: it does not even push
     const requests = place.kind === 'worktree' ? await requestsByOf(this.github, place.dir) : 'agent'
     const message = [buildThreadFirstMessage({
       projectName: config.name,
@@ -2481,14 +2482,15 @@ export class ThreadRunner {
   }
 
   /**
-   * RUN-19: whether the host opens this thread's merge request now: its host opens them (`requestsBy` is not `agent`), the
+   * RUN-19: whether the host opens this thread's merge request now: its host opens them (`requestsBy` names a host), the
    * project's landing is **Open a pull request**, and the thread is one that lands (not an attempt, not a cloud run
    * without one). Other landings wait for the person's Create PR.
    */
   private async hostOpensRequest(project: LoadedProject, thread: ThreadRecord, cwd: string): Promise<boolean> {
     if (thread.attempt || thread.noPullRequest || !thread.branch) return false
     if (projectLanding(project.config).landing !== 'pr') return false
-    return (await requestsByOf(this.github, cwd)) !== 'agent'
+    const by = await requestsByOf(this.github, cwd)
+    return by !== 'agent' && by !== 'none'
   }
 
   /** Puts `found` on the thread's record; a PR new to the thread gets its card (`by`: the person's Create PR opened it). */

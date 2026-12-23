@@ -34,6 +34,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { PersonAccessDeps } from '../../modules/git/person-access.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { repositoryNotRead } from '../agent-jobs/person-scope.ts'
+import { databaseCopySql } from '../code-imports/kinds.ts'
 import { releaseOfDocument, type ReleaseOfDocument } from '../design-docs/document-release.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { hostFailureOf } from '../repo-sync/host-errors.ts'
@@ -126,7 +127,7 @@ export async function codeRepositories(tx: OrgTx, projectId: string): Promise<Co
            r.default_branch as "defaultBranch", c.specs_root as "specsRoot", c.steering_root as "steeringRoot", (r.removed_at is not null) as removed,
            c.code_page as "codePage"
     from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
-    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} order by (r.provider = 'import'), c.created_at, c.id limit ${REPOSITORIES_MAX}`
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} order by ${databaseCopySql(tx)}, c.created_at, c.id limit ${REPOSITORIES_MAX}`
   return rows.map((r) => {
     const [owner, name] = r.fullName.split('/')
     return { ...r, owner: owner ?? '', name: name ?? '', silent: r.removed || !readsFilesOf(r.provider) }

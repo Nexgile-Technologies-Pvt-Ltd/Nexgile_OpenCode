@@ -8,13 +8,15 @@
  * symbols from the index.
  *
  * In a cloud workspace the folder is one of a connected repository: its index starts with the folders the
- * project chose, and what it has no room for is found in the repository's own, larger index (`hosted-code.ts`).
+ * project chose, and what it has no room for is found in the repository's own, larger index (`hosted-code.ts`). That
+ * one also answers while the folder's own index is still built for the first time (`OWN_INDEX_WAIT_MS`).
  */
 
 import { basename, dirname, join, resolve } from 'node:path'
-import { fileExtension, getCodebaseIndex, isDatabaseCode, type CodebaseIndex, type CodebaseSearchHit, type CodebaseSymbolMatch } from '@nexgile/shared/codebase-index'
+import { fileExtension, getCodebaseIndex, isDatabaseCode, type CodebaseIndex, type CodebaseSearchHit, type CodebaseSearchResult, type CodebaseSymbolMatch } from '@nexgile/shared/codebase-index'
 import { isExportLanguage } from '@nexgile/shared/codebase-index/readers'
 import type { ChatContextArgumentSuggestion, ChatContextStatus, ResolvedChatContext } from '@nexgile/shared/protocol'
+import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { hitsHere, hostedCode, mergeResults, type HostedFolderIndex } from './hosted-code'
 import type { ContextIgnore } from './ignore'
 
@@ -28,7 +30,15 @@ export interface CodebaseContextOptions {
    * ignore file or the `agentIgnoreFiles` setting, so results are checked again here.
    */
   ignore?: ContextIgnore
+  /** Instead of `OWN_INDEX_WAIT_MS` (tests) */
+  ownIndexWaitMs?: number
 }
+
+/**
+ * How long a question waits for the first build of the folder's own index when the repository's index could answer it.
+ * 20,000 files take half a minute on a small runner, as long as the composer waits for an answer at all.
+ */
+const OWN_INDEX_WAIT_MS = 5_000
 
 /** A file of the index (path relative to `folder`) the ignore files exclude. */
 function excludedFromIndex(ignore: ContextIgnore | undefined, folder: string, path: string): boolean {
@@ -112,6 +122,25 @@ function indexOf(folder: string): CodebaseIndex {
 const besideOf = (index: CodebaseIndex, folder: string): HostedFolderIndex | null =>
   index.status().truncated ? (hostedCode()?.beside(folder) ?? null) : null
 
+/** Whether the folder's own index is built within `ms`. A build that failed says so in the search. */
+async function builtWithin(index: CodebaseIndex, ms: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<false>(done => { timer = setTimeout(() => done(false), ms) })
+  try {
+    return await Promise.race([index.ensureReady().then(() => true, () => true), late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** Keys and passwords in the code of a connected repository are masked, as in every other search of it. */
+function masked(found: CodebaseSearchResult, folder: string): CodebaseSearchResult {
+  if (!hostedCode()?.firstFolders(folder)) return found
+  return { ...found, hits: found.hits.map(hit => ({ ...hit, text: redactSecretsInText(hit.text) })) }
+}
+
+const NOTHING_FOUND: CodebaseSearchResult = { hits: [], otherFiles: [], terms: [] }
+
 /** Folders named in the sentence about the index. */
 const NAMED_AREAS = 10
 
@@ -130,10 +159,13 @@ export async function resolveCodebaseContext(
   const ignore = options.ignore?.active ? options.ignore : undefined
   // Room for hits the ignore files remove
   const limits = { maxHits: ignore ? maxHits * 3 : maxHits, maxChars: options.maxChars ?? 24_000, maxHitsPerFile: 2 }
-  const own = await index.search(query, limits)
-  const beside = besideOf(index, folder)
+  // While the folder's own index is built for the first time, the repository's answers alone
+  const alone = index.status().state === 'ready' ? null : (hostedCode()?.beside(folder) ?? null)
+  const early = alone !== null && !(await builtWithin(index, options.ownIndexWaitMs ?? OWN_INDEX_WAIT_MS))
+  const own = early ? NOTHING_FOUND : masked(await index.search(query, limits), folder)
+  const beside = early ? alone : besideOf(index, folder)
   const searched = beside
-    ? mergeResults(own, await hitsHere(await beside.search(query, { ...limits, only: path => !index.has(path) }), beside.root, folder), limits)
+    ? mergeResults(own, await hitsHere(await beside.search(query, { ...limits, only: path => early || !index.has(path) }), beside.root, folder), limits)
     : own
   const result = ignore
     ? {
@@ -147,9 +179,9 @@ export async function resolveCodebaseContext(
     : searched
   const status = index.status()
   const held = beside?.held
-  const coverage = held
+  const coverage = held && held.files < held.total
     ? `${held.files.toLocaleString('en-US')} of ${held.total.toLocaleString('en-US')} files${held.areas.length > 0 ? `, chosen by area: ${held.areas.slice(0, NAMED_AREAS).join(', ')}${held.areas.length > NAMED_AREAS ? ' and more' : ''}` : ''}, the others are not indexed`
-    : `${status.fileCount.toLocaleString('en-US')} indexed files${status.truncated ? ', the folder is larger than the index limit so some files are not indexed' : ''}`
+    : `${(held?.files ?? status.fileCount).toLocaleString('en-US')} indexed files${status.truncated && !held ? ', the folder is larger than the index limit so some files are not indexed' : ''}`
   if (result.hits.length === 0) {
     throw new Error(`No code in ${basename(folder) || folder} matches ${argument ? `"${argument}"` : 'this message'} (${coverage})`)
   }

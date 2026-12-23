@@ -321,6 +321,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   submodules: 'specs',
   // DBR-4: what uses a table or a routine (the Uses page, a rule's evidence, a component's page).
   codeUses: 'specs',
+  // RPO-17: code uploaded as an archive.
+  uploads: 'specs',
   configTables: 'specs',
   // CIX-9: the code page of a repository's mainframe files, in the project's settings
   codePage: 'specs',

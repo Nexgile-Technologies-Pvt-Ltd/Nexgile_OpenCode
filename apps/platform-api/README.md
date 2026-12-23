@@ -3335,6 +3335,37 @@ Tests: `code-imports.integration.ts` (PostgreSQL and a real Git: import, a secon
 trigger, the comparison, clone, fetch and a refused push, rights, the switch, delete), `reading.test.ts` (archive attacks,
 limits, masking, paths), and the web app's `specs-database-import.e2e.ts`.
 
+### Uploaded code
+
+The same folder keeps folders of code that people upload as a zip, tar or tar.gz (RPO-17,
+[docs/cloud/code-upload.md](../../docs/cloud/code-upload.md)), behind the kill switch `specs.code_uploads`: an import of the kind
+`archive`, with a repository, a commit for each upload and the same reads. Migration `0330_code_uploads.sql`. What is different:
+
+- `uploads.ts`: the file comes through this service in parts of 8 MiB (`specs.codeUploads.part`), each with its checksum, into one
+  multipart upload of object storage; `specs.codeUploads.complete` queues the job that reads it. A run that starts again first drops
+  what the last one stored.
+- `archives/`: the reader, on a thread of its own, 30 minutes at most, which reads the stored file in ranges and never writes a file:
+  `zip.ts` and `tar.ts` list and unpack, `paths.ts` says what a path may be, `entry.ts` counts and hashes, `read.ts` makes blobs,
+  trees and the commit. A path or a link out of the folder, a password, a file that grows 500 times and too many files or bytes end
+  the reading with a reason and the path (`failure.ts`); a file over 50 MiB, a device and the folders of another version control
+  system are left out and listed.
+- Its files are not rows: `blobs.ts` writes them into segments of some 16 MB in object storage (class `code_import_pack`), each file
+  as Git packs it, and `code_import_objects` knows its place. `git-http.ts` streams a pack from there.
+- Secrets stay in the files, as in a connected repository, and are masked where a file is shown and in every answer.
+- `kinds.ts` tells an imported database from code: uploaded code comes in the order of the connected repositories, a database last.
+- `workspaces.ts` says which uploads a person's own workspace may hold: those of the projects in which they may edit documents. An
+  import of a database is in the workspaces of the agents only.
+- A version changes the project as a push does: links are checked, new code is listed (`new-code/`), an impact report and the
+  comparison with a database are made. Its tag `upload-<n>` is what a release names.
+
+A coding thread in such a repository is told that it cannot push and why (`packages/shared/src/threads/pull-requests.ts`,
+`READ_ONLY_COPY_REASON`); a push is refused by `git-http.ts` with the same reason.
+
+Audit and activity: `specs.code_upload.version_added` and `.deleted` (ids and counts; never a name or a path of the code).
+
+Tests: `code-uploads.integration.ts` (PostgreSQL and a real Git), `archives/__tests__/archives.test.ts` (attacks, limits, formats),
+and the web app's `specs-code-upload.e2e.ts`.
+
 ## Repository sync
 
 `src/specs/repo-sync/` sends a project's specs to a connected repository as a pull request, downloads them in the

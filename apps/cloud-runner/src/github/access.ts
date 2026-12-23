@@ -221,6 +221,8 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     api: opts.api,
     sessionToken: opts.sessionToken,
     host: cfg.github,
+    // a person's workspace has uploaded code only; an agent's has the imported databases of its project too
+    hasCopy: registration.workspace.kind !== 'specs_agent' && registration.workspace.repositories.some(r => r.readOnlyCopy),
     onAnswer: answer => hostTokens.accept(answer),
     onAccess: access => {
       if (!identity || identity.name !== access.commitIdentity.name || identity.email !== access.commitIdentity.email) {
@@ -406,6 +408,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
         githubHost: () => cfg.github.host,
         entries: () => hostTokens.current(),
         run: next.runCommand,
+        copies: () => checkouts.connected().flatMap(r => (r.readOnlyCopy ? [r.cloneUrl] : [])),
       }))
       // RUN-19 step 5: the chat chip watches a branch's merge request on GitLab (3 calls a read) or its pull request on
       // Azure DevOps (4 calls a read, 2 more every 10 minutes) or Bitbucket (4 calls a read, 2 more now and then)

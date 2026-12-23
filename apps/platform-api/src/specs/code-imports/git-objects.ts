@@ -40,8 +40,11 @@ export class GitObjects {
   }
 }
 
+/** A file, one that may be started, and a link (its content is where it leads). */
+export type FileMode = '100644' | '100755' | '120000'
+
 interface Folder {
-  files: Map<string, string>
+  files: Map<string, { sha: string; mode: FileMode }>
   folders: Map<string, Folder>
 }
 
@@ -62,13 +65,16 @@ export function treeObject(entries: readonly RawTreeEntry[]): Uint8Array {
   return Buffer.concat(sorted.map((e) => Buffer.concat([Buffer.from(`${e.mode} ${e.name}\0`, 'latin1'), Buffer.from(e.sha, 'hex')])))
 }
 
+/** The most folders a file may be in. */
+const DEPTH = 100
+
 /** Makes the trees of `files` (path to blob) and answers the root's name. */
-export function addTree(objects: GitObjects, files: ReadonlyMap<string, string>): string {
+export function addTree(objects: GitObjects, files: ReadonlyMap<string, string | { sha: string; mode: FileMode }>): string {
   const root = folder()
-  for (const [path, sha] of files) {
+  for (const [path, file] of files) {
     const parts = path.split('/')
     const name = parts.pop()!
-    if (parts.length > 20 || [...parts, name].some((p) => p === '' || p === '.' || p === '..' || p.toLowerCase() === '.git' || p.includes('\0'))) throw new TypeError('not a path of a repository')
+    if (parts.length > DEPTH || [...parts, name].some((p) => p === '' || p === '.' || p === '..' || p.toLowerCase() === '.git' || p.includes('\0'))) throw new TypeError('not a path of a repository')
     let at = root
     for (const part of parts) {
       let next = at.folders.get(part)
@@ -76,11 +82,11 @@ export function addTree(objects: GitObjects, files: ReadonlyMap<string, string>)
       at = next
     }
     if (at.folders.has(name)) throw new TypeError('a file and a folder have one name')
-    at.files.set(name, sha)
+    at.files.set(name, typeof file === 'string' ? { sha: file, mode: '100644' } : file)
   }
   const write = (f: Folder): string => {
     const entries = [
-      ...[...f.files].map(([name, sha]) => ({ mode: '100644', name: rawName(name), sha })),
+      ...[...f.files].map(([name, { sha, mode }]) => ({ mode, name: rawName(name), sha })),
       ...[...f.folders].map(([name, sub]) => ({ mode: '40000', name: rawName(name), sha: write(sub) })),
     ]
     return objects.add('tree', treeObject(entries))
@@ -93,14 +99,16 @@ export interface CommitInput {
   parent: string | null
   message: string
   at: Date
+  /** When what it holds was made, if that is another time than the commit's own. */
+  dated?: Date
 }
 
 /** Who makes the commits of an import. The address is no mailbox (RFC 2606). */
 const AUTHOR = 'Nexgile <import@nexgile.invalid>'
 
 export function addCommit(objects: GitObjects, c: CommitInput): string {
-  const who = `${AUTHOR} ${Math.floor(c.at.getTime() / 1000)} +0000`
-  return objects.add('commit', utf8.encode(`tree ${c.tree}\n${c.parent ? `parent ${c.parent}\n` : ''}author ${who}\ncommitter ${who}\n\n${c.message.trim()}\n`))
+  const who = (at: Date) => `${AUTHOR} ${Math.floor(at.getTime() / 1000)} +0000`
+  return objects.add('commit', utf8.encode(`tree ${c.tree}\n${c.parent ? `parent ${c.parent}\n` : ''}author ${who(c.dated ?? c.at)}\ncommitter ${who(c.at)}\n\n${c.message.trim()}\n`))
 }
 
 /** The content of a kept object. */

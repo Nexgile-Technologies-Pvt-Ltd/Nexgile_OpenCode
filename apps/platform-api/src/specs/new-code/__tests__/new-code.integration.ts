@@ -633,11 +633,15 @@ describe('what people do with a folder', () => {
     const path = `${org()}/spec-projects/${s.projectId}/new-code`
     expect((await app.call(P.outsider, 'GET', path)).status).toBe(404)
     expect((await app.call(null, 'GET', path)).status).toBe(401)
-    // an uploaded database (DBR-1.2) has no pushes: a project with nothing else has no list, not an empty one
-    const as = (provider: string) => w.t.admin`update repositories set provider = ${provider} where id = (select git_repository_id from spec_project_repositories where id = ${s.at[0]!})`
-    await as('import')
+    // an imported database (DBR-1.2) is no code of the project: one with nothing else has no list, not an empty one
+    const [{ name }] = (await w.t.admin`select r.full_name as name from spec_project_repositories c join repositories r on r.id = c.git_repository_id where c.id = ${s.at[0]!}`) as [{ name: string }]
+    const as = (provider: string, fullName: string) => w.t.admin`update repositories set provider = ${provider}, full_name = ${fullName} where id = (select git_repository_id from spec_project_repositories where id = ${s.at[0]!})`
+    await as('import', 'database/new-code')
     expect(await list(s)).toMatchObject({ state: 'no_repository', folders: [] })
-    await as('github')
+    // code that was uploaded (RPO-17) is; its commits have no page
+    await as('import', 'upload/new-code')
+    expect(await list(s)).toMatchObject({ state: 'ready', folders: [{ provider: 'import', repository: 'upload/new-code', commitUrl: null }] })
+    await as('github', name)
     // its repository is not connected any more: its rows go with the connection
     expect((await app.call(P.owner, 'DELETE', `${org()}/spec-projects/${s.projectId}/repositories/${s.at[0]!}`)).status).toBeLessThan(300)
     expect(await list(s)).toMatchObject({ state: 'no_repository', folders: [] })

@@ -6,7 +6,7 @@
  *
  * A host whose requests the agent cannot open itself (no CLI for them on the runner) answers `requestsBy` with its name
  * (`gitlab`, RPO-3.3: `azure_devops`, RPO-4: `bitbucket`): the thread then only pushes its branch, and the runner opens the request when the thread's turn ends (as the project's landing says) and
- * merges it on **Merge it**.
+ * merges it on **Merge it**. RPO-17: `none` for a read-only copy of uploaded code, where the thread pushes nothing.
  */
 import type { RequestsBy } from '@nexgile/shared/threads/pull-requests'
 import { ThreadGitHub } from './github'

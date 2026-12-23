@@ -329,7 +329,7 @@ export function gitHandlers(deps: AppDeps): {
       audit: null,
       async handle(ctx, { params, query }) {
         const repo = await deps.db.withOrg(params.orgId, (tx) => getRepository(tx, params.repositoryId), { name: 'git.branches.repository' })
-        // an imported database is seen through its project only (DBR-1.2)
+        // an import is seen through its project only (DBR-1.2, RPO-17)
         if (!repo || repo.removedAt || repo.provider === 'import') throw new ApiError('not_found')
         const now = deps.now()
         let entry = git.branchCache.get(repo.id)

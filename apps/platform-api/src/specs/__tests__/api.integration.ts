@@ -954,6 +954,7 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.codeImports.get': { action: 'document.read', ok: 200, fresh: { codeImport: true }, call: (s, who) => api(who, 'GET', `${org()}/code-imports/${s.codeImportId}`) },
   'specs.codeImports.version': { action: 'document.read', ok: 200, fresh: { codeImport: true }, call: (s, who) => api(who, 'GET', `${org()}/code-imports/${s.codeImportId}/versions/1`) },
   'specs.codeImports.file': { action: 'document.read', ok: 200, fresh: { codeImport: true }, call: (s, who) => api(who, 'GET', `${org()}/code-imports/${s.codeImportId}/file?path=README.md`) },
+  'specs.codeImports.changes': { action: 'document.read', ok: 200, fresh: { codeImport: true }, call: (s, who) => api(who, 'GET', `${org()}/code-imports/${s.codeImportId}/changes?from=1&to=1`) },
   'specs.codeImports.comparison': { action: 'document.read', ok: 200, fresh: { codeImport: true }, call: (s, who) => api(who, 'GET', `${org()}/code-imports/${s.codeImportId}/comparison`) },
   'specs.codeImports.compare': { action: 'document.read', ok: 202, fresh: { codeImport: true }, call: (s, who) => api(who, 'POST', `${org()}/code-imports/${s.codeImportId}/comparison`) },
   // SPC-08 checks (the rest of their cases: src/specs/__tests__/checks.integration.ts)
@@ -1545,6 +1546,8 @@ describe('the permission matrix over HTTP', () => {
             id !== 'specs.documentFiles.download' &&
             // DBR-1.2: a runner's Git has a token of its workspace and no person (src/specs/code-imports/__tests__/code-imports.integration.ts)
             !id.startsWith('specs.codeImports.git.') &&
+            // RPO-17: a folder of code comes in parts, with its own role test (src/specs/code-imports/__tests__/code-uploads.integration.ts)
+            !id.startsWith('specs.codeUploads.') &&
             // DSI-6: the decision about a file's personal data, with its own (src/knowledge/__tests__/personal-data.integration.ts)
             !id.startsWith('specs.knowledge.personalData.') &&
             // DRD-8: the pictures of a file, with their own (src/knowledge/__tests__/knowledge-pictures.integration.ts)

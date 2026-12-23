@@ -354,7 +354,7 @@ gets one entry per GitLab or generic connection of the workspace's repositories:
   `git_credentials_issued_total{provider}`.
 - The runner's egress allow-list gets the hosts of the workspace's GitLab and generic connections when it starts
   (PLT-07's `registerWorkspaceEgressHosts`), so a connection added later reaches a running workspace at its next
-  start.
+  start. A workspace with uploaded code also gets the platform's own host, where that code is fetched ([code-upload.md](code-upload.md)).
 
 - An Azure DevOps connection's entry (RPO-3.3) has `provider: "azure_devops"`, `host: "dev.azure.com"`,
   `baseUrl: "https://dev.azure.com/<organisation>"` and `authScheme`: `bearer` with the access token that Microsoft Entra ID gives a

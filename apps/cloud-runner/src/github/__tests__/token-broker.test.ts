@@ -7,7 +7,7 @@ import type { GitCredential, GitHubCredential } from '@nexgile/platform-client/i
 import { clearSecretValues, setLogWriters } from '../../log.ts'
 import { createPlatformApi, type PlatformApi } from '../../platform-api.ts'
 import { readGitHubHost } from '../host.ts'
-import { GitHubAccessError, GitHubTokenBroker, MAX_BACKOFF_MS, NO_CREDENTIALS_MESSAGE, tokenForRepository, UNAVAILABLE_MESSAGE } from '../token-broker.ts'
+import { GitHubAccessError, GitHubTokenBroker, MAX_BACKOFF_MS, NO_CREDENTIALS_COPY_MESSAGE, NO_CREDENTIALS_MESSAGE, tokenForRepository, UNAVAILABLE_MESSAGE } from '../token-broker.ts'
 
 const host = readGitHubHost(name => ({ GITHUB_API_URL: 'http://127.0.0.1:4110', GITHUB_WEB_URL: 'http://127.0.0.1:4110' } as Record<string, string>)[name], 'test', []).github
 
@@ -155,6 +155,9 @@ describe('GitHubTokenBroker', () => {
     expect((error as Error).message).toBe(NO_CREDENTIALS_MESSAGE)
     // A second call inside the backoff gives the same error, without a request.
     expect(((await broker.get().then(() => null, e => e)) as Error).message).toBe(NO_CREDENTIALS_MESSAGE)
+    // RPO-17: a workspace with uploaded code is not told to connect a repository, which would not help
+    const copy = new GitHubTokenBroker({ api, sessionToken: () => 'nrs_x', host, hasCopy: true })
+    expect(await copy.get().then(() => null, e => e)).toMatchObject({ code: 'no_credentials', message: NO_CREDENTIALS_COPY_MESSAGE })
   })
 
   test('accepts a stateless ghs_<app id>_<JWT> token of any length and keeps it out of logs', async () => {

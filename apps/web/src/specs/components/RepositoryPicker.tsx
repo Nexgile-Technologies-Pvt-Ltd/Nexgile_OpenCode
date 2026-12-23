@@ -8,7 +8,8 @@
  * question needs one (RPO-5.1), and a project admin chooses. Below the list: the folders of the connected repositories
  * that are not counted (`CodeFolders.tsx`, CIX-5), those that are indexed first in a large one (`CodeAreas.tsx`,
  * RPO-6), and the code page of mainframe files (`CodePages.tsx`, CIX-9). An imported database (DBR-1.2) is a repository
- * of the project too, but it is not in this list: it has its own section, `database/DatabaseImports.tsx`.
+ * of the project too, but it is not in this list: it has its own section, `database/DatabaseImports.tsx`, and so has
+ * uploaded code (RPO-17), `uploads/UploadedCode.tsx`.
  * Under it, a new repository from one of the organisation's templates (`new-repository/`, SCP-9).
  * Without a Git connection, the empty state links to the organisation's Git settings (WEB-07).
  */
@@ -23,6 +24,8 @@ import { usePagedList } from '../../settings/components/use-paged-list'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { DatabaseImports } from '../database/DatabaseImports'
+import { isUploadedCode } from '../uploads/model'
+import { UploadedCode } from '../uploads/UploadedCode'
 import { hostedRepositories } from '../database/model'
 import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { orgGitSettingsPath } from '../paths'
@@ -182,6 +185,8 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
   ]
 
   const hosted = useMemo(() => hostedRepositories(connected.items), [connected.items])
+  // an imported database is in UTF-8; mainframe files can come as an archive too
+  const withCodePage = useMemo(() => connected.items.filter(r => r.provider !== 'import' || isUploadedCode(r)), [connected.items])
   const connectedIds = useMemo(() => new Set(connected.items.map(r => r.gitRepositoryId)), [connected.items])
   const noInstallation = choices.status === 'ready' && choices.installations === 0
 
@@ -221,7 +226,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
       {connected.status === 'ready' && connected.items.length > 0 && <CodeAreasSetting orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
       {/* RPO-12: who owns the code, and who that is here */}
       {connected.status === 'ready' && connected.items.length > 0 && <CodeOwnersSetting orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
-      {connected.status === 'ready' && hosted.length > 0 && <CodePagesSetting orgId={org.orgId} projectId={project.id} repositories={hosted} client={client} />}
+      {connected.status === 'ready' && withCodePage.length > 0 && <CodePagesSetting orgId={org.orgId} projectId={project.id} repositories={withCodePage} client={client} />}
       {choices.status === 'loading' && <SkeletonRows rows={1} label={t('specs.project.repositories.loadingChoices')} />}
       {choices.status === 'error' && <SpecsProblemNotice problem={specsProblem(choices.error)} onRetry={() => setRound(n => n + 1)} />}
       {choices.status === 'ready' && !noInstallation && (
@@ -248,6 +253,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           onConnected={({ repository }) => connectedList.update(items => [...items.filter(r => r.id !== repository.id), repository])}
         />
       )}
+      <UploadedCode orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} onChanged={() => void connectedList.refresh()} />
       <DatabaseImports orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} onChanged={() => void connectedList.refresh()} />
       {disconnecting && (
         <ConfirmDialog

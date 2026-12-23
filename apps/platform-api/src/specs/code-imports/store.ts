@@ -1,25 +1,39 @@
 /**
- * The rows of code imports (DBR-1.2, migration 0205): the imports of a project, their versions, their Git objects and the
- * repository each one is. Every function takes the caller's organisation transaction.
+ * The rows of code imports (DBR-1.2, migration 0215; RPO-17, migration 0298): the imports of a project, their versions,
+ * their Git objects and the repository each one is. Every function takes the caller's organisation transaction.
+ *
+ * An import can have 200,000 files, so a version is read tree by tree: a file is found along its path, and two versions
+ * are compared only where their trees differ.
  */
 import type { OrgTx } from '@nexgile/db'
-import { CODE_IMPORT_LIMITS, type CodeImport, type CodeImportDatabase, type CodeImportFailure, type CodeImportVersion, type CodeImportVersionDetail, type CodeImportVersionState } from '@nexgile/platform-client'
+import {
+  CODE_IMPORT_FOLDERS,
+  CODE_IMPORT_LIMITS,
+  codeVersionTag,
+  type CodeImport,
+  type CodeImportDatabase,
+  type CodeImportFailure,
+  type CodeImportKind,
+  type CodeImportVersion,
+  type CodeImportVersionDetail,
+  type CodeImportVersionState,
+  type CodePage,
+} from '@nexgile/platform-client'
 import type { DatabaseRoutine } from '@nexgile/shared/db-export'
 import { defaultResourceGrants, type ResourceGrantRegistry, type ResourceRef } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
 import { specsResolver } from '../authz.ts'
-import { readTreeObject, unpackObject, type GitObject, type GitObjectType } from './git-objects.ts'
+import type { ArchiveResult } from './archives/read.ts'
+import { readTreeObject, unpackObject, type GitObject, type TreeEntry } from './git-objects.ts'
 import { OWN_FILES, type ImportFacts, type ReadingResult } from './reading.ts'
 
 /** The branch every import has. */
 export const IMPORT_BRANCH = 'main'
-/** The folder of an import's name (`database/shop`), and what comes before a repository's name in its clone URL. */
-export const IMPORT_FOLDER = 'database'
 
 export interface ImportRow {
   id: string
   projectId: string
-  kind: 'database'
+  kind: CodeImportKind
   name: string
   /** `repositories.id`; null until a version is ready. */
   gitRepositoryId: string | null
@@ -36,19 +50,32 @@ export interface Changes {
   removed: { total: number; items: string[] }
 }
 
+/** What is noted of an archive (`facts`). */
+export type ArchiveFacts = Pick<ArchiveResult, 'format' | 'files' | 'links' | 'bytes' | 'folder' | 'leftOut'>
+
+type DatabaseSummary = Omit<ImportFacts, 'schemas' | 'unreadable' | 'missing' | 'counts'>
+
 export interface VersionRow {
   id: string
   importId: string
   number: number
   state: CodeImportVersionState
   failure: CodeImportFailure | null
+  failedPath: string | null
+  /** The uploaded file, or while it comes in parts the id it will have. */
   objectId: string | null
+  /** The upload in parts, while it goes on. */
+  uploadId: string | null
+  named: string | null
+  /** `2026-03-01` */
+  dated: string | null
   fileName: string
   sizeBytes: number
   commitSha: string | null
   treeSha: string | null
   /** Without its long lists (`versionLists` has them). */
-  facts: Omit<ImportFacts, 'schemas' | 'unreadable' | 'missing' | 'counts'> | null
+  facts: DatabaseSummary | Omit<ArchiveFacts, 'leftOut'> | null
+  leftOut: number
   unreadable: number
   masked: number
   missing: number
@@ -67,8 +94,10 @@ const IMPORT_COLUMNS = (tx: OrgTx) => tx.fragment`
   i.created_at as "createdAt", i.updated_at as "updatedAt"`
 
 const VERSION_COLUMNS = (tx: OrgTx) => tx.fragment`
-  v.id, v.import_id as "importId", v.number, v.state, v.failure, v.object_id as "objectId", v.file_name as "fileName", v.size_bytes::float8 as "sizeBytes",
-  v.commit_sha as "commitSha", v.tree_sha as "treeSha", v.facts - 'schemas' - 'unreadable' - 'missing' - 'counts' as facts,
+  v.id, v.import_id as "importId", v.number, v.state, v.failure, v.failed_path as "failedPath", v.object_id as "objectId", v.upload_id as "uploadId",
+  v.named, to_char(v.dated, 'YYYY-MM-DD') as dated, v.file_name as "fileName", v.size_bytes::float8 as "sizeBytes",
+  v.commit_sha as "commitSha", v.tree_sha as "treeSha", v.facts - 'schemas' - 'unreadable' - 'missing' - 'counts' - 'leftOut' as facts,
+  coalesce((v.facts #>> '{leftOut,total}')::int, 0) as "leftOut",
   coalesce((v.facts #>> '{unreadable,total}')::int, 0) as unreadable, coalesce((v.masked ->> 'total')::int, 0) as masked,
   coalesce(jsonb_array_length(v.facts -> 'missing'), 0) as missing, coalesce((v.changes #>> '{added,total}')::int, 0) as added,
   coalesce((v.changes #>> '{changed,total}')::int, 0) as changed, coalesce((v.changes #>> '{removed,total}')::int, 0) as removed,
@@ -118,12 +147,12 @@ export async function readyVersion(tx: OrgTx, importId: string, commit?: string)
   return row ?? null
 }
 
-type Lists = Pick<CodeImportVersionDetail, 'kinds' | 'changedFiles' | 'maskedPlaces' | 'unreadableObjects' | 'missingRights'>
+type Lists = Pick<CodeImportVersionDetail, 'kinds' | 'changedFiles' | 'maskedPlaces' | 'unreadableObjects' | 'missingRights' | 'leftOutFiles'>
 const NOTHING = { total: 0, items: [] }
 
 /** The long lists of a version. */
 export async function versionLists(tx: OrgTx, versionId: string): Promise<Lists> {
-  const [row] = await tx.named('specs.code_imports.version_lists')<{ facts: ImportFacts | null; masked: Lists['maskedPlaces'] | null; changes: Changes | null }>`
+  const [row] = await tx.named('specs.code_imports.version_lists')<{ facts: Partial<ImportFacts & ArchiveFacts> | null; masked: Lists['maskedPlaces'] | null; changes: Changes | null }>`
     select facts, masked, changes from code_import_versions where org_id = ${tx.orgId} and id = ${versionId}`
   return {
     kinds: Object.entries(row?.facts?.counts ?? {})
@@ -134,37 +163,44 @@ export async function versionLists(tx: OrgTx, versionId: string): Promise<Lists>
     maskedPlaces: row?.masked ?? NOTHING,
     unreadableObjects: row?.facts?.unreadable ?? NOTHING,
     missingRights: row?.facts?.missing ?? [],
+    leftOutFiles: row?.facts?.leftOut ?? NOTHING,
   }
 }
 
 // ── answers ─────────────────────────────────────────────────────────────────
 
 export function versionJson(v: VersionRow): CodeImportVersion {
+  const changes = { added: v.added, changed: v.changed, removed: v.removed }
+  const done = v.state === 'ready' && v.facts && v.commitSha && v.readyAt ? { commitSha: v.commitSha, at: v.readyAt.toISOString(), facts: v.facts } : null
   return {
     id: v.id,
     number: v.number,
     state: v.state,
     failure: v.failure,
+    failedPath: v.failedPath,
+    named: v.named,
+    dated: v.dated,
     fileName: v.fileName,
     sizeBytes: v.sizeBytes,
     createdAt: v.createdAt.toISOString(),
     createdByName: v.createdByName,
     ready:
-      v.state === 'ready' && v.facts && v.commitSha && v.readyAt
+      done && 'database' in done.facts
         ? {
-            commitSha: v.commitSha,
-            at: v.readyAt.toISOString(),
-            database: v.facts.database as CodeImportDatabase,
-            server: v.facts.server,
-            name: v.facts.name,
-            exportedAt: v.facts.time,
-            objects: v.facts.objects,
+            commitSha: done.commitSha,
+            at: done.at,
+            database: done.facts.database as CodeImportDatabase,
+            server: done.facts.server,
+            name: done.facts.name,
+            exportedAt: done.facts.time,
+            objects: done.facts.objects,
             unreadable: v.unreadable,
             masked: v.masked,
             missing: v.missing,
-            changes: { added: v.added, changed: v.changed, removed: v.removed },
+            changes,
           }
         : null,
+    code: done && 'format' in done.facts ? { commitSha: done.commitSha, tag: codeVersionTag(v.number), at: done.at, ...done.facts, leftOut: v.leftOut, changes } : null,
   }
 }
 
@@ -188,16 +224,29 @@ export function importJson(row: ImportRow, versions: readonly VersionRow[]): Cod
 
 // ── writing ─────────────────────────────────────────────────────────────────
 
-export async function insertImport(tx: OrgTx, i: { id: string; projectId: string; name: string; createdBy: string; at: Date }): Promise<void> {
+export async function insertImport(tx: OrgTx, i: { id: string; projectId: string; kind: CodeImportKind; name: string; createdBy: string; at: Date }): Promise<void> {
   await tx.named('specs.code_imports.insert')`
     insert into code_imports (id, org_id, project_id, kind, name, created_by, created_at, updated_at)
-    values (${i.id}, ${tx.orgId}, ${i.projectId}, 'database', ${i.name}, ${i.createdBy}, ${i.at}, ${i.at})`
+    values (${i.id}, ${tx.orgId}, ${i.projectId}, ${i.kind}, ${i.name}, ${i.createdBy}, ${i.at}, ${i.at})`
 }
 
-export async function insertVersion(tx: OrgTx, v: { id: string; importId: string; fileName: string; sizeBytes: number; objectId: string; createdBy: string; at: Date }): Promise<void> {
+export interface NewVersion {
+  id: string
+  importId: string
+  fileName: string
+  sizeBytes: number
+  objectId: string
+  createdBy: string
+  at: Date
+  /** Of a folder of code. */
+  code?: { named: string; dated: string; uploadId: string }
+}
+
+export async function insertVersion(tx: OrgTx, v: NewVersion): Promise<void> {
   await tx.named('specs.code_imports.insert_version')`
-    insert into code_import_versions (id, org_id, import_id, number, state, object_id, file_name, size_bytes, created_by, created_at)
-    select ${v.id}, ${tx.orgId}, ${v.importId}, coalesce(max(number), 0) + 1, 'uploading', ${v.objectId}, ${v.fileName}, ${v.sizeBytes}, ${v.createdBy}, ${v.at}
+    insert into code_import_versions (id, org_id, import_id, number, state, object_id, upload_id, named, dated, file_name, size_bytes, created_by, created_at)
+    select ${v.id}, ${tx.orgId}, ${v.importId}, coalesce(max(number), 0) + 1, 'uploading', ${v.objectId}, ${v.code?.uploadId ?? null}, ${v.code?.named ?? null}, ${v.code?.dated ?? null}::date,
+      ${v.fileName}, ${v.sizeBytes}, ${v.createdBy}, ${v.at}
     from code_import_versions where org_id = ${tx.orgId} and import_id = ${v.importId}`
 }
 
@@ -232,6 +281,42 @@ export async function insertObjects(tx: OrgTx, importId: string, version: number
   await flush()
 }
 
+/** One stored segment and the files in it (RPO-17). */
+export async function insertSegment(tx: OrgTx, importId: string, version: number, s: { objectId: string; sizeBytes: number; files: ReadonlyArray<{ sha: string; size: number; at: number; length: number }> }): Promise<void> {
+  const id = Bun.randomUUIDv7()
+  await tx.named('specs.code_imports.insert_segment')`
+    insert into code_import_segments (id, org_id, import_id, version, object_id, size_bytes, objects)
+    values (${id}, ${tx.orgId}, ${importId}, ${version}, ${s.objectId}, ${s.sizeBytes}, ${s.files.length})`
+  for (let i = 0; i < s.files.length; i += BATCH_ROWS) {
+    await tx.named('specs.code_imports.insert_files')`
+      insert into code_import_objects (org_id, import_id, sha, type, version, size_bytes, segment_id, segment_at, segment_length)
+      select ${tx.orgId}, ${importId}, o.sha, 'blob', ${version}, o.size, ${id}, o.at, o.length
+      from jsonb_to_recordset((${{ v: s.files.slice(i, i + BATCH_ROWS) } as unknown as Record<string, unknown>}::jsonb) -> 'v') as o(sha text, size int, at int, length int)`
+  }
+}
+
+/** Takes away what an attempt at a version left; the answer: the stored objects of its segments. */
+export async function dropObjectsOf(tx: OrgTx, importId: string, version: number): Promise<string[]> {
+  await tx.named('specs.code_imports.drop_objects')`delete from code_import_objects where org_id = ${tx.orgId} and import_id = ${importId} and version = ${version}`
+  const rows = await tx.named('specs.code_imports.drop_segments')<{ id: string }>`
+    delete from code_import_segments where org_id = ${tx.orgId} and import_id = ${importId} and version = ${version} returning object_id as id`
+  return rows.map((r) => r.id)
+}
+
+export async function codeVersionReady(tx: OrgTx, versionId: string, r: Pick<ArchiveResult, 'commitSha' | 'treeSha'> & { facts: ArchiveFacts }, changes: Changes, at: Date): Promise<void> {
+  await tx.named('specs.code_imports.code_ready')`
+    update code_import_versions set state = 'ready', failure = null, failed_path = null, object_id = null, upload_id = null, commit_sha = ${r.commitSha}, tree_sha = ${r.treeSha},
+      facts = ${r.facts as unknown as Record<string, unknown>}::jsonb, changes = ${changes as unknown as Record<string, unknown>}::jsonb, ready_at = ${at}
+    where org_id = ${tx.orgId} and id = ${versionId}`
+}
+
+/** All parts of a file arrived: a job reads it now. */
+export async function versionArrived(tx: OrgTx, versionId: string): Promise<boolean> {
+  const rows = await tx.named('specs.code_imports.arrived')`
+    update code_import_versions set state = 'processing', upload_id = null where org_id = ${tx.orgId} and id = ${versionId} and state = 'uploading' returning id`
+  return rows.length > 0
+}
+
 export async function versionReady(tx: OrgTx, versionId: string, r: Pick<ReadingResult, 'commitSha' | 'treeSha' | 'facts' | 'masked' | 'routines'>, changes: Changes, at: Date): Promise<void> {
   await tx.named('specs.code_imports.ready')`
     update code_import_versions set state = 'ready', failure = null, object_id = null, commit_sha = ${r.commitSha}, tree_sha = ${r.treeSha}, facts = ${r.facts as unknown as Record<string, unknown>}::jsonb,
@@ -243,9 +328,9 @@ export async function versionReady(tx: OrgTx, versionId: string, r: Pick<Reading
       and import_id = (select import_id from code_import_versions where org_id = ${tx.orgId} and id = ${versionId})`
 }
 
-export async function versionFailed(tx: OrgTx, versionId: string, failure: CodeImportFailure): Promise<boolean> {
+export async function versionFailed(tx: OrgTx, versionId: string, failure: CodeImportFailure, path: string | null = null): Promise<boolean> {
   const rows = await tx.named('specs.code_imports.failed')`
-    update code_import_versions set state = 'failed', failure = ${failure}, object_id = null where org_id = ${tx.orgId} and id = ${versionId} and state in ('uploading', 'processing') returning id`
+    update code_import_versions set state = 'failed', failure = ${failure}, failed_path = ${path || null}, object_id = null, upload_id = null where org_id = ${tx.orgId} and id = ${versionId} and state in ('uploading', 'processing') returning id`
   return rows.length > 0
 }
 
@@ -257,11 +342,43 @@ export async function routinesOfVersion(tx: OrgTx, versionId: string): Promise<{
 
 // ── the kept repository ─────────────────────────────────────────────────────
 
-export async function objectContent(tx: OrgTx, importId: string, sha: string, type: GitObjectType): Promise<Uint8Array | null> {
-  const [row] = await tx.named('specs.code_imports.object')<{ data: Uint8Array }>`
-    select data from code_import_objects where org_id = ${tx.orgId} and import_id = ${importId} and sha = ${sha} and type = ${type}`
-  return row ? unpackObject(row.data) : null
+/** Where a blob's content is: here, or in a segment in object storage (`blobs.ts` reads both). */
+export interface BlobPlace {
+  size: number
+  data: Uint8Array | null
+  objectId: string | null
+  at: number | null
+  length: number | null
 }
+
+export async function blobPlace(tx: OrgTx, importId: string, sha: string): Promise<BlobPlace | null> {
+  const [row] = await tx.named('specs.code_imports.blob')<BlobPlace>`
+    select o.size_bytes as size, o.data, s.object_id as "objectId", o.segment_at as at, o.segment_length as length
+    from code_import_objects o left join code_import_segments s on s.org_id = o.org_id and s.id = o.segment_id
+    where o.org_id = ${tx.orgId} and o.import_id = ${importId} and o.sha = ${sha} and o.type = 'blob'`
+  return row ?? null
+}
+
+/** Names sent in one statement. */
+const NAMES = 2_000
+
+function* batches(shas: readonly string[]): Generator<string> {
+  for (let i = 0; i < shas.length; i += NAMES) yield `{${shas.slice(i, i + NAMES).join(',')}}`
+}
+
+/** The entries of these trees. */
+async function treesOf(tx: OrgTx, importId: string, shas: readonly string[]): Promise<Map<string, TreeEntry[]>> {
+  const out = new Map<string, TreeEntry[]>()
+  for (const names of batches([...new Set(shas)])) {
+    for (const t of await tx.named('specs.code_imports.trees')<{ sha: string; data: Uint8Array }>`
+      select sha, data from code_import_objects where org_id = ${tx.orgId} and import_id = ${importId} and type = 'tree' and sha = any(${names}::text[])`)
+      out.set(t.sha, readTreeObject(unpackObject(t.data)))
+  }
+  for (const sha of shas) if (!out.has(sha)) throw new Error('a tree of an import is missing')
+  return out
+}
+
+const FOLDER = '40000'
 
 export interface KeptEntry {
   path: string
@@ -273,22 +390,27 @@ export interface KeptEntry {
 
 /** Every folder and file of a tree, with the sizes of the files. */
 export async function entriesOf(tx: OrgTx, importId: string, treeSha: string): Promise<KeptEntry[]> {
-  // all trees at once: an import has a few for each schema
-  const trees = new Map<string, Uint8Array>()
-  for (const t of await tx.named('specs.code_imports.trees')<{ sha: string; data: Uint8Array }>`
-    select sha, data from code_import_objects where org_id = ${tx.orgId} and import_id = ${importId} and type = 'tree'`)
-    trees.set(t.sha, t.data)
+  const trees = new Map<string, TreeEntry[]>()
+  const blobs = new Set<string>()
+  for (let level = [treeSha]; level.length > 0; ) {
+    const next = new Set<string>()
+    for (const [sha, entries] of await treesOf(tx, importId, level)) {
+      trees.set(sha, entries)
+      for (const e of entries) (e.mode === FOLDER ? next : blobs).add(e.sha)
+    }
+    level = [...next].filter((sha) => !trees.has(sha))
+  }
   const sizes = new Map<string, number>()
-  for (const b of await tx.named('specs.code_imports.blob_sizes')<{ sha: string; size: number }>`
-    select sha, size_bytes as size from code_import_objects where org_id = ${tx.orgId} and import_id = ${importId} and type = 'blob'`)
-    sizes.set(b.sha, b.size)
+  for (const names of batches([...blobs])) {
+    for (const b of await tx.named('specs.code_imports.blob_sizes')<{ sha: string; size: number }>`
+      select sha, size_bytes as size from code_import_objects where org_id = ${tx.orgId} and import_id = ${importId} and type = 'blob' and sha = any(${names}::text[])`)
+      sizes.set(b.sha, b.size)
+  }
   const out: KeptEntry[] = []
   const walk = (sha: string, folder: string) => {
-    const data = trees.get(sha)
-    if (!data) throw new Error('a tree of an import is missing')
-    for (const e of readTreeObject(unpackObject(data))) {
+    for (const e of trees.get(sha)!) {
       const path = `${folder}${e.name}`
-      if (e.mode === '40000') {
+      if (e.mode === FOLDER) {
         out.push({ path, mode: '040000', type: 'tree', sha: e.sha })
         walk(e.sha, `${path}/`)
       } else out.push({ path, mode: e.mode, type: 'blob', sha: e.sha, ...(sizes.has(e.sha) ? { size: sizes.get(e.sha)! } : {}) })
@@ -298,30 +420,77 @@ export async function entriesOf(tx: OrgTx, importId: string, treeSha: string): P
   return out
 }
 
-/** Path to blob of a version's files. */
-export async function filesOf(tx: OrgTx, importId: string, treeSha: string): Promise<Map<string, string>> {
-  return new Map((await entriesOf(tx, importId, treeSha)).filter((e) => e.type === 'blob').map((e) => [e.path, e.sha]))
+/** The file or folder at a path of a tree, read along the path only. */
+export async function entryAt(tx: OrgTx, importId: string, treeSha: string, path: string): Promise<{ sha: string; mode: string; folder: boolean } | null> {
+  const parts = path.split('/')
+  let at = treeSha
+  for (const [i, part] of parts.entries()) {
+    const entry = (await treesOf(tx, importId, [at])).get(at)!.find((e) => e.name === part)
+    if (!entry) return null
+    if (i === parts.length - 1) return { sha: entry.sha, mode: entry.mode, folder: entry.mode === FOLDER }
+    if (entry.mode !== FOLDER) return null
+    at = entry.sha
+  }
+  return null
 }
 
-/** What came, changed and went between two versions, without the files that say what the export is. */
-export function changesBetween(before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>): Changes {
-  const list = (paths: string[]) => ({ total: paths.length, items: paths.sort().slice(0, CODE_IMPORT_LIMITS.listed) })
-  const own = (paths: Iterable<string>) => [...paths].filter((p) => !OWN_FILES.has(p))
-  return {
-    added: list(own(after.keys()).filter((p) => !before.has(p))),
-    changed: list(own(after.keys()).filter((p) => before.has(p) && before.get(p) !== after.get(p))),
-    removed: list(own(before.keys()).filter((p) => !after.has(p))),
+export interface ChangedPaths {
+  added: string[]
+  changed: string[]
+  removed: string[]
+}
+
+/** The files that differ between two trees (null: none), sorted: folders that are the same in both are not read. */
+export async function changedPaths(tx: OrgTx, importId: string, before: string | null, after: string | null): Promise<ChangedPaths> {
+  const out: ChangedPaths = { added: [], changed: [], removed: [] }
+  let level: Array<{ folder: string; before: string | null; after: string | null }> = before === after ? [] : [{ folder: '', before, after }]
+  while (level.length > 0) {
+    const trees = await treesOf(tx, importId, level.flatMap((l) => [l.before, l.after].filter((sha) => sha !== null)))
+    const next: typeof level = []
+    for (const l of level) {
+      const [was, is] = [l.before, l.after].map((sha) => new Map((sha === null ? [] : trees.get(sha)!).map((e) => [e.name, e]))) as [Map<string, TreeEntry>, Map<string, TreeEntry>]
+      for (const name of new Set([...was.keys(), ...is.keys()])) {
+        const [old, now] = [was.get(name), is.get(name)]
+        if (old?.sha === now?.sha && old?.mode === now?.mode) continue
+        const path = `${l.folder}${name}`
+        const [oldFolder, nowFolder] = [old?.mode === FOLDER, now?.mode === FOLDER]
+        if (oldFolder || nowFolder) next.push({ folder: `${path}/`, before: oldFolder ? old!.sha : null, after: nowFolder ? now!.sha : null })
+        const [oldFile, nowFile] = [old !== undefined && !oldFolder, now !== undefined && !nowFolder]
+        if (oldFile && nowFile) out.changed.push(path)
+        else if (nowFile) out.added.push(path)
+        else if (oldFile) out.removed.push(path)
+      }
+    }
+    level = next
   }
+  for (const paths of [out.added, out.changed, out.removed]) paths.sort()
+  return out
+}
+
+/** The same as it is kept and shown: without the files that say what a database's export is, and with an end. */
+export function changesOf(paths: ChangedPaths, kind: CodeImportKind): Changes {
+  const list = (all: readonly string[]) => {
+    const own = kind === 'database' ? all.filter((p) => !OWN_FILES.has(p)) : all
+    return { total: own.length, items: own.slice(0, CODE_IMPORT_LIMITS.listed) }
+  }
+  return { added: list(paths.added), changed: list(paths.changed), removed: list(paths.removed) }
+}
+
+/** Some paths of a version, from all over it. */
+export async function somePaths(tx: OrgTx, importId: string, treeSha: string, max: number): Promise<string[]> {
+  const files = (await entriesOf(tx, importId, treeSha)).filter((e) => e.type === 'blob')
+  const step = Math.max(1, Math.ceil(files.length / max))
+  return files.filter((_, i) => i % step === 0).map((e) => e.path)
 }
 
 /** A name that is safe in a path and a URL, from the database's own. */
-export function repositoryName(name: string): string {
+export function repositoryName(name: string, kind: CodeImportKind = 'database'): string {
   const safe = name
     .normalize('NFKD')
     .replace(/[^A-Za-z0-9_-]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 60)
-  return safe.replace(/-+$/, '') || 'database'
+  return safe.replace(/-+$/, '') || (kind === 'database' ? 'database' : 'code')
 }
 
 /** The repository an import is, made with its first version. `connect` ties it to the project. */
@@ -338,7 +507,7 @@ export async function makeRepository(tx: OrgTx, row: ImportRow, name: string, pu
   }
   const taken = new Set((await tx.named('specs.code_imports.taken_names')<{ name: string }>`
     select lower(full_name) as name from repositories where org_id = ${tx.orgId} and provider = 'import'`).map((r) => r.name))
-  const base = `${IMPORT_FOLDER}/${repositoryName(name)}`
+  const base = `${CODE_IMPORT_FOLDERS[row.kind]}/${repositoryName(name, row.kind)}`
   let fullName = base
   for (let n = 2; taken.has(fullName.toLowerCase()); n++) fullName = `${base}-${n}`
   const id = Bun.randomUUIDv7()
@@ -351,6 +520,12 @@ export async function makeRepository(tx: OrgTx, row: ImportRow, name: string, pu
   return id
 }
 
+/** The code page that the project chose for the EBCDIC files of the import's repository. */
+export async function codePageOf(tx: OrgTx, row: ImportRow): Promise<CodePage | null> {
+  const [connected] = await tx.named('specs.code_imports.code_page')<{ codePage: CodePage | null }>`select code_page as "codePage" from spec_project_repositories where org_id = ${tx.orgId} and id = ${row.connectionId}`
+  return connected?.codePage ?? null
+}
+
 export async function repositoryPushed(tx: OrgTx, gitRepositoryId: string, at: Date): Promise<void> {
   await tx.named('specs.code_imports.pushed')`update repositories set pushed_at = ${at}, synced_at = ${at} where org_id = ${tx.orgId} and id = ${gitRepositoryId}`
 }
@@ -360,19 +535,21 @@ export async function renameImport(tx: OrgTx, importId: string, name: string, at
 }
 
 /** The import behind a repository, for the clients that get one; null when it is no import. */
-export async function importOfRepository(tx: OrgTx, gitRepositoryId: string): Promise<{ id: string; projectId: string } | null> {
-  const [row] = await tx.named('specs.code_imports.of_repository')<{ id: string; projectId: string }>`
-    select id, project_id as "projectId" from code_imports where org_id = ${tx.orgId} and repository_id = ${gitRepositoryId}`
+export async function importOfRepository(tx: OrgTx, gitRepositoryId: string): Promise<{ id: string; projectId: string; kind: CodeImportKind } | null> {
+  const [row] = await tx.named('specs.code_imports.of_repository')<{ id: string; projectId: string; kind: CodeImportKind }>`
+    select id, project_id as "projectId", kind from code_imports where org_id = ${tx.orgId} and repository_id = ${gitRepositoryId}`
   return row ?? null
 }
 
-/** Deletes the import and everything made of it. The answer: the uploads that have not been read yet. */
+/** Deletes the import and everything made of it. The answer: its stored objects, the uploads that have not been read yet among them. */
 export async function deleteImport(tx: OrgTx, row: ImportRow): Promise<{ objectIds: string[] }> {
-  const uploads = await tx.named('specs.code_imports.open_uploads')<{ id: string }>`
-    select object_id as id from code_import_versions where org_id = ${tx.orgId} and import_id = ${row.id} and object_id is not null`
+  const stored = await tx.named('specs.code_imports.stored')<{ id: string }>`
+    select object_id as id from code_import_versions where org_id = ${tx.orgId} and import_id = ${row.id} and object_id is not null and upload_id is null
+    union all
+    select object_id from code_import_segments where org_id = ${tx.orgId} and import_id = ${row.id}`
   await tx.named('specs.code_imports.delete')`delete from code_imports where org_id = ${tx.orgId} and id = ${row.id}`
   if (row.gitRepositoryId) await deleteRepository(tx, row.gitRepositoryId)
-  return { objectIds: uploads.map((u) => u.id) }
+  return { objectIds: stored.map((o) => o.id) }
 }
 
 /** A repository of an import, with its place in workspaces and what the code index noted of it. */

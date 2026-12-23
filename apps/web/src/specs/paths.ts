@@ -42,6 +42,7 @@
  *   '<KEY>/database/<id>'                an imported database (DBR-1.2), one of its versions with `?version=…`, and one of
  *                                        its files with `?file=…&commit=…#L5-L9`: in the query and not in the path, as
  *                                        an address that ends in `.sql` is answered with a file of the web app's build
+ *   '<KEY>/upload/<id>'                  uploaded code (RPO-17), the same way; two of its versions compared with `?from=…&to=…`
  *   '<KEY>/uses'                         what uses a table or a routine in the code (DBR-4), the question in
  *                                        `?repository=…&name=…&match=…&column=…&kind=…&tests=false`
  *   '<KEY>/items'                        the project's work items (SPC-10; SPC-11 puts its table on the same route)
@@ -177,6 +178,8 @@ export type SpecsRoute =
   | { page: 'designComponent'; key: string; name: string }
   /** DBR-1.2: an imported database, by its id (a UUID). */
   | { page: 'databaseImport'; key: string; importId: string }
+  /** RPO-17: uploaded code, by its id (a UUID). */
+  | { page: 'uploadedCode'; key: string; importId: string }
   /** DBR-4: what uses a table or a routine; the question is in the query. */
   | { page: 'codeUses'; key: string }
   /** DBR-2: the project's configuration tables, and one of them by its id (a UUID). */
@@ -403,6 +406,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     return { page: 'designDoc', key, name: third }
   }
   if (second === 'database') return third !== undefined && fourth === undefined && UUID.test(third) ? { page: 'databaseImport', key, importId: third.toLowerCase() } : NOT_FOUND
+  if (second === 'upload') return third !== undefined && fourth === undefined && UUID.test(third) ? { page: 'uploadedCode', key, importId: third.toLowerCase() } : NOT_FOUND
   if (second === 'uses') return third === undefined ? { page: 'codeUses', key } : NOT_FOUND
   if (second === 'config-tables') {
     if (third === undefined) return { page: 'configTables', key }
@@ -662,11 +666,32 @@ export function databaseImportPath(orgSlug: string, key: string, importId: strin
   return `${projectPath(orgSlug, key)}/database/${enc(importId)}${version ? `?version=${version}` : ''}`
 }
 
-/** DBR-1.2: a file of an imported database, as the platform's links have it: at a commit (the newest version without one), with lines marked, or as what changed since `before`. */
-export function databaseFilePath(orgSlug: string, key: string, importId: string, path: string, at: { commit?: string | null; before?: string | null; lines?: { from: number; to: number } | null } = {}): string {
+/** Where in an import a file is opened: at a commit (the newest version without one), with lines marked, or as what changed since `before`. */
+export interface ImportedFilePlace {
+  commit?: string | null
+  before?: string | null
+  lines?: { from: number; to: number } | null
+}
+
+function importedFileQuery(path: string, at: ImportedFilePlace): string {
   const query = new URLSearchParams({ file: path, ...(at.commit ? { commit: at.commit } : {}), ...(at.before ? { before: at.before } : {}) })
-  const lines = at.lines ? `#L${at.lines.from}${at.lines.to > at.lines.from ? `-L${at.lines.to}` : ''}` : ''
-  return `${databaseImportPath(orgSlug, key, importId)}?${query}${lines}`
+  return `?${query}${at.lines ? `#L${at.lines.from}${at.lines.to > at.lines.from ? `-L${at.lines.to}` : ''}` : ''}`
+}
+
+/** DBR-1.2: a file of an imported database, as the platform's links have it. */
+export function databaseFilePath(orgSlug: string, key: string, importId: string, path: string, at: ImportedFilePlace = {}): string {
+  return `${databaseImportPath(orgSlug, key, importId)}${importedFileQuery(path, at)}`
+}
+
+/** RPO-17: uploaded code, at one of its versions or with two of them compared. */
+export function uploadedCodePath(orgSlug: string, key: string, importId: string, show: { version?: number; from?: number; to?: number } = {}): string {
+  const query = new URLSearchParams(Object.entries(show).flatMap(([name, number]) => (number ? [[name, String(number)]] : []))).toString()
+  return `${projectPath(orgSlug, key)}/upload/${enc(importId)}${query && `?${query}`}`
+}
+
+/** RPO-17: a file of uploaded code, as the platform's links have it. */
+export function uploadedFilePath(orgSlug: string, key: string, importId: string, path: string, at: ImportedFilePlace = {}): string {
+  return `${uploadedCodePath(orgSlug, key, importId)}${importedFileQuery(path, at)}`
 }
 
 /** DBR-2: the project's configuration tables, or one of them. */

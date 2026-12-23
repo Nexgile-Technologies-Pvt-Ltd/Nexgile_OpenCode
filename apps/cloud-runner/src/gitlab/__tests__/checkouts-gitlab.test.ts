@@ -392,6 +392,8 @@ describe.skipIf(!UNIX_SOCKETS)('Checkouts: GitLab repositories against the fake 
     first.checkouts.setRepositories([copy('one')], '1')
     expect((await first.checkouts.sync()).repositories).toMatchObject([{ state: 'ready', path }])
     expect(first.checkouts.removedCopies()).toEqual([])
+    // RPO-17: so a coding thread in it is told that it cannot push
+    expect(first.checkouts.connected()).toMatchObject([{ path, readOnlyCopy: true }])
     writeFileSync(join(path, 'left.txt'), 'of the first one')
 
     // deleted and imported again under the same name: another database, so nothing of the old one stays
@@ -404,6 +406,7 @@ describe.skipIf(!UNIX_SOCKETS)('Checkouts: GitLab repositories against the fake 
     writeFileSync(join(root, 'acme', 'kept', 'own.txt'), 'work')
     const second = make(root)
     second.checkouts.setRepositories([kept], '3')
+    expect(second.checkouts.connected().some((c) => c.readOnlyCopy)).toBe(false)
     expect(second.checkouts.status().repositories.map((r) => r.nameWithOwner)).toEqual(['acme/kept'])
     const removed = second.checkouts.removedCopies()
     expect(removed).toEqual([{ key: `generic:${glHost()}/acme/hello-world`, nameWithOwner: 'acme/hello-world', path }])

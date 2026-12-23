@@ -344,6 +344,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.codeAreas.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-areas) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-6 |
 | `specs.codeImports.addVersion` (POST /api/v1/orgs/:orgId/code-imports/:importId/versions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
 | `specs.codeImports.addVersion` (POST /api/v1/orgs/:orgId/code-imports/:importId/versions) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
+| `specs.codeImports.changes` (GET /api/v1/orgs/:orgId/code-imports/:importId/changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
 | `specs.codeImports.compare` (POST /api/v1/orgs/:orgId/code-imports/:importId/comparison) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
 | `specs.codeImports.compare` (POST /api/v1/orgs/:orgId/code-imports/:importId/comparison) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
 | `specs.codeImports.comparison` (GET /api/v1/orgs/:orgId/code-imports/:importId/comparison) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
@@ -352,8 +353,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.codeImports.delete` (DELETE /api/v1/orgs/:orgId/code-imports/:importId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
 | `specs.codeImports.file` (GET /api/v1/orgs/:orgId/code-imports/:importId/file) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
 | `specs.codeImports.get` (GET /api/v1/orgs/:orgId/code-imports/:importId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
-| `specs.codeImports.git.fetch` (POST /api/v1/git/database/:repository/git-upload-pack) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
-| `specs.codeImports.git.refs` (GET /api/v1/git/database/:repository/info/refs) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
+| `specs.codeImports.git.fetch` (POST /api/v1/git/:folder/:repository/git-upload-pack) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
+| `specs.codeImports.git.refs` (GET /api/v1/git/:folder/:repository/info/refs) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
 | `specs.codeImports.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-imports) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
 | `specs.codeImports.version` (GET /api/v1/orgs/:orgId/code-imports/:importId/versions/:number) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
 | `specs.codeOwners.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-owners) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-12 |
@@ -366,6 +367,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.codeRules.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
 | `specs.codeRules.noteSeen` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules/note-seen) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
 | `specs.codeRules.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
+| `specs.codeUploads.addVersion` (POST /api/v1/orgs/:orgId/code-imports/:importId/uploads) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-17 |
+| `specs.codeUploads.addVersion` (POST /api/v1/orgs/:orgId/code-imports/:importId/uploads) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | RPO-17 |
+| `specs.codeUploads.complete` (POST /api/v1/orgs/:orgId/code-imports/:importId/versions/:number/complete) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-17 |
+| `specs.codeUploads.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/code-uploads) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-17 |
+| `specs.codeUploads.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/code-uploads) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | RPO-17 |
+| `specs.codeUploads.list` (GET /api/v1/orgs/:orgId/code-uploads) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-17 |
+| `specs.codeUploads.part` (PUT /api/v1/orgs/:orgId/code-imports/:importId/versions/:number/parts/:part) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-17 |
 | `specs.codeUses.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-uses) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-4 |
 | `specs.codeUses.start` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/code-uses/start) | person | 6 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-4 |
 | `specs.collab.socket` (GET /api/v1/orgs/:orgId/collab) | — | none | — | exempt: opens only with a single-use ticket of `specs.collab.ticket`; the socket limits connections and messages (Specs, below) | SPC-02 |
@@ -1405,6 +1413,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.cloudRuns.create` | request | 4 KiB | — | 413 `payload_too_large` | HND-02 |
 | A request body of `specs.codeAreas.set` | request | 512 KiB | — | 413 `payload_too_large` | RPO-6 |
 | A request body of `specs.codeImports.git.fetch` | request | 1 MiB | — | 413 `payload_too_large` | DBR-1.2 |
+| A request body of `specs.codeUploads.part` | request | 8 MiB | — | 413 `payload_too_large` | RPO-17 |
 | A request body of `specs.configTables.check` | request | 7,252,652 bytes | — | 413 `payload_too_large` | DBR-2 |
 | A request body of `specs.configTables.create` | request | 7,252,652 bytes | — | 413 `payload_too_large` | DBR-2 |
 | A request body of `specs.configTables.import` | request | 7,252,652 bytes | — | 413 `payload_too_large` | DBR-2 |
@@ -1542,6 +1551,8 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `spec_document_file` | object | 500 MiB, kept 7 days | — | 413 `payload_too_large` | SGN-3 |
 | One object of class `word_template` | object | 20 MiB, kept until deleted | — | 413 `payload_too_large` | SGN-3 |
 | One object of class `code_import_upload` | object | 128 MiB, kept 1 day | — | 413 `payload_too_large` | DBR-1.2 |
+| One object of class `code_upload` | object | 2 GiB, kept 1 day | — | 413 `payload_too_large` | RPO-17 |
+| One object of class `code_import_pack` | object | 116 MiB, kept until deleted | — | 413 `payload_too_large` | RPO-17 |
 | One object of class `figma_picture` | object | 20 MiB, kept until deleted | — | 413 `payload_too_large` | DSI-5 |
 
 ## Notifications and email
@@ -2028,7 +2039,15 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Reading an export | upload | 5 min | — | the version is marked `failed` (`too_slow`); the version before stays | DBR-1.2 |
 | SQL files read of each other repository of the project for a comparison, and the size of one | comparison | 2,000, 2 MiB | — | the rest are left out; the comparison says so | DBR-1.2 |
 | Entries of each list of an import or a comparison (changed files, hidden places, routines) | answer | 1,000 | — | the rest are counted | DBR-1.2 |
-| A file of an imported database shown in the web app | file | 4 MiB | — | cut there; the page says so | DBR-1.2 |
+| A file of an imported database or of uploaded code shown in the web app | file | 4 MiB | — | cut there; the page says so | DBR-1.2, RPO-17 |
+| Folders of code uploaded as an archive | spec project | 10 | — | 422 `limit_reached` (`details.limit`: `code_imports_per_project`) | RPO-17 |
+| Versions of uploaded code | upload | 200 | — | 422 `limit_reached` (`details.limit`: `code_import_versions`) | RPO-17 |
+| One archive of code (zip, tar, tar.gz), and each part it is sent in | version | 2 GiB, 8 MiB | — | 400 `validation_failed` (the archive), 400 `bad_request` with `details.reason` `part_size` (a part that is not as long as it has to be) | RPO-17 |
+| Files and links in an archive of code, and their bytes unpacked | version | 200,000, 8 GiB | — | the version is marked `failed` (`too_many_files`); the version before stays or `too_large` | RPO-17 |
+| One file in an archive of code | file | 50 MiB | — | left out of the repository; the version says so | RPO-17 |
+| Times a file over 1 MiB in an archive of code is larger than it is packed | file | 500 | — | the version is marked `failed` (`too_compressed`); the version before stays | RPO-17 |
+| Reading an archive of code | version | 30 min | — | the version is marked `failed` (`too_slow`); the version before stays | RPO-17 |
+| Uploaded code offered for a new workspace | person | 200 | — | the ones changed longest ago are left out | RPO-17 |
 | Frozen releases (not deleted) | spec project | 200 | — | 422 `limit_reached` (`details.limit`: `frozen_releases_per_project`) | SCP-4 |
 | Planned releases | spec project | 200 | — | 422 `limit_reached` (`details.limit`: `planned_releases_per_project`) | SCP-4 |
 | A release's name, note and the reason it is deleted for | release | 100, 2,000 and 1,000 characters | — | 400 `validation_failed` | SCP-4 |

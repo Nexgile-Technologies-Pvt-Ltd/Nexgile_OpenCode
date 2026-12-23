@@ -10,7 +10,7 @@ const HOST_KEYS: Readonly<Record<SpecsRepositoryProvider, string>> = {
   azure_devops: 'web.gitHost.azureDevOps',
   bitbucket: 'web.gitHost.bitbucket',
   generic: 'web.gitHost.generic',
-  // an imported database (DBR-1.2), which the platform keeps itself
+  // an imported database (DBR-1.2) or uploaded code (RPO-17), which the platform keeps itself
   import: 'web.gitHost.import',
 }
 

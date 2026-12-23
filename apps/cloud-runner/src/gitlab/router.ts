@@ -6,6 +6,8 @@
  * - a GitLab connection of the workspace (its host, under its sub-path): `ThreadGitLab`;
  * - an Azure DevOps connection of the workspace (its organisation at `dev.azure.com`, RPO-3.3) or a Bitbucket connection
  *   (its workspace at `bitbucket.org` or its server, RPO-4): `ThreadPullRequests` with that host's client;
+ * - RPO-17: a read-only copy of uploaded code (`readOnlyCopy`): no branch of it is anywhere else, and there is nothing to
+ *   open, with `READ_ONLY_COPY_REASON`;
  * - any other host (a generic Git server, a host no connection serves): "Merge requests are not available for this Git
  *   host" (Git still works there).
  *
@@ -17,7 +19,7 @@ import type { CommandRunner, PrAddress, ThreadGitHost } from '@nexgile/server-co
 import { azureAddressOf } from '@nexgile/shared/threads/azure-devops'
 import { BITBUCKET_CLOUD_HOST, bitbucketAddressOf } from '@nexgile/shared/threads/bitbucket'
 import type { BaseFailures } from '@nexgile/shared/threads/pr-watch'
-import type { RequestsBy } from '@nexgile/shared/threads/pull-requests'
+import { READ_ONLY_COPY_REASON, type RequestsBy } from '@nexgile/shared/threads/pull-requests'
 import type { AzureRepoRef } from '../azure-devops/client.ts'
 import type { BitbucketRepoRef } from '../bitbucket/client.ts'
 import { HostRequestError } from '../host-rest.ts'
@@ -47,6 +49,11 @@ export function hostAndPath(url: string): { host: string; hostname: string; path
     return null
   }
   return { host: parsed.host.toLowerCase(), hostname: parsed.hostname.toLowerCase(), path, ssh }
+}
+
+const sameAddress = (a: { host: string; path: string }, b: { host: string; path: string } | null) => {
+  const name = (path: string) => path.replace(/\/+$/, '').replace(/\.git$/, '')
+  return b !== null && a.host === b.host && name(a.path) === name(b.path)
 }
 
 /** The GitLab project a remote or merge request address names, when one of `entries` serves it. */
@@ -146,10 +153,12 @@ export interface RunnerThreadGitHostOptions {
   githubHost: () => string
   /** The workspace's connections to GitLab, Azure DevOps, Bitbucket and generic servers now. */
   entries: () => readonly HostToken[]
+  /** The clone addresses of the workspace's read-only copies now. */
+  copies: () => readonly string[]
   run: CommandRunner
 }
 
-type Kind = 'github' | 'gitlab' | 'azure_devops' | 'bitbucket' | 'other'
+type Kind = 'github' | 'gitlab' | 'azure_devops' | 'bitbucket' | 'copy' | 'other'
 
 export class RunnerThreadGitHost implements ThreadGitHost {
   constructor(private readonly o: RunnerThreadGitHostOptions) {}
@@ -158,6 +167,7 @@ export class RunnerThreadGitHost implements ThreadGitHost {
   kindOf(url: string): Kind {
     const at = hostAndPath(url)
     if (!at) return 'other'
+    if (this.o.copies().some(copy => sameAddress(at, hostAndPath(copy)))) return 'copy'
     if (gitLabProjectOf(url, this.o.entries())) return 'gitlab'
     if (azureRepositoryOf(url, this.o.entries())) return 'azure_devops'
     if (bitbucketRepositoryOf(url, this.o.entries())) return 'bitbucket'
@@ -176,6 +186,7 @@ export class RunnerThreadGitHost implements ThreadGitHost {
   }
 
   private hostOf(kind: Kind): ThreadGitHost {
+    if (kind === 'copy') throw new HostRequestError(READ_ONLY_COPY_REASON)
     if (kind === 'other') throw new HostRequestError(NOT_AVAILABLE_MESSAGE)
     return this.o[kind]
   }
@@ -185,13 +196,15 @@ export class RunnerThreadGitHost implements ThreadGitHost {
   }
 
   async prForBranch(cwd: string, branch: string) {
-    return (await this.at(cwd)).prForBranch(cwd, branch)
+    const kind = await this.kindAt(cwd)
+    return kind === 'copy' ? undefined : this.hostOf(kind).prForBranch(cwd, branch)
   }
   async prCreate(cwd: string, options: { head: string; base?: string; title: string; body: string }) {
     return (await this.at(cwd)).prCreate(cwd, options)
   }
   async branchOnRemote(cwd: string, branch: string) {
-    return (await this.at(cwd)).branchOnRemote(cwd, branch)
+    const kind = await this.kindAt(cwd)
+    return kind === 'copy' ? false : this.hostOf(kind).branchOnRemote(cwd, branch)
   }
   // Each is async so a refusal is a rejected promise, as every host's call is
   async prBody(cwd: string, pr: PrAddress) {
@@ -222,6 +235,7 @@ export class RunnerThreadGitHost implements ThreadGitHost {
   }
   async requestsBy(cwd: string): Promise<RequestsBy> {
     const kind = await this.kindAt(cwd)
+    if (kind === 'copy') return 'none'
     return kind === 'github' || kind === 'other' ? 'agent' : kind
   }
 }

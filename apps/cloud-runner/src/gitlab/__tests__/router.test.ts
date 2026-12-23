@@ -5,6 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { CommandRunner, ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
+import { READ_ONLY_COPY_REASON } from '@nexgile/shared/threads/pull-requests'
 import type { HostToken } from '../host-tokens.ts'
 import { NOT_AVAILABLE_MESSAGE, RunnerThreadGitHost, azureRepositoryOf, azureRepositoryOfCoords, bitbucketRepositoryOf, bitbucketRepositoryOfCoords, gitLabProjectOf, gitLabProjectOfCoords, hostAndPath } from '../router.ts'
 import { HostRequestError } from '../../host-rest.ts'
@@ -24,6 +25,8 @@ const CLOUD_API = 'https://api.bitbucket.org/2.0'
 const BITBUCKET = entry({ provider: 'bitbucket', host: 'bitbucket.org', pathPrefix: 'contoso', webBase: 'https://bitbucket.org/contoso', apiBase: CLOUD_API, authScheme: 'bearer', repositories: ['contoso/Shop', 'contoso/api'] })
 const BITBUCKET_SERVER = entry({ provider: 'bitbucket', host: 'code.example.com:8443', pathPrefix: 'bitbucket', webBase: 'https://code.example.com:8443/bitbucket', apiBase: 'https://code.example.com:8443/bitbucket/rest', authScheme: 'bearer', repositories: ['PAY/shop', '~ada/notes'] })
 const ENTRIES = [entry(), SUB, GENERIC, AZURE, AZURE_TWO, BITBUCKET, BITBUCKET_SERVER]
+/** Uploaded code, as the platform serves it. */
+const COPIES = ['https://app.nexgile.example/api/v1/git/upload/shop.git']
 
 describe('hostAndPath', () => {
   test.each([
@@ -195,7 +198,7 @@ describe('RunnerThreadGitHost', () => {
       expect(args).toEqual(['remote', 'get-url', 'origin'])
       return origin ? { code: 0, stdout: `${origin}\n`, stderr: '' } : { code: 2, stdout: '', stderr: 'error: No such remote' }
     }
-    const r = new RunnerThreadGitHost({ github: recording('github', calls), gitlab: recording('gitlab', calls), azure_devops: recording('azure', calls), bitbucket: recording('bitbucket', calls), githubHost: () => githubHost, entries: () => ENTRIES, run })
+    const r = new RunnerThreadGitHost({ github: recording('github', calls), gitlab: recording('gitlab', calls), azure_devops: recording('azure', calls), bitbucket: recording('bitbucket', calls), githubHost: () => githubHost, entries: () => ENTRIES, copies: () => COPIES, run })
     return { r, calls }
   }
 
@@ -208,6 +211,8 @@ describe('RunnerThreadGitHost', () => {
     '/w/bb-gone': 'https://bitbucket.org/contoso/gone.git',
     '/w/gl-ssh': 'git@gitlab.example.com:acme/platform/api.git',
     '/w/generic': 'https://git.other.example/x/y.git',
+    '/w/upload': 'https://app.nexgile.example/api/v1/git/upload/shop.git',
+    '/w/upload-other': 'https://app.nexgile.example/api/v1/git/upload/shop-2.git',
     '/w/none': null,
   }
 
@@ -266,6 +271,20 @@ describe('RunnerThreadGitHost', () => {
     expect(calls).toEqual([])
   })
 
+  test('RPO-17: a read-only copy of uploaded code has no requests, no branch of it is pushed, and what is asked for is refused with the reason', async () => {
+    const { r, calls } = router(ORIGINS)
+    expect(await r.requestsBy('/w/upload')).toBe('none')
+    expect(await r.prForBranch('/w/upload', 'b')).toBeUndefined()
+    expect(await r.branchOnRemote('/w/upload', 'b')).toBe(false)
+    const error = await r.prCreate('/w/upload', { head: 'b', title: 't', body: 'b' }).catch(e => e)
+    expect(error).toBeInstanceOf(HostRequestError)
+    expect(error.message).toBe(READ_ONLY_COPY_REASON)
+    expect(calls).toEqual([])
+    // written another way it is the same one; another repository there is none
+    expect(['HTTPS://App.Nexgile.example/api/v1/git/upload/shop', 'https://app.nexgile.example/api/v1/git/upload/shop.git/'].map(url => r.kindOf(url))).toEqual(['copy', 'copy'])
+    expect(await r.requestsBy('/w/upload-other')).toBe('agent')
+  })
+
   test('the runner\'s GitHub may be GitHub Enterprise or the fake, with its port', async () => {
     const { r } = router({}, 'ghe.example.com:8443')
     expect(r.kindOf('https://ghe.example.com:8443/acme/api.git')).toBe('github')
@@ -279,7 +298,7 @@ describe('RunnerThreadGitHost', () => {
     let entries: HostToken[] = ENTRIES
     const calls: string[] = []
     const run: CommandRunner = async () => ({ code: 0, stdout: 'https://gitlab.example.com/acme/platform/api.git\n', stderr: '' })
-    const r = new RunnerThreadGitHost({ github: recording('github', calls), gitlab: recording('gitlab', calls), azure_devops: recording('azure', calls), bitbucket: recording('bitbucket', calls), githubHost: () => 'github.com', entries: () => entries, run })
+    const r = new RunnerThreadGitHost({ github: recording('github', calls), gitlab: recording('gitlab', calls), azure_devops: recording('azure', calls), bitbucket: recording('bitbucket', calls), githubHost: () => 'github.com', entries: () => entries, copies: () => [], run })
     expect(await r.requestsBy('/w')).toBe('gitlab')
     entries = []
     expect(await r.requestsBy('/w')).toBe('agent')
@@ -290,7 +309,7 @@ describe('RunnerThreadGitHost', () => {
     const calls: string[] = []
     const gitlab = recording('gitlab', calls) as unknown as Record<string, unknown>
     delete gitlab.baseFailingChecks
-    const r = new RunnerThreadGitHost({ github: recording('github', calls), gitlab: gitlab as unknown as ThreadGitLab, azure_devops: recording('azure', calls), bitbucket: recording('bitbucket', calls), githubHost: () => 'github.com', entries: () => ENTRIES, run: async () => ({ code: 0, stdout: '', stderr: '' }) })
+    const r = new RunnerThreadGitHost({ github: recording('github', calls), gitlab: gitlab as unknown as ThreadGitLab, azure_devops: recording('azure', calls), bitbucket: recording('bitbucket', calls), githubHost: () => 'github.com', entries: () => ENTRIES, copies: () => COPIES, run: async () => ({ code: 0, stdout: '', stderr: '' }) })
     expect(await r.baseFailingChecks('/w', { number: 1, url: 'https://gitlab.example.com/acme/platform/api/-/merge_requests/1', repo: 'acme/platform/api' }, 'main')).toEqual({ branch: 'main', sha: '', names: [] })
   })
 })

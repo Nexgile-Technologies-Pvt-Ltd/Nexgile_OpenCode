@@ -22,7 +22,9 @@ import { FILES_AT_ONCE, readFilesOnce, textOfSource, type FilesOnce } from '../r
 import type { RepoRef } from '../repo-sync/git-host.ts'
 import type { ConnectedRepository } from '../repo-sync/store.ts'
 import { codeLinesUrl } from '../rule-evidence/rows.ts'
+import { repositoryUrlSql } from './address.ts'
 import type { ComparedFile, CompareRequest, CompareResult } from './compare-worker.ts'
+import { isDatabaseCopy } from './kinds.ts'
 import { getImport, readyVersion, routinesOfVersion } from './store.ts'
 
 export const COMPARE_JOB = 'specs.code_imports.compare'
@@ -64,7 +66,7 @@ export async function askForComparison(tx: OrgTx, db: Db, importId: string, at: 
 async function importsBeside(tx: OrgTx, where: { gitRepositoryId: string } | { projectId: string }): Promise<string[]> {
   const rows = await tx.named('specs.code_imports.beside')<{ id: string }>`
     select i.id from code_imports i
-    where i.org_id = ${tx.orgId} and i.repository_id is not null and (
+    where i.org_id = ${tx.orgId} and i.kind = 'database' and i.repository_id is not null and (
       i.project_id = ${'projectId' in where ? where.projectId : null}::uuid
       or i.project_id in (select c.project_id from spec_project_repositories c where c.org_id = ${tx.orgId} and c.git_repository_id = ${'gitRepositoryId' in where ? where.gitRepositoryId : null}::uuid))
     order by i.id`
@@ -94,7 +96,7 @@ export async function readComparison(tx: OrgTx, importId: string): Promise<CodeC
   if (!r || row.version === null || !row.finishedAt) return { state: row.state, result: null }
   const hosts = new Map<string, { provider: string; htmlUrl: string }>()
   for (const { id, ...host } of await tx.named('specs.code_imports.compared_hosts')<{ id: string; provider: string; htmlUrl: string }>`
-    select id, provider, html_url as "htmlUrl" from repositories where org_id = ${tx.orgId} and removed_at is null and id = any(${`{${r.repositories.map((x) => x.gitRepositoryId).join(',')}}`}::uuid[])`)
+    select r.id, r.provider, ${repositoryUrlSql(tx)} as "htmlUrl" from repositories r where r.org_id = ${tx.orgId} and r.removed_at is null and r.id = any(${`{${r.repositories.map((x) => x.gitRepositoryId).join(',')}}`}::uuid[])`)
     hosts.set(id, host)
   const routine = <T extends { detail?: string }>(x: T) => ({ ...x, detail: x.detail ?? null })
   return {
@@ -235,7 +237,7 @@ export async function compareImport(env: ComparisonEnv, orgId: string, importId:
   const started = env.now()
   const threads: Threads = createThreadRunner<CompareRequest, CompareResult>({ timeoutMs: THREAD_TIMEOUT_MS, maxQueued: FILES_AT_ONCE * 4, workers: 1, createWorker: () => new Worker(new URL('./compare-worker.ts', import.meta.url).href) })
   try {
-    const others = start.repositories.filter((r) => r.provider !== 'import' && !r.removed)
+    const others = start.repositories.filter((r) => !isDatabaseCopy(r) && !r.removed)
     const read: ReadRepository[] = []
     // one after the other: each host has its own limits, and the job is in no hurry
     for (const repo of others) read.push(await readRepository(env, threads, orgId, importId, repo, start.schemas))

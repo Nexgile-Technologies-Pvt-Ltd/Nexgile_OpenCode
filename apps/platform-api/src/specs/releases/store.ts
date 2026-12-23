@@ -30,6 +30,7 @@ import {
 import { ApiError } from '../../http/errors.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
+import { databaseCopySql } from '../code-imports/kinds.ts'
 import { checkDocumentsOfRelease } from '../design-docs/document-release.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { cleanScope, releasePolicyOf, requireKnownScope } from './scope.ts'
@@ -171,7 +172,7 @@ async function putRepositories(tx: OrgTx, projectId: string, releaseId: string, 
       insert into spec_release_repositories (id, org_id, release_id, repository_id, full_name, ref_type, ref)
       select ${Bun.randomUUIDv7()}, ${tx.orgId}, ${releaseId}, p.id, left(g.full_name, 300), ${r.refType}, ${r.ref}
       from spec_project_repositories p join repositories g on g.org_id = p.org_id and g.id = p.git_repository_id
-      where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.id = ${r.repositoryId} and g.provider <> 'import'
+      where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.id = ${r.repositoryId} and not ${databaseCopySql(tx, tx.fragment`g`)}
       returning id`
     if (added.length === 0) throw refuse('is not a repository connected to the project')
   }

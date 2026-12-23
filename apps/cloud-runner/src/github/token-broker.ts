@@ -28,6 +28,8 @@ import type { GitHubHost } from './host.ts'
 export const UNAVAILABLE_MESSAGE = 'GitHub access is not available right now (the platform could not be reached). Try again in a minute.'
 /** The platform answered, with no credential for this runner's GitHub host (no repository connected). */
 export const NO_CREDENTIALS_MESSAGE = 'This cloud workspace has no GitHub access: connect a repository to it first.'
+/** The same for a workspace with code that was uploaded (RPO-17), where connecting a repository would not help. */
+export const NO_CREDENTIALS_COPY_MESSAGE = 'This cloud workspace has no GitHub access: it has a read-only copy of code that was uploaded. Nothing can be pushed to it, and it has no pull requests.'
 /** Refresh when less than this is left. */
 export const REFRESH_BEFORE_MS = 5 * 60 * 1000
 export const MIN_BACKOFF_MS = 1_000
@@ -70,6 +72,8 @@ export interface TokenBrokerOptions {
   /** The runner's session token (PLT-15). */
   sessionToken: () => string
   host: GitHubHost
+  /** RPO-17: the workspace has a read-only copy of uploaded code (`readOnlyCopy`), which `gh` can do nothing with. */
+  hasCopy?: boolean
   now?: () => number
   random?: () => number
   /** Called after each new token (the gitconfig identity and the PR watcher's bot login follow it). */
@@ -157,7 +161,7 @@ export class GitHubTokenBroker {
       return this.failed(error instanceof PlatformApiError ? (error.status ?? error.code ?? 'error') : 'error')
     }
     const [entry] = entries
-    if (!entry) return this.failed('no_entry_for_host', new GitHubAccessError(NO_CREDENTIALS_MESSAGE, 'no_credentials'))
+    if (!entry) return this.failed('no_entry_for_host', new GitHubAccessError(this.opts.hasCopy ? NO_CREDENTIALS_COPY_MESSAGE : NO_CREDENTIALS_MESSAGE, 'no_credentials'))
     const expiresAt = Math.min(...entries.map(c => Date.parse(c.expiresAt)))
     if (!(expiresAt > this.now())) return this.failed('expired_on_arrival')
     const access: GitHubAccess = {

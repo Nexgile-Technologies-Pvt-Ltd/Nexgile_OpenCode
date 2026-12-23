@@ -23,7 +23,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { GIT_PROVIDERS } from './git.ts'
+import { SPECS_REPOSITORY_PROVIDERS } from './git.ts'
 
 export const NEW_CODE_LIMITS = {
   /** Folders of one answer, and left-out ones. */
@@ -57,7 +57,7 @@ export const NewCodeFolder = z.strictObject({
   /** The project's connection, and the repository as its host names it. */
   repositoryId: Id,
   repository: z.string().min(1).max(512),
-  provider: z.enum(GIT_PROVIDERS).nullable(),
+  provider: z.enum(SPECS_REPOSITORY_PROVIDERS).nullable(),
   /** From the repository's root; empty for the files at the root itself. */
   folder: z.string().max(4096),
   /** New files that no document links. A folder that was left out may have none left. */

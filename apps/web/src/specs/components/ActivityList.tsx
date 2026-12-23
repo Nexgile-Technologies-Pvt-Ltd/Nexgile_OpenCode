@@ -101,6 +101,9 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   // DBR-1.2: a database's definitions as code (the entry names no database)
   'specs.code_import.version_added': 'specs.project.activity.databaseImported',
   'specs.code_import.deleted': 'specs.project.activity.databaseImportDeleted',
+  // RPO-17: code as an archive (the entry names neither the code nor its file)
+  'specs.code_upload.version_added': 'specs.project.activity.codeUploaded',
+  'specs.code_upload.deleted': 'specs.project.activity.uploadedCodeDeleted',
   // DBR-2: a configuration table (the entry names no table)
   'specs.config_table.imported': 'specs.project.activity.configTableImported',
   'specs.config_table.removed': 'specs.project.activity.configTableRemoved',

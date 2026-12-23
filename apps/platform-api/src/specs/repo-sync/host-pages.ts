@@ -8,7 +8,7 @@
  *   branch). A selection there ends at the first column of the line after it.
  * - Bitbucket Cloud: `…/commits/<sha>`, `…/src/<sha>/<path>#lines-3:9`, `…/pull-requests/12`. Data Center: `…/commits/<sha>`,
  *   `…/browse/<path>?at=<sha>#3-9`, `…/pull-requests/12`.
- * - An imported database (DBR-1.2): its files in the web app.
+ * - An import (DBR-1.2, RPO-17): its files in the web app.
  */
 import { BITBUCKET_CLOUD_HOST } from '../../modules/git/bitbucket/place.ts'
 import { importedFileUrl } from '../code-imports/address.ts'

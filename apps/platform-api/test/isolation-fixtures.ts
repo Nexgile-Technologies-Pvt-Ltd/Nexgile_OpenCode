@@ -87,7 +87,7 @@ import { createRelease } from '../src/specs/releases/store.ts'
 import { createTestBug, linkBugWorkItem } from '../src/testing/bugs.ts'
 import { createAutomation, runNow, type AutomationsEnv } from '../src/automations/service.ts'
 import { indexSpec } from '../src/specs/search/indexer.ts'
-import { importExport } from './helpers/code-imports.ts'
+import { importExport, sendCode } from './helpers/code-imports.ts'
 import { exportText } from '../src/testing/db-export.ts'
 import { aRuleChange, writeMarkdown } from './helpers/feature-rules.ts'
 import { newCodeFolder } from './helpers/new-code.ts'
@@ -806,6 +806,20 @@ function codeImportFixture(make: (i: { importId: string; projectId: string }, ct
     },
   }
 }
+
+/** RPO-17: code that A is uploading, by a name only A knows. */
+function codeUploadFixture(make: (i: { importId: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, opts: { mixed?: boolean } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const secret = `ledger_of_a_${crypto.randomUUID().slice(0, 8)}`
+      const { importId, versionId } = await sendCode(ctx.world.deps, { orgId: ctx.orgA.id, projectId: p.projectId, userId: ctx.members.A.owner.userId, name: secret, bytes: new TextEncoder().encode('PK') })
+      const input = make({ importId, projectId: p.projectId }, ctx)
+      return { input, ids: [...p.ids, importId, versionId, secret], ...(opts.mixed === false ? {} : { mixed: underB(ctx, input) }) }
+    },
+  }
+}
+const A_VERSION_OF_CODE = { named: 'By B', dated: '2026-03-01', fileName: 'b.zip', sizeBytes: 5 }
 
 /** IMP-1: the impact report of a spec of A, which starts from a table only A knows. */
 function impactFixture(body?: unknown): IsolationFixture {
@@ -4715,6 +4729,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.codeImports.file': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId }, query: { path: 'README.md' } })),
   'specs.codeImports.comparison': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId } })),
   'specs.codeImports.compare': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId } })),
+  'specs.codeImports.changes': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId }, query: { from: '1', to: '1' } })),
+  // it names the organisation only: under B it is B's own list, which is empty
+  'specs.codeUploads.list': codeUploadFixture((_i, ctx) => ({ params: { orgId: A(ctx) } }), { mixed: false }),
+  'specs.codeUploads.create': codeUploadFixture((i, ctx) => ({ params: { orgId: A(ctx), projectId: i.projectId }, body: { ...A_VERSION_OF_CODE, name: 'By B' } })),
+  'specs.codeUploads.addVersion': codeUploadFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId }, body: A_VERSION_OF_CODE })),
+  'specs.codeUploads.part': codeUploadFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId, number: '1', part: '1' }, query: { sha256: '0'.repeat(64) } })),
+  'specs.codeUploads.complete': codeUploadFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId, number: '1' } })),
   'specs.codeImports.git.refs': { exempt: "a runner's import token names its workspace and organisation; another workspace's import is 404 (code-imports.integration.ts)" },
   'specs.codeImports.git.fetch': { exempt: "a runner's import token names its workspace and organisation; another workspace's import is 404 (code-imports.integration.ts)" },
   'specs.wordTemplate.get': wordTemplateFixture(),

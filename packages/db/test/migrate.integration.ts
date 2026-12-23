@@ -71,6 +71,7 @@ describe('bun run db:migrate', () => {
       'code_import_comparisons',
       'code_import_files',
       'code_import_objects',
+      'code_import_segments',
       'code_import_versions',
       'code_imports',
       'config_table_rows',

@@ -593,6 +593,11 @@ describe('the registry', () => {
       'specs.codeImports.create': 'specs.code_imports',
       'specs.codeImports.addVersion': 'specs.code_imports',
       'specs.codeImports.compare': 'specs.code_imports',
+      // RPO-17: new uploads of code (what is there can be read, compared and deleted without it)
+      'specs.codeUploads.create': 'specs.code_uploads',
+      'specs.codeUploads.addVersion': 'specs.code_uploads',
+      'specs.codeUploads.part': 'specs.code_uploads',
+      'specs.codeUploads.complete': 'specs.code_uploads',
       'specs.returnedFiles.read': 'specs.returned_files',
       'specs.returnedFiles.add': 'specs.returned_files',
       // DRD-8: changing what is known of a file's pictures (reading it is not behind it)

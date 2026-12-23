@@ -41,6 +41,15 @@ export interface ImpactPushOptions {
   queue?: JobQueue
 }
 
+/** The same for a commit that no Git host tells of: the next upload of a system's code (RPO-17). */
+export async function queueImpactComparison(tx: OrgTx, queue: JobQueue, gitRepositoryId: string, commit: string): Promise<boolean> {
+  const [found] = await tx.named('specs.impact.push_reports')<{ any: boolean }>`
+    select exists (select 1 from spec_impact_repositories r where r.org_id = ${tx.orgId} and r.git_repository_id = ${gitRepositoryId} and r.commit_sha is not null and ${NEWEST(tx)}) as "any"`
+  if (!found!.any) return false
+  await queue.enqueue({ kind: IMPACT_PUSH_JOB, orgId: tx.orgId, payload: { gitRepositoryId }, dedupeKey: `specs-impact-push:${gitRepositoryId}:${commit}`, maxAttempts: MAX_ATTEMPTS }, tx)
+  return true
+}
+
 /** Queues the job when a report looked at the repository that was pushed to; answers whether it did. Idempotent. */
 export async function impactJobForPush(o: Omit<ImpactPushOptions, 'bus'>, e: GitEvent): Promise<boolean> {
   const push = pushOf(e)
@@ -53,11 +62,7 @@ export async function impactJobForPush(o: Omit<ImpactPushOptions, 'bus'>, e: Git
       const repo = await repositoryOf(tx, gitRepositoryId)
       const commit = repo ? defaultBranchCommit(push, repo.defaultBranch) : null
       if (!commit) return false
-      const [found] = await tx.named('specs.impact.push_reports')<{ any: boolean }>`
-        select exists (select 1 from spec_impact_repositories r where r.org_id = ${tx.orgId} and r.git_repository_id = ${gitRepositoryId} and r.commit_sha is not null and ${NEWEST(tx)}) as "any"`
-      if (!found!.any) return false
-      await queue.enqueue({ kind: IMPACT_PUSH_JOB, orgId: e.orgId, payload: { gitRepositoryId }, dedupeKey: `specs-impact-push:${gitRepositoryId}:${commit}`, maxAttempts: MAX_ATTEMPTS }, tx)
-      return true
+      return queueImpactComparison(tx, queue, gitRepositoryId, commit)
     },
     { name: 'specs.impact.push_queue' },
   )

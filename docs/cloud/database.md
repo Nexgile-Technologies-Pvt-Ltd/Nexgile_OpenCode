@@ -1393,6 +1393,12 @@ The base tables:
 - `0329_knowledge_recordings_area_limit.sql` (SGN-7, DRD-14) gives `knowledge_recordings` and `knowledge_recording_parts` the
   restrictive policy `area_limit`, as the other tables of a file have it: somebody with a role on a part of a project, or a guest
   of a project, has the rows of the files they are shown. Expand only.
+- `0330_code_uploads.sql` (RPO-17, [code-upload.md](code-upload.md)) lets a code import be a folder of code: `code_imports.kind`
+  accepts `archive`, and a version has the name and the day that the person gave it (`named`, `dated`), its upload in parts while it
+  goes on (`upload_id`) and the file of the archive that a failure is about (`failed_path`). The files are not rows, because there can
+  be 200,000 of them: `code_import_segments`, on the tenant convention, names the stored objects of some 16 MB that hold them as a Git
+  pack does, and a row of `code_import_objects` has either its content in `data` or its place in a segment. The constraints are added
+  `not valid`, then validated. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

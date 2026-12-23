@@ -164,6 +164,8 @@ import {
   URGENT_FIX_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
   CODE_IMPORT_LIMITS,
+  CODE_UPLOAD_LIMITS,
+  WORKSPACE_UPLOADS_MAX,
 } from '@nexgile/platform-client'
 import { CODE_READING_LIMITS } from '../../packages/protocol/src/code-reading.ts'
 import { CODE_RELEASE_LIMITS } from '../../packages/protocol/src/code-releases.ts'
@@ -241,6 +243,7 @@ import { PAGE_EDITS_TOLD } from '../../apps/platform-api/src/specs/publishing/ed
 import { PUBLISH_TARGET_TRIES_PER_ORG_HOUR } from '../../apps/platform-api/src/specs/publishing/routes.ts'
 import { CHECKS_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/specs/checks/handlers.ts'
 import { CHECKS_MAX_QUEUED, CHECKS_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/checks/runner.ts'
+import { ARCHIVE_TIMEOUT_MS } from '../../apps/platform-api/src/specs/code-imports/archives/thread.ts'
 import { COMPARED_FILE_BYTES } from '../../apps/platform-api/src/specs/code-imports/comparison.ts'
 import { READING_TIMEOUT_MS } from '../../apps/platform-api/src/specs/code-imports/thread.ts'
 import { CONTRACT_MAX_QUEUED, CONTRACT_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/contracts/runner.ts'
@@ -465,6 +468,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.feedbackLinks.*', 'SAG-05'],
   ['specs.themeProposals.*', 'SAG-05'],
   ['specs.codeImports.*', 'DBR-1.2'],
+  ['specs.codeUploads.*', 'RPO-17'],
   ['specs.themeCases.*', 'SCP-8'],
   ['specs.automations.*', 'SAG-04'],
   ['specs.templates.*', 'DOC-5'],
@@ -1733,9 +1737,10 @@ function testCaseRows(): Limit[] {
   ]
 }
 
-/** DBR-1.2's imported databases: how many a project has, what one file may be, how long it is read, and what a comparison reads. */
+/** DBR-1.2's imported databases and RPO-17's uploaded code: how many a project has, what one file may be, how long it is read, and what a comparison reads. */
 function codeImportRows(): Limit[] {
   const c = CODE_IMPORT_LIMITS
+  const u = CODE_UPLOAD_LIMITS
   const failed = (reason: string) => `the version is marked \`failed\` (${code(reason)}); the version before stays`
   return [
     { what: 'Imported databases', key: 'spec project', limit: num(c.perProject), window: '—', over: '422 `limit_reached` (`details.limit`: `code_imports_per_project`)', owner: 'DBR-1.2' },
@@ -1744,7 +1749,15 @@ function codeImportRows(): Limit[] {
     { what: 'Reading an export', key: 'upload', limit: duration(READING_TIMEOUT_MS / 1000), window: '—', over: failed('too_slow'), owner: 'DBR-1.2' },
     { what: 'SQL files read of each other repository of the project for a comparison, and the size of one', key: 'comparison', limit: `${num(c.comparedFiles)}, ${bytes(COMPARED_FILE_BYTES)}`, window: '—', over: 'the rest are left out; the comparison says so', owner: 'DBR-1.2' },
     { what: 'Entries of each list of an import or a comparison (changed files, hidden places, routines)', key: 'answer', limit: num(c.listed), window: '—', over: 'the rest are counted', owner: 'DBR-1.2' },
-    { what: 'A file of an imported database shown in the web app', key: 'file', limit: bytes(c.shownBytes), window: '—', over: 'cut there; the page says so', owner: 'DBR-1.2' },
+    { what: 'A file of an imported database or of uploaded code shown in the web app', key: 'file', limit: bytes(c.shownBytes), window: '—', over: 'cut there; the page says so', owner: 'DBR-1.2, RPO-17' },
+    { what: 'Folders of code uploaded as an archive', key: 'spec project', limit: num(c.perProject), window: '—', over: '422 `limit_reached` (`details.limit`: `code_imports_per_project`)', owner: 'RPO-17' },
+    { what: 'Versions of uploaded code', key: 'upload', limit: num(c.versions), window: '—', over: '422 `limit_reached` (`details.limit`: `code_import_versions`)', owner: 'RPO-17' },
+    { what: 'One archive of code (zip, tar, tar.gz), and each part it is sent in', key: 'version', limit: `${bytes(u.fileBytes)}, ${bytes(u.partBytes)}`, window: '—', over: '400 `validation_failed` (the archive), 400 `bad_request` with `details.reason` `part_size` (a part that is not as long as it has to be)', owner: 'RPO-17' },
+    { what: 'Files and links in an archive of code, and their bytes unpacked', key: 'version', limit: `${num(u.files)}, ${bytes(u.unpackedBytes)}`, window: '—', over: `${failed('too_many_files')} or ${code('too_large')}`, owner: 'RPO-17' },
+    { what: 'One file in an archive of code', key: 'file', limit: bytes(u.oneFileBytes), window: '—', over: 'left out of the repository; the version says so', owner: 'RPO-17' },
+    { what: 'Times a file over 1 MiB in an archive of code is larger than it is packed', key: 'file', limit: num(u.growth), window: '—', over: failed('too_compressed'), owner: 'RPO-17' },
+    { what: 'Reading an archive of code', key: 'version', limit: duration(ARCHIVE_TIMEOUT_MS / 1000), window: '—', over: failed('too_slow'), owner: 'RPO-17' },
+    { what: 'Uploaded code offered for a new workspace', key: 'person', limit: num(WORKSPACE_UPLOADS_MAX), window: '—', over: 'the ones changed longest ago are left out', owner: 'RPO-17' },
   ]
 }
 

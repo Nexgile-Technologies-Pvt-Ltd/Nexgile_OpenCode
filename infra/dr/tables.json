@@ -80,6 +80,9 @@
   "code_import_objects": {
     "optional": true
   },
+  "code_import_segments": {
+    "optional": true
+  },
   "code_import_versions": {
     "optional": true
   },

@@ -401,7 +401,7 @@ one of nineteen pages, such as IBM-1141 for Germany and Austria with the euro si
 - A file that is in UTF-8 or that has a byte order mark is read as before, so a repository may have both. A file that makes no
   text with the page stays left out as binary.
 - The page belongs to the project, and disconnecting the repository deletes it. An imported database has none: its files
-  are in UTF-8.
+  are in UTF-8. Uploaded code can have one, like a connected repository.
 
 The API: `PUT …/spec-projects/:projectId/repositories/:repositoryId/code-page` with `{ codePage }`, null for none; the list of
 the project's repositories has it as `codePage`. A change is in the audit log as `specs.repository.code_page_changed`, with
@@ -411,6 +411,12 @@ the page. The switch `specs.code_files` turns it off ([kill switches](../runbook
 
 The definitions of a database can be imported as a repository of the project that nobody pushes to: **Database definitions**
 on the same tab. It has its own guide, [Exporting the definitions of a database](../cloud/database-export.md#import-it).
+
+### Code that is on no Git host
+
+Code from Subversion, Team Foundation Server or Perforce, or a delivery of another company, can be uploaded as an archive:
+**Upload code** on the same tab. The platform makes a repository of it that nobody pushes to, one commit for each upload. The
+guide has the export commands: [Uploading code that is in no Git repository](../cloud/code-upload.md).
 
 **The export dialog** picks the repository, this spec or all the project's specs, whether to include the product and
 steering documents, the base branch and the pull request's title, and follows the export until it opens or updates

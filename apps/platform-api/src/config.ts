@@ -845,7 +845,7 @@ export interface SpecsAgentConfig {
   /**
    * SPECS_AGENT_MCP_URL: the Specs MCP address an Ask the agent turn's runner session calls (SAG-09 step 4). Default
    * `${PLATFORM_PUBLIC_URL}/mcp`; in the local stack in provider mode `http://host.docker.internal:4100/mcp`. Its host is
-   * added to the egress allow-list of `specs_agent` workspaces only.
+   * added to the egress allow-list of `specs_agent` workspaces, and of those that have uploaded code (RPO-17).
    */
   mcpUrl: string
   /** SPECS_AGENT_CHAT_MAX_COST_USD: the cap of one Ask the agent turn (and what a streaming turn reserves). Default 0.50. */

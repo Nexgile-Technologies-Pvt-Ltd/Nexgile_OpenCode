@@ -129,7 +129,7 @@ export function bitbucketHost(deps: Pick<AppDeps, 'db' | 'gitTokens'>, opts: { p
     }, { ...(opts.parts ? { parts: opts.parts(orgId) } : {}), ...(opts.maxTreeBytes ? { maxTreeBytes: opts.maxTreeBytes } : {}) })
 }
 
-/** The kill switch that stops the reads of a host's files beside `specs.repo_sync`; GitHub and imported databases have none. */
+/** The kill switch that stops the reads of a host's files beside `specs.repo_sync`; GitHub and imports have none. */
 const FILES_SWITCHES: Readonly<Record<ConnectedHost, 'specs.gitlab_code' | 'cloud.azure_devops' | 'cloud.bitbucket'>> = { gitlab: 'specs.gitlab_code', azure_devops: 'cloud.azure_devops', bitbucket: 'cloud.bitbucket' }
 export const filesSwitchOf = (provider: string) => (isConnectedHost(provider) ? FILES_SWITCHES[provider] : null)
 
@@ -147,7 +147,7 @@ export const hostOn =
     return key === null || deps.flags.isEnabled(key, { orgId })
   }
 
-/** The Git host of a connected repository: GitHub (PLT-05), GitLab (PLT-06, RUN-19), Azure DevOps (RPO-3.2), Bitbucket (RPO-4), or the rows of an imported database (DBR-1.2). */
+/** The Git host of a connected repository: GitHub (PLT-05), GitLab (PLT-06, RUN-19), Azure DevOps (RPO-3.2), Bitbucket (RPO-4), or what is kept of an import (DBR-1.2, RPO-17). */
 export function repoSyncHost(deps: AppDeps, permissionSet: PermissionSetName): (orgId: string, repo: ConnectedRepository) => GitHostClient {
   const github = githubHost(deps, permissionSet)
   const gitlab = gitlabHost(deps)
@@ -156,7 +156,7 @@ export function repoSyncHost(deps: AppDeps, permissionSet: PermissionSetName): (
   const bitbucket = bitbucketHost(deps, { parts })
   return (orgId, repo) => {
     if (!readsFilesOf(repo.provider)) throw new ApiError('conflict', 'The files of repositories on this Git host are not read.', { details: { reason: 'provider_not_supported', provider: repo.provider } })
-    if (repo.provider === 'import') return importHost(deps.db, orgId, repo.gitRepositoryId)
+    if (repo.provider === 'import') return importHost(deps.db, deps.objects, orgId, repo.gitRepositoryId)
     if (repo.provider === 'azure_devops') return azure(orgId, repo)
     if (repo.provider === 'bitbucket') return bitbucket(orgId, repo)
     return repo.provider === 'gitlab' ? gitlab(orgId, repo) : github(orgId, repo)

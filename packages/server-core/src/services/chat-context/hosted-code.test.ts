@@ -3,12 +3,12 @@
  * the real indexes of the runner beside it (`RepoCodeIndexes`) over a repository of 60 files, with room for 40 of them,
  * and for 12 in the session's own.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { configureCodebaseIndexes, DEFAULT_WALK_LIMITS, disposeAllCodebaseIndexes, type CodeRules, type IndexAreas } from '@nexgile/shared/codebase-index'
+import { configureCodebaseIndexes, DEFAULT_WALK_LIMITS, disposeAllCodebaseIndexes, getCodebaseIndex, type CodeRules, type IndexAreas } from '@nexgile/shared/codebase-index'
 import { onMainframe } from '../../../../shared/src/codebase-index/__tests__/on-mainframe.ts'
 import { RepoCodeIndexes } from '../code-index'
 import { codebaseStatus, resolveCodebaseContext, suggestCodebaseArguments } from './codebase'
@@ -90,6 +90,48 @@ describe('#codebase in a repository with more files than its index takes', () =>
     const all = hits(await found('approve amount rule'))
     expect(all.length).toBe(8)
     expect(new Set(all).size).toBe(8)
+  })
+
+  it("answers from the repository's index alone while the folder's own is still built, and with both after that", async () => {
+    put(pathOf('docs', 9), '# docsRule09\n\nSomething else.\n')
+    const own = getCodebaseIndex(clone)
+    const building = spyOn(own, 'ensureReady').mockImplementation(() => new Promise(() => {}))
+    const early = async (query: string) => (await resolveCodebaseContext(query, undefined, clone, { ownIndexWaitMs: 0 })).body
+    const first = await early('claimsRule03')
+    expect(own.status()).toMatchObject({ state: 'idle', fileCount: 0 })
+    expect(hits(first)[0]).toBe(pathOf(CLAIMS, 3))
+    expect(first).toContain('search over 40 of 60 files')
+    // as beside it: what the session's folder says otherwise is only named
+    expect(hits(await early('docsRule09'))).not.toContain(pathOf('docs', 9))
+    building.mockRestore()
+
+    await own.ensureReady()
+    put(pathOf(CLAIMS, 3), 'public class claimsRule03 { int changedHere; }\n')
+    await own.refresh()
+    expect(await early('claimsRule03')).toContain('int changedHere;')
+  })
+
+  it("does not wait for the repository's index, and says how many files it holds when it holds them all", async () => {
+    provideHostedCode({ firstFolders: () => [], reading: () => ({}), beside: () => null })
+    expect(hits((await resolveCodebaseContext('docsRule03', undefined, clone, { ownIndexWaitMs: 0 })).body)[0]).toBe(pathOf('docs', 3))
+    disposeAllCodebaseIndexes()
+    provideHostedCode({
+      firstFolders: f => indexes.firstFolders(f), reading: () => ({}),
+      beside: f => ({ ...indexes.beside(f)!, held: { files: 60, total: 60, areas: [] } }),
+    })
+    expect(await found('docsRule09')).toContain('(symbol and keyword search over 60 indexed files)')
+  })
+
+  it("masks passwords in the code of a connected repository, also what only the session's folder has; not on the desktop", async () => {
+    const file = `${CLAIMS}/config/claimsStore.properties`
+    areas = { first: [`${CLAIMS}/config`], open: [] }
+    put(file, 'claims.store.url=jdbc:postgresql://db.internal.test/claims\nclaims.store.password=Low-Low-Low-1\n')
+    const body = await found('claimsStore')
+    expect(hits(body)[0]).toBe(file)
+    expect(body).toContain('claims.store.password=[REDACTED]')
+    expect(body).not.toContain('Low-Low')
+    provideHostedCode(null)
+    expect(await found('claimsStore')).toContain('claims.store.password=Low-Low-Low-1')
   })
 
   it('answers alone where nothing is provided, as on the desktop', async () => {

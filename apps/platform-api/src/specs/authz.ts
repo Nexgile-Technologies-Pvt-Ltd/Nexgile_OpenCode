@@ -149,6 +149,11 @@ export function roleAllowsSpecs(role: SpecsRole, action: SpecsAction): boolean {
   return SPECS_MATRIX[action].includes(role)
 }
 
+/** The roles that have `action`, for a statement that has to ask it of many people or projects at once (RPO-17). */
+export function specsRolesWith(action: SpecsAction): SpecsRole[] {
+  return SPECS_ROLES.filter((role) => roleAllowsSpecs(role, action))
+}
+
 /** The actions of `role`, sorted. */
 export function actionsOfSpecsRole(role: SpecsRole): SpecsAction[] {
   return SPECS_ACTIONS.filter((a) => roleAllowsSpecs(role, a)).sort()

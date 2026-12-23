@@ -4,6 +4,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { CODE_COVERAGE_LIMITS } from '@nexgile/platform-client'
+import { databaseCopySql } from '../code-imports/kinds.ts'
 import { ownerAndName } from '../repo-sync/store.ts'
 import type { ProjectRepository } from './code-rules.ts'
 
@@ -16,7 +17,7 @@ export async function projectRepositories(tx: OrgTx, projectId: string, limit: n
            c.code_page as "codePage"
     from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId}
-    order by (r.provider = 'import'), c.created_at, c.id
+    order by ${databaseCopySql(tx)}, c.created_at, c.id
     limit ${limit}`
   return rows.map((r) => ({ ...r, ...ownerAndName(r.fullName) }))
 }

@@ -9,7 +9,7 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
-import { DATABASE_NAMES, exportTime, IMPORT_ACCEPT, IMPORT_FAILURE_KEYS, IMPORT_PICK_KEYS, importProblem, pendingVersion } from './model'
+import { DATABASE_NAMES, exportTime, IMPORT_ACCEPT, IMPORT_PICK_KEYS, importFailureKey, importProblem, pendingVersion } from './model'
 import { ImportPickError, uploadDatabaseExport, type ImportUploadProgress } from './upload'
 
 export type ImportsClient = Pick<PlatformClient, 'call'>
@@ -36,7 +36,7 @@ export function PendingUpload({ item }: { item: Pick<CodeImport, 'latest' | 'cur
     return (
       <div className="flex flex-col gap-0.5 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm" data-import-failure={pending.failure ?? 'failed'}>
         <p className="font-medium wrap-anywhere">{t('specs.database.state.failed', { file: pending.fileName })}</p>
-        <p>{t(IMPORT_FAILURE_KEYS[pending.failure ?? 'failed'], { megabytes: formatNumber(CODE_IMPORT_LIMITS.textBytes / 1024 / 1024) })}</p>
+        <p>{t(importFailureKey(pending.failure), { megabytes: formatNumber(CODE_IMPORT_LIMITS.textBytes / 1024 / 1024) })}</p>
         {item.current && <p className="text-foreground/70">{t('specs.database.state.kept', { version: formatNumber(item.current.number) })}</p>}
       </div>
     )

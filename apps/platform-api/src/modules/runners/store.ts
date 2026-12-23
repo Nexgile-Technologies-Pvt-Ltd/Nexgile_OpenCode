@@ -475,7 +475,7 @@ export async function listWorkspaceViews(
 }
 
 /** The organisation's repositories among `ids` (removed ones too): what a create may attach. */
-/** `hosts`: those of a Git host only, not an imported database (DBR-1.2). */
+/** `hosts`: those of a Git host only, not an import (DBR-1.2, RPO-17). */
 export async function repositoriesOf(tx: OrgTx, ids: readonly string[], opts: { hosts?: boolean } = {}): Promise<Array<{ id: string; removed: boolean }>> {
   if (ids.length === 0) return []
   const rows = await tx.named('runners.repositories_check')<{ id: string; removed: boolean }>`

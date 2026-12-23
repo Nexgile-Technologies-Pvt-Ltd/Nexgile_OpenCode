@@ -44,7 +44,7 @@ export interface ConnectedRepository {
   projectId: string
   gitRepositoryId: string
   installationId: string
-  /** `import`: an imported database export (DBR-1.2), read from the platform's own rows. */
+  /** `import`: an imported database (DBR-1.2) or uploaded code (RPO-17), read from what the platform keeps. */
   provider: SpecsRepositoryProvider
   fullName: string
   owner: string
@@ -60,7 +60,7 @@ export interface ConnectedRepository {
 /** Whether Nexgile reads the files of a repository of this host: not of a generic server, which has no API for it. */
 export const readsFilesOf = (provider: string): boolean => provider !== 'generic'
 
-/** Whether a repository of this host takes exports and gives imports: on a Git host whose API is known, not an imported database. */
+/** Whether a repository of this host takes exports and gives imports: on a Git host whose API is known, not an import. */
 export const syncsWith = (provider: string): provider is Exclude<SpecsRepositoryProvider, 'generic' | 'import'> => readsFilesOf(provider) && provider !== 'import'
 
 /** What a repository that is gone was taken from. */

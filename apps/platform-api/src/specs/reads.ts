@@ -8,6 +8,7 @@ import { AGENT_WORKSPACE_REPOSITORIES, type AgentReads, type CodePage, type OrgR
 import { decodeCursor, encodeCursor, type Cursor } from '../modules/orgs/store.ts'
 import { guestProjects } from '../authz/guest.ts'
 import { areaRoles, combineRoles, viewableProjectCondition, type SpecsRole } from './authz.ts'
+import { databaseCopySql } from './code-imports/kinds.ts'
 import { switchedOffJson, type SwitchedOff } from './parity/closing/switched-off.ts'
 import { DOCUMENT_COLUMNS, PROJECT_COLUMNS, SPEC_COLUMNS } from './store.ts'
 
@@ -178,7 +179,7 @@ const agentReadsNow = (tx: OrgTx) => tx.fragment`
   case when c.agent_reads is distinct from 'when_needed' and (r.removed_at is not null or ${AGENT_WORKSPACE_REPOSITORIES} > (
     select count(*) from spec_project_repositories k join repositories kr on kr.id = k.git_repository_id and kr.org_id = k.org_id
     where k.org_id = c.org_id and k.project_id = c.project_id and kr.removed_at is null and k.agent_reads is distinct from 'when_needed'
-      and (k.agent_reads is null, kr.provider = 'import', k.created_at, k.id) < (c.agent_reads is null, r.provider = 'import', c.created_at, c.id)
+      and (k.agent_reads is null, ${databaseCopySql(tx, tx.fragment`kr`)}, k.created_at, k.id) < (c.agent_reads is null, ${databaseCopySql(tx)}, c.created_at, c.id)
   )) then 'kept_open' else 'when_needed' end`
 
 const REPOSITORY_VIEW = (tx: OrgTx) => tx.fragment`

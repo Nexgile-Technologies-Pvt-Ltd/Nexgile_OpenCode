@@ -63,6 +63,7 @@ const CodeUsesPage = lazy(() => import('./code-uses/CodeUsesPage'))
 const ConfigTablePage = lazy(() => import('./config-tables/ConfigTablePage'))
 const ConfigTablesPage = lazy(() => import('./config-tables/ConfigTablesPage'))
 const DatabaseImportPage = lazy(() => import('./database/DatabaseImportPage'))
+const UploadedCodePage = lazy(() => import('./uploads/UploadedCodePage'))
 const DesignPage = lazy(() => import('./design-docs/DesignPage'))
 const SkillsPage = lazy(() => import('./skills/SkillsPage'))
 const FeaturesPage = lazy(() => import('./features/FeaturesPage'))
@@ -216,6 +217,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <DesignComponentPage key={`${route.key}/design/components/${route.name}`} projectKey={route.key} name={route.name} />
     case 'databaseImport':
       return <DatabaseImportPage key={`${route.key}/database/${route.importId}`} projectKey={route.key} importId={route.importId} />
+    case 'uploadedCode':
+      return <UploadedCodePage key={`${route.key}/upload/${route.importId}`} projectKey={route.key} importId={route.importId} />
     case 'codeUses':
       return <CodeUsesPage key={`${route.key}/uses`} projectKey={route.key} />
     case 'configTables':

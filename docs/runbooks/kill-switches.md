@@ -931,6 +931,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.code_imports` (or `set specs.code_imports --deny-org <slug>` for one organisation),
   then `set specs.code_imports --enabled true`. Docs: [database-export.md](../cloud/database-export.md).
 
+### specs.code_uploads
+
+- **When**: uploading code as an archive (RPO-17) harms the service: the parts of large files take its bandwidth, reading an
+  archive takes the worker's memory or time, an archive gets past the checks, or runners fetch what they should not.
+- **What people see**: **Upload code** and **Upload the next version** answer "This feature is turned off for now."; an upload
+  that goes on stops at its next part, one that was waiting to be read is shown as failed, no upload is offered for a new
+  workspace, and a workspace that starts gets no copy of uploaded code (it says so at the repository). **Keeps working**:
+  reading, comparing and deleting the uploads that exist, their index, links and evidence, and the copies that running
+  workspaces already have.
+- **Command and back on**: `kill specs.code_uploads` (or `set specs.code_uploads --deny-org <slug>` for one organisation),
+  then `set specs.code_uploads --enabled true`. Docs: [code-upload.md](../cloud/code-upload.md).
+
 ### specs.document_files
 
 - **When**: Word files and PDFs (SGN-3) harm the service: making them takes the worker's memory or time, files come out broken or

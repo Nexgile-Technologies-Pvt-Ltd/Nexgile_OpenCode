@@ -1638,4 +1638,6 @@ export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
   [RPC_CHANNELS.sourceControl.GENERATE_COMMIT_MESSAGE]: 120_000,
   // A print waits its turn among the runner's render checks and exports, then has 20 s (RUN-15)
   [RPC_CHANNELS.export.PRINT_HTML_TO_PDF]: 120_000,
+  // The first `#codebase` of a large folder waits until its index is built: half a minute for 20,000 files
+  [RPC_CHANNELS.chatContext.RESOLVE]: 120_000,
 }

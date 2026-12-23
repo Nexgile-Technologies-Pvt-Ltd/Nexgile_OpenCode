@@ -18,7 +18,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { PROJECT_SETTINGS_SECTION } from '../components/ProjectSettingsParts'
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import { databaseImportPath } from '../paths'
-import { DATABASE_EXPORT_GUIDE_URL, IMPORT_POLL_MS, importIsWorking, importProblem } from './model'
+import { DATABASE_EXPORT_GUIDE_URL, databasesOf, IMPORT_POLL_MS, importIsWorking, importProblem } from './model'
 import { DeleteImportDialog, OffNotice, PendingUpload, UploadExport, VersionFacts, type ImportsClient } from './parts'
 
 export function DatabaseImports({ orgId, orgSlug, projectId, projectKey, client, onChanged }: {
@@ -38,7 +38,7 @@ export function DatabaseImports({ orgId, orgSlug, projectId, projectKey, client,
   const [notice, setNotice] = useState<string | null>(null)
   // the new import this tab is sending
   const [sending, setSending] = useState<string | null>(null)
-  const read = useCallback(async () => (await client.call('specs.codeImports.list', { params: { orgId, projectId } })).items, [client, orgId, projectId])
+  const read = useCallback(async () => databasesOf((await client.call('specs.codeImports.list', { params: { orgId, projectId } })).items), [client, orgId, projectId])
   const { state, reload } = useQuietRead(read, orgId, projectId)
   const items = state.status === 'ready' ? state.value : []
   // which of them are repositories now: the page's list of those is read again when that changes

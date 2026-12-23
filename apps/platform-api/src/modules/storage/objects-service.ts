@@ -97,8 +97,8 @@ export interface FinishServerUploadInput extends ServerUploadRef {
   partCount: number
   /** The size the caller expects; the joined object must have it (else it is dropped). */
   sizeBytes: number
-  /** Lower-case hex SHA-256 of the whole object, from the caller (each part was checked as it arrived). */
-  sha256: string
+  /** Lower-case hex SHA-256 of the whole object, from the caller (each part was checked as it arrived); null: it has none. */
+  sha256: string | null
   fileName: string
   contentType: string
   createdBy: string | null
@@ -125,7 +125,8 @@ export interface ObjectsService {
   complete(tx: OrgTx, objectId: string, userId: string): Promise<{ id: string; state: ObjectState }>
   /** `storage.verify`: the checks of step 8 on the stored object. Safe to run twice. */
   verify(orgId: string, objectId: string): Promise<VerifyResult>
-  putFromServer(input: PutFromServerInput): Promise<ObjectRow>
+  /** Stores a body and adds its `ready` row; `onInsert` runs in the row's transaction, and what it throws leaves nothing. */
+  putFromServer(input: PutFromServerInput, onInsert?: (tx: OrgTx, row: ObjectRow) => Promise<void>): Promise<ObjectRow>
   /** Starts a server upload in parts for a class uploaded by the server; nothing is visible until it is finished. */
   beginServerUpload(input: { orgId: string; class: ObjectClass; contentType: string }): Promise<ServerUploadRef>
   /**
@@ -291,7 +292,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
 
   /** The `ready` row of bytes the server stored (quota checked and counted, audited as `object.uploaded`). */
   const insertStored = async (
-    input: Omit<PutFromServerInput, 'body'> & { id: string; key: string; mediaType: string; personal: boolean; put: PutResult; files?: FileReader },
+    input: Omit<PutFromServerInput, 'body'> & { id: string; key: string; mediaType: string; personal: boolean; put: Omit<PutResult, 'sha256'> & { sha256: string | null }; files?: FileReader },
     onInsert?: (tx: OrgTx, row: ObjectRow) => Promise<void>,
   ): Promise<ObjectRow> => {
     const spec = specOf(input.class)
@@ -307,7 +308,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
             ${expiryOf(spec, created)})
           returning ${columns(tx)}`
       const row = objectFromRow((rows as RawRow[])[0]!)
-      await audit(tx, {
+      if (!spec.partOfAnother) await audit(tx, {
         action: 'object.uploaded',
         orgId: input.orgId,
         actor: input.createdBy ? { type: 'user', id: input.createdBy } : { type: 'system', id: 'storage.put_from_server' },
@@ -520,13 +521,13 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
       return { state: 'rejected', reason }
     },
 
-    async putFromServer(input) {
+    async putFromServer(input, onInsert) {
       const { spec, mediaType, personal } = serverClass(input)
       const id = Bun.randomUUIDv7()
       const key = objectKey({ class: input.class, orgId: input.orgId, ownerUserId: input.ownerUserId ?? null, id })
       try {
         const put = await store.put(spec.bucket, key, limitBytes(input.body, limitOf(spec, input.orgId, mediaType)), { contentType: mediaType })
-        return await insertStored({ ...input, id, key, mediaType, personal, put })
+        return await insertStored({ ...input, id, key, mediaType, personal, put }, onInsert)
       } catch (err) {
         // No row (or a write that stopped part-way): the stored bytes go too.
         await store.deleteObject(spec.bucket, key).catch(() => {})
@@ -556,7 +557,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
       const joined = await store.completeMultipart(spec.bucket, key, input.uploadId, input.partCount)
       try {
         if (joined.sizeBytes !== input.sizeBytes) throw new Error(`objects: the joined parts have ${joined.sizeBytes} bytes, not ${input.sizeBytes}`)
-        const put: PutResult = { sizeBytes: joined.sizeBytes, sha256: input.sha256, ...(joined.versionId ? { versionId: joined.versionId } : {}) }
+        const put = { sizeBytes: joined.sizeBytes, sha256: input.sha256, ...(joined.versionId ? { versionId: joined.versionId } : {}) }
         return await insertStored({ ...input, id: input.objectId, key, mediaType, personal: false, put }, onInsert)
       } catch (err) {
         await store.deleteObject(spec.bucket, key).catch(() => {})
@@ -614,7 +615,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
       await tx.sql`update objects set state = 'deleting' where id = ${objectId} and org_id = ${orgId}`
       if (counted(classes[object.class], object.state)) await adjustUsage(tx, orgId, -object.sizeBytes)
       await queue.enqueue({ kind: DELETE_JOB, payload: { object_id: objectId }, dedupeKey: `${DELETE_JOB}:${objectId}` }, tx)
-      await audit(tx, {
+      if (!classes[object.class]?.partOfAnother) await audit(tx, {
         action: 'object.deleted',
         orgId,
         actor: { type: 'system', id: 'storage.delete' },

@@ -17,7 +17,7 @@ import { join } from 'node:path'
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
-import { threadPrButtons } from '@nexgile/shared/threads/pull-requests'
+import { READ_ONLY_COPY_REASON, threadPrButtons, type RequestsBy } from '@nexgile/shared/threads/pull-requests'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
@@ -375,7 +375,7 @@ describe('RUN-19: a host that opens the merge requests', () => {
     private record(n: (typeof this.mrs)[number]): ThreadPr {
       return { number: n.number, url: this.urlOf(n.number), repo: 'acme/shop', title: n.title, state: n.state, checks: 'none', review: 'none', at: new Date().toISOString() }
     }
-    by: 'gitlab' | 'azure_devops' | 'bitbucket' = 'gitlab'
+    by: Exclude<RequestsBy, 'agent'> = 'gitlab'
     urlOf = MR_URL
     async requestsBy() {
       return this.by
@@ -541,6 +541,31 @@ describe('RUN-19: a host that opens the merge requests', () => {
     host.mrs[0]!.sha = sha
     await hostRunner.prAction('ws', project.id, th.id, 'merge_it')
     expect(host.merged).toEqual([{ number: 1, method: 'merge', head: sha }])
+  })
+
+  it('RPO-17: in a read-only copy the thread is told that it cannot push and why; its commits stay in the workspace, and nothing is opened', async () => {
+    host.by = 'none'
+    host.branchOnRemote = async () => false
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Fix returns')
+    await hostRunner.schedule('ws', project.id)
+    const first = sessions.sent.get('s1')![0]!
+    expect(first).toContain(READ_ONLY_COPY_REASON)
+    expect(first).toContain('Do not run `git push`')
+    expect(first).toContain(`git format-patch --stdout <the commit you started from>..${get(project.slug, th.id).branch}`)
+    expect(first.trimEnd().split('\n').at(-1)).toContain(READ_ONLY_COPY_REASON)
+    expect(first).not.toMatch(/gh pr create|merge request|Create PR/)
+    const started = get(project.slug, th.id)
+    writeFileSync(join(started.worktree!, 'app.ts'), 'export const a = 3\n')
+    sh(started.worktree!, ['commit', '-qam', 'three'])
+    await getThreadReportCallbacks('s1')!.report({ outcome: 'finished', summary: 'Returns work.', did: '' })
+    sessions.end('s1', 'Returns work.')
+    await hostRunner.settled()
+    await hostRunner.refreshPr('ws', project.id, th.id)
+    const rec = get(project.slug, th.id)
+    expect([rec.pr, host.mrs, buttons(rec)]).toEqual([undefined, [], []])
+    expect(readProjectChat(root, project.slug).filter(e => e.kind === 'pr_card')).toEqual([])
+    expect(host.calls.filter(c => c.startsWith('prCreate'))).toEqual([])
   })
 
   it('a push after the read: the merge is refused with the reason, nothing is merged', async () => {

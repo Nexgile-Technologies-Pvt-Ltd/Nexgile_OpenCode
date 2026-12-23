@@ -19,7 +19,7 @@
  *   first, so a runner killed during a clone never leaves a half checkout behind.
  * - Git gets its token only from the credential helper; after each clone `.git/config` is checked for
  *   `x-access-token`, `ghs_`, `glpat-`, Bitbucket's `ATCTT` and `ATATT`, and any URL with a user name.
- * - DBR-1.2: an imported database (`readOnlyCopy`) removed from the connected list loses its checkout.
+ * - DBR-1.2, RPO-17: an imported database or uploaded code (`readOnlyCopy`) removed from the connected list loses its checkout.
  * - A repository removed from the connected list keeps its checkout and shows as `disconnected` (the list of every
  *   repository seen is kept in `<config>/cloud-repositories.json`); nothing is deleted (OPS-07 decides retention).
  * - One sync at a time: a call while one runs waits for it and gets its result.
@@ -170,6 +170,8 @@ export interface ConnectedCheckout {
   reading?: true
   /** RPO-11: its submodules, by folder, with what became of each. */
   submodules?: readonly Submodule[]
+  /** RPO-17: a read-only copy of what the platform keeps: nothing can be pushed to it. */
+  readOnlyCopy?: true
 }
 
 /** What `checkoutReading` tells while it runs, and when it has to stop. */
@@ -589,6 +591,7 @@ export class Checkouts {
       host: cloneHostOf(e.repo),
       cloneUrl: e.repo.cloneUrl,
       ...(e.reading ? { reading: true } : {}),
+      ...(e.repo.readOnlyCopy ? { readOnlyCopy: true } : {}),
       ...(this.submodulesOf.get(e.status.path)?.length ? { submodules: this.submodulesOf.get(e.status.path)! } : {}),
     }))
   }

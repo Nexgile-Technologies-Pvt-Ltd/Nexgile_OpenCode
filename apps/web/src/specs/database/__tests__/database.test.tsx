@@ -24,10 +24,11 @@ import {
   comparisonIsWorking,
   databaseWithVersion,
   exportTime,
+  databasesOf,
   hostedRepositories,
-  IMPORT_FAILURE_KEYS,
   IMPORT_PICK_KEYS,
   importContentType,
+  importFailureKey,
   importIsWorking,
   importPickProblem,
   importProblem,
@@ -48,11 +49,15 @@ const VERSION: CodeImportVersion = {
   number: 2,
   state: 'ready',
   failure: null,
+  failedPath: null,
+  named: null,
+  dated: null,
   fileName: 'shop.txt',
   sizeBytes: 10,
   createdAt: '2026-12-22T10:00:00.000Z',
   createdByName: 'Olivia',
   ready: { commitSha: SHA, at: '2026-12-22T10:01:00.000Z', database: 'postgresql', server: 'PostgreSQL 17.2', name: 'shop', exportedAt: '2026-12-22T09:00:00Z', objects: 1240, unreadable: 1, masked: 1, missing: 0, changes: { added: 1, changed: 1, removed: 0 } },
+  code: null,
 }
 const IMPORT: CodeImport = { id: ID, projectId: ID, kind: 'database', name: 'shop', repositoryId: ID, fullName: 'database/shop', current: VERSION, latest: VERSION, createdAt: VERSION.createdAt, updatedAt: VERSION.createdAt }
 
@@ -146,9 +151,13 @@ describe('sending it', () => {
 
 describe('words', () => {
   test('every failure, note and refusal has its own sentence', () => {
-    const keys = [...CODE_IMPORT_FAILURES.map((f) => IMPORT_FAILURE_KEYS[f]), ...COMPARISON_REPOSITORY_NOTES.map((n) => REPOSITORY_NOTE_KEYS[n]), ...Object.values(IMPORT_PICK_KEYS)]
+    // those after it are of an uploaded archive (`uploads/`), which this page does not show
+    const ofExports = CODE_IMPORT_FAILURES.slice(0, CODE_IMPORT_FAILURES.indexOf('not_an_archive'))
+    const keys = [...ofExports.map(importFailureKey), ...COMPARISON_REPOSITORY_NOTES.map((n) => REPOSITORY_NOTE_KEYS[n]), ...Object.values(IMPORT_PICK_KEYS)]
     expect(new Set(keys).size).toBe(keys.length)
     for (const key of keys) expect([key, typeof words[key]]).toEqual([key, 'string'])
+    expect([importFailureKey(null), importFailureKey('no_space')]).toEqual(['specs.database.failure.failed', 'specs.database.failure.failed'])
+    expect(databasesOf([IMPORT, { ...IMPORT, kind: 'archive' }])).toEqual([IMPORT])
     const api = (code: string, status: number, details?: Record<string, unknown>) => importProblem(new PlatformApiError({ code: code as never, status, message: 'x', details })).key
     expect(api('feature_disabled', 403)).toBe('specs.database.errors.off')
     expect(api('limit_reached', 409)).toBe('specs.database.errors.limit')

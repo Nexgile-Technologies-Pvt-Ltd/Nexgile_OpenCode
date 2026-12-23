@@ -14,7 +14,8 @@
  * - The repository list (`RepositoryBrowser`): the server's `query` 300 ms after the last keystroke, 100 a page with
  *   "Load more", one installation at a time; an answer for an older search is dropped.
  * - Opened from another page (HND-02's Run in cloud dialog): `?repository=owner/name` is chosen when the page opens
- *   (when the organisation has it and it is not archived), and `?returnTo=<path>` is where the person goes on, with
+ *   (when the organisation has it and it is not archived; `upload/<name>` is uploaded code, RPO-17, chosen from its own
+ *   list), and `?returnTo=<path>` is where the person goes on, with
  *   `workspace=<the new id>` added, once the workspace's page had them trust the repositories.
  */
 import { browserTimeZone, currentZoneName } from '../../format'
@@ -96,15 +97,18 @@ export function offered(items: readonly Repository[]): Repository[] {
   return items.filter(r => !r.archived)
 }
 
+/** What a workspace is made of: a repository of a Git host, or uploaded code (RPO-17). */
+export type WorkspaceRepository = Pick<Repository, 'id' | 'fullName'>
+
 /** The chosen repositories, in the order chosen (the first is the main one). */
 export class RepositorySelection {
-  private readonly chosen: Repository[]
+  private readonly chosen: WorkspaceRepository[]
 
-  constructor(chosen: readonly Repository[] = []) {
+  constructor(chosen: readonly WorkspaceRepository[] = []) {
     this.chosen = [...chosen]
   }
 
-  get items(): readonly Repository[] {
+  get items(): readonly WorkspaceRepository[] {
     return this.chosen
   }
 
@@ -116,7 +120,7 @@ export class RepositorySelection {
     return this.chosen.length >= WORKSPACE_REPOSITORIES_MAX
   }
 
-  get main(): Repository | null {
+  get main(): WorkspaceRepository | null {
     return this.chosen[0] ?? null
   }
 
@@ -130,7 +134,7 @@ export class RepositorySelection {
   }
 
   /** A new selection with the repository added (at the end) or removed; adding a sixth does nothing. */
-  toggle(repo: Repository): RepositorySelection {
+  toggle(repo: WorkspaceRepository): RepositorySelection {
     if (this.has(repo.id)) return new RepositorySelection(this.chosen.filter(r => r.id !== repo.id))
     if (this.full) return this
     return new RepositorySelection([...this.chosen, repo])
@@ -182,7 +186,7 @@ export type CreateOutcome =
 
 export interface CreateValues {
   name: string
-  repositories: readonly Repository[]
+  repositories: readonly WorkspaceRepository[]
   timeZone: string
 }
 

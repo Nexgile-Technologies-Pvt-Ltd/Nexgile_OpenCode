@@ -41,6 +41,8 @@ import { checkCapacity } from './capacity.ts'
 import { countAccess, deleteAccess, listAccess, lockMembership, notifyAccess, ownerIsMember, putAccess, setOwner, storedRole, type AccessEntry } from './access.ts'
 import { ownerLeftConflict, quotaExceeded, workspaceDeletedConflict, WorkspaceUnavailableError, type RunnerServices } from './index.ts'
 import { tokenCreatorLeftConflict } from './errors.ts'
+import { CODE_UPLOADS_FLAG } from '../../specs/code-imports/service.ts'
+import { uploadsFor } from '../../specs/code-imports/workspaces.ts'
 import {
   countRunning,
   countWorkspaces,
@@ -226,8 +228,11 @@ export function workspaceHandlers(deps: AppDeps): {
               throw ctx.principal.kind === 'api_token' && ctx.principal.tokenKind === 'service' ? tokenCreatorLeftConflict() : new ApiError('not_found')
             }
             const found = new Map((await repositoriesOf(tx, body.repositoryIds, { hosts: true })).map((r) => [r.id, r]))
+            // RPO-17: uploaded code, for a person who may edit in its project
+            const others = body.repositoryIds.filter((rid) => !found.has(rid.toLowerCase()))
+            if (deps.flags.isEnabled(CODE_UPLOADS_FLAG, { orgId: params.orgId })) for (const u of await uploadsFor(tx, actor.userId, others)) found.set(u.repositoryId, { id: u.repositoryId, removed: false })
             // Another organisation's repository answers like an unknown one: 404, naming nothing. So does an imported
-            // database (DBR-1.2): only a project's agents read it, and who sees it is the project's choice.
+            // database (DBR-1.2), which only a project's agents read, and an upload that the person may not take.
             if (body.repositoryIds.some((rid) => !found.has(rid.toLowerCase()))) throw new ApiError('not_found', 'A repository of this workspace was not found.')
             const removed = body.repositoryIds.find((rid) => found.get(rid.toLowerCase())?.removed)
             if (removed) throw new ApiError('conflict', 'A repository of this workspace is no longer reachable.', { details: { reason: 'repository_removed', repositoryId: removed } })

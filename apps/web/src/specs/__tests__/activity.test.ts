@@ -115,6 +115,8 @@ describe('activityWords', () => {
   test('imported databases (DBR-1.2): neither the database nor a file is named', () => {
     expect(say(entry({ verb: 'specs.code_import.version_added', objectType: 'code_import', data: { version: 2 } }))).toBe('Alice imported the definitions of a database')
     expect(say(entry({ verb: 'specs.code_import.deleted', objectType: 'code_import' }))).toBe('Alice deleted the imported definitions of a database')
+    expect(say(entry({ verb: 'specs.code_upload.version_added', objectType: 'code_import', data: { version: 2 } }))).toBe('Alice uploaded a version of code')
+    expect(say(entry({ verb: 'specs.code_upload.deleted', objectType: 'code_import' }))).toBe('Alice deleted uploaded code')
   })
 
   test('configuration tables (DBR-2): the table is not named', () => {

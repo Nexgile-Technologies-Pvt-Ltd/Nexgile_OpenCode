@@ -3100,6 +3100,19 @@ export const AUDIT_ACTIONS = {
     description: 'An imported database was deleted from a project, with its files, its repository and every version.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', versions: 2 },
   },
+  // RPO-17: code uploaded as an archive. Never what a person called it, nor the name of a file.
+  'specs.code_upload.version_added': {
+    targetType: 'spec_code_import',
+    details: z.strictObject({ project_id: Uuid, version: z.number().int().min(1), files: Count, left_out: Count, bytes: Bytes, unpacked_bytes: Bytes }),
+    description: 'An uploaded folder of code became a version of its repository in a project: which version it is, how many files it has, how many were left out, the size of the upload and of its files.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 2, files: 18_204, left_out: 3, bytes: 214_812_331, unpacked_bytes: 901_244_018 },
+  },
+  'specs.code_upload.deleted': {
+    targetType: 'spec_code_import',
+    details: z.strictObject({ project_id: Uuid, versions: Count }),
+    description: 'Uploaded code was deleted from a project, with its files, its repository and every version.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', versions: 2 },
+  },
   // SGN-3: Word files and PDFs of documents. Never a title, a text or a file's name.
   'specs.document_file.made': {
     targetType: null,
