@@ -21,7 +21,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import type { FakeRefChange } from './fakes/fake-bitbucket-cloud.ts'
 import type { FileContent } from './fakes/git-repository.ts'
-import { bitbucketWorld, type BitbucketWorld, type ConnectedBitbucketRepository } from './helpers/bitbucket.ts'
+import { bitbucketWorld, type BitbucketWorld, type ConnectedBitbucketRepository, type ConnectedServerRepository } from './helpers/bitbucket.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from './helpers/two-orgs.ts'
 import { automationsEnvOf } from '../src/automations/routes.ts'
@@ -121,7 +121,8 @@ beforeEach(() => {
   w.clock.now += 7_201_000
 })
 
-interface Repo extends ConnectedBitbucketRepository {
+interface Repo extends Omit<ConnectedBitbucketRepository, 'workspace' | 'repository'> {
+  repository: ConnectedBitbucketRepository['repository'] | ConnectedServerRepository['repository']
   /** Posts an event of its webhook; null without one. */
   send: ((key: string, event: object, id?: string) => Promise<number>) | null
 }
@@ -134,9 +135,9 @@ interface Used {
 let n = 0
 const SEED: Record<string, FileContent> = { 'src/orders.ts': 'export const orders = 1\n', 'src/tax.ts': 'export const tax = 1\n' }
 
-async function repository(hook: 'hook' | 'none', files = SEED): Promise<Repo> {
+async function repository(hook: 'hook' | 'none', files = SEED, product: 'cloud' | 'data_center' = 'cloud'): Promise<Repo> {
   n += 1
-  const connected = await bb.connect(app, P.owner, A, { files })
+  const connected = await (product === 'cloud' ? bb.connect : bb.connectServer)(app, P.owner, A, { files })
   return { ...connected, send: hook === 'none' ? null : await bb.hook(app, P.owner, A, connected.installationId) }
 }
 
@@ -186,7 +187,7 @@ const main = (before: string | null, after: string | null, forced = false): Fake
 
 /** The event of a push, and the job that publishes it. */
 async function pushed(repo: Repo, changes: FakeRefChange[], id?: string): Promise<void> {
-  expect(await repo.send!('repo:push', repo.repository.event({ changes }), id)).toBeLessThan(300)
+  expect(await repo.send!('statuses' in repo.repository ? 'repo:push' : 'repo:refs_changed', repo.repository.event({ changes }), id)).toBeLessThan(300)
   expect((await run(BITBUCKET_WEBHOOK_JOB)).filter(Boolean)).toEqual([])
 }
 /** One turn of the schedule: the sweep, the looks it queues, and what they found. */
@@ -435,20 +436,20 @@ describe('without a webhook: the look every 15 minutes', () => {
   })
 })
 
-describe('get_push_changes', () => {
-  type ToolResult = { isError?: boolean; content: Array<{ text?: string }>; structuredContent?: Record<string, any> }
-  const ask = async (args: Record<string, unknown>): Promise<ToolResult> => {
-    const grant = await issueTestGrant({ db: w.t.db, userId: P.editor.userId, scopes: ['specs:read'], resources: ['/mcp'], now: new Date(w.clock.now) })
-    const client = new Client({ name: 'Bitbucket pushes test', version: '1.0.0' })
-    await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => app.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${grant.accessToken}` } } }))
-    try {
-      return (await client.callTool({ name: 'get_push_changes', arguments: args })) as ToolResult
-    } finally {
-      await client.close()
-    }
+type ToolResult = { isError?: boolean; content: Array<{ text?: string }>; structuredContent?: Record<string, any> }
+const ask = async (args: Record<string, unknown>): Promise<ToolResult> => {
+  const grant = await issueTestGrant({ db: w.t.db, userId: P.editor.userId, scopes: ['specs:read'], resources: ['/mcp'], now: new Date(w.clock.now) })
+  const client = new Client({ name: 'Bitbucket pushes test', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => app.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${grant.accessToken}` } } }))
+  try {
+    return (await client.callTool({ name: 'get_push_changes', arguments: args })) as ToolResult
+  } finally {
+    await client.close()
   }
-  const textOf = (r: ToolResult) => r.content.map((c) => c.text ?? '').join('\n')
+}
+const textOf = (r: ToolResult) => r.content.map((c) => c.text ?? '').join('\n')
 
+describe('get_push_changes', () => {
   test('the files and diffs of a push, by id and by name; failures name Bitbucket', async () => {
     const repo = await repository('none')
     await used(repo)
@@ -467,5 +468,45 @@ describe('get_push_changes', () => {
     const limited = await ask({ repository: repo.gitRepositoryId, before, after })
     stop()
     expect([limited.structuredContent!.code, textOf(limited)]).toEqual(['rate_limited', expect.stringContaining('Bitbucket')])
+  })
+})
+
+describe('on a Bitbucket Data Center server', () => {
+  test('its webhook: a push is taken at once; only when a linked file changed, also after a push that rewrote the branch', async () => {
+    const repo = await repository('hook', SEED, 'data_center')
+    const u = await used(repo)
+    const onlyLinked = await automation(repo, u.projectId, { linkedFilesOnly: true })
+    const a = headOf(repo)
+    const b = repo.repository.write('main', { 'docs/a.md': 'a\n' })
+    await pushed(repo, main(a, b))
+    const c = repo.repository.write('main', { 'src/orders.ts': 'export const orders = 2\n' })
+    await pushed(repo, main(b, c))
+    expect([await refreshes(u), await rechecks(u)]).toEqual([[b, c], [b, c]])
+    expect((await runs(u.automationId)).map((r) => [r.skipped, r.commit])).toEqual([[null, b], [null, c]])
+    expect((await runs(onlyLinked)).filter((r) => r.skipped === null).map((r) => r.commit)).toEqual([c])
+    // the event does not say that the branch was rewritten: the files are those between the two commits all the same
+    expect(repo.repository.git.setRef('refs/heads/main', b, c)).toBe(true)
+    const d = repo.repository.write('main', { 'src/tax.ts': 'export const tax = 2\n' })
+    await pushed(repo, main(c, d))
+    expect((await runs(onlyLinked)).filter((r) => r.skipped === null).map((r) => r.commit)).toEqual([c, d])
+    expect(eventsOf(repo)).toMatchObject([{ event: 'repo:refs_changed', push: { before: a, after: b } }, { push: { before: b, after: c } }, { push: { before: c, after: d, forced: null } }])
+  })
+
+  test('without one the look finds the push with one question over Git; get_push_changes has its files and diffs', async () => {
+    const repo = await repository('none', SEED, 'data_center')
+    const u = await used(repo)
+    const before = headOf(repo)
+    await look()
+    const after = repo.repository.write('main', { 'src/orders.ts': 'export const orders = 5\n', 'src/tax.ts': null })
+    w.clock.now += QUARTER
+    bb.asked()
+    await look()
+    expect(bb.asked().filter((r) => r.includes(new URL(repo.url).host))).toEqual([expect.stringMatching(/^POST bitbucket\.contoso\.test\/git\/scm\/p\d+\/web-shop\.git\/git-upload-pack/)])
+    expect(await runs(u.automationId)).toEqual([{ skipped: null, commit: after, before }])
+    const r = await ask({ repository: repo.fullName, before, after })
+    expect([r.isError ?? false, textOf(r).includes('+export const orders = 5')]).toEqual([false, true])
+    expect((r.structuredContent!.files as Array<{ path: string; status: string }>).map((f) => [f.path, f.status])).toEqual([['src/orders.ts', 'modified'], ['src/tax.ts', 'removed']])
+    const unknown = await ask({ repository: repo.gitRepositoryId, before, after: 'e'.repeat(40) })
+    expect([unknown.structuredContent!.code, textOf(unknown).includes('Bitbucket has no commit')]).toEqual(['not_found', true])
   })
 })

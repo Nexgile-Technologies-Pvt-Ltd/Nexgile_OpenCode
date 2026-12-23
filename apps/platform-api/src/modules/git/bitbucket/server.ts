@@ -35,12 +35,12 @@ export function serverRepositoryAddress(baseUrl: string, project: string, slug: 
   return { webUrl: `${baseUrl}/projects/${key}/repos/${name}`, cloneUrl: `${baseUrl}/scm/${key.toLowerCase()}/${name}.git` }
 }
 
-/** A repository of an answer; null for one that cannot be cloned with Git, or not now. */
+/** A repository of an answer; null for one that cannot be cloned with Git, or not now. Everybody sees the repositories of a public project. */
 export function serverRepositoryOf(v: Record<string, unknown>, baseUrl: string): BitbucketRepository | null {
-  const { key } = obj(v.project)
+  const { key, public: open } = obj(v.project)
   if (typeof v.id !== 'number' || !Number.isSafeInteger(v.id) || typeof key !== 'string' || !KEY.test(key) || typeof v.slug !== 'string' || !SLUG.test(v.slug)) return null
   if ((v.scmId !== undefined && v.scmId !== 'git') || (v.state !== undefined && v.state !== 'AVAILABLE')) return null
-  return { id: String(v.id), fullName: `${key}/${v.slug}`, private: v.public !== true, archived: v.archived === true, defaultBranch: null, ...serverRepositoryAddress(baseUrl, key, v.slug), updatedAt: null }
+  return { id: String(v.id), fullName: `${key}/${v.slug}`, private: v.public !== true && open !== true, archived: v.archived === true, defaultBranch: null, ...serverRepositoryAddress(baseUrl, key, v.slug), updatedAt: null }
 }
 
 /** `8.19.3` is not older than `8.19`; a version that is not understood is not either. */
