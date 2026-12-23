@@ -20,6 +20,8 @@
  * reads. A link to another page names it by space and title; its address is looked up and written into the copy, so that
  * an "include" macro leads to the page whose text it does not copy. An attached file is copied as it is.
  *
+ * **Who may read a page** (SRC-6.3): confluence-readers.ts.
+ *
  * Titles, addresses and labels are the customer's: none is in a log line, an audit row or an error.
  */
 import type { Db, OrgTx } from '@nexgile/db'
@@ -29,6 +31,8 @@ import { PAGE_STATE } from '../connections/check.ts'
 import type { ConnectionDeps } from '../connections/service.ts'
 import { listOf, momentOf, namedFile, openSourceConnection, recordOf, textOf, type Json, type SourceConnection } from './connection-reader.ts'
 import { ConnectorError, type CallOptions, type KnowledgeConnector, type ListOptions, type SourceFile, type SourceItem, type SourcePage, type SourceReader, type SyncedSource, type WentAway } from './connector.ts'
+import { ConfluenceReaders } from './confluence-readers.ts'
+import type { ReadersAsked, ReadersFound, ReadersKnown } from './readers.ts'
 import { chooseNodes, chosenAmong, chosenNodes, chosenPages, dropOldAttachments, knownNodes, labelNodes, nodeOf, pageAddresses, storeNodes, type ChosenNode, type NodeChoice, type SourceNode } from './source-nodes.ts'
 import { systemOf } from '../../specs/publishing/store.ts'
 import { confluenceVersions } from './versions.ts'
@@ -360,13 +364,22 @@ const WENT_AWAY: Record<string, WentAway> = { archived: 'archived', trashed: 'de
 const choiceOf = (settings: ConfluenceSettings): NodeChoice => (settings.page ? { of: 'page', id: settings.page.id } : settings.label ? { of: 'label' } : { of: 'all' })
 
 class ConfluenceReader implements SourceReader {
+  private readonly who: ConfluenceReaders
+
   constructor(
     private readonly kind: ConfluenceKind,
     private readonly connection: SourceConnection,
     private readonly settings: ConfluenceSettings,
     private readonly source: SyncedSource,
     private readonly db: Db,
-  ) {}
+    now: () => number,
+  ) {
+    this.who = new ConfluenceReaders(kind === 'confluence_cloud', connection, settings.space, now)
+  }
+
+  readers(items: readonly ReadersAsked[], { signal, known }: CallOptions & { known: ReadersKnown }): Promise<ReadersFound> {
+    return this.who.of(items, known, signal)
+  }
 
   private product(opts: CallOptions): Product {
     return this.kind === 'confluence_cloud'
@@ -511,6 +524,6 @@ export class ConfluenceConnector implements KnowledgeConnector {
     const connection = await openSourceConnection(this.connections, source, this.kind)
     const settings = ConfluenceSettings.safeParse(connection.settings)
     if (!settings.success) throw new ConnectorError('unauthorized')
-    return new ConfluenceReader(this.kind, connection, settings.data, source, db)
+    return new ConfluenceReader(this.kind, connection, settings.data, source, db, this.connections.now)
   }
 }

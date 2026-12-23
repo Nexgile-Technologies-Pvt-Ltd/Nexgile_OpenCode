@@ -392,10 +392,12 @@ describe('one worker at a time', () => {
     const two = new MemoryConnector('two').put(...originals(30))
     let reading = 0
     let most = 0
-    let takes = 40
+    // how many reads each one waits for, so that all places are in use at once also on a busy machine; at most 5 s
+    let together: number = SYNC_COPIES_PER_SOURCE
     const slow = async () => {
       most = Math.max(most, ++reading)
-      await Bun.sleep(takes)
+      for (let waited = 0; most < together && waited < 5_000; waited += 20) await Bun.sleep(20)
+      await Bun.sleep(40)
       reading--
     }
     one.onRead = slow
@@ -407,8 +409,7 @@ describe('one worker at a time', () => {
     expect(one.mostReading).toBe(SYNC_COPIES_PER_SOURCE)
     one.forget()
     most = 0
-    // long beside what each read has around it, so that all places are in use at once also on a busy machine
-    takes = 200
+    together = 5
     await one.change('doc-0000', { text: 'x' }).put(...originals(20, (i) => ({ text: `again ${i}` })))
     const places = conversionPlaces(() => 5)
     await Promise.all([sync(a, { deps, options: { ...MANY, places } }), sync(b, { deps, options: { ...MANY, places } })])

@@ -4663,17 +4663,30 @@ anyone else gets 404, signed out 401.
     checked), `everyone` (needs `confirmed: true`). A script's source has none and is open. A change writes every file of the
     source in one transaction and one audit row, `specs.knowledge.source_readers_set`, with the rule and a number.
   - *A file* (`store.ts`; `knowledge_files.access_state`): `open`, `mirrored` with a list, or `unknown` with a reason
-    (`not_read_yet`, `source_gone`), which nobody reads. `accessOfNew` gives a new copy its state, `closeMirrored` closes the
+    (`not_read_yet`, `source_gone`, `no_right`, `not_found`, `above_unknown`, `own_permissions`, `check_failed`), which nobody reads. `accessOfNew` gives a new copy its state, `closeMirrored` closes the
     files of rule `source` when their connection goes. `readerList` finds or makes the list with the same readers; a list is never
     changed, and `dropUnusedLists` deletes one no file has.
   - *Folders* (`folders.ts`): one that a source made is hidden from who can read nothing in or below it.
   - *Stored objects* (`objects.ts`): the export of an organisation leaves out the bytes and the names of files that the person who
     asked may not open, and says how many.
+  - *Asked at the source* (SRC-6.3, migrations `0298_knowledge_readers_checked.sql` and `0299_knowledge_readers_checked_index.sql`):
+    a connector's `readers(files)` answers the layers of each file or why it is closed (`connectors/readers.ts`;
+    `sharepoint-readers.ts` with the places of a library, list or page, `confluence-readers.ts`). `reading.ts` stores it, with as of when
+    (`access_checked_at`; a group's people are read once for all files and again after 45 minutes). It is asked by the sync with each
+    copy, in the same transaction; by `daily.ts` for every file after 18 hours (`knowledge.readers_due`, every minute, takes the sources
+    whose `readers_next_at` has come; `knowledge.readers` runs with a lease; closed with `check_failed` after 24 hours); and before
+    an answer when it is older than 60 minutes (`fresh.ts`, `now.ts`): at most 20 files and 2 seconds, then the transaction runs again.
+    What could not be asked is left out: `notChecked` at a search, 503 `unavailable` with `readers_not_checked` for one file. A search, a tool
+    and an agent's prompt name the sources. `connections/check.ts` says of each place whether it tells the readers (`readers`: `all`,
+    `people`, `none`) and `missingReaderRights`. Kill switch `specs.knowledge_source_permissions`: off, nobody is asked and the files of rule
+    `source` close within the hour. **A database that does not come from `deps.db` never asks**: such a file is then not there.
   - *Routes*: `specs.knowledgeConnections.readers.{get,set}` and `.closedFiles`, for Owners and Admins, session only;
     `readers` at a source and at a file.
   - Tests: `__tests__/knowledge-access.integration.ts` asks every knowledge route, every tool and every other place as people who
     may not read the file. **A new route or tool fails it until it has an entry.** `__tests__/knowledge-readers.integration.ts` has the
-    rules, groups and folders, and `scripts/__tests__/knowledge-file-readers.test.ts` lists the code that sees every file.
+    rules, groups and folders, `knowledge-source-readers.integration.ts` when a source is asked, `knowledge-source-readers-http.integration.ts`
+    the way from the made-up SharePoint and Confluence to a person, `connectors/readers.test.ts` every kind of permission, and
+    `scripts/__tests__/knowledge-file-readers.test.ts` lists the code that sees every file.
 - **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql`,
   `0171_knowledge_sync_indexes.sql`, `0192_knowledge_sync_waits.sql`, `0193_knowledge_sync_waits_index.sql` and
   `0208_knowledge_source_folders.sql`). The engine that keeps the files of a source of a connector's kind up to date.

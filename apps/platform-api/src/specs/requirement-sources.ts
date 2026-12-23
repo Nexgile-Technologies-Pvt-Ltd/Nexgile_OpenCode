@@ -100,7 +100,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { orgGitSettings } from '../modules/git/git-settings.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
-import { readableKnowledgeFiles, type ReadableKnowledgeFile } from '../knowledge/authz.ts'
+import { readableKnowledgeFiles, type ReadableKnowledgeFile, type WhenUnchecked } from '../knowledge/authz.ts'
 import { sectionsOf } from '../knowledge/chunker.ts'
 import { stateMarksOf } from '../knowledge/states/read.ts'
 import { knowledgeFilePassages } from '../knowledge/text.ts'
@@ -313,16 +313,25 @@ export class QuotedFiles {
     private readonly tx: OrgTx,
     private readonly reader: SourceReader,
     private readonly projectId: string,
+    /** SRC-6.3: of a file whose source could not say just now who may open it. */
+    private readonly whenUnchecked: WhenUnchecked = 'refuse',
   ) {}
 
   /** A file of the project or of the organisation that the reader may open now; null otherwise. */
   async file(fileId: string): Promise<ReadableKnowledgeFile | null> {
-    if (!mayReadKnowledge(this.reader)) return null
-    if (!this.files.has(fileId)) {
-      const file = (await readableKnowledgeFiles(this.tx, this.reader.userId, [fileId])).get(fileId) ?? null
-      this.files.set(fileId, file && (file.projectId === null || file.projectId === this.projectId) ? file : null)
-    }
+    await this.know([fileId])
     return this.files.get(fileId) ?? null
+  }
+
+  /** Looks up several at once, so that their source is asked once. */
+  async know(fileIds: readonly string[]): Promise<void> {
+    const wanted = mayReadKnowledge(this.reader) ? fileIds.filter((id) => !this.files.has(id)) : []
+    if (wanted.length === 0) return
+    const readable = await readableKnowledgeFiles(this.tx, this.reader.userId, wanted, this.whenUnchecked)
+    for (const id of wanted) {
+      const file = readable.get(id)
+      this.files.set(id, file && (file.projectId === null || file.projectId === this.projectId) ? file : null)
+    }
   }
 
   async text(fileId: string) {
@@ -454,6 +463,7 @@ export async function checkNamedSources(tx: OrgTx, reader: SourceReader, project
   const files = new QuotedFiles(tx, reader, projectId)
   const checked: Array<CheckedSource | null> = []
   const refused: RefusedSource[] = []
+  await files.know(named.flatMap(({ fileId }) => (fileId && UUID.test(fileId.trim()) ? [fileId.trim().toLowerCase()] : [])))
   for (const [index, source] of named.entries()) {
     try {
       if (source.point !== undefined) {

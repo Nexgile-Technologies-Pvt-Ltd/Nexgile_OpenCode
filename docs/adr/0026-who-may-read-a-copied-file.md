@@ -69,6 +69,13 @@ The answers below are what Microsoft and Atlassian document, read on 23 December
 - A group whose people cannot be read, a link that names no people and a kind of permission we do not know add nobody. SRC-7 (#910) gives these their own rules.
 - A person is matched by an address of the source, never by a name.
 
+**What SRC-6.3 found besides**, and how it is built until a real tenant was asked (#1104):
+
+- Whether a row of a SharePoint list has permissions of its own is asked of SharePoint's own API (`HasUniqueRoleAssignments` of `/_api/web/lists(…)/items`). **Open:** the pages show it for one item, not in the `$select` of many. When it does not come for every row, the list's files are `no_right`.
+- The permissions of a site's page are asked at its list item, by the id of the page. **Open:** no page says that the two ids are one.
+- `GET …/lists/{id}/permissions` and `…/items/{id}/permissions` do not say what a caller who is no owner gets. They are believed under the same condition as a library: an entry with the role `owner`.
+- In Confluence every role in a space lets its people see the space, so each entry that is not about a single operation counts as reading.
+
 ## Consequences
 
 - `fullcontrol` can also write and share. Our code calls nothing that writes, and the guide says that this role is only for copying permissions. The check of a connection, which warns of an app that could write (`connections/check.ts`), must not warn of what this rule asked for.

@@ -164,7 +164,7 @@ export async function listCopies(tx: OrgTx, userId: string, projectId: string | 
 
 /** Where the texts of two files differ that the person may read, as they are searched (404 otherwise). */
 export async function compareCopies(tx: OrgTx, userId: string, fileId: string, otherId: string): Promise<KnowledgeComparison> {
-  if (!(await readableKnowledgeFiles(tx, userId, [otherId])).has(otherId)) throw new ApiError('not_found')
+  if (!(await readableKnowledgeFiles(tx, userId, [otherId], 'refuse')).has(otherId)) throw new ApiError('not_found')
   const read = async (id: string) => {
     const file = await knowledgeFileText(tx, id)
     if (!file) throw new ApiError('not_found')
@@ -187,7 +187,7 @@ interface LockedFile {
 
 /** The live files of these ids, locked, by id; 404 when one is missing or its place is not the person's to read. */
 async function lockFiles(tx: OrgTx, userId: string, ids: readonly string[]): Promise<Map<string, LockedFile>> {
-  const readable = await readableKnowledgeFiles(tx, userId, ids)
+  const readable = await readableKnowledgeFiles(tx, userId, ids, 'refuse')
   if (ids.some((id) => !readable.has(id))) throw new ApiError('not_found')
   const rows = await tx.named('knowledge.copies.lock')<LockedFile>`
     select id, project_id as "projectId", status, superseded_by as "supersededBy" from knowledge_files

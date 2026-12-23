@@ -52,6 +52,7 @@ import { isAction, type Action } from '../authz/actions.ts'
 import { AREA_ROUTES } from '../authz/area-routes.ts'
 import { AuthzRefusal, bindAuthorizer, deniedError, isServiceToken, memberIdOf, type AuthzTarget, type Denied, type OrgScope, type ResourceRef } from '../authz/authorize.ts'
 import { isOAuthScope, isScope, scopesCover } from '../authz/scopes.ts'
+import { ReadersToCheck } from '../knowledge/readers/fresh.ts'
 import { recordBreakGlass } from '../modules/sso/break-glass.ts'
 import type { PlatformConfig } from '../config.ts'
 import type { AppEnv, RequestContext } from './context.ts'
@@ -955,13 +956,21 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
             action,
             target,
             async (scope) => {
+              started = false
               ctx.org = scope
               checkFlags(gates, deps, ctx, orgId)
               await breakGlass(scope)
               const replay = await begin()
               if (replay) return { res: replay, replayed: true }
               started = true
-              const out = await handle()
+              let out: unknown
+              try {
+                out = await handle()
+              } catch (err) {
+                // SRC-6.3: `deps.db` asks the source of a file who may open it, and runs the transaction again
+                if (err instanceof ReadersToCheck) await release()
+                throw err
+              }
               const res = buildResponse(route, handler, out, ctx, config, redirectOrigins)
               // The success row is part of the route's transaction (PLT-10): a failed audit write rolls the change back.
               if (auditAction && scope.tx) {

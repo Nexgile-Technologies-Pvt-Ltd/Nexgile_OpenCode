@@ -664,6 +664,16 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/withdrawals/switch.ts (withdrawalsOn: the lists, the search, the agents\' tools, the sources to check and the job knowledge.source_changed ask it), per organisation',
   },
   {
+    key: 'specs.knowledge_source_permissions',
+    description:
+      'Who may read copied files, asked at their sources (SRC-6): while off, no SharePoint or Confluence is asked who may open its files. What was read before counts for 60 minutes; from then on those files are left out of every answer and cannot be opened by anyone, and new copies stay closed. Files that an Admin opened to chosen people or to everyone are not affected, and copying goes on.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'knowledge/readers/now.ts, daily.ts and knowledge/sync.ts (all three ask before they ask a source), per organisation',
+  },
+  {
     key: 'specs.source_changes',
     description:
       "What became of a requirement's quotes when a knowledge file changes (TRC-2): while off, the text of a replaced version is not kept, no new text is compared with what requirements quote from the file, and no automation is told of a changed file. Sources and what was found before stay; files whose text changed meanwhile are compared once it is on again.",

@@ -1741,6 +1741,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Reminders of a question without an answer | question | 2 | after 5 and 10 working days | no more are sent; it stays on the list | TRC-5 |
 | Days before its last day from which people are asked about a rule that ends | source of a requirement | 30 | — | it is listed among the sources to check, and once more on the day after its last one | TRC-4 |
 | What a person writes about a file they mark as withdrawn | file | 500 characters | — | 400 `validation_failed` | TRC-3 |
+| People chosen to read the files of a connected source | source | 500 | — | 400 `validation_failed` | SRC-6 |
+| Copied files whose source is asked before an answer who may read them (when that was longer ago than an hour) | answer | 20 | 2 s | the others are left out and named by their source; they are asked about in the background | SRC-6 |
+| Rows and folders of a SharePoint list with permissions of their own, in one file | file | 100 | — | nobody reads the file until an Admin chooses who does | SRC-6 |
 | Connections to document systems | organisation | 20 | — | 422 `limit_reached` (`details.limit`: `knowledge_connections`) | SRC-2 |
 | Sites, spaces or Jira projects of one connection | connection | 50 | — | 400 `validation_failed` | SRC-2 |
 | Connections made and credentials changed, refused ones included | organisation | 20 | 1 hour | 429 `rate_limited` with `Retry-After`; nothing is called | SRC-2 |

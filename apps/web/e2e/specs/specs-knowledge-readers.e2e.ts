@@ -5,13 +5,17 @@
  * - An Admin connects a space for one person of the project. That person finds the text; a colleague with the same rights
  *   on the project finds nothing, sees no file and is told why, and so does the Admin. The Admin changes the answer to the
  *   colleague and the two change places, then to everyone, which asks for a second yes, and at last to "as in Confluence":
- *   nobody has read the permissions there, so nobody reads the files, and the Admin sees which and why.
+ *   until the permissions are read there, nobody reads the files, and the Admin sees which and why; then who may open the
+ *   space there reads them here.
+ * - SRC-6.3 (#909): a space is connected "as in Confluence", with a page for a few people and a page below it. Each person
+ *   finds from the first moment what they may open there and nothing else. A right that is lost there is lost here at the
+ *   next search once the hour is over, and when Confluence does not answer then, the search says that it left files out.
  * - By keyboard alone at 320 px: an answer that is not complete keeps the dialog and takes the focus; nothing is cut off.
  * axe on each step. Every test makes a space of its own on the shared fake, so tests can run beside each other.
  */
 import { randomUUID } from 'node:crypto'
 import type { Locator, Page } from '@playwright/test'
-import { setFlag } from '../support/admin.ts'
+import { platformScript, setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
@@ -22,18 +26,21 @@ const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
 const words = (key: string, values?: Record<string, string | number>) => en(`specs.knowledge.${key}`, values)
 
-async function order<T>(command: 'space' | 'page', body: Record<string, unknown>): Promise<T> {
+async function order<T>(command: 'space' | 'page' | 'fail', body: Record<string, unknown>): Promise<T> {
   const answer = await fetch(`${stack.fakeDocuments}/_dev/${command}`, { method: 'POST', body: JSON.stringify({ product: 'cloud', ...body }) })
   if (!answer.ok) throw new Error(`the fake refused ${command}: ${answer.status} ${await answer.text()}`)
   return (await answer.json()) as T
 }
 
+/** The account that the connection signs in with. It has to see what it copies. */
+const READER = 'nexgile-reader@fabrikam.test'
+
 /** A space of this test alone, with one page about something nobody else writes about. */
-async function ownSpace() {
+async function ownSpace(readers?: readonly string[]) {
   const tag = randomUUID().slice(0, 8)
   const name = `Board ${tag}`
   const key = `R${tag.toUpperCase()}`
-  await order('space', { space: key, name })
+  await order('space', { space: key, name, ...(readers ? { readers: [READER, ...readers] } : {}) })
   await order('page', { space: key, title: `Merger ${tag}`, body: `<p>The zanzibar${tag} offer is 74 euros.</p>` })
   return { tag, key, name }
 }
@@ -88,7 +95,7 @@ test('two people and one file: who is named finds it, who is not learns nothing 
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: ADMIN, orgRole: 'admin' }, { email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
   const { knowledge } = await shop(team, [EDITOR, VIEWER])
-  const space = await ownSpace()
+  const space = await ownSpace([EDITOR])
   const word = `zanzibar${space.tag}`
   const admin = team.people[ADMIN]!.page
   const editor = team.people[EDITOR]!.page
@@ -154,7 +161,7 @@ test('two people and one file: who is named finds it, who is not learns nothing 
   await expect(row(admin).locator('[data-knowledge-readers="everyone"]')).toContainText(words('readers.row.everyoneProject'))
   expect(await each([viewer, editor, admin])).toEqual([THE_FILE, THE_FILE, THE_FILE])
 
-  // As in Confluence, where nobody has looked yet: closed for all, and the Admin sees what and why
+  // As in Confluence: closed for all until we know who may open it there, and the Admin sees what and why
   await row(admin).locator('[data-knowledge-readers-change]').click()
   await answer(admin, 'source').check()
   await admin.locator('[data-readers-save]').click()
@@ -163,11 +170,94 @@ test('two people and one file: who is named finds it, who is not learns nothing 
   await expect(row(admin).locator('[data-knowledge-closed-list]')).toContainText(`Merger ${space.tag}`)
   await expect(row(admin).locator('[data-knowledge-closed-reason="not_read_yet"]')).toContainText(words('readers.closed.notReadYet'))
   await expectNoSeriousViolations(admin)
-  expect(await each([viewer, editor])).toEqual([NOTHING, NOTHING])
-  for (const page of [viewer, editor]) {
-    await expect(row(page).locator('[data-knowledge-readers-you="not_read_yet"]')).toHaveText(words('readers.you.notReadYet', { system: 'Confluence' }))
+
+  // Then read as there: the colleague may open the space, the other one not, and is told so
+  await expect(async () => expect(await seen(editor, team, word)).toEqual(THE_FILE)).toPass({ timeout: 150_000 })
+  await editor.locator('[data-knowledge-file-readers-toggle]').click()
+  await expect(editor.locator('[data-knowledge-file-readers-words]')).toHaveText(words('readers.file.source_one', { number: 1, system: 'Confluence' }))
+  expect(await each([viewer, admin])).toEqual([NOTHING, NOTHING])
+  for (const page of [viewer, admin]) {
+    await expect(row(page).locator('[data-knowledge-readers-you="no_match"]')).toHaveText(words('readers.you.noMatch', { system: 'Confluence' }))
     await expect(row(page).locator('[data-knowledge-closed]')).toHaveCount(0)
   }
+})
+
+/** As if the permissions of the organisation's copies had been read this long ago. */
+async function readBefore(team: SpecsTeam, minutes: number): Promise<void> {
+  await platformScript(['-e', [
+    'const sql = new Bun.SQL(process.env.DATABASE_SYSTEM_URL || process.env.DATABASE_URL, { max: 1 })',
+    `await sql\`update knowledge_files set access_checked_at = now() - make_interval(mins => ${minutes}) where org_id = ${'$'}{${JSON.stringify(team.orgId)}} and access_checked_at is not null\``,
+    'await sql.end()',
+  ].join('\n')])
+}
+
+test('the same people as in Confluence: each finds what they may open there, a lost right is lost here, and an answer that does not come is said', async ({ browser, specsTeam }) => {
+  test.setTimeout(300_000)
+  const team = await specsTeam(browser, [{ email: ADMIN, orgRole: 'admin' }, { email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  const { knowledge } = await shop(team, [EDITOR, VIEWER])
+  // One page for everybody of the space, one for the colleague alone, and one below that without a restriction of its own
+  const tag = randomUUID().slice(0, 8)
+  const [name, key, word] = [`Shared ${tag}`, `S${tag.toUpperCase()}`, `quokka${tag}`]
+  await order('space', { space: key, name, readers: [READER, EDITOR, VIEWER] })
+  const page = async (title: string, parent?: string) => (await order<{ id: string }>('page', { space: key, title: `${title} ${tag}`, body: `<p>The ${word} rule of ${title.toLowerCase()}.</p>`, ...(parent ? { parent } : {}) })).id
+  const open = await page('Orders')
+  const board = await page('Board')
+  await page('Salaries', board)
+  const only = (id: string, people: readonly string[] | null) => order('page', { id, readers: people && [READER, ...people] })
+  await only(board, [EDITOR])
+
+  const admin = team.people[ADMIN]!.page
+  const editor = team.people[EDITOR]!.page
+  const viewer = team.people[VIEWER]!.page
+  /** The names of the files a person sees, and of those a search finds for them. */
+  const finds = async (of: Page) => {
+    await reloadShown(of, team, row(of))
+    await of.locator('[data-knowledge-search]').fill(word)
+    await of.locator('[data-knowledge-search-submit]').click()
+    const hits = of.locator('[data-knowledge-hits]')
+    await expect(hits.or(of.locator('[data-knowledge-no-hits]')).first()).toBeVisible({ timeout: 15_000 })
+    const text = (await hits.isVisible()) ? await hits.innerText() : ''
+    return { files: await of.locator('[data-knowledge-file]').count(), hits: ['Orders', 'Board', 'Salaries'].filter((title) => text.includes(`rule of ${title.toLowerCase()}`)) }
+  }
+
+  await openShown(admin, team, knowledge, connectButton(admin))
+  await count(admin, { key, name })
+  await expect(answer(admin, 'source')).toBeChecked()
+  await admin.locator('[data-choose-start]').click()
+  await expect(row(admin)).toHaveAttribute('data-knowledge-connected-phase', 'synced', { timeout: 90_000 })
+
+  // The permissions came with the copies. The Admin of the organisation has no account there
+  await openShown(editor, team, knowledge, row(editor))
+  await expect(async () => expect(await finds(editor)).toEqual({ files: 3, hits: ['Orders', 'Board', 'Salaries'] })).toPass({ timeout: 60_000 })
+  await openShown(viewer, team, knowledge, row(viewer))
+  expect(await finds(viewer)).toEqual({ files: 1, hits: ['Orders'] })
+  await expect(viewer.getByText(`Salaries ${tag}`)).toHaveCount(0)
+  expect(await finds(admin)).toEqual({ files: 0, hits: [] })
+  await expect(row(admin).locator('[data-knowledge-readers-you="no_match"]')).toBeVisible()
+  await expect(row(admin).locator('[data-knowledge-closed]')).toHaveCount(0)
+  await expectNoSeriousViolations(viewer)
+
+  // The colleague loses the page for a few people, and so the one below it: gone at the next search after the hour, and
+  // from the list with it
+  await only(board, [VIEWER])
+  await readBefore(team, 61)
+  expect((await finds(editor)).hits).toEqual(['Orders'])
+  expect(await finds(editor)).toEqual({ files: 1, hits: ['Orders'] })
+  await expect(editor.locator('[data-knowledge-not-checked]')).toHaveCount(0)
+
+  // Confluence does not answer: what cannot be checked is left out of the answer, which says so
+  await readBefore(team, 61)
+  const path = `/pages/${open}`
+  await order('fail', { match: { path, times: 50 }, fault: { kind: 'slow', ms: 8_000 } })
+  try {
+    expect((await finds(editor)).hits).toEqual([])
+    await expect(editor.locator('[data-knowledge-not-checked]')).toHaveText(words('search.notChecked', { sources: name }))
+    await expectNoSeriousViolations(editor)
+  } finally {
+    await order('fail', { clear: true, path })
+  }
+  await expect(async () => expect(await finds(editor)).toEqual({ files: 1, hits: ['Orders'] })).toPass({ timeout: 60_000 })
+  await expect(editor.locator('[data-knowledge-not-checked]')).toHaveCount(0)
 })
 
 test.describe('at 320 px', () => {

@@ -15,6 +15,9 @@
  * A third table has what rests on a file elsewhere (a requirement's source, a work item, an open point, a chat, a stored
  * object, an export): it is there for everyone, and neither the file's name nor its words are, but for the reader.
  *
+ * SRC-6.3 (#909): every entry is asked twice more by the reader, an hour after the source was asked who may read the files:
+ * once when they have lost the right there, and once when the source does not answer. No words of a file come then.
+ *
  * The readers are matched by address (../readers/store.ts). Those who may not: the organisation's Owner, who owns the
  * project too, an Admin, a viewer, somebody of another organisation, and a script with a service token of the Admin role.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
@@ -39,14 +42,16 @@ import { objectsPart, type ExportPartContext } from '../../privacy/export-job.ts
 import { tablesPart } from '../../privacy/export-tables.ts'
 import { createSpec, DEFAULT_SPECS_LIMITS } from '../../specs/store.ts'
 import { insertConnection } from '../connections/store.ts'
+import { ConnectorError } from '../connectors/connector.ts'
 import { processExtractor } from '../extractor.ts'
 import { conversionPlaces, createIngestHandler } from '../ingest.ts'
 import { useOwnersSwitch } from '../owners/switch.ts'
 import { usePersonalDataSwitch } from '../personal-data/policy.ts'
 import { INGEST_JOB } from '../queue.ts'
-import { readerList, setFileAccess, storePrincipals } from '../readers/store.ts'
+import { noteChecked, readerList, setFileAccess, storePrincipals } from '../readers/store.ts'
 import { wordPicture, wordRelationships } from './drawing-file.ts'
-import { A, connected, openSyncWorld, P, project, w } from './sync-world.ts'
+import { MemoryConnector } from './memory-connector.ts'
+import { A, connected, depsWith, openSyncWorld, P, project, w } from './sync-world.ts'
 import { heading, p, run, wordFile } from './word-file.ts'
 
 setDefaultTimeout(120_000)
@@ -248,6 +253,7 @@ const TOOLS: Record<string, Entry<Args>> = {
   write_programme_week: { none: 'writes the page about a week of a programme' },
   propose_difference_reasons: { none: 'reasons for differences between two runs' },
   read_code_file_as_rules: { none: 'a file of a repository' },
+  read_config_tables: { none: 'rows of a table that a person imported into the project; they are no knowledge files' },
   read_frames: { none: 'the frames in Figma that requirements rest on; they are no knowledge files' },
   search_specs: { none: 'finds what was written here; search_knowledge finds files' },
   list_topics: { none: 'the topics of a project, and passages of the documents written here' },
@@ -356,6 +362,8 @@ const ELSEWHERE: Record<string, { ask: () => Call; reader: boolean }> = {
 /** The app with every switch on. */
 let app: WorldApp
 let collab: CollabService | undefined
+/** The document system of the files: what it says of who may read them (SRC-6.3). */
+const library = new MemoryConnector('confluence_cloud')
 /** Who asks and may not read the files. */
 let others: Array<{ who: string; person: Person | null; token?: string }> = []
 
@@ -392,7 +400,7 @@ beforeAll(async () => {
   await openSyncWorld('access')
   const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map(FLAGS.map((f) => [f.key, { enabled: true, percent: 100 }]))), logger: createCapturingLogger().logger })
   await flags.refresh()
-  app = w.app({ deps: { flags } })
+  app = w.app({ deps: { flags, knowledgeConnectors: depsWith([library]).connectors } })
   await ensureInternalAgentClient(w.t.db)
   collab = await startCollab({ db: w.t.db, config: w.config.specsCollab, logger: w.deps.logger, authenticator: w.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now })
   const [slug] = (await w.t.admin`select slug from organizations where id = ${A}`) as Array<{ slug: string }>
@@ -500,15 +508,7 @@ beforeAll(async () => {
       now_heading_path = excluded.now_heading_path, now_passage = excluded.now_passage, now_key = excluded.now_key, now_quote = excluded.now_quote`
 
   // from now on the editor alone may open them there
-  await w.t.db.withOrg(A, async (tx) => {
-    for (const [sourceId, ids] of [
-      [place.source, [planId, textId, spareId, heldId]],
-      [place.orgSource, [policyId]],
-    ] as const) {
-      const people = await storePrincipals(tx, sourceId, [{ kind: 'person', externalId: 'u-1', address: P.editor.email.toUpperCase(), signIn: null }])
-      await setFileAccess(tx, ids, await readerList(tx, sourceId, [[people.get('u-1')!]]))
-    }
-  })
+  await readBy()
 
   const at = new Date(w.clock.now)
   const { token } = await w.t.db.withOrg(A, (tx) =>
@@ -558,10 +558,10 @@ async function askAs(asker: { person: Person | null; token?: string }, [method, 
 const traces = (said: string, but: readonly string[] = []) => [...SIGNS, ...Object.values(secret).map((t) => t.id)].filter((s) => !but.includes(s) && said.toLowerCase().includes(s.toLowerCase()))
 
 /** The restricted files and all that hangs on them, as one value. */
-const kept = async () =>
+const kept = async (but: readonly string[] = []) =>
   JSON.stringify(
     await w.t.admin`
-      select (select jsonb_agg(to_jsonb(f) - 'updated_at' order by f.id) from knowledge_files f where f.id = any(${`{${[secret.plan.id, secret.text.id, secret.spare.id, secret.held.id, secret.policy.id, open.twin].join(',')}}`}::uuid[])) as files,
+      select (select jsonb_agg(to_jsonb(f) - 'updated_at' - ${`{${but.join(',')}}`}::text[] order by f.id) from knowledge_files f where f.id = any(${`{${[secret.plan.id, secret.text.id, secret.spare.id, secret.held.id, secret.policy.id, open.twin].join(',')}}`}::uuid[])) as files,
         (select jsonb_agg(l order by l.id) from knowledge_links l where l.org_id = ${A}) as links, (select count(*)::int from knowledge_versions where org_id = ${A}) as versions,
         (select jsonb_agg(d order by d.id) from knowledge_folders d where d.org_id = ${A}) as folders, (select jsonb_agg(s) from knowledge_similar_files s where s.org_id = ${A}) as similar_files,
         (select jsonb_agg(p) from knowledge_pages p where p.org_id = ${A}) as pages, (select jsonb_agg(p) from knowledge_picture_descriptions p where p.org_id = ${A}) as pictures,
@@ -580,6 +580,20 @@ async function without<T>(work: () => Promise<T>): Promise<T> {
     await w.t.admin`update knowledge_files f set status = b.status from access_before b where b.id = f.id`
     await w.t.admin`drop table access_before`
   }
+}
+
+/** The source was asked a moment ago, or `minutes` ago, and said that the editor alone may open the files. */
+async function readBy(minutes = 0): Promise<void> {
+  await w.t.db.withOrg(A, async (tx) => {
+    for (const [sourceId, ids] of [
+      [place.source, [secret.plan.id, secret.text.id, secret.spare.id, secret.held.id]],
+      [place.orgSource, [secret.policy.id]],
+    ] as const) {
+      const people = await storePrincipals(tx, sourceId, [{ kind: 'person', externalId: 'u-1', address: P.editor.email.toUpperCase(), signIn: null }])
+      await setFileAccess(tx, ids, await readerList(tx, sourceId, [[people.get('u-1')!]]))
+      await noteChecked(tx, ids, new Date(Date.now() - minutes * 60_000))
+    }
+  })
 }
 
 const named = <A>(table: Record<string, Entry<A>>, has: string) => Object.entries(table).filter(([, e]) => has in e)
@@ -613,6 +627,58 @@ describe('the tables', () => {
     // the note tools' files are notes, and a chat has neither tool; a ticket's files are the project's own
     expect(withFiles.filter((name) => 'none' in TOOLS[name]!).sort()).toEqual(['create_knowledge_note', 'read_ticket_file', 'read_tracker_item'])
   })
+})
+
+// ── an hour after the source was asked (SRC-6.3) ─────────────────────────────
+
+describe('an hour after the source was asked, for who could read the files until now', () => {
+  const WRITTEN_BY_THE_CHECK = ['access_state', 'readers_id', 'access_reason', 'access_checked_at']
+  /** What the source does when it is asked. */
+  const lost = () => ({ layers: [[{ kind: 'person' as const, externalId: 'u-2', address: 'somebody.else@fabrikam.test', signIn: null }]] })
+  const silent = () => {
+    throw new ConnectorError('unavailable')
+  }
+  /** A folder's name and a link follow the daily reading, as the names in every list. */
+  const ofFiles = <A>(table: Record<string, Entry<A>>) => named(table, 'about').filter(([, e]) => !['folder', 'link'].includes((e as About<A>).about)) as Array<[string, About<A>]>
+  const nowhere = { id: crypto.randomUUID(), externalId: 'nowhere' }
+
+  /** Asks about one file: as if it was not there, or, when the source is silent, that it could not be asked. */
+  async function aboutOne(ask: (t: Target) => Promise<Answer>, target: Target, late: number | string): Promise<void> {
+    const unknown = await ask(nowhere)
+    const before = await kept(WRITTEN_BY_THE_CHECK)
+    await readBy(61)
+    library.who = lost
+    const got = await ask(target)
+    expect({ ...got, said: got.said.replaceAll(target.id, nowhere.id) }).toEqual(unknown)
+    await readBy(61)
+    library.who = silent
+    const notNow = await ask(target)
+    // what they said themselves may come back
+    expect([[unknown.status, late].includes(notNow.status), notNow.status, traces(notNow.said, [target.id, ...traces(unknown.said)])]).toEqual([true, notNow.status, []])
+    expect(await kept(WRITTEN_BY_THE_CHECK)).toBe(before)
+  }
+  /** What shows several things has no words of the files; their names go with the daily reading. */
+  async function amongOthers(ask: () => Promise<Answer>): Promise<void> {
+    for (const says of [lost, silent]) {
+      await readBy(61)
+      library.who = says
+      const got = await ask()
+      expect([got.status, got.said.toLowerCase().includes(WORD)]).toEqual([got.status, false])
+      expect([200, 'ok', 403, 404, 503]).toContain(got.status)
+    }
+  }
+
+  afterAll(async () => {
+    library.who = null
+    await readBy()
+  })
+
+  for (const [id, { about, ask }] of ofFiles(ROUTES)) test(id, () => aboutOne((t) => askAs({ person: P.editor }, ask(t)), secret[about], 503))
+  for (const [name, { about, ask }] of ofFiles(TOOLS)) test(name, () => aboutOne((t) => callTool(P.editor, name, ask(t)), secret[about], 'unavailable'))
+  for (const [id, entry] of named(ROUTES, 'shows')) test(id, () => amongOthers(() => askAs({ person: P.editor }, (entry as Shows<Call>).shows())))
+  for (const [name, entry] of named(TOOLS, 'shows')) test(name, () => amongOthers(() => callTool(P.editor, name, (entry as Shows<Args>).shows())))
+  for (const [name, entry] of named(TOOLS, 'rests')) test(name, () => amongOthers(() => callTool(P.editor, name, (entry as Rests<Args>).rests())))
+  for (const [what, { ask }] of Object.entries(ELSEWHERE)) test(what, () => amongOthers(() => askAs({ person: P.editor }, ask())))
 })
 
 // ── the routes ───────────────────────────────────────────────────────────────

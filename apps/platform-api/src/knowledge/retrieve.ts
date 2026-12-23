@@ -53,6 +53,7 @@ import { fileFolderPaths } from './folders.ts'
 import { hasReplaced, replacementsOf } from './copies/store.ts'
 import { asksForMeaning, codesOf, createQuestionReader, holdsCode, LEAST_SIMILARITY, mergeHits, NEAREST, type QuestionReader } from './meaning.ts'
 import { originFields, originsOf } from './origins.ts'
+import { unchecked } from './readers/fresh.ts'
 import { stateMarksOf } from './states/read.ts'
 import { validityMarksOf } from './validity/store.ts'
 import { hasWithdrawn, withdrawnOf } from './withdrawals/store.ts'
@@ -73,6 +74,8 @@ export interface FoundCounting {
   hits: Array<KnowledgeHit & { moreHits?: MoreHits }>
   /** How many files of each kind would have been among the hits. */
   leftOut: Record<SetAside, number>
+  /** SRC-6.3: the sources that did not say just now who may open files that would have been among the hits. */
+  notChecked: string[]
 }
 
 export interface KnowledgeSearchInput {
@@ -97,6 +100,8 @@ export interface KnowledgeSearchInput {
 
 export interface KnowledgeRetriever {
   search(tx: OrgTx, input: KnowledgeSearchInput): Promise<KnowledgeHit[]>
+  /** `search`, with what could not be shown. */
+  answer(tx: OrgTx, input: KnowledgeSearchInput): Promise<Pick<FoundCounting, 'hits' | 'notChecked'>>
   /** Without the files that another one replaces, and those that were withdrawn, but for the kinds that `include` names. */
   searchCounting(tx: OrgTx, input: KnowledgeSearchInput): Promise<FoundCounting>
 }
@@ -148,6 +153,7 @@ interface Found {
   rows: readonly HitRow[]
   /** What was asked of PostgreSQL; null when nothing was. */
   asked: MatchesAsked | null
+  notChecked: string[]
 }
 
 interface AskInput {
@@ -221,7 +227,7 @@ export function knowledgeRetrieverOf(deps: Pick<AppDeps, 'metrics' | 'flags' | '
 
 export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): KnowledgeRetriever {
   async function find(tx: OrgTx, input: KnowledgeSearchInput, include: readonly SetAside[]): Promise<Found> {
-    const nothing = { hits: [], rows: [], leftOut: { replaced: 0, withdrawn: 0 }, asked: null }
+    const nothing: Found = { hits: [], rows: [], leftOut: { replaced: 0, withdrawn: 0 }, asked: null, notChecked: [] }
     // PostgreSQL's text takes no NUL
     const query = input.query.replaceAll('\0', ' ').trim().slice(0, QUERY_MAX_CHARS)
     const limit = Math.max(1, Math.min(MAX_SEARCH_LIMIT, Math.trunc(input.limit ?? DEFAULT_SEARCH_LIMIT)))
@@ -274,6 +280,10 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
     const vector = await asked
     if (vector) meaning!.results?.inc({ route: options.route ?? 'rest', result: 'vector' in vector ? 'used' : vector.without })
 
+    // SRC-6.3: words of a file only when its source said lately who may open it
+    const late = await unchecked(tx, rows.map((r) => r.fileId))
+    rows = rows.filter((r) => !late.has(r.fileId))
+
     const each = Math.max(1, Math.floor(maxChars / limit))
     // KB-2: where each file is filed (the names of its folders from the top)
     const folders = await fileFolderPaths(tx, rows.map((r) => r.fileId))
@@ -295,7 +305,7 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
       ...(states.has(r.fileId) ? { documentState: states.get(r.fileId)! } : {}),
       ...originFields(origins.get(r.fileId)),
     }))
-    return { hits, leftOut, rows, asked: { questions, languages, scopes } }
+    return { hits, leftOut, rows, asked: { questions, languages, scopes }, notChecked: [...new Set(late.values())].sort((a, b) => a.localeCompare(b, 'en')) }
   }
 
   async function timed(tx: OrgTx, input: KnowledgeSearchInput, include: readonly SetAside[]): Promise<Found> {
@@ -307,18 +317,20 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
     }
   }
 
+  // SRC-6: whoever asks, a search reads as its viewer
+  const answer: KnowledgeRetriever['answer'] = (tx, input) =>
+    tx.readFilesAs(readerOfCaller(input.viewerId), async () => {
+      const { hits, rows, notChecked } = await timed(tx, input, SET_ASIDE)
+      const passages = passagesOn(tx.orgId) ? await hitPassages(tx, rows) : []
+      return { hits: hits.map((hit, i) => (passages[i] ? { ...hit, passage: passages[i] } : hit)), notChecked }
+    })
   return {
-    // SRC-6: whoever asks, a search reads as its viewer
-    search: (tx, input) =>
-      tx.readFilesAs(readerOfCaller(input.viewerId), async () => {
-        const { hits, rows } = await timed(tx, input, SET_ASIDE)
-        const passages = passagesOn(tx.orgId) ? await hitPassages(tx, rows) : []
-        return hits.map((hit, i) => (passages[i] ? { ...hit, passage: passages[i] } : hit))
-      }),
+    answer,
+    search: async (tx, input) => (await answer(tx, input)).hits,
     searchCounting: (tx, input) =>
       tx.readFilesAs(readerOfCaller(input.viewerId), async () => {
-        const { hits, leftOut, rows, asked } = await timed(tx, input, input.include ?? [])
-        if (!input.more || !asked || hits.length === 0 || !outlinesOn(tx.orgId)) return { hits, leftOut }
+        const { hits, leftOut, rows, asked, notChecked } = await timed(tx, input, input.include ?? [])
+        if (!input.more || !asked || hits.length === 0 || !outlinesOn(tx.orgId)) return { hits, leftOut, notChecked }
         const passages = await hitPassages(tx, rows)
         const more = await moreHits(tx, asked, rows.map((r, i) => ({ fileId: r.fileId, passage: passages[i] })))
         const first = new Set<string>()
@@ -329,6 +341,7 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
             return beyond ? { ...hit, moreHits: beyond } : hit
           }),
           leftOut,
+          notChecked,
         }
       }),
   }

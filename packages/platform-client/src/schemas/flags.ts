@@ -75,6 +75,7 @@ export const FLAG_KEYS = [
   'specs.knowledge_owners',
   'specs.knowledge_validity',
   'specs.knowledge_withdrawals',
+  'specs.knowledge_source_permissions',
   'specs.source_changes',
   'specs.source_coverage',
   'specs.knowledge_previews',

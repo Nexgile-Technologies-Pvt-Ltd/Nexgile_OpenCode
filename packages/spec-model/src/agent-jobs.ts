@@ -255,6 +255,8 @@ export interface SpecAgentJobPromptInput {
   /** Refine only: the passage the change is limited to. */
   selection?: SpecAgentSelection;
   knowledge?: SpecAgentKnowledgeSnippet[];
+  /** SRC-6.3: sources that did not say in time who may open files of theirs, which match and are left out. */
+  knowledgeNotChecked?: string[];
   /** SAG-07: code index hits of the project's repositories (design targets); the first 5 and 6,000 characters are used. */
   codeSnippets?: SpecAgentCodeSnippet[];
   /** False: no checkout, so the agent must not claim code research. */
@@ -752,6 +754,13 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
       );
     }
     lines.push('');
+  }
+  const notChecked = input.knowledgeNotChecked ?? [];
+  if (notChecked.length > 0) {
+    lines.push(
+      `Knowledge files of ${notChecked.map((name) => `"${untrustedAttr(oneLine(name))}"`).join(', ')} match this spec too, and are left out: the source did not say in time who may open them. Write without them, do not guess what they say, and where the document would rest on them, write an open question that names the source.`,
+      '',
+    );
   }
   if ([...sources, ...(input.knowledge ?? [])].some((s) => (s.readingNotes ?? []).length > 0)) lines.push(READING_NOTES_RULE, '');
   if ([...sources, ...(input.knowledge ?? [])].some((s) => knowledgeStateLine(s.state) !== null)) lines.push(STATE_RULE, '');

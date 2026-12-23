@@ -342,6 +342,34 @@ what was asked.
   them (`includeWithdrawn`), and then each answer names the date.
 - **Turn it off**: `specs.knowledge_withdrawals` ([kill-switches.md](kill-switches.md#specsknowledge_withdrawals)).
 
+## Who may read a copied file
+
+SRC-6. The files of a source with the rule `source` are read by who may open them there ([knowledge.md](../specs/knowledge.md#how-the-people-of-the-source-are-found)).
+`knowledge_files.access_state` is `mirrored` with a list of readers, or `unknown`, which nobody reads. `access_checked_at` is as of when
+that holds. As the organisation, with `files: 'platform'`, or as an operator:
+
+```sql
+select access_state, access_reason, count(*), min(access_checked_at) from knowledge_files where source_id = '<id>' and status <> 'deleted' group by 1, 2;
+select state, readers_rule, readers_next_at, wait_until from knowledge_sources where id = '<id>';
+```
+
+- **"I cannot find a file that I can open in SharePoint."** Look at `access_reason` first. `mirrored`: the person is matched by the
+  confirmed address of their account with the address or the sign-in name there; a group counts when its people could be read.
+  A person who was given a right there is found here with the next reading of the file, within 24 hours, or when anybody who may read
+  it asks. **Check** at the connection reads all closed files again at once.
+- **`no_right` for all files of a source**: the app is not shown who reads. **Settings**, **Connections** names the missing right.
+- **`check_failed`, or many 503 `readers_not_checked`**: the source does not answer. Log lines: `knowledge.readers_checked` (one for each
+  source an answer waited for: `result` is `read`, `late`, `stopped` or `off`, with the time in `ms`), `knowledge.readers_read` (a run
+  of the daily reading: `outcome` and the connector's `code`), `knowledge.readers_closed` (files closed after a day). The connection has
+  the problem in `last_error_code`.
+- **Answers are slow by 2 seconds**: the source is slow. After an answer that waited in vain, this process does not wait for it again for
+  10 seconds, and the daily reading takes over what was missing. If it goes on, `specs.knowledge_source_permissions` ends the asking; read
+  [what that closes](kill-switches.md#specsknowledge_source_permissions) first.
+- **A source is never due** (`readers_next_at` is null with the rule `source`): set nothing by hand. **Sync now** or **Check** makes it due.
+- **Somebody reads what they may not open there**: choose "Only people you choose" at the source, which holds at once, and then find out
+  why: `knowledge_list_readers` with `knowledge_principals` says by which person or group they are let in, and in which layer.
+  Addresses are personal data: do not copy them into a ticket.
+
 ## Files that hold for a time
 
 TRC-4. `valid_from` and `valid_to` of `knowledge_files` are what counts: a person's word (`valid_set_at`, `valid_set_by`), else the source's

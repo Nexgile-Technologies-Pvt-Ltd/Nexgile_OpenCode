@@ -84,6 +84,10 @@ describe('what is sent', () => {
   test('a new credential: the app only when one is given, and nothing else of the connection', () => {
     for (const form of Object.values(forms)) expect(KnowledgeConnectionCredentialBody.safeParse(credentialBody(form, true)).success).toBe(true)
     expect(credentialBody({ ...forms.secret, clientId: '  ' }, false)).toEqual({ credential: { secret: 'made-up-secret' }, credentialExpiresAt: new Date(2027, 5, 30).toISOString() })
+    // SRC-6.3: the key of the organisation goes with the token, and only to Confluence Cloud
+    expect(credentialBody({ ...forms.cloud, organisationKey: ' made-up-key ' }, false).credential).toEqual({ token: 'made-up-token', organisationKey: 'made-up-key' })
+    expect(createBody({ ...forms.jira, organisationKey: 'made-up-key' }, false)).toMatchObject({ credential: { token: 'made-up-token' } })
+    expect(connectProblems({ ...forms.cloud, organisationKey: 'a b' }, [], NOW)).toEqual({ organisationKey: { key: 'web.settings.connections.form.secretInvalid' } })
     expect(credentialBody(forms.cloud, false)).toEqual({ credential: { token: 'made-up-token' }, credentialExpiresAt: null })
     expect(credentialBody(forms.notion, true)).toEqual({ credential: { token: 'made-up-notion-token' }, credentialExpiresAt: null, acceptExcessRights: true })
     expect(credentialBody(forms.google, false)).toEqual({ credential: { serviceAccountKey: KEY_FILE }, credentialExpiresAt: null })

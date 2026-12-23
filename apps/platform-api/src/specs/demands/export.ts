@@ -163,7 +163,7 @@ async function customerFile(env: WorkbookEnv, orgId: string, userId: string, pro
     const list = await requireList(tx, projectId, listId)
     const demands = (await allDemands(tx, list)).filter((d) => d.fileId === fileId)
     const version = Math.max(...demands.map((d) => d.fileVersion ?? 0))
-    if (version < 1 || !(await readableKnowledgeFiles(tx, userId, [fileId])).has(fileId)) throw new DemandsRefused('not_found')
+    if (version < 1 || !(await readableKnowledgeFiles(tx, userId, [fileId], 'refuse')).has(fileId)) throw new DemandsRefused('not_found')
     const object = await versionObject(tx, fileId, version)
     if (object.contentType !== DEMAND_WORKBOOK_MEDIA_TYPE) throw new DemandsRefused('not_excel')
     if (object.sizeBytes > DEMAND_LIMITS.workbookBytes) throw new DemandsRefused('too_large', { max: DEMAND_LIMITS.workbookBytes })

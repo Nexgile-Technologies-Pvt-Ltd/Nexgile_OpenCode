@@ -692,7 +692,7 @@ export type KnowledgeReadersBody = z.infer<typeof KnowledgeReadersBody>
 
 /**
  * SRC-6: how the person who asks stands to a source. `known`: they are one of its readers, or everyone is, and see the files
- * they may open; `not_chosen`: an Admin chose others; `no_match`: nobody at the source has their address;
+ * they may open; `not_chosen`: an Admin chose others; `no_match`: nobody with their address can open files at the source;
  * `address_not_verified`: theirs is not verified, so it is compared with none; `not_read_yet`: the permissions there are not
  * read yet.
  */
@@ -1020,7 +1020,10 @@ export const KnowledgeHit = z.strictObject({
 })
 export type KnowledgeHit = z.infer<typeof KnowledgeHit>
 
-export const KnowledgeSearchResult = z.strictObject({ hits: z.array(KnowledgeHit).max(KNOWLEDGE_SEARCH_MAX_HITS) })
+/** SRC-6.3: sources that did not say in time who may open files of theirs that match, so these are not among the hits. Absent: none. */
+export const KnowledgeNotChecked = z.array(z.string().max(KNOWLEDGE_SOURCE_NAME_MAX_CHARS)).min(1).max(KNOWLEDGE_SEARCH_MAX_HITS).optional()
+
+export const KnowledgeSearchResult = z.strictObject({ hits: z.array(KnowledgeHit).max(KNOWLEDGE_SEARCH_MAX_HITS), notChecked: KnowledgeNotChecked })
 export type KnowledgeSearchResult = z.infer<typeof KnowledgeSearchResult>
 
 /** Sentences one answer of `specs.knowledge.quotes` holds. */

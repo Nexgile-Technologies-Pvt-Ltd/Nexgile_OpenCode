@@ -84,7 +84,8 @@ export interface SourceServer {
   forget(): void
   /** Orders a failure; the function it answers takes it back. */
   fail(match: FaultMatch, fault: SourceFault): () => void
-  clearFaults(): void
+  /** Takes back every failure, or those that were ordered for this path. */
+  clearFaults(path?: string): void
   /** Sends a request to the fake of the address's host, as `fake-network.ts` does; a redirect is not followed. */
   ask(address: string, init?: RequestInit): Promise<Response>
   stop(): Promise<void>
@@ -211,8 +212,8 @@ export async function serveSources(fakes: readonly SourceFake[], options: { port
         order.left = 0
       }
     },
-    clearFaults() {
-      faults.length = 0
+    clearFaults(path) {
+      for (let i = faults.length - 1; i >= 0; i--) if (path === undefined || faults[i]!.match.path === path) faults.splice(i, 1)
     },
     ask(address, init = {}) {
       const to = new URL(address)

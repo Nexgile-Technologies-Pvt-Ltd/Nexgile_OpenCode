@@ -41,6 +41,8 @@
  *   run stops before it: the files stay as they are, marked `asked`, and the source has a question
  *   (`withdrawal_id`) that an Admin answers (`answerWithdrawal`). Later runs go on; what else is gone meanwhile joins the
  *   question, and what is back leaves it.
+ * - **Who may read a file** (SRC-6.3) is asked after its bytes came and stored with them, so nobody finds a file of which it
+ *   is not known. Where the source does not say, the copy stays closed until the daily reading (readers/daily.ts) finds out.
  * - **Failures**: the third failed run in a row tells the organisation's Owners and Admins, once until a run ends well.
  * - **One worker**: a step's job writes its own name (`holder`) on the run when it starts, and every transaction of the step
  *   checks it. A worker that lost the job to another one can still read, but not write.
@@ -67,6 +69,7 @@ import type { Notifier } from '../notifications/notify.ts'
 import type { Counter } from '../observability/metrics.ts'
 import type { KnowledgeConfig } from './config.ts'
 import { ConnectorError, ITEM_ERRORS, type ConnectorErrorCode, type ConnectorRegistry, type SourceReader } from './connectors/connector.ts'
+import type { ReadersFound } from './connectors/readers.ts'
 import { insertVersion, lockKnowledge, nextVersion, type KnowledgeActor, type KnowledgeContext, type SourceActor } from './files.ts'
 import { conversionPlaces, type ConversionPlaces } from './ingest.ts'
 import { ownerRefOf } from './object-ref.ts'
@@ -74,6 +77,8 @@ import { enqueueIngest, enqueueSyncStep, SYNC_COPY_JOB, SYNC_DUE_JOB, SYNC_LIST_
 import { personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 import { lookUpOwners } from './owners/look-up.ts'
 import { storeSourceOwner } from './owners/store.ts'
+import { whoReads } from './readers/asking.ts'
+import { asksSource, readAgain, readSoon, storeFound, type FileAsked } from './readers/reading.ts'
 import { gonesDue } from './removal/gone.ts'
 import { neverCopied } from './removal/never-copied.ts'
 import { forgetListed } from './removal/remove.ts'
@@ -151,6 +156,8 @@ export interface SyncDeps {
   config: Pick<KnowledgeConfig, 'fileMaxBytes' | 'sourceMaxFiles' | 'sourceMaxBytes' | 'projectMaxFiles' | 'orgMaxBytes'>
   /** The kill switch `specs.knowledge_sync` for the organisation. */
   enabled(orgId: string): boolean
+  /** SRC-6.3: the kill switch `specs.knowledge_source_permissions` for the organisation; absent: on. Off, no source is asked who may read its files. */
+  asksReaders?(orgId: string): boolean
   /** DRD-11: whether files of this type are refused for the organisation now (`olderFilesOff`). */
   refuses?(orgId: string, contentType: string): Promise<boolean>
   /** DRD-12: the most bytes of a file of this type for the organisation (`fileLimit`); absent: `fileMaxBytes`. */
@@ -236,7 +243,7 @@ interface Step {
   progressedAt: Date
   /** The originals it has listed so far, without the ones left out that have their place. */
   toCopy: number
-  source: { id: string; projectId: string | null; kind: string; state: string; waitUntil: Date | null; waitCount: number; topFolder: string | null; filters: SourceFilters | null }
+  source: { id: string; projectId: string | null; kind: string; state: string; waitUntil: Date | null; waitCount: number; topFolder: string | null; filters: SourceFilters | null; /** SRC-6.3: its files are read by who may open them there. */ asksReaders: boolean }
 }
 
 // ---- starting a run ----
@@ -291,6 +298,7 @@ export async function beginSyncing(tx: OrgTx, sourceId: string, now: Date): Prom
 async function setBegun(tx: OrgTx, sourceId: string, now: Date): Promise<void> {
   await setNextSync(tx, sourceId, now)
   await tx.named('knowledge.sync.begin')`update knowledge_sources set sync_began_at = ${now} where id = ${sourceId} and org_id = ${tx.orgId}`
+  await readSoon(tx, { sourceId })
 }
 
 /**
@@ -486,8 +494,8 @@ async function takeStep(tx: OrgTx, runId: string, step: number, holder: string, 
       coalesce(progressed_at, started_at) as "progressedAt", listed, left_out as "leftOut"`
   if (!run) return null
   const [source] = await tx.named('knowledge.sync.step_source')<Step['source']>`
-    select id, project_id as "projectId", kind, state, wait_until as "waitUntil", wait_count as "waitCount", top_folder as "topFolder", filters
-    from knowledge_sources where id = ${run.sourceId} and org_id = ${tx.orgId}`
+    select id, project_id as "projectId", kind, state, wait_until as "waitUntil", wait_count as "waitCount", top_folder as "topFolder", filters, ${asksSource(tx)} as "asksReaders"
+    from knowledge_sources s where id = ${run.sourceId} and org_id = ${tx.orgId}`
   if (!source) return null
   const { kind, state, placing, counting, confirmed, marker, progressedAt } = run
   return { runId, step, holder, kind, state, placing, counting, confirmed, marker, progressedAt, toCopy: Number(run.listed) - Number(run.leftOut), source: { ...source, filters: run.filters ?? source.filters } }
@@ -1033,6 +1041,10 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
         throw err instanceof ConnectorError || err instanceof ApiError ? err : new ConnectorError('unavailable')
       })
       if (got.sizeBytes === 0) throw new ConnectorError('empty_file')
+      const who = await readersNow(step, reader, externalId, now, orgId, d, ctx, signal).catch(async (err: unknown) => {
+        if (got.upload) await d.objects.abortServerUpload(got.upload.ref).catch(() => undefined)
+        throw err
+      })
       if (held && kept && held.sha256 === got.sha256 && held.contentType === now.contentType) {
         if (got.upload) await d.objects.abortServerUpload(got.upload.ref).catch(() => undefined)
         return await ctx.db.withOrg(
@@ -1043,6 +1055,7 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
             // Someone deleted the file meanwhile: the next try stores it as a new one
             if (!still || still.sha256 !== got.sha256) throw new SyncError('internal')
             const state = (await follow(tx, tctx, step, still, now)) ? ('updated' as const) : ('unchanged' as const)
+            await storeReaders(tx, step, { fileId: still.id, externalId, attachedTo: now.attachedTo ?? null }, who, ctx.now())
             await settle(tx, step, externalId, state)
             return { state }
           },
@@ -1061,7 +1074,8 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
             await lockKnowledge(tx)
             if ((await neverCopied(tx, step.source.id, [externalId])).size > 0) throw new DeletedForGood()
             const row = await filePushed(tx, step.source.id, externalId)
-            await storeVersion(tx, tctx, step, row, externalId, now, { objectId: object.id, sizeBytes: got.sizeBytes, sha256: got.sha256 })
+            const fileId = await storeVersion(tx, tctx, step, row, externalId, now, { objectId: object.id, sizeBytes: got.sizeBytes, sha256: got.sha256 })
+            await storeReaders(tx, step, { fileId, externalId, attachedTo: now.attachedTo ?? null }, who, ctx.now())
             state = row ? 'changed' : 'added'
             await settle(tx, step, externalId, state, { bytes: got.sizeBytes })
           },
@@ -1233,7 +1247,28 @@ async function follow(tx: OrgTx, ctx: KnowledgeContext, step: Step, row: PushedR
   const dated = await storeSourceDays(tx, row.id, item.validity)
   const owned = await storeSourceOwner(tx, row.id, item.owner)
   await noteListed(tx, row.id, item)
+  // in another folder, or back again, it may have other readers
+  if (changed && step.source.asksReaders) await readAgain(tx, row.id)
   return changed || stated || dated || owned
+}
+
+/**
+ * SRC-6.3: who may read the original there, asked after its bytes came: whoever closes a file and then writes in it what is
+ * not for everyone has closed the copy too. Null: nobody is asked. A source that takes us no more, or asks for time, stops
+ * the original, which comes later with its readers; one that only does not say who reads it leaves the copy closed.
+ */
+async function readersNow(step: Step, reader: SourceReader, externalId: string, item: ListedItem, orgId: string, d: SyncDeps, ctx: Pick<SyncJobContext, 'db'>, signal: AbortSignal): Promise<ReadersFound | null> {
+  if (!step.source.asksReaders || d.asksReaders?.(orgId) === false) return null
+  const found = await whoReads(ctx.db, reader, { orgId, id: step.source.id }, [{ externalId, attachedTo: item.attachedTo ?? null }], signal)
+  if (found.stopped && found.stopped.code !== 'unavailable') throw found.stopped
+  return found
+}
+
+/** Stores them with the file. One of which they are not known keeps those it had, and is asked for again before anybody is shown it. */
+async function storeReaders(tx: OrgTx, step: Step, file: FileAsked, found: ReadersFound | null, now: Date): Promise<void> {
+  if (!step.source.asksReaders) return
+  if (found?.files.has(file.externalId)) await storeFound(tx, step.source.id, [file], found, now)
+  else await readAgain(tx, file.fileId)
 }
 
 /** What the listing said of the file, for the next one; not a change of the file. */
@@ -1242,7 +1277,7 @@ async function noteListed(tx: OrgTx, fileId: string, item: ListedItem): Promise<
 }
 
 /** A new file of the source, or the next version of `row`, whose bytes are stored: it goes straight to its conversion. */
-async function storeVersion(tx: OrgTx, ctx: KnowledgeContext, step: Step, row: PushedRow | null, externalId: string, item: ListedItem, object: { objectId: string; sizeBytes: number; sha256: string }): Promise<void> {
+async function storeVersion(tx: OrgTx, ctx: KnowledgeContext, step: Step, row: PushedRow | null, externalId: string, item: ListedItem, object: { objectId: string; sizeBytes: number; sha256: string }): Promise<string> {
   const { id: sourceId, projectId } = step.source
   const name = await freeName(tx, projectId, item.name, row)
   const folder = await ensureFolderPath(tx, ctx, SYNC, projectId, item.folders, { orNearest: true })
@@ -1256,6 +1291,7 @@ async function storeVersion(tx: OrgTx, ctx: KnowledgeContext, step: Step, row: P
   await noteListed(tx, fileId, item)
   await tx.named('knowledge.sync.processing')`update knowledge_files set status = 'processing', updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
   await enqueueIngest(tx, { orgId: tx.orgId, fileId, version, synced: true, suffix: object.objectId })
+  return fileId
 }
 
 interface Ended {
@@ -1294,6 +1330,8 @@ async function finish(step: Step, orgId: string, d: SyncDeps, ctx: SyncJobContex
         select listed, added, changed, updated, unchanged, withdrawn, left_out, failed from knowledge_sync_runs where id = ${step.runId} and org_id = ${orgId}`
       const counts = Object.fromEntries((['listed', ...ITEM_STATES] as const).map((name) => [name, Number(run![name])])) as Record<ItemState | 'listed', number>
       const { listed, unchanged, ...news } = counts
+      // what was copied without its readers, or moved, is asked for now
+      if (step.source.asksReaders && news.added + news.changed + news.updated > 0) await readSoon(tx, { sourceId: step.source.id })
       const tctx: KnowledgeContext = { audit: d.audit, config: d.config, ...(d.onActivityJob ? { onActivityJob: d.onActivityJob } : {}) }
       if (Object.values(news).some((n) => n > 0)) {
         await recordSource(tx, tctx, SYNC, 'specs.knowledge.source_synced', { id: step.source.id, projectId: step.source.projectId }, { project_id: step.source.projectId, kind: step.source.kind, run: step.kind, ...news })

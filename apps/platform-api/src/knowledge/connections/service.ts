@@ -43,6 +43,7 @@ import {
   type KnowledgeConnectionOwnerBody,
   type KnowledgeConnectionValidityBody,
   type KnowledgeConnectionUpdateBody,
+  tellsReaders,
 } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -52,6 +53,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { letTrackersGo, pauseTrackersOf, resumeTrackersOf } from '../../trackers/of-connection.ts'
 import { countFilesOf, filesDueOf, letFilesGo } from '../../specs/frames/of-connection.ts'
 import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
+import { readSoon } from '../readers/reading.ts'
 import { closeMirrored } from '../readers/store.ts'
 import { recordSource } from '../sources.ts'
 import { connectionStates, mapConnectionWords } from '../states/store.ts'
@@ -178,7 +180,8 @@ export const refusal = (kind: KnowledgeConnectionKind, problem: ConnectionProble
 
 /** What the credential may do besides reading, unless the person accepted it: nothing is stored, and the answer names it. */
 function requireAccepted(found: Pick<CheckResult, 'excessRights' | 'places'>, accepted: boolean | undefined): void {
-  const places = found.places.filter((p) => p.writable).map((p) => p.name ?? p.ref)
+  // SRC-6.3: who may open files is told only to a role that could write too
+  const places = found.places.filter((p) => p.writable && !tellsReaders(p)).map((p) => p.name ?? p.ref)
   if (accepted || (found.excessRights.length === 0 && places.length === 0)) return
   throw new ApiError('conflict', 'This credential could do more than read. Use one that only reads, or accept what it could do.', { details: { reason: 'excess_rights', rights: found.excessRights, places } })
 }
@@ -236,8 +239,8 @@ type GivenCredential = KnowledgeConnectionCredentialBody['credential']
 
 /** `credential` has the shape of the connection's kind (a union in the contract, so checked here). */
 function requireCredentialOf(kind: KnowledgeConnectionKind, credential: GivenCredential): void {
-  const wanted =
-    kind === 'sharepoint' ? 'secret' in credential || 'certificate' in credential : kind === 'google_drive' ? 'serviceAccountKey' in credential : 'token' in credential && (isCloud(kind) || credential.email === undefined)
+  const token = 'token' in credential && (isCloud(kind) || credential.email === undefined) && (kind === 'confluence_cloud' || credential.organisationKey === undefined)
+  const wanted = kind === 'sharepoint' ? 'secret' in credential || 'certificate' in credential : kind === 'google_drive' ? 'serviceAccountKey' in credential : token
   if (!wanted) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is not a credential of this kind of connection' }] })
 }
 
@@ -303,7 +306,7 @@ export async function createConnection(deps: ConnectionDeps, ctx: Pick<Knowledge
   return connectionJson(row, deps.now())
 }
 
-const rightsOf = ({ missingRights, excessRights, readsStates, makesWebhooks }: CheckResult) => ({ missingRights, excessRights, ...(readsStates === undefined ? {} : { readsStates }), ...(makesWebhooks === undefined ? {} : { makesWebhooks }) })
+const rightsOf = ({ missingRights, excessRights, missingReaderRights, readsStates, makesWebhooks }: CheckResult) => ({ missingRights, excessRights, ...(missingReaderRights === undefined ? {} : { missingReaderRights }), ...(readsStates === undefined ? {} : { readsStates }), ...(makesWebhooks === undefined ? {} : { makesWebhooks }) })
 /** What the credential could do besides reading, for the audit log: the permissions' own names, and how many places it could write to. */
 const excessCounts = (found: Pick<CheckResult, 'excessRights' | 'places'>) => ({ excess_rights: found.excessRights, writable: found.places.filter((p) => p.writable).length })
 const placeCounts = (places: readonly StoredPlace[]) => ({ places: places.length, closed: places.filter((p) => p.access === 'none').length })
@@ -328,6 +331,8 @@ async function keepCheck(deps: ConnectionDeps, caller: ConnectionCaller, tx: Org
   if (!(await isSameCredential(tx, id, mark))) return row
   const places = await storeLook(deps, tx, row, found)
   await record(deps, caller, 'specs.knowledge.connection_checked', id, { kind: row.kind, result: found.problem ?? 'ok', ...placeCounts(places), ...(found.places ? excessCounts({ ...found, places }) : {}) }, tx)
+  // SRC-6.3: an Admin who just gave the app a right waits for the files that it opens
+  if (found.problem === null) await readSoon(tx, { connectionId: id })
   return requireConnection(tx, id)
 }
 
@@ -500,6 +505,7 @@ export async function changeCredential(deps: ConnectionDeps, caller: ConnectionC
         at: new Date(deps.now()),
       })
       await record(deps, caller, 'specs.knowledge.connection_credential_changed', id, { kind: now.kind, sign_in: config.credential, expires_at: made.expiresAt?.toISOString() ?? null, ...excessCounts(made) }, tx)
+      await readSoon(tx, { connectionId: id })
       return requireConnection(tx, id)
     },
     { name: 'knowledge.connections.credential' },

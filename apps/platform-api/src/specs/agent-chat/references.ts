@@ -95,7 +95,7 @@ function passageQuote(passage: string): string {
 /** What a reference's chip shows, read as the person now; null when they may not read it (or it is not there). */
 async function referenceView(tx: OrgTx, who: ContextReader, ref: AgentChatReference): Promise<StoredReference | null> {
   const context = contextOfReference(ref)
-  if (context && !(await readableContext(tx, who, context))) return null
+  if (context && !(await readableContext(tx, who, context, 'refuse'))) return null
   switch (ref.kind) {
     case 'document': {
       const doc = await documentFacts(tx, ref.id)

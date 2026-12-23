@@ -34,8 +34,9 @@ const labelsOf = (form: PublishForm): Readonly<Record<ConnectionField, string>> 
   certificate: 'web.settings.connections.form.certificate',
   privateKey: 'web.settings.connections.form.privateKey',
   token: 'web.settings.connections.form.token',
-  // no place to publish to has one
+  // no place to publish to has one of these
   keyFile: 'web.settings.connections.google.key',
+  organisationKey: 'web.settings.connections.form.organisationKey',
   ends: 'web.settings.connections.form.ends',
   places: placeWords(form.kind).label,
 })
@@ -71,7 +72,7 @@ function Actions({ state, label, onClose }: { state: FormState; label: string; o
 /** A token of an account that writes, not of the one that reads. */
 function Credential({ state }: { state: FormState }) {
   const { t } = useTranslation()
-  return <CredentialFields {...state.fields} tokenHint={t('web.settings.publishing.form.tokenHint')} endsHint={t('web.settings.publishing.form.endsHint')} />
+  return <CredentialFields {...state.fields} toPublish tokenHint={t('web.settings.publishing.form.tokenHint')} endsHint={t('web.settings.publishing.form.endsHint')} />
 }
 
 export function AddTargetDialog({ taken, onAdded, onClose }: { taken: readonly string[]; onAdded(target: PublishTarget): void; onClose(): void }) {

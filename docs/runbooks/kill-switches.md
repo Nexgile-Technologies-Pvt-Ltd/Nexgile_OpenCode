@@ -1450,6 +1450,22 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   goes on where it stopped within 10 minutes, and every other source with its next hour.
   Runbook: [knowledge-sync.md](knowledge-sync.md).
 
+### specs.knowledge_source_permissions
+
+- **When**: asking SharePoint and Confluence who may read their files (SRC-6) misbehaves: the calls trouble a customer's system or
+  use up what it allows us, the answers of people wait for it, or it lets somebody in who may not open the file there.
+- **What people see**: no source is asked any more. **What was read before counts for 60 minutes. After that nobody can open the
+  files of a source with the rule "The same people as in SharePoint" (or Confluence)**: they are left out of every search, which says so,
+  their pages answer 503 `unavailable` (`readers_not_checked`), and after 24 hours they are closed. New copies stay closed.
+  **Keeps working**: copying, and the files of every source for which an Admin chose people or everyone, uploads and notes.
+- **For one organisation that needs its files meanwhile**, an Owner or Admin chooses the people of a source by hand (**Change** on its row).
+- **If somebody is let in who should not be**, this switch is the wrong one: it takes up to an hour. Remove the source's readers at
+  once with the rule "Only people you choose", or disconnect it.
+- **Command and back on**: `kill specs.knowledge_source_permissions` (or `set specs.knowledge_source_permissions --deny-org <slug>` for
+  one organisation), then `set specs.knowledge_source_permissions --enabled true`. Within half an hour every source is asked for all
+  its files, and an answer asks for its own at once.
+  Runbook: [specs-knowledge.md](specs-knowledge.md#who-may-read-a-copied-file).
+
 ### specs.knowledge_connections
 
 - **When**: connections to SharePoint, Google Drive, Notion and Confluence (SRC-2, SRC-12) misbehave: our calls trouble a customer's document system, a
@@ -1470,8 +1486,9 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 Not a kill switch: the rollout of **Connect a place** (SRC-4.2, SRC-3, SRC-14, SRC-12), off by default. While it is on for an organisation,
 its Owners and Admins choose a space or page of a connected Confluence, or a library, folder or list or the pages of a site of a connected SharePoint, or a shared drive
 or a folder of a connected Google Drive, or a page or a database of a connected Notion, see how many files would be copied, and start the copying; in SharePoint and Google
-Drive they can change later what is left out. The copies are
-for everyone who reads the project, whoever may open the original: do not turn it on for customers before the readers of a file are taken over (SRC-6, [#906](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/906)).
+Drive they can change later what is left out. Who may open the original reads the copy, unless who connects it chooses
+otherwise (SRC-6); of Google Drive we do not read that yet, so nobody reads such a copy, and Notion does not tell it, so who connects it has to choose. Do not turn it on for customers before the steps for
+SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) were tried with a real SharePoint and a real Confluence.
 
 - **To offer it**: to one organisation, `set specs.knowledge_connected_sources --allow-org <slug>`; to everyone,
   `set specs.knowledge_connected_sources --enabled true --percent 100`.

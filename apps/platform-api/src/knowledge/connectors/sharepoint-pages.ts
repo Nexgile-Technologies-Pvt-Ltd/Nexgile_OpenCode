@@ -14,7 +14,9 @@ import { escapeHtml } from '@nexgile/shared/i18n/html'
 import { listOf, momentOf, recordOf, textOf, type Json } from './connection-reader.ts'
 import { ConnectorError, type ItemErrorCode, type SourceItem, type SourceReader } from './connector.ts'
 import { GRAPH, linkOf, PAGE_TIMEOUT_MS, part, wentWhere, type GraphCalls } from './graph-calls.ts'
+import { Once } from './readers.ts'
 import type { Holds } from './sharepoint-lists.ts'
+import type { PermissionCalls, PermissionPlaces } from './sharepoint-readers.ts'
 
 const PAGES_AT_ONCE = 200
 const LISTED = '$select=id,name,title,webUrl,eTag,lastModifiedDateTime,lastModifiedBy,publishingState,pageLayout'
@@ -125,6 +127,36 @@ export function pageHtml(page: Json): string {
 }
 
 // ── the reader ───────────────────────────────────────────────────────────────
+
+/**
+ * SRC-6.3: a page is a row of the site's library of pages. Graph tells who may read it by the row's unique id, which is the
+ * page's own. The library is found by its kind: its name is another one in another language.
+ */
+export function pagePlaces(calls: Pick<PermissionCalls, 'get'>, { siteId }: PagesSettings): PermissionPlaces {
+  const lists = `/sites/${part(siteId)}/lists`
+  const library = new Once<string | null>()
+  const found = (signal: AbortSignal) =>
+    library.get('pages', async () => {
+      let address: string | null = `${lists}?$select=id,name,list`
+      while (address) {
+        const page: Json = await calls.get(address, signal)
+        const its = listOf(page.value).find((list) => recordOf(list.list).template === 'webPageLibrary')
+        if (its) return textOf(its.id)
+        address = linkOf(page, '@odata.nextLink')
+      }
+      return null
+    })
+  return {
+    whole: async (signal) => {
+      const id = await found(signal)
+      return id && `${lists}/${part(id)}/permissions`
+    },
+    of: async (externalId, signal) => {
+      const id = await found(signal)
+      return id ? [`${lists}/${part(id)}/items/${part(externalId)}/permissions`] : 'no_right'
+    },
+  }
+}
 
 export function pagesReader(calls: GraphCalls, { siteId }: PagesSettings): SourceReader {
   const one = { siteId, one: true }
