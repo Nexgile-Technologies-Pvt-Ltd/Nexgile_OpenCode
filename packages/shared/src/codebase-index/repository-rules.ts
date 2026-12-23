@@ -568,7 +568,7 @@ export class RepositoryRules {
   private byType(path: string, size: number | null, names: 'all' | 'minified' | 'none'): RuleVerdict {
     const verdict = classifyName(path, names)
     if (verdict === 'generated' && names === 'all' && classifyName(path, 'none') !== 'generated') return { verdict, label: null, cause: 'file_name' }
-    if (verdict !== 'indexed') return { verdict, label: verdict === 'unknown_type' ? leftOutLabel(path, verdict) : null, cause: 'type' }
+    if (verdict !== 'indexed') return { verdict, label: verdict === 'unknown_type' || verdict === 'ignored' ? leftOutLabel(path, verdict) : null, cause: 'type' }
     const found = this.content?.reasonOf(path)
     if (isEncodedBy(path, found)) return { verdict: 'generated', label: WRAPPED_LABEL, cause: 'type' }
     if (found === 'unknown_type') return { verdict: found, label: leftOutLabel(path, found), cause: 'type' }

@@ -13625,6 +13625,7 @@
   "specs.leftOut.loading": "Reading the files…",
   "specs.leftOut.lockFile_one": "{{files}} lock file of a package manager",
   "specs.leftOut.lockFile_other": "{{files}} lock files of package managers",
+  "specs.leftOut.metadata": "{{files}} of Salesforce metadata without rules (page layouts, translations, version files)",
   "specs.leftOut.more_one": "Show {{reasons}} more reason",
   "specs.leftOut.more_other": "Show {{reasons}} more reasons",
   "specs.leftOut.noExtension": "{{files}} without an extension (unknown type)",

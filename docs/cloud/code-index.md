@@ -38,18 +38,24 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
   and `.slim`; of JavaScript `.ejs`, `.pug`, `.hbs`, `.handlebars`, `.mustache` and `.njk`; `.twig`, `.blade.php`, `.j2`,
   `.jinja`, `.jinja2` and `.liquid`; ColdFusion (`.cfm`, `.cfc`). How they are read:
   [below](#pages-and-templates-the-rules-in-them).
+- The code and the configuration of two platforms (CIX-7). SAP: `.abap`, the sources of its data models (`.asddls`,
+  `.asdcls`, `.asbdef`, `.srvdsrv`) and the `.xml` files that abapGit writes beside them. Salesforce: Apex (`.cls`, `.trigger`,
+  `.apex`), Visualforce (`.page`, `.component`), Aura (`.cmp`, `.app`, `.evt`, `.intf`), and its metadata: every
+  `-meta.xml` file that can hold a rule, and the same types in the older format (`.object`, `.flow`, `.profile`,
+  `.permissionset` …). Visual Basic 6 (`.cls`, `.bas`, `.frm`, `.ctl`), whose classes end as Apex's do. How they are
+  read: [below](#sap-and-salesforce-the-rules-in-the-configuration).
 
 ### What is left out
 
 | reason | which files |
 |---|---|
-| `unknown_type` | a type not in the table, counted by extension (`.xyz`); a `.vm` file that is no template of Velocity |
+| `unknown_type` | a type not in the table, counted by extension (`.xyz`); a file whose ending another program uses too: a `.vm` file that is no template of Velocity, a `.cls`, `.page`, `.component`, `.app` or `.profile` file that is none of [these](#sap-and-salesforce-the-rules-in-the-configuration) |
 | `dependency` | a folder of downloaded libraries (`node_modules`, `bower_components`, `Pods`, `.venv` …) or of copied ones (`vendor`, `third_party` … with a sign of it), counted by folder; what `.gitattributes` calls vendored |
 | `generated` | a folder of generated or built files (`dist`, `generated`, `.next` …), generated files by their name (`*.pb.go`, `*.min.js`) or by their first lines, and what `.gitattributes` calls generated; code that Oracle encoded, under the label `wrapped` ([below](#packages-triggers-and-tables)) |
 | `binary` | pictures, fonts, archives, office files and other known binary types, and a file whose bytes are not text ([character sets](#character-sets)) |
 | `lock_file` | a package manager's lock file |
-| `too_large` | source code, a database's files and page templates over 4 MB; every other file over 512 KB ([large files](#large-files)) |
-| `ignored` | named by a `.gitignore` or `.nexgileignore`, a tool's own folder or settings (`.git`, `.idea`, `.nexgile` …), ignore files and keys, also as a template (`.env.erb`, `server.key.j2`) |
+| `too_large` | source code, a database's files, page templates and the metadata of Salesforce over 4 MB; every other file over 512 KB ([large files](#large-files)) |
+| `ignored` | named by a `.gitignore` or `.nexgileignore`, a tool's own folder or settings (`.git`, `.idea`, `.nexgile` …), ignore files and keys, also as a template (`.env.erb`, `server.key.j2`); metadata of Salesforce that holds no rule, under the label `metadata` ([below](#sap-and-salesforce-the-rules-in-the-configuration)) |
 | `setting` | in a folder the project leaves out (**Leave this folder out**) |
 | `over_limit` | more than the index has room for ([large repositories](#large-repositories)) |
 
@@ -64,8 +70,8 @@ The index is kept in `<config folder>/code-index` on the workspace volume (RUN-0
 
 ### Large files
 
-Large systems have files of 10,000 lines and more. A file of source code, of a database or of page templates is read up to
-4 MB (`SOURCE_FILE_MAX_BYTES`), every other file (data, settings, documents, builds) up to 512 KB
+Large systems have files of 10,000 lines and more. A file of source code, of a database, of page templates or of Salesforce's
+metadata, where one file can hold an object with all its rules, is read up to 4 MB (`SOURCE_FILE_MAX_BYTES`), every other file (data, settings, documents, builds) up to 512 KB
 (`INDEXED_FILE_MAX_BYTES`): an export of 3 MB of JSON would only make the search worse (CIX-9). The group of a type in
 `FILE_TYPES` decides, and the code coverage uses the same limits.
 
@@ -185,6 +191,40 @@ and ColdFusion:
 The code graph reads `.erb`, `.ejs`, `.hbs`, `.mustache`, `.njk`, `.j2` and `.ftl` as HTML, and `.twig`, `.liquid` and
 ColdFusion as what they are; it has no parser for JSP, Velocity and Facelets.
 
+### SAP and Salesforce: the rules in the configuration
+
+On these platforms most rules are in no code: a validation rule, a flow and the values of a list are XML files, whose tags
+say nothing to a search. `packages/shared/src/codebase-index/metadata-symbols.ts` reads them, and `platform-code.ts` the
+code:
+
+- **A rule is a symbol with a text.** Its kind is `rule` (or `field`, `type`, `setting`, `function` for a flow), and a hit shows it in
+  words: `Discount_Needs_Reason (Order__c): AND( Discount__c > 0.15, ISBLANK(Discount_Reason__c) ) → "Please say why …"`, or
+  `Amount greater than 10,000 (Order_Approval): Large order: $Record.Amount__c > 10000 → Ask the sales manager;
+  otherwise Everyday order → Set to approved`. A long formula is cut so that its message still fits. A rule that is
+  turned off says `(not active)`.
+- **Salesforce:** validation rules; fields that have a formula, a default, a filter or a list of values, or are required
+  or unique; record types and value sets; flows (when they start, decisions with what each outcome leads to, formulas,
+  constants, screens' checks, own errors); workflow, approval, assignment, escalation and answer rules; duplicate, matching,
+  sharing and restriction rules; service levels; permission sets and profiles (`rights on Order__c: may create, read`);
+  custom metadata and labels. A type that is not known here still says its name, label and description.
+- **SAP:** the texts of packages, classes and programs, the allowed values of a domain, a table's fields, the messages of
+  a message class (`017(ZORDER): "Only the credit desk …"`), and function modules. In ABAP: classes, methods, forms, function
+  modules, screens' modules, macros and selection screen events; in its data models: views, roles, behaviours and what they check.
+- **Tags are no words.** Only the values are indexed: `fullName` finds no metadata file. The lines that say where the
+  designer drew a step (`<locationX>`) are not shown.
+- **Numbers.** In metadata and in a question a number is one word however it is written: `10,000`, `10.000`, `10 000` and
+  `10000.0` are the same.
+- **What holds no rule** is left out as `ignored` with the label `metadata`: page layouts, translations, tabs, list
+  views, reports, e-mail templates, connected systems and the version file beside each class (`OrderService.cls-meta.xml`). The coverage does not
+  count it either.
+- **`.cls`** is a class of Apex or of Visual Basic 6. What is in the file says which (`languageOfClass`); one that is neither (LaTeX,
+  ObjectScript, OpenEdge) is left out as `unknown_type`, in the coverage once a runner has reported it.
+- **Secrets.** A field or constant whose name is a credential's (`Carrier_Api_Key__c`, `Api_Token`) has its value masked, in the
+  text of its symbol too.
+
+Settings that a team made inside SAP and did not export are in no file, so they are not in the index. The code graph reads
+ABAP, Apex, Visualforce, Aura and most of the metadata too.
+
 ### Which files are the repository's own code
 
 A committed `vendor` folder with 15,000 files would use up the index and make a coverage figure meaningless. So copied
@@ -217,7 +257,7 @@ At most 40 rule files of a repository are read (the ones nearest its root, 64 KB
 
 **Who decides what.** platform-api reads the branch's file list and the two rule files from GitHub; only the runner has
 the files themselves. After each refresh the runner reports what it alone can see, the files left out by their first
-lines, their bytes or their real size, and the `.vm` files that are no templates: `POST /internal/v1/runner/code-index` (`runner.codeIndex.report`), at most 5,000
+lines, their bytes or their real size, and the files whose ending another program uses too (`.vm`, `.cls` …): `POST /internal/v1/runner/code-index` (`runner.codeIndex.report`), at most 5,000
 rows of a path and a reason, a folder standing for all its files. platform-api keeps them for the repository
 (`workspace_repositories.index_content`) and the coverage counts with them from its next read. Until a runner has read
 the repository, such a file is counted in the coverage. These paths stay in the database: none is logged.

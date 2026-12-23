@@ -28,12 +28,15 @@ import { charsetLabel, decodeSource, type Charset } from './charset.ts'
 import { chunkLines } from './chunker.ts'
 import { codeFilesOf, isDotnetPage } from './dotnet-symbols.ts'
 import { INDEXED_FILE_MAX_BYTES, LeftOutCounter, leftOutLabel, type LeftOut } from './file-rules.ts'
+import { fileTypeOf } from './file-types.ts'
+import { metadataPlatform, metadataWords } from './metadata-symbols.ts'
+import { isPlatformFile } from './platform-code.ts'
 import { readableFile } from './readable.ts'
 import { contentReportOf, isEncodedBy, NO_CODE_RULES, saysGenerated, WRAPPED_LABEL, type CodeRules, type ContentReason, type ContentReport, type RepositoryRules } from './repository-rules.ts'
 import { isEncodedFile } from './sql-symbols.ts'
 import { extractSymbols, fileExtension, isDatabaseCode, isReadByLine, type CodeSymbol, type SymbolKind } from './symbols.ts'
 import { isVelocity } from './template-symbols.ts'
-import { pathTerms, queryIdentifiers, queryTerms, stem, termsOfWord, tokenize, wordsOf } from './tokenize.ts'
+import { numbersOf, pathTerms, queryIdentifiers, queryTerms, stem, termsOfWord, tokenize, wordsOf } from './tokenize.ts'
 import {
   DEFAULT_WALK_LIMITS,
   IgnoreRules,
@@ -46,7 +49,7 @@ import {
 import { TreeWatcher } from './watcher.ts'
 
 /** Raised when what is read of a file changes (its symbols, its terms, what its first lines say), or the kept copy's form. */
-const INDEX_FORMAT_VERSION = 7
+const INDEX_FORMAT_VERSION = 8
 /** A file over this is read after the others, with a turn for the event loop after each `TURN_CHARS` of it (CIX-9). */
 const LARGE_FILE_BYTES = INDEXED_FILE_MAX_BYTES
 const TURN_CHARS = 200 * 1024
@@ -232,7 +235,7 @@ interface FileData {
   termIds: Uint32Array
   tfs: Uint16Array
   pathTermIds: readonly number[]
-  /** Conditions and forms, whose names are sentences: the terms of each, with the names of a form's fields; null without any. */
+  /** Conditions, forms and rules, whose names or texts are sentences: the terms of each, with the names of a form's fields; null without any. */
   worded: Map<CodeSymbol, ReadonlySet<number>> | null
   /** The character set it is in; absent for UTF-8. */
   charset?: Charset
@@ -248,7 +251,7 @@ interface FoundContent {
   as?: string
 }
 
-type PersistedSymbol = [string, SymbolKind, number] | [string, SymbolKind, number, Pick<CodeSymbol, 'of' | 'half' | 'schema' | 'codeFile' | 'fields'>]
+type PersistedSymbol = [string, SymbolKind, number] | [string, SymbolKind, number, Pick<CodeSymbol, 'of' | 'half' | 'schema' | 'codeFile' | 'fields' | 'text'>]
 
 /** The first line of the kept copy; every other line is a `PersistedFile`. */
 interface PersistedHeader {
@@ -279,6 +282,7 @@ const NOOP_LOGGER: CodebaseIndexLogger = { info: () => {}, warn: () => {} }
 const symbolLabel = (s: CodeSymbol): string => {
   if (s.kind === 'trigger' && s.of) return `${s.name} on ${s.of}`
   if (s.kind === 'form') return `form ${s.name}`
+  if (s.text !== undefined) return `${s.name}${s.of ? ` (${s.of})` : ''}: ${s.text}`
   // `unless …` and `disabled when …` say it themselves
   return s.kind === 'condition' && !/^(?:unless|disabled when|readonly when) /.test(s.name) ? `if ${s.name}` : s.name
 }
@@ -295,6 +299,7 @@ function ownSymbol(symbol: CodeSymbol): CodeSymbol {
   if (symbol.schema !== undefined) own.schema = ownString(symbol.schema)
   if (symbol.codeFile !== undefined) own.codeFile = ownString(symbol.codeFile)
   if (symbol.fields !== undefined) own.fields = symbol.fields.map(ownString)
+  if (symbol.text !== undefined) own.text = ownString(symbol.text)
   return own
 }
 
@@ -305,7 +310,9 @@ const TERM_BYTES = 200
 
 /** What a file in the index needs in memory. */
 function bytesOf(file: FileData): number {
-  return 1_000 + file.chunks.length * 100 + file.symbols.length * 200 + file.termIds.length * 6
+  // a rule of a platform's configuration has a text, and the set of its words
+  const texts = file.worded ? file.symbols.reduce((n, s) => (s.text === undefined ? n : n + s.text.length * 8), 0) : 0
+  return 1_000 + file.chunks.length * 100 + file.symbols.length * 200 + file.termIds.length * 6 + texts
 }
 
 /** The lines of a text file, read in pieces. */
@@ -1074,7 +1081,8 @@ export class CodebaseIndex {
     const as = this.reading || undefined
     const database = isDatabaseCode(file.rel)
     const generated = lines !== null && (saysGenerated(file.rel, lines) || (database && isEncodedFile(lines)))
-    const otherType = lines !== null && fileExtension(file.rel) === 'vm' && !isVelocity(lines)
+    const extension = fileExtension(file.rel)
+    const otherType = lines !== null && (extension === 'vm' ? !isVelocity(lines) : !isPlatformFile(fileTypeOf('', extension)?.language ?? '', lines))
     const content: ContentReason | null = lines === null ? 'binary' : otherType ? 'unknown_type' : generated ? 'generated' : null
     if (content) this.found.set(file.rel, { reason: content, size: file.size, mtimeMs: file.mtimeMs, ...(as ? { as } : {}) })
     else this.found.delete(file.rel)
@@ -1083,8 +1091,11 @@ export class CodebaseIndex {
       return
     }
     if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop() // trailing newline
-    const symbols = await symbolsOf(file.rel, lines, turn)
     const readable = readableFile(file.rel, lines)
+    const metadata = metadataPlatform(file.rel, lines) !== undefined
+    // the text of a rule is kept: it is read from the lines whose secrets are masked
+    const symbols = await symbolsOf(file.rel, metadata ? readable.map(line => line ?? '') : lines, turn)
+    const worded = metadata ? metadataWords(readable) : readable
     await turn?.()
     const chunks: ChunkData[] = []
     const termIds: number[] = []
@@ -1098,7 +1109,7 @@ export class CodebaseIndex {
       const counts = new Map<number, number>()
       let length = 0
       for (let i = range.start - 1; i < range.end; i++) {
-        const line = readable[i]
+        const line = worded[i]
         if (line == null || line.length > 2000) continue // encoded, minified or data lines
         chars += line.length
         for (const word of wordsOf(line)) {
@@ -1107,8 +1118,16 @@ export class CodebaseIndex {
             length++
           }
         }
+        if (metadata) for (const number of numbersOf(line)) counts.set(this.termId(number), (counts.get(this.termId(number)) ?? 0) + 1)
       }
-      if (length === 0) continue
+      // a rule is also found by the words that its text has and its lines have not: `may delete`, `not active`
+      if (metadata) {
+        for (const symbol of symbols) {
+          if (symbol.line < range.start || symbol.line > range.end) continue
+          for (const id of this.textTermIds(symbol)) if (!counts.has(id)) counts.set(id, 1)
+        }
+      }
+      if (counts.size === 0) continue
       const from = termIds.length
       for (const id of [...counts.keys()].sort((a, b) => a - b)) {
         termIds.push(id)
@@ -1140,8 +1159,15 @@ export class CodebaseIndex {
     let out: FileData['worded'] = null
     for (const s of symbols) {
       if (s.kind === 'condition' || s.kind === 'form') (out ??= new Map()).set(s, new Set(tokenize([s.name, ...(s.fields ?? [])].join(' ')).map(t => this.termId(t))))
+      else if (s.text !== undefined) (out ??= new Map()).set(s, this.textTermIds(s))
     }
     return out
+  }
+
+  /** The terms of a symbol with a text: of its name, its text and what it belongs to, numbers included. */
+  private textTermIds(symbol: CodeSymbol): ReadonlySet<number> {
+    const text = `${symbol.name} ${symbol.of ?? ''} ${symbol.text ?? ''}`
+    return new Set([...tokenize(text), ...numbersOf(text)].map(t => this.termId(t)))
   }
 
   private addFile(data: FileData): void {
@@ -1210,7 +1236,7 @@ export class CodebaseIndex {
     const maxChars = options.maxChars ?? 24_000
     const maxPerFile = options.maxHitsPerFile ?? 2
 
-    const terms = queryTerms(query).filter(t => this.df[this.termIds.get(t) ?? -1])
+    const terms = [...new Set([...queryTerms(query), ...numbersOf(query)])].filter(t => this.df[this.termIds.get(t) ?? -1])
     const identifiers = new Set(queryIdentifiers(query))
     const { excerpt } = options
     if (terms.length === 0 && identifiers.size === 0) return { hits: [], otherFiles: [], terms: [] }

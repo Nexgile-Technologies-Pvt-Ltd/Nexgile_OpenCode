@@ -73,6 +73,24 @@ export function tokenize(text: string): string[] {
   return wordsOf(text).flatMap(termsOfWord)
 }
 
+/** A number with or without marks between its thousands, and its decimals; none that is part of a name (`v2`, `Q3_total`). */
+const NUMBER_RE = /(?<![\p{L}\p{N}_$])(?:([1-9]\d{0,2}(?:([.,'’ \u00a0\u202f])\d{3})(?:\2\d{3})*)(?!\d)|(\d{1,15}))(?:[.,](\d{1,10}))?(?![\p{L}\p{N}_$])/gu
+
+/**
+ * The numbers of a text, as one term each however people write them: 10,000, 10.000, 10 000 and 10000.0 are all `10000`,
+ * and 0,20 is `0.2`. No word is a number, so they are never mistaken for the terms of `tokenize`.
+ */
+export function numbersOf(text: string): string[] {
+  if (!/\d/.test(text)) return []
+  const out: string[] = []
+  for (const [, grouped, , plain, decimals] of text.matchAll(NUMBER_RE)) {
+    const whole = (grouped ? grouped.replace(/\D/g, '') : plain!).replace(/^0+(?=\d)/, '')
+    const rest = decimals?.replace(/0+$/, '')
+    out.push(rest ? `${whole}.${rest}` : whole)
+  }
+  return out
+}
+
 /** Distinct query terms, in first-seen order. */
 export function queryTerms(text: string): string[] {
   return [...new Set(tokenize(text))]

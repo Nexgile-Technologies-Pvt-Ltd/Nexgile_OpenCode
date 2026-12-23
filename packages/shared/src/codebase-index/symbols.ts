@@ -6,12 +6,15 @@
  * methods, headings), which the index uses to boost matches and to chunk files at definitions.
  * The statements of a database span lines: sql-symbols.ts reads those. The pages and settings of .NET are markup:
  * dotnet-symbols.ts reads them, and Visual Basic. Of the pages and templates of other languages, template-symbols.ts
- * reads the rules, the forms and what they define.
+ * reads the rules, the forms and what they define. The code of SAP and Salesforce is in platform-code.ts, and the rules
+ * in their configuration in metadata-symbols.ts.
  */
 import {
   modelSymbols, pageSymbols, projectSymbols, resourceSymbols, settingsSymbols, visualBasicSymbols, xamlSymbols,
 } from './dotnet-symbols.ts'
 import { fileTypeOf } from './file-types.ts'
+import { metadataPlatform, metadataSymbols } from './metadata-symbols.ts'
+import { PLATFORM_READERS } from './platform-code.ts'
 import { sqlSymbols, withPackagesAndTriggers } from './sql-symbols.ts'
 import { TEMPLATE_LANGUAGES, templateSymbols } from './template-symbols.ts'
 
@@ -42,6 +45,10 @@ export type SymbolKind =
   | 'condition'
   /** A form of a page, by where it is sent. */
   | 'form'
+  /** A rule of a platform's configuration (`CodeSymbol.text` says it): a check, a decision, who may do what. */
+  | 'rule'
+  /** A field of a table or an object. */
+  | 'field'
 
 export interface CodeSymbol {
   name: string
@@ -50,7 +57,7 @@ export interface CodeSymbol {
   line: number
   /**
    * What it belongs to: the table or view of a trigger, the package or type of a procedure or function in it, the control
-   * of a handler.
+   * of a handler, the object of a rule.
    */
   of?: string
   /** Which half of a package or type it is: Oracle keeps the specification and the body apart, often in two files. */
@@ -61,6 +68,8 @@ export interface CodeSymbol {
   codeFile?: string
   /** The names of a form's fields. */
   fields?: string[]
+  /** What it says, where its name does not: the formula and message of a rule, the words of a label. */
+  text?: string
 }
 
 interface Rule {
@@ -204,7 +213,9 @@ const READERS: Record<string, (relPath: string, lines: readonly string[]) => Cod
   '.NET project': (_, lines) => projectSymbols(lines),
   '.NET resources': (_, lines) => resourceSymbols(lines),
   'Entity Framework model': (_, lines) => modelSymbols(lines),
+  ...Object.fromEntries(Object.entries(PLATFORM_READERS).map(([language, read]) => [language, (_: string, lines: readonly string[]) => read(lines)])),
 }
+
 const readerOf = (relPath: string) => {
   const ext = fileExtension(relPath)
   return ext in RULES_BY_EXTENSION ? undefined : READERS[fileTypeOf('', ext)?.language ?? '']
@@ -240,15 +251,19 @@ export function templateLanguage(relPath: string): string | undefined {
   return language !== undefined && TEMPLATE_LANGUAGES.includes(language) ? language : undefined
 }
 
+const BY_LINE: ReadonlySet<string> = new Set(['Visual Basic', 'Visual Basic 6', 'Apex', 'ABAP CDS'])
+
 /** Whether every line of the file says by itself what it defines, so that a large one can be read in pieces. */
 export function isReadByLine(relPath: string): boolean {
   const rules = RULES_BY_EXTENSION[fileExtension(relPath)]
   if (templateLanguage(relPath) !== undefined) return false
-  return rules ? rules !== MARKDOWN_RULES && rules !== SQL_RULES : fileTypeOf('', fileExtension(relPath))?.language === 'Visual Basic'
+  return rules ? rules !== MARKDOWN_RULES && rules !== SQL_RULES : BY_LINE.has(fileTypeOf('', fileExtension(relPath))?.language ?? '')
 }
 
 /** Definitions in a file, in line order. Lines inside fenced code blocks of Markdown are skipped. */
 export function extractSymbols(relPath: string, lines: readonly string[]): CodeSymbol[] {
+  const platform = metadataPlatform(relPath, lines)
+  if (platform) return metadataSymbols(relPath, lines, platform)
   const template = templateLanguage(relPath)
   if (template !== undefined) return templateSymbols(template, lines, template === 'Blade' ? phpSymbol : cSharpSymbol)
   const rules = RULES_BY_EXTENSION[fileExtension(relPath)]

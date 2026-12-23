@@ -17,6 +17,7 @@
  * Browser-safe and free of Node imports (`@nexgile/shared/codebase-index/file-rules`).
  */
 import { FILE_TYPES, fileTypeOf } from './file-types.ts'
+import { isMetadataWithoutRules } from './metadata-symbols.ts'
 import { fileExtension } from './symbols.ts'
 import { TEMPLATE_LANGUAGES } from './template-symbols.ts'
 
@@ -32,7 +33,8 @@ export { FILE_TYPES, fileTypeOf, graphEndings, type FileGroup, type FileType } f
  * - `binary`: a picture, font, archive, compiled or office file, or text by its name with binary content;
  * - `lock_file`: a package manager's lock file;
  * - `too_large`: a readable type over its limit (`indexedMaxBytes`);
- * - `ignored`: version control and tool settings, keys, and what an ignore file names;
+ * - `ignored`: version control and tool settings, keys, what an ignore file names, and the files of a platform's
+ *   configuration that hold no rule (`METADATA_LABEL`, CIX-7);
  * - `over_limit`: more files than the index takes;
  * - `setting`: in a folder the project's setting leaves out (CIX-5).
  */
@@ -136,6 +138,7 @@ export function classifyName(relPath: string, generated: GeneratedNames = 'minif
   if (MAP_OR_SNAPSHOT_RE.test(base)) return 'generated'
   if (generated === 'all' ? GENERATED_NAME_RE.test(base) : generated === 'minified' && MINIFIED_RE.test(base)) return 'generated'
   if (INDEXED_FILENAMES.has(base)) return 'indexed'
+  if (isMetadataWithoutRules(base)) return 'ignored'
   const ext = fileExtension(base)
   if (INDEXED_EXTENSIONS.has(ext)) return TEMPLATE_EXTENSIONS.has(ext) && SECRET_NAME_RE.test(base.slice(0, -ext.length - 1)) ? 'ignored' : 'indexed'
   if (TOOL_FILENAMES.has(base) || SECRET_NAME_RE.test(base)) return 'ignored'
@@ -153,13 +156,19 @@ export function isAlwaysSkippedDir(name: string): boolean {
 
 /** Files larger than this are not indexed: data, settings, pages and documents, whose large ones are exports and dumps. */
 export const INDEXED_FILE_MAX_BYTES = 512 * 1024
-/** The same for source code (CIX-9), whose largest file is often the most important one of an old system. */
+/**
+ * The same for source code (CIX-9), whose largest file is often the most important one of an old system, and for the
+ * metadata of Salesforce, where one file can hold an object with all its rules (CIX-7).
+ */
 export const SOURCE_FILE_MAX_BYTES = 4 * 1024 * 1024
 
 /** The largest file at `relPath` that the index reads, by its type. PL/SQL is data's language, and its packages are programs. */
 export function indexedMaxBytes(relPath: string): number {
-  const type = fileTypeOf(relPath.slice(relPath.lastIndexOf('/') + 1).toLowerCase(), fileExtension(relPath))
-  return type?.group === 'source' || type?.language === 'PL/SQL' ? SOURCE_FILE_MAX_BYTES : INDEXED_FILE_MAX_BYTES
+  const base = baseNameOf(relPath)
+  const type = fileTypeOf(base, fileExtension(base))
+  return type?.group === 'source' || type?.language === 'PL/SQL' || type?.language === 'Salesforce metadata' || base.endsWith('-meta.xml')
+    ? SOURCE_FILE_MAX_BYTES
+    : INDEXED_FILE_MAX_BYTES
 }
 
 /** The first folder of a path that is never entered; null when none is. */
@@ -214,18 +223,23 @@ export const LEFT_OUT_GROUPS = 40
 /** The share of a repository's files of unknown type from which its coverage gets a note beside the figure. */
 export const UNKNOWN_TYPE_NOTE_SHARE = 0.05
 
+/** The label of what a platform's configuration has without a rule: page layouts, translations, the lines beside each class. */
+export const METADATA_LABEL = 'metadata'
+
 const LABEL_EXTENSION_RE = /^[\p{L}\p{N}_+-]{1,24}$/u
 
 /**
  * What tells the files of one reason apart, never a path: for `unknown_type` the extension with its dot (`.xyz`), or
- * '' for a name without a usable one; for a reason a folder gives, that folder's name (`node_modules`); else null.
+ * '' for a name without a usable one; for a reason a folder gives, that folder's name (`node_modules`); `METADATA_LABEL`
+ * for a platform's files without a rule; else null.
  */
 export function leftOutLabel(relPath: string, reason: LeftOutReason): string | null {
   if (reason === 'unknown_type') {
     const ext = fileExtension(relPath)
     return LABEL_EXTENSION_RE.test(ext) ? `.${ext}` : ''
   }
-  return reason === 'dependency' || reason === 'generated' || reason === 'ignored' ? skippedDirOf(relPath) : null
+  const folder = reason === 'dependency' || reason === 'generated' || reason === 'ignored' ? skippedDirOf(relPath) : null
+  return folder ?? (reason === 'ignored' && isMetadataWithoutRules(baseNameOf(relPath)) ? METADATA_LABEL : null)
 }
 
 /** Adds up what was left out, by reason and label. */

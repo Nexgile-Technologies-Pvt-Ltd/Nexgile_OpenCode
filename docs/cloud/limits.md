@@ -1329,7 +1329,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Things of one kind passed on from a person | action | 1,000 | — | the answer says `more: true`; the same again passes on the rest | SGN-9 |
 | Folders counted or left out by choice | repository of a project | 100 | — | 422 `limit_reached` (`details.limit`: `code_folders`) | CIX-5 |
 | Folders listed as not counted | repository of a project | 200 | — | the ones with a choice and the most files first; the answer says so | CIX-5 |
-| A file of source code, of a database or of page templates in the code index | file | 4 MiB | — | left out of the index and the code coverage as too large | CIX-9 |
+| A file of source code, of a database, of page templates or of Salesforce metadata in the code index | file | 4 MiB | — | left out of the index and the code coverage as too large | CIX-9 |
 | Any other file in the code index | file | 512 KiB | — | left out of the index and the code coverage as too large | CIX-9 |
 | Folders of new code listed; folders left out listed | project | 200; 200 | — | the ones that wait longest first, and the last left out; the answer says how many more wait | RPO-8 |
 | Folders of new code kept | repository of a project | 500 | — | the ones with the most files stay | RPO-8 |

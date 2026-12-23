@@ -23,6 +23,9 @@
  * CIX-3: an order desk with JSP pages (`jsp-demo`): the coverage counts its pages once the runner said which `.vm` file is
  * no template, and `#codebase` with "who may approve" attaches the page that alone says it.
  *
+ * CIX-7: an order desk on Salesforce and SAP (`platforms-demo`): its layouts and version files are counted as metadata
+ * without rules, the coverage panel names them, and `#codebase` attaches a flow's decision and SAP's message in words.
+ *
  * CIX-9: a source file of 900 KB, one in Windows-1252, one in UTF-16 and one from a mainframe. The last is read once the
  * project names its code page in the settings; then `#codebase` attaches the asked line of each.
  *
@@ -363,6 +366,69 @@ test.describe('the code index of a workspace', () => {
     expect(sent()).toMatch(/### src\/main\/webapp\/WEB-INF\/views\/orders\/approve\.jsp:\d+-\d+ \(if hasRole\('MANAGER'\), form \/orders\/\{order\.id\}\/approve/)
     expect(sent()).toContain('```html\n')
     expect(sent()).not.toContain('push constant')
+  })
+
+  test('CIX-7: an order desk on Salesforce and SAP: rules of its configuration are found by a question, metadata without rules is named apart, and a .cls file of neither language is counted as unknown', async ({ page, org, fakeGithub, scriptedModel }, testInfo) => {
+    test.setTimeout(600_000)
+    const desk = (await fakeGithub.installApp(org, { repositories: ['platforms-demo'] })).repositories[0]!
+    const projectId = await asOwner(org, async client => {
+      const project = await client.call('specs.projects.create', { params: { orgId: org.id }, body: { name: 'Order platforms', key: 'PLT', visibility: 'organisation' } })
+      await client.call('specs.repositories.connect', { params: { orgId: org.id, projectId: project.id }, body: { gitRepositoryId: desk.id } })
+      return project.id
+    })
+    const coverage = () => asOwner(org, async client => (await client.call('specs.designDocs.coverage', { params: { orgId: org.id, projectId } })).repositories[0]!)
+    // before a runner has read the repository, a LaTeX class counts by its ending
+    await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [1_000] }).toBe(18)
+    const ws = await asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name: 'platforms', repositoryIds: [desk.id] } })).workspace)
+    const indexed = () => asOwner(org, async client => (await client.call('workspaces.codeIndex.get', { params: { orgId: org.id, workspaceId: ws.id } })).repositories[0]!)
+    await expect.poll(async () => (await indexed()).state, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe('ready')
+    const { fileCount, leftOut } = await indexed()
+    expect([fileCount, leftOut]).toEqual([17, { files: 5, groups: [{ reason: 'ignored', label: 'metadata', files: 4 }, { reason: 'unknown_type', label: '.cls', files: 1 }] }])
+    await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [2_000] }).toBe(17)
+    const phrases = ['4 of Salesforce metadata without rules (page layouts, translations, version files)', '1 .cls (unknown type)']
+    await openCodeIndex(page, org, ws)
+    await expect(line(page, desk.fullName).locator('[data-code-index-line]')).toHaveText(/^Ready, 17 files, at /)
+    await expect(line(page, desk.fullName).locator('[data-left-out-row]')).toHaveText(phrases)
+    await expectNoSeriousViolations(page)
+    await screenshot(page, testInfo, 'code-index-platforms.png')
+
+    // the coverage panel says the same, and names the files; it fits a phone
+    await page.setViewportSize({ width: 320, height: 720 })
+    await page.goto(`${specsPaths.project(org.slug, 'PLT')}/design`)
+    const metadata = page.locator('[data-coverage-left-out] [data-left-out-row="ignored:=metadata"]')
+    await expect(metadata).toContainText(phrases[0]!)
+    const show = metadata.getByRole('button', { name: `Show files: ${phrases[0]}` })
+    await show.focus()
+    await page.keyboard.press('Enter')
+    const names = metadata.locator('[data-left-out-names="open"] li')
+    await expect(names).toHaveCount(4)
+    expect((await names.allInnerTexts()).sort()).toEqual([
+      'classes/OrderService.cls-meta.xml', 'layouts/Order__c-Order Layout.layout-meta.xml', 'translations/de.translation-meta.xml', 'triggers/OrderTrigger.trigger-meta.xml',
+    ].map(name => `force-app/main/default/${name}`))
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    await testInfo.attach('coverage-platforms.png', { body: await page.locator('[data-coverage-left-out]').screenshot(), contentType: 'image/png' })
+    await expectNoSeriousViolations(page)
+    await page.setViewportSize({ width: 1280, height: 720 })
+
+    const model = await scriptedModel(() => undefined, { reply: 'CIX7 answered.' })
+    await page.goto(`/o/${org.slug}/agents/w/${ws.id}`)
+    await trustAndOpen(page, model)
+    await page.getByTestId('project-threads-button').click()
+    await page.getByTestId('threads-panel-new-chat').click()
+    const composer = page.locator('[contenteditable="true"]').first()
+    await expect(composer).toBeVisible({ timeout: 30_000 })
+    const details = page.getByRole('button', { name: en('sessionDetails.close') })
+    if (await details.isVisible()) await details.click()
+    await composer.click()
+    await page.keyboard.type('#codeb')
+    await page.getByRole('option', { name: /^#\s*codebase\b/ }).click({ timeout: 60_000 })
+    await expect(composer).toHaveText(/#codebase\s*$/)
+    await page.keyboard.type('what happens with an amount of 10000, and who may release more than 25000?')
+    await page.getByRole('button', { name: en('shortcuts.sendMessage') }).click()
+    const sent = () => model.requests.filter(r => Array.isArray((r.body as { tools?: unknown } | null)?.tools)).map(r => lastUserText(r.body)).find(text => text.includes('<context provider="codebase"')) ?? ''
+    await expect.poll(sent, { timeout: 120_000, intervals: [1_000] }).toContain('Amount greater than 10,000 (Order_Approval): Large order: $Record.Amount__c > 10000 → Ask the sales manager; otherwise Everyday order → Set to approved')
+    expect(sent()).toContain('017(ZCREDIT): "Only the credit desk may release more than 25,000"')
+    expect(sent()).not.toContain('locationX')
   })
 
   test('CIX-9: a routine deep in a 900 KB file and files that are not in UTF-8 are found; a mainframe file once the project named its code page; too large ones are listed', async ({ page, org, fakeGithub, scriptedModel }, testInfo) => {
