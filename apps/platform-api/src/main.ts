@@ -85,6 +85,7 @@ import { registerLinkRecheckJobs, registerLinkRecheckPushes } from './specs/desi
 import { linkCheckEnv, treeReadDeps } from './specs/design-docs/routes.ts'
 import { registerTreeReadJobs } from './specs/design-docs/tree-store.ts'
 import { registerFeatureRecheckJobs, startRechecks } from './specs/feature-rechecks/index.ts'
+import { registerCompareFeaturesKind, registerComparisonJobs } from './specs/comparisons/index.ts'
 import { registerRecoveryJobs } from './specs/recovery/jobs.ts'
 import { recoveryPlanEnv, recoveryWorkEnv } from './specs/recovery/routes.ts'
 import { registerRecoveryWork } from './specs/recovery/work.ts'
@@ -696,6 +697,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSourceQuestionsJob(registry, () => questionRemindersEnv(deps))
     // DBR-3.2: the agent job behind "Why?" beside a rule, also where this process answers no request
     registerExplainRuleKind()
+    // RPO-16: the agent job that compares the same capability of several systems, there too
+    registerCompareFeaturesKind()
     // DSI-2: the company's standards every minute: files read again, exceptions that ended, designs that are due
     registerStandardsJobs(registry, () => standardsSweepEnv(deps))
     // DBR-1.2: an upload read into a repository, its comparison with the project's other repositories (also after a push), and the sweep of lost ones
@@ -979,6 +982,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerRecoveryWork(registry, () => recoveryWorkEnv(deps))
     // RUL-7: what changed in the code since the rules of the features were read, and the agent's reading of it
     registerFeatureRecheckJobs(registry, deps)
+    // RPO-16: the look for features of several projects that are the same capability
+    registerComparisonJobs(registry, deps)
     // BRN-3: a push to a connected repository's default branch re-checks the code links that point into it
     registerLinkRecheckJobs(registry, { enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     const removeLinkRecheckPushes = registerLinkRecheckPushes({ bus: deps.git.bus, db, logger, enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })

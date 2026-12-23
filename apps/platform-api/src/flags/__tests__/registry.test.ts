@@ -498,6 +498,12 @@ describe('the registry', () => {
       'specs.rechecks.takeLines': 'specs.feature_rechecks',
       'specs.secondLook.start': 'specs.second_look',
       'specs.secondLook.take': 'specs.second_look',
+      // RPO-16: what there is can be read and downloaded without it
+      'specs.comparisons.look': 'specs.compare_systems',
+      'specs.comparisons.answer': 'specs.compare_systems',
+      'specs.comparisons.delete': 'specs.compare_systems',
+      'specs.comparisons.removeFeature': 'specs.compare_systems',
+      'specs.comparisons.compare': 'specs.compare_systems',
       // SGN-3: new files and templates (a made file can be downloaded and a template taken away without it)
       'specs.documentFiles.createForDocument': 'specs.document_files',
       'specs.documentFiles.create': 'specs.document_files',

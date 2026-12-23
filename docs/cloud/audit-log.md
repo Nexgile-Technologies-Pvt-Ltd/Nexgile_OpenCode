@@ -546,6 +546,8 @@ audit rows until retention or OPS-07 removes them.
 | `specs.quality_entry.created` | `quality_entry` | `hidden` |  | An entry of the organisation's own was added to its quality targets. |
 | `specs.quality_entry.updated` | `quality_entry` | `of`, `hidden`, `fields` |  | An entry of the organisation's quality targets was changed, hidden or shown (the field names only; `words`: back to the product's words). |
 | `specs.quality_entry.reset` | `quality_entry` | `of` |  | The organisation's change to a quality target of the product was taken back, or an entry of its own was deleted. |
+| `specs.feature_pair.answered` | `spec_document` | `other_document_id`, `answer` |  | Somebody said that two features of different projects are not the same, or took that back (`open`; `same`: they are the same after all). The target is one of the two, `other_document_id` the other. |
+| `specs.feature_comparison.changed` | `feature_comparison` | `change`, `features`, `rows`, `different` |  | A comparison of the same capability in several projects was made, got a feature or lost one, was given to an agent, got its table, was downloaded or deleted, by the person of the entry or by the service. `features`: those it is about, or that came or went; `rows`: those of its table; `different`: those where the systems differ. |
 | `specs.own_topic.created` | `own_topic` | (none) |  | A topic of the organisation's own was added to the list that projects are checked against. |
 | `specs.own_topic.updated` | `own_topic` | `fields` |  | A topic of the organisation's own was changed (the field names only). |
 | `specs.own_topic.deleted` | `own_topic` | `projects` |  | A topic of the organisation's own was deleted, with what projects said about it (in how many projects). |

@@ -71,6 +71,8 @@ import {
   OAUTH_SCOPES,
   ORG_ROLES,
   RECHECK_CHANGES,
+  COMPARISON_ANSWERS,
+  COMPARISON_CHANGES,
   RECOVERY_CHANGES,
   RELEASE_KINDS,
   PAST_VERSION_ORIGINS,
@@ -2432,6 +2434,21 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ of: z.enum(['product', 'organisation']) }),
     description: "The organisation's change to a quality target of the product was taken back, or an entry of its own was deleted.",
     sample: { of: 'organisation' },
+  },
+
+  // RPO-16: the same capability in several projects (ids, answers and counts; never a title, a rule or a sentence of the agent).
+  'specs.feature_pair.answered': {
+    targetType: 'spec_document',
+    details: z.strictObject({ other_document_id: Uuid, answer: z.enum(COMPARISON_ANSWERS) }),
+    description: 'Somebody said that two features of different projects are not the same, or took that back (`open`; `same`: they are the same after all). The target is one of the two, `other_document_id` the other.',
+    sample: { other_document_id: '01a2273d-97a2-7000-9e62-918f72541c92', answer: 'different' },
+  },
+  'specs.feature_comparison.changed': {
+    targetType: 'feature_comparison',
+    details: z.strictObject({ change: z.enum(COMPARISON_CHANGES), features: Count.optional(), rows: Count.optional(), different: Count.optional() }),
+    description:
+      'A comparison of the same capability in several projects was made, got a feature or lost one, was given to an agent, got its table, was downloaded or deleted, by the person of the entry or by the service. `features`: those it is about, or that came or went; `rows`: those of its table; `different`: those where the systems differ.',
+    sample: { change: 'compared', rows: 24, different: 7 },
   },
 
   // SCP-12: the topics a project's documents should speak of (ids, states and counts; never a note, a reason or a topic's words).

@@ -1018,6 +1018,35 @@ about it: [docs/specs/rule-checks.md](../../docs/specs/rule-checks.md). All path
 - **Events** `specs.rule_check.sent|answered|passed_on|taken_back`: ids and counts. Kill switch `specs.rule_checks`. Tests:
   `rule-checks/__tests__/`.
 
+**The same capability in several systems (RPO-16, `src/specs/comparisons/`, migration `0290_feature_comparisons.sql`).** What
+people read about it: [docs/specs/compare-systems.md](../../docs/specs/compare-systems.md). All paths are under
+`/api/v1/orgs/:orgId/feature-comparisons`, and each is a member's (`org.read`): a comparison is of several projects, so
+`access.ts` asks for the person's role on every one of them. One that they may not read makes the answer 404; a change
+takes `specs.document.edit` on at least one.
+
+| Method and path | Route id |
+|---|---|
+| `GET …/candidates?projects=a,b` | `specs.comparisons.candidates` |
+| `POST …/look` | `specs.comparisons.look` |
+| `PUT …/pairs` | `specs.comparisons.answer` |
+| `GET …`, `GET …/:comparisonId`, `GET …/:comparisonId/export.md` | `specs.comparisons.list`, `.get`, `.export` |
+| `DELETE …/:comparisonId`, `DELETE …/:comparisonId/features/:documentId` | `specs.comparisons.delete`, `.removeFeature` |
+| `POST …/:comparisonId/compare` | `specs.comparisons.compare` |
+
+- **The look** (`look.ts`, job `specs.comparisons.look`) reads the features of the projects (`features.ts`), has the search's
+  language model (LNG-1) read those whose text is new, and scores the pairs (`score.ts`, pure; `code-names.ts` finds names of
+  tables and routes in evidence). Without the model it goes by words and names, and the answer says so. The unit tests score
+  made-up systems with similarities that were measured with the real model (`__tests__/made-up-systems.ts`).
+- **An answer** (`service.ts`): the same puts both features into one comparison, not the same is kept in
+  `feature_pair_refusals`, and no look offers the pair again.
+- **The table** (`compare.ts`, agent job `compare_features`): the agent gets rules and no file. `packages/spec-model/src/
+  feature-comparison.ts` writes the prompt and reads the answer: a rule is in one row, two rules with different numbers are
+  never "the same", and what was named by no row is listed. A cell without a rule is `not_found` or `not_compared`; no
+  value means "the system does not do this". The words are read from the documents each time, so a rule that changed
+  since says that it did.
+- **Audit** `specs.feature_pair.answered`, `specs.feature_comparison.changed`: ids and counts. Kill switch
+  `specs.compare_systems`. Tests: `comparisons/__tests__/`, `test/skill-harness/compare-systems.test.ts`.
+
 **What changed since the rules were read (RUL-7, `src/specs/feature-rechecks/`, migration `0282_feature_rechecks.sql`).** What
 people read about it: [docs/specs/feature-rechecks.md](../../docs/specs/feature-rechecks.md). All paths are under
 `/spec-projects/:projectId/feature-rechecks`.

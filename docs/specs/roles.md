@@ -114,6 +114,11 @@ the product's are read by every member; Owners and Admins add, change and delete
 What each requirement is worth and takes, and what fits before the date (SCP-11, [scope.md](scope.md#who-may-do-what)): every role
 of the project reads the board; Editors and above sort, estimate, write the days there are and take a cut; Admins and
 Owners change its settings.
+## Comparing systems
+
+The same capability in several projects (RPO-16, [compare-systems.md](compare-systems.md#who-may-do-what)): who may read all of the
+projects reads a comparison of them and downloads it; Editors and above in one of them look for the same features, answer the
+pairs and have the agent compare.
 
 ## Demands
 

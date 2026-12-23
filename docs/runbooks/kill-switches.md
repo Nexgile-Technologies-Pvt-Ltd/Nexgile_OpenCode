@@ -630,6 +630,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   others. Turning off `specs.agent_drafting` stops the reading only; turning off `specs.open_points` stops the questions only.
 - **Command and back on**: `kill specs.second_look`, then `set specs.second_look --enabled true`. A look that ended has to be
   started again. Guide: [../specs/second-look.md](../specs/second-look.md).
+### specs.compare_systems
+
+- **When**: **Compare systems** (RPO-16) misbehaves: looks fill the job queue or keep the search service busy, the pairs or the
+  agent's tables are wrong, or something of a project shows to a person who may not open it.
+- **What stops**: nobody looks for features that are the same, says of two that they are or are not, takes one out, deletes a
+  comparison or has the agent compare rules (403 `feature_disabled`); the Specs home and the Features page have no link to it.
+  A look that works ends as failed with the reason `paused`. An agent job that works is ended: no turn is started for it any
+  more, and what a running one answers is not used.
+- **What stays**: the comparisons there are can be read at their addresses and downloaded as Markdown. For the case that somebody
+  sees too much this switch is not enough, because reading goes on: take the person's role on the project away.
+- **Command and back on**: `kill specs.compare_systems`, then `set specs.compare_systems --enabled true`. A look that failed is
+  started again on the page. Guide: [../specs/compare-systems.md](../specs/compare-systems.md).
 
 ### specs.submodules
 
