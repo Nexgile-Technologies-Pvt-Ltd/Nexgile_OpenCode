@@ -1,7 +1,8 @@
 /**
  * `get_test_case` (TST-1 step 6): one test case by key (`TC-12`, with its project) or by id, with what an agent needs
  * to run or automate it: description, preconditions, the steps with their expected results, the work items and the
- * acceptance criteria it checks (with their text in the spec now). Needs `specs:read` and `tests.read` on the case's
+ * acceptance criteria it checks (with their text in the spec now), DBR-7: the rules of features it checks and where it was
+ * imported from. Needs `specs:read` and `tests.read` on the case's
  * project, else it is not found; `feature_disabled` while the organisation's `specs.tests` is off. All of it is
  * people's text: the tool's description tells the client to treat it as data. TST-4: a test agent turn reads the cases
  * of its own project only (another project's answers `not_found`).
@@ -9,10 +10,12 @@
 import { TEST_CASE_KEY_PATTERN } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { mayOnTests } from '../../testing/authz.ts'
+import { testRulesOn } from '../../testing/rule-routes.ts'
+import { rulesOfCase } from '../../testing/rules.ts'
 import { caseJson, readCase } from '../../testing/store.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolDeps } from './define.ts'
-import { requireTests } from './list-test-cases.ts'
+import { originLine, originOf, requireTests } from './list-test-cases.ts'
 import { findOne, findVisibleProject, inOrg, organisationsOf, projectUrl, requireScope } from './lookup.ts'
 import type { SpecsActor } from '../../specs/authz.ts'
 
@@ -47,7 +50,9 @@ export const getTestCaseTool = defineSpecsTool('get_test_case', async (deps, inp
     const row = await readCase(tx, found.hit.id)
     const project = row ? await findVisibleProject(deps, tx, ctx.actor, row.projectId) : null
     if (!row || !project) throw new McpToolFailure('not_found', 'The test case was not found, or you cannot open it.')
-    return { project, testCase: await caseJson(tx, row) }
+    // DBR-7: the rules it checks, while they are not turned off
+    const rules = testRulesOn(deps.app.flags, found.org.id, ctx.principal.userId) ? (await rulesOfCase(tx, row.id, new Date(deps.app.now()))).items : []
+    return { project, testCase: await caseJson(tx, row), rules: rules.filter((l) => !l.rule.gone) }
   })
   const c = answer.testCase
   const result = {
@@ -65,6 +70,8 @@ export const getTestCaseTool = defineSpecsTool('get_test_case', async (deps, inp
       workItems: c.workItems.map((w) => ({ key: w.key, title: w.title, status: w.status })),
       criteria: c.criteria.map((x) => ({ ref: x.ref, text: x.text })),
       bugs: c.bugs.filter((b) => !b.deleted).map((b) => ({ key: b.key, title: b.title, status: b.status })),
+      rules: answer.rules.map((l) => ({ ref: l.rule.ref, text: l.rule.text, document: l.rule.documentId, status: l.status })),
+      origin: originOf(c.origin),
       version: c.version,
       createdAt: c.createdAt,
       updatedAt: c.updatedAt,
@@ -72,10 +79,12 @@ export const getTestCaseTool = defineSpecsTool('get_test_case', async (deps, inp
     },
   }
   const parts = [`# ${c.key} ${c.title}`, `Status: ${c.status}`]
+  if (c.origin) parts.push(`Imported from ${originLine(c.origin)}`)
   if (c.preconditions.trim()) parts.push(`## Preconditions\n\n${c.preconditions}`)
   if (c.description.trim()) parts.push(`## Description\n\n${c.description}`)
   parts.push(`## Steps\n\n${c.steps.map((s, i) => `${i + 1}. ${s.action}\n   Expected: ${s.expected}`).join('\n')}`)
   if (c.criteria.length > 0) parts.push(`## Acceptance criteria\n\n${c.criteria.map((x) => `- ${x.ref}${x.text ? `: ${x.text}` : ''}`).join('\n')}`)
+  if (result.case.rules.length > 0) parts.push(`## Rules\n\n${result.case.rules.map((r) => `- ${r.ref ? `${r.ref}: ` : ''}${r.text}${r.status === 'proposed' ? ' (waits for a person)' : ''}`).join('\n')}`)
   if (c.workItems.length > 0) parts.push(`## Work items\n\n${c.workItems.map((w) => `- ${w.key} ${w.title} (${w.status})`).join('\n')}`)
   if (result.case.bugs.length > 0) parts.push(`## Guards against bugs\n\n${result.case.bugs.map((b) => `- ${b.key} ${b.title} (${b.status})`).join('\n')}`)
   return { result, text: parts.join('\n\n') }

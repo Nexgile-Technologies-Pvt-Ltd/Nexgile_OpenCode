@@ -90,6 +90,16 @@ describe('a source in the list', () => {
     expect(textOf(bare)).toContain('octo-org/shop · line 41')
     for (const part of ['<a ', 'commit', 'data-source-code-text', 'data-source-part']) expect(bare).not.toContain(part)
   })
+  test('DBR-7: lines of a test say that they are one, and that it is switched off; other lines say neither', () => {
+    const on = view([code({ path: 'src/billing/refund.test.ts', test: 'on' })])
+    expect(on).toContain('data-source-test="on"')
+    expect(textOf(on)).toContain('A test: it says what the code is expected to do.')
+    const off = view([code({ path: 'src/billing/refund.test.ts', test: 'off' })])
+    expect(off).toContain('data-source-test="off"')
+    expect(textOf(off)).toContain('This test is switched off, so it proves nothing.')
+    expect(textOf(off)).not.toContain('A test: it says')
+    expect(view([code()])).not.toContain('data-source-test')
+  })
   test('RUL-1.2: lines that a push changed: old and new, each with its place and link, the lines that differ with a sign; still right for who may say so', () => {
     const markup = view([code({ ...CHANGED })], { onStillRight: noop })
     const said = textOf(markup)

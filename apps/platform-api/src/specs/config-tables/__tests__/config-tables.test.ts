@@ -1,6 +1,9 @@
 /** DBR-2: the pure parts of configuration tables: reading a file, what may not be stored of it, keys, differences, candidates. */
 import { describe, expect, test } from 'bun:test'
 import { CONFIG_TABLE_LIMITS as L, ConfigTableCandidates, type PersonalDataPolicy } from '@nexgile/platform-client'
+import { excelFile } from '../../../knowledge/__tests__/excel-file.ts'
+import { convertXlsx } from '../../../knowledge/convert/xlsx.ts'
+import { leaveOut } from '../../../knowledge/left-out/leave-out.ts'
 import { candidatesAnswer, looksPrivate, selectOf } from '../candidates.ts'
 import { differenceOf, guessKey, keyProblem, sameValue, type TableContent } from '../compare.ts'
 import { ConfigTableRefused, readTableFile } from '../file.ts'
@@ -35,6 +38,14 @@ describe('reading a file', () => {
     expect(readTableFile(file)).toEqual({ sheets: ['Limits', 'Rates'], sheet: 'Limits', columns: ['CODE', 'MAX'], rows: [{ number: 2, cells: ['NEW', '5000'] }] })
     expect(readTableFile(file, 'Rates').rows[0]!.cells).toEqual(['EU', '4.9'])
     expect(refusal(() => readTableFile(file, 'Taxes'))).toEqual(['no_sheet', {}])
+  })
+
+  test('words of a sheet that nobody sees are values without the marks that the knowledge base puts around them', () => {
+    const tiny = { attributes: 's="1" t="inlineStr"', inside: '<is><t>new customer</t></is>' }
+    const styles = '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts><font><sz val="11"/></font><font><sz val="1"/></font></fonts><fills><fill><patternFill patternType="none"/></fill></fills><cellXfs><xf fontId="0" fillId="0"/><xf fontId="1" fillId="0"/></cellXfs></styleSheet>'
+    const file = excelFile({ sheets: [{ name: 'S', rows: [['CODE', 'MAX'], [tiny, 5000]] }], files: { 'xl/styles.xml': styles } })
+    expect(leaveOut(convertXlsx(file, { maxChars: 10_000 }).markdown).text).toContain('[left out 1: not visible in the file]')
+    expect(readTableFile(file).rows[0]!.cells).toEqual(['new customer', '5000'])
   })
 
   test('a table with 5,001 rows is refused, and one with 5,000 is not', () => {

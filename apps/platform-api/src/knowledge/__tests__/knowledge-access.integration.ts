@@ -318,6 +318,7 @@ const TOOLS: Record<string, Entry<Args>> = {
   propose_demand_links: { none: MADE_HERE },
   propose_parity: { none: MADE_HERE },
   propose_terms: { none: MADE_HERE },
+  propose_test_links: { none: MADE_HERE },
   ask_questions: { none: MADE_HERE },
   report_security_finding: { none: NO_KNOWLEDGE },
   get_workflow_state: { none: MADE_HERE },

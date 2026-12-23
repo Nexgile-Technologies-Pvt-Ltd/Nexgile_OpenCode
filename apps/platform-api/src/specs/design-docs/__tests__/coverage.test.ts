@@ -142,6 +142,19 @@ describe('coverageOf', () => {
     expect(isCodeFile('src/a.ts', { size: null, type: 'blob' })).toBe(true)
   })
 
+  test('DBR-7: tests are not counted, linked or not, and are a row of their own; other callers count them as code', () => {
+    const t = tree(['src/pay.ts', 'src/pay.test.ts', 'src/__tests__/fee.ts', 'tests/e2e/login.py', 'src/contest.ts', 'tests/logo.png', ['tests/big.json', 600 * 1024]])
+    const excluded = { folders: [], files: new Set<string>(), tests: true }
+    const n = coverageOf(t, [link('d', 'src/pay.ts'), link('t', 'tests')], excluded)
+    expect([n.files, n.covered, [...n.documents], n.uncovered]).toEqual([2, 1, ['d'], []])
+    expect(n.folders.map((f) => [f.path, f.files])).toEqual([['src', 2]])
+    // what the index does not take keeps that reason, also in a folder of tests
+    expect(n.leftOut.groups).toEqual([{ reason: 'tests', label: null, files: 3 }, { reason: 'binary', label: null, files: 1 }, { reason: 'too_large', label: null, files: 1 }].map((g) => expect.objectContaining(g)))
+    expect(leftOutFiles(t, { reason: 'tests' }, excluded)).toEqual({ files: 3, items: ['src/__tests__/fee.ts', 'src/pay.test.ts', 'tests/e2e/login.py'].map((path) => ({ path, size: 100 })) })
+    expect(coverageOf(t, []).files).toBe(5)
+    expect(isCodeFile('src/pay.test.ts', { size: 1, type: 'blob' })).toBe(true)
+  })
+
   test('other scripts and emoji in paths', () => {
     const t = tree(['src/日本語/ファイル.ts', 'src/emoji-🙂/a.ts', 'src/ünï/b.py'])
     const n = coverageOf(t, [link('d', 'src/日本語'), link('e', 'src/emoji-🙂/a.ts')])

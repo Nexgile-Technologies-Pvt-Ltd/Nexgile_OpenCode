@@ -198,12 +198,14 @@ describe('the plan (RPO-7.1)', () => {
     const list = await areas(m)
     for (const [i, repo] of m.run.repositories.entries()) {
       const counted = cov.repositories[i]!
-      expect(repo).toMatchObject({ id: m.connections[i]!, fullName: counted.fullName, commitSha: counted.commitSha, files: counted.files, error: null, truncated: false })
+      // DBR-7: the coverage counts no tests; a run can be asked to take them, so they are code here
+      const tests = counted.leftOut!.groups.find((g) => g.reason === 'tests')?.files ?? 0
+      expect(repo).toMatchObject({ id: m.connections[i]!, fullName: counted.fullName, commitSha: counted.commitSha, files: counted.files! + tests, error: null, truncated: false })
       const own = list.filter((a) => a.repository.id === repo.id)
       expect(own.reduce((s, a) => s + a.files, 0)).toBe(repo.planned!)
       const codeLeftOut = repo.leftOut.filter((l) => l.reason === 'tests' || l.reason === 'covered').reduce((s, l) => s + l.files, 0)
-      expect(repo.planned! + codeLeftOut).toBe(counted.files!)
-      expect(repo.leftOut.filter((l) => l.reason !== 'tests' && l.reason !== 'covered').reduce((s, l) => s + l.files, 0)).toBe(counted.leftOut!.files)
+      expect(repo.planned! + codeLeftOut).toBe(counted.files! + tests)
+      expect(repo.leftOut.filter((l) => l.reason !== 'tests' && l.reason !== 'covered').reduce((s, l) => s + l.files, 0)).toBe(counted.leftOut!.files - tests)
       expect(own.every((a) => a.commitSha === counted.commitSha && a.state === 'waiting' && a.files <= 40)).toBe(true)
     }
     expect(m.run.areas).toEqual({ waiting: list.length, running: 0, done: 0, failed: 0, left_out: 0 })

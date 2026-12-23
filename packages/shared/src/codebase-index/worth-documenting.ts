@@ -46,6 +46,8 @@ const TEST_NAMES: readonly RegExp[] = [
   /[a-z0-9]IT\.(?:java|kt|groovy)$/,
   // RefundsSpec.scala; not ProductSpec.java, which can be the product's own
   /[a-z0-9]Spec\.(?:scala|groovy|swift)$/,
+  // what Cucumber and its kin run: checkout.feature
+  /\.feature$/i,
 ]
 
 /**

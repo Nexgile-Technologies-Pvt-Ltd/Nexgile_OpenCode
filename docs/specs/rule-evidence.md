@@ -65,6 +65,7 @@ whatever number of pieces name it.
 | The words are not in the file | `quote_not_found` |
 | More than 20 lines or 4,000 characters, or too few signs to tell a place | `too_many_lines`, `lines_too_long`, `quote_too_short` |
 | The file is larger than 5 MB | `file_too_large` |
+| The lines belong to a test that is switched off (`details.places` says the line that does it) | `test_off` |
 
 **The host does not answer** (an outage, a rate limit, 8 seconds gone): nothing is refused. The evidence is kept as
 **not checked yet**, with what was copied, and the job `specs.evidence.check` compares it later, for about four hours.
@@ -97,6 +98,27 @@ lines are those of [its words](../cloud/code-index.md#exports-of-platforms-in-wo
   *changed*; when no export has it any more, it is *gone*. **Still right** takes the new words, but not the day.
 - **Why does this rule exist** does not ask who changed the lines of an export: Git knows who committed the file, and not who
   set the rule up.
+
+### A test as evidence
+
+"At most three coupons" sometimes stands in no routine of the repository: another team's service refuses the fourth, and only
+a test says so. Lines of a test are evidence like any other (DBR-7). The server sees by the file's name and folder that they are a test's,
+and reads in the file whether the test runs:
+
+- The Sources tab says **A test: it says what the code is expected to do.** A rule that rests on tests alone is read, and
+  the Rules tab says beside it that no line of the code is named. Agents are told the same
+  (`testsOnly` of [`read_spec_document`](mcp.md#read_spec_document)).
+- **A test that is switched off proves nothing**, for what it expects may have been wrong for years. It is refused
+  (`test_off`), and the agent names it in its answer instead. A test that a later push switches off stays a source, says
+  so, and does not make its rule read any more.
+- What switches a test off is known for the usual tools: a mark on the test or on its group (`it.skip`, `xit`, `@Disabled`, `[Ignore]`,
+  `@pytest.mark.skip`, `#[ignore]`, `@Test(enabled = false)`, `@skip` in a feature file, `DISABLED_` in GoogleTest, `--%disabled` in utPLSQL), a call at
+  its start (`t.Skip()`, `pytest.skip()`, `markTestSkipped()`), and lines that are a comment. A test that is left out
+  under a condition only (`skipif`, `@DisabledOnOs`) counts. Tests that a build file or a command leaves out are not known.
+- **Nexgile runs no test.** That a test stands in the repository does not say that it passes.
+
+A test that expects something else than the code does is no evidence: it speaks against the rule, and becomes a side of an
+open point ([open-points.md](open-points.md#a-rule-that-looks-wrong)).
 
 ### Who gives it
 
@@ -174,7 +196,7 @@ when no link of the document covers the file ([mcp.md](mcp.md#list_linked_docume
 
 Under the list, the Sources tab of a feature says how many of the files its links cover hold evidence, "7 of 8 linked
 files hold code that a rule rests on", and names those without. It is for information only: a file without evidence may
-hold a rule that nobody has written down. Pictures, lock files and the project's own documents are
+hold a rule that nobody has written down. Pictures, lock files, tests and the project's own documents are
 left out, as in the [code coverage](design-documents.md).
 
 ## Read, concluded or confirmed
@@ -203,7 +225,7 @@ word, and the two routes take a person's browser session only.
 - **Above the text**: "42 rules: 30 read, 9 concluded, 3 confirmed", and how many were only seen on a screen or have no evidence
   when there are any.
 - **In the Rules tab**, each rule's state in words, why it was concluded or what was seen, who confirmed it and when, and what a reader
-  should know of its code: lines that a push changed, or that are not compared yet. **Show what is not confirmed** leaves
+  should know of its code: lines that a push changed, that are not compared yet, or that stand in a test alone. **Show what is not confirmed** leaves
   the rules of the text that no person has confirmed.
 - **On the project's home**, the same numbers for all features, under **Rules of the features**.
 
@@ -338,6 +360,9 @@ push catches up.
 
 `specs.rule_certainty` ([kill-switches.md](../runbooks/kill-switches.md#specsrule_certainty)) turns the states off alone:
 nothing is said of a rule's certainty anywhere, nobody confirms, and what is stored stays.
+
+`specs.test_evidence` ([kill-switches.md](../runbooks/kill-switches.md#specstest_evidence)) turns off alone that lines of a test
+are told apart: they are evidence like any others then.
 
 `specs.rule_why` ([kill-switches.md](../runbooks/kill-switches.md#specsrule_why)) turns **Why?** off alone. Reasons that were kept as
 sources stay.

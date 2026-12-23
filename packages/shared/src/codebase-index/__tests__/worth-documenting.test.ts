@@ -21,6 +21,7 @@ describe('isTestPath (RPO-8)', () => {
     'src/RefundIT.java',
     'src/RefundSpec.scala',
     'src/Fixtures/refund.php',
+    'features/checkout.feature',
   ])('%s is a test', path => expect(isTestPath(path)).toBe(true))
 
   test.each([
@@ -33,6 +34,7 @@ describe('isTestPath (RPO-8)', () => {
     'src/testing.ts',
     'src/latest.go',
     'src/fixtures.ts',
+    'src/feature.ts',
     'src/Audit.java',
   ])('%s is not', path => expect(isTestPath(path)).toBe(false))
 })

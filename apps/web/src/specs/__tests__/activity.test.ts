@@ -122,6 +122,10 @@ describe('activityWords', () => {
     expect(say(entry({ verb: 'specs.config_table.removed', objectType: 'config_table' }))).toBe('Alice removed a configuration table')
   })
 
+  test('test cases of another tool (DBR-7): neither a case nor the tool is named', () => {
+    expect(say(entry({ verb: 'specs.test_cases.imported', objectType: 'spec_project', data: { tool: 'other', created: 12, updated: 3, leftOut: 1 } }))).toBe('Alice imported test cases from another tool')
+  })
+
   test('urgent fixes (IMP-5), by a person and by the label of a pull request', () => {
     const fix = (verb: string, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.urgent_fix.${verb}`, objectType: 'urgent_fix', objectId: 'f', data: { project_id: 'p' }, ...over }))
     expect(['recorded', 'updated', 'draft_started', 'closed', 'reopened', 'settings_changed', 'exported'].map(v => fix(v))).toEqual([

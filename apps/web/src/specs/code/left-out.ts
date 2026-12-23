@@ -55,6 +55,8 @@ function keyOf({ reason, label }: LeftOutRow): string {
       return 'specs.leftOut.overLimit'
     case 'project_document':
       return 'specs.leftOut.projectDocument'
+    case 'tests':
+      return 'specs.leftOut.tests'
     case 'as_text':
       return 'specs.leftOut.asTextType'
   }

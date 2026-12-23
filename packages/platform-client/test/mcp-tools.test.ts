@@ -18,6 +18,7 @@ import {
   SPECS_MCP_WRITE_TOOLS,
   SpecsMcpToolError,
   type SpecsMcpToolDefinition,
+  testLinesOf,
 } from '../src/mcp-tools.ts'
 import { CODE_COVERAGE_LIMITS, coveredPercent } from '../src/schemas/specs-design-docs.ts'
 import { REVERSE_ENGINEERING_STEPS, ReverseEngineeringState, WORKFLOW_STATE_LIMITS, WORKFLOW_STATE_SCHEMAS, WorkflowState } from '../src/schemas/specs-workflows.ts'
@@ -127,6 +128,7 @@ const VALID: Record<string, Record<string, unknown>> = {
     note: 'Requirement 1 needs one limit.',
     concerns: [{ spec: 'sign-in' }, { documentId: DOC, place: '1.2' }],
   },
+  propose_test_links: { links: [{ case: 'TC-12', document: DOC, rule: 'REQ-PAY-003', reason: 'Step 2 pays the limit and one more.' }] },
   propose_terms: {
     terms: [{ term: 'customer', meaning: 'A person or company that buys from us.', allowed: ['buyer'], avoid: ['client'], exceptions: ['HTTP client'], codeName: 'Customer', language: 'en' }, { term: 'Vertrag', meaning: 'Was wir mit einem Kunden vereinbaren.' }],
   },
@@ -164,7 +166,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("a hundred and two tools (SCP-6's one, DBR-10's four, DBR-2's one, RPO-10's two, RPL-8's one, IMP-8's two, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
+  test("a hundred and three tools (DBR-7's one, SCP-6's one, DBR-10's four, DBR-2's one, RPO-10's two, RPL-8's one, IMP-8's two, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -235,6 +237,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'propose_wireframe',
       'propose_contract',
       'propose_test_cases',
+      'propose_test_links',
       'suggest_quality_targets',
       'suggest_measured_targets',
       'record_topics',
@@ -269,7 +272,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(102)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(103)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -723,7 +726,7 @@ describe('SPECS_MCP_TOOLS', () => {
 
   test('AGT-2.2: the proposal tools are the chat\'s, with their limits and exactly one target', () => {
     // GRN-2's Questions card is the chat's too, and a read: it changes nothing of the project
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'suggest_measured_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'propose_merge', 'propose_question_sets', 'propose_open_point', 'propose_terms', 'ask_questions'])
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'propose_test_links', 'suggest_quality_targets', 'suggest_measured_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'propose_merge', 'propose_question_sets', 'propose_open_point', 'propose_terms', 'ask_questions'])
     for (const name of SPECS_MCP_CHAT_ONLY_TOOLS) expect(SPECS_MCP_TOOLS[name].access).toBe(['ask_questions', 'search_web', 'read_web_page', 'read_demand_section', 'list_demands', 'list_topics', 'read_parity_folder'].includes(name) ? 'read' : 'write')
     expect(SPECS_MCP_LIMITS.proposalMarkdownChars).toBe(20_000)
     expect(SPECS_MCP_LIMITS.proposalSections).toBe(50)
@@ -971,6 +974,21 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(takes({ concerns: [{ spec: 'sign-in', place: '1.2' }] })).toBe(false)
     // who settles it, until when, and what holds are a person's to say
     for (const own of [{ ownerId: DOC }, { dueOn: '2026-12-31' }, { state: 'open' }, { decision: '€50' }, { evenIfThere: true }]) expect(takes(own)).toBe(false)
+  })
+
+  test('DBR-7: a side can be lines of a test, named in one text; only of a rule that looks wrong', () => {
+    expect(testLinesOf('src/pay.test.ts:12-14')).toEqual({ path: 'src/pay.test.ts', lineFrom: 12, lineTo: 14 })
+    expect(testLinesOf('acme/api//src/pay.test.ts:12')).toEqual({ repository: 'acme/api', path: 'src/pay.test.ts', lineFrom: 12, lineTo: 12 })
+    expect(testLinesOf('group/sub/api//tests/Pay Test.java:1-20')).toEqual({ repository: 'group/sub/api', path: 'tests/Pay Test.java', lineFrom: 1, lineTo: 20 })
+    for (const bad of ['', 'src/pay.test.ts', 'src/pay.test.ts:0', 'src/pay.test.ts:a', ':3', '../secret.test.ts:1', 'https://a.test/x.ts:3', 'src\\pay.test.ts:3', 'src/pay.test.ts:3\nsrc/b.ts:4', 'src/pay.test.ts:123456789']) expect([bad, testLinesOf(bad)]).toEqual([bad, null])
+    const RULE = { documentId: DOC, rule: 'REQ-BIL-014' }
+    const takes = (over: Record<string, unknown>, side: Record<string, unknown> = {}) =>
+      SPECS_MCP_TOOLS.propose_open_point.input.safeParse({ kind: 'behaviour', title: 'How many?', rule: RULE, sides: [{ test: 'src/pay.test.ts:12-14', quote: 'expect(pay(12)).toBe(true)', ...side }], ...over }).success
+    expect(takes({})).toBe(true)
+    expect(takes({}, { test: 'src/pay.test.ts' })).toBe(false)
+    expect(takes({}, { fileId: DOC })).toBe(false)
+    expect(takes({}, { quote: undefined })).toBe(false)
+    expect(takes({ kind: 'contradiction', rule: undefined, sides: [1, 2].map((n) => ({ test: `src/pay.test.ts:${n}`, quote: 'expect' })) })).toBe(false)
   })
 
   test('RPO-5.1: open_repository takes a name or an id and one line only; its answer says open, on its way or why it failed', () => {

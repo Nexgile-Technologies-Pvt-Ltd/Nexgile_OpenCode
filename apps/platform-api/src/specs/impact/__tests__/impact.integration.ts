@@ -395,6 +395,24 @@ describe('if we change this field, what breaks?', () => {
     await w.t.admin`update specs set deleted_at = now() where id = ${spec.id}`
   })
 
+  test.skipIf(!hasNode)('a case that a person linked to a rule is a test of it; one that waits for a person is not (DBR-7)', async () => {
+    const spec = await aSpec(pay, P.ann, 'Salary with more digits')
+    const made = (await w.t.admin`
+      insert into test_cases (id, org_id, project_id, number, title, description, preconditions, steps, status, version, source, created_by, created_at, updated_at)
+      select gen_random_uuid(), ${A}, ${pay.id}, n, 'Case ' || n, '', '', '[{"action": "Pay", "expected": "Paid"}]'::jsonb, 'draft', 1, 'person', ${P.ann.userId}, now(), now() from generate_series(8, 9) n returning id, number`) as Array<{ id: string; number: number }>
+    for (const [number, ref, status] of [[8, 'REQ-PAY-001', 'accepted'], [9, 'REQ-PAY-002', 'proposed']] as const) {
+      await w.t.admin`
+        insert into test_case_rules (id, org_id, project_id, case_id, rule_id, status, source, decided_at, created_at)
+        select gen_random_uuid(), ${A}, ${pay.id}, ${made.find((m) => m.number === number)!.id}, id, ${status}, 'agent', ${status === 'accepted' ? new Date() : null}, now() from feature_rules where document_id = ${feature} and ref = ${ref}`
+    }
+    const r = await report(P.ann, spec, { names: [{ name: 'employees.salary' }] })
+    expect(r.groups.rules.entries.map((e) => [e.what, e.tested])).toEqual([['REQ-PAY-001', true], ['REQ-PAY-002', false]])
+    expect(r.counts).toMatchObject({ rules: 2, rulesWithoutTest: 1 })
+    expect(r.groups.test_cases.entries).toMatchObject([{ name: 'Case 8', how: 'checks', in: 'REQ-PAY-001', target: { kind: 'test_case', number: 8 } }])
+    await w.t.admin`delete from test_cases where id = any(${`{${made.map((m) => m.id).join(',')}}`}::uuid[])`
+    await w.t.admin`update specs set deleted_at = now() where id = ${spec.id}`
+  })
+
   test.skipIf(!hasNode)('a rule that a test in the code reaches has one; whether one without known code has one, nobody knows (IMP-2)', async () => {
     const web = await payOffice()
     const page = await aFeature(web, P.ann, 'Paypage')

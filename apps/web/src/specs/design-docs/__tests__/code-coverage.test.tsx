@@ -258,7 +258,7 @@ describe('the Code coverage panel', () => {
   })
 
   test('a repository with no code, paused, and no repository', () => {
-    expect(view({ repositories: [{ ...REPO, files: 0, covered: 0, folders: [], uncovered: [], rootFiles: { files: 0, covered: 0 } }] })).toContain('This repository has no files the code index takes.')
+    expect(view({ repositories: [{ ...REPO, files: 0, covered: 0, folders: [], uncovered: [], rootFiles: { files: 0, covered: 0 } }] })).toContain('This repository has no code files to count.')
     expect(view({ paused: true })).toContain('Code coverage is paused while repository sync is switched off for this organisation.')
     const none = view({ repositories: [], totals: { files: 0, covered: 0, documents: 0 } })
     expect(none).toContain('No repository is connected to this project')

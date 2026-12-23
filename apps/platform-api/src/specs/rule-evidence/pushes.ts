@@ -12,6 +12,7 @@
  *     the new place.
  *   - Other lines stand there: `changed`, with those beside the old ones, which stay.
  *   - Nothing does: `gone`. The old lines stay.
+ *   A test that was switched off since, or is on again, is said so (DBR-7, `test_state`): its lines stand there still.
  *   Evidence that is `changed` or `gone` is followed too: when a later push brings the old lines back it is `checked`
  *   again.
  * - **The export of a platform** (DBR-9) is compared as its words, which is what its evidence names. A new export often has a
@@ -34,6 +35,7 @@ import { createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
 import type { CodeSourceState } from '@nexgile/platform-client'
 import { isExportedPlace } from '@nexgile/shared/codebase-index/exported-place'
 import { exportedObject, exportLanguageOf } from '@nexgile/shared/codebase-index/readers'
+import { testCodeState } from '@nexgile/shared/codebase-index/test-code'
 import { REDACTED_VALUE, redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { codeLinesOf, codeText, type CodeFinder, type CodeRange } from '@nexgile/spec-model/code-evidence'
 import { repositoryOf } from '../../code-index/store.ts'
@@ -431,6 +433,7 @@ async function followFrom(run: Run, base: string, wasSeen: boolean): Promise<boo
 /** Writes what became of pieces; false when another run was there first for one of them. */
 async function write(run: Run, base: string, outcomes: readonly Outcome[], onBranch: boolean): Promise<boolean> {
   const { counts, head, repo, at } = run
+  const testsOn = run.env.testsOn?.(run.orgId) ?? true
   if (outcomes.length === 0) return true
   let first = true
   await inTx(run, 'follow', async (tx) => {
@@ -440,16 +443,17 @@ async function write(run: Run, base: string, outcomes: readonly Outcome[], onBra
       if (o.to === 'unknown' || (o.to !== 'here' && !onBranch)) continue
       const mine = tx.fragment`${atBase(tx, repo.id, base)} and x.source_id = ${piece.id} and x.state = ${piece.state}`
       const code = o.to === 'gone' ? null : { repository: piece.repository, path: o.place.path, lineFrom: o.place.range.from, lineTo: o.place.range.to, routine: o.place.file.objectAt?.(o.place.range.from) ?? piece.routine, text: storedLines(redactSecretsInText(codeText(o.place.file.lines, o.place.range))) }
+      const test = o.to === 'gone' || !testsOn ? tx.fragment`x.test_state` : tx.fragment`${testCodeState(o.place.path, o.place.file.lines, o.place.range.from, o.place.range.to)}::text`
       let rows: unknown[]
       if (o.to === 'here') {
         rows = await tx.named('specs.rule_evidence.follow_here')`
-          update requirement_source_code x set state = 'checked', seen_commit_sha = ${head.commitSha}, commit_sha = ${head.commitSha}, path = ${code!.path}, line_from = ${code!.lineFrom}, line_to = ${code!.lineTo}, lines = ${code!.text},
+          update requirement_source_code x set state = 'checked', seen_commit_sha = ${head.commitSha}, commit_sha = ${head.commitSha}, path = ${code!.path}, line_from = ${code!.lineFrom}, line_to = ${code!.lineTo}, lines = ${code!.text}, test_state = ${test},
             blob_sha = ${o.place.file.blob}, routine = ${code!.routine}, now_path = null, now_commit_sha = null, now_line_from = null, now_line_to = null, now_lines = null, changed_at = null, commit_gone = false, checked_at = ${at}, updated_at = ${at}
           where ${mine} returning 1`
         if (rows.length > 0) await tx.named('specs.rule_evidence.follow_label')`update requirement_sources set label = ${codeLabel(code!)}, quote_sha256 = ${codeIdentity(code!)} where org_id = ${tx.orgId} and id = ${piece.id}`
       } else if (o.to === 'changed') {
         rows = await tx.named('specs.rule_evidence.follow_changed')`
-          update requirement_source_code x set state = 'changed', seen_commit_sha = ${head.commitSha}, now_path = ${code!.path}, now_commit_sha = ${head.commitSha}, now_line_from = ${code!.lineFrom}, now_line_to = ${code!.lineTo}, now_lines = ${code!.text},
+          update requirement_source_code x set state = 'changed', seen_commit_sha = ${head.commitSha}, now_path = ${code!.path}, now_commit_sha = ${head.commitSha}, now_line_from = ${code!.lineFrom}, now_line_to = ${code!.lineTo}, now_lines = ${code!.text}, test_state = ${test},
             changed_at = case when x.now_lines = ${code!.text} then x.changed_at else ${at}::timestamptz end, checked_at = ${at}, updated_at = ${at}
           where ${mine} returning 1`
       } else {

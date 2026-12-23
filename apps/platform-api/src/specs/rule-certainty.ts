@@ -10,7 +10,7 @@
  * - **concluded**: the agent named a conclusion for these words, a source of the kind `conclusion`;
  * - **read**: lines of code were named for these words and compared with their file. A push that changes them later
  *   (`changed`, `gone`) leaves the rule read, with a mark: it was read at that commit. Lines that no host has compared
- *   yet, or that turned out wrong, show nothing;
+ *   yet, or that turned out wrong, show nothing, and nor do those of a test that is switched off (DBR-7);
  * - **observed** (DBR-10): somebody saw it on a screen of a program whose source is lost, a source of the kind
  *   `observation` for these words. Lines of code that say the same count more;
  * - else **without evidence**.
@@ -76,8 +76,10 @@ const BASIS = (tx: OrgTx) => tx.fragment`
            count(*) filter (where x.state = 'unchecked')::int as unchecked,
            count(*) filter (where x.state in ('changed', 'gone'))::int as changed,
            count(*) filter (where s.wording_key <> r.text_key)::int as earlier,
-           md5(coalesce(string_agg(s.id::text || case when x.state in ('changed', 'gone') then '!' else '' end, ',' order by s.id), '')) as evidence_key,
-           count(*) filter (where x.state in ('checked', 'changed', 'gone') and (s.wording_key is null or s.wording_key = r.text_key))::int as holds
+           md5(coalesce(string_agg(s.id::text || case when x.state in ('changed', 'gone') then '!' else '' end || case when x.test_state = 'off' then '-' else '' end, ',' order by s.id), '')) as evidence_key,
+           count(*) filter (where x.test_state is not null)::int as tests,
+           count(*) filter (where x.test_state = 'off')::int as "testsOff",
+           count(*) filter (where x.state in ('checked', 'changed', 'gone') and x.test_state is distinct from 'off' and (s.wording_key is null or s.wording_key = r.text_key))::int as holds
     from requirement_sources s join requirement_source_code x on x.org_id = s.org_id and x.source_id = s.id
     where s.org_id = ${tx.orgId} and s.document_id = r.document_id and s.anchor = r.anchor and s.kind = 'code'
       and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null
@@ -113,6 +115,9 @@ export interface RuleCertaintyRow {
   unchecked: number
   changed: number
   earlier: number
+  /** Of `pieces`: those that are a test's, and those of a test that is switched off. */
+  tests: number
+  testsOff: number
 }
 
 /** Every rule in the text of one feature (its rows read up to the text by the caller, `syncFeatureRules`), in its order. */
@@ -120,7 +125,7 @@ export async function rulesOfFeature(tx: OrgTx, documentId: string): Promise<Rul
   return tx.named('specs.rule_certainty.rules')<RuleCertaintyRow>`
     select r.id, r.document_id as "documentId", r.ref, r.text, ${CERTAINTY(tx)} as state, ${REASON(tx)} as reason,
            r.confirmed_at as "confirmedAt", r.confirmed_by as "confirmedBy", left(u.display_name, 200) as "confirmedByName", r.confirmed_text as "confirmedText",
-           e.pieces, e.unchecked, e.changed, e.earlier
+           e.pieces, e.unchecked, e.changed, e.earlier, e.tests, e."testsOff"
     from (${RULES(tx, tx.fragment`f.document_id = ${documentId}`)}) r ${BASIS(tx)}
     left join users u on u.id = r.confirmed_by
     order by r.position, r.id`
@@ -182,7 +187,7 @@ export function certaintyOf(r: RuleCertaintyRow): FeatureRuleCertainty {
       r.confirmedAt === null || r.confirmedText === null
         ? null
         : { at: r.confirmedAt.toISOString(), by: r.confirmedBy, byName: r.confirmedByName, text: r.confirmedText, current: r.state === 'confirmed' },
-    evidence: { pieces: r.pieces, unchecked: r.unchecked, changed: r.changed, earlierWording: r.earlier },
+    evidence: { pieces: r.pieces, unchecked: r.unchecked, changed: r.changed, earlierWording: r.earlier, tests: r.tests, testsOff: r.testsOff },
   }
 }
 

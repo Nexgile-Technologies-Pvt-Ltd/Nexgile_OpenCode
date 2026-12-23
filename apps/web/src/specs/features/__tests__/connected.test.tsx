@@ -42,14 +42,15 @@ function checkout(o: Partial<FeatureConnected> = {}): FeatureConnected {
       { id: id(52), href: '../../../../etc/passwd', targetPath: null, lineFrom: null, lineTo: null, status: 'outside_repo' },
     ],
     testCases: [
-      { id: id(60), number: 1, title: 'Pay with a card', status: 'active', criteria: ['1.1', '1.2'] },
-      { id: id(61), number: 2, title: 'Declined card', status: 'draft', criteria: ['1.2'] },
+      { id: id(60), number: 1, title: 'Pay with a card', status: 'active', criteria: ['1.1', '1.2'], rules: ['REQ-1'] },
+      { id: id(61), number: 2, title: 'Declined card', status: 'draft', criteria: ['1.2'], rules: [] },
+      { id: id(62), number: 7, title: 'Imported', status: 'draft', criteria: [], rules: ['REQ-1', 'REQ-2'] },
     ],
     themes: [
       { id: id(80), number: 1, title: 'Slow checkout', status: 'open', via: ['mention', 'spec'] },
       { id: id(81), number: 3, title: 'Vouchers', status: 'planned', via: ['work_item'] },
     ],
-    counts: { specs: 2, designs: 2, systemDesigns: 3, workItems: 8, codeLinks: 3, testCases: 2, themes: 2 },
+    counts: { specs: 2, designs: 2, systemDesigns: 3, workItems: 8, codeLinks: 3, testCases: 3, themes: 2 },
     ...o,
   }
   return FeatureConnected.parse(c)
@@ -72,7 +73,7 @@ describe('the Connected tab of a feature', () => {
     )
     expect([...html.matchAll(/data-item-status="([^"]+)"/g)].map((m) => m[1])).toEqual([...STATUSES])
     expect(text).toContain('Code links 3 src/cart.ts:10-20 Found on the default branch src/pay.ts Not found on the default branch ../../../../etc/passwd Outside the repository')
-    expect(text).toContain('Test cases 2 TC-1 Pay with a card Active · covers 2 criteria TC-2 Declined card Draft · covers 1 criterion')
+    expect(text).toContain('Test cases 3 TC-1 Pay with a card Active · covers 2 criteria · checks 1 rule TC-2 Declined card Draft · covers 1 criterion TC-7 Imported Draft · checks 2 rules')
     expect(text).toContain('Feedback themes 2 THM-1 Slow checkout Open · mentioned in this feature, linked to one of its specs THM-3 Vouchers Planned · linked to one of its work items')
     // each row opens its item
     for (const href of [

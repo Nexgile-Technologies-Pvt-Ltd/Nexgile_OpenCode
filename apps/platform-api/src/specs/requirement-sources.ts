@@ -187,6 +187,7 @@ export const PROBLEM_TEXT: Readonly<Record<RequirementSourceProblem, string>> = 
   lines_wrong: 'These lines hold other code: the words are elsewhere in the file.',
   too_many_lines: `One piece of evidence has at most ${L.codeLines} lines: name the lines that decide the rule.`,
   lines_too_long: `The lines have more than ${L.codeChars} characters: name fewer of them.`,
+  test_off: 'These lines stand in a test that is switched off, so they prove nothing.',
   link_invalid: 'This is not the link to a frame in Figma: select the frame there and copy the link to the selection.',
   figma_file_not_chosen: 'This file in Figma is not one of those that the project reads: an Owner or Admin of the organisation can add it in the project settings.',
   frame_not_found: 'The file in Figma has no such frame.',

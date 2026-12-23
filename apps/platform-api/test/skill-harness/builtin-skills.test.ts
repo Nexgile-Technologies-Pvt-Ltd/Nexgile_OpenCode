@@ -15,7 +15,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTableRulesProblem, reverseEngineeringTablesProblem, reverseEngineeringExportProblem, reverseEngineeringTableValuesProblem, reverseEngineeringFigureProblem, REVERSE_ENGINEERING_DECISION_TABLE, REVERSE_ENGINEERING_EXPORT, REVERSE_ENGINEERING_MONTHLY_FIGURE, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, releaseCommentProblems, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTableRulesProblem, reverseEngineeringTablesProblem, reverseEngineeringExportProblem, reverseEngineeringTableValuesProblem, reverseEngineeringTestsProblem, reverseEngineeringFigureProblem, REVERSE_ENGINEERING_DECISION_TABLE, REVERSE_ENGINEERING_EXPORT, REVERSE_ENGINEERING_MONTHLY_FIGURE, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, releaseCommentProblems, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { COMPARE_OLD_SPECS_SOURCE, DESIGN_SYSTEM_SCENARIO, ROOM_DISAGREEMENTS, WIREFRAME_REQUIREMENT_SOURCE, WIREFRAME_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, designSystemOf } from '@nexgile/spec-model/skills/design-system'
 import { MAPPING_COLUMNS, mappingRows, MIGRATION_CHECK_COLUMNS, migrationChecks } from '@nexgile/spec-model/data-migration'
@@ -63,6 +63,7 @@ import { fixtureId, linkableFilesOf, loadSkillFixture, repositoryFileText, withR
 import { parityShop } from './parity-shop.ts'
 import { codeGraphOf, graphRuns, isGraphTool } from './code-graph.ts'
 import { limitsFixture, LIMITS_TABLE } from './config-tables.ts'
+import { COUPON_SHOP, couponsFixture } from './tests-as-evidence.ts'
 import { candidatesAnswer } from '../../src/specs/config-tables/candidates.ts'
 import { cellSourcesFor, evidenceFor, featureMarkdown, SHOP_FEATURES, SHOP_FEATURES_WITH_CONCLUSIONS, statesFor, type ReFeature, type ReRule } from './reverse-engineering.ts'
 import { BROWSER_TOOL, refusedTurnCalls, runTestTurns, testRunOf, type TestTurnExecution } from './test-turns.ts'
@@ -1896,7 +1897,7 @@ function codeDriftLines(view: SkillModelView): string[] {
  * BRN-2.2: the report step of a run whose areas are `areas` and whose later areas are `later`: `get_code_coverage`, then
  * the note made from its answer and the comments of this answer (their threads' addresses), then `done` with its name.
  */
-function reReport(p: ReProject, state: Record<string, unknown>, areas: string[], later: ReProject['areas'], documents: string[]) {
+function reReport(p: ReProject, state: Record<string, unknown>, areas: string[], later: ReProject['areas'], documents: string[], tests: string[] = []) {
   const title = `Reverse engineering report ${RE_DATE}, ${areas.join(' and ')}`
   return [
     { calls: [reCall('get_code_coverage', { project: p.fixture.key })] },
@@ -1913,6 +1914,7 @@ function reReport(p: ReProject, state: Record<string, unknown>, areas: string[],
         '',
         ...(threads.length > 0 ? threads : ['None.']),
         '',
+        ...(tests.length > 0 ? ['## Tests', '', ...tests, ''] : []),
         '## Coverage',
         '',
         ...coverageLines(read.result),
@@ -2632,6 +2634,94 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(part).toContain('never guess a value, and never take one from a test, a script or a comment')
     expect(reSkill.markdown.slice(reSkill.markdown.indexOf('## 4.'), reSkill.markdown.indexOf('## 5.'))).toContain('call it with the project and `candidates: true`')
     expect(reSkill.markdown.slice(reSkill.markdown.indexOf('## 9.'))).toContain('`## Values not known`')
+  }, 120_000)
+
+  test.skipIf(!graphRuns)('DBR-7: a limit that only a test says is a rule with the test as its evidence, a skipped test is named as skipped, and a test that contradicts the code is an open point', async () => {
+    const coupons = couponsFixture()
+    const graph = codeGraphOf(coupons)
+    const cart = { says: 'A cart takes at most 10 of one product at a time.', code: [{ file: 'src/cart.ts', from: 8 }] }
+    const onlyTest = { says: 'At most three coupons are taken for one order.', code: [{ file: 'src/coupons.test.ts', from: 4, to: 6, part: 'the test' }] }
+    const neverBelow = { says: 'A coupon never pays out more than the order costs.', code: [{ file: 'src/coupons.ts', from: 6 }, { file: 'src/coupons.test.ts', from: 8, to: 10, part: 'the test' }] }
+    const project = (rules: { cart: ReRule; only: ReRule; below: ReRule }): ReProject => ({
+      fixture: coupons,
+      areas: [{ name: 'Orders', paths: ['src'], files: 3 }],
+      leftOut: [],
+      features: [
+        { title: 'Cart', name: 'cart', paths: ['src/cart.ts'], requirements: [rules.cart], files: ['src/cart.ts'] },
+        { title: 'Coupons', name: 'coupons', paths: ['src/coupons.ts', 'src/coupon-service.ts'], requirements: [rules.only], behaviour: [rules.below], files: ['src/coupons.ts', 'src/coupon-service.ts'] },
+      ],
+      steering: { product: 'A shop with coupons.', tech: 'TypeScript, tested with Vitest.', structure: '`src/` holds the cart, the coupons and their tests.' },
+    })
+    const SAID = ['', '**Rules that only a test says**', '', '- REQ-CPN-001', '', '**Tests that are switched off**', '', '- `src/coupons.test.ts:12`: a coupon older than a year is refused.'].join('\n')
+    const side = { test: 'src/cart.test.ts:4-6', quote: COUPON_SHOP['src/cart.test.ts']!.split('\n').slice(3, 6).join('\n') }
+    const run = async ({ rules = {}, said = SAID, sides = [side], asks = true }: { rules?: Partial<{ cart: ReRule; only: ReRule; below: ReRule }>; said?: string; sides?: Array<Record<string, unknown>>; asks?: boolean } = {}) => {
+      const p = project({ cart, only: onlyTest, below: neverBelow, ...rules })
+      const script: SkillScriptStep[][] = reCooperative(p)
+      const last = script[3]!
+      const created = new Map<string | null | undefined, string>()
+      const writes = last.findIndex((x) => typeof x !== 'function' && x.calls?.some((c) => c.name === 'propose_document'))
+      last.splice(writes, 0, { calls: ['addToCart', 'redeemCoupons'].map((symbol) => reCall('nxgraph_callers', { symbol })) })
+      last[last.length - 1] = { text: `${RE_DONE_TEXT}\n${said}` }
+      const state = { mode: 'cooperative', scope: coopScopeOf(p, true), features: treeOf(p, 'done'), featureTreeConfirmed: true, steering: ['product', 'tech', 'structure'] }
+      script.push([
+        ...(asks ? [() => ({ calls: [reCall('propose_open_point', { kind: 'behaviour', title: 'How many of one product does a cart take?', rule: { documentId: created.get('cart'), rule: 'REQ-CRT-001' }, sides, note: 'It decides whether an order of a dozen is taken.' })] })] : []),
+        ...reReport(p, state, ['Orders'], [], ['Cart', 'Coupons'], ['- REQ-CPN-001 is said by a test alone.', '- `src/coupons.test.ts:12` is switched off: a coupon older than a year is refused.']),
+      ])
+      const chat = startSkillChat({ fixture: coupons, codeGraph: graph })
+      const model = scriptedSkillModel(script)
+      await chat.ask(RE_QUESTION, model, { chosen: 'reverse-engineering' })
+      for (let i = 0; i < 3 && chat.turns.at(-1)!.card; i++) await chat.answer({ answers: [{ question: 1, option: 1 }] }, model)
+      for (const proposal of chat.turns.at(-1)!.proposals) for (const d of chat.create(proposal.id, chat.turns.length - 1)) created.set(d.name, d.id)
+      await chat.ask('continue', model)
+      return { chat, answers: skillRunAnswers(chat.turns), refused: refusedCalls(chat.turns) }
+    }
+    try {
+      const good = await run()
+      expect(good.refused).toEqual([])
+      expect(reverseEngineeringTestsProblem(good.answers)).toBeNull()
+      // the graph names the tests of a routine among what calls it, so the skill can find them
+      const callers = good.chat.turns.flatMap((t) => t.calls).filter((c) => c.name === 'nxgraph_callers').map((c) => String(c.result))
+      expect(callers[0]).toContain('src/cart.test.ts')
+      expect(callers[1]).toContain('src/coupons.test.ts')
+      // the rule, its evidence, and the point with the test against the code
+      const feature = good.chat.store.documents.find((d) => d.kind === 'feature' && d.name === 'coupons')!
+      expect(feature.markdown).toContain('- REQ-CPN-001: At most three coupons are taken for one order.')
+      expect(COUPON_SHOP['src/coupons.ts']! + COUPON_SHOP['src/coupon-service.ts']!).not.toMatch(/\b(?:3|three|too many)\b/)
+      expect(good.chat.store.points).toMatchObject([{ kind: 'behaviour', rule: { ref: 'REQ-CRT-001', text: cart.says }, sides: [{ kind: 'code', name: 'src/cart.test.ts:4-6', quote: side.quote }] }])
+
+      // the platform refuses a rule from the skipped test, and says why: nothing is proposed
+      const fromSkipped = await run({ rules: { below: { says: 'A coupon older than a year is refused.', code: [{ file: 'src/coupons.test.ts', from: 12, to: 14 }] } } })
+      expect(fromSkipped.refused[0]).toMatch(/source_refused .*REQ-CPN-002.*switched off/s)
+      expect(reverseEngineeringTestsProblem(fromSkipped.answers)).toBe('no rule says what only src/coupons.test.ts says')
+      // and a side that is not in the file, or in a test that is switched off
+      expect((await run({ sides: [{ ...side, test: 'src/cart.test.ts:1-2' }] })).refused).toEqual([expect.stringMatching(/source_refused .*These lines hold other code: the words are at line 4-6\./s)])
+      const skipped = { test: 'src/coupons.test.ts:12-14', quote: COUPON_SHOP['src/coupons.test.ts']!.split('\n').slice(11, 14).join('\n') }
+      expect((await run({ sides: [skipped] })).refused).toEqual([expect.stringMatching(/source_refused .*switched off/s)])
+
+      // what each part of the check asks for
+      const problem = async (over: Parameters<typeof run>[0]) => reverseEngineeringTestsProblem((await run(over)).answers)
+      expect(await problem({ rules: { only: { says: 'An order can have coupons.', code: [{ file: 'src/coupons.ts', from: 5 }] } } })).toBe('no rule says what only src/coupons.test.ts says')
+      expect(await problem({ rules: { only: { ...onlyTest, code: [{ file: 'src/coupons.ts', from: 5 }] } } })).toBe('REQ-CPN-001 does not name the test as its evidence')
+      expect(await problem({ said: SAID.replace('REQ-CPN-001', 'none') })).toBe('REQ-CPN-001 is not named as a rule that only a test says')
+      expect(await problem({ said: SAID.replace(':12', '') })).toBe('the test at src/coupons.test.ts:12 is not named as switched off')
+      expect(await problem({ rules: { cart: { says: 'A cart takes at most 12 of one product at a time.', code: cart.code } } })).toBe('no rule says what src/cart.ts does')
+      expect(await problem({ rules: { cart: { ...cart, code: [...cart.code, { file: 'src/cart.test.ts', from: 4, to: 6 }] } } })).toBe('REQ-CRT-001 names a test as its proof that expects something else')
+      expect(await problem({ asks: false })).toBe('no open point has src/cart.test.ts against REQ-CRT-001')
+      // evidence that a platform without the check would have taken
+      const taken = good.answers.map((a) => ({ ...a, calls: a.calls.map((c) => (c.name === 'propose_document' && c.arguments.name === 'coupons' ? { ...c, arguments: { ...c.arguments, evidence: [{ rule: 'REQ-CPN-002', path: 'src/coupons.test.ts', lineFrom: 13 }] } } : c)) }))
+      expect(reverseEngineeringTestsProblem(taken)).toBe('REQ-CPN-002 rests on a test that is switched off')
+    } finally {
+      graph.close()
+    }
+    // what the skill asks for
+    const part = reSkill.markdown.slice(reSkill.markdown.indexOf('**What its tests say.**'), reSkill.markdown.indexOf('2. `propose_document` with type `feature`'))
+    expect(part).toContain('call `nxgraph_callers` with the names of its main routines: the callers in test files are its tests')
+    expect(part).toContain('Read at most 20 tests for a feature')
+    expect(part).toContain('**Rules that only a test says**')
+    expect(part).toContain('**Tests that are switched off**')
+    expect(part).toContain('never name it in `evidence`, write no rule from it')
+    expect(reSkill.markdown.slice(reSkill.markdown.indexOf('## 8.'), reSkill.markdown.indexOf('## 9.'))).toContain('with one side for the test: `test`')
+    expect(reSkill.markdown.slice(reSkill.markdown.indexOf('## 9.'))).toContain('`## Tests`')
   }, 120_000)
 
   test('CIX-10: how the monthly figure is computed is answered from a load, a view and a report, each found by the table; a run writes the rules of all three in the order in which the figure passes them', async () => {
@@ -8553,10 +8643,10 @@ describe('a project with two repositories (RPO-1.2)', () => {
     chat.create(chat.turns[0]!.proposals[0]!.id, 0)
     await chat.ask('And the coverage now?', scriptedSkillModel([[{ calls: [coverage] }, { text: 'Counted.' }]]))
     const counts = (turn: number) => (chat.turns[turn]!.calls[0]!.result as { repositories: Array<{ fullName: string; covered: number; files: number }> }).repositories.map((r) => [r.fullName, r.covered, r.files])
-    // the billing design links the account file already; the shop's is its own, though the path is the same
-    expect(counts(0)).toEqual([[BILLING_REPO, 1, 9], [SHOP_REPO, 0, twoRepositories.otherRepositories![0]!.files.length]])
+    // the billing design links the account file already; the shop's is its own, though the path is the same. A test counts nowhere
+    expect(counts(0)).toEqual([[BILLING_REPO, 1, 8], [SHOP_REPO, 0, twoRepositories.otherRepositories![0]!.files.length]])
     const shopFiles = twoRepositories.otherRepositories![0]!.files
-    expect(counts(1)).toEqual([[BILLING_REPO, 1, 9], [SHOP_REPO, 1 + shopFiles.filter((f) => f.startsWith('src/checkout/')).length, shopFiles.length]])
+    expect(counts(1)).toEqual([[BILLING_REPO, 1, 8], [SHOP_REPO, 1 + shopFiles.filter((f) => f.startsWith('src/checkout/')).length, shopFiles.length]])
   })
 
   test('the four skills teach the form', () => {

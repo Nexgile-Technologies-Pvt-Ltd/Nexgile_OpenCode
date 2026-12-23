@@ -259,9 +259,9 @@ export const FeatureConnected = z.strictObject({
       }),
     )
     .max(FEATURE_CONNECTED_MAX.codeLinks),
-  /** The live test cases linked to its specs' criteria, by number; null when the person may not read tests here or Tests are off. */
+  /** The live test cases linked to its specs' criteria, or to its own rules (their ids, or the first words of one without: DBR-7), by number; null when the person may not read tests here or Tests are off. */
   testCases: z
-    .array(z.strictObject({ id: Id, number: z.number().int().min(1), title: z.string().max(1200), status: z.enum(TEST_CASE_STATUSES), criteria: z.array(z.string().max(32)).max(50) }))
+    .array(z.strictObject({ id: Id, number: z.number().int().min(1), title: z.string().max(1200), status: z.enum(TEST_CASE_STATUSES), criteria: z.array(z.string().max(32)).max(50), rules: z.array(z.string().max(200)).max(50) }))
     .max(FEATURE_CONNECTED_MAX.testCases)
     .nullable(),
   /** The feedback themes it mentions or that are linked to its specs or their work items, by number; null without `feedback.read`. */

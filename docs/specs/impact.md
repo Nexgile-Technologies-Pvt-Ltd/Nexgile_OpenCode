@@ -37,7 +37,7 @@ From **Nexgile**, for the whole organisation:
 - **Rules** whose evidence is in the code that is touched, or elsewhere in the same file, and their **features**;
 - **Designs** and features that link or name a touched file;
 - **Open specs** on the same features or files, and the **work items** of those on the same features;
-- **Test cases** that check a criterion which changes one of the rules;
+- **Test cases** that check a criterion which changes one of the rules, or that a person linked to one of the rules ([tests.md](tests.md#cases-and-rules));
 - **Other projects** that are connected to the same repository.
 
 Each entry says how it was found (it writes, reads or calls; its evidence is there; it works on the same feature) and over

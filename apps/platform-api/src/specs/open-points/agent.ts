@@ -7,22 +7,25 @@
  * chat, of a ticket copied from Jira or a comment of it (JSY-3), or of a document of the project, looked for in it with that person's rights (`checkSides`); one that is not there
  * refuses the point (`SidesRefused`, which side and why). An assumption (REG-4) has no sides: it says what the agent goes
  * on with, and is there already when one of the project asks the same question. RUL-4: a rule of a feature that looks
- * wrong is named by its id or its words (`rule`), with one to five sides that say otherwise; it is there already while its
+ * wrong is named by its id or its words (`rule`), with one to five sides that say otherwise, lines of a test among them (DBR-7,
+ * `sidesWithTests`); it is there already while its
  * code is as it was, whatever a person decided. IMP-7: an oddity of the code has the lines that show it in place of sides,
  * read from their repository before; one with the same title or in the same lines is there already. A point about the same passages is answered in its place,
  * whatever became of it: also one that a person dismissed is not proposed again, until one of its passages is changed.
  */
 import type { OrgTx } from '@nexgile/db'
-import { OPEN_POINT_LIMITS, type OpenPointKind, type OpenPointSideBody, type OpenPointState, type SuggestionSourceRef } from '@nexgile/platform-client'
+import { OPEN_POINT_LIMITS, type OpenPointKind, type OpenPointState, type SuggestionSourceRef } from '@nexgile/platform-client'
+import { testLinesOf } from '@nexgile/platform-client/mcp-tools'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { SpecsProjectRef } from '../authz.ts'
-import { PROBLEM_TEXT, QuotedFiles, type SourceReader } from '../requirement-sources.ts'
+import { PROBLEM_TEXT, problemText, QuotedFiles, type SourceReader } from '../requirement-sources.ts'
 import { namedRule, type RuleNotFound } from './behaviour.ts'
 import type { SpecsChangeActor } from '../store.ts'
-import { codeRefusalText } from '../rule-evidence/check.ts'
+import { checkCodeSources, codeRefusalText, type CodeCheckEnv } from '../rule-evidence/check.ts'
+import type { CheckedCode } from '../rule-evidence/rows.ts'
 import type { PlacesRefused } from './oddities.ts'
 import type { OddityPlace } from './oddity-rows.ts'
-import { createPoint, OpenPointExists, SidesRefused, type OpenPointsEnv, type PlacedLink } from './service.ts'
+import { createPoint, OpenPointExists, SidesRefused, type NewSide, type OpenPointsEnv, type PlacedLink } from './service.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
@@ -36,6 +39,9 @@ export interface NamedSide {
   /** JSY-3: a ticket copied from Jira, and the number of a comment of it. */
   ticket?: string | undefined
   comment?: number | undefined
+  /** DBR-7: lines of a test, as `testLinesOf` reads them; `code`: what the check made of them. */
+  test?: string | undefined
+  code?: CheckedCode | undefined
   section?: string | undefined
   quote: string
   /** The day the source gives for it. */
@@ -78,11 +84,15 @@ export interface ProposedPointResult {
 }
 
 /** The sides as the service takes them. An id that is none names nothing (`not_found`). */
-async function sideBodies(tx: OrgTx, reader: SourceReader, projectId: string, sides: readonly NamedSide[]): Promise<OpenPointSideBody[]> {
+async function sideBodies(tx: OrgTx, reader: SourceReader, projectId: string, sides: readonly NamedSide[]): Promise<NewSide[]> {
   const files = new QuotedFiles(tx, reader, projectId)
-  const out: OpenPointSideBody[] = []
+  const out: NewSide[] = []
   const refused: Array<{ index: number; problem: 'not_found' }> = []
   for (const [index, side] of sides.entries()) {
+    if (side.code) {
+      out.push({ code: side.code })
+      continue
+    }
     if (side.ticket !== undefined) {
       out.push({ target: { kind: 'ticket', ticket: side.ticket, ...(side.comment === undefined ? {} : { comment: side.comment }), quote: side.quote }, ...(side.date ? { datedOn: side.date } : {}) })
       continue
@@ -100,6 +110,28 @@ async function sideBodies(tx: OrgTx, reader: SourceReader, projectId: string, si
     else out.push({ target: { kind: 'attachment', attachmentId: id, ...words }, ...datedOn })
   }
   if (refused.length > 0) throw new SidesRefused(refused)
+  return out
+}
+
+/**
+ * DBR-7: the lines of tests among the sides, compared with their files with the person's rights. It asks the repository's
+ * host, so it runs before the transaction that writes. A test that is switched off says nothing against a rule, and lines
+ * that nobody could compare are no side: the first refuses its side, the second is `silent`.
+ */
+export async function sidesWithTests(env: CodeCheckEnv, input: { orgId: string; projectId: string; userId: string }, sides: readonly NamedSide[]): Promise<NamedSide[] | 'silent'> {
+  const tests = sides.flatMap((side, index) => (side.test === undefined ? [] : [{ index, side, at: testLinesOf(side.test) }]))
+  if (tests.length === 0) return [...sides]
+  const wrong = tests.filter((t) => t.at === null)
+  if (wrong.length > 0) throw new SidesRefused(wrong.map((t) => ({ index: t.index, problem: 'file_not_found' })))
+  const outcomes = await checkCodeSources(env, input, tests.map((t) => ({ ...t.at!, quote: t.side.quote })))
+  const refused = outcomes.flatMap((o, i) => ('refused' in o ? [{ index: tests[i]!.index, ...o.refused }] : []))
+  if (refused.length > 0) throw new SidesRefused(refused)
+  const out = [...sides]
+  for (const [i, o] of outcomes.entries()) {
+    if ('refused' in o) continue
+    if (o.code.state !== 'checked') return 'silent'
+    out[tests[i]!.index] = { ...tests[i]!.side, code: o.code }
+  }
   return out
 }
 
@@ -142,10 +174,10 @@ const QUOTE_CHARS = 60
 
 /** What a refusal says to the agent: which side, and why. */
 export function sidesRefusedText(sides: readonly NamedSide[], refused: SidesRefused['refused']): string {
-  const lines = refused.map(({ index, problem }) => {
+  const lines = refused.map(({ index, ...refusal }) => {
     const words = Array.from((sides[index]?.quote ?? '').replace(/\s+/g, ' ').trim())
     const quote = words.length > QUOTE_CHARS ? `${words.slice(0, QUOTE_CHARS - 1).join('')}…` : words.join('')
-    return `sides[${index}]${quote ? ` (“${quote}”)` : ''}: ${problem === 'already_there' ? 'These are the words of another side: every side is another passage.' : PROBLEM_TEXT[problem]}`
+    return `sides[${index}]${quote ? ` (“${quote}”)` : ''}: ${refusal.problem === 'already_there' ? 'These are the words of another side: every side is another passage.' : problemText(refusal)}`
   })
   return `Nothing was written: ${refused.length === 1 ? 'a side was' : `${refused.length} sides were`} refused.\n${lines.join('\n')}`
 }

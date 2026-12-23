@@ -64,7 +64,7 @@ function notesOn(sheets: Sheet[]): KnowledgeReadingNote[] {
 }
 
 export function convertXlsx(bytes: Uint8Array, limits: { maxChars: number; maxCells?: number }): Converted {
-  const workbook = readWorkbook(bytes, limits.maxCells)
+  const workbook = readWorkbook(bytes, limits.maxCells, { unseen: true })
   const { sheets } = workbook
   if (sheets.length === 0) throw new Error('the workbook has no sheets')
   const out = new Writer(limits.maxChars)

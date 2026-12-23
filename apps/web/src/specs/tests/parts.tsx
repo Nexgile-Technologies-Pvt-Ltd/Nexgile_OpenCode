@@ -5,12 +5,14 @@
  */
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TEST_LIMITS, type TestCaseStatus, type TestResult, type TestResultCounts, type TestRunStatus, type WorkItemLabel } from '@nexgile/platform-client'
-import { Bug, CirclePlay, ListChecks } from 'lucide-react'
+import { TEST_LIMITS, type TestCaseOrigin, type TestCaseStatus, type TestResult, type TestResultCounts, type TestRunStatus, type WorkItemLabel } from '@nexgile/platform-client'
+import { Bug, CirclePlay, ListChecks, Scale } from 'lucide-react'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { useFlag } from '../../shell/flags'
+import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { SpecsSubNav } from '../components/SpecsSubNav'
-import { testBugsPath, testRunsPath, testsPath } from '../paths'
+import { testBugsPath, testLinksPath, testRunsPath, testsPath } from '../paths'
 import type { TestsProblem } from './errors'
 import { faultOf, moveStep, newStep, removeStep, STATUS_KEYS, type CaseFault, type StepDraft } from './model'
 import { completion, countedResults, RESULT_KEYS, RUN_STATUS_KEYS } from './runs-model'
@@ -19,13 +21,15 @@ export const FIELD = 'h-8 w-full rounded-md border border-border bg-background p
 export const AREA = 'min-h-20 w-full rounded-md border border-border bg-background p-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-70'
 export const LABEL = 'text-label-sm font-medium'
 
-/** The Tests tab's sub-tabs (TST-5.2 adds **Bugs**). */
-export function TestsNav({ orgSlug, projectKey, current }: { orgSlug: string; projectKey: string; current: 'cases' | 'runs' | 'bugs' | null }) {
+/** The Tests tab's sub-tabs (TST-5.2 adds **Bugs**, DBR-7 **Rules** while its switch is on). */
+export function TestsNav({ orgSlug, projectKey, current }: { orgSlug: string; projectKey: string; current: 'cases' | 'runs' | 'bugs' | 'rules' | null }) {
   const { t } = useTranslation()
+  const rules = useFlag('specs.test_case_rules', useOptionalCurrentOrg()?.orgId ?? null)
   const links = [
     { id: 'cases' as const, label: t('specs.tests.nav.cases'), href: testsPath(orgSlug, projectKey), icon: ListChecks },
     { id: 'runs' as const, label: t('specs.tests.nav.runs'), href: testRunsPath(orgSlug, projectKey), icon: CirclePlay },
     { id: 'bugs' as const, label: t('specs.tests.nav.bugs'), href: testBugsPath(orgSlug, projectKey), icon: Bug },
+    ...(rules ? [{ id: 'rules' as const, label: t('specs.tests.nav.rules'), href: testLinksPath(orgSlug, projectKey), icon: Scale }] : []),
   ]
   return <SpecsSubNav name="tests" label={t('specs.tests.nav.label')} current={current} links={links} />
 }
@@ -60,6 +64,20 @@ export function ResultBadge({ result }: { result: TestResult }) {
       <span aria-hidden="true">{RESULT_MARKS[result]}</span>
       {t(RESULT_KEYS[result])}
     </span>
+  )
+}
+
+/** The key that a case has in the tool it was imported from (DBR-7), with the tool's name; a link when it is known where it opens there. */
+export function OriginKey({ origin }: { origin: Pick<TestCaseOrigin, 'tool' | 'key' | 'url'> }) {
+  const { t } = useTranslation()
+  const name = <bdi className="font-mono">{origin.key}</bdi>
+  return (
+    <>
+      <bdi>{origin.tool}</bdi>{' '}
+      {origin.url ? (
+        <a href={origin.url} target="_blank" rel="noopener noreferrer nofollow" className="underline underline-offset-2" aria-label={t('specs.tests.origin.openLabel', { key: origin.key, tool: origin.tool })} data-origin-link="">{name}</a>
+      ) : name}
+    </>
   )
 }
 

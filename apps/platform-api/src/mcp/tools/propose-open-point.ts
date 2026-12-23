@@ -10,7 +10,7 @@
  * - REG-4: with `kind: assumption` it is what the agent goes on with because nobody could tell it (a question the person
  *   skipped, a fact no source has): what is assumed, how to check it and what changes if it is wrong, without sides.
  * - RUL-4: with `kind: behaviour` it is a rule of a feature that looks wrong: the rule by its id, whose lines of code go
- *   with it, and one to five sides that say otherwise. A person keeps it, has the code fixed (a bug) or says that nobody
+ *   with it, and one to five sides that say otherwise, also lines of a test that expects something else (DBR-7). A person keeps it, has the code fixed (a bug) or says that nobody
  *   knows yet. The feature keeps saying what the code does.
  * - IMP-7: with `kind: oddity` it is something the code does that looks wrong and that no rule says, with the lines that show
  *   it and, when a source or the code says so, who relies on it. The lines are read from their repository first.
@@ -25,11 +25,12 @@
 import { openPointKey, type OpenPointLinkBody } from '@nexgile/platform-client'
 import { findLiveProject } from '../../specs/authz.ts'
 import { SourceRefused } from '../../specs/requirement-sources.ts'
-import { placesRefusedText, proposePoint, RuleRefused, sidesRefusedText } from '../../specs/open-points/agent.ts'
+import { placesRefusedText, proposePoint, RuleRefused, sidesRefusedText, sidesWithTests } from '../../specs/open-points/agent.ts'
 import { RULE_DECISIONS_FLAG, ruleDecisionsOn } from '../../specs/open-points/behaviour.ts'
 import { ODDITIES_FLAG, odditiesOn, PlacesRefused, readPlaces } from '../../specs/open-points/oddities.ts'
 import { openPointsEnv } from '../../specs/open-points/routes.ts'
 import { OPEN_POINTS_FLAG, placeLinks, SidesRefused } from '../../specs/open-points/service.ts'
+import { codeCheckEnv } from '../../specs/rule-evidence/env.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { OPEN_POINTS_OFF, openPointsToolOn } from './list-open-points.ts'
@@ -94,12 +95,14 @@ export const proposeOpenPointTool = defineSpecsTool('propose_open_point', async 
     if (err instanceof SourceRefused) throw new McpToolFailure('source_refused', `Nothing was written: a place in concerns was refused. ${err.message} Name it as the document has it, or name the document alone; then call again.`)
     throw err
   })
+  const sides = await refusingSides(input.sides ?? [], () => sidesWithTests(codeCheckEnv(deps.app), { orgId: org.id, projectId, userId: ctx.principal.userId }, input.sides ?? []))
+  if (sides === 'silent') throw new McpToolFailure('unavailable', 'Nothing was written: the host of the repository did not answer, so the lines of the test could not be compared with the file. Try again later, or name the difference in your answer.')
   const code = input.code ?? []
   const places = await readPlaces(env, { orgId: org.id, projectId, userId: ctx.principal.userId }, code).catch((err: unknown) => {
     if (err instanceof PlacesRefused) throw new McpToolFailure('source_refused', `${placesRefusedText(code, err.refused)}\nRead the file again and copy the lines as they are, or leave the place out; then call again.`, { places: err.refused.map((r) => ({ index: r.index, problem: r.problem })) })
     throw err
   })
-  const made = await refusingSides(input.sides ?? [], () =>
+  const made = await refusingSides(sides, () =>
     inOrg(deps, ctx, org, 'propose_open_point', async (tx) => {
       await authorizeAction(deps, tx, ctx.actor, 'document.comment', { projectId })
       const project = await findLiveProject(tx, projectId)
@@ -109,7 +112,7 @@ export const proposeOpenPointTool = defineSpecsTool('propose_open_point', async 
         kind: input.kind,
         title: input.title,
         note: input.note,
-        sides: input.sides,
+        sides,
         rule: input.rule,
         reliedOnBy: input.reliedOnBy,
         places,

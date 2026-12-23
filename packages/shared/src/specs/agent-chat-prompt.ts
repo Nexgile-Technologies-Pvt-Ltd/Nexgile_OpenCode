@@ -716,6 +716,11 @@ export interface AgentChatPromptInput {
    */
   testCasesAvailable?: boolean;
   /**
+   * DBR-7: the project has test cases that no rule is linked to, and the turn may propose links (`propose_test_links`:
+   * `specs.test_case_rules` and `specs.tests` on). Only with `writesAvailable`.
+   */
+  testLinksAvailable?: boolean;
+  /**
    * WI-2: the turn may propose work item changes (`propose_work_item_changes`: `specs.agent_work_item_changes` on).
    * Only with `writesAvailable`.
    */
@@ -945,6 +950,10 @@ export const AGENT_CHAT_WIREFRAMES_TOOL_LINE =
 /** DSI-1: the line of the instructions on `propose_contract` (with the writes, while the turn may propose API contracts). */
 export const AGENT_CHAT_CONTRACTS_TOOL_LINE =
   "- propose_contract: an API contract (an OpenAPI or AsyncAPI file) for a spec: one you draft from its requirements (read them first; each route names the acceptance criteria it is for in x-requirements, and no route is there that no criterion asks for), or an API file of a connected repository taken over (you then say which criteria each of its routes is for). A contract the spec has is a document like the others: read it with read_spec_document and change it with suggest_spec_change, never with a second contract. Say in your answer what each route is for, and what the requirements left open.";
+
+/** DBR-7: the line of the instructions on the rules that test cases check, where the project has cases without one. */
+export const AGENT_CHAT_TEST_LINKS_TOOL_LINE =
+  "- propose_test_links: which rule of a feature document each test case checks, when the person asks for it. Go through list_test_cases with noRule, a page at a time; the folder and the requirements a case had in its old tool (origin) say where to look. Read the feature documents they could belong to, and a case's steps when its title does not decide it. Propose a rule only when a step would fail if the rule were broken, and say which step; several rules for one case are fine. Leave a case without one out, and end with how many you left out and why. Each link waits on the page Tests until a person accepts it.";
 
 export const AGENT_CHAT_ITEM_CHANGES_TOOL_LINE =
   "- propose_work_item_changes: changes of several work items at once, each with its reason: a phase for each (never earlier than the phase of an item it waits for), a cancel, or a merge of a duplicate into the item it duplicates. When the person presses Apply changes, all of them are made or none; a canceled item can be restored.";
@@ -1365,6 +1374,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       '- propose_move: a work item under another parent work item, a feature document under another feature (at most 5 levels, before or after a feature there), or a knowledge file or folder into a knowledge folder (their ids from list_knowledge_folders), or any of them to the top level.',
       '- propose_delete: a spec, a product, steering or system design document, a work item, or a comment you made. The person confirms before anything is deleted.',
       ...(input.testCasesAvailable === true ? [AGENT_CHAT_TEST_CASES_TOOL_LINE] : []),
+      ...(input.testLinksAvailable === true ? [AGENT_CHAT_TEST_LINKS_TOOL_LINE] : []),
       ...(input.itemChangesAvailable === true ? [AGENT_CHAT_ITEM_CHANGES_TOOL_LINE] : []),
       ...(input.wireframesAvailable === true ? [AGENT_CHAT_WIREFRAMES_TOOL_LINE] : []),
       ...(input.contractsAvailable === true ? [AGENT_CHAT_CONTRACTS_TOOL_LINE] : []),

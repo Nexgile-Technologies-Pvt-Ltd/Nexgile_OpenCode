@@ -6,10 +6,11 @@
  * its default branch head, read as the link checks read it (link-check.ts' `defaultBranchTree`, the instance's tree
  * cache; the head the cache saw in the last 30 seconds). The index's own list lives in each workspace's runner, so
  * the same rules are applied to the tree. The project's own documents are not code: files under the connection's
- * specs and steering folders and the export path of each system design document are not counted.
+ * specs and steering folders and the export path of each system design document are not counted. Nor are its tests (DBR-7,
+ * `isTestPath`): documents describe the product, and a test that none names would be a gap that nobody has to close.
  *
- * Every other file has exactly one reason why it is not counted (CIX-1, `leftOutOf`): the index's own reasons, or
- * `project_document`. They are counted by reason and by extension, folder or rule file (`leftOut`), and
+ * Every other file has exactly one reason why it is not counted (CIX-1, `leftOutOf`): the index's own reasons,
+ * `project_document` or `tests`. They are counted by reason and by extension, folder or rule file (`leftOut`), and
  * `leftOutFiles` names the files of one of those rows, at most 200, for whoever may see the coverage. Submodules and
  * symbolic links are no files of the repository: the index does not read them either. A repository the project had
  * before those rules answers with `newlyLeftOut` how much of it is not counted any more, until someone who may change
@@ -61,6 +62,7 @@ import {
 } from '@nexgile/platform-client'
 import { asTextLabel, classifyPath, LeftOutCounter, leftOutLabel, manyUnknownTypes, type LeftOut } from '@nexgile/shared/codebase-index/file-rules'
 import type { RuleVerdict } from '@nexgile/shared/codebase-index/repository-rules'
+import { isTestPath } from '@nexgile/shared/codebase-index/worth-documenting'
 import type { CodeReleaseRef } from '@nexgile/shared/protocol'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -89,6 +91,8 @@ export interface CoverageLink {
 export interface CoverageExclusions {
   folders: readonly string[]
   files: ReadonlySet<string>
+  /** DBR-7: tests are not counted either: how much of the code documents describe. Else they are code like any other. */
+  tests?: boolean
   /** CIX-5: what the repository's rules say of its files; by the path and size alone when they are not known. */
   code?: (path: string, size: number | null) => Pick<RuleVerdict, 'verdict' | 'label' | 'asText'>
 }
@@ -116,6 +120,8 @@ const NO_EXCLUSIONS: CoverageExclusions = { folders: [], files: new Set() }
 /** Whether an entry of the tree is a file of the repository: no submodule and no symbolic link. */
 export const isFile = (file: CoverageFile): boolean => file.type === 'blob' && !file.link
 
+const TESTS = { reason: 'tests', label: null } as const
+
 /**
  * The row of a file that the coverage says something about: why it is not counted, with what tells it apart, or `as_text`
  * for one that is counted although the index has it as plain text only (CIX-8). Null for every other file that is counted.
@@ -124,11 +130,13 @@ function rowOf(path: string, file: CoverageFile, excluded: CoverageExclusions): 
   if (excluded.files.has(path) || excluded.folders.some((f) => path.startsWith(`${f}/`))) return { reason: 'project_document', label: null }
   if (excluded.code) {
     const { verdict, label, asText } = excluded.code(path, file.size)
-    if (asText) return { reason: 'as_text', label: asTextLabel(path) }
-    return verdict === 'indexed' ? null : { reason: verdict, label }
+    if (verdict !== 'indexed') return { reason: verdict, label }
+    if (excluded.tests && isTestPath(path)) return TESTS
+    return asText ? { reason: 'as_text', label: asTextLabel(path) } : null
   }
   const verdict = classifyPath(path, file.size)
-  return verdict === 'indexed' ? null : { reason: verdict, label: leftOutLabel(path, verdict) }
+  if (verdict !== 'indexed') return { reason: verdict, label: leftOutLabel(path, verdict) }
+  return excluded.tests && isTestPath(path) ? TESTS : null
 }
 
 /** Why a file of the repository is not counted, with what tells it apart; null when it is counted. */
@@ -493,7 +501,7 @@ export async function projectCoverage(env: CoverageEnv, orgId: string, projectId
         })
         return unread(repo, links.length, index, f.error, at)
       }
-      const n = coverageOf(tree, links, { ...exclusionsOf(project, repo), code: code.of })
+      const n = coverageOf(tree, links, { ...exclusionsOf(project, repo), tests: true, code: code.of })
       const readable = (r: Pick<ProjectRepository, 'provider' | 'removed' | 'gitRepositoryId'>) => unreadable(env, orgId, r) === null && !opts.skip?.has(r.gitRepositoryId.toLowerCase())
       const submodules = await submodulesIn(env, orgId, repo, tree, project.repositories, readable)
       for (const d of n.documents) covering.add(d)
@@ -555,7 +563,7 @@ export async function projectLeftOut(
   const at = refs?.get(repo.id)
   if (refs && !at) return null
   const { tree, code } = at ? await releaseCode(env, orgId, repo, at) : await headCode(env, orgId, repo, { stale: true })
-  return { ...leftOutFiles(tree, row, { ...exclusionsOf(project, repo), code: code.of }), commitSha: tree.commitSha }
+  return { ...leftOutFiles(tree, row, { ...exclusionsOf(project, repo), tests: true, code: code.of }), commitSha: tree.commitSha }
 }
 
 /** RPL-4: a folder or file with the repository that has it and its last change (null: not found, or not known). */

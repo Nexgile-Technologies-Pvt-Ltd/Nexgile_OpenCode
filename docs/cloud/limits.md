@@ -1045,6 +1045,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.testBugs.regressionCase` (POST /api/v1/orgs/:orgId/test-bugs/:bugId/regression-case) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
 | `specs.testBugs.unlinkWorkItem` (DELETE /api/v1/orgs/:orgId/test-bugs/:bugId/work-items/:workItemId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
 | `specs.testBugs.update` (PATCH /api/v1/orgs/:orgId/test-bugs/:bugId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
+| `specs.testCaseRules.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases/rule-links/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-7 |
+| `specs.testCaseRules.find` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-7 |
+| `specs.testCaseRules.link` (PUT /api/v1/orgs/:orgId/test-cases/:caseId/rules/:ruleId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-7 |
+| `specs.testCaseRules.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases/rule-links) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-7 |
+| `specs.testCaseRules.ofCase` (GET /api/v1/orgs/:orgId/test-cases/:caseId/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-7 |
+| `specs.testCaseRules.unlink` (DELETE /api/v1/orgs/:orgId/test-cases/:caseId/rules/:ruleId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-7 |
 | `specs.testCases.attachments` (GET /api/v1/orgs/:orgId/test-cases/:caseId/attachments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
 | `specs.testCases.bulk` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases/bulk) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
 | `specs.testCases.comment` (POST /api/v1/orgs/:orgId/test-cases/:caseId/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
@@ -1055,6 +1061,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.testCases.executions` (GET /api/v1/orgs/:orgId/test-cases/:caseId/executions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.testCases.get` (GET /api/v1/orgs/:orgId/test-cases/:caseId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
 | `specs.testCases.history` (GET /api/v1/orgs/:orgId/test-cases/:caseId/history) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
+| `specs.testCases.import` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases/imports) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-7 |
+| `specs.testCases.importTools` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases/imports) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-7 |
 | `specs.testCases.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
 | `specs.testCases.update` (PATCH /api/v1/orgs/:orgId/test-cases/:caseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
 | `specs.testExecutions.attachments` (GET /api/v1/orgs/:orgId/test-executions/:executionId/attachments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
@@ -1383,6 +1391,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.terms.create` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
 | A request body of `specs.terms.update` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
 | A request body of `specs.testCases.create` | request | 1 MiB | — | 413 `payload_too_large` | TST-1 |
+| A request body of `specs.testCases.import` | request | 10 MiB | — | 413 `payload_too_large` | DBR-7 |
 | A request body of `specs.testCases.update` | request | 1 MiB | — | 413 `payload_too_large` | TST-1 |
 | A request body of `specs.wordTemplate.put` | request | 10 MiB | — | 413 `payload_too_large` | SGN-3 |
 | A request body of `sso.auth.discover` | request | 4 KiB | — | 413 `payload_too_large` | PLT-18 |
@@ -1956,6 +1965,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Specs or features the scope of a release names, and its repositories | release | 500 and 20 | — | 400 `validation_failed` | SCP-4 |
 | Documents, requirements and approvals a comparison of two releases lists | answer | 2,000, 2,000 and 2,000 | — | the list ends there (`complete: false`); the counts are whole | SCP-4 |
 | Recorded work items, test cases or open points of a release | answer | 1,000 | — | the rest under `nextPart` | SCP-4 |
+| Rows of one file of test cases, and its size | file | 50,000 and 10 MiB | — | 400 `validation_failed`, `too_many_rows`; 413 `payload_too_large` | DBR-7 |
+| Tools whose columns are kept | spec project | 20 | — | the one used longest ago is forgotten | DBR-7 |
+| Rules a case is linked to, with those that are proposed for it | test case | 20 | — | 422 `limit_reached` (`details.limit`: `rules_per_case`); a proposal of the agent is refused | DBR-7 |
+| Proposed rules that one call decides, and that one answer lists | request | 200 and 200 | — | 400 `validation_failed`; a list counts all | DBR-7 |
 | Test cases (not deleted) | spec project | 5,000 | — | 422 `limit_reached` (`details.limit`: `cases_per_project`) | TST-1 |
 | A test case's title, description and preconditions | test case | 300, 20,000 and 20,000 characters | — | 422 `invalid_test_case` naming the field; nothing is stored | TST-1 |
 | A test case's steps (an action and an expected result each) | test case | 50 steps of 4,000 characters each | — | 422 `invalid_test_case` naming the field; nothing is stored | TST-1 |

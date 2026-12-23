@@ -5,6 +5,9 @@
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases           specs.testCases.list      tests.read
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases           specs.testCases.create    tests.write
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases/bulk      specs.testCases.bulk      tests.write (tests.manage to delete)
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases/imports   specs.testCases.importTools  tests.read (specs-test-imports.ts)
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases/imports   specs.testCases.import    tests.write (specs-test-imports.ts)
+ * …      /api/v1/orgs/:orgId/…/test-cases/…/rules and …/rule-links                 specs.testCaseRules.*     tests.read, tests.write (specs-test-rules.ts)
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/test-criteria        specs.testCases.criteria  tests.read (a spec's criteria, their text and Active cases)
  * GET    /api/v1/orgs/:orgId/test-cases/:caseId                            specs.testCases.get       tests.read
  * PATCH  /api/v1/orgs/:orgId/test-cases/:caseId                            specs.testCases.update    tests.write
@@ -91,6 +94,8 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { ATTACHMENT_LIMITS, AttachmentList } from './specs-attachments.ts'
 import { COMMENT_LIMITS } from './specs-comments.ts'
+import { SPECS_TEST_IMPORT_ROUTES, TestCaseOrigin } from './specs-test-imports.ts'
+import { SPECS_TEST_RULE_ROUTES } from './specs-test-rules.ts'
 import { WORK_ITEM_ACTOR_SOURCES, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_REF_PATTERN, WORK_ITEM_STATUSES, WorkItemLabel } from './specs-work-items.ts'
 
 /** Draft (new cases), Active (what a run picks), Deprecated (kept with its history, never in a new run). */
@@ -319,7 +324,7 @@ export const TEST_RESULTS = ['untested', 'pass', 'fail', 'blocked', 'skipped', '
 export type TestResult = (typeof TEST_RESULTS)[number]
 
 /**
- * The list's filters: a search of title and key (`TC-12` finds that case), status, default assignee (`me`, `none` or a
+ * The list's filters: a search of title and key (`TC-12` finds that case; an imported one by its key and folder in the other tool too), status, default assignee (`me`, `none` or a
  * person's id), label (its id), work item (key or id), criterion (`cart:2.3`), and the grouping (`groups` counts the
  * whole filtered list). Cases come by number.
  */
@@ -332,6 +337,8 @@ export const TestCaseListQuery = z.strictObject({
   label: Id.optional(),
   workItem: z.string().max(36).regex(WORK_ITEM_REF_PATTERN, { message: 'is not a work item key or id' }).optional(),
   criterion: CriterionRef.optional(),
+  /** DBR-7: only cases that no rule and no criterion is linked to, or a rule proposed for. */
+  noRule: z.enum(['true', 'false']).optional(),
   groupBy: z.enum(TEST_CASE_GROUPS).default('none'),
   limit: z.coerce.number().int().min(1).max(TEST_LIMITS.pageMax).default(50),
   cursor: z.string().min(1).max(512).optional(),
@@ -395,6 +402,8 @@ export const TestCaseSummary = z.strictObject({
   labels: z.array(WorkItemLabel).max(TEST_LIMITS.labelsPerCase),
   stepCount: z.number().int().min(0),
   version: z.number().int().min(1),
+  /** DBR-7: the tool it was imported from, and its key there; null for a case that was written here. */
+  origin: TestCaseOrigin.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 })
@@ -1257,6 +1266,8 @@ export const SPECS_TESTS_ROUTES = {
     scopes: ['specs:write'],
     scope: 'org',
   }),
+  ...SPECS_TEST_IMPORT_ROUTES,
+  ...SPECS_TEST_RULE_ROUTES,
   'specs.testCases.criteria': defineRoute({
     id: 'specs.testCases.criteria',
     method: 'GET',

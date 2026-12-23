@@ -52,6 +52,8 @@ import { allowedTestsActions, testBugResource, testCaseResource, testExecutionRe
 import { bugJson, listBugEvents, listBugs, readBug, type BugRow } from './bug-store.ts'
 import { createRegressionCase } from './regression.ts'
 import { addTestBugComment, createTestBug, deleteTestBug, linkBugWorkItem, mayWriteWorkItems, recordResult, unlinkBugWorkItem, updateTestBug, type TestBugsEnv } from './bugs.ts'
+import { testImportHandlers } from './imports/routes.ts'
+import { testRuleHandlers } from './rule-routes.ts'
 import { runExportFileName, testRunCsv } from './run-csv.ts'
 import { allExecutions, caseExecutions, executionJson, listExecutions, listRuns, nextUntestedId, readExecution, readRun, runAnswerJson, type ExecutionRow, type RunRow } from './run-store.ts'
 import { addTestRunCases, assignTestExecutions, createTestRun, deleteTestRun, endTestRun, mayManageRun, startTestRun, updateTestRun, type RunRights } from './runs.ts'
@@ -207,6 +209,9 @@ export function testsHandlers(deps: AppDeps): Handlers<R> {
     nexgileEnv: deps.config.env,
   })
   return {
+    ...testImportHandlers(deps),
+    ...testRuleHandlers(deps),
+
     'specs.testCases.list': {
       authz: readProject,
       rateLimit: READS,

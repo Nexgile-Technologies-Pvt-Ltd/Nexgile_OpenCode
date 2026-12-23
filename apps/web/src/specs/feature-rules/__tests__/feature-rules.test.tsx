@@ -334,6 +334,14 @@ describe('RUL-2: how far a rule can be relied on', () => {
     const moved = textOf(one(certainty({ evidence: { pieces: 3, unchecked: 1, changed: 2, earlierWording: 0 } })))
     expect(moved).toContain('The code of 2 places changed since it was read.')
     expect(moved).toContain('1 place in the code is not compared with its file yet.')
+    // DBR-7: read in a test alone, in a test beside the code, and a test that somebody switched off since
+    const inTest = (evidence: Partial<FeatureRuleCertainty['evidence']>) => textOf(one(certainty({ evidence: { pieces: 1, unchecked: 0, changed: 0, earlierWording: 0, ...evidence } })))
+    expect(inTest({ tests: 1, testsOff: 0 })).toContain('Only a test says this. No line of the code it checks is named.')
+    expect(inTest({ pieces: 2, tests: 1, testsOff: 0 })).not.toContain('Only a test')
+    const switchedOff = inTest({ tests: 1, testsOff: 1 })
+    expect(switchedOff).toContain('1 test named for this rule is switched off. It shows nothing.')
+    expect(switchedOff).not.toContain('Only a test')
+    expect(inTest({ pieces: 3, tests: 3, testsOff: 2 })).toMatch(/Only a test says this\..*2 tests named for this rule are switched off\./)
     expect(one(certainty({ state: 'concluded', reason: '<img src=x onerror=alert(1)>' }))).not.toContain('<img')
   })
 

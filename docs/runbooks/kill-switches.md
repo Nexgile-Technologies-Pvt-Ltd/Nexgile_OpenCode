@@ -1107,6 +1107,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   with at the next push to the repository. Per organisation with a rule. Guide:
   [rule-evidence.md](../specs/rule-evidence.md).
 
+### specs.test_evidence
+
+- **When**: tests are taken for other code or the other way round (DBR-7): evidence is refused as a test that is switched off
+  while it runs, or rules lose the state "read" for that reason.
+- **What stops**: new lines of code are no longer looked at as a test's: none is refused as switched off, and none is marked.
+- **What people see**: the marks that are there stay ("A test", "This test is switched off") until the lines are compared
+  again. The Code coverage leaves tests out either way.
+- **What keeps working**: all evidence, following pushes, open points with a test on one side.
+- **Command and back on**: `kill specs.test_evidence`, then `set specs.test_evidence --enabled true`. Lines that were added
+  while it was off get their mark with the next push that touches their file. Per organisation with a rule. Guide:
+  [rule-evidence.md](../specs/rule-evidence.md#a-test-as-evidence).
+
 ### specs.rule_certainty
 
 - **When**: the states of a feature's rules (RUL-2: read, concluded, confirmed, no evidence) are wrong or mislead people,
@@ -2012,6 +2024,29 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
   can still stop publishing a spec on its page, and approvals are remembered. The project settings page is hidden meanwhile.
 - **Command and back on**: `kill specs.publishing`, then `set specs.publishing --enabled true`. What was approved meanwhile is
   published within a minute. Guide: [../specs/publishing.md](../specs/publishing.md).
+
+### specs.test_case_import
+
+- **When**: the import of test cases (DBR-7) misbehaves: files load a machine, cases come out wrong, or an import stores what it must not.
+- **What stops**: no file is read or imported, and the tools a project imported from are not listed (`specs.testCases.import` and
+  `specs.testCases.importTools` answer 403 `feature_disabled`).
+- **What people see**: **Import** is gone from the list of test cases. An import dialog that is open says that it is turned off.
+- **What stays**: the imported cases with their old keys, folders and links, and the list's search by the old key. An import that went wrong is not
+  taken back by the switch: its cases are drafts, and an Admin deletes them on the list.
+- **Command and back on**: `kill specs.test_case_import`, then `set specs.test_case_import --enabled true`. The same file again updates
+  what is there. Guide: [../specs/tests.md](../specs/tests.md#cases-from-another-tool).
+
+### specs.test_case_rules
+
+- **When**: the links between test cases and rules (DBR-7) misbehave: the agent proposes nonsense in great numbers, or the page or the
+  search for rules loads the database.
+- **What stops**: no link is proposed, decided, made, taken away or listed (every `specs.testCaseRules` route answers 403
+  `feature_disabled`). The tool `propose_test_links` is not listed, and `get_test_case` names no rules.
+- **What people see**: the tab **Rules** and the section on a case's page are gone. An open page says that it is turned off.
+- **What stays**: the links. Accepted ones still count in what a change touches, in features and in controls, so that no
+  control loses its proof. Proposals wait.
+- **Command and back on**: `kill specs.test_case_rules`, then `set specs.test_case_rules --enabled true`. Guide:
+  [../specs/tests.md](../specs/tests.md#cases-and-rules).
 
 ### specs.config_tables
 

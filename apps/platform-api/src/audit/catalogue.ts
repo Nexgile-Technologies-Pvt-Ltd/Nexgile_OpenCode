@@ -99,6 +99,7 @@ import {
   TEST_BUG_LINK_ORIGINS,
   TEST_BUG_STATUSES,
   TEST_CASE_FIELDS,
+  TEST_IMPORT_TOOLS,
   TEST_AGENT_RUN_ERRORS,
   TEST_CASE_STATUSES,
   TEST_RESULTS,
@@ -3182,6 +3183,30 @@ export const AUDIT_ACTIONS = {
     description: 'A project admin deleted a test case (it leaves the list, search and the criteria counts; its history stays).',
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', caseId: '01a2273d-97a2-7000-9e62-918f72541ca0', case: 'TC-12', fields: ['deleted'] },
   },
+  'specs.test_case.rule_linked': {
+    targetType: 'test_case',
+    details: z.strictObject({ projectId: Uuid, caseId: Uuid, case: z.string().max(20), documentId: Uuid }),
+    description: 'Someone said that a test case checks a rule of a feature document (DBR-7; never the text of either).',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', caseId: '01a2273d-97a2-7000-9e62-918f72541ca0', case: 'TC-12', documentId: '01a2273d-97a2-7000-9e62-918f72541cc0' },
+  },
+  'specs.test_case.rule_unlinked': {
+    targetType: 'test_case',
+    details: z.strictObject({ projectId: Uuid, caseId: Uuid, case: z.string().max(20), documentId: Uuid }),
+    description: 'Someone took a rule of a feature document away from a test case, or declined the one that the agent proposed for it.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', caseId: '01a2273d-97a2-7000-9e62-918f72541ca0', case: 'TC-12', documentId: '01a2273d-97a2-7000-9e62-918f72541cc0' },
+  },
+  'specs.test_case_rules.proposed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ projectId: Uuid, links: Count }),
+    description: 'The agent proposed which rules of features test cases check (how many links wait for a person because of it).',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', links: 12 },
+  },
+  'specs.test_case_rules.decided': {
+    targetType: 'spec_project',
+    details: z.strictObject({ projectId: Uuid, decision: z.enum(['accept', 'decline']), links: Count }),
+    description: 'A person accepted or declined proposed links between test cases and rules.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', decision: 'accept', links: 12 },
+  },
   'specs.test_case.commented': {
     targetType: 'test_case',
     details: z.strictObject({
@@ -3201,6 +3226,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ projectId: Uuid, count: Count, changed: Count, fields: z.array(z.enum(TEST_CASE_FIELDS)).max(TEST_CASE_FIELDS.length) }),
     description: 'Someone changed or deleted many test cases at once from the list (how many were named, how many changed, which fields); each case also has its own row.',
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', count: 12, changed: 10, fields: ['status', 'labels'] },
+  },
+  'specs.test_cases.imported': {
+    targetType: 'spec_project',
+    details: z.strictObject({ projectId: Uuid, importId: Uuid, tool: z.enum([...TEST_IMPORT_TOOLS, 'other']), created: Count, updated: Count, leftOut: Count }),
+    description: 'Someone imported test cases from a file of another tool (DBR-7): how many are new, how many changed and how many rows could not be read; never the name of the file or of a tool that we do not know.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', importId: '01a2273d-97a2-7000-9e62-918f72541cb0', tool: 'qTest', created: 940, updated: 56, leftOut: 4 },
   },
   // SCP-4: releases (ids, counts and field names; never a release's name, its note or the reason's text).
   'specs.release.created': {

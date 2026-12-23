@@ -54,6 +54,19 @@ describe('the page of a rule that looks wrong', () => {
     expect(pushed).not.toContain('data-source-still-right')
   })
 
+  test('DBR-7: a test that expects something else is one of the sides: its lines as text, and a link to them', () => {
+    const side = { ...point().sides[0]!, kind: 'code' as const, name: 'src/price/round.test.ts:4-6', fileId: null, fileVersion: null, fileCurrentVersion: null, fileState: null, url: 'https://github.com/octo-org/shop/blob/c0ffee/src/price/round.test.ts#L4-L6', says: 'expect(round(1.5)).toBe(2) // <img src=x onerror=alert(1)>' }
+    const markup = show(point({ sides: [side] }))
+    expect(markup).toContain('data-side-kind="code"')
+    for (const words of ['A test', 'src/price/round.test.ts:4-6', 'expect(round(1.5)).toBe(2)']) expect(textOf(markup)).toContain(words)
+    expect(markup).toContain('href="https://github.com/octo-org/shop/blob/c0ffee/src/price/round.test.ts#L4-L6"')
+    expect(markup).not.toContain('<img src=x')
+    // other lines of code are code, and a repository that has no page for them gives no link
+    const other = show(point({ sides: [{ ...side, name: 'src/price/round.ts:4', url: null }] }))
+    expect(textOf(other)).not.toContain('A test')
+    expect(other).not.toContain('round.test.ts')
+  })
+
   test('other words since, a rule that is gone, no lines of code, and more of them than fit', () => {
     expect(textOf(show(point({ rule: rule({ now: 'Amounts are cut.' }) })))).toContain('The rule has other words now: Amounts are cut.')
     const gone = show(point({ rule: rule({ id: null, now: null, document: null, evidence: [] }) }))

@@ -1,10 +1,12 @@
 /**
  * `list_test_cases` (TST-1 step 6): a project's test cases by number, with their title, status, default assignee,
  * labels and number of steps, filtered as the web app's list (words of the title or a key `TC-12`, status, a linked
- * work item, an acceptance criterion), in pages. Needs `specs:read` and `tests.read` on the project (every project
+ * work item, an acceptance criterion, DBR-7: cases that no rule is linked to), in pages. A case of another tool has its key,
+ * folder and requirements there. Needs `specs:read` and `tests.read` on the project (every project
  * role), else the project is not found; `feature_disabled` while the organisation's `specs.tests` is off. Titles are
  * people's text: the tool's description tells the client to treat them as data.
  */
+import type { TestCaseOrigin } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { mayOnTests } from '../../testing/authz.ts'
 import { listCases } from '../../testing/store.ts'
@@ -19,6 +21,11 @@ export function requireTests(deps: McpToolDeps, ctx: McpToolContext, org: Pick<M
     throw new McpToolFailure('feature_disabled', 'Tests are turned off for now in this organisation.', { flag: 'specs.tests' })
   }
 }
+
+/** DBR-7: where an imported case came from, as the tools say it. */
+export const originOf = (origin: TestCaseOrigin | null) => (origin ? { tool: origin.tool, key: origin.key, folder: origin.folder, refs: origin.refs } : null)
+/** The same in words. */
+export const originLine = (origin: TestCaseOrigin): string => `${origin.tool} ${origin.key}${origin.folder ? `, folder ${origin.folder}` : ''}${origin.refs ? `, linked there to ${origin.refs}` : ''}`
 
 export const listTestCasesTool = defineSpecsTool('list_test_cases', async (deps, input, ctx) => {
   requireScope(ctx, 'project.view')
@@ -35,6 +42,7 @@ export const listTestCasesTool = defineSpecsTool('list_test_cases', async (deps,
         ...(input.status ? { status: input.status } : {}),
         ...(input.workItem ? { workItem: input.workItem } : {}),
         ...(input.criterion ? { criterion: input.criterion } : {}),
+        ...(input.noRule ? { noRule: 'true' as const } : {}),
         groupBy: 'none',
         limit: input.limit ?? SPECS_MCP_LIMITS.testCasesPageDefault,
         ...(input.cursor ? { cursor: input.cursor } : {}),
@@ -53,12 +61,14 @@ export const listTestCasesTool = defineSpecsTool('list_test_cases', async (deps,
       defaultAssignee: c.defaultAssignee,
       labels: c.labels.map((l) => l.name),
       steps: c.stepCount,
+      origin: originOf(c.origin),
       url: `${base}/${c.number}`,
     })),
     total: page.total,
     nextCursor: page.nextCursor,
   }
   const lines = result.cases.map((c) => `- **${c.key}** ${c.title} (${c.status}, ${c.steps} step${c.steps === 1 ? '' : 's'})`)
+  page.items.forEach((c, i) => c.origin && (lines[i] += `: ${originLine(c.origin)}`))
   const more = page.nextCursor ? `\n${page.total - result.cases.length} more: call again with cursor.` : ''
   const text = lines.length > 0 ? `Test cases of ${found.hit.key} (${page.total}):\n${lines.join('\n')}${more}` : `${found.hit.key} has no test case that matches.`
   return { result, text }

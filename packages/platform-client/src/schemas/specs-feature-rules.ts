@@ -109,6 +109,10 @@ export const FeatureRuleCertainty = z.strictObject({
     changed: z.number().int().min(0),
     /** Named for other words than the rule has now: they show nothing of these. */
     earlierWording: z.number().int().min(0),
+    /** DBR-7: of `pieces`, those that stand in a test. All of them: no routine is named, only what a test expects. Absent from a server before DBR-7. */
+    tests: z.number().int().min(0).optional(),
+    /** Of `tests`, those of a test that is switched off: they show nothing. */
+    testsOff: z.number().int().min(0).optional(),
   }),
 })
 

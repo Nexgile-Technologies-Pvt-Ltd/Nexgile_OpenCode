@@ -70,6 +70,7 @@
  * client, not listed while `specs.rule_files` is off.
  * DBR-10 added `read_program`, `record_screen`, `record_try` and `note_program` (program.ts), for the token of a session
  * that goes through a program whose source is lost and for nobody else.
+ * DBR-7 added the turn's `propose_test_links` (chat-only), not listed while `specs.test_case_rules` is off.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { isSpecsMcpToolName, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
@@ -116,6 +117,7 @@ import { getSpecImpactTool, IMPACT_OFF, impactToolOn } from './get-spec-impact.t
 import { knowledgeOutlineOn, knowledgeOutlineTool, OUTLINE_OFF } from './knowledge-outline.ts'
 import { listOpenPointsTool, OPEN_POINTS_OFF, openPointsToolOn } from './list-open-points.ts'
 import { listTermsTool, TERMS_OFF, termsOn } from './list-terms.ts'
+import { proposeTestLinksTool, TEST_LINKS_OFF, testLinksToolOn } from './propose-test-links.ts'
 import { listTrackerItemsTool, TRACKER_ITEMS_OFF, trackerItemsOn } from './list-tracker-items.ts'
 import { readTicketFileTool } from './read-ticket-file.ts'
 import { readTrackerItemTool, TICKET_COMMENTS_OFF, ticketToolsOn } from './read-tracker-item.ts'
@@ -255,6 +257,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   recordTopicsTool,
   proposeDemandsTool,
   proposeDemandLinksTool,
+  proposeTestLinksTool,
   proposeTestCasesTool,
   askQuestionsTool,
   reportSecurityFindingTool,
@@ -328,6 +331,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const findingsOff = (name: string) => name === REPORT_SECURITY_FINDING && !securityFindingsOn(deps, ctx, ctx.agentTurn?.orgId)
   // DSI-4: the project's list of terms only while its kill switch is on
   const termsOff = (name: string) => (name === 'list_terms' || name === 'propose_terms') && !termsOn(deps, ctx, ctx.agentTurn?.orgId)
+  // DBR-7: links between test cases and rules only while their kill switch is on
+  const testLinksOff = (name: string) => name === 'propose_test_links' && !testLinksToolOn(deps, ctx, ctx.agentTurn?.orgId)
   // SCP-5: the questions and the targets only while their kill switch is on
   const qualityOff = (name: string) => (name === 'list_quality_questions' || name === 'suggest_quality_targets') && !qualityToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // IMP-8: what was measured, and targets out of it, only while their kill switch is on
@@ -370,7 +375,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const outsidePart = (name: string) => ctx.agentTurn?.areas === true && !AREA_TOOLS.has(name)
   // CIX-8: processes and decision tables in words only while their kill switch is on
   const ruleFilesOff = (name: string) => name === 'read_code_file_as_rules' && !ruleFilesOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !measurementsOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !questionSetsOff(name) && !impactOff(name) && !pointsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
+  const listed = (name: string) => listedWhenOn(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !testLinksOff(name) && !qualityOff(name) && !measurementsOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !questionSetsOff(name) && !impactOff(name) && !pointsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
@@ -397,6 +402,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                         ? SECURITY_FINDINGS_OFF
                         : termsOff(name)
                           ? TERMS_OFF
+                          : testLinksOff(name)
+                            ? TEST_LINKS_OFF
                           : qualityOff(name)
                             ? QUALITY_OFF
                             : measurementsOff(name)

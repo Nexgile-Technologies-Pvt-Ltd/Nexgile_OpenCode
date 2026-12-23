@@ -8,12 +8,14 @@
  * - an acceptance criterion: the cases linked to it;
  * - a requirement: the cases of its criteria, and each criterion needs one;
  * - a rule of a feature (RUL-1): the cases of the criteria with which specs changed or made it, except specs that were
- *   canceled or deleted;
- * - any other place (a heading of a design, a rule no spec changed): none, so only a proof a person adds can prove it.
+ *   canceled or deleted, and the cases a person linked to the rule itself (DBR-7). Each of those criteria needs one, also
+ *   when the rule has a case of its own: that one may check what the rule was before;
+ * - any other place (a heading of a design, a rule no spec changed and no case is linked to): none, so only a proof a person adds can prove it.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { kindOfAnchorId, normalizeCriterionId, sourceAnchorsOf, writtenAnchorId } from '@nexgile/spec-model'
+import { ACCEPTED_LINKS } from '../../testing/rule-rows.ts'
 import type { ListOf } from '../demands/store.ts'
 import { specProgress } from '../feature-rules.ts'
 import { standingOf, TELLING_RESULTS, type ControlFacts, type ControlStanding, type ProofFacts, type RequirementFacts, type TellingResult } from './state.ts'
@@ -66,12 +68,13 @@ interface LinkRow {
   at: Date
 }
 
-/** A part of a requirement that a test case can check. */
-interface Part {
+interface Criterion {
   specId: string
   criterionId: string
 }
-const keyOf = (p: Part) => `${p.specId} ${p.criterionId}`
+/** A part of a requirement that a test case can check: a criterion, or a rule that cases are linked to. */
+type Part = Criterion | { ruleId: string }
+const keyOf = (p: Part) => ('ruleId' in p ? `rule ${p.ruleId}` : `${p.specId} ${p.criterionId}`)
 
 /** The parts of each link; an empty one has none that a test can check. */
 async function partsOf(tx: OrgTx, links: readonly LinkRow[]): Promise<Map<string, Part[]>> {
@@ -101,13 +104,23 @@ async function partsOf(tx: OrgTx, links: readonly LinkRow[]): Promise<Map<string
   }
 
   if (rules.length > 0) {
-    const rows = await tx.named('specs.controls.rule_criteria')<Part & { documentId: string; ref: string }>`
+    const documents = uuids(rules.map((l) => l.documentId))
+    const rows = await tx.named('specs.controls.rule_criteria')<Criterion & { documentId: string; ref: string }>`
       select r.document_id as "documentId", r.ref, c.spec_id as "specId", c.criterion_id as "criterionId"
       from feature_rules r join spec_rule_changes c on c.org_id = r.org_id and c.rule_id = r.id and c.status = 'active' and c.action <> 'remove' and c.criterion_gone_at is null
-      where r.org_id = ${tx.orgId} and r.document_id = any(${uuids(rules.map((l) => l.documentId))}::uuid[]) and r.ref is not null and r.gone_at is null`
+      where r.org_id = ${tx.orgId} and r.document_id = any(${documents}::uuid[]) and r.ref is not null and r.gone_at is null`
+    const linked = await tx.named('specs.controls.linked_rules')<{ ruleId: string; documentId: string; ref: string }>`
+      select distinct f.id as "ruleId", f.document_id as "documentId", f.ref from ${ACCEPTED_LINKS(tx)}
+      where l.org_id = ${tx.orgId} and f.document_id = any(${documents}::uuid[]) and f.ref is not null and c.status = 'active'`
     const progress = await specProgress(tx, rows.map((r) => r.specId))
     const criteria = Map.groupBy(rows.filter((r) => progress.get(r.specId)?.state !== 'canceled'), (r) => `${r.documentId} ${r.ref}`)
-    for (const l of rules) out.set(l.id, (criteria.get(`${l.documentId} ${writtenAnchorId(l.anchor).id}`) ?? []).map(({ specId, criterionId }) => ({ specId, criterionId })))
+    for (const l of rules) {
+      const ref = writtenAnchorId(l.anchor).id
+      out.set(l.id, [
+        ...(criteria.get(`${l.documentId} ${ref}`) ?? []).map(({ specId, criterionId }) => ({ specId, criterionId })),
+        ...linked.filter((r) => r.documentId === l.documentId && r.ref === ref).map(({ ruleId }) => ({ ruleId })),
+      ])
+    }
   }
   return out
 }
@@ -116,12 +129,18 @@ async function partsOf(tx: OrgTx, links: readonly LinkRow[]): Promise<Map<string
 async function testsOf(tx: OrgTx, parts: readonly Part[]): Promise<Map<string, ChainTest[]>> {
   if (parts.length === 0) return new Map()
   const wanted = new Set(parts.map(keyOf))
-  const cases = (
-    await tx.named('specs.controls.cases')<Part & { caseId: string }>`
-      select cc.spec_id as "specId", cc.criterion_id as "criterionId", c.id as "caseId"
+  const [specIds, ruleIds] = [parts.flatMap((p) => ('ruleId' in p ? [] : [p.specId])), parts.flatMap((p) => ('ruleId' in p ? [p.ruleId] : []))]
+  const cases = [
+    ...(await tx.named('specs.controls.cases')<Criterion & { caseId: string; number: number }>`
+      select cc.spec_id as "specId", cc.criterion_id as "criterionId", c.id as "caseId", c.number
       from test_case_criteria cc join test_cases c on c.org_id = cc.org_id and c.id = cc.case_id and c.deleted_at is null and c.status = 'active'
-      where cc.org_id = ${tx.orgId} and cc.spec_id = any(${uuids(parts.map((p) => p.specId))}::uuid[]) order by c.number`
-  ).filter((c) => wanted.has(keyOf(c)))
+      where cc.org_id = ${tx.orgId} and cc.spec_id = any(${uuids(specIds)}::uuid[])`),
+    ...(await tx.named('specs.controls.rule_cases')<{ ruleId: string; caseId: string; number: number }>`
+      select f.id as "ruleId", c.id as "caseId", c.number from ${ACCEPTED_LINKS(tx)}
+      where l.org_id = ${tx.orgId} and f.id = any(${uuids(ruleIds)}::uuid[]) and c.status = 'active'`),
+  ]
+    .filter((c) => wanted.has(keyOf(c)))
+    .sort((a, b) => a.number - b.number)
   if (cases.length === 0) return new Map()
   const results = await tx.named('specs.controls.results')<{ caseId: string; result: TellingResult; resultAt: Date; runId: string }>`
     select c.id as "caseId", e.result, e.finished_at as "resultAt", e.run_id as "runId"

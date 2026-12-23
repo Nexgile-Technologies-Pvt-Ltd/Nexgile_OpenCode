@@ -61,6 +61,8 @@ import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsProjectRef } from '../authz.ts'
+import type { CodeRefusal } from '../rule-evidence/check.ts'
+import { codeLabel, codeUrl, type CheckedCode } from '../rule-evidence/rows.ts'
 import { checkSourceTarget, foundOr, headingsOf, insertSources, livePlaces, PROBLEM_TEXT, QuotedFiles, recordSourcesAdded, SourceRefused, type CheckedSource, type RequirementSourcesEnv, type SourceReader } from '../requirement-sources.ts'
 import type { DeputiesAt } from '../deputies/store.ts'
 import { decideRule, keepRuleOfNow, requireRuleDecisions, ruleColumns, ruleThere, ruleWithCode, type RuleDecisionsEnv, type RuleWithCode } from './behaviour.ts'
@@ -149,7 +151,7 @@ export interface CheckedSide {
 
 /** 422 `source_refused` for the sides of a point: `details.sides` says which, by their place in the list. */
 export class SidesRefused extends ApiError {
-  constructor(readonly refused: ReadonlyArray<{ index: number; problem: RequirementSourceProblem }>) {
+  constructor(readonly refused: ReadonlyArray<{ index: number } & CodeRefusal>) {
     super('source_refused', PROBLEM_TEXT[refused[0]!.problem], { details: { problem: refused[0]!.problem, sides: refused.map((r) => ({ index: r.index, problem: r.problem })) } })
   }
 }
@@ -162,7 +164,20 @@ export function passageOf(source: string, words: string | null, passages: readon
 /** The thing a side names, as `passageOf` and the stored rows write it. */
 export const sourceName = (s: { kind: OpenPointSideKind; fileId: string | null; documentId: string | null; url: string | null; refId: string | null }) => [s.kind, s.fileId ?? s.documentId ?? s.url ?? s.refId ?? ''].join(' ')
 
-async function checkSide(tx: OrgTx, reader: SourceReader, projectId: string, body: OpenPointSideBody, files: QuotedFiles): Promise<CheckedSide> {
+/** DBR-7: lines of a test that says something else than a rule, compared with the file before the transaction (`checkCodeSources`). */
+export interface CodeSide {
+  code: CheckedCode
+}
+export type NewSide = OpenPointSideBody | CodeSide
+
+async function codeSide(tx: OrgTx, projectId: string, code: CheckedCode): Promise<CheckedSide> {
+  const quote = cut(code.text ?? '', L.saysChars)
+  const side = { kind: 'code' as const, documentId: null, fileId: null, fileVersion: null, refId: null, url: await codeUrl(tx, projectId, code), label: codeLabel(code), headingPath: [], quote }
+  return { side, datedOn: null, passage: passageOf(sourceName(side), quote) }
+}
+
+async function checkSide(tx: OrgTx, reader: SourceReader, projectId: string, body: NewSide, files: QuotedFiles): Promise<CheckedSide> {
+  if ('code' in body) return codeSide(tx, projectId, body.code)
   const datedOn = body.datedOn ?? null
   const { target } = body
   if (target.kind === 'document') {
@@ -199,7 +214,7 @@ async function checkSide(tx: OrgTx, reader: SourceReader, projectId: string, bod
 }
 
 /** Every side with the person's rights; those that cannot be are refused together (`SidesRefused`). */
-export async function checkSides(tx: OrgTx, reader: SourceReader, projectId: string, sides: readonly OpenPointSideBody[]): Promise<CheckedSide[]> {
+export async function checkSides(tx: OrgTx, reader: SourceReader, projectId: string, sides: readonly NewSide[]): Promise<CheckedSide[]> {
   const files = new QuotedFiles(tx, reader, projectId)
   const out: CheckedSide[] = []
   const refused: Array<{ index: number; problem: RequirementSourceProblem }> = []
@@ -410,7 +425,7 @@ export const nextUpdate = (tx: OrgTx, now: Date) => tx.fragment`updated_at = gre
 export type NewPoint = z.output<typeof CreateOpenPointBody>
 
 export interface CreatePointInput {
-  body: Omit<NewPoint, 'links' | 'evenIfThere'> & { evenIfThere?: boolean | undefined }
+  body: Omit<NewPoint, 'links' | 'evenIfThere' | 'sides'> & { sides: readonly NewSide[]; evenIfThere?: boolean | undefined }
   links: readonly PlacedLink[]
   /** IMP-7: the files of an oddity as they were read (`readPlaces`): `body.code` is what was named, and nothing reads it here. */
   places?: readonly OddityPlace[] | undefined

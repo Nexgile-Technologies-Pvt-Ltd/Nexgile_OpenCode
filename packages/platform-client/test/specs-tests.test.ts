@@ -317,10 +317,16 @@ describe('TST-7: regression tests from bugs', () => {
 })
 
 describe('SPECS_TESTS_ROUTES', () => {
-  const ids = Object.keys(ROUTES).filter((id) => id.startsWith('specs.testCases.') || id.startsWith('specs.testRuns.') || id.startsWith('specs.testExecutions.'))
+  const ids = Object.keys(ROUTES).filter((id) => id.startsWith('specs.testCases.') || id.startsWith('specs.testCaseRules.') || id.startsWith('specs.testRuns.') || id.startsWith('specs.testExecutions.'))
 
-  test('twenty-nine routes, in ROUTES', () => {
+  test('thirty-seven routes, in ROUTES', () => {
     expect(ids.sort()).toEqual([
+      'specs.testCaseRules.decide',
+      'specs.testCaseRules.find',
+      'specs.testCaseRules.link',
+      'specs.testCaseRules.list',
+      'specs.testCaseRules.ofCase',
+      'specs.testCaseRules.unlink',
       'specs.testCases.attachments',
       'specs.testCases.bulk',
       'specs.testCases.comment',
@@ -331,6 +337,8 @@ describe('SPECS_TESTS_ROUTES', () => {
       'specs.testCases.executions',
       'specs.testCases.get',
       'specs.testCases.history',
+      'specs.testCases.import',
+      'specs.testCases.importTools',
       'specs.testCases.list',
       'specs.testCases.update',
       'specs.testExecutions.attachments',

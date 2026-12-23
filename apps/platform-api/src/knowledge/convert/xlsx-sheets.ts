@@ -8,7 +8,7 @@ import { columnIndex, richText, storedCells, unescapeXml, xmlAttribute, type Sto
 import { readInPieces } from './office-package.ts'
 import { MAX_FORMULA_LINES, SheetFormulas } from './xlsx-formulas.ts'
 import { shownNumber } from './xlsx-values.ts'
-import { areaOf, areasOf, isOn, oneLine, openWorkbook, type Area, type Remark, type WorkbookFacts, type WorkbookParts } from './xlsx-workbook.ts'
+import { allLines, areaOf, areasOf, isOn, oneLine, openWorkbook, type Area, type Remark, type WorkbookFacts, type WorkbookParts } from './xlsx-workbook.ts'
 
 /** Filled cells of a workbook that are read at most. */
 export const MAX_FILLED_CELLS = 100_000
@@ -110,20 +110,25 @@ const NOT_CALCULATED = '(not calculated)'
 const isCalculated = ({ type, value }: Pick<StoredCell, 'type' | 'value'>) => type === 'str' || (value !== undefined && value !== '')
 
 /** A cell's value as Excel shows it; the place of its string for one that names a shared string. */
-function valueOf({ type, style, value, formula }: StoredCell, { formats, since1904 }: WorkbookParts): Pick<Cell, 'text' | 'kind'> | { string: number } {
-  const text = (words: string) => ({ text: words, kind: 'text' as const })
+function valueOf({ type, style, value, formula }: StoredCell, { formats, since1904 }: WorkbookParts, words: (text: string) => string): Pick<Cell, 'text' | 'kind'> | { string: number } {
+  const text = (value: string) => ({ text: value, kind: 'text' as const })
   if (type === 's') return value === undefined ? text('') : { string: Number(value) }
   if (value === undefined || value === '') return text(formula && !isCalculated({ type, value }) ? NOT_CALCULATED : '')
   if (type === 'b') return text(isOn(value) ? 'TRUE' : 'FALSE')
   // a date as text, with a time only when it has one
   if (type === 'd') return { text: value.replace(/T00:00(:00(\.0+)?)?Z?$/, '').replace('T', ' '), kind: 'date' }
-  if (type !== 'n' || !Number.isFinite(Number(value))) return text(oneLine(value))
+  if (type !== 'n' || !Number.isFinite(Number(value))) return text(words(value))
   const shown = shownNumber(Number(value), formats[style], since1904)
   return { text: shown.text, kind: shown.isDate ? 'date' : 'number' }
 }
 
-export function readWorkbook(bytes: Uint8Array, maxCells = MAX_FILLED_CELLS): Workbook {
+/**
+ * `lines`: a cell of several lines keeps them, instead of having them as one. `unseen`: words that nobody sees stand
+ * between their marks, for a caller that hands the text to `leaveOut`; for all others they are words as any other.
+ */
+export function readWorkbook(bytes: Uint8Array, maxCells = MAX_FILLED_CELLS, { lines = false, unseen = false }: { lines?: boolean; unseen?: boolean } = {}): Workbook {
   const workbook = openWorkbook(bytes)
+  const words = lines ? allLines : oneLine
   /** The cells that wait for a shared string, by the string's place. */
   const waiting = new Map<number, Cell[]>()
   /** The cells of text, by the style that says how they look and the sheet's areas that something else may colour. */
@@ -165,11 +170,11 @@ export function readWorkbook(bytes: Uint8Array, maxCells = MAX_FILLED_CELLS): Wo
       for (const stored of storedCells(xml)) {
         column = stored.ref ? columnIndex(stored.ref.replace(/[^A-Za-z]/g, '')) : column + 1
         if (stored.formula && column >= 0) formulas.push([column, stored])
-        const value = valueOf(stored, workbook)
+        const value = valueOf(stored, workbook, words)
         if (column < 0 || ('text' in value && value.text === '')) continue
         const cell: Cell = 'text' in value ? { column, ...value } : { column, text: '', kind: 'text' }
         cells.push(cell)
-        if (cell.kind === 'text') looks.set(cell, { style: stored.style, row: number, coloured })
+        if (unseen && cell.kind === 'text') looks.set(cell, { style: stored.style, row: number, coloured })
         if ('string' in value) places.push([value.string, cell])
       }
       if (cells.length === 0 && formulas.length === 0) return
@@ -197,11 +202,11 @@ export function readWorkbook(bytes: Uint8Array, maxCells = MAX_FILLED_CELLS): Wo
     eachElement(bytes, workbook.stringsPath, ['si'], (_, xml) => {
       const cells = waiting.get(place++)
       if (!cells) return
-      const text = oneLine(richText(xml))
+      const text = words(richText(xml))
       for (const cell of cells) {
         const look = looks.get(cell)
         const passages = look && workbook.looks.passages(xml, look.style, isColoured(cell, look))
-        cell.text = passages ? oneLine(passages) : text
+        cell.text = passages ? words(passages) : text
         if (passages) looks.delete(cell)
       }
     })

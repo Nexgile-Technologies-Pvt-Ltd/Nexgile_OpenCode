@@ -83,10 +83,12 @@ export interface CaseFilters {
   workItem: string | null
   /** `cart:2.3`. */
   criterion: string | null
+  /** DBR-7: only the cases that no rule and no criterion is linked to or proposed for. */
+  noRule: boolean
   group: TestCaseGroup
 }
 
-export const NO_FILTERS: CaseFilters = { q: '', status: null, result: null, assignee: null, label: null, workItem: null, criterion: null, group: 'none' }
+export const NO_FILTERS: CaseFilters = { q: '', status: null, result: null, assignee: null, label: null, workItem: null, criterion: null, noRule: false, group: 'none' }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ITEM_KEY = /^[A-Z][A-Z0-9]{1,5}-\d{1,6}$/
@@ -110,6 +112,7 @@ export function filtersOf(search: string): CaseFilters {
     label: label && UUID.test(label) ? label : null,
     workItem: workItem && ITEM_KEY.test(workItem) ? workItem : null,
     criterion: criterion && CRITERION.test(criterion) ? criterion : null,
+    noRule: p.get('rule') === 'none',
     group: group && (TEST_CASE_GROUPS as readonly string[]).includes(group) ? (group as TestCaseGroup) : 'none',
   }
 }
@@ -124,6 +127,7 @@ export function filtersSearch(f: CaseFilters): string {
   if (f.label) p.set('label', f.label)
   if (f.workItem) p.set('workItem', f.workItem)
   if (f.criterion) p.set('criterion', f.criterion)
+  if (f.noRule) p.set('rule', 'none')
   if (f.group !== 'none') p.set('group', f.group)
   const s = p.toString()
   return s ? `?${s}` : ''
@@ -140,13 +144,14 @@ export function listQuery(f: CaseFilters, cursor?: string | null): Record<string
     ...(f.label ? { label: f.label } : {}),
     ...(f.workItem ? { workItem: f.workItem } : {}),
     ...(f.criterion ? { criterion: f.criterion } : {}),
+    ...(f.noRule ? { noRule: 'true' } : {}),
     ...(f.group !== 'none' ? { groupBy: f.group } : {}),
     ...(cursor ? { cursor } : {}),
   }
 }
 
 export function hasFilters(f: CaseFilters): boolean {
-  return f.q.trim() !== '' || f.status !== null || f.result !== null || f.assignee !== null || f.label !== null || f.workItem !== null || f.criterion !== null
+  return f.q.trim() !== '' || f.status !== null || f.result !== null || f.assignee !== null || f.label !== null || f.workItem !== null || f.criterion !== null || f.noRule
 }
 
 // ---- grouping ----
@@ -355,8 +360,9 @@ export function historyLine(e: Pick<TestCaseEvent, 'field' | 'old' | 'new'>, wor
   const list = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').join(', ') : '')
   const text = (v: unknown) => (typeof v === 'string' ? v : '')
   if (e.field === 'created') {
-    const status = (e.new as { status?: unknown } | null)?.status
-    return { key, values: { status: typeof status === 'string' ? words.status(status) : '' } }
+    const { status, importedFrom } = (e.new ?? {}) as { status?: unknown; importedFrom?: unknown }
+    const values = { status: typeof status === 'string' ? words.status(status) : '' }
+    return typeof importedFrom === 'string' ? { key: 'specs.tests.history.imported', values: { ...values, tool: importedFrom } } : { key, values }
   }
   if (e.field === 'status') return { key, values: { from: words.status(text(e.old)), to: words.status(text(e.new)) } }
   if (e.field === 'title') return { key, values: { from: text(e.old), to: text(e.new) } }
@@ -368,6 +374,8 @@ export function historyLine(e: Pick<TestCaseEvent, 'field' | 'old' | 'new'>, wor
     const to = text(e.new)
     return to ? { key, values: { to: words.person(to) } } : { key: 'specs.tests.history.defaultAssigneeNone', values: {} }
   }
+  // DBR-7: one rule at a time, by its id or its first words
+  if (e.field === 'rules') return text(e.new) ? { key: 'specs.tests.history.ruleLinked', values: { rule: text(e.new) } } : { key: 'specs.tests.history.ruleUnlinked', values: { rule: text(e.old) } }
   if (e.field === 'labels' || e.field === 'workItems' || e.field === 'criteria') return { key, values: { from: list(e.old) || '—', to: list(e.new) || '—' } }
   return { key, values: { field: e.field } }
 }

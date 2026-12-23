@@ -6,6 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { TestCase, TestCaseSummary } from '@nexgile/platform-client'
 import {
+  CASES_PAGE,
   caseFaults,
   draftedFromChat,
   draftsOf,
@@ -40,6 +41,7 @@ function summary(n: number, overrides: Partial<TestCaseSummary> = {}): TestCaseS
     defaultAssignee: null,
     labels: [],
     stepCount: 2,
+    origin: null,
     version: 1,
     createdAt: '2026-12-19T00:00:00.000Z',
     updatedAt: '2026-12-19T00:00:00.000Z',
@@ -76,6 +78,10 @@ describe('filters in the address', () => {
     expect(filtersSearch(filtersOf('?result=fail'))).toBe('?result=fail')
     expect(hasFilters(filtersOf('?result=fail'))).toBe(true)
     expect(filtersOf('?result=lost')).toEqual(NO_FILTERS)
+    // DBR-7: the cases that no rule is linked to
+    const noRule = filtersOf('?rule=none&status=draft')
+    expect([noRule.noRule, filtersSearch(noRule), hasFilters(filtersOf('?rule=none')), listQuery(noRule)]).toEqual([true, '?status=draft&rule=none', true, { limit: CASES_PAGE, status: 'draft', noRule: 'true' }])
+    expect([filtersOf('?rule=REQ-1'), listQuery(NO_FILTERS)]).toEqual([NO_FILTERS, { limit: CASES_PAGE }])
   })
 
   test('the list query: limit 100, groupBy only when grouped, the cursor of a next page', () => {
@@ -181,11 +187,15 @@ describe('the case page', () => {
     expect(historyLine({ field: 'description', old: { chars: 0 }, new: { chars: 40 } })).toEqual({ key: 'specs.tests.history.description', values: { field: 'description' } })
     expect(historyLine({ field: 'labels', old: ['a', 'b'], new: ['b'] })).toEqual({ key: 'specs.tests.history.labels', values: { from: 'a, b', to: 'b' } })
     expect(historyLine({ field: 'labels', old: [], new: ['smoke'] })).toEqual({ key: 'specs.tests.history.labels', values: { from: '—', to: 'smoke' } })
+    expect(historyLine({ field: 'rules', old: null, new: 'REQ-1' })).toEqual({ key: 'specs.tests.history.ruleLinked', values: { rule: 'REQ-1' } })
+    expect(historyLine({ field: 'rules', old: 'REQ-1', new: null })).toEqual({ key: 'specs.tests.history.ruleUnlinked', values: { rule: 'REQ-1' } })
     expect(historyLine({ field: 'something_new', old: null, new: null }).key).toBe('specs.tests.history.other')
     // the page's words for a status and a person; an assignee taken off has its own sentence
     const words = { status: (s: string) => s.toUpperCase(), person: (id: string) => (id === ID(7) ? 'Eddie' : 'someone') }
     expect(historyLine({ field: 'status', old: 'draft', new: 'active' }, words).values).toEqual({ from: 'DRAFT', to: 'ACTIVE' })
     expect(historyLine({ field: 'created', old: null, new: { status: 'draft', fields: ['title', 'steps'] } }, words)).toEqual({ key: 'specs.tests.history.created', values: { status: 'DRAFT' } })
+    // DBR-7: from a file of another tool
+    expect(historyLine({ field: 'created', old: null, new: { status: 'draft', fields: ['title', 'steps'], importedFrom: 'qTest' } }, words)).toEqual({ key: 'specs.tests.history.imported', values: { status: 'DRAFT', tool: 'qTest' } })
     expect(historyLine({ field: 'defaultAssignee', old: null, new: ID(7) }, words)).toEqual({ key: 'specs.tests.history.defaultAssignee', values: { to: 'Eddie' } })
     expect(historyLine({ field: 'defaultAssignee', old: ID(7), new: null }, words)).toEqual({ key: 'specs.tests.history.defaultAssigneeNone', values: {} })
   })

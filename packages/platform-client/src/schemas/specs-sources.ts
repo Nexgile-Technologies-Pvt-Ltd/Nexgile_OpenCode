@@ -97,6 +97,8 @@ export type RequirementSourceFileState = (typeof REQUIREMENT_SOURCE_FILE_STATES)
  */
 export const CODE_SOURCE_STATES = ['unchecked', 'checked', 'wrong', 'changed', 'gone'] as const
 export type CodeSourceState = (typeof CODE_SOURCE_STATES)[number]
+/** DBR-7: lines of a test, and whether its file says that it runs: one that is switched off proves nothing. */
+export const TEST_CODE_STATES = ['on', 'off'] as const
 
 export const REQUIREMENT_SOURCE_LIMITS = {
   anchorChars: 200,
@@ -172,6 +174,8 @@ export const REQUIREMENT_SOURCE_PROBLEMS = [
   'too_many_lines',
   /** The lines have more characters than one source may hold. */
   'lines_too_long',
+  /** DBR-7: the lines are of a test that its file switches off (`details.places`: with which line). */
+  'test_off',
   // DSI-5, frames in Figma
   /** The address is not that of a frame in Figma. */
   'link_invalid',
@@ -360,6 +364,8 @@ export const RequirementSourceCode = z.strictObject({
   changedAt: Timestamp.nullable(),
   /** A forced push took the commit out of the default branch: `text` is what is left of it. */
   commitGone: z.boolean(),
+  /** DBR-7: the lines are a test's; `off`: somebody switched it off, so no rule counts as read by it. Absent for other code. */
+  test: z.enum(TEST_CODE_STATES).optional(),
   /** Of a `changed` one: what stands in the place of the lines now. */
   now: z
     .strictObject({

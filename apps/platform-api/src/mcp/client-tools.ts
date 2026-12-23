@@ -108,6 +108,8 @@
  * and `compare_code_releases` (the code of the project's releases), for the same callers.
  * CIX-8 adds the read tool `read_code_file_as_rules` (a process or a decision table of a repository in words; coding agents
  * have it too).
+ * DBR-7 adds the chat's `propose_test_links` (which rule a test case checks, which waits on the page of the tests for a
+ * person), chat-only.
  */
 import { AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES, AGENT_PROMPT_NAMED_ONLY_TOOL_NAMES } from '@nexgile/platform-client'
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_PROGRAM_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
@@ -194,6 +196,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_move',
   'propose_delete',
   'propose_test_cases',
+  'propose_test_links',
   'propose_work_item_changes',
   'propose_wireframe',
   'propose_contract',

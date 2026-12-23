@@ -1884,6 +1884,37 @@ function testCaseFixture(
   }
 }
 
+/** DBR-7: a test case of A for which the agent proposed the secret rule of A's feature. */
+function testCaseRuleFixture(
+  make: (l: { projectId: string; caseId: string; ruleId: string; linkId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown },
+): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const rule = ruleChangeFixture((c) => ({ params: { orgId: ctx.orgA.id, ...c } }))
+      const { input: of, ids } = await rule.setup!(ctx)
+      const { ruleId } = of.params as { ruleId: string }
+      const owner = ctx.members.A.owner.userId
+      const env: TestsEnv = { audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now }
+      const linkId = Bun.randomUUIDv7()
+      const reason = 'A secret reason of the agent'
+      const made = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const [{ projectId }] = (await tx.named('test.rule_project')<{ projectId: string }>`select project_id as "projectId" from feature_rules where org_id = ${ctx.orgA.id} and id = ${ruleId}`) as [{ projectId: string }]
+          const row = await createTestCase(tx, env, { userId: owner, source: 'person' }, projectId, { title: 'A secret case of a rule', steps: [{ action: 'A secret action', expected: 'A secret result' }] })
+          await tx.named('test.rule_link')`
+            insert into test_case_rules (id, org_id, project_id, case_id, rule_id, status, reason, source, created_by, created_at)
+            values (${linkId}, ${ctx.orgA.id}, ${projectId}, ${row.id}, ${ruleId}, 'proposed', ${reason}, 'agent', ${owner}, now())`
+          return { projectId, caseId: row.id }
+        },
+        { userId: owner },
+      )
+      const input = make({ ...made, ruleId, linkId }, ctx)
+      return { input, ids: [...ids, made.caseId, linkId, reason, 'A secret case of a rule'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /**
  * TST-3: a run of A's test case (its name and environment A's), started by a Fail with A's comment, and a ready
  * evidence file of the execution (its row only).
@@ -4577,6 +4608,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.testCases.list': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, query: { q: 'secret', groupBy: 'label' } })),
   'specs.testCases.create': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, body: { title: 'Made by B', steps: [{ action: 'B acts', expected: 'B sees' }] } })),
   'specs.testCases.bulk': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, body: { ids: [c.caseId], status: 'deprecated' } })),
+  'specs.testCases.importTools': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId } })),
+  // the file is text/csv, which the caller here does not send; the 404 comes before the file is read
+  'specs.testCases.import': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, query: { tool: 'qTest' } })),
+  'specs.testCaseRules.list': testCaseRuleFixture((l, ctx) => ({ params: { orgId: A(ctx), projectId: l.projectId } })),
+  'specs.testCaseRules.decide': testCaseRuleFixture((l, ctx) => ({ params: { orgId: A(ctx), projectId: l.projectId }, body: { decision: 'accept', linkIds: [l.linkId] } })),
+  'specs.testCaseRules.find': testCaseRuleFixture((l, ctx) => ({ params: { orgId: A(ctx), projectId: l.projectId }, query: { q: 'secret' } })),
+  'specs.testCaseRules.ofCase': testCaseRuleFixture((l, ctx) => ({ params: { orgId: A(ctx), caseId: l.caseId } })),
+  'specs.testCaseRules.link': testCaseRuleFixture((l, ctx) => ({ params: { orgId: A(ctx), caseId: l.caseId, ruleId: l.ruleId } })),
+  'specs.testCaseRules.unlink': testCaseRuleFixture((l, ctx) => ({ params: { orgId: A(ctx), caseId: l.caseId, ruleId: l.ruleId } })),
   'specs.testCases.criteria': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, query: { specId: c.specId } })),
   'specs.testCases.get': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
   'specs.testCases.update': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId }, body: { version: 1, title: 'Renamed by B' } })),

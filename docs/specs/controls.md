@@ -70,8 +70,8 @@ case counts when it is Active and not deleted, and checks one of them:
 | --- | --- |
 | An acceptance criterion | The cases linked to it |
 | A requirement | The cases of its criteria. Each criterion needs one, so a criterion that is added later has no proof until it is tested |
-| A rule of a [feature](features.md) | The cases of the criteria with which specs changed the rule, except specs that were canceled or deleted |
-| A heading, or a rule no spec changed | None. Only a proof that a person adds can prove it |
+| A rule of a [feature](features.md) | The cases that a person linked to the rule itself ([tests.md](tests.md#cases-and-rules)), and those of the criteria with which specs changed the rule, except specs that were canceled or deleted. Each such criterion still needs one |
+| A heading, or a rule that no case is linked to and no spec changed | None. Only a proof that a person adds can prove it |
 
 Of each case the last result counts that is Pass, Fail or Blocked. A result that was skipped or is invalid says nothing, and a deleted run
 does not count: the result before it does.

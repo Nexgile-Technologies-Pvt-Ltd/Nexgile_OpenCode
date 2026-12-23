@@ -63,6 +63,8 @@ function rowText(row: LeftOutRow): string {
       return 'more than there is room for'
     case 'project_document':
       return "of the project's own documents"
+    case 'tests':
+      return row.files === 1 ? 'test' : 'tests (documents describe the code they check)'
   }
 }
 

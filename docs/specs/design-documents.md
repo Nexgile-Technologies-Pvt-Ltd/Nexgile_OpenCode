@@ -448,7 +448,8 @@ reverse engineering run can leave out what is covered and name what is not.
   system design document bound to it, are not counted.
 - **The files not counted** (CIX-1) each have one reason: the code index's
   ([what is left out](../cloud/code-index.md#what-is-left-out)), or `project_document` for the project's own documents
-  above. The answer has them as `leftOut`: how many, and rows of a `reason`, a `label` (an extension or a folder) and
+  above, or `tests` for tests and what belongs to them (DBR-7): a test documents nothing by itself, and the rules it says are named
+  as evidence of a feature ([rule-evidence.md](rule-evidence.md#a-test-as-evidence)). The answer has them as `leftOut`: how many, and rows of a `reason`, a `label` (an extension or a folder) and
   its `files`, at most 40; counted and left out together are the branch's files. Coverage
   reads no file's text: a file that only its first lines or its bytes rule out is left out once a cloud workspace of the
   repository has indexed it and its runner has said so. `manyUnknown` is true when

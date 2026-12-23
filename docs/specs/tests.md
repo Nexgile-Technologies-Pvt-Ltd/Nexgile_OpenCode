@@ -54,7 +54,8 @@ their notifications (`specs.test_case.assigned`); a mention tells the person men
 
 The **Tests** tab of a spec project (`/o/<organisation>/specs/<project>/tests`, `apps/web/src/specs/tests/`) is shown
 to everyone with a role on the project while the organisation's Tests are on. Its sub-tabs are **Test cases**,
-**Test runs** ([Test runs](#test-runs)) and **Bugs** ([Bugs in the web app](#bugs-in-the-web-app)).
+**Test runs** ([Test runs](#test-runs)), **Bugs** ([Bugs in the web app](#bugs-in-the-web-app)) and **Rules**
+([Cases and rules](#cases-and-rules)).
 
 **The list** (`TestCasesPage.tsx`):
 
@@ -63,7 +64,8 @@ to everyone with a role on the project while the organisation's Tests are on. It
   and **Collapse all** fold every group. A group's count is the whole filtered list's, so **Show more** never changes it.
 - The filters are in the address: a copied link, Back and a reload show the same list. A filter by the work item or
   the acceptance criterion a case checks (`?workItem=NEX-12`, `?criterion=cart:2.3`, the links of the requirements
-  page) shows as a chip that removes it. **Clear filters** removes them all.
+  page) shows as a chip that removes it, and so does the one for cases without a rule or a criterion (`?rule=none`). **Clear
+  filters** removes them all.
 - Editors and up tick cases (or **Select every case shown**) and change them at once: **Set status**, **Set default
   assignee**, **Add labels**, **Remove a label**, then **Apply**. It is all or nothing: if a ticked case was deleted
   meanwhile, nothing changes, the case is named and unticked, and **Apply** again does the rest. Admins and Owners
@@ -182,6 +184,85 @@ reviewer sees the criteria without a test at a glance. Draft and deprecated case
 
 The page reads `GET /spec-projects/:projectId/test-criteria?specId=` (above); the link and the screen reader's words
 ("2 active test cases check criterion 2.3") come with each count.
+
+## Cases from another tool
+
+Many teams have their test cases in qTest, ALM or Zephyr. **Import** on the list (DBR-7, Editors and up) makes cases from a file that such a tool
+exported, CSV or Excel (`.xlsx`). Nexgile does not connect to the tool.
+
+1. **Choose the file.** The dialog says what it holds: the sheets, the columns with their first values, and how many cases.
+2. **Say what each column is**: the case's key in the other tool and its title (both required), folder, description, preconditions,
+   step, test data of a step, expected result, requirements, web address. Nexgile proposes them: first the columns that the last import from
+   this tool used in this project, or else the headings that exports of the three tools usually have. Any other tool works too, under the name you give it.
+   Steps can stand in rows of their own, or all in one cell, numbered or a line each. A key can count within its folder only, for ALM's
+   test names.
+3. **Look at the preview.** It is read again after each choice: the first cases as they will be, how many are new, updated and
+   unchanged, and each row that cannot be read, with its number and the reason. Nothing is stored yet.
+4. **Import.** The new cases are **drafts**, because nobody here has read them. The columns are kept for the next import from this tool
+   (for the 20 tools used last).
+
+**A row that cannot be read** leaves out its case and no other one: a case without half of its steps would look complete. A key that
+comes a second time further down is left out too. The dialog lists the first 200 rows and counts all.
+
+**The old key stays with the case**: the list and the case's page show the tool and the key, as a link when the file has an address or you gave
+a pattern with `{key}`. The list's search finds a case by its old key and by its folder there. The case's page also has the folder and what the case was linked to there, as text.
+
+**The same file again** updates the cases by their key and makes none twice. Nexgile compares each part (title, description, preconditions, steps) with
+what the last import wrote:
+
+| Changed | What happens |
+|---|---|
+| Only in the file | The case gets it, with an entry in its history |
+| Only here | It stays as it is here |
+| In both | It stays as it is here, and the dialog names the case and the part. **Take these parts from the file instead** takes the file's |
+| The case was deleted here | It stays deleted. **Also bring back the test cases that were deleted here** makes a new draft |
+
+Status, assignee, labels, work items and criteria are never changed by an import, and a part that the file has no column for stays.
+
+**Limits**: 5,000 cases in a project (with those that are there), 50,000 rows and 10 MB in a file. A file with more new cases than the project has room for
+is refused as a whole, and the dialog says how many there is room for.
+
+**What is not kept.** The file itself is not stored. Secrets are hidden in what is stored, and personal data as the organisation's
+rules say it ([personal-data.md](personal-data.md)): hidden, or the case is left out and its row named.
+
+An import is one entry in the project's activity and in the audit log (`specs.test_cases.imported`), with counts only. It starts no
+automation for its cases. Somebody with a part of the project only cannot import: cases belong to the whole project.
+
+## Cases and rules
+
+A criterion belongs to a spec. The rules of a system that runs already stand in [feature documents](features.md), and its tests check
+these. So a case can be linked to a **rule** of a feature document as well (DBR-7).
+
+- **The agent proposes, a person decides.** The tab **Rules** (`/tests/links`) says how many cases have no rule and no criterion.
+  **Ask the agent for proposals** opens a chat with the request filled in. The agent reads these cases and the features, and proposes a rule
+  with its reason ([`propose_test_links`](mcp.md#propose_test_links)). It leaves out a case that no rule fits.
+- **Decide in groups.** The tab lists the proposals by feature and rule. Accept or decline all of a rule at once, or tick what you want and
+  decide that. Editors and up decide, everyone else reads. The first 200 are listed, and the next ones follow.
+- **On the case's page**, **Rules of features it checks** has the accepted ones and the proposals. Editors find a rule by its words, its ID or
+  the feature's name and link it at once, or unlink one.
+- **A declined or unlinked rule** is not proposed for the case again. A person can still link it.
+- **A rule that left the document** shows "Not in the feature any more" and counts nowhere. When it comes back, so does the link.
+
+A case has at most 20 rules, with the proposals. Each link and each decision is in the case's history and in the audit log, without the words of the rule or the
+reason. Somebody with a part of the project does not see links: a rule can be of a feature that is not theirs.
+
+**Where an accepted link counts.** [What a change touches](impact.md): the case is listed, and the rule is one with a test.
+[The Connected tab](features.md#everything-connected-to-a-feature) of the feature lists the case. [Controls](controls.md#which-tests-count): it is a test of a rule that a control is linked to. It does not
+count in the figures of a requirements page, a release or a regression run, which go by criteria.
+
+### The import and the rules in the API
+
+| Route | Right | What it does |
+|---|---|---|
+| `GET /spec-projects/:projectId/test-cases/imports` | `tests.read` | The tools this project imported from, the last one first, with the columns each used |
+| `POST /spec-projects/:projectId/test-cases/imports` | `tests.write` | The file as the body (`text/csv` or the type of `.xlsx`), the mapping in the query (`tool`, `sheet`, `key`, `title`, `action`, …). `check=true` stores nothing and answers what an import would do. `overwrite=true` and `again=true` as in the table above. 30 files a minute. A refusal is 400 `validation_failed` with `details.reason` |
+| `GET /spec-projects/:projectId/test-cases/rule-links?documentId=` | `tests.read` | The proposals that wait, by feature and rule (the first 200, `total` with all), the features with their counts, and how many cases have no rule |
+| `POST /spec-projects/:projectId/test-cases/rule-links/decisions` | `tests.write` | `decision` `accept` or `decline` for up to 200 `linkIds`; answers `decided` and `skipped` |
+| `GET /spec-projects/:projectId/test-cases/rules?q=` | `tests.read` | The project's rules with all of these words, at most 50 |
+| `GET /test-cases/:caseId/rules` | `tests.read` | The rules of a case |
+| `PUT`, `DELETE /test-cases/:caseId/rules/:ruleId` | `tests.write` | Link a rule or accept its proposal; unlink it or decline its proposal. Both can be sent twice |
+
+`GET /spec-projects/:projectId/test-cases` takes `noRule=true` for the cases that no rule and no criterion is linked to or proposed for.
 
 ## Test runs
 
@@ -614,7 +695,9 @@ is deleted. Nothing happens in Tests while it is off, so no automation starts on
 settings' **Test accounts** tab is hidden and its routes answer 403 `feature_disabled` too; its approval and values
 are kept. The agent's drafting
 has its own switch, `specs.agent_test_cases` ([kill-switches.md](../runbooks/kill-switches.md#specsagent_test_cases)),
-which takes only `propose_test_cases` away. **Draft test cases** and **Draft from requirements** show only while
+which takes only `propose_test_cases` away. The import has `specs.test_case_import`
+([kill-switches.md](../runbooks/kill-switches.md#specstest_case_import)), the rules of cases `specs.test_case_rules`
+([kill-switches.md](../runbooks/kill-switches.md#specstest_case_rules)). **Draft test cases** and **Draft from requirements** show only while
 `specs.agent_chat`, `specs.agent_writes`, `specs.tests` and `specs.agent_test_cases` are all on.
 
 Run with agent has its own switch too, `specs.tests_agent` ([kill-switches.md](../runbooks/kill-switches.md#specstests_agent)):

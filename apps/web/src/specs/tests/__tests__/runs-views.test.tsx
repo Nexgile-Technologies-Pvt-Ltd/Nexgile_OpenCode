@@ -165,7 +165,7 @@ function form(extra: Partial<AddResultFormProps> = {}): string {
 }
 
 function caseSummary(n: number, status: TestCaseSummary['status']): TestCaseSummary {
-  return { id: ID(300 + n), key: `TC-${n}`, number: n, projectId: ID(900), title: `Case ${n}`, status, defaultAssignee: null, labels: [], stepCount: 1, version: 1, createdAt: '2026-12-19T10:00:00.000Z', updatedAt: '2026-12-19T10:00:00.000Z' }
+  return { id: ID(300 + n), key: `TC-${n}`, number: n, projectId: ID(900), title: `Case ${n}`, status, defaultAssignee: null, labels: [], stepCount: 1, origin: null, version: 1, createdAt: '2026-12-19T10:00:00.000Z', updatedAt: '2026-12-19T10:00:00.000Z' }
 }
 
 function picker(extra: Partial<CasePickerViewProps> = {}): string {

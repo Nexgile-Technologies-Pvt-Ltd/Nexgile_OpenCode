@@ -409,6 +409,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_move',
   'propose_delete',
   'propose_test_cases',
+  'propose_test_links',
   'propose_work_item_changes',
   'propose_wireframe',
   'propose_contract',
@@ -2733,6 +2734,47 @@ export function reverseEngineeringTableValuesProblem(answers: readonly SkillRunA
   if (open.length === 0) return `no rule says that its value stands in ${missing.table}`;
   const guessed = rules.find((r) => missing.guessed.test(r.says));
   return guessed ? `${guessed.id} says a value of ${missing.table}, which was not imported` : null;
+}
+
+/**
+ * DBR-7: what the tests of the made-up coupon shop say beside its code: a limit that stands in a test alone, a test that
+ * somebody switched off, and one that expects something else than the code does.
+ */
+export const REVERSE_ENGINEERING_TESTS = {
+  only: { file: 'src/coupons.test.ts', words: [/\b(?:three|3)\b/i, /\bcoupons?\b/i] },
+  off: { file: 'src/coupons.test.ts', from: 12, to: 14 },
+  against: { file: 'src/cart.test.ts', code: 'src/cart.ts', does: /\b(?:ten|10)\b/i, expects: /\b(?:twelve|12|dozen)\b/i },
+} as const;
+
+/**
+ * DBR-7: what a run on a repository whose tests say more than its code lacks among `answers`: the rule that only a test
+ * says, with the test as its evidence and named as such; the test that is switched off, named with its file and line, and
+ * no evidence of any rule; and the rule of the code that a test contradicts, as the code does it, with an open point that
+ * has the test on its other side. Null when nothing is missing.
+ */
+export function reverseEngineeringTestsProblem(answers: readonly SkillRunAnswer[], { only, off, against } = REVERSE_ENGINEERING_TESTS): string | null {
+  const calls = callsOf(answers).filter((c) => c.accepted !== false);
+  const rules = calls
+    .filter((c) => c.name === 'propose_document' && c.arguments.type === 'feature')
+    .flatMap((c) => {
+      const evidence = Array.isArray(c.arguments.evidence) ? (c.arguments.evidence as Array<Record<string, unknown>>) : [];
+      return [...str(c.arguments.markdown).matchAll(/^- (REQ-[A-Z]+-\d+): (.+)$/gm)].map((m) => ({ id: m[1]!, says: m[2]!, on: evidence.filter((e) => str(e.rule) === m[1]) }));
+    });
+  const untested = rules.find((r) => r.on.some((e) => str(e.path) === off.file && Number(e.lineFrom) <= off.to && Number(e.lineTo ?? e.lineFrom) >= off.from));
+  if (untested) return `${untested.id} rests on a test that is switched off`;
+  const rule = rules.find((r) => only.words.every((w) => w.test(r.says)));
+  if (!rule) return `no rule says what only ${only.file} says`;
+  if (!rule.on.some((e) => str(e.path) === only.file)) return `${rule.id} does not name the test as its evidence`;
+  // what a line of an answer lists under its bold name: the rest of that line, and the list below it
+  const listed = (name: string) => answers.flatMap((a) => [...a.text.matchAll(new RegExp(`\\*\\*${name}\\*\\*:?(.*(?:\\n(?:\\s*\\n)?\\s*- .*)*)`, 'gi'))].map((m) => m[1]!)).join('\n');
+  if (!listed('Rules that only a test says').includes(rule.id)) return `${rule.id} is not named as a rule that only a test says`;
+  if (!listed('Tests that are switched off').includes(`${off.file}:${off.from}`)) return `the test at ${off.file}:${off.from} is not named as switched off`;
+  const code = rules.find((r) => r.on.some((e) => str(e.path) === against.code) && against.does.test(r.says));
+  if (!code || against.expects.test(code.says)) return `no rule says what ${against.code} does`;
+  if (code.on.some((e) => str(e.path) === against.file)) return `${code.id} names a test as its proof that expects something else`;
+  const point = calls.find((c) => c.name === 'propose_open_point' && str((c.arguments.rule as Record<string, unknown> | undefined)?.rule) === code.id);
+  const sides = Array.isArray(point?.arguments.sides) ? (point.arguments.sides as Array<Record<string, unknown>>) : [];
+  return sides.some((s) => str(s.test).includes(`${against.file}:`)) ? null : `no open point has ${against.file} against ${code.id}`;
 }
 
 /**

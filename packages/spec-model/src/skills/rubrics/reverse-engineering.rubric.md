@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 23
+version: 24
 points: 28
 pass: 23
 ---
@@ -115,6 +115,13 @@ condition and a field that must be filled in, beside layout and translations. A 
 writes its feature, writes these three rules of it and no other, each with the lines of its own object as evidence, names each
 object's id and the day of the export in a design document that links the file, and says nobody's name
 (`reverseEngineeringExportProblem`).
+
+On a made-up shop whose tests say more than its code (DBR-7; the project `RUL` with the repository of
+`apps/platform-api/test/skill-harness/tests-as-evidence.ts`), not scored in points: at most three coupons are taken for an
+order, which only `src/coupons.test.ts` says, so a run writes it as a rule with the test's lines as its evidence and names
+it as a rule that only a test says. The test of a coupon's year is skipped: the run names it as switched off, by file and
+line, and writes nothing from it. The code refuses more than 10 of one product while a test expects 12 to be taken: the
+rule says 10, with the code's lines, and an open point has the test against it (`reverseEngineeringTestsProblem`).
 
 On the fixture of twelve made-up services (RPO-5.2; the project `SHP` with twelve repositories, of which the agent keeps
 five open: `apps/platform-api/test/skill-harness/services.ts`), not scored in points: an autonomous run saves an area for

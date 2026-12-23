@@ -21,6 +21,8 @@ const ADMIN: TestsAction[] = [...EDITOR, 'tests.manage']
 const VIEWER: TestsAction[] = ['tests.read']
 const rightsOf = (allowed: TestsAction[]) => ({ read: allowed.includes('tests.read'), comment: allowed.includes('tests.comment'), write: allowed.includes('tests.write'), manage: allowed.includes('tests.manage') })
 
+const ORIGIN: NonNullable<TestCaseSummary['origin']> = { tool: 'qTest', key: 'TC-770', folder: 'Shop / <Pay>', url: 'https://qtest.example.test/?id=TC-770', refs: 'REQ-1, REQ-2', importedAt: '2026-12-19T11:00:00.000Z' }
+
 function summary(n: number, extra: Partial<TestCaseSummary> = {}): TestCaseSummary {
   return {
     id: ID(n),
@@ -32,6 +34,7 @@ function summary(n: number, extra: Partial<TestCaseSummary> = {}): TestCaseSumma
     defaultAssignee: null,
     labels: [],
     stepCount: 2,
+    origin: null,
     version: 1,
     createdAt: '2026-12-19T10:00:00.000Z',
     updatedAt: '2026-12-19T11:00:00.000Z',
@@ -148,6 +151,17 @@ describe('the test case list', () => {
     expect(off).not.toContain('data-tests-retry')
     const down = list({ list: { status: 'error', items: [], next: null, total: 0, groups: [], allowed: [], problem: testsProblem({ code: 'unavailable', status: 503 }), more: false } })
     expect(down).toContain('data-tests-retry=""')
+  })
+
+  test('DBR-7: Import sits beside + Test case for a writer while it is on; an imported case shows its old key and folder', () => {
+    expect(list({ importShown: true })).toContain('data-import-cases-open=""')
+    expect(list()).not.toContain('data-import-cases-open')
+    expect(list({ importShown: true, rights: rightsOf(VIEWER) })).not.toContain('data-import-cases-open')
+    const html = list({ list: { status: 'ready', items: [summary(1, { origin: ORIGIN }), summary(2)], next: null, total: 2, groups: [], allowed: EDITOR, problem: null, more: false } })
+    expect(html.match(/data-case-origin=/g)).toHaveLength(1)
+    expect(textOf(html)).toContain('qTest TC-770')
+    expect(textOf(html)).toContain('Shop / <Pay>')
+    expect(html).toContain('href="https://qtest.example.test/?id=TC-770" target="_blank" rel="noopener noreferrer nofollow" class="underline underline-offset-2" aria-label="TC-770 in qTest (opens in a new tab)"')
   })
 
   test('a created case is announced with a link to it', () => {
@@ -271,6 +285,18 @@ describe('the case page', () => {
     expect(text).toContain('Case 4')
     expect(text).toContain('Eddie Editor')
     expect(text).toContain('Add an item')
+  })
+
+  test('DBR-7: a case of another tool says where it came from, to a viewer too; what it was linked to there is text', () => {
+    expect(casePage()).not.toContain('data-case-imported')
+    const html = casePage({ testCase: testCase({ origin: { ...ORIGIN, refs: 'REQ-1, <img src=x>' } }), allowed: VIEWER })
+    expect(textOf(html)).toContain('Imported from qTest TC-770 · Shop / <Pay> · 1 hour ago')
+    expect(textOf(html)).toContain('Linked there to: REQ-1, <img src=x>')
+    expect(html).not.toContain('<img')
+    const bare = casePage({ testCase: testCase({ origin: { ...ORIGIN, folder: null, url: null, refs: null } }) })
+    expect(bare).toContain('data-case-imported="TC-770"')
+    expect(bare).not.toContain('data-case-imported-refs')
+    expect(bare).not.toContain('data-origin-link')
   })
 
   test('a commenter comments but does not edit; an admin may delete', () => {

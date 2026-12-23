@@ -144,8 +144,10 @@ export async function ruleCertaintyNote(tx: OrgTx, documentId: string, at: Date)
   const counts = countsOf(rows)
   if (!isMarked(counts)) return null
   const others = rows.filter((r) => r.state !== 'read')
+  const testsOnly = rows.filter((r) => r.state === 'read' && r.ref && r.tests === r.pieces).map((r) => r.ref!)
   return {
     counts,
+    ...(testsOnly.length > 0 ? { testsOnly: testsOnly.slice(0, SPECS_MCP_LIMITS.ruleCertainties) } : {}),
     rules: others.slice(0, SPECS_MCP_LIMITS.ruleCertainties).map((r) => ({ ref: r.ref, ...(r.ref ? {} : { words: startOf(r.text) }), state: r.state, ...(r.reason ? { reason: r.reason } : {}) })),
     total: others.length,
   }
@@ -171,6 +173,7 @@ export function ruleCertaintyText(note: RuleCertaintyNote): string {
     ...(of('confirmed').length > 0 ? [`Confirmed by a person: ${listed('confirmed')}.`] : []),
     ...(of('without_evidence').length > 0 ? [`Without evidence, so nobody has said where it comes from: ${listed('without_evidence')}.`] : []),
     ...(more > 0 ? [`… and ${more} more that ${more === 1 ? 'is' : 'are'} not read.`] : []),
+    ...(note.testsOnly ? [`Read in a test alone, no line of the code it checks is named: ${note.testsOnly.join(', ')}. Read the code before you build on one.`] : []),
     ...(note.counts.read > 0 ? [more > 0 ? 'The others were read in the code, or are among those left out here.' : 'The others were read in the code.'] : []),
   ].join('\n')
 }

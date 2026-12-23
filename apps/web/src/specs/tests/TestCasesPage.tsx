@@ -9,6 +9,8 @@
  * - People who may write cases (`tests.write`) tick cases and set their status, default assignee or labels at once (one
  *   request, all or nothing: a case deleted meanwhile changes nothing and is named); admins and owners
  *   (`tests.manage`) delete them after a confirmation that names how many. **+ Test case** opens the create dialog.
+ * - **Import** (DBR-7) takes test cases from a file of another tool. A case that came from one shows its key there and its folder
+ *   below its title; the search finds both.
  *
  * Titles and label names are plain text. The list is read again after a change of its own.
  */
@@ -34,11 +36,12 @@ import { testCasePath } from '../paths'
 import { onPartsOnly } from '../permissions'
 import { testsProblem, type TestsProblem } from './errors'
 import { filtersOf, filtersSearch, GROUP_KEYS, groupCases, hasFilters, listQuery, NO_FILTERS, parseLabelLine, STATUS_KEYS, testsRights, type CaseFilters, type TestsRights } from './model'
+import { ImportCasesDialog } from './ImportCasesDialog'
 import { NewTestCaseDialog } from './NewTestCaseDialog'
 import { DraftFromRequirementsDialog, type DraftableSpec } from './DraftFromRequirementsDialog'
 import { criteriaReference, draftTestCasesWithAgent, requestTitle } from './draft-with-agent'
 import { RESULT_KEYS } from './runs-model'
-import { CaseStatusBadge, FIELD, LabelChips, TestsNav, TestsProblemNotice } from './parts'
+import { CaseStatusBadge, FIELD, LabelChips, OriginKey, TestsNav, TestsProblemNotice } from './parts'
 
 const SEARCH_SETTLE_MS = 300
 const SELECT = 'h-8 rounded-md border border-border bg-background px-2 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
@@ -102,6 +105,9 @@ export interface TestCasesViewProps {
   /** TST-2.2: **Draft from requirements** shows (the person may write cases, and drafting with the agent is on). */
   draftShown?: boolean
   onDraft?(): void
+  /** DBR-7: **Import** shows (the person may write the whole project's cases, and the import is on). */
+  importShown?: boolean
+  onImport?(): void
 }
 
 /** A group's key for folding (`none` for no value). */
@@ -164,7 +170,7 @@ function Filters({ filters, people, labelNames, onFilters }: Pick<TestCasesViewP
           {TEST_CASE_GROUPS.map((g) => <option key={g} value={g}>{t(GROUP_KEYS[g])}</option>)}
         </select>
       </div>
-      {(filters.workItem || filters.criterion) && (
+      {(filters.workItem || filters.criterion || filters.noRule) && (
         <ul className="flex basis-full flex-wrap gap-2" aria-label={t('specs.tests.filters.links')}>
           {filters.workItem && (
             <li className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-label-sm" data-filter-chip="workItem">
@@ -176,6 +182,12 @@ function Filters({ filters, people, labelNames, onFilters }: Pick<TestCasesViewP
             <li className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-label-sm" data-filter-chip="criterion">
               {t('specs.tests.filters.criterion', { ref: filters.criterion })}
               <button type="button" className="rounded px-1 hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.filters.removeCriterion', { ref: filters.criterion })} onClick={() => onFilters({ ...filters, criterion: null })}>×</button>
+            </li>
+          )}
+          {filters.noRule && (
+            <li className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-label-sm" data-filter-chip="noRule">
+              {t('specs.tests.filters.noRule')}
+              <button type="button" className="rounded px-1 hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.filters.removeNoRule')} onClick={() => onFilters({ ...filters, noRule: false })}>×</button>
             </li>
           )}
         </ul>
@@ -292,6 +304,12 @@ function CaseRows({ orgSlug, projectKey, items, rights, selected, now, onToggle,
                   <ShellLink href={href} className="break-words underline-offset-2 hover:underline" data-case-title="">
                     <span {...nameProps(c.title, 300)} />
                   </ShellLink>
+                  {c.origin && (
+                    <p className="min-w-0 text-foreground/70 wrap-anywhere" data-case-origin={c.origin.key}>
+                      <OriginKey origin={c.origin} />
+                      {c.origin.folder && <> · <bdi>{c.origin.folder}</bdi></>}
+                    </p>
+                  )}
                 </td>
                 <td className="py-2 pr-3"><CaseStatusBadge status={c.status} /></td>
                 <td className="py-2 pr-3">{assignee ? <span className="break-words" {...nameProps(assignee, 120)} /> : <span className="text-foreground/60">{t('specs.tests.assignee.none')}</span>}</td>
@@ -328,6 +346,7 @@ export function TestCasesView(props: TestCasesViewProps) {
         {rights.write && (
           <div className="flex flex-wrap gap-2">
             {props.draftShown && <SecondaryButton onClick={() => props.onDraft?.()} data-draft-cases-open="">{t('specs.tests.draft.fromList')}</SecondaryButton>}
+            {props.importShown && <SecondaryButton onClick={() => props.onImport?.()} data-import-cases-open="">{t('specs.tests.import.open')}</SecondaryButton>}
             <PrimaryButton onClick={props.onNewCase} data-new-case-open="">{t('specs.tests.new.open')}</PrimaryButton>
           </div>
         )}
@@ -442,6 +461,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   const [deleting, setDeleting] = useState(false)
   const [creating, setCreating] = useState(false)
   const [drafting, setDrafting] = useState(false)
+  const [importing, setImporting] = useState(false)
   const [created, setCreated] = useState<{ key: string; number: number } | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const labels = useRef(new Map<string, string>())
@@ -456,6 +476,8 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   // TST-2.2: Draft from requirements, while Ask the agent, its writes, the Tests tab and drafting test cases are on
   const draftOn = [useFlag('specs.agent_chat', org.orgId), useFlag('specs.agent_writes', org.orgId), useFlag('specs.tests', org.orgId), useFlag('specs.agent_test_cases', org.orgId)].every(Boolean)
   const draftButton = useRef<HTMLElement | null>(null)
+  // DBR-7: a file's cases belong to the project, not to one of its parts
+  const importOn = [useFlag('specs.tests', org.orgId), useFlag('specs.test_case_import', org.orgId)].every(Boolean) && !onPartsOnly(project)
 
   function draftFrom(spec: DraftableSpec) {
     // the dialog is gone, and has given the focus back to the button, before the drawer opens: so closing the drawer
@@ -599,7 +621,13 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
           draftButton.current = document.activeElement as HTMLElement | null
           setDrafting(true)
         }}
+        importShown={rights.write && importOn}
+        onImport={() => {
+          setCreated(null)
+          setImporting(true)
+        }}
       />
+      {importing && <ImportCasesDialog orgId={org.orgId} projectId={project.id} client={client} onImported={() => void load(filters)} onClose={() => setImporting(false)} />}
       {drafting && <DraftFromRequirementsDialog orgId={org.orgId} projectId={project.id} client={client} onClose={() => setDrafting(false)} onPick={draftFrom} />}
       {creating && (
         <NewTestCaseDialog

@@ -221,10 +221,11 @@ describe('the route', () => {
       { path: 'src/catalog', depth: 2, files: 1, covered: 0 },
     ])
     expect(alpha!.uncovered).toEqual(['src/catalog'])
-    // beta: README.md, package.json, tsconfig.json, src/greet.ts and src/greet.test.ts; the greeter covers src/greet.ts, its other link nothing
-    expect(beta).toMatchObject({ repositoryId: m.connections[1], fullName: BETA, files: 5, covered: 1, documents: 1, links: 2, rootFiles: { files: 3, covered: 0 }, uncovered: [], error: null })
-    expect(beta!.folders).toEqual([{ path: 'src', depth: 1, files: 2, covered: 1 }])
-    expect(cov.totals).toEqual({ files: 12, covered: 5, documents: 3 })
+    // beta: README.md, package.json, tsconfig.json and src/greet.ts, not its test (DBR-7); the greeter covers src/greet.ts, its other link nothing
+    expect(beta).toMatchObject({ repositoryId: m.connections[1], fullName: BETA, files: 4, covered: 1, documents: 1, links: 2, rootFiles: { files: 3, covered: 0 }, uncovered: [], error: null })
+    expect(beta!.leftOut!.groups).toContainEqual({ reason: 'tests', label: null, files: 1 })
+    expect(beta!.folders).toEqual([{ path: 'src', depth: 1, files: 1, covered: 1 }])
+    expect(cov.totals).toEqual({ files: 11, covered: 5, documents: 3 })
     expect(coveredPercent(alpha!.covered!, alpha!.files!)).toBe(57)
   })
 
@@ -436,7 +437,7 @@ describe('get_code_coverage', () => {
       expect(text).toContain(`${left.files} files are not counted: `)
       expect(text).toContain('2 `.xyz` (unknown type)')
       expect(text).toContain('Many files of this repository are of a type the code index does not read')
-      expect(text).toContain('In all: 5 of 12 files covered by 3 documents.')
+      expect(text).toContain('In all: 5 of 11 files covered by 3 documents.')
       // BRN-2.2: the page's address, as the structured answer gives it, ends the coverage (a run's report quotes it); RPO-8's list comes after it
       expect(text.split('\n').at(-2)).toBe(`The Code coverage page (on the project's Design page): ${url}`)
       expect(text.split('\n').at(-1)).toBe('New code without a document: none.')
