@@ -110,6 +110,10 @@ describe('a change of the text', () => {
       'A refund is paid within 5 days, to the same card.: A refund is paid within 5 days, to the same card. > Nobody pays for the parcel.',
       'A refund is paid within 5 days, to the same card. + Not in July.',
     ])
+    // paragraphs in the place of a table are new ones, and not what its cells say now
+    expect(between('<p>First.</p><p>Second.</p><table><tbody><tr><td>Austria</td><td>14</td></tr></tbody></table><p>Last.</p>', ['<p>Second.</p>', '<p>Changed!</p>'], ['<table><tbody><tr><td>Austria</td><td>14</td></tr></tbody></table>', '<p>Everywhere two weeks</p><p>Or three</p>'])).toEqual([
+      'Second.: Second. > Changed!', '- Austria', '- 14', '14 + Everywhere two weeks', '14 + Or three',
+    ])
     // cut short, most of what is left was there before
     expect(between(page, ['A refund is paid within 5 days, to the same card.', 'A refund is paid.'])).toEqual(['A refund is paid within 5 days, to the same card.: paid within 5 days, to the same card. > paid.'])
   })

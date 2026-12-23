@@ -248,7 +248,8 @@ class Comparison {
   }
 
   private hunk(a: readonly Word[], b: readonly Word[], [i1, i2, j1, j2]: Hunk, behind: number): void {
-    const [out, into] = [partsOf(a, i1, i2), partsOf(b, j1, j2)]
+    const out = partsOf(a, i1, i2)
+    const into: Array<Part | undefined> = partsOf(b, j1, j2)
     const [last, next] = [a[i1 - 1], a[i2]]
     // what goes on in a paragraph that began before, or that goes on behind, belongs to it
     const headOut = out[0]?.begins ? out.shift()! : null
@@ -260,7 +261,9 @@ class Comparison {
     else if (headIn && last) this.insert(last, headIn, 'behind')
     else if (headIn) into.unshift(headIn)
     if (headOut) at = headOut.block
-    // whole paragraphs, one for one, and what is left of either
+    // whole paragraphs, one for one, and what is left of either; the cells of a table that is gone are no paragraphs
+    const other = out.findIndex((x, i) => into[i] && this.before[x.block]!.top !== this.after[into[i].block]!.top)
+    if (other >= 0) into.splice(other, 0, ...Array<undefined>(out.length - other))
     for (let i = 0; i < Math.max(out.length, into.length); i++) {
       const [x, y] = [out[i], into[i]]
       if (x) {

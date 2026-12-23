@@ -46,6 +46,8 @@ A refund is paid within 5 days, to the same card.
 | Belgium | 30 |
 `
 
+const RULES = Array.from({ length: 90 }, (_, i) => `Rule ${i} of the shop allows ${i + 100} parcels.`)
+
 /** A spec whose requirements are approved and published, and can be edited again. */
 async function published(kind: WikiKind = 'confluence_cloud', markdown = REFUNDS, open = true): Promise<{ spec: Spec; id: string }> {
   await publishing(kind)
@@ -289,9 +291,8 @@ test('the page emptied, with emoji in the document wherever a quote may be cut',
 })
 
 test('very many changes: 50 suggestions, then 20 comments at their paragraphs, and one comment for the rest', async () => {
-  const lines = Array.from({ length: 90 }, (_, i) => `Rule ${i} of the shop allows ${i + 100} parcels.`)
-  const { spec, id } = await published('confluence_cloud', `# Requirements: Refunds\n\n## Requirements\n\n${lines.join('\n\n')}\n`)
-  await changes('confluence_cloud', id, lines.map((line, i) => [`${i + 100} parcels`, `${i + 500} parcels`] as const))
+  const { spec, id } = await published('confluence_cloud', `# Requirements: Refunds\n\n## Requirements\n\n${RULES.join('\n\n')}\n`)
+  await changes('confluence_cloud', id, RULES.map((line, i) => [`${i + 100} parcels`, `${i + 500} parcels`] as const))
   expect(await tomorrow()).toEqual({ edited: 1 })
   expect(await suggestions(spec)).toHaveLength(50)
   const threads = await comments(spec)
@@ -308,12 +309,12 @@ test('very many changes: 50 suggestions, then 20 comments at their paragraphs, a
   expect(await publication(spec)).toMatchObject({ edits: { open: 90 } })
 })
 
-test('a page that says something else altogether: one comment says how much was changed', async () => {
-  const { spec, id } = await published()
+test('a long page that says something else altogether: one comment says how much was changed', async () => {
+  const { spec, id } = await published('confluence_cloud', `# Requirements: Refunds\n\n${RULES.join('\n\n')}\n`)
   wikis.confluence_cloud.change(id, { body: Array.from({ length: 5000 }, (_, i) => `<p>${`word${i} of nonsense `.repeat(4)}</p>`).join('') })
   expect(await tomorrow()).toEqual({ edited: 1 })
   expect(await suggestions(spec)).toEqual([])
-  expect((await comments(spec)).map((c) => said(c).split('\n')[1])).toEqual([expect.stringMatching(/^[45],\d{3} changes were made\. The history of the page in Confluence shows them\.$/)])
+  expect((await comments(spec)).map((c) => said(c).split('\n')[1])).toEqual([expect.stringMatching(/^5,0\d\d changes were made\. The history of the page in Confluence shows them\.$/)])
 })
 
 test('what has no place in the document is one comment on it that quotes what was changed; resolved, the page is written again', async () => {
