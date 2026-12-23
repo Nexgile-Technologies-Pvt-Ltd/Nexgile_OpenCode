@@ -16,6 +16,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { CONFIG_TABLE_LIMITS, type ConfigTableImported } from '@nexgile/platform-client'
 import { bytesOf, csv, fileOf, LIMITS, limitsWith, xlsx } from './made-up-tables.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { loadSourcesFiles, parseSourcesFile } from '../../repo-sync/sources-file.ts'
 import * as world from './tables-world.ts'
 import { A, again, audits, call, cellsOf, check, clear, closeWorld, create, createBody, day, detail, detailsOf, errorOf, good, imported, list, name, newDoc, ofProject, openWorld, orgPath, P, rest, sources, sourcesPath, states, stillRight, toCheck, underPolicy } from './tables-world.ts'
 
@@ -183,6 +184,16 @@ describe('a rule rests on a cell', () => {
     expect((await rest(doc, table.id, ['GOLD', 'DE'], 'NOTE', '1.2'))).toMatchObject({ quote: null, configRow: { seen: { value: '' } } })
   })
 
+  test('an export to a repository leaves the source out, with its value, and stays readable', async () => {
+    const { table } = await create()
+    const doc = await newDoc()
+    await rest(doc, table.id, ['GOLD', 'DE'], 'MAX_AMOUNT', '1.2')
+    good(await call(P.editor, 'POST', sourcesPath(doc), { anchor: '1.1', target: { kind: 'statement', statement: 'Decided by the head of sales on 3 March 2026' } }), 201)
+    const file = (await world.w.t.db.withOrg(A, (tx) => loadSourcesFiles(tx, world.project, [doc.specId]))).get(doc.specId)!
+    expect(file).toContain('head of sales')
+    for (const word of ['config_row', table.name, 'MAX_AMOUNT', '20000']) expect(file).not.toContain(word)
+    expect(parseSourcesFile(file)!.documents.requirements!.map((e) => e.kind)).toEqual(['statement'])
+  })
   test('each refusal has its word, and nothing is stored', async () => {
     const { table } = await create()
     const [doc, elsewhere] = [await newDoc(), await newDoc(1, world.other)]
