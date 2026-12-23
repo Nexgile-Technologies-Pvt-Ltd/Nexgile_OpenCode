@@ -9,6 +9,8 @@
  * - A table that is a list of feature flags (DBR-5, docs/specs/feature-flags.md) is answered by flag: its state in each
  *   environment, whether the code behind it is live, and the words for its rules. With `candidates` too: where the code of
  *   the repository reads each flag.
+ * - A table that is a plan of batch jobs (DBR-6, docs/specs/batch-jobs.md) is answered chain by chain, each job after those
+ *   that it waits for; as rows, while the kill switch `specs.job_plans` is off.
  * - Rights: `specs:read` and `specs.project.view`, as the page in the web app. For `candidates` the repository must be one
  *   the person may read (BRN-4).
  * - `feature_disabled`, and not listed, while the kill switch `specs.config_tables` is off.
@@ -20,6 +22,8 @@ import { repositoryNotRead } from '../../specs/agent-jobs/person-scope.ts'
 import { connectedCode } from '../../specs/code-uses/machine.ts'
 import { candidatesText, rowsShown, tableFacts, tablesShown, tablesText, tableText } from '../../specs/config-tables/agent.ts'
 import { askCandidates } from '../../specs/config-tables/ask.ts'
+import { jobPlansOn, jobsOf } from '../../specs/config-tables/jobs.ts'
+import { jobsShown, jobsText } from '../../specs/config-tables/jobs-agent.ts'
 import { flagsShown, flagsText, readsShown, readsText } from '../../specs/config-tables/flags-agent.ts'
 import { askFlagReads } from '../../specs/config-tables/flag-reads.ts'
 import { flagsNow } from '../../specs/config-tables/flags.ts'
@@ -33,6 +37,12 @@ import { authorizeAction, findOne, findVisibleProject, inOrg, organisationsOf, p
 
 /** What the tool answers while its switch is off. */
 export const CONFIG_TABLES_OFF = 'Configuration tables are turned off for now in this organisation, so their rows cannot be read. When the code reads a value from a table, say which table, and that its value is not known.'
+
+/** `candidates` beside a table that is no list of flags. */
+export const notFlagsText = (name: string, kind: TableRow['kind']): string =>
+  kind === 'jobs'
+    ? `${name} is a plan of batch jobs: name it without candidates for its jobs. Which files the code reads and writes in each job stands in the map of batch jobs, a system design document of the project, when somebody wrote it.`
+    : `${name} is a table of settings: name it without candidates for its rows, or ask for candidates without a table.`
 
 export const configTablesToolOn = (deps: McpToolDeps, ctx: McpToolContext, orgId?: string): boolean => deps.app.flags.isEnabled(CONFIG_TABLES_FLAG, { ...(orgId ? { orgId } : {}), userId: ctx.principal.userId })
 
@@ -67,7 +77,7 @@ export const readConfigTablesTool = defineSpecsTool(
 
     if (input.candidates) {
       const list = input.table === undefined ? null : await inOrg(deps, ctx, found.org, 'read_config_tables', async (tx) => (await authorizeAction(deps, tx, ctx.actor, 'project.view', { projectId }), await named(tx)))
-      if (list && list.kind !== 'flags') throw new McpToolFailure('invalid_input', `${codeSpan(list.name)} is a table of settings: name it without candidates for its rows, or ask for candidates without a table.`)
+      if (list && list.kind !== 'flags') throw new McpToolFailure('invalid_input', notFlagsText(codeSpan(list.name), list.kind))
       const repositories = (await inOrg(deps, ctx, found.org, 'read_config_tables', (tx) => connectedCode(tx, projectId))).filter((r) => !r.removed)
       const repository = input.repository === undefined ? repositories[0] : repositories.find((r) => r.fullName.toLowerCase() === input.repository!.toLowerCase())
       if (!repository) throw new McpToolFailure('not_found', repositories.length === 0 ? `The project ${project} has no connected repository.` : `The repository ${codeSpan(input.repository!)} is not connected to ${project}. Connected: ${repositories.slice(0, NAMED).map((r) => codeSpan(r.fullName)).join(', ')}.`)
@@ -95,6 +105,11 @@ export const readConfigTablesTool = defineSpecsTool(
         const all = (await flagsNow(tx, table)).filter((flag) => words === undefined || flag.name.toLowerCase().includes(words))
         const { flags, next } = flagsShown(all, from)
         return { result: { ...head, flags, total: all.length, next }, text: flagsText(tableFacts(table), flags, { total: all.length, next, search: input.search ?? null }) }
+      }
+      if (table.kind === 'jobs' && jobPlansOn(deps.app.flags, found.org.id, userId)) {
+        const search = input.search ?? null
+        const { jobs, total, next } = jobsShown(await jobsOf(tx, table), from, search)
+        return { result: { ...head, jobs, total, next }, text: jobsText(tableFacts(table), jobs, { total, next, search }) }
       }
       const { rows, total } = await rowsPage(tx, table, input.search ?? '', from, 1_000)
       const { page, next } = rowsShown(rows.map((r) => r.cells), from, total)

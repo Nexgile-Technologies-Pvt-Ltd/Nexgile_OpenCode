@@ -91,9 +91,10 @@ export interface AskRequest {
    * `reach`: what a change reaches from all its starts (`ReachArguments` → `ReachOfChange` as JSON, `../host/reach.cjs`).
    * `settings`: the tables that look like settings (`{ hidden }` → `SettingTables` as JSON, `../host/settings.cjs`).
    * `flags`: where the code reads feature flags (`{ names, hidden }` → `FlagReads` as JSON, `../host/flags.cjs`).
+   * `jobs`: the batch jobs of the code (`{ names, hidden }` → `JobsOfCode` as JSON, `../host/jobs.cjs`).
    * `comments`: the reasons in the comments of one file (`{ file }` → `GraphComment[]` as JSON).
    */
-  tool: CodeGraphTool | 'files' | 'uses' | 'reach' | 'settings' | 'flags' | 'comments'
+  tool: CodeGraphTool | 'files' | 'uses' | 'reach' | 'settings' | 'flags' | 'jobs' | 'comments'
   args: Record<string, unknown>
 }
 
@@ -232,6 +233,25 @@ export interface FlagReads {
   /** The functions that are asked for the flags. */
   readers: string[]
   /** Not every file, or not every name, was looked for. */
+  cut: boolean
+}
+
+/** The batch jobs of the code with the data files that they read and write (DBR-6). */
+export interface JobsOfCode {
+  /** Of JCL, at most 5,000. */
+  jobs: Array<{
+    name: string
+    file: string
+    line: number
+    /** By name, each at the first line of the job that says so, at most 500 of each. */
+    reads: Array<{ file: string; line: number }>
+    writes: Array<{ file: string; line: number }>
+    /** The programs of its steps, at most 100. `file` null: the code has none of this name. A procedure that is not there is `proc:NAME`. */
+    programs: Array<{ name: string; file: string | null; line: number }>
+  }>
+  /** The program or script of each name that was asked for and is there. `listed` false: the graph does not have this file. */
+  found: Array<{ name: string; file: string; line: number; listed: boolean }>
+  /** There are more jobs or files than are answered, or the folder was not looked through to its end. */
   cut: boolean
 }
 

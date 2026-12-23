@@ -35,6 +35,7 @@ const path = require('node:path')
 const { randomBytes } = require('node:crypto')
 const { Worker, isMainThread, workerData } = require('node:worker_threads')
 const { flagsOf } = require('./flags.cjs')
+const { jobsOf } = require('./jobs.cjs')
 const { reachOf } = require('./reach.cjs')
 const { settingsOf } = require('./settings.cjs')
 const { usesOf } = require('./uses.cjs')
@@ -521,6 +522,10 @@ function serve() {
       }
       if (tool === 'flags') {
         send({ type: 'answer', id, ok: true, text: JSON.stringify(flagsOf(entry, view, args ?? {})) })
+        return
+      }
+      if (tool === 'jobs') {
+        send({ type: 'answer', id, ok: true, text: JSON.stringify(jobsOf(entry, view, args ?? {})) })
         return
       }
       if (tool === 'settings') {

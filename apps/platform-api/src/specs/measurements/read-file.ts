@@ -146,7 +146,7 @@ export async function readMeasurementFile(bytes: Uint8Array, opts: { decimal: De
   }
 }
 
-function digestOf(rows: readonly MeasuredRow[]): string {
+export function digestOf(rows: readonly MeasuredRow[]): string {
   const hash = new Bun.CryptoHasher('sha256')
   for (const line of rows.map((r) => JSON.stringify([measurementKey(r.name), r.dimension, r.value, r.from, r.to, r.source])).sort()) hash.update(`${line}\n`)
   return hash.digest('hex')

@@ -45,6 +45,11 @@ describe('a plan beside the code', () => {
     expect(found.findings).toEqual([]);
   });
 
+  test('a copy of a member in another folder is no job that the plan forgot', () => {
+    const copy = { ...jcl('PAYCALC', {}), file: 'archive/PAYCALC.jcl' };
+    expect(compareWithCode(plannedNight(), code([...nightCode(), copy])).notInPlan).toEqual([]);
+  });
+
   test('what the plan has and the code has not, and the other way round', () => {
     const night = plannedNight(nightWith({ STATS: { name: 'STATS', runs: 'STATNEW' }, HEALTH: { runs: '' }, PAYGLX: null, PAYRPT: { waitsForJobs: ['PAYNET'] } }));
     const jobs = nightCode().filter((j) => j.name !== 'HEALTH' && j.name !== 'STATS');

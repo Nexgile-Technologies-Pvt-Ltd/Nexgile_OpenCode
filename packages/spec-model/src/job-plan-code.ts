@@ -178,6 +178,8 @@ export function compareWithCode(jobs: readonly PlannedJob[], code: JobCode): Job
   const findings = [...pairs.values()].sort((a, b) => ORDER[a.what] - ORDER[b.what] || placeOf(a.job) - placeOf(b.job) || placeOf(a.other) - placeOf(b.other));
 
   const planned = new Set(jobOf.values());
+  // a copy of a member in another folder is no job that the plan forgot
+  const known = new Set([...planned].map((at) => fold(code.jobs[at]!.name)));
   const noProgram = new Map<number, JobComparison['noProgram']>();
   const inOrder = [...jobOf].sort((a, b) => placeOf(a[0]) - placeOf(b[0]));
   for (const [job, at] of inOrder) {
@@ -190,7 +192,7 @@ export function compareWithCode(jobs: readonly PlannedJob[], code: JobCode): Job
     places,
     findings,
     notInCode,
-    notInPlan: code.jobs.flatMap((job, at) => (planned.has(at) ? [] : [{ job: job.name, file: job.file, line: job.line, programs: [...new Set(job.programs.map((p) => p.name).filter((name) => !isSystemProgram(name)))] }])),
+    notInPlan: code.jobs.flatMap((job, at) => (planned.has(at) || known.has(fold(job.name)) ? [] : [{ job: job.name, file: job.file, line: job.line, programs: [...new Set(job.programs.map((p) => p.name).filter((name) => !isSystemProgram(name)))] }])),
     noProgram: [...noProgram.values()].flat(),
     files: new Map(inOrder.map(([job, at]) => [job, { reads: [...new Set(code.jobs[at]!.reads.map((f) => f.file))], writes: [...new Set(code.jobs[at]!.writes.map((f) => f.file))] }])),
     cut,

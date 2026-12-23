@@ -53,7 +53,7 @@ describe('an export is imported', () => {
   test('looked at first, which stores nothing; then with its name, its system and its day', async () => {
     const seen = await check(LIMITS)
     expect(seen).toEqual({
-      sheets: [], sheet: null, rows: 4, key: ['CUSTOMER_TYPE', 'COUNTRY'], hidden: 0, flags: null,
+      sheets: [], sheet: null, rows: 4, key: ['CUSTOMER_TYPE', 'COUNTRY'], hidden: 0, flags: null, jobs: null,
       columns: [
         { name: 'CUSTOMER_TYPE', filled: 4, found: null, mayKeep: true, leave: false, sample: ['NEW', 'NEW', 'GOLD', 'GOLD'] },
         { name: 'COUNTRY', filled: 4, found: null, mayKeep: true, leave: false, sample: ['DE', 'FR', 'DE', 'FR'] },

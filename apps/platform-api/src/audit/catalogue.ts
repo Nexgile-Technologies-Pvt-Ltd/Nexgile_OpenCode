@@ -4375,6 +4375,12 @@ export const AUDIT_ACTIONS = {
     description: 'DBR-2: a configuration table was taken off a project, with its rows. The `sources` that name a cell of it keep the value they rest on.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', table_id: '01a2273d-97a2-7000-9e62-918f72541c91', sources: 3 },
   },
+  'specs.config_table.map_written': {
+    targetType: 'config_table',
+    details: z.strictObject({ project_id: Uuid, table_id: Uuid, document_id: Uuid, created: z.boolean(), suggestions: Count, with_code: z.boolean() }),
+    description: 'DBR-6: the map of a plan of batch jobs was written: a new system design document (`created`), or `suggestions` in the one that was there. `with_code`: it says what the code of a repository says too.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', table_id: '01a2273d-97a2-7000-9e62-918f72541c91', document_id: '01a2273d-97a2-7000-9e62-918f72541c92', created: true, suggestions: 0, with_code: true },
+  },
   // DBR-10: programs whose source is lost (ids, counts and codes; never a name, an address, a value or a message).
   'specs.lost_program.created': {
     targetType: 'lost_program',

@@ -3,8 +3,9 @@
  * the person sees every column before anything is stored: which ones hold personal data or secrets and are left out, and
  * which ones tell the rows apart. **Import again** keeps the name and the key of the table.
  *
- * A list of feature flags (DBR-5, `flags`) is imported in the same way: the platform makes its columns, so the person says
- * which environments customers use (`FlagChoices.tsx`) in place of the columns.
+ * A list of feature flags (DBR-5) and a plan of batch jobs (DBR-6) are imported in the same way: the platform makes their
+ * columns. Of flags the person says which environments customers use (`FlagChoices.tsx`); of jobs they see what the plan says
+ * (`JobFacts.tsx`), and only the columns with personal data.
  *
  * The file is read again with the import and is not kept. When something else than the person's choice stands in the way,
  * the dialog stays open with everything as it was.
@@ -12,7 +13,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileUp } from 'lucide-react'
-import { CONFIG_TABLE_LIMITS, PERSONAL_DATA_REASON_MAX_CHARS, type CheckedConfigColumn, type CheckedConfigTable, type ConfigTableFile, type ConfigTableImported } from '@nexgile/platform-client'
+import { CONFIG_TABLE_LIMITS, PERSONAL_DATA_REASON_MAX_CHARS, type CheckedConfigColumn, type CheckedConfigTable, type ConfigTableFile, type ConfigTableImported, type ConfigTableKind } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -24,7 +25,8 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { FlagChoices } from './FlagChoices'
-import { againBodyOf, createBodyOf, environmentBefore, fileOf, formOf, foundWords, hasColumn, importFaults, keptColumns, nameOfFile, TABLE_ACCEPT, tableName, tablesProblem, todayOf, withKey, withStored, FLAGS_ACCEPT, type ImportedBefore, type ImportField, type ImportForm, type Words } from './model'
+import { JobFacts } from './JobFacts'
+import { againBodyOf, createBodyOf, environmentBefore, fileOf, formOf, foundWords, hasColumn, heldWords, importFaults, IMPORT_WORDS, keptColumns, nameOfFile, tableName, tablesProblem, todayOf, withKey, withStored, type ImportedBefore, type ImportField, type ImportForm, type Words } from './model'
 
 const L = CONFIG_TABLE_LIMITS
 const FAULT = 'text-label-sm text-destructive'
@@ -35,8 +37,8 @@ export interface ImportTableDialogProps {
   client: SpecsClient
   /** The table that is imported again; null for a new one. */
   before: ImportedBefore | null
-  /** The new table is a list of feature flags; one that is imported again says so itself. */
-  flags?: boolean
+  /** What the new table is; one that is imported again says so itself. */
+  kind?: ConfigTableKind
   /** The name of a table that the code reads, for a new one. */
   name?: string
   tablePath(tableId: string): string
@@ -52,11 +54,12 @@ interface Read {
   checked: CheckedConfigTable
 }
 
-export function ImportTableDialog({ orgId, projectId, client, before, flags: listOfFlags = false, name = '', tablePath, onImported, onStale, onClose }: ImportTableDialogProps) {
+export function ImportTableDialog({ orgId, projectId, client, before, kind: ofNew = 'settings', name = '', tablePath, onImported, onStale, onClose }: ImportTableDialogProps) {
   const { t } = useTranslation()
   const id = useId()
-  const flags = before ? before.kind === 'flags' : listOfFlags
-  const problemOf = (error: unknown) => tablesProblem(error, flags)
+  const kind = before?.kind ?? ofNew
+  const words = IMPORT_WORDS[kind]
+  const problemOf = (error: unknown) => tablesProblem(error, kind)
   const [today] = useState(() => todayOf(new Date()))
   const input = useRef<HTMLInputElement>(null)
   const [read, setRead] = useState<Read | null>(null)
@@ -99,7 +102,7 @@ export function ImportTableDialog({ orgId, projectId, client, before, flags: lis
     if (sheet === undefined) setRead(null)
     try {
       const file = await from()
-      const checked = await client.call('specs.configTables.check', { params: { orgId, projectId }, body: { file, ...(sheet === undefined ? {} : { sheet }), ...(before ? { tableId: before.id } : flags ? { flags: {} } : {}) } })
+      const checked = await client.call('specs.configTables.check', { params: { orgId, projectId }, body: { file, ...(sheet === undefined ? {} : { sheet }), ...(before ? { tableId: before.id } : kind === 'flags' ? { flags: {} } : kind === 'jobs' ? { jobs: {} } : {}) } })
       if (mine !== reading.current) return
       setRead({ file, checked })
       const [last, next] = [fromFile.current, nameOfFile(file.name)]
@@ -132,14 +135,15 @@ export function ImportTableDialog({ orgId, projectId, client, before, flags: lis
   }
 
   const kept = read ? keptColumns(form, read.checked) : []
+  const holds = read && heldWords(read.checked, read.file.name)
   const off = busy !== null
   return (
     <SettingsDialog
       name="import-config-table"
       wide="xl"
       scrollBody
-      title={before ? t('specs.configTables.import.titleAgain', { table: tableName(before) }) : t(flags ? 'specs.configTables.flags.title' : 'specs.configTables.import.title')}
-      description={<p className="max-w-3xl">{t(flags ? 'specs.configTables.flags.help' : 'specs.configTables.import.help', { max: formatNumber(L.rows) })}</p>}
+      title={before ? t('specs.configTables.import.titleAgain', { table: tableName(before) }) : t(words.title)}
+      description={<p className="max-w-3xl">{t(words.help, { max: formatNumber(L.rows) })}</p>}
       busy={busy === 'importing'}
       onClose={onClose}
       onSubmit={() => void send()}
@@ -155,7 +159,7 @@ export function ImportTableDialog({ orgId, projectId, client, before, flags: lis
         <input
           ref={input}
           type="file"
-          accept={flags ? FLAGS_ACCEPT : TABLE_ACCEPT}
+          accept={words.accept}
           className="hidden"
           aria-hidden="true"
           tabIndex={-1}
@@ -181,10 +185,10 @@ export function ImportTableDialog({ orgId, projectId, client, before, flags: lis
             {t(read ? 'specs.configTables.import.chooseOther' : 'specs.configTables.import.choose')}
           </SecondaryButton>
           <span role="status" className="min-w-0 text-label-sm wrap-anywhere" data-config-chosen="">
-            {busy === 'reading' ? t('specs.configTables.import.reading') : read?.checked.flags ? t('specs.configTables.flags.holds', { count: read.checked.flags.flags, file: read.file.name, flags: formatNumber(read.checked.flags.flags) }) : read ? t('specs.configTables.import.holds', { count: read.checked.rows, file: read.file.name, rows: formatNumber(read.checked.rows), columns: formatNumber(read.checked.columns.length) }) : ''}
+            {busy === 'reading' ? t('specs.configTables.import.reading') : holds && t(holds.key, holds.values)}
           </span>
         </div>
-        <p id={`${id}-file-hint`} className="text-label-sm text-foreground/70">{t(flags ? 'specs.configTables.flags.fileHint' : 'specs.configTables.import.fileHint', { max: formatNumber(L.rows), megabytes: formatNumber(L.fileBytes / 1024 / 1024) })}</p>
+        <p id={`${id}-file-hint`} className="text-label-sm text-foreground/70">{t(words.fileHint, { max: formatNumber(L.rows), megabytes: formatNumber(L.fileBytes / 1024 / 1024) })}</p>
       </div>
       {read && (
         <>
@@ -199,7 +203,7 @@ export function ImportTableDialog({ orgId, projectId, client, before, flags: lis
           <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
             {!before && (
               <>
-                <TextField id={`${id}-name`} label={t(flags ? 'specs.configTables.flags.name' : 'specs.configTables.import.name')} hint={t(flags ? 'specs.configTables.flags.nameHint' : 'specs.configTables.import.nameHint')} error={shown('name')} value={form.name} maxLength={L.nameChars} disabled={off} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(event) => change({ ...form, name: event.target.value })} data-config-name="" />
+                <TextField id={`${id}-name`} label={t(words.name)} hint={t(words.nameHint)} error={shown('name')} value={form.name} maxLength={L.nameChars} disabled={off} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(event) => change({ ...form, name: event.target.value })} data-config-name="" />
                 <TextField id={`${id}-system`} label={t('specs.configTables.import.system')} hint={t('specs.configTables.import.systemHint')} value={form.system} maxLength={L.systemChars} disabled={off} autoComplete="off" onChange={(event) => change({ ...form, system: event.target.value })} data-config-system="" />
               </>
             )}
@@ -207,6 +211,14 @@ export function ImportTableDialog({ orgId, projectId, client, before, flags: lis
           </div>
           {read.checked.flags ? (
             <FlagChoices id={id} checked={read.checked} facts={read.checked.flags} form={form} disabled={off} faults={{ environment: shown('environment'), live: shown('live') }} onChange={change} />
+          ) : read.checked.jobs ? (
+            <>
+              <JobFacts facts={read.checked.jobs} />
+              {/* its columns are the platform's own: only what a person has to decide is shown */}
+              {read.checked.columns.some((c) => c.found) && (
+                <Columns id={id} checked={{ ...read.checked, columns: read.checked.columns.filter((c) => c.found) }} form={form} again disabled={off} faults={{ columns: null, key: faults.key && (pressed || before) ? faults.key : null }} onChange={change} />
+              )}
+            </>
           ) : (
             <Columns id={id} checked={read.checked} form={form} again={before !== null} disabled={off} faults={{ columns: faults.columns && pressed ? faults.columns : null, key: faults.key && (pressed || before) ? faults.key : null }} onChange={change} />
           )}

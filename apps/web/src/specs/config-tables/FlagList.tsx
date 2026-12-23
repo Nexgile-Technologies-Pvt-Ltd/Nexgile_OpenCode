@@ -3,7 +3,7 @@
  * the rules of feature documents that name it. **Changed by the last import** is what somebody looks at after an import: the
  * flags whose state is another one, each with the rules that it touches.
  */
-import { useCallback, useId, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CONFIG_TABLE_LIMITS, FEATURE_FLAG_VIEWS, type FeatureFlag, type FeatureFlags } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
@@ -11,12 +11,14 @@ import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { USES_LINK } from '../code-uses/UsesResult'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
-import { useQuietRead } from '../feature-rules/useQuietRead'
-import type { SpecsProblem } from '../specs-errors'
 import { cellWords, NONE_KEYS, pathWords, sinceWords, statesInOrder, stateWords, VIEW_KEYS, type FlagsView } from './flags-model'
 import { dayWords, tablesProblem } from './model'
+import { usePages } from './usePages'
 
 export type ReadFlags = (query: { view: FlagsView; search?: string; offset?: number }) => Promise<FeatureFlags>
+
+const nameOf = (flag: FeatureFlag): string => flag.name
+const problemOf = (error: unknown) => tablesProblem(error, 'flags')
 
 interface FlagListProps {
   orgId: string
@@ -34,50 +36,18 @@ export function FlagList({ orgId, projectId, version, first, readPage, featurePa
   const { t } = useTranslation()
   const id = useId()
   const [typed, setTyped] = useState('')
-  const [{ view, search }, setShown] = useState<{ view: FlagsView; search: string }>({ view: first, search: '' })
   const [counts, setCounts] = useState<FeatureFlags['counts'] | null>(null)
-  /** The pages after the first one, of this view and these words. */
-  const [more, setMore] = useState<readonly FeatureFlag[]>([])
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState<SpecsProblem | null>(null)
-  const round = useRef(0)
-  const count = useRef<HTMLParagraphElement>(null)
-  const read = useCallback(async () => {
-    const page = await readPage({ view, ...(search ? { search } : {}) })
-    if (page.version !== version) onNewer()
-    setCounts(page.counts)
-    return page
-  }, [readPage, view, search, version, onNewer])
+  const readFlags = useCallback(
+    async ({ view, search, offset }: { view: FlagsView; search: string; offset?: number }) => {
+      const page = await readPage({ view, ...(search ? { search } : {}), ...(offset ? { offset } : {}) })
+      setCounts(page.counts)
+      return page
+    },
+    [readPage],
+  )
   // read again whenever the project changes: a rule may be another one
-  const { state, reload } = useQuietRead(read, orgId, projectId)
-  const found = state.status === 'ready' ? state.value : null
-  const here = new Set(found?.items.map((flag) => flag.name))
-  const items = found ? [...found.items, ...more.filter((flag) => !here.has(flag.name))] : []
-
-  function show(next: Partial<{ view: FlagsView; search: string }>) {
-    round.current++
-    setMore([])
-    setProblem(null)
-    setBusy(false)
-    setShown({ view, search, ...next })
-  }
-  async function loadMore(total: number) {
-    const mine = ++round.current
-    setBusy(true)
-    setProblem(null)
-    try {
-      const page = await readPage({ view, ...(search ? { search } : {}), offset: items.length })
-      if (mine !== round.current) return
-      if (page.version !== version) return onNewer()
-      setMore([...more, ...page.items])
-      // the button of the last page is gone: the focus goes to the line that counts them
-      if (items.length + page.items.length >= total) count.current?.focus()
-    } catch (error) {
-      if (mine === round.current) setProblem(tablesProblem(error, true))
-    } finally {
-      if (mine === round.current) setBusy(false)
-    }
-  }
+  const { query, state, found, items, busy, problem, count, show, loadMore, reload } = usePages({ orgId, projectId, version, first: { view: first, search: '' }, readPage: readFlags, keyOf: nameOf, problemOf, onNewer })
+  const { view, search } = query
   const look = (event: FormEvent) => {
     event.preventDefault()
     show({ search: typed.trim() })
@@ -106,7 +76,7 @@ export function FlagList({ orgId, projectId, version, first, readPage, featurePa
         </div>
         <SecondaryButton type="submit" className="min-h-11">{t('specs.configTables.rowsOf.find')}</SecondaryButton>
       </form>
-      {state.status === 'error' && <SpecsProblemNotice problem={tablesProblem(state.error, true)} onRetry={() => void reload(false)} />}
+      {state.status === 'error' && <SpecsProblemNotice problem={problemOf(state.error)} onRetry={reload} />}
       {found && view === 'changed' && found.changesCut && <Notice tone="info">{t('specs.configTables.flags.changesCut')}</Notice>}
       {found && (
         <p ref={count} role="status" tabIndex={-1} className="text-label-sm text-foreground/70 outline-none" data-config-flags-shown="">
@@ -116,7 +86,7 @@ export function FlagList({ orgId, projectId, version, first, readPage, featurePa
       {state.status === 'loading' && <SkeletonRows rows={4} label={t('specs.configTables.loading')} />}
       {items.length > 0 && <Flags items={items} featurePath={featurePath} />}
       <SpecsProblemNotice problem={problem} />
-      {found && items.length < found.total && <SecondaryButton className="self-start" disabled={busy} aria-disabled={busy} onClick={() => void loadMore(found.total)} data-config-flags-more="">{t('specs.configTables.rowsOf.more', { rows: formatNumber(Math.min(CONFIG_TABLE_LIMITS.flagsPage, found.total - items.length)) })}</SecondaryButton>}
+      {found && items.length < found.total && <SecondaryButton className="self-start" disabled={busy} aria-disabled={busy} onClick={() => void loadMore()} data-config-flags-more="">{t('specs.configTables.rowsOf.more', { rows: formatNumber(Math.min(CONFIG_TABLE_LIMITS.flagsPage, found.total - items.length)) })}</SecondaryButton>}
     </section>
   )
 }

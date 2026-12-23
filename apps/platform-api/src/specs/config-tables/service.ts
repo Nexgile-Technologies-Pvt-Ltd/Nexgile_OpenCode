@@ -52,7 +52,7 @@ export interface ConfigTablesEnv {
   onLimit?: (limit: string) => void
 }
 
-const conflict = (reason: string, message: string, more: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...more } })
+export const conflict = (reason: string, message: string, more: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...more } })
 
 /** The columns of a list of flags, and of a plan of jobs, that hold our own words. */
 const OWN_WORDS = new Set<string>([FLAG_COLUMNS[2], FLAG_COLUMNS[3]])

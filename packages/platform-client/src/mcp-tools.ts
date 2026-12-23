@@ -4145,6 +4145,17 @@ const FlagForAgent = z.strictObject({
   /** One state in every environment for more than 90 days, since this day. */
   sameSince: ConfigTableDay.nullable(),
 })
+const JobCells = z.string().max(CONFIG_TABLE_LIMITS.longCellChars)
+/** DBR-6: a plan of batch jobs, chain by chain, each job after those that it waits for. */
+const JobsForAgent = z.strictObject({
+  columns: z.array(z.string().max(CONFIG_TABLE_LIMITS.columnChars)),
+  /** `cells`: in the order of `columns`. `lateBy`: minutes that it ends after its latest end by the usual durations. */
+  page: z.array(z.strictObject({ chain: z.number().int().min(1).nullable(), cells: z.array(JobCells), inCircle: z.boolean(), unknownJobs: z.array(JobCells), lateBy: z.number().min(0).nullable() })),
+  /** The chains that jobs of the page are in. */
+  chains: z.array(z.strictObject({ number: z.number().int().min(1), jobs: z.number().int().min(1), first: JobCells, last: JobCells, begins: z.string().max(5).nullable(), longest: z.strictObject({ jobs: z.array(JobCells), minutes: z.number().min(0).nullable() }) })),
+  chainsTotal: z.number().int().min(0),
+  circles: z.array(z.array(JobCells)),
+})
 const ReadConfigTablesOutput = z.strictObject({
   project: z.string().max(20),
   /** Where people import them. */
@@ -4154,6 +4165,8 @@ const ReadConfigTablesOutput = z.strictObject({
   table: ConfigTableFacts.extend({ page: z.array(z.array(z.string().max(CONFIG_TABLE_LIMITS.longCellChars))) }).optional(),
   /** Of a table that is a list of flags, in the place of its page. */
   flags: z.array(FlagForAgent).optional(),
+  /** Of a table that is a plan of batch jobs, in the place of its page. */
+  jobs: JobsForAgent.optional(),
   /** Where the code reads the flags of a list. */
   reads: FeatureFlagReads.optional(),
   candidates: ConfigTableCandidates.optional(),

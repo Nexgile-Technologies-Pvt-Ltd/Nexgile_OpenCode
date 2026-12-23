@@ -1,4 +1,4 @@
-/** The checks that the requests of platform-api's `code-index` service share (code-index.ts, code-uses.ts, code-reach.ts, code-settings.ts, code-flags.ts). */
+/** The checks that the requests of platform-api's `code-index` service share (code-index.ts, code-uses.ts, code-reach.ts, code-settings.ts, code-flags.ts, code-jobs.ts). */
 
 /** An input check's refusal. `code` is one of the first three `CodeIndexErrorCode`s. */
 export class CodeIndexRequestError extends Error {
@@ -37,4 +37,16 @@ export function line(value: unknown, name: string, max: number): string | undefi
     throw new CodeIndexRequestError('invalid_argument', `${name} must be one line of 1 to ${max} characters.`)
   }
   return value.trim()
+}
+
+/** A list of names of a request, each once: 1 to `names` of them, each one line, with at most `allChars` characters together. */
+export function namesOf(value: unknown, limits: { names: number; nameChars: number; allChars: number }): string[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > limits.names) {
+    throw new CodeIndexRequestError('invalid_argument', `names must be a list of 1 to ${limits.names} names.`)
+  }
+  const names = [...new Set(value.map(name => line(name ?? null, 'Each of names', limits.nameChars)!))]
+  if (names.reduce((sum, name) => sum + name.length, 0) > limits.allChars) {
+    throw new CodeIndexRequestError('invalid_argument', `names must have at most ${limits.allChars} characters together.`)
+  }
+  return names
 }

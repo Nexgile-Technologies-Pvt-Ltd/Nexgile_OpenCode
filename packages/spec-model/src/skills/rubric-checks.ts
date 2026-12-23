@@ -20,6 +20,7 @@ import {
 } from './design-system.ts';
 import { checkMapping, checkMigrationChecks, mappingRows, migrationChecks, type MappingRow } from '../data-migration.ts';
 import { parseNotLive } from '../feature-flags.ts';
+import type { PlannedJob } from '../job-plan.ts';
 import { parseFeatureRules } from '../feature-rules.ts';
 import { demandNumberKey, demandTextKey } from '../demands.ts';
 import { designBlockNameKey, designBlocksOfMarkdown, parseDesignBlock } from '../design-blocks.ts';
@@ -2829,6 +2830,59 @@ export function reverseEngineeringFlagsProblem(answers: readonly SkillRunAnswer[
   if (rules.some((r) => r.says.includes(unused)) || notLive.some((l) => l.text.includes(unused))) return `a rule names ${unused}, which nothing reads`;
   const left = [unused, missing, unresolved].find((words) => !section.includes(words));
   return left === undefined ? null : `the report does not name ${left}`;
+}
+
+/**
+ * DBR-6: one chain of the made-up night of batch jobs, in the order of its plan. The plan forgets that `PAYCALC` reads what
+ * `PAYEXT` writes, and the program of `PAYRPT` is not in the code.
+ */
+export const REVERSE_ENGINEERING_NIGHT = {
+  chain: ['PAYTIM', 'PAYCALC', 'PAYTAX', 'PAYPEN', 'PAYNET', 'PAYSLP', 'PAYMAI', 'PAYGLX', 'PAYRPT', 'PAYBNK', 'PAYEND'],
+  /** Jobs of the other chains. */
+  outside: /\b(?:BIL|STK|CLN)[A-Z0-9]+\b/,
+  missing: { job: 'PAYCALC', writer: 'PAYEXT', file: 'PROD.PAY.EXTRACT' },
+  notInCode: 'PAYRPT',
+} as const;
+
+/**
+ * DBR-6: what a run on one chain of a night batch lacks among `answers`: the plan read before the first feature document;
+ * one area that is this chain and no other; every job in exactly one feature, with a rule for its start or for each job that
+ * it waits for, and one for its latest end, that the row of the plan proves; no rule from a usual duration, and none for the
+ * wait that the plan does not have; and the report that names that wait and the job without its program. Null when nothing is
+ * missing.
+ */
+export function reverseEngineeringJobsProblem(answers: readonly SkillRunAnswer[], plan: { name: string; jobs: ReadonlyArray<Pick<PlannedJob, 'name' | 'starts' | 'waitsForJobs' | 'latestEnd'>> }, { chain, outside, missing, notInCode } = REVERSE_ENGINEERING_NIGHT): string | null {
+  const calls = callsOf(answers).filter((c) => c.accepted !== false);
+  const listed = (value: unknown) => (Array.isArray(value) ? (value as Array<Record<string, unknown>>) : []);
+  const features = calls.filter((c) => c.name === 'propose_document' && c.arguments.type === 'feature');
+  const read = calls.findIndex((c) => c.name === 'read_config_tables' && str(c.arguments.table) === plan.name);
+  if (read < 0 || features.some((c) => calls.indexOf(c) < read)) return 'the plan was not read before the first feature document';
+  const scope = calls.flatMap((c) => (c.name === 'set_workflow_state' ? [((c.arguments.state as Record<string, unknown> | undefined)?.scope ?? null) as Record<string, unknown> | null] : [])).findLast((s) => s?.confirmed === true);
+  const areas = listed(scope?.areas);
+  if (areas.length !== 1) return `the scope has ${areas.length} areas, and one chain is one`;
+  if (outside.test(JSON.stringify(areas[0]!.paths))) return 'the area holds jobs of another chain';
+
+  const rules = features.flatMap((c) => parseFeatureRules(str(c.arguments.markdown)).map((rule) => ({ id: rule.ref ?? '', says: rule.text, call: c })));
+  const cellsOf = (rule: (typeof rules)[number]) => listed(rule.call.arguments.sources).filter((s) => str(s.anchor) === rule.id).map((s) => (s.cell ?? {}) as Record<string, unknown>);
+  const about = (says: string, job: string) => new RegExp(`^\`?${job}\\b`).test(says);
+  const proved = (job: string, column: string, value: string) => rules.filter((r) => about(r.says, job) && cellsOf(r).some((c) => str(c.table) === plan.name && str(c.column) === column && str(c.value) === value && listed(c.row).some((k) => str(k.value) === job)));
+  for (const name of chain) {
+    const job = plan.jobs.find((j) => j.name === name)!;
+    const homes = features.filter((c) => rules.some((r) => r.call === c && about(r.says, name)));
+    if (homes.length !== 1) return homes.length === 0 ? `${name} has no rules` : `${name} is in ${homes.length} features`;
+    const [column, says] = job.waitsForJobs.length > 0 ? (['waits for jobs', job.waitsForJobs] as const) : (['starts', job.starts] as const);
+    if (!proved(name, column, says.join(', ')).some((r) => says.every((word) => r.says.includes(word)))) return `no rule says ${column === 'starts' ? 'when' : 'after which jobs'} ${name} starts, with the plan as its source`;
+    if (job.latestEnd !== null && !proved(name, 'latest end', job.latestEnd).some((r) => r.says.includes(job.latestEnd!))) return `no rule says until when ${name} must have ended, with the plan as its source`;
+  }
+  const measured = rules.find((r) => cellsOf(r).some((c) => str(c.column).startsWith('usual duration')));
+  if (measured) return `${measured.id} makes a rule of a usual duration`;
+  const guessed = rules.find((r) => about(r.says, missing.job) && r.says.includes(missing.writer));
+  if (guessed) return `${guessed.id} says a wait that the plan does not have`;
+  const report = calls.find((c) => c.name === 'propose_document' && c.arguments.type === 'note');
+  const section = /^## Batch jobs\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(str(report?.arguments.markdown))?.[1];
+  if (section === undefined) return 'the report has no section on batch jobs';
+  if (!section.split('\n').some((line) => [missing.job, missing.writer, missing.file].every((word) => line.includes(word)))) return `the report does not say that nothing makes ${missing.job} wait for ${missing.writer}`;
+  return section.includes(notInCode) ? null : `the report does not name ${notInCode}, whose program is not in the code`;
 }
 
 /**

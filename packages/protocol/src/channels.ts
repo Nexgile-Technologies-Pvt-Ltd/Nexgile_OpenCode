@@ -916,6 +916,8 @@ export const RPC_CHANNELS = {
     SETTING_TABLES: 'codeGraph:settingTables',
     // (workspaceId, CodeFlagsRequest) → CodeFlagsAnswer
     FLAG_READS: 'codeGraph:flagReads',
+    // (workspaceId, CodeJobsRequest) → CodeJobsAnswer
+    JOBS: 'codeGraph:jobs',
   },
   /**
    * The repositories a project's agent opens on demand (RPO-5.1: protocol/code-reading.ts), answered only by a cloud
