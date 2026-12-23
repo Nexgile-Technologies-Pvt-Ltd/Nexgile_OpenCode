@@ -8,7 +8,7 @@
  * used to guess a secret or to look around in a network.
  *
  * SRC-4.2 (#902): choosing what a source reads (choose.ts). Finding a place and counting it call the document system too;
- * the numbers and the start do not.
+ * the numbers and the start do not. SRC-6 (#908): so do who reads the copies, and the names of those that nobody reads.
  */
 import type { KNOWLEDGE_CONNECTION_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
@@ -22,6 +22,8 @@ import { placeJson } from '../connectors/sharepoint-picker.ts'
 import { siteOf } from '../connectors/sharepoint.ts'
 import type { KnowledgeContext } from '../files.ts'
 import { choiceOf, countSource, discardPreview, findPlaces, PLACE_REQUESTS_PER_ORG_HOUR, previewOf, PREVIEWS_PER_ORG_HOUR, recountSource, startSource, type ChooseDeps } from './choose.ts'
+import { changeSourceReaders, readersOf } from '../readers/rules.ts'
+import { closedFiles } from '../readers/store.ts'
 import {
   changeCredential,
   checkNow,
@@ -245,6 +247,39 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
         const { source, started } = await startSource(orgScope(ctx).tx, choosing, context(ctx), callerOf(ctx, params.orgId), params.sourceId, body)
         if (started) ctx.log.info('Knowledge source started', { event: 'knowledge.source_started', source_id: source.id, project_id: source.projectId, kind: source.kind })
         return { source }
+      },
+    },
+
+    // SRC-6: who reads what a source copies
+    'specs.knowledgeConnections.readers.get': {
+      authz,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return readersOf(orgScope(ctx).tx, params.sourceId)
+      },
+    },
+
+    'specs.knowledgeConnections.readers.set': {
+      authz,
+      rateLimit: CHANGES,
+      audit: { none: 'readers/rules.ts writes specs.knowledge.source_readers_set in the transaction of the change' },
+      async handle(ctx, { params, body }) {
+        const { source, changed, files } = await changeSourceReaders(orgScope(ctx).tx, context(ctx), callerOf(ctx, params.orgId), params.sourceId, body)
+        if (changed) ctx.log.info('Readers of a knowledge source set', { event: 'knowledge.source_readers_set', source_id: source.id, project_id: source.projectId, rule: body.rule, files })
+        return { source }
+      },
+    },
+
+    'specs.knowledgeConnections.closedFiles': {
+      authz,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        // 404 for a source that is not there, and a script's, which has none
+        await readersOf(tx, params.sourceId)
+        return closedFiles(tx, params.sourceId, query)
       },
     },
 

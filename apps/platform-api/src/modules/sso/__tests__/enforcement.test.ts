@@ -7,6 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Db, OrgTx } from '@nexgile/db'
 import type { OrgRole } from '@nexgile/platform-client'
+import { fakeFileReader } from '../../../../test/helpers/fake-db.ts'
 import type { AuditSink } from '../../../audit/sink.ts'
 import { dbAuthorizer, decide, deniedError, ssoSignInUrl, type BreakGlass } from '../../../authz/authorize.ts'
 import type { Principal } from '../../../http/context.ts'
@@ -52,7 +53,7 @@ function memTx(w: World, queries: string[]): OrgTx {
       }
       throw new Error(`unexpected query ${name}`)
     }) as unknown as OrgTx['sql']
-  return { orgId: ORG, sql: named('tx'), named, fragment: (() => { throw new Error('no fragments') }) as unknown as OrgTx['fragment'] }
+  return { orgId: ORG, sql: named('tx'), named, fragment: (() => { throw new Error('no fragments') }) as unknown as OrgTx['fragment'], ...fakeFileReader }
 }
 
 const world = (over: Partial<World> = {}): World => ({

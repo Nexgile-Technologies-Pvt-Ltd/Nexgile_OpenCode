@@ -6,6 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { OrgTx } from '@nexgile/db'
 import { ORG_ROLES, type OrgRole } from '@nexgile/platform-client'
+import { fakeFileReader } from '../../../test/helpers/fake-db.ts'
 import { SPECS_RESOURCE_ACTION_NAMES } from '../../authz/actions.ts'
 import { decide, ResourceGrantRegistry } from '../../authz/authorize.ts'
 import { POLICY, roleAllows } from '../../authz/policy.ts'
@@ -164,7 +165,7 @@ function fakeTx(w: World, queries: string[] = []): OrgTx {
     }
   }
   const named = (name: string) => (async () => answer(name)) as unknown as OrgTx['sql']
-  return { orgId: ORG, sql: named('tx'), named, fragment: (() => ({})) as unknown as OrgTx['fragment'] }
+  return { orgId: ORG, sql: named('tx'), named, fragment: (() => ({})) as unknown as OrgTx['fragment'], ...fakeFileReader }
 }
 
 const person = (userId = USER): Principal => ({ kind: 'user', userId, sessionId: 's' })

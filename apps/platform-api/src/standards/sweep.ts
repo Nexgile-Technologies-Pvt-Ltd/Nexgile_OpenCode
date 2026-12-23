@@ -100,7 +100,8 @@ export async function sweepOrganisation(env: StandardsSweepEnv, orgId: string): 
       }
       return files.length
     },
-    { name: 'standards.sweep_files' },
+    // SRC-6: a standard is for everyone, so a file that not everyone reads is read as none
+    { name: 'standards.sweep_files', files: 'nobody' },
   )
   const reminded = await env.db.withOrg(
     orgId,

@@ -7,6 +7,7 @@
  * SRC-5: above them, the sources a connection copies files from (`KnowledgeSources`), when the project has one,
  * and for an organisation's Owners and Admins the way to connect one (SRC-4.2).
  */
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -29,6 +30,7 @@ export default function KnowledgePage({ projectKey, client = platform }: { proje
 function ProjectKnowledge({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: KnowledgeClient }) {
   const { t } = useTranslation()
   const canConnect = useCanConnectPlaces(org)
+  const [reread, setReread] = useState(0)
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="knowledge">
       <section aria-labelledby="project-knowledge-title" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-5`} data-project-knowledge="">
@@ -36,8 +38,8 @@ function ProjectKnowledge({ org, project, client }: { org: CurrentOrg; project: 
           <h2 id="project-knowledge-title" className="text-lg font-semibold tracking-tight">{t('specs.project.tabs.knowledge')}</h2>
           <p className="max-w-3xl text-label-sm text-muted-foreground">{t('specs.knowledge.intro')}</p>
         </div>
-        <KnowledgeSources scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManageKnowledge({ projectRole: project.myRole })} canDecide={canDecideKnowledge({ projectRole: project.myRole })} canConnect={canConnect} orgSlug={org.slug} client={client} />
-        <KnowledgePanel scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManageKnowledge({ projectRole: project.myRole })} client={client} orgSlug={org.slug} canErase={canEraseKnowledge(org.role)} />
+        <KnowledgeSources scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManageKnowledge({ projectRole: project.myRole })} canDecide={canDecideKnowledge({ projectRole: project.myRole })} canConnect={canConnect} orgSlug={org.slug} client={client} onReadersChanged={() => setReread((n) => n + 1)} />
+        <KnowledgePanel scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManageKnowledge({ projectRole: project.myRole })} client={client} orgSlug={org.slug} canErase={canEraseKnowledge(org.role)} reread={reread} />
       </section>
     </ProjectFrame>
   )

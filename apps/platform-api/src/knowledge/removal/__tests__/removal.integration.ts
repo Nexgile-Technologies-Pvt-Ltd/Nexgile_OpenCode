@@ -10,6 +10,8 @@
  *   files), that no sync and no script brings the original back, also when one is just copying it, and what a person
  *   may still do.
  * - The report: each document that still quotes the file, what became of the quotes, and nothing that names the file.
+ * - Files that not everyone may read (SRC-6): who may not read one deletes nothing, a deletion of its original takes it all
+ *   the same, a source's rule holds for it, and the report names it to its readers only.
  * - The jobs: a stop at any point, a look that fails, two runs at once, and the audit log without a name.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
@@ -24,6 +26,7 @@ import { A, B, clearSources, connected, connection, converted, depsWith, files, 
 import { DEFAULT_KNOWLEDGE_CONFIG } from '../../config.ts'
 import { processExtractor } from '../../extractor.ts'
 import { conversionPlaces, createIngestHandler } from '../../ingest.ts'
+import { readerList, setFileAccess, storePrincipals } from '../../readers/store.ts'
 import { createRemoveGoneHandler, startDueRemovals } from '../gone.ts'
 import { createRemovalHandler } from '../job.ts'
 import { REMOVAL_JOB, REMOVE_GONE_JOB } from '../queue.ts'
@@ -688,5 +691,68 @@ describe('the jobs', () => {
     expect(one.files + two.files).toBe(6)
     expect((await removals()).every((r) => r.state === 'removed' && r.tries === 1)).toBe(true)
     expect(await lastRun(s.id)).toMatchObject({ state: 'done' })
+  })
+})
+
+describe('a file that not everyone may read (SRC-6)', () => {
+  /** From now on `who` alone reads these files of the source. */
+  const only = (sourceId: string, ids: string[], who: Person) =>
+    w.t.db.withOrg(A, async (tx) => {
+      const people = await storePrincipals(tx, sourceId, [{ kind: 'person', externalId: who.userId, address: who.email, signIn: null }])
+      expect(await setFileAccess(tx, ids, await readerList(tx, sourceId, [[people.get(who.userId)!]]))).toBe(ids.length)
+    })
+  const preview = (who: Person, id: string) => w.call(who, 'GET', `${org()}/knowledge/${id}/legal-deletion`)
+
+  test('an Admin who may not read it neither deletes it nor learns that it is there; with the original it goes all the same', async () => {
+    const m = new MemoryConnector().put({ id: 'kea', name: 'Kea.md', text: '# Kea\n\nA parrot of the mountains.' })
+    const one = await source(m)
+    const two = await source(m, { projectId: null })
+    const [[open], [closed]] = [await files(one.id), await files(two.id)]
+    await only(two.id, [closed!.id], P.editor)
+    const missing = crypto.randomUUID()
+    for (const who of [P.owner, P.admin]) {
+      for (const ask of [preview, legal]) {
+        const [got, unknown] = [await ask(who, closed!.id), await ask(who, missing)]
+        expect([got.status, got.body.error.code, got.body.error.message]).toEqual([404, unknown.body.error.code, unknown.body.error.message])
+      }
+    }
+    expect(await removals()).toEqual([])
+    // the deletion is of the original, so the question before it counts the copy that this Admin does not see
+    expect(KnowledgeRemovalPreview.parse((await preview(P.admin, open!.id)).body)).toMatchObject({ versions: 2, copies: 1 })
+    expect(KnowledgeRemovalResult.parse((await legal(P.admin, open!.id)).body).removals.map((r) => r.fileId).sort()).toEqual([open!.id, closed!.id].sort())
+    await work()
+    expect((await removals()).map((r) => r.state)).toEqual(['removed', 'removed'])
+    expect([await rowsOf(open!.id), await rowsOf(closed!.id)]).toEqual([0, 0])
+  })
+
+  test("a source's rule deletes it when it is gone there, though nobody of the organisation reads it", async () => {
+    const m = new MemoryConnector().put({ id: 'weka', name: 'Weka.md', text: `# Weka\n\n${TERMS}` }, { id: 'stays', name: 'Rates.md', text: `# Rates\n\n${RATE}` })
+    const s = await source(m, { days: 0 })
+    const [weka] = (await files(s.id)).filter((f) => f.external_id === 'weka')
+    await w.t.db.withOrg(A, (tx) => setFileAccess(tx, [weka!.id], { state: 'unknown', reason: 'not_read_yet' }))
+    const quoting = await document(`# Leaving\n\n${TERMS}`, 'Leaving')
+    m.remove('weka')
+    await s.again()
+    await work()
+    expect(await rowsOf(weka!.id)).toBe(0)
+    const [row] = await removals()
+    expect(row).toMatchObject({ file_id: weka!.id, reason: 'source', state: 'removed', places_state: 'known' })
+    const [{ id }] = (await w.call(P.admin, 'GET', `${org()}/knowledge-removals`)).body.items
+    expect((await report(id)).places.map((p) => p.objectId)).toEqual([quoting])
+  })
+
+  test('that says the same as a removed one: the report names it to its readers, and tells the others only that it is there', async () => {
+    const m = new MemoryConnector().put({ id: 'tui', name: 'Tui.md', text: `# Tui\n\n${TERMS}` }, { id: 'takahe', name: 'Takahe secret.md', text: `# Takahe\n\n${TERMS}` })
+    const s = await source(m)
+    const ids = Object.fromEntries((await files(s.id)).map((f) => [f.external_id, f.id]))
+    const [first, second] = [ids.tui!, ids.takahe!].sort()
+    await w.t.admin`insert into knowledge_similar_files (org_id, file_id, other_id, agreement) values (${A}, ${first!}, ${second!}, 95) on conflict do nothing`
+    await only(s.id, [ids.takahe!], P.owner)
+    const { removals: gone } = KnowledgeRemovalResult.parse((await legal(P.admin, ids.tui!)).body)
+    await work()
+    const place = async (who: Person) => (await report(gone[0]!.id, who)).places.find((p) => p.objectId === ids.takahe)
+    expect(await place(P.admin)).toMatchObject({ kind: 'knowledge_file', title: null, url: null, gone: false })
+    expect(await place(P.owner)).toMatchObject({ kind: 'knowledge_file', title: 'Takahe secret.md', url: expect.stringContaining('/knowledge'), gone: false })
+    expect(JSON.stringify(await report(gone[0]!.id, P.admin))).not.toMatch(/takahe/i)
   })
 })

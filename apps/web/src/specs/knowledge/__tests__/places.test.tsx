@@ -161,9 +161,9 @@ describe('the numbers before anything is copied', () => {
     ])
   })
 
-  test('the page shows the total, what is copied and every reason with its number and size, and who will read it', () => {
+  test('the page shows the total, what is copied and every reason with its number and size', () => {
     const text = shown()
-    for (const words of ['4,000 files, 3.1 GB, 120 left out', '3,880 files will be copied', 'Word and other text documents 3,000 512 MB', 'PDF 880 1.0 GB', '120 files will be left out', '90 pictures of an unknown type 100 MB', '30 over 50 MB 1.5 GB', "can't read the originals in SharePoint"]) expect(text).toContain(words)
+    for (const words of ['4,000 files, 3.1 GB, 120 left out', '3,880 files will be copied', 'Word and other text documents 3,000 512 MB', 'PDF 880 1.0 GB', '120 files will be left out', '90 pictures of an unknown type 100 MB', '30 over 50 MB 1.5 GB']) expect(text).toContain(words)
     for (const words of ['no longer at the source', 'not known', 'Confluence', 'Until you confirm']) expect(text).not.toContain(words)
   })
 
@@ -249,7 +249,7 @@ describe("a source's row while its files are counted", () => {
   const none = () => undefined
   const row = (s: ConnectedSource, overrides: Partial<KnowledgeSourceRowProps> = {}) =>
     render(
-      <KnowledgeSourceRow source={s} now={NOW} locale="en" canManage canDecide canConnect busy={false} problem={null} confirming={false} notCopied={null} onSync={none} onEvery={none} onAskWithdraw={none} onCancelWithdraw={none} onAnswer={none} onToggleNotCopied={none} onMoreNotCopied={none} onReadNotCopied={none} onRetry={none} onRemove={none} onChange={none} onReview={none} {...overrides} />,
+      <KnowledgeSourceRow source={s} now={NOW} locale="en" canManage canDecide canConnect orgId="00000000-0000-4000-8000-000000000b01" client={{ call: (async () => { throw new Error('not asked') }) as never }} busy={false} problem={null} confirming={false} notCopied={null} onSync={none} onEvery={none} onAskWithdraw={none} onCancelWithdraw={none} onAnswer={none} onToggleNotCopied={none} onMoreNotCopied={none} onReadNotCopied={none} onRetry={none} onRemove={none} onChange={none} onReview={none} onReaders={none} {...overrides} />,
     )
   const ended = (state: string, errorCode: string | null = null) => run(state, { finishedAt: new Date(NOW).toISOString(), errorCode })
 

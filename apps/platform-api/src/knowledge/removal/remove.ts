@@ -12,6 +12,9 @@
  *   `never-copied.ts` keeps it from coming back;
  * - each file has a row in `knowledge_removals`, without its name.
  *
+ * SRC-6: an Admin deletes a file that they may read; one they may not read is not there for them. What goes with it goes whoever
+ * may read that: the deletion holds for the original, so the question before it counts every copy.
+ *
  * Its text and stored bytes wait for the job `knowledge.removal` (job.ts), which first looks where its words still stand.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -118,12 +121,16 @@ export interface Removed {
  * not here (any more).
  */
 export async function removeFile(tx: OrgTx, ctx: Pick<KnowledgeContext, 'audit'>, actor: SourceActor, fileId: string, why: RemovalReason, now: Date): Promise<Removed> {
-  const legal = why.reason === 'legal'
   const [file] = await goingWith(tx, [fileId], false).then((files) => files.filter((f) => f.id === fileId))
   if (!file) throw new ApiError('not_found')
   if (file.isDocument) throw noteIsDocument()
+  return tx.readFilesAs('platform', () => removeAll(tx, ctx, actor, file, why, now))
+}
+
+async function removeAll(tx: OrgTx, ctx: Pick<KnowledgeContext, 'audit'>, actor: SourceActor, file: GoingFile, why: RemovalReason, now: Date): Promise<Removed> {
+  const legal = why.reason === 'legal'
   const of = legal && file.sourceId && file.externalId ? await systemOf(tx, file.sourceId) : null
-  const files = await goingWith(tx, of ? [...new Set([fileId, ...(await sameOriginals(tx, of, file.externalId!))])] : [fileId], legal)
+  const files = await goingWith(tx, of ? [...new Set([file.id, ...(await sameOriginals(tx, of, file.externalId!))])] : [file.id], legal)
   const removals: Removed['removals'] = []
   for (const f of files) {
     const id = Bun.randomUUIDv7()
@@ -181,6 +188,10 @@ export async function legalPreview(tx: OrgTx, fileId: string): Promise<LegalPrev
     select source_id as "sourceId", external_id as "externalId", document_id is not null as "isDocument" from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted'`
   if (!file) throw new ApiError('not_found')
   if (file.isDocument) throw noteIsDocument()
+  return tx.readFilesAs('platform', () => countAll(tx, fileId, file))
+}
+
+async function countAll(tx: OrgTx, fileId: string, file: { sourceId: string | null; externalId: string | null }): Promise<LegalPreview> {
   const of = file.sourceId && file.externalId ? await systemOf(tx, file.sourceId) : null
   const tops = of ? [...new Set([fileId, ...(await sameOriginals(tx, of, file.externalId!))])] : [fileId]
   const files = await goingWith(tx, tops, true)

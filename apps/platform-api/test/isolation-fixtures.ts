@@ -2310,7 +2310,7 @@ function knowledgeSourceFixture(make: (s: { projectId: string; sourceId: string;
   return {
     setup: async (ctx) => {
       const s = await aKnowledgeSource(ctx)
-      if (connected) await ctx.world.t.admin`update knowledge_sources set kind = 'memory', withdrawal_id = id, withdrawal_asked_at = now() where id = ${s.sourceId}`
+      if (connected) await ctx.world.t.admin`update knowledge_sources set kind = 'memory', readers_rule = 'everyone', withdrawal_id = id, withdrawal_asked_at = now() where id = ${s.sourceId}`
       return { input: make(s, A(ctx)), ids: s.ids, mixed: make(s, B(ctx)) }
     },
   }
@@ -3894,6 +3894,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledgeConnections.discard': countedSourceFixture(),
   'specs.knowledgeConnections.preview': countedSourceFixture(),
   'specs.knowledgeConnections.start': countedSourceFixture({ body: {} }),
+  // SRC-6: who reads what A's source copies, and the names of the files nobody reads
+  'specs.knowledgeConnections.readers.get': countedSourceFixture(),
+  'specs.knowledgeConnections.readers.set': countedSourceFixture({ body: { rule: 'everyone', confirmed: true } }),
+  'specs.knowledgeConnections.closedFiles': countedSourceFixture(),
   'specs.knowledgeConnections.states.get': documentConnectionFixture(),
   'specs.knowledgeConnections.states.set': documentConnectionFixture({ body: { words: [{ word: 'Pending', meaning: 'valid' }] } }),
   // SRC-19: A's file, which a member of B wants gone, and the report of what A removed

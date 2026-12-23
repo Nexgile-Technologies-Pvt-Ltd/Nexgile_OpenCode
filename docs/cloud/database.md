@@ -1146,6 +1146,15 @@ The base tables:
   `parity_run_rules`: the expected differences. `parity_run_groups`: a kind of difference and what a person decided on it.
   `parity_run_sums`: how many differences of a run are under a rule or in a group, for good. `parity_plans.quiet_goal` is how many runs in a
   row without a new difference are enough.
+- `0269_knowledge_readers.sql` (SRC-6, [ADR 0026](../adr/0026-who-may-read-a-copied-file.md)) lets the database check who may
+  read a file that was copied from a document system ([Who reads a copied file](#who-reads-a-copied-file)). On the tenant
+  convention: `knowledge_principals` (people and groups of a source), `knowledge_principal_members` (who is in a group),
+  `knowledge_reader_lists` and `knowledge_list_readers` (one set of readers, which every file with the same readers names).
+  `knowledge_sources.readers_rule` is what an Admin chose; `knowledge_files.access_state`, `readers_id` and `access_reason` are
+  what holds for a file. It adds the restrictive policy `source_readers` to the tables with a file's name or text, and the
+  same check to the search functions, which run as their owner; those that only a service of the version before asks call the others now. The files of connected sources that are there already are
+  closed until an Admin says who reads them. `0270_knowledge_readers_index.sql` (no transaction) builds two indexes: on
+  `readers_id`, and one that alone answers which files of a place a person may read, which every search asks. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
@@ -1159,6 +1168,23 @@ from zero and fails when:
 - `nexgile_app` holds `UPDATE` or `DELETE` on `audit_events`;
 - a table has no `org_id` and no row in `GLOBAL_TABLES.md`;
 - `organizations` loses its policy on `id`.
+
+## Who reads a copied file
+
+A file that was copied from a document system is read only by who may open it there (SRC-6). The database checks it, so a new
+query, route or tool cannot forget it:
+
+- A transaction has a reader, the setting `app.file_reader`: the person of `withOrg(orgId, fn, { userId })`, or what `files`
+  says: `{ userId }`, `'nobody'` (a service token, a guest) or `'platform'` (every file). `tx.readFilesAs(reader, fn)` changes it
+  for one call. Without any of them only the files that everyone of the place may read are there. A job that has to see every
+  file and does not say `files: 'platform'` therefore does nothing with a copied one: say it, add the file of the code to the
+  list in `scripts/__tests__/knowledge-file-readers.test.ts`, and let no name, word or number of a file out.
+- The policy `source_readers` is restrictive, so it only takes rows away. It is on `knowledge_files` and on each table with a
+  file's words. **A new table that names a knowledge file needs it too**, or a line in `WITHOUT` of
+  `knowledge/__tests__/knowledge-readers.integration.ts` that says who hides what of it is not for everyone.
+- An `update` or `delete` by a reader who may not see the row changes no row and is no error.
+- `knowledge_readable()` gives the lists the reader is in. A `security definer` function runs without the policy, so one that
+  reads files asks it itself, as `knowledge_search` does.
 
 ## Writing queries
 

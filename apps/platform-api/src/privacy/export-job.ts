@@ -11,7 +11,7 @@
  *   workspaces/<workspaceId>/sessions/<sessionId>.json   session bundles from the runner's `sessions:export`
  *   tables/<table>.jsonl                            the organisation's other rows, one per line (export-tables.ts)
  *   audit-log.jsonl                                 PLT-10's export of the organisation's sealed audit rows
- *   objects/<class>/<objectId>-<file name>          objects of lasting classes (none at launch)
+ *   objects/<class>/<objectId>-<file name>          objects of lasting classes that the person who asked may read (SRC-6)
  *
  * A person's archive, `nexgile-export-personal-<yyyy-mm-dd>.zip`: manifest.json, profile.json, identities.json,
  * sign-in-sessions.json (never a token or its hash), memberships.json (every organisation they belong to),
@@ -45,6 +45,7 @@ import { startAuditExport, AUDIT_EXPORT_MAX_ROWS } from '../audit/export-stream.
 import type { AuditMetrics, AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
+import { objectIsReadable } from '../knowledge/readers/objects.ts'
 import { textArray } from '../modules/oauth/clients.ts'
 import type { RunnerCallDeps } from '../modules/runners/call-runner.ts'
 import { RunnerCallError } from '../modules/runners/call-runner.ts'
@@ -397,26 +398,35 @@ async function auditPart(ctx: ExportPartContext): Promise<void> {
   ctx.count('auditEvents', out.rows)
 }
 
-/** Objects of lasting classes (no `retentionDays`): SPC-17's attachments, SAG-02's knowledge files and later classes. */
-async function objectsPart(ctx: ExportPartContext): Promise<void> {
+/**
+ * Objects of lasting classes (no `retentionDays`): SPC-17's attachments, SAG-02's knowledge files and later classes.
+ * SRC-6: without the knowledge files that the person who asked may not read; the notes say how many.
+ */
+export async function objectsPart(ctx: ExportPartContext): Promise<void> {
   const lasting = Object.entries(ctx.deps.objects.classes)
     .filter(([, spec]) => spec.retentionDays === null && !spec.developmentOnly)
     .map(([name]) => name)
   let n = 0
+  let closed = 0
   if (lasting.length > 0) {
     const rows = await ctx.db.withOrg(
       ctx.orgId!,
-      (tx) => tx.named('privacy.export_objects')<{ id: string; class: string; file_name: string }>`
-        select id, class, file_name from objects where org_id = ${tx.orgId} and state = 'ready' and class = any(${textArray(lasting)}::text[])
-        order by class, created_at, id`,
-      { name: 'privacy.export_objects' },
+      (tx) => tx.named('privacy.export_objects')<{ id: string; class: string; file_name: string; closed: boolean }>`
+        select o.id, o.class, o.file_name, not ${objectIsReadable(tx)} as closed from objects o where o.org_id = ${tx.orgId} and o.state = 'ready' and o.class = any(${textArray(lasting)}::text[])
+        order by o.class, o.created_at, o.id`,
+      { name: 'privacy.export_objects', files: { userId: ctx.userId } },
     )
     for (const r of rows) {
+      if (r.closed) {
+        closed++
+        continue
+      }
       const body = await ctx.deps.objects.read(ctx.orgId!, r.id)
       await ctx.archive.addStream(`objects/${safeSegment(r.class)}/${r.id}-${safeSegment(r.file_name)}`, body, ctx.signal)
       n++
     }
   }
+  if (closed > 0) ctx.note('objects', `knowledge files not included: ${closed} (every version counts), copied from a document system where the person who asked may not open them`)
   ctx.count('objects', n)
 }
 

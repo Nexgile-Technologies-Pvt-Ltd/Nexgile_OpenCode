@@ -60,7 +60,7 @@ export async function readsOf(tx: OrgTx, reader: KnowledgeReader): Promise<Knowl
 
 /** The answer or the job ended: its parts are not needed any more. */
 export async function forgetReader(tx: OrgTx, reader: KnowledgeReader): Promise<void> {
-  await tx.named('knowledge.reads.forget_reader')`delete from knowledge_reads where org_id = ${tx.orgId} and reader_id = ${idOf(reader)}`
+  await tx.readFilesAs('platform', () => tx.named('knowledge.reads.forget_reader')`delete from knowledge_reads where org_id = ${tx.orgId} and reader_id = ${idOf(reader)}`)
 }
 
 /**
@@ -68,8 +68,10 @@ export async function forgetReader(tx: OrgTx, reader: KnowledgeReader): Promise<
  * chapters go from the answers that read it.
  */
 export async function forgetOutline(tx: OrgTx, fileId: string): Promise<void> {
-  await tx.named('knowledge.outline.forget_chapters')`delete from knowledge_chapters where org_id = ${tx.orgId} and file_id = ${fileId}`
-  await tx.named('knowledge.outline.forget_reads')`delete from knowledge_reads where org_id = ${tx.orgId} and file_id = ${fileId}`
+  await tx.readFilesAs('platform', async () => {
+    await tx.named('knowledge.outline.forget_chapters')`delete from knowledge_chapters where org_id = ${tx.orgId} and file_id = ${fileId}`
+    await tx.named('knowledge.outline.forget_reads')`delete from knowledge_reads where org_id = ${tx.orgId} and file_id = ${fileId}`
+  })
   await tx.named('knowledge.outline.forget_named')`
     update spec_agent_chat_messages set knowledge_read = nullif((
       select coalesce(jsonb_agg(r), '[]'::jsonb) from jsonb_array_elements(knowledge_read) r where r ->> 'fileId' <> ${fileId}), '[]'::jsonb)

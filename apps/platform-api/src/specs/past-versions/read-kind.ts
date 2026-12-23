@@ -18,6 +18,7 @@ import { AgentJobTargetGone } from '../agent-jobs/document-kinds.ts'
 import { refuseOtherFields, saveReport } from '../agent-jobs/kinds/report.ts'
 import { registerAgentJobKind, type AgentJobKind, type AgentJobsEnv } from '../agent-jobs/service.ts'
 import { authorizeSpecs } from '../authz.ts'
+import { readerOfJob } from '../agent-jobs/store.ts'
 import { lockPastDocument, PAST_VERSIONS_FLAG, proofFile, proposeEntries, type EntryProof } from './store.ts'
 
 export const READ_PAST_VERSIONS_KIND = 'read_past_versions'
@@ -102,7 +103,7 @@ export const readPastVersionsKind: AgentJobKind = {
         if (!there) return null
         return proposeEntries(tx, document, { origin: 'file', proof, jobId: job.id, askedBy: job.requestedBy, now: new Date(env.now()) }, reply.rows)
       },
-      { name: 'specs.past_versions.proposals' },
+      { files: readerOfJob(job), name: 'specs.past_versions.proposals' },
     )
     if (!made) return { suggestionCount: 0, skippedCount: 0 }
     const skipped = reply.skipped + reply.rows.length - made.proposed

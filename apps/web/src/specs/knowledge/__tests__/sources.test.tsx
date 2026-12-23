@@ -15,7 +15,9 @@ const at = (minutes: number) => new Date(NOW + minutes * 60_000).toISOString()
 const SCRIPT = '<script>alert(1)</script>'
 const NONE = { listed: 0, added: 0, changed: 0, updated: 0, unchanged: 0, withdrawn: 0, leftOut: 0, failed: 0 }
 
-function run(overrides: Partial<Omit<KnowledgeSyncRun, 'counts'>> & { counts?: Partial<KnowledgeSyncRun['counts']> } = {}): KnowledgeSyncRun {
+type Counts = NonNullable<KnowledgeSyncRun['counts']>
+
+function run(overrides: Partial<Omit<KnowledgeSyncRun, 'counts'>> & { counts?: Partial<Counts> } = {}): KnowledgeSyncRun {
   return { id: '00000000-0000-4000-8000-000000000e01', kind: 'changes', state: 'done', startedAt: at(-60), finishedAt: at(-50), errorCode: null, bytes: 0, ...overrides, counts: { ...NONE, ...overrides.counts } }
 }
 
@@ -33,6 +35,7 @@ function source(sync: Partial<ConnectedSource['sync']> = {}, overrides: Partial<
     connectionName: null,
     deleteAfterDays: null,
     filterable: true,
+    readers: null,
     createdAt: at(-9000),
     updatedAt: at(-50),
     ...overrides,
@@ -50,6 +53,8 @@ function row(s: ConnectedSource, overrides: Partial<KnowledgeSourceRowProps> = {
       canManage
       canDecide
       canConnect={false}
+      orgId="00000000-0000-4000-8000-000000000a01"
+      client={{ call: (async () => { throw new Error('not asked') }) as never }}
       busy={false}
       problem={null}
       confirming={false}
@@ -66,12 +71,13 @@ function row(s: ConnectedSource, overrides: Partial<KnowledgeSourceRowProps> = {
       onRemove={none}
       onChange={none}
       onReview={none}
+      onReaders={none}
       {...overrides}
     />,
   )
 }
 
-const open = (state: 'listing' | 'copying', counts: Partial<KnowledgeSyncRun['counts']>) => run({ state, finishedAt: null, counts })
+const open = (state: 'listing' | 'copying', counts: Partial<Counts>) => run({ state, finishedAt: null, counts })
 
 describe('what a source is doing', () => {
   test('a place shows the sources a connection keeps, not those a script pushes to', () => {
@@ -108,8 +114,8 @@ describe('what a source is doing', () => {
   })
 
   test('progress never says more than was listed', () => {
-    expect(copiedOf(run({ counts: { listed: 100, added: 10, changed: 5, updated: 1, unchanged: 20, withdrawn: 2, leftOut: 3, failed: 1 } }))).toBe(42)
-    expect(copiedOf(run({ counts: { listed: 10, unchanged: 12 } }))).toBe(10)
+    expect(copiedOf(run({ counts: { listed: 100, added: 10, changed: 5, updated: 1, unchanged: 20, withdrawn: 2, leftOut: 3, failed: 1 } }).counts!)).toBe(42)
+    expect(copiedOf(run({ counts: { listed: 10, unchanged: 12 } }).counts!)).toBe(10)
   })
 
   test('a time of today is a clock time, another day has its date', () => {

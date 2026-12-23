@@ -82,7 +82,7 @@ import { firstFoundForm, quoteForms } from '../../mcp/tools/quote-forms.ts'
 import { placeHunk, planSuggestions, type SelectionQuote, type SuggestionPlan } from './block-diff.ts'
 import { codeQueryOf } from './code-query.ts'
 import { invalid, registerAgentJobKind, type AgentJobKind, type AgentJobOutcome, type AgentJobsEnv, type CreateAgentJobInput } from './service.ts'
-import type { AgentJobRow } from './store.ts'
+import { readerOfJob, type AgentJobRow } from './store.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { ruleSkillsOf } from '../agent-chat/skill-rules.ts'
 import { readableSkill } from '../agent-chat/skills.ts'
@@ -587,13 +587,16 @@ async function draftsAtHand(env: AgentJobsEnv, job: AgentJobRow): Promise<string
         where j.id = ${job.id} and j.org_id = ${tx.orgId} and f.status <> 'deleted'`
       return rows.length > 0 ? stateNote(tx, rows.map((r) => r.id), 'at_hand') : null
     },
-    { name: 'specs.agent_jobs.drafts_at_hand' },
+    { files: readerOfJob(job), name: 'specs.agent_jobs.drafts_at_hand' },
   )
 }
 
-/** TRC-8: which chapters of the long files the agent read for this job, and which not; null when there is nothing to say. */
+/**
+ * TRC-8: which chapters of the long files the agent read for this job, and which not; null when there is nothing to say. Everyone
+ * who reads the document reads the note, so a file that only some people may open is not in it (SRC-6, SCP-2).
+ */
 async function chaptersNote(env: AgentJobsEnv, job: AgentJobRow): Promise<string | null> {
-  return env.db.withOrg(job.orgId, async (tx) => (outlinesOn(tx.orgId) ? readNote(await readsOf(tx, { jobId: job.id })) : null), { name: 'specs.agent_jobs.chapters_read' })
+  return env.db.withOrg(job.orgId, async (tx) => (outlinesOn(tx.orgId) ? readNote(await readsOf(tx, { jobId: job.id })) : null), { files: 'nobody', isServiceToken: true, name: 'specs.agent_jobs.chapters_read' })
 }
 
 /**

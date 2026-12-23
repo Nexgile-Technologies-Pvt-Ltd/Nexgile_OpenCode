@@ -4162,6 +4162,13 @@ export const AUDIT_ACTIONS = {
     description: 'SRC-5: an Admin answered a sync that asked before a mass withdrawal: `files` files were marked as withdrawn, or kept as they are.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', answer: 'keep', files: 412 },
   },
+  'specs.knowledge.source_readers_set': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), rule: z.enum(['source', 'people', 'everyone']), from: z.enum(['source', 'people', 'everyone']), people: Count }),
+    description:
+      'SRC-6: an Admin said who may read the files that a connected source copies: `source`, the people who may open the file there; `people`, `people` persons they chose; `everyone`, who may read the project or the organisation\'s files, which they confirmed. `from` is the rule before. No person is named.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', rule: 'everyone', from: 'source', people: 0 },
+  },
   'specs.knowledge.file_language_set': {
     targetType: 'knowledge_file',
     details: z.strictObject({ project_id: Uuid.nullable(), language: z.string().max(2).nullable() }),

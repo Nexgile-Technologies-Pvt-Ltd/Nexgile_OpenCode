@@ -249,13 +249,14 @@ function put(all: Map<string, ExportSource[]>, key: string, source: ExportSource
 }
 
 async function exportRows(tx: OrgTx, projectId: string, which: ReturnType<OrgTx['fragment']>): Promise<Array<ExportSource & { specId: string | null; name: string | null; counts: boolean }>> {
-  // a file that was deleted belonged to the project or the organisation: its name was kept with the source
-  return tx.named('specs.repo_sync.sources')<ExportSource & { specId: string | null; name: string | null; counts: boolean }>`
+  // a file that was deleted belonged to the project or the organisation: its name was kept with the source. A file with
+  // readers of its own (SRC-6) is `restricted` for whoever exports: the repository is read by others, and each export is the same
+  return tx.readFilesAs('nobody', () => tx.named('specs.repo_sync.sources')<ExportSource & { specId: string | null; name: string | null; counts: boolean }>`
     select d.spec_id as "specId", d.name, d.kind as "documentKind", r.removed_at is null and r.anchor_gone_at is null as counts,
            r.id, r.anchor, r.anchor_text as "anchorText", r.kind, coalesce(r.file_id, r.missing_file_id) as "fileId", r.file_version as "fileVersion", v.sha256 as "fileSha256",
            coalesce(f.name, r.label) as "fileName", r.ref_id as "refId", r.url, r.label, r.heading_path as "headingPath", r.quote, r.quote_sha256 as "quoteSha256", r.wording_key as "wordingKey",
            -- the repository is read by more people than a list for named people alone (SCP-2)
-           case when r.file_id = any ((select hidden_knowledge_files_of(${NOBODY}::uuid))::uuid[]) then false when f.id is null then r.label is not null else f.project_id is null or f.project_id = ${projectId} end as "fileOpen",
+           case when r.file_id = any ((select hidden_knowledge_files_of(${NOBODY}::uuid))::uuid[]) then false when f.id is null then r.label is not null else f.access_state = 'open' and (f.project_id is null or f.project_id = ${projectId}) end as "fileOpen",
            case when x.source_id is not null then jsonb_build_object('repository', x.repository, 'path', x.path, 'from', x.line_from, 'to', x.line_to, 'commit', x.commit_sha, 'routine', x.routine, 'part', x.part) end as code
     from requirement_sources r
     join spec_documents d on d.id = r.document_id and d.org_id = r.org_id and d.deleted_at is null
@@ -264,7 +265,7 @@ async function exportRows(tx: OrgTx, projectId: string, which: ReturnType<OrgTx[
     left join requirement_source_code x on x.source_id = r.id and x.org_id = r.org_id
     where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and ${which} and r.activated_at is not null
       and r.kind = any(${WRITTEN_KINDS}::text[])
-    order by r.id`
+    order by r.id`)
 }
 
 // ── reading ─────────────────────────────────────────────────────────────────

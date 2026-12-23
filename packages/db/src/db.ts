@@ -14,10 +14,26 @@ export interface Tx {
   fragment: FragmentTag
 }
 
+/**
+ * Whose files a transaction sees among the copies of a document system (SRC-6, the policy `source_readers`): a person's
+ * (who may open them there), `nobody`'s, or every one, for the platform's own work on them. A file that everybody in its
+ * place may read is seen by all three.
+ */
+export type FileReader = { userId: string } | 'nobody' | 'platform'
+
 export interface OrgTx extends Tx {
   readonly orgId: string
   /** The guest this transaction reads as (`withGuest`); absent in an organisation's own transaction. */
   readonly guestUserId?: string
+  /** Whose files this transaction sees now. */
+  readonly fileReader: FileReader
+  /**
+   * Runs `fn` seeing another reader's files, then the ones of before again. A transaction for which `nobody` was named, and
+   * what runs inside `readFilesAs('nobody')`, sees no person's files, whichever person is named. One after the other: a query that runs beside
+   * `fn` in the same transaction sees the same files as `fn`. `platform` is for work on files whose names, texts and
+   * numbers reach nobody (the list in `scripts/__tests__/knowledge-file-readers.test.ts`).
+   */
+  readFilesAs<T>(reader: FileReader, fn: () => Promise<T>): Promise<T>
 }
 
 /** Cross-organisation tasks. Extended only by code review, with a line in SYSTEM_DB_USES.md (step 6 of PLT-02). */
@@ -41,6 +57,8 @@ export interface OrgTxOptions extends TxOptions {
    * alone is hidden, whoever made the token (SCP-2, migration 0257_contract_scope.sql).
    */
   isServiceToken?: boolean
+  /** Whose files it sees (SRC-6); without it those of `userId`. */
+  files?: FileReader
 }
 
 export interface ListenOptions {
@@ -49,7 +67,10 @@ export interface ListenOptions {
 }
 
 export interface Db {
-  /** Runs fn in a transaction with `app.org_id` set; every tenant query goes through this. */
+  /**
+   * Runs fn in a transaction with `app.org_id` set; every tenant query goes through this. `files`: whose files it sees
+   * (`FileReader`); without it those of `userId`, and `nobody`'s without that.
+   */
   withOrg<T>(orgId: string, fn: (tx: OrgTx) => Promise<T>, opts?: OrgTxOptions): Promise<T>
   /**
    * Runs fn as a guest of an organisation (SGN-2, docs/adr/0025-guests.md): `app.guest_org_id` and `app.guest_user_id`

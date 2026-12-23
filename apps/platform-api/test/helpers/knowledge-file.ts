@@ -37,3 +37,16 @@ export async function addKnowledgeFile(sql: SQL, f: KnowledgeFileRows): Promise<
   }
   return id
 }
+
+/** Makes the file a copy that only these people may open at its source (SRC-6). */
+export async function readByOnly(sql: SQL, { orgId, projectId, fileId, people }: { orgId: string; projectId: string | null; fileId: string; people: readonly string[] }): Promise<void> {
+  const [sourceId, listId] = [crypto.randomUUID(), crypto.randomUUID()]
+  await sql`insert into knowledge_sources (id, org_id, project_id, kind, name, readers_rule) values (${sourceId}, ${orgId}, ${projectId}, 'library', ${`Library ${sourceId}`}, 'people')`
+  await sql`insert into knowledge_reader_lists (id, org_id, source_id, digest, layers) values (${listId}, ${orgId}, ${sourceId}, sha256(${listId}::text::bytea), 1)`
+  for (const userId of people) {
+    const id = crypto.randomUUID()
+    await sql`insert into knowledge_principals (id, org_id, source_id, kind, external_id, user_id) values (${id}, ${orgId}, ${sourceId}, 'person', ${userId}, ${userId})`
+    await sql`insert into knowledge_list_readers (org_id, list_id, layer, principal_id) values (${orgId}, ${listId}, 1, ${id})`
+  }
+  await sql`update knowledge_files set source_id = ${sourceId}, external_id = ${fileId}, source_state = 'current', access_state = 'mirrored', readers_id = ${listId} where id = ${fileId} and org_id = ${orgId}`
+}

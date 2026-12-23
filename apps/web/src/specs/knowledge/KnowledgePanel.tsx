@@ -49,7 +49,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEven
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, FilePlus2, Files, FolderOpen, NotebookPen, UploadCloud } from 'lucide-react'
 import { ListCount, ListEmpty } from '../../settings/components/SettingsList'
-import { Id, KNOWLEDGE_COPY_FILES_MAX, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, knowledgePasswordAsked, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLanguage, type KnowledgeMarkWithdrawnBody, type KnowledgeStateBody, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
+import { Id, KNOWLEDGE_COPY_FILES_MAX, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, knowledgePasswordAsked, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileReaders, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLanguage, type KnowledgeMarkWithdrawnBody, type KnowledgeStateBody, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { formatLanguageName } from '../../format'
 import { formatShortDateTime } from '../../settings/format'
@@ -64,6 +64,7 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { DRAG_FILE, folderPath, orderFolders } from './folders-model'
 import { AttachedFiles } from './AttachedFiles'
+import { FileReadersLine } from './FileReaders'
 import { FileSource, HitSource } from './FileSource'
 import { FileLanguage } from './FileLanguage'
 import { FilePassword } from './FilePassword'
@@ -173,6 +174,8 @@ export interface FileRowProps {
   /** DRD-11: the files attached to it, and the way to one of them or to the email it was attached to. */
   loadAttached?(): Promise<KnowledgeFileRef[]>
   onShowFile?(file: KnowledgeFileRef): void
+  /** SRC-6: who can read a file that a connection copied. */
+  loadReaders?(): Promise<KnowledgeFileReaders | null>
   /** DRD-5.3: the name of who corrected a scanned page, and that a correction is in the file's text now. */
   person?(userId: string | null): string
   onCorrected?(): void
@@ -287,6 +290,7 @@ export function FileRow(p: FileRowProps) {
         {inEditor ? t('specs.knowledge.noteMeta', { person: p.addedBy, when }) : t('specs.knowledge.meta', { size: sizeWords(p.file.sizeBytes, p.locale), version: p.file.currentVersion, person: p.addedBy, when })}
       </p>
       <FileSource name={p.file.name} source={p.file.source} withdrawn={p.file.withdrawn !== null} canManage={p.canManage} locale={p.locale} />
+      {p.loadReaders && <FileReadersLine file={p.file} load={p.loadReaders} />}
       {p.loadAttached && p.onShowFile && <AttachedFiles file={p.file} load={p.loadAttached} onShow={p.onShowFile} />}
       <FileWithdrawn file={p.file} busy={p.busy} {...(p.canManage && p.onWithdraw && (p.file.withdrawn || p.file.status === 'ready') ? { onSet: p.onWithdraw } : {})} />
       <FileState file={p.file} busy={p.busy} {...(p.canManage && p.onState && p.file.status === 'ready' ? { onSet: p.onState } : {})} {...(p.findFiles ? { findFiles: p.findFiles } : {})} />
@@ -545,6 +549,8 @@ export interface KnowledgePanelProps {
   /** The page has the list of removed files itself: it reads it again, and shows it instead of a link to it. */
   onErased?(): void
   onShowRemoved?(): void
+  /** SRC-6: goes up when other people may read the files of a source: the list is read again. */
+  reread?: number
 }
 
 type ListState = { status: 'loading' } | { status: 'error'; problem: SpecsProblem } | { status: 'ready'; files: KnowledgeFile[]; nextCursor: string | null; loadingMore: boolean }
@@ -572,7 +578,7 @@ function folderInAddress(): string | null {
   return id && Id.safeParse(id).success ? id.toLowerCase() : null
 }
 
-export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, canErase = false, onErased, onShowRemoved }: KnowledgePanelProps) {
+export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, canErase = false, onErased, onShowRemoved, reread = 0 }: KnowledgePanelProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
@@ -698,6 +704,12 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   usePeriodicRefresh(() => {
     if (projectId === null) refreshQuietly()
   }, KNOWLEDGE_REFRESH_MS)
+  const lastReread = useRef(reread)
+  useEffect(() => {
+    if (lastReread.current === reread) return
+    lastReread.current = reread
+    refreshQuietly()
+  }, [reread, refreshQuietly])
 
   useEffect(() => {
     let live = true
@@ -1571,6 +1583,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
                     highlighted={file.id === shown?.fileId}
                     loadAttached={async () => (await client.call('specs.knowledge.get', { params: { orgId, fileId: file.id } })).attachments}
                     onShowFile={(ref) => void showFile(ref)}
+                    loadReaders={async () => (await client.call('specs.knowledge.get', { params: { orgId, fileId: file.id } })).readers}
                     orgId={orgId}
                     {...(orgSlug ? { orgSlug } : {})}
                     textHref={hrefOf?.(file.id) ?? null}

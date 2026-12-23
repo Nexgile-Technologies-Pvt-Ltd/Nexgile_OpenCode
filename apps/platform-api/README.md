@@ -4365,6 +4365,24 @@ anyone else gets 404, signed out 401.
     hosts to the made-up document systems (`development.ts`,
     [local-stack.md](../../docs/cloud/local-stack.md)). Tests: `connections/connections.test.ts`,
     `__tests__/knowledge-connections.integration.ts`, and `apps/web/e2e/knowledge-connections.e2e.ts` in the browser.
+- **Who reads a copied file** (SRC-6, `readers/`, migrations `0269_knowledge_readers.sql` and `0270_knowledge_readers_index.sql`,
+  [ADR 0026](../../docs/adr/0026-who-may-read-a-copied-file.md)). The database checks it
+  ([Who reads a copied file](../../docs/cloud/database.md#who-reads-a-copied-file)); this module says who the readers are.
+  - *The rule of a source* (`rules.ts`; `knowledge_sources.readers_rule`): `source` (the default), `people` (1 to 500 members,
+    checked), `everyone` (needs `confirmed: true`). A script's source has none and is open. A change writes every file of the
+    source in one transaction and one audit row, `specs.knowledge.source_readers_set`, with the rule and a number.
+  - *A file* (`store.ts`; `knowledge_files.access_state`): `open`, `mirrored` with a list, or `unknown` with a reason
+    (`not_read_yet`, `source_gone`), which nobody reads. `accessOfNew` gives a new copy its state, `closeMirrored` closes the
+    files of rule `source` when their connection goes. `readerList` finds or makes the list with the same readers; a list is never
+    changed, and `dropUnusedLists` deletes one no file has.
+  - *Folders* (`folders.ts`): one that a source made is hidden from who can read nothing in or below it.
+  - *Stored objects* (`objects.ts`): the export of an organisation leaves out the bytes and the names of files that the person who
+    asked may not open, and says how many.
+  - *Routes*: `specs.knowledgeConnections.readers.{get,set}` and `.closedFiles`, for Owners and Admins, session only;
+    `readers` at a source and at a file.
+  - Tests: `__tests__/knowledge-access.integration.ts` asks every knowledge route, every tool and every other place as people who
+    may not read the file. **A new route or tool fails it until it has an entry.** `__tests__/knowledge-readers.integration.ts` has the
+    rules, groups and folders, and `scripts/__tests__/knowledge-file-readers.test.ts` lists the code that sees every file.
 - **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql`,
   `0171_knowledge_sync_indexes.sql`, `0192_knowledge_sync_waits.sql`, `0193_knowledge_sync_waits_index.sql` and
   `0208_knowledge_source_folders.sql`). The engine that keeps the files of a source of a connector's kind up to date.

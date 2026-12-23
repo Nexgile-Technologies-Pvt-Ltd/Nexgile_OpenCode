@@ -148,10 +148,12 @@ When a connection is made, and each time somebody presses **Check now**, Nexgile
 ([OneNote and Microsoft Graph](https://learn.microsoft.com/en-us/graph/integrate-with-onenote)): a person would have to be
 signed in for each sync. Nexgile names them as left out. To have one here, export it as Word or PDF into a library.
 
-**Who can read the copies:** everybody who may read the project they were copied to, or everybody in the organisation at
-Nexgile when they were copied to its shared knowledge. Who may open a file in SharePoint is not taken over. So choose
-only sites whose files all of these people may read. This is also true for a list some of whose rows only a few people may
-open: the copy has every row that the app can read.
+**Who can read the copies:** your colleague says it for each library or folder they connect. Either the same people as in
+SharePoint, or people whom they name, or everybody who may read the project they were copied to. The last one has to be
+confirmed and is written to the audit log. See [Who reads the copies](knowledge.md#who-reads-the-copies).
+
+A list whose rows not everybody may open: each copy has all the rows that the app can read. So name the people yourself for
+such a list.
 
 **When a file is deleted, or closed to the app,** the copy stays, and is marked with the day and the reason. For that Nexgile asks for the
 file by its number, with the same right.

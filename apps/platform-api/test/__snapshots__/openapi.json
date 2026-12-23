@@ -4329,9 +4329,16 @@
                                     "maximum": 9007199254740991
                                   },
                                   "notCopied": {
-                                    "type": "integer",
-                                    "minimum": 0,
-                                    "maximum": 9007199254740991
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   },
                                   "withdrawal": {
                                     "anyOf": [
@@ -4421,65 +4428,79 @@
                                             ]
                                           },
                                           "counts": {
-                                            "type": "object",
-                                            "properties": {
-                                              "listed": {
-                                                "type": "integer",
-                                                "minimum": 0,
-                                                "maximum": 9007199254740991
+                                            "anyOf": [
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "listed": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  "added": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  "changed": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  "updated": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  "unchanged": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  "withdrawn": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  "leftOut": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  "failed": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 9007199254740991
+                                                  }
+                                                },
+                                                "required": [
+                                                  "listed",
+                                                  "added",
+                                                  "changed",
+                                                  "updated",
+                                                  "unchanged",
+                                                  "withdrawn",
+                                                  "leftOut",
+                                                  "failed"
+                                                ],
+                                                "additionalProperties": false
                                               },
-                                              "added": {
-                                                "type": "integer",
-                                                "minimum": 0,
-                                                "maximum": 9007199254740991
-                                              },
-                                              "changed": {
-                                                "type": "integer",
-                                                "minimum": 0,
-                                                "maximum": 9007199254740991
-                                              },
-                                              "updated": {
-                                                "type": "integer",
-                                                "minimum": 0,
-                                                "maximum": 9007199254740991
-                                              },
-                                              "unchanged": {
-                                                "type": "integer",
-                                                "minimum": 0,
-                                                "maximum": 9007199254740991
-                                              },
-                                              "withdrawn": {
-                                                "type": "integer",
-                                                "minimum": 0,
-                                                "maximum": 9007199254740991
-                                              },
-                                              "leftOut": {
-                                                "type": "integer",
-                                                "minimum": 0,
-                                                "maximum": 9007199254740991
-                                              },
-                                              "failed": {
-                                                "type": "integer",
-                                                "minimum": 0,
-                                                "maximum": 9007199254740991
+                                              {
+                                                "type": "null"
                                               }
-                                            },
-                                            "required": [
-                                              "listed",
-                                              "added",
-                                              "changed",
-                                              "updated",
-                                              "unchanged",
-                                              "withdrawn",
-                                              "leftOut",
-                                              "failed"
-                                            ],
-                                            "additionalProperties": false
+                                            ]
                                           },
                                           "bytes": {
-                                            "type": "integer",
-                                            "minimum": 0,
-                                            "maximum": 9007199254740991
+                                            "anyOf": [
+                                              {
+                                                "type": "integer",
+                                                "minimum": 0,
+                                                "maximum": 9007199254740991
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
                                           }
                                         },
                                         "required": [
@@ -4532,6 +4553,82 @@
                           "filterable": {
                             "type": "boolean"
                           },
+                          "readers": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "rule": {
+                                    "type": "string",
+                                    "enum": [
+                                      "source",
+                                      "people",
+                                      "everyone"
+                                    ]
+                                  },
+                                  "people": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "you": {
+                                    "type": "string",
+                                    "enum": [
+                                      "known",
+                                      "not_chosen",
+                                      "no_match",
+                                      "address_not_verified",
+                                      "not_read_yet"
+                                    ]
+                                  },
+                                  "all": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "files": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "closed": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": [
+                                          "files",
+                                          "closed"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "rule",
+                                  "people",
+                                  "you",
+                                  "all"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "createdBy": {
                             "anyOf": [
                               {
@@ -4568,6 +4665,7 @@
                           "sync",
                           "deleteAfterDays",
                           "filterable",
+                          "readers",
                           "createdBy",
                           "createdAt",
                           "updatedAt"
@@ -4757,9 +4855,16 @@
                                   "maximum": 9007199254740991
                                 },
                                 "notCopied": {
-                                  "type": "integer",
-                                  "minimum": 0,
-                                  "maximum": 9007199254740991
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 },
                                 "withdrawal": {
                                   "anyOf": [
@@ -4849,65 +4954,79 @@
                                           ]
                                         },
                                         "counts": {
-                                          "type": "object",
-                                          "properties": {
-                                            "listed": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "listed": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "added": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "changed": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "updated": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "unchanged": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "withdrawn": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "leftOut": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "failed": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                }
+                                              },
+                                              "required": [
+                                                "listed",
+                                                "added",
+                                                "changed",
+                                                "updated",
+                                                "unchanged",
+                                                "withdrawn",
+                                                "leftOut",
+                                                "failed"
+                                              ],
+                                              "additionalProperties": false
                                             },
-                                            "added": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "changed": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "updated": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "unchanged": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "withdrawn": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "leftOut": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "failed": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
+                                            {
+                                              "type": "null"
                                             }
-                                          },
-                                          "required": [
-                                            "listed",
-                                            "added",
-                                            "changed",
-                                            "updated",
-                                            "unchanged",
-                                            "withdrawn",
-                                            "leftOut",
-                                            "failed"
-                                          ],
-                                          "additionalProperties": false
+                                          ]
                                         },
                                         "bytes": {
-                                          "type": "integer",
-                                          "minimum": 0,
-                                          "maximum": 9007199254740991
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
@@ -4960,6 +5079,82 @@
                         "filterable": {
                           "type": "boolean"
                         },
+                        "readers": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "rule": {
+                                  "type": "string",
+                                  "enum": [
+                                    "source",
+                                    "people",
+                                    "everyone"
+                                  ]
+                                },
+                                "people": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "you": {
+                                  "type": "string",
+                                  "enum": [
+                                    "known",
+                                    "not_chosen",
+                                    "no_match",
+                                    "address_not_verified",
+                                    "not_read_yet"
+                                  ]
+                                },
+                                "all": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "files": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "closed": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "files",
+                                        "closed"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "rule",
+                                "people",
+                                "you",
+                                "all"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -4996,6 +5191,7 @@
                         "sync",
                         "deleteAfterDays",
                         "filterable",
+                        "readers",
                         "createdBy",
                         "createdAt",
                         "updatedAt"
@@ -5290,9 +5486,16 @@
                                   "maximum": 9007199254740991
                                 },
                                 "notCopied": {
-                                  "type": "integer",
-                                  "minimum": 0,
-                                  "maximum": 9007199254740991
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 },
                                 "withdrawal": {
                                   "anyOf": [
@@ -5382,65 +5585,79 @@
                                           ]
                                         },
                                         "counts": {
-                                          "type": "object",
-                                          "properties": {
-                                            "listed": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "listed": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "added": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "changed": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "updated": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "unchanged": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "withdrawn": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "leftOut": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "failed": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                }
+                                              },
+                                              "required": [
+                                                "listed",
+                                                "added",
+                                                "changed",
+                                                "updated",
+                                                "unchanged",
+                                                "withdrawn",
+                                                "leftOut",
+                                                "failed"
+                                              ],
+                                              "additionalProperties": false
                                             },
-                                            "added": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "changed": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "updated": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "unchanged": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "withdrawn": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "leftOut": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "failed": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
+                                            {
+                                              "type": "null"
                                             }
-                                          },
-                                          "required": [
-                                            "listed",
-                                            "added",
-                                            "changed",
-                                            "updated",
-                                            "unchanged",
-                                            "withdrawn",
-                                            "leftOut",
-                                            "failed"
-                                          ],
-                                          "additionalProperties": false
+                                          ]
                                         },
                                         "bytes": {
-                                          "type": "integer",
-                                          "minimum": 0,
-                                          "maximum": 9007199254740991
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
@@ -5493,6 +5710,82 @@
                         "filterable": {
                           "type": "boolean"
                         },
+                        "readers": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "rule": {
+                                  "type": "string",
+                                  "enum": [
+                                    "source",
+                                    "people",
+                                    "everyone"
+                                  ]
+                                },
+                                "people": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "you": {
+                                  "type": "string",
+                                  "enum": [
+                                    "known",
+                                    "not_chosen",
+                                    "no_match",
+                                    "address_not_verified",
+                                    "not_read_yet"
+                                  ]
+                                },
+                                "all": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "files": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "closed": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "files",
+                                        "closed"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "rule",
+                                "people",
+                                "you",
+                                "all"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -5529,6 +5822,7 @@
                         "sync",
                         "deleteAfterDays",
                         "filterable",
+                        "readers",
                         "createdBy",
                         "createdAt",
                         "updatedAt"
@@ -5999,9 +6293,16 @@
                                   "maximum": 9007199254740991
                                 },
                                 "notCopied": {
-                                  "type": "integer",
-                                  "minimum": 0,
-                                  "maximum": 9007199254740991
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 },
                                 "withdrawal": {
                                   "anyOf": [
@@ -6091,65 +6392,79 @@
                                           ]
                                         },
                                         "counts": {
-                                          "type": "object",
-                                          "properties": {
-                                            "listed": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "listed": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "added": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "changed": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "updated": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "unchanged": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "withdrawn": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "leftOut": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "failed": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                }
+                                              },
+                                              "required": [
+                                                "listed",
+                                                "added",
+                                                "changed",
+                                                "updated",
+                                                "unchanged",
+                                                "withdrawn",
+                                                "leftOut",
+                                                "failed"
+                                              ],
+                                              "additionalProperties": false
                                             },
-                                            "added": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "changed": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "updated": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "unchanged": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "withdrawn": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "leftOut": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "failed": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
+                                            {
+                                              "type": "null"
                                             }
-                                          },
-                                          "required": [
-                                            "listed",
-                                            "added",
-                                            "changed",
-                                            "updated",
-                                            "unchanged",
-                                            "withdrawn",
-                                            "leftOut",
-                                            "failed"
-                                          ],
-                                          "additionalProperties": false
+                                          ]
                                         },
                                         "bytes": {
-                                          "type": "integer",
-                                          "minimum": 0,
-                                          "maximum": 9007199254740991
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
@@ -6202,6 +6517,82 @@
                         "filterable": {
                           "type": "boolean"
                         },
+                        "readers": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "rule": {
+                                  "type": "string",
+                                  "enum": [
+                                    "source",
+                                    "people",
+                                    "everyone"
+                                  ]
+                                },
+                                "people": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "you": {
+                                  "type": "string",
+                                  "enum": [
+                                    "known",
+                                    "not_chosen",
+                                    "no_match",
+                                    "address_not_verified",
+                                    "not_read_yet"
+                                  ]
+                                },
+                                "all": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "files": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "closed": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "files",
+                                        "closed"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "rule",
+                                "people",
+                                "you",
+                                "all"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -6238,6 +6629,7 @@
                         "sync",
                         "deleteAfterDays",
                         "filterable",
+                        "readers",
                         "createdBy",
                         "createdAt",
                         "updatedAt"
@@ -6438,9 +6830,16 @@
                                   "maximum": 9007199254740991
                                 },
                                 "notCopied": {
-                                  "type": "integer",
-                                  "minimum": 0,
-                                  "maximum": 9007199254740991
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 },
                                 "withdrawal": {
                                   "anyOf": [
@@ -6530,65 +6929,79 @@
                                           ]
                                         },
                                         "counts": {
-                                          "type": "object",
-                                          "properties": {
-                                            "listed": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "listed": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "added": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "changed": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "updated": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "unchanged": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "withdrawn": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "leftOut": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "failed": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                }
+                                              },
+                                              "required": [
+                                                "listed",
+                                                "added",
+                                                "changed",
+                                                "updated",
+                                                "unchanged",
+                                                "withdrawn",
+                                                "leftOut",
+                                                "failed"
+                                              ],
+                                              "additionalProperties": false
                                             },
-                                            "added": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "changed": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "updated": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "unchanged": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "withdrawn": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "leftOut": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "failed": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
+                                            {
+                                              "type": "null"
                                             }
-                                          },
-                                          "required": [
-                                            "listed",
-                                            "added",
-                                            "changed",
-                                            "updated",
-                                            "unchanged",
-                                            "withdrawn",
-                                            "leftOut",
-                                            "failed"
-                                          ],
-                                          "additionalProperties": false
+                                          ]
                                         },
                                         "bytes": {
-                                          "type": "integer",
-                                          "minimum": 0,
-                                          "maximum": 9007199254740991
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
@@ -6641,6 +7054,82 @@
                         "filterable": {
                           "type": "boolean"
                         },
+                        "readers": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "rule": {
+                                  "type": "string",
+                                  "enum": [
+                                    "source",
+                                    "people",
+                                    "everyone"
+                                  ]
+                                },
+                                "people": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "you": {
+                                  "type": "string",
+                                  "enum": [
+                                    "known",
+                                    "not_chosen",
+                                    "no_match",
+                                    "address_not_verified",
+                                    "not_read_yet"
+                                  ]
+                                },
+                                "all": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "files": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "closed": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "files",
+                                        "closed"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "rule",
+                                "people",
+                                "you",
+                                "all"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -6677,6 +7166,7 @@
                         "sync",
                         "deleteAfterDays",
                         "filterable",
+                        "readers",
                         "createdBy",
                         "createdAt",
                         "updatedAt"
@@ -6920,9 +7410,16 @@
                                   "maximum": 9007199254740991
                                 },
                                 "notCopied": {
-                                  "type": "integer",
-                                  "minimum": 0,
-                                  "maximum": 9007199254740991
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 },
                                 "withdrawal": {
                                   "anyOf": [
@@ -7012,65 +7509,79 @@
                                           ]
                                         },
                                         "counts": {
-                                          "type": "object",
-                                          "properties": {
-                                            "listed": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "listed": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "added": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "changed": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "updated": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "unchanged": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "withdrawn": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "leftOut": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "failed": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                }
+                                              },
+                                              "required": [
+                                                "listed",
+                                                "added",
+                                                "changed",
+                                                "updated",
+                                                "unchanged",
+                                                "withdrawn",
+                                                "leftOut",
+                                                "failed"
+                                              ],
+                                              "additionalProperties": false
                                             },
-                                            "added": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "changed": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "updated": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "unchanged": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "withdrawn": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "leftOut": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "failed": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
+                                            {
+                                              "type": "null"
                                             }
-                                          },
-                                          "required": [
-                                            "listed",
-                                            "added",
-                                            "changed",
-                                            "updated",
-                                            "unchanged",
-                                            "withdrawn",
-                                            "leftOut",
-                                            "failed"
-                                          ],
-                                          "additionalProperties": false
+                                          ]
                                         },
                                         "bytes": {
-                                          "type": "integer",
-                                          "minimum": 0,
-                                          "maximum": 9007199254740991
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
@@ -7123,6 +7634,82 @@
                         "filterable": {
                           "type": "boolean"
                         },
+                        "readers": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "rule": {
+                                  "type": "string",
+                                  "enum": [
+                                    "source",
+                                    "people",
+                                    "everyone"
+                                  ]
+                                },
+                                "people": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "you": {
+                                  "type": "string",
+                                  "enum": [
+                                    "known",
+                                    "not_chosen",
+                                    "no_match",
+                                    "address_not_verified",
+                                    "not_read_yet"
+                                  ]
+                                },
+                                "all": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "files": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "closed": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "files",
+                                        "closed"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "rule",
+                                "people",
+                                "you",
+                                "all"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -7159,6 +7746,7 @@
                         "sync",
                         "deleteAfterDays",
                         "filterable",
+                        "readers",
                         "createdBy",
                         "createdAt",
                         "updatedAt"
@@ -8118,6 +8706,43 @@
                         "additionalProperties": false
                       }
                     },
+                    "readers": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "rule": {
+                              "type": "string",
+                              "enum": [
+                                "source",
+                                "people",
+                                "everyone"
+                              ]
+                            },
+                            "people": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "rule",
+                            "people"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "versions": {
                       "maxItems": 1000,
                       "type": "array",
@@ -8281,6 +8906,7 @@
                   "required": [
                     "file",
                     "attachments",
+                    "readers",
                     "versions"
                   ],
                   "additionalProperties": false
@@ -16209,9 +16835,16 @@
                                     "maximum": 9007199254740991
                                   },
                                   "notCopied": {
-                                    "type": "integer",
-                                    "minimum": 0,
-                                    "maximum": 9007199254740991
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   },
                                   "withdrawal": {
                                     "anyOf": [
@@ -16301,65 +16934,79 @@
                                             ]
                                           },
                                           "counts": {
-                                            "type": "object",
-                                            "properties": {
-                                              "listed": {
-                                                "type": "integer",
-                                                "minimum": 0,
-                                                "maximum": 9007199254740991
+                                            "anyOf": [
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "listed": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  "added": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  "changed": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  "updated": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  "unchanged": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  "withdrawn": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  "leftOut": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  "failed": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 9007199254740991
+                                                  }
+                                                },
+                                                "required": [
+                                                  "listed",
+                                                  "added",
+                                                  "changed",
+                                                  "updated",
+                                                  "unchanged",
+                                                  "withdrawn",
+                                                  "leftOut",
+                                                  "failed"
+                                                ],
+                                                "additionalProperties": false
                                               },
-                                              "added": {
-                                                "type": "integer",
-                                                "minimum": 0,
-                                                "maximum": 9007199254740991
-                                              },
-                                              "changed": {
-                                                "type": "integer",
-                                                "minimum": 0,
-                                                "maximum": 9007199254740991
-                                              },
-                                              "updated": {
-                                                "type": "integer",
-                                                "minimum": 0,
-                                                "maximum": 9007199254740991
-                                              },
-                                              "unchanged": {
-                                                "type": "integer",
-                                                "minimum": 0,
-                                                "maximum": 9007199254740991
-                                              },
-                                              "withdrawn": {
-                                                "type": "integer",
-                                                "minimum": 0,
-                                                "maximum": 9007199254740991
-                                              },
-                                              "leftOut": {
-                                                "type": "integer",
-                                                "minimum": 0,
-                                                "maximum": 9007199254740991
-                                              },
-                                              "failed": {
-                                                "type": "integer",
-                                                "minimum": 0,
-                                                "maximum": 9007199254740991
+                                              {
+                                                "type": "null"
                                               }
-                                            },
-                                            "required": [
-                                              "listed",
-                                              "added",
-                                              "changed",
-                                              "updated",
-                                              "unchanged",
-                                              "withdrawn",
-                                              "leftOut",
-                                              "failed"
-                                            ],
-                                            "additionalProperties": false
+                                            ]
                                           },
                                           "bytes": {
-                                            "type": "integer",
-                                            "minimum": 0,
-                                            "maximum": 9007199254740991
+                                            "anyOf": [
+                                              {
+                                                "type": "integer",
+                                                "minimum": 0,
+                                                "maximum": 9007199254740991
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
                                           }
                                         },
                                         "required": [
@@ -16412,6 +17059,82 @@
                           "filterable": {
                             "type": "boolean"
                           },
+                          "readers": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "rule": {
+                                    "type": "string",
+                                    "enum": [
+                                      "source",
+                                      "people",
+                                      "everyone"
+                                    ]
+                                  },
+                                  "people": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "you": {
+                                    "type": "string",
+                                    "enum": [
+                                      "known",
+                                      "not_chosen",
+                                      "no_match",
+                                      "address_not_verified",
+                                      "not_read_yet"
+                                    ]
+                                  },
+                                  "all": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "files": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "closed": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": [
+                                          "files",
+                                          "closed"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "rule",
+                                  "people",
+                                  "you",
+                                  "all"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "createdBy": {
                             "anyOf": [
                               {
@@ -16448,6 +17171,7 @@
                           "sync",
                           "deleteAfterDays",
                           "filterable",
+                          "readers",
                           "createdBy",
                           "createdAt",
                           "updatedAt"
@@ -16647,9 +17371,16 @@
                                   "maximum": 9007199254740991
                                 },
                                 "notCopied": {
-                                  "type": "integer",
-                                  "minimum": 0,
-                                  "maximum": 9007199254740991
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 },
                                 "withdrawal": {
                                   "anyOf": [
@@ -16739,65 +17470,79 @@
                                           ]
                                         },
                                         "counts": {
-                                          "type": "object",
-                                          "properties": {
-                                            "listed": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "listed": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "added": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "changed": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "updated": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "unchanged": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "withdrawn": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "leftOut": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "failed": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                }
+                                              },
+                                              "required": [
+                                                "listed",
+                                                "added",
+                                                "changed",
+                                                "updated",
+                                                "unchanged",
+                                                "withdrawn",
+                                                "leftOut",
+                                                "failed"
+                                              ],
+                                              "additionalProperties": false
                                             },
-                                            "added": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "changed": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "updated": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "unchanged": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "withdrawn": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "leftOut": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
-                                            },
-                                            "failed": {
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 9007199254740991
+                                            {
+                                              "type": "null"
                                             }
-                                          },
-                                          "required": [
-                                            "listed",
-                                            "added",
-                                            "changed",
-                                            "updated",
-                                            "unchanged",
-                                            "withdrawn",
-                                            "leftOut",
-                                            "failed"
-                                          ],
-                                          "additionalProperties": false
+                                          ]
                                         },
                                         "bytes": {
-                                          "type": "integer",
-                                          "minimum": 0,
-                                          "maximum": 9007199254740991
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
@@ -16850,6 +17595,82 @@
                         "filterable": {
                           "type": "boolean"
                         },
+                        "readers": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "rule": {
+                                  "type": "string",
+                                  "enum": [
+                                    "source",
+                                    "people",
+                                    "everyone"
+                                  ]
+                                },
+                                "people": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "you": {
+                                  "type": "string",
+                                  "enum": [
+                                    "known",
+                                    "not_chosen",
+                                    "no_match",
+                                    "address_not_verified",
+                                    "not_read_yet"
+                                  ]
+                                },
+                                "all": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "files": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "closed": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "files",
+                                        "closed"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "rule",
+                                "people",
+                                "you",
+                                "all"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -16886,6 +17707,7 @@
                         "sync",
                         "deleteAfterDays",
                         "filterable",
+                        "readers",
                         "createdBy",
                         "createdAt",
                         "updatedAt"

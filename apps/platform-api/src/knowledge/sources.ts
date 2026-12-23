@@ -21,6 +21,9 @@
  *   refused is not asked for again until its bytes or the policy change.
  * - Files sent: 600 an hour a source (`SOURCE_FILES_PER_HOUR`), counted on the source's row in the push's own
  *   transaction (429 `rate_limited` with `Retry-After`; a refused push changes nothing). Unchanged files are free.
+ * - SRC-6: what a source answers about itself is counted with the eyes of who asks (`fileCount`). Every file, what a sync
+ *   did and what it did not copy are for who may manage connections, the question about files that are gone also for who may
+ *   answer it (`SourceRights`); nobody else learns from a number that there is a file they may not read.
  * - Audit rows and activity events carry ids, kinds and counts, never a source's name, an original's id or an address.
  */
 import { sqlState, type OrgTx } from '@nexgile/db'
@@ -30,6 +33,8 @@ import {
   KNOWLEDGE_NAME_MAX_CHARS,
   KNOWLEDGE_SOURCES_PER_PLACE,
   type KnowledgeNotCopied,
+  type KnowledgeReadersRule,
+  type KnowledgeReaderStand,
   type KnowledgeSeenResult,
   type KnowledgeSource,
   type KnowledgeSyncRun,
@@ -68,6 +73,7 @@ import { comesBack, goes } from './withdrawals/store.ts'
 import { cutTo, type KnowledgeContentType, numberedName } from './limits.ts'
 import { ownerRefOf } from './object-class.ts'
 import { judgePersonalData, parseFindings, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
+import { ruleOf } from './readers/store.ts'
 import { neverCopied } from './removal/never-copied.ts'
 import { API_SOURCE } from './source-kind.ts'
 
@@ -97,11 +103,33 @@ interface SourceRow {
   notCopied: number
   withdrawalId: string | null
   withdrawalAskedAt: Date | null
-  askedCount: number
   run: SyncRunRow | null
   /** SRC-19: the rule for files that are gone there. */
   deleteAfterDays: number | null
   filterable: boolean
+  readersRule: KnowledgeReadersRule | null
+  /** SRC-6: how the reader stands to the source: a principal of it has their address, or an Admin chose them. */
+  verified: boolean
+  matched: boolean
+  chosen: boolean
+  chosenPeople: number
+  permissionsRead: boolean
+}
+
+/** SRC-6: every file of a source, whoever may read it. */
+interface SourceTotals {
+  files: number
+  withdrawn: number
+  asked: number
+  closed: number
+}
+
+/** SRC-6: what the one who asks may know of a source besides the files they may read. Nothing said is nothing. */
+export interface SourceRights {
+  /** May manage connections (`knowledge.connect`). */
+  connects?: boolean
+  /** May say what becomes of files that are gone (`knowledge.decide`). */
+  decides?: boolean
 }
 
 /** The run as the query's jsonb has it. */
@@ -112,13 +140,22 @@ interface SyncRunRow {
   startedAt: string
   finishedAt: string | null
   errorCode: string | null
-  counts: KnowledgeSyncRun['counts']
+  counts: NonNullable<KnowledgeSyncRun['counts']>
   bytes: number
 }
 
 const iso = (d: Date) => d.toISOString()
 
-const sourceJson = (r: SourceRow): KnowledgeSource => ({
+function standOf(r: SourceRow): KnowledgeReaderStand {
+  const rule = ruleOf(r.readersRule)
+  if (rule === 'everyone' || Number(r.fileCount) > 0) return 'known'
+  if (rule === 'people') return r.chosen ? 'known' : 'not_chosen'
+  if (!r.permissionsRead) return 'not_read_yet'
+  if (r.matched) return 'known'
+  return r.verified ? 'no_match' : 'address_not_verified'
+}
+
+const sourceJson = (r: SourceRow, totals: SourceTotals, may: SourceRights): KnowledgeSource => ({
   id: r.id,
   projectId: r.projectId,
   kind: r.kind,
@@ -137,9 +174,25 @@ const sourceJson = (r: SourceRow): KnowledgeSource => ({
           syncedAt: r.syncedAt ? iso(r.syncedAt) : null,
           waitUntil: r.waitUntil ? iso(r.waitUntil) : null,
           failedRuns: Number(r.failedRuns),
-          notCopied: Number(r.notCopied),
-          withdrawal: r.withdrawalId ? { id: r.withdrawalId, files: Number(r.askedCount), of: Number(r.fileCount) - Number(r.withdrawnCount), askedAt: iso(r.withdrawalAskedAt!) } : null,
-          run: r.run ? { ...r.run, startedAt: iso(new Date(r.run.startedAt)), finishedAt: r.run.finishedAt ? iso(new Date(r.run.finishedAt)) : null } : null,
+          notCopied: knowsAll(r, may) ? Number(r.notCopied) : null,
+          withdrawal: r.withdrawalId && (knowsAll(r, may) || may.decides) ? { id: r.withdrawalId, files: totals.asked, of: totals.files - totals.withdrawn, askedAt: iso(r.withdrawalAskedAt!) } : null,
+          run: r.run
+            ? {
+                ...r.run,
+                ...(knowsAll(r, may) ? {} : { counts: null, bytes: null }),
+                startedAt: iso(new Date(r.run.startedAt)),
+                finishedAt: r.run.finishedAt ? iso(new Date(r.run.finishedAt)) : null,
+              }
+            : null,
+        },
+  readers:
+    r.kind === API_SOURCE
+      ? null
+      : {
+          rule: ruleOf(r.readersRule),
+          people: ruleOf(r.readersRule) === 'people' ? Number(r.chosenPeople) : null,
+          you: standOf(r),
+          all: may.connects ? { files: totals.files, closed: totals.closed } : null,
         },
   deleteAfterDays: r.deleteAfterDays === null ? null : Number(r.deleteAfterDays),
   filterable: r.filterable,
@@ -152,20 +205,31 @@ const sourceJson = (r: SourceRow): KnowledgeSource => ({
 const notCopied = (tx: OrgTx) => tx.fragment`i.state in ('failed', 'left_out')
   and not exists (select 1 from knowledge_sync_runs c where c.org_id = i.org_id and c.id = i.run_id and c.preview and c.confirmed_at is null)`
 
-/** The sources of the place, or one source of the organisation, with how many files each has. */
+/** Whether the one who asks may know of every file: everyone reads them, or they manage the connections. */
+const knowsAll = (r: SourceRow, may: SourceRights) => ruleOf(r.readersRule) === 'everyone' || may.connects === true
+
+/** The sources of the place, or one source of the organisation, with how many files of each the transaction's reader may read. */
 async function readSources(tx: OrgTx, where: { projectId: string | null } | { id: string }): Promise<SourceRow[]> {
   const id = 'id' in where ? where.id : null
   const projectId = 'id' in where ? null : where.projectId
+  const reader = typeof tx.fileReader === 'string' ? null : tx.fileReader.userId
   return tx.named('knowledge.sources.list')<SourceRow>`
     select s.id, s.project_id as "projectId", s.kind, s.name, s.state, s.last_full_run_at as "lastFullRunAt", s.created_by as "createdBy",
       s.created_at as "createdAt", s.updated_at as "updatedAt", n.files as "fileCount", n.withdrawn as "withdrawnCount", c.name as "connectionName",
       s.sync_every_minutes as "everyMinutes", s.delete_after_days as "deleteAfterDays", s.next_sync_at as "nextAt", s.synced_at as "syncedAt",
-      s.wait_until as "waitUntil", s.failed_runs as "failedRuns", coalesce(s.kind = 'sharepoint' and s.settings ? 'driveId', false) as filterable, s.withdrawal_id as "withdrawalId", s.withdrawal_asked_at as "withdrawalAskedAt", n.asked as "askedCount",
+      s.wait_until as "waitUntil", s.failed_runs as "failedRuns", coalesce(s.kind = 'sharepoint' and s.settings ? 'driveId', false) as filterable, s.withdrawal_id as "withdrawalId", s.withdrawal_asked_at as "withdrawalAskedAt", s.readers_rule as "readersRule",
+      coalesce(u.email_verified, false) as verified,
+      exists (select 1 from knowledge_principals p where p.org_id = s.org_id and p.source_id = s.id and p.address = u.primary_email and u.email_verified)
+        or exists (select 1 from knowledge_principals p where p.org_id = s.org_id and p.source_id = s.id and p.sign_in = u.primary_email and u.email_verified) as matched,
+      exists (select 1 from knowledge_principals p where p.org_id = s.org_id and p.source_id = s.id and p.user_id = u.id) as chosen,
+      (select count(*)::int from knowledge_principals p join memberships m on m.org_id = p.org_id and m.user_id = p.user_id where p.org_id = s.org_id and p.source_id = s.id) as "chosenPeople",
+      exists (select 1 from knowledge_principals p where p.org_id = s.org_id and p.source_id = s.id and p.kind not in ('chosen', 'member')) as "permissionsRead",
       (select count(*)::int from knowledge_sync_items i where i.org_id = s.org_id and i.source_id = s.id and ${notCopied(tx)}) as "notCopied", last.run
     from knowledge_sources s
       left join knowledge_connections c on c.org_id = s.org_id and c.id = s.connection_id
+      left join users u on u.id = ${reader}::uuid
       cross join lateral (
-        select count(*)::int as files, (count(*) filter (where f.source_state = 'withdrawn'))::int as withdrawn, (count(*) filter (where f.source_missing = 'asked'))::int as asked
+        select count(*)::int as files, (count(*) filter (where f.source_state = 'withdrawn'))::int as withdrawn
         from knowledge_files f where f.org_id = s.org_id and f.source_id = s.id and f.status <> 'deleted'
       ) n
       left join lateral (
@@ -184,14 +248,36 @@ async function readSources(tx: OrgTx, where: { projectId: string | null } | { id
     order by lower(s.name), s.id`
 }
 
+const NO_FILES: SourceTotals = { files: 0, withdrawn: 0, asked: 0, closed: 0 }
+
+/** Every file of these sources, by source: what `SourceRights` lets through of it is said by `sourceJson`. */
+async function totalsOf(tx: OrgTx, sourceIds: readonly string[]): Promise<Map<string, SourceTotals>> {
+  if (sourceIds.length === 0) return new Map()
+  const rows = await tx.readFilesAs('platform', () => tx.named('knowledge.sources.totals')<SourceTotals & { id: string }>`
+    select f.source_id as id, count(*)::int as files, (count(*) filter (where f.source_state = 'withdrawn'))::int as withdrawn, (count(*) filter (where f.source_missing = 'asked'))::int as asked,
+      (count(*) filter (where f.access_state = 'unknown' or (f.access_state = 'mirrored' and f.readers_id is null)))::int as closed
+    from knowledge_files f where f.org_id = ${tx.orgId} and f.source_id = any(${`{${sourceIds.join(',')}}`}::uuid[]) and f.status <> 'deleted' group by f.source_id`)
+  return new Map(rows.map(({ id, ...n }) => [id, { files: Number(n.files), withdrawn: Number(n.withdrawn), asked: Number(n.asked), closed: Number(n.closed) }]))
+}
+
+async function shown(tx: OrgTx, rows: readonly SourceRow[], may: SourceRights): Promise<KnowledgeSource[]> {
+  const totals = await totalsOf(tx, rows.filter((r) => r.kind !== API_SOURCE).map((r) => r.id))
+  return rows.map((r) => sourceJson(r, totals.get(r.id) ?? NO_FILES, may))
+}
+
 /** The sources of a project (or of the organisation's own files, with null), by name; also the ones that were only counted (SRC-4.2). */
-export async function listSources(tx: OrgTx, projectId: string | null): Promise<KnowledgeSource[]> {
-  return (await readSources(tx, { projectId })).map(sourceJson)
+export async function listSources(tx: OrgTx, projectId: string | null, may: SourceRights = {}): Promise<KnowledgeSource[]> {
+  return shown(tx, await readSources(tx, { projectId }), may)
 }
 
 /** One source as the API answers it, or 404. */
-export async function getSource(tx: OrgTx, sourceId: string): Promise<KnowledgeSource> {
-  return sourceJson(await requireSource(tx, sourceId))
+export async function getSource(tx: OrgTx, sourceId: string, may: SourceRights = {}): Promise<KnowledgeSource> {
+  return (await shown(tx, [await requireSource(tx, sourceId)], may))[0]!
+}
+
+/** How many files the source has, whoever may read them; for the audit log. */
+async function allFilesOf(tx: OrgTx, sourceId: string): Promise<number> {
+  return ((await totalsOf(tx, [sourceId])).get(sourceId) ?? NO_FILES).files
 }
 
 const NOT_COPIED_CURSOR = /^([a-z][a-z0-9_]{0,59}):([0-9a-f]{32})$/
@@ -238,6 +324,7 @@ type SourceVerb =
   | 'specs.knowledge.source_synced'
   | 'specs.knowledge.source_withdrawal_asked'
   | 'specs.knowledge.source_withdrawal_answered'
+  | 'specs.knowledge.source_readers_set'
 
 /** A project source's change as SPC-01's activity event (the open pages refresh), an organisation source's as an audit row. */
 export async function recordSource<V extends SourceVerb>(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, verb: V, source: { id: string; projectId: string | null }, data: AuditDetailsOf<V>): Promise<void> {
@@ -290,7 +377,7 @@ export async function createSource(tx: OrgTx, ctx: KnowledgeContext, actor: Know
     insert into knowledge_sources (id, org_id, project_id, kind, name, created_by)
     values (${id}, ${tx.orgId}, ${projectId}::uuid, ${API_SOURCE}, ${body.name}, ${actor.userId})`.catch(mapUnique)
   await recordSource(tx, ctx, actor, 'specs.knowledge.source_created', { id, projectId }, { project_id: projectId, kind: API_SOURCE })
-  return sourceJson(await requireSource(tx, id))
+  return getSource(tx, id)
 }
 
 /** Gives a source its name, or 409 `name_taken`. */
@@ -304,27 +391,32 @@ export async function renameSource(tx: OrgTx, ctx: KnowledgeContext, actor: Know
   await lockKnowledge(tx)
   const source = await requireSource(tx, sourceId)
   requireApiSource(source.kind)
-  if (source.name === body.name) return sourceJson(source)
+  if (source.name === body.name) return getSource(tx, sourceId)
   await nameSource(tx, sourceId, body.name)
   await recordSource(tx, ctx, actor, 'specs.knowledge.source_renamed', source, { project_id: source.projectId })
-  return sourceJson(await requireSource(tx, sourceId))
+  return getSource(tx, sourceId)
 }
 
 /**
  * Delete a source. Its files stay here with their versions and links, as files without a source; a withdrawn one stays
  * withdrawn until a person says that it counts (TRC-3). SRC-2: a source whose connection was removed (`disconnected`) is
- * nobody's any more, so a person may delete it like a script's.
+ * nobody's any more, so a person may delete it like a script's. SRC-6: its files would have no rule about their readers
+ * any more, so that is only for one whose files everyone reads (409 `files_restricted`).
  */
 export async function deleteSource(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, sourceId: string): Promise<void> {
   await lockKnowledge(tx)
   const source = await requireSource(tx, sourceId)
   if (source.state !== 'disconnected') requireApiSource(source.kind)
-  await tx.named('knowledge.sources.let_go')`
+  if (source.kind !== API_SOURCE && ruleOf(source.readersRule) !== 'everyone') {
+    throw new ApiError('conflict', 'Not everyone may read the files of this source. Delete them with it, or let an Admin choose who reads them first.', { details: { reason: 'files_restricted' } })
+  }
+  const files = await allFilesOf(tx, sourceId)
+  await tx.readFilesAs('platform', () => tx.named('knowledge.sources.let_go')`
     update knowledge_files set source_id = null, external_id = null, source_url = null, source_state = case when source_state = 'withdrawn' then source_state end, source_missing = null,
       withdrawn_reason = case when source_missing is null then withdrawn_reason end
-    where source_id = ${sourceId} and org_id = ${tx.orgId}`
+    where source_id = ${sourceId} and org_id = ${tx.orgId}`)
   await tx.named('knowledge.sources.delete')`delete from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId}`
-  await recordSource(tx, ctx, actor, 'specs.knowledge.source_deleted', source, { project_id: source.projectId, kind: source.kind, files: Number(source.fileCount) })
+  await recordSource(tx, ctx, actor, 'specs.knowledge.source_deleted', source, { project_id: source.projectId, kind: source.kind, files })
 }
 
 /**
@@ -355,7 +447,7 @@ export async function markSeen(tx: OrgTx, ctx: KnowledgeContext, actor: Knowledg
   const withdrawn = Number(counts?.withdrawn ?? 0)
   const returned = Number(counts?.returned ?? 0)
   if (withdrawn > 0 || returned > 0) await recordSource(tx, ctx, actor, 'specs.knowledge.source_checked', source, { project_id: source.projectId, withdrawn, returned })
-  return { source: sourceJson(await requireSource(tx, sourceId)), withdrawn, returned, unknown: ids.length - Number(counts?.known ?? 0) }
+  return { source: await getSource(tx, sourceId), withdrawn, returned, unknown: ids.length - Number(counts?.known ?? 0) }
 }
 
 /** Step 6's `DELETE` by the original's id: the file here is deleted as by its own route. 404 when the source has no such file. */
@@ -401,9 +493,12 @@ export async function ensureFolderPath(tx: OrgTx, ctx: KnowledgeContext, actor: 
 
 /**
  * Step 4: the name a pushed file gets in the place: `wanted` while no other file has it, or `wanted` numbered from 2. A
- * file that is numbered already keeps its number while the plain name is taken, so runs do not swap names.
+ * file that is numbered already keeps its number while the plain name is taken, so runs do not swap names. SRC-6: a name is
+ * taken whoever may read the file that has it.
  */
-export async function freeName(tx: OrgTx, projectId: string | null, wanted: string, file: { id: string; name: string } | null): Promise<string> {
+export const freeName = (tx: OrgTx, projectId: string | null, wanted: string, file: { id: string; name: string } | null): Promise<string> => tx.readFilesAs('platform', () => nameFor(tx, projectId, wanted, file))
+
+async function nameFor(tx: OrgTx, projectId: string | null, wanted: string, file: { id: string; name: string } | null): Promise<string> {
   if (file?.name === wanted) return wanted
   // the unique index answers at once in a place with many files; only a name that is taken needs the names like it
   const [holder] = await tx.named('knowledge.sources.name')<{ id: string }>`

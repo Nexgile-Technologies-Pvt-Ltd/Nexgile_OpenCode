@@ -275,6 +275,9 @@
   "knowledge_links": {
     "optional": true
   },
+  "knowledge_list_readers": {
+    "optional": true
+  },
   "knowledge_never_copied": {
     "optional": true
   },
@@ -286,6 +289,15 @@
     "counts": false
   },
   "knowledge_picture_descriptions": {
+    "optional": true
+  },
+  "knowledge_principal_members": {
+    "optional": true
+  },
+  "knowledge_principals": {
+    "optional": true
+  },
+  "knowledge_reader_lists": {
     "optional": true
   },
   "knowledge_removal_places": {

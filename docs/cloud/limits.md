@@ -554,6 +554,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.withdrawal.set` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/withdrawal) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledgeConnections.check` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/check) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.choice` (GET /api/v1/orgs/:orgId/knowledge-sources/:sourceId/choice) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-3.2 |
+| `specs.knowledgeConnections.closedFiles` (GET /api/v1/orgs/:orgId/knowledge-sources/:sourceId/closed-files) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.create` (POST /api/v1/orgs/:orgId/knowledge-connections) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.createSource` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/sources) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-4.2 |
 | `specs.knowledgeConnections.delete` (DELETE /api/v1/orgs/:orgId/knowledge-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
@@ -564,6 +565,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledgeConnections.pause` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/pause) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.places` (GET /api/v1/orgs/:orgId/knowledge-connections/:connectionId/places) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-4.2 |
 | `specs.knowledgeConnections.preview` (GET /api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-4.2 |
+| `specs.knowledgeConnections.readers.get` (GET /api/v1/orgs/:orgId/knowledge-sources/:sourceId/readers) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
+| `specs.knowledgeConnections.readers.set` (PUT /api/v1/orgs/:orgId/knowledge-sources/:sourceId/readers) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.recount` (POST /api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-3.2 |
 | `specs.knowledgeConnections.resume` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/resume) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.setCredential` (PUT /api/v1/orgs/:orgId/knowledge-connections/:connectionId/credential) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |

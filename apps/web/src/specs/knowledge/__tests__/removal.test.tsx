@@ -36,6 +36,7 @@ function source(overrides: Partial<KnowledgeSource> = {}): ConnectedSource {
     connectionName: null,
     deleteAfterDays: null,
     filterable: true,
+    readers: null,
     createdAt: at(-9000),
     updatedAt: at(-50),
     ...overrides,
@@ -93,7 +94,7 @@ describe('the rule of a source', () => {
 describe('the same rule elsewhere', () => {
   const row = (s: ConnectedSource, props: { canDecide?: boolean; canDelete?: boolean; confirming?: boolean } = {}) =>
     render(
-      <KnowledgeSourceRow source={s} now={NOW} locale="en-GB" canManage canDecide canDelete canConnect={false} busy={false} problem={null} confirming={false} notCopied={null} onSync={none} onEvery={none} onDeleteAfter={none} onAskWithdraw={none} onCancelWithdraw={none} onAnswer={none} onToggleNotCopied={none} onMoreNotCopied={none} onReadNotCopied={none} onRetry={none} onRemove={none} onChange={none} onReview={none} {...props} />,
+      <KnowledgeSourceRow source={s} now={NOW} locale="en-GB" canManage canDecide canDelete canConnect={false} orgId={`${ID}01`} client={{ call: () => new Promise(() => undefined) } as never} busy={false} problem={null} confirming={false} notCopied={null} onSync={none} onEvery={none} onDeleteAfter={none} onAskWithdraw={none} onCancelWithdraw={none} onAnswer={none} onToggleNotCopied={none} onMoreNotCopied={none} onReadNotCopied={none} onRetry={none} onRemove={none} onChange={none} onReview={none} onReaders={none} {...props} />,
     )
 
   test('a source has the choice in its row, unless its connection is gone', () => {

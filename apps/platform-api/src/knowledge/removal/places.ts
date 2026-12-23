@@ -389,7 +389,7 @@ export async function findPlaces(db: Pick<Db, 'withOrg'>, orgId: string, files: 
   for (const scan of SCANS) {
     for (let after = FIRST; ; ) {
       await pause()
-      const rows = await db.withOrg(orgId, (tx) => scan.read(tx, after, scan.rows), { name: 'knowledge.removal.places' })
+      const rows = await db.withOrg(orgId, (tx) => scan.read(tx, after, scan.rows), { name: 'knowledge.removal.places', files: 'platform' })
       for (const row of rows) {
         const at = { kind: scan.kind, objectId: row.object, projectId: row.projectId, documentId: row.documentId }
         look({ ...at, current: true }, row.text)
@@ -400,7 +400,7 @@ export async function findPlaces(db: Pick<Db, 'withOrg'>, orgId: string, files: 
       after = rows[rows.length - 1]!.id
     }
   }
-  const questions = await db.withOrg(orgId, (tx) => tx.named('knowledge.places.quality')<{ id: string; content: unknown }>`select entry_id as id, content from quality_entries where org_id = ${orgId}`, { name: 'knowledge.removal.places' })
+  const questions = await db.withOrg(orgId, (tx) => tx.named('knowledge.places.quality')<{ id: string; content: unknown }>`select entry_id as id, content from quality_entries where org_id = ${orgId}`, { name: 'knowledge.removal.places', files: 'platform' })
   for (const q of questions) look({ kind: 'quality_question', objectId: q.id, projectId: null, documentId: null, current: true }, q.content)
   await lookAtCopies(db, orgId, files, shared, found, pause)
   return found.map((f) => ({ places: [...f.places.values()], more: f.more }))
@@ -417,7 +417,7 @@ async function lookAtVersions(db: Pick<Db, 'withOrg'>, orgId: string, document: 
         select v.id::text as id, v.created_at::text as at, v.markdown from spec_document_versions v
         where v.org_id = ${orgId} and v.document_id = ${document.id}::uuid and (${at}::text is null or (v.created_at, v.id) < (${at}::text::timestamptz, ${before?.id ?? FIRST}::uuid))
         order by v.created_at desc, v.id desc limit ${VERSIONS_PAGE}`,
-      { name: 'knowledge.removal.places' },
+      { name: 'knowledge.removal.places', files: 'platform' },
     )
     for (const row of rows) look(row.markdown)
     if (rows.length < VERSIONS_PAGE) return
@@ -433,11 +433,11 @@ async function lookAtCopies(db: Pick<Db, 'withOrg'>, orgId: string, files: reado
       select distinct f.id, f.project_id as "projectId" from knowledge_similar_files s
         join knowledge_files f on f.org_id = s.org_id and f.id in (s.file_id, s.other_id) and f.status <> 'deleted'
       where s.org_id = ${orgId} and (s.file_id = any(${`{${files.join(',')}}`}::uuid[]) or s.other_id = any(${`{${files.join(',')}}`}::uuid[])) order by f.id`,
-    { name: 'knowledge.removal.places' },
+    { name: 'knowledge.removal.places', files: 'platform' },
   )
   for (const copy of copies) {
     await pause()
-    const rows = await db.withOrg(orgId, (tx) => tx.named('knowledge.places.copy')<{ text: string }>`select text from knowledge_chunks where org_id = ${orgId} and file_id = ${copy.id} order by ordinal`, { name: 'knowledge.removal.places' })
+    const rows = await db.withOrg(orgId, (tx) => tx.named('knowledge.places.copy')<{ text: string }>`select text from knowledge_chunks where org_id = ${orgId} and file_id = ${copy.id} order by ordinal`, { name: 'knowledge.removal.places', files: 'platform' })
     for (const [file, runs] of shared.find(rows.map((r) => r.text))) found[file]!.add({ kind: 'knowledge_file', objectId: copy.id, projectId: copy.projectId, documentId: null, current: true }, runs)
   }
 }

@@ -277,7 +277,7 @@ export class QuotedFiles {
   async text(fileId: string) {
     let text = this.texts.get(fileId)
     if (!text) {
-      text = knowledgeFilePassages(this.tx, fileId).then((t) => (t ? { version: t.version, passages: t.passages, find: quoteIndex(t.passages).find } : null))
+      text = this.tx.readFilesAs({ userId: this.reader.userId }, () => knowledgeFilePassages(this.tx, fileId)).then((t) => (t ? { version: t.version, passages: t.passages, find: quoteIndex(t.passages).find } : null))
       this.texts.set(fileId, text)
     }
     return text
@@ -547,7 +547,8 @@ export async function insertSources(
   const files = new Set(
     fileIds.length === 0
       ? []
-      : (await tx.named('specs.sources.lock_files')<{ id: string }>`select id from knowledge_files where org_id = ${tx.orgId} and id = any(${uuidArray(fileIds)}::uuid[]) and status <> 'deleted' order by id for key share`).map((f) => f.id),
+      : // whether each is still there: who names it was checked before (SRC-6)
+        (await tx.readFilesAs('platform', () => tx.named('specs.sources.lock_files')<{ id: string }>`select id from knowledge_files where org_id = ${tx.orgId} and id = any(${uuidArray(fileIds)}::uuid[]) and status <> 'deleted' order by id for key share`)).map((f) => f.id),
   )
   const have = await tx.named('specs.sources.keys')<{ anchor: string; suggestionId: string | null; active: boolean; kind: string; fileId: string | null; fileVersion: number | null; refId: string | null; url: string | null; sha: string | null; wording: string | null }>`
     select anchor, suggestion_id as "suggestionId", activated_at is not null as active, kind, coalesce(file_id, missing_file_id) as "fileId", file_version as "fileVersion", ref_id as "refId", url, quote_sha256 as sha, wording_key as wording
@@ -632,7 +633,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   const withdrawals = at ? new Map<string, NonNullable<RequirementSource['withdrawn']>>() : await withdrawnSources(tx, rows.flatMap((r) => (r.kind === 'knowledge' && !r.removedAt ? [r.id] : [])))
   const named = [...rows.flatMap((r) => (r.fileId ? [r.fileId] : [])), ...[...changes.values()].flatMap((c) => (c.now ? [c.now.fileId] : []))]
   const files = knowledge ? await readableKnowledgeFiles(tx, reader.userId, named) : new Map<string, ReadableKnowledgeFile>()
-  const states = await stateMarksOf(tx, [...files.keys()])
+  const states = await tx.readFilesAs({ userId: reader.userId }, () => stateMarksOf(tx, [...files.keys()]))
   const refs = (kind: RequirementSourceKind) => [...new Set(rows.flatMap((r) => (r.kind === kind && r.refId ? [r.refId] : [])))]
   const items = new Map<string, { key: string; title: string }>()
   const itemIds = role ? refs('work_item') : []
@@ -788,7 +789,8 @@ export async function draftSourcesOf(tx: OrgTx, reader: SourceReader, documentId
     where org_id = ${tx.orgId} and document_id = any(${uuidArray([...documentIds])}::uuid[]) and file_id is not null
       and activated_at is not null and removed_at is null and anchor_gone_at is null`
   if (rows.length === 0) return out
-  const states = await stateMarksOf(tx, [...(await readableKnowledgeFiles(tx, reader.userId, rows.map((r) => r.fileId))).keys()])
+  const readable = await readableKnowledgeFiles(tx, reader.userId, rows.map((r) => r.fileId))
+  const states = await tx.readFilesAs({ userId: reader.userId }, () => stateMarksOf(tx, [...readable.keys()]))
   const places: Record<keyof RestsOn, Set<string>> = { draft: new Set(), replaced: new Set(), likely: new Set() }
   for (const r of rows) {
     const mark = states.get(r.fileId)

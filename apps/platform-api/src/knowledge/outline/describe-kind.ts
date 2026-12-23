@@ -23,6 +23,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { AgentJobTargetGone, invalidTarget } from '../../specs/agent-jobs/document-kinds.ts'
 import { refuseOtherFields, saveReport } from '../../specs/agent-jobs/kinds/report.ts'
 import { configuredAgentJobsEnv, createAgentJobWith, registerAgentJobKind, type AgentJobKind } from '../../specs/agent-jobs/service.ts'
+import { readerOfJob } from '../../specs/agent-jobs/store.ts'
 import { mayOnKnowledgeFile } from '../authz.ts'
 import { unbreakTags } from '../chunker.ts'
 import { ensureOrgKnowledgeProject } from '../../specs/org-knowledge-project.ts'
@@ -132,7 +133,7 @@ export const describeChaptersKind: AgentJobKind = {
         }
         return keepChapterWords(tx, { fileId, reading, jobId: job.id, now: new Date(env.now()) }, written)
       },
-      { name: 'knowledge.chapters.result' },
+      { files: readerOfJob(job), name: 'knowledge.chapters.result' },
     )
     if (kept !== null) await saveReport(env, job, (report) => ({ ...report, counts: { ...(report.counts as Record<string, number> | undefined), described: kept, skipped: chapters.length - kept } }))
     return { suggestionCount: 0, skippedCount: 0 }

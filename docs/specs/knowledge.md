@@ -181,7 +181,33 @@ stay readable, are marked **No longer connected** and do not change any more. **
 versions within a few minutes.
 
 A project's Editors and Viewers see on each file which connection it came through, and cannot see or change connections.
-Who may open a document at its origin is not taken over: everybody who sees the project's files sees its copies.
+
+### Who reads the copies
+
+Not everyone who can open a project may open every document of the company. So whoever connects a place says who reads its
+copies here (SRC-6), and can change it later with **Change** on the row of the source:
+
+| Answer | Who reads the copies |
+| --- | --- |
+| **The same people as in SharePoint** (or Confluence), chosen until you say otherwise | For each file, the people who can open it there. They are found by the email address of their account here, which must be confirmed, and by nothing else. While we do not know who can open a file there, nobody reads it here. |
+| **Only people you choose** | The people on your list, at most 500, read every file of this source, and nobody else does. |
+| **Everyone who can open this project**, or everyone in the organisation | Also people who cannot open the files at their origin. You confirm this, and it is written to the audit log. |
+
+- It holds everywhere and at once: in lists and their numbers, search, previews and downloads, for the agent and its answers, in
+  exports, and for scripts and MCP clients. Who may not read a file gets the same answer as when it was never there.
+- **Also for Owners and Admins.** They see how many files a source has and which of them nobody can read, with the reason and
+  the name, so that they can put it right. They cannot open them. **Show which** next to "Nobody can read 3 files here" lists these.
+- An API token of a service, which stands for no person, and a guest read only what everyone reads.
+- **Who can read it** on the page of a file says how many people here can.
+- A person who sees none of a source's files is told why on its row: their address is not confirmed, nobody there has it, or
+  they are not on the list.
+- Folders that come from a source are there for who can read a file in them. The name of a file that somebody cannot read stays
+  taken: another file of this name in the same place is refused with "A file here has this name".
+- A file that not everyone can read cannot become one of the organisation's standards, and whoever cannot read it does not see
+  its rules.
+- What a person writes from such a file into a requirement or a document is their text, and everyone of the project reads it.
+- When the connection is removed and its copies are kept, nobody can ask any more who may open them. They are closed until an
+  Owner or Admin chooses people, or everyone.
 
 ### Connect a place
 

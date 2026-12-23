@@ -88,8 +88,8 @@ async function readableDocument(tx: OrgTx, who: ContextReader, documentId: strin
 
 async function readableKnowledgeFile(tx: OrgTx, who: ContextReader, fileId: string): Promise<boolean> {
   if (!who.knowledgeOn) return false
-  const rows = await tx.named('specs.agent_chat.context_knowledge')<{ projectId: string | null }>`
-    select project_id as "projectId" from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted'`
+  const rows = await tx.readFilesAs({ userId: who.userId }, () => tx.named('specs.agent_chat.context_knowledge')<{ projectId: string | null }>`
+    select project_id as "projectId" from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted'`)
   const file = rows[0]
   // a file of this project, or of the organisation (every project reads those)
   if (!file || (file.projectId !== null && file.projectId !== who.projectId)) return false
@@ -185,7 +185,7 @@ export async function promptContextOf(tx: OrgTx, who: ContextReader, context: Me
       return { kind: 'theme', theme: { id: theme.id, number: theme.number, title: theme.title, status: theme.status, description: theme.description, itemCount: count?.n ?? items.length, items } }
     }
     case 'knowledgeFile': {
-      const file = await knowledgeFileText(tx, context.fileId)
+      const file = await tx.readFilesAs({ userId: who.userId }, () => knowledgeFileText(tx, context.fileId))
       if (!file) return null
       return { kind: 'knowledgeFile', file: { id: file.fileId, name: file.name, text: file.markdown ? file.markdown.slice(0, AGENT_CHAT_PROMPT_CONTEXT_CHARS + 1) : null, ...(file.readingNotes.length > 0 ? { readingNotes: file.readingNotes } : {}), ...(file.origin ? { origin: file.origin } : {}), ...(file.state ? { state: file.state } : {}) } }
     }

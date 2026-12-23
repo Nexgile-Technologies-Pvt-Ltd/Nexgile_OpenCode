@@ -251,6 +251,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
   [PRIVATE]: ['spec_agent_chat_attachments.user_id', 'spec_agent_chats.user_id', 'objects.owner_user_id'],
   [ACCESS]: [
     'demand_list_members.user_id',
+    'knowledge_principals.user_id',
     'memberships.user_id',
     'org_guests.user_id',
     'person_deputies.deputy_user_id',

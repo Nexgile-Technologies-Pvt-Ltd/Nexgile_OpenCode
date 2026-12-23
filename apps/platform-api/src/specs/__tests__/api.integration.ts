@@ -316,7 +316,7 @@ async function scene(
   if (opts.knowledge === 'sourced' || opts.knowledge === 'connected') {
     const sourceId = Bun.randomUUIDv7()
     const kind = opts.knowledge === 'sourced' ? 'api' : 'memory'
-    await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, created_by) values (${sourceId}, ${A}, ${made.projectId}, ${kind}, 'Handbook', ${P.owner.userId})`
+    await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, created_by, readers_rule) values (${sourceId}, ${A}, ${made.projectId}, ${kind}, 'Handbook', ${P.owner.userId}, 'everyone')`
     if (opts.knowledge === 'connected') await w.t.admin`update knowledge_sources set withdrawal_id = id, withdrawal_asked_at = now() where id = ${sourceId}`
     await w.t.admin`update knowledge_files set source_id = ${sourceId}, external_id = 'original-1', source_state = 'current' where id = ${result.knowledgeFileId}`
     result = { ...result, knowledgeSourceId: sourceId }

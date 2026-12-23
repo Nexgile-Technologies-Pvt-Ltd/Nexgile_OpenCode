@@ -39,7 +39,7 @@ export function createPicturesHandler(deps: PicturesDeps | (() => PicturesDeps),
           select object_id as "objectId", size_bytes::float8 as "sizeBytes" from knowledge_versions where file_id = ${fileId} and org_id = ${orgId} and version = ${now.version}`
         return rows[0]?.objectId ? { ...now, objectId: rows[0].objectId, sizeBytes: rows[0].sizeBytes } : null
       },
-      { name: 'knowledge.pictures.load' },
+      { name: 'knowledge.pictures.load', files: 'platform' },
     )
     if (!file) return 'skipped'
     const release = await places.take({ large: file.sizeBytes > LARGE_FILE_BYTES })
@@ -55,7 +55,7 @@ export function createPicturesHandler(deps: PicturesDeps | (() => PicturesDeps),
           if (now?.status !== 'ready' || now.version !== file.version || now.pictures.length === 0) return null
           return storeConversion(tx, { fileId, version: file.version, projectId: now.projectId, contentType: now.contentType }, { ...own.read, hidden: own.hidden }, d.scans)
         },
-        { name: 'knowledge.pictures.apply' },
+        { name: 'knowledge.pictures.apply', files: 'platform' },
       )
       if (!stored) return 'skipped'
       ctx.log.info('Descriptions of pictures are in the text of a knowledge file', { event: 'knowledge.pictures_stored', file_id: fileId, version: file.version, described: stored.described, chunks: stored.chunks })

@@ -153,7 +153,7 @@ export async function resolveCitations(tx: OrgTx, who: CitationReader, parsed: r
         dropped.add(c.marker)
         continue
       }
-      const passage = await citedPassage(tx, c.fileId, c)
+      const passage = await tx.readFilesAs({ userId: who.userId }, () => citedPassage(tx, c.fileId, c))
       citations.push({ kind: 'kb', marker: c.marker, fileId: c.fileId, section: c.section === null ? null : fitText(c.section, 200), title: fitText(name, 300), ...passage })
     } else if (c.kind === 'item') {
       viewsProject ??= await mayViewProject(tx, who)
@@ -252,8 +252,8 @@ async function projectItem(tx: OrgTx, projectId: string, key: string): Promise<{
 
 async function readableKnowledgeFile(tx: OrgTx, userId: string, fileId: string): Promise<string | null> {
   if (!(await mayOnKnowledgeFile(tx, userId, fileId, 'knowledge.read'))) return null
-  const rows = await tx.named('specs.agent_chat.citation_knowledge')<{ name: string }>`
-    select name from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted'`
+  const rows = await tx.readFilesAs({ userId }, () => tx.named('specs.agent_chat.citation_knowledge')<{ name: string }>`
+    select name from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted'`)
   return rows[0]?.name ?? null
 }
 

@@ -63,7 +63,8 @@ export const connectionJson = (row: ConnectionRow, now: number): KnowledgeConnec
 
 export async function listConnections(tx: OrgTx, id: string | null = null): Promise<ConnectionRow[]> {
   if (id !== null && !UUID.test(id)) return []
-  return tx.named('knowledge.connections.list')<ConnectionRow>`
+  // SRC-6: who manages connections is told how many files each has, whoever may read them
+  return tx.readFilesAs('platform', () => tx.named('knowledge.connections.list')<ConnectionRow>`
     select c.id, c.kind, c.name, c.config, c.credential_expires_at as "credentialExpiresAt", c.state, c.last_checked_at as "lastCheckedAt",
       c.last_error_code as "lastErrorCode", c.created_by as "createdBy", c.created_at as "createdAt", c.updated_at as "updatedAt",
       n.sources + t.projects + g.files as "sourceCount", n.files + t.tickets + g.frames as "fileCount"
@@ -84,7 +85,7 @@ export async function listConnections(tx: OrgTx, id: string | null = null): Prom
         from figma_files m where m.org_id = c.org_id and m.connection_id = c.id
       ) g
     where c.org_id = ${tx.orgId} and (${id}::uuid is null or c.id = ${id}::uuid)
-    order by lower(c.name), c.id`
+    order by lower(c.name), c.id`)
 }
 
 export async function findConnection(tx: OrgTx, id: string): Promise<ConnectionRow | null> {
@@ -165,9 +166,9 @@ export async function lockSourcesOf(tx: OrgTx, connectionId: string): Promise<Ar
   const rows = await tx.named('knowledge.connections.sources_lock')<{ id: string; projectId: string | null; kind: string; state: string }>`
     select id, project_id as "projectId", kind, state from knowledge_sources where org_id = ${tx.orgId} and connection_id = ${connectionId} and state <> 'preview' order by id for update`
   if (rows.length === 0) return []
-  const counts = await tx.named('knowledge.connections.source_files')<{ id: string; files: number }>`
+  const counts = await tx.readFilesAs('platform', () => tx.named('knowledge.connections.source_files')<{ id: string; files: number }>`
     select s.id, (select count(*) from knowledge_files f where f.org_id = s.org_id and f.source_id = s.id and f.status <> 'deleted')::int as files
-    from knowledge_sources s where s.org_id = ${tx.orgId} and s.connection_id = ${connectionId}`
+    from knowledge_sources s where s.org_id = ${tx.orgId} and s.connection_id = ${connectionId}`)
   const files = new Map(counts.map((c) => [c.id, Number(c.files)]))
   return rows.map((r) => ({ ...r, files: files.get(r.id) ?? 0 }))
 }

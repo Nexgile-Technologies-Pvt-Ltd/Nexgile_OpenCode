@@ -313,6 +313,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
         return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'refused', errorCode: 'feature_disabled' }) }
       }
       if (!job.requestedBy) return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'failed', errorCode: 'target_gone', errorDetail: 'requester_deleted' }) }
+      const askedBy = job.requestedBy
       // ACC-2: no default AI connection that reaches the project's agent workspace: no runner is woken
       const readiness = await agentReadiness(tx, job.projectId, { flagOn: true, canFix: false, hosted: env.hostedModel ?? null })
       if (!readiness.ready) {
@@ -333,25 +334,26 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
         const specsTools = await specsToolsOf(env, tx, job)
         // GRN-6.2: a draft or refine is asked where it had to guess while `specs.agent_job_guesses` is on for the person who asked
         const guesses = Boolean(kind.takesSources && job.requestedBy && env.flagEnabled('specs.agent_job_guesses', { orgId: job.orgId, userId: job.requestedBy }))
-        plan = await kind.buildRequest(tx, job, {
+        // SRC-6: what the prompt says of files is what that person may read of them
+        plan = await tx.readFilesAs({ userId: askedBy }, async () => kind.buildRequest(tx, job, {
           repositoryAvailable: facts.repositoryIds.length > 0,
           openOnDemand: facts.unreadNames.length === 0,
           specsTools,
           sources: await sourcesOf(env, tx, job, specsTools),
-          drawings: env.flagEnabled('specs.knowledge_drawings', { orgId, userId: job.requestedBy }),
-          pastVersions: env.flagEnabled('specs.past_versions', { orgId, userId: job.requestedBy }) && env.flagEnabled('specs.knowledge', { orgId, userId: job.requestedBy }),
+          drawings: env.flagEnabled('specs.knowledge_drawings', { orgId, userId: askedBy }),
+          pastVersions: env.flagEnabled('specs.past_versions', { orgId, userId: askedBy }) && env.flagEnabled('specs.knowledge', { orgId, userId: askedBy }),
           guesses,
           namedSources: await namesSources(env, tx, job, Boolean(kind.takesSources)),
           openPoints: await namesOpenPoints(env, tx, job, Boolean(kind.takesSources)),
           // REG-4: what nobody could tell the agent is an assumption, with or without knowledge files
           assumptions: Boolean(kind.takesSources && job.requestedBy && env.openPoints && openPointsOn(env.openPoints, orgId, job.requestedBy)),
           // SSK-2.2: the team's writing rules of the target's kind, unless the kill switch is off
-          skillRules: env.flagEnabled('specs.skill_rules', { orgId, userId: job.requestedBy }),
+          skillRules: env.flagEnabled('specs.skill_rules', { orgId, userId: askedBy }),
           // DSI-4: the project's terms that occur in what the job works on, unless the kill switch is off
-          terms: (about) => promptTerms(tx, env, { ...about, projectId: job.projectId, ...(job.requestedBy ? { userId: job.requestedBy } : {}) }),
+          terms: (about) => promptTerms(tx, env, { ...about, projectId: job.projectId, userId: askedBy }),
           // IMP-3: which rules of its features the spec changes; RUL-2: and which of them are uncertain
-          ruleStates: env.flagEnabled('specs.rule_states', { orgId, userId: job.requestedBy }) ? { at: ctx.now(), certainty: env.flagEnabled(RULE_CERTAINTY_FLAG, { orgId, userId: job.requestedBy }) } : null,
-        })
+          ruleStates: env.flagEnabled('specs.rule_states', { orgId, userId: askedBy }) ? { at: ctx.now(), certainty: env.flagEnabled(RULE_CERTAINTY_FLAG, { orgId, userId: askedBy }) } : null,
+        }))
       } catch (err) {
         if (err instanceof AgentJobTargetGone) return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'failed', errorCode: err.code, errorDetail: err.detail }) }
         throw err

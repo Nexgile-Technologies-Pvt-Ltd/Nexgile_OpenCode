@@ -20,7 +20,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { lockKnowledge, type KnowledgeActor, type KnowledgeContext, type SourceActor } from '../files.ts'
 import { API_SOURCE } from '../source-kind.ts'
-import { getSource, recordSource } from '../sources.ts'
+import { getSource, recordSource, type SourceRights } from '../sources.ts'
 import { enqueueRemoval, enqueueRemoveGone, REMOVALS_DUE_JOB, REMOVE_GONE_JOB } from './queue.ts'
 import { removeFile } from './remove.ts'
 import { removalsOn } from './switch.ts'
@@ -35,7 +35,7 @@ const LOST_AFTER_MS = 15 * 60_000
 const SYNC: SourceActor = { userId: null }
 
 /** Sets the rule, or takes it away (null). 409 for a source without a connection that says what is gone. */
-export async function setDeleteAfter(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, sourceId: string, days: number | null): Promise<KnowledgeSource> {
+export async function setDeleteAfter(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, sourceId: string, days: number | null, may: SourceRights = {}): Promise<KnowledgeSource> {
   await lockKnowledge(tx)
   const [source] = await tx.named('knowledge.removal.rule')<{ projectId: string | null; kind: string; connected: boolean; days: number | null }>`
     select project_id as "projectId", kind, connection_id is not null and state in ('active', 'paused') as connected, delete_after_days as days
@@ -45,11 +45,11 @@ export async function setDeleteAfter(tx: OrgTx, ctx: KnowledgeContext, actor: Kn
   // without its connection nobody says any more what is gone; a rule can still be taken away
   if (!source.connected && days !== null) throw new ApiError('conflict', 'This source is not kept by a connection any more.', { details: { reason: 'source_not_synced' } })
   if (days !== null && !removalsOn(tx.orgId)) throw new ApiError('feature_disabled', 'Deleting the copies of files that are gone is turned off for now.', { details: { flag: 'specs.knowledge_removals' } })
-  if (source.days === days) return getSource(tx, sourceId)
+  if (source.days === days) return getSource(tx, sourceId, may)
   await tx.named('knowledge.removal.set_rule')`update knowledge_sources set delete_after_days = ${days}::smallint, updated_at = now() where id = ${sourceId} and org_id = ${tx.orgId}`
   await recordSource(tx, ctx, actor, 'specs.knowledge.source_deletion_set', { id: sourceId, projectId: source.projectId }, { project_id: source.projectId, delete_after_days: days })
   if (days !== null) await enqueueRemoveGone(tx, sourceId)
-  return getSource(tx, sourceId)
+  return getSource(tx, sourceId, may)
 }
 
 /** A sync of the source ended: what is gone long enough goes now. The rule is read in the same transaction. */
@@ -96,7 +96,7 @@ export function createRemoveGoneHandler(deps: GoneDeps | (() => GoneDeps)) {
     let files = 0
     while (removalsOn(ctx.orgId)) {
       ctx.signal.throwIfAborted()
-      const some = await ctx.db.withOrg(ctx.orgId, (tx) => removeSome(tx, get(), sourceId, ctx.now()), { name: 'knowledge.remove_gone' })
+      const some = await ctx.db.withOrg(ctx.orgId, (tx) => removeSome(tx, get(), sourceId, ctx.now()), { name: 'knowledge.remove_gone', files: 'platform' })
       files += some
       if (some < FILES_PER_TRANSACTION) break
     }

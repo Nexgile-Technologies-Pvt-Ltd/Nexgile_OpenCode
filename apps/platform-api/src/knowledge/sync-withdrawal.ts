@@ -15,13 +15,16 @@
  *
  * TRC-3: each file keeps why it is gone (`withdrawn_reason`), from the moment it is asked about: what its source answered
  * (withdrawals/ask-source.ts), or `out_of_scope` for an original that the run found elsewhere, or that a filter leaves out.
+ *
+ * SRC-6: a question and its answer are about every file, whoever may read it; the run sees all of them, and so does the
+ * change that an answer makes.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeSource, KnowledgeWithdrawalBody, KnowledgeWithdrawalReason } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
 import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from './files.ts'
 import { gonesDue } from './removal/gone.ts'
-import { getSource, recordSource } from './sources.ts'
+import { getSource, recordSource, type SourceRights } from './sources.ts'
 import { asksBeforeWithdrawal } from './sync-rules.ts'
 import { goes } from './withdrawals/store.ts'
 
@@ -107,23 +110,23 @@ async function askedFiles(tx: OrgTx, sourceId: string): Promise<number> {
 }
 
 /** An Admin's answer. 409 when nothing is asked (any more), or when the question changed since the person read it. */
-export async function answerWithdrawal(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, sourceId: string, body: KnowledgeWithdrawalBody): Promise<{ source: KnowledgeSource; files: number }> {
+export async function answerWithdrawal(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, sourceId: string, body: KnowledgeWithdrawalBody, may: SourceRights = {}): Promise<{ source: KnowledgeSource; files: number }> {
   await lockKnowledge(tx)
   const [source] = await tx.named('knowledge.sync.question')<{ projectId: string | null; withdrawalId: string | null }>`
     select project_id as "projectId", withdrawal_id as "withdrawalId" from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId} for update`
   if (!source) throw new ApiError('not_found')
   if (source.withdrawalId === null) throw new ApiError('conflict', 'Nothing is asked about this source.', { details: { reason: 'withdrawal_answered' } })
   if (source.withdrawalId !== body.id.toLowerCase()) throw new ApiError('conflict', 'The files the question is about changed. Read it again.', { details: { reason: 'withdrawal_changed' } })
-  const answered = await tx.named('knowledge.sync.answer')`
+  const answered = await tx.readFilesAs('platform', () => tx.named('knowledge.sync.answer')`
     update knowledge_files set ${body.answer === 'withdraw' ? tx.fragment`source_missing = null, ${goes(tx, tx.fragment`withdrawn_reason`)}` : tx.fragment`source_missing = 'kept', withdrawn_reason = null`}
-    where org_id = ${tx.orgId} and source_id = ${sourceId} and source_missing = 'asked' and status <> 'deleted'`
+    where org_id = ${tx.orgId} and source_id = ${sourceId} and source_missing = 'asked' and status <> 'deleted'`)
   await tx.named('knowledge.sync.answered')`
     update knowledge_sources set withdrawal_id = null, withdrawal_asked_at = null, updated_at = now() where id = ${sourceId} and org_id = ${tx.orgId}`
   // SRC-19: they are withdrawn since the day they were gone, so the source's rule may delete them now
   if (body.answer === 'withdraw') await gonesDue(tx, sourceId)
   const files = answered.count ?? 0
   await recordSource(tx, ctx, actor, 'specs.knowledge.source_withdrawal_answered', { id: sourceId, projectId: source.projectId }, { project_id: source.projectId, answer: body.answer, files })
-  return { source: await getSource(tx, sourceId), files }
+  return { source: await getSource(tx, sourceId, may), files }
 }
 
 /** SRC-2: these sources lost their connection, so no sync can say any more what is gone there: their questions go. */
@@ -132,6 +135,6 @@ export async function dropWithdrawals(tx: OrgTx, sourceIds: readonly string[]): 
   const ids = `{${sourceIds.join(',')}}`
   await tx.named('knowledge.sync.drop_questions')`
     update knowledge_sources set withdrawal_id = null, withdrawal_asked_at = null where org_id = ${tx.orgId} and id = any(${ids}::uuid[]) and withdrawal_id is not null`
-  await tx.named('knowledge.sync.drop_asked')`
-    update knowledge_files set source_missing = null, withdrawn_reason = null where org_id = ${tx.orgId} and source_id = any(${ids}::uuid[]) and source_missing = 'asked'`
+  await tx.readFilesAs('platform', () => tx.named('knowledge.sync.drop_asked')`
+    update knowledge_files set source_missing = null, withdrawn_reason = null where org_id = ${tx.orgId} and source_id = any(${ids}::uuid[]) and source_missing = 'asked'`)
 }

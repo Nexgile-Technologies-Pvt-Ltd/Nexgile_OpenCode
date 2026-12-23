@@ -5,7 +5,7 @@
  * The kill switch `specs.knowledge_drawings` stops the three changes (the route gate).
  */
 import type { SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
-import { orgScope } from '../../authz/authorize.ts'
+import { fileReaderOf, orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -113,7 +113,7 @@ export function pictureHandlers(deps: AppDeps): Routes {
             const file = await pictureFile(tx, params.fileId)
             return file?.pictures.some((p) => p.key === params.key && p.viewable) ? pictureSource(tx, file, params.key) : null
           },
-          { name: 'knowledge.pictures.source' },
+          { name: 'knowledge.pictures.source', files: fileReaderOf(ctx.principal) },
         )
         const picture = source && (await read(params.orgId, source, ctx.signal).catch(refusal))
         if (!picture) throw new ApiError('not_found')

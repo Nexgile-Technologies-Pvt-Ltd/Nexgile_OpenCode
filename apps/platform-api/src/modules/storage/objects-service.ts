@@ -16,7 +16,7 @@
  *
  * The service never returns a bucket name, an endpoint other than the signed URL's, or a credential.
  */
-import type { Db, JobQueue, OrgTx, Tx } from '@nexgile/db'
+import type { Db, FileReader, JobQueue, OrgTx, Tx } from '@nexgile/db'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -104,6 +104,8 @@ export interface FinishServerUploadInput extends ServerUploadRef {
   createdBy: string | null
   ownerRef?: string
   workspaceId?: string
+  /** SRC-6: whose knowledge files `onInsert` sees. */
+  files?: FileReader
 }
 
 export interface VerifyResult {
@@ -289,7 +291,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
 
   /** The `ready` row of bytes the server stored (quota checked and counted, audited as `object.uploaded`). */
   const insertStored = async (
-    input: Omit<PutFromServerInput, 'body'> & { id: string; key: string; mediaType: string; personal: boolean; put: PutResult },
+    input: Omit<PutFromServerInput, 'body'> & { id: string; key: string; mediaType: string; personal: boolean; put: PutResult; files?: FileReader },
     onInsert?: (tx: OrgTx, row: ObjectRow) => Promise<void>,
   ): Promise<ObjectRow> => {
     const spec = specOf(input.class)
@@ -329,7 +331,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
         if (onInsert) await onInsert(tx, row)
         return row
       },
-      { name: 'storage.put_from_server' },
+      { name: 'storage.put_from_server', ...(input.files ? { files: input.files } : {}) },
     )
   }
 

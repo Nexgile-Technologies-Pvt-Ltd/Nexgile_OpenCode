@@ -293,7 +293,7 @@ const sharePoint: KnowledgeConnector = {
 async function fromSharePoint(made: Made, name: string, place: { drive: string; item: string }, kind = 'library'): Promise<string> {
   const fileId = await upload(made.projectId, name, `# ${name}\n`, 'text/markdown')
   const sourceId = Bun.randomUUIDv7()
-  await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name) values (${sourceId}, ${A}, ${made.projectId}, ${kind}, ${`Finance library ${name}`})`
+  await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, readers_rule) values (${sourceId}, ${A}, ${made.projectId}, ${kind}, ${`Finance library ${name}`}, 'everyone')`
   await w.t.admin`update knowledge_files set source_id = ${sourceId}, external_id = ${fileId}, source_url = 'https://finance.sharepoint.example.test/refunds.docx', source_state = 'current' where id = ${fileId}`
   places.set(fileId, place)
   return fileId

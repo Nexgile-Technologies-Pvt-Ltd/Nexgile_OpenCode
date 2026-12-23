@@ -38,6 +38,7 @@ import { findTermUses } from '@nexgile/spec-model/terms'
 import { gateBlockReason, lintEarsRequirements, parseRequirementsMd, parseWorkflowState, type SpecAgentJobRequest, type SpecAgentJobResult } from '@nexgile/spec-model'
 import { setDefaultAiConnection, shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
+import { readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
 import type { SpecsAgentConfig, SpecsCollabConfig } from '../../../config.ts'
@@ -2379,6 +2380,30 @@ describe('the Specs read tools (KB-1.2)', () => {
       for (let cursor: string | null = '0'; cursor !== null; ) cursor = ((await call('read_knowledge_file', { fileId: handbook, cursor })).structuredContent as { next: string | null }).next
     })
     expect(whole.notes).toEqual([])
+
+    // who reads the document reads the note: a copy that only the asker may open at its source is not named in it (SRC-6), and
+    // neither is a file of a list for named people (SCP-2)
+    const part = async (call: (name: string, args: Record<string, unknown>) => Promise<ToolAnswer>) => {
+      const answer = await call('read_knowledge_file', { fileId: handbook })
+      expect(answer.isError).toBeUndefined()
+      expect((answer.structuredContent as { next: string | null }).next).not.toBeNull()
+    }
+    expect((await run(part)).notes).toHaveLength(1)
+    const [{ projectId }] = (await w.t.admin`select project_id as "projectId" from knowledge_files where id = ${handbook}`) as [{ projectId: string | null }]
+    try {
+      await readByOnly(w.t.admin, { orgId: A, projectId, fileId: handbook, people: [P.editor.userId] })
+      expect((await run(part)).notes).toEqual([])
+    } finally {
+      await w.t.admin`update knowledge_files set source_id = null, external_id = null, access_state = 'open', readers_id = null where id = ${handbook}`
+    }
+    const list = Bun.randomUUIDv7()
+    try {
+      await w.t.admin`insert into demand_lists (id, org_id, project_id, name, kind, is_limited, file_ids) select ${list}, ${A}, id, 'Contract', 'contract', true, ${`{${handbook}}`}::uuid[] from spec_projects where org_id = ${A} limit 1`
+      await w.t.admin`insert into demand_list_members (org_id, list_id, user_id) values (${A}, ${list}, ${P.editor.userId})`
+      expect((await run(part)).notes).toEqual([])
+    } finally {
+      await w.t.admin`delete from demand_lists where id = ${list}`
+    }
   })
 
   test("a draft asked to use the 80-page handbook reads it whole through read_knowledge_file pages, as the person who asked, and cites sections beyond the prompt's passages", async () => {

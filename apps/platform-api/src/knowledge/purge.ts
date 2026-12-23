@@ -41,7 +41,7 @@ export function createPurgeHandler(deps: PurgeDeps | (() => PurgeDeps)) {
         await tx.named('knowledge.purge.rows')`delete from knowledge_files where id = ${fileId} and org_id = ${orgId}`
         return versions.map((v) => v.objectId)
       },
-      { name: 'knowledge.purge' },
+      { name: 'knowledge.purge', files: 'platform' },
     )
     if (!objectIds) {
       ctx.log.debug('Knowledge purge skipped', { event: 'knowledge.purge_skipped', file_id: fileId })

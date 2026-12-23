@@ -95,13 +95,13 @@ export async function readUnread(db: Db, options: { runMs?: number; signal?: Abo
             // a passage the indexer did not touch (its file is being deleted) must not come back for ever
             await giveUp(tx, u)
           },
-          { name: 'search.languages.read' },
+          { name: 'search.languages.read', files: 'platform' },
         )
         out.objects += 1
       } catch (err) {
         out.failed += 1
         options.log?.warn('A passage could not be read in its language and stays searched as English', { event: 'search.languages_failed', org_id: u.orgId, kind: u.kind, object_id: u.id, err })
-        await db.withOrg(u.orgId, (tx) => giveUp(tx, u), { name: 'search.languages.give_up' })
+        await db.withOrg(u.orgId, (tx) => giveUp(tx, u), { name: 'search.languages.give_up', files: 'platform' })
       }
     }
   }

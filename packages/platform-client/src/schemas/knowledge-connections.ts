@@ -19,6 +19,9 @@
  * POST   /api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview                  specs.knowledgeConnections.recount
  * DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview                  specs.knowledgeConnections.discard
  * POST   /api/v1/orgs/:orgId/knowledge-sources/:sourceId/start                    specs.knowledgeConnections.start
+ * GET    /api/v1/orgs/:orgId/knowledge-sources/:sourceId/readers                  specs.knowledgeConnections.readers.get
+ * PUT    /api/v1/orgs/:orgId/knowledge-sources/:sourceId/readers                  specs.knowledgeConnections.readers.set
+ * GET    /api/v1/orgs/:orgId/knowledge-sources/:sourceId/closed-files             specs.knowledgeConnections.closedFiles
  * GET    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/states           specs.knowledgeConnections.states.get
  * PUT    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/states           specs.knowledgeConnections.states.set
  *
@@ -34,13 +37,29 @@
  * SRC-3.2 (#899): in SharePoint a person browses from the sites of the connection down to a library or a folder, and
  * `findPlace` adds a site by its address. They can leave files out (`filters`). `recount` counts a source that is copied
  * already with other filters; the ones it has stay in force until `start`.
+ *
+ * SRC-6 (#908): who may read what a source copies. `start` takes the rule (`source` when it says none), `readers.set` changes it
+ * for the files that are here too, and `closedFiles` names the files that nobody may read, because their permissions are not
+ * known: their names and nothing else of them.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { Id, PageQuery, Timestamp } from './common.ts'
 import { ENTRA_LIMITS, EntraClientId as ClientId, EntraPem as Pem, EntraSecret as Secret, EntraTenant as Tenant } from './entra.ts'
+import {
+  KNOWLEDGE_CONTENT_TYPES,
+  KNOWLEDGE_EXTERNAL_ID_MAX_CHARS,
+  KNOWLEDGE_NAME_MAX_CHARS,
+  KNOWLEDGE_READERS_MAX_PEOPLE,
+  KNOWLEDGE_READERS_RULES,
+  KNOWLEDGE_SOURCE_NAME_MAX_CHARS,
+  KNOWLEDGE_SOURCE_URL_MAX_CHARS,
+  KnowledgeContentTypeSchema,
+  KnowledgeReadersBody,
+  KnowledgeSourceName,
+  KnowledgeSourceResult,
+} from './specs-knowledge.ts'
 import { KNOWLEDGE_STATE_WORD_MAX_CHARS } from './knowledge-states.ts'
-import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_EXTERNAL_ID_MAX_CHARS, KNOWLEDGE_SOURCE_NAME_MAX_CHARS, KNOWLEDGE_SOURCE_URL_MAX_CHARS, KnowledgeContentTypeSchema, KnowledgeSourceName, KnowledgeSourceResult } from './specs-knowledge.ts'
 
 export const KNOWLEDGE_CONNECTION_KINDS = ['sharepoint', 'confluence_cloud', 'confluence_datacenter', 'jira_cloud', 'jira_datacenter', 'figma'] as const
 export type KnowledgeConnectionKind = (typeof KNOWLEDGE_CONNECTION_KINDS)[number]
@@ -448,9 +467,24 @@ export type KnowledgeSourcePreview = z.infer<typeof KnowledgeSourcePreview>
 export const KnowledgeSourcePreviewResult = z.strictObject({ preview: KnowledgeSourcePreview })
 export type KnowledgeSourcePreviewResult = z.infer<typeof KnowledgeSourcePreviewResult>
 
-/** `name`: of a new source. `countId`: the numbers the person read; 409 `count_changed` when others came meanwhile. */
-export const KnowledgeSourceStartBody = z.strictObject({ name: KnowledgeSourceName.optional(), countId: Id.optional() })
+/**
+ * `name`: of a new source. `countId`: the numbers the person read; 409 `count_changed` when others came meanwhile. `readers`: who
+ * may read what is copied, of a new source; `source` when it is not said.
+ */
+export const KnowledgeSourceStartBody = z.strictObject({ name: KnowledgeSourceName.optional(), countId: Id.optional(), readers: KnowledgeReadersBody.optional() })
 export type KnowledgeSourceStartBody = z.infer<typeof KnowledgeSourceStartBody>
+
+/** SRC-6: the rule of a source with the people an Admin chose (none for another rule, and none who left the organisation). */
+export const KnowledgeReadersResult = z.strictObject({ rule: z.enum(KNOWLEDGE_READERS_RULES), people: z.array(Id).max(KNOWLEDGE_READERS_MAX_PEOPLE) })
+export type KnowledgeReadersResult = z.infer<typeof KnowledgeReadersResult>
+
+/** SRC-6: files of a source that nobody may read, by name; `reason` is an open list (`not_read_yet`, `source_gone`). */
+export const KnowledgeClosedFiles = z.strictObject({
+  items: z.array(z.strictObject({ id: Id, name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS), reason: Word })).max(200),
+  nextCursor: z.string().nullable(),
+})
+export type KnowledgeClosedFiles = z.infer<typeof KnowledgeClosedFiles>
+export const KnowledgeClosedFilesQuery = PageQuery
 
 const OrgParams = z.strictObject({ orgId: Id })
 const SourceParams = z.strictObject({ orgId: Id, sourceId: Id })
@@ -587,6 +621,32 @@ export const KNOWLEDGE_CONNECTION_ROUTES = {
     params: SourceParams,
     body: KnowledgeSourceStartBody,
     response: KnowledgeSourceResult,
+    ...session,
+  }),
+  'specs.knowledgeConnections.readers.get': defineRoute({
+    id: 'specs.knowledgeConnections.readers.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/readers',
+    params: SourceParams,
+    response: KnowledgeReadersResult,
+    ...session,
+  }),
+  'specs.knowledgeConnections.readers.set': defineRoute({
+    id: 'specs.knowledgeConnections.readers.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/readers',
+    params: SourceParams,
+    body: KnowledgeReadersBody,
+    response: KnowledgeSourceResult,
+    ...session,
+  }),
+  'specs.knowledgeConnections.closedFiles': defineRoute({
+    id: 'specs.knowledgeConnections.closedFiles',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/closed-files',
+    params: SourceParams,
+    query: KnowledgeClosedFilesQuery,
+    response: KnowledgeClosedFiles,
     ...session,
   }),
   'specs.knowledgeConnections.states.get': defineRoute({

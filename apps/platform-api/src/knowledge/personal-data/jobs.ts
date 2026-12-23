@@ -82,7 +82,7 @@ export async function sweepHeld(deps: SweepDeps, ctx: JobCtx): Promise<number> {
         )
         return (await discardVersion(tx, { objects: deps.objects, deleteFile }, file, v.version, ctx.now().getTime())).purge
       },
-      { name: 'knowledge.personal_data.expire' },
+      { name: 'knowledge.personal_data.expire', files: 'platform' },
     )
     if (!purge) continue
     for (const id of purge) await deps.objects.purge(v.orgId, id)
@@ -156,7 +156,7 @@ export function createReviewHandler(deps: ReviewDeps | (() => ReviewDeps), place
         }
         return listFound(tx, d.auditSink, at, lookedFor(await personalDataPolicy(tx), found), PERSONAL_DATA_REVIEW_JOB)
       },
-      { name: 'knowledge.personal_data.reviewed' },
+      { name: 'knowledge.personal_data.reviewed', files: 'platform' },
     )
   }
 
@@ -191,7 +191,7 @@ export function createReviewHandler(deps: ReviewDeps | (() => ReviewDeps), place
 
   /** DRD-5: what was read of its scanned pages. */
   function recognisedOf(db: Db, v: Unchecked): Promise<string> {
-    return db.withOrg(v.orgId, async (tx) => recognisedText(await pagesOf(tx, v)), { name: 'knowledge.personal_data.pages' })
+    return db.withOrg(v.orgId, async (tx) => recognisedText(await pagesOf(tx, v)), { name: 'knowledge.personal_data.pages', files: 'platform' })
   }
 
   async function noteFindings(db: Db, v: Unchecked): Promise<PersonalDataFinding[]> {
@@ -201,7 +201,7 @@ export function createReviewHandler(deps: ReviewDeps | (() => ReviewDeps), place
         const file = await findFile(tx, v.fileId)
         return file?.documentId ? await noteMarkdown(tx, file.documentId) : ''
       },
-      { name: 'knowledge.personal_data.note' },
+      { name: 'knowledge.personal_data.note', files: 'platform' },
     )
     return findPersonalData(markdown)
   }

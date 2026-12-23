@@ -95,7 +95,7 @@ async function copied(name: string): Promise<string> {
 }
 /** Starts what was counted, and lets it copy and be read. */
 async function go(sourceId: string): Promise<void> {
-  const started = await call(P.admin, 'POST', `/knowledge-sources/${sourceId}/start`, {})
+  const started = await call(P.admin, 'POST', `/knowledge-sources/${sourceId}/start`, { readers: { rule: 'everyone', confirmed: true } })
   expect([started.status, started.text]).toEqual([200, started.text])
   await drain(sourceId, o())
   await convert(sourceId)

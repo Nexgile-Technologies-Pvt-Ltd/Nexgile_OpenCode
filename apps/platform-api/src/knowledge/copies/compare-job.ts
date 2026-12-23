@@ -98,8 +98,8 @@ export async function compareAgain(tx: OrgTx, fileId: string): Promise<void> {
 
 /** The fingerprint of one file and its pairs; answers how many files are like it, null when there was nothing to compare. */
 export async function compareFile(db: Pick<Db, 'withOrg'>, orgId: string, fileId: string): Promise<number | null> {
-  const read = await db.withOrg(orgId, (tx) => storeFingerprint(tx, fileId), { name: 'knowledge.compare.fingerprint' })
-  return read && db.withOrg(orgId, (tx) => storePairs(tx, fileId, read.projectId, read.fingerprint), { name: 'knowledge.compare.pairs' })
+  const read = await db.withOrg(orgId, (tx) => storeFingerprint(tx, fileId), { name: 'knowledge.compare.fingerprint', files: 'platform' })
+  return read && db.withOrg(orgId, (tx) => storePairs(tx, fileId, read.projectId, read.fingerprint), { name: 'knowledge.compare.pairs', files: 'platform' })
 }
 
 async function waiting(db: Pick<Db, 'system'>, leaveOut: { orgs: readonly string[]; files: readonly string[] }): Promise<{ orgId: string; fileId: string } | null> {
