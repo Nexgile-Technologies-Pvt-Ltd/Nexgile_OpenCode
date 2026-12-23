@@ -48,6 +48,8 @@ export interface ProjectRepository extends ConnectedRepository {
   codeAreas: string[]
   /** The project had it before the rules held, and nobody put the note about its changed figure away. */
   codeRulesNote: boolean
+  /** RPO-15: the connection of the repository that this one is a fork of; the documents describe that one. */
+  forkOf?: string | null
 }
 
 export interface CodeRulesEnv {

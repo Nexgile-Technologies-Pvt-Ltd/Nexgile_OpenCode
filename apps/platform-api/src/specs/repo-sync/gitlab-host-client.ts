@@ -59,7 +59,7 @@ import type { CodeReleaseRef } from '@nexgile/shared/protocol'
 import { safeFetch, SafeFetchError, type SafeResponse } from '../../http/safe-fetch.ts'
 import type { FetchRules } from '../../modules/git/gitlab.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
-import { CHANGE_COMMENTS_MAX, changeText, commitIds, GitHostBranchMovedError, type ChangedTreeFile, type GitFileAt, type GitFileChange, type GitHostClient, type GitTreeEntry, type HostChangeText, type RepoRef, type TreePage } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, commitIds, GitHostBranchMovedError, HISTORY_PAGE, historyOf, type ChangedTreeFile, type GitFileAt, type GitFileChange, type GitHostClient, type GitTreeEntry, type HistoryPage, type HostChangeText, type RepoRef, type TreePage } from './git-host.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
 
 /** What the client needs of the connection: decrypted when it first calls GitLab. */
@@ -514,6 +514,14 @@ export class GitLabHostClient implements GitHostClient {
       if (err instanceof GitLabHostRequestError && err.status === 400) return null
       throw err
     }
+  }
+
+  async historyPage(_repo: RepoRef, commitSha: string, cursor: string | null): Promise<HistoryPage | null> {
+    if (!SHA.test(commitSha)) throw new TypeError('historyPage takes a commit id')
+    const page = Number(cursor ?? 1)
+    const body = await this.call<unknown>({ op: 'repository.commits', path: `/repository/commits?ref_name=${commitSha}&per_page=${HISTORY_PAGE}&page=${page}` }, 'null')
+    if (!Array.isArray(body)) return null
+    return historyOf(body.map((c: { id?: unknown; committed_date?: unknown } | null) => ({ sha: c?.id, date: c?.committed_date })), body.length < HISTORY_PAGE ? null : String(page + 1))
   }
 
   async lastChangeOf(_repo: RepoRef, ref: string, path: string): Promise<Date | null> {

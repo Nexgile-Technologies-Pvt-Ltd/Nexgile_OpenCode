@@ -1438,6 +1438,12 @@ The base tables:
   of the program that used it, and what the program said last (its version, the names of its sources, when). `relay_orders`: what a sync
   waits for, encrypted with its answer; a row goes when its answer was fetched, or after its time. `relay_nonces`: the requests of the last minutes, so
   that none counts twice. Two unique indexes find a relay by its id or its code before its organisation is known. Expand only.
+- `0339_product_forks.sql` (RPO-15, [../specs/product-forks.md](../specs/product-forks.md)) adds three tables on the tenant
+  convention, with `area_limit`. `project_forks`: which connected repository of a project is a fork of which other one, and who it
+  is for. `fork_comparisons`: a comparison of a fork with its base, with the two commits, the last one that both have, and how far they
+  are apart; two of one fork are never at work together. `fork_comparison_items`: what the fork does with each feature or folder,
+  the names of the files that differ, the places in the code, and what the agent said of it. No line of code is kept.
+  Everything goes with its repository, comparison, document or project. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

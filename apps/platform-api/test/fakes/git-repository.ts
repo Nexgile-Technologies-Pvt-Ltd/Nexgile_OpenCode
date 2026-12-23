@@ -109,6 +109,11 @@ export class FakeGitRepository {
     return Number(this.git(['rev-list', '--count', `${from}..${to}`]))
   }
 
+  /** `ref` and the commits before it, the newest first. */
+  history(ref: string, max: number, skip = 0): CommitInfo[] {
+    return this.git(['rev-list', `--max-count=${max}`, `--skip=${skip}`, ref]).split('\n').filter(Boolean).map((sha) => this.commit(sha)!)
+  }
+
   /** The newest commit up to `ref` that changed `path`. */
   lastCommitOf(ref: string, path: string): CommitInfo | null {
     const sha = git(['log', '-1', '--format=%H', ref, '--', path], { cwd: this.dir }).stdout.trim()

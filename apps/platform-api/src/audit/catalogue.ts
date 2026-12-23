@@ -75,6 +75,7 @@ import {
   OLD_SPEC_CHANGES,
   OLD_SPEC_PAUSES,
   RECHECK_CHANGES,
+  FORK_CHANGES,
   COMPARISON_ANSWERS,
   COMPARISON_CHANGES,
   RECOVERY_CHANGES,
@@ -1631,6 +1632,13 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, change: z.enum(OLD_SPEC_CHANGES), files: Count.optional(), run: Count.optional(), reason: z.enum(OLD_SPEC_PAUSES).optional() }),
     description: 'The old specs of a folder or a connected source are compared with the documents of today: somebody sorted the files, started or stopped the comparison, went on with it or deleted it, by the person of the entry, or a run compared some files, or the comparison paused, went on or was done, by the service. `files`: those of the plan, or those the run compared; `run`: its number; `reason`: why it paused. The entry holds no name of a file and no statement.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'compared', files: 10, run: 3 },
+  },
+  'specs.product_fork.changed': {
+    targetType: 'product_fork',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(FORK_CHANGES), forks: Count.optional(), cells: Count.optional(), findings: Count.optional(), behind: Count.nullable().optional() }),
+    description:
+      'Somebody said which repository of a project is the base of a product and which are its forks (`named`), had forks compared with it (`asked`), had the agent read what is different (`started`) or stopped that; or a comparison was finished (`compared`), its reading was done, or it failed, by the service. The target is the fork, or the project when it is about several. `cells`: features and folders that are different and wait to be read, or were read; `findings`: the differences the agent named; `behind`: commits of the base that the fork does not have. The entry holds no name of a customer, no path and nothing of the code.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'compared', cells: 5, behind: 2000 },
   },
   'specs.recovery_run.changed': {
     targetType: 'recovery_run',

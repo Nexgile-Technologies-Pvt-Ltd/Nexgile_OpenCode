@@ -101,6 +101,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.feature_recheck.changed': 'specs.project.activity.featureRecheckChanged',
   // RUL-9: the old specs of a folder or a source are compared with the documents
   'specs.old_specs.changed': 'specs.project.activity.oldSpecsChanged',
+  // RPO-15: the forks of the product were named, compared or read
+  'specs.product_fork.changed': 'specs.project.activity.productForkChanged',
   // RPL-7: where the features are live (the entry names no place)
   'specs.places.changed': 'specs.project.activity.placesChanged',
   'specs.places.exported': 'specs.project.activity.placesExported',

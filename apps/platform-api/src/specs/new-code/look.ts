@@ -48,7 +48,7 @@ export interface LookInput {
 }
 
 /**
- * `gone`: the connection is no more. `paused`: its host is not read now. `no_links`: no document links code yet.
+ * `gone`: the connection is no more. `paused`: its host is not read now, or it is a fork of another repository of the project. `no_links`: no document links code yet.
  * `baseline`: nothing to compare with. `looked`: the rows are up to date.
  */
 export type LookOutcome = { result: 'gone' | 'paused' | 'no_links' | 'baseline' } | { result: 'looked'; added: number; moved: number; folders: number }
@@ -160,7 +160,8 @@ async function lookOnce(env: CoverageEnv, input: LookInput): Promise<LookOutcome
     })
     return saved ? { result: 'no_links' } : null
   }
-  if (unreadable(env, orgId, repo)) return { result: 'paused' }
+  // RPO-15: what a fork does differently is in its own table
+  if (repo.forkOf || unreadable(env, orgId, repo)) return { result: 'paused' }
 
   const host = env.host(orgId, repo)
   const ref: RepoRef = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }

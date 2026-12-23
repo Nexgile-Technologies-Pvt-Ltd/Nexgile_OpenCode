@@ -690,6 +690,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.compare_systems`, then `set specs.compare_systems --enabled true`. A look that failed is
   started again on the page. Guide: [../specs/compare-systems.md](../specs/compare-systems.md).
 
+### specs.product_forks
+
+- **When**: **Forks** (RPO-15) misbehaves: comparisons fill the job queue or use up the limits of a Git host, the table says
+  wrong things of a customer's fork, or the agent's reading costs more than it said.
+- **What stops**: nobody says which repositories are forks, compares them, has the agent read what is different, stops it, or has a
+  difference suggested in a feature (403 `feature_disabled`); the Features page has no link to it. A comparison that works
+  ends as failed with the reason `paused`. A reading stops before its next feature with `feature_disabled`, and what a running job
+  answers is not used.
+- **What stays**: the last table and its evidence can be read. Forks stay out of the code coverage, of the new code without a
+  document and of long recovery runs. Suggestions that were made wait in their documents.
+- **Command and back on**: `kill specs.product_forks` (or `set specs.product_forks --deny-org <slug>` for one organisation), then
+  `set specs.product_forks --enabled true`. A comparison that failed is asked for again on the page, and a reading goes on where
+  it stopped. Guide: [../specs/product-forks.md](../specs/product-forks.md).
+
 ### specs.code_owners
 
 - **When**: code owners (RPO-12) go wrong: the areas of a long recovery run are divided badly by a CODEOWNERS file, the wrong

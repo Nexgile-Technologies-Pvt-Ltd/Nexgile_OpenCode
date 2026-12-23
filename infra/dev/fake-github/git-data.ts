@@ -96,8 +96,19 @@ function treeEntries(dir: string, treeSha: string, recursive: boolean, api: stri
     })
 }
 
-function commitJson(dir: string, sha: string, api: string, web: string) {
-  const raw = ok(dir, ['cat-file', 'commit', sha])
+/** The texts of many commits by one call of Git: a page of 100 takes no longer than one. */
+function commitTexts(dir: string, shas: readonly string[]): string[] {
+  const out = gitBytes(dir, ['cat-file', '--batch'], { input: `${shas.join('\n')}\n` }).stdout
+  let at = 0
+  return shas.map(() => {
+    const line = out.indexOf(10, at)
+    const size = Number(out.subarray(at, line).toString('utf8').split(' ')[2])
+    at = line + 1 + size + 1
+    return out.subarray(line + 1, line + 1 + size).toString('utf8').trim()
+  })
+}
+
+function commitJson(dir: string, sha: string, api: string, web: string, raw = ok(dir, ['cat-file', 'commit', sha])) {
   const [head, ...body] = raw.split('\n\n')
   const lines = (head ?? '').split('\n')
   const tree = lines.find((l) => l.startsWith('tree '))!.slice(5)
@@ -181,8 +192,10 @@ export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, ful
     const log = ok(dir, ['--literal-pathspecs', 'log', `-${perPage}`, `--skip=${(page - 1) * perPage}`, '--format=%H', ref, '--', ...(path ? [path] : [])])
     const api = `${b.api}/repos/${fullName}`
     const web = `${b.web}/${fullName}`
-    const list = log.split('\n').filter(Boolean).map((sha) => {
-      const { message, author, committer, tree, parents } = commitJson(dir, sha, api, web)
+    const shas = log.split('\n').filter(Boolean)
+    const texts = shas.length > 0 ? commitTexts(dir, shas) : []
+    const list = shas.map((sha, i) => {
+      const { message, author, committer, tree, parents } = commitJson(dir, sha, api, web, texts[i])
       return { sha, url: `${api}/commits/${sha}`, html_url: `${web}/commit/${sha}`, commit: { message, author, committer, tree }, parents }
     })
     return json(list)
