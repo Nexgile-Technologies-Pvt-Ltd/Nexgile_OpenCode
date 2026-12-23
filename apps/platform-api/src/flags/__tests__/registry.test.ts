@@ -25,12 +25,13 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and cloud.bitbucket (RPO-4, off until its events, drift checks and workspaces are there) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied)', () => {
+  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and cloud.bitbucket (RPO-4, off until its events, drift checks and workspaces are there) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
       ['cloud.bitbucket', false, '2027-06-20'],
       ['specs.hosted_model', false, '2027-06-17'],
       ['specs.knowledge_connected_sources', false, '2027-06-20'],
+      ['specs.knowledge_recordings', false, '2027-06-20'],
     ])
     for (const f of ALL.filter((x) => x.killSwitch)) expect([f.key, f.defaultOn]).toEqual([f.key, true])
   })

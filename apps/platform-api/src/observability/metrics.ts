@@ -448,6 +448,10 @@ export interface HttpMetrics {
   knowledgeRecognisedPages: Counter
   /** DRD-5: seconds of one scanned page. */
   knowledgeRecogniseSeconds: Histogram
+  /** DRD-14: runs over recorded meetings by what became of them. */
+  knowledgeRecordings: Counter
+  /** DRD-14: seconds that one minute of a recording takes. */
+  knowledgeRecordingPace: Histogram
   /** SAG-02: seconds of one knowledge search, by where it was asked (`rest`, `mcp`, `agent`). */
   knowledgeSearchSeconds: Histogram
   /** SAG-02: knowledge chunks in every organisation, sampled every minute by the worker. */
@@ -711,6 +715,8 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     knowledgeReconvert: registry.counter('knowledge_reconvert_total', 'Knowledge files taken by the job that reads them again after the converter improved, by result (converted, kept, skipped, postponed; DRD-1).', ['result']),
     knowledgeRecognisedPages: registry.counter('knowledge_recognised_pages_total', 'Scanned pages and images taken by text recognition, by result: read, unsure (hard to read), empty (no words on it) or failed (DRD-5).', ['result']),
     knowledgeRecogniseSeconds: registry.histogram('knowledge_recognise_page_seconds', 'Seconds to read one scanned page and store its text (DRD-5).', [], [0.25, 0.5, 1, 2, 3, 5, 10, 20, 30, 60]),
+    knowledgeRecordings: registry.counter('knowledge_recordings_total', 'Runs over recorded meetings by result: written, continues (the next run goes on), waiting (for the switch or the speech models), failed or skipped (DRD-14).', ['result']),
+    knowledgeRecordingPace: registry.histogram('knowledge_recording_pace_seconds', 'Seconds it takes to write one minute of a recorded meeting down (DRD-14).', [], [1, 2, 5, 10, 15, 20, 30, 45, 60, 90, 120]),
     knowledgeSearchSeconds: registry.histogram('knowledge_search_seconds', 'Seconds of one knowledge search, by where it was asked: rest, mcp or agent (SAG-02).', ['route'], [0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.25, 0.5, 1, 2.5]),
     knowledgeChunks: registry.gauge('knowledge_chunks', 'Knowledge chunks in every organisation, sampled every minute by the worker (SAG-02; the issue named it knowledge_chunks_total, but only counters end in _total here).'),
     knowledgeSearchMeaning: registry.counter('knowledge_search_meaning_total', 'Knowledge searches that ask by meaning, by route and result: used, or answered from words alone because the vector of the question was slow (over 300 ms) or unavailable (LNG-1.3).', ['route', 'result']),

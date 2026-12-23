@@ -36,6 +36,7 @@ import { createMemoryStore } from '../modules/storage/local-stores.ts'
 import type { ObjectStore } from '../modules/storage/object-store.ts'
 import type { KnowledgeEmbedder } from '../knowledge/embed/embedder.ts'
 import { embedderFor } from '../knowledge/embed/service.ts'
+import { transcriberFor, type KnowledgeTranscriber } from '../knowledge/recordings/transcriber.ts'
 import { developmentRules } from '../knowledge/connections/development.ts'
 import { AZURE_HOSTS } from '../modules/git/azure-devops/connection.ts'
 import type { ConnectionDeps } from '../knowledge/connections/service.ts'
@@ -149,6 +150,8 @@ export interface AppDeps {
   knowledgeExtractor?: KnowledgeExtractor
   /** SRC-5: the connectors of document systems, which the sync jobs and JSY-5's lists of versions share. */
   knowledgeConnectors: ConnectorRegistry
+  /** DRD-14: where recorded meetings are written down; asked whether it can before one is taken. */
+  knowledgeTranscriber: KnowledgeTranscriber
   /** LNG-1: vectors of passages and questions for the search by meaning; null where no model is configured. */
   embedder: KnowledgeEmbedder | null
   /**
@@ -355,7 +358,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       // SAG-02, DRD-12: the knowledge class takes its size limits from the configuration
       classes: withKnowledgeLimits(
         OBJECT_CLASSES,
-        config.knowledge.fileMaxBytes,
+        config.knowledge,
         // DRD-11: 415 for old Office files and saved emails while they are switched off, or LibreOffice is missing
         olderFilesOff({ enabled: (orgId) => flags.isEnabled('specs.knowledge_old_files', { orgId }), extractor: () => overrides.knowledgeExtractor ?? knowledgeReader() }),
         (orgId, contentType) => fileLimit({ config: config.knowledge, long: longFiles }, orgId, contentType),
@@ -432,6 +435,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     objectStore,
     objects,
     embedder,
+    knowledgeTranscriber: overrides.knowledgeTranscriber ?? transcriberFor(config.knowledge),
     flags,
     objectReplica,
     storageDeletion,

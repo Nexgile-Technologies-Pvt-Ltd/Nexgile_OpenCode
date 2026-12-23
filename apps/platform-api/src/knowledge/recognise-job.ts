@@ -171,7 +171,7 @@ export function createRecogniseHandler(deps: RecogniseDeps | (() => RecogniseDep
       const read = 'failed' in result ? null : kept(result, isImage)
       const masked = read ? hideInText(read.text) : null
       const page = read && masked ? { ...read, text: masked.text, hidden: masked.hidden } : null
-      let purge: string | null = null
+      let purge: string[] = []
       const ended = await ctx.db.withOrg(
         orgId,
         async (tx) => {
@@ -196,7 +196,7 @@ export function createRecogniseHandler(deps: RecogniseDeps | (() => RecogniseDep
         },
         { name: 'knowledge.recognise.page', files: 'platform' },
       )
-      if (purge) await d.objects.purge(orgId, purge)
+      for (const id of purge) await d.objects.purge(orgId, id)
       if (ended) return ended
       const became = !page ? 'failed' : page.text === '' ? 'empty' : page.confidence < HARD_TO_READ_BELOW ? 'unsure' : 'read'
       counts[became] += 1
@@ -210,11 +210,11 @@ export function createRecogniseHandler(deps: RecogniseDeps | (() => RecogniseDep
       return 'refused'
     }
 
-    /** The policy refuses what was read, or nobody is there to ask: the file is refused, and its bytes go. Answers its object. */
-    async function refuseFor(tx: OrgTx, found: readonly PersonalDataFinding[]): Promise<string | null> {
-      const object = await refuseVersion(tx, d.objects, at, found)
+    /** The policy refuses what was read, or nobody is there to ask: the file is refused, and its bytes go. Answers its objects. */
+    async function refuseFor(tx: OrgTx, found: readonly PersonalDataFinding[]): Promise<string[]> {
+      const objects = await refuseVersion(tx, d.objects, at, found)
       await recordFound(tx, 'refused', found)
-      return object
+      return objects
     }
 
     async function recordFound(tx: OrgTx, state: 'held' | 'refused', found: readonly PersonalDataFinding[]): Promise<void> {
@@ -226,7 +226,7 @@ export function createRecogniseHandler(deps: RecogniseDeps | (() => RecogniseDep
 
     /** Puts the file's text together from its pages; at the end of a run also queues the next one. When every page was read, the personal data in all of it is settled first. */
     async function index(image: CheckedImage | null, endOfRun: boolean): Promise<RecogniseOutcome> {
-      let purge: string | null = null
+      let purge: string[] = []
       const outcome = await ctx.db.withOrg(
         orgId,
         async (tx): Promise<RecogniseOutcome> => {
@@ -247,7 +247,7 @@ export function createRecogniseHandler(deps: RecogniseDeps | (() => RecogniseDep
         },
         { name: 'knowledge.recognise.index', files: 'platform' },
       )
-      if (purge) await d.objects.purge(orgId, purge)
+      for (const id of purge) await d.objects.purge(orgId, id)
       return outcome
     }
 

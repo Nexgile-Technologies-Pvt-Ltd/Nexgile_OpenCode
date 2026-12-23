@@ -73,7 +73,7 @@ A file ends in one of these states; only the first two are outages:
   not answer for more than 5% of the files sent in the last 30 minutes. New files stay Processing while their jobs
   are retried; search keeps working on the files already ready.
 - **`SpecsKnowledgeJobsDead`**: a `knowledge.ingest`, `knowledge.purge`, `knowledge.document_index`,
-  `knowledge.reconvert` or `knowledge.recognise` job failed its last attempt in the last hour. A dead purge matters most: a deleted file's bytes must leave the store within 24 hours of the delete.
+  `knowledge.reconvert`, `knowledge.recognise` or `knowledge.transcribe` job failed its last attempt in the last hour. A dead purge matters most: a deleted file's bytes must leave the store within 24 hours of the delete.
 
 ## Dashboard
 
@@ -89,6 +89,10 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - Scanned pages: `sum by (result) (increase(knowledge_recognised_pages_total{job="nexgile-platform-api"}[1h]))` (`read`;
   `unsure`: under 60 % sure; `empty`: no text on it; `failed`: too slow, too large or broken), and
   `histogram_quantile(0.95, sum by (le) (rate(knowledge_recognise_page_seconds_bucket[1h])))`, the seconds of one page.
+- Recorded meetings: runs, `sum by (result) (increase(knowledge_recordings_total{job="nexgile-platform-api"}[1h]))` (`written`;
+  `continues`: the next run goes on; `waiting`: for the switch or the speech models; `failed`; `skipped`), and the seconds that a
+  minute of a recording takes, `histogram_quantile(0.5, sum by (le) (rate(knowledge_recording_pace_seconds_bucket[1h])))`
+  (12 to 14 with two processors).
 - Conversion time: `histogram_quantile(0.95, sum by (le, content_type) (rate(knowledge_ingest_seconds_bucket[1h])))`.
 - The extract service: `sum by (result) (increase(knowledge_extract_requests_total{job="nexgile-platform-api"}[30m]))`
   (`ok`, `refused` for a 422 with a reason, `error`).
@@ -116,6 +120,9 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   - `knowledge.embedded` (one run of the job: `passages`, `without`, `files`, `ended`), `knowledge.embed_without`
     (`file_id`, `passages`: the model gave them no vector) and `knowledge.embed_unavailable` (`reason`, once in ten
     minutes);
+  - `knowledge.transcribed` (one run over a recorded meeting: `status`, `from_seconds`, `done_seconds`, `duration_ms`),
+    `knowledge.transcribe_gave_up` (nobody could write it down three times), `knowledge.transcribe_due` (`queued`, `deleted`) and
+    `knowledge.transcribe_skipped`;
   - `knowledge.pictures_stored` (DRD-8: a file's text has the confirmed descriptions of its pictures; `file_id`,
     `version`, `described`, `chunks`), `knowledge.pictures_kept` (`reason`: the file could not be read again and keeps its
     text; the description waits for the next conversion);
@@ -193,6 +200,33 @@ seconds and at the end. An image is read in the same way. The version stays the 
   service: start with one organisation.
 - **It takes too much of the extract service, or reads badly**: turn off `specs.knowledge_scans`
   ([kill-switches.md](kill-switches.md#specsknowledge_scans)).
+
+## Recorded meetings
+
+DRD-14 ([ADR 0029](../adr/0029-recorded-meetings.md)), off until `specs.knowledge_recordings` is on for an organisation. A
+recording is an object of the class `knowledge_recording`, which nobody can open before its text is there. `knowledge.ingest`
+queues `knowledge.transcribe` `{ fileId, version }`, which has the extract service (or a child process in `process` mode) write
+it down five minutes at a time. Each part is stored in `knowledge_recording_parts`, so a run that stops loses one part. At the
+end the transcript takes the recording's place in the same version, `knowledge.ingest` reads it like any text, and the
+recording is deleted, unless the organisation keeps recordings (`knowledge_recordings.object_id` is where it is then).
+
+- **One run** takes no further part after 10 minutes and queues the next one. A worker writes down one recording at a time,
+  after every other job that is due. A minute of sound takes 12 to 14 seconds of two processors.
+- **It waits, and nobody writes it down**: `knowledge.transcribe_due` looks every 10 minutes for recordings without a job, so an
+  outage or a flag that was off needs no action. If it goes on, ask `GET <KNOWLEDGE_EXTRACT_URL>/healthz`: `"recordings":false`
+  means that the service has no speech models. It runs `platform-api`, or an image that was built without `--build-arg
+  SPEECH=parakeet`. New uploads answer 415 (`cannot_write_down_here`) meanwhile. platform-api asks again within a minute.
+- **After 7 days** a recording that nobody wrote down, or that failed, is deleted (audit `specs.knowledge.recording_deleted`
+  with `waited: true`), and its file says so.
+- **`timeout`**: five minutes of it took longer than `KNOWLEDGE_SPEECH_STRETCH_TIMEOUT_MS` (20 minutes): the machine is too
+  small or too busy. **`too_large`**: the process needed more than `KNOWLEDGE_SPEECH_MAX_RSS_MB` (2560; 1.4 GB is usual).
+- **The image**: `NEXGILE_IMAGE_EXTRACT=<image> bash infra/api/extract-smoke-test.sh` writes a recording of half a minute down in
+  it, without a network.
+- **Somebody did not agree after all**: delete the file (its recording goes with it, within minutes). Who said that everyone
+  agreed is in the audit log (`specs.knowledge.recording_agreed`).
+- **Never copy** `knowledge_recording_parts.lines`: it is what people said.
+- **It takes too much of the service, or writes nonsense**: turn it off
+  ([kill-switches.md](kill-switches.md#specsknowledge_recordings)).
 
 ## First 5 minutes
 
@@ -556,7 +590,7 @@ Lines that look like a secret are hidden and the rest of the file is read (DRD-9
   OPS-02's service runbook for the `api-service` instance that runs it (restart, scale, its own logs).
 - Old Office files are refused though the service runs (415, `cannot_read_here`): `GET <KNOWLEDGE_EXTRACT_URL>/healthz` says
   `"oldOffice":false`. It runs the image `platform-api`. Deploy `knowledge-extract` for it, the same Dockerfile with
-  LibreOffice: `docker build -f infra/Dockerfile.api --build-arg OFFICE=libreoffice …`, with the command
+  LibreOffice: `docker build -f infra/Dockerfile.api --build-arg OFFICE=libreoffice --build-arg SPEECH=parakeet …`, with the command
   `bun src/knowledge/extract-service.ts`. platform-api asks again within a minute.
 - Every old Office file ends `convert_error` or `timeout` and files of other types do not: LibreOffice does not start in
   the image. `NEXGILE_IMAGE_EXTRACT=<image> bash infra/api/extract-smoke-test.sh` shows it. Until it is mended, turn
@@ -708,6 +742,8 @@ lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowle
 - **`knowledge.reconvert`** (DRD-1, files keep the text of an older converter): read `last_error`; once the cause is
   fixed, start the command again ([above](#reading-files-again-after-the-converter-improved)). It goes on with the files
   that are left.
+- **`knowledge.recognise`** and **`knowledge.transcribe`**: nothing to do. The next look at what waits, within 10 minutes, queues
+  a new one. When that dies too, read `last_error`.
 
 It is over when the failed share stays under 20% for an hour, the extract service's errors under 5% for 30 minutes,
 no knowledge job is dead, and the files people reported are Ready (or Refused for a secret).

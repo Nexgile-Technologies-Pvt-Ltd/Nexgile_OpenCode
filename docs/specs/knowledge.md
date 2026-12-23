@@ -16,8 +16,8 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
 
 - **Choose files** (or drop files on the upload area) adds up to 20 files at a time. They can be PDF, Word (`.docx`),
   PowerPoint (`.pptx`), Excel (`.xlsx`), [old Office files](#how-an-old-office-file-is-read) (`.doc`, `.xls`, `.ppt`,
-  `.rtf`, and OpenDocument's `.odt`, `.ods`, `.odp`), [saved emails](#how-a-saved-email-is-read) (`.msg`, `.eml`), a
-  drawing of Visio (`.vsdx`) or draw.io (`.drawio`), CSV, Markdown, plain text or HTML, up to 50 MB each (a PDF and a `.docx`
+  `.rtf`, and OpenDocument's `.odt`, `.ods`, `.odp`), [saved emails](#how-a-saved-email-is-read) (`.msg`, `.eml`), the
+  [transcript of a meeting](#recorded-meetings) (`.vtt`, `.srt`), a drawing of Visio (`.vsdx`) or draw.io (`.drawio`), CSV, Markdown, plain text or HTML, up to 50 MB each (a PDF and a `.docx`
   file [up to 200 MB](#very-long-files)), or images: PNG, JPEG, GIF or WebP, up to 20 MB each (SVG is not taken: it can hold
   a script).
 - **Images** are found by the text in them ([Scanned pages](#scanned-pages)), by their name and by their **description**, what
@@ -762,6 +762,40 @@ whom, the date and time (UTC), the names of the attached files, and what was wri
   stores many emails may want to allow email addresses ([personal-data.md](personal-data.md)).
 - An Outlook email that was written in rich text only is read from its plain text, without its tables.
 
+## Recorded meetings
+
+**A transcript** that Teams, Zoom or another program wrote (`.vtt` or `.srt`) is a file like any other. Its text says who spoke
+and when: `Marta Lindqvist (00:12:31): How long may a customer keep a hired scaffold?` A search result names the time, so
+that you find the place in the recording. Short turns stand together, up to two minutes, so that an answer is found with its
+question.
+
+**A recording** (MP3, M4A, WAV or MP4, up to 480 MB and 3 hours) can be added where your operator turned that on for your
+organisation. Use the transcript when there is one: it knows the names, and nobody's voice is uploaded.
+
+- **First, everyone in it has to agree.** The page asks: everyone in the recording agreed to be recorded, and that what they
+  say is written down here. Without that nothing is uploaded. Your name and the time stand beside the file and in the audit
+  log. Ask them before the meeting: in many countries it is a crime to record people who do not know.
+- **Then it is written down** on the servers of this service. No outside service gets it. An hour takes about 15 minutes, and
+  recordings wait for each other; the row says **Written down: 15 of 48 min**. Nobody can open the recording meanwhile.
+- **Then the recording is deleted**, and its text is the file, under the same name. The text is checked for secrets and
+  [personal data](personal-data.md) like any other.
+- **To keep recordings**, an Owner or Admin turns on **Keep recordings** in **Settings → Knowledge**. Everyone who can read the
+  text can then download the recording too. Editors and above delete one with **Delete the recording**; the text stays. Turning
+  the setting off changes nothing about recordings that are there.
+- **The people are "Speaker 1", "Speaker 2"** in the order in which they first speak. Editors and above press **Name the
+  speakers** and see something that each of them said. The names make a new version of the text. Give two speakers one name when
+  they are one person. Nexgile does not recognise a voice from another meeting.
+- **It makes mistakes.** Each such file says **A computer wrote this down from a recording**, and agents are told too. In our
+  tests with clear voices 2 of 100 words were wrong, and with four people around a table 5 to 8 % of the time had the wrong
+  speaker. Names, numbers and a noisy room are worse. The words cannot be corrected here yet.
+- **Languages**: Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian,
+  Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish and
+  Ukrainian. A recording in another language gives nonsense: use its transcript.
+- **Of a video only the sound is used.** What was shown on the screen is not in the text.
+- **When it does not work**, the row says why ([Refused and failed files](#refused-and-failed-files)), and the recording is
+  deleted after 7 days.
+- A source, a script's push and an email's attachments do not bring recordings: only a person can say that everyone agreed.
+
 ## Files with a password
 
 A PDF, Word, Excel or PowerPoint file that needs a password to open says so on its row. An Editor and above press **Enter the
@@ -991,6 +1025,7 @@ to a chat with the agent, show the same words.
 | Places in this file that look like a secret are hidden (1). | That many lines, or private keys, look like a secret; the note names each and what it looks like. | Remove the secret where the file comes from and upload the file again ([above](#lines-that-look-like-a-secret)). |
 | Text in pictures of this file is still being read (12). | That many scanned pages, or this image, wait for their turn. | Nothing. The note goes away by itself. |
 | This PDF has very little text for its number of pages. Some pages may be scans. | It has fewer than 40 letters and digits a page on average. Only the text that was found is searched. | The same. |
+| A computer wrote this down from a recording. | The file was a [recorded meeting](#recorded-meetings). Names, numbers and single words can be wrong, and so can who said something. | Name the speakers, and compare what matters with somebody who was there. |
 | Text in this file was read from pictures of it (5). | That many scanned pages, or this image, were read by a computer; the note names the pages. Single letters, digits and signs can be wrong. | Open the preview, compare what matters with the page and [correct it](#check-and-correct-what-was-read). |
 | Some scanned pages were hard to read (1). | The computer was unsure of the words on them, for example because they are blurred. The agent is told so. | Open the preview and correct them, or scan these pages again, straight and at 300 dots an inch, and upload the file again. |
 | Some scanned pages have no text (2). | They could not be read, or the file has more than 300 scanned pages. | Open the preview and type what matters, or split the file and upload the pages that matter as a file of their own. |
@@ -1313,6 +1348,11 @@ The kill switch is `specs.knowledge_owners` ([kill-switches.md](../runbooks/kill
 | This file's password was entered too often… | 5 passwords in 10 minutes for one file. | Wait as long as the page says. |
 | This file is protected by your company's rights management… | Only the people it names can open it, and no password does. | Upload an unprotected copy. |
 | Failed: the file could not be converted to text | The file is damaged or not what its type says. | Check that it opens, then upload it again or use **Retry**. |
+| Failed: nobody could be heard speaking in this recording | It has no sound, or nobody speaks. | Play it on your computer, and upload one with sound. |
+| Failed: the recording is longer than a recording may be | It is over 3 hours. | Cut it into parts. |
+| Failed: the recording was deleted before it could be written down | It waited for 7 days, because it had failed or recordings were turned off. | Upload it again if you still need it. |
+| Recordings can't be written down here at the moment | The server has no speech models, or the part that has them does not answer. | Upload the transcript, or try again later. |
+| 20 recordings wait to be written down already | That many wait in your organisation. | Try again when some are done. |
 | Failed: the stored copy did not match the file | The upload was cut or changed on the way. | Upload the file again. |
 | Old Office, OpenDocument and RTF files and saved emails can't be read here now | The server has no part that reads old Office files, or an operator turned these types off (`specs.knowledge_old_files`). | Save the file as `.docx`, `.xlsx`, `.pptx` or PDF and upload that. |
 | A file is larger than the 50 MB… (200 MB for a PDF or a `.docx`) | The file is over the size limit. | Split or compress the file. |

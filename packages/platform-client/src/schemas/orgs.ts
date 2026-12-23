@@ -107,6 +107,10 @@ export type OrgTimeZone = z.infer<typeof OrgTimeZone>
 export const RefuseSecretFilesSettings = z.strictObject({ enabled: z.boolean() })
 export type RefuseSecretFilesSettings = z.infer<typeof RefuseSecretFilesSettings>
 
+/** DRD-14: whether the recording of a meeting is kept beside its transcript, instead of deleted once that is there (off in a new organisation). */
+export const KeepRecordingsSettings = z.strictObject({ enabled: z.boolean() })
+export type KeepRecordingsSettings = z.infer<typeof KeepRecordingsSettings>
+
 export const DeleteOrgBody = z.strictObject({
   /** The organisation's slug, typed again by the person to confirm. */
   confirmSlug: z.string().min(1).max(40),
@@ -263,6 +267,25 @@ export const ORG_ROUTES = {
     params: OrgParams,
     body: RefuseSecretFilesSettings,
     response: RefuseSecretFilesSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.keepRecordings.get': defineRoute({
+    id: 'orgs.keepRecordings.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/settings/keep-recordings',
+    params: OrgParams,
+    response: KeepRecordingsSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.keepRecordings.set': defineRoute({
+    id: 'orgs.keepRecordings.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/settings/keep-recordings',
+    params: OrgParams,
+    body: KeepRecordingsSettings,
+    response: KeepRecordingsSettings,
     auth: 'session',
     scope: 'org',
   }),

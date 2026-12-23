@@ -8,6 +8,7 @@
 import type { JobContext } from '../jobs/registry.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import { PURGE_JOB } from './queue.ts'
+import { releaseRecordings } from './recordings/store.ts'
 
 export interface PurgeDeps {
   objects: Pick<ObjectsService, 'delete' | 'purge'>
@@ -38,8 +39,10 @@ export function createPurgeHandler(deps: PurgeDeps | (() => PurgeDeps)) {
         const versions = await tx.named('knowledge.purge.versions')<{ objectId: string }>`
           select object_id as "objectId" from knowledge_versions where file_id = ${fileId} and org_id = ${orgId} and object_id is not null`
         for (const v of versions) await d.objects.delete(tx, orgId, v.objectId)
+        // DRD-14: a recording that is kept beside its transcript
+        const recordings = await releaseRecordings(tx, d.objects, fileId)
         await tx.named('knowledge.purge.rows')`delete from knowledge_files where id = ${fileId} and org_id = ${orgId}`
-        return versions.map((v) => v.objectId)
+        return [...versions.map((v) => v.objectId), ...recordings]
       },
       { name: 'knowledge.purge', files: 'platform' },
     )

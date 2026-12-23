@@ -22,6 +22,7 @@ import { THEME_CASE_BASES, THEME_CASE_COST_SIZES, THEME_CASE_LIMITS, THEME_CASE_
 import {
   KNOWLEDGE_CONTENT_TYPES,
   KNOWLEDGE_DESCRIPTION_MAX_CHARS,
+  KNOWLEDGE_FILE_CONTENT_TYPES,
   KNOWLEDGE_FILE_STATUSES,
   KNOWLEDGE_FOLDER_MAX_DEPTH,
   KNOWLEDGE_FOLDER_NAME_MAX_CHARS,
@@ -3002,7 +3003,7 @@ const ViewKnowledgeImageOutput = z.strictObject({
   name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS),
   /** The version shown: the file's current one. */
   version: z.number().int().min(1),
-  contentType: z.enum(KNOWLEDGE_CONTENT_TYPES),
+  contentType: z.enum(KNOWLEDGE_FILE_CONTENT_TYPES),
   sizeBytes: z.number().int().min(0),
   /** Pixels, when the image's header says. */
   width: z.number().int().min(0).nullable(),

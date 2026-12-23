@@ -18,6 +18,8 @@
  *
  * `docs/cloud/audit-log.md` holds the table `bun scripts/audit.ts catalogue --markdown` prints (a test keeps it current).
  */
+import { KNOWLEDGE_RECORDING_CONTENT_TYPES, KNOWLEDGE_RECORDING_REASONS } from '@nexgile/platform-client/schemas/knowledge-recordings'
+import { KNOWLEDGE_FILE_CONTENT_TYPES } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { KNOWLEDGE_CONTENT_TYPES } from '../knowledge/limits.ts'
 import {
   CodePageSchema,
@@ -645,6 +647,12 @@ export const AUDIT_ACTIONS = {
     targetType: ORG,
     details: z.strictObject({ enabled: z.boolean() }),
     description: 'A file with a line that looks like a secret is refused as a whole, or read without that line again (DRD-9).',
+    sample: { enabled: true },
+  },
+  'org.keep_recordings_changed': {
+    targetType: ORG,
+    details: z.strictObject({ enabled: z.boolean() }),
+    description: "The recordings of meetings are kept beside their transcripts from now on, or deleted once the transcript is there (DRD-14).",
     sample: { enabled: true },
   },
   'org.personal_data_policy_changed': {
@@ -4378,7 +4386,7 @@ export const AUDIT_ACTIONS = {
   // file name, a note's text or a chunk's text, which can hold personal data).
   'specs.knowledge.file_added': {
     targetType: 'knowledge_file',
-    details: z.strictObject({ project_id: Uuid.nullable(), version: Count, kind: z.enum(['file', 'note']), size_bytes: Bytes, content_type: z.enum(KNOWLEDGE_CONTENT_TYPES), attached_to: Uuid.optional() }),
+    details: z.strictObject({ project_id: Uuid.nullable(), version: Count, kind: z.enum(['file', 'note']), size_bytes: Bytes, content_type: z.enum(KNOWLEDGE_FILE_CONTENT_TYPES), attached_to: Uuid.optional() }),
     description: 'A knowledge file or note was added to a project (or to the organisation when `project_id` is null), or a new version of one: its version, size and type. `attached_to` is the saved email it was attached to.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 1, kind: 'file', size_bytes: 3_145_728, content_type: 'application/pdf' },
   },
@@ -4387,6 +4395,31 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid.nullable(), version: Count, kind: z.enum(['file', 'note']), content_type: z.enum(KNOWLEDGE_CONTENT_TYPES) }),
     description: "The text of a new version of a project's knowledge file was read and takes the place of the one before (TRC-2): once for each version, uploaded, pushed or copied from a source. Automations that wait for a changed file start with it.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 2, kind: 'file', content_type: 'application/pdf' },
+  },
+  // DRD-14: recorded meetings
+  'specs.knowledge.recording_agreed': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, content_type: z.enum(KNOWLEDGE_RECORDING_CONTENT_TYPES), size_bytes: Bytes }),
+    description: 'A person who uploads a recorded meeting said that everyone in it agreed to be recorded and that it is written down (DRD-14). The upload is refused without it.',
+    sample: { version: 1, content_type: 'video/mp4', size_bytes: 104_857_600 },
+  },
+  'specs.knowledge.recording_transcribed': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, seconds: Count, speakers: Count, kept: z.boolean() }),
+    description: "A recorded meeting was written down and its transcript took its place: its length, how many speakers were heard, and whether the recording is kept (`kept`) or was deleted right then. No name and no word is recorded.",
+    sample: { version: 1, seconds: 3_120, speakers: 4, kept: false },
+  },
+  'specs.knowledge.recording_deleted': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, waited: z.boolean() }),
+    description: 'A person deleted a recording that was kept beside its transcript, or (`waited`) one that was not written down within 7 days was deleted. A recording that goes with its file, or because values of its text are hidden, has no row of its own.',
+    sample: { version: 1, waited: false },
+  },
+  'specs.knowledge.speakers_named': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, named: Count }),
+    description: 'A person named speakers of a transcript, which made this version of it: how many. The names are not recorded.',
+    sample: { version: 2, named: 3 },
   },
   'specs.knowledge.file_renamed': {
     targetType: 'knowledge_file',
@@ -4497,6 +4530,12 @@ export const AUDIT_ACTIONS = {
     description: 'A download link of one version of a knowledge file was handed out (5 minutes, as an attachment).',
     sample: { version: 1, size_bytes: 3_145_728 },
   },
+  'specs.knowledge.recording_downloaded': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, size_bytes: Bytes }),
+    description: 'A download link of the recording that is kept beside its transcript was handed out (5 minutes, as an attachment; DRD-14).',
+    sample: { version: 1, size_bytes: 104_857_600 },
+  },
   'specs.knowledge.file_refused': {
     targetType: 'knowledge_file',
     details: z.strictObject({ version: Count, rule: Code, line: Count, page: Count.optional() }),
@@ -4544,8 +4583,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.knowledge.file_failed': {
     targetType: 'knowledge_file',
-    details: z.strictObject({ version: Count, reason: z.enum(['timeout', 'too_large', 'convert_error', ...KNOWLEDGE_LOCKED_REASONS]) }),
-    description: 'A version could not be converted: it took too long, its text or memory was over the limit, the converter could not read it, or it is locked (it needs a password, the one entered is wrong, or it is under rights management). The file stays downloadable.',
+    details: z.strictObject({ version: Count, reason: z.enum(['timeout', 'too_large', 'convert_error', ...KNOWLEDGE_LOCKED_REASONS, ...KNOWLEDGE_RECORDING_REASONS]) }),
+    description: 'A version could not be converted: it took too long, its text or memory was over the limit, the converter could not read it, or it is locked (it needs a password, the one entered is wrong, or it is under rights management). The file stays downloadable. A recorded meeting (DRD-14) also has no transcript when nobody speaks in it, when it is too long, or when it was deleted before it was written down.',
     sample: { version: 1, reason: 'timeout' },
   },
   'specs.knowledge.note_document_created': {
