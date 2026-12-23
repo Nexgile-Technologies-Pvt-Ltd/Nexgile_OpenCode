@@ -200,7 +200,7 @@ export function VariantReading({ editor, orgId, documentId, kind, title, variant
           kind={kind}
           name={oneName(codes, variants)}
           title={title}
-          downloadHref={`/api/v1/orgs/${encodeURIComponent(orgId)}/documents/${encodeURIComponent(documentId)}/markdown?${VARIANT_PARAM}=${codes.map(encodeURIComponent).join(',')}`}
+          downloadHref={`/api/v1/orgs/${encodeURIComponent(orgId)}/documents/${encodeURIComponent(documentId)}/markdown?download=1&${VARIANT_PARAM}=${codes.map(encodeURIComponent).join(',')}`}
           onBack={() => {
             show([])
             // the button goes with the text

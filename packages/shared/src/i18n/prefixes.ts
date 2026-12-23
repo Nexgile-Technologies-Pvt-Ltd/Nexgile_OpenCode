@@ -416,6 +416,8 @@ export const SHARED_SPECS_KEYS: readonly string[] = [
  * keys as literals, so it needs no entry.)
  */
 export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
+  // SCP-10: what is wrong with a mark, by the finding's `key`.
+  'specs.variants.checks.*': 'packages/spec-model/src/checks.ts',
   // DBR-10: the steps of the empty page, and the columns of the values that were tried.
   'specs.lostPrograms.none.steps.*': 'apps/web/src/specs/lost-programs/LostProgramsPage.tsx',
   'specs.lostPrograms.try.column.*': 'apps/web/src/specs/lost-programs/parts.tsx',
