@@ -1,11 +1,12 @@
 /**
- * A person's spec comments in their personal export (SPC-05, OPS-07's `registerExportPart`): the part `comments`
- * writes `comments.json`, every comment the person wrote (or an agent, MCP client or API token wrote for them) in each
- * organisation they belong to, with the thread and document it is on; and `comment-reads.json`, when they last opened
- * each thread. A deleted comment is listed with its time and no text, as it is kept.
+ * A person's spec comments and suggestions in their personal export (SPC-05, OPS-07's `registerExportPart`): the part
+ * `comments` writes `comments.json`, every comment the person wrote (or an agent, MCP client or API token wrote for
+ * them) in each organisation they belong to, with the thread and document it is on; `comment-reads.json`, when they
+ * last opened each thread; and `suggestions.json`, every change they (or an agent for them) proposed in a document, with
+ * what became of it. A deleted comment is listed with its time and no text, as it is kept.
  *
  * The bodies are written redacted, as a person typed them. The columns it carries are
- * `EXPORTED_COLUMNS.personal.spec_comments`, `.spec_comment_threads` and `.spec_comment_reads`
+ * `EXPORTED_COLUMNS.personal.spec_comments`, `.spec_comment_threads`, `.spec_comment_reads` and `.spec_suggestions`
  * (privacy/export-tables.ts), held equal to the data inventory by privacy/__tests__/export.test.ts.
  */
 import { registerExportPart, type ExportPartContext } from '../privacy/index.ts'
@@ -35,9 +36,27 @@ interface ReadRow {
   last_read_at: Date
 }
 
+interface SuggestionRow {
+  id: string
+  org_id: string
+  project_id: string
+  document_id: string
+  author_user_id: string
+  source: string
+  source_ref: Record<string, unknown> | null
+  kind: string
+  before_text: string
+  after_text: string
+  truncated: boolean
+  note: string | null
+  status: string
+  decided_at: Date | null
+  created_at: Date
+}
+
 const iso = (v: Date | null): string | null => (v ? new Date(v).toISOString() : null)
 
-/** The part: the person's comments and read markers, organisation by organisation, oldest first. */
+/** The part: the person's comments, read markers and suggestions, organisation by organisation, oldest first. */
 export async function commentsPart(ctx: ExportPartContext): Promise<void> {
   const orgs = await ctx.db.withUser(
     ctx.userId,
@@ -49,6 +68,7 @@ export async function commentsPart(ctx: ExportPartContext): Promise<void> {
   )
   const comments: CommentRow[] = []
   const reads: ReadRow[] = []
+  const suggestions: SuggestionRow[] = []
   for (const { org_id } of orgs) {
     await ctx.db.withOrg(
       org_id,
@@ -66,6 +86,14 @@ export async function commentsPart(ctx: ExportPartContext): Promise<void> {
             select org_id, thread_id, user_id, last_read_at from spec_comment_reads
             where org_id = ${tx.orgId} and user_id = ${ctx.userId}
             order by last_read_at, thread_id`),
+        )
+        suggestions.push(
+          ...(await tx.named('specs.suggestions.export_mine')<SuggestionRow>`
+            select id, org_id, project_id, document_id, author_user_id, source, source_ref, kind, before_text, after_text, truncated, note, status,
+              decided_at, created_at
+            from spec_suggestions
+            where org_id = ${tx.orgId} and author_user_id = ${ctx.userId}
+            order by created_at, id`),
         )
       },
       { name: 'specs.comments.export', userId: ctx.userId },
@@ -91,8 +119,29 @@ export async function commentsPart(ctx: ExportPartContext): Promise<void> {
     'comment-reads.json',
     reads.map((r) => ({ orgId: r.org_id, threadId: r.thread_id, userId: r.user_id, lastReadAt: iso(r.last_read_at) })),
   )
+  ctx.archive.addRedactedJson(
+    'suggestions.json',
+    suggestions.map((s) => ({
+      id: s.id,
+      orgId: s.org_id,
+      projectId: s.project_id,
+      documentId: s.document_id,
+      authorUserId: s.author_user_id,
+      source: s.source,
+      sourceRef: s.source_ref,
+      kind: s.kind,
+      before: s.before_text,
+      after: s.after_text,
+      truncated: s.truncated,
+      note: s.note,
+      status: s.status,
+      decidedAt: iso(s.decided_at),
+      createdAt: iso(s.created_at),
+    })),
+  )
   ctx.count('comments', comments.length)
   ctx.count('commentReads', reads.length)
+  ctx.count('suggestions', suggestions.length)
 }
 
 let registered = false

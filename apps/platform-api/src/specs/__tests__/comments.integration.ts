@@ -797,8 +797,11 @@ describe('unread markers', () => {
 })
 
 describe('the personal export', () => {
-  test('comments.json holds the person’s comments with their thread and document; comment-reads.json their read markers', async () => {
+  test('comments.json holds the person’s comments with their thread and document; comment-reads.json their read markers; suggestions.json what they proposed', async () => {
     const doc = await newDoc('Exported comments.')
+    const propose = (who: Person, text: string) => w.call(who, 'POST', `/api/v1/orgs/${A}/documents/${doc.id}/suggestions`, { kind: 'insert', anchor: { quote: { exact: 'Exported comments.' } }, text }, { 'idempotency-key': crypto.randomUUID() })
+    const proposed = await propose(P.chen, ' Chen proposes this.')
+    expect([proposed.status, (await propose(P.ana, ' And Ana that.')).status]).toEqual([201, 201])
     const t = await newThread(P.chen, doc, kept('Chen wrote this for the export'))
     await w.call(P.chen, 'POST', `${threadPath(t.body.id)}/read`)
     const files: Record<string, unknown> = {}
@@ -832,6 +835,12 @@ describe('the personal export', () => {
     const reads = files['comment-reads.json'] as Array<Record<string, unknown>>
     expect(reads).toContainEqual({ orgId: A, threadId: t.body.id, userId: P.chen.userId, lastReadAt: expect.any(String) })
     expect(counts.commentReads).toBe(reads.length)
+    // the page and the guide promise the suggestions too: one's own, never another person's
+    const suggestions = files['suggestions.json'] as Array<Record<string, unknown>>
+    expect(suggestions.filter((x) => x.documentId === doc.id)).toEqual([
+      expect.objectContaining({ id: (proposed.body as { id: string }).id, orgId: A, projectId, authorUserId: P.chen.userId, source: 'person', kind: 'insert', before: '', after: ' Chen proposes this.', status: 'pending', decidedAt: null }),
+    ])
+    expect(counts.suggestions).toBe(suggestions.length)
   })
 })
 
