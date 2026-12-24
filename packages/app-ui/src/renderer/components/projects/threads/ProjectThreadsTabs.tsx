@@ -47,6 +47,7 @@ import { ReportArtifacts } from '@/components/projects/ProjectArtifacts'
 import { CoordinatorChatMessage } from './CoordinatorChatMessage'
 import { DeliveredFiles } from '@/components/deliverables/DeliveredFiles'
 import { CoordinatorModelPicker, ProjectFolderChip } from './ComposerSelect'
+import { TextWithCode } from './TextWithCode'
 import { useAtom, useSetAtom } from 'jotai'
 import { ChatReplyContext, type ChatReply } from '@nexgile/ui'
 import { projectReplyKey, replyDraftsAtom, withReplyDraft } from '@/atoms/reply-drafts'
@@ -782,7 +783,7 @@ function ThreadReportItem({ entry, workspaceId, projectSlug }: {
           className={cn('whitespace-pre-wrap break-words', !open && 'line-clamp-3')}
           data-testid="thread-report-summary"
         >
-          {reportCardText(report.summary, open).text}
+          <TextWithCode text={reportCardText(report.summary, open).text} />
         </div>
         {/* #343-#345: what the app itself found of the report, never folded away. */}
         {report.appChecks?.map(check => (
@@ -799,7 +800,7 @@ function ThreadReportItem({ entry, workspaceId, projectSlug }: {
         ))}
         {open && did && (
           <ReportSection label={t('threads.report.did')} testId="thread-report-did">
-            <div className="whitespace-pre-wrap break-words">{did}</div>
+            <div className="whitespace-pre-wrap break-words"><TextWithCode text={did} /></div>
           </ReportSection>
         )}
         {open && assumed.length > 0 && (

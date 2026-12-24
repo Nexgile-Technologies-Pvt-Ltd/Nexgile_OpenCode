@@ -26,6 +26,7 @@ import { THREAD_STATE_LABEL_KEYS, threadState, type ThreadState } from '@nexgile
 import type { PlannedAttempt, ProjectChatEntry, ThreadRecord } from '@nexgile/shared/threads/types'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { StepItem } from './ThreadPane'
+import { TextWithCode } from './TextWithCode'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 const STATE_COLORS: Record<ThreadState, BadgeColor> = {
@@ -302,7 +303,7 @@ function SideBySideColumnView({ workspaceId, projectSlug, thread, column, onOpen
         {report ? (
           <div data-testid="side-by-side-result" data-outcome={report.outcome}>
             <Info_Badge color={report.outcome === 'finished' ? 'success' : report.outcome === 'failed' ? 'destructive' : 'warning'} dot>{t(THREAD_STATE_LABEL_KEYS[report.outcome])}</Info_Badge>
-            {report.summary && <p className="mt-1 whitespace-pre-wrap">{report.summary}</p>}
+            {report.summary && <p className="mt-1 whitespace-pre-wrap"><TextWithCode text={report.summary} /></p>}
           </div>
         ) : (
           <p className="text-label-sm text-tertiary">{t(threadState(thread) === 'working' ? 'threads.sideBySide.working' : 'threads.sideBySide.noResult')}</p>

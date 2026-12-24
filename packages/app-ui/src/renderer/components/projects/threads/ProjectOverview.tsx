@@ -82,6 +82,7 @@ import { ThreadFolderRequestRow } from './ThreadFolders'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { worktreeKeptText } from '@nexgile/shared/threads/worktrees'
 import { useThreadFolderActions } from './thread-folder-actions'
+import { TextWithCode } from './TextWithCode'
 import { applyOffered, moveBackDisabledKey, moveBackState } from '@nexgile/shared/threads/review'
 import { navigate, routes } from '@/lib/navigate'
 import { showFileLabel } from '@/lib/file-place'
@@ -618,7 +619,7 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
             </div>
           )}
           {reason && <div className="line-clamp-2 text-label-sm text-secondary" data-testid="overview-row-reason">{reason}</div>}
-          {summary && <div className="line-clamp-2 text-label-sm text-tertiary" data-testid="overview-row-summary">{summary}</div>}
+          {summary && <div className="line-clamp-2 text-label-sm text-tertiary" data-testid="overview-row-summary"><TextWithCode text={summary} /></div>}
           {/* THR-05: its branch, or why its worktree was kept or that it was removed */}
           <ThreadWorktreeLine thread={thread} />
           <ThreadWaitsLine thread={thread} threads={threads} />

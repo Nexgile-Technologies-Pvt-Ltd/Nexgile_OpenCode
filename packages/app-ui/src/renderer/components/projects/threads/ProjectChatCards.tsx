@@ -49,6 +49,7 @@ import {
 } from '@nexgile/shared/threads/cards'
 import { setupItemSummary, setupStatus } from '@nexgile/shared/threads/setup'
 import type { PlannedThread, ThreadRecord } from '@nexgile/shared/threads/types'
+import { TextWithCode } from './TextWithCode'
 
 interface CardProps<C> {
   card: C
@@ -111,7 +112,7 @@ export function SuggestedThreadsCardView({ card, decisions, onAction }: CardProp
             <li key={thread.key} className="flex items-start gap-2 px-2.5 py-2" data-suggestion-key={thread.key} data-started={started ? 'true' : undefined}>
               <div className="min-w-0 flex-1">
                 <div className="font-medium">{thread.title}</div>
-                <div className="line-clamp-3 whitespace-pre-wrap text-label-sm text-secondary">{thread.task}</div>
+                <div className="line-clamp-3 whitespace-pre-wrap text-label-sm text-secondary"><TextWithCode text={thread.task} /></div>
               </div>
               {started ? (
                 <Info_Badge color="success" dot>{t('threads.cards.suggested.started')}</Info_Badge>
@@ -179,7 +180,7 @@ export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>)
 
   return (
     <CardFrame kind="plan-card" icon={<ClipboardList className="size-3.5" aria-hidden="true" />} title={t('threads.cards.plan.title')} testId="plan-card">
-      {card.summary && <div className="whitespace-pre-wrap">{card.summary}</div>}
+      {card.summary && <div className="whitespace-pre-wrap"><TextWithCode text={card.summary} /></div>}
       {planEdited(decisions) && !draft && <div className="text-label-sm text-tertiary" data-testid="plan-edited">{t('threads.cards.plan.edited')}</div>}
       <ol className="space-y-2" aria-label={t('threads.cards.plan.title')}>
         {shown.map((thread, index) => {
@@ -216,7 +217,7 @@ export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>)
               ) : (
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <div className="font-medium">{thread.title}</div>
-                  <div className="line-clamp-3 whitespace-pre-wrap text-label-sm text-secondary">{thread.task}</div>
+                  <div className="line-clamp-3 whitespace-pre-wrap text-label-sm text-secondary"><TextWithCode text={thread.task} /></div>
                   {waits.length > 0 && (
                     <div className="text-label-sm text-secondary" data-testid="plan-waits-for">{t('threads.cards.plan.waitsFor', { titles: waits.map(w => `“${w}”`).join(', ') })}</div>
                   )}
@@ -270,7 +271,7 @@ export function DecisionCardView({ card, decisions, threads, onAction }: CardPro
   return (
     <CardFrame kind="decision-card" icon={<HelpCircle className="size-3.5" aria-hidden="true" />} title={t('threads.cards.decision.title')} testId="decision-card">
       <div className="font-medium">{card.question}</div>
-      {card.context && <div className="whitespace-pre-wrap text-label-sm text-secondary">{card.context}</div>}
+      {card.context && <div className="whitespace-pre-wrap text-label-sm text-secondary"><TextWithCode text={card.context} /></div>}
       {card.threadId && <div className="text-label-sm text-tertiary">{t('threads.cards.decision.forThread', { title: thread?.title ?? card.threadId })}</div>}
       <div className="grid gap-1.5" role="group" aria-label={card.question}>
         {card.options.map((option, index) => {
@@ -448,7 +449,7 @@ export function SetupCardView({ card, decisions, onAction }: CardProps<SetupCard
                   <span className="font-medium">{item.label}</span>
                   <span className="text-label-sm text-tertiary">{t(`threads.cards.setup.kind.${item.kind}`)}</span>
                 </div>
-                {item.thread && <div className="text-label-sm text-secondary line-clamp-3 whitespace-pre-wrap">{item.thread.task}</div>}
+                {item.thread && <div className="text-label-sm text-secondary line-clamp-3 whitespace-pre-wrap"><TextWithCode text={item.thread.task} /></div>}
                 {item.schedule && <div className="text-label-sm text-secondary">{item.schedule.name}</div>}
                 {summary && <div className={cn('text-label-sm text-secondary break-all', (item.command || item.lines) && 'font-mono')}>{summary}</div>}
                 {item.kind === 'setup_command' && <div className="text-label-sm text-tertiary">{t('threads.cards.setup.setupNote')}</div>}
