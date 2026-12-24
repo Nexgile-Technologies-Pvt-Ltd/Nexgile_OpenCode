@@ -1201,8 +1201,9 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
 
   const openInBrowser = () => void openArtifactInBrowser(activeWorkspaceId, { id: config.id, ...(chosen ? { version: chosen } : {}), name: config.name })
 
-  // The side panel's header: the width below which its less used tools move into one ⋯ menu
-  const panelCrowdedBelow = sourceLanguage ? 'lg' : 'md'
+  // The side panel's header: the width below which its less used tools move into one ⋯ menu, so that Close stays
+  // in the panel. The source switch and Permissions take room of their own.
+  const panelCrowdedBelow = (['md', 'lg', 'xl'] as const)[Number(!!sourceLanguage) + Number(declared.length > 0)]!
   const toggleHistory = () => { setCompare(null); setTab(tab === 'history' ? 'preview' : 'history') }
   const togglePermissions = () => setTab(tab === 'permissions' ? 'preview' : 'permissions')
 
