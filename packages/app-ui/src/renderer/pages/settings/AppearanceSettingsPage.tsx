@@ -32,6 +32,7 @@ import {
 import { ThemeGrid, type ColorThemeOption } from '@/components/settings/ThemeGrid'
 import { useAtom } from 'jotai'
 import * as storage from '@/lib/local-storage'
+import { useHostCapabilities } from '@/host'
 import { useWorkspaceIcons } from '@/hooks/useWorkspaceIcon'
 import { WorkspaceAvatar } from '@/components/ui/workspace-avatar'
 import { ColorPicker } from '@/components/ui/color-picker'
@@ -232,6 +233,8 @@ export default function AppearanceSettingsPage() {
   // persisted in localStorage via atomWithStorage — read by App.tsx + ChatPage).
   const [showBackgroundFinishedChip, setShowBackgroundFinishedChip] = useAtom(showBackgroundFinishedChipAtom)
   // Default zoom: Electron only (the main process keeps and applies it); hidden in the Web UI
+  // In a browser the page's zoom is the browser's own
+  const canZoom = useHostCapabilities().isMethodAvailable('setDefaultZoomLevel')
   const [defaultZoom, setDefaultZoom] = useState<number | null>(null)
   useEffect(() => {
     window.electronAPI.getDefaultZoomLevel?.().then(setDefaultZoom).catch(() => {})
@@ -488,7 +491,7 @@ export default function AppearanceSettingsPage() {
               ]}
             />
           </SettingsRow>
-          {defaultZoom !== null && (
+          {canZoom && defaultZoom !== null && (
             <SettingsRow
               label={t("settings.appearance.defaultZoom")}
               description={t("settings.appearance.defaultZoomDesc", { resetZoom: t("menu.resetZoom") })}

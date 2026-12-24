@@ -111,6 +111,7 @@ export function WorkingDirectorySelector({
     handleSelectRecent,
     handleReset,
     handleRemoveRecent,
+    isRecent,
     handleChooseFolder,
     serverBrowser: {
       showServerBrowser,
@@ -201,15 +202,17 @@ export function WorkingDirectorySelector({
                       <span>{recentFolderName}</span>
                       <span className="text-tertiary ml-1.5">{formatPathForDisplay(path, homeDir)}</span>
                     </span>
-                    <button
-                      type="button"
-                      onClick={(e) => handleRemoveRecent(e, path)}
-                      data-touch-reveal="true"
-                      aria-label={t('common.remove')}
-                      className="-mr-1 flex size-6 shrink-0 items-center justify-center rounded-sm text-tertiary opacity-0 transition-opacity group-hover/item:opacity-100 group-hover/item:duration-instant hover:bg-fill-pressed hover:text-foreground"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
+                    {isRecent(path) && (
+                      <button
+                        type="button"
+                        onClick={(e) => handleRemoveRecent(e, path)}
+                        data-touch-reveal="true"
+                        aria-label={t('common.remove')}
+                        className="-mr-1 flex size-6 shrink-0 items-center justify-center rounded-sm text-tertiary opacity-0 transition-opacity group-hover/item:opacity-100 group-hover/item:duration-instant hover:bg-fill-pressed hover:text-foreground"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
                   </CommandPrimitive.Item>
                 )
               })}

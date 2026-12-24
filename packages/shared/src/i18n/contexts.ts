@@ -12,8 +12,15 @@
  * - `personalSpace` (ADR 0014): how a sentence that names the open space reads in a person's personal space, where
  *   "this organisation" would be wrong. The web app sets the context for every page of a personal space
  *   (`apps/web/src/shell/space-wording.tsx`), so a sentence needs only its second wording here in en.json.
+ * - `cloudWorkspace`: how a sentence of the shared app reads in a cloud workspace. The app runs there in a container of
+ *   its own, so what is kept "for all workspaces" on a person's computer (the global settings files) reaches this one
+ *   workspace only. The web app mounts the shared app with it (the same file); where a key has both variants, this one
+ *   is read.
  */
-export const KEY_CONTEXTS: readonly string[] = ['personalSpace']
+export const KEY_CONTEXTS: readonly string[] = ['personalSpace', 'cloudWorkspace']
 
 /** The context that asks for a personal space's wording (ADR 0014). */
 export const PERSONAL_SPACE_CONTEXT = 'personalSpace'
+
+/** The context that asks for the wording of a cloud workspace. */
+export const CLOUD_WORKSPACE_CONTEXT = 'cloudWorkspace'

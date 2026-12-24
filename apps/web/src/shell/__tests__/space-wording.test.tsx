@@ -19,7 +19,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider, initReactI18next, useTranslation } from 'react-i18next'
 import { KEY_CONTEXTS, PERSONAL_SPACE_CONTEXT } from '@nexgile/shared/i18n'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
-import { everySpaceWording, personalSpaceI18n, SpaceWording, spaceWording, usePageWording, withPersonalSpaceContext, wordingOf, wordingOfSpace } from '../space-wording'
+import { cloudWorkspaceI18n, everySpaceWording, personalSpaceI18n, SpaceWording, spaceWording, usePageWording, withPersonalSpaceContext, wordingOf, wordingOfSpace } from '../space-wording'
 import { KEEPS_ORGANISATION_WORDING, KEEP_REASONS } from './space-wording-keeps'
 
 const STRINGS = {
@@ -33,6 +33,8 @@ const STRINGS = {
   'web.x.count_personalSpace_one': '{{count}} workspace of yours',
   'web.x.count_personalSpace_other': '{{count}} workspaces of yours',
   'web.x.kind_service': 'A service token',
+  'app.x.scope': 'Every workspace of {{name}}',
+  'app.x.scope_cloudWorkspace': 'The whole workspace of {{name}}',
 }
 
 /** An instance set up as the app's (`i18nInitOptions`): flat dotted keys, English, no escaping, ready at once. */
@@ -70,6 +72,45 @@ function render(personal: boolean, i18n = instance()): (string | undefined)[] {
     ),
   )
 }
+
+describe('the words of a cloud workspace', () => {
+  test('the shared app reads them where there are some, and the page\'s own wording elsewhere', () => {
+    const base = instance()
+    const inOrganisation = cloudWorkspaceI18n(base)
+    const inPersonalSpace = cloudWorkspaceI18n(personalSpaceI18n(base))
+    for (const i18n of [inOrganisation, inPersonalSpace]) {
+      expect(i18n.t('app.x.scope', { name: 'Mira' })).toBe('The whole workspace of Mira')
+      expect(i18n.getFixedT('en')('app.x.scope', { name: 'Mira' })).toBe('The whole workspace of Mira')
+      expect(i18n.t('web.x.same')).toBe('Nothing to show.')
+      expect(i18n.t('web.x.missing', 'A default')).toBe('A default')
+      expect(cloudWorkspaceI18n(i18n)).toBe(i18n)
+    }
+    expect(inOrganisation.t('web.x.intro')).toBe('What this organisation uses.')
+    expect(inPersonalSpace.t('web.x.intro')).toBe('What your personal space uses.')
+    // The pages around the app keep theirs
+    expect(base.t('app.x.scope', { name: 'Mira' })).toBe('Every workspace of Mira')
+    expect(personalSpaceI18n(base).t('app.x.scope', { name: 'Mira' })).toBe('Every workspace of Mira')
+  })
+
+  test('no sentence of the shared app promises something for all workspaces there', () => {
+    // A cloud workspace is a container of its own: its global settings reach no other workspace
+    const keeps: Record<string, string> = {
+      'cloud.agents.group.other': 'the list of the organisation\'s workspaces',
+      'cloud.agents.switcher.all': 'the link to that list',
+      'cloud.workspace.startup.allWorkspaces': 'the link to that list',
+      'dialog.reset.workspaces': 'the reset of the desktop app',
+      'sendToWorkspace.noRemoteWorkspaces': 'about the person\'s other workspaces',
+      'settings.account.cloud.otherWorkspaces': 'about the person\'s other workspaces',
+      'settings.enterprise.audit.allWorkspaces': 'a filter of the desktop app\'s own log',
+    }
+    const strings = en as Record<string, string>
+    const speaks = Object.keys(strings).filter(key => /\b(?:all|every|any|each|other) workspaces?\b/i.test(strings[key]!))
+      .filter(key => !/^(?:web|specs)\.|_(?:personalSpace|cloudWorkspace)$/.test(key))
+    expect(speaks.filter(key => !(key in keeps) && !(`${key}_cloudWorkspace` in strings))).toEqual([])
+    expect(Object.keys(keeps).filter(key => !speaks.includes(key))).toEqual([])
+    expect(Object.keys(strings).filter(key => key.endsWith('_cloudWorkspace') && /\b(?:all|every|any|each|other) workspaces?\b/i.test(strings[key]!))).toEqual([])
+  })
+})
 
 describe('SpaceWording', () => {
   test('in a personal space every lookup reads the personal wording where there is one', () => {
@@ -149,7 +190,8 @@ describe('SpaceWording', () => {
     const source = readFileSync(resolve(import.meta.dir, '../../pages/WorkspaceAppPage.tsx'), 'utf-8')
     const mounts = [...source.matchAll(/await (mountApp|mountArtifactWebView)\((.*)\)/g)]
     expect(mounts.map(mount => mount[1])).toEqual(['mountArtifactWebView', 'mountApp'])
-    for (const mount of mounts) expect(mount[2]).toContain('{ wrap: wordingOf(props.current.wording) }')
+    for (const mount of mounts) expect(mount[2]).toContain('{ wrap }')
+    expect(source).toContain('const wrap = wordingOf(cloudWorkspaceI18n(props.current.wording ?? i18n))')
     expect(source).toContain('const wording = usePageWording()')
   })
 

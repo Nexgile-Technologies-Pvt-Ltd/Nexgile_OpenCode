@@ -3,7 +3,16 @@ import {
   WORKING_DIR_FILTER_THRESHOLD,
   deriveSelectionFlags,
   deriveSortedRecent,
+  withWorkstreamFolders,
 } from '../use-working-directory-state'
+
+describe('withWorkstreamFolders', () => {
+  it('offers a repository that was never chosen yet, once, and not the workstreams without a folder', () => {
+    const offered = withWorkstreamFolders(['/work/shop'], ['/work/planets', undefined, '/work/shop'])
+    expect(offered).toEqual(['/work/shop', '/work/planets'])
+    expect(deriveSortedRecent(offered, '/work/shop')).toEqual(['/work/planets'])
+  })
+})
 
 describe('deriveSortedRecent', () => {
   it('returns [] when recents is empty', () => {

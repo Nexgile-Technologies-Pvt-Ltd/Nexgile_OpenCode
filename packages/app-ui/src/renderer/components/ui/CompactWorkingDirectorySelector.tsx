@@ -60,6 +60,7 @@ export function CompactWorkingDirectorySelector({
     handleSelectRecent,
     handleReset,
     handleRemoveRecent,
+    isRecent,
     handleChooseFolder,
     serverBrowser: {
       showServerBrowser,
@@ -176,14 +177,16 @@ export function CompactWorkingDirectorySelector({
                           {formatPath(path, homeDir)}
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        aria-label={t('common.remove')}
-                        onClick={(e) => handleRemoveRecent(e, path)}
-                        className="shrink-0 h-7 w-7 rounded-[6px] flex items-center justify-center text-foreground/30 hover:text-foreground/70 hover:bg-foreground/5 transition-colors"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
+                      {isRecent(path) && (
+                        <button
+                          type="button"
+                          aria-label={t('common.remove')}
+                          onClick={(e) => handleRemoveRecent(e, path)}
+                          className="shrink-0 h-7 w-7 rounded-[6px] flex items-center justify-center text-foreground/30 hover:text-foreground/70 hover:bg-foreground/5 transition-colors"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      )}
                     </button>
                   </DrawerClose>
                 )

@@ -1,5 +1,7 @@
 import * as React from 'react'
+import { useAtomValue } from 'jotai'
 
+import { projectsAtom } from '@/atoms/projects'
 import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
 import { getPathBasename } from '@/lib/platform'
 
@@ -34,8 +36,10 @@ export interface UseWorkingDirectoryStateResult {
   filter: string
   setFilter: (next: string) => void
 
-  /** recentDirs minus current dir, alphabetically sorted by basename. */
+  /** The recent folders and the workstreams' ones, minus the current one, alphabetically sorted by basename. */
   sortedRecent: string[]
+  /** Whether a folder can be taken off the list: a recent one, not a workstream's that was never chosen. */
+  isRecent: (path: string) => boolean
   /** Whether a non-session-root folder is currently selected. */
   hasFolder: boolean
   /** Display name for the trigger badge — basename of the selected folder,
@@ -146,10 +150,12 @@ export function useWorkingDirectoryState(
     pickDirectory()
   }, [onClose, pickDirectory])
 
+  const projects = useAtomValue(projectsAtom)
   const sortedRecent = React.useMemo(
-    () => deriveSortedRecent(recentDirs, workingDirectory),
-    [recentDirs, workingDirectory],
+    () => deriveSortedRecent(withWorkstreamFolders(recentDirs, projects.map(project => project.config.workingDirectory)), workingDirectory),
+    [recentDirs, projects, workingDirectory],
   )
+  const isRecent = React.useCallback((path: string) => recentDirs.includes(path), [recentDirs])
 
   const { hasFolder, folderName, showReset } = React.useMemo(
     () => deriveSelectionFlags(workingDirectory, sessionFolderPath),
@@ -165,6 +171,7 @@ export function useWorkingDirectoryState(
     filter,
     setFilter,
     sortedRecent,
+    isRecent,
     hasFolder,
     folderName,
     showReset,
@@ -183,6 +190,14 @@ export function useWorkingDirectoryState(
 }
 
 // — Pure helpers (exported for testing) —
+
+/**
+ * The folders the selector offers: the ones chosen before, and those of the workspace's workstreams. A cloud workspace's
+ * repositories are workstreams, so each one can be picked without looking for it in the folder browser.
+ */
+export function withWorkstreamFolders(recentDirs: readonly string[], workstreamFolders: readonly (string | undefined)[]): string[] {
+  return [...new Set([...recentDirs, ...workstreamFolders.flatMap(folder => folder ?? [])])]
+}
 
 /**
  * Filter out the current directory and sort alphabetically by basename.

@@ -16,7 +16,8 @@
  *    renders `AppRoot` into this page's element, with the web host's capabilities (no caption
  *    buttons, so no title-row insets) and the web logger and crash reporter. The app is a React
  *    root of its own, so the page hands it the i18n it reads itself (`usePageWording`,
- *    `wordingOf`): in a personal space the app's words are the personal ones (ADR 0014).
+ *    `wordingOf`): in a personal space the app's words are the personal ones (ADR 0014), and in every cloud workspace
+ *    those of one (`cloudWorkspaceI18n`): what is "for all workspaces" on a computer is for this one here.
  * 6. Another workspace page is a full page load, so nothing of this runner survives it; the
  *    connection is closed when the page goes (`pagehide`).
  *
@@ -38,7 +39,7 @@ import { TopBarNotificationBell } from '../notifications/shell-parts'
 import { webCrashReporter, webLogger } from '../host/shell-host'
 import { ErrorScreen } from '../shell/ErrorScreen'
 import { LoadingScreen } from '../shell/LoadingScreen'
-import { usePageWording, wordingOf } from '../shell/space-wording'
+import { cloudWorkspaceI18n, usePageWording, wordingOf } from '../shell/space-wording'
 
 /** The workspace the page shows: the `ws` slug of the address, else the first. */
 export function pickRunnerWorkspace(workspaces: ReadonlyArray<{ id: string; slug: string }>, search: string): string | null {
@@ -143,11 +144,12 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
       // The shared app's words: the shell's locale chunk leaves them out (WEB-12, app-strings.ts)
       await loadAppStrings(i18n)
       if (cancelled || !appElement.current) return
+      const wrap = wordingOf(cloudWorkspaceI18n(props.current.wording ?? i18n))
       if (creation) {
         const { mountArtifactWebView } = await import('@/artifact-web-mount')
-        await mountArtifactWebView(appHost, appElement.current, { wrap: wordingOf(props.current.wording) })
+        await mountArtifactWebView(appHost, appElement.current, { wrap })
       } else {
-        await mountApp(appHost, appElement.current, { wrap: wordingOf(props.current.wording) })
+        await mountApp(appHost, appElement.current, { wrap })
       }
       setState({ phase: 'mounted' })
       props.current.onMounted?.(host)
