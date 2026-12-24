@@ -177,10 +177,16 @@ describe('a name', () => {
   test('that two things have asks which one, with where each is and how often it is used', () => {
     const markup = result(answered({ name: 'yearly', target: null, matches: two, matchesTotal: 2, uses: [], total: 0 }))
     const said = textOf(markup)
-    for (const part of ['Which yearly do you mean?', '2 things in this repository have this name.', 'in PAYROLL_API', 'declared in 2 places', 'reports/report_api.pkb:2', '1 direct use', '0 direct uses']) expect(said).toContain(part)
+    for (const part of ['Which yearly do you mean?', '2 things in this repository go by this name.', 'in PAYROLL_API', 'declared in 2 places', 'reports/report_api.pkb:2', '1 direct use', '0 direct uses']) expect(said).toContain(part)
     expect(markup).toContain('href="?match=reports/report_api.pkb:2" aria-label="yearly, procedure, reports/report_api.pkb"')
     expect(markup).not.toContain('data-uses-row')
     expect(textOf(result(answered({ name: 'get', target: null, matches: two, matchesTotal: 80, uses: [], total: 0 })))).toContain('Only the first 2 are listed.')
+  })
+  test('a data file is named by the jobs, and declared by none', () => {
+    const file = thing({ match: 'jobs/POST.jcl:3', name: 'PROD.LEDGER', what: 'data_set', file: 'jobs/POST.jcl', line: 3, uses: 4, places: 3 })
+    const said = textOf(result(answered({ name: 'LEDGER', target: null, matches: [file, thing({ match: 'jobs/LEDGER.jcl:1', name: 'LEDGER', what: 'job' })], matchesTotal: 2, uses: [], total: 0 })))
+    expect(said).toContain('PROD.LEDGER data set named in 3 places')
+    expect(said).not.toContain('declared in')
   })
   test('once one is chosen, the others stay at hand', () => {
     const markup = result(answered({ name: 'yearly', target: { ...two[0]!, uses: null }, matches: two, matchesTotal: 2 }))

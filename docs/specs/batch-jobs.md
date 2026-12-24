@@ -92,7 +92,8 @@ too late. Choose a chain, or search for a job, a file or an owner.
 
 Below stands the plan beside the code of one repository. The code graph of the project's agent answers
 ([code-graph.md](../cloud/code-graph.md)), so the agent has to be awake: **Start the agent** when it sleeps. It reads JCL, with its procedures:
-which data files each job reads and writes, and which programs it runs.
+which data files each job reads and writes, and which programs it runs. Whether a job changes a file its COBOL programs say, where their
+source is here, and otherwise the `DISP` of the DD card ([code-uses.md](code-uses.md#the-uses-page)).
 
 | Part | What it names |
 | --- | --- |

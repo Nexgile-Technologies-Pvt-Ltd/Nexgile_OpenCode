@@ -4,7 +4,8 @@
  *
  * A job is what a JOB card of JCL starts, or a member with steps and no card, called by its file's name. It has what its
  * steps do, and what the procedures do that they run, as far as the repository has them: a DD of the step that overrides one
- * of the procedure takes its place. Files of one job alone (`&&TEMP`) and names that are only known when it runs
+ * of the procedure takes its place. Whether a file is read or written the program of the step says, where its source is here,
+ * and otherwise the DISP of the card (`data-files.cjs`). Files of one job alone (`&&TEMP`) and names that are only known when it runs
  * (`&HLQ..PAY`) are left out.
  *
  * The names of the request are what a scheduler runs: `found` says where the code has a program or a script of that name.
@@ -48,7 +49,7 @@ const detailsOf = text => {
 }
 
 function jobsOf(entry, view, args) {
-  const { graph, db, hiddenFiles, holders } = reader(entry, view, args.hidden)
+  const { graph, db, hiddenFiles, files, holders } = reader(entry, view, args.hidden)
   const names = [...new Set((Array.isArray(args.names) ? args.names : []).filter(name => typeof name === 'string' && name.trim()))].slice(0, MAX_NAMES)
   let cut = false
 
@@ -60,6 +61,7 @@ function jobsOf(entry, view, args) {
   const seen = cards.filter(card => !hiddenFiles.has(card.file))
   const steps = seen.filter(card => card.kind === 'function')
   const stepIds = steps.map(step => step.id)
+  const stepOf = graph.getNodesByIds(stepIds)
   const over = holders(stepIds)
   const modules = new Map(seen.filter(card => card.kind === 'module').map(card => [card.id, { ...card, steps: [] }]))
   /** Members with steps and no card. */
@@ -77,10 +79,13 @@ function jobsOf(entry, view, args) {
   for (const link of db.prepare("SELECT e.source, e.kind, e.line, e.metadata, d.name FROM edges e JOIN nodes d ON d.id = e.target WHERE d.kind = 'dataset' AND e.kind IN ('reads', 'writes') ORDER BY e.line, e.id").iterate()) {
     const own = does.get(link.source)
     if (!own) continue
-    const { dd = '', procStep = '', override = false, symbolic = false } = detailsOf(link.metadata)
+    const details = detailsOf(link.metadata)
+    const { dd = '', procStep = '', override = false, symbolic = false } = details
     if (override) own.overrides.add(`${lower(String(procStep))}\0${lower(String(dd))}`)
     if (symbolic || link.name.includes('&')) continue
-    own.files.push({ kind: link.kind, name: link.name, line: link.line, dd: lower(String(dd)) })
+    // DISP=OLD has a link of each kind: the program's word stands in the place of both
+    const known = files.inStep(stepOf.get(link.source), details).how(String(dd))
+    for (const kind of known ? ['reads', 'writes'].filter(kind => known[kind]) : [link.kind]) own.files.push({ kind, name: link.name, line: link.line, dd: lower(String(dd)) })
   }
   const runs = graph.getOutgoingEdgesFrom(stepIds, ['executes'])
   const programs = graph.getNodesByIds([...new Set(runs.map(link => link.target))])
@@ -112,6 +117,8 @@ function jobsOf(entry, view, args) {
     }
     return held
   }
+
+  if (files.cut) cut = true
 
   const isProcedure = card => /^PROC\b/i.test(card.signature ?? '')
   const cardsOfJobs = [...[...modules.values()].filter(card => !isProcedure(card)), ...bare.values()].sort(inOrder)

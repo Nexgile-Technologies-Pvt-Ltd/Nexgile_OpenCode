@@ -41,7 +41,7 @@ function ThingLine({ thing }: { thing: CodeUsesThing }) {
     <>
       <span className="text-foreground/70">{whatWord(thing.what, t)}</span>
       {thing.in && <span className="wrap-anywhere text-foreground/70">{t('specs.codeUses.in', { name: thing.in })}</span>}
-      {thing.places > 1 && <span className="text-foreground/70">{t('specs.codeUses.places', { count: thing.places, places: formatNumber(thing.places) })}</span>}
+      {thing.places > 1 && <span className="text-foreground/70">{t(thing.what === 'data_set' ? 'specs.codeUses.namedIn' : 'specs.codeUses.places', { count: thing.places, places: formatNumber(thing.places) })}</span>}
     </>
   )
 }

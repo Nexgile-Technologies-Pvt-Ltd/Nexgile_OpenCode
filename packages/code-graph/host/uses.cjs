@@ -10,6 +10,9 @@
  * that code, and so on; `through` is what it uses on the way. Code runs with the program it is a part of: what runs or
  * calls a program uses what the program's paragraphs read, so a table is answered with the job steps too.
  *
+ * A data file is one thing however many jobs and programs name it, since that is what it is there for. The programs of a
+ * job know it by the name of a DD card, which finds it too, and what they do with it they say themselves (`data-files.cjs`).
+ *
  * The engine knows a table's columns but not who uses one. For a column the answer is the table's, narrowed to the code
  * whose own lines hold the column's name (`column`, with `without` for how many hold it not): found by name, not by link.
  *
@@ -20,6 +23,7 @@
 
 const fs = require('node:fs')
 const path = require('node:path')
+const { SYSTEM_CARD, dataFiles } = require('./data-files.cjs')
 
 /** How a use is said. Any other link is `uses`: it names the thing, extends it, returns it, imports it. */
 const HOW = { writes: 'writes', publishes_to: 'writes', reads: 'reads', consumes_from: 'reads', calls: 'calls', instantiates: 'calls', executes: 'runs' }
@@ -76,7 +80,7 @@ function what(node) {
     if (kind === 'interface' || kind === 'class') return 'package'
     if (kind === 'method' || kind === 'function') return 'routine'
   }
-  if (language === 'cobol') return { module: 'program', function: 'paragraph', variable: 'field', struct: 'record' }[kind] ?? kind
+  if (language === 'cobol') return { module: 'program', function: 'paragraph', variable: 'field', struct: 'record', dataset: 'data_set' }[kind] ?? kind
   if (language === 'jcl') return { module: 'job', function: 'step', dataset: 'data_set' }[kind] ?? kind
   return { dataset: 'data_set', struct: 'type', union: 'type', type_alias: 'type', trait: 'interface', protocol: 'interface' }[kind] ?? kind
 }
@@ -99,6 +103,7 @@ function reader({ graph, db }, view, hiddenFiles) {
   const hidden = new Set(hiddenAt.size === 0 ? [] : graph.getFiles().filter((_, index) => hiddenAt.has(index)).map(file => file.path))
   const seen = node => node && !hidden.has(node.filePath)
   const nodesOf = ids => [...graph.getNodesByIds([...ids]).values()]
+  const files = dataFiles({ graph, db, seen }, view)
 
   /** What holds each of `ids`: its program, package or class, and theirs, up to the file. */
   const holders = ids => {
@@ -153,6 +158,20 @@ function reader({ graph, db }, view, hiddenFiles) {
     return exact.length > 0 ? exact : found
   }
 
+  /** The data files that jobs give to their programs by the card `text`. */
+  const onCard = text => (/^[A-Z$#@][A-Z\d$#@]{0,7}$/i.test(text) && !SYSTEM_CARD.test(text)
+    ? nodesOf(db.prepare("SELECT DISTINCT d.id FROM nodes d JOIN edges e ON e.target = d.id WHERE d.kind = 'dataset' AND d.language = 'jcl' AND lower(json_extract(e.metadata, '$.dd')) = ? LIMIT ?").all(lower(text), MAX_PLACES).map(row => row.id)).filter(seen)
+    : [])
+  /** A file that only one job has (`&&WORK`), or whose name is known only when the job runs (`&HLQ..PAY`), is that job's alone. */
+  const isShared = node => node.kind === 'dataset' && !node.name.includes('&')
+  /** One node for each place that names it, and no other place declares it. */
+  const everyPlace = nodes => {
+    const names = [...new Set(nodes.filter(isShared).map(node => lower(node.name)))]
+    const known = new Set(nodes.map(node => node.id))
+    const more = names.flatMap(name => db.prepare("SELECT id FROM nodes WHERE kind = 'dataset' AND lower(name) = ? LIMIT ?").all(name, MAX_PLACES).map(row => row.id))
+    return [...nodes, ...nodesOf(more.filter(id => !known.has(id))).filter(seen)]
+  }
+
   const thingOf = nodes => {
     // A body says more than its specification, and a file that is no test more than one that is
     const first = [...nodes].sort((a, b) => Number(isTest(a.filePath)) - Number(isTest(b.filePath)) || Number(a.kind === 'interface') - Number(b.kind === 'interface') || a.filePath.localeCompare(b.filePath) || a.startLine - b.startLine)[0]
@@ -161,8 +180,10 @@ function reader({ graph, db }, view, hiddenFiles) {
 
   const things = text => {
     const groups = new Map()
-    for (const node of named(text)) {
-      const key = SQL.has(node.language) && node.kind !== 'file'
+    const found = named(text)
+    const held = new Set(found.map(node => node.id))
+    for (const node of [...found, ...everyPlace(onCard(text).filter(node => !held.has(node.id)))]) {
+      const key = isShared(node) ? `file\0${lower(node.name)}` : SQL.has(node.language) && node.kind !== 'file'
         ? `${node.kind === 'struct' ? 'data' : node.kind === 'field' ? 'column' : 'code'}\0${plain(node.qualifiedName)}`
         : `${node.filePath}\0${node.qualifiedName}\0${node.kind}`
       groups.set(key, [...(groups.get(key) ?? []), node])
@@ -186,7 +207,8 @@ function reader({ graph, db }, view, hiddenFiles) {
 
   const matchOf = thing => (thing.first ? `${thing.first.filePath}:${thing.first.startLine}` : `=${thing.name}`)
   const holderNames = things => {
-    const ids = things.flatMap(thing => (thing.first ? [thing.first.id] : []))
+    // A data file is no part of the job or program that happens to name it first
+    const ids = things.flatMap(thing => (thing.first && !isShared(thing.first) ? [thing.first.id] : []))
     const over = holders(ids)
     const nodes = graph.getNodesByIds([...new Set([...over.values()].map(list => list[0]))])
     return new Map(ids.map(id => [id, nodes.get(over.get(id)?.[0])]).filter(([, node]) => node && node.kind !== 'file').map(([id, node]) => [id, node.name]))
@@ -218,7 +240,8 @@ function reader({ graph, db }, view, hiddenFiles) {
     let targets = new Map([...own].map(id => [id, null]))
     const written = thing.nodes.some(node => CASELESS.has(node.language)) ? writtenOut(own) : []
     for (let step = 1; step <= depth && (targets.size > 0 || step === 1); step++) {
-      const links = graph.getIncomingEdgesTo([...targets.keys()]).filter(link => !NOT_A_USE.has(link.kind))
+      let links = graph.getIncomingEdgesTo([...targets.keys()]).filter(link => !NOT_A_USE.has(link.kind))
+      if (step === 1 && thing.first?.kind === 'dataset') links = opened(links)
       if (step === 1) links.push(...thing.refs, ...written)
       // The program that a paragraph is in is what others call and run
       const parts = step === 1 ? [] : step === 2 ? [...own, ...targets.keys()] : [...targets.keys()]
@@ -262,6 +285,21 @@ function reader({ graph, db }, view, hiddenFiles) {
     const nearest = new Map()
     for (const row of rows) if (!row.imported) nearest.set(row.node.filePath, Math.min(row.step, nearest.get(row.node.filePath) ?? Infinity))
     return { rows: rows.filter(row => !row.imported || (nearest.get(row.node.filePath) ?? Infinity) > row.step), more }
+  }
+
+  /** `links` to a data file as the programs of the job steps open it, and those programs. */
+  const opened = links => {
+    const cards = links.filter(link => (link.kind === 'reads' || link.kind === 'writes') && link.metadata?.dd)
+    if (cards.length === 0) return links
+    const steps = graph.getNodesByIds([...new Set(cards.map(link => link.source))])
+    const answer = links.filter(link => !cards.includes(link))
+    for (const link of cards) {
+      const { programs, how } = files.inStep(steps.get(link.source), link.metadata)
+      const known = how(link.metadata.dd)
+      answer.push(known ? { ...link, kind: known.writes ? 'writes' : 'reads' } : link)
+      for (const one of programs) if (one.card === lower(link.metadata.dd)) answer.push({ source: one.node.id, target: link.target, kind: one.how.writes ? 'writes' : 'reads', line: one.line })
+    }
+    return answer
   }
 
   /** Uses the engine left open though they write the thing's whole name, as `exec payroll_api.yearly` in a script. */
@@ -377,7 +415,7 @@ function reader({ graph, db }, view, hiddenFiles) {
     }))
   }
 
-  return { graph, db, hiddenFiles: hidden, seen, things, thingOf, holders, withParts, matchOf, listed, usesNow, pick, usersOf, naming, said }
+  return { graph, db, hiddenFiles: hidden, files, seen, things, thingOf, holders, withParts, matchOf, listed, usesNow, pick, usersOf, naming, said }
 }
 
 function usesOf(entry, view, args) {
@@ -410,7 +448,8 @@ function usesOf(entry, view, args) {
   }
 
   answer.target = listed([thing])[0]
-  answer.name = answer.target.name
+  // As the code writes it, unless others go by the name that was typed and by no other: a DD card's
+  if (all.every(other => lower(other.name) === lower(thing.name))) answer.name = answer.target.name
   // One of several: the page offers the choice again
   if (all.length > 1) answer.matches = listed(all.slice(0, MAX_MATCHES))
 

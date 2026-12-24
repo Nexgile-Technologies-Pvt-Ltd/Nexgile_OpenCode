@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path'
 import { NIGHT, nightCode, nightJcl } from '../../../spec-model/src/__tests__/night-batch.ts'
 import type { JobsOfCode } from '../index.ts'
 import { ask, build, hasNode } from './helpers.ts'
+import { LEDGER_SYSTEM } from './ledger-system.ts'
 
 const jcl = (...lines: string[]) => lines.map(line => `${line}\n`).join('')
 
@@ -61,7 +62,7 @@ describe.skipIf(!hasNode)('the batch jobs of a repository', () => {
 
   beforeAll(() => {
     folder = realpathSync(mkdtempSync(join(tmpdir(), 'code-graph-jobs-')))
-    for (const [name, files] of Object.entries({ night: nightJcl(), other: OTHER, empty: { 'readme.md': '# Nothing\n', 'src/a.ts': 'export const a = 1\n' } })) {
+    for (const [name, files] of Object.entries({ night: nightJcl(), other: OTHER, ledger: LEDGER_SYSTEM, empty: { 'readme.md': '# Nothing\n', 'src/a.ts': 'export const a = 1\n' } })) {
       for (const [file, text] of Object.entries(files)) {
         mkdirSync(dirname(join(view(name), file)), { recursive: true })
         writeFileSync(join(view(name), file), text)
@@ -109,6 +110,18 @@ describe.skipIf(!hasNode)('the batch jobs of a repository', () => {
     ])
     expect(jobs.find(job => job.name === 'SECOND')!.reads).toEqual([{ file: 'PROD.B', line: 6 }])
     expect(jobs.find(job => job.name === 'NOCARD')!.reads).toEqual([{ file: 'PROD.PAY.LEDGER', line: 2 }])
+  })
+
+  it('says who changes a file by the program that is given it, and not by the DISP of its card', async () => {
+    const { jobs, cut } = await ofView('ledger', {})
+    expect(jobs.filter(job => job.name !== 'LEDGER').map(({ name, reads, writes }) => [name, reads.map(one => one.file), writes.map(one => one.file)])).toEqual([
+      // DISP=OLD, and the program only reads it
+      ['CLOSE', ['PROD.LEDGER.KSDS'], ['PROD.REPORT']],
+      // the copy writes into the ledger, which has DISP=SHR there
+      ['COPY', ['PROD.LEDGER.FLAT', 'PROD.LEDGER.KSDS'], ['PROD.LEDGER.KSDS', 'PROD.SORTED']],
+      ['POST', ['PROD.LEDGER.KSDS', 'PROD.DAILY'], ['PROD.LEDGER.KSDS']],
+    ])
+    expect(cut).toBe(false)
   })
 
   it('finds programs and scripts by their names, also those that the graph does not have', async () => {

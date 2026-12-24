@@ -93,7 +93,7 @@ phase `looking`, goes on, and keeps the answer 10 minutes for whoever asks again
 
 **Batch jobs.** The page of a plan of batch jobs (DBR-6) and the agent ask for the jobs of the code (`codeGraph:jobs`,
 `packages/code-graph/host/jobs.cjs`): each JCL job with the data files that its steps read and write and the programs that they
-run, with those of the procedures that it runs. `DISP` says which way a file goes; `&&TEMP` and names with a variable in them are left
+run, with those of the procedures that it runs. Which way a file goes the step's program says, or `DISP` (**Data files**, below); `&&TEMP` and names with a variable in them are left
 out. The request holds the names that a scheduler runs, at most 5,000, and the answer says where the code has a program or a script
 of that name. Scripts that the graph does not read (`.ksh`, `.bat`, `.cmd`, no ending) are found by their file's name in the
 checkout, within bounds (`cut`), and never one that the agent may not see. Names, files and lines only
@@ -104,6 +104,11 @@ has no link from code to a column. The uses of a column are therefore the uses o
 lines hold the column's name as a word, in any case ("found by name"). That finds a column in SQL that is spelled out. It
 misses `select *`, `%ROWTYPE` and SQL that is put together at run time, and it also finds another table's column of that
 name in the same statement. The answer says how many uses of the table do not name the column.
+
+**Data files.** The engine takes from the `DISP` of a DD card whether a step reads or writes a data set, and has one symbol of it for
+each job. `host/data-files.cjs` asks the COBOL programs of the step (`SELECT … ASSIGN TO`, `OPEN`; their calls too) and knows the
+copies and sorts of the system. It reads at most 2,000 files in 2 seconds; without an answer the `DISP` counts. `uses` and `jobs` have it, and take a
+data set for one thing of the repository. The engine's own tools, which the agent asks, do not have it yet.
 
 **What has links.** SQL and PL/SQL files, SQL embedded in COBOL, RPG and Python, the programs and datasets of JCL steps, and
 the calls from one COBOL, PL/I or RPG program to another of the same language (CIX-6). A member of a library without an

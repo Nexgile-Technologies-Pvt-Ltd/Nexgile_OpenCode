@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { UsesArguments, UsesOfThing } from '../index.ts'
 import { ask, build, hasNode } from './helpers.ts'
+import { LEDGER_SYSTEM } from './ledger-system.ts'
 import { PAYROLL_SYSTEM } from './payroll-system.ts'
 
 describe.skipIf(!hasNode)('what uses a thing', () => {
@@ -144,6 +145,83 @@ describe.skipIf(!hasNode)('what uses a thing', () => {
     ])
     expect(routine).toMatchObject({ target: null, matches: [], similar: [] })
   }, 60_000)
+})
+
+describe.skipIf(!hasNode)('the data files of batch jobs', () => {
+  let dir: string
+  let root: string
+  let store: string
+  const uses = async (...questions: UsesArguments[]) => (await ask(store, root, questions.map(question => ['uses', { ...question }]))).map(text => JSON.parse(text) as UsesOfThing)
+  const lines = (answer: UsesOfThing) => answer.rows.map(row => `${row.steps} ${row.how} ${row.what} ${row.in ? `${row.in}.` : ''}${row.name} ${row.file}:${row.line}${row.through ? ` through ${row.through}` : ''}`).sort()
+
+  beforeAll(() => {
+    dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'code-graph-files-')))
+    root = join(dir, 'project')
+    store = join(dir, 'store')
+    for (const [path, text] of Object.entries(LEDGER_SYSTEM)) {
+      mkdirSync(dirname(join(root, path)), { recursive: true })
+      writeFileSync(join(root, path), text)
+    }
+    expect(build({ root, store }).last.type).toBe('done')
+  }, 60_000)
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+  it('one file is one thing, whichever jobs name it, and what is done with it the programs say, not the DISP', async () => {
+    const [file] = await uses({ symbol: 'PROD.LEDGER.KSDS' })
+    expect(file!.target).toEqual({ match: 'jobs/CLOSE.jcl:4', name: 'PROD.LEDGER.KSDS', what: 'data_set', file: 'jobs/CLOSE.jcl', line: 4, in: null, places: 3 })
+    expect(file!.matchesTotal).toBe(1)
+    expect(lines(file!)).toEqual([
+      // OLD says that nobody else may have it, and the program only reads
+      '1 reads program CLOSING cobol/CLOSING.cbl:17',
+      '1 reads step CLOSE.S1 jobs/CLOSE.jcl:4',
+      '1 reads step COPY.S2 jobs/COPY.jcl:9',
+      // the program that the job starts opens nothing itself: it calls the one that does
+      '1 writes program WRITER cobol/WRITER.cbl:15',
+      '1 writes step COPY.S1 jobs/COPY.jcl:4',
+      '1 writes step POST.S1 jobs/POST.jcl:3',
+      '2 calls paragraph POSTING.A-PARA cobol/POSTING.cbl:5 through WRITER',
+    ])
+  }, 60_000)
+
+  it('is found by the name that the programs know it by', async () => {
+    const [card, chosen, old, sorted] = await uses({ symbol: 'ledger' }, { symbol: 'LEDGER', match: 'jobs/CLOSE.jcl:4' }, { symbol: 'LEDGER', match: 'jobs/POST.jcl:3' }, { symbol: 'SORTIN' })
+    expect(card!.matches.map(({ name, what, places, uses: direct }) => [name, what, places, direct])).toEqual([['PROD.LEDGER.KSDS', 'data_set', 3, 6], ['LEDGER', 'job', 1, 0]])
+    expect(chosen).toMatchObject({ name: 'LEDGER', target: { name: 'PROD.LEDGER.KSDS' }, matchesTotal: 2 })
+    // an address from when each job's was a thing of its own
+    expect(old!.target?.match).toBe('jobs/CLOSE.jcl:4')
+    // every sort has one of these: it tells nothing of the file
+    expect(sorted).toMatchObject({ target: null, matches: [] })
+  }, 60_000)
+
+  it('a job is used by nothing that it runs, and its own work file is its own', async () => {
+    const [job, work] = await uses({ symbol: 'POST' }, { symbol: '&&WORK' })
+    expect(job).toMatchObject({ target: { what: 'job' }, rows: [] })
+    expect(work!.matches.map(thing => [thing.in, thing.places])).toEqual([['COPY', 1], ['POST', 1]])
+  }, 60_000)
+
+  it('a file of the online programs is one thing too', async () => {
+    const [file] = await uses({ symbol: 'CUSTDAT' })
+    expect(file!.target).toMatchObject({ what: 'data_set', places: 2, in: null })
+    expect(lines(file!)).toEqual(['1 reads paragraph SHOWCUST.A-PARA cobol/SHOWCUST.cbl:5', '1 writes paragraph EDITCUST.A-PARA cobol/EDITCUST.cbl:5'])
+  }, 60_000)
+
+  it('of a hidden program nothing is said, and the DISP counts again', async () => {
+    const files = JSON.parse((await ask(store, root, [['files', {}]]))[0]!) as string[]
+    const [file] = await uses({ symbol: 'PROD.LEDGER.KSDS', steps: 1, hidden: [files.indexOf('cobol/WRITER.cbl'), files.indexOf('jobs/COPY.jcl')] })
+    expect(lines(file!)).toEqual(['1 reads program CLOSING cobol/CLOSING.cbl:17', '1 reads step CLOSE.S1 jobs/CLOSE.jcl:4', '1 reads step POST.S1 jobs/POST.jcl:3'])
+  }, 60_000)
+
+  it('reads SELECT and OPEN in the ways that COBOL is written', async () => {
+    const { openedIn } = await import('../../host/data-files.cjs') as { openedIn(text: string): Array<{ card: string; how: { reads: boolean; writes: boolean }; line: number }> }
+    const said = (text: string) => openedIn(text).map(({ card, how, line }) => `${card} ${how.reads ? 'r' : ''}${how.writes ? 'w' : ''} ${line}`)
+    // the numbers of the cards, a comment, a card behind a class, several files after one word, and a name behind column 72
+    const fixed = ['000100 IDENTIFICATION DIVISION.', '000200 FILE-CONTROL.', '000300     SELECT OPTIONAL PAY-IN ASSIGN TO UT-S-PAYIN', '000400            FILE STATUS IS ST.', "000500     SELECT PAY-OUT ASSIGN 'PAYOUT'.", '000600     SELECT PAY-LOG ASSIGN TO EXTERNAL PAYLOG.',
+      '000700     SELECT PAY-ANY ASSIGN USING WS-NAME.', '000800     SELECT WORK ASSIGN TO SORTWK.', '000900 DATA DIVISION.', '001000 PROCEDURE DIVISION.', '001100*    OPEN OUTPUT PAY-IN.', '001200     OPEN INPUT PAY-IN OUTPUT PAY-OUT WITH NO REWIND', '001300          PAY-LOG PAY-ANY',
+      "001400     DISPLAY 'OPEN OUTPUT' PAY-IN", `001500     ${'OPEN EXTEND PAY-LOG'.padEnd(61)}PAY-IN`, '001600     SORT WORK ON ASCENDING KEY K USING PAY-OUT', '001700          GIVING PAY-IN', '001800     CLOSE PAY-LOG.'].join('\n')
+    expect(said(fixed)).toEqual(['payin r 12', 'payout w 12', 'paylog w 13', 'paylog w 15', 'payout r 16', 'payin w 17'])
+    expect(said('IDENTIFICATION DIVISION.\nFILE-CONTROL.\n  SELECT A-FILE ASSIGN TO "data/ledger".\nPROCEDURE DIVISION.\nMAIN.\n  OPEN I-O A-FILE *> OUTPUT\n  .\n')).toEqual(['ledger rw 6'])
+    expect(said('no program at all, OPEN INPUT X')).toEqual([])
+  })
 })
 
 it('knows tests by their names and folders, and nothing else', async () => {

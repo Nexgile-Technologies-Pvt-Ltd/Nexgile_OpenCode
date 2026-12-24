@@ -17,6 +17,10 @@ Open **Design** and press **Look up uses**, or go to `/o/<organisation>/specs/<K
 3. When several things have the name, the page asks **which one** and shows of each what it is, where it is declared and how
    often it is used. When nothing has it, the page offers the names close to it.
 
+A **data file** of batch jobs is found by its data set name (`PROD.LEDGER.KSDS`) and by the DD card that the jobs give it to their
+programs with (`LEDGER`); a file of online programs by the name in their `EXEC CICS`. It is one thing, however many jobs and
+programs name it.
+
 The answer lists each piece of code with its file and line, which opens it on GitHub, on GitLab, or here for an
 [imported database](../cloud/database-export.md#import-it). It is grouped by how the code uses the thing, then by folder:
 
@@ -25,6 +29,11 @@ The answer lists each piece of code with its file and line, which opens it on Gi
 | Changes this table | Calls this routine | Changes something that uses it |
 | Reads this table | Names it in another way | Calls code that uses it |
 | Names it in another way (a view, a type) | | Runs code that uses it, such as a job's step |
+
+A DD card does not say who changes a file: a program that gets it with `DISP=SHR` may rewrite it. So a COBOL program is asked: its
+`SELECT … ASSIGN TO` and its `OPEN` say whether it reads the file or writes it, and the program is listed beside the step that runs
+it, also when another program calls it. `REPRO` of `IDCAMS`, the sort and the usual copy programs are known too. For any other
+program the `DISP` counts.
 
 What names the thing itself comes first; after it what uses that code, up to five steps away, each with what it goes
 through ("through SALARY_OF"). The buttons above the list leave one kind of use, and a box leaves out what is in tests. 200
@@ -72,6 +81,9 @@ large repository takes longer; the page says how many files are read.
 - A word inside a text, such as the name of a header or of an event, and a file of settings, such as `things.conf`.
   [Ask the agent](ask-the-agent.md) for those: it searches the text of the files.
 - What another repository does with the table. Ask in each repository.
+- A data file that a job names only in its control statements (`DELETE`, `DEFINE CLUSTER`, `OUTDATASET`), a name that is made up while a
+  program runs, and a `SELECT` or an `OPEN` that stands in a copy member. `ACCTDAT` of the online programs and the data set behind it are
+  two names: what joins them stands in the definitions of CICS, which are not in the graph.
 - Files the agent does not read: those named in `.nexgileignore`, and files that hold secrets. Nothing is followed through
   them either, and the page does not name them.
 
