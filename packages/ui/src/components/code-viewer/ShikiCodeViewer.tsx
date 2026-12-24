@@ -6,13 +6,17 @@
  * - Syntax highlighting via Shiki
  * - Light/dark theme support
  * - Scrollable with custom scrollbar styling
+ *
+ * A long file is drawn in blocks by `LongCode`.
  */
 
 import * as React from 'react'
 import { useState, useEffect, useMemo, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import { codeToHtml, bundledLanguages, type BundledLanguage } from 'shiki'
 import { cn } from '../../lib/utils'
 import { getLanguageFromPath } from './language-map'
+import { LongCode, MAX_SHOWN_LINE, MAX_SHOWN_LINES, isLongCode, shownLines } from './LongCode'
 
 export interface ShikiCodeViewerProps {
   /** The code content to display */
@@ -71,6 +75,7 @@ export function ShikiCodeViewer({
   onReady,
   className,
 }: ShikiCodeViewerProps) {
+  const { t, i18n } = useTranslation()
   const [highlighted, setHighlighted] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const hasCalledReady = useRef(false)
@@ -84,9 +89,12 @@ export function ShikiCodeViewer({
 
   // Split code into lines for line numbers
   const lines = useMemo(() => code.split('\n'), [code])
+  const long = isLongCode(code, lines.length)
+  const drawn = useMemo(() => shownLines(long ? lines : []), [long, lines])
 
   // Highlight code with Shiki
   useEffect(() => {
+    if (long) return
     let cancelled = false
 
     async function highlight() {
@@ -129,12 +137,12 @@ export function ShikiCodeViewer({
     return () => {
       cancelled = true
     }
-  }, [code, resolvedLang, theme, shikiTheme, onReady])
+  }, [code, long, resolvedLang, theme, shikiTheme, onReady])
 
   // The lines a link points at: marked across the gutter and the code, and in view once the code is there. A line past
   // the end of the file is nowhere
-  const focusFrom = focusLine !== undefined && focusLine >= startLine && focusLine - startLine < lines.length ? focusLine - startLine : -1
-  const focusTo = focusFrom < 0 ? -1 : Math.min(Math.max((focusEndLine ?? 0) - startLine, focusFrom), lines.length - 1)
+  const focusFrom = focusLine !== undefined && focusLine >= startLine && focusLine - startLine < (long ? drawn.lines : lines).length ? focusLine - startLine : -1
+  const focusTo = focusFrom < 0 ? -1 : Math.min(Math.max((focusEndLine ?? 0) - startLine, focusFrom), (long ? drawn.lines : lines).length - 1)
   const focusRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (focusFrom >= 0) focusRef.current?.scrollIntoView({ block: focusTo > focusFrom ? 'start' : 'center' })
@@ -144,6 +152,32 @@ export function ShikiCodeViewer({
   const backgroundColor = 'var(--background)'
   const lineNumberColor = theme === 'dark' ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.3)'
   const borderColor = theme === 'dark' ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)'
+
+  if (long) {
+    const count = new Intl.NumberFormat(i18n.language)
+    return (
+      <div className={cn('h-full w-full overflow-auto', className)} style={{ backgroundColor }}>
+        <LongCode
+          lines={drawn.lines}
+          startLine={startLine}
+          focusFrom={focusFrom}
+          focusTo={focusTo}
+          lang={isValidLanguage(resolvedLang) ? resolvedLang : 'text'}
+          shikiTheme={shikiTheme || (theme === 'dark' ? 'github-dark' : 'github-light')}
+          lineNumberColor={lineNumberColor}
+          borderColor={borderColor}
+          backgroundColor={backgroundColor}
+          onReady={onReady}
+          note={(drawn.cutLines || drawn.cutLine) && (
+            <p className="pt-4 text-sm text-foreground/70">
+              {drawn.cutLines && `${t('overlay.codeCutLines', { shown: count.format(MAX_SHOWN_LINES), all: count.format(lines.length) })} `}
+              {drawn.cutLine && t('overlay.codeCutLine', { limit: count.format(MAX_SHOWN_LINE) })}
+            </p>
+          )}
+        />
+      </div>
+    )
+  }
 
   return (
     <div

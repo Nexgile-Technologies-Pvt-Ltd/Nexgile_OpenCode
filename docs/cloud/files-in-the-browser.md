@@ -11,7 +11,7 @@ WEB-09 (#409); what else differs from the desktop app is in [Features in the bro
 | A picture (PNG, JPEG, GIF, WebP, SVG) | The app's picture preview. An SVG is drawn as a picture, so a script inside it never runs. |
 | A PDF | The app's PDF preview. |
 | A Word, Excel or PowerPoint file | The app's Office preview, drawn on the frames site. |
-| Markdown, text and code | The app's own preview or editor. |
+| Markdown, text and code | The app's own preview or editor. Code is every language the platform reads, COBOL, JCL and PL/I included, and files known by their name (`Dockerfile`, `Makefile`, `Cargo.lock`, `.gitignore`). A link with a line (`refunds.rs:49`) opens there. |
 | An HTML page a chat wrote | The chat's **Preview** button shows the page, with the files of its folder (below). |
 | Any other file (a zip, a binary), and **Download** in a file link's menu | A download under the file's own name. The browser saves it and never opens it in the app's page. |
 | **Show path** (a file's or a chat's menu) | A notice with the file's path on the runner, **Copy path** and **Download**. |
@@ -28,6 +28,8 @@ Larger files go through the platform's storage instead (below, "Large files").
 
 - A picture, text or Office file larger than that shows **Too large to preview** with its size and the limit, and the app
   does not read it. Its **Download** button saves it through storage.
+- A long text (over 2,000 lines) shows at once, and takes its colours as you scroll. One over 100,000 lines stays without
+  colours, and the first 800,000 lines are shown. A JSON file over 200,000 characters shows as text in place of a tree.
 - A PDF up to **200 MiB** opens in the preview through storage; a larger one shows **Too large to preview** with Download.
 - An export of a creation that comes out larger is refused with its size and the limit, and so is a PDF that comes out
   larger. Export fewer slides or pages at a time.

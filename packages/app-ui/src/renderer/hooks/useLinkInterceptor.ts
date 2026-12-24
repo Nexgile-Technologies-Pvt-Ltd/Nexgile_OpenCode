@@ -19,6 +19,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { classifyFile, classifyDeliverable, getLanguageFromPath, type FileLinkClick, type FilePreviewType } from '@nexgile/ui'
 import { fileTooLargeOf, type FileTooLargeDetail } from '@nexgile/shared/protocol'
+import { jsonAsText } from '@/lib/json-as-text'
 import { routeFileOpen, type FileLinkMenuState } from '@/components/app-shell/file-link-menu'
 
 // ── Preview state types ────────────────────────────────────────────────────────
@@ -248,9 +249,10 @@ export function useLinkInterceptor(options: LinkInterceptorOptions): LinkInterce
     // Local filesystem reads are near-instant — no loading state needed.
     try {
       const content = await optionsRef.current.readFile(path)
-      const state = buildInitialTextState(type, path)
+      const asText = type === 'json' ? jsonAsText(content, options?.line) : null
+      const state = buildInitialTextState(asText === null ? type : 'code', path)
       const lines = options?.line ? { line: options.line, ...(options.endLine ? { endLine: options.endLine } : {}) } : {}
-      setPreviewState({ ...state, ...lines, content } as FilePreviewState)
+      setPreviewState({ ...state, ...lines, content: asText ?? content } as FilePreviewState)
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : 'Failed to read file'
       const state = buildInitialTextState(type, path)

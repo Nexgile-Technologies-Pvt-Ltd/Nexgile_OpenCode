@@ -3687,6 +3687,8 @@
   "onboarding.welcome.updateDescription": "Update your API connection or change your setup.",
   "onboarding.welcome.updateTitle": "Update Settings",
   "overlay.code": "Code",
+  "overlay.codeCutLine": "Lines longer than {{limit}} characters are cut here. Download the file to see them whole.",
+  "overlay.codeCutLines": "The first {{shown}} of {{all}} lines. Download the file to see the rest.",
   "overlay.itemNumber": "Item {{number}}",
   "overlay.mermaidDiagram": "Mermaid Diagram",
   "overlay.nextItem": "Next item",

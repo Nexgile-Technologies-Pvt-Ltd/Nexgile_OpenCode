@@ -45,8 +45,11 @@ export async function codeHighlighter(lang: string): Promise<Highlighter> {
 
 export interface TokenizeChunksOptions {
   lang: string
-  theme: CodeTheme
+  /** A theme the highlighter has loaded. */
+  theme: string
   chunkLines?: number
+  /** A longer line stays plain (a minified file is one line of megabytes). */
+  maxLineLength?: number
   /** Called with each chunk's tokens, in order. */
   onChunk: (index: number, tokens: ThemedToken[][]) => void
   /** Stops between chunks. */
@@ -65,7 +68,7 @@ export async function tokenizeChunks(hl: Highlighter, lines: readonly string[], 
   for (let start = 0, index = 0; start < lines.length; start += size, index++) {
     if (options.signal?.aborted) return
     const text = lines.slice(start, start + size).join('\n')
-    const tokens = hl.codeToTokensBase(text, { lang: options.lang as never, theme: options.theme, grammarState: state })
+    const tokens = hl.codeToTokensBase(text, { lang: options.lang as never, theme: options.theme as never, grammarState: state, ...(options.maxLineLength ? { tokenizeMaxLineLength: options.maxLineLength } : {}) })
     state = options.lang === 'text' ? undefined : hl.getLastGrammarState(tokens)
     options.onChunk(index, tokens)
     if (start + size < lines.length) await wait()
