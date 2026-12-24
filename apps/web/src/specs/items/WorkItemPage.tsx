@@ -100,6 +100,9 @@ export interface Person {
   displayName: string | null
 }
 
+/** A field once what was sent from it is stored: empty, unless somebody has typed on in it meanwhile. */
+const emptied = (sent: string) => (now: string) => (now === sent ? '' : now)
+
 export interface WorkItemViewProps {
   orgSlug: string
   project: Pick<SpecProjectDetail, 'key' | 'allowed'>
@@ -119,14 +122,15 @@ export interface WorkItemViewProps {
   onReloadAndApply(): void
   onCancel(children: boolean): void
   onRestore(): void
-  onAddDependency(key: string): void
+  /** `done` of this and of the next ones: it is stored, so what was typed may go (it stays when it was refused). */
+  onAddDependency(key: string, done: () => void): void
   onRemoveDependency(key: string): void
-  onAddLink(url: string): void
+  onAddLink(url: string, done: () => void): void
   /** WI-7: link an `https` address outside Nexgile, with an optional title. */
-  onAddExternalLink(url: string, title: string | null): void
+  onAddExternalLink(url: string, title: string | null, done: () => void): void
   /** Unlink a pull request (SPC-10's link route; its mentions never link it again) or an external address. */
   onUnlink(linkId: string): void
-  onComment(body: string): void
+  onComment(body: string, done: () => void): void
   /** JSY-2.2: tries again to send to the ticket what Jira refused. */
   onRetryTicket?: () => void
   /** Whether anything is sent to tickets at all (the switch `specs.tracker_sending`). */
@@ -497,8 +501,7 @@ export function WorkItemView(props: WorkItemViewProps) {
             onSubmit={(event) => {
               event.preventDefault()
               if (!dependency.trim()) return
-              props.onAddDependency(dependency.trim().toUpperCase())
-              setDependency('')
+              props.onAddDependency(dependency.trim().toUpperCase(), () => setDependency(emptied(dependency)))
             }}
           >
             <label htmlFor={id('dep')} className={label}>{t('specs.workItems.page.addDependency')}</label>
@@ -556,8 +559,7 @@ export function WorkItemView(props: WorkItemViewProps) {
             onSubmit={(event) => {
               event.preventDefault()
               if (!prUrl.trim()) return
-              props.onAddLink(prUrl.trim())
-              setPrUrl('')
+              props.onAddLink(prUrl.trim(), () => setPrUrl(emptied(prUrl)))
             }}
           >
             <label htmlFor={id('pr')} className={label}>{t('specs.workItems.page.addPullRequest')}</label>
@@ -573,9 +575,10 @@ export function WorkItemView(props: WorkItemViewProps) {
             onSubmit={(event) => {
               event.preventDefault()
               if (!linkUrlOk) return
-              props.onAddExternalLink(linkUrl.trim(), linkTitle.trim() || null)
-              setLinkUrl('')
-              setLinkTitle('')
+              props.onAddExternalLink(linkUrl.trim(), linkTitle.trim() || null, () => {
+                setLinkUrl(emptied(linkUrl))
+                setLinkTitle(emptied(linkTitle))
+              })
             }}
           >
             <div className="flex flex-col gap-1">
@@ -619,14 +622,13 @@ export function WorkItemView(props: WorkItemViewProps) {
             onSubmit={(event) => {
               event.preventDefault()
               if (!comment.trim()) return
-              props.onComment(comment.trim())
-              setComment('')
+              props.onComment(comment.trim(), () => setComment(emptied(comment)))
             }}
           >
             <label htmlFor={id('comment')} className={label}>{t('specs.workItems.page.addComment')}</label>
             <textarea id={id('comment')} className="min-h-20 rounded-md border border-border bg-background p-2 text-label-sm" value={comment} onChange={event => setComment(event.target.value)} data-item-comment-input="" />
             <PersonalDataHint text={comment} onHide={setComment} />
-            <div><PrimaryButton type="submit" disabled={!comment.trim()}>{t('specs.workItems.page.postComment')}</PrimaryButton></div>
+            <div><PrimaryButton type="submit" disabled={saving || !comment.trim()}>{t('specs.workItems.page.postComment')}</PrimaryButton></div>
           </form>
         )}
       </section>
@@ -937,14 +939,20 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
           }}
           onCancel={children => void run(() => client.call('specs.workItems.cancel', { params, body: { version: item.version, ...(children ? { children: true } : {}) } }))}
           onRestore={() => void run(() => client.call('specs.workItems.restore', { params, body: { version: item.version } }))}
-          onAddDependency={key => void run(() => client.call('specs.workItems.addDependency', { params, body: { waitsFor: key } }))}
+          onAddDependency={(key, done) => void run(async () => {
+            const changed = await client.call('specs.workItems.addDependency', { params, body: { waitsFor: key } })
+            done()
+            return changed
+          })}
           onRemoveDependency={key => void run(() => client.call('specs.workItems.removeDependency', { params: { ...params, otherKey: key } }))}
-          onAddLink={url => void run(async () => {
+          onAddLink={(url, done) => void run(async () => {
             await client.call('specs.workItems.addLink', { params, body: { kind: 'pull_request', url } })
+            done()
             return load()
           })}
-          onAddExternalLink={(url, title) => void run(async () => {
+          onAddExternalLink={(url, title, done) => void run(async () => {
             await client.call('specs.workItems.addLink', { params, body: { kind: 'external', url, ...(title ? { title } : {}) } })
+            done()
             return load()
           })}
           onUnlink={linkId => void run(async () => {
@@ -968,8 +976,9 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
               }}
             />
           )}
-          onComment={body => void run(async () => {
+          onComment={(body, done) => void run(async () => {
             await client.call('specs.workItems.comment', { params, body: { body } })
+            done()
             await commentList.refresh()
             return null
           })}

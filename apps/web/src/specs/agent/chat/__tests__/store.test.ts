@@ -225,6 +225,15 @@ describe('asking', () => {
     ])
   })
 
+  test("a chat's title holds the question as it was stored: without the personal data hidden on the way", async () => {
+    const { store } = setup({ ...sending('Was [IBAN hidden] paid?'), 'specs.agentChats.list': () => ({ items: [], nextCursor: null }) })
+    await store.load()
+    store.setDraft('Was DE59 6474 3673 4820 9907 88 paid?')
+    expect(await store.send()).toBe(true)
+    expect(store.snapshot().chats?.[0]!.title).toBe('Was [IBAN hidden] paid?')
+    store.stop()
+  })
+
   test("AGT-1: a chat's title from its first question is the server's: one line, 200 characters, never half an emoji", () => {
     expect(chatTitleOf('  How\ndoes\tsign-in   work? ')).toBe('How does sign-in work?')
     expect(chatTitleOf('x'.repeat(250))).toBe('x'.repeat(200))

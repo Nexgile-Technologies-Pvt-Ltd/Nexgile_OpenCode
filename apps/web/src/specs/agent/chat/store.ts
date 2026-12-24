@@ -935,7 +935,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         )
         // AGT-3.2: the skill goes with this question only; one chosen while it was sent stays for the next
         set({ draft: '', references: state.references.filter((r) => !refs.includes(r)), notices: [], ...(state.skill?.id === skill?.id ? { skill: null } : {}) })
-        added(chatId, sent, chatTitleOf(text))
+        // the question as it was stored: personal data in it may have been hidden on the way
+        added(chatId, sent, chatTitleOf(sent.question.text))
         return true
       } catch (error) {
         if (stopped) return false
@@ -955,7 +956,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       try {
         const sent = await o.client.call('specs.agentChats.send', { params: { orgId: o.orgId, chatId }, body: { text, ...(waits ? { delivery: 'queue' as const } : {}) } }, { idempotencyKey: newKey() })
         if (stopped || state.chatId !== chatId) return false
-        added(chatId, sent, chatTitleOf(text))
+        added(chatId, sent, chatTitleOf(sent.question.text))
         return true
       } catch (error) {
         if (stopped) return false

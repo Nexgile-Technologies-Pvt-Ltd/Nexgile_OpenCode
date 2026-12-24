@@ -156,7 +156,7 @@ test('keeping needs a reason and says so afterwards; what is not to be stored go
 
 test("the organisation's rules: refuse and always hide hold for files, notes and comments; a Viewer reads them", async ({ page, browser, specsTeam, consoleGuard }) => {
   test.setTimeout(240_000)
-  // the two notes the server answers with 422
+  // the two notes and the comment that the server answers with 422
   consoleGuard.allow('422 (Unprocessable Entity)')
   const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
   const project = await createProject(team, { name: 'Rules', key: 'RU' })
@@ -212,7 +212,15 @@ test("the organisation's rules: refuse and always hide hold for files, notes and
   await page.locator('[data-item-comment-input]').fill(`The account is ${IBAN}.`)
   await expect(page.locator('[data-personal-data-hint="refuse"]')).toContainText("1 IBAN: your organisation's rules don't allow this. Hide it before you send.")
   await expectNoSeriousViolations(page)
+  // sent all the same: refused in words, and what was typed is still there
+  const post = page.getByRole('button', { name: 'Comment', exact: true })
+  await post.click()
+  await expect(page.getByText("This holds personal data that your organisation's rules don't allow.")).toBeVisible()
+  await expect(page.locator('[data-item-comment-input]')).toHaveValue(`The account is ${IBAN}.`)
   await page.locator('[data-personal-data-hide]').click()
   await expect(page.locator('[data-item-comment-input]')).toHaveValue('The account is [IBAN hidden].')
   await expect(page.locator('[data-personal-data-hint=""]')).toHaveCount(1)
+  await post.click()
+  await expect(page.locator('[data-item-comment]')).toContainText('The account is [IBAN hidden].')
+  await expect(page.locator('[data-item-comment-input]')).toHaveValue('')
 })
