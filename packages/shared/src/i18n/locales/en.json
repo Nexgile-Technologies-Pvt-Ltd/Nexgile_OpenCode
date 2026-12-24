@@ -7044,6 +7044,7 @@
   "settings.workspace.icon": "Icon",
   "settings.workspace.iconNotAPicture": "Choose a PNG, JPG, SVG, WebP or GIF picture.",
   "settings.workspace.iconNotSaved": "The icon was not saved",
+  "settings.workspace.iconTooLarge": "This picture has {{size}}. Choose one of at most {{limit}}.",
   "settings.workspace.localMcpServers": "Local MCP Servers",
   "settings.workspace.localMcpServersDesc": "Enable stdio subprocess servers",
   "settings.workspace.managePermissions": "Manage permissions",

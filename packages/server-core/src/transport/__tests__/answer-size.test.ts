@@ -5,8 +5,9 @@
  */
 import { afterEach, describe, expect, it } from 'bun:test'
 import WebSocket from 'ws'
-import { CodedError, PROTOCOL_VERSION, runtimeMaxMessageBytes } from '@nexgile/shared/protocol'
-import { codedErrorData, encodedBytes, WsRpcServer } from '../server'
+import { CodedError, encodedBytes, PROTOCOL_VERSION, runtimeMaxMessageBytes } from '@nexgile/shared/protocol'
+import { WsRpcClient } from '../client'
+import { codedErrorData, WsRpcServer } from '../server'
 
 const TOKEN = 'test-token-with-enough-entropy-to-pass'
 let server: WsRpcServer | null = null
@@ -118,5 +119,31 @@ describe('a refusal\'s facts for the caller (WEB-09: an export\'s size and limit
     expect(codedErrorData(new CodedError('HANDLER_ERROR', 'x'))).toBeUndefined()
     expect(codedErrorData(Object.assign(new Error('x'), { data: { size: 1 } }))).toBeUndefined()
     expect(codedErrorData('text')).toBeUndefined()
+  })
+})
+
+describe('calls over the message limit (#1116)', () => {
+  it('are refused before they are sent, and the calls in flight get their answers', async () => {
+    let release = () => {}
+    const held = new Promise<string>(resolve => { release = () => resolve('still here') })
+    server = new WsRpcServer({ host: '127.0.0.1', port: 0, requireAuth: true, validateToken: async t => t === TOKEN, serverId: 'test' })
+    server.handle('test:held', async () => held)
+    server.handle('test:length', async (_ctx, text: string) => text.length)
+    await server.listen()
+    const client = new WsRpcClient(`ws://127.0.0.1:${server.port}`, { token: TOKEN, autoReconnect: false })
+    try {
+      client.connect()
+      const inFlight = client.invoke('test:held')
+      await client.invoke('test:length', 'abc')
+      const refused = await client.invoke('test:length', 'x'.repeat(LIMIT)).catch((err: unknown) => err)
+      expect(refused).toBeInstanceOf(CodedError)
+      expect(refused).toMatchObject({ code: 'TRANSFER_TOO_LARGE', data: { limit: LIMIT } })
+      expect((refused as Error).message).toContain('too large to send')
+      release()
+      expect(await inFlight).toBe('still here')
+      expect(await client.invoke('test:length', 'abcd')).toBe(4)
+    } finally {
+      client.destroy()
+    }
   })
 })

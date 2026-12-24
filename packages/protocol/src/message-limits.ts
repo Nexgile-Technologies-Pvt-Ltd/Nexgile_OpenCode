@@ -27,6 +27,14 @@ export function runtimeMaxMessageBytes(): number {
 }
 
 /**
+ * The bytes a message takes on the wire (UTF-8). Only counted when it can be over `limit`: a text of n characters
+ * takes at most 3n bytes, and most messages are far from the limit.
+ */
+export function encodedBytes(data: string, limit: number): number {
+  return data.length * 3 <= limit ? data.length : new TextEncoder().encode(data).length
+}
+
+/**
  * Images over this size are resized before they are sent (`storeAttachment`,
  * Claude API image limit); must equal IMAGE_LIMITS.MAX_SIZE in utils/files.ts
  * (Node-only, so not imported here; a test pins the two together).

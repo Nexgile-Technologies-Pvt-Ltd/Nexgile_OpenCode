@@ -18,6 +18,7 @@ import {
   EVENT_BUFFER_MAX_SIZE,
   EVENT_BUFFER_TTL_MS,
   DISCONNECTED_CLIENT_TTL_MS,
+  encodedBytes,
   runtimeMaxMessageBytes,
   formatAttachmentBytes,
   isErrorCode,
@@ -1097,9 +1098,4 @@ export function codedErrorData(err: unknown): Record<string, string | number | b
     if (typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))) facts[key] = value
   }
   return Object.keys(facts).length > 0 ? facts : undefined
-}
-
-export function encodedBytes(data: string, limit: number): number {
-  if (data.length * 3 <= limit) return data.length
-  return Buffer.byteLength(data, 'utf8')
 }

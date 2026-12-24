@@ -27,6 +27,7 @@ import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import { SourceAvatar } from '@/components/ui/source-avatar'
 import { toast } from 'sonner'
+import { formatAttachmentBytes, MAX_SENT_IMAGE_BYTES } from '@nexgile/shared/protocol'
 import { WorkspaceNameRow } from './WorkspaceNameRow'
 
 import {
@@ -196,6 +197,11 @@ export default function WorkspaceSettingsPage() {
     const validTypes = ['image/png', 'image/jpeg', 'image/svg+xml', 'image/webp', 'image/gif']
     if (!validTypes.includes(file.type)) {
       toast.error(t('settings.workspace.iconNotAPicture'))
+      e.target.value = ''
+      return
+    }
+    if (file.size > MAX_SENT_IMAGE_BYTES) {
+      toast.error(t('settings.workspace.iconTooLarge', { size: formatAttachmentBytes(file.size), limit: formatAttachmentBytes(MAX_SENT_IMAGE_BYTES) }))
       e.target.value = ''
       return
     }

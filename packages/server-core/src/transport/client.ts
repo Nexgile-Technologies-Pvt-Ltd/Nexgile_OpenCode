@@ -10,6 +10,9 @@
  */
 
 import {
+  CodedError,
+  encodedBytes,
+  formatAttachmentBytes,
   PROTOCOL_VERSION,
   REQUEST_TIMEOUT_MS,
   SEQUENCE_ACK_INTERVAL_MS,
@@ -250,6 +253,23 @@ export class WsRpcClient implements RpcClient {
       }
 
       const id = crypto.randomUUID()
+      const envelope: MessageEnvelope = {
+        id,
+        type: 'request',
+        channel,
+        args,
+      }
+      const data = serializeEnvelope(envelope)
+      // The server ends the connection on a message over its limit, which fails every call in flight with "connection
+      // lost": say what is wrong with this one instead. A server that names no limit is not second-guessed.
+      const limit = this.connectionState.maxMessageBytes
+      const bytes = limit === undefined ? 0 : encodedBytes(data, limit)
+      if (limit !== undefined && bytes > limit) {
+        reject(new CodedError('TRANSFER_TOO_LARGE',
+          `This is too large to send: one message can carry ${formatAttachmentBytes(limit)}.`, { size: bytes, limit }))
+        return
+      }
+
       const timeoutMs = requestTimeoutMs(channel, args, this.requestTimeout)
       const timeout = setTimeout(() => {
         this.pending.delete(id)
@@ -258,14 +278,7 @@ export class WsRpcClient implements RpcClient {
 
       this.pending.set(id, { resolve, reject, timeout })
 
-      const envelope: MessageEnvelope = {
-        id,
-        type: 'request',
-        channel,
-        args,
-      }
-
-      if (!this.trySendEnvelope(this.ws, envelope)) {
+      if (!this.trySend(this.ws, data)) {
         this.pending.delete(id)
         clearTimeout(timeout)
         reject(new Error(`Not connected (channel: ${channel})`))
@@ -947,10 +960,14 @@ export class WsRpcClient implements RpcClient {
 
   /** Best-effort send that skips closing/closed sockets and swallows send races. */
   private trySendEnvelope(ws: WebSocket | null, envelope: MessageEnvelope): boolean {
+    return this.trySend(ws, serializeEnvelope(envelope))
+  }
+
+  private trySend(ws: WebSocket | null, data: string): boolean {
     if (!ws || ws.readyState !== ws.OPEN) return false
 
     try {
-      ws.send(serializeEnvelope(envelope))
+      ws.send(data)
       return true
     } catch {
       return false
