@@ -63,12 +63,16 @@ export const FILE_TYPES: readonly FileType[] = [
   { language: 'Swift', group: 'source', extensions: ['swift'], index: true, graph: 'swift' },
   { language: 'Scala', group: 'source', extensions: ['scala'], index: true, graph: 'scala' },
   { language: 'Scala', group: 'source', extensions: ['sc'], index: false, graph: 'scala' },
+  // The policies of Open Policy Agent: who may do what is written there, and nowhere else
+  { language: 'Rego', group: 'source', extensions: ['rego'], index: true },
   { language: 'Dart', group: 'source', extensions: ['dart'], index: true, graph: 'dart' },
   { language: 'Groovy', group: 'source', extensions: ['groovy'], index: true, graph: 'groovy' },
   { language: 'Groovy', group: 'source', extensions: ['gvy'], index: false, graph: 'groovy' },
   { language: 'Ruby', group: 'source', extensions: ['rb', 'rake'], index: true, graph: 'ruby' },
   { language: 'PHP', group: 'source', extensions: ['php'], index: true, graph: 'php' },
-  { language: 'PHP', group: 'source', extensions: ['module', 'install', 'theme'], index: false, graph: 'php' },
+  // Drupal keeps a module's hooks and its schema under these endings. Other programs use them too (a package's list of
+  // files, a desktop's theme): the runner reads such a file only when it begins as PHP does (`isPhpFile`, symbols.ts)
+  { language: 'PHP', group: 'source', extensions: ['module', 'install', 'theme'], index: true, graph: 'php' },
   { language: 'C', group: 'source', extensions: ['c', 'h'], index: true, graph: 'c' },
   { language: 'C with embedded SQL', group: 'source', extensions: ['sqc'], index: false, graph: 'c' },
   { language: 'C++', group: 'source', extensions: ['cc', 'cpp', 'cxx', 'hpp', 'hh', 'hxx'], index: true, graph: 'cpp' },
@@ -214,6 +218,7 @@ export const FILE_TYPES: readonly FileType[] = [
   // `lz4.BUILD` describes a library from elsewhere; `meson.build` and NAnt's files end so too
   { language: 'Bazel', group: 'build', extensions: ['bazel', 'bzl', 'build'], names: ['build', 'workspace'], index: true },
   { language: 'Go module', group: 'build', extensions: [], names: ['go.mod', 'go.work'], index: true },
+  { language: 'sbt', group: 'build', extensions: ['sbt'], index: true },
   { language: 'Dockerfile', group: 'build', extensions: ['dockerfile'], names: ['dockerfile', 'containerfile'], index: true },
   { language: 'systemd unit', group: 'build', extensions: ['service', 'timer', 'socket'], index: true },
   // Helm's, Smarty's, and files that a script fills in when it installs something

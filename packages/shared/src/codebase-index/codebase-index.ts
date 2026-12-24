@@ -38,7 +38,7 @@ import { readableFile } from './readable.ts'
 import { exportLanguageOf, readRules, rulesPieces, rulesSymbols, textOfFile, type RulesLanguage, type RulesPiece, type RulesText } from './readers/index.ts'
 import { contentReportOf, isEncodedBy, LFS_LABEL, NO_CODE_RULES, saysGenerated, WRAPPED_LABEL, type CodeRules, type ContentReason, type ContentReport, type RepositoryRules } from './repository-rules.ts'
 import { isEncodedFile } from './sql-symbols.ts'
-import { extractSymbols, fileExtension, isDatabaseCode, isReadByLine, type CodeSymbol, type SymbolKind } from './symbols.ts'
+import { extractSymbols, fileExtension, isDatabaseCode, isPhpFile, isReadByLine, type CodeSymbol, type SymbolKind } from './symbols.ts'
 import { isVelocity } from './template-symbols.ts'
 import { numbersOf, pathTerms, queryIdentifiers, queryTerms, stem, termsOfWord, tokenize, wordsOf } from './tokenize.ts'
 import {
@@ -53,7 +53,7 @@ import {
 import { TreeWatcher } from './watcher.ts'
 
 /** Raised when what is read of a file changes (its symbols, its terms, what its first lines say), or the kept copy's form. */
-const INDEX_FORMAT_VERSION = 15
+const INDEX_FORMAT_VERSION = 16
 /** A file over this is read after the others, with a turn for the event loop after each `TURN_CHARS` of it (CIX-9). */
 const LARGE_FILE_BYTES = INDEXED_FILE_MAX_BYTES
 const TURN_CHARS = 200 * 1024
@@ -1173,7 +1173,7 @@ export class CodebaseIndex {
     // its outputs, which can show people's data, cannot be told from the rest: such a notebook is not even plain text; nor is
     // an export, which names who created and changed everything in it
     const withPeople = rules !== undefined && 'problem' in rules && (extension === 'ipynb' || exportLanguageOf(read!.text) !== undefined)
-    const otherType = lines !== null && (otherTable || withPeople || (extension === 'vm' ? !isVelocity(lines) : !isPlatformFile(fileTypeOf('', extension)?.language ?? '', lines) || !isMainframeFile(file.rel, lines)))
+    const otherType = lines !== null && (otherTable || withPeople || !isPhpFile(file.rel, lines) || (extension === 'vm' ? !isVelocity(lines) : !isPlatformFile(fileTypeOf('', extension)?.language ?? '', lines) || !isMainframeFile(file.rel, lines)))
     const content: FoundContent['reason'] | null = pointer ? 'pointer' : lines === null || (otherTable && extension === 'xlsx') ? 'binary' : otherType ? 'unknown_type' : generated ? 'generated' : null
     if (content) this.found.set(file.rel, { reason: content, size: file.size, mtimeMs: file.mtimeMs, ...(as ? { as } : {}) })
     else this.found.delete(file.rel)

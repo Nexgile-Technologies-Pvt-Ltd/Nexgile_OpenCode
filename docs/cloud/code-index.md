@@ -55,8 +55,12 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
   notebooks of Jupyter (`.ipynb`). How they are read: [below](#loads-reports-programs-of-sas-and-notebooks-in-words).
 - What was set up on the screens of a platform and exported (DBR-9): ServiceNow (`.xml`), Power Platform (a solution, `.zip`)
   and the contents of SAP's tables (`.tabu.json`). How they are read: [below](#exports-of-platforms-in-words).
+- The policies of Open Policy Agent (`.rego`), where a system says who may do what: a package, a rule and a function are found
+  by their names, a rule of several bodies once. Scala's methods are found by `def`, its `case class` and `object` as classes.
+  Drupal's PHP files that do not end in `.php` (`.module`, `.install`, `.theme`) are read as PHP when they begin with
+  `<?php`: a hook is a function (#1272).
 - What builds, starts and describes a system beside its programs: Bazel (`.bazel`, `.bzl`, `.build`, `BUILD`, `WORKSPACE`), `go.mod`,
-  `Dockerfile` and `Makefile` also with something behind the name (`Dockerfile.mme`), systemd's units (`.service`, `.timer`,
+  the builds of Scala (`.sbt`), `Dockerfile` and `Makefile` also with something behind the name (`Dockerfile.mme`), systemd's units (`.service`, `.timer`,
   `.socket`), templates of Helm and of install scripts (`.tpl`, `.template`), an application of Erlang (`.app.src`), and the messages of
   a standard in ASN.1 (`.asn1`, `.asn`, `.mib`). A target of Bazel, a message of ASN.1 and a function of Erlang are found by their names.
 - Mainframes and IBM i (CIX-6): COBOL (`.cbl`, `.cob`, `.cobol`, `.cpy`), JCL (`.jcl`, and `.prc` when it holds a procedure of
@@ -68,11 +72,11 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
 
 | reason | which files |
 |---|---|
-| `unknown_type` | a type not in the table, counted by extension (`.xyz`); a file whose ending another program uses too: a `.vm` file that is no template of Velocity, a `.cls`, `.page`, `.component`, `.app` or `.profile` file that is none of [these](#sap-and-salesforce-the-rules-in-the-configuration); a notebook that is damaged, for [what its cells printed](#loads-reports-programs-of-sas-and-notebooks-in-words) cannot be told from their code; a damaged [export of a platform](#exports-of-platforms-in-words), for the names of persons in it cannot be told from the rest; a `.mac` file that is no assembler; a file without an extension whose text is not that of [a mainframe's member](#mainframes-and-ibm-i) |
+| `unknown_type` | a type not in the table, counted by extension (`.xyz`); a file whose ending another program uses too: a `.vm` file that is no template of Velocity, a `.module`, `.install` or `.theme` file that is no PHP, a `.cls`, `.page`, `.component`, `.app` or `.profile` file that is none of [these](#sap-and-salesforce-the-rules-in-the-configuration); a notebook that is damaged, for [what its cells printed](#loads-reports-programs-of-sas-and-notebooks-in-words) cannot be told from their code; a damaged [export of a platform](#exports-of-platforms-in-words), for the names of persons in it cannot be told from the rest; a `.mac` file that is no assembler; a file without an extension whose text is not that of [a mainframe's member](#mainframes-and-ibm-i) |
 | `dependency` | a folder of downloaded libraries (`node_modules`, `bower_components`, `Pods`, `.venv` …) or of copied ones (`vendor`, `third_party` … with a sign of it), counted by folder; what `.gitattributes` calls vendored |
 | `generated` | a folder of generated or built files (`dist`, `generated`, `.next` …), generated files by their name (`*.pb.go`, `*.min.js`) or by their first lines (not the texts that people type in an editor of Eclipse, which signs their files), and what `.gitattributes` calls generated; code that Oracle encoded, under the label `wrapped` ([below](#packages-triggers-and-tables)) |
 | `binary` | pictures, fonts, archives (but for a [solution of Power Platform](#exports-of-platforms-in-words)), office files and other known binary types, and a file whose bytes are not text ([character sets](#character-sets)) |
-| `lock_file` | a package manager's lock file |
+| `lock_file` | a package manager's lock file, Helm's `Chart.lock` among them |
 | `too_large` | source code, a database's files, page templates, the metadata of Salesforce, processes and decision tables, loads, reports, programs of SAS, notebooks and exports of platforms over 4 MB; every other file over 512 KB ([large files](#large-files)); a file of which Git holds only the pointer, under the label `Git LFS` ([below](#files-kept-in-git-lfs)) |
 | `ignored` | named by a `.gitignore` or `.nexgileignore`, a tool's own folder or settings (`.git`, `.idea`, `.nexgile` …), ignore files and keys, also as a template (`.env.erb`, `server.key.j2`); metadata of Salesforce that holds no rule, under the label `metadata` ([below](#sap-and-salesforce-the-rules-in-the-configuration)) |
 | `setting` | in a folder the project leaves out (**Leave this folder out**) |

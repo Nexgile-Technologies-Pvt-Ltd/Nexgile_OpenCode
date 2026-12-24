@@ -72,7 +72,7 @@ const BY_LAST_PART = new Set(FILE_TYPES.flatMap(t => t.extensions))
 /** Generated files that would drown real code in search results. */
 const LOCK_FILENAMES = new Set([
   'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'bun.lockb', 'cargo.lock',
-  'poetry.lock', 'composer.lock', 'gemfile.lock', 'go.sum', 'uv.lock', 'pipfile.lock',
+  'poetry.lock', 'composer.lock', 'gemfile.lock', 'go.sum', 'uv.lock', 'pipfile.lock', 'chart.lock',
 ])
 
 /** Source maps and test snapshots: no code, whatever a repository says of them. */

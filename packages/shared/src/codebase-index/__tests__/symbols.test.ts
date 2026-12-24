@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { FILE_TYPES } from '../file-types.ts'
-import { extractSymbols, hasSymbolRules } from '../symbols.ts'
+import { extractSymbols, hasSymbolRules, isPhpFile } from '../symbols.ts'
 
 const symbols = (path: string, text: string) => extractSymbols(path, text.split('\n')).map(s => `${s.kind} ${s.name} ${s.line}`)
 
@@ -69,6 +69,83 @@ describe('extractSymbols', () => {
     expect(symbols('mme/BUILD.bazel', 'load("//x:y.bzl", "z")\ncc_library(\n    name = "mme_app",\n    srcs = ["a.c"],\n)\npy_binary(name = "x")')).toEqual(['module mme_app 3'])
     expect(symbols('bazel/deps.bzl', 'def gateway_deps(name):\n    pass')).toEqual(['function gateway_deps 1'])
     expect(symbols('main.tf', 'resource "aws_db_instance" "billing" {\n}\nvariable "region" {}')).toEqual(['type billing 1', 'variable region 3'])
+  })
+
+  // #1272: of a registry in Scala only `private def` was found, and a class of values was called a method
+  test('Scala: a method by def after any modifier, and case classes, objects and traits', () => {
+    expect(symbols('registry/RecordsService.scala', [
+      'package au.example.registry',
+      'final case class RecordSummary(id: String, name: String)',
+      'case object Missing',
+      'sealed trait Outcome',
+      'abstract class Base',
+      'class RecordsService(config: Config) extends Protocols {',
+      '  private def checkAccess(user: User): Boolean = true',
+      '  def getById(id: String): Route = get { complete(id) }',
+      '  override def route: Route = getById("a")',
+      '  implicit def toJson(r: RecordSummary): JsValue = ???',
+      '  protected[registry] def helper = 1',
+      '  @tailrec final def walk(n: Int): Int = walk(n - 1)',
+      '  type Id = String',
+      '  val limit = 3',
+      '}',
+      'package object registry {',
+      '  def apply(c: Config) = new RecordsService(c)',
+      '}',
+    ].join('\n'))).toEqual([
+      'class RecordSummary 2', 'class Missing 3', 'interface Outcome 4', 'class Base 5', 'class RecordsService 6', 'method checkAccess 7',
+      'method getById 8', 'method route 9', 'method toJson 10', 'method helper 11', 'method walk 12', 'type Id 13', 'class registry 16', 'method apply 17',
+    ])
+  })
+
+  // #1272: the 96 policies of a data portal were an unknown type, so no rule about rights was found
+  test('Rego: the package, and each rule, function and value by its head, a rule of several bodies once', () => {
+    expect(symbols('policies/object/dataset/allow.rego', [
+      'package object.dataset',
+      '',
+      'import data.common.verifyRecordPermission',
+      '',
+      'default allow = false',
+      '',
+      'allow {',
+      '\tverifyPermission(input.operationUri, "dataset")',
+      '}',
+      '',
+      'allow {',
+      '\tinput.user.isAdmin',
+      '}',
+      '',
+      '# what other policies call',
+      'verifyPermission(inputOperationUri, inputObjectRefName) {',
+      '\tverifyRecordPermission(inputOperationUri, inputObjectRefName)',
+      '}',
+      'breakdownOperationUri(operationUri) = [resourceType, operationType] {',
+      '    parts := split(operationUri, "/")',
+      '}',
+      'root := "00000000-0000-4000-8000-000000000001"',
+      'record_permission := permission("object/record", record_ops, {"ownerConstraint": true})',
+      'ended if {',
+      '\tinput.dataset.endDate < time.now_ns()',
+      '}',
+      'deny contains msg if { msg := "ended" }',
+      'violations[msg] { msg := "no owner" }',
+      'else = false {',
+    ].join('\n'))).toEqual([
+      'module object.dataset 1', 'function allow 7', 'function verifyPermission 16', 'function breakdownOperationUri 19', 'variable root 22',
+      'variable record_permission 23', 'function ended 24', 'function deny 27', 'function violations 28',
+    ])
+  })
+
+  // #1272: Drupal keeps a module's hooks and its schema in PHP files that do not end in .php
+  test("Drupal: the hooks of a .module and the schema of a .install are PHP's functions", () => {
+    const hooks = '<?php\n\n/**\n * Implements hook_cron().\n */\nfunction harvest_cron() {\n  return 1;\n}\nfunction harvest_schema() { return []; }'
+    for (const path of ['modules/harvest/harvest.module', 'modules/harvest/harvest.install', 'themes/portal/portal.theme']) {
+      expect([path, ...symbols(path, hooks)]).toEqual([path, 'function harvest_cron 6', 'function harvest_schema 9'])
+    }
+    expect(isPhpFile('modules/harvest/harvest.module', hooks.split('\n'))).toBe(true)
+    expect(isPhpFile('debian/portal.install', ['usr/bin/portal', 'etc/portal.conf'])).toBe(false)
+    expect(isPhpFile('share/themes/dark.theme', ['[Desktop Entry]', 'Name=Dark'])).toBe(false)
+    expect(isPhpFile('index.php', ['<html>'])).toBe(true)
   })
 
   /** Read as text on purpose: found by their words, cut every 60 lines. Take a language off this list with its rules. */

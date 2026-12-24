@@ -157,6 +157,31 @@ const JVM_LIKE_RULES: Rule[] = [
   { re: /^\s*(?:(?:public|private|protected|internal|static|final|abstract|synchronized|virtual|override|async|unsafe|extern|new)\s+)+[\w<>\[\],.?\s]+?\s+([A-Za-z_]\w*)\s*\([^;]*$/, kind: 'method' },
 ]
 
+/** What stands before a definition of Scala: `final case class`, `private[registry] def`, `implicit object`. */
+const SCALA_BEFORE = String.raw`^\s*(?:@[\w.]+(?:\([^)]*\))?\s+)*(?:(?:(?:private|protected)(?:\[\w+\])?|final|abstract|sealed|implicit|override|lazy|case|inline|open|transparent|opaque|package)\s+)*`
+const scala = (word: string): RegExp => new RegExp(SCALA_BEFORE + word + String.raw`\s+([A-Za-z_]\w*)`)
+/** Scala writes a method with `def`, which the rules of Java do not know, and a class of values as `case class Name(`, which they take for a method. */
+const SCALA_RULES: Rule[] = [
+  { re: scala('(?:class|object)'), kind: 'class' },
+  { re: scala('trait'), kind: 'interface' },
+  { re: scala('enum'), kind: 'enum' },
+  { re: scala('def'), kind: 'method' },
+  { re: scala('type'), kind: 'type' },
+]
+
+/**
+ * The policies of Open Policy Agent: its package, and each rule and function by its head, which begins a line: `allow {`,
+ * `allow if {`, `deny contains msg if {`, `violations[msg] {`, `verifyPermission(uri, name) {`, and a value by its name
+ * (`root := "…"`). `default allow = false` says what a rule is without a body that holds, and is no second definition.
+ */
+const REGO_NAME = String.raw`^(?!(?:package|import|default|else|some|every|not|with)\b)([A-Za-z_]\w*)`
+const REGO_RULES: Rule[] = [
+  { re: /^package\s+([A-Za-z_][\w.]*)/, kind: 'module' },
+  { re: new RegExp(REGO_NAME + String.raw`\s*\(`), kind: 'function' },
+  { re: new RegExp(REGO_NAME + String.raw`\s*(?:\[[^\]]*\]\s*)?(?::?=\s*[^{\s(][^{(]*)?(?:\b(?:if|contains)\b.*|\{.*)$`), kind: 'function' },
+  { re: new RegExp(REGO_NAME + String.raw`\s*:?=`), kind: 'variable' },
+]
+
 const RUBY_RULES: Rule[] = [
   { re: /^\s*def\s+(?:self\.)?([A-Za-z_]\w*[?!=]?)/, kind: 'method' },
   { re: /^\s*class\s+([A-Z]\w*)/, kind: 'class' },
@@ -255,7 +280,16 @@ const TERRAFORM_RULES: Rule[] = [
 ]
 
 /** Languages whose functions have several heads in a row, one for each clause: the first is the function. */
-const CLAUSES: ReadonlySet<Rule[]> = new Set([ERLANG_RULES, ELIXIR_RULES])
+const CLAUSES: ReadonlySet<Rule[]> = new Set([ERLANG_RULES, ELIXIR_RULES, REGO_RULES])
+
+/** The endings of Drupal's PHP files that are other programs' too. */
+const DRUPAL_ENDINGS = ['module', 'install', 'theme']
+/**
+ * Whether a `.module`, `.install` or `.theme` file is PHP, as Drupal's are: they begin with `<?php`. A package of Debian
+ * lists its files in a `.install`, and a desktop keeps its colours in a `.theme`.
+ */
+export const isPhpFile = (relPath: string, lines: readonly string[]): boolean =>
+  !DRUPAL_ENDINGS.includes(fileExtension(relPath)) || /^\s*<\?php\b/i.test(lines.find(line => line.trim() !== '') ?? '')
 
 const RULES_BY_EXTENSION: Record<string, Rule[]> = {}
 function assign(exts: string[], rules: Rule[]) {
@@ -265,9 +299,11 @@ assign(['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts', 'vue', 'svelte', '
 assign(['py', 'pyi'], PY_RULES)
 assign(['go'], GO_RULES)
 assign(['rs'], RUST_RULES)
-assign(['java', 'kt', 'kts', 'cs', 'swift', 'scala', 'dart', 'groovy'], JVM_LIKE_RULES)
+assign(['java', 'kt', 'kts', 'cs', 'swift', 'dart', 'groovy'], JVM_LIKE_RULES)
+assign(['scala'], SCALA_RULES)
+assign(['rego'], REGO_RULES)
 assign(['rb', 'rake'], RUBY_RULES)
-assign(['php'], PHP_RULES)
+assign(['php', ...DRUPAL_ENDINGS], PHP_RULES)
 assign(['c', 'h', 'cc', 'cpp', 'cxx', 'hpp', 'hh', 'hxx', 'm', 'mm'], C_RULES)
 assign(['sh', 'bash', 'zsh', 'fish'], SHELL_RULES)
 assign(['sql'], SQL_RULES)
