@@ -700,7 +700,7 @@ function ProposalCard({
           {href && (
             <>
               {' '}
-              <ShellLink href={href} className="text-accent underline-offset-2 hover:underline" onClick={(event) => plainClick(event) && onFollow?.()} data-proposal-created="">
+              <ShellLink href={href} className="text-accent underline underline-offset-2" onClick={(event) => plainClick(event) && onFollow?.()} data-proposal-created="">
                 {t('specs.agent.chat.proposal.open')}
               </ShellLink>
             </>
@@ -735,7 +735,7 @@ function AnswerChanges({ message, place, onFollow }: { message: AgentChatMessage
               {href ? (
                 <ShellLink
                   href={href}
-                  className="min-w-0 break-words text-accent underline-offset-2 hover:underline"
+                  className="min-w-0 break-words py-1 text-accent underline-offset-2 hover:underline"
                   onClick={(event) => {
                     if (!plainClick(event)) return
                     onFollow?.()
