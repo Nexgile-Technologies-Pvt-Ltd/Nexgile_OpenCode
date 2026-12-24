@@ -21,7 +21,7 @@ const deletedRow = (page: Page, slug: string) => page.locator(`[data-deleted-spe
 
 test('a spec is renamed by an Editor, deleted by an Owner, and restored from the project\'s deleted specs', async ({ page, browser, specsTeam }) => {
   test.setTimeout(120_000)
-  const team = await specsTeam(browser, [EDITOR])
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const project = await createProject(team, { name: 'Rename', key: 'REN' })
   await addProjectMember(team, project.id, EDITOR, 'editor')
   const editor = team.people[EDITOR]!
