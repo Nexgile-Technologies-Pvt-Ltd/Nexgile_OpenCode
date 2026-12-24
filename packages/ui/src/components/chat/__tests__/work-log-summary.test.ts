@@ -55,6 +55,18 @@ describe('summarizeWorkLog: what the steps did, as Claude Code words it', () => 
     expect(summary.deletions).toBe(stats.deletions)
   })
 
+  it('never says that a file was written, edited or read when the step failed, was refused or still waits', () => {
+    const no = { status: 'error', error: 'The user declined' } as const
+    const write = (name: string, extra: Partial<ActivityItem> = {}) => step('Write', { file_path: `/p/${name}`, content: 'x' }, extra)
+    expect(summarizeWorkLog([write('late.txt', no)])).toEqual({ text: "Couldn't write late.txt", additions: 0, deletions: 0 })
+    expect(summarizeWorkLog([write('a.txt', no), write('b.txt', no)]).text).toBe("Couldn't write 2 files")
+    expect(summarizeWorkLog([write('late.txt', { status: 'running' })]).text).toBe('Writing late.txt')
+    // One that went through in the end, or beside it, is what the line names; the chip counts the failed one
+    expect(summarizeWorkLog([write('a.txt', no), write('b.txt'), write('c.txt', no)]).text).toBe('Wrote b.txt')
+    expect(summarizeWorkLog([step('Read', { file_path: '/p/gone.md' }, no), step('Edit', { file_path: '/p/a.js' }, no)]).text).toBe("Couldn't read gone.md, couldn't edit a.js")
+    expect(describeStep(write('late.txt', no))).toEqual({ text: "Couldn't write late.txt", target: 'late.txt' })
+  })
+
   it('counts a file once however often it was touched', () => {
     const summary = summarizeWorkLog([
       step('Edit', { file_path: '/p/a.js', old_string: 'x', new_string: 'y' }),

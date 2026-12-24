@@ -132,6 +132,26 @@ function sentenceCase(value: string): string {
   return value ? value.charAt(0).toLocaleUpperCase() + value.slice(1) : value
 }
 
+type FileStepState = 'done' | 'waits' | 'failed'
+
+/** Whether a step was done: a write that waits for approval, or that was refused, has written nothing. */
+function fileStepState(step: ActivityItem): FileStepState {
+  if (step.status === 'error' || step.error) return 'failed'
+  return step.status === 'running' || step.status === 'pending' ? 'waits' : 'done'
+}
+
+/** "couldn't write math.js", "couldn't write 2 files" */
+function notDone(kind: 'read' | 'edit' | 'write', files: number, target: string | undefined): string {
+  const one = files === 1 && target
+  switch (kind) {
+    case 'read': return one ? i18n.t('turnCard.summary.notReadFile', { file: target }) : i18n.t('turnCard.summary.notReadFiles', { count: files })
+    case 'edit': return one ? i18n.t('turnCard.summary.notEditedFile', { file: target }) : i18n.t('turnCard.summary.notEditedFiles', { count: files })
+    case 'write': return one ? i18n.t('turnCard.summary.notWrittenFile', { file: target }) : i18n.t('turnCard.summary.notWrittenFiles', { count: files })
+  }
+}
+
+const lowerFirst = (value: string): string => value.charAt(0).toLocaleLowerCase() + value.slice(1)
+
 /**
  * The steps of a turn in words, kinds in the order they first ran: "Read 2 files, edited
  * math.js, ran a command". One file is named; a lone command is its own description. Only the
@@ -141,15 +161,20 @@ export function summarizeWorkLog(activities: ActivityItem[]): WorkLogSummary {
   const steps = activities.filter(a => a.type === 'tool' && !a.parentId)
   let additions = 0
   let deletions = 0
-  const groups = new Map<StepKind, { calls: number; targets: Set<string>; first: ActivityItem }>()
+  const groups = new Map<StepKind, { calls: number; targets: Set<string>; first: ActivityItem; state: FileStepState }>()
   for (const step of steps) {
     const kind = stepKind(step.toolName)
-    const group = groups.get(kind) ?? { calls: 0, targets: new Set<string>(), first: step }
+    const state = fileStepState(step)
+    const onFile = kind === 'read' || kind === 'edit' || kind === 'write'
+    const found = groups.get(kind)
+    // A file nobody read or wrote is not counted beside those that were: the "N failed" chip names it
+    if (onFile && found && found.state === 'done' && state !== 'done') continue
+    const group = found && !(onFile && found.state !== 'done' && state === 'done') ? found : { calls: 0, targets: new Set<string>(), first: step, state }
     group.calls++
-    const key = kind === 'read' || kind === 'edit' || kind === 'write' ? filePathOf(step) : stepTarget(step)
+    const key = onFile ? filePathOf(step) : stepTarget(step)
     if (key) group.targets.add(key)
     groups.set(kind, group)
-    if ((kind === 'edit' || kind === 'write') && step.status !== 'error' && !step.error) {
+    if ((kind === 'edit' || kind === 'write') && state !== 'failed') {
       const stats = activityDiffStats(step)
       if (stats) {
         additions += stats.additions
@@ -173,6 +198,10 @@ export function summarizeWorkLog(activities: ActivityItem[]): WorkLogSummary {
     if (parts.length === 0) firstValue = target
     // Files count once however often they were touched; other steps count each call
     const files = group.targets.size || group.calls
+    if (group.state !== 'done' && (kind === 'read' || kind === 'edit' || kind === 'write')) {
+      parts.push(group.state === 'waits' ? lowerFirst(describeActivityNow(group.first)) : notDone(kind, files, target))
+      continue
+    }
     switch (kind) {
       case 'read':
         parts.push(files === 1 && target ? i18n.t('turnCard.summary.readFile', { file: target }) : i18n.t('turnCard.summary.readFiles', { count: files }))
@@ -350,7 +379,9 @@ export function describeStep(activity: ActivityItem): StepLabel {
   const description = text(activity.toolInput?.description)
   let words: string | undefined
   let named = target
-  if (target) {
+  if (target && (kind === 'read' || kind === 'edit' || kind === 'write') && fileStepState(activity) === 'failed') {
+    words = notDone(kind, 1, target)
+  } else if (target) {
     switch (kind) {
       case 'read': words = i18n.t('turnCard.summary.readFile', { file: target }); break
       case 'edit': words = i18n.t('turnCard.summary.editedFile', { file: target }); break
