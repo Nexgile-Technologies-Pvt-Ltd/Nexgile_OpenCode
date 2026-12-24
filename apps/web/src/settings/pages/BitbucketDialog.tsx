@@ -30,7 +30,7 @@ export function BitbucketDialog({ connected = [], ...props }: HostDialogProps) {
         initial: bitbucketForm(replacing ? addressOf(replacing) : ''),
         check: form => bitbucketProblems(form, new Date()),
         labels: () => FIELD_LABELS,
-        describe: error => bitbucketRefusal(error, replacing !== undefined),
+        describe: (error, form) => bitbucketRefusal(error, { replacing: replacing !== undefined, address: form.address }),
         emptied: withoutToken,
       }}
       body={{ create: connectBody, rotate: tokenBody }}

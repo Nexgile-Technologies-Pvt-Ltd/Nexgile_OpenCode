@@ -153,7 +153,7 @@ repositories with the token. Nothing is written. Nexgile says the first thing th
 | Bitbucket refused the token | Compare it, or make a new one: it may have ended or been revoked |
 | The server has no project, or Bitbucket has no repository, at this address that the token can see | Compare the address, and the place that the token was made for |
 | The token sees no repository here | The project is empty, or the token was made for another one |
-| Bitbucket did not answer | Nexgile cannot reach the server: look at the firewall and at the server's certificate |
+| Nexgile can't reach this server | Look at the address, the firewall and the server's certificate. A server that only your own network reaches is connected [through a relay](/guides/connect-git-relay) |
 
 ## How much Nexgile asks
 

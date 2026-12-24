@@ -129,7 +129,7 @@ describe('a refusal', () => {
   })
 
   test('is shown under the field it is about; for a new token, which has no address, under the token', () => {
-    const field = (path: string, reason: string, replacing?: boolean) => bitbucketRefusal(refused([{ path, message: 'x', reason }]), replacing).fieldProblems
+    const field = (path: string, reason: string, replacing?: boolean) => bitbucketRefusal(refused([{ path, message: 'x', reason }]), { replacing }).fieldProblems
     expect(field('baseUrl', 'workspace_unknown')).toEqual({ address: { key: 'web.settings.git.bitbucket.problem.workspaceUnknown' } })
     expect(field('body.token', 'scope_missing')).toEqual({ token: { key: 'web.settings.git.bitbucket.problem.scopeMissing' } })
     expect(field('expiresAt', '')).toEqual({ ends: { key: 'web.settings.connections.form.refused' } })
@@ -138,6 +138,11 @@ describe('a refusal', () => {
 
   test('that is about the network is no word about a field; other errors read as on the page', () => {
     for (const reason of ['unreachable', 'too_many_requests']) expect(bitbucketRefusal(refused([{ path: 'baseUrl', message: 'x', reason }]))).toEqual({ key: bitbucketProblemKey(reason) })
+    // a server of the customer's own: its address, the firewall or the certificate, not a few minutes
+    const silent = refused([{ path: 'baseUrl', message: 'x', reason: 'unreachable' }])
+    expect(bitbucketRefusal(silent, { address: 'https://bitbucket.contoso.test/git/projects/SHOP' })).toEqual({ key: 'web.settings.git.bitbucket.problem.serverUnreachable' })
+    expect(bitbucketRefusal(silent, { address: 'https://bitbucket.org/contoso' })).toEqual({ key: 'web.settings.git.bitbucket.problem.unreachable' })
+    expect(en('web.settings.git.bitbucket.problem.serverUnreachable')).toContain('relay')
     expect(bitbucketRefusal(refused([{ path: 'other', message: 'x' }])).fieldProblems).toBeUndefined()
     expect(bitbucketRefusal(refused(undefined, 'feature_disabled', 403)).key).toBe('web.flags.disabled')
   })

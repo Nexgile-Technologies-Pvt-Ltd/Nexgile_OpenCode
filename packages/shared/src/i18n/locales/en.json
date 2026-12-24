@@ -32417,6 +32417,7 @@
   "web.settings.git.bitbucket.problem.projectUnknown": "The server has no project at this address that the token can see.",
   "web.settings.git.bitbucket.problem.repositoryUnknown": "Bitbucket has no repository at this address that the token can see.",
   "web.settings.git.bitbucket.problem.scopeMissing": "The token may not read repositories. Make one with the permission to read them.",
+  "web.settings.git.bitbucket.problem.serverUnreachable": "Nexgile can't reach this server. Check the address, your firewall and the server's certificate. A server that only your own network reaches is connected through a relay.",
   "web.settings.git.bitbucket.problem.tokenForRepository": "The token may not list all repositories here. If it was made for one repository, enter the address of that repository.",
   "web.settings.git.bitbucket.problem.tokenRefused": "Bitbucket refused the token. It is wrong, it has ended, or it was revoked.",
   "web.settings.git.bitbucket.problem.tooLarge": "The list of repositories is too long to read. Connect a project or a single repository.",

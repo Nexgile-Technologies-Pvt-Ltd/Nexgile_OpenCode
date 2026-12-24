@@ -153,9 +153,15 @@ export const bitbucketProblemKey = (reason: string | null): string => problemKey
 
 const FIELDS: Readonly<Record<string, BitbucketField>> = { baseUrl: 'address', token: 'token', expiresAt: 'ends' }
 
-/** The words for a refused connection or token; the ones about a field go under it. A new token's form has no address: what the server says of it stands under the token. */
-export const bitbucketRefusal = (error: unknown, replacing = false): HostRefusal<BitbucketField> =>
-  hostRefusal(error, PROBLEM_KEYS, (path) => {
+/**
+ * The words for a refused connection or token; the ones about a field go under it. A new token's form has no address: what
+ * the server says of it stands under the token. A server of the customer's own that does not answer is seldom down for a
+ * few minutes: `address` tells it from Bitbucket Cloud.
+ */
+export function bitbucketRefusal(error: unknown, { replacing = false, address = '' }: { replacing?: boolean; address?: string } = {}): HostRefusal<BitbucketField> {
+  const refusal = hostRefusal(error, PROBLEM_KEYS, (path) => {
     const field = Object.hasOwn(FIELDS, path) ? FIELDS[path]! : null
     return field === 'address' && replacing ? 'token' : field
   })
+  return refusal.key === PROBLEM_KEYS.unreachable && isServerAddress(address) ? { ...refusal, key: 'web.settings.git.bitbucket.problem.serverUnreachable' } : refusal
+}
