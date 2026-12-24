@@ -6,7 +6,7 @@
  * One button confirms the rule in the words shown, or takes the confirmation back: for people who may edit the document,
  * also while it is approved. `useConfirmRule` sends it; a rule that got other words meanwhile is read again first.
  */
-import { useCallback, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FeatureRuleCertainty, FeatureRuleView } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
@@ -66,10 +66,10 @@ export function RuleCertaintyState({ certainty, marked, date }: { certainty: Fea
 }
 
 export interface ConfirmState {
-  /** The rule whose press is on its way. */
-  busy: string | null
-  /** What went wrong, at its rule. */
-  problem: { ruleId: string; problem: SpecsProblem } | null
+  /** The rules whose press is on its way. */
+  busy: readonly string[]
+  /** What went wrong, by the rule's id. */
+  problems: Readonly<Record<string, SpecsProblem>>
   /** What a screen reader hears after a press. */
   said: Words | null
 }
@@ -79,10 +79,10 @@ export function ConfirmRuleButton({ rule, state, onPress }: { rule: FeatureRuleV
   const { t } = useTranslation()
   if (!rule.certainty) return null
   const confirmed = rule.certainty.confirmation?.current === true
-  const busy = state.busy === rule.id
+  const busy = state.busy.includes(rule.id)
   const values = { rule: ruleLabel(rule, 60) }
   return (
-    <SecondaryButton className="h-8 px-3 text-label-sm" onClick={() => state.busy === null && onPress(rule)} aria-disabled={busy || undefined} aria-label={confirmed ? t('specs.rules.confirm.takeBackLabel', values) : t('specs.rules.confirm.actionLabel', values)} data-rule-confirm={confirmed ? 'take-back' : 'confirm'}>
+    <SecondaryButton className="h-8 px-3 text-label-sm" onClick={() => onPress(rule)} aria-disabled={busy || undefined} aria-label={confirmed ? t('specs.rules.confirm.takeBackLabel', values) : t('specs.rules.confirm.actionLabel', values)} data-rule-confirm={confirmed ? 'take-back' : 'confirm'}>
       {confirmed ? t('specs.rules.confirm.takeBack') : t('specs.rules.confirm.action')}
     </SecondaryButton>
   )
@@ -90,41 +90,48 @@ export function ConfirmRuleButton({ rule, state, onPress }: { rule: FeatureRuleV
 
 export function ConfirmProblem({ rule, state }: { rule: FeatureRuleView; state: ConfirmState }) {
   const { t } = useTranslation()
-  if (state.problem?.ruleId !== rule.id || state.problem.problem.silent) return null
+  const problem = state.problems[rule.id]
+  if (!problem || problem.silent) return null
   return (
-    <div data-rule-confirm-problem={state.problem.problem.key}>
-      <Notice tone="error">{t(state.problem.problem.key, state.problem.problem.values)}</Notice>
+    <div data-rule-confirm-problem={problem.key}>
+      <Notice tone="error">{t(problem.key, problem.values)}</Notice>
     </div>
   )
 }
 
-const IDLE: ConfirmState = { busy: null, problem: null, said: null }
+const IDLE: ConfirmState = { busy: [], problems: {}, said: null }
+
+/**
+ * The presses of a document's rules, each on its own: a person who goes down the list presses the next rule while the
+ * last one is still being stored, and none is lost. Only a second press of the same rule waits for its answer.
+ */
+export function confirmPresses(client: Pick<SpecsClient, 'call'>, ids: { orgId: string; documentId: string }, onChanged: () => Promise<void>, set: (next: (state: ConfirmState) => ConfirmState) => void): (rule: FeatureRuleView) => Promise<void> {
+  const onTheWay = new Set<string>()
+  const without = (problems: ConfirmState['problems'], ruleId: string) => Object.fromEntries(Object.entries(problems).filter(([id]) => id !== ruleId))
+  return async (rule) => {
+    if (onTheWay.has(rule.id)) return
+    onTheWay.add(rule.id)
+    set((s) => ({ busy: [...onTheWay], problems: without(s.problems, rule.id), said: null }))
+    const confirmed = rule.certainty?.confirmation?.current === true
+    const params = { ...ids, ruleId: rule.id }
+    try {
+      if (confirmed) await client.call('specs.featureRules.unconfirm', { params })
+      else await client.call('specs.featureRules.confirm', { params, body: { text: rule.text } })
+      await onChanged()
+      onTheWay.delete(rule.id)
+      set((s) => ({ ...s, busy: [...onTheWay], said: { key: confirmed ? 'specs.rules.confirm.tookBack' : 'specs.rules.confirm.done', values: { rule: ruleLabel(rule, 60) } } }))
+    } catch (error) {
+      if (codeOf(error) === 'conflict' || codeOf(error) === 'not_found') await onChanged()
+      onTheWay.delete(rule.id)
+      set((s) => ({ ...s, busy: [...onTheWay], problems: { ...s.problems, [rule.id]: confirmProblem(error) } }))
+    }
+  }
+}
 
 /** The presses of a document's rules. `onChanged` reads the list again: after a success, and when the rule was reworded meanwhile. */
 export function useConfirmRule(client: Pick<SpecsClient, 'call'>, ctx: Pick<SpecDocumentContext, 'orgId' | 'documentId'>, onChanged: () => Promise<void>): { state: ConfirmState; press(rule: FeatureRuleView): Promise<void> } {
   const [state, setState] = useState<ConfirmState>(IDLE)
-  const busy = useRef(false)
   const { orgId, documentId } = ctx
-  const press = useCallback(
-    async (rule: FeatureRuleView) => {
-      if (busy.current) return
-      busy.current = true
-      setState({ busy: rule.id, problem: null, said: null })
-      const confirmed = rule.certainty?.confirmation?.current === true
-      const params = { orgId, documentId, ruleId: rule.id }
-      try {
-        if (confirmed) await client.call('specs.featureRules.unconfirm', { params })
-        else await client.call('specs.featureRules.confirm', { params, body: { text: rule.text } })
-        await onChanged()
-        setState({ ...IDLE, said: { key: confirmed ? 'specs.rules.confirm.tookBack' : 'specs.rules.confirm.done', values: { rule: ruleLabel(rule, 60) } } })
-      } catch (error) {
-        if (codeOf(error) === 'conflict' || codeOf(error) === 'not_found') await onChanged()
-        setState({ ...IDLE, problem: { ruleId: rule.id, problem: confirmProblem(error) } })
-      } finally {
-        busy.current = false
-      }
-    },
-    [client, documentId, onChanged, orgId],
-  )
+  const press = useMemo(() => confirmPresses(client, { orgId, documentId }, onChanged, setState), [client, documentId, onChanged, orgId])
   return { state, press }
 }

@@ -21,7 +21,7 @@ import { countRules, RULE_CERTAINTIES, ruleCountsText } from '@nexgile/spec-mode
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { CERTAINTY_WORDS, countsWords } from '../certainty'
 import { CountsLine } from '../CountsBar'
-import { confirmProblem, mayConfirmRules, RuleCertaintyState, type ConfirmState } from '../RuleCertainty'
+import { confirmPresses, confirmProblem, mayConfirmRules, RuleCertaintyState, type ConfirmState } from '../RuleCertainty'
 import type { RuleDecisions } from '../RuleDecision'
 import { lastRules, rulesChanged } from '../rule-list'
 import { numberedKey, numberProblem, NumberRulesView, rulesWithoutId } from '../NumberRules'
@@ -293,7 +293,7 @@ describe('the Rules tab', () => {
 
 describe('RUL-2: how far a rule can be relied on', () => {
   const list = (o: Partial<Parameters<typeof RulesList>[0]> = {}) => render(createElement(RulesList, { state: { status: 'ready', value: marked() }, filter: 'all', selectedRule: null, locale: 'en', hrefOf: () => null, onFilter: noop, onOnlyNotConfirmed: noop, onShow: noop, onRetry: noop, ...o }))
-  const IDLE: ConfirmState = { busy: null, problem: null, said: null }
+  const IDLE: ConfirmState = { busy: [], problems: {}, said: null }
   const confirm = (o: Partial<ConfirmState> = {}) => ({ state: { ...IDLE, ...o }, onPress: noop })
   const statesIn = (html: string) => [...html.matchAll(/data-rule-certainty="([^"]+)"/g)].map((m) => m[1])
   const refs = (html: string) => [...html.matchAll(/data-rule="([^"]+)"/g)].map((m) => m[1])
@@ -377,11 +377,33 @@ describe('RUL-2: how far a rule can be relied on', () => {
     expect(html).toContain('aria-label="Take back the confirmation of A cart is kept for 7 days."')
     expect(list()).not.toContain('data-rule-confirm="')
     expect(html.match(/data-rule-show=/g)).toHaveLength(4)
-    expect(list({ confirm: confirm({ busy: id(2) }) }).match(/aria-disabled="true"/g)).toHaveLength(1)
+    expect(list({ confirm: confirm({ busy: [id(2)] }) }).match(/aria-disabled="true"/g)).toHaveLength(1)
     expect(textOf(list({ confirm: confirm({ said: { key: 'specs.rules.confirm.done', values: { rule: 'REQ-PAY-001' } } }) }))).toContain('Confirmed: REQ-PAY-001')
-    const failed = list({ confirm: confirm({ problem: { ruleId: id(2), problem: { key: 'specs.rules.confirm.reworded' } } }) })
+    const failed = list({ confirm: confirm({ problems: { [id(2)]: { key: 'specs.rules.confirm.reworded' } } }) })
     expect(failed.match(/data-rule-confirm-problem=/g)).toHaveLength(1)
     expect(textOf(failed)).toContain('Somebody changed the words of this rule.')
+  })
+
+  test('rules pressed one after the other, while the first is still being stored, are all confirmed; the same one is sent once', async () => {
+    const sent: string[] = []
+    const open: Array<(error?: Error) => void> = []
+    const client = { call: (_route: string, { params }: { params: { ruleId: string } }) => (sent.push(params.ruleId), new Promise<void>((done, fail) => open.push((e) => (e ? fail(e) : done())))) }
+    let state = IDLE
+    let read = 0
+    const press = confirmPresses(client as never, { orgId: 'o', documentId: 'd' }, async () => void read++, (next) => (state = next(state)))
+    const [a, b, c] = marked().items
+    const all = [press(a!), press(b!), press(a!), press(c!)]
+    expect(sent).toEqual([a!.id, b!.id, c!.id])
+    expect(state.busy).toEqual([a!.id, b!.id, c!.id])
+    open[1]!(new PlatformApiError({ status: 409, code: 'conflict', message: 'no', details: { reason: 'reworded' } }))
+    open[0]!()
+    open[2]!()
+    await Promise.all(all)
+    expect([state.busy, read]).toEqual([[], 3])
+    // what went wrong stays at its rule until that rule is pressed again
+    expect(state.problems).toEqual({ [b!.id]: { key: 'specs.rules.confirm.reworded' } })
+    void press(b!)
+    expect(state.problems).toEqual({})
   })
 
   test('who may confirm: who edits the document, also while it is approved; nobody through a share', () => {
