@@ -68,6 +68,7 @@ describe('the runner rules', () => {
 describe('ARTIFACT_SECRET_RULES', () => {
   const samples: Record<string, string> = {
     'secret.aws-access-key': j('AK', 'IA', 'ABCDEFGHIJKLMNOP'),
+    'secret.aws-secret-key': j('aws_secret', '_access_key=', ALNUM, ALNUM).slice(0, 62),
     'secret.private-key': j('-----BEGIN ', 'RSA PRIVATE KEY', '-----'),
     'secret.api-token': j('sk', '-ant-', ALNUM),
     'secret.sk-key': j('sk', '-ab-', 'Ab1', ALNUM.slice(0, 17)),
