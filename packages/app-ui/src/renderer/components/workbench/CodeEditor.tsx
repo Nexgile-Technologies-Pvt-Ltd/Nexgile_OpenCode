@@ -87,6 +87,8 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
    * in VS Code, so text isn't rewritten under the cursor while typing.
    */
   const save = React.useCallback(async (force = false, reason: 'explicit' | 'auto' | 'autoDelay' = 'explicit') => {
+    // Who may only view the workspace has nothing to save: no refusal of a change that nobody made
+    if (!mayWriteRef.current) return
     const target = pathRef.current
     const editor = editorRef.current
     const model = fileModels.get(target)?.model

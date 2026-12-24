@@ -178,5 +178,12 @@ test.describe('the editor in the web app', () => {
     await expect(page.getByRole('alert').filter({ hasText: en('crash.partNotLoadedTitle') })).toBeVisible()
     await expect(message, 'what was written is still there').toHaveText('a message that is not sent yet')
     await shot(page, 'pane-not-loaded')
+
+    // A reload right after a word was typed keeps that word too (#1113)
+    await message.press('End')
+    await page.keyboard.type(', and a last word')
+    await page.unroute('**/assets/**')
+    await page.reload()
+    await expect(message).toHaveText('a message that is not sent yet, and a last word', { timeout: 90_000 })
   })
 })

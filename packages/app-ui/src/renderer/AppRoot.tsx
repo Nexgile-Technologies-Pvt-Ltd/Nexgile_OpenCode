@@ -16,6 +16,7 @@ import { FloatingInsetsProvider } from '@nexgile/ui'
 import { i18n } from '@nexgile/shared/i18n'
 import { getAppHost } from './host'
 import { reportRootCrash, titleRowInsets } from './host/root'
+import { isLoadFailure } from '@nexgile/ui/lazy-part'
 import { polyfillCountryFlagEmojis } from 'country-flag-emoji-polyfill'
 import countryFlagsFontUrl from 'country-flag-emoji-polyfill/dist/TwemojiCountryFlags.woff2?url'
 import './index.css'
@@ -32,11 +33,13 @@ polyfillCountryFlagEmojis('Twemoji Country Flags', countryFlagsFontUrl)
  * Minimal fallback UI shown when the entire React tree crashes.
  * Sentry.ErrorBoundary captures the error and sends it to Sentry automatically.
  */
-function CrashFallback() {
+function CrashFallback({ error }: { error: unknown }) {
+  // Code that did not arrive is no error of the app (lazyPart, for what is outside its parts)
+  const notLoaded = isLoadFailure(error)
   return (
-    <div className="flex flex-col items-center justify-center h-screen font-sans text-foreground/50 gap-3">
-      <p className="text-base font-medium">{i18n.t('crash.somethingWentWrong')}</p>
-      <p className="text-[13px]">{i18n.t('crash.restartPrompt')}</p>
+    <div role="alert" className="flex flex-col items-center justify-center h-screen px-6 text-center font-sans text-foreground/65 gap-3">
+      <p className="text-base font-medium">{i18n.t(notLoaded ? 'crash.partNotLoadedTitle' : 'crash.somethingWentWrong')}</p>
+      <p className="text-[13px]">{i18n.t(notLoaded ? 'crash.partNotLoaded' : 'crash.restartPrompt')}</p>
       <button
         onClick={() => window.location.reload()}
         className="mt-2 px-4 py-1.5 rounded-md bg-background shadow-minimal text-[13px] text-foreground/70 cursor-pointer"
@@ -73,7 +76,7 @@ export function AppRoot() {
   return (
     <React.StrictMode>
       {windowControls && <WindowsCaptionButtons />}
-      <Sentry.ErrorBoundary fallback={<CrashFallback />} onError={reportRootCrash}>
+      <Sentry.ErrorBoundary fallback={({ error }) => <CrashFallback error={error} />} onError={reportRootCrash}>
         <JotaiProvider>
           <Root insets={insets} />
         </JotaiProvider>
