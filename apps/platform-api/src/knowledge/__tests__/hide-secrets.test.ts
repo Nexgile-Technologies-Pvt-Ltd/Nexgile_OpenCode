@@ -34,6 +34,13 @@ describe('hideInFile', () => {
     expect(JSON.stringify(masked)).not.toContain(AWS)
   })
 
+  test('a password next to its name is hidden like a key: nobody finds it in the search', () => {
+    const { read: masked, refuse } = hideInFile(read([...prose(60), 'User: bench', `Password: ${'Winter-2026'}-bench!`, ...prose(20)].join('\n')))
+    expect(masked.markdown).not.toContain('Winter-2026')
+    expect(masked.report[0]!.places).toEqual(['line 62: a password or a key next to its name'])
+    expect(refuse).toBeNull()
+  })
+
   test('pages and pictures stay where they are when lines above them change their length; a line of a PDF is named by its page', () => {
     const pages = ['one\n\n', `two\n${AWS} and a long line around it that is much longer than the words for it\nend of two\n\n`, 'three\n\n', `${AWS}\nfour`]
     const markdown = pages.join('')

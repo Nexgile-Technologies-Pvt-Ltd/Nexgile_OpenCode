@@ -1125,9 +1125,10 @@ An operator can turn the map off (`specs.knowledge_outline`), or only the senten
 
 A long runbook often holds one line with a password or a key. Nexgile hides that line and reads the rest of the file.
 
-- **What is hidden**: a line with something shaped like a key, a token, or a password in an address, and a private key from its
-  first line to its last. The text says `[line hidden: looks like a secret]` in its place. Search, the agent and coding
-  agents get the text without the line; so do the audit log and our own logs.
+- **What is hidden**: a line with something shaped like a key, a token, or a password in an address; a line that names a password
+  or a key and then says it, such as `Password: …` or `API key = …`; and a private key from its first line to its last. The
+  text says `[line hidden: looks like a secret]` in its place. Search, the agent and coding agents get the text without the
+  line; so do the audit log and our own logs.
 - **What the file says**: it is **Ready** and has the note **Places in this file that look like a secret are hidden (1)**. **Details**
   names each place and what it looks like, such as `line 88: an AWS access key`, or `page 4, line 3` for a PDF. It never says
   the secret.
@@ -1146,8 +1147,9 @@ files that are here stay. After it was turned off, **Retry** on a refused file r
 (`org.refuse_secret_files_changed`), and so is each file with hidden lines (`specs.knowledge.lines_hidden`: the kind of secret and the
 line, never the value).
 
-The check looks for known shapes. It does not find a password that stands in a sentence like any other word, nor the middle page of
-a private key that covers three scanned pages, and it can hide a made-up example.
+The check looks for known shapes. It does not find a password that stands in a sentence like any other word, one that has no
+digit, no letter or fewer than eight characters, nor the middle page of a private key that covers three scanned pages, and it
+can hide a made-up example.
 
 ## What a file says about itself
 

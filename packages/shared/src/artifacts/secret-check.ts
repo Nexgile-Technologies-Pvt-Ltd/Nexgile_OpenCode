@@ -27,7 +27,7 @@
  */
 
 import { createLogger } from '../utils/debug.ts';
-import { ARTIFACT_SECRET_RULES, credentialLines, credentialsInText, HIDDEN_SECRET_LINE, PLACEHOLDER_PASSWORD, URL_CREDENTIAL, URL_USERINFO, type CredentialLines } from './secret-patterns.ts';
+import { ARTIFACT_SECRET_RULES, credentialLines, credentialsInText, HIDDEN_SECRET_LINE, NAMED_PASSWORD, namedPasswordLines, PLACEHOLDER_PASSWORD, URL_CREDENTIAL, URL_USERINFO, type CredentialLines } from './secret-patterns.ts';
 import { ArtifactStoreError, readArtifactVersion } from './store.ts';
 
 export { ARTIFACT_SECRET_RULES, type ArtifactSecretRule } from './secret-patterns.ts';
@@ -111,11 +111,11 @@ export interface HiddenSecrets {
 /**
  * DRD-9: the text with `HIDDEN_SECRET_LINE` in place of every line that holds what `findSecretsInContent` finds, a private
  * key from its first line to its last. A row of a Markdown table stays one. `keep`: parts of a hidden line that the caller
- * wrote itself, which stay behind the words.
+ * wrote itself, which stay behind the words. `named`: also the lines that say a password next to its name (`namedPasswordLines`).
  *
  * Whoever stores the result checks it again: a secret that this does not see line by line must refuse the whole.
  */
-export function maskSecretLines(content: string, keep?: RegExp): HiddenSecrets {
+export function maskSecretLines(content: string, keep?: RegExp, { named = false }: { named?: boolean } = {}): HiddenSecrets {
   const lines = content.split('\n');
   const found: CredentialLines[] = credentialLines(content);
   for (const { at, decoded } of embeddedTexts(content)) {
@@ -125,6 +125,7 @@ export function maskSecretLines(content: string, keep?: RegExp): HiddenSecrets {
     for (let i = content.indexOf('\n'); i !== -1 && i < at; i = content.indexOf('\n', i + 1)) line += 1;
     found.push(...inside.map(({ rule }) => ({ rule, from: line, to: line })));
   }
+  if (named) found.push(...namedPasswordLines(lines).map(line => ({ rule: NAMED_PASSWORD.id, from: line, to: line })));
   found.sort((a, b) => a.from - b.from || a.to - b.to);
   const places: HiddenPlace[] = [];
   for (const { rule, from, to } of found) {

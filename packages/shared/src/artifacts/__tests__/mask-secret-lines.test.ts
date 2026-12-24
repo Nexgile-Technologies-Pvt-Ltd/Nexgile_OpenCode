@@ -128,4 +128,52 @@ describe('maskSecretLines', () => {
     expect(maskSecretLines(Array.from({ length: 5_000 }, () => KEY_BEGIN).join('\n')).hidden).toBe(5_000);
     expect(performance.now() - started).toBeLessThan(5_000);
   });
+
+  describe('a password next to its name', () => {
+    const named = (line: string) => maskSecretLines(['above', line, 'below'].join('\n'), undefined, { named: true });
+
+    it.each([
+      j('Password: ', 'hunter2-Boiler-998'),
+      j('password = ', 'Winter-2026-bench!'),
+      j('- **WLAN password of the lab:** ', '`Blue-Kettle-77`'),
+      j('user: bench, password: ', 'Winter-2026-bench!', ' (changed in May)'),
+      j('| Kennwort | ', 'Winter2026bench', ' |'),
+      j('DB_PASSWORD=', 'w1nter-b3nch'),
+      j('  "api_key": "', 'k3y0fTh3B0iler', '",'),
+      j('Mot de passe : ', 'Chaudiere-12'),
+    ])('hides "%s"', (line) => {
+      const masked = named(line);
+      expect(hiddenLines(masked.text)).toEqual([2]);
+      expect(masked.places).toEqual([{ rules: ['secret.named-password'], from: 2, to: 2 }]);
+      expect(maskSecretLines(line).hidden).toBe(0);
+    });
+
+    it.each([
+      'Password: required, at least 12 characters',
+      'Password: required',
+      'The password is reset after 3 wrong tries.',
+      'Password length: 12',
+      'password: ${DB_PASSWORD_1}',
+      'password: <your-password-1>',
+      'password = process.env.DB_PASSWORD_2',
+      'password=changeme123',
+      'API keys: see https://wiki.example.com/keys2',
+      'API key: https://wiki.example.com/keys2',
+      'Secret key: ask Marta',
+      'Password rules: ISO27001-A9',
+      'Compass word: north-4-east',
+    ])('leaves "%s"', (line) => {
+      expect(named(line).hidden).toBe(0);
+    });
+
+    it('says what it looks like', () => {
+      expect(secretLabel('secret.named-password')).toBe('a password or a key next to its name');
+    });
+
+    it('looks at a long line of one letter within a moment', () => {
+      const start = performance.now();
+      named(Array.from({ length: 2_000 }, () => 'password '.repeat(33)).join('\n'));
+      expect(performance.now() - start).toBeLessThan(1_500);
+    });
+  });
 });

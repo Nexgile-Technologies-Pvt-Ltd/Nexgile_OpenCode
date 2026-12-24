@@ -48,7 +48,7 @@ export function secretIn(text: string): SecretFinding | null {
 
 /** A text with its secrets hidden; `refuse` when the check still finds one in it. */
 export function hideInText(text: string): { text: string; hidden: HiddenLines[]; refuse: SecretFinding | null } {
-  const masked = maskSecretLines(text, PICTURE_WORDS)
+  const masked = maskSecretLines(text, PICTURE_WORDS, { named: true })
   return { text: masked.text, hidden: masked.places.map(linesOf), refuse: secretIn(masked.text) }
 }
 

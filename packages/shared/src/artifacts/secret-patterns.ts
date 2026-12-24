@@ -47,6 +47,35 @@ export const URL_USERINFO = /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:/@'"<>]{1,64}:([^
 export const PLACEHOLDER_PASSWORD = /^(?:password|passwd|pass|pwd|secret|changeme|example|test|user|username|x+|\*+|\.+|-+|_+)$|^[<{[$%].*|.*[>}\]]$/i;
 export const URL_CREDENTIAL = { id: 'secret.url-credentials', label: 'a password in a connection string or URL' } as const;
 
+/**
+ * A line that names a password or a key and then says it, such as `password = …`, `API key: …` or a row of a table with the
+ * two. The value is one run of at least 8 characters with a letter and a digit, so words about passwords ("Password:
+ * required") are none. Only for files that somebody else wrote, where hiding one line too many costs little
+ * (`maskSecretLines`): in what people write themselves it would refuse every example.
+ */
+export const NAMED_PASSWORD = { id: 'secret.named-password', label: 'a password or a key next to its name' } as const;
+const NAMED_PASSWORD_LINE = new RegExp(
+  [
+    /^(?:.{0,200}[^\p{L}\d])?/u, // what stands before the name: a bullet, a user, the first words of the name
+    /(?:pass(?:word|wort|wd|phrase)|pwd|kennwort|mot de passe|contraseña|(?:client|api|secret|access)[ _-]?(?:key|secret))/u,
+    /(?:\s*\([^)]{1,60}\)|\s(?:of|for|to|für|von|vom|der|des|du|de|pour|para)\s[^:=|]{1,60})?/u, // whose it is
+    /["'`*_]{0,3}\s*[:=|]["'`*_\s]*/u,
+    /(?=[^\s|]*\p{L})(?=[^\s|]*\d)([^\s|"'`]{8,128})/u,
+    /["'`*_]{0,3}[.,;]?(?:\s*\([^)]{0,80}\))?[\s|]*$/u,
+  ].map((part) => part.source).join(''),
+  'iu',
+);
+/** Not a secret: an example, a place to fill in, a variable, a call or an address. */
+const NO_VALUE = /^(?:[<{[$%]|https?:|change-?me|example|your[-_]|xxx)|[>}\])]$|\$\{|\benv\b/i;
+
+/** The lines (from 1) that say a password or a key next to its name. */
+export function namedPasswordLines(lines: readonly string[]): number[] {
+  return lines.flatMap((line, i) => {
+    const value = line.length > 300 ? undefined : NAMED_PASSWORD_LINE.exec(line)?.[1];
+    return value !== undefined && !NO_VALUE.test(value) && !PLACEHOLDER_PASSWORD.test(value) ? [i + 1] : [];
+  });
+}
+
 function lineAt(text: string, index: number): number {
   let line = 1;
   for (let i = 0; i < index; i++) if (text.charCodeAt(i) === 10) line++;
@@ -154,5 +183,6 @@ export const HIDDEN_SECRET_LINE = '[line hidden: looks like a secret]';
 /** What a rule looks for, in words ("an AWS access key"); the rule itself when it is not known. */
 export function secretLabel(rule: string): string {
   if (rule === URL_CREDENTIAL.id) return URL_CREDENTIAL.label;
+  if (rule === NAMED_PASSWORD.id) return NAMED_PASSWORD.label;
   return ARTIFACT_SECRET_RULES.find(r => r.id === rule)?.label ?? rule;
 }
