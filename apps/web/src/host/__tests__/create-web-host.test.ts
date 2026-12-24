@@ -5,7 +5,10 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
-import { setupI18n } from '@nexgile/shared/i18n'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { installAppHost, resetAppHostForTests } from '@/host'
+import { createTestHost } from '@/host/test'
+import { channelMinRole } from '../shared-app-host'
 import { HOST_UNAVAILABLE, HostFeatureUnavailableError } from '../hidden-methods'
 import { WEB_CLIENT_CAPABILITIES } from '../client-capabilities'
 import { isConnectionLoss, LEAVING_GRACE_MS, VIEW_ONLY_TOAST_ID } from '../create-web-host'
@@ -384,6 +387,28 @@ describe('large files through storage (WEB-14)', () => {
     expect(calls.map(([id]) => id)).toEqual(['fileTransfers.create', 'objects.complete', 'objects.get'])
     expect((calls[0]![1] as { params: unknown }).params).toEqual({ orgId: ORG, workspaceId: PLATFORM_WS })
     expect(client.invoked.find(([channel]) => channel === 'file:importTransfer')).toEqual(['file:importTransfer', ['runner-ws', { transferId: 'transfer-1', dir: 'uploads' }]])
+  })
+
+  test('a screen\'s own "Add files…" picks and uploads in this tab, with no request the runner would have to wait for', async () => {
+    const { api, client, calls } = cloudHost(true)
+    await api.switchWorkspace('runner-ws')
+    expect(await api.openFileDialog({ purpose: 'library' })).toEqual(['/work/.nexgile/uploads/u1/data.csv'])
+    expect(calls.map(([id]) => id)).toEqual(['fileTransfers.create', 'objects.complete', 'objects.get'])
+    expect(client.invoked.map(([channel]) => channel)).not.toContain('file:openDialog')
+  })
+
+  test('a viewer is told so before choosing a file, and nothing is sent', async () => {
+    const { api, client, calls, page } = cloudHost(true)
+    await api.switchWorkspace('runner-ws')
+    installAppHost({ ...createTestHost({ workspaceAccess: 'viewer' }), minRoleOf: channelMinRole })
+    try {
+      expect(await api.openFileDialog()).toEqual([])
+      expect(page.toasts.map(toast => toast.message)).toEqual([i18n.t('cloud.workspace.viewOnlyRefused')])
+      expect(calls).toEqual([])
+      expect(client.invoked.map(([channel]) => channel)).toEqual(['window:switchWorkspace'])
+    } finally {
+      resetAppHostForTests()
+    }
   })
 
   test('opening a large file downloads it through a signed link the page follows', async () => {

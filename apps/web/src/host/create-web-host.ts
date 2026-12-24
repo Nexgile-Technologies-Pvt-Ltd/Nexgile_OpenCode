@@ -35,7 +35,7 @@ import type { HostCapabilities } from '@/host/types'
 import { i18n } from '@nexgile/shared/i18n'
 import { createAvailability, type RunnerKind, type WebHostAvailability } from './availability'
 import { installCallCounter } from './call-counter'
-import { registerClientCapabilities, UPLOAD_TO_WORKSPACE, WEB_CLIENT_CAPABILITIES, type PickedFile } from './client-capabilities'
+import { openFileDialogMethod, registerClientCapabilities, UPLOAD_TO_WORKSPACE, WEB_CLIENT_CAPABILITIES, type ClientCapabilityDeps, type PickedFile } from './client-capabilities'
 import type { WebCrashReporter } from './crash'
 import { hiddenMethod } from './hidden-methods'
 import { createProviderSignIns, type ProviderSignInDeps, type ProviderSignIns } from './sign-ins'
@@ -64,6 +64,7 @@ import { browserPage, browserPickFiles } from './page'
 import { webCrashReporter } from './shell-host'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { FileStat } from '@nexgile/shared/protocol'
+import { hostRoleAllows, peekAppHost } from '@/host'
 import { downloadBytes } from '@/lib/browser-download'
 import { isForbiddenRole } from '@/lib/feature-disabled'
 import { roleRefusalKey } from './role-refusal'
@@ -355,6 +356,26 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     openTab: url => page.openTab(url),
     log,
   })
+  const capabilityDeps: ClientCapabilityDeps = {
+    page,
+    log,
+    files,
+    confirmHandler: confirmDialog.current,
+    windowConfirm: deps.windowConfirm ?? (message => window.confirm(message)),
+    pickFiles: deps.pickFiles ?? browserPickFiles(page, { offer: i18n.t('web.host.chooseFilesOffer'), choose: i18n.t('web.host.chooseFiles') }),
+    upload: (workspaceId, file) => rpc.invoke(UPLOAD_TO_WORKSPACE, workspaceId, file) as Promise<{ path: string }>,
+    workspaceId: () => context.workspace.id,
+    maxMessageBytes: () => client.getConnectionState().maxMessageBytes,
+    report: (error, report) => crash.captureException(error, report),
+    largeFiles: large,
+    breadcrumb,
+  }
+  // A viewer adds no files: the words a refused call has (above), before the person chose anything
+  const refuseViewerPick = () => {
+    if (hostRoleAllows(peekAppHost(), RPC_CHANNELS.file.OPEN_DIALOG)) return false
+    page.toast({ id: VIEW_ONLY_TOAST_ID, kind: 'error', message: i18n.t('cloud.workspace.viewOnlyRefused', hostWording()) })
+    return true
+  }
   const groups: WebHostMethods[] = [
     runtimeMethods,
     transportMethods,
@@ -365,6 +386,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     colorThemeMethods(),
     frameThemeMethods,
     dialogMethods,
+    () => ({ openFileDialog: openFileDialogMethod(capabilityDeps, refuseViewerPick) }),
     openUrlMethods,
     notifications.methods,
     badgeMethods(),
@@ -393,20 +415,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     }
   }
 
-  registerClientCapabilities(client, {
-    page,
-    log,
-    files,
-    confirmHandler: confirmDialog.current,
-    windowConfirm: deps.windowConfirm ?? (message => window.confirm(message)),
-    pickFiles: deps.pickFiles ?? browserPickFiles(page, { offer: i18n.t('web.host.chooseFilesOffer'), choose: i18n.t('web.host.chooseFiles') }),
-    upload: (workspaceId, file) => rpc.invoke(UPLOAD_TO_WORKSPACE, workspaceId, file) as Promise<{ path: string }>,
-    workspaceId: () => context.workspace.id,
-    maxMessageBytes: () => client.getConnectionState().maxMessageBytes,
-    report: (error, report) => crash.captureException(error, report),
-    largeFiles: large,
-    breadcrumb,
-  })
+  registerClientCapabilities(client, capabilityDeps)
 
   // The terminal's and the Browser panel's steps for the next crash report (WEB-08): codes and reasons only
   const removeWorkspaceBreadcrumbs = setWorkspaceBreadcrumbSink(crumb =>

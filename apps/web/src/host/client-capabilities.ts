@@ -22,7 +22,9 @@
  *   (`purpose: 'library'`) is first checked against the Library's limits (100 files, 480 MB each,
  *   2 GB in all), and refused whole with the Library's own words. A failed upload says so
  *   (`web.host.uploadFailed`) and the others still go. Failures are reported with the area, the
- *   code and the size rounded to 1 MB, never the file's name.
+ *   code and the size rounded to 1 MB, never the file's name. A screen's own "Add files…"
+ *   (`openFileDialog`) picks and uploads the same way without asking the runner first, so an
+ *   upload that goes on after the connection was lost still ends where the person wanted the file.
  */
 import { WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client'
 import { i18n } from '@nexgile/shared/i18n'
@@ -149,6 +151,82 @@ const errorCode = (error: unknown): string => {
   return typeof code === 'string' && code ? code : 'unknown'
 }
 
+/** The browser's file chooser, then each file uploaded to the workspace; answers the runner paths. */
+async function pickAndUpload(deps: ClientCapabilityDeps, spec: FileDialogSpec): Promise<PickedPaths> {
+  const { page, log } = deps
+  const properties = Array.isArray(spec?.properties) ? spec.properties : []
+  if (properties.includes('openDirectory')) {
+    log('[web-host] A folder pick was asked of the tab: folders on the runner are picked with the folder browser')
+    return { canceled: true, filePaths: [] }
+  }
+  const workspaceId = deps.workspaceId()
+  if (!workspaceId) return { canceled: true, filePaths: [] }
+  const picked = await deps.pickFiles({ multiple: properties.includes('multiSelections'), accept: acceptFromFilters(spec?.filters) })
+  if (!picked || picked.length === 0) return { canceled: true, filePaths: [] }
+
+  // A Library pick that breaks its limits is refused whole, before any byte goes (WEB-14)
+  if (spec?.purpose === 'library') {
+    const problem = libraryPickProblem(picked)
+    if (problem) {
+      page.toast({ kind: 'error', message: problem.message })
+      log(`[web-host] A Library pick was refused (${problem.code})`)
+      return { canceled: true, filePaths: [] }
+    }
+  }
+
+  const limit = maxAttachmentBytes(deps.maxMessageBytes() ?? DEFAULT_MAX_MESSAGE_BYTES)
+  const large = deps.largeFiles?.()
+  const paths: string[] = []
+  for (const file of picked) {
+    if (file.size > limit) {
+      if (large?.available() && typeof file.slice === 'function') {
+        if (file.size > WORKSPACE_UPLOAD_MAX_BYTES) {
+          page.toast({ kind: 'error', message: i18n.t('web.files.upload.tooLarge', { name: file.name, limit: formatAttachmentBytes(WORKSPACE_UPLOAD_MAX_BYTES) }) })
+          continue
+        }
+        const path = await uploadWithNotice(file as PickedFile & { slice: NonNullable<PickedFile['slice']> }, large, { page, breadcrumb: crumb => deps.breadcrumb?.(crumb) })
+        if (path) paths.push(path)
+        continue
+      }
+      page.toast({ kind: 'error', message: i18n.t('web.host.fileTooLarge', { name: file.name, limit: formatAttachmentBytes(limit) }) })
+      continue
+    }
+    try {
+      const base64 = bytesToBase64(new Uint8Array(await file.arrayBuffer()))
+      const { path } = await deps.upload(workspaceId, { name: file.name, base64, ...(typeof file.lastModified === 'number' ? { lastModified: file.lastModified } : {}) })
+      paths.push(path)
+    } catch (error) {
+      page.toast({ kind: 'error', message: i18n.t('web.host.uploadFailed', { name: file.name }), description: error instanceof Error ? error.message : undefined })
+      const code = errorCode(error)
+      log(`[web-host] An upload failed (${code})`)
+      deps.report(error, { tags: { area: 'files', code }, extra: { sizeMb: Math.round(file.size / 1_000_000) } })
+    }
+  }
+  return { canceled: paths.length === 0, filePaths: paths }
+}
+
+/** What a pick of files answers: Electron's OpenDialogReturnValue, with the runner's paths. */
+export interface PickedPaths {
+  canceled: boolean
+  filePaths: string[]
+}
+
+/**
+ * The shared app's `openFileDialog` in the browser: the choice and its uploads happen in this tab, and the screen gets
+ * the paths, as from the runner's `file:openDialog` (which asks this tab through `client:openFileDialog`). `refuse` answers
+ * true once it told a person whose role adds no files (a viewer): no chooser then.
+ */
+export function openFileDialogMethod(deps: ClientCapabilityDeps, refuse: () => boolean = () => false): ElectronAPI['openFileDialog'] {
+  return async (options) => {
+    if (refuse()) return []
+    const picked = await pickAndUpload(deps, {
+      properties: ['openFile', 'multiSelections'],
+      ...(options?.purpose === 'library' ? { purpose: 'library' } : {}),
+    })
+    return picked.filePaths
+  }
+}
+
 export function registerClientCapabilities(client: CapabilityRegistry, deps: ClientCapabilityDeps): void {
   const { page, log } = deps
 
@@ -178,55 +256,5 @@ export function registerClientCapabilities(client: CapabilityRegistry, deps: Cli
     deps.files.runnerShowInFolder(path)
   })
 
-  client.handleCapability(CLIENT_OPEN_FILE_DIALOG, async (spec: FileDialogSpec = {}) => {
-    const properties = Array.isArray(spec?.properties) ? spec.properties : []
-    if (properties.includes('openDirectory')) {
-      log('[web-host] A folder pick was asked of the tab: folders on the runner are picked with the folder browser')
-      return { canceled: true, filePaths: [] }
-    }
-    const workspaceId = deps.workspaceId()
-    if (!workspaceId) return { canceled: true, filePaths: [] }
-    const picked = await deps.pickFiles({ multiple: properties.includes('multiSelections'), accept: acceptFromFilters(spec?.filters) })
-    if (!picked || picked.length === 0) return { canceled: true, filePaths: [] }
-
-    // A Library pick that breaks its limits is refused whole, before any byte goes (WEB-14)
-    if (spec?.purpose === 'library') {
-      const problem = libraryPickProblem(picked)
-      if (problem) {
-        page.toast({ kind: 'error', message: problem.message })
-        log(`[web-host] A Library pick was refused (${problem.code})`)
-        return { canceled: true, filePaths: [] }
-      }
-    }
-
-    const limit = maxAttachmentBytes(deps.maxMessageBytes() ?? DEFAULT_MAX_MESSAGE_BYTES)
-    const large = deps.largeFiles?.()
-    const paths: string[] = []
-    for (const file of picked) {
-      if (file.size > limit) {
-        if (large?.available() && typeof file.slice === 'function') {
-          if (file.size > WORKSPACE_UPLOAD_MAX_BYTES) {
-            page.toast({ kind: 'error', message: i18n.t('web.files.upload.tooLarge', { name: file.name, limit: formatAttachmentBytes(WORKSPACE_UPLOAD_MAX_BYTES) }) })
-            continue
-          }
-          const path = await uploadWithNotice(file as PickedFile & { slice: NonNullable<PickedFile['slice']> }, large, { page, breadcrumb: crumb => deps.breadcrumb?.(crumb) })
-          if (path) paths.push(path)
-          continue
-        }
-        page.toast({ kind: 'error', message: i18n.t('web.host.fileTooLarge', { name: file.name, limit: formatAttachmentBytes(limit) }) })
-        continue
-      }
-      try {
-        const base64 = bytesToBase64(new Uint8Array(await file.arrayBuffer()))
-        const { path } = await deps.upload(workspaceId, { name: file.name, base64, ...(typeof file.lastModified === 'number' ? { lastModified: file.lastModified } : {}) })
-        paths.push(path)
-      } catch (error) {
-        page.toast({ kind: 'error', message: i18n.t('web.host.uploadFailed', { name: file.name }), description: error instanceof Error ? error.message : undefined })
-        const code = errorCode(error)
-        log(`[web-host] An upload failed (${code})`)
-        deps.report(error, { tags: { area: 'files', code }, extra: { sizeMb: Math.round(file.size / 1_000_000) } })
-      }
-    }
-    return { canceled: paths.length === 0, filePaths: paths }
-  })
+  client.handleCapability(CLIENT_OPEN_FILE_DIALOG, (spec: FileDialogSpec = {}) => pickAndUpload(deps, spec))
 }

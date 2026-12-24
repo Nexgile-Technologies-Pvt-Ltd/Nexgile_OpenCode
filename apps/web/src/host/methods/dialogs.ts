@@ -8,8 +8,8 @@
  *   shared screens open the runner-folder browser instead (`useDirectoryPicker`), so this is
  *   reached only by a screen that forgot to, and answers like a cancelled dialog.
  *
- * Picking files goes through the runner's `file:openDialog`, which asks this tab through
- * `client:openFileDialog` (`client-capabilities.ts`).
+ * Picking files (`openFileDialog`) is `client-capabilities.ts`'s, beside the runner's own
+ * `client:openFileDialog`.
  */
 import { downloadTextFile } from '@/lib/browser-download'
 import type { WebHostMethods } from './types'

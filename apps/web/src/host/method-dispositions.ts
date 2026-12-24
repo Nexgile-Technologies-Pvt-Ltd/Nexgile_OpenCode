@@ -280,7 +280,7 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   submitFeedback: LATER('OPS-09'),
   getFeedbackStatus: LATER('OPS-09'),
   // file (3)
-  openFileDialog: RUNNER,
+  openFileDialog: BROWSER,
   readUserAttachment: RUNNER,
   // WEB-09: the preview reads the page's files through the runner and puts them inside the page (`inlinePreviewAssets`)
   grantHtmlPreviewFolder: REPLACED,

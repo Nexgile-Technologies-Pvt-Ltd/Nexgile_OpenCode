@@ -730,6 +730,12 @@ export class WsRpcClient implements RpcClient {
   }
 
   private async onServerRequest(envelope: MessageEnvelope): Promise<void> {
+    // The answer belongs to the connection that asked. After a drop (a dialog was open, an upload ran on) the server has
+    // given the request up, and Nexgile Cloud's gateway closes a connection that answers what it never asked.
+    const asked = this.ws
+    const answer = (response: MessageEnvelope) => {
+      if (this.ws === asked) this.trySendEnvelope(asked, response)
+    }
     const handler = this.capabilityHandlers.get(envelope.channel!)
     if (!handler) {
       const response: MessageEnvelope = {
@@ -738,7 +744,7 @@ export class WsRpcClient implements RpcClient {
         channel: envelope.channel,
         error: { code: 'CHANNEL_NOT_FOUND', message: `No handler for: ${envelope.channel}` },
       }
-      this.trySendEnvelope(this.ws, response)
+      answer(response)
       return
     }
 
@@ -750,7 +756,7 @@ export class WsRpcClient implements RpcClient {
         channel: envelope.channel,
         result,
       }
-      this.trySendEnvelope(this.ws, response)
+      answer(response)
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       const rawCode = (err as { code?: unknown } | null)?.code
@@ -761,7 +767,7 @@ export class WsRpcClient implements RpcClient {
         channel: envelope.channel,
         error: { code, message },
       }
-      this.trySendEnvelope(this.ws, response)
+      answer(response)
     }
   }
 

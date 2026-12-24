@@ -92,3 +92,51 @@ describe('WsRpcClient after a close', () => {
     expect(FakeSocket.made).toHaveLength(2)
   })
 })
+
+describe('WsRpcClient answering the server', () => {
+  /** What the server asks the page, over `socket`, and the answers the page sent on it. */
+  const ask = (socket: FakeSocket, id: string) => socket.onmessage?.({ data: JSON.stringify({ id, type: 'request', channel: 'client:test', args: [] }) })
+  const answers = (socket: FakeSocket) => socket.sent.map(sent => JSON.parse(sent) as { type: string; id: string }).filter(sent => sent.type === 'response').map(sent => sent.id)
+
+  /** A client whose `client:test` waits until the test settles it, as a dialog waits for the person. */
+  function waiting() {
+    const c = client()
+    let settle: { resolve: (value: unknown) => void; reject: (error: Error) => void } | undefined
+    c.handleCapability('client:test', () => new Promise((resolve, reject) => { settle = { resolve, reject } }))
+    c.connect()
+    FakeSocket.made[0]!.accept('c1')
+    return { c, settle: () => settle! }
+  }
+
+  test('an answer goes to the connection that asked', async () => {
+    const { settle } = waiting()
+    ask(FakeSocket.made[0]!, 'r1')
+    settle().resolve('yes')
+    await Bun.sleep(0)
+    expect(answers(FakeSocket.made[0]!)).toEqual(['r1'])
+  })
+
+  test('an answer or a failure that comes after a reconnect is not sent on the new connection', async () => {
+    for (const outcome of ['resolve', 'reject'] as const) {
+      FakeSocket.made = []
+      const { c, settle } = waiting()
+      ask(FakeSocket.made[0]!, 'r1')
+      FakeSocket.made[0]!.closedBy(4103, 'runner_closed')
+      c.reconnectNow()
+      const again = FakeSocket.made.at(-1)!
+      again.accept('c2')
+      expect(c.isConnected).toBe(true)
+
+      if (outcome === 'resolve') settle().resolve('yes')
+      else settle().reject(new Error('gone'))
+      await Bun.sleep(0)
+      expect(answers(again)).toEqual([])
+
+      // What the new connection asks is answered there
+      ask(again, 'r2')
+      settle().resolve('yes')
+      await Bun.sleep(0)
+      expect(answers(again)).toEqual(['r2'])
+    }
+  })
+})
