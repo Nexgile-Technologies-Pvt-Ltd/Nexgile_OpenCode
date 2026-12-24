@@ -2893,6 +2893,37 @@ describe.skipIf(!throwawayConfigDir)('BrowserPaneManager and the project .nexgil
     expect(manager.checkSitePolicy('https://docs.project.example/', instance).allowed).toBe(false)
     expect(manager.checkSitePolicy('https://tracker.project.example/x', instance).allowed).toBe(false)
   })
+
+  it('a sign-in forgotten in Settings > Browser is no longer named as saved by the open session', async () => {
+    const { addTrustedFolder } = await import('@nexgile/shared/config/trusted-folders')
+    const { approveBrowserProjectFile, describeBrowserProjectFile } = await import('@nexgile/shared/config/browser-project-approval')
+    const { saveBrowserSignIn } = await import('@nexgile/shared/config/browser-credentials')
+    const signIns = await import('../browser-pane-manager/sign-ins')
+    nodeFs.writeFileSync(nodePath.join(folder, '.nexgile', 'browser.json'), JSON.stringify({
+      environments: { staging: { kind: 'staging', url: 'https://staging.project.example' } },
+    }))
+    addTrustedFolder(folder)
+    approveBrowserProjectFile(folder, describeBrowserProjectFile(folder).digest)
+    manager.createInstance('proj-1')
+    manager.bindSession('proj-1', 'sess-project')
+    const instance = (manager as any).instances.get('proj-1')
+    await saveBrowserSignIn({ folder, environment: 'staging', kind: 'staging', session: instance.browserSession, cookies: 0, sites: [], state: { cookies: [] } })
+    instance.currentUrl = 'https://staging.project.example/home'
+    instance.pageView.webContents.getURL = () => instance.currentUrl
+    await signIns.prepareNavigation.call(manager, instance, instance.currentUrl)
+    signIns.notePageCommitted.call(manager, instance)
+    expect(signIns.signInInfo(instance)?.saved).toBeDefined()
+
+    const events: string[] = []
+    manager.onStateChange(info => events.push(info.id))
+    manager.signInsForgotten({ folder, environment: 'other' })
+    manager.signInsForgotten({ folder: `${folder}-2` })
+    expect(signIns.signInInfo(instance)?.saved).toBeDefined()
+    expect(events).toEqual([])
+    manager.signInsForgotten({ folder, environment: 'staging', session: instance.browserSession })
+    expect(signIns.signInInfo(instance)).toBeUndefined()
+    expect(events).toEqual(['proj-1'])
+  })
 })
 
 describe.skipIf(!throwawayConfigDir)('BrowserPaneManager and the Settings > Browser switches', () => {

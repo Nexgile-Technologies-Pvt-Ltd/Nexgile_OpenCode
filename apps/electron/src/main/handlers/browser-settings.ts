@@ -29,5 +29,6 @@ export function registerBrowserSettingsHandlers(server: RpcServer, deps: Handler
     // "Use the browser installed on this machine" decides whether the Chrome connection listens.
     afterSet: () => getChromeBrowserBridge()?.apply(),
     afterProjectFileChange: () => deps.browserPaneManager?.recheckOpenPages(),
+    afterSignInsForgotten: which => deps.browserPaneManager?.signInsForgotten(which),
   })
 }

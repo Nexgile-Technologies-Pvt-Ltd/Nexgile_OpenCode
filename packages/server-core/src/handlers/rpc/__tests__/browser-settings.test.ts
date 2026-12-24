@@ -84,6 +84,7 @@ const DESKTOP_HOST = `{
   checkBrowser: async () => { hostCalls.push(['check']); return { browser: 'chrome', chromiumVersion: '1', chromeConnected: true, useSystemChrome: true } },
   afterSet: async () => { hostCalls.push(['afterSet', pushed.length]) },
   afterProjectFileChange: () => { hostCalls.push(['afterProjectFileChange']) },
+  afterSignInsForgotten: (which) => { hostCalls.push(['afterSignInsForgotten', which]) },
 }`
 
 const STAGING_FILE = { sites: ['docs.example.com'], environments: { staging: { kind: 'staging', url: 'https://staging.example.com', accounts: { admin: { email: 'admin@example.com', password: 'secret:staging-admin' } } } } }
@@ -228,5 +229,21 @@ describe('browser settings handlers (server-core)', () => {
       out(await call('browser-settings:list-sign-ins', 'w1'))
     `)
     expect(lines.map(line => JSON.parse(line))).toEqual([['main', 'other'], ['other'], 'error: Invalid sign-in', [], []])
+  })
+
+  it('a forgotten sign-in is told to the host, so that the open browsers stop naming it; a refused one is not', () => {
+    const s = setup(STAGING_FILE)
+    const lines = run(s, DESKTOP_HOST, `
+      await fail(() => call('browser-settings:forget-sign-in', 'w1', 'staging', 3))
+      out(hostCalls)
+      await call('browser-settings:forget-sign-in', 'w1', 'staging', 'main')
+      await call('browser-settings:forget-all-sign-ins', 'w1')
+      out(hostCalls)
+    `)
+    expect(JSON.parse(lines[0]!)).toEqual([])
+    expect(JSON.parse(lines[1]!)).toEqual([
+      ['afterSignInsForgotten', { folder: s.project, environment: 'staging', session: 'main' }],
+      ['afterSignInsForgotten', { folder: s.project }],
+    ])
   })
 })

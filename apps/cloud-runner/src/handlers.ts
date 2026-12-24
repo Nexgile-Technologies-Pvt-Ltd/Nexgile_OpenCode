@@ -131,6 +131,7 @@ export function registerRunnerHandlers(
   registerRunnerBrowserSettingsHandlers(guarded, {
     ...(options.chromiumVersion ? { chromiumVersion: options.chromiumVersion } : {}),
     ...(options.browserSettings?.checkouts ? { checkouts: options.browserSettings.checkouts } : {}),
+    signInsForgotten: which => options.browser.signInsForgotten?.(which),
   })
   // RUN-14: the Browser panel (no windows: dock, undock and focus do nothing) and the live view, on the
   // same guard as every other channel (input and set-view-size need editor; the rest as the table says)

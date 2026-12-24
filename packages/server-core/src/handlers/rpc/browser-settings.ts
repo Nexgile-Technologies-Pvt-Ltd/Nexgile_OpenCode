@@ -14,6 +14,7 @@
  * - `afterSet`: after `SET` (the desktop applies the settings to the person's Chrome).
  * - `afterProjectFileChange`: after an approval or revocation (the desktop checks its open pages
  *   again; the runner's site rules read the approvals again on their own).
+ * - `afterSignInsForgotten`: after "Forget" or "Forget all": the bar of an open browser that names the sign-in goes.
  *
  * `CHANGED` goes to every client (`{ to: 'all' }`). Every change applies to the host's browser at once
  * (the site lists of open pages, the agent's tools on its next turn).
@@ -66,12 +67,20 @@ export interface BrowserProjectFileLocation {
   path: string
 }
 
+/** Saved sign-ins that were forgotten: one, or every one of the folder. */
+export interface ForgottenSignIns {
+  folder: string
+  environment?: string
+  session?: string
+}
+
 export interface BrowserSettingsHost {
   /** Opens the file in an editor; answers an error text, or '' when it opened (Electron's `shell.openPath`). */
   openProjectFile?: (path: string) => Promise<string>
   checkBrowser: () => BrowserCheckResult | Promise<BrowserCheckResult>
   afterSet?: () => unknown
   afterProjectFileChange?: () => unknown
+  afterSignInsForgotten?: (which: ForgottenSignIns) => unknown
   /** The folder a workspace's browser.json lives in (default: `browserProjectFolder`). */
   projectFolder?: (workspaceId: unknown) => string | null
 }
@@ -190,12 +199,15 @@ export function registerBrowserSettingsHandlers(server: RpcServer, host: Browser
     const { forgetBrowserSignIn, listBrowserSignIns } = await import('@nexgile/shared/config/browser-credentials')
     const folder = requireFolder(workspaceId)
     await forgetBrowserSignIn(folder, environment, session)
+    host.afterSignInsForgotten?.({ folder, environment, session })
     return listBrowserSignIns(folder)
   })
 
   server.handle(RPC_CHANNELS.browserSettings.FORGET_ALL_SIGN_INS, async (_ctx, workspaceId: unknown) => {
     const { forgetAllBrowserSignIns } = await import('@nexgile/shared/config/browser-credentials')
-    await forgetAllBrowserSignIns(requireFolder(workspaceId))
+    const folder = requireFolder(workspaceId)
+    await forgetAllBrowserSignIns(folder)
+    host.afterSignInsForgotten?.({ folder })
     return []
   })
 }

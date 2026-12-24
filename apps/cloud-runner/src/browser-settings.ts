@@ -31,6 +31,7 @@ import {
   browserProjectFolder,
   registerBrowserSettingsHandlers,
   type BrowserCheckResult,
+  type ForgottenSignIns,
 } from '@nexgile/server-core/handlers/rpc/browser-settings'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { CLOUD_SECRET_KEY_MAX, isCloudSecretKey } from '@nexgile/shared/config/browser-secret-key'
@@ -71,6 +72,8 @@ export interface RunnerBrowserSettingsOptions {
   chromiumVersion?: () => string | null
   /** The connected repositories' checkouts, where the project file is read (default: none). */
   checkouts?: () => BrowserSettingsCheckout[]
+  /** Saved sign-ins were forgotten: the open browsers stop naming them. */
+  signInsForgotten?: (which: ForgottenSignIns) => void
 }
 
 /** The `browser-settings` channels and `settings:setBrowserSitePolicy` on the runner. */
@@ -78,6 +81,7 @@ export function registerRunnerBrowserSettingsHandlers(server: RpcServer, options
   registerBrowserSettingsHandlers(server, {
     checkBrowser: () => cloudBrowserCheck(options.chromiumVersion?.() ?? null),
     projectFolder: cloudWorkspaceProjectFolder(options.checkouts ?? (() => [])),
+    ...(options.signInsForgotten ? { afterSignInsForgotten: options.signInsForgotten } : {}),
   })
   server.handle(RPC_CHANNELS.settings.SET_BROWSER_SITE_POLICY, async (_ctx, policy: BrowserSitePolicy) => {
     const { setBrowserSitePolicy } = await import('@nexgile/shared/config/storage')

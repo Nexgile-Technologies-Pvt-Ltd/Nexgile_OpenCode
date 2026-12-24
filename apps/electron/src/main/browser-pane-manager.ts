@@ -22,6 +22,7 @@ import type {
   BrowserInstanceInfo,
 } from '@nexgile/app-ui/shared/types'
 import type { IBrowserPanelHost, BrowserInstanceSnapshot, BrowserClickResult, BrowserTypeResult } from '@nexgile/server-core/handlers'
+import type { ForgottenSignIns } from '@nexgile/server-core/handlers/rpc/browser-settings'
 import type { BrowserCapabilityRequest, ScreenshotResultWire } from '@nexgile/server-core/transport'
 import {
   VITE_DEV_SERVER_URL,
@@ -629,6 +630,11 @@ export class BrowserPaneManager implements IBrowserPanelHost<BrowserWindow> {
   /** Save, Not now or Forget from the Browser panel's sign-in bar. */
   signInAction(id: string, action: signIns.BrowserSignInAction): Promise<{ ok: boolean; error?: string }> {
     return signIns.signInAction.call(this, id, action)
+  }
+
+  /** Saved sign-ins were forgotten in Settings > Browser. */
+  signInsForgotten(which: ForgottenSignIns): void {
+    signIns.signInsForgotten.call(this, which)
   }
 
   /** A browser result with every test-account value the agent typed replaced by its name. */

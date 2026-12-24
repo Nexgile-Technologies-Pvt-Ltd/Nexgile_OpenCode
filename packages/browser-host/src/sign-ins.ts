@@ -23,6 +23,7 @@ import {
 } from '@nexgile/shared/config/browser-credentials'
 import { cookieBelongsToEnvironment, environmentForUrl, testAccountsNote, unapprovedAccountsNote } from '@nexgile/shared/config/browser-test-accounts'
 import { projectTestAccountsNote, type TypedSecretsProject } from '@nexgile/server-core/browser/typed-secrets'
+import type { ForgottenSignIns } from '@nexgile/server-core/handlers/rpc/browser-settings'
 import type { BrowserSignInInfo } from '@nexgile/shared/protocol'
 import type { BrowserHostLog } from './log'
 import type { BrowserMetrics } from './metrics'
@@ -366,6 +367,19 @@ export class SignIns {
     this.host.log.info(`browser.sign_in saved env=${environment.name} session=${browser.browserSession} cookies=${data.cookies.length} origins=${data.origins.length} instance=${browser.id}`)
     this.host.changed(browser)
     return { ok: true }
+  }
+
+  /** Forgotten in Settings > Browser: a browser that still names the sign-in as saved stops doing so. */
+  forgotten(browser: SignInBrowser, which: ForgottenSignIns): void {
+    const state = this.states.get(browser.id)
+    if (!state || (which.session !== undefined && which.session !== browser.browserSession)) return
+    const held = [...state.signIns.values()].filter(record => record.saved && (which.environment === undefined || which.environment === record.environment))
+    if (held.length === 0 || this.projectOf(browser)?.folder !== which.folder) return
+    for (const record of held) {
+      delete record.saved
+      delete record.restored
+    }
+    this.host.changed(browser)
   }
 
   /** A closed browser forgets what it held (the saved sign-in stays in the store). */

@@ -12,6 +12,7 @@
  * which only the cloud's host serves; the desktop shows its native view and never sends them.
  */
 
+import type { ForgottenSignIns } from './rpc/browser-settings'
 import type {
   BrowserAnnotateCapture,
   BrowserDiagnostic,
@@ -83,6 +84,8 @@ export interface IBrowserPanelHost<TWindow = unknown> extends IBrowserPaneManage
   takeoverPanelAction(id: string, action: BrowserTakeoverPanelAction, caller?: BrowserPanelCaller): void
   answerPageCard(id: string, answer: BrowserPageCardAnswer, caller?: BrowserPanelCaller): Promise<{ ok: boolean; result?: string }>
   signInAction(id: string, action: BrowserPanelSignInAction): Promise<{ ok: boolean; error?: string }>
+  /** Saved sign-ins were forgotten in Settings > Browser: the open browsers stop naming them. */
+  signInsForgotten?(which: ForgottenSignIns): void
   getDiagnostics(id: string): BrowserDiagnostic[]
   clearDiagnostics(id: string): void
   getSteps(id: string): BrowserStep[]

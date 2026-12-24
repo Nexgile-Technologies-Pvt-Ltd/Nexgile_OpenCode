@@ -227,6 +227,31 @@ describe('offering and saving a sign-in', () => {
     expect(t2.steps.at(-1)).toBe('Forgot the sign-in saved for staging')
   })
 
+  it('forgotten in Settings > Browser: the open browsers of that folder stop naming the sign-in as saved', async () => {
+    const t = setup()
+    const main = await signInOnStaging(t, 'b1')
+    await t.signIns.action(main, 'save')
+    t.changed.length = 0
+
+    t.signIns.forgotten(main, { folder: '/work/app', environment: 'staging', session: 'other' })
+    t.signIns.forgotten(main, { folder: '/work/app', environment: 'day', session: 'main' })
+    t.signIns.forgotten(main, { folder: '/work/another' })
+    expect(t.signIns.info(main)?.saved).toBeDefined()
+    expect(t.changed).toEqual([])
+
+    t.signIns.forgotten(main, { folder: '/work/app', environment: 'staging', session: 'main' })
+    expect(t.signIns.info(main)).toBeUndefined()
+    expect(t.changed).toEqual(['b1'])
+
+    // "Forget all" names the folder alone, and finds nothing left to say about a browser that kept none
+    await t.signIns.action(main, 'save')
+    t.changed.length = 0
+    t.signIns.forgotten(main, { folder: '/work/app' })
+    t.signIns.forgotten(main, { folder: '/work/app' })
+    expect(t.signIns.info(main)).toBeUndefined()
+    expect(t.changed).toEqual(['b1'])
+  })
+
   it('a member who hands the browser back signed in is offered to keep it', async () => {
     const t = setup()
     const { context } = fakeContext({ cookies: [cookie('sid', 'staging.example.com')] })

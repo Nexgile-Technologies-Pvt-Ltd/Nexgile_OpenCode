@@ -161,6 +161,7 @@ import { BrowserLiveView, type LiveViewClock } from './live-view'
 import { SILENT_LOG, hostForLog, type BrowserHostLog } from './log'
 import type { BrowserMetrics } from './metrics'
 import { redactingLog, TestAccounts, type BrowserSecretStore, type SecretTypedEvent } from './secrets'
+import type { ForgottenSignIns } from '@nexgile/server-core/handlers/rpc/browser-settings'
 import { SignIns, type SignInStore } from './sign-ins'
 import { BrowserRecordings, describeRecording, openRecorderPage, stoppedOnItsOwn, type BrowserRecordingEvent, type RecorderPage, RECORDING_LIMITS } from './recording'
 import { pageWorkflowContents } from './workflow-contents'
@@ -2159,6 +2160,11 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   /** The panel's sign-in bar: Save, Not now or Forget (RUN-18, `browser-pane:sign-in`). */
   async signInAction(id: string, action: BrowserPanelSignInAction): Promise<{ ok: boolean; error?: string }> {
     return this.signIns.action(this.require(id), action)
+  }
+
+  /** Saved sign-ins were forgotten in Settings > Browser. */
+  signInsForgotten(which: ForgottenSignIns): void {
+    for (const instance of this.instances.values()) this.signIns.forgotten(instance, which)
   }
 
   /** The page's issues (BRW-06): RUN-06's buffer, newest last. */
