@@ -7,6 +7,7 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { HandoverRequest } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { focusPlace } from '../../settings/components/focus-place'
 import { ProblemNotice } from '../../settings/components/ProblemNotice'
 import type { SettingsProblem } from '../../settings/settings-errors'
 import { useLoaded } from '../../settings/components/use-loaded'
@@ -30,11 +31,14 @@ export function HandoverRequestsList({ client, orgId, items, onAnswered }: { cli
   async function answer(request: HandoverRequest, accept: boolean) {
     if (running.current) return
     running.current = true
+    // the question goes away with its answer
+    const pressed = focusPlace(document.activeElement)
     setBusy(request.id)
     setProblem(null)
     try {
       await client.call('handover.requests.answer', { params: { orgId, requestId: request.id }, body: { accept } })
       onAnswered(request, accept)
+      pressed.restore()
     } catch (error) {
       setProblem(handoverProblem(error))
     } finally {
