@@ -28,6 +28,19 @@ describe('markSourceAuthenticated', () => {
     expect(isSourceUsable(source)).toBe(true)
   })
 
+  it('writes nothing when a token of a connected source was refreshed, so no open page loads it again', () => {
+    markSourceAuthenticated(root, SLUG, { signedIn: true })
+    const before = loadSource(root, SLUG)!.config
+    writeFileSync(join(getSourcePath(root, SLUG), 'config.json'), JSON.stringify({ ...before, updatedAt: 1 }))
+    expect(markSourceAuthenticated(root, SLUG)).toBe(true)
+    expect(loadSource(root, SLUG)!.config.updatedAt).toBe(1)
+    // A source that failed is marked, and a person's sign-in always is
+    writeFileSync(join(getSourcePath(root, SLUG), 'config.json'), JSON.stringify({ ...before, updatedAt: 1, connectionStatus: 'needs_auth', connectionError: 'Token refresh failed' }))
+    expect(markSourceAuthenticated(root, SLUG)).toBe(true)
+    expect(loadSource(root, SLUG)!.config).toMatchObject({ connectionStatus: 'connected', isAuthenticated: true })
+    expect(loadSource(root, SLUG)!.config.updatedAt).not.toBe(1)
+  })
+
   it('leaves the switch as it is when only its token was refreshed', () => {
     expect(markSourceAuthenticated(root, SLUG)).toBe(true)
     expect(loadSource(root, SLUG)!.config).toMatchObject({ enabled: false, isAuthenticated: true })

@@ -115,6 +115,10 @@ export function markSourceAuthenticated(
     return false;
   }
 
+  // A token's refresh changes nothing here: written again, every open page would load the source anew, and a token
+  // that lives only minutes is refreshed at each load
+  if (!signedIn && config.isAuthenticated === true && config.connectionStatus === 'connected' && !config.connectionError) return true;
+
   config.isAuthenticated = true;
   config.connectionStatus = 'connected';
   config.connectionError = undefined;

@@ -271,7 +271,14 @@ test.describe('signing a source in from the browser (WEB-16)', () => {
         await shortenFakeTokens(state, 60)
         await approve(popup)
         await expect(panel).toHaveAttribute('data-state', 'connected', { timeout: CONNECTED_WITHIN_MS })
-        expect(await fakeSignIn(state)).toMatchObject({ status: 'active', tokenLifetimeSeconds: 60, exchanges: 1, refreshes: 0 })
+        expect(await fakeSignIn(state)).toMatchObject({ status: 'active', tokenLifetimeSeconds: 60, exchanges: 1 })
+        // The open page asks the source once or twice (its tools, its health), each time with a fresh token; it must not
+        // go on asking, which a page that reloads its source after each refresh does
+        await editor.waitForTimeout(5_000)
+        const settled = (await fakeSignIn(state)).refreshes
+        await editor.waitForTimeout(10_000)
+        expect((await fakeSignIn(state)).refreshes).toBe(settled)
+        expect(settled).toBeLessThanOrEqual(3)
 
         // A chat calls the source's tool: the token was refreshed first, and nothing was refused
         const first = await chat()

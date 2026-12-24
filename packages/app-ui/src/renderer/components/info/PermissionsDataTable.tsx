@@ -105,7 +105,7 @@ function getColumnsWithType(t: TFunction): ColumnDef<PermissionRow>[] {
       cell: ({ row }) => (
         <div className="p-1.5 pl-2.5">
           <Info_Badge color="default" className="capitalize whitespace-nowrap">
-            {row.original.type}
+            {row.original.type === 'api' || row.original.type === 'mcp' ? row.original.type.toUpperCase() : row.original.type}
           </Info_Badge>
         </div>
       ),
@@ -127,12 +127,12 @@ function getColumnsWithType(t: TFunction): ColumnDef<PermissionRow>[] {
       header: () => <span className={cn("p-1.5 pl-2.5", INFO_TABLE_HEADER_CLASS)}>{t("table.comment")}</span>,
       cell: ({ row }) => (
         <div className="p-1.5 pl-2.5 min-w-0">
-          <span className="truncate block text-label text-secondary">
+          <span className="line-clamp-2 wrap-anywhere text-label text-secondary">
             {row.original.comment || '—'}
           </span>
         </div>
       ),
-      meta: { fillWidth: true, truncate: true },
+      meta: { fillWidth: true },
     },
   ]
 }
@@ -165,12 +165,12 @@ function getColumnsWithoutType(t: TFunction): ColumnDef<PermissionRow>[] {
       header: () => <span className={cn("p-1.5 pl-2.5", INFO_TABLE_HEADER_CLASS)}>{t("table.comment")}</span>,
       cell: ({ row }) => (
         <div className="p-1.5 pl-2.5 min-w-0">
-          <span className="truncate block text-label text-secondary">
+          <span className="line-clamp-2 wrap-anywhere text-label text-secondary">
             {row.original.comment || '—'}
           </span>
         </div>
       ),
-      meta: { fillWidth: true, truncate: true },
+      meta: { fillWidth: true },
     },
   ]
 }
