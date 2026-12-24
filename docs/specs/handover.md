@@ -32,7 +32,7 @@ whole step, with counts and never with titles.
 
 | Group | What counts as looking after it |
 | --- | --- |
-| Projects | being an Owner of the project |
+| Projects | being the only Owner of the project (a project that has another Owner needs nobody new) |
 | Specs, features | the author with the most changes in the last year |
 | Work items | the assignee, while the item is open |
 | Open points, assumptions | the person responsible, while it is open |

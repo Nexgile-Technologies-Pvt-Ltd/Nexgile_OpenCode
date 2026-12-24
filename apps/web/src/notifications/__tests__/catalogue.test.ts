@@ -191,6 +191,13 @@ describe('detailOf (SGN-8)', () => {
   })
 })
 
+describe('the email of things passed on (SGN-9)', () => {
+  test('its button fits one thing as well as many', () => {
+    expect(en['web.notifications.email.handover.passed.subject_one']).toContain('thing is with you')
+    expect(en['web.notifications.email.handover.passed.action']).not.toMatch(/\b(them|it)\b/i)
+  })
+})
+
 describe('detailOf (RPO-7.3)', () => {
   const said = (type: string, payload: unknown) => detailOf({ type: `specs.recovery_run.${type}`, payload }, { somebody: 'somebody', locale: 'en' })
 

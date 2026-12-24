@@ -30621,7 +30621,7 @@
   "web.notifications.email.handover.left.body_other": "Nobody looks after them now. They were with {{name}}. Pass them on in one step.",
   "web.notifications.email.handover.left.subject_one": "{{name}} left: {{count}} thing needs somebody",
   "web.notifications.email.handover.left.subject_other": "{{name}} left: {{count}} things need somebody",
-  "web.notifications.email.handover.passed.action": "Open them",
+  "web.notifications.email.handover.passed.action": "See what is with you now",
   "web.notifications.email.handover.passed.body_one": "{{actorName}} passed it on to you. It was with {{name}} before.",
   "web.notifications.email.handover.passed.body_other": "{{actorName}} passed them on to you. They were with {{name}} before.",
   "web.notifications.email.handover.passed.subject_one": "{{count}} more thing is with you now",
