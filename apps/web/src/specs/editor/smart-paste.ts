@@ -12,6 +12,8 @@
  *   as Markdown or code. Where the browser pastes on that key itself, ProseMirror already reads the text only; where it
  *   does not (Chrome on macOS), the text is read with the Clipboard API and pasted through the editor's own paste
  *   (`view.pasteText`), so the size guard and Suggesting still apply.
+ * - **HTML of a page or a document** keeps its own formatting; what the schema has no mark for (raised and lowered
+ *   text, a task list's boxes) and what is no list to a browser (Word's) is put right first (`pasted-html.ts`).
  *
  * Both paste without TipTap's `uiEvent: 'paste'`, so its paste rules (StarterKit's `**bold**` and the like) do not read
  * the pasted text again: a plain paste keeps `**` as typed, and a Markdown paste was read by the codec already (an
@@ -29,6 +31,7 @@ import { isInTable } from '@tiptap/pm/tables'
 import type { EditorView } from '@tiptap/pm/view'
 import { suggestWriterKey } from '../suggestions/suggest-plugin'
 import { suggestRemoteKey } from '../suggestions/suggest-remote'
+import { readablePaste } from './pasted-html'
 
 /** Block-level Markdown at the start of a line. */
 const BLOCK_LINES: readonly RegExp[] = [
@@ -184,6 +187,12 @@ export function smartPasteSlice(clipboard: ClipboardLike, schema: Schema): Slice
   const text = clipboard.getData('text/plain')
   return looksLikeMarkdown(text) ? markdownSlice(text, schema) : null
 }
+
+/**
+ * Reads pasted HTML before every other plugin does (`pasted-html.ts`): a box drawn as a picture is not a picture to
+ * upload. It works for each paste: in Suggesting, in a table and in a block of code too.
+ */
+export const pastedHtmlPlugin = (): Plugin => new Plugin({ key: new PluginKey('specPastedHtml'), props: { transformPastedHTML: readablePaste } })
 
 export const smartPasteKey = new PluginKey('specSmartPaste')
 

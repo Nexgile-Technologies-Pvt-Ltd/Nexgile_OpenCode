@@ -30,6 +30,7 @@
     "yjs": "13.6.33"
   },
   "devDependencies": {
+    "@mixmark-io/domino": "2.2.0",
     "fake-indexeddb": "6.2.8"
   }
 }

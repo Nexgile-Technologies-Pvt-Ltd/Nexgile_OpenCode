@@ -3,7 +3,12 @@
  *
  * - A pasted or dropped image file, an `<img src="data:image/…;base64,…">` in pasted HTML (a screenshot tool, a word
  *   processor) and the files picked with **Insert image** are uploaded with `uploadAttachment` to the document; the
- *   document never holds the bytes (SPC-15's image has `allowBase64: false`, and a data URL is never inserted).
+ *   document never holds the bytes (SPC-15's image has `allowBase64: false`, and a data URL is never inserted). The
+ *   images of pasted HTML go where they stood in its text: a private character marks each place while ProseMirror
+ *   reads the HTML, and leaves before anything is in the document.
+ * - A spreadsheet or a word processor puts a picture of the copied cells or text beside them: the text is pasted, not
+ *   its picture (`pastedFiles`).
+ * - At most `UPLOADS_AT_ONCE` are sent at a time; the others wait at 0%.
  * - While a file uploads, a placeholder stands where it will go: a local decoration, so nobody else sees it and nothing
  *   is written. It says how far the upload is, then "Checking image…" while the server inspects the file.
  * - Once the attachment is `ready` the placeholder becomes `![](/api/v1/orgs/<org>/attachments/<id>)` at the place it
@@ -19,7 +24,7 @@
  *   Any other file says what a document takes.
  */
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
-import { Slice } from '@tiptap/pm/model'
+import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { insertPoint } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { ATTACHMENT_IMAGE_TYPES, ATTACHMENT_LIMITS, attachmentContentType, createIdempotencyKey, isAttachmentImageType, type AttachmentSummary } from '@nexgile/platform-client'
@@ -27,6 +32,7 @@ import { N } from '@nexgile/spec-editor'
 import type { UploadFile } from '../../../host/files/large-files'
 import type { Translate } from '../nodes/SpecTaskItemView'
 import { isSuggesting } from '../../suggestions/suggest-remote'
+import { htmlHasText } from '../pasted-html'
 import { documentFilesOf, insertEmbedAt, isEmbedFile } from './embed-files'
 import { attachmentFailureKey, AttachmentUploadError, uploadAttachment, uploadFailureKey, waitUntilReady, type AttachmentUploadDeps, type UploadProgressEvent } from './upload'
 
@@ -66,16 +72,32 @@ export function imageFilesOf(files: ArrayLike<UploadFile> | null | undefined): {
 
 const DATA_IMAGE = /<img\b[^>]*?\bsrc\s*=\s*(["'])data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=\s]+)\1/gi
 
+/** The most images one paste of HTML uploads; what is past it is said, not dropped in silence. */
+const MAX_PASTED_IMAGES = 100
+
+/** How many files one editor sends at the same time. */
+const UPLOADS_AT_ONCE = 4
+
+/** The place of a pasted image in the text ProseMirror reads: this character plus the image's index (private use). */
+const PLACE = 0xe100
+const PLACES = /[\ue100-\ue163]/g
+
 /**
- * The base64 images of pasted HTML, as files to upload (at most 20; one larger than the upload limit is left out and
- * counted in `tooLarge`, without decoding it).
+ * The base64 images of pasted HTML, as files to upload (at most `MAX_PASTED_IMAGES`; one larger than the upload limit is
+ * left out and counted in `tooLarge`, without decoding it), and the HTML with a private character where each stood.
  */
-export function dataUrlImages(html: string): { files: File[]; tooLarge: number } {
+export function dataUrlImages(html: string): { files: File[]; tooLarge: number; tooMany: number; marked: string } {
   const files: File[] = []
   let tooLarge = 0
-  if (!html.includes('data:image/')) return { files, tooLarge }
+  let tooMany = 0
+  if (!html.includes('data:image/')) return { files, tooLarge, tooMany, marked: html }
+  let marked = ''
+  let end = 0
   for (const match of html.matchAll(DATA_IMAGE)) {
-    if (files.length >= 20) break
+    if (files.length >= MAX_PASTED_IMAGES) {
+      tooMany += 1
+      continue
+    }
     const type = match[2]!.toLowerCase()
     const base64 = match[3]!.replace(/\s+/g, '')
     if (Math.floor((base64.length * 3) / 4) > ATTACHMENT_LIMITS.maxBytes + 2) {
@@ -90,9 +112,50 @@ export function dataUrlImages(html: string): { files: File[]; tooLarge: number }
     }
     if (bytes.length === 0) continue
     const ext = type === 'image/jpeg' ? 'jpg' : type.slice('image/'.length)
+    // `[^>]*?` of the expression ends at the address: the rest of the tag goes with it
+    const close = html.indexOf('>', match.index + match[0].length)
+    marked += `${html.slice(end, match.index).replace(PLACES, '')}${String.fromCharCode(PLACE + files.length)}`
+    end = close === -1 ? html.length : close + 1
     files.push(new File([bytes], `image.${ext}`, { type }))
   }
-  return { files, tooLarge }
+  return { files, tooLarge, tooMany, marked: files.length > 0 ? marked + html.slice(end).replace(PLACES, '') : html }
+}
+
+/**
+ * The files of a paste that are uploaded: none when they are only a picture of text that came with them (a spreadsheet's
+ * cells, a word processor's text), which is pasted itself.
+ */
+export function pastedFiles(files: readonly UploadFile[], html: string): UploadFile[] {
+  return files.length > 0 && imageFilesOf(files).others === 0 && htmlHasText(html) ? [] : [...files]
+}
+
+/** A slice without the characters that hold the places of its images. */
+function withoutPlaces(fragment: Fragment): Fragment {
+  const nodes: ProseMirrorNode[] = []
+  fragment.forEach((node) => {
+    if (!node.isText) {
+      nodes.push(node.isLeaf ? node : node.copy(withoutPlaces(node.content)))
+      return
+    }
+    const text = node.text!.replace(PLACES, '')
+    if (text) nodes.push(text === node.text ? node : node.type.schema.text(text, node.marks))
+  })
+  return Fragment.fromArray(nodes)
+}
+
+/** Takes the places of images out of `tr`'s document between `from` and `to`; answers where each image goes, by its index. */
+function takePlaces(tr: Transaction, from: number, to: number): Map<number, number> {
+  const found: Array<{ index: number; pos: number }> = []
+  tr.doc.nodesBetween(from, to, (node, pos) => {
+    if (!node.isText) return
+    for (const match of node.text!.matchAll(PLACES)) {
+      const at = pos + match.index
+      if (at >= from && at < to) found.push({ index: match[0].charCodeAt(0) - PLACE, pos: at })
+    }
+  })
+  for (const { pos } of [...found].reverse()) tr.delete(pos, pos + 1)
+  // each place moves back by the characters taken out before it
+  return new Map(found.map(({ index, pos }, before) => [index, pos - before]))
 }
 
 /** The placeholders' positions, by upload id. */
@@ -142,6 +205,9 @@ interface Upload {
 export class ImageUploads {
   private view: EditorView | null = null
   private readonly uploads = new Map<string, Upload>()
+  /** Uploads not sent yet: `UPLOADS_AT_ONCE` are under way. */
+  private waiting: Upload[] = []
+  private running = 0
   private seq = 0
 
   constructor(private readonly setup: ImageUploadsSetup) {}
@@ -153,11 +219,16 @@ export class ImageUploads {
   destroy(): void {
     for (const upload of this.uploads.values()) upload.controller.abort()
     this.uploads.clear()
+    this.waiting = []
     this.view = null
   }
 
-  /** Uploads `files` (images, prototypes and videos) to the document, each with a placeholder at `pos`. */
-  start(files: readonly UploadFile[], pos?: number): void {
+  /**
+   * Uploads `files` (images, prototypes and videos) to the document, each with a placeholder at `pos`. With `paste`, the
+   * placeholders go into the transaction that pastes the text they came with, each at its own place in it (by the
+   * file's index), so that whatever the editor makes of that text moves them with it.
+   */
+  start(files: readonly UploadFile[], pos?: number, paste?: { tr: Transaction; places: ReadonlyMap<number, number> }): void {
     const view = this.view
     if (!view || files.length === 0) return
     const { images, embeds, others } = documentFilesOf(files)
@@ -167,8 +238,8 @@ export class ImageUploads {
     // in the order they came
     const taken = files.filter((f) => images.includes(f) || (takesEmbeds && embeds.includes(f)))
     if (taken.length === 0) return
-    let tr = view.state.tr
-    if (pos === undefined && !view.state.selection.empty) tr = tr.deleteSelection()
+    let tr = paste?.tr ?? view.state.tr
+    if (pos === undefined && !paste && !view.state.selection.empty) tr = tr.deleteSelection()
     const at = pos ?? tr.selection.from
     const added: Array<{ id: string; pos: number; element: HTMLElement }> = []
     for (const file of taken) {
@@ -183,10 +254,27 @@ export class ImageUploads {
       }
       this.uploads.set(upload.id, upload)
       this.draw(upload)
-      added.push({ id: upload.id, pos: at, element: upload.element })
+      added.push({ id: upload.id, pos: paste?.places.get(files.indexOf(file)) ?? at, element: upload.element })
     }
-    view.dispatch(tr.setMeta(imageUploadsKey, { add: added } satisfies Meta).setMeta('addToHistory', false))
-    for (const { id } of added) void this.run(this.uploads.get(id)!)
+    tr = tr.setMeta(imageUploadsKey, { add: added } satisfies Meta)
+    // the placeholders alone are nothing to undo; the text they came with is
+    view.dispatch(paste ? tr : tr.setMeta('addToHistory', false))
+    for (const { id } of added) this.queue(this.uploads.get(id)!)
+  }
+
+  /** Sends an upload, or keeps it until one that is under way ends. */
+  private queue(upload: Upload): void {
+    if (this.running >= UPLOADS_AT_ONCE) {
+      this.waiting.push(upload)
+      return
+    }
+    this.running += 1
+    void this.run(upload).finally(() => {
+      this.running -= 1
+      let next = this.waiting.shift()
+      while (next && !this.uploads.has(next.id)) next = this.waiting.shift()
+      if (next) this.queue(next)
+    })
   }
 
   /** The person's **Retry** on a failed placeholder. */
@@ -196,7 +284,7 @@ export class ImageUploads {
     upload.controller = new AbortController()
     upload.state = { phase: 'uploading', percent: 0 }
     this.draw(upload)
-    void this.run(upload)
+    this.queue(upload)
   }
 
   /** The person's **Remove**: stops the upload, takes the placeholder away and deletes an upload already made. */
@@ -324,6 +412,9 @@ export function imageUploadsOf(state: EditorState): ImageUploads | null {
 /** The plugin: placeholders as decorations, paste and drop of image files and of base64 images in pasted HTML. */
 export function imageUploadsPlugin(setup: ImageUploadsSetup): Plugin<DecorationSet> {
   const uploads = new ImageUploads(setup)
+  // A paste reads its HTML, then its slice, then is handled, one after the other: what the first found goes with it
+  let read: Omit<ReturnType<typeof dataUrlImages>, 'marked'> | null = null
+  let pasted: (Omit<ReturnType<typeof dataUrlImages>, 'marked'> & { slice: Slice }) | null = null
   const spec = {
     key: imageUploadsKey,
     uploads,
@@ -349,20 +440,34 @@ export function imageUploadsPlugin(setup: ImageUploadsSetup): Plugin<DecorationS
     },
     props: {
       decorations: (state: EditorState) => placeholderSet(state),
-      handlePaste(view: EditorView, event: ClipboardEvent, slice: Slice) {
-        const files = event.clipboardData?.files
-        if (files && files.length > 0) {
-          uploads.start(Array.from(files))
+      transformPastedHTML(html: string): string {
+        const { files, tooLarge, tooMany, marked } = dataUrlImages(html)
+        read = files.length > 0 || tooLarge > 0 || tooMany > 0 ? { files, tooLarge, tooMany } : null
+        return marked
+      },
+      transformPasted(slice: Slice): Slice {
+        // the paste that follows its HTML, and no later one
+        pasted = read ? { ...read, slice } : null
+        read = null
+        return pasted ? new Slice(withoutPlaces(slice.content), slice.openStart, slice.openEnd) : slice
+      },
+      handlePaste(view: EditorView, event: ClipboardEvent): boolean {
+        const images = pasted
+        pasted = null
+        const files = pastedFiles(Array.from(event.clipboardData?.files ?? []), event.clipboardData?.getData('text/html') ?? '')
+        if (files.length > 0) {
+          uploads.start(files)
           return true
         }
-        const html = event.clipboardData?.getData('text/html') ?? ''
-        const { files: inline, tooLarge } = dataUrlImages(html)
-        if (tooLarge > 0) setup.onMessage?.(attachmentFailureKey('tooLarge'))
-        if (inline.length === 0) return false
-        // the text goes in as usual (its images were taken out), then the images where it ends
-        const tr = view.state.tr.replaceSelection(new Slice(slice.content, slice.openStart, slice.openEnd)).scrollIntoView()
-        view.dispatch(tr.setMeta('uiEvent', 'paste'))
-        uploads.start(inline, view.state.selection.to)
+        if (!images) return false
+        if (images.tooLarge > 0) setup.onMessage?.(attachmentFailureKey('tooLarge'))
+        if (images.tooMany > 0) setup.onMessage?.('specs.editor.attachments.tooMany')
+        if (images.files.length === 0) return false
+        // the text goes in as usual, then each image where it stood in it
+        const { from, to } = view.state.selection
+        const tr = view.state.tr.replaceSelection(images.slice)
+        const places = takePlaces(tr, tr.mapping.map(from, -1), tr.mapping.map(to, 1))
+        uploads.start(images.files, undefined, { tr: tr.scrollIntoView().setMeta('paste', true), places })
         return true
       },
       handleDrop(view: EditorView, event: DragEvent) {

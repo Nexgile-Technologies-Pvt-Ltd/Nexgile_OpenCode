@@ -8,6 +8,9 @@
  * - Corner cases: a fence, a heading and a table mid-paragraph; one line of code as inline code; Markdown copied from
  *   VS Code read as Markdown; HTML of a page pasted as the editor always pasted it; a paste inside a code block stays
  *   text; a paste too large is still refused; in Suggesting a Markdown paste is suggested text, never structure.
+ * - HTML of a page: powers and indexes, a `<pre>` with its language, a task list's boxes and an emoji's picture keep what
+ *   they say; pictures with their bytes stay where they stood; pictures that are only addresses are left out and said;
+ *   copied cells with a picture of them beside are a table. A code block cut and pasted keeps its language.
  * - A starting document's hint, a paragraph in italics: what is typed, pasted or composed over it, or started below it
  *   with Enter, is plain text; italics a person asks for stay.
  * - Accessibility: axe finds no serious or critical issue on a document with a highlight and pasted blocks.
@@ -23,15 +26,22 @@ const EDITOR = 'editor@acme.test'
 
 const DOC = ['# Requirements Document', '', '## Introduction', '', 'Paste below this line.', '', 'Second paragraph.', ''].join('\n')
 
-/** A paste event with these clipboard types, as the browser sends it (Firefox needs the data set on the event). */
-async function paste(page: Page, data: Record<string, string>): Promise<void> {
-  await page.evaluate((data) => {
+/** A PNG of one pixel. */
+const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+
+/**
+ * A paste event with these clipboard types, as the browser sends it (Firefox needs the data set on the event);
+ * `picture` puts a PNG beside them, as a spreadsheet does.
+ */
+async function paste(page: Page, data: Record<string, string>, picture = ''): Promise<void> {
+  await page.evaluate(({ data, picture }) => {
     const transfer = new DataTransfer()
     for (const [type, value] of Object.entries(data)) transfer.setData(type, value)
+    if (picture) transfer.items.add(new File([Uint8Array.from(atob(picture), c => c.charCodeAt(0))], 'image.png', { type: 'image/png' }))
     const event = new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true })
     if (event.clipboardData !== transfer) Object.defineProperty(event, 'clipboardData', { value: transfer })
     document.querySelector('[data-spec-editor-content]')!.dispatchEvent(event)
-  }, data)
+  }, { data, picture })
 }
 
 const VSCODE_HTML = '<meta charset="utf-8"><div style="color: #d4d4d4;background-color: #1e1e1e;font-family: Consolas, \'Courier New\', monospace;font-size: 14px;line-height: 19px;white-space: pre;"><div><span style="color: #569cd6;">export</span><span> </span><span style="color: #569cd6;">const</span><span> RATE_LIMIT = </span><span style="color: #b5cea8;">100</span></div><div><span>export</span><span> </span><span>const</span><span> WINDOW_MS = </span><span>60_000</span></div></div>'
@@ -196,6 +206,56 @@ test('corner cases: blocks mid-paragraph, inline code, Markdown from VS Code, pa
   await expect(editorContent(page).locator('ul, ol')).toHaveCount(lists)
   // the stored Markdown holds the text before the suggestion
   expect(await storedMarkdown(team, documentId)).toBe(before)
+})
+
+test('HTML of a page or an office program keeps what it says: powers, code, boxes, cells and the places of its pictures', async ({ browser, specsTeam }) => {
+  const { team, documentId, page } = await setUp(browser, specsTeam)
+  await caretAtEndOf(page, 'Paste below this line.')
+  await page.keyboard.press('Enter')
+  await paste(page, {
+    'text/plain': 'as text',
+    'text/html': [
+      '<html><body><!--StartFragment--><p>At most 10<sup>6</sup> readings of m<sup>2</sup> for each t<sub>max</sub>, the 5<sup>th</sup> too</p>',
+      '<div class="highlight highlight-source-shell"><pre>docker compose up -d\n  <span class="k">curl</span> http://localhost:8080\n</pre></div>',
+      '<ul><li><input type="checkbox" checked disabled> kept</li><li><input type="checkbox" disabled> open <img class="emoji" alt="🚀" src="https://example.test/r.png"></li></ul><!--EndFragment--></body></html>',
+    ].join(''),
+  })
+  const read = 'Paste below this line.\n\nAt most 10⁶ readings of m² for each t\\_max, the 5th too\n\n```sh\ndocker compose up -d\n  curl http://localhost:8080\n```\n\n- [x] kept\n- [ ] open 🚀\n\nSecond paragraph.\n'
+  await untilStored(team, documentId, md => md.includes(read), 'the page as it reads')
+  await expect(page.locator('[data-paste-refused]')).toHaveCount(0)
+
+  // a block of code cut and pasted elsewhere is still of its language
+  await editorContent(page).locator('pre[data-info="sh"]').click()
+  const copied = await page.evaluate(() => {
+    const transfer = new DataTransfer()
+    const block = document.querySelector('[data-spec-editor-content] pre[data-info="sh"]')!
+    window.getSelection()!.setBaseAndExtent(block.previousElementSibling!.firstChild!, 1, block.nextElementSibling!.querySelector('li p, li')!.firstChild!, 0)
+    return new Promise<Record<string, string>>(resolve => setTimeout(() => {
+      const event = new ClipboardEvent('copy', { clipboardData: transfer, bubbles: true, cancelable: true })
+      if (event.clipboardData !== transfer) Object.defineProperty(event, 'clipboardData', { value: transfer })
+      document.querySelector('[data-spec-editor-content]')!.dispatchEvent(event)
+      resolve({ 'text/html': transfer.getData('text/html'), 'text/plain': transfer.getData('text/plain') })
+    }, 100))
+  })
+  await caretAtEndOf(page, 'Second paragraph.')
+  await page.keyboard.press('Enter')
+  await paste(page, copied)
+  await expect(editorContent(page).locator('pre[data-info="sh"]')).toHaveCount(2)
+
+  // cells copied from a spreadsheet come with a picture of themselves: they are a table
+  await caretAtEndOf(page, 'Introduction')
+  await page.keyboard.press('Enter')
+  await paste(page, { 'text/plain': 'Reading\tLimit\nTemperature\t5 s\n', 'text/html': '<html><body><table><tr><td>Reading</td><td>Limit</td></tr><tr><td>Temperature</td><td>5 s</td></tr></table></body></html>' }, PIXEL)
+  await expect(editorContent(page).locator('table td')).toHaveText(['Temperature', '5 s'])
+  await expect(editorContent(page).locator('[data-image-upload], img')).toHaveCount(0)
+
+  // pictures with their bytes stand where they stood; one that is only an address is left out, and that is said
+  await caretAtEndOf(page, 'Introduction')
+  await page.keyboard.press('Enter')
+  const picture = `<img src="data:image/png;base64,${PIXEL}">`
+  await paste(page, { 'text/plain': 'x', 'text/html': `<p>First ${picture} then</p><p>${picture}</p><p>last <img src="file:///C:/Users/x/image001.png"></p>` })
+  await expect(page.locator('[data-paste-refused]')).toHaveText(en('specs.editor.attachments.leftOut'))
+  await untilStored(team, documentId, md => /First !\[\]\(\/api[^)]+\) then\n\n!\[\]\(\/api[^)]+\)\n\nlast/.test(md), 'both pictures in their places')
 })
 
 test("a starting document's hint: what is written over it or below it does not take over its italics", async ({ browser, browserName, specsTeam }) => {

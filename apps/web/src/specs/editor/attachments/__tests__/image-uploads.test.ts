@@ -5,12 +5,13 @@
  * drops and inserts).
  */
 import { beforeEach, describe, expect, test } from 'bun:test'
+import { Fragment, Slice } from '@tiptap/pm/model'
 import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { PlatformApiError, type AttachmentSummary, type PlatformErrorCode } from '@nexgile/platform-client'
 import { LOCALE_REGISTRY } from '@nexgile/shared/i18n'
 import { N, parseSpecMarkdown, serializeSpecDoc, specSchema } from '@nexgile/spec-editor'
-import { dataUrlImages, imageFilesOf, ImageUploads, imageUploadsKey, imageUploadsOf, imageUploadsPlugin, insertImageAt, placeholderPositions, type ImageUploadsSetup } from '../image-uploads'
+import { dataUrlImages, imageFilesOf, ImageUploads, imageUploadsKey, imageUploadsOf, imageUploadsPlugin, insertImageAt, pastedFiles, placeholderPositions, type ImageUploadsSetup } from '../image-uploads'
 import { checkAttachment, forgetAttachmentChecks, imagePlan } from '../image-view'
 import type { AttachmentUploadDeps } from '../upload'
 
@@ -199,10 +200,28 @@ describe('picking what to upload', () => {
       ['image.png', 'image/png', 8],
       ['image.jpg', 'image/jpeg', 8],
     ])
-    expect(dataUrlImages('<p>no images</p>')).toEqual({ files: [], tooLarge: 0 })
+    expect(dataUrlImages('<p>no images</p>')).toEqual({ files: [], tooLarge: 0, tooMany: 0, marked: '<p>no images</p>' })
     // past 10 MB: counted, never decoded
     const huge = `<img src="data:image/png;base64,${'A'.repeat(14_000_000)}">`
-    expect(dataUrlImages(huge)).toEqual({ files: [], tooLarge: 1 })
+    expect(dataUrlImages(huge)).toEqual({ files: [], tooLarge: 1, tooMany: 0, marked: huge })
+  })
+
+  test('forty pictures of a document are forty files, each with its place in the text; past a hundred the rest is counted', () => {
+    const picture = '<img width=10 src="data:image/png;base64,iVBORw0KGgo=" alt="x">'
+    const forty = dataUrlImages(Array.from({ length: 40 }, (_, n) => `<p>Step ${n}</p>${picture}`).join(''))
+    expect(forty.files.length).toBe(40)
+    expect(forty.marked).toStartWith('<p>Step 0</p>\ue100<p>Step 1</p>\ue101<p>')
+    expect(forty.marked).not.toContain('<img')
+    expect(dataUrlImages(picture.repeat(103))).toMatchObject({ tooMany: 3, tooLarge: 0 })
+  })
+
+  test('a picture of the cells or the text that came with it is not uploaded; a copied picture, and any other file, is', () => {
+    const cells = '<html><head><style>td {}</style></head><body><table><tr><td>Reading</td><td>5 s</td></tr></table></body></html>'
+    expect(pastedFiles([png()], cells)).toEqual([])
+    const copied = '<meta charset="utf-8"><!-- a picture --><img src="https://example.com/x.png" alt="A plan">'
+    expect(pastedFiles([png()], copied).length).toBe(1)
+    expect(pastedFiles([png()], '').length).toBe(1)
+    expect(pastedFiles([new File(['x'], 'clip.mp4', { type: 'video/mp4' })], cells).length).toBe(1)
   })
 })
 
@@ -220,6 +239,61 @@ describe('placing the ready image', () => {
     const tr = insertImageAt(state, state.doc.content.size, summary())!
     expect(serializeSpecDoc(tr.doc).trimEnd().endsWith(`![](${url()})`)).toBe(true)
     expect(tr.doc.lastChild!.type.name).toBe(N.paragraph)
+  })
+})
+
+/** Pastes HTML as ProseMirror does: the plugin's own reading of the string, the slice, then its `handlePaste`. */
+function pasteHtml(view: ReturnType<typeof fakeView>, html: string, slice: (marked: string) => Slice, files: File[] = []): boolean {
+  const { props } = imageUploadsKey.get(view.state)! as unknown as { props: { transformPastedHTML(html: string): string; transformPasted(slice: Slice): Slice; handlePaste(view: unknown, event: unknown, slice: Slice): boolean } }
+  const read = props.transformPasted(slice(props.transformPastedHTML(html)))
+  return props.handlePaste(view, { clipboardData: { files, getData: (type: string) => (type === 'text/html' ? html : '') } }, read)
+}
+
+/** The paragraphs of simple HTML (`<p>…</p>` only) as a slice. */
+const paragraphs = (html: string) => {
+  const texts = [...html.matchAll(/<p>(.*?)<\/p>/g)].map((m) => m[1]!)
+  return new Slice(Fragment.fromArray(texts.map((text) => schema.nodes[N.paragraph]!.create(null, text ? schema.text(text) : null))), 1, 1)
+}
+
+describe('pictures among pasted text', () => {
+  const PICTURE = '<img src="data:image/png;base64,iVBORw0KGgo=">'
+
+  test('each stays where it stood in the text, and no character that held its place is left', async () => {
+    const w = world()
+    const { view } = editor(w)
+    const at = endOf(view.state, 'login')
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, at)))
+    const html = `<p> First:</p><p>${PICTURE}</p><p>Second ${PICTURE} and third ${PICTURE}.</p><p>End</p>`
+    expect(pasteHtml(view, html, paragraphs)).toBe(true)
+    expect(serializeSpecDoc(view.state.doc)).toContain('The login page. First:\n\n')
+    expect(view.state.doc.textContent).toBe('RequirementsThe login page. First:Second  and third .End')
+    const places = [...placeholderPositions(view.state).values()]
+    expect(places.map((pos) => [view.state.doc.resolve(pos).parent.textContent, view.state.doc.resolve(pos).parentOffset])).toEqual([
+      ['', 0],
+      ['Second  and third .', 7],
+      ['Second  and third .', 18],
+    ])
+    for (let i = 0; i < 20 && placeholderPositions(view.state).size > 0; i += 1) await flush()
+    expect(serializeSpecDoc(view.state.doc).replace(/!\[\]\([^)]*attachments[^)]*(\d)\)/g, '![$1]')).toContain('First:\n\n![1]\n\nSecond ![2] and third ![3].\n\nEnd')
+  })
+
+  test('at most four are sent at a time; every one is placed', async () => {
+    const w = world()
+    const { view, uploads } = editor(w)
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, endOf(view.state, 'login'))))
+    pasteHtml(view, `<p>${PICTURE.repeat(40)}</p>`, paragraphs)
+    expect(uploads.states().size).toBe(40)
+    expect(w.calls.filter((c) => c === 'specs.attachments.create').length).toBeLessThanOrEqual(4)
+    for (let i = 0; i < 200 && uploads.states().size > 0; i += 1) await flush()
+    expect(serializeSpecDoc(view.state.doc).split('![](/api/v1/orgs/').length - 1).toBe(40)
+  })
+
+  test("a paste without pictures after one with them is the editor's own", () => {
+    const w = world()
+    const { view } = editor(w)
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, endOf(view.state, 'login'))))
+    pasteHtml(view, `<p>${PICTURE}</p>`, paragraphs)
+    expect(pasteHtml(view, '<p>plain</p>', paragraphs)).toBe(false)
   })
 })
 

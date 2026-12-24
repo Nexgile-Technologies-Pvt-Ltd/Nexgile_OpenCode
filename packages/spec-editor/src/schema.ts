@@ -13,18 +13,29 @@ import { DOMParser as PMDOMParser, Fragment, type Node as ProseMirrorNode, type 
 import StarterKit from '@tiptap/starter-kit'
 import { kindHasFrontMatter, kindIsSource, type SpecDocumentKind } from './kinds.ts'
 import { isSafeHref, isSafeImageSrc } from './links.ts'
-import { BLOCK_SUGGESTION_NODES, N, NODE_ATTRS, SOURCED_NODES } from './nodes.ts'
+import { BLOCK_SUGGESTION_NODES, N, NODE_ATTRS, SOURCED_NODES, TASK_STATES } from './nodes.ts'
+import { codeOfPre, languageOfPre, type PreElement } from './pasted-code.ts'
 import { isTableAlign } from './tables.ts'
 
 /** Attributes the Markdown keeps but the page never shows: not rendered to HTML, not copied to a split-off node. */
 const hidden = (value: unknown) => ({ default: value, rendered: false, keepOnSplit: false })
-/** An attribute shown on the page as `data-<name>`. */
-const shown = (name: string, value: unknown) => ({
+/**
+ * An attribute shown on the page as `data-<name>`, and read back from it with `read` (a copy or a cut in the editor is
+ * HTML until it is pasted: a task keeps its box and its number). What `read` does not take, as in HTML from elsewhere,
+ * is the default.
+ */
+const shown = (name: string, value: unknown, read: (written: string) => unknown) => ({
   default: value,
   keepOnSplit: false,
   renderHTML: (attrs: Record<string, unknown>) => (attrs[name] === null || attrs[name] === undefined ? {} : { [`data-${name.toLowerCase()}`]: String(attrs[name]) }),
-  parseHTML: () => value,
+  parseHTML: (el: unknown) => {
+    const written = (el as PreElement).getAttribute?.(`data-${name.toLowerCase()}`)
+    return written === null || written === undefined ? value : (read(written) ?? value)
+  },
 })
+/** Text of one line that `pattern` matches whole, for `shown`. */
+const text = (pattern: RegExp) => (written: string) => (pattern.test(written) ? written : undefined)
+const INDENT = text(/^[ \t]{0,40}$/)
 
 /** The source attributes on every sourced node, and the Markdown style attributes of StarterKit's nodes and marks. */
 const SpecAttributes = Extension.create({
@@ -150,11 +161,14 @@ const SpecImage = Image.extend({
   },
 }).configure({ inline: true, allowBase64: false })
 
+/** Before StarterKit's rules for `<ul>` and `<li>` (50), which would read a task list as a bullet list. */
+const BEFORE_LISTS = 60
+
 const SpecTaskList = Node.create({
   name: N.specTaskList,
   group: 'block',
   content: `(${N.specTaskItem} | ${N.specMetaLine} | ${N.specListLine} | ${N.specCodeBlock})+`,
-  parseHTML: () => [{ tag: 'ul[data-type="spec-task-list"]' }],
+  parseHTML: () => [{ tag: 'ul[data-type="spec-task-list"]', priority: BEFORE_LISTS }],
   renderHTML: ({ HTMLAttributes }) => ['ul', mergeAttributes(HTMLAttributes, { 'data-type': 'spec-task-list' }), 0],
 })
 
@@ -164,16 +178,16 @@ const SpecTaskItem = Node.create({
   defining: true,
   addAttributes() {
     return {
-      state: shown('state', ' '),
-      optional: shown('optional', false),
-      id: shown('id', null),
+      state: shown('state', ' ', (written) => (TASK_STATES as readonly string[]).find((state) => state === written)),
+      optional: shown('optional', false, (written) => written === 'true'),
+      id: shown('id', null, text(/^\d{1,9}(?:\.\d{1,9}){0,9}$/)),
       // Whether a dot follows the id as written; null (a new task) writes `N.` and `N.M` as TASKS_PROMPT_GUIDE does.
       idDot: hidden(null),
       marker: hidden('-'),
-      indent: shown('indent', ''),
+      indent: shown('indent', '', INDENT),
     }
   },
-  parseHTML: () => [{ tag: 'li[data-type="spec-task"]' }],
+  parseHTML: () => [{ tag: 'li[data-type="spec-task"]', priority: BEFORE_LISTS }],
   renderHTML: ({ HTMLAttributes }) => ['li', mergeAttributes(HTMLAttributes, { 'data-type': 'spec-task' }), 0],
 })
 
@@ -182,9 +196,9 @@ const SpecMetaLine = Node.create({
   atom: true,
   selectable: true,
   addAttributes() {
-    return { key: shown('key', ''), value: shown('value', ''), bullet: hidden('-'), indent: shown('indent', '') }
+    return { key: shown('key', '', text(/^[A-Za-z][A-Za-z0-9 -]{0,39}$/)), value: shown('value', '', text(/^[^\r\n]*$/)), bullet: hidden('-'), indent: shown('indent', '', INDENT) }
   },
-  parseHTML: () => [{ tag: 'li[data-type="spec-meta"]' }],
+  parseHTML: () => [{ tag: 'li[data-type="spec-meta"]', priority: BEFORE_LISTS }],
   renderHTML: ({ node, HTMLAttributes }) => [
     'li',
     mergeAttributes(HTMLAttributes, { 'data-type': 'spec-meta' }),
@@ -196,9 +210,9 @@ const SpecListLine = Node.create({
   name: N.specListLine,
   content: 'inline*',
   addAttributes() {
-    return { marker: shown('marker', '-'), indent: shown('indent', '') }
+    return { marker: shown('marker', '-', text(/^(?:[-*+]|\d{1,9}[.)])$/)), indent: shown('indent', '', INDENT) }
   },
-  parseHTML: () => [{ tag: 'li[data-type="spec-line"]' }],
+  parseHTML: () => [{ tag: 'li[data-type="spec-line"]', priority: BEFORE_LISTS }],
   renderHTML: ({ HTMLAttributes }) => ['li', mergeAttributes(HTMLAttributes, { 'data-type': 'spec-line' }), 0],
 })
 
@@ -211,9 +225,23 @@ const SpecCodeBlock = Node.create({
   code: true,
   defining: true,
   addAttributes() {
-    return { fence: hidden('```'), info: shown('info', ''), indent: hidden(''), closed: hidden(true) }
+    // the language of a block copied in the editor, or the one the classes of a page's `<pre>` name
+    const info = { ...shown('info', '', String), parseHTML: (el: unknown) => (el as PreElement).getAttribute?.('data-info') ?? languageOfPre(el as PreElement) }
+    return { fence: hidden('```'), info, indent: hidden(''), closed: hidden(true) }
   },
-  parseHTML: () => [{ tag: 'pre[data-type="spec-code"]', preserveWhitespace: 'full' }],
+  parseHTML: () => [
+    { tag: 'pre[data-type="spec-code"]', preserveWhitespace: 'full' },
+    // the code of a page (EDT-5), after every rule of the schema's own `<pre>`
+    {
+      tag: 'pre',
+      priority: 10,
+      preserveWhitespace: 'full',
+      getContent: (el, schema) => {
+        const code = codeOfPre(el as unknown as PreElement)
+        return code ? Fragment.from(schema.text(code)) : Fragment.empty
+      },
+    },
+  ],
   renderHTML: ({ HTMLAttributes }) => ['pre', mergeAttributes(HTMLAttributes, { 'data-type': 'spec-code' }), ['code', 0]],
 })
 

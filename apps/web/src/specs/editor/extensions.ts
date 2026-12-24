@@ -72,7 +72,8 @@ import { navigateShell } from '../../shell/router'
 import { searchHighlightPlugin } from '../search/jump'
 import { createCodeBlockView } from '../design-docs/MermaidNodeView'
 import { linkForGuests } from './guest-links'
-import { smartPastePlugin } from './smart-paste'
+import { htmlHasText, picturesLeftOut } from './pasted-html'
+import { pastedHtmlPlugin, smartPastePlugin } from './smart-paste'
 import { ruleMarksPlugin } from '../feature-rules/rule-marks'
 import { selectRule } from '../feature-rules/selected-rule'
 import { showSpecSidePanel } from './registries'
@@ -92,7 +93,10 @@ export interface SpecEditorSetup {
   provider: Pick<CollabProvider, 'awareness'>
   /** The person's own name on their caret (the server sets everyone's name and colour for the others). */
   user: { name: string; color: string }
-  /** A paste was refused (`pasteTooLarge`), or an edit that would change the front matter (`frontMatter`). */
+  /**
+   * A paste was refused (`pasteTooLarge`), its pictures were left out (`picturesLeftOut`: only their addresses came with
+   * it), or an edit that would change the front matter (`frontMatter`).
+   */
   onRefused?: (reason: SpecEditRefusal) => void
   /** The shared content stopped fitting the schema (it is kept; editing and writes pause). */
   onInvalidContent?: (error: Error) => void
@@ -118,7 +122,7 @@ export interface SpecEditorAttachments {
   frames?: () => boolean
 }
 
-export type SpecEditRefusal = 'pasteTooLarge' | 'frontMatter'
+export type SpecEditRefusal = 'pasteTooLarge' | 'picturesLeftOut' | 'frontMatter'
 
 /** SPC-15's extensions with the page's node views on its own nodes. `frozen`: a document of a release (SCP-4), read only. */
 export function withNodeViews(kind: SpecDocumentKind, t: Translate, attachments?: SpecEditorAttachments, frozen = false): AnyExtension[] {
@@ -300,7 +304,12 @@ function pasteGuardPlugin(onRefused: SpecEditorSetup['onRefused'], kind: SpecDoc
         const plain = event.clipboardData?.getData('text/plain') ?? ''
         const text = slice.content.textBetween(0, slice.content.size, '\n', ' ')
         const pasted = plain.length > text.length ? plain : text
-        if (pasteRefusal(pasted, documentBytes(view.state.doc), documentByteLimit(kind), pasteByteLimit(kind)) === null) return false
+        if (pasteRefusal(pasted, documentBytes(view.state.doc), documentByteLimit(kind), pasteByteLimit(kind)) === null) {
+          // a picture alone comes as a file ("Copy image"); pictures among text come as addresses only
+          const html = event.clipboardData?.getData('text/html') ?? ''
+          if (html && picturesLeftOut(html) > 0 && ((event.clipboardData?.files.length ?? 0) === 0 || htmlHasText(html))) onRefused?.('picturesLeftOut')
+          return false
+        }
         onRefused?.('pasteTooLarge')
         return true
       },
@@ -450,6 +459,7 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         // SPC-14: the highlight of an opened search result (empty until one is opened)
         searchHighlightPlugin(),
         ...(kindHasFrontMatter(setup.kind) ? [frontMatterGuardPlugin(() => setup.onRefused?.('frontMatter'))] : []),
+        pastedHtmlPlugin(),
         pasteGuardPlugin(setup.onRefused, setup.kind, setup.attachments !== undefined),
         // after the guard: a paste too large is refused before any image of it is uploaded
         ...(setup.attachments ? [imageUploadsPlugin({ ...setup.attachments, t: setup.t, ...(setup.attachments.onMessage ? { onMessage: setup.attachments.onMessage } : {}) })] : []),

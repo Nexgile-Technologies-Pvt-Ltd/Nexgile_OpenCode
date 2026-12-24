@@ -138,7 +138,16 @@ In Editing (EDT-5):
 - **Ctrl+Shift+V** (Cmd+Shift+V on macOS) pastes the clipboard as plain text: nothing is read as Markdown, code or
   formatting, and `## text` stays those characters. Where the browser does not paste on that key itself (Chrome on
   macOS), the editor reads the clipboard's text, and the browser may ask once to allow it.
-- Text copied from a web page or another document keeps the formatting the browser gives it, as before.
+- **Text copied from a web page or another document** keeps its formatting: headings, lists, tables, links, bold, italics, code.
+  What the editor has no formatting for is written as text, so nothing changes its meaning: `m²`, `10⁶` and `H₂O` keep their
+  raised and lowered digits (other raised text gets `^` before it, lowered text `_`), and an emoji drawn as a picture is its
+  character. A block of code keeps its lines, and its language when the page names it. The boxes of a task list (GitHub, Google Docs, Confluence)
+  stay ticked or open. Lists from Word are lists, one in the other as in Word.
+- **Pictures in pasted text** (at most 100 at once) go where they stood, when the program puts them on the clipboard. Word and most web
+  pages put only their addresses there: the text is pasted without them, and the editor says so. Copy such a picture by itself. A
+  spreadsheet or Word also puts a picture of the copied cells or text there: the cells or the text are pasted, never that picture.
+- **What is cut or copied in the editor** pastes as it was: a task keeps its box, its number, its place in the list and its details, and a
+  block of code its language.
 - In a code block, raw block or front matter a paste is always the code's text, in a table cell it is one line of the
   cell ([Tables](#tables)), and in Suggesting a paste is suggested text ([suggestions.md](suggestions.md)), never new
   blocks.
