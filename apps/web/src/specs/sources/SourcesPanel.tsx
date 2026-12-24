@@ -37,7 +37,7 @@ import { SharedLines, type SharedOutcome } from '../shared-requirements/SharedLi
 import { AskOwnerDialog } from '../source-questions/AskOwnerDialog'
 import type { SpecsProblem } from '../specs-errors'
 import { showSuggestion } from '../suggestions/SuggestionsPanel'
-import { ADD_KINDS, SHARED_ADD_KINDS } from './add-source'
+import { kindsToAdd } from './add-source'
 import { AddSourceDialog } from './AddSourceDialog'
 import { EvidenceFiles } from './EvidenceFiles'
 import { useFrameWaits } from './FrameView'
@@ -283,7 +283,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   if (snapshot.status === 'off') return <Notice tone="info">{t('specs.sources.errors.off')}</Notice>
   const shared = ctx.shared === true
   const anyComment = comments.list().some((thread) => thread.comments.some((c) => !c.deletedAt))
-  const kinds = (shared ? SHARED_ADD_KINDS : ADD_KINDS).filter((k) => (k !== 'comment' || anyComment) && (k !== 'frame' || frames) && (k !== 'config_row' || configTables) && (k !== 'ticket' || tickets))
+  const kinds = kindsToAdd({ shared, comment: anyComment, frame: frames, configRow: configTables, ticket: tickets })
   const live = {
     status: snapshot.status,
     problem: snapshot.status === 'error' ? sourceProblem(snapshot.error) : null,

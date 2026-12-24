@@ -54,7 +54,8 @@ import { CodeLines } from '../sources/CodeLines'
 import { ConfigCellView } from '../sources/ConfigCellView'
 import { FrameView, useFrameWaits } from '../sources/FrameView'
 import { MeasurementLines } from '../sources/MeasurementLines'
-import { ADD_KINDS } from '../sources/add-source'
+import { kindsToAdd } from '../sources/add-source'
+import { useTicketsCopied } from '../sources/useTicketsCopied'
 import { AddSourceDialog } from '../sources/AddSourceDialog'
 import { ValidityBadge } from '../knowledge/FileValidity'
 import { KNOWLEDGE_OWNERS_FLAG } from '../knowledge/owner-model'
@@ -294,7 +295,8 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
   const loaded = useRef(0)
   const [frames, configTables] = [useFlag('specs.figma_frames', org.orgId), useFlag('specs.config_tables', org.orgId)]
   // a comment is named in its document, where they are listed
-  const replaceKinds = useMemo(() => ADD_KINDS.filter((kind) => kind !== 'comment' && (kind !== 'frame' || frames) && (kind !== 'config_row' || configTables)), [configTables, frames])
+  const tickets = useTicketsCopied(client, org.orgId, project.id, open?.action === 'replace')
+  const replaceKinds = useMemo(() => kindsToAdd({ comment: false, frame: frames, configRow: configTables, ticket: tickets }), [configTables, frames, tickets])
   const chat = useFlag('specs.agent_chat', org.orgId)
   const writes = useFlag('specs.agent_writes', org.orgId)
   const owners = useFlag(KNOWLEDGE_OWNERS_FLAG, org.orgId)

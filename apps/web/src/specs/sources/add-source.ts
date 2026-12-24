@@ -13,6 +13,12 @@ export type TargetKind = AddKind | 'document'
 /** On a document that is only shared with the person: nothing that is read from the project. */
 export const SHARED_ADD_KINDS: readonly AddKind[] = ['web', 'comment', 'statement']
 
+/** The kinds a form offers: a comment only where the document's comments are listed, and what the organisation has. */
+export function kindsToAdd(has: { shared?: boolean; comment: boolean; frame: boolean; configRow: boolean; ticket: boolean }): AddKind[] {
+  const without: Partial<Record<AddKind, boolean>> = { comment: !has.comment, frame: !has.frame, config_row: !has.configRow, ticket: !has.ticket }
+  return (has.shared ? SHARED_ADD_KINDS : ADD_KINDS).filter((kind) => !without[kind])
+}
+
 export interface AddValues {
   place: string
   kind: TargetKind

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { CreateRequirementSourceBody } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
 import { comment, thread } from '../../comments/__tests__/fixtures'
-import { bodyOf, checkAdd, emptyValues, webAddress, type AddKind, type AddValues } from '../add-source'
+import { ADD_KINDS, bodyOf, checkAdd, emptyValues, kindsToAdd, webAddress, type AddKind, type AddValues } from '../add-source'
 import { commentChoices, documentChoices, fileChoices, quoteChoices, workItemChoices } from '../choices'
 import type { SourcesClient } from '../store'
 import { FILE, ORG, PROJECT } from './fixtures'
@@ -140,5 +140,19 @@ describe('what can be chosen', () => {
     expect(commentChoices(threads, '', t).items.map((c) => c.text)).toEqual(['Twenty days?', 'Ten days is the law.'])
     expect(commentChoices(threads, 'DAYS ben', t).items.map((c) => c.note)).toEqual(['Ben Lee'])
     expect(commentChoices(threads, 'nothing', t)).toEqual({ items: [], more: false })
+  })
+})
+
+describe('the kinds that are offered', () => {
+  const all = { comment: true, frame: true, configRow: true, ticket: true }
+  test('all of them where the organisation has everything', () => {
+    expect(kindsToAdd(all)).toEqual([...ADD_KINDS])
+  })
+  test('a ticket only where tickets are copied, a comment only where the comments are listed: in the document and in Sources to check', () => {
+    expect(kindsToAdd({ ...all, ticket: false })).not.toContain('ticket')
+    expect(kindsToAdd({ comment: false, frame: false, configRow: false, ticket: false })).toEqual(['knowledge', 'web', 'work_item', 'statement'])
+  })
+  test('nothing of the project on a document that is only shared', () => {
+    expect(kindsToAdd({ ...all, shared: true })).toEqual(['web', 'comment', 'statement'])
   })
 })
