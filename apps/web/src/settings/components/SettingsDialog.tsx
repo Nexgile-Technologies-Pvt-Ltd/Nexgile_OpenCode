@@ -66,6 +66,8 @@ export function SettingsDialog({ title, description, children, actions, onClose,
       aria-describedby={description ? `${id}-description` : undefined}
       data-settings-dialog={name}
       onCancel={(event) => {
+        // A file field says "cancel" too, when its chooser is closed or the same file is picked again: that is not Escape
+        if (event.target !== event.currentTarget) return
         event.preventDefault()
         event.stopPropagation()
         if (!busy) onClose()

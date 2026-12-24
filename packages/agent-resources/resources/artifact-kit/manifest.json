@@ -806,8 +806,8 @@
 			"licenseFile": "licenses/nexgile-ui.txt",
 			"source": "nexgile-code packages/ui/src/artifact-app-ui",
 			"builtFrom": "@nexgile/ui",
-			"bytes": 25802,
-			"sha256": "daca91fa44d9ecf5a55a8d452dc9e102253efc064701da35882933fd2ec5ada0"
+			"bytes": 25818,
+			"sha256": "d9fd3062d2649c800d52e24bf37358957ceaf31a1e76bf35d8eb32f6ae57ea20"
 		},
 		{
 			"file": "app/nexgile-ui.d.ts",

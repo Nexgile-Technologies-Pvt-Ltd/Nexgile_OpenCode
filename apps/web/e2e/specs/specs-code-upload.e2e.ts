@@ -105,6 +105,10 @@ test('an archive becomes read-only code of the project, the next one its next ve
   await expect(form(page).locator('[data-upload-name]')).toHaveValue('Shop 4.1')
   await expect(form(page).locator('[data-upload-named]')).toHaveValue('Shop 4.1')
   await form(page).locator('[data-upload-name]').fill('Shop')
+  // The chooser is opened again and closed without a file, or the same one is picked: the browser says so with an
+  // event that bubbles to the dialog, which stays as it is
+  await form(page).locator('[data-upload-file]').dispatchEvent('cancel', { bubbles: true })
+  await expect(form(page).locator('[data-upload-name]')).toHaveValue('Shop')
   await form(page).locator('[data-upload-named]').fill('4.1')
   await form(page).locator('[data-upload-dated]').fill('2026-01-15')
   await page.screenshot({ path: test.info().outputPath('form.png') })

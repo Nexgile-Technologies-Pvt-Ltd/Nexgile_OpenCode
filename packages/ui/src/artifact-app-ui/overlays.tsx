@@ -126,6 +126,8 @@ export function Dialog({ open, defaultOpen, onOpenChange, trigger, title, descri
     if (!element) return
     // Escape: the app's state closes it, so a kept `open` stays the truth
     const onCancel = (event: Event) => {
+      // A file field in the dialog says "cancel" too, when its chooser is closed
+      if (event.target !== element) return
       event.preventDefault()
       close()
     }
