@@ -66,7 +66,8 @@ async function project(): Promise<{ id: string; key: string }> {
 
 const SCHEDULE = { type: 'schedule', cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' }
 const WEBHOOK = { type: 'webhook', url: 'https://hooks.example.test/secret-path?token=abc', headers: { Authorization: { secretRef: 'HOOK_SECRET_NAME' }, 'X-Team': 'specs' }, bodyTemplate: '{"spec":"{{event.projectId}}","note":"BODY-TEMPLATE-TEXT"}' }
-const JOB = { type: 'agent_job', kind: 'refine', instruction: 'INSTRUCTION-TEXT tighten the criteria' }
+/** A job on the project's own steering document: a schedule names no spec. */
+const JOB = { type: 'agent_job', kind: 'refine', target: 'steering-tech', instruction: 'INSTRUCTION-TEXT tighten the criteria' }
 const TASK = { type: 'cloud_task', prompt: 'PROMPT-TEXT tidy the backlog' }
 
 const body = (over: Record<string, unknown> = {}) => ({ name: 'Morning refine', trigger: SCHEDULE, action: JOB, ...over })
@@ -228,7 +229,7 @@ describe('create and read', () => {
     const unknown = await createAs(P.admin, p.id, { action: { type: 'agent_job', kind: 'make_coffee' } })
     expect(errorOf(unknown)).toEqual([422, 'invalid_action'])
     // the kinds SAG-08 marks automatable
-    for (const kind of ['analyze_requirements', 'check_against_code']) expect((await createAs(P.admin, p.id, { action: { type: 'agent_job', kind } })).status).toBe(201)
+    for (const kind of ['analyze_requirements', 'check_against_code']) expect((await createAs(P.admin, p.id, { trigger: { type: 'document_edited' }, action: { type: 'agent_job', kind } })).status).toBe(201)
     // nothing refused was stored
     expect(((await w.t.admin`select count(*)::int as n from automations where project_id = ${p.id}`) as Array<{ n: number }>)[0]!.n).toBe(2)
   })

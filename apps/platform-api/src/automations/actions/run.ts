@@ -38,7 +38,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { bodyOfMarkdown } from '@nexgile/spec-editor/front-matter'
-import { AUTOMATION_PERMISSION_MODES, type AgentChatContext, type AgentPromptToolPolicy, type AutomationEffectivePermissions, type AutomationPermissionMode, type AutomationSkipReason } from '@nexgile/platform-client'
+import { AGENT_JOB_TARGETS, AUTOMATION_PERMISSION_MODES, AUTOMATION_SPEC_DOCUMENT_KINDS as SPEC_TARGETS, type AgentChatContext, type AgentJobTarget, type AgentPromptToolPolicy, type AutomationEffectivePermissions, type AutomationPermissionMode, type AutomationSkipReason } from '@nexgile/platform-client'
 import type { StartCloudTaskInput } from '../../handoff/start-cloud-task.ts'
 import { isFinal, readRun as readCloudRun, type RunRow as CloudRunRow } from '../../handoff/store.ts'
 import { isApiError, type ApiError } from '../../http/errors.ts'
@@ -67,7 +67,7 @@ import {
   type RunEnd,
   type RunRow,
 } from '../store.ts'
-import { documentFacts, workItemFacts } from '../triggers/store.ts'
+import { documentFacts, specDocumentKinds, steeringDocumentOf, workItemFacts } from '../triggers/store.ts'
 import type { AutomationRunEnv } from './env.ts'
 import { enqueueStop, enqueueWatchdog, enqueueWebhookRetry, WAITING_LOOK_EVERY_MS } from './queue.ts'
 import {
@@ -84,9 +84,6 @@ import {
 
 /** A run whose agent job or cloud run cannot be found this long after it began ends `lost`. */
 export const LOST_AFTER_MS = 5 * 60_000
-
-/** The document kinds SAG-01's spec targets name. */
-const SPEC_TARGETS = ['requirements', 'bugfix', 'design', 'tasks'] as const
 
 /** Why no run may go on now: the operator switch or OPS-16's `specs.automations`, or the organisation's pause. */
 export async function stopReason(tx: OrgTx, env: AutomationsEnv): Promise<'feature_disabled' | 'org_paused' | null> {
@@ -150,45 +147,61 @@ async function cancelRun(tx: OrgTx, env: AutomationsEnv, run: RunRow, reason: 'f
 
 // ── the agent job and the cloud task ──────────────────────────────────────────
 
+/** What a job works on: a spec's document with its kind, a spec, or a steering document of the project. */
+interface JobWork {
+  specId?: string
+  documentId?: string
+  target?: AgentJobTarget
+}
+
+/** A document as a job's work: a spec's Markdown document, or one of the steering documents a job can refine. */
+async function documentWork(tx: OrgTx, documentId: string): Promise<JobWork> {
+  const facts = await documentFacts(tx, documentId)
+  if (facts?.specId && (SPEC_TARGETS as readonly string[]).includes(facts.kind)) return { specId: facts.specId, documentId, target: facts.kind as AgentJobTarget }
+  const steering = facts?.kind === 'steering' ? AGENT_JOB_TARGETS.find((t) => t === `steering-${facts.name}`) : undefined
+  return steering ? { documentId, target: steering } : {}
+}
+
+/** What fired the run, as a job's work: its document, the new spec (its first document of the trigger's kinds) or the work item's spec. */
+async function firedWork(tx: OrgTx, automation: AutomationRow, run: RunRow): Promise<JobWork> {
+  const s = run.triggerSummary
+  const doc = str(s.documentId) ?? (s.objectType === 'spec_document' ? str(s.objectId) : null)
+  if (doc) return documentWork(tx, doc)
+  const id = str(s.objectId)
+  if (id && s.objectType === 'spec') {
+    const fired = firedTrigger(automation, run)
+    const wanted = fired.type === 'document_created' && fired.kinds?.length ? (fired.kinds as readonly string[]) : SPEC_TARGETS
+    const has = await specDocumentKinds(tx, id)
+    const target = SPEC_TARGETS.find((k) => has.includes(k) && wanted.includes(k))
+    return { specId: id, ...(target ? { target } : {}) }
+  }
+  const specId = id && s.objectType === 'work_item' ? (await workItemFacts(tx, id))?.specId : null
+  return specId ? { specId } : {}
+}
+
 /**
- * SAG-01's input of a run: the action's target, else the trigger's document (its spec and kind) or work item's spec. A
- * new spec's documents are named by the trigger's one kind (`document_created` with `kinds: ['design']`).
+ * SAG-01's input of a run: what the action names, else the trigger's document (its spec and kind), new spec or work
+ * item's spec. Refine takes the kind of document, the document and the instruction; the other kinds an automation may
+ * run (SAG-08) work on a whole spec and refuse anything but it. A Refine of another document of the spec than the one
+ * that fired it (its requirements were edited, its design is refined) names the kind alone; a steering document is the
+ * project's, found by its name.
  */
 export async function agentJobInput(tx: OrgTx, automation: AutomationRow, run: RunRow, p: AutomationEffectivePermissions): Promise<CreateAgentJobInput> {
   const a = automation.action
   if (a.type !== 'agent_job' || !p.runAsUserId) throw new Error('automations: not an agent job run')
-  let { specId, documentId, target } = a
-  if (!specId && !documentId) {
-    const s = run.triggerSummary
-    const fired = firedTrigger(automation, run)
-    const kinds = fired.type === 'document_created' ? (fired.kinds ?? []) : []
-    if (!target && kinds.length === 1 && (SPEC_TARGETS as readonly string[]).includes(kinds[0] as string)) target = kinds[0] as (typeof SPEC_TARGETS)[number]
-    const doc = str(s.documentId) ?? (s.objectType === 'spec_document' ? str(s.objectId) : null)
-    if (doc) {
-      const facts = await documentFacts(tx, doc)
-      if (facts?.specId && (SPEC_TARGETS as readonly string[]).includes(facts.kind)) {
-        specId = facts.specId
-        documentId = doc
-        target ??= facts.kind as (typeof SPEC_TARGETS)[number]
-      }
-    } else if (target && s.objectType === 'spec') {
-      specId = str(s.objectId) ?? undefined
-    } else if (target && s.objectType === 'work_item' && str(s.objectId)) {
-      specId = (await workItemFacts(tx, s.objectId as string))?.specId ?? undefined
-    }
+  const base = { projectId: automation.projectId, kind: a.kind, requestedBy: p.runAsUserId, source: 'automation' as const, automationId: automation.id, maxCostUsd: p.maxCostUsd }
+  const work: JobWork = a.documentId ? await documentWork(tx, a.documentId) : a.specId ? { specId: a.specId } : await firedWork(tx, automation, run)
+  const specId = a.specId ?? work.specId
+  if (a.kind !== 'refine') return { ...base, ...(specId ? { specId } : {}) }
+  // with nothing to work on (Run now of a document trigger) the job is refused as having no document
+  const target = a.target ?? work.target ?? 'requirements'
+  const instruction = a.instruction ? { instruction: a.instruction } : {}
+  if (target?.startsWith('steering-')) {
+    const documentId = work.target === target ? work.documentId : await steeringDocumentOf(tx, automation.projectId, target.slice('steering-'.length))
+    return { ...base, target, ...(documentId ? { documentId } : {}), ...instruction }
   }
-  return {
-    projectId: automation.projectId,
-    kind: a.kind,
-    ...(target ? { target } : {}),
-    ...(specId ? { specId } : {}),
-    ...(documentId ? { documentId } : {}),
-    ...(a.instruction ? { instruction: a.instruction } : {}),
-    requestedBy: p.runAsUserId,
-    source: 'automation',
-    automationId: automation.id,
-    maxCostUsd: p.maxCostUsd,
-  }
+  const documentId = work.target === target ? work.documentId : a.documentId
+  return { ...base, ...(target ? { target } : {}), ...(specId ? { specId } : {}), ...(documentId ? { documentId } : {}), ...instruction }
 }
 
 /** HND-02's input of a run. Pure. */

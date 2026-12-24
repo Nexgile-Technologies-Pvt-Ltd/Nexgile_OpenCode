@@ -34,8 +34,8 @@ editor names the second.
 | On a schedule | A cron schedule comes due | Five cron fields and an IANA time zone (`0 9 * * 1-5`, `Europe/London`). The list says it in words, the same way the desktop app does. |
 | Once, at a set time | The time comes | A date and time in your browser's time zone. |
 | Code is pushed | A push to a repository connected to the project | The repository; branch names or globs (`*` within a segment, `**` across, `?` one character), none for the default branch. Tags and deleted branches start nothing. **Also check release branches**: see [release-fixes.md](release-fixes.md). **Only pushes that change a linked file**: see [Pushes that change a linked file](#pushes-that-change-a-linked-file). |
-| A document is created | A spec document, a product or steering document, a system design document or a feature document is created | The kinds of document, none for every kind. |
-| A document is edited | A document was edited and then left alone | The kinds of document and the quiet minutes (5 to 240, default 10). It runs once nobody has edited the document for that long, and at most once an hour for each document. |
+| A document is created | A spec document, a product or steering document, a system design document or a feature document is created | The kinds of document, none for every kind of these. |
+| A document is edited | A document of one of these kinds was edited and then left alone; not a skill, a knowledge note or an API contract | The kinds of document and the quiet minutes (5 to 240, default 10). It runs once nobody has edited the document for that long, and at most once an hour for each document. |
 | A work item is created | A work item is created | A spec, and labels (the item needs one of them). |
 | A work item changes status | A work item moves | The statuses it moves from (none for any) and to. |
 | A knowledge file is added | A knowledge file is added to the project (its first version) | — |
@@ -128,11 +128,22 @@ or agent turn, and no cost. A skipped run counts towards no limit.
 An automation has one action.
 
 - **Run an agent job**: Refine, Analyze requirements or Check against code (the job kinds marked as automatable), on
-  a spec and document you choose or on the one the trigger is about, with an optional instruction. The job is the
-  run-as person's, and its suggestions read "Automation <name> (runs as <person>)". People accept or reject them as
-  any other suggestion ([suggestions.md](suggestions.md)). A Tests trigger is about a test case, a test run or a bug,
-  which belong to no spec, so with one you choose the spec (and, for Refine, the document): without it the automation
-  is not saved (400 `validation_failed` at `action.specId` or `action.target`), as none of its runs could work.
+  a spec and document you choose or on the one the trigger is about. The job is the run-as person's, and its
+  suggestions read "Automation <name> (runs as <person>)". People accept or reject them as any other suggestion
+  ([suggestions.md](suggestions.md)).
+  - **Refine** works on one document and takes an optional instruction. The document can be another one than the
+    trigger's: "a document is edited (Requirements)" with the document **Design** refines the design of the same spec.
+    A **Steering** document is the project's, so it needs no spec. For a new spec with no document chosen it is the
+    first of the kinds the trigger names.
+  - **Analyze requirements** and **Check against code** work on a whole spec and take no instruction: the editor asks
+    for the spec alone.
+  - **The spec has to come from somewhere.** A document or a work item belongs to a spec; a schedule, a set time, a
+    push, a knowledge file, feedback and the Tests triggers do not. With one of these (one is enough among several
+    triggers) you choose the spec, and for Refine the document; a Refine on a work item trigger, or with a spec of its
+    own, asks for the document too. Without them the automation is not saved (400 `validation_failed` at
+    `action.specId` or `action.target`), as its runs could only fail.
+  - A document that the job cannot work on starts no run: a product, system design or feature document belongs to no
+    spec, and only Refine works on a steering document.
 - **Start a cloud task**: a task in the project's cloud workspace, the same as [Run in cloud](run-in-cloud.md). With a
   work item trigger it can work on the work item that fired it. It opens a pull request only when the restrictions
   allow it, and it never merges one: merging stays with people.

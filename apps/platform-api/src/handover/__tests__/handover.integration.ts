@@ -109,7 +109,7 @@ async function kimWithEverything(): Promise<{ kim: Person; project: { id: string
   const kim = await newMember('kim')
   const project = await aProject([[kim, 'editor'], [P.dana, 'editor'], [P.vic, 'viewer'], [P.pat, 'admin']])
   const all = await everything(w.t.admin, { orgId: A, projectId: project.id, person: kim, other: P.dana })
-  const automation = await call(kim, 'POST', `${org}/${A}/spec-projects/${project.id}/automations`, { name: 'Every morning', trigger: { type: 'schedule', cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' }, action: { type: 'agent_job', kind: 'refine', instruction: 'Tidy' } })
+  const automation = await call(kim, 'POST', `${org}/${A}/spec-projects/${project.id}/automations`, { name: 'Every morning', trigger: { type: 'schedule', cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' }, action: { type: 'agent_job', kind: 'refine', target: 'steering-tech', instruction: 'Tidy' } })
   expect({ status: automation.status, error: automation.body.error }).toEqual({ status: 201, error: undefined })
   all.automation = [automation.body.automation.id]
   return { kim, project, all }

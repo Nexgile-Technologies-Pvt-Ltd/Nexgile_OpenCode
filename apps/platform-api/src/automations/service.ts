@@ -20,7 +20,6 @@
 import type { OrgTx } from '@nexgile/db'
 import {
   AUTOMATION_LIMITS,
-  AUTOMATION_TESTS_TRIGGER_TYPES,
   type Automation,
   type AutomationAction,
   type AutomationEffectivePermissions,
@@ -33,6 +32,7 @@ import {
   type AutomationsPause,
   type CreateAutomationBody,
   type UpdateAutomationBody,
+  jobFieldsMissing,
   webhookHostNotAllowed,
 } from '@nexgile/platform-client'
 import { entryOf, RECOMMENDED_AUTOMATIONS } from '@nexgile/spec-model/automations/recommended'
@@ -226,15 +226,15 @@ async function checkAction(tx: OrgTx, env: Pick<AutomationsEnv, 'flagEnabled'>, 
 }
 
 /**
- * TST-6: a Tests trigger names a test case, a test run or a bug, never a spec or a document, so an agent job on one
- * names its own spec (or document), and a refine its document kind (`target`): otherwise every run would fail
- * `invalid_action` (`agentJobInput` has nothing to fall back on). 400 `validation_failed` at the missing field.
- * AUTO-3: with several triggers, one Tests trigger among them is enough to need it (its runs name no spec either).
+ * TST-6: an agent job works on a spec's document. What fires a schedule, a push, a file, a feedback item or a Tests
+ * trigger names neither, so the job names its own spec, and a refine its document kind (`target`): otherwise every run
+ * would fail (`agentJobInput` has nothing to fall back on). 400 `validation_failed` at the missing field.
+ * AUTO-3: with several triggers, one of them is enough to need it (its runs name no spec either).
  */
-export function checkJobOnTestsTrigger(triggers: readonly AutomationTrigger[], action: AutomationAction): void {
-  if (action.type !== 'agent_job' || !triggers.some((t) => (AUTOMATION_TESTS_TRIGGER_TYPES as readonly string[]).includes(t.type))) return
-  if (!action.specId && !action.documentId) throw invalid('body.action.specId', 'is required: a Tests trigger names no spec or document')
-  if (action.kind === 'refine' && !action.target) throw invalid('body.action.target', 'is required: a Tests trigger names no document')
+export function checkJobFields(triggers: readonly AutomationTrigger[], action: AutomationAction): void {
+  const missing = jobFieldsMissing(triggers, action)
+  if (missing.includes('specId')) throw invalid('body.action.specId', 'is required: what fires a trigger names no spec')
+  if (missing.includes('target')) throw invalid('body.action.target', 'is required: nothing else names the document')
 }
 
 /**
@@ -489,7 +489,7 @@ export async function createAutomation(
   const triggers = await checkTriggers(tx, env, projectId, body)
   if (!triggers) throw invalid('body.triggers', 'needs either trigger or triggers')
   await checkAction(tx, env, callerId, projectId, body.action)
-  checkJobOnTestsTrigger(triggers, body.action)
+  checkJobFields(triggers, body.action)
   checkRestrictions(env, body.restrictions)
   await checkRisky(tx, callerId, projectId, null, { action: body.action, restrictions: body.restrictions })
   checkWebhookHost(body.action, body.restrictions)
@@ -568,7 +568,7 @@ export async function updateAutomation(tx: OrgTx, env: AutomationsEnv, callerId:
     next.restrictions = body.restrictions
     fields.push('restrictions')
   }
-  if (fields.includes('trigger') || fields.includes('action')) checkJobOnTestsTrigger(next.triggers, next.action)
+  if (fields.includes('trigger') || fields.includes('action')) checkJobFields(next.triggers, next.action)
   await checkRisky(tx, callerId, row.projectId, { action: row.action, restrictions: row.restrictions }, { action: next.action, restrictions: next.restrictions })
   if (fields.includes('action') || fields.includes('restrictions')) checkWebhookHost(next.action, next.restrictions)
 

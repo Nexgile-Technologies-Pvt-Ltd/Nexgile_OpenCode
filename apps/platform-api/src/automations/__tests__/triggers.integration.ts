@@ -80,7 +80,8 @@ async function project(): Promise<{ id: string; key: string }> {
   return { id, key }
 }
 
-const JOB = { type: 'agent_job', kind: 'refine' }
+/** A job on the project's own steering document: whatever fires it, it has its work. */
+const JOB = { type: 'agent_job', kind: 'refine', target: 'steering-tech' }
 
 async function automation(projectId: string, trigger: Record<string, unknown>, over: Record<string, unknown> = {}): Promise<Record<string, any>> {
   const a = await call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/automations`, { name: `On ${String(trigger.type)}`, trigger, action: JOB, ...over })

@@ -485,13 +485,13 @@ describe('the action of a Tests trigger', () => {
     expect((await create(p, { type: 'bug_reported' }, { type: 'agent_prompt', instructions: 'Triage the bug.' })).status).toBe(201)
     expect((await create(p, { type: 'test_case_created' }, { type: 'cloud_task', prompt: 'Write the test.' })).status).toBe(201)
 
-    // an edit: a schedule's job without a spec stays as it was; moving it to a Tests trigger is refused, and nothing changes
-    const made = await create(p, { type: 'schedule', cron: '0 9 * * 1', timezone: 'UTC' }, { type: 'agent_job', kind: 'analyze_requirements' })
+    // an edit: a document trigger's job without a spec stays as it was; moving it to a Tests trigger is refused, and nothing changes
+    const made = await create(p, { type: 'document_edited', quietMinutes: 10 }, { type: 'agent_job', kind: 'analyze_requirements' })
     expect(made.status).toBe(201)
     const id = made.body.automation.id
     const moved = await call(P.admin, 'PATCH', `${org()}/automations/${id}`, { trigger: { type: 'test_run_completed' } })
     expect([moved.status, detailPaths(moved)]).toEqual([400, ['body.action.specId']])
-    expect((await call(P.admin, 'GET', `${org()}/automations/${id}`)).body.automation.trigger.type).toBe('schedule')
+    expect((await call(P.admin, 'GET', `${org()}/automations/${id}`)).body.automation.trigger.type).toBe('document_edited')
     // with the spec in the same edit, saved; then taking the spec away is refused
     const both = await call(P.admin, 'PATCH', `${org()}/automations/${id}`, { trigger: { type: 'test_run_completed' }, action: { type: 'agent_job', kind: 'analyze_requirements', specId } })
     expect([both.status, both.body.automation?.trigger.type, both.body.automation?.action.specId]).toEqual([200, 'test_run_completed', specId])

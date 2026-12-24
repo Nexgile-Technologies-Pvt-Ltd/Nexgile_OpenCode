@@ -517,6 +517,45 @@ export const AutomationRestrictions = z.strictObject({
 export type AutomationRestrictions = z.output<typeof AutomationRestrictions>
 export type AutomationRestrictionsInput = z.input<typeof AutomationRestrictions>
 
+/** The kinds of document an agent job works on with its spec; a steering document has none (`target` `steering-<name>` names it). */
+export const AUTOMATION_SPEC_DOCUMENT_KINDS = ['requirements', 'bugfix', 'design', 'tasks'] as const satisfies ReadonlyArray<(typeof AUTOMATION_DOCUMENT_KINDS)[number]>
+export type AutomationDocumentKind = (typeof AUTOMATION_DOCUMENT_KINDS)[number]
+
+/** Whether the action names what it works on, or needs nothing of what fired it. */
+const namesItsWork = (action: AutomationAction): boolean =>
+  action.type !== 'agent_job' || Boolean(action.specId ?? action.documentId) || (action.kind === 'refine' && action.target?.startsWith('steering-') === true)
+
+/**
+ * The kinds of document a document trigger runs the action for: the ones it lists (all when it lists none), without
+ * those that an agent job on "the document the trigger is about" cannot work on, as each of their runs could only fail:
+ * a job is about a spec, and only Refine works on a steering document.
+ */
+export function documentKindsOf(trigger: { kinds?: readonly AutomationDocumentKind[] | undefined }, action: AutomationAction): AutomationDocumentKind[] {
+  const kinds = trigger.kinds?.length ? trigger.kinds : AUTOMATION_DOCUMENT_KINDS
+  if (action.type !== 'agent_job' || namesItsWork(action)) return [...kinds]
+  const steering = action.kind === 'refine' && !action.target
+  return kinds.filter((k) => (AUTOMATION_SPEC_DOCUMENT_KINDS as readonly string[]).includes(k) || (steering && k === 'steering'))
+}
+
+/** Whether what fires the trigger has a spec (or a document) an agent job can work on: a document or a work item does. */
+export function triggerNamesSpec(trigger: { type: AutomationTriggerType; kinds?: readonly AutomationDocumentKind[] | undefined }, action: AutomationAction): boolean {
+  if (trigger.type === 'work_item_created' || trigger.type === 'work_item_status') return true
+  return (trigger.type === 'document_created' || trigger.type === 'document_edited') && documentKindsOf(trigger, action).length > 0
+}
+
+/**
+ * What an agent job must be given because one of its triggers does not name it (a schedule, a push, a bug …): its spec,
+ * and for Refine the kind of document (`target`). Without it every run of that trigger could only fail. Empty: nothing.
+ */
+export function jobFieldsMissing(triggers: ReadonlyArray<{ type: AutomationTriggerType; kinds?: readonly AutomationDocumentKind[] | undefined }>, action: AutomationAction): Array<'specId' | 'target'> {
+  if (action.type !== 'agent_job') return []
+  const out: Array<'specId' | 'target'> = []
+  if (!namesItsWork(action) && !triggers.every((t) => triggerNamesSpec(t, action))) out.push('specId')
+  // with a spec of its own, or a work item's, nothing says which of the spec's documents
+  if (action.kind === 'refine' && !action.target && !action.documentId && (action.specId || !triggers.every((t) => t.type === 'document_created' || t.type === 'document_edited'))) out.push('target')
+  return out
+}
+
 /** The host of a webhook's address when `restrictions` do not allow it, so that no run could send it; null: it may be sent, or the action is no webhook. */
 export function webhookHostNotAllowed(action: AutomationAction, restrictions: Pick<AutomationRestrictions, 'webhookAllowedHosts'>): string | null {
   if (action.type !== 'webhook') return null

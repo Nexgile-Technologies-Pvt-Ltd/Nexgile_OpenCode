@@ -9,7 +9,7 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { AutomationForm, type AutomationFormProps } from '../AutomationForm'
 import {
   bodyOf,
-  draftHasTestsTrigger,
+  draftJobNeeds,
   draftOf,
   fieldKeyParts,
   fieldOfPath,
@@ -82,8 +82,8 @@ describe('several triggers in the draft', () => {
   test('TST-6: an agent job needs its spec when any of the triggers is a Tests trigger; the document triggers alone do not', () => {
     const noSpec = { jobSpecId: '', triggerType: 'document_edited' as const, quietMinutes: '10' }
     expect(bodyOf(draft(noSpec, { type: 'document_created' })).ok).toBe(true)
-    expect(draftHasTestsTrigger(draft(noSpec, { type: 'document_created' }))).toBe(false)
-    expect(draftHasTestsTrigger(draft(noSpec, { type: 'bug_reported' }))).toBe(true)
+    expect(draftJobNeeds(draft(noSpec, { type: 'document_created' }))).toEqual({ spec: false, document: false })
+    expect(draftJobNeeds(draft(noSpec, { type: 'bug_reported' })).spec).toBe(true)
     expect(bodyOf(draft(noSpec, { type: 'bug_reported' }))).toEqual({ ok: false, fields: ['jobSpecId'] })
     expect(bodyOf(draft({ ...noSpec, jobSpecId: SPEC }, { type: 'bug_reported' })).ok).toBe(true)
   })
@@ -183,10 +183,10 @@ describe('the editor with several triggers', () => {
 
   test("TST-6: the job's spec says it is needed when a Tests trigger is among them, not only the first", () => {
     const text = textOf(form(draft({ triggerType: 'document_created', jobSpecId: '' }, { type: 'bug_reported' })))
-    expect(text).toContain(en('specs.automations.editor.jobSpecHintTests'))
+    expect(text).toContain(en('specs.automations.editor.jobSpecHint'))
     expect(text).toContain(en('specs.automations.editor.jobSpecChoose'))
     const docs = textOf(form(draft({ triggerType: 'document_created', jobSpecId: '' }, { type: 'document_edited', quietMinutes: 10 })))
-    expect(docs).not.toContain(en('specs.automations.editor.jobSpecHintTests'))
+    expect(docs).not.toContain(en('specs.automations.editor.jobSpecHint'))
   })
 
   test('a problem of trigger 2 is named with its number, under its field; five triggers offer no more', () => {

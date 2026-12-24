@@ -41,10 +41,13 @@ import { startCollab, type CollabService } from '../../specs/collab/index.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { automationActionsOf, type AutomationActionsEnv } from '../actions/env.ts'
 import { AUTOMATION_RUNS_SUBSCRIBER, registerAutomationActionJobs, startAutomationRunWatch } from '../actions/index.ts'
+import { agentJobInput } from '../actions/run.ts'
 import { RETENTION_JOB, RUN_JOB, STOP_JOB, WATCHDOG_JOB, WEBHOOK_RETRY_JOB } from '../actions/queue.ts'
 import { sweepAutomationRuns } from '../actions/retention.ts'
 import { automationsEnvOf } from '../routes.ts'
 import { registerAutomationJobs, startAutomationTriggers } from '../triggers/index.ts'
+import { readAutomation } from '../store.ts'
+import { matchingTriggers } from '../triggers/activity.ts'
 import { EVENT_JOB } from '../triggers/queue.ts'
 
 setDefaultTimeout(60_000)
@@ -162,6 +165,14 @@ async function spec(projectId: string): Promise<{ specId: string; requirementsId
     },
     { userId: P.owner.userId },
   )
+}
+
+/** A document of the project itself, made as its owner. */
+async function projectDocument(projectId: string, kind: 'product' | 'steering', name: string): Promise<string> {
+  const made = await call(P.owner, 'POST', `${org()}/spec-projects/${projectId}/documents`, { kind, name, title: name })
+  if (made.status !== 201) throw new Error(`the ${kind} document answered ${made.status} ${made.text}`)
+  const [doc] = (await w.t.admin`select id::text as id from spec_documents where project_id = ${projectId} and kind = ${kind} and name = ${name}`) as Array<{ id: string }>
+  return doc!.id
 }
 
 const repos = new Map<string, string>()
@@ -409,6 +420,79 @@ describe('agent_job', () => {
     const manual = await runNow(a.id)
     await act(manual.id)
     expect(await runRow(manual.id)).toMatchObject({ status: 'failed', errorCode: 'invalid_target', agentJobId: null, startedAt: null })
+  })
+
+  test('what fired it is the work of each kind of job: a check of a whole spec, another document of the spec, a new spec of any kind, a steering document', async () => {
+    const p = await project()
+    /** Runs a Test of the automation on the record; what SAG-01 was asked for. */
+    const input = async (id: string, recordId: string) => {
+      const made = await call(P.editor, 'POST', `${org()}/automations/${id}/test`, { recordId })
+      expect([made.status, made.text.slice(0, 200)]).toEqual([202, expect.any(String)])
+      await act(made.body.run.id)
+      const run = await runRow(made.body.run.id)
+      expect([run.status, run.errorCode]).toEqual(['running', null])
+      await finishAgentJob(run.agentJobId, 'succeeded', 0)
+      await runJobs(RUNS_ACTIVITY_JOB)
+      const { kind, target, specId, documentId, instruction } = agentInputs.at(-1)!
+      return { kind, target, specId, documentId, instruction }
+    }
+    const edited = { type: 'document_edited', quietMinutes: 10 }
+    const none = { target: undefined, documentId: undefined, instruction: undefined }
+
+    // Analyze requirements takes the spec alone: it was sent the document and an instruction, and refused each run
+    const analyze = await automation(p.id, { trigger: edited, action: { type: 'agent_job', kind: 'analyze_requirements', instruction: 'Look at the limits' } })
+    expect(await input(analyze.id, p.requirementsId)).toEqual({ ...none, kind: 'analyze_requirements', specId: p.specId })
+    // a work item's spec, with no document named
+    const itemId = Bun.randomUUIDv7()
+    await w.t.admin`insert into work_items (id, org_id, project_id, spec_id, number, title, created_at, updated_at) values (${itemId}, ${A}, ${p.id}, ${p.specId}, 901, 'Lock after five', now(), now())`
+    const onItem = await automation(p.id, { trigger: { type: 'work_item_created' }, action: { type: 'agent_job', kind: 'analyze_requirements' } })
+    expect(await input(onItem.id, itemId)).toEqual({ ...none, kind: 'analyze_requirements', specId: p.specId })
+
+    // the requirements were edited, the steering document "tech" is the project's: neither is the document that fired it
+    const tech = await projectDocument(p.id, 'steering', 'tech')
+    const steering = await automation(p.id, { trigger: edited, action: { type: 'agent_job', kind: 'refine', target: 'steering-tech', instruction: 'Keep it short' } })
+    expect(await input(steering.id, p.requirementsId)).toEqual({ kind: 'refine', target: 'steering-tech', specId: undefined, documentId: tech, instruction: 'Keep it short' })
+    // the edited steering document itself, when the action names none
+    const own = await automation(p.id, { trigger: { ...edited, kinds: ['steering'] }, action: { type: 'agent_job', kind: 'refine' } })
+    expect(await input(own.id, tech)).toEqual({ ...none, kind: 'refine', target: 'steering-tech', specId: undefined, documentId: tech })
+
+    // a Refine of the design when the requirements were edited: the document that fired it is not sent as the design
+    const run = { triggerSummary: { type: 'document_edited', objectType: 'spec_document', objectId: p.requirementsId, documentId: p.requirementsId } }
+    const wanted = { projectId: p.id, id: Bun.randomUUIDv7(), trigger: edited, triggers: [edited], action: { type: 'agent_job', kind: 'refine', target: 'design' } }
+    const asked = await w.t.db.withOrg(A, (tx) => agentJobInput(tx, wanted as never, run as never, { runAsUserId: P.editor.userId, maxCostUsd: 1 } as never))
+    expect([asked.target, asked.specId, asked.documentId]).toEqual(['design', p.specId, undefined])
+    // a new spec with no kind chosen: its first document
+    const born = { triggerSummary: { type: 'document_created', objectType: 'spec', objectId: p.specId } }
+    const first = await w.t.db.withOrg(A, (tx) => agentJobInput(tx, { ...wanted, trigger: { type: 'document_created' }, triggers: [{ type: 'document_created' }], action: { type: 'agent_job', kind: 'refine' } } as never, born as never, { runAsUserId: P.editor.userId, maxCostUsd: 1 } as never))
+    expect([first.target, first.specId, first.documentId]).toEqual(['requirements', p.specId, undefined])
+  })
+
+  test('a job that no trigger gives a spec, or a Refine that nothing gives a document, is not saved; a document it cannot work on starts no run', async () => {
+    const p = await project()
+    const refused = async (trigger: Record<string, unknown>, action: Record<string, unknown>) => {
+      const r = await call(P.editor, 'POST', `${org()}/spec-projects/${p.id}/automations`, { name: 'No work', trigger, action: { type: 'agent_job', ...action } })
+      return [r.status, r.body.error?.details?.[0]?.path]
+    }
+    const nightly = { type: 'schedule', cron: '0 1 * * *', timezone: 'UTC' }
+    for (const kind of ['refine', 'analyze_requirements', 'check_against_code']) expect(await refused(nightly, { kind })).toEqual([400, 'body.action.specId'])
+    expect(await refused({ type: 'feedback_created' }, { kind: 'refine', target: 'design' })).toEqual([400, 'body.action.specId'])
+    expect(await refused({ type: 'document_edited', kinds: ['product'] }, { kind: 'refine' })).toEqual([400, 'body.action.specId'])
+    expect(await refused({ type: 'document_edited', kinds: ['steering'] }, { kind: 'analyze_requirements' })).toEqual([400, 'body.action.specId'])
+    expect(await refused({ type: 'work_item_created' }, { kind: 'refine' })).toEqual([400, 'body.action.target'])
+    expect(await refused({ type: 'document_edited' }, { kind: 'refine', specId: p.specId })).toEqual([400, 'body.action.target'])
+
+    await projectDocument(p.id, 'steering', 'tech')
+    const product = await projectDocument(p.id, 'product', 'overview')
+    // "every kind of document" is each kind the editor lists: a skill is none, and a product document is none of a job's
+    const [skill] = (await w.t.admin`select id::text as id from spec_documents where project_id = ${p.id} and kind = 'skill' limit 1`) as Array<{ id: string }>
+    const job = await automation(p.id, { trigger: { type: 'document_edited' }, action: { type: 'agent_job', kind: 'refine' } })
+    const prompt = await automation(p.id, { trigger: { type: 'document_edited' }, action: { type: 'agent_prompt', instructions: 'Say what changed.' } })
+    const offered = async (id: string) => new Set(((await call(P.editor, 'GET', `${org()}/automations/${id}/test-records`)).body.items as Array<{ kind: string }>).map((r) => r.kind))
+    expect([(await offered(job.id)).has('product'), (await offered(job.id)).has('steering')]).toEqual([false, true])
+    expect([(await offered(prompt.id)).has('product'), (await offered(prompt.id)).has('skill')]).toEqual([true, false])
+    const matches = (id: string, documentId: string) =>
+      w.t.db.withOrg(A, async (tx) => (await matchingTriggers(tx, (await readAutomation(tx, id))!, 'document_edited', { verb: 'specs.document.changed', objectType: 'spec_document', objectId: documentId, data: {} })).length)
+    expect([await matches(job.id, p.requirementsId), await matches(job.id, product), await matches(prompt.id, product), await matches(prompt.id, skill!.id)]).toEqual([1, 0, 1, 0])
   })
 
   test("SAG-01's day's cost limit: skipped quota_exceeded with the limit key, nothing kept of the job; five in a row pause it failing", async () => {

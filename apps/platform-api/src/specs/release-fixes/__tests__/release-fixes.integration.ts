@@ -259,7 +259,7 @@ async function scene(host: Host, o: { trigger?: Record<string, unknown> | null; 
 }
 
 async function automation(s: Pick<Scene, 'projectId' | 'host'>, trigger: Record<string, unknown>): Promise<void> {
-  const made = await app.call(P.editor, 'POST', `${org()}/spec-projects/${s.projectId}/automations`, { name: 'Code drift', trigger: { type: 'code_push', repositoryId: git[s.host], ...trigger }, action: { type: 'agent_job', kind: 'refine' } })
+  const made = await app.call(P.editor, 'POST', `${org()}/spec-projects/${s.projectId}/automations`, { name: 'Code drift', trigger: { type: 'code_push', repositoryId: git[s.host], ...trigger }, action: { type: 'agent_job', kind: 'refine', target: 'steering-tech' } })
   expect([made.status, made.text.slice(0, 300)]).toEqual([201, expect.any(String)])
 }
 

@@ -82,10 +82,17 @@ export async function defaultBranchOf(tx: OrgTx, repositoryId: string): Promise<
 }
 
 /** A document's kind and spec (null when it is gone). */
-export async function documentFacts(tx: OrgTx, documentId: string): Promise<{ kind: string; specId: string | null } | null> {
-  const rows = await tx.named('automations.document_kind')<{ kind: string; specId: string | null }>`
-    select kind, spec_id as "specId" from spec_documents where org_id = ${tx.orgId} and id = ${documentId}`
+export async function documentFacts(tx: OrgTx, documentId: string): Promise<{ kind: string; specId: string | null; name: string | null } | null> {
+  const rows = await tx.named('automations.document_kind')<{ kind: string; specId: string | null; name: string | null }>`
+    select kind, spec_id as "specId", name from spec_documents where org_id = ${tx.orgId} and id = ${documentId}`
   return rows[0] ?? null
+}
+
+/** A project's live steering document by its name (`product`, `tech`, `structure`). */
+export async function steeringDocumentOf(tx: OrgTx, projectId: string, name: string): Promise<string | null> {
+  const rows = await tx.named('automations.steering_document')<{ id: string }>`
+    select id from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'steering' and name = ${name} and deleted_at is null`
+  return rows[0]?.id ?? null
 }
 
 /** The kinds of a spec's Markdown documents. */

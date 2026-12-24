@@ -43,6 +43,7 @@ import {
   AGENT_JOB_ERRORS,
   type AgentJobErrorCode,
   SecretRef,
+  jobFieldsMissing,
   webhookHostNotAllowed,
   WebhookUrl,
   testRecordTypeOf,
@@ -741,9 +742,17 @@ export function hasTriggerWorkItem(type: AutomationTriggerType): boolean {
   return type === 'work_item_created' || type === 'work_item_status'
 }
 
-/** AUTO-3: whether one of the draft's triggers is a Tests trigger (TST-6: an agent job then names its own spec). */
-export function draftHasTestsTrigger(d: Pick<AutomationDraft, 'triggerType' | 'moreTriggers'>): boolean {
-  return [d.triggerType, ...d.moreTriggers.map((m) => m.triggerType)].some(isTestsTrigger)
+/**
+ * What the draft's agent job must be given, whether or not it is by now: its spec, when what fires one of the triggers
+ * has none (TST-6), and the document of a Refine, when nothing that fires them, or a spec of its own, says which.
+ */
+export function draftJobNeeds(d: AutomationDraft): { spec: boolean; document: boolean } {
+  const triggers = [d, ...d.moreTriggers].map((x) => ({ type: x.triggerType, kinds: x.kinds }))
+  const missing = (action: { target?: string; specId?: string }) => jobFieldsMissing(triggers, { type: 'agent_job', kind: d.jobKind, ...action } as AutomationAction)
+  return {
+    spec: missing(d.target ? { target: d.target } : {}).includes('specId'),
+    document: missing(d.jobSpecId ? { specId: d.jobSpecId } : {}).includes('target'),
+  }
 }
 
 /** AUTO-3: whether one of the draft's triggers comes with a work item. */
@@ -1061,10 +1070,11 @@ function actionInput(d: AutomationDraft): unknown {
       return {
         type: 'agent_job',
         kind: d.jobKind,
-        ...(d.target ? { target: d.target } : {}),
         ...(d.jobSpecId ? { specId: d.jobSpecId } : {}),
-        ...(d.documentId && d.jobSpecId ? { documentId: d.documentId } : {}),
-        ...(d.instruction.trim() ? { instruction: d.instruction.trim() } : {}),
+        // only Refine works on one document and takes an instruction: the other kinds refuse them
+        ...(d.jobKind === 'refine' && d.target ? { target: d.target } : {}),
+        ...(d.jobKind === 'refine' && d.documentId && d.jobSpecId ? { documentId: d.documentId } : {}),
+        ...(d.jobKind === 'refine' && d.instruction.trim() ? { instruction: d.instruction.trim() } : {}),
       }
     case 'cloud_task':
       return { type: 'cloud_task', prompt: d.prompt.trim(), useTriggerWorkItem: d.useTriggerWorkItem && draftHasTriggerWorkItem(d) }
@@ -1179,11 +1189,12 @@ export function bodyOf(d: AutomationDraft): DraftCheck {
   if (d.actionType === 'webhook') for (const h of d.headers) if (h.secret && h.name.trim() && !SecretRef.safeParse({ secretRef: h.value.trim() }).success) bad.add('headers')
   const action = AutomationAction.safeParse(actionInput(d))
   if (!action.success) for (const issue of action.error.issues) bad.add(fieldOfPath(['action', ...issue.path.map(String)]) ?? (d.actionType === 'agent_prompt' ? 'agentInstructions' : 'jobKind'))
-  // TST-6: a test case, run or bug names no spec or document, so the job names its own (platform-api's `checkJobOnTestsTrigger`);
-  // AUTO-3: one Tests trigger among several is enough
-  if (d.actionType === 'agent_job' && draftHasTestsTrigger(d)) {
-    if (!d.jobSpecId) bad.add('jobSpecId')
-    if (d.jobKind === 'refine' && !d.target) bad.add('target')
+  // what fires a schedule, a push or a bug names no spec or document, so the job names its own (platform-api's
+  // `checkJobFields`); AUTO-3: one such trigger among several is enough
+  if (action.success) {
+    const missing = jobFieldsMissing(drafts.map((x) => ({ type: x.triggerType, kinds: x.kinds })), action.data)
+    if (missing.includes('specId')) bad.add('jobSpecId')
+    if (missing.includes('target')) bad.add('target')
   }
   const restrictions = AutomationRestrictions.safeParse({
     maxCostUsdPerRun: Number(d.maxCostUsdPerRun),

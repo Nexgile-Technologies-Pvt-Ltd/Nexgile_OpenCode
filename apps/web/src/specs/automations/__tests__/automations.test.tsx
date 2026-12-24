@@ -50,6 +50,8 @@ const ANN = '00000000-0000-4000-8000-0000000000b1'
 const BOB = '00000000-0000-4000-8000-0000000000b2'
 const REPO = '00000000-0000-4000-8000-0000000000c1'
 const SPEC = '00000000-0000-4000-8000-0000000000d1'
+/** What an agent job names when what fires it has no spec or document. */
+const OWN_JOB = { jobSpecId: SPEC, target: 'requirements' as const }
 const SCRIPT = '<script>alert(1)</script>'
 const T0 = '2026-12-03T09:00:00.000Z'
 const NOW = Date.parse('2026-12-04T09:00:00.000Z')
@@ -260,14 +262,34 @@ describe('the draft and the body it sends', () => {
   test('a new automation starts every weekday at 09:00 in the browser zone, as an agent job run by me', () => {
     const d = draftOf(null, ANN, 'Asia/Kolkata')
     expect(d).toMatchObject({ name: '', triggerType: 'schedule', cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata', actionType: 'agent_job', jobKind: 'refine', runAsUserId: ANN, maxCostUsdPerRun: '1', cloudTaskPermissionMode: 'safe' })
-    expect(bodyOf(d)).toEqual({ ok: false, fields: ['name'] })
-    const ok = bodyOf({ ...d, name: '  Weekday refine  ' })
+    // its time names no spec: an agent job is given its own, else every run could only fail
+    expect(bodyOf(d)).toEqual({ ok: false, fields: ['name', 'jobSpecId', 'target'] })
+    const ok = bodyOf({ ...d, ...OWN_JOB, name: '  Weekday refine  ' })
     expect(ok.ok).toBe(true)
     if (ok.ok) {
       expect(ok.body.name).toBe('Weekday refine')
       expect(ok.body.trigger).toEqual({ type: 'schedule', cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' })
-      expect(ok.body.action).toEqual({ type: 'agent_job', kind: 'refine' })
+      expect(ok.body.action).toEqual({ type: 'agent_job', kind: 'refine', specId: SPEC, target: 'requirements' })
     }
+  })
+
+  test('an agent job names its spec and document when what fires it names none; the kinds other than Refine send the spec alone', () => {
+    const base = { ...draftOf(null, ANN, 'UTC'), name: 'x' }
+    const fields = (over: Partial<AutomationDraft>) => {
+      const r = bodyOf({ ...base, ...over })
+      return r.ok ? r.body.action : r.fields
+    }
+    expect(fields({ triggerType: 'knowledge_file_added', target: 'design' })).toEqual(['jobSpecId'])
+    expect(fields({ triggerType: 'work_item_created' })).toEqual(['target'])
+    expect(fields({ triggerType: 'document_edited' })).toEqual({ type: 'agent_job', kind: 'refine' })
+    // a spec of its own: its document is not "the one the trigger is about"
+    expect(fields({ triggerType: 'document_edited', jobSpecId: SPEC })).toEqual(['target'])
+    // no agent job works on a product document
+    expect(fields({ triggerType: 'document_edited', kinds: ['product'] })).toEqual(['jobSpecId'])
+    // a steering document is the project's own
+    expect(fields({ target: 'steering-tech' })).toEqual({ type: 'agent_job', kind: 'refine', target: 'steering-tech' })
+    // what the form keeps of a Refine is not sent with another kind, which takes neither
+    expect(fields({ ...OWN_JOB, jobKind: 'analyze_requirements', instruction: 'Look at the limits' })).toEqual({ type: 'agent_job', kind: 'analyze_requirements', specId: SPEC })
   })
 
   test('an existing automation round-trips: its draft sends what it is', () => {
@@ -289,7 +311,7 @@ describe('the draft and the body it sends', () => {
   })
 
   test('each bad field is named, in the form order (an unknown time zone too)', () => {
-    const d: AutomationDraft = { ...draftOf(null, ANN, 'UTC'), name: 'x', cron: 'every day', timezone: 'Mars/Olympus', maxCostUsdPerRun: '-1', maxRunsPerDay: '0' }
+    const d: AutomationDraft = { ...draftOf(null, ANN, 'UTC'), ...OWN_JOB, name: 'x', cron: 'every day', timezone: 'Mars/Olympus', maxCostUsdPerRun: '-1', maxRunsPerDay: '0' }
     const checked = bodyOf(d)
     expect(checked.ok).toBe(false)
     if (!checked.ok) expect(checked.fields).toEqual(['cron', 'timezone', 'maxCostUsdPerRun', 'maxRunsPerDay'])
@@ -352,7 +374,7 @@ describe('the draft and the body it sends', () => {
   })
 
   test("SYNC-1.1: a push trigger's linkedFilesOnly survives an edit, and is left out when off", () => {
-    const base = { ...draftOf(null, ANN, 'UTC'), name: 'Drift', triggerType: 'code_push' as const, repositoryId: REPO }
+    const base = { ...draftOf(null, ANN, 'UTC'), ...OWN_JOB, name: 'Drift', triggerType: 'code_push' as const, repositoryId: REPO }
     const on = bodyOf({ ...base, linkedFilesOnly: true })
     expect(on.ok && on.body.trigger).toEqual({ type: 'code_push', repositoryId: REPO, branches: [], linkedFilesOnly: true })
     const off = bodyOf({ ...base, linkedFilesOnly: false })
@@ -366,7 +388,7 @@ describe('the draft and the body it sends', () => {
   })
 
   test('RPO-14: the release branches of a push survive an edit, are left out when off, and need the releases or a pattern', () => {
-    const base = { ...draftOf(null, ANN, 'UTC'), name: 'Drift', triggerType: 'code_push' as const, repositoryId: REPO }
+    const base = { ...draftOf(null, ANN, 'UTC'), ...OWN_JOB, name: 'Drift', triggerType: 'code_push' as const, repositoryId: REPO }
     expect([base.releaseBranches, base.ofReleases, base.releasePatterns]).toEqual([false, true, ''])
     const trigger = (over: Partial<AutomationDraft>) => {
       const r = bodyOf({ ...base, ...over })
@@ -385,7 +407,7 @@ describe('the draft and the body it sends', () => {
   })
 
   test('a once trigger needs a time; a push needs a repository; a status trigger a target status', () => {
-    const base = { ...draftOf(null, ANN, 'UTC'), name: 'x' }
+    const base = { ...draftOf(null, ANN, 'UTC'), ...OWN_JOB, name: 'x' }
     expect(bodyOf({ ...base, triggerType: 'once', runAt: '' })).toEqual({ ok: false, fields: ['runAt'] })
     expect(bodyOf({ ...base, triggerType: 'code_push', repositoryId: '' })).toEqual({ ok: false, fields: ['repositoryId'] })
     expect(bodyOf({ ...base, triggerType: 'work_item_status', statusTo: [] })).toEqual({ ok: false, fields: ['statusTo'] })
@@ -753,18 +775,21 @@ describe('the editor form', () => {
     const html = form({ draft: tests, fields: ['jobSpecId', 'target'] })
     const text = textOf(html)
     expect(text).toContain(en('specs.automations.editor.jobSpecChoose'))
-    expect(text).toContain(en('specs.automations.editor.jobSpecHintTests'))
+    expect(text).toContain(en('specs.automations.editor.jobSpecHint'))
     expect(text).toContain(en('specs.automations.editor.targetChoose'))
     expect(text).not.toContain(en('specs.automations.editor.jobSpecTrigger'))
     expect(text).not.toContain(en('specs.automations.editor.targetTrigger'))
     expect(html).toMatch(/<select[^>]*aria-invalid="true"[^>]*data-automation-field="jobSpecId"/)
     expect(html).toMatch(/<select[^>]*aria-invalid="true"[^>]*data-automation-field="target"/)
     expect(text).toContain(en('specs.automations.editor.invalid').replace('{{field}}', en('specs.automations.editor.jobSpec')))
+    // only Refine takes an instruction
+    expect(html).toContain('data-automation-field="instruction"')
+    expect(form({ draft: { ...tests, jobKind: 'check_against_code' } })).not.toContain('data-automation-field="instruction"')
     // another trigger keeps "the trigger's" spec and document, with no hint
     const other = textOf(form({ draft: { ...draftOf(null, ANN, 'UTC'), triggerType: 'document_edited' } }))
     expect(other).toContain(en('specs.automations.editor.jobSpecTrigger'))
     expect(other).toContain(en('specs.automations.editor.targetTrigger'))
-    expect(other).not.toContain(en('specs.automations.editor.jobSpecHintTests'))
+    expect(other).not.toContain(en('specs.automations.editor.jobSpecHint'))
   })
 
   test('a reader sees the form read-only, with no Save', () => {

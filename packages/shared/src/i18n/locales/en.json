@@ -9725,7 +9725,7 @@
   "specs.automations.editor.jobKind": "Agent job",
   "specs.automations.editor.jobSpec": "Spec",
   "specs.automations.editor.jobSpecChoose": "Choose a spec",
-  "specs.automations.editor.jobSpecHintTests": "A test case, run or bug belongs to no spec: choose the spec the job works on.",
+  "specs.automations.editor.jobSpecHint": "What starts the automation belongs to no spec: choose the spec the job works on.",
   "specs.automations.editor.jobSpecTrigger": "The spec the trigger is about",
   "specs.automations.editor.kinds": "Documents",
   "specs.automations.editor.kindsHint": "Leave all unticked for every kind of document.",

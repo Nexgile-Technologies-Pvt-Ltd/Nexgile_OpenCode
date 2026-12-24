@@ -53,7 +53,7 @@ import {
   toolAlwaysAsks,
   toolWords,
   TRIGGER_TYPE_KEYS,
-  draftHasTestsTrigger,
+  draftJobNeeds,
   draftHasTriggerWorkItem,
   fieldKeyParts,
   TRIGGER_FIELDS,
@@ -365,8 +365,8 @@ export function AutomationForm(p: AutomationFormProps) {
   const d = p.draft
   const off = !p.canManage || p.busy
   const risky = off || !p.canSetRisky
-  // TST-6: a test case, run or bug names no spec or document, so an agent job on one is given its own (AUTO-3: any of the triggers)
-  const testsTrigger = draftHasTestsTrigger(d)
+  // what fires a schedule, a push or a bug names no spec or document, so an agent job on one is given its own
+  const needs = draftJobNeeds(d)
   const problem = (f: FieldKey) => {
     if (!p.fields.includes(f)) return null
     const { index, field } = fieldKeyParts(f)
@@ -455,25 +455,27 @@ export function AutomationForm(p: AutomationFormProps) {
                 label={t('specs.automations.editor.jobSpec')}
                 value={d.jobSpecId}
                 disabled={off}
-                hint={testsTrigger ? t('specs.automations.editor.jobSpecHintTests') : undefined}
+                hint={needs.spec ? t('specs.automations.editor.jobSpecHint') : undefined}
                 error={problem('jobSpecId')}
                 onChange={(v) => set({ jobSpecId: v, documentId: '' })}
               >
-                <option value="">{t(testsTrigger ? 'specs.automations.editor.jobSpecChoose' : 'specs.automations.editor.jobSpecTrigger')}</option>
+                <option value="">{t(needs.spec ? 'specs.automations.editor.jobSpecChoose' : 'specs.automations.editor.jobSpecTrigger')}</option>
                 {p.specs.map((s) => (
                   <option key={s.id} value={s.id}>{s.title}</option>
                 ))}
               </Select>
               {d.jobKind === 'refine' && (
                 <Select id={`${uid}-target`} field="target" label={t('specs.automations.editor.target')} value={d.target} disabled={off} error={problem('target')} onChange={(v) => set({ target: v })}>
-                  <option value="">{t(testsTrigger ? 'specs.automations.editor.targetChoose' : 'specs.automations.editor.targetTrigger')}</option>
+                  <option value="">{t(needs.document ? 'specs.automations.editor.targetChoose' : 'specs.automations.editor.targetTrigger')}</option>
                   {JOB_TARGETS.map((k) => (
                     <option key={k} value={k}>{t(JOB_TARGET_KEYS[k])}</option>
                   ))}
                 </Select>
               )}
             </div>
-            <Area id={`${uid}-instruction`} field="instruction" label={t('specs.automations.editor.instruction')} hint={t('specs.automations.editor.instructionHint')} value={d.instruction} maxLength={AUTOMATION_LIMITS.promptChars} disabled={off} error={problem('instruction')} onChange={(v) => set({ instruction: v })} />
+            {d.jobKind === 'refine' && (
+              <Area id={`${uid}-instruction`} field="instruction" label={t('specs.automations.editor.instruction')} hint={t('specs.automations.editor.instructionHint')} value={d.instruction} maxLength={AUTOMATION_LIMITS.promptChars} disabled={off} error={problem('instruction')} onChange={(v) => set({ instruction: v })} />
+            )}
           </>
         )}
         {d.actionType === 'agent_prompt' && (

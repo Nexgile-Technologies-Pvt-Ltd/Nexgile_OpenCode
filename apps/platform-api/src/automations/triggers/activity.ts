@@ -44,7 +44,7 @@
  * threads `cloud-run:<id>` (the automation run that started the cloud run, its automation and depth plus one).
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { testBugKey, testCaseKey, type AutomationTrigger, type AutomationTriggerType } from '@nexgile/platform-client'
+import { documentKindsOf, testBugKey, testCaseKey, type AutomationAction, type AutomationTrigger, type AutomationTriggerType } from '@nexgile/platform-client'
 import type { SpecsActivityEntry } from '../../specs/activity.ts'
 import { loopGuardTrips } from '../rules.ts'
 import { startRun, type AutomationsEnv } from '../service.ts'
@@ -104,14 +104,15 @@ async function eventDocumentKinds(tx: OrgTx, e: Facts): Promise<string[]> {
   return doc ? [doc.kind] : []
 }
 
-/** Whether `trigger` fires for the event (its type is the event's; this checks its filters). */
-export async function triggerMatches(tx: OrgTx, trigger: AutomationTrigger, e: Facts): Promise<boolean> {
+/** Whether `trigger` fires `action` for the event (its type is the event's; this checks its filters). */
+export async function triggerMatches(tx: OrgTx, trigger: AutomationTrigger, action: AutomationAction, e: Facts): Promise<boolean> {
   switch (trigger.type) {
     case 'document_created':
     case 'document_edited': {
-      if (!trigger.kinds) return true
-      const kinds = await eventDocumentKinds(tx, e)
-      return kinds.some((k) => (trigger.kinds as readonly string[]).includes(k))
+      // every kind is each kind the trigger offers: a skill, a note or an API contract is none of them. An agent job
+      // on the document that fired it leaves out those it cannot work on
+      const wanted = documentKindsOf(trigger, action) as readonly string[]
+      return (await eventDocumentKinds(tx, e)).some((k) => wanted.includes(k))
     }
     case 'work_item_created': {
       if (!trigger.specId && !trigger.labels?.length) return true
@@ -151,10 +152,10 @@ export async function triggerMatches(tx: OrgTx, trigger: AutomationTrigger, e: F
  * AUTO-3: the indexes of an automation's triggers that fire for the event (of its type, whose filters it meets), in
  * the automation's order.
  */
-export async function matchingTriggers(tx: OrgTx, triggers: readonly AutomationTrigger[], type: AutomationTriggerType, e: Facts): Promise<number[]> {
+export async function matchingTriggers(tx: OrgTx, automation: { triggers: readonly AutomationTrigger[]; action: AutomationAction }, type: AutomationTriggerType, e: Facts): Promise<number[]> {
   const out: number[] = []
-  for (const [i, t] of triggers.entries()) {
-    if (t.type === type && (await triggerMatches(tx, t, e))) out.push(i)
+  for (const [i, t] of automation.triggers.entries()) {
+    if (t.type === type && (await triggerMatches(tx, t, automation.action, e))) out.push(i)
   }
   return out
 }
@@ -220,7 +221,7 @@ export async function onAutomationActivity(db: Db, entry: SpecsActivityEntry): P
       let matched = 0
       let origin: { sourceRef: string | null; chainDepth: number } | null = null
       for (const automation of await automationsForEvent(tx, entry.projectId, [type])) {
-        const matches = await matchingTriggers(tx, automation.triggers, type, entry)
+        const matches = await matchingTriggers(tx, automation, type, entry)
         if (matches.length === 0) continue
         matched++
         origin ??= await eventOrigin(tx, entry)
@@ -327,7 +328,7 @@ export async function runEventJob(env: AutomationsEnv, db: Db, orgId: string, pa
       const type = activity ? AUTOMATION_ACTIVITY_EVENTS[activity.verb] : undefined
       if (!automation || !activity || !type) return 'gone'
       // the first trigger that matches now; one of the event's type when the filters changed since (it matched then)
-      const index = (await matchingTriggers(tx, automation.triggers, type, activity))[0] ?? automation.triggers.findIndex((t) => t.type === type)
+      const index = (await matchingTriggers(tx, automation, type, activity))[0] ?? automation.triggers.findIndex((t) => t.type === type)
       if (index < 0) return 'gone'
       const origin = await eventOrigin(tx, activity)
       await startRun(tx, env, automation, { summary: eventSummary(type, firedIndex(automation.triggers, index), activity), chainDepth: origin.chainDepth, sourceRef: origin.sourceRef })
@@ -357,7 +358,7 @@ export async function runDebounceJob(
       const automation = await readAutomation(tx, payload.automationId, { forUpdate: true })
       const debounce = await readDebounce(tx, payload.automationId, subject)
       if (!automation || !debounce) return 'gone'
-      const matches = await matchingTriggers(tx, automation.triggers, editTypeOf(subject), editFacts(subject))
+      const matches = await matchingTriggers(tx, automation, editTypeOf(subject), editFacts(subject))
       if (matches.length === 0) return 'gone'
       const now = env.now()
       const quietUntil = debounce.lastEditAt.getTime() + quietMinutesOf(automation.triggers, matches) * 60_000

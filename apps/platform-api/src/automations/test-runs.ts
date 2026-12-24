@@ -18,6 +18,7 @@
 import type { OrgTx } from '@nexgile/db'
 import {
   AUTOMATION_TEST_RECORDS_MAX,
+  documentKindsOf,
   testRecordTypeOf,
   type AutomationTestRecord,
   type AutomationTestRecordType,
@@ -88,7 +89,7 @@ async function findRecords(tx: OrgTx, row: AutomationRow, trigger: AutomationTri
   const like = f.like ?? null
   switch (type) {
     case 'document': {
-      const kinds = f.filters && (trigger.type === 'document_created' || trigger.type === 'document_edited') ? arrayLiteral(trigger.kinds) : null
+      const kinds = f.filters && (trigger.type === 'document_created' || trigger.type === 'document_edited') ? arrayLiteral(documentKindsOf(trigger, row.action)) : null
       return tx.named('automations.test_documents')<RecordRow>`
         select d.id::text as id, left(coalesce(nullif(d.title, ''), d.name), 400) as label, d.kind, left(s.title, 300) as context, d.updated_at as at
         from spec_documents d

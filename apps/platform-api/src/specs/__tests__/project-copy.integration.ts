@@ -107,7 +107,7 @@ async function aSource(): Promise<Source> {
   await w.t.admin`update spec_documents set markdown = markdown || ${'\nEvery design names its owner.\n'} where project_id = ${projectId} and skill_source = 'writing-rules/design'`
   // 2 automations, on
   for (const name of ['Morning refine', 'Weekly digest']) {
-    const res = await call(P.owner, 'POST', `${org()}/spec-projects/${projectId}/automations`, { name, trigger: { type: 'schedule', cron: '0 9 * * 1-5', timezone: 'UTC' }, action: { type: 'agent_job', kind: 'refine', instruction: 'Tighten the criteria' } })
+    const res = await call(P.owner, 'POST', `${org()}/spec-projects/${projectId}/automations`, { name, trigger: { type: 'schedule', cron: '0 9 * * 1-5', timezone: 'UTC' }, action: { type: 'agent_job', kind: 'refine', target: 'steering-tech', instruction: 'Tighten the criteria' } })
     expect([name, res.status, res.body?.error?.code]).toEqual([name, 201, undefined])
   }
   // 8 labels, 3 phases (dated in 2025), statuses, settings, a template of its own
@@ -367,7 +367,7 @@ describe('Copy project', () => {
     const res = await call(P.owner, 'POST', `${org()}/spec-projects/${source.projectId}/automations`, {
       name: 'New items of the login spec',
       trigger: { type: 'work_item_created', specId: source.specId },
-      action: { type: 'agent_job', kind: 'refine', instruction: 'Tighten the criteria' },
+      action: { type: 'agent_job', kind: 'refine', target: 'steering-tech', instruction: 'Tighten the criteria' },
     })
     expect([res.status, res.body?.error?.code]).toEqual([201, undefined])
     // one was added from the Recommended catalogue (AUTO-2.1): its copy stays the entry's, at the same version
