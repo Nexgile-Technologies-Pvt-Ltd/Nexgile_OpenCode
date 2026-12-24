@@ -5,7 +5,8 @@
 import { describe, expect, test } from 'bun:test'
 import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { parseSpecMarkdown, readSpecTasks, serializeSpecDoc, specSchema } from '@nexgile/spec-editor'
-import { cycleTaskState, duplicateTasks, enterInTask, indentTask, nextTaskState, startTaskAt, useNextFreeId } from '../task-ids'
+import { markdownSlice, pasteTransaction } from '../smart-paste'
+import { addTypedDetail, cycleTaskState, dropTypedTaskStart, duplicateTasks, enterInTask, indentTask, nextTaskState, startTaskAt, useNextFreeId } from '../task-ids'
 
 const PLAN = [
   '# Implementation Plan',
@@ -122,6 +123,22 @@ describe('starting a task with "- [ ]" and a space', () => {
     expect(typeSpace(withBullet(['[ ]', 'Other'], 3)).taken).toBe(false)
     expect(typeSpace(withBullet(['Note [ ]'])).taken).toBe(false)
     expect(typeSpace(withBullet(['- [ ]'])).taken).toBe(false)
+  })
+
+  test('typed as the instruction in a new tasks.md writes it, line by line: the same tasks, and no task named "Requirements: 1.1"', () => {
+    const type = (state: EditorState, text: string) => [...text].reduce((at, char) => {
+      if (char === '\n') return run(at, enterInTask).state
+      let next: EditorState | null = null
+      const { from, to } = at.selection
+      const taken = [startTaskAt, dropTypedTaskStart, addTypedDetail].some(rule => rule(at, tr => { next = at.apply(tr) }, from, to, char))
+      return taken && next ? next : typeText(at, char)
+    }, state)
+    const typed = type(withParagraph(''), '- [ ] 1. Set up\n_Requirements: 1.1, 1.2_\n- [ ] 2. Build\n_Files: src/a.ts_\n3. Ship\n4 weeks of trial')
+    expect(markdownOf(typed)).toContain('\n- [ ] 1. Set up\n  - _Requirements: 1.1, 1.2_\n- [ ] 2. Build\n  - _Files: src/a.ts_\n- [ ] 3. Ship\n- [ ] 4. 4 weeks of trial\n')
+    // the first task has none above it, a line that is there already is not written over, and other words are a title
+    for (const [before, line] of [['', '_Requirements: 1.1_'], ['Set up\n_Requirements: 1.1_\n', '_requirement: 1.2_'], ['Set up\n', '_Note: see 1.1_'], ['Set up\n', '_Requirements: _']] as const) {
+      expect(readSpecTasks(type(withParagraph(''), `- [ ] ${before}${line}`).doc).at(-1)!.title).toContain(line.slice(1, -1).trim())
+    }
   })
 
   test('after an existing task list: the task joins it with the next free top-level id', () => {
@@ -259,5 +276,25 @@ describe('duplicate ids', () => {
     const md = markdownOf(state.apply(tr))
     expect(changedLines(twice, md)).toEqual({ removed: ['  - [ ] 2.3 Two'], added: ['  - [ ] 2.4 Two'] })
     expect(duplicateTasks(state.apply(tr).doc)).toEqual([])
+  })
+})
+
+describe('tasks pasted into a task list', () => {
+  const paste = (state: EditorState, markdown: string) => state.apply(pasteTransaction(state, markdownSlice(markdown, state.schema)!))
+  const TWO = '- [ ] 4. Test\n  - _Requirements: 1.1_\n- [ ] 5. Ship\n'
+
+  test('on a line that Enter just opened they take its place: no empty task and no second 4 stay; Enter opens the next', () => {
+    const opened = run(at(stateOf(PLAN), '3'), enterInTask).state
+    const after = paste(opened, TWO)
+    expect(changedLines(PLAN, markdownOf(after))).toEqual({ removed: [], added: ['- [ ] 4. Test', '  - _Requirements: 1.1_', '- [ ] 5. Ship'] })
+    expect(readSpecTasks(after.doc).filter(t => t.title === '')).toEqual([])
+    expect(duplicateTasks(after.doc)).toEqual([])
+    expect(changedLines(PLAN, markdownOf(typeText(run(after, enterInTask).state, 'Tell people'))).added.at(-1)).toBe('- [ ] 6. Tell people')
+  })
+
+  test('an empty task that has lines of its own keeps them, and a task with a title stays', () => {
+    const own = paste(at(stateOf('- [ ] 1. A\n- [ ] 2.\n  - _Requirements: 1.2_\n'), '2'), TWO)
+    expect(readSpecTasks(own.doc).filter(t => t.requirements.includes('1.2'))).toHaveLength(1)
+    expect(readSpecTasks(paste(at(stateOf(PLAN), '3'), TWO).doc).map(t => t.title)).toContain('Write the docs')
   })
 })

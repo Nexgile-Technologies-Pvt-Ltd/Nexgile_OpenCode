@@ -26,7 +26,7 @@
  */
 import { blocksOfPastedMarkdown, N } from '@nexgile/spec-editor'
 import { Fragment, Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model'
-import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
+import { Plugin, PluginKey, Selection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { isInTable } from '@tiptap/pm/tables'
 import type { EditorView } from '@tiptap/pm/view'
 import { suggestWriterKey } from '../suggestions/suggest-plugin'
@@ -194,6 +194,23 @@ export function smartPasteSlice(clipboard: ClipboardLike, schema: Schema): Slice
  */
 export const pastedHtmlPlugin = (): Plugin => new Plugin({ key: new PluginKey('specPastedHtml'), props: { transformPastedHTML: readablePaste } })
 
+/**
+ * The slice in place of the selection. Tasks pasted on a task line that holds nothing (Enter just opened it) take the
+ * line's place: left beside them it would be an empty task with a number that one of them has.
+ */
+export function pasteTransaction(state: EditorState, slice: Slice): Transaction {
+  const { $from, empty } = state.selection
+  const pasted = slice.content.childCount === 1 ? slice.content.firstChild! : null
+  if (empty && pasted?.type.name === N.specTaskList && $from.parent.type.name === N.specTaskItem && $from.parent.content.size === 0) {
+    const next = $from.node(-1).maybeChild($from.index(-1) + 1)
+    if (!next || next.type.name === N.specTaskItem) {
+      const tr = state.tr.replaceWith($from.before(), $from.after(), pasted.content)
+      return tr.setSelection(Selection.near(tr.doc.resolve($from.before() + pasted.content.size), -1))
+    }
+  }
+  return state.tr.replaceSelection(slice)
+}
+
 export const smartPasteKey = new PluginKey('specSmartPaste')
 
 /** Ctrl+Shift+V, or Cmd+Shift+V on macOS. */
@@ -273,7 +290,7 @@ export function smartPastePlugin(options: SmartPasteOptions = {}): Plugin {
         view.someProp('transformPasted', f => {
           slice = f(slice!, view, false)
         })
-        view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView().setMeta('paste', true))
+        view.dispatch(pasteTransaction(view.state, slice).scrollIntoView().setMeta('paste', true))
         return true
       },
     },

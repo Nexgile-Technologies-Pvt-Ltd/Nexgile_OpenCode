@@ -56,7 +56,7 @@ import { createSourceBlockView } from './nodes/SourceBlockView'
 import { frontMatterGuardPlugin } from '../product-docs/front-matter-guard'
 import { coalescedAwareness, type CaretAwareness } from './presence'
 import { caretLabelColours, pasteByteLimit, pasteRefusal } from './status'
-import { cycleTaskState, duplicateTasks, enterInTask, indentTask, startTaskAt, taskLineAtSelection, useNextFreeId } from './task-ids'
+import { addTypedDetail, cycleTaskState, dropTypedTaskStart, duplicateTasks, enterInTask, indentTask, startTaskAt, taskLineAtSelection, useNextFreeId } from './task-ids'
 import { checkDecorationsPlugin } from '../checks/CheckDecorations'
 import { insertEarsSlashPlugin } from '../checks/InsertEarsMenu'
 import { imageUploadsPlugin } from './attachments/image-uploads'
@@ -177,7 +177,8 @@ export function withNodeViews(kind: SpecDocumentKind, t: Translate, attachments?
 }
 
 /**
- * Enter, Tab, Shift+Tab and Mod+Enter on task lines; Enter on a selected meta chip; `- [ ]` and a space starting a task.
+ * Enter, Tab, Shift+Tab and Mod+Enter on task lines; Enter on a selected meta chip; `- [ ]` and a space starting a task,
+ * and `_Requirements: 1.1_` typed under one.
  * In Suggesting, SPC-04's plugins come first and take every typed character, so a task is started in Editing only.
  */
 const SpecTaskKeys = Extension.create({
@@ -189,7 +190,7 @@ const SpecTaskKeys = Extension.create({
       new Plugin({
         key: new PluginKey('specTaskStart'),
         props: {
-          handleTextInput: (view, from, to, text) => editor.isEditable && !view.composing && startTaskAt(view.state, view.dispatch, from, to, text),
+          handleTextInput: (view, from, to, text) => editor.isEditable && !view.composing && [startTaskAt, dropTypedTaskStart, addTypedDetail].some(rule => rule(view.state, view.dispatch, from, to, text)),
         },
       }),
     ]

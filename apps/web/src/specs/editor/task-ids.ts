@@ -4,6 +4,9 @@
  * - `- [ ]` and a space at the start of a top-level line makes it a task line with the next free top-level id
  *   (`startTaskAt`; the line may already be a one-item bullet list, as typing `- ` makes it), so the first task of an
  *   empty `tasks.md` can be typed.
+ * - What a `tasks.md` has besides the title may be typed too: `- [ ]` and the line's own number at the start of a task
+ *   line go (`dropTypedTaskStart`), and `_Requirements: 1.1_` on the next line belongs to the task above
+ *   (`addTypedDetail`).
  * - Enter in a task line opens a sibling with the next free id at that level (`insertTask`); the text after the
  *   cursor moves into it. No other task is renumbered.
  * - Tab makes a task the last sub-task of the task before it, Shift+Tab makes the last sub-task of a task its next
@@ -20,7 +23,7 @@
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
-import { N, insertTask, readSpecTasks, setTaskState, type SpecTaskNode, type TaskStateChar } from '@nexgile/spec-editor'
+import { N, insertTask, readSpecTasks, removeTask, setTaskMeta, setTaskState, type SpecTaskNode, type TaskStateChar } from '@nexgile/spec-editor'
 import { taskLineIndent } from '@nexgile/spec-editor/serialize'
 
 type Dispatch = ((tr: Transaction) => void) | undefined
@@ -119,10 +122,8 @@ export function startTaskAt(state: EditorState, dispatch: Dispatch, from: number
     && $from.node(2).type.name === N.listItem && $from.node(2).childCount === 1
   if ($from.depth !== 1 && !inBullet) return false
   const before = paragraph.cut(0, $from.parentOffset)
-  // plain text only: a marked or linked `- [ ]` is the person's text
-  let plain = true
-  before.forEach(child => { if (!child.isText || child.marks.length > 0) plain = false })
-  if (!plain || !(inBullet ? TASK_START_IN_BULLET : TASK_START).test(before.textContent)) return false
+  // a marked or linked `- [ ]` is the person's text
+  if (!isPlain(before) || !(inBullet ? TASK_START_IN_BULLET : TASK_START).test(before.textContent)) return false
   if (!dispatch) return true
   const id = nextFreeTaskId(readSpecTasks(state.doc), null)
   const item = itemType.create({ state: ' ', id }, paragraph.content.cut($from.parentOffset))
@@ -142,6 +143,58 @@ export function startTaskAt(state: EditorState, dispatch: Dispatch, from: number
     caret = start + 2
   }
   tr.setSelection(TextSelection.create(tr.doc, caret))
+  dispatch(tr.scrollIntoView())
+  return true
+}
+
+/** Whether a line holds plain text only: what is marked, linked or a chip is the person's text. */
+function isPlain(line: ProseMirrorNode): boolean {
+  let plain = true
+  line.forEach(child => { if (!child.isText || child.marks.length > 0) plain = false })
+  return plain
+}
+
+/**
+ * A space typed after what starts a task in Markdown, where the line is a task already: `- [ ]`, and the number that the
+ * line has (`1.`, `2.1`). It goes, so that who types the lines as a `tasks.md` writes them gets the same tasks. False
+ * otherwise (the space is typed as usual).
+ */
+export function dropTypedTaskStart(state: EditorState, dispatch: Dispatch, from: number, to: number, text: string): boolean {
+  const line = text === ' ' && from === to ? taskLineAtSelection(state) : null
+  if (!line || !isPlain(line.node.cut(0, from - line.pos - 1))) return false
+  const typed = line.node.textBetween(0, from - line.pos - 1)
+  const id = String(line.node.attrs.id ?? '')
+  const isNumber = id !== '' && (typed === `${id}.` || (id.includes('.') && typed === id))
+  if (!TASK_START.test(typed) && !isNumber) return false
+  dispatch?.(state.tr.delete(line.pos + 1, from).scrollIntoView())
+  return true
+}
+
+/** `_Requirements: 1.1_` without its last character, for the keys that the readers of a `tasks.md` know. */
+const TYPED_DETAIL = /^(?:[-*+] )?_(requirements?|depends(?: on)?|files?|verify|mode|branch)[ \t]*:[ \t]*(\S.*)$/i
+/** `Requirement` and `Requirements`, `Depends` and `Depends on` are one key. */
+const detailStem = (key: string) => key.toLowerCase().replace(/s?(?: on)?$/, '')
+
+/**
+ * The `_` that ends `_Requirements: 1.1_` typed as the title of a new task: the words become a line of the task above, as
+ * the instruction in a new `tasks.md` writes it, and no task. The cursor goes to the end of that task's title, where
+ * Enter opens the next task. False otherwise, also when the task above has such a line already: its chip is edited.
+ */
+export function addTypedDetail(state: EditorState, dispatch: Dispatch, from: number, to: number, text: string): boolean {
+  const line = text === '_' && from === to ? taskLineAtSelection(state) : null
+  if (!line || from !== line.pos + line.node.nodeSize - 1 || !isPlain(line.node)) return false
+  const [, key, value] = TYPED_DETAIL.exec(line.node.textContent) ?? []
+  if (!key || !value) return false
+  const { tasks, task } = taskAt(state.doc, line.pos)
+  const above = task ? tasks[tasks.indexOf(task) - 1] : undefined
+  if (!task || !above || task.children.length > 0 || ownedLines(state.doc, task).length > 0) return false
+  if (Object.keys(above.meta).some(there => detailStem(there) === detailStem(key))) return false
+  if (!dispatch) return true
+  const tr = state.tr
+  removeTask(tr, task.id)
+  setTaskMeta(tr, above.id, `${key[0]!.toUpperCase()}${key.slice(1).toLowerCase()}`, value)
+  const pos = tr.mapping.map(above.pos)
+  tr.setSelection(TextSelection.create(tr.doc, pos + tr.doc.nodeAt(pos)!.nodeSize - 1))
   dispatch(tr.scrollIntoView())
   return true
 }

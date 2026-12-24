@@ -75,7 +75,10 @@ the box, or Ctrl+Enter (Cmd+Enter on macOS) on the line, moves it on: Not starte
   of the task above (2.2 becomes 2.1.1) and Shift+Tab moves it back up a level.
 - If two people press Enter at the same moment they can get the same id. The second one is marked "Duplicate id 2.3"
   with a **Use next free id** button that renumbers it. Nobody else's text changes.
-- `_Requirements: 1.2_`-style lines under a task show as chips; Enter on a selected chip edits it.
+- `_Requirements: 1.2_`-style lines under a task show as chips; Enter on a selected chip edits it. To add one, press
+  Enter after the task and type it with its two `_`: the line then belongs to that task. `Requirements`, `Files`, `Verify`,
+  `Depends`, `Mode` and `Branch` work so. A `- [ ]` or the number (`2.`) typed at the start of a task line is left out, as
+  the line has both.
 
 ### Highlights
 
