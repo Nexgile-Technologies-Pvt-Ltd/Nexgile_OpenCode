@@ -11,16 +11,15 @@
  *   nexgilecode://state/{stateId}[/session/{sessionId}]     - Session list (state filter)
  *   nexgilecode://sources[/source/{sourceSlug}]          - Sources list
  *   nexgilecode://settings[/{subpage}]                   - Settings (general, shortcuts, preferences)
+ *   and every other page of `APP_VIEW_PREFIXES` (projects, automations, hooks, …)
  *
  * Action format:
  *   nexgilecode://action/{actionName}[/{id}][?params]
  *   nexgilecode://workspace/{workspaceId}/action/{actionName}[?params]
  *
- * Actions:
- *   new-chat                  - Create new chat, optional ?input=text&name=name&send=true
- *                               If send=true is provided with input, immediately sends the message
- *   resume-sdk-session/{id}   - Resume Claude Code session by SDK session ID
- *   delete-session/{id}       - Delete session
+ * Actions (the renderer does only what `allowedLinkAction` lets a link do; anybody can write one):
+ *   new-chat                  - Create new chat, optional ?input=text&name=name
+ *                               The text waits in the message box: a link never sends it
  *   flag-session/{id}         - Flag session
  *   unflag-session/{id}       - Unflag session
  *   install-mcp               - Ask to install an MCP server (?name=&config=); also written as
@@ -35,15 +34,15 @@
  *   nexgilecode://settings/shortcuts                     (shortcuts page)
  *   nexgilecode://sources/source/github                  (github source info)
  *   nexgilecode://action/new-chat                        (uses active window)
- *   nexgilecode://action/resume-sdk-session/{sdkId}      (resume Claude Code session)
  *   nexgilecode://workspace/ws123/allSessions/session/abc123   (targets specific workspace)
  */
 
 import type { BrowserWindow } from 'electron'
 import { mainLog } from './logger'
 import type { WindowManager } from './window-manager'
-import { RPC_CHANNELS } from '@nexgile/app-ui/shared/types'
+import { RPC_CHANNELS, type DeepLinkNavigation } from '@nexgile/app-ui/shared/types'
 import type { EventSink } from '@nexgile/server-core/transport'
+import { isAppViewPrefix } from '@nexgile/shared/utils/app-link'
 
 /** Deep link action of nexgilecode://mcp/install links (the renderer opens the install dialog). */
 export const MCP_INSTALL_ACTION = 'install-mcp'
@@ -78,17 +77,6 @@ export interface DeepLinkResult {
   success: boolean
   error?: string
   windowId?: number
-}
-
-/**
- * Navigation payload sent to renderer via IPC
- */
-export interface DeepLinkNavigation {
-  /** Compound route format (e.g., 'allSessions/session/abc123', 'settings/shortcuts') */
-  view?: string
-  /** Action route (e.g., 'new-chat', 'delete-session') */
-  action?: string
-  actionParams?: Record<string, string>
 }
 
 /**
@@ -139,13 +127,8 @@ function parseDeepLinkTarget(url: string): DeepLinkTarget | null {
       return null
     }
 
-    // Compound route prefixes
-    const COMPOUND_ROUTE_PREFIXES = [
-      'allSessions', 'flagged', 'state', 'sources', 'settings', 'skills', 'artifacts'
-    ]
-
     // nexgilecode://allSessions/..., nexgilecode://settings/..., etc. (compound routes)
-    if (COMPOUND_ROUTE_PREFIXES.includes(host)) {
+    if (isAppViewPrefix(host)) {
       // Reconstruct the full compound route from host + pathname
       const viewRoute = pathParts.length > 0 ? `${host}/${pathParts.join('/')}` : host
       return {
@@ -168,7 +151,7 @@ function parseDeepLinkTarget(url: string): DeepLinkTarget | null {
 
       // Parse compound routes: /workspace/{id}/{compoundRoute}
       // e.g., /workspace/ws123/allSessions/session/abc123
-      if (routeType && COMPOUND_ROUTE_PREFIXES.includes(routeType)) {
+      if (isAppViewPrefix(routeType)) {
         const viewRoute = pathParts.slice(1).join('/')
         result.view = viewRoute
         return result
@@ -351,6 +334,8 @@ export async function handleDeepLink(
   sink?: EventSink,
   resolveClientId?: (webContentsId: number) => string | undefined,
   preferredClientId?: string,
+  /** The app's own page asks (the browser's new-tab page), not a link (`DeepLinkNavigation.fromApp`). */
+  fromApp = false,
 ): Promise<DeepLinkResult> {
   // THR-20: a scheduled task's wake link (`nexgilecode://threads/wake?...`) runs the task in the
   // background: no window opens or takes focus, and why a link did nothing goes to the log.
@@ -442,6 +427,7 @@ export async function handleDeepLink(
       view: target.view,
       action: target.action,
       actionParams: target.actionParams,
+      ...(fromApp ? { fromApp } : {}),
     }
     const targetWindow = window
     deliverDeepLinkNavigation(targetWindow.webContents, navigation, () => {

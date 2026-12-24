@@ -171,7 +171,7 @@ export async function triggerEmptyStateRouteLaunch(
   const deepLink = this.buildDeepLinkFromRoute(route)
   mainLog.info(`[browser-pane] handling empty-state launch id=${instance.id} source=${source} route=${route} deepLink=${deepLink}`)
 
-  await this.handleDeepLinkUrl(deepLink)
+  await this.handleDeepLinkUrl(deepLink, true)
   return true
 }
 

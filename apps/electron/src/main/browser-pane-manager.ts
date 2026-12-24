@@ -7,6 +7,7 @@
  */
 
 import { join } from 'path'
+import { pathToFileURL } from 'node:url'
 import { BrowserView, BrowserWindow, ipcMain, nativeTheme, session, type IpcMainEvent, type Session as ElectronSession } from 'electron'
 import * as pageCards from './browser-pane-manager/page-cards'
 import * as signIns from './browser-pane-manager/sign-ins'
@@ -1386,9 +1387,19 @@ export class BrowserPaneManager implements IBrowserPanelHost<BrowserWindow> {
     return teardown.forceCloseToolbarMenu.call(this, instance, reason)
   }
 
+  /** The address the app's own new-tab page is loaded from. */
+  browserEmptyStateUrl(): string {
+    return VITE_DEV_SERVER_URL
+      ? `${VITE_DEV_SERVER_URL}/${BROWSER_EMPTY_STATE_PAGE}`
+      : pathToFileURL(join(__dirname, `renderer/${BROWSER_EMPTY_STATE_PAGE}`)).href
+  }
+
+  /**
+   * Only the app's own page, by its whole address: it may start a chat, no site rule stops it and the address bar
+   * shows it as empty, so a site that names a page of its own `browser-empty-state.html` must not pass for it.
+   */
   isBrowserEmptyStateUrl(url: string): boolean {
-    if (!url) return false
-    return url.includes(`/${BROWSER_EMPTY_STATE_PAGE}`) || url.includes(`\\${BROWSER_EMPTY_STATE_PAGE}`)
+    return url.split(/[?#]/, 1)[0] === this.browserEmptyStateUrl()
   }
 
   normalizePageState(url: string, title: string): { url: string; title: string } {
@@ -1407,8 +1418,8 @@ export class BrowserPaneManager implements IBrowserPanelHost<BrowserWindow> {
     await instance.pageView.webContents.loadFile(join(__dirname, `renderer/${BROWSER_EMPTY_STATE_PAGE}`))
   }
 
-  handleDeepLinkUrl(url: string): Promise<void> {
-    return toolbar.handleDeepLinkUrl.call(this, url)
+  handleDeepLinkUrl(url: string, fromApp?: boolean): Promise<void> {
+    return toolbar.handleDeepLinkUrl.call(this, url, fromApp)
   }
 
   maybeHandleEmptyStateLaunch(instance: BrowserInstance, url: string): Promise<boolean> {

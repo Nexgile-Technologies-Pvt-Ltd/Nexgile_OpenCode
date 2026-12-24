@@ -1865,4 +1865,9 @@ export interface DeepLinkNavigation {
   tabParams?: Record<string, string>
   action?: string
   actionParams?: Record<string, string>
+  /**
+   * Set by the desktop's main process for a page of its own (the browser's new-tab page), whose action is done as it
+   * is. A link never has it: of its action only what `allowedLinkAction` keeps is done.
+   */
+  fromApp?: boolean
 }

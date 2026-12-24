@@ -45,7 +45,6 @@ import { badgeMethods } from './methods/badge'
 import { colorThemeMethods } from './methods/color-theme'
 import { confirmDialogMethods } from './methods/confirm-dialog'
 import { crashConsentMethods } from './methods/crash-consent'
-import { deepLinkMethods } from './methods/deep-link'
 import { dialogMethods } from './methods/dialogs'
 import { editCommandMethods } from './methods/edit-commands'
 import { editorSettingsMethods } from './methods/editor-settings'
@@ -373,7 +372,6 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     keybindingMethods,
     editorSettingsMethods,
     crashConsentMethods(crash),
-    deepLinkMethods,
     updateInfoMethods,
     fileMethods(files),
     exportMethods({ download, breadcrumb }),

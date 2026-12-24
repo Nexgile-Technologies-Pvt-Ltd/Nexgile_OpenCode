@@ -19,6 +19,7 @@ import type {
   RightSidebarPanel,
 } from './types'
 import { isValidSettingsSubpage, type SettingsSubpage } from './settings-registry'
+import { isAppViewPrefix } from '@nexgile/shared/utils/app-link'
 
 // =============================================================================
 // Route Types
@@ -61,13 +62,6 @@ export interface ParsedCompoundRoute {
 // Compound Route Parsing
 // =============================================================================
 
-/**
- * Known prefixes that indicate a compound route
- */
-const COMPOUND_ROUTE_PREFIXES = [
-  'allSessions', 'flagged', 'archived', 'state', 'label', 'view', 'board', 'sources', 'skills', 'specs', 'steering', 'automations', 'hooks', 'projects', 'pages', 'artifacts', 'workflows', 'work-items', 'settings'
-]
-
 /** `{scope}/{name}` id of a steering file route. */
 export function parseSteeringRouteId(id: string): { scope: 'workspace' | 'global' | 'team'; name: string } | null {
   const slash = id.indexOf('/')
@@ -82,8 +76,7 @@ export function parseSteeringRouteId(id: string): { scope: 'workspace' | 'global
  * Check if a route is a compound route (new format)
  */
 export function isCompoundRoute(route: string): boolean {
-  const firstSegment = route.split('?')[0].split('/')[0]
-  return COMPOUND_ROUTE_PREFIXES.includes(firstSegment)
+  return isAppViewPrefix(route.split('?')[0].split('/')[0])
 }
 
 /**

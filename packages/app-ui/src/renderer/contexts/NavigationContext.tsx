@@ -49,6 +49,7 @@ import {
   buildRightSidebarParam,
   type ParsedRoute,
 } from '../../shared/route-parser'
+import { linkRoute } from '../../shared/link-route'
 import { routes, type Route, type ViewRoute } from '../../shared/routes'
 import { parsePermissionMode } from '@nexgile/shared/agent/mode-types'
 import { NAVIGATE_EVENT, type NavigateOptions } from '../lib/navigate'
@@ -1175,33 +1176,15 @@ export function NavigationProvider({
         return
       }
 
-      let route: string | null = null
-
-      if (nav.view) {
-        route = nav.view
-      } else if (nav.action) {
-        route = `action/${nav.action}`
-        if (nav.actionParams?.id) {
-          route += `/${nav.actionParams.id}`
-        }
-        const otherParams = { ...nav.actionParams }
-        delete otherParams.id
-        if (Object.keys(otherParams).length > 0) {
-          const params = new URLSearchParams(otherParams)
-          route += `?${params.toString()}`
-        }
+      const link = linkRoute(nav)
+      if (!link) return
+      if ('refused' in link) {
+        toast.error(t('toast.invalidLink'), {
+          description: t(link.refused === 'action' ? 'toast.linkActionRefused' : 'toast.invalidLinkDesc'),
+        })
+        return
       }
-
-      if (route) {
-        const navState = parseRouteToNavigationState(route)
-        if (!navState && !route.startsWith('action/')) {
-          toast.error(t('toast.invalidLink'), {
-            description: t('toast.invalidLinkDesc'),
-          })
-          return
-        }
-        navigate(route as Route)
-      }
+      navigate(link.route as Route)
     }
 
     const cleanup = window.electronAPI.onDeepLinkNavigate(handleDeepLink)

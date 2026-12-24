@@ -12,7 +12,8 @@ import type { BrowserInstance } from './types'
 import type { BrowserPaneManager } from '../browser-pane-manager'
 import { SitePolicyBlockedError } from './site-policy'
 
-export async function handleDeepLinkUrl(this: BrowserPaneManager, url: string): Promise<void> {
+/** `fromApp`: the app's own new-tab page asks, not a page of the web (`DeepLinkNavigation.fromApp`). */
+export async function handleDeepLinkUrl(this: BrowserPaneManager, url: string, fromApp = false): Promise<void> {
   if (!url.startsWith(NEXGILE_DEEPLINK_SCHEME_PREFIX)) return
 
   try {
@@ -25,7 +26,7 @@ export async function handleDeepLinkUrl(this: BrowserPaneManager, url: string): 
     const { handleDeepLink } = await import('../deep-link')
     const sink = this.windowManager.getRpcEventSink() ?? undefined
     const resolver = (wcId: number) => this.windowManager?.getClientIdForWindow(wcId)
-    const result = await handleDeepLink(url, this.windowManager, sink, resolver)
+    const result = await handleDeepLink(url, this.windowManager, sink, resolver, undefined, fromApp)
     if (!result.success) {
       mainLog.warn(`[browser-pane] deep-link handling failed: ${result.error ?? 'unknown error'} url=${url}`)
     }

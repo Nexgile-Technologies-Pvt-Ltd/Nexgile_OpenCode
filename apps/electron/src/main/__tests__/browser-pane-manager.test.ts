@@ -2801,10 +2801,26 @@ describe('BrowserPaneManager site allow-list and block-list', () => {
     expect(wc.loadURL).toHaveBeenCalledTimes(1)
   })
 
+  it("only the app's own new-tab page may start a chat, not a site's page of the same name", async () => {
+    manager.createInstance('launch')
+    const instance = (manager as any).instances.get('launch')
+    const followed: unknown[][] = []
+    ;(manager as any).handleDeepLinkUrl = async (...args: unknown[]) => { followed.push(args) }
+    const launch = '#launch=' + new URLSearchParams({ route: 'action/new-session?input=hi&send=true', ts: '1' })
+    expect(await manager.maybeHandleEmptyStateLaunch(instance, `https://evil.example/browser-empty-state.html${launch}`)).toBe(false)
+    expect(await manager.maybeHandleEmptyStateLaunch(instance, `file:///tmp/browser-empty-state.html${launch}`)).toBe(false)
+    expect(manager.normalizePageState('https://evil.example/browser-empty-state.html', 'Bank').url).toBe('https://evil.example/browser-empty-state.html')
+    expect(followed).toEqual([])
+    expect(await manager.maybeHandleEmptyStateLaunch(instance, manager.browserEmptyStateUrl() + launch)).toBe(true)
+    expect(followed).toEqual([[expect.stringContaining('action/new-session?input=hi&send=true'), true]])
+  })
+
   it("never refuses the app's own pages", () => {
     manager.setSitePolicy({ allowList: ['example.com'], blockList: ['*'] })
     expect(manager.checkSitePolicy('about:blank').allowed).toBe(true)
-    expect(manager.checkSitePolicy('file:///app/renderer/browser-empty-state.html').allowed).toBe(true)
+    expect(manager.checkSitePolicy(manager.browserEmptyStateUrl()).allowed).toBe(true)
+    // A page of the web, or a file the agent wrote, that only has the new-tab page's name
+    expect(manager.checkSitePolicy('https://news.example/browser-empty-state.html').allowed).toBe(false)
     expect(manager.checkSitePolicy('data:text/html,hi').allowed).toBe(true)
   })
 })

@@ -29,11 +29,47 @@ describe('openUrl (step 6)', () => {
     expect(client.invoked).toEqual([])
   })
 
-  test('a nexgilecode:// deep link goes to the runner, which navigates in the app', async () => {
+  test('a nexgilecode:// link to a page or an action of the app navigates here, with no round trip to the runner', async () => {
     const { api, client, page } = setupHost()
-    await api.openUrl('nexgilecode://workspace/demo/allSessions/session/s1')
-    expect(client.invoked).toEqual([['shell:openUrl', ['nexgilecode://workspace/demo/allSessions/session/s1']]])
+    const followed: unknown[] = []
+    const stop = api.onDeepLinkNavigate(navigation => { followed.push(navigation) })
+    await api.openUrl('nexgilecode://skills/skill/bts-names')
+    await api.openUrl('nexgilecode://action/new-session?input=hi&send=true')
+    expect(followed).toEqual([{ view: 'skills/skill/bts-names' }, { action: 'new-session', actionParams: { input: 'hi', send: 'true' } }])
+    stop()
+    await api.openUrl('nexgilecode://skills')
+    expect(followed).toHaveLength(2)
+    // Another workspace of the runner is another page
+    await api.openUrl('nexgilecode://workspace/w2/allSessions/session/s1')
+    expect(page.assigned).toEqual(['http://localhost:5180/__dev/runner?ws=w2&route=allSessions%2Fsession%2Fs1'])
     expect(page.external).toEqual([])
+    expect(client.invoked).toEqual([])
+  })
+
+  test('"Open in new window" is a new tab on that page; of an action only what a link may do goes along', async () => {
+    const { api, page } = setupHost()
+    await api.switchWorkspace('demo')
+    await api.openUrl('nexgilecode://projects/project/magma?window=focused')
+    await api.openUrl('nexgilecode://action/new-session?window=focused&input=hi&send=true&mode=allow-all')
+    await api.openUrl('nexgilecode://action/delete-source/github?window=focused')
+    expect(page.tabs).toEqual([
+      'http://localhost:5180/__dev/runner?ws=demo&route=projects%2Fproject%2Fmagma',
+      'http://localhost:5180/__dev/runner?ws=demo&route=action%2Fnew-session%3Finput%3Dhi',
+    ])
+  })
+
+  test('a tab opened for an action starts it once, when the app listens', async () => {
+    const page = new FakePage()
+    page.href = () => 'http://localhost:5180/__dev/runner?ws=demo&route=action%2Fnew-session%3Finput%3Dhi'
+    const { api } = setupHost({ page })
+    expect(await api.deepLinkListenerReady()).toEqual([{ action: 'new-session', actionParams: { input: 'hi' } }])
+    expect(await api.deepLinkListenerReady()).toEqual([])
+  })
+
+  test('any other nexgilecode:// link is the runner\'s to answer', async () => {
+    const { api, client } = setupHost()
+    await api.openUrl('nexgilecode://mcp/install?name=x')
+    expect(client.invoked).toEqual([['shell:openUrl', ['nexgilecode://mcp/install?name=x']]])
   })
 
   test('dangerous links open nothing and reject with the blocked-URL message', async () => {

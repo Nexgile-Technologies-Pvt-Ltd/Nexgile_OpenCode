@@ -5,6 +5,7 @@ import { execSync } from 'child_process'
 import { CodedError, isErrorCode, RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getGitBashPath, setGitBashPath, clearGitBashPath } from '@nexgile/shared/config'
 import { classifyExternalUrl, formatBlockedUrlError } from '@nexgile/shared/utils/url-safety'
+import { parseAppLink } from '@nexgile/shared/utils/app-link'
 import { resolveBundledDocUrl } from '@nexgile/shared/docs'
 import { isUsableGitBashPath, validateGitBashPath } from '@nexgile/server-core/services'
 import { validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
@@ -34,106 +35,6 @@ export const CORE_HANDLED_CHANNELS = [
   RPC_CHANNELS.gitbash.BROWSE,
   RPC_CHANNELS.gitbash.SET_PATH,
 ] as const
-
-interface ParsedInternalDeepLink {
-  navigation?: {
-    view?: string
-    action?: string
-    actionParams?: Record<string, string>
-  }
-  workspaceId?: string
-  /** Use client shell.openExternal fallback (e.g. window=focused links). */
-  requiresExternalOpen?: boolean
-  /** True when URL is intentionally consumed without navigation (auth callbacks). */
-  handledNoop?: boolean
-}
-
-const COMPOUND_ROUTE_PREFIXES = new Set([
-  'allSessions',
-  'flagged',
-  'state',
-  'sources',
-  'settings',
-  'skills',
-])
-
-function collectDeepLinkParams(parsed: URL, pathId?: string): Record<string, string> | undefined {
-  const params: Record<string, string> = {}
-  if (pathId) params.id = pathId
-
-  parsed.searchParams.forEach((value, key) => {
-    if (key === 'window' || key === 'sidebar') return
-    params[key] = value
-  })
-
-  return Object.keys(params).length > 0 ? params : undefined
-}
-
-function parseInternalCraftAgentsDeepLink(parsed: URL): ParsedInternalDeepLink | null {
-  if (parsed.protocol !== 'nexgilecode:') return null
-
-  const host = parsed.hostname
-  const pathParts = parsed.pathname.split('/').filter(Boolean)
-  const windowMode = parsed.searchParams.get('window')
-
-  // Preserve window-specific behavior via OS protocol path.
-  if (windowMode === 'focused' || windowMode === 'full') {
-    return { requiresExternalOpen: true }
-  }
-
-  // OAuth callback links are handled by auth flow code paths.
-  if (host === 'auth-callback') {
-    return { handledNoop: true }
-  }
-
-  if (COMPOUND_ROUTE_PREFIXES.has(host)) {
-    const viewRoute = pathParts.length > 0 ? `${host}/${pathParts.join('/')}` : host
-    return { navigation: { view: viewRoute } }
-  }
-
-  if (host === 'action') {
-    const action = pathParts[0]
-    if (!action) return null
-
-    const actionParams = collectDeepLinkParams(parsed, pathParts[1])
-    return {
-      navigation: {
-        action,
-        actionParams,
-      },
-    }
-  }
-
-  if (host === 'workspace') {
-    const workspaceId = pathParts[0]
-    if (!workspaceId) return null
-
-    const routeType = pathParts[1]
-    if (!routeType) return null
-
-    if (COMPOUND_ROUTE_PREFIXES.has(routeType)) {
-      return {
-        workspaceId,
-        navigation: { view: pathParts.slice(1).join('/') },
-      }
-    }
-
-    if (routeType === 'action') {
-      const action = pathParts[2]
-      if (!action) return null
-
-      return {
-        workspaceId,
-        navigation: {
-          action,
-          actionParams: collectDeepLinkParams(parsed, pathParts[3]),
-        },
-      }
-    }
-  }
-
-  return null
-}
 
 /** `error` with the transport's `code` on it, when there is one. */
 function withCode(error: Error, code: string | undefined): Error {
@@ -298,20 +199,22 @@ export function registerSystemCoreHandlers(server: RpcServer, deps: HandlerDeps)
       }
 
       if (classification.kind === 'internal-deeplink') {
-        const deepLink = parseInternalCraftAgentsDeepLink(parsed)
-
-        if (deepLink?.handledNoop) {
+        // OAuth callback links are handled by the sign-in's own code paths
+        if (parsed.hostname === 'auth-callback') {
           deps.platform.logger.info('[OPEN_URL] Ignoring auth-callback deep link in OPEN_URL handler')
           return
         }
 
-        if (deepLink?.navigation?.view || deepLink?.navigation?.action) {
-          const target = deepLink.workspaceId && deepLink.workspaceId !== ctx.workspaceId
-            ? { to: 'workspace' as const, workspaceId: deepLink.workspaceId }
+        const link = parseAppLink(url)
+        if (link && !link.ownWindow) {
+          const target = link.workspaceId && link.workspaceId !== ctx.workspaceId
+            ? { to: 'workspace' as const, workspaceId: link.workspaceId }
             : { to: 'client' as const, clientId: ctx.clientId }
 
           deps.platform.logger.info('[OPEN_URL] Routing nexgilecode:// URL internally via deeplink:navigate')
-          server.push(RPC_CHANNELS.deeplink.NAVIGATE, target, deepLink.navigation)
+          server.push(RPC_CHANNELS.deeplink.NAVIGATE, target, link.view
+            ? { view: link.view }
+            : { action: link.action, actionParams: link.actionParams })
           return
         }
 

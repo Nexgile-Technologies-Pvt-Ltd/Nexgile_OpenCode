@@ -239,7 +239,7 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   'debug.onState': RUNNER,
   'debug.onOutput': RUNNER,
   // deeplink (2)
-  onDeepLinkNavigate: DESKTOP_ONLY,
+  onDeepLinkNavigate: BROWSER,
   deepLinkListenerReady: BROWSER,
   // dialog (3)
   openFolderDialog: BROWSER,

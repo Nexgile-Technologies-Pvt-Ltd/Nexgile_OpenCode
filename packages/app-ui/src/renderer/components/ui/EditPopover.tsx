@@ -16,6 +16,7 @@ import { motion, AnimatePresence } from 'motion/react' // motion used for backdr
 import { Popover, PopoverTrigger, PopoverContent } from './popover'
 import { Button } from './button'
 import { cn } from '@/lib/utils'
+import { navigate, routes } from '@/lib/navigate'
 import { usePlatform } from '@nexgile/ui'
 import type { ContentBadge, Session, CreateSessionOptions } from '../../../shared/types'
 import { useActiveWorkspace, useAppShellContext, useSession, usePendingPermission, usePendingCredential } from '@/context/AppShellContext'
@@ -1023,19 +1024,19 @@ export function EditPopover({
     }
   }, [context, displayLabel, inlineSessionId, workspace?.id, model, systemPromptPreset, permissionMode, workingDirectory, onCreateSession, onSendMessage])
 
-  // Legacy mode: navigates to chat in the same window
+  // Legacy mode: a new chat in the same window. The app's own navigation, not a nexgilecode:// link: a link may
+  // not send a message or pick the chat's mode, and a browser tab has no app to hand one to.
   const handleLegacySendMessage = useCallback((message: string) => {
     const { prompt, badges } = buildEditPrompt(context, message, displayLabel)
-    const encodedInput = encodeURIComponent(prompt)
-    const encodedBadges = encodeURIComponent(JSON.stringify(badges))
-
-    const workdirParam = workingDirectory ? `&workdir=${encodeURIComponent(workingDirectory)}` : ''
-    const modelParam = model ? `&model=${encodeURIComponent(model)}` : ''
-    const systemPromptParam = systemPromptPreset ? `&systemPrompt=${encodeURIComponent(systemPromptPreset)}` : ''
-    // Navigate in same window by omitting window=focused parameter
-    const url = `nexgilecode://action/new-session?input=${encodedInput}&send=true&mode=${permissionMode}&badges=${encodedBadges}${workdirParam}${modelParam}${systemPromptParam}`
-
-    window.electronAPI.openUrl(url)
+    navigate(routes.action.newSession({
+      input: prompt,
+      send: true,
+      mode: permissionMode,
+      badges: JSON.stringify(badges),
+      workdir: workingDirectory,
+      model,
+      systemPrompt: systemPromptPreset,
+    }))
     setOpen(false)
   }, [context, displayLabel, workingDirectory, model, systemPromptPreset, permissionMode, setOpen])
 

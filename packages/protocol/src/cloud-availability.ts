@@ -311,8 +311,8 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'menu:openSharedArtifact': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app\'s menus and window controls.' },
 
   // deeplink (2): nexgilecode:// links.
-  'deeplink:navigate': { host: 'none', status: 'available', kind: 'push', note: 'nexgilecode:// links open the desktop app.' },
-  'deeplink:listenerReady': { host: 'web', status: 'available', kind: 'invoke', note: 'Answers no waiting links: nexgilecode:// links open the desktop app (WEB-02).' },
+  'deeplink:navigate': { host: 'web', status: 'available', kind: 'push', note: 'A nexgilecode:// link clicked in the web app navigates there; one the system opens is the desktop app\'s.' },
+  'deeplink:listenerReady': { host: 'web', status: 'available', kind: 'invoke', note: 'Answers the action a new tab was opened for ("New" in a new window), once; else no waiting links (WEB-02).' },
 
   // docs (1): The app's docs window.
   'docs:open': { host: 'none', status: 'available', kind: 'push', note: 'Opens the app\'s docs in a desktop window.' },

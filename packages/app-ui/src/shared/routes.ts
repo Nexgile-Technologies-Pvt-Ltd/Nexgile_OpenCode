@@ -45,8 +45,10 @@ export const routes = {
      * @param status - Optional status/todo-state ID to apply to the new session
      * @param label - Optional label ID to apply to the new session
      * @param project - Optional project id to bind the new session to
+     * @param mode, model, systemPrompt - Optional settings of the new session
+     * @param badges - What the sent message shows in place of parts of `input` (JSON of `ContentBadge[]`)
      */
-    newSession: (params?: { input?: string; name?: string; send?: boolean; status?: string; label?: string; project?: string; workdir?: string; artifactType?: string; artifactTemplate?: string; artifactStyle?: string }) =>
+    newSession: (params?: { input?: string; name?: string; send?: boolean; status?: string; label?: string; project?: string; workdir?: string; mode?: PermissionMode; model?: string; systemPrompt?: string; badges?: string; artifactType?: string; artifactTemplate?: string; artifactStyle?: string }) =>
       `action/new-session${toQueryString(params ? { ...params, send: params.send ? 'true' : undefined } : undefined)}` as const,
 
     /** Rename a session */
