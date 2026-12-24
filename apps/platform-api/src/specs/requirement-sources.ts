@@ -864,7 +864,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       case 'comment': {
         const comment = r.refId ? comments.get(r.refId) : undefined
         if (comment ? comment.readable : role) {
-          const body = oneLine(comment?.body ?? '')
+          const body = oneLine((comment?.body ?? '').replace(COMMENT_MENTION, '@$1'))
           return full({ name: comment?.author?.slice(0, 200) ?? null, quote: body ? (Array.from(body).length > COMMENT_CHARS ? `${cutChars(body, COMMENT_CHARS - 1)}…` : body) : null, ...(comment ? { comment: { source: comment.source, sourceRef: comment.sourceRef } } : {}) })
         }
         break

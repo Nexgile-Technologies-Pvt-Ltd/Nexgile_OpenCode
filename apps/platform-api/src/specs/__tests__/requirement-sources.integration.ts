@@ -6,7 +6,7 @@
  * suggestion-sources.integration.ts. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { KnowledgeQuotes, RequirementSource, RequirementSourceList, REQUIREMENT_SOURCE_LIMITS, SpecApprovals, VersionRequirementSources } from '@nexgile/platform-client'
+import { commentMention, KnowledgeQuotes, RequirementSource, RequirementSourceList, REQUIREMENT_SOURCE_LIMITS, SpecApprovals, VersionRequirementSources } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { addKnowledgeFile } from '../../../test/helpers/knowledge-file.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
@@ -246,15 +246,16 @@ describe('adding a source', () => {
     expect(item.status).toBe(201)
     const work = await added(P.editor, doc.id, { anchor: '1.1', target: { kind: 'work_item', workItemId: item.body.id } })
     expect(work).toMatchObject({ kind: 'work_item', refId: item.body.id, name: expect.stringMatching(/^SRC-\d+ Agree on the days$/) })
-    const thread = await w.call(P.commenter, 'POST', `/api/v1/orgs/${A}/documents/${doc.id}/comment-threads`, { anchor: { type: 'document' }, body: 'Fourteen days, please.' })
+    const thread = await w.call(P.commenter, 'POST', `/api/v1/orgs/${A}/documents/${doc.id}/comment-threads`, { anchor: { type: 'document' }, body: `${commentMention(P.editor.userId, 'Eddie Editor')} fourteen days, please.` })
     expect(thread.status).toBe(201)
     const comment = await added(P.editor, doc.id, { anchor: '1.1', target: { kind: 'comment', commentId: thread.body.comments[0].id } })
-    expect(comment).toMatchObject({ kind: 'comment', quote: 'Fourteen days, please.', comment: { source: 'person', sourceRef: {} } })
+    // a person it mentions is a name there, without the address of the mention
+    expect(comment).toMatchObject({ kind: 'comment', quote: '@Eddie Editor fourteen days, please.', comment: { source: 'person', sourceRef: {} } })
     // what an agent wrote for somebody is not said to be theirs
     await w.t.admin`update spec_comments set source = 'agent', source_ref = '{"model":"m"}' where id = ${thread.body.comments[0].id}`
     expect((await list(P.viewer, doc.id)).find((s) => s.kind === 'comment')).toMatchObject({ name: comment.name, comment: { source: 'agent', sourceRef: { model: 'm' } } })
     // a deleted comment leaves nothing of its text
-    await w.t.admin`update spec_comments set body = '', deleted_at = now() where id = ${thread.body.comments[0].id}`
+    await w.t.admin`update spec_comments set body = '', mentions = '{}', deleted_at = now() where id = ${thread.body.comments[0].id}`
     expect((await list(P.viewer, doc.id)).find((s) => s.kind === 'comment')).toMatchObject({ readable: true, quote: null })
     expect((await add(P.editor, doc.id, { anchor: '1.2', target: { kind: 'comment', commentId: thread.body.comments[0].id } })).body.error.details.problem).toBe('not_found')
     expect((await add(P.editor, doc.id, { anchor: '1.2', target: { kind: 'work_item', workItemId: crypto.randomUUID() } })).body.error.details.problem).toBe('not_found')
