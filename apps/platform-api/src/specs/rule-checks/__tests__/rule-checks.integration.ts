@@ -937,6 +937,13 @@ describe('the sender', () => {
     expect((await rulesOf(project, `?personId=${P.anna.userId}&show=waiting`)).total).toBe(3)
     await sayOf(project, P.anna, 'REQ-BIL-001', { answer: 'right' })
     expect((await rulesOf(project, `?personId=${P.anna.userId}&show=waiting`)).total).toBe(2)
+    // somebody else said that it is right: Ben need not answer any more
+    await sent(project, { areas: [to(other, P.finn)] }, P.owner)
+    await sayOf(project, P.finn, 'REQ-OTH-001', { answer: 'right' })
+    expect((await rulesOf(project, `?documentId=${other}`)).items.map((i) => [i.confirmed, i.checks.map((c) => [c.person!.id === P.ben.userId ? 'ben' : 'finn', c.state, c.waits])])).toEqual([
+      [true, [['ben', 'waiting', false], ['finn', 'confirmed', false]]],
+      [false, [['ben', 'waiting', true], ['finn', 'waiting', true]]],
+    ])
     for (const cursor of ['x', `${doc}_1_x`, `${doc}_a_${doc}`]) expect((await w.call(P.editor, 'GET', `${base(project)}/rules?cursor=${cursor}`)).status).toBe(400)
     // the answers of a person, page by page
     await sayOf(project, P.anna, 'REQ-BIL-002', { answer: 'unknown' })

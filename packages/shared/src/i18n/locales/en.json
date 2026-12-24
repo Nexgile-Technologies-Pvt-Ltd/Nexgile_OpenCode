@@ -23504,6 +23504,7 @@
   "specs.ruleChecks.states.confirmed": "right",
   "specs.ruleChecks.states.corrected": "corrected",
   "specs.ruleChecks.states.notMine": "not their area",
+  "specs.ruleChecks.states.notNeeded": "need not answer any more, the rule is confirmed",
   "specs.ruleChecks.states.rejected": "not right",
   "specs.ruleChecks.states.unknown": "does not know",
   "specs.ruleChecks.states.waiting": "waits",

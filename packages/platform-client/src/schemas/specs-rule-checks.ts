@@ -274,6 +274,8 @@ export const CheckedRule = z.strictObject({
         person: Person.nullable(),
         active: z.boolean(),
         state: z.enum(RULE_CHECK_STATES),
+        /** False: nobody answered, and nobody has to any more, because somebody else confirmed the rule. */
+        waits: z.boolean().optional(),
         sentAt: Timestamp,
         /** The answer is about other words than the rule has now. */
         earlierWording: z.boolean(),

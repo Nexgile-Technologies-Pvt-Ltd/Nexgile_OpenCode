@@ -220,14 +220,15 @@ export function CheckedRuleRow({ item, place }: { item: CheckedRule; place: Prog
       <ul role="list" className="flex min-w-0 flex-col gap-1.5">
         {item.checks.map((check) => {
           const [newest, ...earlier] = check.answers
+          const spared = check.state === 'waiting' && check.waits === false
           return (
             <li key={check.id} className="min-w-0 border-s-2 border-border ps-2" data-checked-by={check.person?.id ?? 'deleted'} data-checked-state={check.state}>
               <p className="min-w-0 wrap-anywhere">
                 <span className="font-medium">{check.person ? (check.person.name ?? t('specs.members.unnamed')) : t('specs.ruleChecks.overview.deleted')}</span>
                 {': '}
-                {t(STATE_WORDS[check.state])}
+                {t(spared ? 'specs.ruleChecks.states.notNeeded' : STATE_WORDS[check.state])}
                 {check.state !== 'waiting' && newest && <span className="text-foreground/70"> · {date(newest.at)}</span>}
-                {check.state === 'waiting' && <span className="text-foreground/70"> · {check.active ? t('specs.ruleChecks.rules.since', { date: date(check.sentAt) }) : t('specs.ruleChecks.overview.inactive')}</span>}
+                {check.state === 'waiting' && !spared && <span className="text-foreground/70"> · {check.active ? t('specs.ruleChecks.rules.since', { date: date(check.sentAt) }) : t('specs.ruleChecks.overview.inactive')}</span>}
               </p>
               {check.state !== 'waiting' && newest?.right && <p className="min-w-0 wrap-anywhere" dir="auto" data-checked-right="">{newest.right}</p>}
               {check.state !== 'waiting' && newest?.codeWrong && <p className="min-w-0 text-foreground/70" data-checked-code-wrong="">{t('specs.ruleChecks.rules.codeWrong')}</p>}

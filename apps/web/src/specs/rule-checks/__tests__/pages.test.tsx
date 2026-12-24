@@ -231,6 +231,8 @@ describe('the sender sees', () => {
     const row = (checks: CheckedRule['checks'], over: Partial<CheckedRule> = {}) => textOf(render(<ul><CheckedRuleRow place={PLACE} item={{ rule: { id: id(1), ref: 'REQ-1', text: 'It holds.' }, feature: BILLING, confirmed: false, needed: 1, openPoint: null, checks, ...over }} /></ul>))
     expect(row([one({})])).toBe(`REQ-1 It holds. Not confirmed Billing Anna Adams : waits · asked on ${ON}`)
     expect(row([one({ active: false })])).toContain('waits · can no longer answer')
+    // somebody else confirmed it
+    expect(row([one({ waits: false })], { confirmed: true })).toBe('REQ-1 It holds. Confirmed Billing Anna Adams : need not answer any more, the rule is confirmed')
     expect(row([one({ person: null, active: false })])).toContain('Deleted accounts : waits')
     expect(row([one({ state: 'confirmed', answers: [answer('confirmed')] })], { confirmed: true })).toBe(`REQ-1 It holds. Confirmed Billing Anna Adams : right · ${ON}`)
     expect(row([one({ state: 'corrected', answers: [answer('corrected', { right: 'It holds twice.', codeWrong: true }), answer('unknown')] })])).toBe(`REQ-1 It holds. Not confirmed Billing Anna Adams : corrected · ${ON} It holds twice. Says that the software does it wrong too. 1 earlier answer does not know · ${ON}`)

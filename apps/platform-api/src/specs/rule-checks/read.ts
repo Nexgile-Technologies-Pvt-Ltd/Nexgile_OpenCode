@@ -304,6 +304,7 @@ export async function rulesList(tx: OrgTx, project: SpecsProjectRef, userId: str
       const feature = features.get(r.documentId)
       if (!rule || !feature) return []
       const mine = checks.filter((c) => c.ruleId === r.ruleId)
+      const waiting = new Set(r.checks.filter(waits).map((c) => c.expertId))
       return [
         {
           rule: { id: rule.id, ref: rule.ref, text: rule.text },
@@ -317,6 +318,7 @@ export async function rulesList(tx: OrgTx, project: SpecsProjectRef, userId: str
             person: person(c.expertId, c.expertName),
             active: c.expertId !== null && mayAnswer(people.get(c.expertId)),
             state: c.state,
+            waits: waiting.has(c.expertId),
             sentAt: c.sentAt.toISOString(),
             earlierWording: c.state !== 'waiting' && c.wordingKey !== rule.textKey && c.rightKey !== rule.textKey,
             passedBy: person(c.passedBy, c.passedByName),
