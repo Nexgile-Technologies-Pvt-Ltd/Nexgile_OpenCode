@@ -76,8 +76,8 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
   shown?: SpecPhase | null
   /** Changes when something in the project did: the count of done work items is read again. */
   refreshKey?: number
-  /** After an action, or someone else's approval or reopen: the page reads the spec and the document's lock again. */
-  onChanged(): void
+  /** After an action here (`own`), or someone else's approval or reopen: the page reads the spec and the document's lock again. */
+  onChanged(own: boolean): void
   /** SPC-02's `subscribeProjectEvents` (tests pass a fake). */
   subscribe?: typeof subscribeProjectEvents
 }) {
@@ -101,7 +101,7 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
       timer = setTimeout(() => {
         timer = null
         void latest.current.reload()
-        if (approval) latest.current.onChanged()
+        if (approval) latest.current.onChanged(false)
         approval = false
       }, SETTLE_MS)
     }
@@ -145,7 +145,7 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
   const done = () => {
     setOpen(null)
     void reload()
-    onChanged()
+    onChanged(true)
   }
   const approved = () => {
     done()

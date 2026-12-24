@@ -215,8 +215,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
   const phaseStatus = approvals?.status === 'ready' && kind ? approvals.value.phases.find(p => p.phase === kind) : undefined
   const approvedBy = phaseStatus?.state === 'approved' ? phaseStatus.approvals.map(a => approverName(a, nameWords(t))) : []
   const [acted, setActed] = useState(0)
-  const afterApproval = useCallback(() => {
-    moveOn.current = true
+  const afterApproval = useCallback((own: boolean) => {
+    if (own) moveOn.current = true
     void loadSpec(true)
     setActed((n) => n + 1)
     // the lock: an approval locks the document, a reopen unlocks it
@@ -276,7 +276,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
               {/* SGN-5: what it needs from other projects */}
               {!part && <SpecRequestsField org={org} project={project} client={client} spec={{ id: ready.id, title: ready.title }} refreshKey={eventsSeen} />}
             </dl>
-            {!part && <RepoSyncStatus client={client} orgId={org.orgId} project={project} spec={{ id: ready.id, slug: ready.slug, title: ready.title }} refreshKey={eventsSeen} onChanged={afterApproval} />}
+            {!part && <RepoSyncStatus client={client} orgId={org.orgId} project={project} spec={{ id: ready.id, slug: ready.slug, title: ready.title }} refreshKey={eventsSeen} onChanged={() => afterApproval(false)} />}
             {!part && <SpecPublicationLine client={client} orgId={org.orgId} specId={ready.id} refreshKey={`${eventsSeen}:${acted}`} />}
             {session && !part && (
               <SpecApprovalsBar
