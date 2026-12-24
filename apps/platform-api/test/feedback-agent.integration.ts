@@ -499,6 +499,28 @@ describe('a proposal applied later', () => {
     expect((await itemState(a.id)).themeId).toBe(dark.id)
     expect((await proposalsOf(turn)).map((x) => x.applied)).toEqual([null, null, null])
   })
+
+  test("a brief that a person wrote since is not overwritten: 409 stale; another field of the theme does not matter", async () => {
+    const p = await project()
+    const slow = await theme(p, 'Checkout is slow')
+    const other = await theme(p, 'Dark mode')
+    const briefOf = async (id: string) => (await call(P.editor, 'GET', `${org()}/themes/${id}`)).body.theme.brief as string | null
+    const turn = await turnOf(P.editor, p)
+    await using(turn.token, async (cl) => {
+      fine(await tool(cl, 'update_feedback_theme', { project: p.key, theme: slow.key, brief: 'The agent wrote this.' }))
+      fine(await tool(cl, 'update_feedback_theme', { project: p.key, theme: slow.key, priority: 'high' }))
+      fine(await tool(cl, 'update_feedback_theme', { project: p.key, theme: other.key, brief: 'Eyes hurt at night.' }))
+    })
+    await finished(turn)
+    ok(await call(P.second, 'PATCH', `${org()}/themes/${slow.id}`, { brief: 'A person wrote this meanwhile.' }))
+    ok(await call(P.second, 'PATCH', `${org()}/themes/${other.id}`, { type: 'enhancement' }))
+    const since = await apply(P.editor, turn, 'p1')
+    expect([since.status, since.body.error.code, since.body.error.message]).toEqual([409, 'stale', `${slow.key} was changed since this was proposed: open it to see what changed.`])
+    expect(await briefOf(slow.id)).toBe('A person wrote this meanwhile.')
+    ok(await apply(P.editor, turn, 'p2'))
+    ok(await apply(P.editor, turn, 'p3'))
+    expect(await briefOf(other.id)).toBe('Eyes hurt at night.')
+  })
 })
 
 describe('who may', () => {

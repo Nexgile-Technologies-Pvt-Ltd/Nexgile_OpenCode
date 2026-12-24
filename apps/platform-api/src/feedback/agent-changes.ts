@@ -6,9 +6,11 @@
  * `addQuote`, `updateTheme`, the links) with their audit rows; a merge is `mergeThemes`.
  *
  * `stale`: a chat's proposal is applied later, on what the agent saw. An item someone triaged since (its status or theme
- * changed), a theme archived since, or a merge whose themes changed project answers 409 `stale` and changes nothing. An
- * automation's call is resolved again when it runs (the tool reads everything as it is then), so it passes `false`.
+ * changed), a theme archived since, a theme whose field somebody changed since, or a merge whose themes changed project
+ * answers 409 `stale` and changes nothing. An automation's call is resolved again when it runs (the tool reads everything
+ * as it is then), so it passes `false`.
  */
+import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import { checkThemeFields, type AgentChatFeedbackChange, type UpdateThemeBody } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
@@ -48,6 +50,14 @@ export async function applyFeedbackChange(tx: OrgTx, env: FeedbackEnv, actor: Fe
 }
 
 const stale = (message: string) => new ApiError('stale', message)
+
+type ThemeChange = Extract<AgentChatFeedbackChange, { tool: 'update_feedback_theme' }>
+
+/** A digest of what the theme's fields that `change` changes hold now (a case has a version of its own); undefined: it changes none. */
+export function seenOfTheme(theme: Pick<ThemeRow, 'brief' | 'featureId' | 'type' | 'priority' | 'status'>, change: Pick<ThemeChange, 'brief' | 'feature' | 'type' | 'priority' | 'status'>): string | undefined {
+  const values = (['brief', 'feature', 'type', 'priority', 'status'] as const).flatMap((f) => (change[f] === undefined ? [] : [[f, theme[f === 'feature' ? 'featureId' : f]]]))
+  return values.length === 0 ? undefined : createHash('sha256').update(JSON.stringify(values)).digest('hex')
+}
 
 async function liveTheme(tx: OrgTx, projectId: string, id: string, label: string, opts: { forUpdate?: boolean } = {}): Promise<ThemeRow> {
   const theme = await readTheme(tx, id, opts)
@@ -95,8 +105,10 @@ async function triage(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, project
   return { theme: { id: theme.id, number: theme.number, title: theme.title }, themeCreated, quoted, linked, fields: [], moved: { items: 0, quotes: 0 } }
 }
 
-async function update(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, projectId: string, change: Extract<AgentChatFeedbackChange, { tool: 'update_feedback_theme' }>, opts: { stale: boolean }): Promise<FeedbackChangeDone> {
+async function update(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, projectId: string, change: ThemeChange, opts: { stale: boolean }): Promise<FeedbackChangeDone> {
   const before = await liveTheme(tx, projectId, change.theme.id, themeKeyOf(change.theme.number), { forUpdate: true })
+  // a brief that a person wrote meanwhile has no earlier version to go back to; proposals from before `seen` have none
+  if (opts.stale && change.seen !== undefined && change.seen !== seenOfTheme(before, change)) throw stale(`${themeKeyOf(before.number)} was changed since this was proposed: open it to see what changed.`)
   const body: UpdateThemeBody = {
     ...(change.brief !== undefined ? { brief: change.brief } : {}),
     ...(change.feature !== undefined ? { featureId: change.feature?.id ?? null } : {}),

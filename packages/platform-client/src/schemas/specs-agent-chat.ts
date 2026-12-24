@@ -546,6 +546,8 @@ export const AgentChatFeedbackChange = z.discriminatedUnion('tool', [
     /** SCP-8: a draft of the theme's business case, on the version of it the agent read (null: none yet): applying it on another answers 409 `stale`. */
     case: ThemeCaseDraft.optional(),
     caseSeen: Timestamp.nullable().optional(),
+    /** A digest of what the other fields it changes held when it was proposed: applying it on other values answers 409 `stale`. */
+    seen: z.string().max(64).optional(),
   }),
   z.strictObject({
     tool: z.literal('merge_feedback_themes'),

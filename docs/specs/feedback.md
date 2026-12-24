@@ -237,7 +237,8 @@ groom the themes and turn a theme into a work item, with three built-in skills
 Nothing changes until a person applies it. In the chat each change is a proposal under the answer: **Triage**,
 **Update theme** or **Merge themes**, with the agent's reason ("Why: …"), the quote and the new brief to read first.
 It is made as the person who presses, with their audit rows, as if they had made it on this page. A proposal whose item
-someone triaged since, or whose theme was archived since, changes nothing and says so; each is applied once. A work
+someone triaged since, or whose theme was archived since, changes nothing and says so, and neither does a new brief, type,
+priority, feature or status of a theme where somebody changed the same field meanwhile; each is applied once. A work
 item is proposed as any other (**Create**). In the automation, each change waits under the
 project's **Needs attention** until the person it runs as, or a project Admin or Owner, approves it
 ([Calls that wait for approval](automations.md#calls-that-wait-for-approval)).

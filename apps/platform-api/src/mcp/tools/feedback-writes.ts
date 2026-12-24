@@ -31,7 +31,7 @@ import type { OrgTx } from '@nexgile/db'
 import { checkQuoteFields, checkThemeFields, THEME_CASE_TEXT_FIELDS, ThemeCaseDraft as ThemeCaseDraftSchema, type AgentChatFeedbackChange, type ThemeCaseDraft } from '@nexgile/platform-client'
 import type { SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
 import { caseDraftSourceKeys, caseNumberSource, caseThemeSource, checkCaseDraft } from '@nexgile/spec-model/theme-case'
-import { applyFeedbackChange } from '../../feedback/agent-changes.ts'
+import { applyFeedbackChange, seenOfTheme } from '../../feedback/agent-changes.ts'
 import { mayOnFeedback } from '../../feedback/authz.ts'
 import { caseOfTheme, sameCaseValue, THEME_CASES_FLAG } from '../../feedback/cases.ts'
 import { findQuote, itemByNumber, readTheme, themeByNumber, themeCounts, type ItemRow, type ThemeRow } from '../../feedback/store.ts'
@@ -250,7 +250,8 @@ async function resolveUpdate(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, 
     }
   }
   if (fields.length === 0) throw invalid(`${input.theme} has these values already: nothing to change.`, { reason: 'nothing_to_change' })
-  return { change, fields }
+  const seen = seenOfTheme(theme, change)
+  return { change: seen ? { ...change, seen } : change, fields }
 }
 
 /**

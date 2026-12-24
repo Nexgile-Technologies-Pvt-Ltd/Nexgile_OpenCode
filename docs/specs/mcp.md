@@ -2302,7 +2302,7 @@ clears it), `feature` (a feature document by name; null: none), `type` (`bug`, `
 `other`; null), `priority` (`urgent` to `low`, or `none`), `status` (`open`, `planned`, `shipped`, or `archived` for a
 stale theme) or `case` (SCP-8, below), at least one, with `reason`. The answer names the `theme` and the `fields` that change. Made through the
 theme's own update (`feedback.theme_updated`). Errors as `triage_feedback`'s; a change of nothing answers
-`invalid_input` (`nothing_to_change`).
+`invalid_input` (`nothing_to_change`). A field that somebody changed since the proposal answers 409 `stale` on Apply.
 
 `case` drafts the theme's business case ([feedback.md](feedback.md#business-cases)): any of `problem`, `audience`, `value`,
 `measure`, `risks`, `doNothing`, `people`, `valueAmount` and `cost`; the others stay as they are. Each number has a `basis`:
