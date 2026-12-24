@@ -6,13 +6,14 @@
  * - in a long file the bar at its right shows the scroll thumb on the editor's own background, and the lines kept in
  *   view at the top cover the line beneath them (#1161);
  * - a change saved with Ctrl+S is in the runner's file, every character of it, and Source Control's diff of it has
- *   the file's path in its title from the first slash to the last letter (#1162).
+ *   the file's path in its title from the first slash to the last letter (#1162);
+ * - who may only view the workspace reads the file, cannot type into it, and is not offered to replace in files.
  */
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
-import { createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
+import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
 
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
 
@@ -31,7 +32,7 @@ test.describe('the editor in the web app', () => {
     await deleteWorkspaces(org)
   })
 
-  test('a long file: the panel ends at the window\'s edge, the bar and the kept lines are readable, and a change is saved as typed', async ({ page, org, fakeGithub, fakeModel }) => {
+  test('a long file: the panel ends at the window\'s edge, the bar and the kept lines are readable, and a change is saved as typed', async ({ page, browser, org, fakeGithub, fakeModel, addMember, signInAs }) => {
     test.setTimeout(240_000)
     await page.setViewportSize({ width: 1440, height: 900 })
     const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel }, { files: { 'src/refunds.ts': LONG_FILE } })
@@ -100,5 +101,32 @@ test.describe('the editor in the web app', () => {
     })
     expect(first, 'the first slash is left of the last letter').toBeLessThan(last!)
     await shot(page, 'diff-title')
+
+    // A viewer of the workspace opens the same file
+    const viewerId = await addMember(org, 'viewer@acme.test', 'viewer')
+    await asOwner(org, client => client.call('workspaces.access.set', { params: { orgId: org.id, workspaceId: workspace.id, userId: viewerId }, body: { role: 'viewer' } }))
+    const context = await browser.newContext()
+    try {
+      const viewer = await context.newPage()
+      await signInAs(viewer, 'viewer@acme.test', new URL(page.url()).pathname + new URL(page.url()).search)
+      await expect(viewer.locator('[data-view-only]')).toBeVisible({ timeout: 60_000 })
+      await viewer.getByRole('button', { name: en('workbench.toggle') }).click()
+      await viewer.keyboard.press('Control+p')
+      const find = viewer.getByRole('dialog', { name: en('shortcuts.action.quickOpen') })
+      await find.getByRole('combobox').fill('refunds.ts')
+      await find.getByRole('option', { name: /refunds\.ts/ }).first().click()
+      const theirs = viewer.getByRole('complementary', { name: en('workbench.title'), exact: true })
+      const firstLine = theirs.locator('.view-line').first()
+      await expect(firstLine).toContainText('refund0')
+      await firstLine.click()
+      await viewer.keyboard.type('mine')
+      await expect(firstLine, 'nothing they could not save').not.toContainText('mine')
+      await theirs.getByRole('button', { name: en('search.title'), exact: true }).click()
+      await expect(theirs.getByTestId('search-query')).toBeVisible()
+      await expect(theirs.getByRole('button', { name: en('search.toggleReplace') })).toHaveCount(0)
+      await shot(viewer, 'viewer')
+    } finally {
+      await context.close()
+    }
   })
 })

@@ -16,6 +16,7 @@ import { getEditorSettingsSnapshot, useEditorSettings } from '@/lib/editor-setti
 import { fileErrorText } from '@/lib/file-error'
 import { useOptionalActionRegistry } from '@/actions'
 import { isReadOnlyWorkbenchPath } from '@/atoms/workbench'
+import { useRoleAllows } from '@/host'
 import type { KeybindingEntry } from '@nexgile/shared/keybindings'
 import { applySaveTransforms, autoSaveFor, monacoOptionsFor, saveTransformsFor } from '@nexgile/shared/editor-settings'
 import { monaco, monacoThemeName, subscribeEditorTheme } from './monaco'
@@ -173,10 +174,14 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
     monaco.editor.setTheme(themeName)
   }, [themeName])
 
+  // Who may only view a cloud workspace cannot type into its files: the runner would refuse the save
+  const mayWrite = useRoleAllows('workbench:writeTextFile')
+  const mayWriteRef = React.useRef(mayWrite)
+  mayWriteRef.current = mayWrite
   // Editor settings (editor-settings.json) apply live, per the file's language
   React.useEffect(() => {
-    editorRef.current?.updateOptions({ ...(options.editor as monaco.editor.IEditorOptions), readOnly: isReadOnlyWorkbenchPath(path) || entry?.readOnly === true })
-  }, [options.editor, path, entry?.readOnly])
+    editorRef.current?.updateOptions({ ...(options.editor as monaco.editor.IEditorOptions), readOnly: !mayWrite || isReadOnlyWorkbenchPath(path) || entry?.readOnly === true })
+  }, [options.editor, path, entry?.readOnly, mayWrite])
   const model = entry?.status === 'ready' ? entry.model : null
   React.useEffect(() => {
     if (!model || model.isDisposed()) return
@@ -227,7 +232,7 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
       if (previous === loaded.model) return
       if (previous) viewStates.set(`${groupId}:${previous.uri.fsPath}`, editor.saveViewState())
       editor.setModel(loaded.model)
-      editor.updateOptions({ readOnly: isReadOnlyWorkbenchPath(path) || loaded.readOnly === true })
+      editor.updateOptions({ readOnly: !mayWriteRef.current || isReadOnlyWorkbenchPath(path) || loaded.readOnly === true })
       const state = viewStates.get(`${groupId}:${path}`)
       if (state) editor.restoreViewState(state)
       const reveal = takeReveal(path)

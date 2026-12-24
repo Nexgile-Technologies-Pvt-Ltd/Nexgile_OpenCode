@@ -44,6 +44,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
+import { useRoleAllows } from '@/host'
 import { getPathBasename, isMac } from '@/lib/platform'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import { SEARCH_VIEW_FOCUS_EVENT, takeSearchViewFocusRequest } from './search-view-events'
@@ -137,6 +138,7 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
   const [query, setQuery] = React.useState('')
   const [replacement, setReplacement] = React.useState('')
   const [replaceOpen, setReplaceOpen] = React.useState(false)
+  const mayReplace = useRoleAllows('workbench:replaceText')
   const [matchCase, setMatchCase] = React.useState(false)
   const [wholeWord, setWholeWord] = React.useState(false)
   const [isRegex, setIsRegex] = React.useState(false)
@@ -386,17 +388,20 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
       </div>
 
       <div className="flex shrink-0 gap-1 px-1.5 pb-2">
-        <button
-          type="button"
-          aria-expanded={replaceOpen}
-          aria-label={t('search.toggleReplace')}
-          title={t('search.toggleReplace')}
-          onClick={() => setReplaceOpen(open => !open)}
-          // Spans the query row, and the replace row when it is shown
-          className={cn('flex w-6 shrink-0 self-start items-center justify-center rounded-sm text-secondary hover:bg-fill-hover hover:text-foreground', replaceOpen ? 'h-[60px]' : 'h-7')}
-        >
-          {replaceOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-        </button>
+        {/* Finding is for everybody; who may only view a cloud workspace is not offered to replace */}
+        {mayReplace && (
+          <button
+            type="button"
+            aria-expanded={replaceOpen}
+            aria-label={t('search.toggleReplace')}
+            title={t('search.toggleReplace')}
+            onClick={() => setReplaceOpen(open => !open)}
+            // Spans the query row, and the replace row when it is shown
+            className={cn('flex w-6 shrink-0 self-start items-center justify-center rounded-sm text-secondary hover:bg-fill-hover hover:text-foreground', replaceOpen ? 'h-[60px]' : 'h-7')}
+          >
+            {replaceOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+          </button>
+        )}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="field-surface flex h-7 items-center gap-0.5 rounded-md pl-2 pr-0.5">
             <input
