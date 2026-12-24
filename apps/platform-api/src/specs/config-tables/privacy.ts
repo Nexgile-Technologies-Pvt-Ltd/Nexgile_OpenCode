@@ -30,7 +30,7 @@ export interface JudgedFile {
 }
 
 /** `smtpPassword`, `API-KEY`, `db_password_prod`: what a name ends with, but for the system it is for. */
-const SECRET_NAME = /(?:^|_)(?:password|passwort|passwd|pwd|passphrase|secrets?|tokens?|(?:api|access|private|secret|signing|encryption)_?keys?|credentials?)(?:_(?:prod|production|live|test|dev|staging|[a-z]{0,3}\d+))?$/
+const SECRET_NAME = /(?:^|_)(?:password|passwort|passwd|pwd|passphrase|secrets?|tokens?|(?:api|access|private|secret|signing|encryption)_?keys?|credentials?)(?:_(?:prod|production|live|test|dev|staging|[a-z]{0,3}\d+))?$|(?:密码|密碼|口令|密钥|密鑰|秘钥|令牌)$/
 const wordsOf = (name: string) =>
   name
     .replace(/(\p{Ll})(\p{Lu})/gu, '$1_$2')

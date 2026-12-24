@@ -225,6 +225,7 @@ const REFUSED: Readonly<Record<ConfigTableRefusal, string>> = {
   key_not_unique: 'specs.configTables.refused.keyNotUnique',
   must_leave_out: 'specs.configTables.refused.mustLeaveOut',
   reason_missing: 'specs.configTables.refused.reasonMissing',
+  reason_personal: 'specs.configTables.refused.reasonPersonal',
   older: 'specs.configTables.refused.older',
   future: 'specs.configTables.refused.future',
   flags_no_name: 'specs.configTables.flags.refused.noName',

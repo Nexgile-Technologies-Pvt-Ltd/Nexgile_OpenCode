@@ -7,6 +7,7 @@ import { describe, it, expect } from 'bun:test';
 import {
   isSensitiveKeyName,
   redactSecretsInMarkup,
+  redactSecretsInText,
   redactSensitiveHeaders,
   redactSensitiveHeadersInPlace,
   redactSensitiveKeysInPlace,
@@ -86,5 +87,11 @@ describe('utils/redaction', () => {
     for (const kept of [record('Max_Weight__c', '31.5'), record('Password_Min_Length__c', '12'), record('Sort_Key__c', 'name'), constant('Region', 'EMEA'), '<name>Api_Token</name><label>x</label><value>shown</value>']) {
       expect(redactSecretsInMarkup(kept)).toBe(kept);
     }
+  });
+
+  it('masks a password that a Chinese sentence gives, and leaves a rule about passwords alone', () => {
+    const shown = ['数据库密码：Ro0t#2026，账号：root', '密码是abc12345。', 'password：Ro0t#2026', '密鑰="x9y8z7w6"', '口令 = 8888'].map((text) => redactSecretsInText(text));
+    expect(shown).toEqual([`数据库密码：${REDACTED_VALUE}，账号：root`, `密码是${REDACTED_VALUE}。`, `password：${REDACTED_VALUE}`, `密鑰="${REDACTED_VALUE}"`, `口令 = ${REDACTED_VALUE}`]);
+    for (const kept of ['密码：不能为空，长度6-20位', '忘记密码时发送验证码', '密码为空则拒绝', '令牌：由网关检查']) expect(redactSecretsInText(kept)).toBe(kept);
   });
 });

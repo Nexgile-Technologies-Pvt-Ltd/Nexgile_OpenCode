@@ -143,6 +143,7 @@ export const CONFIG_TABLE_REFUSALS = [
   'must_leave_out',
   /** Personal data is kept only with a reason. */
   'reason_missing',
+  'reason_personal',
   /** The day of the export is before that of the last import (`takenOn`), or in the future. */
   'older',
   'future',

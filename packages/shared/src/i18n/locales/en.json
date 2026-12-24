@@ -11925,6 +11925,7 @@
   "specs.configTables.refused.older": "The last import is of {{day}}. Choose an export of that day or a later one.",
   "specs.configTables.refused.oneColumn": "Only one column was found. A table needs at least two: one that tells the rows apart and one with a value. In a CSV file, commas, semicolons or tabs stand between them.",
   "specs.configTables.refused.reasonMissing": "Say why the personal data is needed, in at least 5 characters.",
+  "specs.configTables.refused.reasonPersonal": "The reason itself holds personal data or a secret. Say why without it: everybody who can open this project reads the reason.",
   "specs.configTables.refused.tooLarge": "This file holds too much. It can have at most {{megabytes}} MB, and its cells together at most 4 million characters.",
   "specs.configTables.refused.tooManyColumns": "The table has {{count}} columns, and {{max}} is the most. Export only those you need.",
   "specs.configTables.refused.tooManyRows": "The table has {{count}} rows, and {{max}} is the most. A table this large holds data, not settings. Export only the rows that hold settings.",

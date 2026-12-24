@@ -27,6 +27,7 @@ import { FLAG_COLUMNS } from '@nexgile/spec-model/feature-flags'
 import { JOB_COLUMNS, JOB_COLUMNS_NEEDED } from '@nexgile/spec-model/job-plan'
 import { ApiError } from '../../http/errors.ts'
 import { personalDataOn, personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
+import { holdsPersonalData } from '../../knowledge/personal-data/store.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import type { TellEnv } from '../source-changes/tell.ts'
 import { tellOfChanges } from '../source-changes/tell.ts'
@@ -174,6 +175,8 @@ async function choose(tx: OrgTx, body: ChoiceBody, as: ReadAs, key: readonly str
   const known = new Set(keptBefore.map(foldName))
   const unexplained = found.filter((at) => !known.has(foldName(nameOf(at))))
   if (unexplained.length > 0 && !body.keepReason) throw new ConfigTableRefused('reason_missing', { columns: unexplained.map(nameOf) })
+  // everybody in the project reads it, and it goes into the audit log
+  if (found.length > 0 && body.keepReason && holdsPersonalData(body.keepReason)) throw new ConfigTableRefused('reason_personal')
 
   const keyAt = key.map((name) => {
     const at = columnAt(table.columns, name)

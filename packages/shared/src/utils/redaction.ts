@@ -247,7 +247,9 @@ const TEXT_SECRET_PATTERNS: Array<[RegExp, string]> = [
   [/\b(authorization\s*[:=]\s*)(?:bearer|basic|token)?\s*[^\s,;"']+/gi, `$1${REDACTED_VALUE}`],
   [/\b(bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, `$1${REDACTED_VALUE}`],
   // api_key=..., "token": "...", password: ...
-  [/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret(?:[_-]?access)?[_-]?key|secret|password|passwd|token)["']?\s*[:=]\s*["']?)[^\s"',;&]+/gi, `$1${REDACTED_VALUE}`],
+  [/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret(?:[_-]?access)?[_-]?key|secret|password|passwd|token)["']?\s*[:=：]\s*["']?)[^\s"',;&]+/gi, `$1${REDACTED_VALUE}`],
+  // 密码：…, 密钥=…: only a value in the letters of a keyboard, since a rule about passwords goes on in Chinese
+  [/((?:密码|密碼|口令|密钥|密鑰|秘钥|令牌)["'”]?\s{0,20}(?:[:=：]|是|为|為)\s{0,20}["'“]?)[\x21\x23-\x25\x28-\x2b\x2d-\x3a\x3c-\x7e]{4,}/g, `$1${REDACTED_VALUE}`],
   // SAS and Oracle's loaders: pw=..., orapw="..."
   [/\b((?:ora)?pw=["']?)[^\s"',;&)]+/gi, `$1${REDACTED_VALUE}`],
   // Well-known token shapes

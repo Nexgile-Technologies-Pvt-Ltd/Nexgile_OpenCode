@@ -90,11 +90,11 @@ a value ([audit-log.md](../cloud/audit-log.md)).
 
 | Kind | In a sentence | In a column of a table |
 | --- | --- | --- |
-| Names of people | No | Under a heading such as First name, Vorname or Prénom. Under Name, Customer or Owner only when the values look like a first name and a surname and the table has another personal column. |
+| Names of people | No | Under a heading such as First name, Vorname, Prénom or 姓名. Under Name, Customer, Owner or 客户 only when the values look like a first name and a surname and the table has another personal column. |
 | Email addresses | Yes, except the domains kept for examples (`example.com`, `.test`), shared mailboxes (`support@`, `info@`) and logins in web addresses | Yes, under any heading |
-| Telephone numbers | With their country (`+49`, `0049`), in the American form, or behind a word such as Tel. or Phone | With their country under any heading; every other form under Phone, Telefon, Mobile and the like |
-| Street addresses | No | Under a heading such as Address or Straße, when the values hold a street and a number |
-| Dates of birth | Behind words such as born on, date of birth, geboren am or née le | Under a heading such as Date of birth or Geburtsdatum |
+| Telephone numbers | With their country (`+49`, `0049`), in the American form, or behind a word such as Tel., Phone or 手机 | With their country under any heading; every other form under Phone, Telefon, Mobile, 手机号 and the like |
+| Street addresses | No | Under a heading such as Address, Straße or 收货地址, when the values hold a street and a number |
+| Dates of birth | Behind words such as born on, date of birth, geboren am, née le or 出生日期 | Under a heading such as Date of birth, Geburtsdatum or 出生日期 |
 | Bank accounts (IBAN) | Yes: the country's length and the check digits must be right | Yes, under any heading |
 | Payment cards | Yes: the network, the length and the check digit must be right | Yes, under any heading |
 | National numbers | Yes, by the country's own rule. A number whose shape many others have (tax ID, PESEL, BSN) only behind its word | Under any heading for the clear shapes, under their heading for the others |
@@ -102,9 +102,12 @@ a value ([audit-log.md](../cloud/audit-log.md)).
 
 National numbers: Germany (tax ID, pension insurance number), Austria, Switzerland (AHV), France (NIR), the
 Netherlands (BSN), Belgium, Italy (codice fiscale), Spain (DNI, NIE), Poland (PESEL), Sweden, the United Kingdom
-(national insurance number), the United States (social security number), Brazil (CPF) and India (Aadhaar).
+(national insurance number), the United States (social security number), Brazil (CPF), India (Aadhaar) and China
+(resident identity number, 身份证号).
 
-Spaces and dashes inside numbers are allowed.
+Spaces and dashes inside numbers are allowed. In Chinese, where no space stands between the words, a value is found right
+beside its word too, as in `手机138…`. A Chinese heading is read by its end: `收货人手机号` is a telephone number,
+`手机品牌` is none.
 
 ## Columns
 

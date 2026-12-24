@@ -244,9 +244,12 @@ export async function discardVersion(tx: OrgTx, deps: DiscardDeps, file: { id: s
   return { fileLeft: true, purge }
 }
 
+/** Whether a reason that others will read holds a secret or personal data itself. */
+export const holdsPersonalData = (reason: string): boolean => findSecretsInContent(reason).length > 0 || findInText(reason).length > 0
+
 /** 422 for a reason that holds a secret or personal data itself: it goes into the audit log. */
 export function checkReason(reason: string): void {
-  if (findSecretsInContent(reason).length > 0 || findInText(reason).length > 0) {
+  if (holdsPersonalData(reason)) {
     throw new ApiError('personal_data_found', 'The reason holds personal data itself: say it without.', { details: { field: 'reason', found: [...Map.groupBy(findInText(reason), (h) => h.kind)].map(([kind, hits]) => ({ kind, count: hits.length })) } })
   }
 }

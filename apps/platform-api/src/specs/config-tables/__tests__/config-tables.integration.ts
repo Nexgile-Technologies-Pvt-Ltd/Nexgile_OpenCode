@@ -90,6 +90,10 @@ describe('an export is imported', () => {
     const body = createBody(PEOPLE, { key: ['CUSTOMER_TYPE'] })
     const kept = await call(P.editor, 'POST', ofProject(), body)
     expect([errorOf(kept), detailsOf(kept).columns, kept.text.includes(ADDRESS)]).toEqual([[422, 'config_table_refused', 'reason_missing'], ['Email'], false])
+    // everybody in the project reads the reason, so it cannot name a person's address or number itself
+    for (const keepReason of [`Ask ${ADDRESS}`, '需要联系王小明，手机13800138000']) {
+      expect(errorOf(await call(P.editor, 'POST', ofProject(), { ...body, keepReason }))).toEqual([422, 'config_table_refused', 'reason_personal'])
+    }
     expect(await stored()).toBe('[[],[],[],[]]')
     const made = good(await call(P.editor, 'POST', ofProject(), { ...body, leaveOut: ['Email'] }), 201).body as ConfigTableImported
     expect([made.table.columns, made.table.leftOut]).toEqual([['CUSTOMER_TYPE', 'MAX_AMOUNT'], ['Email']])

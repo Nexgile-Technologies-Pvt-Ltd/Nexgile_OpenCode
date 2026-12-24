@@ -69,7 +69,8 @@ holds settings.
 ([personal-data.md](personal-data.md)):
 
 - A column with names, email addresses, phone numbers and so on is left out. When your organisation lets people decide, you can
-  store it all the same and say why. Everybody who can open the project reads the reason.
+  store it all the same and say why. Everybody who can open the project reads the reason, so it may hold no personal data
+  itself.
 - A column of passwords, tokens or keys is always left out.
 - A single such value in another column, such as a phone number in a note, is stored as a mark.
 - In a table of names and values, the value beside a name such as `SMTP_PASSWORD` is stored as a mark.
@@ -144,7 +145,7 @@ values stay in Nexgile.
 
 These take a session, not an API token. A refused file is 422 `config_table_refused` with `details.reason`: `unreadable`, `old_excel`,
 `no_sheet`, `empty`, `no_rows`, `one_column`, `too_many_rows`, `too_many_columns`, `too_large`, `cell_too_long`, `column_twice`,
-`column_unknown`, `nothing_left`, `key_missing`, `key_empty`, `key_not_unique`, `must_leave_out`, `reason_missing`, `older`, `future`.
+`column_unknown`, `nothing_left`, `key_missing`, `key_empty`, `key_not_unique`, `must_leave_out`, `reason_missing`, `reason_personal`, `older`, `future`.
 
 A cell becomes a source with `POST /api/v1/orgs/:orgId/documents/:documentId/sources` and the target `{ "kind": "config_row",
 "tableId": "…", "key": ["NEW", "DE"], "column": "LIMIT_VALUE" }`. A refused one is 422 `source_refused` with

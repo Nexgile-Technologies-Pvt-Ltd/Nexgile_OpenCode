@@ -84,6 +84,25 @@ const PERSON_HEADING = words(
 );
 const MAYBE_PERSON_HEADING = words(String.raw`names?|customers?|clients?|owners?|users?|persons?|contacts?|kunden?|kundin|inhaber|clients?`);
 
+/**
+ * The same in Chinese, in simplified and traditional letters. A Chinese heading is one word without spaces that says at
+ * its end what it is (`收货人手机号`, a number; `手机品牌`, a brand), so only the end counts.
+ */
+const atEnd = (list: string) => new RegExp(`(?:${list})(?: |$)`, 'u');
+const CHINESE_HEADINGS: ReadonlyArray<{ kind: PersonalDataKind; words: RegExp }> = [
+  { kind: 'email', words: atEnd('(?:邮箱|郵箱|邮件|郵件|电邮|電郵)(?:地址|账号|帐号|帳號)?|e ?mail ?地址') },
+  { kind: 'birth_date', words: atEnd('出生日期|出生年月日?|生日') },
+  { kind: 'national_id', words: atEnd('(?:身份[证證]件?|证件|證件|身份)(?:号码?|號碼?)|身份[证證]') },
+  { kind: 'card', words: atEnd('(?:卡|账|帐|帳)(?:号码?|號碼?|户|戶)|(?:银行|銀行|信用)卡') },
+  { kind: 'phone', words: atEnd('(?:手机|手機|电话|電話|座机|座機|传真|傳真)(?:号码?|號碼?)?|联系方式|聯絡方式|聯繫方式') },
+  { kind: 'ip_address', words: atEnd('ip ?地址') },
+  { kind: 'address', words: atEnd('地址|住址|住所') },
+];
+const CHINESE_PERSON_HEADING = atEnd(
+  '姓名|名字|[户戶]名|(?:联系|聯絡|聯繫|收货|收貨|收件|寄件|发件|發件|负责|負責|经办|經辦|申请|申請|审批|審批|审核|審核|持卡|开户|開戶|投保|被保险|被保險|受益|代理|代表|操作)人|(?:客户|客戶|用户|用戶|会员|會員|顾客|顧客|员工|員工)(?:名称?|名稱)|患者|乘客',
+);
+const MAYBE_CHINESE_PERSON_HEADING = atEnd('客户|客戶|用户|用戶|会员|會員|顾客|顧客|买家|買家|员工|員工|店长|店長');
+
 interface Heading {
   kind: PersonalDataKind | null;
   /** `Name`: a person only with more reasons. */
@@ -97,10 +116,10 @@ const HEADING_MAX_CHARS = 60;
 export function headingKind(heading: string): Heading | null {
   const text = heading.length > HEADING_MAX_CHARS ? '' : headingWords(heading);
   if (text === '') return null;
-  const known = HEADINGS.find(h => h.words.test(text));
+  const known = HEADINGS.find(h => h.words.test(text)) ?? CHINESE_HEADINGS.find(h => h.words.test(text));
   if (known) return { kind: known.kind, maybePerson: false };
-  if (PERSON_HEADING.test(text)) return { kind: 'person_name', maybePerson: false };
-  return MAYBE_PERSON_HEADING.test(text) ? { kind: null, maybePerson: true } : null;
+  if (PERSON_HEADING.test(text) || CHINESE_PERSON_HEADING.test(text)) return { kind: 'person_name', maybePerson: false };
+  return MAYBE_PERSON_HEADING.test(text) || MAYBE_CHINESE_PERSON_HEADING.test(text) ? { kind: null, maybePerson: true } : null;
 }
 
 // ── values ──────────────────────────────────────────────────────────────────
@@ -108,12 +127,23 @@ export function headingKind(heading: string): Heading | null {
 /** One to five words of letters, the first with a capital (or of a script without capitals): `Anna-Lena de Vries`. */
 const NAME = /^[\p{Lu}\p{Lt}\p{Lo}][\p{L}\p{M}'’.-]*(?:,? [\p{L}][\p{L}\p{M}'’.-]*){0,4}$/u;
 const FULL_NAME = /^[\p{Lu}\p{Lt}\p{Lo}][\p{L}\p{M}'’.-]*(?:,? (?:[a-z]{1,3} ){0,2}[\p{Lu}\p{Lt}\p{Lo}][\p{L}\p{M}'’.-]*){1,3}$/u;
+/** A name in Chinese letters: two to four, or one with a dot between its parts (`阿依古丽·买买提`). More are a department or a sentence. */
+const CHINESE_ONLY = /^\p{Script=Han}+$/u;
+const CHINESE_NAME = /^(?:\p{Script=Han}{2,4}|\p{Script=Han}{1,10}(?:[·•・]\p{Script=Han}{1,10}){1,3})$/u;
+/** The surnames nine in ten people of China have; a word of two or three letters behind one is a name more often than not. */
+const CHINESE_SURNAMES = new Set(
+  '王李张張刘劉陈陳杨楊黄黃赵趙吴吳周徐孙孫马馬朱胡郭何高林罗羅郑鄭梁谢謝宋唐许許韩韓冯馮邓鄧曹彭曾肖萧蕭田董袁潘于蒋蔣蔡余杜叶葉程苏蘇魏吕呂丁任沈姚卢盧姜崔钟鍾谭譚陆陸汪范金石廖贾賈夏韦韋付方白邹鄒孟熊秦邱江尹薛闫阎閻段雷侯龙龍史陶黎贺賀顾顧毛郝龚龔邵万萬钱錢严嚴覃武戴莫孔向汤湯',
+);
+const isChineseFullName = (value: string) =>
+  /^\p{Script=Han}{2,3}$/u.test(value) ? CHINESE_SURNAMES.has(value[0]!) : /^(?:欧阳|歐陽|上官|司马|司馬|诸葛|諸葛|皇甫|夏侯|尉迟|东方|東方|公孙|公孫|司徒|慕容|令狐)\p{Script=Han}{1,2}$/u.test(value);
 /** A street and a house number, in either order. */
 const STREET = /\p{L}{2,}\.? \d+ ?\p{L}?(?!\p{L}|\p{N})|(?<!\p{N})\d+ ?\p{L}?,? \p{L}{2,}/u;
+/** `文三路100号`, `5栋2单元301室`: a number with the word for a house, a building, a floor or a room. */
+const CHINESE_STREET = /\p{Script=Han}[^\n]*[\d一二三四五六七八九十百] ?(?:号|號|弄|栋|棟|幢|座|楼|樓|层|層|室|单元|單元)/u;
 
-const isStreet = (value: string) => value.length <= 120 && !/:\/\/|[`;=(){}<>_]/.test(value) && STREET.test(value);
-const isName = (value: string) => value.length <= 80 && NAME.test(value);
-const isFullName = (value: string) => value.length <= 80 && FULL_NAME.test(value);
+const isStreet = (value: string) => value.length <= 120 && !/:\/\/|[`;=(){}<>_]/.test(value) && (STREET.test(value) || CHINESE_STREET.test(value));
+const isName = (value: string) => value.length <= 80 && (CHINESE_NAME.test(value) || (NAME.test(value) && !CHINESE_ONLY.test(value)));
+const isFullName = (value: string) => value.length <= 80 && (FULL_NAME.test(value) || isChineseFullName(value));
 
 /** Whether a value under a heading of `kind` has its shape. */
 const UNDER_HEADING: Readonly<Record<PersonalDataKind, (value: string) => boolean>> = {

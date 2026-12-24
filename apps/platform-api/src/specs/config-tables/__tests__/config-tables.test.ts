@@ -112,8 +112,13 @@ describe('what may not be stored', () => {
   })
 
   test('names that say so, and names that only look like it', () => {
-    for (const name of ['PASSWORD', 'smtpPassword', 'api-key', 'ACCESS_TOKEN', 'client_secret', 'DB_PWD_PROD', 'Passwort']) expect([name, namesSecret(name)]).toEqual([name, true])
-    for (const name of ['KEY', 'SETTING_KEY', 'TOKENS_PER_DAY', 'PASSWORD_MIN_LENGTH', 'AUTH_METHOD', 'MAX_AMOUNT', 'the password is kept somewhere']) expect([name, namesSecret(name)]).toEqual([name, false])
+    for (const name of ['PASSWORD', 'smtpPassword', 'api-key', 'ACCESS_TOKEN', 'client_secret', 'DB_PWD_PROD', 'Passwort', '数据库密码', '密钥']) expect([name, namesSecret(name)]).toEqual([name, true])
+    for (const name of ['KEY', 'SETTING_KEY', 'TOKENS_PER_DAY', 'PASSWORD_MIN_LENGTH', 'AUTH_METHOD', 'MAX_AMOUNT', '密码最小长度', 'the password is kept somewhere']) expect([name, namesSecret(name)]).toEqual([name, false])
+  })
+
+  test('leaves out columns whose headings say in Chinese that they hold people or a secret, and keeps the limits', () => {
+    const judged = judgeFile(read([['规则名称', '单笔最高抵用比例', '联系人', '手机号', '短信密码'], ['积分抵扣', '50%', '王小明', '13800138000', 'Ab#2026x'], ['会员日双倍', '30%', '李四', '13900139000', 'Cd#2026y']]), POLICY)
+    expect(judged.columns.map((c) => c.found)).toEqual([null, null, { kind: 'person_name', rows: 2 }, { kind: 'phone', rows: 2 }, { kind: 'secret', rows: 2 }])
   })
 })
 

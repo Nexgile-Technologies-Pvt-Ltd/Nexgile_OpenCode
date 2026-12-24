@@ -211,6 +211,15 @@ export function swedishIdValid(id: string): boolean {
   return dayExists(day > 60 ? day - 60 : day, Number(id.slice(2, 4))) && luhnValid(id);
 }
 
+/** China: a region, the date of birth, three digits and a check digit that can be X (GB 11643, ISO 7064 MOD 11-2). */
+export function chineseIdValid(id: string): boolean {
+  if (!/^[1-8]\d{5}(?:19|20)\d{9}[\dX]$/.test(id)) return false;
+  if (Number(id.slice(6, 10)) > new Date().getFullYear() || !dayExists(Number(id.slice(12, 14)), Number(id.slice(10, 12)))) return false;
+  let rest = 0;
+  for (let i = 0; i < 17; i++) rest = ((rest + id.charCodeAt(i) - 48) * 2) % 11;
+  return id[17] === '10X98765432'[rest];
+}
+
 const VERHOEFF_D = ['0123456789', '1234067895', '2340178956', '3401289567', '4012395678', '5987604321', '6598710432', '7659821043', '8765932104', '9876543210'];
 const VERHOEFF_P = ['0123456789', '1576283094', '5803796142', '8916043527', '9453126870', '4286573901', '2793806415', '7046913258'];
 /** India, Aadhaar: twelve digits, not starting with 0 or 1, and the check digit of Verhoeff. */

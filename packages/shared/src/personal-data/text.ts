@@ -9,6 +9,9 @@
  * - private, reserved and network IP addresses, version numbers and section numbers;
  * - a national number whose shape many numbers have, a telephone number without its country and a date, unless a word
  *   in front says what it is.
+ * Chinese, Japanese and Korean stand without spaces between the words, so a value may touch their letters
+ * (`手机13800000000`): only a letter of a script with capitals (`\p{LC}`) makes a longer word of it.
+ *
  * Names and addresses in running text are not looked for: patterns cannot, and the small open models that were
  * measured marked too much (docs/adr/0020-personal-data-names.md).
  */
@@ -18,6 +21,7 @@ import {
   belgianIdValid,
   brazilianCpfValid,
   cardValid,
+  chineseIdValid,
   dayExists,
   dutchBsnValid,
   frenchSocialSecurityValid,
@@ -59,8 +63,11 @@ const compact = (value: string) => value.replace(/[\s.\-/()]/g, '');
 
 // ── email ───────────────────────────────────────────────────────────────────
 
-const LOCAL_CHAR = /[\p{L}\p{N}._%+'-]/u;
-const DOMAIN = /^(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?\.){1,8}(\p{L}{2,24})/u;
+const LOCAL_CHAR = /[\p{LC}\p{N}._%+'-]/u;
+const DOMAIN = /^(?:[\p{LC}\p{N}](?:[\p{LC}\p{N}-]{0,61}[\p{LC}\p{N}])?\.){1,8}(\p{LC}{2,24})/u;
+/** The same for a mailbox and a domain of another script (`例子.中国`), looked for only where the first find nothing. */
+const ANY_LOCAL_CHAR = /[\p{L}\p{N}._%+'-]/u;
+const ANY_DOMAIN = /^(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?\.){1,8}(\p{L}{2,24})/u;
 /** Names that end like a domain and are none: a picture's file name (`logo@2x.png`), a unit of a service manager. */
 const NOT_A_TLD = /^(?:png|jpe?g|gif|svg|webp|ico|js|ts|tsx|jsx|css|json|service|socket|timer|target|local|internal|lan|corp|home)$/i;
 /** Domains nobody has (RFC 2606 and 6761). */
@@ -73,15 +80,21 @@ const SHARED_MAILBOX =
 
 /** The bounds of an email address around the `@` at `at`, or null. */
 function emailAround(text: string, at: number): { start: number; end: number; local: string; domain: string } | null {
-  let start = at;
-  while (start > 0 && at - start < 64 && LOCAL_CHAR.test(text[start - 1]!)) start--;
-  while (start < at && /[.%+'-]/.test(text[start]!)) start++;
+  const startOf = (char: RegExp) => {
+    let start = at;
+    while (start > 0 && at - start < 64 && char.test(text[start - 1]!)) start--;
+    while (start < at && /[.%+'-]/.test(text[start]!)) start++;
+    return start;
+  };
+  let start = startOf(LOCAL_CHAR);
+  if (start === at) start = startOf(ANY_LOCAL_CHAR);
   if (start === at) return null;
-  const m = DOMAIN.exec(text.slice(at + 1, at + 254));
+  const rest = text.slice(at + 1, at + 254);
+  const m = DOMAIN.exec(rest) ?? ANY_DOMAIN.exec(rest);
   // `package@3.3.3.patch`: a version, whatever stands behind it
   if (!m || NOT_A_TLD.test(m[1]!) || /^\d+\.\d+\./.test(m[0])) return null;
   const end = at + 1 + m[0].length;
-  if (/[\p{L}\p{N}_@]/u.test(text[end] ?? '') || (text[end] === '-' && /[\p{L}\p{N}]/u.test(text[end + 1] ?? ''))) return null;
+  if (/[\p{LC}\p{N}_@]/u.test(text[end] ?? '') || (text[end] === '-' && /[\p{LC}\p{N}]/u.test(text[end + 1] ?? ''))) return null;
   return { start, end, local: text.slice(start, at), domain: m[0] };
 }
 
@@ -105,11 +118,11 @@ function findEmails(text: string, out: TextHit[]): void {
 
 // ── bank accounts and cards ─────────────────────────────────────────────────
 
-const IBAN_START = /(?<![\p{L}\p{N}])[A-Za-z]{2}\d{2}(?=[ -]?[A-Za-z0-9])/gu;
+const IBAN_START = /(?<![\p{LC}\p{N}])[A-Za-z]{2}\d{2}(?=[ -]?[A-Za-z0-9])/gu;
 
 /** Where the five parts of a UUID start in it. */
 const UUID_PARTS = [0, 9, 14, 19, 24];
-const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?![\p{L}\p{N}])/iu;
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?![\p{LC}\p{N}])/iu;
 
 /** Whether the word at `start` is a part of a UUID: some of them have the check digits of an account by chance, and a transcript of Teams has one for each line. */
 const inUuid = (text: string, start: number) => UUID_PARTS.some(at => start >= at && UUID.test(text.slice(start - at, start - at + 37)));
@@ -128,11 +141,11 @@ function findIbans(text: string, out: TextHit[]): void {
       value += c.toUpperCase();
       end++;
     }
-    if (value.length === length && !/[\p{L}\p{N}]/u.test(text[end] ?? '') && ibanValid(value) && !inUuid(text, m.index)) out.push({ kind: 'iban', start: m.index, end });
+    if (value.length === length && !/[\p{LC}\p{N}]/u.test(text[end] ?? '') && ibanValid(value) && !inUuid(text, m.index)) out.push({ kind: 'iban', start: m.index, end });
   }
 }
 
-const CARD = /(?<![\p{L}\p{N}_.,+-])\d(?:[ -]?\d){12,18}(?![\p{L}\p{N}_]|[.,-]\d)/gu;
+const CARD = /(?<![\p{LC}\p{N}_.,+-])\d(?:[ -]?\d){12,18}(?![\p{LC}\p{N}_]|[.,-]\d)/gu;
 
 function findCards(text: string, out: TextHit[]): void {
   for (const m of text.matchAll(CARD)) if (cardValid(compact(m[0]))) out.push({ kind: 'card', start: m.index, end: m.index + m[0].length });
@@ -155,8 +168,8 @@ export interface NationalNumber {
   words: RegExp;
 }
 
-const START = String.raw`(?<![\p{L}\p{N}_.,+/-])`;
-const END = String.raw`(?![\p{L}\p{N}_]|[.,/-]\p{N})`;
+const START = String.raw`(?<![\p{LC}\p{N}_.,+/-])`;
+const END = String.raw`(?![\p{LC}\p{N}_]|[.,/-]\p{N})`;
 const number = (body: string) => new RegExp(`${START}${body}${END}`, 'gu');
 
 /** The countries whose rule is public, those the first customers need first. */
@@ -175,6 +188,7 @@ export const NATIONAL_NUMBERS: readonly NationalNumber[] = [
   { country: 'PL', name: 'PESEL', pattern: number(String.raw`\d{11}`), valid: polishIdValid, weak: true, words: /\bpesel\b/i },
   { country: 'SE', name: 'Personnummer', pattern: number(String.raw`(?:19|20)?\d{6}[-+]?\d{4}`), valid: id => swedishIdValid(id.slice(-10)), weak: true, words: /personnummer|personal\s?(?:identity\s?)?number/i },
   { country: 'IN', name: 'Aadhaar', pattern: number(String.raw`[2-9]\d{3} ?\d{4} ?\d{4}`), valid: indianAadhaarValid, weak: true, words: /aa?dhaa?r|\buidai\b/i },
+  { country: 'CN', name: 'Resident identity number', pattern: number(String.raw`[1-8]\d{5}(?:19|20)\d{9}[\dXx]`), valid: chineseIdValid, words: /身份/ },
   { country: 'BR', name: 'CPF', pattern: number(String.raw`\d{3}\.\d{3}\.\d{3}-\d{2}`), valid: brazilianCpfValid, words: /\bcpf\b/i },
 ];
 
@@ -183,7 +197,7 @@ function findNationalNumbers(text: string, out: TextHit[]): void {
     // a weak shape is looked at only when its word stands in the text at all
     if (n.weak && !n.words.test(text)) continue;
     for (const m of text.matchAll(n.pattern)) {
-      if (!n.valid(m[0].replace(/[ .+-]/g, ''))) continue;
+      if (!n.valid(m[0].replace(/[ .+-]/g, '').toUpperCase())) continue;
       if (n.weak && !n.words.test(before(text, m.index))) continue;
       out.push({ kind: 'national_id', start: m.index, end: m.index + m[0].length });
     }
@@ -205,10 +219,19 @@ export function isNationalNumber(value: string, strong = false): boolean {
 
 // ── telephone numbers ───────────────────────────────────────────────────────
 
-const PHONE_WITH_COUNTRY = /(?<![\p{L}\p{N}_+.,/=-])(?:\+ ?|00 ?)[1-9]\d{0,2}(?:[ ().\/-]{0,3}\d){6,13}(?![\p{L}\p{N}_]|[.,-]\p{N})/gu;
-const PHONE_AMERICAN = /(?<![\p{L}\p{N}_+.,/=-])(?:\([2-9]\d{2}\) ?|[2-9]\d{2}[-. ])[2-9]\d{2}[-.]\d{4}(?![\p{L}\p{N}_]|[.,-]\p{N})/gu;
-const PHONE_NATIONAL = /(?<![\p{L}\p{N}_+.,/=-])\(?0\d{1,5}\)?(?:[ \/.-]{0,3}\d){4,11}(?![\p{L}\p{N}_]|[.,-]\p{N})/gu;
+const PHONE_WITH_COUNTRY = /(?<![\p{LC}\p{N}_+.,/=-])(?:\+ ?|00 ?)[1-9]\d{0,2}(?:[ ().\/-]{0,3}\d){6,13}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu;
+const PHONE_AMERICAN = /(?<![\p{LC}\p{N}_+.,/=-])(?:\([2-9]\d{2}\) ?|[2-9]\d{2}[-. ])[2-9]\d{2}[-.]\d{4}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu;
+const PHONE_NATIONAL = /(?<![\p{LC}\p{N}_+.,/=-])\(?0\d{1,5}\)?(?:[ \/.-]{0,3}\d){4,11}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu;
 const PHONE_WORDS = /(?<!\p{L})(?:tel|telefon|telefonnummer|telephone|phone|phone number|mobile?|mobilnummer|handy|handynummer|fax|cell|call|rufnummer|durchwahl|t[ée]l[ée]phone|portable)(?!\p{L})[^\p{N}\n]{0,30}$/iu;
+
+/** A mobile number of China, written without a country and without a zero: eleven digits that a serial number can have too. */
+const PHONE_CHINESE = /(?<![\p{LC}\p{N}_+.,/=-])1[3-9]\d(?:[ -]?\d{4}){2}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu;
+/** The words in Chinese: no space ends them, and a short way behind them another sentence may have begun. */
+const PHONE_WORDS_CHINESE = /(?:手机|手機|电话|電話|座机|座機|传真|傳真|联系方式|聯絡方式|聯繫方式|致电|致電|拨打|撥打)[^\p{N}\n]{0,12}$/u;
+const phoneWordBefore = (text: string, start: number) => {
+  const line = before(text, start);
+  return PHONE_WORDS.test(line) || PHONE_WORDS_CHINESE.test(line);
+};
 
 const digitsOf = (value: string) => value.replace(/\D/g, '');
 /** `+12 000 000`: an amount, not a number to call. */
@@ -220,15 +243,18 @@ function findPhones(text: string, out: TextHit[]): void {
     // `+2026-11-01` is a date, `+132/-16760` a change
     if (isDate(m[0].slice(1)) || m[0].includes('/-')) continue;
     // `00 63 72 65 61` is a list of bytes
-    if (m[0].startsWith('00') && (/^00(?: \d{2})+$/.test(m[0]) || /(?:^|\s)[0-9a-f]{2} $/i.test(before(text, m.index, 5))) && !PHONE_WORDS.test(before(text, m.index))) continue;
+    if (m[0].startsWith('00') && (/^00(?: \d{2})+$/.test(m[0]) || /(?:^|\s)[0-9a-f]{2} $/i.test(before(text, m.index, 5))) && !phoneWordBefore(text, m.index)) continue;
     if (digits.length < 8 || digits.length > 17 || (AMOUNT.test(m[0]) && digits.endsWith('000'))) continue;
     // `0049 30 …` is a number with its country, `0012345678` a serial number
-    if (!m[0].startsWith('+') && !/^00 ?[1-9]\d{0,2}[ ().\/-]/.test(m[0]) && !PHONE_WORDS.test(before(text, m.index))) continue;
+    if (!m[0].startsWith('+') && !/^00 ?[1-9]\d{0,2}[ ().\/-]/.test(m[0]) && !phoneWordBefore(text, m.index)) continue;
     out.push({ kind: 'phone', start: m.index, end: m.index + m[0].length });
   }
   for (const m of text.matchAll(PHONE_AMERICAN)) out.push({ kind: 'phone', start: m.index, end: m.index + m[0].length });
+  for (const m of text.matchAll(PHONE_CHINESE)) {
+    if (phoneWordBefore(text, m.index)) out.push({ kind: 'phone', start: m.index, end: m.index + m[0].length });
+  }
   for (const m of text.matchAll(PHONE_NATIONAL)) {
-    if (PHONE_WORDS.test(before(text, m.index))) out.push({ kind: 'phone', start: m.index, end: m.index + m[0].length });
+    if (phoneWordBefore(text, m.index)) out.push({ kind: 'phone', start: m.index, end: m.index + m[0].length });
   }
 }
 
@@ -247,17 +273,19 @@ export function isPhoneWithCountry(value: string): boolean {
 // ── dates of birth ──────────────────────────────────────────────────────────
 
 const MONTH = String.raw`(?:jan(?:uary|uar|vier)?|feb(?:ruary|ruar)?|f[ée]vrier|mar(?:ch|s)?|m[äa]rz|apr(?:il)?|avril|may|mai|june?|juni|juin|july?|juli|juillet|aug(?:ust)?|ao[ûu]t|sep(?:t(?:ember|embre)?)?|o[ck]t(?:ober|obre)?|nov(?:ember|embre)?|de[cz](?:ember|embre)?|d[ée]cembre)\.?`;
-const DATE = String.raw`(?:(?:19|20)\d{2}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}[./-](?:(?:19|20)\d{2}|\d{2})|\d{1,2}(?:\.|st|nd|rd|th|er)? (?:of )?${MONTH},? (?:19|20)\d{2}|${MONTH} \d{1,2}(?:st|nd|rd|th)?,? (?:19|20)\d{2})`;
+const DATE = String.raw`(?:(?:19|20)\d{2}(?:-\d{1,2}-|\/\d{1,2}\/|\.\d{1,2}\.)\d{1,2}|(?:19|20)\d{2} ?年 ?\d{1,2} ?月 ?\d{1,2} ?[日号號]|\d{1,2}[./-]\d{1,2}[./-](?:(?:19|20)\d{2}|\d{2})|\d{1,2}(?:\.|st|nd|rd|th|er)? (?:of )?${MONTH},? (?:19|20)\d{2}|${MONTH} \d{1,2}(?:st|nd|rd|th)?,? (?:19|20)\d{2})`;
 const WHOLE_DATE = new RegExp(`^${DATE}$`, 'iu');
 const BIRTH_DATE = new RegExp(
-  String.raw`(?<!\p{L})(?:date[ _-]?of[ _-]?birth|birth[ _-]?da(?:te|y)|d\.?o\.?b\.?|born(?: on)?|geboren(?: am)?|geb\.(?: am)?|geburtsdatum|geburtstag|date de naissance|n[ée]e? le)[^\p{L}\p{N}\n]{0,6}(${DATE})(?![\p{L}\p{N}])`,
+  String.raw`(?<!\p{L})(?:date[ _-]?of[ _-]?birth|birth[ _-]?da(?:te|y)|d\.?o\.?b\.?|born(?: on)?|geboren(?: am)?|geb\.(?: am)?|geburtsdatum|geburtstag|date de naissance|n[ée]e? le)[^\p{L}\p{N}\n]{0,6}(${DATE})(?![\p{LC}\p{N}])`,
   'giu',
 );
+/** The same in Chinese, where the word may stand behind the date too: `1990年5月1日出生`. */
+const BIRTH_DATE_CHINESE = new RegExp(String.raw`(?:(?:出生(?:日期|年月日?|于|於)?|生日|生[于於])[^\p{L}\p{N}\n]{0,6}(${DATE})(?![\p{LC}\p{N}])|(?<![\p{LC}\p{N}])(${DATE}) ?出生)`, 'giu');
 
 /** Whether the whole of `value` is a date with a day, a month and a year of this century or the last. */
 export function isDate(value: string): boolean {
   if (value.length > 40 || !WHOLE_DATE.test(value)) return false;
-  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(value);
+  const iso = /^(\d{4})\D+(\d{1,2})\D+(\d{1,2})\D?$/.exec(value.replaceAll(' ', ''));
   if (iso) return dayExists(Number(iso[3]), Number(iso[2])) && Number(iso[1]) <= new Date().getFullYear();
   const parts = /^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$/.exec(value);
   // day first or month first
@@ -271,13 +299,18 @@ function findBirthDates(text: string, out: TextHit[]): void {
     const end = m.index + m[0].length;
     out.push({ kind: 'birth_date', start: end - m[1]!.length, end });
   }
+  for (const m of text.matchAll(BIRTH_DATE_CHINESE)) {
+    const date = m[1] ?? m[2]!;
+    const start = m.index + (m[1] ? m[0].length - date.length : 0);
+    if (isDate(date)) out.push({ kind: 'birth_date', start, end: start + date.length });
+  }
 }
 
 // ── IP addresses ────────────────────────────────────────────────────────────
 
-const IPV4 = /(?<![\p{L}\p{N}_.-])(?:\d{1,3}\.){3}\d{1,3}(?![\p{L}\p{N}_]|[.-]\p{N}|\/\d)/gu;
-const IPV6 = /(?<![\p{L}\p{N}_:.])[0-9a-f]{1,4}(?::[0-9a-f]{0,4}){3,7}(?![\p{L}\p{N}_:]|\/\d)/giu;
-const VERSION_WORD = /(?:\bv|versions?|\bver\.?|releases?|build|assembly|section|chapter|kapitel|abschnitt|§)[\s=:"'`(]*$/i;
+const IPV4 = /(?<![\p{LC}\p{N}_.-])(?:\d{1,3}\.){3}\d{1,3}(?![\p{LC}\p{N}_]|[.-]\p{N}|\/\d)/gu;
+const IPV6 = /(?<![\p{LC}\p{N}_:.])[0-9a-f]{1,4}(?::[0-9a-f]{0,4}){3,7}(?![\p{LC}\p{N}_:]|\/\d)/giu;
+const VERSION_WORD = /(?:\bv|versions?|\bver\.?|releases?|build|assembly|section|chapter|kapitel|abschnitt|§|版本号?|版號|章|节|節)[\s=:"'`(：（]*$/i;
 
 function findIpAddresses(text: string, out: TextHit[]): void {
   for (const m of text.matchAll(IPV4)) {
