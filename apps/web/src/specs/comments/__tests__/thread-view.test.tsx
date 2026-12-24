@@ -83,6 +83,17 @@ describe('comment bodies are safe Markdown', () => {
     expect(parseCommentInline(`@[Ana](user:${ANA})`)).toEqual([{ type: 'mention', name: 'Ana', userId: ANA }])
     expect(render(createElement(CommentMarkdown, { body: '**Run `npm test` first**', mentionLabel: (n: string) => n }))).toMatch(/<strong><span>Run <\/span><code[^>]*>npm test<\/code><span> first<\/span><\/strong>/)
   })
+
+  // the description of a bug that was filed from an open point is written so
+  test('a heading is drawn as one, and a sign with a backslash before it stands as it is', () => {
+    const markup = body('Decided.\n## What is **right**\nNo \\<script\\>, 5 \\* 3 \\* 2, **a \\< b** and `C:\\x`\n\n#12 is no heading')
+    expect(markup).toMatch(/<p class="font-semibold" role="heading" aria-level="5"><span>What is <\/span><strong>right<\/strong><\/p>/)
+    expect(textOf(markup)).not.toContain('##')
+    expect(markup).toContain('No &lt;script&gt;, 5 * 3 * 2, ')
+    expect(markup).toContain('<strong>a &lt; b</strong>')
+    expect(markup).toContain('C:\\x')
+    expect(markup).toContain('#12 is no heading')
+  })
 })
 
 describe('who wrote it', () => {

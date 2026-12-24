@@ -2,7 +2,7 @@
  * A comment body as React elements (SPC-05 step 6). The body is Markdown, read with a small reader of its own and
  * drawn as elements, never as HTML: raw HTML (`<script>`, `<img onerror=…>`) shows as the text it is.
  *
- * What it reads: paragraphs and line breaks, `-` and `1.` lists, fenced code blocks, `` `code` ``, `**bold**`,
+ * What it reads: paragraphs and line breaks, headings, `-` and `1.` lists, a backslash that takes a sign as it is (`\\<`), fenced code blocks, `` `code` ``, `**bold**`,
  * `*italic*`, links `[text](href)` (a link only when SPC-15's `isSafeHref` allows its target: otherwise the text
  * alone), images `![alt](src)` (never drawn: their alt text, as attachments are SPC-17's) and mentions
  * `@[Name](user:<id>)` (the name, marked as a mention).
@@ -21,15 +21,15 @@ export type CommentInline =
   | { type: 'mention'; name: string; userId: string }
   | { type: 'break' }
 
-export type CommentBlock = { type: 'paragraph'; content: CommentInline[] } | { type: 'list'; ordered: boolean; items: CommentInline[][] } | { type: 'code'; text: string }
+export type CommentBlock = { type: 'paragraph'; content: CommentInline[] } | { type: 'heading'; level: number; content: CommentInline[] } | { type: 'list'; ordered: boolean; items: CommentInline[][] } | { type: 'code'; text: string }
 
 // a link's target may hold one level of parentheses (`javascript:alert(1)` is read whole, then refused)
-const INLINE = /@\[([^\]\n]{1,200})\]\(user:([0-9a-f-]{36})\)|!\[([^\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\[([^\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|\*([^*\n]+)\*/g
+const INLINE = /@\[([^\]\n]{1,200})\]\(user:([0-9a-f-]{36})\)|!\[([^\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\[([^\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|\*([^*\n]+)\*|\\([!-/:-@[-`{-~])/g
 
 /** A bold or italic part, with the code, links and italics inside it. */
 export function emphasisOf(type: 'strong' | 'em', text: string): Extract<CommentInline, { type: 'strong' | 'em' }> {
   const parts = parseCommentInline(text)
-  return parts.every((p) => p.type === 'text') ? { type, text } : { type, text, parts }
+  return parts.every((p) => p.type === 'text') ? { type, text: parts.map((p) => (p.type === 'text' ? p.text : '')).join('') } : { type, text, parts }
 }
 
 export function parseCommentInline(text: string): CommentInline[] {
@@ -38,7 +38,11 @@ export function parseCommentInline(text: string): CommentInline[] {
     const lines = s.split('\n')
     lines.forEach((line, i) => {
       if (i > 0) out.push({ type: 'break' })
-      if (line !== '') out.push({ type: 'text', text: line })
+      const last = out.at(-1)
+      if (line === '') return
+      // words beside a sign that was taken as it is are one text
+      if (last?.type === 'text') last.text += line
+      else out.push({ type: 'text', text: line })
     })
   }
   let at = 0
@@ -49,13 +53,15 @@ export function parseCommentInline(text: string): CommentInline[] {
     else if (m[5] !== undefined) out.push({ type: 'link', text: m[5], href: isSafeHref(m[6]!) && m[6] !== '' ? m[6]! : null })
     else if (m[7] !== undefined) out.push(emphasisOf('strong', m[7]))
     else if (m[8] !== undefined) out.push({ type: 'code', text: m[8] })
-    else out.push(emphasisOf('em', m[9]!))
+    else if (m[9] !== undefined) out.push(emphasisOf('em', m[9]))
+    else push(m[10]!)
     at = m.index! + m[0].length
   }
   if (at < text.length) push(text.slice(at))
   return out
 }
 
+const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/
 const BULLET = /^\s{0,3}[-*+]\s+(.*)$/
 const NUMBERED = /^\s{0,3}\d{1,9}[.)]\s+(.*)$/
 
@@ -75,6 +81,12 @@ export function parseCommentMarkdown(body: string): CommentBlock[] {
       i++
       while (i < lines.length && !/^\s{0,3}```\s*$/.test(lines[i]!)) code.push(lines[i++]!)
       blocks.push({ type: 'code', text: code.join('\n') })
+      continue
+    }
+    const heading = HEADING.exec(line)
+    if (heading) {
+      flush()
+      blocks.push({ type: 'heading', level: heading[1]!.length, content: parseCommentInline(heading[2]!) })
       continue
     }
     const bullet = BULLET.exec(line)
@@ -152,6 +164,12 @@ export function CommentMarkdown({ body, mentionLabel, mayFollow }: { body: strin
         if (b.type === 'paragraph')
           return (
             <p key={i}>
+              <Inline parts={b.content} mentionLabel={mentionLabel} mayFollow={mayFollow} />
+            </p>
+          )
+        if (b.type === 'heading')
+          return (
+            <p key={i} className="font-semibold" role="heading" aria-level={Math.min(6, b.level + 3)}>
               <Inline parts={b.content} mentionLabel={mentionLabel} mayFollow={mayFollow} />
             </p>
           )
