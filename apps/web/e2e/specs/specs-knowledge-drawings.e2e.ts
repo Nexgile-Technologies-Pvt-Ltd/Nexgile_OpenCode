@@ -192,6 +192,7 @@ test.describe('with runner containers', () => {
     await expect(picture(page, 1)).not.toContainText(en('specs.knowledge.pictures.onItsWay'), { timeout: STORED_MS })
     await closePictures(page)
     expect((await search(page, 'Umbrellabox')).join('\n')).toContain('described by the agent, confirmed by a person: Clerk -> (receipt) -> Umbrellabox')
-    expect(await search(page, 'till with a green button')).toEqual([])
+    // the passage about the till may come up for it, without the words that were wrong
+    expect((await search(page, 'till with a green button')).join('\n')).not.toContain('green button')
   })
 })

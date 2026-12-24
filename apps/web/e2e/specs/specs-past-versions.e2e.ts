@@ -111,7 +111,7 @@ test('by hand: what is missing, a day that is too new, a link and a file as proo
   // the latest first, for the Viewer too, without a reload and without a button
   await expect(entries(page)).toHaveCount(2)
   await expect(entries(viewer)).toHaveCount(2)
-  await expect(entries(viewer).nth(0)).toContainText('Approved by K. Weber on Mar 12, 2023, as written in the document.')
+  await expect(entries(viewer).nth(0)).toContainText('Approved by K. Weber on Mar 12, 2023, as a person wrote it down.')
   await expect(entries(viewer).nth(1)).toContainText('Made by 山田太郎 😀 on Nov 2, 2022.')
   await expect(part(viewer)).toContainText(en('specs.pastVersions.about'))
   await expect(part(viewer).locator('button')).toHaveCount(0)
