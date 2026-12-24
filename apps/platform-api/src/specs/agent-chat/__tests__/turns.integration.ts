@@ -128,6 +128,14 @@ const cancels: string[] = []
 let script: Script = defaultScript
 const turnsByChat = new Map<string, RunnerTurn>()
 
+function runnerCancelHandler(args: unknown[]): { stopped: boolean } {
+  const chatId = args[1] as string
+  cancels.push(chatId)
+  const t = turnsByChat.get(chatId)
+  if (t) setTimeout(() => t.push({ kind: 'error', error: 'canceled', usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001, toolCalls: 0 } }), 5)
+  return { stopped: Boolean(t) }
+}
+
 /** The fake runner's `specs:agentChatSend`: checks the request as a runner does, records it and plays `script` on it. */
 function runnerSendHandler(): FakeRunnerHandler {
   return (args) => {
@@ -199,13 +207,7 @@ beforeAll(async () => {
   runner = createFakeRunnerCalls()
   runner.onCall('workspaces:get', () => [{ id: ENGINE_WS, rootPath: '/data/config/workspaces/cloud' }])
   runner.onCall('specs:agentChatSend', runnerSendHandler())
-  runner.onCall('specs:agentChatCancel', (args) => {
-    const chatId = args[1] as string
-    cancels.push(chatId)
-    const t = turnsByChat.get(chatId)
-    if (t) setTimeout(() => t.push({ kind: 'error', error: 'canceled', usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001, toolCalls: 0 } }), 5)
-    return { stopped: Boolean(t) }
-  })
+  runner.onCall('specs:agentChatCancel', runnerCancelHandler)
 
   api = w.app()
   apps.push(api)
@@ -1738,6 +1740,29 @@ describe('a runner that fails', () => {
     await until(() => message(s.messageId), (m) => m.text === 'Before the drop', 5000, 'the first text')
     runner.end('specs:agentChatEvent')
     expect(await ended(s.messageId)).toMatchObject({ status: 'failed', errorCode: 'runner_unavailable', text: 'Before the drop' })
+  })
+
+  test('a runner that is gone cannot say what the turn cost: what it said last counts (#1229)', async () => {
+    const used = (costUsd: number, toolCalls: number) => ({ inputTokens: 900, outputTokens: 120, costUsd, model: 'deepseek-chat', toolCalls })
+    script = (t) => {
+      t.push({ kind: 'usage', usage: used(0, 0) })
+      t.push({ kind: 'usage', usage: used(0.0312, 7) })
+      t.push({ kind: 'delta', text: 'Before the end' })
+    }
+    const chatId = await newChat(P.editor)
+    const s = await sent(P.editor, chatId, 'Then the machine is gone.')
+    await until(() => message(s.messageId), (m) => m.text === 'Before the end' && Number(m.costUsd) === 0.0312, 5000, 'the first text and the cost so far')
+    runner.onCall('specs:agentChatCancel', () => {
+      throw new RunnerCallError('workspace_unavailable', 'The workspace is not running', 'failed')
+    })
+    try {
+      runner.end('specs:agentChatEvent')
+      const gone = await ended(s.messageId)
+      expect(gone).toMatchObject({ status: 'failed', errorCode: 'runner_unavailable', text: 'Before the end' })
+      expect(Number(gone.costUsd)).toBe(0.0312)
+    } finally {
+      runner.onCall('specs:agentChatCancel', runnerCancelHandler)
+    }
   })
 
   describe('a database that does not answer for a moment (#1179)', () => {

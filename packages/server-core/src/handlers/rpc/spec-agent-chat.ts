@@ -469,8 +469,14 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     kept.running = { messageId: req.messageId, start, stop, steer, ended: end.promise, usageNow }
     log.info(`SPECS_AGENT_CHAT: chat ${req.chatId} turn started in session ${sessionId} (${how.continued ? 'follow-up' : 'new session'}, ${how.reachable ? 'with' : 'without'} the Specs tools)`)
 
+    let costSaid = -1
     const poll = setInterval(() => {
-      if (costNow() >= req.maxCostUsd) void stop('cost_limit')
+      const cost = costNow()
+      if (cost > costSaid) {
+        costSaid = cost
+        push({ kind: 'usage', usage: usageNow() })
+      }
+      if (cost >= req.maxCostUsd) void stop('cost_limit')
     }, pollMs)
     const deadline = setTimeout(() => void stop('timeout'), req.timeoutMs)
     const lastWordsTimer = setTimeout(() => {

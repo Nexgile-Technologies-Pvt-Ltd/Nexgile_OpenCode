@@ -470,6 +470,23 @@ describe('specs:agentChatSend', () => {
     await Bun.sleep(SHORT_IDLE + 200)
   })
 
+  it('says what a turn costs while it runs, once for each cost (#1229)', async () => {
+    const id = ids()
+    let end = () => {}
+    const h = harness((t) => {
+      t.setUsage({ inputTokens: 500, outputTokens: 80, costUsd: 0.002 })
+      end = () => { t.setUsage({ inputTokens: 900, outputTokens: 120, costUsd: 0.004 }); t.finish(REPLY) }
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id))
+    const said = () => h.events(id.messageId).filter((e) => e.kind === 'usage').map((e) => e.usage?.costUsd)
+    const deadline = Date.now() + 5000
+    while (said().length === 0 && Date.now() < deadline) await Bun.sleep(5)
+    await Bun.sleep(60)
+    expect(said()).toEqual([0.002])
+    end()
+    expect(await h.ended(id.messageId)).toMatchObject({ kind: 'done', usage: { costUsd: 0.004 } })
+  })
+
   it('stops a turn at its cost limit, at its timeout and on cancel, keeping the session for a follow-up', async () => {
     // long enough that no session idles out before the three turns ended (the timeout turn takes a second)
     const idleMs = 2500

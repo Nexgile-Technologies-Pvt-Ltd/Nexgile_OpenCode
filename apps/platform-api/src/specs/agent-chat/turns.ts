@@ -91,7 +91,7 @@ import { recordSkillReads, ruleSkillsOf, turnSkillReads } from './skill-rules.ts
 import { promptChosenSkill, promptSkillsOf, readablePlanSkill, readableSkill, recordChosenSkill, skillFactsOf, type SkillWithText } from './skills.ts'
 import { configuredAgentChatEnv } from './env.ts'
 import { choiceOfChat, connectionOfTurn, type TurnConnection } from './models.ts'
-import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, startNext, watchdogOf, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput, type TurnUsage } from './service.ts'
+import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, roundUsd, startNext, watchdogOf, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput, type TurnUsage } from './service.ts'
 import { lockMessageAndChat, notifyAnswer, readChat, readMessage, readMessages, steersBeforeTheirAnswers, type AgentChatMessageRow } from './store.ts'
 import { afterRunLines } from '../recovery/prompt.ts'
 import { LEASE_RENEW_MS, recoveryTurnOf, renewLease, runDocumentsOfChat } from '../recovery/work-store.ts'
@@ -1149,6 +1149,17 @@ async function appendText(env: AgentChatEnv, turn: AgentChatTurnStart, text: str
   )
 }
 
+/** What the turn cost so far: it counts when the runner, or this instance, is gone before the answer ends (#1229). */
+async function keepCost(env: AgentChatEnv, turn: AgentChatTurnStart, costUsd: number): Promise<void> {
+  await env.db.withOrg(
+    turn.orgId,
+    (tx) => tx.named('specs.agent_chat.cost_so_far')`
+      update spec_agent_chat_messages set cost_usd = ${roundUsd(Math.max(0, costUsd))}::numeric
+      where id = ${turn.messageId} and org_id = ${tx.orgId} and status = 'streaming'`,
+    { name: 'specs.agent_chat.cost_so_far' },
+  )
+}
+
 async function stillStreaming(env: AgentChatEnv, turn: AgentChatTurnStart): Promise<boolean> {
   return env.db.withOrg(
     turn.orgId,
@@ -1217,7 +1228,7 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
     await whenDbAnswers(env, () => finishTurn(env, { orgId: turn.orgId, messageId: turn.messageId, ...input }))
   }
   /** A database that does not answer for a moment ends no answer: the agent works on, and what was read or written is tried again. */
-  const dbAway = (err: unknown, what: 'status' | 'text') => {
+  const dbAway = (err: unknown, what: 'status' | 'text' | 'cost') => {
     if (!isDbUnavailable(err)) throw err
     log.warn('Ask the agent: the database did not answer during a turn; it is asked again', { event: 'specs.agent_chat.db_away', ...ids, what, reason: err.reason })
   }
@@ -1293,6 +1304,11 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
     const e = specAgentChatEventOf(step.r.value)
     if (!e || e.chatId.toLowerCase() !== turn.chatId || e.messageId.toLowerCase() !== turn.messageId || e.seq <= lastSeq) continue
     lastSeq = e.seq
+    if (e.kind === 'usage') {
+      const used = usageOf(e)
+      if (used) await keepCost(env, turn, used.costUsd).catch((err: unknown) => dbAway(err, 'cost'))
+      continue
+    }
     if (e.kind === 'delta') {
       if (!e.text) continue
       if (!firstText) {

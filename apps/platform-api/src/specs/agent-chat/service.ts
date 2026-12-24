@@ -264,7 +264,7 @@ export interface ChatActor {
   meta?: SpecsRequestMeta
 }
 
-const roundUsd = (n: number) => Math.round(n * 10_000) / 10_000
+export const roundUsd = (n: number) => Math.round(n * 10_000) / 10_000
 const oneLine = (s: string) => s.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
 
 export function invalid(path: string, message: string): ApiError {
@@ -933,7 +933,8 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   const knowledgeRead = outlinesOn(tx.orgId) ? await tx.readFilesAs({ userId: chat.userId }, () => readsOf(tx, { messageId: message.id })) : []
   await forgetReader(tx, { messageId: message.id })
   const at = new Date(env.now())
-  const u = input.usage
+  // nobody could say what the answer used: what it cost when its runner said it last
+  const u: TurnUsage | null = input.usage ?? (message.costUsd === null ? null : { costUsd: message.costUsd })
   const costUsd = u ? roundUsd(Math.max(0, u.costUsd)) : null
   const model = u?.model ? fitText(oneLine(u.model), 100) : null
   const toolCalls = u?.toolCalls != null ? Math.max(0, Math.round(u.toolCalls)) : null
