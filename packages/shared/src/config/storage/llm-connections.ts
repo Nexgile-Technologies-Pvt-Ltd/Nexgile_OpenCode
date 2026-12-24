@@ -207,7 +207,7 @@ export function updateLlmConnection(slug: string, updates: Partial<Omit<LlmConne
 
 /**
  * Delete an LLM connection.
- * The only connection is never deleted ("Cannot delete the only profile", PRV-03):
+ * The only connection is never deleted (`cannotDeleteOnlyProfile`, PRV-03):
  * use {@link deleteLlmProfile} to learn why a delete was refused and to keep
  * profiles that share this connection's sign-in working.
  * @param slug - Connection slug to delete

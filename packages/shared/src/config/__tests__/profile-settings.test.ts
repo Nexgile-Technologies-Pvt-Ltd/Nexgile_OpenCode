@@ -95,7 +95,7 @@ describe('PRV-03 profile names and delete rule', () => {
   })
 
   it('uses the reference wording for refusals, also in en.json', () => {
-    expect(PROFILE_ERROR_MESSAGES.cannotDeleteOnlyProfile).toBe('Cannot delete the only profile')
+    expect(PROFILE_ERROR_MESSAGES.cannotDeleteOnlyProfile).toBe("This is the only connection, so it can't be deleted. Add another one first.")
     expect(PROFILE_ERROR_MESSAGES.nameEmpty).toBe('Name cannot be empty')
     expect(PROFILE_ERROR_MESSAGES.nameExists).toBe('A profile with this name already exists')
     const messages = en as Record<string, string>
@@ -104,7 +104,7 @@ describe('PRV-03 profile names and delete rule', () => {
     }
     const error = new ProfileError('cannotDeleteOnlyProfile')
     expect(error.code).toBe('cannotDeleteOnlyProfile')
-    expect(error.message).toBe('Cannot delete the only profile')
+    expect(error.message).toBe("This is the only connection, so it can't be deleted. Add another one first.")
   })
 
   it('makes unique slugs for new profiles', () => {

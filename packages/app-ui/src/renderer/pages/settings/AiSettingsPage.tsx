@@ -1390,7 +1390,7 @@ export default function AiSettingsPage() {
       if (result.success) {
         refreshLlmConnections?.()
       } else {
-        // e.g. "Cannot delete the only profile" (PRV-03)
+        // e.g. that the only connection cannot be deleted (PRV-03)
         console.error('Failed to delete connection:', result.error)
         toast.error(profileErrorMessage(result.code, result.error))
       }

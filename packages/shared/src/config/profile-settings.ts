@@ -182,7 +182,7 @@ export type ProfileErrorCode = 'nameEmpty' | 'nameExists' | 'cannotDeleteOnlyPro
 export const PROFILE_ERROR_MESSAGES: Record<ProfileErrorCode, string> = {
   nameEmpty: 'Name cannot be empty',
   nameExists: 'A profile with this name already exists',
-  cannotDeleteOnlyProfile: 'Cannot delete the only profile',
+  cannotDeleteOnlyProfile: "This is the only connection, so it can't be deleted. Add another one first.",
   profileNotFound: 'Profile not found',
 };
 
