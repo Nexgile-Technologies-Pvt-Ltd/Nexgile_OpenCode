@@ -46,6 +46,7 @@ import { ReportPictures, ThreadAppLine, ThreadAppsProvider } from './ThreadApp'
 import { ReportArtifacts } from '@/components/projects/ProjectArtifacts'
 import { CoordinatorChatMessage } from './CoordinatorChatMessage'
 import { useFollowNewest } from './follow-newest'
+import { updateFromBaseText, updateFromBaseWentWell } from './update-from-base'
 import { DeliveredFiles } from '@/components/deliverables/DeliveredFiles'
 import { CoordinatorModelPicker, ProjectFolderChip } from './ComposerSelect'
 import { TextWithCode } from './TextWithCode'
@@ -700,17 +701,8 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
 /** THR-05: how Update from base went, in the project chat. */
 function UpdateFromBaseLine({ entry, thread }: { entry: Extract<ProjectChatEntry, { kind: 'event' }>; thread?: ThreadRecord }) {
   const { t } = useTranslation()
-  const values = { title: thread?.title ?? '', base: thread?.base ?? '', detail: entry.detail ?? '' }
-  const text = (() => {
-    switch (entry.outcome) {
-      case 'merged': return t('threads.chat.updateFromBase.merged', values)
-      case 'up_to_date': return t('threads.chat.updateFromBase.upToDate', values)
-      case 'conflict': return t('threads.chat.updateFromBase.conflict', values)
-      case 'refused': return entry.detail === 'merging' ? t('threads.chat.updateFromBase.refusedMerging', values) : t('threads.chat.updateFromBase.refusedDirty', values)
-      default: return t('threads.chat.updateFromBase.failed', values)
-    }
-  })()
-  const warn = entry.outcome !== 'merged' && entry.outcome !== 'up_to_date'
+  const text = updateFromBaseText(t, entry, thread)
+  const warn = !updateFromBaseWentWell(entry.outcome)
   return (
     <li className="flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="update-from-base" data-outcome={entry.outcome}>
       {warn ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" /> : <GitMerge className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}

@@ -82,6 +82,7 @@ import { ThreadFolderRequestRow } from './ThreadFolders'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { worktreeKeptText } from '@nexgile/shared/threads/worktrees'
 import { useThreadFolderActions } from './thread-folder-actions'
+import { tellUpdateFromBase } from './update-from-base'
 import { TextWithCode } from './TextWithCode'
 import { applyOffered, moveBackDisabledKey, moveBackState } from '@nexgile/shared/threads/review'
 import { navigate, routes } from '@/lib/navigate'
@@ -579,7 +580,11 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
   const { icon: StateIcon, className: stateClass } = STATE_ICONS[state]
   const run = (action: 'resolveThread' | 'reopenThread' | 'updateFromBase') => {
     setBusy(true)
-    void window.electronAPI.threads[action](workspaceId, projectSlug, thread.id)
+    const { threads } = window.electronAPI
+    const done: Promise<unknown> = action === 'updateFromBase'
+      ? threads.updateFromBase(workspaceId, projectSlug, thread.id).then(result => tellUpdateFromBase(t, result, thread))
+      : threads[action](workspaceId, projectSlug, thread.id)
+    void done
       .catch((err: unknown) => toast.error(t('threads.card.actionFailed'), { description: cleanError(err) }))
       .finally(() => setBusy(false))
   }

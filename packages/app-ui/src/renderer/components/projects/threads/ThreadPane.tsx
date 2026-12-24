@@ -59,6 +59,7 @@ import { ThreadHelperChats } from './ThreadHelperChats'
 import { ThreadResumeLine } from './ThreadLifecycle'
 import { setProjectPaused } from './ThreadLimitLines'
 import { useThreadFolderActions } from './thread-folder-actions'
+import { tellUpdateFromBase } from './update-from-base'
 import { stepsState } from './thread-steps-state'
 import { cn } from '@/lib/utils'
 import { ThreadModelPicker } from './ComposerSelect'
@@ -197,7 +198,11 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threadsConnection
   }, [working, threadId, handleEscapePress, onStop])
   const run = (action: 'resolveThread' | 'reopenThread' | 'updateFromBase') => {
     setBusy(true)
-    void window.electronAPI.threads[action](workspaceId, projectSlug, thread.id)
+    const { threads } = window.electronAPI
+    const done: Promise<unknown> = action === 'updateFromBase'
+      ? threads.updateFromBase(workspaceId, projectSlug, thread.id).then(result => tellUpdateFromBase(t, result, thread))
+      : threads[action](workspaceId, projectSlug, thread.id)
+    void done
       .catch((err: unknown) => toast.error(t('threads.card.actionFailed'), { description: errorText(err) }))
       .finally(() => setBusy(false))
   }
