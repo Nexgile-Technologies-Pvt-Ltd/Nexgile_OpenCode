@@ -51,7 +51,7 @@ import { AzureDevOpsDialog } from './AzureDevOpsDialog'
 import { BitbucketDialog } from './BitbucketDialog'
 import { ConnectionCredential } from './ConnectionCredential'
 import { ConnectionFunctions } from './ConnectionFunctions'
-import { firstReading, gitControls, gitProblem, installationTypeKey, installReturnOf, pushesByScope, removedLinkKey, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from './git-model'
+import { connectionName, firstReading, gitControls, gitProblem, installationTypeKey, installReturnOf, pushesByScope, removedLinkKey, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from './git-model'
 import { GitLabDialog } from './GitLabDialog'
 import { AddRepositoriesDialog, GitServerDialog } from './GitServerDialog'
 import type { HostConnected } from './HostConnectionDialog'
@@ -236,6 +236,7 @@ export default function GitPage() {
           <InstallationSection
             key={`${inst.id}:${inst.connection?.validatedAt ?? ''}`}
             inst={inst}
+            name={connectionName(inst, installations, t)}
             canManage={canManage}
             relaysOn={on.relay}
             onRemove={() => setRemoving(inst)}
@@ -278,7 +279,7 @@ export default function GitPage() {
       {removing && (
         <ConfirmByTyping
           name="remove-installation"
-          title={t('web.settings.git.removeTitle', { account: removing.accountLogin })}
+          title={t('web.settings.git.removeTitle', { account: connectionName(removing, installations ?? [], t) })}
           description={
             <>
               <p>{t('web.settings.git.removeDescription')}</p>
@@ -296,7 +297,7 @@ export default function GitPage() {
             const answer = await platform.call('git.installations.detach', { params: { orgId: org.orgId, id: inst.id }, body: { confirm: typed } })
             setInstallations(items => items?.filter(i => i.id !== inst.id) ?? null)
             setSaved(null)
-            setRemoved({ account: inst.accountLogin, relayed: inst.connection?.relay !== undefined, linkKey: removedLinkKey(inst), url: inst.connection?.relay ? null : safeExternalUrl(answer.uninstallUrl), repositories: answer.repositoriesRemoved })
+            setRemoved({ account: connectionName(inst, installations ?? [], t), relayed: inst.connection?.relay !== undefined, linkKey: removedLinkKey(inst), url: inst.connection?.relay ? null : safeExternalUrl(answer.uninstallUrl), repositories: answer.repositoriesRemoved })
             setRemoving(null)
           }}
         />
@@ -306,8 +307,10 @@ export default function GitPage() {
 }
 
 /** One installation: what it is, its repositories, and (owners and admins) Refresh list and Remove. */
-function InstallationSection({ inst, canManage, relaysOn, onRemove, onRefreshed, onReplace, onHooks }: {
+function InstallationSection({ inst, name, canManage, relaysOn, onRemove, onRefreshed, onReplace, onHooks }: {
   inst: GitInstallation
+  /** What its buttons call it: with its host, where another connection has the same name. */
+  name: string
   canManage: boolean
   relaysOn: boolean
   onRemove(): void
@@ -464,31 +467,31 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onRefreshed,
               className="gap-2"
               disabled={syncing || wait.left > 0}
               aria-disabled={syncing || wait.left > 0}
-              aria-label={syncing ? undefined : t('web.settings.git.syncOf', { account: inst.accountLogin })}
+              aria-label={syncing ? undefined : t('web.settings.git.syncOf', { account: name })}
               onClick={() => void sync()}
             >
               <RefreshCw aria-hidden="true" className={`size-4 ${syncing ? 'motion-safe:animate-spin' : ''}`} />
               {syncing ? t('web.settings.git.syncing') : t('web.settings.git.sync')}
             </SecondaryButton>
             {isListed && inst.connection?.credentialState === 'valid' && (
-              <SecondaryButton className="gap-2" onClick={() => setAdding(true)} aria-label={t('web.settings.git.server.addTitle', { name: inst.accountLogin })} data-add-repositories="">
+              <SecondaryButton className="gap-2" onClick={() => setAdding(true)} aria-label={t('web.settings.git.server.addTitle', { name })} data-add-repositories="">
                 <Plus aria-hidden="true" className="size-4" />
                 {t('web.settings.git.server.add')}
               </SecondaryButton>
             )}
             {onReplace && (
-              <SecondaryButton className="gap-2" onClick={onReplace} aria-label={t(relay ? 'web.settings.git.relay.changeOf' : 'web.settings.connections.replaceCredentialOf', { name: inst.accountLogin })} data-replace-sign-in="">
+              <SecondaryButton className="gap-2" onClick={onReplace} aria-label={t(relay ? 'web.settings.git.relay.changeOf' : 'web.settings.connections.replaceCredentialOf', { name })} data-replace-sign-in="">
                 {relay ? <Cable aria-hidden="true" className="size-4" /> : <KeyRound aria-hidden="true" className="size-4" />}
                 {t(relay ? 'web.settings.git.relay.change' : 'web.settings.connections.replaceCredential')}
               </SecondaryButton>
             )}
             {onHooks && hooks && (
-              <SecondaryButton className="gap-2" onClick={onHooks} aria-label={t(hooks.title, { name: inst.accountLogin })} data-hooks="">
+              <SecondaryButton className="gap-2" onClick={onHooks} aria-label={t(hooks.title, { name })} data-hooks="">
                 <Webhook aria-hidden="true" className="size-4" />
                 {t(hooks.open)}
               </SecondaryButton>
             )}
-            <SecondaryButton className="gap-2 !text-destructive hover:!bg-destructive-tint" onClick={onRemove} aria-label={t('web.settings.git.removeOf', { account: inst.accountLogin })}>
+            <SecondaryButton className="gap-2 !text-destructive hover:!bg-destructive-tint" onClick={onRemove} aria-label={t('web.settings.git.removeOf', { account: name })}>
               <Unplug aria-hidden="true" className="size-4" />
               {t('web.settings.git.remove')}
             </SecondaryButton>
@@ -523,7 +526,7 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onRefreshed,
               onSearch: search,
             }}
             name={`repositories-${inst.accountLogin}`}
-            caption={t('web.settings.git.repositoriesCaption', { account: inst.accountLogin })}
+            caption={t('web.settings.git.repositoriesCaption', { account: name })}
             columns={columns}
             snapshot={shown}
             rowKey={r => r.id}

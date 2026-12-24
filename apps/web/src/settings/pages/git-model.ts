@@ -89,6 +89,15 @@ export function installationTypeKey(inst: Pick<GitInstallation, 'provider' | 'ac
   return inst.accountType.toLowerCase() === 'organization' ? 'web.settings.git.type.githubOrganization' : 'web.settings.git.type.githubUser'
 }
 
+/**
+ * What a connection is called where its card does not stand beside it, such as in the question before it is removed. A
+ * company has the same name at each of its hosts, so of two with one name each says where it is: "contoso (Azure DevOps organisation)".
+ */
+export function connectionName(inst: Pick<GitInstallation, 'id' | 'provider' | 'accountType' | 'accountLogin'>, all: ReadonlyArray<Pick<GitInstallation, 'id' | 'accountLogin'>>, t: (key: string, values?: Record<string, unknown>) => string): string {
+  const namesake = all.some(other => other.id !== inst.id && other.accountLogin.toLowerCase() === inst.accountLogin.toLowerCase())
+  return namesake ? t('web.settings.git.accountAt', { account: inst.accountLogin, host: t(installationTypeKey(inst)) }) : inst.accountLogin
+}
+
 /** The words for "all or selected repositories", or null when the host has no such choice. */
 export function selectionKey(selection: GitInstallation['repositorySelection']): string | null {
   if (selection === 'all') return 'web.settings.git.selection.all'

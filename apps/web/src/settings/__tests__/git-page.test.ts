@@ -10,13 +10,23 @@ import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { createElement } from 'react'
 import { render } from '../../specs/__tests__/fixtures'
 import { ConnectionFunctions } from '../pages/ConnectionFunctions'
-import { FIRST_READING_MS, firstReading, gitControls, gitlabFunctions, gitProblem, INSTALL_ERROR_KEYS, INSTALL_ERROR_OTHER_KEY, installationTypeKey, installReturnOf, removedLinkKey, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from '../pages/git-model'
+import { connectionName, FIRST_READING_MS, firstReading, gitControls, gitlabFunctions, gitProblem, INSTALL_ERROR_KEYS, INSTALL_ERROR_OTHER_KEY, installationTypeKey, installReturnOf, removedLinkKey, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from '../pages/git-model'
 
 const words = en as Record<string, string>
 
 function apiError(status: number, code: string, details?: unknown, extra: { retryAfterSeconds?: number } = {}) {
   return new PlatformApiError({ status, code: code as never, message: `${code} (test)`, requestId: 'req_test_1', details, ...extra })
 }
+
+test('of two connections with one name each is called with its host, so that nobody removes the other one', () => {
+  const t = (key: string, values: Record<string, unknown> = {}) => words[key]!.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values[name]))
+  const azure = { id: 'a', provider: 'azure_devops', accountType: 'organization', accountLogin: 'contoso' } as const
+  const bitbucket = { id: 'b', provider: 'bitbucket', accountType: 'workspace', accountLogin: 'Contoso' } as const
+  const gitlab = { id: 'c', provider: 'gitlab', accountType: 'group', accountLogin: 'shop' } as const
+  const all = [azure, bitbucket, gitlab]
+  expect(all.map(one => connectionName(one, all, t))).toEqual(['contoso (Azure DevOps organisation)', 'Contoso (Bitbucket workspace)', 'shop'])
+  expect(connectionName(azure, [azure, gitlab], t)).toBe('contoso')
+})
 
 test('an empty list is "still being read" for two minutes after the connection, then "no repositories"', () => {
   const at = '2026-12-24T07:13:00.000Z'

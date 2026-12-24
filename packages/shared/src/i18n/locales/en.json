@@ -32440,6 +32440,7 @@
   "web.settings.general.transferred": "{{name}} is now an owner. You are an admin.",
   "web.settings.general.transferring": "Transferring…",
   "web.settings.general.unsaved": "Unsaved changes",
+  "web.settings.git.accountAt": "{{account}} ({{host}})",
   "web.settings.git.archived": "Archived",
   "web.settings.git.askAdmin": "Ask an owner or admin of this organisation to connect the place where your code is kept.",
   "web.settings.git.azure.again": "{{name}} is connected already. A second connection lists the same repositories twice. To give it a new sign-in, use Replace sign-in there.",
