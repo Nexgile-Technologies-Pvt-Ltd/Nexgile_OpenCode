@@ -84,6 +84,7 @@ import { withLineNumberAdvice } from './line-number-advice.ts';
 import { createFindTool } from './windows-find.ts';
 import {
   NEXGILE_PI_EPHEMERAL_QUERY_DEADLINE_MS,
+  NEXGILE_PI_RETRY_SETTINGS,
   createCraftSettingsManager,
   withManualCompactionSettings,
 } from './session-settings.ts';
@@ -122,6 +123,7 @@ import {
   type SystemPromptOverride,
 } from './system-prompt-override.ts';
 import { createRequestBodyExtension, type RequestBodyContext } from './request-body-extras.ts';
+import { createProviderWaitExtension, type ProviderWaitEvent } from './provider-wait.ts';
 import type { ProviderOptions } from '../../shared/src/config/provider-options.ts';
 import type { ProfileModelSettings } from '../../shared/src/config/profile-settings.ts';
 import { applyCustomModelInfo, createRequestRateLimiter } from './model-settings.ts';
@@ -262,7 +264,7 @@ type EnrichedToolExecutionStartEvent = Extract<AgentSessionEvent, { type: 'tool_
   toolMetadata?: ToolExecutionMetadata;
 };
 
-type OutboundAgentEvent = (AgentSessionEvent | EnrichedToolExecutionStartEvent | { type: 'context_usage' }) & PiContextUsagePayload;
+type OutboundAgentEvent = (AgentSessionEvent | EnrichedToolExecutionStartEvent | { type: 'context_usage' } | ProviderWaitEvent) & PiContextUsagePayload;
 
 /** Messages to main process (stdout) */
 interface OutboundReady { type: 'ready'; sessionId: string | null; callbackPort: number }
@@ -909,6 +911,7 @@ async function createMainSession(): Promise<AgentSession> {
     // LM Studio speculative decoding and other per-connection body fields (PRV-01)
     extraExtensions: [
       createRequestBodyExtension(mainRequestBodyContext, chatRateLimiter, () => chatMistakeGate.wait()),
+      createProviderWaitExtension((event) => send({ type: 'event', event }), NEXGILE_PI_RETRY_SETTINGS.provider),
       ...(toolAllowlist.includes(TOOL_SEARCH_TOOL_NAME) ? [createToolSearchExtension()] : []),
     ],
   });

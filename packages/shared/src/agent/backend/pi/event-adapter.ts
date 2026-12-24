@@ -68,7 +68,16 @@ const RETRYABLE_PROVIDER_SIDE_PATTERN =
  * Combined event type the adapter can handle.
  * AgentSessionEvent is a superset of PiAgentEvent (adds compaction_*, auto_retry_*, queue_update).
  */
-type PiEvent = (PiAgentEvent | AgentSessionEvent | { type: 'context_usage' }) & PiContextUsagePayload;
+type PiEvent = (PiAgentEvent | AgentSessionEvent | { type: 'context_usage' } | ProviderWaitEvent) & PiContextUsagePayload;
+
+/** Craft's own events of pi-agent-server (`provider-wait.ts` there): a request waits as long as the provider asked. */
+type ProviderWaitEvent = { type: 'provider_wait'; status: number; delayMs: number } | { type: 'provider_wait_end' };
+
+/** Why a provider that answered `status` makes a request wait. */
+function providerWaitReason(status: number): string {
+  if (status === 429) return createAgentError('rate_limited').title;
+  return createAgentError(status === 503 || status === 529 ? 'service_unavailable' : 'service_error').title;
+}
 
 /**
  * Maps Pi SDK events to Craft AgentEvents for UI compatibility.
@@ -422,6 +431,18 @@ export class PiEventAdapter extends BaseEventAdapter {
       yield* this.adaptContextUsage(event);
     }
     if (event.type === 'context_usage') return;
+
+    // Pi sleeps through a provider's `retry-after` inside one request, without an event of its own:
+    // say it like the wait between two attempts, or the chat only spins, for minutes.
+    if (event.type === 'provider_wait') {
+      const seconds = Math.max(1, Math.round(event.delayMs / 1000));
+      yield { type: 'retry', phase: 'backoff', message: `${providerWaitReason(event.status)}. Retrying in ${seconds}s...` };
+      return;
+    }
+    if (event.type === 'provider_wait_end') {
+      yield { type: 'retry', phase: 'active' };
+      return;
+    }
 
     // Craft-injected event from pi-agent-server (not part of the Pi SDK).
     // The subprocess emits this immediately after each `message_end` to deliver

@@ -1233,6 +1233,17 @@ describe('PiEventAdapter', () => {
       }]);
     });
 
+    it('says that a request waits because the provider asked for it, and that it goes on', () => {
+      const adapt = (event: Record<string, unknown>) => collect(adapter.adaptEvent(event as any));
+      expect(adapt({ type: 'provider_wait', status: 429, delayMs: 20_000 })).toEqual([
+        { type: 'retry', phase: 'backoff', message: 'Rate Limited. Retrying in 20s...' },
+      ]);
+      expect(adapt({ type: 'provider_wait', status: 503, delayMs: 9_600 })).toEqual([
+        { type: 'retry', phase: 'backoff', message: 'Service Unavailable. Retrying in 10s...' },
+      ]);
+      expect(adapt({ type: 'provider_wait_end' })).toEqual([{ type: 'retry', phase: 'active' }]);
+    });
+
     it('stays silent for a trailing failed auto_retry_end once the turn completed', () => {
       // On exhaustion the SDK emits agent_end { willRetry: false } first (which
       // releases the parked error) and auto_retry_end { success: false } after.
