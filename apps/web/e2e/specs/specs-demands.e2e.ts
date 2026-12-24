@@ -307,15 +307,19 @@ test('what the agent proposed is accepted one by one or together; declined, it i
   const [years, , keyboard, contact] = at.demands
   const propose = (demand: Demand, anchor: string, text: string, reason: string) =>
     `insert into demand_requirements (id, org_id, project_id, demand_id, document_id, anchor, anchor_text, status, reason, source) values (${[randomUUID(), team.orgId, at.target.project.id, demand.id, at.documentId, anchor, text, 'proposed', reason, 'agent'].map(literal).join(', ')})`
-  await systemSql([propose(years!, '1.1', CRITERION, 'It keeps them as long. <img src=x onerror=alert(1)>'), propose(keyboard!, '1.2', OTHER, 'The focus is the first step.'), propose(contact!, '1.2', OTHER, 'Wrong on purpose.')])
+  await systemSql([propose(years!, '1.1', CRITERION, 'It keeps them as long. <img src=x onerror=alert(1)>'), propose(keyboard!, '1.2', OTHER, 'Wrong on purpose.'), propose(contact!, '1.2', OTHER, 'The focus is the first step.')])
   await openList(page, team, at)
   await expect(page.locator('[data-demands-proposed="3"]')).toBeVisible()
   await page.locator('[data-demands-proposed] a').click()
   await expect(rows(page)).toHaveCount(3)
-  await row(page, '1.4').locator('[data-demand-open]').click()
+  await row(page, '1.3').locator('[data-demand-open]').click()
   await expect(dialog(page)).toContainText('Wrong on purpose.')
   await dialog(page).locator('[data-requirement-decline]').click()
   await expect(dialog(page).locator('[data-demand-proposed="0"]')).toBeVisible()
+  // the demand has left the filter, and the one after it is still next
+  await expect(rows(page)).toHaveCount(2)
+  await dialog(page).locator('[data-demand-save-next]').click()
+  await expect(dialog(page)).toContainText('The focus is the first step.')
   await page.keyboard.press('Escape')
   await expect(rows(page)).toHaveCount(2)
   await page.locator('[data-demand-tick-all]').check()
@@ -324,7 +328,7 @@ test('what the agent proposed is accepted one by one or together; declined, it i
   await expect(rows(page)).toHaveCount(0)
   await page.locator('[data-demand-view="demands"]').click()
   await expect(row(page, '1.1').locator('[data-status="accepted"]')).toBeVisible()
-  await expect(row(page, '1.4').locator('[data-row-requirement]')).toHaveCount(0)
+  await expect(row(page, '1.3').locator('[data-row-requirement]')).toHaveCount(0)
 })
 
 test('a second version of the tender: other words, a new demand and one that is gone', async ({ page, browser, specsTeam }) => {

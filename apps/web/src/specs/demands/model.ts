@@ -362,6 +362,15 @@ export function skippedBy(skipped: ChangeDemandsResult['skipped']): Partial<Reco
   return out
 }
 
+/** The demand after `id` in `order`, the last order on the screen that had it, that is still `shown`. */
+export function nextOf<T extends { id: string }>(id: string | null, order: readonly string[], shown: readonly T[]): T | undefined {
+  const at = id === null ? -1 : order.indexOf(id)
+  if (at < 0) return undefined
+  const byId = new Map(shown.map((d) => [d.id, d]))
+  const next = order.slice(at + 1).find((x) => byId.has(x))
+  return next === undefined ? undefined : byId.get(next)
+}
+
 /** The demands a change left out only because they need a reason: they stay ticked, so that the reason is all that is left to write. */
 export const withoutReason = (skipped: ChangeDemandsResult['skipped']): string[] => skipped.filter((s) => s.why === 'needs_reason').map((s) => s.demandId)
 

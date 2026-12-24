@@ -33,7 +33,7 @@ import { ExportDialog } from './ExportDialog'
 import { AddDemandDialog, ChangeListDialog, DeleteListDialog, NewEditionDialog } from './ListDialogs'
 import { ListBadges, ListProgress } from './ListOverview'
 import { ListPeopleDialog, PeopleNames, type ListPerson } from './ListPeople'
-import { changeBatches, controlQuery, demandQuery, demandsProblem, hasFilters, isControlView, placeOf, placeSearch, skippedBy, withoutReason, undoBatches, unread, viewsOf, type BulkChange, type DemandFilters, type DemandsProblem, type ListView, type RowsView } from './model'
+import { changeBatches, controlQuery, demandQuery, demandsProblem, hasFilters, isControlView, nextOf, placeOf, placeSearch, skippedBy, withoutReason, undoBatches, unread, viewsOf, type BulkChange, type DemandFilters, type DemandsProblem, type ListView, type RowsView } from './model'
 import type { DemandsClient } from './parts'
 import { SectionsView } from './SectionsView'
 import { WaitingRow } from './WaitingRow'
@@ -322,8 +322,10 @@ export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimi
   const sectionTitle = sections.state.status === 'ready' ? (sections.state.value.find((s) => s.id === filters.section)?.title ?? null) : null
   /** The demands on the screen, in their order: **Next** goes through them. */
   const shown = controlView ? controls.items.map((c) => c.demand) : rows.items
-  const index = shown.findIndex((d) => d.id === demandId)
-  const next = index >= 0 ? shown[index + 1] : undefined
+  // the demand may leave the filter while it is open (its last proposed requirement is decided): what stood after it is still next
+  const order = useRef<readonly string[]>([])
+  if (shown.some((d) => d.id === demandId)) order.current = shown.map((d) => d.id)
+  const next = nextOf(demandId, order.current, shown)
   const problemIn = (error: unknown): DemandsProblem | null => (error === null || error === undefined ? null : demandsProblem(error))
   const listProblem = problemIn(rows.error)
   const controlsProblem = problemIn(controls.error)
