@@ -2,7 +2,7 @@
 name: find-oddities
 description: "Use when the person asks what in the code looks wrong but may be relied on (oddities), before somebody tidies it up: reads the places where values leave the product or are worked out, and proposes each oddity with its lines, such as an export with its columns in a strange order, unusual rounding, a special case for one customer number or a misspelled value. Never decides whether it stays and never changes code or a document."
 category: knowledge
-version: 1
+version: 2
 ---
 
 # Find oddities
@@ -16,7 +16,7 @@ This skill is the project's own copy: edit it to look where your product has its
 - **Named:** the repository, folder or files the person named, and nothing else.
 - **Not named:** the project's repositories. Look first at the code whose values leave the product: exports, files, reports, interfaces, feeds, messages, emails and printed pages. Then at the code that works out money, dates and quantities. Leave out tests, generated code and libraries.
 
-Read at most 40 files in one run, each to its end. Keep a list of the folders and files you did not get to: your answer names them.
+Read at most 40 files in one run, each to its end, and propose what you find (section 4) before you open the next ones. Keep a list of the folders and files you did not get to: your answer names them.
 
 Read the product document as well (`list_spec_documents`, `read_spec_document`): it may say who reads what leaves the product.
 
@@ -45,7 +45,7 @@ When you are not sure that somebody would notice, propose nothing, and name the 
 
 ## 4. Propose each one
 
-Call `propose_open_point` with `kind: oddity`, once for each, the ones most likely to be tidied up first, and at most 10 in one run:
+Call `propose_open_point` with `kind: oddity`, once for each, and at most 10 in one run. Propose an oddity **as soon as you have read the lines that show it, and only then read on**. An answer may take only so long, and it is stopped without a warning: what you kept for the end is then lost, and nobody finds it on the page. For each:
 
 - **`title`:** what the product does, as one plain statement a customer would understand: "The order export has the total before the order number". No question, no file name, and no word about what would be right.
 - **`note`:** in one or two sentences why it looks wrong, and what would change for whom if somebody put it right. Do not recommend whether it stays.
