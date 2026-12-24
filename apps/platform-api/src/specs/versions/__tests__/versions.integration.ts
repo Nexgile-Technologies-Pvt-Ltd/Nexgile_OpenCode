@@ -764,6 +764,36 @@ describe('restore (M2)', () => {
     expect((await copyOf(doc.id)).markdown).toBe(beforeText)
   })
 
+  test('somebody may go on typing: "Before restore" has what they typed up to then, and what they type after stays', async () => {
+    const doc = await newDoc(kept('The restored paragraph.'))
+    const old = await nameNow(P.editor, doc, 'Before the typing')
+    const ana = await connect(P.ana, doc)
+    const words: string[] = []
+    // a letter every few milliseconds, as a room full of people makes them
+    const typing = setInterval(() => {
+      words.push(`w${words.length}w`)
+      type(ana, doc, ` ${words.at(-1)}`)
+    }, 4)
+    let out: RestoreVersionResult
+    try {
+      await until(() => words.length > 30, 'some words')
+      const res = await restore(P.owner, old.id, (await copyOf(doc.id)).revision)
+      expect([res.status, res.body.error]).toEqual([200, undefined])
+      out = RestoreVersionResult.parse(res.body)
+      const after = words.length
+      await until(() => words.length > after + 30, 'more words')
+    } finally {
+      clearInterval(typing)
+    }
+    await copyHolds(doc, words.at(-1)!)
+    const [text, before] = [(await copyOf(doc.id)).markdown, (await versionRow(out.beforeVersionId)).markdown]
+    expect(textOf(ana, doc)).toBe(text)
+    expect(text).toContain('The restored paragraph.')
+    // every word is in the version of before or in the document
+    expect(words.filter((word) => !before.includes(word) && !text.includes(word))).toEqual([])
+    expect([before.includes(words[0]!), text.includes(words[0]!)]).toEqual([true, false])
+  })
+
   test('two restores of different versions over the same revision: one is applied, the other is 409 stale_revision (AC7)', async () => {
     for (let round = 0; round < 3; round++) {
       w.clock.now += 121_000

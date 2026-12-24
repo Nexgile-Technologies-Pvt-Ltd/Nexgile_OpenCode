@@ -35,6 +35,54 @@ describe('applyServer', () => {
     expect(storage.markdown).toContain('Accepted.')
   })
 
+  test('somebody who types all the time stops no change, and loses no letter', async () => {
+    const { room, storage, join } = world(FAST)
+    const a = join(conn('a'))
+    const store = storage.store.bind(storage)
+    let typed = 0
+    storage.store = (...args) => {
+      // the next letters come while these are stored
+      if (typed < 6) room.receive(a, syncMsg(2, appendLine(a.doc, `Typed ${++typed}.`)))
+      return store(...args)
+    }
+    room.receive(a, syncMsg(2, appendLine(a.doc, `Typed ${++typed}.`)))
+    for (const text of ['One.', 'Two.']) expect((await room.applyServer({ kind: 'suggestions' }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, `${md(doc)}\n${text}\n`, kind, 'ignored'))).changed).toBe(true)
+    await room.flush()
+    await room.flush()
+    for (const text of ['One.', 'Two.', ...Array.from({ length: 6 }, (_, i) => `Typed ${i + 1}.`)]) {
+      expect(md(room.doc)).toContain(text)
+      expect(md(a.doc)).toContain(text)
+    }
+  })
+
+  test('what runs before a change sees all that was typed, and nothing is stored between it and the change', async () => {
+    const { room, storage, join } = world({ ...FAST, groupCommitMs: 5 })
+    const a = join(conn('a'))
+    room.receive(a, syncMsg(2, appendLine(a.doc, 'Typed first.')))
+    let seen = ''
+    const out = await room.applyServer({ kind: 'restore' }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, 'Restored.\n', kind, 'ignored'), async () => {
+      seen = storage.markdown
+      room.receive(a, syncMsg(2, appendLine(a.doc, 'Typed meanwhile.')))
+      await tick(40)
+      expect(storage.rows).toHaveLength(1)
+    })
+    expect(out.changed).toBe(true)
+    expect(seen).toContain('Typed first.')
+    expect(storage.rows[1]!.source).toBe('server')
+    await tick(40)
+    expect(storage.rows.map((r) => r.source)).toEqual(['person', 'server', 'person'])
+    // the one who typed keeps the words
+    expect(md(a.doc)).toBe(md(room.doc))
+    expect(md(a.doc)).toContain('Restored.')
+    expect(md(a.doc)).toContain('Typed meanwhile.')
+    expect(md(a.doc)).not.toContain('Typed first.')
+    // it refuses the change by throwing, and what people type is stored again after it
+    await expect(room.applyServer({ kind: 'restore' }, () => { throw new Error('not reached') }, () => Promise.reject(new Error('refused')))).rejects.toThrow('refused')
+    room.receive(a, syncMsg(2, appendLine(a.doc, 'Typed after.')))
+    await tick(40)
+    expect(storage.rows).toHaveLength(4)
+  })
+
   test('a change that changes nothing stores nothing and keeps the revision', async () => {
     const { room, storage } = world(FAST)
     const out = await room.applyServer({ kind: 'system' }, () => undefined)

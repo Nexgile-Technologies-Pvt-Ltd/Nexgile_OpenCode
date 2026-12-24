@@ -289,6 +289,8 @@ export class Room {
   private readonly log: Logger
   private pending: Pending[] = []
   private pendingBytes = 0
+  /** How many commits did not work. */
+  private failedFlushes = 0
   private newClients: Array<{ clientId: number; userId: string }> = []
   private readonly clientOwners: Map<number, string>
   private readonly awarenessOwners = new Map<number, CollabConnection>()
@@ -639,6 +641,7 @@ export class Room {
       this.pending.unshift(...batch)
       this.pendingBytes += bytes
       this.newClients.unshift(...clients)
+      this.failedFlushes++
       this.host.metrics.persistFailed()
       this.log.warn('Updates not stored yet', { event: 'specs.collab.persist_failed', updates: batch.length, err })
       const oldest = this.pending[0]?.at ?? this.host.now()
@@ -810,11 +813,15 @@ export class Room {
   // ── server changes and remote updates ────────────────────────────────────
 
   /**
-   * A server change (step 9): `mutate` runs in one CRDT transaction on a copy of the room's document, the update is
+   * A server change (step 9): `mutate` runs in one CRDT transaction on a copy of the stored document, the update is
    * stored, then applied to the room's document (broadcast) and materialized at once. What the room had queued is
-   * stored first, so the change follows the updates it builds on. When storing fails (or `mutate` throws) no
-   * connection sees the change and the document is as it was; the call rejects. Resolves with the new revision (the
-   * current one when `mutate` changed nothing).
+   * stored first, so the change follows the updates it builds on; what somebody types while that is stored (at almost
+   * any moment, where people type) meets the change as an edit of another person does. When storing fails (or `mutate`
+   * throws) no connection sees the change and the document is as it was; the call rejects. Resolves with the new
+   * revision (the current one when `mutate` changed nothing).
+   *
+   * `before` runs first, on a document whose Markdown copy is up to date. Nothing else is stored from then until the
+   * change is, so a version it writes holds what the change replaces. It throws to refuse the change.
    *
    * A change that would take the document's Markdown past its size limit (SPECS_MAX_DOCUMENT_BYTES, or 256 KB for a
    * product or steering document: `documentMaxBytes`) and makes it larger is refused with 422 `limit_reached`
@@ -822,12 +829,51 @@ export class Room {
    * in the live document while its Markdown copy stayed at the last size within the limit, and the call that made it
    * (an accepted suggestion, an import) would report a change that the copy, the search and the agent never see.
    */
-  async applyServer(source: ServerChangeSource, mutate: ServerChangeMutate): Promise<{ revision: number; changed: boolean }> {
+  async applyServer(source: ServerChangeSource, mutate: ServerChangeMutate, before?: () => Promise<void>): Promise<{ revision: number; changed: boolean }> {
     if (this.closing) throw new ApiError('unavailable', 'The document is being unloaded; try again.')
+    const failed = this.failedFlushes
     await this.flush()
-    if (this.closing || this.pending.length > 0) throw new ApiError('unavailable', 'The document could not be stored; try again.')
+    // what waited already while an earlier commit was running
+    await this.flush()
+    if (this.closing || this.failedFlushes !== failed) throw new ApiError('unavailable', 'The document could not be stored; try again.')
+    const goOn = before ? await this.pauseAfter(before) : null
+    let update: Uint8Array | null
+    try {
+      if (this.closing) throw new ApiError('unavailable', 'The document is being unloaded; try again.')
+      update = this.updateOf(source, mutate)
+    } finally {
+      goOn?.()
+    }
+    if (!update) return { revision: this.revision, changed: false }
+    await this.storeServerChange({ update, actorUserId: source.actorUserId ?? null, source: 'server', sourceRef: { kind: source.kind, ...(source.ref ? { ref: source.ref } : {}) }, at: this.host.now(), wall: Date.now() })
+    const revision = await this.materialize()
+    if (revision === null) throw new ServerChangeStoredError()
+    return { revision, changed: true }
+  }
+
+  /** Runs `before` with the group commit stopped, and leaves it stopped until the function it answers is called. */
+  private async pauseAfter(before: () => Promise<void>): Promise<() => void> {
+    while (this.flushing) await this.flushing
+    const pause = Promise.withResolvers<void>()
+    this.flushing = pause.promise
+    const goOn = () => {
+      if (this.flushing === pause.promise) this.flushing = null
+      pause.resolve()
+    }
+    try {
+      await this.materialize()
+      await before()
+      return goOn
+    } catch (err) {
+      goOn()
+      throw err
+    }
+  }
+
+  /** What `mutate` changes in the stored document, as one update; null when it changes nothing. */
+  private updateOf(source: ServerChangeSource, mutate: ServerChangeMutate): Uint8Array | null {
     const copy = new Y.Doc()
-    Y.applyUpdate(copy, Y.encodeStateAsUpdate(this.doc), 'load')
+    Y.applyUpdate(copy, this.stored.read(Y.encodeStateAsUpdate), 'load')
     const origin = new ServerOrigin(source)
     const made: Uint8Array[] = []
     copy.on('update', (u: Uint8Array, o: unknown) => {
@@ -840,18 +886,14 @@ export class Room {
     } finally {
       copy.destroy()
     }
-    if (made.length === 0) return { revision: this.revision, changed: false }
+    if (made.length === 0) return null
     if (pastLimit) {
       this.log.info('Server change refused: the document would pass its size limit', { event: 'specs.collab.server_change_too_large', kind: source.kind, size_bytes: pastLimit.sizeBytes, max_bytes: pastLimit.maxBytes })
       throw new ApiError('limit_reached', `The change would take the document past its size limit (${Math.floor(pastLimit.maxBytes / 1024)} KB); nothing was changed.`, {
         details: { limit: 'document_bytes', max: pastLimit.maxBytes },
       })
     }
-    const update = made.length === 1 ? (made[0] as Uint8Array) : Y.mergeUpdates(made)
-    await this.storeServerChange({ update, actorUserId: source.actorUserId ?? null, source: 'server', sourceRef: { kind: source.kind, ...(source.ref ? { ref: source.ref } : {}) }, at: this.host.now(), wall: Date.now() })
-    const revision = await this.materialize()
-    if (revision === null) throw new ServerChangeStoredError()
-    return { revision, changed: true }
+    return made.length === 1 ? (made[0] as Uint8Array) : Y.mergeUpdates(made)
   }
 
   /**

@@ -49,6 +49,8 @@ import type { DocumentVersionKind } from './versions.ts'
 export interface ServerChangeOptions {
   /** Runs in the change's transaction, under its lock, before the change; throwing refuses it. */
   precondition?: (tx: OrgTx) => Promise<void>
+  /** Runs right before the change, in a transaction of its own: a version it writes holds exactly what the change replaces. Throwing refuses the change. */
+  before?: () => Promise<void>
 }
 
 /** The document id of the listener's ping (no document has it). */
@@ -595,7 +597,7 @@ export class CollabService {
         // no idle unload while the change runs (a room without connections would otherwise unload under it)
         room.hold()
         try {
-          const out = await room.applyServer(source, mutate)
+          const out = await room.applyServer(source, mutate, options.before)
           this.log.info('Server change applied', { event: 'specs.collab.server_change', document_id: documentId, kind: source.kind, changed: out.changed, revision: out.revision })
           return { revision: out.revision }
         } finally {

@@ -3260,16 +3260,17 @@ of another document; 60 compares a minute per person; `specs_versions_compare_se
 
 **Restore** (`versions/restore.ts`, 10 restores a minute per person, including restores of a spec):
 1. With the document's row locked: 409 `document_locked` for an approved document, 409 `stale_revision` (with
-   `details.documents`) when `revision` is not the document's; then a "Before restore" version of the text as it is
-   (an `auto` version with that name; restoring it undoes the restore).
-2. `applyServerChange` with source `restore` replaces the live text through SPC-15's `applyMarkdown` (only the blocks
-   that differ change, so open editors keep their place and their connection). Its `precondition` checks the revision
-   again under the document's server-change lock, so of two restores over one revision one is applied and the other
-   gets 409 `stale_revision`.
-3. A `restore` version of the result (`restored_from_version_id` is the version restored) whose `markdown_sha256` must
-   be the version's. If it is not, the "Before restore" text is applied back, `specs.version.restore_failed` is audited
-   and logged (ids and hashes), and the answer is 500 `restore_mismatch`
+   `details.documents`) when `revision` is not the document's.
+2. `applyServerChange` with source `restore`. Its `precondition` checks the revision again under the document's
+   server-change lock, so of two restores over one revision one is applied and the other gets 409 `stale_revision`.
+   Its `before` writes a "Before restore" version of the text as it is, with what people typed up to that moment (an
+   `auto` version with that name; restoring it undoes the restore); nothing is stored between it and the change, and
+   what people type meanwhile stays in the restored text. The change replaces the live text through SPC-15's
+   `applyMarkdown` (only the blocks that differ change, so open editors keep their place and their connection). The
+   text it gives must have the version's `markdown_sha256`. If it has not, nothing is changed,
+   `specs.version.restore_failed` is audited and logged (ids and hashes), and the answer is 500 `restore_mismatch`
    ([runbook](../../docs/runbooks/specs-restore-mismatch.md)).
+3. A `restore` version of the result (`restored_from_version_id` is the version restored).
 4. Activity `specs.version.restored` with event type `document.restored`. Pending suggestions whose text the restore
    replaced become `outdated` and comment threads on removed text are orphaned, as after any change.
 

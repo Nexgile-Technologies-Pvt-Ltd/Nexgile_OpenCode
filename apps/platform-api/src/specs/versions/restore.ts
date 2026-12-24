@@ -6,20 +6,22 @@
  *
  * Restore of a document to a version (`version.restore`, 10 a minute per person):
  * 1. In one transaction with the document's row locked: 409 `document_locked` for an approved document, 409
- *    `stale_revision` when the revision the person saw is not the document's; then the "Before restore" version of
- *    the text as it is (an `auto` version with that name; restoring it undoes the restore). Committed.
- * 2. SPC-02's `applyServerChange` with source `restore` replaces the live text through SPC-15's `applyMarkdown`; its
- *    precondition, under the document's server-change lock, checks the revision again, so of two restores over the
- *    same revision one is applied and the other gets 409 `stale_revision`. Open editors receive it like any change.
- * 3. A `restore` version of the result, whose hash must be the version's. If not, that version is not kept, the
- *    "Before restore" text is applied back the same way, `specs.version.restore_failed` is audited and logged (ids and
- *    hashes, never text), and the answer is 500 `restore_mismatch`.
+ *    `stale_revision` when the revision the person saw is not the document's.
+ * 2. SPC-02's `applyServerChange` with source `restore`. Its precondition, under the document's server-change lock, checks
+ *    the revision again, so of two restores over the same revision one is applied and the other gets 409
+ *    `stale_revision`. Right before the change comes the "Before restore" version of the text as it is, with what people
+ *    typed up to that moment (an `auto` version with that name; restoring it undoes the restore). Then the live text is
+ *    replaced through SPC-15's `applyMarkdown`. Open editors receive it like any change, and may type meanwhile.
+ *    The text it gives must have the version's hash. If not, nothing is changed, `specs.version.restore_failed` is audited
+ *    and logged (ids and hashes, never text), and the answer is 500 `restore_mismatch`.
+ * 3. A `restore` version of the result: the version's text, and what somebody typed in the moment since.
  * 4. Activity `specs.version.restored` with event type `document.restored` (the project event stream).
  *
  * Restore of a spec to a point in time: each document whose latest version at or before `at` differs from its text
  * takes that version, all or none. The checks of step 1 run for every document first, in one transaction (an approved
  * document or a stale revision refuses the whole request with 409, `details.documents` listing them); a change that
- * fails, or a result that is not its version, applies every "Before restore" text back. The spec's workflow is not
+ * fails, or a text that is not its version's, applies every "Before restore" text back, after a version of the text as it
+ * is. The spec's workflow is not
  * touched. `specs.spec.restored_to` sums it up.
  *
  * `specs_version_restores_total{result}`: `ok`, `stale`, `locked`, `mismatch`.
@@ -29,7 +31,7 @@ import type { DocumentVersionSummary, RestoreVersionResult, SpecRestoreDocument,
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { ApiError } from '../../http/errors.ts'
 import { recordSpecsEvent } from '../activity.ts'
-import { applyServerChange, ServerChangeStoredError } from '../collab/index.ts'
+import { applyServerChange, ServerChangeStoredError, type ServerChangeMutate, type ServerChangeOptions } from '../collab/index.ts'
 import { runMaterializedHandlers, type DocumentMaterialized } from '../collab/materialize.ts'
 import { writeDocumentVersion } from '../collab/versions.ts'
 import type { SpecsChangeActor } from '../store.ts'
@@ -40,6 +42,8 @@ import { checkVersionRate, readVersion, type VersionsEnv } from './store.ts'
 export const BEFORE_RESTORE_NAME = 'Before restore'
 
 type RestoreOutcome = 'ok' | 'stale' | 'locked' | 'mismatch'
+
+const sha256 = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
 
 const count = (env: VersionsEnv, result: RestoreOutcome, n = 1) => env.metrics.restores?.inc({ result }, n)
 
@@ -112,9 +116,8 @@ export async function compareVersions(env: Pick<VersionsEnv, 'rateLimits' | 'now
 interface Prepared {
   doc: DocumentRow
   target: VersionText
-  beforeVersionId: string
-  /** The revision after "Before restore" (its materialization may have moved it): the server change's precondition. */
-  revision: number
+  /** "Before restore", once it is written. */
+  beforeVersionId: string | null
 }
 
 class Refused extends Error {
@@ -124,51 +127,75 @@ class Refused extends Error {
 }
 
 /** Step 1 for one document, in the caller's transaction (the row is locked). */
-async function prepare(env: VersionsEnv, tx: OrgTx, actor: SpecsChangeActor, documentId: string, target: VersionText, seen: number | undefined, after: DocumentMaterialized[]): Promise<Prepared> {
+async function prepare(tx: OrgTx, documentId: string, target: VersionText, seen: number | undefined): Promise<Prepared> {
   const doc = await readDocument(tx, documentId, true)
   if (!doc) throw new ApiError('not_found')
   if (doc.lock === 'approved') throw new Refused('locked')
   if (seen === undefined || doc.revision !== seen) throw new Refused('stale')
-  const before = await writeDocumentVersion(tx, documentId, { kind: 'auto', name: BEFORE_RESTORE_NAME, createdBy: actor.userId }, versionCtx(env))
-  if (before.materialized) after.push(before.materialized)
-  return { doc, target, beforeVersionId: before.versionId, revision: before.revision }
+  return { doc, target, beforeVersionId: null }
 }
 
 const versionCtx = (env: VersionsEnv) => ({ ...env.events, maxDocumentBytes: env.maxDocumentBytes, onVersionWritten: (kind: string) => env.metrics.written.inc({ kind }) })
 
-/** Applies `markdown` to the live document (step 2); with `revision`, only while the document is still at it. */
-async function applyText(orgId: string, documentId: string, markdown: string, actor: SpecsChangeActor, ref: string, revision: number | null): Promise<void> {
+/** Step 2: writes "Before restore" and makes the live document the version's text, only while it is at the revision of step 1. */
+async function applyVersion(env: VersionsEnv, orgId: string, actor: SpecsChangeActor, p: Prepared, after: DocumentMaterialized[]): Promise<void> {
+  const documentId = p.doc.id
+  await changeText(
+    orgId,
+    documentId,
+    actor,
+    p.target.id,
+    ({ doc, adapter, kind }) => {
+      adapter.applyMarkdown(doc, p.target.markdown, kind, 'restore')
+      const actual = sha256(adapter.toMarkdown(doc, kind))
+      if (actual !== p.target.sha) throw new Mismatch(p, actual)
+    },
+    {
+      precondition: async (tx) => {
+        const rows = await tx.named('specs.versions.restore.precondition')<{ revision: string; lock: string }>`
+          select revision::text as revision, lock from spec_documents where id = ${documentId} and org_id = ${tx.orgId}`
+        const row = rows[0]
+        if (!row) throw new ApiError('not_found')
+        if (row.lock === 'approved') throw new Refused('locked')
+        if (Number(row.revision) !== p.doc.revision) throw new Refused('stale')
+      },
+      before: async () => {
+        const written = await env.db.withOrg(orgId, (tx) => writeDocumentVersion(tx, documentId, { kind: 'auto', name: BEFORE_RESTORE_NAME, createdBy: actor.userId }, versionCtx(env)), {
+          userId: actor.userId,
+          name: 'specs.versions.restore.before',
+        })
+        if (written.materialized) after.push(written.materialized)
+        p.beforeVersionId = written.versionId
+      },
+    },
+  )
+}
+
+async function changeText(orgId: string, documentId: string, actor: SpecsChangeActor, ref: string, mutate: ServerChangeMutate, options: ServerChangeOptions = {}): Promise<void> {
   try {
-    await applyServerChange(
-      orgId,
-      documentId,
-      { kind: 'restore', actorUserId: actor.userId, ref },
-      ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, markdown, kind, 'restore'),
-      revision === null
-        ? {}
-        : {
-            precondition: async (tx) => {
-              const rows = await tx.named('specs.versions.restore.precondition')<{ revision: string; lock: string }>`
-                select revision::text as revision, lock from spec_documents where id = ${documentId} and org_id = ${tx.orgId}`
-              const row = rows[0]
-              if (!row) throw new ApiError('not_found')
-              if (row.lock === 'approved') throw new Refused('locked')
-              if (Number(row.revision) !== revision) throw new Refused('stale')
-            },
-          },
-    )
+    await applyServerChange(orgId, documentId, { kind: 'restore', actorUserId: actor.userId, ref }, mutate, options)
   } catch (err) {
     // stored and broadcast, its Markdown copy follows from the instance that is ahead: the restore version below reads the stored state
     if (!(err instanceof ServerChangeStoredError)) throw err
   }
 }
 
-/** Applies every "Before restore" text back (a change that failed, or a result that was not its version). */
+/** Applies every "Before restore" text back (a change that failed). What people typed since is in a version of its own. */
 async function undo(env: VersionsEnv, orgId: string, actor: SpecsChangeActor, applied: Prepared[]): Promise<void> {
   for (const p of applied) {
+    const { beforeVersionId } = p
+    // it was refused before anything was changed
+    if (!beforeVersionId) continue
     try {
-      const before = await env.db.withOrg(orgId, (tx) => readVersionRow(tx, p.beforeVersionId), { userId: actor.userId, name: 'specs.versions.restore.undo_read' })
-      if (before) await applyText(orgId, p.doc.id, before.markdown, actor, p.beforeVersionId, null)
+      const before = await env.db.withOrg(
+        orgId,
+        async (tx) => {
+          await writeDocumentVersion(tx, p.doc.id, { kind: 'auto' }, versionCtx(env))
+          return readVersionRow(tx, beforeVersionId)
+        },
+        { userId: actor.userId, name: 'specs.versions.restore.undo_read' },
+      )
+      if (before) await changeText(orgId, p.doc.id, actor, beforeVersionId, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, before.markdown, kind, 'restore'))
     } catch (err) {
       env.logger.error('A restore could not be undone', { event: 'specs.version.restore_undo_failed', document_id: p.doc.id, version_id: p.target.id, before_version_id: p.beforeVersionId, err })
     }
@@ -184,10 +211,7 @@ class Mismatch extends Error {
   }
 }
 
-/**
- * Steps 3 and 4 for every applied document, in one transaction: the `restore` versions, each checked against its
- * version's hash, and the activity. Throws `Mismatch` (nothing of it kept) for the first that differs.
- */
+/** Steps 3 and 4 for every applied document, in one transaction: the `restore` versions and the activity. */
 async function finish(env: VersionsEnv, orgId: string, actor: SpecsChangeActor, applied: Prepared[], specRestore: boolean, after: DocumentMaterialized[]): Promise<RestoreVersionResult[]> {
   return env.db.withOrg(
     orgId,
@@ -195,10 +219,8 @@ async function finish(env: VersionsEnv, orgId: string, actor: SpecsChangeActor, 
       const out: RestoreVersionResult[] = []
       for (const p of applied) {
         const written = await writeDocumentVersion(tx, p.doc.id, { kind: 'restore', createdBy: actor.userId, restoredFromVersionId: p.target.id }, versionCtx(env))
-        const rows = await tx.named('specs.versions.restore.check')<{ sha: string; bytes: number }>`
-          select markdown_sha256 as sha, size_bytes as bytes from spec_document_versions where id = ${written.versionId} and org_id = ${tx.orgId}`
-        const sha = rows[0]?.sha ?? ''
-        if (sha !== p.target.sha) throw new Mismatch(p, sha)
+        const rows = await tx.named('specs.versions.restore.size')<{ bytes: number }>`
+          select size_bytes as bytes from spec_document_versions where id = ${written.versionId} and org_id = ${tx.orgId}`
         if (written.materialized) after.push(written.materialized)
         await recordSpecsEvent(tx, env.events, {
           projectId: p.doc.projectId,
@@ -215,13 +237,13 @@ async function finish(env: VersionsEnv, orgId: string, actor: SpecsChangeActor, 
             project_id: p.doc.projectId,
             document_id: p.doc.id,
             revision: written.revision,
-            before_version_id: p.beforeVersionId,
+            before_version_id: p.beforeVersionId!,
             restore_version_id: written.versionId,
             size_bytes: Number(rows[0]?.bytes ?? 0),
             spec_restore: specRestore,
           },
         })
-        out.push({ documentId: p.doc.id, revision: written.revision, beforeVersionId: p.beforeVersionId, restoreVersionId: written.versionId })
+        out.push({ documentId: p.doc.id, revision: written.revision, beforeVersionId: p.beforeVersionId!, restoreVersionId: written.versionId })
       }
       return out
     },
@@ -236,47 +258,47 @@ async function applyAll(env: VersionsEnv, orgId: string, actor: SpecsChangeActor
     for (const p of prepared) {
       // the step's own list first: a change that throws after it was stored is undone too
       applied.push(p)
-      await applyText(orgId, p.doc.id, p.target.markdown, actor, p.target.id, p.revision)
+      await applyVersion(env, orgId, actor, p, after)
     }
   } catch (err) {
-    const refused = err instanceof Refused ? err : null
     // the one that threw was refused before it changed anything
-    if (refused) applied.pop()
+    if (err instanceof Refused || err instanceof Mismatch) applied.pop()
     await undo(env, orgId, actor, applied)
-    if (!refused) throw err
-    count(env, refused.outcome)
-    throw refusal(refused.outcome, [{ documentId: prepared[applied.length]!.doc.id, reason: refused.outcome }])
+    if (err instanceof Mismatch) throw await mismatched(env, orgId, actor, err)
+    if (!(err instanceof Refused)) throw err
+    count(env, err.outcome)
+    throw refusal(err.outcome, [{ documentId: prepared[applied.length]!.doc.id, reason: err.outcome }])
   }
   try {
     const out = await finish(env, orgId, actor, applied, specRestore, after)
     count(env, 'ok', out.length)
     return out
   } catch (err) {
-    if (!(err instanceof Mismatch)) {
-      await undo(env, orgId, actor, applied)
-      throw err
-    }
     await undo(env, orgId, actor, applied)
-    const p = err.prepared
-    count(env, 'mismatch')
-    env.logger.error('A restore did not give the version text; it was undone', {
-      event: 'specs.version.restore_failed',
-      version_id: p.target.id,
-      document_id: p.doc.id,
-      before_version_id: p.beforeVersionId,
-      expected_sha256: p.target.sha,
-      actual_sha256: err.actual,
-    })
-    await env.events.audit.record({
-      action: 'specs.version.restore_failed',
-      orgId,
-      actor: { type: 'user', id: actor.userId },
-      target: { type: 'spec_document_version', id: p.target.id },
-      outcome: 'failure',
-      details: { project_id: p.doc.projectId, document_id: p.doc.id, before_version_id: p.beforeVersionId, expected_sha256: p.target.sha, actual_sha256: err.actual },
-    })
-    throw new ApiError('restore_mismatch')
+    throw err
   }
+}
+
+/** The answer to a text that is not the version's, which is counted, logged and audited. */
+async function mismatched(env: VersionsEnv, orgId: string, actor: SpecsChangeActor, { prepared: p, actual }: Mismatch): Promise<ApiError> {
+  count(env, 'mismatch')
+  env.logger.error('A restore would not give the version text; nothing was changed', {
+    event: 'specs.version.restore_failed',
+    version_id: p.target.id,
+    document_id: p.doc.id,
+    before_version_id: p.beforeVersionId,
+    expected_sha256: p.target.sha,
+    actual_sha256: actual,
+  })
+  await env.events.audit.record({
+    action: 'specs.version.restore_failed',
+    orgId,
+    actor: { type: 'user', id: actor.userId },
+    target: { type: 'spec_document_version', id: p.target.id },
+    outcome: 'failure',
+    details: { project_id: p.doc.projectId, document_id: p.doc.id, before_version_id: p.beforeVersionId!, expected_sha256: p.target.sha, actual_sha256: actual },
+  })
+  return new ApiError('restore_mismatch')
 }
 
 function refusal(outcome: 'stale' | 'locked', documents: Array<{ documentId: string; reason: string; revision?: number }>): ApiError {
@@ -296,7 +318,7 @@ export async function restoreVersion(env: VersionsEnv, actor: SpecsChangeActor, 
       async (tx) => {
         const target = await readVersionRow(tx, versionId)
         if (!target) throw new ApiError('not_found')
-        return prepare(env, tx, actor, target.documentId, target, revision, after)
+        return prepare(tx, target.documentId, target, revision)
       },
       { userId: actor.userId, name: 'specs.versions.restore.prepare' },
     )
@@ -306,7 +328,6 @@ export async function restoreVersion(env: VersionsEnv, actor: SpecsChangeActor, 
     const current = await env.db.withOrg(orgId, async (tx) => (await readVersionRow(tx, versionId))?.documentId ?? null, { userId: actor.userId, name: 'specs.versions.restore.refused' })
     throw refusal(err.outcome, current ? [{ documentId: current, reason: err.outcome }] : [])
   }
-  for (const m of after.splice(0)) await runMaterializedHandlers(m, env.logger)
   const [out] = await applyAll(env, orgId, actor, [prepared], false, after)
   for (const m of after) await runMaterializedHandlers(m, env.logger)
   return out!
@@ -379,7 +400,7 @@ export async function restoreSpecTo(env: VersionsEnv, actor: SpecsChangeActor, o
       }
       if (problems.length > 0) return { problems, prepared: [] as Prepared[], unchanged: items.length - changing.length, projectId: items[0]?.doc.projectId ?? null }
       const out: Prepared[] = []
-      for (const p of changing) out.push(await prepare(env, tx, actor, p.doc.id, p.version!, revisions[p.doc.id], after))
+      for (const p of changing) out.push(await prepare(tx, p.doc.id, p.version!, revisions[p.doc.id]))
       if (items.length === 0) {
         const [spec] = await tx.named('specs.versions.restore_to.spec')<{ id: string }>`select id from specs where id = ${specId} and org_id = ${tx.orgId} and deleted_at is null`
         if (!spec) throw new ApiError('not_found')
@@ -393,7 +414,6 @@ export async function restoreSpecTo(env: VersionsEnv, actor: SpecsChangeActor, o
     count(env, locked ? 'locked' : 'stale')
     throw refusal(locked ? 'locked' : 'stale', prepared.problems)
   }
-  for (const m of after.splice(0)) await runMaterializedHandlers(m, env.logger)
   const documents = prepared.prepared.length > 0 ? await applyAll(env, orgId, actor, prepared.prepared, true, after) : []
   for (const m of after) await runMaterializedHandlers(m, env.logger)
   if (prepared.projectId) {

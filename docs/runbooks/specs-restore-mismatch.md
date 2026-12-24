@@ -1,6 +1,6 @@
 ---
 owner: SPC-06
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-24
 alerts: [SpecsVersionRestoreMismatch]
 ---
 # A restore did not give the version's text
@@ -11,13 +11,14 @@ Status: Proposed with SPC-06 (#476). Alert: `SpecsVersionRestoreMismatch` (page)
 ## What it means
 
 Restoring a version of a spec document (one document, or a whole spec to a point in time) replaces the live text
-through SPC-15's `applyMarkdown` and then checks that the document's Markdown has the version's SHA-256. When it does
-not, the API applies the "Before restore" text back, records `specs.version.restore_failed` in the audit log, logs
+through SPC-15's `applyMarkdown` and checks, before anything is stored, that the text it gives has the version's
+SHA-256. When it does not, the API changes nothing in that document (a restore of a whole spec applies the "Before
+restore" text of the other documents back), records `specs.version.restore_failed` in the audit log, logs
 `specs.version.restore_failed` (version id, document id, `before_version_id`, the expected and actual hashes, never
 text), counts `specs_version_restores_total{result="mismatch"}`, and answers 500 `restore_mismatch` ("The restore did
 not give the version's text and was undone").
 
-People did not lose text: the document is back to what it was. But the editor's codec turned a text into other bytes,
+People did not lose text: the document is as it was. But the editor's codec turned a text into other bytes,
 which is a defect in SPC-15 (`packages/spec-editor`): the same defect can change a document's text on other edits,
 for example when an agent or an import writes it. It does not mean the database or the co-editing service is failing;
 those have their own alerts.
@@ -36,8 +37,8 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 
 1. One document or many? Group the `specs.version.restore_failed` lines by `document_id`. Many documents in a short
    time, or documents that keep changing on their own, point at a codec defect that a deploy brought in.
-2. Was the restore undone? A `specs.version.restore_undo_failed` line for the same document means the document was left
-   with the version's text as the codec gave it: note it for the owner (step 3 of Mitigations).
+2. Was it a whole spec? A `specs.version.restore_undo_failed` line means that another document of the spec was left with
+   the version's text: note it for the owner (step 3 of Mitigations).
 3. Did a deploy of platform-api or the web app happen in the last hours (a new `@nexgile/spec-editor`)?
 4. Find the document from the log line: `select d.id, d.kind, d.revision, d.project_id from spec_documents d where
    d.id = '<document_id>'` and the two versions: `select id, kind, created_at, size_bytes, markdown_sha256 from
@@ -49,7 +50,7 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - **Documents keep changing, or several documents fail**: turn off `specs.coediting`
   ([kill-switches.md](kill-switches.md#specscoediting)) so that people read the documents and nothing writes them
   through the codec, then roll back the deploy that brought the codec in.
-- **One document**: ask the person to stop restoring that version. The document is back to its text before the restore.
+- **One document**: ask the person to stop restoring that version. The document has its text from before the restore.
   With the organisation's consent, reproduce it with the version's text in a local stack, and add that text, or a
   smaller document with the same pattern that has no customer content, to SPC-15's corpus
   (`packages/spec-editor/src/__fixtures__/corpus`, as its `SOURCES.md` says) so `codec.test.ts` and SPC-06's

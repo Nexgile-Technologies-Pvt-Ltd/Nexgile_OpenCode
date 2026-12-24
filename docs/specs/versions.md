@@ -74,8 +74,9 @@ Admins and Owners can **Restore** an older version of a document. The document's
 everyone, at once: people who have it open stay connected and see the change, and their cursor stays where it was when
 the text around it did not change.
 
-- Before the restore, the current text is kept as a version named "Before restore". To undo a restore, restore that
-  version.
+- Before the restore, the current text is kept as a version named "Before restore", with what others typed up to that
+  moment. To undo a restore, restore that version.
+- Others may go on typing during the restore: what they type after it stays, in the restored text.
 - The restore itself is listed as a `restore` version, with a link to the version it came from.
 - An approved document cannot be restored: reopen it first. If someone changed the document since you opened the
   restore dialog, you are asked to look again ("The document changed").
