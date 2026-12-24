@@ -65,6 +65,7 @@
     "./config/browser-project-file": "./src/config/browser-project-file.ts",
     "./config/browser-project-approval": "./src/config/browser-project-approval.ts",
     "./config/browser-credentials": "./src/config/browser-credentials.ts",
+    "./config/browser-secret-key": "./src/config/browser-secret-key.ts",
     "./config/browser-test-accounts": "./src/config/browser-test-accounts.ts",
     "./config/browser-environment-network": "./src/config/browser-environment-network.ts",
     "./config/mcp-env-expansion": "./src/config/mcp-env-expansion.ts",

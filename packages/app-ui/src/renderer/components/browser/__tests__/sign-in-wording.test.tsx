@@ -51,7 +51,7 @@ const OFFER: BrowserSignInInfo = { environment: 'staging', kind: 'staging', sess
 const REPLACE: BrowserSignInInfo = { ...OFFER, saved: { savedAt: 1_000, expiresAt: 1_000 + 30 * DAY } }
 const SAVED: BrowserSignInInfo = { ...REPLACE, offer: false }
 const noAction = async () => {}
-const ACCOUNT = { name: 'admin', fields: [{ field: 'password', fillName: 'STAGING_ADMIN_PASSWORD', ref: 'secret:staging/admin', source: 'secret' }] }
+const ACCOUNT = { name: 'admin', fields: [{ field: 'password', fillName: 'STAGING_ADMIN_PASSWORD', ref: 'secret:staging-admin', source: 'secret' }] }
 const FILE = { exists: true, state: 'trusted', errors: [], warnings: [], sites: [], block: [], groups: [], commands: [], environments: [{ name: 'staging', kind: 'staging', sites: [], accounts: [ACCOUNT], siteSignIn: false }] } as unknown as BrowserProjectFileInfo
 const project = { workspaceId: 'w1', info: null, error: null, reload: async () => {}, run: async () => {} }
 
@@ -87,6 +87,21 @@ describe('where a kept sign-in lives, as the sign-in bar and Settings say it', (
     const accounts = render(<BrowserTestAccountsSection project={{ ...project, info: FILE }} />)
     expect(accounts).toContain('cloud.browser.testAccountSecret')
     expect(accounts).not.toContain('settings.browser.testAccounts.source.secret')
+    expect(accounts).toContain('settings.browser.testAccounts.set')
+  })
+
+  test('web app: a name with a slash is refused in its row, before a password is asked for (#1233); the desktop keeps it', () => {
+    const slash = { name: 'admin', fields: [{ ...ACCOUNT.fields[0], ref: 'secret:staging/admin' }] }
+    const file = { ...FILE, environments: [{ ...FILE.environments[0], accounts: [slash] }] } as unknown as BrowserProjectFileInfo
+    install('web')
+    const web = render(<BrowserTestAccountsSection project={{ ...project, info: file }} />)
+    expect(web).toContain('cloud.browser.testAccountKeyRefused')
+    expect(web).not.toContain('settings.browser.testAccounts.set')
+    resetAppHostForTests()
+    install('desktop')
+    const desktop = render(<BrowserTestAccountsSection project={{ ...project, info: file }} />)
+    expect(desktop).toContain('settings.browser.testAccounts.source.secret')
+    expect(desktop).toContain('settings.browser.testAccounts.set')
   })
 
   for (const kind of ['desktop', 'test'] as const) {

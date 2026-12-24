@@ -11,6 +11,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { cloudSecretKeyFor, isCloudSecretKey } from '@nexgile/shared/config/browser-secret-key'
 import { Button } from '@/components/ui/button'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useHostCapabilities } from '@/host'
@@ -270,13 +271,17 @@ export function BrowserTestAccountsSection({ project }: { project: ProjectFile }
                   : field.source === 'env' ? field.ref.slice('env:'.length)
                     : field.source === 'vault' ? field.ref.slice('vault:'.length)
                       : field.ref
+                // A name the cloud cannot keep: the row says what to write instead of asking for a password first
+                const refused = inWorkspace && field.source === 'secret' && !isCloudSecretKey(detail)
                 return (
                   <SettingsRow
                     key={field.field}
                     label={`${t(`settings.browser.testAccounts.field.${field.field}`)} · ${t('settings.browser.testAccounts.fillNameHint')}: ${field.fillName}`}
-                    description={inWorkspace && field.source === 'secret' ? t('cloud.browser.testAccountSecret', { detail }) : t(`settings.browser.testAccounts.source.${field.source}`, { detail })}
+                    description={refused ? t('cloud.browser.testAccountKeyRefused', { detail, suggestion: cloudSecretKeyFor(detail) })
+                      : inWorkspace && field.source === 'secret' ? t('cloud.browser.testAccountSecret', { detail })
+                        : t(`settings.browser.testAccounts.source.${field.source}`, { detail })}
                   >
-                    {field.source === 'secret' && (
+                    {field.source === 'secret' && !refused && (
                       <SecretControls secretKey={detail} saved={saved.includes(detail)} onChanged={() => { void loadSaved() }} />
                     )}
                   </SettingsRow>
