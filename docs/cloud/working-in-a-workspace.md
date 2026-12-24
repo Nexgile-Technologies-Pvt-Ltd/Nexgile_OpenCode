@@ -41,6 +41,9 @@ connection is added, every chat, thread and task of the workspace uses it.
 A workspace you cannot open (you were not added to it, your access was taken away, it belongs to another organisation,
 or it was deleted) shows "not found".
 
+The workspace has one name, everywhere: **Settings > Workspace** shows the name of the Agents page, and **Edit** there
+changes it for everybody (whoever may change the workspace's settings has the button).
+
 ## Closing the tab
 
 Closing the tab, or the browser, stops nothing. Chats that are answering, threads at work, task runs and scheduled tasks

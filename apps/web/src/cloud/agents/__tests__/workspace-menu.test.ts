@@ -96,4 +96,28 @@ describe('createWorkspaceMenu', () => {
     withBoth.signOut?.()
     expect(signedOut).toBe(1)
   })
+
+  test("Settings > Workspace renames the platform's workspace, for who may change its settings; a refusal is in words", async () => {
+    const store = new WorkspacesStore({ client: neverCalled, orgId: IDS.acme })
+    const ws = workspace({ name: 'Rail tickets' })
+    store.upsert(ws)
+    const calls: unknown[] = []
+    let answer: () => Promise<unknown> = () => Promise.resolve({ workspace: { ...ws, name: 'Rail tickets & delays' } })
+    const client = { call: ((route: string, args: unknown) => { calls.push([route, args]); return answer() }) as AgentsClient['call'] }
+    const base = { orgId: IDS.acme, orgSlug: 'acme-dev', role: 'editor' as const, currentId: ws.id, store, client, translate }
+
+    await itemsOf(createWorkspaceMenu(base)).rename!('  Rail tickets & delays ')
+    expect(calls).toEqual([['workspaces.update', { params: { orgId: IDS.acme, workspaceId: ws.id }, body: { name: 'Rail tickets & delays' } }]])
+    expect(itemsOf(createWorkspaceMenu(base)).items.map(i => i.name)).toEqual(['Rail tickets & delays'])
+
+    calls.length = 0
+    await expect(itemsOf(createWorkspaceMenu(base)).rename!('x'.repeat(81))).rejects.toThrow('[cloud.newWorkspace.name.tooLong]')
+    expect(calls).toEqual([])
+    answer = () => Promise.reject(Object.assign(new Error('raw'), { status: 404, code: 'not_found' }))
+    await expect(itemsOf(createWorkspaceMenu(base)).rename!('Other')).rejects.toThrow('[cloud.workspace.gone]')
+
+    const shared = workspace({ name: 'shared', myAccess: 'editor' })
+    store.upsert(shared)
+    expect(itemsOf(createWorkspaceMenu({ ...base, currentId: shared.id })).rename).toBeNull()
+  })
 })

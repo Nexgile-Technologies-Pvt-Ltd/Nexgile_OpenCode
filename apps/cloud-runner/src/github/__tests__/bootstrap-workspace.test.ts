@@ -26,10 +26,10 @@ function bootstrap(configDir: string, workspaceRoot: string, repositories: Array
     const out = await bootstrapCloudWorkspace(${JSON.stringify({ name, configDir, workspaceRoot, repositories })})
     const { loadWorkspaceProjects } = await import('@nexgile/shared/projects')
     const { loadWorkspaceConfig } = await import('@nexgile/shared/workspaces')
-    const { loadStoredConfig } = await import('@nexgile/shared/config')
+    const { getWorkspaces, loadStoredConfig } = await import('@nexgile/shared/config')
     const projects = loadWorkspaceProjects(out.rootPath).map(p => ({ name: p.config.name, workingDirectory: p.config.workingDirectory, threadsOpenPullRequests: p.config.threadsOpenPullRequests ?? null }))
     const stored = loadStoredConfig()
-    console.log('RESULT ' + JSON.stringify({ ...out, projects, defaults: loadWorkspaceConfig(out.rootPath)?.defaults ?? null, workspaces: stored.workspaces.length, active: stored.activeWorkspaceId, wsName: stored.workspaces[0].name }))
+    console.log('RESULT ' + JSON.stringify({ ...out, projects, defaults: loadWorkspaceConfig(out.rootPath)?.defaults ?? null, workspaces: stored.workspaces.length, active: stored.activeWorkspaceId, wsName: getWorkspaces()[0].name, settingsName: loadWorkspaceConfig(out.rootPath)?.name }))
   `
   const r = spawnSync(process.execPath, ['-e', script], { cwd: resolve(import.meta.dir, '../../..'), env: { ...process.env, NEXGILE_CONFIG_DIR: configDir }, encoding: 'utf8' })
   const line = r.stdout.split('\n').find(l => l.startsWith('RESULT '))
@@ -68,6 +68,11 @@ describe('bootstrapCloudWorkspace', () => {
     const more = bootstrap(configDir, workspaceRoot, [...repos, { nameWithOwner: 'acme-dev/new-one', path: join(workspaceRoot, 'acme-dev', 'new-one') }])
     expect(more.projectsCreated).toEqual(['acme-dev/new-one'])
     expect(more.projects).toHaveLength(4)
+
+    // Renamed on the platform meanwhile: the engine takes the new name, and keeps its own settings.
+    const renamed = bootstrap(configDir, workspaceRoot, repos, 'Acme tickets & delays')
+    expect(renamed).toMatchObject({ created: false, workspaceId: first.workspaceId, wsName: 'Acme tickets & delays', settingsName: 'Acme tickets & delays' })
+    expect(renamed.defaults).toEqual(first.defaults)
   }, 60_000)
 
   test('keeps a workspace an earlier runner made at NEXGILE_WORKSPACE_ROOT, and gives it the default working directory', () => {

@@ -5,6 +5,7 @@
  * - When the config folder lists no workspace: `addWorkspace({ name, rootPath: <config>/workspaces/cloud })`, made
  *   active. A config folder that already lists one (a restart, an earlier runner version that rooted it at
  *   `NEXGILE_WORKSPACE_ROOT`, or one seeded with `scripts/dev-workspace.ts`) keeps it.
+ * - The workspace's name is the platform's: a rename there reaches the engine at the next start.
  * - The workspace's default working directory, set when it has none, is where new sessions start: the checkout when the
  *   workspace has one repository (the folder its owner trusted), else `NEXGILE_WORKSPACE_ROOT`, among the checkouts. The
  *   runner's path checks (RUN-10) cover both.
@@ -49,9 +50,13 @@ export async function bootstrapCloudWorkspace(opts: {
   mkdirSync(opts.workspaceRoot, { recursive: true, mode: 0o700 })
 
   const config = loadWorkspaceConfig(workspace.rootPath)
-  if (config && !config.defaults?.workingDirectory) {
-    const workingDirectory = opts.repositories.length === 1 ? resolve(opts.repositories[0]!.path) : opts.workspaceRoot
-    saveWorkspaceConfig(workspace.rootPath, { ...config, defaults: { ...config.defaults, workingDirectory } })
+  if (config) {
+    const name = opts.name.slice(0, 200) || config.name
+    const workingDirectory = config.defaults?.workingDirectory
+      ?? (opts.repositories.length === 1 ? resolve(opts.repositories[0]!.path) : opts.workspaceRoot)
+    if (name !== config.name || workingDirectory !== config.defaults?.workingDirectory) {
+      saveWorkspaceConfig(workspace.rootPath, { ...config, name, defaults: { ...config.defaults, workingDirectory } })
+    }
   }
 
   const projects = loadWorkspaceProjects(workspace.rootPath)

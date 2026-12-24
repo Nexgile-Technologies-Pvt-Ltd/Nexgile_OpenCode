@@ -1,7 +1,7 @@
 # AI connections in the cloud
 
 A cloud workspace's chats, threads and tasks use the workspace's AI connections: a provider and its key, set up in
-**Settings > AI** as in the desktop app. This page says who can set one up, which providers work in the cloud and why
+**Settings > AI Provider** as in the desktop app. This page says who can set one up, which providers work in the cloud and why
 some do not, where a key is kept, and how to remove one. The technical detail is in WEB-06 (#489) and, for the
 runner's side, in [`apps/cloud-runner/README.md`](../../apps/cloud-runner/README.md#ai-providers-run-11); the provider
 table and the review of the subscription sign-ins are in [`docs/cloud-providers.md`](../cloud-providers.md).
@@ -33,7 +33,7 @@ workspace renames, edits, duplicates or removes it ("This connection is managed 
 
 A new workspace has no AI connection. The first time its owner opens it, the app opens on **Choose your provider**, as
 the desktop app does on a first start. **Skip for now** goes on to the workspace without one; the message box then
-says "This workspace has no AI connection yet. Add one to start a chat.", with a link to **Settings > AI**. An editor or
+says "This workspace has no AI connection yet. Add one to start a chat.", with a link to **Settings > AI Provider**. An editor or
 viewer who opens a workspace without a connection sees why they cannot add one and **Continue to the workspace**; their
 message box says to ask the workspace's owner.
 
@@ -118,7 +118,7 @@ in the open form only; it is not written to the browser's storage meanwhile.
 
 ## Removing a key
 
-In **Settings > AI**, the connection's **···** menu > **Delete** (owner only) asks once, then deletes the connection and
+In **Settings > AI Provider**, the connection's **···** menu > **Delete** (owner only) asks once, then deletes the connection and
 its key from the workspace. The only connection can't be deleted: add another one first. The audit log records
 `llm_connection.deleted`. To change a key without removing the connection, use **Edit** > **Replace key**. Removing a
 connection stops the workspace using the key; the key itself keeps working wherever else you use it, so revoke it at

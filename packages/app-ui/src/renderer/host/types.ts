@@ -110,6 +110,11 @@ export interface HostWorkspaceMenuItems {
   accountHref?: string | null
   /** Signs the person out (WEB-05); not shown when absent. */
   signOut?: (() => void) | null
+  /**
+   * Gives the workspace the page shows a new name, in Settings > Workspace: its name is the host's, not the engine's.
+   * Rejects with words for the person. Absent when the person may not rename it.
+   */
+  rename?: ((name: string) => Promise<void>) | null
 }
 
 export interface HostWorkspaceMenu {

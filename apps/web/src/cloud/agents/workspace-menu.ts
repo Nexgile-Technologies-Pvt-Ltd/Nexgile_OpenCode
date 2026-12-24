@@ -11,11 +11,14 @@
 import { i18n } from '@nexgile/shared/i18n'
 import type { OrgRole, Workspace } from '@nexgile/platform-client'
 import type { HostWorkspaceMenu, WorkspaceItem } from '@/host/types'
+import { platform } from '../../shell/platform'
 import { orgBySlug } from '../../shell/session'
 import { spaceWording } from '../../shell/space-wording'
 import { agentsPath, canCreateWorkspace, groupWorkspaces, newWorkspacePath, workspaceActions, workspacePath } from './agents-model'
+import { checkWorkspaceName, NAME_FAULT_KEYS } from './new-workspace'
 import { shownState, WORKSPACE_STATE_KEYS } from './state-labels'
-import { useWorkspaces, workspacesStoreFor, type WorkspacesStore } from './workspaces-store'
+import { updateProblem } from './workspace-settings'
+import { useWorkspaces, workspacesStoreFor, type AgentsClient, type WorkspacesStore } from './workspaces-store'
 
 export interface WorkspaceMenuOptions {
   orgId: string
@@ -24,6 +27,7 @@ export interface WorkspaceMenuOptions {
   /** The workspace the page shows. */
   currentId: string
   store?: WorkspacesStore
+  client?: AgentsClient
   translate?: (key: string) => string
   /** The account page (WEB-05). */
   accountHref?: string
@@ -51,10 +55,25 @@ export function createWorkspaceMenu(options: WorkspaceMenuOptions): HostWorkspac
   const store = options.store ?? workspacesStoreFor(options.orgId)
   const allHref = agentsPath(options.orgSlug)
   const newHref = canCreateWorkspace(options.role) ? newWorkspacePath(options.orgSlug) : null
+  const client = options.client ?? platform
+  const words = (key: string, values?: Record<string, string | number>) => options.translate?.(key) ?? i18n.t(key, { ...spaceWording(orgBySlug(options.orgSlug)), ...values })
+  const rename = async (name: string) => {
+    const fault = checkWorkspaceName(name)
+    if (fault) throw new Error(words(NAME_FAULT_KEYS[fault]))
+    try {
+      const { workspace } = await client.call('workspaces.update', { params: { orgId: options.orgId, workspaceId: options.currentId }, body: { name: name.trim() } })
+      store.upsert(workspace)
+    } catch (error) {
+      const problem = updateProblem(error)
+      throw new Error(words(problem.key, problem.values))
+    }
+  }
   return {
     useItems() {
       const { items } = useWorkspaces(options.orgId, store)
-      return { items: workspaceMenuItems(items, options), allHref, newHref, accountHref: options.accountHref ?? null, signOut: options.signOut ?? null }
+      const current = items.find(ws => ws.id === options.currentId)
+      const mayRename = !!current && workspaceActions(current, options.role).includes('settings')
+      return { items: workspaceMenuItems(items, options), allHref, newHref, accountHref: options.accountHref ?? null, signOut: options.signOut ?? null, rename: mayRename ? rename : null }
     },
   }
 }

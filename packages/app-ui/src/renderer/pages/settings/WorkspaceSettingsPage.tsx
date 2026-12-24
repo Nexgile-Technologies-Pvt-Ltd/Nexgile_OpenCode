@@ -20,13 +20,13 @@ import { useAppShellContext, WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/context/
 import { cn } from '@/lib/utils'
 import { navigate, routes } from '@/lib/navigate'
 import { Spinner } from '@nexgile/ui'
-import { RenameDialog } from '@/components/ui/rename-dialog'
 import type { WorkspaceSettings, LoadedSource } from '../../../shared/types'
 import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
 import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import { SourceAvatar } from '@/components/ui/source-avatar'
 import { toast } from 'sonner'
+import { WorkspaceNameRow } from './WorkspaceNameRow'
 
 import {
   SettingsPage,
@@ -56,8 +56,6 @@ export default function WorkspaceSettingsPage() {
 
   // Workspace settings state
   const [wsName, setWsName] = useState('')
-  const [wsNameEditing, setWsNameEditing] = useState('')
-  const [renameDialogOpen, setRenameDialogOpen] = useState(false)
   const [wsIconUrl, setWsIconUrl] = useState<string | null>(null)
   const [isUploadingIcon, setIsUploadingIcon] = useState(false)
   const [workingDirectory, setWorkingDirectory] = useState('')
@@ -83,7 +81,6 @@ export default function WorkspaceSettingsPage() {
         const settings = await window.electronAPI.getWorkspaceSettings(activeWorkspaceId)
         if (settings) {
           setWsName(settings.name || '')
-          setWsNameEditing(settings.name || '')
           setWorkingDirectory(settings.workingDirectory || '')
           setLocalMcpEnabled(settings.localMcpEnabled ?? true)
           setCodingModeDefault(settings.codingMode === true)
@@ -326,21 +323,13 @@ export default function WorkspaceSettingsPage() {
       {/* Workspace Info */}
       <SettingsSection title={t("settings.workspace.workspaceInfo")}>
         <SettingsCard>
-          <SettingsRow
-            label={t("common.name")}
-            description={wsName || t("settings.workspace.untitled")}
-            action={
-              <Button
-                variant="secondary"
-                size="md"
-                onClick={() => {
-                  setWsNameEditing(wsName)
-                  setRenameDialogOpen(true)
-                }}
-              >
-                {t("common.edit")}
-              </Button>
-            }
+          <WorkspaceNameRow
+            name={wsName}
+            onRename={async (name) => {
+              if (!await updateWorkspaceSetting('name', name)) return
+              setWsName(name)
+              onRefreshWorkspaces?.()
+            }}
           />
           <SettingsRow
             label={t("settings.workspace.icon")}
@@ -386,24 +375,6 @@ export default function WorkspaceSettingsPage() {
             }
           />
         </SettingsCard>
-
-        <RenameDialog
-          open={renameDialogOpen}
-          onOpenChange={setRenameDialogOpen}
-          title={t("settings.workspace.renameWorkspace")}
-          value={wsNameEditing}
-          onValueChange={setWsNameEditing}
-          onSubmit={() => {
-            const newName = wsNameEditing.trim()
-            if (newName && newName !== wsName) {
-              setWsName(newName)
-              updateWorkspaceSetting('name', newName)
-              onRefreshWorkspaces?.()
-            }
-            setRenameDialogOpen(false)
-          }}
-          placeholder={t("settings.workspace.enterWorkspaceName")}
-        />
       </SettingsSection>
 
       {/* Default Sources */}

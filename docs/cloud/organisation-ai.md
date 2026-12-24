@@ -134,7 +134,7 @@ provider's own models keep none.
 
 ## In a workspace
 
-In a cloud workspace's Settings > AI a shared connection carries the label **Organisation**; its menu offers Set as
+In a cloud workspace's Settings > AI Provider a shared connection carries the label **Organisation**; its menu offers Set as
 default and Validate Connection, never Rename, Edit, Model settings, Duplicate or Delete (the runner refuses those
 anyway). The list follows a change without a reload: the runner tells the open tabs as soon as it stored one. When the
 policy turns off members' own connections, a change the runner refuses shows the organisation's words ("Your
@@ -306,7 +306,7 @@ details):
   fetched starts with no shared connection and sends `runner.warning` (`org_ai_settings_unavailable`) once.
 - A change reaches a running workspace at its next heartbeat (every 30 s), so within a minute. A new chat uses a new
   key at once; a chat whose agent process is already running keeps the key it started with until that process
-  restarts, as when an owner replaces a key in Settings > AI.
+  restarts, as when an owner replaces a key in Settings > AI Provider.
 - A chat on a shared connection that fails because of the connection is reported to the platform as
   `runner.warning` `org_ai_connection_error` (`apps/cloud-runner/src/providers/org-ai-connection-errors.ts`; see [When
   a shared connection fails](#when-a-shared-connection-fails)).
