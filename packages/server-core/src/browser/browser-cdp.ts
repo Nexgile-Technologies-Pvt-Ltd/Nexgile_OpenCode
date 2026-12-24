@@ -496,6 +496,9 @@ function emulationIsActive(emulation: CdpEmulation | null): boolean {
   return !!emulation && (!!emulation.device || !!emulation.media || !!emulation.offline)
 }
 
+/** What Chromium says about a node that its page no longer has: "No node with given id found", "… does not belong to the document". */
+const GONE_NODE = /node with given id/i
+
 export class BrowserCDP {
   private target: CdpTarget
   private log: CdpLog
@@ -786,6 +789,12 @@ export class BrowserCDP {
     await this.ensureAttached()
     try {
       return await this.target.send(method, this.inViewPixels(method, params))
+    } catch (err) {
+      // A ref of a page that has changed since: the browser only names its own node, which says nothing about what to do.
+      if (params?.backendNodeId !== undefined && GONE_NODE.test(err instanceof Error ? err.message : String(err))) {
+        throw new Error('That element is no longer on the page: the page has changed since the last snapshot. Run browser_snapshot again to get current element refs.')
+      }
+      throw err
     } finally {
       // Keep detach countdown tied to completed calls so we do not detach mid-flight.
       this.resetIdleDetachTimer()
@@ -1817,7 +1826,7 @@ export class BrowserCDP {
       }
     } catch (err) {
       this.log.error(`[browser-cdp] Click failed for ${ref}:`, err)
-      throw new Error(`Failed to click ${ref}: ${err}`)
+      throw new Error(`Failed to click ${ref}: ${err instanceof Error ? err.message : err}`)
     } finally {
       await this.releaseObject(objectId)
     }
@@ -1844,7 +1853,7 @@ export class BrowserCDP {
       return { ...geometry, isPassword: !!settled?.isPassword }
     } catch (err) {
       this.log.error(`[browser-cdp] Fill failed for ${ref}:`, err)
-      throw new Error(`Failed to fill ${ref}: ${err}`)
+      throw new Error(`Failed to fill ${ref}: ${err instanceof Error ? err.message : err}`)
     } finally {
       await this.releaseObject(objectId)
     }
@@ -1912,7 +1921,7 @@ export class BrowserCDP {
       return await this.getElementGeometry(ref)
     } catch (err) {
       this.log.error(`[browser-cdp] Select failed for ${ref}:`, err)
-      throw new Error(`Failed to select option in ${ref}: ${err}`)
+      throw new Error(`Failed to select option in ${ref}: ${err instanceof Error ? err.message : err}`)
     } finally {
       for (const id of held) await this.releaseObject(id)
     }

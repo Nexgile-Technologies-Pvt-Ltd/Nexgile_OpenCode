@@ -18,6 +18,7 @@
  */
 
 import * as React from 'react'
+import { filesAreHere } from '@/lib/file-place'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink, FilePlus, File as FileIcon, Folder, FolderPlus, FolderSearch, RefreshCw, Replace, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -301,7 +302,7 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
                   />
                   <IconButton
                     size="sm"
-                    aria-label={t('projectLibrary.revealEntry', { name: entry.name })}
+                    aria-label={t(filesAreHere() ? 'projectLibrary.revealEntry' : 'projectLibrary.showEntryPath', { name: entry.name })}
                     tooltip
                     icon={<FolderSearch className="size-3.5" />}
                     onClick={() => { void window.electronAPI.showInFolder(entry.absolutePath) }}

@@ -4083,6 +4083,7 @@
   "projectLibrary.restoreFailed": "Could not restore: {{error}}",
   "projectLibrary.restoreVersion": "Restore version {{n}} of {{name}}",
   "projectLibrary.revealEntry": "Reveal {{name}} in folder",
+  "projectLibrary.showEntryPath": "Show the path of {{name}}",
   "projectLibrary.title": "Files",
   "projectLibrary.versionCurrent": "Current",
   "projectLibrary.versionLabel": "Version {{n}}",

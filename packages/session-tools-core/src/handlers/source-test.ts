@@ -410,7 +410,7 @@ async function testConnection(
     const message = `The organisation's network does not allow ${refusedHost}`;
     lines.push(`✗ ${message}`);
     lines.push('  Tell the user: an organisation admin can allow it in Settings > Network access. The workspace gets the change when it starts again.');
-    return { lines, success: false, hasError: true, error: message };
+    return { lines, success: false, hasError: true, error: message, needsAuth: false };
   }
 
   if (source.type === 'api') {

@@ -84,9 +84,6 @@ If sending is turned off for a while (an operator's switch), a message says so a
 Open the same workspace in as many tabs as you like, on one computer or several. Every tab can send; each shows what the
 others send within a moment, in the project chat and in each thread. There is no "read-only" tab.
 
-What you typed in a chat and did not send yet is kept with the chat, in the workspace: it is there on your other computer
-too, and anybody else in the workspace who opens the chat sees it in the box.
-
 Other people added to the workspace work in it the same way, each with their own role:
 
 - **Owner** and **editors** use everything: chats, threads, tasks, source control and settings.

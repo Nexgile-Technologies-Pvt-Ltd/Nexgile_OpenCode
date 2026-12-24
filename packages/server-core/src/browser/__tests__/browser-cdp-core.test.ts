@@ -119,6 +119,25 @@ describe('BrowserCDP on a CdpTarget', () => {
     cdp.detach()
   })
 
+  it('asks for a new snapshot when a ref is of a page that has changed since', async () => {
+    for (const said of ['Node with given id does not belong to the document', 'No node with given id found']) {
+      const cdp = new BrowserCDP(fakeTarget({
+        answer: (method, params) => {
+          if (method === 'DOM.resolveNode') throw new Error(`send: Protocol error (DOM.resolveNode): ${said}`)
+          return treeAnswer(method, params)
+        },
+      }))
+      await cdp.getAccessibilitySnapshot()
+      for (const use of [cdp.clickElement('@e11'), cdp.fillElement('@e11', 'x'), cdp.selectOption('@e11', 'x')]) {
+        const error = await use.then(() => null, (err: Error) => err)
+        expect(error?.message).toContain('no longer on the page')
+        expect(error?.message).toContain('browser_snapshot')
+        expect(error?.message).not.toContain('given id')
+      }
+      cdp.detach()
+    }
+  })
+
   it('attaches once, through a sync or an async attach, and detaches once', async () => {
     for (const attach of [() => {}, async () => { await Bun.sleep(1) }]) {
       const target = fakeTarget({ answer: treeAnswer, attach })
