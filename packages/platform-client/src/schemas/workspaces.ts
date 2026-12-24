@@ -152,7 +152,7 @@ export const CreateWorkspaceBody = z.strictObject({
     .refine((ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length, { message: 'must not repeat a repository' }),
   resourceClass: z.enum(RESOURCE_CLASS_NAMES).default('small'),
   /** The creator's time zone (WEB-04 sends the browser's); the runner's TZ. */
-  timeZone: TimeZone.default('UTC'),
+  timeZone: TimeZone.prefault('UTC'),
   idleStopMinutes: IdleStopMinutes.default(IDLE_STOP_MINUTES_DEFAULT),
 })
 
