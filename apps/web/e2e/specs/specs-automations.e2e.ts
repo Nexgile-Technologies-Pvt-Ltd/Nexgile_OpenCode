@@ -892,7 +892,7 @@ test('AUTO-3: "document created" and "document edited" set in the editor (a thir
   console.log(`[auto-3] e2e: two triggers saved, a third refused as the same and removed; one Test run from a double click (trigger 2, the design), not counted in the runs per day`)
 })
 
-test('while a run is going the page reads the automation again and the form keeps what is typed, also after Turn off; what another person saved meanwhile is not replaced', async ({ browser, specsTeam }) => {
+test('while a run is going the page reads the automation again and the form keeps what is typed, also after Turn off; what another person saved meanwhile is not replaced', async ({ browser, specsTeam, consoleGuard }) => {
   test.setTimeout(120_000)
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Webhooks at night', key: 'WH' })
@@ -934,6 +934,8 @@ test('while a run is going the page reads the automation again and the form keep
   await readAgain()
   await readAgain()
   await expect(field(page, 'maxRunsPerDay')).toHaveValue('7')
+  // the browser logs the refused save as a failed request
+  consoleGuard.allow(/409/)
   await page.locator('[data-automation-save]').click()
   await expect(page.getByText(en('specs.automations.errors.versionConflict'))).toBeVisible()
   expect((await client.call('specs.automations.get', { params: { orgId: team.orgId, automationId: automation.id } })).automation.name).toBe('Renamed by somebody')
