@@ -278,6 +278,21 @@ describe('the plugin', () => {
     expect(propsOf(plugin).handlePaste(readOnly.view as unknown as EditorView, { clipboardData: null } as unknown as ClipboardEvent)).toBe(false)
   })
 
+  test('a paste over a selection that only begins or ends in a block of code, a diagram or a table is read like any other', () => {
+    const plugin = smartPastePlugin()
+    const over = (markdown: string, from: (doc: EditorState['doc']) => number, to: (doc: EditorState['doc']) => number) => {
+      const state = stateOf(markdown, 1)
+      const { view } = fakeView(state.apply(state.tr.setSelection(TextSelection.create(state.doc, from(state.doc), to(state.doc)))))
+      expect(propsOf(plugin).handlePaste(view as unknown as EditorView, pasteEvent({ 'text/plain': '## Parts\n\n- a\n- b' }))).toBe(true)
+      return serializeSpecDoc(view.state.doc)
+    }
+    const end = (doc: EditorState['doc']) => doc.content.size - 1
+    // the hints and the diagram a template ends with, marked whole
+    expect(over('# Title\n\nA hint.\n\n```mermaid\nflowchart LR\n```\n', () => 8, end)).toBe('# Title\n\n## Parts\n\n- a\n- b\n')
+    expect(over('```sh\nls\n```\n\nText.\n', () => 1, end)).toBe('## Parts\n\n- a\n- b\n')
+    expect(over('Text.\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n', () => 1, doc => doc.content.size - 4)).toContain('## Parts\n\n- a\n- b\n')
+  })
+
   test('does nothing in a table cell: the table’s own paste makes Markdown or code one line of the cell (EDT-4)', () => {
     const plugin = smartPastePlugin()
     const inCell = fakeView(stateOf('| a | b |\n| --- | --- |\n| 1 | 2 |\n', 3))

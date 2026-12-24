@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'bun:test'
 import { isSafeHref, isSafeImageSrc } from '../links.ts'
+import { isPastedAddress, specEditorExtensions } from '../schema.ts'
+
+describe('which addresses in pasted text become links', () => {
+  it('one with a scheme, www. or an email address; the name of a file never does', () => {
+    for (const address of ['https://eclipse.dev/ditto', 'http://localhost:8080', 'www.eclipse.dev', 'mailto:team@acme.test', 'team@acme.test']) expect([address, isPastedAddress(address)]).toEqual([address, true])
+    for (const name of ['README.md', 'ThingUpdater.java', 'main.rs', 'build.sh', 'thing.search', 'BackgroundSyncStream.java#L9000', 'eclipse.dev', '@acme/web.app']) expect([name, isPastedAddress(name)]).toEqual([name, false])
+    const link = specEditorExtensions('steering').find((extension) => extension.name === 'link')!
+    expect(link.options.shouldAutoLink).toBe(isPastedAddress)
+  })
+})
 
 describe('isSafeHref: one rule for links (SPC-03, SPC-05, SPC-09)', () => {
   const safe = [

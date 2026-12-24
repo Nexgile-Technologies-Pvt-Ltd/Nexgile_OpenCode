@@ -138,7 +138,8 @@ In Editing (EDT-5):
 
 - **Markdown pasted as plain text** (from a text editor, a terminal or a raw file) becomes formatted text: headings,
   lists, task lines, quotes, fenced code, bold, italics, code, links, highlights and tables ([Tables](#tables)).
-  Plain text without Markdown pastes as before.
+  Plain text without Markdown pastes as before: an address with its scheme, one that starts with `www.` and an email address
+  become links, and the name of a file (`README.md`) stays text.
 - **Code copied from a code editor** becomes a fenced code block, with its language when the editor names it (VS
   Code does; JetBrains IDEs copy a monospace block, which becomes a block without one). One line of code becomes inline
   code. Markdown copied from VS Code is pasted as Markdown, not as a code block.
@@ -156,7 +157,8 @@ In Editing (EDT-5):
 - **What is cut or copied in the editor** pastes as it was: a task keeps its box, its number, its place in the list and its details, and a
   block of code its language.
 - In a code block, raw block or front matter a paste is always the code's text, in a table cell it is one line of the
-  cell ([Tables](#tables)), and in Suggesting a paste is suggested text ([suggestions.md](suggestions.md)), never new
+  cell ([Tables](#tables)). A selection that only begins or ends in one of them, such as a whole template with a diagram at its
+  end, takes a paste as any text does. In Suggesting a paste is suggested text ([suggestions.md](suggestions.md)), never new
   blocks.
 
 ### Lines of guidance

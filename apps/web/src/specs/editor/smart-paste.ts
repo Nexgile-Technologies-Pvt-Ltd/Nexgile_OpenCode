@@ -166,11 +166,17 @@ export function codeSlice(code: ClipboardCode, schema: Schema): Slice {
 
 /**
  * Whether a paste here is the editor's own: Suggesting runs, the caret is in text that is code, or it is in a table
- * (EDT-4: cells copied from a table paste over the cells, anything else as one line of the cell's text).
+ * (EDT-4: cells copied from a table paste over the cells, anything else as one line of the cell's text). A selection
+ * that only begins or ends in one of these replaces it with other blocks, so it takes the paste as any text does (a
+ * template whose last block is a diagram, marked whole).
  */
 function pasteIsNotOurs(state: EditorState): boolean {
-  if (suggestWriterKey.get(state) || suggestRemoteKey.get(state) || isInTable(state)) return true
-  return state.selection.$from.parent.type.spec.code === true || state.selection.$to.parent.type.spec.code === true
+  if (suggestWriterKey.get(state) || suggestRemoteKey.get(state)) return true
+  const { $from, $to } = state.selection
+  if ($from.sameParent($to) && $from.parent.type.spec.code === true) return true
+  if (!isInTable(state)) return false
+  for (let depth = $from.sharedDepth($to.pos); depth > 0; depth--) if ($from.node(depth).type.spec.tableRole) return true
+  return false
 }
 
 /**

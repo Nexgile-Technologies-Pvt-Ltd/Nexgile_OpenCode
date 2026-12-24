@@ -141,6 +141,12 @@ const SpecHighlight = Mark.create({
   },
 })
 
+/**
+ * Whether an address in pasted text becomes a link: one with its scheme, `www.` or an email address. A name with a dot
+ * is a file more often than a site in these documents: `README.md`, `ThingUpdater.java` and `main.rs` stay text.
+ */
+export const isPastedAddress = (text: string): boolean => /^(?:[a-z][a-z0-9+.-]*:|www\.)/i.test(text) || /^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(text)
+
 /** A link whose href is not safe (`javascript:`, `data:` …) is kept and written back, but drawn as text, never as `<a>`. */
 const SpecLink = Link.extend({
   renderHTML({ HTMLAttributes }) {
@@ -148,7 +154,7 @@ const SpecLink = Link.extend({
     if (!isSafeHref(href)) return ['span', { class: 'spec-link-unsafe', 'data-href': href }, 0]
     return ['a', mergeAttributes(this.options.HTMLAttributes, HTMLAttributes), 0]
   },
-}).configure({ openOnClick: false, autolink: false, linkOnPaste: false, isAllowedUri: (url) => isSafeHref(url) })
+}).configure({ openOnClick: false, autolink: false, linkOnPaste: false, isAllowedUri: (url) => isSafeHref(url), shouldAutoLink: isPastedAddress })
 
 /** An image draws only from `https:` and this project's attachments; any other source is shown as its alt text. */
 const SpecImage = Image.extend({
