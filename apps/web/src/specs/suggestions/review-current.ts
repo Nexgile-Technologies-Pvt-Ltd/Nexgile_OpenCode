@@ -16,12 +16,16 @@ interface CurrentState {
 
 export const reviewCurrentKey = new PluginKey<CurrentState>('specReviewCurrent')
 
-/** The outline of suggestion `id` in `doc` (none when its marks are not there). */
+/**
+ * The outline of suggestion `id` in `doc` (none when its marks are not there): each of its parts, and nothing of the text
+ * between them, which it leaves as it is (the ids that **Number the rules** puts before many rules are one suggestion).
+ */
 export function currentDecorations(doc: ProseMirrorNode, id: string | null): DecorationSet {
   if (id === null) return DecorationSet.empty
   const s = suggestionsIn(doc, id).get(id)
-  if (!s || s.to <= s.from) return DecorationSet.empty
-  return DecorationSet.create(doc, [Decoration.inline(s.from, s.to, { class: 'spec-review-current', 'data-review-current': id })])
+  if (!s) return DecorationSet.empty
+  const parts = s.parts.filter((part) => part.to > part.from)
+  return DecorationSet.create(doc, parts.map((part) => Decoration.inline(part.from, part.to, { class: 'spec-review-current', 'data-review-current': id })))
 }
 
 export interface ReviewCurrentView {

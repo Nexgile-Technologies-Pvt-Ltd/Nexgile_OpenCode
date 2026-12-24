@@ -42,6 +42,9 @@ A new feature starts with five sections, each with a line of guidance in italics
 | Behaviour and rules | How it behaves in each case: limits, errors, who may do what, and what happens at the edges |
 | Out of scope | What it does not do, so nobody assumes it |
 
+Select a line of guidance and write over it, or press Enter at its end: what you write is
+[plain text](editing.md#lines-of-guidance), not in italics. A line that is all in italics counts as guidance and is no rule.
+
 ## A feature's page
 
 A feature's page (`/o/<org>/specs/<KEY>/features/<name>`) is the editor every project document has: editing together,

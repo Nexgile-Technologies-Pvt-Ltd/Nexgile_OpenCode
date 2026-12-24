@@ -22,6 +22,7 @@ import { ReplaceStep } from '@tiptap/pm/transform'
 import type { EditorView } from '@tiptap/pm/view'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { N, SPEC_QUOTE_LIMITS, suggestionIdsAt, suggestionsIn, type SuggestionKind } from '@nexgile/spec-editor'
+import { typeOverHint } from '../editor/hints'
 
 /** Keystrokes of one person go into one suggestion while the caret stays in it and less than this passes. */
 export const SUGGESTION_MERGE_MS = 30_000
@@ -270,7 +271,7 @@ function writerPlugin(onRefused: (reason: SuggestRefusal) => void): Plugin {
       },
       handleTextInput(view, from, to, text) {
         if (view.composing) return false
-        view.dispatch(view.state.tr.insertText(text, from, to))
+        view.dispatch(typeOverHint(view.state, from, to, text) ?? view.state.tr.insertText(text, from, to))
         return true
       },
       transformPasted(slice, view) {

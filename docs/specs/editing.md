@@ -143,6 +143,17 @@ In Editing (EDT-5):
   cell ([Tables](#tables)), and in Suggesting a paste is suggested text ([suggestions.md](suggestions.md)), never new
   blocks.
 
+### Lines of guidance
+
+New feature, product and steering documents start with a line in italics under each heading that says what belongs there. Such a
+line, a paragraph all in italics, counts as guidance: not as something the team wrote, nor as a rule of a feature. So the editor does not
+give its italics to your text:
+
+- What you type or paste as plain text over the whole line is plain (a triple click selects it), and so is what you type at its start.
+- Enter at its end starts a plain paragraph.
+
+To write in italics yourself, press Ctrl+I (Cmd+I on macOS) first.
+
 ### Mentions
 
 Type `@` at the start of a line, or after a space or an opening bracket, to mention something of the project

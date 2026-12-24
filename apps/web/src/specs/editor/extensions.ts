@@ -27,6 +27,7 @@
  *   pauses editing and writes while it is there and calls `onInvalidContent`. It checks only the nodes that changed;
  *   TipTap's `enableContentCheck` instead converts and checks the whole document before every Yjs transaction (one
  *   is opened on each remote caret move), which costs about 30 ms a time on a 200 KB document.
+ * - What is written over a starting document's hint, or below it, does not take over its italics (`hints.ts`).
  * - The caret stays in the person's own block when someone else's change arrives (`caretInOwnBlock`).
  * - Typing is read back with a block's line breaks as text (`LineBreaksAsText`).
  * - Tables (EDT-4): the table keys and editing (`specTableEditing`: Tab, Shift+Tab, Enter, the header row, a paste
@@ -47,6 +48,7 @@ import { Decoration, DecorationSet, type EditorView, type ViewMutationRecord } f
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
 import type { Doc as YDoc, RelativePosition, XmlFragment } from 'yjs'
 import { documentByteLimit, kindHasFrontMatter, kindHasLanguageOnly, kindIsSource, N, SPEC_COLLAB_FIELD, serializeSpecDoc, specEditorExtensions, specTableEditing, utf8Length, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { SpecHints } from './hints'
 import { createListLineView, createMetaChipView, startMetaEdit } from './nodes/SpecMetaChip'
 import { createTaskItemView, type Translate } from './nodes/SpecTaskItemView'
 import { createTextBlockView } from './nodes/RawBlockView'
@@ -659,7 +661,7 @@ export function specPageExtensions(setup: SpecEditorSetup): AnyExtension[] {
   const { guest } = setup
   return [
     ...withNodeViews(setup.kind, setup.t, setup.attachments).map(extension => (guest && extension.name === N.link ? linkForGuests(extension, guest.orgId) : extension)),
-    ...(kindIsSource(setup.kind) ? [SourceBehaviour(setup)] : [SpecTaskKeys, ...specTableEditing(), specTableResizing(setup.t), SpecPageBehaviour(setup), SpecLargeDocument]),
+    ...(kindIsSource(setup.kind) ? [SourceBehaviour(setup)] : [SpecTaskKeys, ...specTableEditing(), specTableResizing(setup.t), SpecHints, SpecPageBehaviour(setup), SpecLargeDocument]),
     Collaboration.configure({ document: setup.doc, field: SPEC_COLLAB_FIELD, ySyncOptions: { onInvalidContent: error => setup.onInvalidContent?.(error) } }),
     // the carets are drawn again, and the person's own is sent, at most every 50 ms (`coalescedAwareness`)
     CollaborationCaret.configure({ provider: { awareness: coalescedAwareness(setup.provider.awareness as unknown as CaretAwareness) }, user: setup.user, render: user => renderCaret(user), selectionRender: renderSelection }),

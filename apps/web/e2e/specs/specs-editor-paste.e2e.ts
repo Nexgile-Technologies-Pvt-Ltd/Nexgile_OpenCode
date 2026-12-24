@@ -8,6 +8,8 @@
  * - Corner cases: a fence, a heading and a table mid-paragraph; one line of code as inline code; Markdown copied from
  *   VS Code read as Markdown; HTML of a page pasted as the editor always pasted it; a paste inside a code block stays
  *   text; a paste too large is still refused; in Suggesting a Markdown paste is suggested text, never structure.
+ * - A starting document's hint, a paragraph in italics: what is typed, pasted or composed over it, or started below it
+ *   with Enter, is plain text; italics a person asks for stay.
  * - Accessibility: axe finds no serious or critical issue on a document with a highlight and pasted blocks.
  */
 import type { Page } from '@playwright/test'
@@ -194,4 +196,33 @@ test('corner cases: blocks mid-paragraph, inline code, Markdown from VS Code, pa
   await expect(editorContent(page).locator('ul, ol')).toHaveCount(lists)
   // the stored Markdown holds the text before the suggestion
   expect(await storedMarkdown(team, documentId)).toBe(before)
+})
+
+test("a starting document's hint: what is written over it or below it does not take over its italics", async ({ browser, browserName, specsTeam }) => {
+  const { team, target, documentId, page } = await setUp(browser, specsTeam)
+  await seedDocument(team, documentId, ['## Typed', '', '_Who uses it._', '', '## Below', '', '_What it does._', '', '## Pasted', '', '_When it is used._', '', '## Composed', '', '_Where it runs._', ''].join('\n'))
+  await openDocument(page, team, target, 'requirements')
+  const hint = (text: string) => editorContent(page).locator('p em', { hasText: text })
+
+  await hint('Who uses it.').click({ clickCount: 3 })
+  await page.keyboard.type('Guests, and ')
+  await page.keyboard.press('ControlOrMeta+i')
+  await page.keyboard.type('hosts')
+  await caretAtEndOf(page, 'What it does.')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('It books a room.')
+  await hint('When it is used.').click({ clickCount: 3 })
+  await paste(page, { 'text/plain': 'All year round.' })
+  await hint('Where it runs.').click({ clickCount: 3 })
+  if (browserName === 'chromium') {
+    // an input method: the text stands in the page before it is final
+    const input = await page.context().newCDPSession(page)
+    await input.send('Input.imeSetComposition', { text: 'の', selectionStart: 1, selectionEnd: 1 })
+    await input.send('Input.insertText', { text: '東京の' })
+  } else {
+    await page.keyboard.type('東京の')
+  }
+
+  const expected = ['## Typed', '', 'Guests, and _hosts_', '', '## Below', '', '_What it does._', '', 'It books a room.', '', '## Pasted', '', 'All year round.', '', '## Composed', '', '東京の', ''].join('\n')
+  await untilStored(team, documentId, md => md === expected, 'plain text in place of the hints')
 })
