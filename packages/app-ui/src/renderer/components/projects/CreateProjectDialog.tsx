@@ -46,6 +46,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
+import { useTrustRefusal } from '@/hooks/useTrustRefusal'
 import type { GitHubCliCheck } from '@nexgile/shared/threads/types'
 import { cn } from '@/lib/utils'
 import { useRegisterModal } from '@/context/ModalContext'
@@ -53,7 +54,7 @@ import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
 import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
 import { projectsAtom } from '@/atoms/projects'
 import { projectDraftsAtom, readDraft } from '@/atoms/project-drafts'
-import type { LoadedProject, ProjectConfig, ProjectFolderCheck, ProjectFolderProblem } from '@nexgile/shared/projects/types'
+import type { LoadedProject, ProjectConfig, ProjectFolderCheck } from '@nexgile/shared/projects/types'
 import { PROJECT_INSTRUCTIONS_MAX, PROJECT_NAME_MAX, instructionsOverBy } from '@nexgile/shared/projects/instructions'
 import {
   addDraftFiles,
@@ -688,7 +689,7 @@ function BeforeYouStart({
   onCheckAgain: () => void
 }) {
   const { t } = useTranslation()
-  const problemText = (problem: ProjectFolderProblem) => t(`newProject.problem.${problem.code}`)
+  const refusal = useTrustRefusal(check?.readable ? folder : null)
   const busy = (!!folder && (checking || !check)) || (!!gh && (gh.checking || !gh.check))
   return (
     <section className="rounded-lg border border-border px-3 py-2.5" aria-label={t('newProject.beforeYouStart')} data-testid="before-you-start">
@@ -705,29 +706,7 @@ function BeforeYouStart({
           {t('newProject.checking')}
         </div>
       ) : (
-        <ul className="space-y-1">
-          {check.readable && (
-            <li className="flex items-center gap-2 text-label-sm text-secondary">
-              <CheckCircle2 className="size-3.5 shrink-0 text-success" aria-hidden />
-              {check.isGitRepository ? t('newProject.checkReadableGit') : t('newProject.checkReadable')}
-            </li>
-          )}
-          {check.problems.map(problem => (
-            <li key={problem.code} className={cn('flex items-start gap-2 text-label-sm', check.readable ? 'text-warning' : 'text-destructive')}>
-              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              <span className="min-w-0">
-                {problemText(problem)}
-                {problem.detail && <span className="block break-words font-mono text-tertiary">{problem.detail}</span>}
-              </span>
-            </li>
-          ))}
-          {check.readable && check.isGitRepository && check.problems.length === 0 && (
-            <li className="flex items-center gap-2 text-label-sm text-secondary">
-              <CheckCircle2 className="size-3.5 shrink-0 text-success" aria-hidden />
-              {t('newProject.checkGitRuns')}
-            </li>
-          )}
-        </ul>
+        <FolderChecks check={check} refusal={refusal} />
       ))}
       {gh && (
         <div className={cn(folder && 'mt-1')} data-testid="before-you-start-gh">
@@ -753,6 +732,42 @@ function BeforeYouStart({
         </div>
       )}
     </section>
+  )
+}
+
+/** What the folder check found. `refusal`: why nobody can trust the folder, so that no thread will ever start in it. */
+export function FolderChecks({ check, refusal }: { check: ProjectFolderCheck; refusal: string | null }) {
+  const { t } = useTranslation()
+  return (
+    <ul className="space-y-1">
+      {check.readable && (
+        <li className="flex items-center gap-2 text-label-sm text-secondary">
+          <CheckCircle2 className="size-3.5 shrink-0 text-success" aria-hidden />
+          {check.isGitRepository ? t('newProject.checkReadableGit') : t('newProject.checkReadable')}
+        </li>
+      )}
+      {check.problems.map(problem => (
+        <li key={problem.code} className={cn('flex items-start gap-2 text-label-sm', check.readable ? 'text-warning' : 'text-destructive')}>
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          <span className="min-w-0">
+            {t(`newProject.problem.${problem.code}`)}
+            {problem.detail && <span className="block break-words font-mono text-tertiary">{problem.detail}</span>}
+          </span>
+        </li>
+      ))}
+      {check.readable && refusal && (
+        <li className="flex items-start gap-2 text-label-sm text-warning">
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          <span className="min-w-0">{t('newProject.problem.never-trusted', { reason: refusal })}</span>
+        </li>
+      )}
+      {check.readable && check.isGitRepository && check.problems.length === 0 && (
+        <li className="flex items-center gap-2 text-label-sm text-secondary">
+          <CheckCircle2 className="size-3.5 shrink-0 text-success" aria-hidden />
+          {t('newProject.checkGitRuns')}
+        </li>
+      )}
+    </ul>
   )
 }
 
