@@ -6,7 +6,7 @@
  * is read on its thread.
  */
 import type { OrgTx } from '@nexgile/db'
-import { API_CALLER_LIMITS, type ApiCallerByHand, type ApiCallers, type ApiChangePlan, type ApiPlanAnswer, type ContractComparisonResult, type SetApiCallerBody, type SetApiChangePlanBody } from '@nexgile/platform-client'
+import { API_CALLER_LIMITS, type ApiCallerByHand, type ApiCallers, type ApiChangePlan, type ApiPlanAnswer, type ChangeApiCallerBody, type ContractComparisonResult, type SetApiChangePlanBody } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsVerb } from '../activity.ts'
@@ -121,8 +121,11 @@ async function checkRoutes(env: ApiCallersEnv, orgId: string, userId: string, do
 
 const nameTaken = () => new ApiError('conflict', 'A caller of this API has this name already.', { details: { reason: 'name_taken' } })
 
+/** Somebody else wrote since the person began: they see what there is now, and decide. */
+const changedMeanwhile = (current: ApiCallerByHand | ApiChangePlan | null) => new ApiError('version_conflict', 'Somebody else changed this since you opened it.', { details: { current } })
+
 /** Adds a caller, or changes the one with the id `callerId`. */
-export async function setHandCaller(env: ApiCallersEnv, orgId: string, actor: SpecsChangeActor, documentId: string, callerId: string | null, body: SetApiCallerBody): Promise<ApiCallerByHand> {
+export async function setHandCaller(env: ApiCallersEnv, orgId: string, actor: SpecsChangeActor, documentId: string, callerId: string | null, body: ChangeApiCallerBody): Promise<ApiCallerByHand> {
   const inOrg = { userId: actor.userId, name: 'specs.api_callers.set_caller' }
   const { db } = env.contracts
   const routes = [...new Set(body.routes)]
@@ -150,7 +153,8 @@ export async function setHandCaller(env: ApiCallersEnv, orgId: string, actor: Sp
         if ((await handCallers(tx, apiId)).length >= L.byHand) throw new ApiError('limit_reached', undefined, { details: { limit: 'api_callers', max: L.byHand } })
         if (!(await insertHandCaller(tx, apiId, written))) throw nameTaken()
       } else {
-        const done = await updateHandCaller(tx, apiId, written)
+        const done = await updateHandCaller(tx, apiId, written, body.seenAt ?? null)
+        if (done === 'changed') throw changedMeanwhile(callerJson((await handCallers(tx, apiId)).find((c) => c.id === id)!))
         if (done === 'name_taken') throw nameTaken()
         if (done === 'gone') throw new ApiError('not_found', 'This caller is not there any more.')
       }
@@ -177,7 +181,10 @@ export async function removeLog(tx: OrgTx, env: Pick<ApiCallersEnv, 'events'>, a
 
 export async function setPlan(tx: OrgTx, env: Pick<ApiCallersEnv, 'events' | 'now'>, actor: SpecsChangeActor, documentId: string, body: SetApiChangePlanBody): Promise<ApiChangePlan> {
   const contract = await contractOf(tx, documentId)
-  const before = (await plansOf(tx, [documentId])).get(documentId)
+  const planNow = async () => (await plansOf(tx, [documentId])).get(documentId)
+  const before = await planNow()
+  const { seenAt } = body
+  if (seenAt !== undefined && (before?.updatedAt.getTime() ?? null) !== (seenAt === null ? null : Date.parse(seenAt))) throw changedMeanwhile(before ? planJson(before) : null)
   // the day it is where a day ends last; a plan whose day has come can still be corrected
   const today = new Date(env.now() - 12 * 3_600_000).toISOString().slice(0, 10)
   if (body.due < today && body.due !== before?.due) throw new ApiError('validation_failed', undefined, { details: { issues: [{ path: 'body.due', message: 'must not be in the past' }] } })
@@ -185,9 +192,12 @@ export async function setPlan(tx: OrgTx, env: Pick<ApiCallersEnv, 'events' | 'no
   for (const one of new Set(body.told.map((t) => t.trim()))) told.push(await enforceText(tx, one, L.contactChars))
   const note = body.note?.trim() ? await enforceText(tx, body.note.trim(), L.planNoteChars) : null
   const plan = { version: await enforceText(tx, body.version, L.planVersionChars), due: body.due, told, note, changeIds: [...new Set(body.changeIds)] }
-  await writePlan(tx, contract, { ...plan, by: actor.userId, at: new Date(env.now()) })
+  if (!(await writePlan(tx, contract, { ...plan, by: actor.userId, at: new Date(env.now()) }, seenAt === undefined ? undefined : (before?.updatedAt ?? null)))) {
+    const now = await planNow()
+    throw changedMeanwhile(now ? planJson(now) : null)
+  }
   await recordSpecsEvent(tx, env.events, event(contract, actor, 'specs.api_callers.plan_set', { changes: plan.changeIds.length, told: told.length }))
-  return planJson((await plansOf(tx, [documentId])).get(documentId)!)
+  return planJson((await planNow())!)
 }
 
 export async function removePlan(tx: OrgTx, env: Pick<ApiCallersEnv, 'events'>, actor: SpecsChangeActor, documentId: string): Promise<void> {

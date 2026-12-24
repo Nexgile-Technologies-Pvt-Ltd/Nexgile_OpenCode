@@ -265,13 +265,17 @@ export async function insertHandCaller(tx: OrgTx, apiId: string, c: Written): Pr
   return rows.length > 0
 }
 
-export async function updateHandCaller(tx: OrgTx, apiId: string, c: Written): Promise<'done' | 'gone' | 'name_taken'> {
+/** `changed`: it is not the one of `seenAt` any more. */
+export async function updateHandCaller(tx: OrgTx, apiId: string, c: Written, seenAt: string | null): Promise<'done' | 'gone' | 'changed' | 'name_taken'> {
+  const [own] = await tx.named('specs.api_callers.lock_by_hand')<{ updatedAt: Date }>`select updated_at as "updatedAt" from spec_api_callers where org_id = ${tx.orgId} and api_id = ${apiId} and id = ${c.id} for update`
+  if (!own) return 'gone'
+  if (seenAt !== null && own.updatedAt.getTime() !== Date.parse(seenAt)) return 'changed'
   const [taken] = await tx.named('specs.api_callers.name_taken')`select 1 from spec_api_callers where org_id = ${tx.orgId} and api_id = ${apiId} and lower(name) = lower(${c.name}) and id <> ${c.id}`
   if (taken) return 'name_taken'
-  const rows = await tx.named('specs.api_callers.update_by_hand')`
+  await tx.named('specs.api_callers.update_by_hand')`
     update spec_api_callers set name = ${c.name}, contact = ${c.contact}, note = ${c.note}, routes = (${{ routes: c.routes }}::jsonb) -> 'routes', updated_by = ${c.by}, updated_at = ${c.at}
-    where org_id = ${tx.orgId} and api_id = ${apiId} and id = ${c.id} returning id`
-  return rows.length > 0 ? 'done' : 'gone'
+    where org_id = ${tx.orgId} and api_id = ${apiId} and id = ${c.id}`
+  return 'done'
 }
 
 export async function deleteHandCaller(tx: OrgTx, apiId: string, id: string): Promise<boolean> {
@@ -299,12 +303,16 @@ export async function plansOf(tx: OrgTx, documentIds: readonly string[]): Promis
   return new Map(rows.map((r) => [r.documentId, r]))
 }
 
-export async function writePlan(tx: OrgTx, contract: Pick<ApiContract, 'documentId' | 'projectId'>, p: Pick<PlanRow, 'version' | 'due' | 'told' | 'note' | 'changeIds'> & { by: string; at: Date }): Promise<void> {
+/** False when the plan is not the one of `over` any more, null for none. Without `over` any plan is written over. */
+export async function writePlan(tx: OrgTx, contract: Pick<ApiContract, 'documentId' | 'projectId'>, p: Pick<PlanRow, 'version' | 'due' | 'told' | 'note' | 'changeIds'> & { by: string; at: Date }, over?: Date | null): Promise<boolean> {
   const doc = { told: p.told, changeIds: p.changeIds }
-  await tx.named('specs.api_callers.write_plan')`
+  const rows = await tx.named('specs.api_callers.write_plan')`
     insert into spec_api_change_plans (org_id, document_id, project_id, version, due, told, note, change_ids, updated_by, updated_at)
     select ${tx.orgId}, ${contract.documentId}, ${contract.projectId}, ${p.version}, ${p.due}::date, v.doc -> 'told', ${p.note}, v.doc -> 'changeIds', ${p.by}, ${p.at} from (select ${doc}::jsonb as doc) v
-    on conflict (org_id, document_id) do update set version = excluded.version, due = excluded.due, told = excluded.told, note = excluded.note, change_ids = excluded.change_ids, updated_by = excluded.updated_by, updated_at = excluded.updated_at`
+    on conflict (org_id, document_id) do update set version = excluded.version, due = excluded.due, told = excluded.told, note = excluded.note, change_ids = excluded.change_ids, updated_by = excluded.updated_by, updated_at = excluded.updated_at
+      where ${over === undefined} or spec_api_change_plans.updated_at = ${over ?? null}::timestamptz
+    returning document_id`
+  return rows.length > 0
 }
 
 export async function deletePlan(tx: OrgTx, documentId: string): Promise<boolean> {

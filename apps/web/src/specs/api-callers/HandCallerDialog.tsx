@@ -5,17 +5,34 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { API_CALLER_LIMITS, type ApiCallerByHand, type ApiCallerRoute } from '@nexgile/platform-client'
-import { formatNumber } from '../../format'
+import { formatDateTime, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { nameOf } from '../approvals/model'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { callersProblem, routesToChoose, type CallersProblem } from './model'
+import { callersProblem, currentOf, routesToChoose, type CallersProblem } from './model'
+import { MeanwhileNotice } from './MeanwhileNotice'
 import { AREA, FAULT, FIELD, HINT, LABEL } from './parts'
 
 const L = API_CALLER_LIMITS
 /** Routes to choose from, drawn at once: a large API has more, and the search finds them. */
 const CHOICES = 100
+
+/** Who calls, whom to tell, which routes, and who wrote it. `isInLog`: a log has the name too; left out where that is not known. */
+export function CallerFacts({ caller, isInLog }: { caller: ApiCallerByHand; isInLog?: boolean }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <p className="min-w-0 wrap-anywhere"><bdi className="font-medium">{caller.name}</bdi> · {t('specs.apiCallers.contact', { contact: caller.contact })}</p>
+      {caller.routes.length > 0 ? (
+        <p className="min-w-0 text-foreground/70 wrap-anywhere"><span className="font-mono">{caller.routes.slice(0, 5).join(', ')}</span>{caller.routes.length > 5 && ` ${t('specs.contracts.compare.andRoutes', { count: caller.routes.length - 5 })}`}</p>
+      ) : isInLog !== undefined && <p className="min-w-0 text-foreground/70 wrap-anywhere">{t(isInLog ? 'specs.apiCallers.byHand.ofLog' : 'specs.apiCallers.byHand.unknownRoutes')}</p>}
+      {caller.note && <p className="min-w-0 whitespace-pre-wrap wrap-anywhere" dir="auto">{caller.note}</p>}
+      <p className={HINT}>{t('specs.apiCallers.byHand.changed', { person: nameOf(caller.updatedByName, t('specs.approvals.someone')), when: formatDateTime(caller.updatedAt) })}</p>
+    </div>
+  )
+}
 
 export interface HandCallerDialogProps {
   client: Pick<SpecsClient, 'call'>
@@ -27,12 +44,12 @@ export interface HandCallerDialogProps {
   /** What a new one begins with: the name of a caller in a log. */
   start?: { name?: string | undefined; routes?: string[] | undefined }
   onSaved(): void
-  /** It was taken out meanwhile. */
-  onGone(): void
+  /** It was changed or taken out meanwhile: the page behind the dialog is old. */
+  onStale(): void
   onClose(): void
 }
 
-export function HandCallerDialog({ client, orgId, documentId, caller, routes, start, onSaved, onGone, onClose }: HandCallerDialogProps) {
+export function HandCallerDialog({ client, orgId, documentId, caller, routes, start, onSaved, onStale, onClose }: HandCallerDialogProps) {
   const { t } = useTranslation()
   const id = useId()
   const [name, setName] = useState(caller?.name ?? start?.name ?? '')
@@ -43,6 +60,10 @@ export function HandCallerDialog({ client, orgId, documentId, caller, routes, st
   const [pressed, setPressed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<CallersProblem | null>(null)
+  /** What somebody else wrote since the dialog was opened. */
+  const [theirs, setTheirs] = useState<ApiCallerByHand | null>(null)
+  /** The state that this one takes the place of, as far as the person has seen it. */
+  const seenAt = useRef(caller?.updatedAt)
   const running = useRef(false)
   // a field takes the focus only once it is no longer disabled
   useEffect(() => {
@@ -67,15 +88,20 @@ export function HandCallerDialog({ client, orgId, documentId, caller, routes, st
     setProblem(null)
     const body = { name: name.trim(), contact: contact.trim(), note: note.trim() || null, routes: [...chosen] }
     try {
-      if (caller) await client.call('specs.apiCallers.change', { params: { orgId, documentId, callerId: caller.id }, body })
+      if (caller) await client.call('specs.apiCallers.change', { params: { orgId, documentId, callerId: caller.id }, body: { ...body, seenAt: seenAt.current } })
       else await client.call('specs.apiCallers.add', { params: { orgId, documentId }, body })
       onSaved()
     } catch (error) {
-      const next = callersProblem(error)
+      const now = currentOf<ApiCallerByHand>(error)
+      const next = now ? null : callersProblem(error)
       running.current = false
       setBusy(false)
       setProblem(next)
-      if (next.stale) onGone()
+      if (now) {
+        setTheirs(now)
+        seenAt.current = now.updatedAt
+      }
+      if (now || next?.stale) onStale()
     }
   }
 
@@ -124,6 +150,7 @@ export function HandCallerDialog({ client, orgId, documentId, caller, routes, st
         <label htmlFor={`${id}-note`} className={LABEL}>{t('specs.apiCallers.byHand.note')}</label>
         <textarea id={`${id}-note`} className={AREA} dir="auto" value={note} maxLength={L.noteChars} disabled={busy} onChange={(event) => setNote(event.target.value)} data-api-caller-note="" />
       </div>
+      {theirs && !busy && <MeanwhileNotice words={t('specs.apiCallers.byHand.theirs')}><CallerFacts caller={theirs} /></MeanwhileNotice>}
       {problem?.field !== 'name' && <SpecsProblemNotice problem={problem && { ...problem, field: undefined }} />}
     </SettingsDialog>
   )

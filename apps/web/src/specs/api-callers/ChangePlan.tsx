@@ -12,7 +12,8 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameOf } from '../approvals/model'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { callersProblem, dayWords, todayOf, type CallersProblem } from './model'
+import { callersProblem, currentOf, dayWords, todayOf, type CallersProblem } from './model'
+import { MeanwhileNotice } from './MeanwhileNotice'
 import { AREA, FAULT, HINT, LABEL } from './parts'
 
 const L = API_CALLER_LIMITS
@@ -34,10 +35,24 @@ export function whomTouched(callers: ApiChangeCallers | null): string[] {
   return [...new Set(all.map((one) => one.trim()).filter(Boolean))].slice(0, L.planTold)
 }
 
+type Plan = NonNullable<ApiPlanAnswer['plan']>
+
 /** The version, the day and those who are told. */
-export function PlanWords({ plan }: { plan: Pick<NonNullable<ApiPlanAnswer['plan']>, 'version' | 'due' | 'told'> }) {
+export function PlanWords({ plan }: { plan: Pick<Plan, 'version' | 'due' | 'told'> }) {
   const { t } = useTranslation()
   return <span className="wrap-anywhere" data-api-plan-words="">{t('specs.apiCallers.plan.words', { version: plan.version, day: dayWords(plan.due), told: formatList(plan.told) })}</span>
+}
+
+/** What a plan says, and who wrote it. */
+function PlanFacts({ plan }: { plan: Plan }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <p><PlanWords plan={plan} /></p>
+      {plan.note && <p className="whitespace-pre-wrap wrap-anywhere" dir="auto">{plan.note}</p>}
+      <p className={HINT}>{t('specs.apiCallers.plan.by', { person: nameOf(plan.updatedByName, t('specs.approvals.someone')), when: formatDateTime(plan.updatedAt) })}</p>
+    </>
+  )
 }
 
 export interface ChangePlanProps {
@@ -62,13 +77,7 @@ export function ChangePlan({ client, orgId, documentId, answer, callers, changeI
     <section className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-3 text-label-sm" aria-label={t('specs.apiCallers.plan.title')} data-api-plan={state}>
       <h3 className="font-semibold">{t('specs.apiCallers.plan.title')}</h3>
       {state !== 'ready' && <p data-api-plan-state={state}>{t(PLAN_KEYS[state])}</p>}
-      {plan && (
-        <>
-          <p><PlanWords plan={plan} /></p>
-          {plan.note && <p className="whitespace-pre-wrap wrap-anywhere" dir="auto">{plan.note}</p>}
-          <p className={HINT}>{t('specs.apiCallers.plan.by', { person: nameOf(plan.updatedByName, t('specs.approvals.someone')), when: formatDateTime(plan.updatedAt) })}</p>
-        </>
-      )}
+      {plan && <PlanFacts plan={plan} />}
       {mayEdit && (
         <div className="flex flex-wrap gap-2">
           <SecondaryButton onClick={() => setOpen('edit')} data-api-plan-edit="">{t(plan ? 'specs.apiCallers.plan.change' : 'specs.apiCallers.plan.write')}</SecondaryButton>
@@ -76,7 +85,7 @@ export function ChangePlan({ client, orgId, documentId, answer, callers, changeI
         </div>
       )}
       {open === 'edit' && (
-        <PlanDialog client={client} orgId={orgId} documentId={documentId} plan={plan} told={whomTouched(callers)} changeIds={changeIds} onSaved={() => { setOpen(null); onChanged() }} onClose={() => setOpen(null)} />
+        <PlanDialog client={client} orgId={orgId} documentId={documentId} plan={plan} told={whomTouched(callers)} changeIds={changeIds} onSaved={() => { setOpen(null); onChanged() }} onClose={(isOld) => { setOpen(null); if (isOld) onChanged() }} />
       )}
       {open === 'remove' && (
         <ConfirmDialog
@@ -107,7 +116,8 @@ interface PlanDialogProps {
   told: readonly string[]
   changeIds: readonly string[]
   onSaved(): void
-  onClose(): void
+  /** `isOld`: the plan that the page shows is not the one there is. */
+  onClose(isOld: boolean): void
 }
 
 export function PlanDialog({ client, orgId, documentId, plan, told, changeIds, onSaved, onClose }: PlanDialogProps) {
@@ -120,7 +130,12 @@ export function PlanDialog({ client, orgId, documentId, plan, told, changeIds, o
   const [pressed, setPressed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<CallersProblem | null>(null)
+  /** What somebody else wrote since the dialog was opened, null when they took the plan away. */
+  const [theirs, setTheirs] = useState<Plan | null | undefined>(undefined)
+  /** The plan that this one takes the place of, as far as the person has seen it. */
+  const seenAt = useRef(plan?.updatedAt ?? null)
   const running = useRef(false)
+  const close = () => onClose(theirs !== undefined)
   const [today] = useState(() => todayOf(new Date()))
   const people = toldOf(names)
   const tooLong = people.find((one) => one.length > L.contactChars)
@@ -140,10 +155,13 @@ export function PlanDialog({ client, orgId, documentId, plan, told, changeIds, o
     setBusy(true)
     setProblem(null)
     try {
-      await client.call('specs.apiCallers.setPlan', { params: { orgId, documentId }, body: { version: version.trim(), due, told: people, note: note.trim() || null, changeIds: [...changeIds] } })
+      await client.call('specs.apiCallers.setPlan', { params: { orgId, documentId }, body: { version: version.trim(), due, told: people, note: note.trim() || null, changeIds: [...changeIds], seenAt: seenAt.current } })
       onSaved()
     } catch (error) {
-      setProblem(callersProblem(error))
+      const now = currentOf<Plan>(error)
+      setTheirs((before) => (now === undefined ? before : now))
+      if (now === undefined) setProblem(callersProblem(error))
+      else seenAt.current = now?.updatedAt ?? null
       running.current = false
       setBusy(false)
     }
@@ -157,11 +175,11 @@ export function PlanDialog({ client, orgId, documentId, plan, told, changeIds, o
       title={t(plan ? 'specs.apiCallers.plan.changeTitle' : 'specs.apiCallers.plan.writeTitle')}
       description={<p>{t('specs.apiCallers.plan.help')}</p>}
       busy={busy}
-      onClose={onClose}
+      onClose={close}
       onSubmit={() => void save()}
       actions={
         <>
-          <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>
+          <SecondaryButton onClick={close} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>
           <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-api-plan-save="">{t(busy ? 'specs.apiCallers.saving' : 'specs.apiCallers.save')}</PrimaryButton>
         </>
       }
@@ -181,6 +199,9 @@ export function PlanDialog({ client, orgId, documentId, plan, told, changeIds, o
         <textarea id={`${id}-note`} className={AREA} dir="auto" value={note} maxLength={L.planNoteChars} disabled={busy} onChange={(event) => setNote(event.target.value)} data-api-plan-note="" />
       </div>
       {!plan && told.length > 0 && <Notice tone="info">{t('specs.apiCallers.plan.proposed')}</Notice>}
+      {theirs !== undefined && !busy && (
+        <MeanwhileNotice words={t(theirs ? 'specs.apiCallers.plan.theirs' : 'specs.apiCallers.plan.theirsGone')}>{theirs && <PlanFacts plan={theirs} />}</MeanwhileNotice>
+      )}
       <SpecsProblemNotice problem={problem && { ...problem, field: undefined }} />
     </SettingsDialog>
   )

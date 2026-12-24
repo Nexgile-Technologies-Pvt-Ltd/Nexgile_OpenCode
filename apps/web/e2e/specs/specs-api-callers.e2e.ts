@@ -174,6 +174,23 @@ test('IMP-4: a log with user names is refused by the column; one without says wh
   await expect(cancel).toHaveAttribute('data-outside', '1')
   await expect(editor.locator('[data-api-caller="Night export"]')).toHaveCount(1)
 
+  // somebody else changes it while the dialog is open: what they wrote is shown, and goes only after a second Save
+  const night = editor.locator('[data-api-caller="Night export"]')
+  await night.locator('[data-api-caller-change]').click()
+  const owner = clientOf(team)
+  const documentId = contract.id
+  const stored = (await owner.call('specs.apiCallers.get', { params: { orgId: team.orgId, documentId } })).byHand.find((c) => c.name === 'Night export')!
+  await owner.call('specs.apiCallers.change', { params: { orgId: team.orgId, documentId, callerId: stored.id }, body: { name: stored.name, contact: '#nights', routes: stored.routes } })
+  await hand.locator('[data-api-caller-contact]').fill('#mine')
+  await hand.locator('[data-api-caller-save]').click()
+  await expect(hand.locator('[data-api-meanwhile="changed"]')).toContainText('#nights')
+  await expect(hand.locator('[data-api-meanwhile]')).toBeFocused()
+  await expectNoSeriousViolations(editor)
+  await expect(night).toContainText('#nights')
+  await hand.locator('[data-api-caller-save]').click()
+  await expect(hand).toHaveCount(0)
+  await expect(night).toContainText('#mine')
+
   await editor.setViewportSize({ width: 320, height: 700 })
   await expect.poll(() => sideways(editor)).toBeLessThanOrEqual(0)
   await expectNoSeriousViolations(editor, { include: '[data-api-callers]' })
@@ -260,6 +277,21 @@ test('IMP-4: the next spec takes a field away: the change names whom it touches,
   await plan.locator('[data-api-plan-save]').click()
   await expect(plan).toHaveCount(0)
   await expect(page.locator('[data-api-plan="ready"]')).toContainText('3.0')
+
+  // somebody else writes it while the dialog is open: theirs is shown, and stays when the person cancels
+  await page.locator('[data-api-plan-edit]').click()
+  await clientOf(team).call('specs.apiCallers.setPlan', { params: { orgId, documentId: next.contract.id }, body: { version: '4.0 of a colleague', due: day(-90), told: ['partners@shop.test'], changeIds: [] } })
+  await plan.locator('[data-api-plan-version]').fill('3.1')
+  await plan.locator('[data-api-plan-save]').click()
+  await expect(plan.locator('[data-api-meanwhile="changed"]')).toContainText('4.0 of a colleague')
+  await expectNoSeriousViolations(page)
+  await plan.getByRole('button', { name: en('specs.project.cancel') }).click()
+  await expect(page.locator('[data-api-plan]')).toContainText('4.0 of a colleague')
+  await page.locator('[data-api-plan-edit]').click()
+  await plan.locator('[data-api-plan-version]').fill('3.1')
+  await plan.locator('[data-api-plan-save]').click()
+  await expect(plan).toHaveCount(0)
+  await expect(page.locator('[data-api-plan="ready"]')).toContainText('3.1')
 
   // on the Impact tab too
   await openShown(page, team, `${specsPaths.spec(team.orgSlug, KEY, next.spec.slug)}/impact`, page.locator(`[data-spec-api="${NAME}"]`))

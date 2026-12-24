@@ -226,6 +226,11 @@ export const SetApiCallerBody = z.strictObject({
   routes: z.array(RouteId).max(L.routesPerCaller),
 })
 export type SetApiCallerBody = z.input<typeof SetApiCallerBody>
+export const ChangeApiCallerBody = SetApiCallerBody.extend({
+  /** Its `updatedAt` when the person began: once somebody else changed it, 409 `version_conflict` with it as `details.current`. */
+  seenAt: Timestamp.optional(),
+})
+export type ChangeApiCallerBody = z.input<typeof ChangeApiCallerBody>
 
 // ---- the import of a log ----
 
@@ -316,6 +321,11 @@ export const SetApiChangePlanBody = z.strictObject({
   note: z.string().trim().max(L.planNoteChars).nullable().optional(),
   /** The breaking changes that the person saw (`ContractChange.id`): one that comes later asks for another look at the plan. */
   changeIds: z.array(z.string().min(1).max(64)).max(1000),
+  /**
+   * The plan's `updatedAt` when the person began, null when there was none: once somebody else wrote, changed or removed it,
+   * 409 `version_conflict` with the plan as `details.current`.
+   */
+  seenAt: Timestamp.nullable().optional(),
 })
 export type SetApiChangePlanBody = z.input<typeof SetApiChangePlanBody>
 
@@ -425,7 +435,7 @@ export const SPECS_API_CALLER_ROUTES = {
     method: 'PUT',
     path: `${PATH}/callers/by-hand/:callerId`,
     params: DocumentParams.extend({ callerId: Id }),
-    body: SetApiCallerBody,
+    body: ChangeApiCallerBody,
     response: ApiCallerByHand,
     auth: 'session',
     scope: 'org',

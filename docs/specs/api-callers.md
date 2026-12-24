@@ -94,7 +94,8 @@ routes that the contract does not have are not kept.
 ## Callers by hand
 
 **Add a caller** is for a partner whom no log knows, with a contact, and the routes if you know them. A caller with the name of one in a log
-adds the contact to it. Write a team, a mailbox or a channel, not a person's private address.
+adds the contact to it. Write a team, a mailbox or a channel, not a person's private address. When somebody else changed the caller while you
+had it open, the dialog shows what they wrote. Save again to put yours in its place. The same goes for the plan below.
 
 ## What the list says
 

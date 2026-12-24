@@ -16,7 +16,7 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameOf } from '../approvals/model'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { HandCallerDialog } from './HandCallerDialog'
+import { CallerFacts, HandCallerDialog } from './HandCallerDialog'
 import { ImportLogDialog } from './ImportLogDialog'
 import { callersProblem, callsAt, CALLERS_FILTERS, dayWords, FILTER_KEYS, filterCounts, isCalled, lookProblem, missingOf, outsideAt, periodWords, routeWords, shownCallers, shownRoutes, whomToTell, type CallersFilter, type CallersProblem } from './model'
 import { FIELD, HINT, LINK, SMALL_BUTTON, TAG } from './parts'
@@ -82,7 +82,7 @@ export function ApiCallersView({ client, orgId, contract }: ApiCallersViewProps)
     <>
       <Callers callers={callers} asking={asking} problem={problem} said={said} onLook={(wake) => void look(wake)} onOpen={change} />
       {open?.dialog === 'log' && <ImportLogDialog client={client} orgId={orgId} documentId={contract.id} names={[...new Set(callers.logs.map((l) => l.name))]} onImported={() => void reload(true)} onClose={close} />}
-      {open?.dialog === 'caller' && <HandCallerDialog client={client} orgId={orgId} documentId={contract.id} caller={open.caller} routes={callers.routes} start={{ name: open.name, routes: open.routes }} onSaved={() => changed('specs.apiCallers.byHand.saved')} onGone={() => void reload(true)} onClose={close} />}
+      {open?.dialog === 'caller' && <HandCallerDialog client={client} orgId={orgId} documentId={contract.id} caller={open.caller} routes={callers.routes} start={{ name: open.name, routes: open.routes }} onSaved={() => changed('specs.apiCallers.byHand.saved')} onStale={() => void reload(true)} onClose={close} />}
       {open?.dialog === 'removeLog' && (
         <ConfirmDialog
           name="remove-api-log"
@@ -428,12 +428,7 @@ function ByHand({ caller, isInLog, mayEdit, onOpen }: { caller: ApiCallerByHand;
   const { t } = useTranslation()
   return (
     <li className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-1 px-3 py-2 text-label-sm" data-api-caller={caller.name}>
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <p className="min-w-0 wrap-anywhere"><bdi className="font-medium">{caller.name}</bdi> · {t('specs.apiCallers.contact', { contact: caller.contact })}</p>
-        <p className="min-w-0 text-foreground/70 wrap-anywhere">{caller.routes.length > 0 ? <span className="font-mono">{caller.routes.slice(0, 5).join(', ')}{caller.routes.length > 5 && <span className="font-sans"> {t('specs.contracts.compare.andRoutes', { count: caller.routes.length - 5 })}</span>}</span> : t(isInLog ? 'specs.apiCallers.byHand.ofLog' : 'specs.apiCallers.byHand.unknownRoutes')}</p>
-        {caller.note && <p className="min-w-0 whitespace-pre-wrap wrap-anywhere" dir="auto">{caller.note}</p>}
-        <p className={HINT}>{t('specs.apiCallers.byHand.changed', { person: nameOf(caller.updatedByName, t('specs.approvals.someone')), when: formatDateTime(caller.updatedAt) })}</p>
-      </div>
+      <CallerFacts caller={caller} isInLog={isInLog} />
       {mayEdit && (
         <div className="flex gap-3">
           <button type="button" className={SMALL_BUTTON} onClick={() => onOpen({ dialog: 'caller', caller })} aria-label={t('specs.apiCallers.byHand.changeOf', { name: caller.name })} data-api-caller-change="">{t('specs.apiCallers.byHand.change')}</button>

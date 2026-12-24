@@ -19,7 +19,7 @@ import {
   type ImportApiLogQuery,
 } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
-import { codeOf, detailNumber, detailString, invalidFields, reasonOf } from '../../shell/errors'
+import { codeOf, detailNumber, detailsOf, detailString, invalidFields, reasonOf } from '../../shell/errors'
 import { MISSING_KEYS as CODE_MISSING_KEYS } from '../impact/model'
 import { usesProblem } from '../code-uses/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -167,6 +167,12 @@ export function callersProblem(error: unknown): CallersProblem {
   }
   const { field: _, ...problem } = specsProblem(error)
   return problem.gone ? { key: 'specs.apiCallers.errors.gone', stale: true } : problem
+}
+/** What is there now, when somebody else wrote since the person began (null: it was taken away); undefined for any other refusal. */
+export function currentOf<T extends object>(error: unknown): T | null | undefined {
+  if (codeOf(error) !== 'version_conflict') return undefined
+  const { current } = detailsOf(error)
+  return typeof current === 'object' && current !== null ? (current as T) : null
 }
 /** A look can start the project's agent, which has reasons of its own not to. */
 export function lookProblem(error: unknown): CallersProblem {

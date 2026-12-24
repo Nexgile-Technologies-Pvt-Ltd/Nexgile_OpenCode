@@ -312,6 +312,24 @@ describe('callers by hand', () => {
     expect(await a.audit(id)).toEqual(['caller_added', 'log_imported', 'caller_changed', 'caller_added', 'caller_changed', 'caller_removed'])
   })
 
+  test('who changes one second sees what the first wrote, and replaces it only after that', async () => {
+    const { id } = await a.anApi()
+    const added = (await byHand(id, {})).body
+    const change = (contact: string, seenAt: string | undefined, who: Person) => a.x.call(who, 'PUT', `/contracts/${id}/callers/by-hand/${added.id}`, { name: 'Partner Portal', contact, routes: [], seenAt })
+    a.x.w.clock.now += 1000
+    const first = await change('#first', added.updatedAt, a.x.owner)
+    expect([first.status, first.body.contact]).toEqual([200, '#first'])
+    a.x.w.clock.now += 1000
+    const late = await change('#second', added.updatedAt, a.x.editor)
+    expect([code(late), late.body.error.details.current]).toEqual(['409 version_conflict', first.body])
+    expect((await a.callers(id)).byHand).toMatchObject([{ contact: '#first' }])
+    expect((await change('#second', first.body.updatedAt, a.x.editor)).body.contact).toBe('#second')
+    // two at the same moment: one of them is told
+    const { updatedAt } = (await a.callers(id)).byHand[0]!
+    a.x.w.clock.now += 1000
+    expect((await Promise.all([change('#a', updatedAt, a.x.owner), change('#b', updatedAt, a.x.editor)])).map((r) => r.status).sort()).toEqual([200, 409])
+  })
+
   test('nothing empty, over long or of several lines is taken; a script is text', async () => {
     const { id } = await a.anApi()
     for (const body of [{ name: '' }, { name: '  ' }, { name: 'x'.repeat(201) }, { name: 'a\nb' }, { contact: '' }, { contact: 'x'.repeat(201) }, { note: 'x'.repeat(1001) }, { routes: 'GET /orders' }, { routes: Array(201).fill('GET /orders') }]) {
@@ -381,6 +399,26 @@ describe('the plan of a breaking change', () => {
     expect((await a.approveDesign(specId)).body.error.details.contracts).toMatchObject([{ state: 'unknown' }])
     await plan(id)
     expect((await a.approveDesign(specId)).status).toBe(200)
+  })
+
+  test('who writes it second sees the plan of the first, and replaces it only after that', async () => {
+    const { id } = await breaking()
+    const write = (version: string, seenAt: string | null | undefined, who: Person = a.x.editor) => plan(id, { version, seenAt }, who)
+    const first = await write('2.0', null, a.x.owner)
+    expect(first.status).toBe(200)
+    a.x.w.clock.now += 1000
+    const late = await write('3.0', null)
+    expect([code(late), late.body.error.details.current]).toEqual(['409 version_conflict', first.body])
+    expect((await a.compare(id)).plan!.plan!.version).toBe('2.0')
+    const second = await write('3.0', first.body.updatedAt)
+    expect(second.body.version).toBe('3.0')
+    // somebody took it away
+    expect((await a.x.call(a.x.owner, 'DELETE', `/contracts/${id}/plan`)).status).toBe(204)
+    const gone = await write('3.1', second.body.updatedAt)
+    expect([code(gone), gone.body.error.details.current]).toEqual(['409 version_conflict', null])
+    expect((await a.compare(id)).plan!.plan).toBeNull()
+    // two at the same moment: one of them is told
+    expect((await Promise.all([write('4.0', null, a.x.owner), write('5.0', null)])).map((r) => r.status).sort()).toEqual([200, 409])
   })
 
   test('a day in the past is refused for a new plan, and stays where it was written before', async () => {

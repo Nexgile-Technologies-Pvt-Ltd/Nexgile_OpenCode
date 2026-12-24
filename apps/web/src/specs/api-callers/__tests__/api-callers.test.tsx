@@ -12,9 +12,11 @@ import { approvalProblem } from '../../approvals/model'
 import { Callers, CALLERS_SHOWN, ROUTES_SHOWN } from '../ApiCallersView'
 import { ChangeCallers, touchedWords } from '../ChangeCallers'
 import { ChangePlan, PLAN_KEYS, toldOf, whomTouched } from '../ChangePlan'
+import { CallerFacts } from '../HandCallerDialog'
 import { LogFields, LogPreview, PersonalColumns } from '../ImportLogDialog'
+import { MeanwhileNotice } from '../MeanwhileNotice'
 import {
-  bodyOf, callersProblem, callsAt, canCheck, FileGone, filterCounts, formFaults, formOf, importProblem, lookProblem, missingOf, PERSONAL_KEYS, queryOf, routesToChoose, routeWords, shownCallers, shownRoutes, todayOf, whomToTell, withColumn, type LogForm,
+  bodyOf, callersProblem, callsAt, canCheck, currentOf, FileGone, filterCounts, formFaults, formOf, importProblem, lookProblem, missingOf, PERSONAL_KEYS, queryOf, routesToChoose, routeWords, shownCallers, shownRoutes, todayOf, whomToTell, withColumn, type LogForm,
 } from '../model'
 import { ApisApproveView, planBlocks, SpecApisList } from '../SpecApis'
 
@@ -369,6 +371,19 @@ describe('refused requests', () => {
     expect(importProblem(new FileGone()).key).toBe('specs.apiCallers.import.fault.fileGone')
     // a reason that this version of the page does not know is not shown as a key
     expect(importProblem(problem('validation_failed', { reason: 'constructor' })).key).not.toContain('constructor')
+  })
+
+  test('who saves second sees what somebody else wrote, or that it was taken away', () => {
+    const theirs = plan({ version: '3.0 of a colleague', note: EVIL })
+    expect(currentOf(problem('version_conflict', { current: theirs }, 409))).toEqual(theirs)
+    expect(currentOf(problem('version_conflict', { current: null }, 409))).toBeNull()
+    expect(currentOf(problem('conflict', { reason: 'name_taken' }, 409))).toBeUndefined()
+    expect(currentOf(new Error('offline'))).toBeUndefined()
+    const shown = render(<MeanwhileNotice words={en('specs.apiCallers.byHand.theirs')}><CallerFacts caller={{ id: id(9), name: 'Night <b>export</b>', contact: '#nights', note: null, routes: [], updatedAt: AT, updatedByName: 'Dana Owner' }} /></MeanwhileNotice>)
+    for (const words of [en('specs.apiCallers.byHand.theirs'), 'Night <b>export</b>', '#nights', 'Dana Owner', en('specs.apiCallers.saveOver')]) expect(textOf(shown)).toContain(words)
+    // only the page knows whether a log has the name
+    expect(textOf(shown)).not.toContain(en('specs.apiCallers.byHand.unknownRoutes'))
+    expect(textOf(render(<MeanwhileNotice words={en('specs.apiCallers.plan.theirsGone')} />))).toBe(en('specs.apiCallers.plan.theirsGone'))
   })
 
   test('the name of a caller that is there already, limits, the switch and what was deleted', () => {
