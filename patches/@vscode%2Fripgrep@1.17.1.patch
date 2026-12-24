@@ -1,0 +1,42 @@
+diff --git a/lib/download.js b/lib/download.js
+index 903613429605883f93db0fabfd553e3ee7c5769e..e77ab6f25acbd7f8a486f259f3d8333d0a9125b2 100644
+--- a/lib/download.js
++++ b/lib/download.js
+@@ -133,6 +133,16 @@ function getApiUrl(repo, tag) {
+     return `https://api.github.com/repos/${repo}/releases/tags/${tag}`;
+ }
+ 
++/**
++ * Nexgile (#1125): where a release's file is downloaded from without the API.
++ * @param {string} repo
++ * @param {string} tag
++ * @param {string} assetName
++ */
++function getDownloadUrl(repo, tag, assetName) {
++    return `https://github.com/${repo}/releases/download/${tag}/${assetName}`;
++}
++
+ /**
+  * @param {{ force: boolean; token: string; version: string; }} opts
+  * @param {string} assetName
+@@ -158,7 +168,19 @@ async function getAssetFromGithubApi(opts, assetName, downloadFolder) {
+     }
+ 
+     console.log(`Finding release for ${opts.version}`);
+-    const release = await get(getApiUrl(REPO, opts.version), downloadOpts);
++    let release;
++    try {
++        release = await get(getApiUrl(REPO, opts.version), downloadOpts);
++    } catch (e) {
++        // Nexgile (#1125): the API answers 403 without a token once GitHub's hourly limit for the address is used up,
++        // and in a network that allows it for some repositories only (a Claude Code web session). The file of the
++        // release is refused by neither, so it is taken from its download address: the same file of the same release.
++        const direct = getDownloadUrl(REPO, opts.version, assetName);
++        console.log(`The GitHub API did not answer (${e.message}). Downloading from ${direct}`);
++        console.log(`Downloading to ${assetDownloadPath}`);
++        await download(direct, assetDownloadPath, { headers: { 'user-agent': 'vscode-ripgrep' } });
++        return assetDownloadPath;
++    }
+     let jsonRelease;
+     try {
+         jsonRelease = JSON.parse(release);

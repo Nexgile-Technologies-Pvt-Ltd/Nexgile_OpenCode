@@ -709,6 +709,7 @@
   "patchedDependencies": {
     "app-builder-lib@26.4.0": "patches/app-builder-lib@26.4.0.patch",
     "@tiptap/y-tiptap@3.3.3": "patches/@tiptap%2Fy-tiptap@3.3.3.patch",
+    "@vscode/ripgrep@1.17.1": "patches/@vscode%2Fripgrep@1.17.1.patch",
   },
   "overrides": {
     "cross-spawn": "7.1.2",
