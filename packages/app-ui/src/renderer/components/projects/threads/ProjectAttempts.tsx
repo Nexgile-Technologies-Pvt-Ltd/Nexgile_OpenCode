@@ -19,6 +19,7 @@ import { ArrowLeft, Check, Columns3, Play, Plus, Split, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
 import { Button } from '@/components/ui/button'
+import { formatUsd } from '@nexgile/shared/projects/usage'
 import { attemptRunsOn, attemptThreads, attemptsTotal, sideBySideCandidates, type AttemptsCard, type SideBySideColumn } from '@nexgile/shared/threads/attempts'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '@/components/ui/styled-dropdown'
 import { cardOutcome, type CardAction, type CardDecision } from '@nexgile/shared/threads/cards'
@@ -27,6 +28,9 @@ import type { PlannedAttempt, ProjectChatEntry, ThreadRecord } from '@nexgile/sh
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { StepItem } from './ThreadPane'
 import { TextWithCode } from './TextWithCode'
+
+/** An amount without its sign, which the texts have: cents, or 4 places below a cent, so that $0.004 is not $0.00. */
+const dollars = (usd: number) => formatUsd(usd).slice(1)
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 const STATE_COLORS: Record<ThreadState, BadgeColor> = {
@@ -65,7 +69,7 @@ function useAttemptLine(): (attempt: PlannedAttempt) => string {
 
 function useCost(): (usd: number | undefined) => string {
   const { t } = useTranslation()
-  return (usd) => (usd === undefined ? t('threads.attempts.costUnknown') : t('threads.attempts.cost', { usd: usd.toFixed(2) }))
+  return (usd) => (usd === undefined ? t('threads.attempts.costUnknown') : t('threads.attempts.cost', { usd: dollars(usd) }))
 }
 
 /** The attempts card: each attempt and its expected cost, the total and the basis; Start; then each attempt live and Compare. */
@@ -109,7 +113,7 @@ export function AttemptsCardView({ card, decisions, threads, onAction, onOpen, o
       </ol>
       <p className="text-label-sm text-tertiary" data-testid="attempts-basis">
         {[
-          total !== undefined ? t('threads.attempts.total', { usd: total.toFixed(2) }) : undefined,
+          total !== undefined ? t('threads.attempts.total', { usd: dollars(total) }) : undefined,
           t(BASIS_KEYS[card.basis.kind], { count: card.basis.count }),
         ].filter(Boolean).join(' ')}
       </p>
@@ -287,7 +291,7 @@ function SideBySideColumnView({ workspaceId, projectSlug, thread, column, onOpen
           )}
         </div>
         <p className="text-label-sm text-tertiary">
-          {[attempt ? t('threads.attempts.attempt', { index: attempt.index }) : undefined, runsOn, thread.profile?.effort ? t('threads.attempts.effort', { effort: thread.profile.effort }) : undefined, spent !== undefined ? t('threads.sideBySide.spent', { usd: spent.toFixed(2) }) : undefined].filter(Boolean).join(' · ')}
+          {[attempt ? t('threads.attempts.attempt', { index: attempt.index }) : undefined, runsOn, thread.profile?.effort ? t('threads.attempts.effort', { effort: thread.profile.effort }) : undefined, spent !== undefined ? t('threads.sideBySide.spent', { usd: dollars(spent) }) : undefined].filter(Boolean).join(' · ')}
         </p>
         {attempt?.keptAt && <Info_Badge color="success" data-testid="attempt-kept">{t('threads.attempts.kept')}</Info_Badge>}
         {canKeep && (
