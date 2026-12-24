@@ -45,7 +45,7 @@ settings.
 
 **Account → Notifications** has a switch for each kind of notification: **In the app** and **Email**.
 
-- **Settings for**: **All organisations** is your default. Choose one organisation to set it differently there; the
+- **Settings for**: **All spaces** is your default. Choose one organisation to set it differently there; the
   page then says that organisation has settings of its own, and **Reset to my default** goes back to your default.
 - A change is saved at once and "Saved" shows; if saving fails, the switch goes back and a message says so.
 - Some emails are always sent because your account needs them (an API token about to expire, a suspended

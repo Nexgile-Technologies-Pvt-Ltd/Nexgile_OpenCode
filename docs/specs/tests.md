@@ -726,8 +726,8 @@ organisation's [network access list](../cloud/organisations-and-roles.md) (Setti
 optionally the environment of the project's `.nexgile/browser.json` whose test accounts it may use and setup notes
 (test data, what to know about the environment; at most 4,000 characters). By default it takes every Untested
 execution you may record (yours and those given to nobody; all of them for the run's owner or a project admin); you can
-name some instead. One agent run at a time per project. The address must be a test system When the test run is [for one variant](variants.md#tests) (SCP-10), the
-([Never on production](#never-on-production)).
+name some instead. One agent run at a time per project. The address must be a test system
+([Never on production](#never-on-production)). When the test run is [for one variant](variants.md#tests) (SCP-10), the
 agent is told which, and records **Blocked** where the environment shows another one that it cannot change.
 
 For each execution the agent reads the case, sets up its preconditions through the app's own pages, follows the steps,

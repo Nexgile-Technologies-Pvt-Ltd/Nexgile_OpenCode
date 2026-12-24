@@ -5,6 +5,9 @@
  * (`pages/index.ts`) are checked per role as the acceptance criteria list them.
  */
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { ORG_ROLES, PERSONAL_SPACE_BLOCKED_ACTIONS, ROLE_ACTIONS, type OrgRole } from '@nexgile/platform-client'
 import { DEFAULT_PAGE_ORDER, KNOWN_PAGE_ORDER, OrgSettingsRegistry, pageAllowed, pageOrder, PENDING_PAGES, roleRank, settingsPath, type OrgSettingsPageDef } from '../registry'
 import { orgSettingsRegistry } from '../pages'
@@ -97,6 +100,16 @@ describe("the web app's pages (pages/index.ts)", () => {
     expect(ids(orgSettingsRegistry.allowedPages('viewer'))).toEqual(readOnly)
     // ADR 0014: the owner of a personal space sees an owner's pages without Members, Guests (SGN-2.2) and Single sign-on
     expect(ids(orgSettingsRegistry.allowedPages('owner', true))).toEqual(owner.filter(id => !['members', 'guests', 'sso'].includes(id)))
+  })
+
+  test('docs/cloud/organisation-settings.md: its table has a row for each page, in the order of the menu, and says who sees it', () => {
+    const doc = readFileSync(join(import.meta.dir, '../../../../../docs/cloud/organisation-settings.md'), 'utf8').replace(/\r\n/g, '\n')
+    const table = doc.slice(doc.indexOf('## What each role sees'), doc.indexOf('\n## General'))
+    const rows = [...table.matchAll(/^\| (.+?) \|$/gm)].map(m => m[1]!.split(' | ')).filter(cells => cells[0] !== 'Page')
+    const roles: OrgRole[] = ['owner', 'admin', 'editor', 'viewer']
+    expect(rows.map(cells => ({ page: cells[0], sees: roles.filter((_, i) => cells[i + 1] !== 'not shown') }))).toEqual(
+      orgSettingsRegistry.all().map(def => ({ page: (en as Record<string, string>)[def.titleKey], sees: roles.filter(role => pageAllowed(def, role)) })),
+    )
   })
 
   test('General, Members, Workspaces, Git and Secrets are registered, each with a title key under web.settings and a page module', async () => {

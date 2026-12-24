@@ -231,7 +231,7 @@ nothing to rename, hand over, leave or delete (`apps/web/src/settings/registry.t
 An owner or admin invites an email address with a role. The answer holds `acceptUrl`,
 `<PLATFORM_PUBLIC_URL>/invite#token=<token>`. The token is 32 random bytes (base64url); only its SHA-256 is stored.
 It sits after `#` because browsers never send the fragment to a server: it does not appear in access logs, proxies or
-`Referer` headers. Until PLT-12 sends emails, the inviter copies the link. An invitation expires 7 days after it is made
+`Referer` headers. The invited address gets the link by email, and the inviter can copy it. An invitation expires 7 days after it is made
 or resent; a new invitation for the same address replaces the open one; inviting a member is 409
 `already_member`. Create and resend refuse `Idempotency-Key`, because the answer holds the token, which is never
 stored.

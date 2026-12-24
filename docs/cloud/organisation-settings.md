@@ -17,15 +17,25 @@ a wide screen the pages are listed on the left; on a phone, pick one from the li
 |---|---|---|---|---|
 | General | change, transfer, delete | change | read only | read only |
 | Data | export, download your own exports | as owner | not shown | not shown |
-| Members | invite, change roles, remove | invite, change roles, remove (not owners) | read only | read only |
+| Members | invite, change roles, remove, pass on | invite, change roles, remove, pass on (not owners) | read only | read only |
+| Guests | who is a guest, end an access, the rules for guests | as owner | not shown | not shown |
 | Workspaces | the workspaces you own or were added to; Stop and Delete for any workspace | as owner | the workspaces you were added to | as editor |
 | Git | install, remove, refresh | as owner | read only | read only |
 | Secrets | add, replace, delete | as owner | not shown | not shown |
+| AI | shared AI connections, the rules for AI | as owner | read only | read only |
+| Network access | the hosts workspaces may reach | as owner | not shown | not shown |
+| Single sign-on | domains, identity providers, enforcement | not shown | not shown | not shown |
 | API tokens | service tokens up to Admin, revoke any member's token | as owner | not shown | not shown |
 | Usage and plan | the plan, the meters, day by day, CSV export | as owner | the plan only | the plan only |
 | Billing | the subscription, plans, billing email | not shown | not shown | not shown |
 | Audit log | read, filter, export | as owner | not shown | not shown |
 | Activity | the organisation's activity, and the workspaces you can open | as owner | as owner | as owner |
+| Knowledge | the organisation's knowledge files and the rules for files | as owner | read only | read only |
+| Connections | the document systems knowledge is read from | as owner | not shown | not shown |
+| Files nobody can read | the copies whose readers are not known, with the reason | as owner | not shown | not shown |
+| Automations | pause and resume every automation | as owner | read only | read only |
+
+A [personal space](organisations-and-roles.md) has no Members, Guests or Single sign-on: it has one person.
 
 The server decides every action. If your role changes while a page is open, the page shows "You are not allowed to do
 this" for what you can no longer do. An address of a page your role cannot see says the same.
@@ -79,6 +89,19 @@ after it was made.
 - The page reads the lists again every 20 seconds and when you come back to the tab, so an accepted invitation shows
   without a reload.
 - A link to `/o/<organisation>/settings/members#invite` opens the Invite dialog directly.
+
+- **Pass on** in a person's row, and the list **Remove** shows first, give what the person looks after to somebody else
+  ([passing things on](../specs/handover.md)).
+- **Last day** lets a member's access end by itself on a day you choose ([guests](../specs/guests.md#the-last-day-of-a-member)).
+- **Deputies**: who stands in for whom while somebody is away ([deputies](../specs/deputies.md)).
+
+## Guests
+
+Owners and admins see everybody from outside who can open something here, and every open invitation: the person, their mail
+domain, what they may see, until when and when they were last here. Filter by mail domain, and end one access, several or a
+whole domain. **Past** lists those whose access is over. Under **Rules for guests** you turn guests off, name the mail domains
+they may come from, allow them beside your own sign-in, choose how often somebody has to confirm that they still need their
+access, and whether they may use the agent. Guests are invited in Specs: [guests](../specs/guests.md).
 
 ## Workspaces and who can open them
 
@@ -153,6 +176,24 @@ the browser or language servers.
 
 The audit log records each change (`secret.created`, `secret.updated`, `secret.deleted`, with the name, scope and
 kind) and each delivery to a workspace (`secret.delivered`, names only). It never records a value.
+
+## AI
+
+The AI connections the organisation shares with its workspaces, and the rules for AI: which models and MCP servers may be used,
+the permissions a new session starts with, whether members may add AI connections of their own, and whether the agent may
+search the web and look at pictures. Everybody reads the page; only owners and admins change it, and only they see the last
+four characters of a key. More in [organisation AI settings](organisation-ai.md).
+
+## Network access
+
+The hosts the organisation's cloud workspaces may reach besides the built-in ones, one to a line (`api.example.com`, or
+`*.example.com` for every name below it). A server that tests are run against, an MCP server or a package registry has to be
+listed here. A workspace takes the change when it next starts.
+
+## Single sign-on
+
+Owners let members sign in through the company's identity provider and, with enforcement, make it the only way in: the domains,
+the providers and what each does are in [single sign-on](single-sign-on.md).
 
 ## API tokens
 
@@ -239,3 +280,18 @@ organisation's own changes, and threads and tasks that finished or failed in wor
 - Activity in a workspace shows only to the people who can open that workspace (its owner and the people on its
   access list). Others never receive it.
 - A finished thread links to the workspace, on the thread's session, when you can open it.
+
+## Knowledge, Connections and Files nobody can read
+
+- **Knowledge**: files and notes that every project of the organisation can use, such as a glossary or coding rules, and what
+  happens to secrets, personal data and recordings in files ([knowledge](../specs/knowledge.md)).
+- **Connections**: the systems knowledge is read from, such as SharePoint, Confluence or Jira
+  ([knowledge sources](../specs/knowledge-sources.md)).
+- **Files nobody can read**: copies that are closed to everybody, because Nexgile could not find out who may read them in the
+  system they come from, with the reason for each and what to do.
+
+## Automations
+
+**Pause all automations** stops every automation of the organisation: new runs are skipped, and those that are queued or running
+are cancelled within a minute. Each project's Automations page says that they are paused. **Resume** lets them run again. Every
+member sees whether they run ([automations](../specs/automations.md)).
