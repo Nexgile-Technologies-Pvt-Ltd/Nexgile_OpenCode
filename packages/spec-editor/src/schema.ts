@@ -104,7 +104,7 @@ function documentNode(kind: SpecDocumentKind) {
 }
 
 /** Code spans may sit inside bold, italic, strike and links (TipTap's Code excludes every other mark). */
-const SpecCode = Code.extend({ excludes: '' })
+const SpecCode = Code.extend({ excludes: '', addPasteRules: () => [] })
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -120,6 +120,37 @@ declare module '@tiptap/core' {
  * starts nor ends with a space, as the codec reads it (`== two ==` stays text).
  */
 export const HIGHLIGHT_INPUT = /(?:^|\s)(==([^=\s](?:[^=]*[^=\s])?)==)$/
+
+const between = (mark: string, not: string): RegExp => new RegExp(`(?:^|\\s)(${mark}([^${not}\\s](?:[^${not}]*[^${not}\\s])?)${mark})$`)
+
+/**
+ * What typed Markdown makes bold, italic or struck out: marks that touch the words, as in Markdown and as the codec reads
+ * them. TipTap's own rules take a space beside a mark too, and "5 * 3 = 15 and 4 * 2 = 8" lost both its stars.
+ */
+export const TYPED_MARKS: Readonly<Record<string, readonly RegExp[]>> = {
+  [N.bold]: [between('\\*\\*', '*'), between('__', '_')],
+  [N.italic]: [between('\\*', '*'), between('_', '_')],
+  [N.strike]: [between('~~', '~')],
+}
+
+/**
+ * StarterKit with those rules. Its marks read nothing in a paste: Markdown as plain text is the smart paste's to read, and
+ * in the HTML of a page stars and underscores are text (`__init__`, a sum).
+ */
+const SpecStarterKit = StarterKit.extend({
+  addExtensions() {
+    return (this.parent?.() ?? []).map((extension) => {
+      const rules = TYPED_MARKS[extension.name]
+      if (!rules || !(extension instanceof Mark)) return extension
+      return extension.extend({
+        addInputRules() {
+          return rules.map((find) => markInputRule({ find, type: this.type }))
+        },
+        addPasteRules: () => [],
+      })
+    })
+  },
+})
 
 /**
  * A text highlight (EDT-5), drawn as `<mark>` and written `==text==` (the inline codec reads `==` like `~~`: a run of
@@ -474,7 +505,7 @@ export function specEditorExtensions(kind: SpecDocumentKind): AnyExtension[] {
   if (kindIsSource(kind)) return [documentNode(kind), PlainText, SpecSource, suggestionMark(N.suggestionInsert, 'ins'), suggestionMark(N.suggestionDelete, 'del')]
   const extensions: AnyExtension[] = [
     documentNode(kind),
-    StarterKit.configure({
+    SpecStarterKit.configure({
       document: false,
       codeBlock: false,
       code: false,

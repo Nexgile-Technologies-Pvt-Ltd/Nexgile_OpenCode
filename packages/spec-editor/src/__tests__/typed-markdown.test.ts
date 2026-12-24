@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 import { Editor, type JSONContent } from '@tiptap/core'
+import { EditorState } from '@tiptap/pm/state'
 import { serializeSpecDoc } from '../codec.ts'
 import { N } from '../nodes.ts'
 import { specEditorExtensions } from '../schema.ts'
@@ -68,3 +69,35 @@ describe('a typed block of code', () => {
     expect(typed('```js ', [{ type: 'bulletList', content: [{ type: 'listItem', content: [paragraph('')] }] }]).editor.state.doc.firstChild!.type.name).toBe('bulletList')
   })
 })
+
+describe('typed bold, italic and struck out words', () => {
+  const marksOf = (keys: string): string[] => {
+    const found: string[] = []
+    typed(keys).editor.state.doc.descendants((node) => void found.push(...node.marks.map((mark) => `${mark.type.name}:${node.textContent}`)))
+    return found
+  }
+
+  it('need marks that touch the words', () => {
+    expect(marksOf('**bold** and __too__, *slanted* and _too_, ~~gone~~')).toEqual(['bold:bold', 'bold:too', 'italic:slanted', 'italic:too', 'strike:gone'])
+    expect(marksOf('a **word or two** b')).toEqual(['bold:word or two'])
+    expect(typed('*a* b').markdown).toBe('_a_ b\n')
+  })
+
+  it('leave sums, ranges and names as they are typed', () => {
+    for (const text of ['5 * 3 = 15 and 4 * 2 = 8 done', '2 ** 3 and 4 ** 5 done', '~~ 7 ~~ or 8 ~~ 9', 'a _ b _ c', 'snake_case_name', '5* for 6* people', '** a** b', '**a ** b']) {
+      const { editor } = typed(text)
+      expect(marksOf(text)).toEqual([])
+      expect(editor.state.doc.textContent).toBe(text)
+    }
+  })
+})
+
+it('a paste from a page keeps its stars, underscores and backticks: its formatting is in its HTML', () => {
+  const text = '5 * 3 = 15 and 4 * 2 = 8, __init__, *args, `x` and ~~ 7 ~~'
+  const { editor } = typed('')
+  // without a page the editor's own state runs no plugins: this one does, as in a browser
+  const state = EditorState.create({ doc: editor.state.doc, plugins: editor.extensionManager.plugins })
+  const pasted = state.apply(state.tr.insertText(text, 1).setMeta('uiEvent', 'paste').setMeta('paste', true))
+  expect(pasted.doc.textContent).toBe(text)
+})
+

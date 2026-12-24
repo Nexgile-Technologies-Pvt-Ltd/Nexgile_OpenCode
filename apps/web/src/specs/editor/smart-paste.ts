@@ -15,9 +15,9 @@
  * - **HTML of a page or a document** keeps its own formatting; what the schema has no mark for (raised and lowered
  *   text, a task list's boxes) and what is no list to a browser (Word's) is put right first (`pasted-html.ts`).
  *
- * Both paste without TipTap's `uiEvent: 'paste'`, so its paste rules (StarterKit's `**bold**` and the like) do not read
- * the pasted text again: a plain paste keeps `**` as typed, and a Markdown paste was read by the codec already (an
- * escaped `\*\*` in it is text).
+ * No paste rule of TipTap reads a pasted text again (the schema has none for `**bold**` and the like, and both paste
+ * without its `uiEvent: 'paste'`): a plain paste keeps `**` as typed, and a Markdown paste was read by the codec already
+ * (an escaped `\*\*` in it is text).
  *
  * Suggesting keeps its own paste (SPC-04: a paste is typed text there), so this plugin does nothing while it runs, and
  * nothing in a code block, raw block or front matter (ProseMirror pastes text there), or in a table (EDT-4: SPC-15's
