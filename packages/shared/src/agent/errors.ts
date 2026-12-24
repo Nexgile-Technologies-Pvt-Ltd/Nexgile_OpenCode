@@ -411,6 +411,29 @@ export function keyProxyRefusalReason(text: string): string | null {
   }
 }
 
+/** An HTTP status named as one: at the start of the text, or after "status", "HTTP" or "error". */
+const STATUS_PATTERN = /(?:^\s*|\b(?:status(?:\s+code)?|http(?:\/\d(?:\.\d)?)?|error)[\s:=(]+)([45]\d\d)\b/i;
+
+/**
+ * Whether an error's text names one of these HTTP statuses. Where it names a status as such ("404: {…}", "API Error:
+ * 503"), only that one counts: a request of 140250 tokens is no unpaid account.
+ */
+export function namesHttpStatus(text: string, ...codes: number[]): boolean {
+  const status = STATUS_PATTERN.exec(text)?.[1];
+  return status ? codes.includes(Number(status)) : codes.some(code => new RegExp(`\\b${code}\\b`).test(text));
+}
+
+/** An account without money, also under another status than 402: Anthropic answers 400, OpenAI 429. */
+const UNPAID_PATTERN = /\bcredit balance is too low\b|\binsufficient (?:balance|credits?|funds)\b|\binsufficient_quota\b/;
+
+/** How the providers say that they do not know a model: OpenAI's, DeepSeek's, Ollama's, Google's and Anthropic's words. */
+const UNKNOWN_MODEL_PATTERN = /\bmodel_not_found\b|\bmodels?(?:\/[\w.:@-]+|:?\s+[`'"][\w./:@-]+[`'"]|:?\s+[\w./:@-]*[\d./:-][\w./:@-]*)?\s+(?:(?:is|was|does|do)\s+)?not\s+(?:found|exist)\b|\bnot_found_error\b.{0,40}"message"\s*:\s*"model:/i;
+
+/** Whether an error's text says that the provider does not know the model. */
+export function saysUnknownModel(text: string): boolean {
+  return UNKNOWN_MODEL_PATTERN.test(text);
+}
+
 /**
  * Parse an error and return a typed AgentError with user-friendly info
  */
@@ -438,6 +461,8 @@ export function parseError(
     return { code: 'invalid_credentials', ...ERROR_DEFINITIONS.invalid_credentials, message: refusal, canRetry: false, originalError: errorMessage, providerInfo };
   }
 
+  const hasStatus = (...codes: number[]) => namesHttpStatus(fullErrorText, ...codes);
+
   // Detect error type from message/status
   let code: ErrorCode = 'unknown_error';
 
@@ -462,7 +487,7 @@ export function parseError(
     // refusals without these broad fallbacks.
   ) {
     code = 'model_no_tool_support';
-  } else if (lowerMessage.includes('is not a valid model') || lowerMessage.includes('model not found') || lowerMessage.includes('invalid model') || lowerMessage.includes('model identifier is invalid')) {
+  } else if (lowerMessage.includes('is not a valid model') || lowerMessage.includes('model not found') || lowerMessage.includes('invalid model') || lowerMessage.includes('model identifier is invalid') || saysUnknownModel(fullErrorText)) {
     code = 'invalid_model';
   // HTML-intercepted responses (proxy/firewall/captive portal).
   // Must be checked BEFORE status codes: a 502 Cloudflare page or 401 proxy login
@@ -470,22 +495,22 @@ export function parseError(
   } else if (isLikelyProxyInterception(lowerMessage)) {
     code = 'proxy_error';
   // Check for specific HTTP status codes or patterns
-  } else if (lowerMessage.includes('402') || lowerMessage.includes('payment required')) {
+  } else if (hasStatus(402) || UNPAID_PATTERN.test(lowerMessage) || lowerMessage.includes('payment required')) {
     code = 'billing_error';
-  } else if (lowerMessage.includes('401') || lowerMessage.includes('unauthorized') || lowerMessage.includes('invalid api key') || lowerMessage.includes('invalid x-api-key') || lowerMessage.includes('authentication failed') || lowerMessage.includes('token is expired') || lowerMessage.includes('token expired')) {
+  } else if (hasStatus(401) || lowerMessage.includes('unauthorized') || lowerMessage.includes('invalid api key') || lowerMessage.includes('invalid x-api-key') || lowerMessage.includes('authentication failed') || lowerMessage.includes('token is expired') || lowerMessage.includes('token expired')) {
     // Distinguish between API key and OAuth errors
     if (lowerMessage.includes('oauth') || lowerMessage.includes('token') || lowerMessage.includes('session')) {
       code = 'expired_oauth_token';
     } else {
       code = 'invalid_api_key';
     }
-  } else if (lowerMessage.includes('429') || lowerMessage.includes('rate limit') || lowerMessage.includes('too many requests')) {
+  } else if (hasStatus(429) || lowerMessage.includes('rate limit') || lowerMessage.includes('too many requests')) {
     code = 'rate_limited';
-  } else if (lowerMessage.includes('500') || lowerMessage.includes('502') || lowerMessage.includes('503') || lowerMessage.includes('504') || lowerMessage.includes('529') || lowerMessage.includes('internal server error') || lowerMessage.includes('service unavailable') || lowerMessage.includes('overloaded')) {
+  } else if (hasStatus(500, 502, 503, 504, 529) || lowerMessage.includes('internal server error') || lowerMessage.includes('service unavailable') || lowerMessage.includes('overloaded')) {
     code = 'service_error';
   } else if (lowerMessage.includes('network') || lowerMessage.includes('econnrefused') || lowerMessage.includes('enotfound') || lowerMessage.includes('fetch failed') || lowerMessage.includes('connection')) {
     code = 'network_error';
-  } else if (lowerMessage.includes('mcp') && (lowerMessage.includes('auth') || lowerMessage.includes('401'))) {
+  } else if (lowerMessage.includes('mcp') && (lowerMessage.includes('auth') || hasStatus(401))) {
     code = 'mcp_auth_required';
   } else if (
     lowerMessage.includes('image') &&
@@ -493,6 +518,9 @@ export function parseError(
     (lowerMessage.includes('exceed') || lowerMessage.includes('too large'))
   ) {
     code = 'image_too_large';
+  } else if (lowerMessage.includes('malformed server-sent event')) {
+    // The provider's stream holds what is no answer: its fault, and the next answer is most often whole
+    code = 'provider_error';
   } else if (lowerMessage.includes('exited with code') || lowerMessage.includes('process exited')) {
     // SDK subprocess crashed - likely auth/setup issue
     // Check if the error contains more specific info
@@ -501,7 +529,7 @@ export function parseError(
     } else {
       code = 'service_error';
     }
-  } else if (lowerMessage.includes('invalid_request_error') || lowerMessage.includes('400 ')) {
+  } else if (lowerMessage.includes('invalid_request_error') || hasStatus(400, 404, 422)) {
     // Generic Anthropic-style API validation failures (cache_control ordering, malformed
     // payloads, etc.). Lands here only after all the more specific branches above have
     // declined; better than falling through to "unknown_error" which hides the message.
@@ -607,18 +635,19 @@ export class AgentEndedAtStart extends Error {
   }
 }
 
-/** What only the owner of a connection's key can repair, not who chats with it. */
+/** What only who looks after a shared connection can repair, not who chats with it. */
 const SHARED_CONNECTION_MESSAGES: Partial<Record<ErrorCode, string>> = {
   invalid_api_key: 'The provider rejected the API key of this AI connection.',
   invalid_credentials: 'The credentials of this AI connection are missing or invalid.',
   expired_oauth_token: 'The sign-in of this AI connection has expired.',
   billing_error: 'The account behind this AI connection has a billing issue.',
   data_policy_error: "The data policy of this AI connection's account does not allow this model.",
+  invalid_model: 'The provider does not know this model.',
 };
 
 /**
  * The error of a connection the organisation shares. Its key and its account are the organisation's:
- * the person in the chat can neither pay the bill nor replace the key, so they are told who can
+ * the person in the chat can neither pay the bill, replace the key nor change its models, so they are told who can
  * instead of being sent to their own settings. Every other error stays as it is.
  */
 export function sharedConnectionError(error: AgentError): AgentError {
@@ -626,9 +655,11 @@ export function sharedConnectionError(error: AgentError): AgentError {
   if (!problem) return error;
   // The cloud's key proxy names its own reason (RUN-23), which says more than the code does
   const reason = keyProxyRefusalReason(error.originalError ?? '') ?? problem;
+  // The connection's other models still answer
+  const instead = error.code === 'invalid_model' ? 'choose another model' : 'choose a model of another connection';
   return {
     ...error,
-    message: `${reason} Your organisation shares this connection: ask an organisation admin to repair it in the organisation's AI settings, or choose a model of another connection.`,
+    message: `${reason} Your organisation shares this connection: ask an organisation admin to repair it in the organisation's AI settings, or ${instead}.`,
     actions: [{ key: 'r', label: 'Retry', action: 'retry' }],
   };
 }

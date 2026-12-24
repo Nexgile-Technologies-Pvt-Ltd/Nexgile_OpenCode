@@ -121,6 +121,41 @@ describe('the Claude backend: a credential the cloud\'s key proxy refused (RUN-2
   })
 })
 
+// Found on 24 Dec 2026 with a model that misbehaves on purpose (#1113)
+describe('parseError: the status and the model a provider names', () => {
+  it('a model the provider does not know is one, in the words of each provider', () => {
+    for (const text of [
+      '404: {"message":"The model `gpt-9` does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}',
+      '404: {"message":"The model `qwen3-coder.1` does not exist","type":"invalid_request_error","code":null}',
+      '400: {"message":"Model Not Exist","type":"invalid_request_error","code":"invalid_request_error"}',
+      '404 {"type":"error","error":{"type":"not_found_error","message":"model: claude-9"}}',
+      "404 model 'qwen3' not found",
+      'model qwen3 not found',
+      'models/gemini-9 is not found for API version v1beta',
+    ]) expect([text, parseError(new Error(text)).code]).toEqual([text, 'invalid_model'])
+    expect(parseError(new Error('400: {"message":"tool_result: the tool the model called was not found","type":"invalid_request_error"}')).code).toBe('invalid_request')
+  })
+
+  it('only a status is a status: the numbers of a refused request are none', () => {
+    for (const text of [
+      '400: {"message":"This model\'s maximum context length is 65536 tokens. However, you requested 140250 tokens.","type":"invalid_request_error"}',
+      '400: {"message":"max_tokens must be at most 8192, got 50000 (model scripted-0dee5000)","type":"invalid_request_error"}',
+      '400: {"message":"messages.401: content is empty","type":"invalid_request_error"}',
+    ]) expect([text, parseError(new Error(text)).code]).toEqual([text, 'invalid_request'])
+    for (const [text, code] of [
+      ['402: {"message":"Insufficient Balance"}', 'billing_error'],
+      ['400: {"message":"Your credit balance is too low to access the Anthropic API.","type":"invalid_request_error"}', 'billing_error'],
+      ['429: {"message":"You exceeded your current quota","code":"insufficient_quota"}', 'billing_error'], ['422: {"message":"messages: field required"}', 'invalid_request'],
+      ['401 invalid', 'invalid_api_key'], ['API Error: 429 slow down', 'rate_limited'],
+      ['Request failed with status code 503', 'service_error'], ['HTTP/1.1 529', 'service_error'], ['The provider answered 500', 'service_error'],
+    ] as const) expect([text, parseError(new Error(text)).code]).toEqual([text, code])
+  })
+
+  it('an answer that is no answer is the provider\'s fault, and can be asked for again', () => {
+    expect(parseError(new Error('Error reading response: malformed server-sent event JSON.'))).toMatchObject({ code: 'provider_error', canRetry: true })
+  })
+})
+
 describe('sharedConnectionError', () => {
   it('tells the person who can repair the organisation\'s key or account, and sends nobody to their own settings', () => {
     for (const code of ['billing_error', 'invalid_api_key', 'invalid_credentials', 'expired_oauth_token', 'data_policy_error'] as const) {
@@ -130,6 +165,11 @@ describe('sharedConnectionError', () => {
       expect(shared.message).not.toMatch(/Your (account|API key|session)/)
       expect(shared.actions.map(action => action.action)).toEqual(['retry'])
     }
+  })
+
+  it('a model the provider does not know: the admin repairs the list, the other models still answer', () => {
+    const shared = sharedConnectionError(createAgentError('invalid_model', 'raw'))
+    expect(shared.message).toBe("The provider does not know this model. Your organisation shares this connection: ask an organisation admin to repair it in the organisation's AI settings, or choose another model.")
   })
 
   it('keeps the reason the key proxy names', () => {

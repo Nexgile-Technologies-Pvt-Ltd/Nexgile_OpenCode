@@ -172,6 +172,14 @@ describe('validateSetupTestInput', () => {
 // ============================================================
 
 describe('parseTestConnectionError', () => {
+  it('names a model the provider does not know, whatever numbers its name has (#1113)', () => {
+    const notFound = 'Model not found. Check the model name and try again.'
+    expect(parseTestConnectionError('400: {"message":"Model Not Exist","type":"invalid_request_error"}')).toBe(notFound)
+    expect(parseTestConnectionError('404: {"message":"The model `release-4010` does not exist"}')).toBe(notFound)
+    expect(parseTestConnectionError('404: page')).toBe('API endpoint not found. Check the URL.')
+    expect(parseTestConnectionError('400: {"message":"max_tokens is 40100, at most 8192"}')).toBe('400: {"message":"max_tokens is 40100, at most 8192"}')
+  })
+
   it('says who has the problem when the provider wants money or is down (#1151)', () => {
     expect(parseTestConnectionError('402 {"error":{"message":"Insufficient Balance"}}')).toContain('asks for payment')
     expect(parseTestConnectionError('503 Service Unavailable')).toContain('has a problem right now')

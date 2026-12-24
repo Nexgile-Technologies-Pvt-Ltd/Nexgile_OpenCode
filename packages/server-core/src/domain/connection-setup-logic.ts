@@ -5,6 +5,7 @@
  * No dependency on ipcMain, sessionManager, credential manager, or file I/O.
  */
 
+import { namesHttpStatus, saysUnknownModel } from '@nexgile/shared/agent'
 import type { ModelDefinition } from '@nexgile/shared/config/models'
 import {
   type LlmConnection,
@@ -46,25 +47,29 @@ function wordsForTestError(msg: string): string | null {
   if (lower.includes('no api key found for')) {
     return 'Provider mismatch during setup. Select a provider preset in Nexgile Code Backend API Key mode, or use Anthropic API Key mode for arbitrary compatible endpoints.'
   }
-  if (lower.includes('401') || lower.includes('unauthorized') || lower.includes('authentication')) {
-    return 'Invalid API key'
-  }
-  if (lower.includes('404') && lower.includes('model')) {
+  const hasStatus = (...codes: number[]) => namesHttpStatus(msg, ...codes)
+  if (saysUnknownModel(msg)) {
     return 'Model not found. Check the model name and try again.'
   }
-  if (lower.includes('404')) {
+  if (hasStatus(401) || lower.includes('unauthorized') || lower.includes('authentication')) {
+    return 'Invalid API key'
+  }
+  if (hasStatus(404) && lower.includes('model')) {
+    return 'Model not found. Check the model name and try again.'
+  }
+  if (hasStatus(404)) {
     return 'API endpoint not found. Check the URL.'
   }
-  if (lower.includes('429') || lower.includes('rate limit')) {
+  if (hasStatus(429) || lower.includes('rate limit')) {
     return 'Rate limit exceeded. Please try again.'
   }
-  if (lower.includes('403')) {
+  if (hasStatus(403)) {
     return 'API key does not have permission to access this resource'
   }
-  if (lower.includes('402') || lower.includes('insufficient balance') || lower.includes('insufficient_quota') || lower.includes('billing')) {
+  if (hasStatus(402) || lower.includes('insufficient balance') || lower.includes('insufficient_quota') || lower.includes('billing')) {
     return 'The provider asks for payment. Check the credit or the payment method of your account there.'
   }
-  if (/\b50[0234]\b/.test(lower) || lower.includes('overloaded')) {
+  if (hasStatus(500, 502, 503, 504) || lower.includes('overloaded')) {
     return 'The provider has a problem right now. Try again in a few minutes.'
   }
   // A page of a proxy, or the API of something else, answered instead of a model
