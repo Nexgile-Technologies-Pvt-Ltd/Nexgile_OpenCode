@@ -64,6 +64,8 @@ export interface HandlerDeps<
   threads?: {
     /** False: every client may act on a project; no window owns it (`ThreadsServiceHost.singleWindowOwner`). */
     singleWindowOwner?: boolean
+    /** Why nobody can trust a folder here (`ThreadsServiceHost.trustRefusal`). */
+    trustRefusal?(folder: string): string | null
     /**
      * RUN-17: how a thread's app is found answering and a port free where its dev servers run (the cloud runner's
      * port router: in their sandboxes); absent: on this computer's localhost.

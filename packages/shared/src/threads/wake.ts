@@ -49,6 +49,8 @@ export interface CoordinatorWakeProject {
   folderIsGit?: boolean
   /** Whether threads may work there (trusted folders). */
   folderTrusted: boolean | null
+  /** Why nobody can trust that folder (the cloud: it is no connected repository), when that is so. */
+  folderTrustRefusal?: string
   /** "Threads open pull requests on GitHub" (THR-02). */
   openPullRequests: boolean
   /** THR-15: "How threads land their work"; absent: as `openPullRequests` says. */
@@ -125,7 +127,9 @@ function projectSection(p: CoordinatorWakeProject): string {
     lines.push('Folders: none yet. A thread that changes code has nowhere to work until the person sets the project\'s folder in its Settings: it stays Queued until then. An artifact (an app, a page, a document) needs no folder: make it yourself.')
   } else {
     lines.push('Folders:', `- ${oneLine(p.folder)} (${p.folderIsGit ? 'git repository' : 'folder'})`)
-    if (p.folderTrusted === false) {
+    if (p.folderTrusted === false && p.folderTrustRefusal) {
+      lines.push(`The folder is not trusted and cannot be: ${oneLine(p.folderTrustRefusal)} You cannot read it, and no thread will start there: do not start one. Say so when the work needs it, and that the person can choose a connected repository as the folder in the project's Settings.`)
+    } else if (p.folderTrusted === false) {
       lines.push('The folder is not trusted yet: you cannot read it, and no thread can start there until the person clicks Trust folder on the project\'s Chat. Threads you start meanwhile wait as Queued and start on their own once it is trusted.')
     }
   }

@@ -1299,6 +1299,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       : {}),
     threads: {
       singleWindowOwner: false,
+      trustRefusal: folder => trust.refusal(folder),
       apps: {
         answers: port => portRouter.answers(port),
         isPortFree: async port => !(await portRouter.listening(port)),

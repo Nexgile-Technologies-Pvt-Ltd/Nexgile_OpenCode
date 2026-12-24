@@ -182,6 +182,8 @@ export interface CoordinatorHost {
   projectChanged?(workspaceId: string): void
   /** Whether a folder is trusted (threads work only there; the coordinator reads only there). */
   isFolderTrusted(folder: string): boolean
+  /** Why nobody can trust a folder (`ThreadsServiceHost.trustRefusal`), or null. */
+  trustRefusal?(folder: string): string | null
   /** A thread was started (THR-04 runs it). */
   onThreadStarted?(workspaceId: string, project: LoadedProject, thread: ThreadRecord): void
   /**
@@ -880,6 +882,7 @@ export class ProjectCoordinator {
           folder,
           folderIsGit: folder ? existsSync(folder) && findGitRoot(folder) !== null : false,
           folderTrusted: folder ? this.host.isFolderTrusted(folder) : null,
+          folderTrustRefusal: (folder && this.host.trustRefusal?.(folder)) || undefined,
           openPullRequests: config.threadsOpenPullRequests !== false,
           landing: projectLanding(config).landing,
           maxAtOnce: projectThreadsAtOnce(config, settings.maxAtOnce),

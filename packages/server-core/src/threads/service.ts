@@ -210,6 +210,8 @@ export interface ThreadsServiceHost {
    * project (roles are RUN-10's checks): the runner, not a window, runs it.
    */
   singleWindowOwner?: boolean
+  /** Why nobody can trust a folder here, or null (the cloud runner: only a connected repository can be; default null). */
+  trustRefusal?(folder: string): string | null
   /**
    * HND-02: a work item thread changed (its state, PR, branch or stop reason; at most one every 2 s per thread).
    * The cloud runner sends it to the platform as `work_item_thread.changed`; absent (the desktop): nothing is read.
@@ -318,6 +320,7 @@ export class ThreadsService {
           changed: (workspaceId, projectId) => this.changed(workspaceId, projectId),
           projectChanged: (workspaceId) => this.host.onProjectChanged?.(workspaceId),
           isFolderTrusted,
+          trustRefusal: folder => this.host.trustRefusal?.(folder) ?? null,
           // THR-04: a started thread runs as soon as it has a place.
           onThreadStarted: (workspaceId, project, thread) => {
             // THR-10: the threads it waits for that already started hear who now waits for them.

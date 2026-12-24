@@ -75,6 +75,10 @@ describe('buildCoordinatorWake', () => {
     expect(buildCoordinatorWake(input({ project: { ...input().project, folder: null, folderTrusted: null } }))).toContain('Folders: none yet')
     const untrusted = buildCoordinatorWake(input({ project: { ...input().project, folderTrusted: false, openPullRequests: false } }))
     expect(untrusted).toContain('not trusted yet')
+    // The cloud: nobody can trust a folder that is no connected repository, so it sends no one to a button that is not there
+    const never = buildCoordinatorWake(input({ project: { ...input().project, folderTrusted: false, folderTrustRefusal: 'Only a connected repository can be trusted in the cloud.' } }))
+    expect(never).toContain('cannot be: Only a connected repository can be trusted in the cloud. You cannot read it, and no thread will start there')
+    expect(never).not.toContain('Trust folder')
     expect(untrusted).toContain('Pull requests: only when the person asks')
   })
 
