@@ -121,6 +121,14 @@ describe('analyzeRequirements', () => {
     expect(msgs.some((m) => m.startsWith('missing-edge-case|2|') && m.includes('without permission'))).toBe(true);
   });
 
+  it('#1120: "SHALL record" shows no collection, and "when the time has passed" says what happens at a limit', () => {
+    const edgeCases = (criterion: string) => analyzeRequirements(`# Requirements\n\n### Requirement 1: One\n\n#### Acceptance Criteria\n\n1. ${criterion}\n`).findings.filter((f) => f.category === 'missing-edge-case').map((f) => f.message);
+    expect(edgeCases('IF no answer came when the maximum answer time has passed, THEN THE watch SHALL record a breach')).toEqual([]);
+    expect(edgeCases('IF no answer came, THEN THE watch SHALL say so and records the time of the breach')).toEqual([]);
+    expect(edgeCases('WHEN a person opens the page, THE watch SHALL show the records of the day')).toEqual([expect.stringContaining('empty state')]);
+    expect(edgeCases('WHEN a person opens the page, THE watch SHALL answer within the maximum time')).toEqual([expect.stringContaining('names a limit')]);
+  });
+
   it('#1121: a second requirement of the template is not called a copy of the first', () => {
     const same = (criterion: string) => analyzeRequirements(`# Requirements\n\n### Requirement 1: One\n\n#### Acceptance Criteria\n\n1. ${criterion}\n\n### Requirement 2: Two\n\n#### Acceptance Criteria\n\n1. ${criterion}\n`).findings.map((f) => f.message).filter((m) => m.includes('say the same thing'));
     expect(same('WHEN <trigger> THEN THE <system> SHALL <response>')).toEqual([]);

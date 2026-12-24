@@ -323,13 +323,14 @@ const en: EarsLanguage = {
         suggestion: 'IF the <operation> fails or times out THEN THE system SHALL <keep the data and show a retry option>',
       },
       'empty-state': {
-        when: /\b(list|lists|search|results?|table|feed|history|items?|records?|dashboard|inbox|catalog(ue)?)\b/i,
+        // "records" a person looks through; "SHALL record a breach" and "records the time" show no collection
+        when: /\b(list|lists|search|results?|table|feed|history|items?|(?:the|all|no|of|these|those|matching|shows?|displays?) records|records(?!\s+(?:an?|the|that|this|each|every|its|their|it|them|when|how|which|whether)\b)|dashboard|inbox|catalog(ue)?)\b/i,
         covered: /\b(empty|no (results?|items?|records?|matches)|there (?:are|is) no|none|zero|nothing)\b/i,
         suggestion: 'WHEN there are no <items> THEN THE system SHALL show <an empty-state message>',
       },
       limits: {
         when: /\b(limit|limits|maximum|minimum|max|min|size|length|quota|up to|at most|at least|no more than)\b/i,
-        covered: /\b(exceed(s|ed)?|over|above|below|more than|less than|greater than|fewer than|reach(es)?|at the limit|boundary|too (large|many|long))\b/i,
+        covered: /\b(exceed(s|ed)?|over|above|below|more than|less than|greater than|fewer than|reach(es)?|at the limit|boundary|too (large|many|long)|(?:has|have) passed|elapse[sd]?|expire[sd]?)\b/i,
         suggestion: 'IF the <quantity> exceeds <limit> THEN THE system SHALL <response>',
       },
       permissions: {
@@ -475,7 +476,7 @@ const de: EarsLanguage = {
       },
       limits: {
         when: stem('grenz|limit|maximal|höchstens|mindestens|minimal|größe|länge|kontingent|bis zu|nicht mehr als'),
-        covered: stem('überschreit|überschritten|übersteig|unterschreit|unterschritten|mehr als|weniger als|(?:größer|kleiner|länger|kürzer) als|erreicht|zu (?:groß|viele|lang)'),
+        covered: stem('überschreit|überschritten|übersteig|unterschreit|unterschritten|mehr als|weniger als|(?:größer|kleiner|länger|kürzer) als|erreicht|zu (?:groß|viele|lang)|abgelaufen|verstrichen'),
         suggestion: 'FALLS <die Menge> <die Grenze> überschreitet, DANN MUSS das System <Reaktion>',
       },
       permissions: {
@@ -620,7 +621,7 @@ const fr: EarsLanguage = {
       },
       limits: {
         when: word("limites?|maximums?|minimums?|maximale?s?|minimale?s?|tailles?|longueurs?|quotas?|jusqu['’]à|au plus|au moins|pas plus de"),
-        covered: word("dépass(?:e|ent|er|é|ée)|excède(?:nt)?|plus (?:de|grande?|longue?) que|plus de|moins de|supérieure?s? à|inférieure?s? à|attein(?:t|te|dre)|trop (?:grande?s?|longs?|longues?|nombreux|de)"),
+        covered: word("dépass(?:e|ent|er|é|ée)|excède(?:nt)?|plus (?:de|grande?|longue?) que|plus de|moins de|supérieure?s? à|inférieure?s? à|attein(?:t|te|dre)|trop (?:grande?s?|longs?|longues?|nombreux|de)|écoulée?s?|expirée?s?"),
         suggestion: 'SI <la quantité> dépasse <la limite>, ALORS le système DOIT <réponse>',
       },
       permissions: {
