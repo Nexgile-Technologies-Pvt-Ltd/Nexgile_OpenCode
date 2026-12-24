@@ -73,7 +73,8 @@ export function RenameDialog({
           placeholder={effectivePlaceholder}
           aria-invalid={error ? true : undefined}
           onKeyDown={(e) => {
-            if (e.key === "Enter") {
+            // Enter that ends a word of an input method (Japanese, Chinese) is not Save
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
               handleSubmit()
             }
           }}

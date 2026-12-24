@@ -19,6 +19,10 @@ export async function renameSession(this: SessionManager, sessionId: string, nam
   if (managed) {
     managed.name = name
     this.persistSession(managed)
+    // On disk before the watcher is told: it read the header with the old name (the write waits
+    // half a second), took it for somebody else's change in a chat this run had not written yet,
+    // and put the old name back.
+    await this.flushSession(managed.id)
     // Notify renderer of the name change
     this.sendEvent({ type: 'title_generated', sessionId, title: name }, managed.workspace.id)
     // Workaround: Bun's fs.watch({ recursive: true }) on Linux doesn't track

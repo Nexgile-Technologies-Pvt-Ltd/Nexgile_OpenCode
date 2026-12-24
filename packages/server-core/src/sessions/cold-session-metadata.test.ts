@@ -131,13 +131,26 @@ describe('cold-session metadata persistence', () => {
     expect(reloaded?.labels).toEqual(['urgent', 'bug'])
   })
 
-  it('renameSession on a cold session persists (with explicit flushSession)', async () => {
+  it('renameSession tells the config watcher once the new name is on disk', async () => {
+    const sessionId = 'cold-rename-watched'
+    seedColdSession(sessionId, { name: 'old name' })
+    // Reading the old name there, the watcher put it back over the new one: a chat this run had
+    // not written yet has no signature that says the header is ours.
+    const namesRead: unknown[] = []
+    ;(sm as unknown as { configWatchers: Map<string, { notifyFileChange: (path: string) => void }> }).configWatchers
+      .set(tmpRoot, { notifyFileChange: () => { namesRead.push(readDiskHeader(sessionId).name) } })
+
+    await sm.renameSession(sessionId, 'fresh name')
+
+    expect(namesRead).toEqual(['fresh name'])
+  })
+
+  it('renameSession on a cold session persists', async () => {
     const sessionId = 'cold-rename'
     seedColdSession(sessionId, { name: 'old name' })
 
-    // renameSession does not flush internally; mirror the production order
-    // (rename → flushSession). Without the cold-load fix, this assertion fails
-    // because persistSession silently dropped the enqueue.
+    // Without the cold-load fix, this assertion fails because persistSession
+    // silently dropped the enqueue.
     await sm.renameSession(sessionId, 'new name')
     await sm.flushSession(sessionId)
 
