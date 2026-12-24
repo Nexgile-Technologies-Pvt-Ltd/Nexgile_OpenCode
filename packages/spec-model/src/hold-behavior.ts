@@ -30,6 +30,10 @@ const NUMBERS = new RegExp(String.raw`(?<![\p{L}\p{N}_#]|[\p{L}\p{N}][-./:,])[-�
 const NAMED = /\b(?:codes?|exit|status(?:es)?|HTTP|error|port|signal|SQLSTATE)\s*$/iu;
 
 const CODES = 'AED|ARS|AUD|BRL|CAD|CHF|CLP|CNY|COP|CZK|DKK|EGP|EUR|GBP|HKD|HUF|IDR|ILS|INR|JPY|KRW|MXN|MYR|NGN|NOK|NZD|PHP|PLN|RON|SAR|SEK|SGD|THB|TRY|TWD|UAH|USD|VND|ZAR';
+/** What makes a number a part of a name or a code: a paragraph of a program (`1400-COMPUTE-FEES`), a code (`type 01`), a generation (`(+1)`). */
+const NAME_AFTER = new RegExp(String.raw`^-(?!(?:${CODES})\b)\p{Lu}[\p{Lu}\p{N}-]`, 'u');
+const isNameOrCode = (number: string, before: string, after: string): boolean => NAME_AFTER.test(after) || /^0\d/.test(number) || before.endsWith('(+');
+
 const MONEY = String.raw`[$€£¥₹₩₺₽₫฿₪₴₦₱]|(?:${CODES})\b|(?:euros?|dollars?|pounds?|rupees?|francs?)\b`;
 /** Currencies without a smaller coin. */
 const WHOLE_MONEY = /[¥₩₫]|\b(?:CLP|IDR|JPY|KRW|VND)\b/i;
@@ -66,6 +70,7 @@ function numbersIn(text: string): Found[] {
     if (m[0].replace(/\D/g, '').length > MAX_DIGITS) continue;
     const before = text.slice(0, from);
     const after = text.slice(to);
+    if (isNameOrCode(m[0], before, after)) continue;
     const last = out.at(-1);
     const coin = MONEY_BEFORE.exec(before)?.[0] ?? MONEY_AFTER.exec(after)?.[0];
     const inRange = last !== undefined && RANGE.test(text.slice(last.to, from)) && text.slice(last.to, from).length <= 20;

@@ -51,8 +51,8 @@ test('IMP-3: a live, a changing and a retired rule; What is live today; linking 
     const { version } = await client.call('specs.workItems.get', { params: { orgId, key } })
     await client.call('specs.workItems.update', { params: { orgId, key }, body: { version, status } })
   }
-  const spec = async (name: string, documentId: string, criterion: string) => {
-    const made = await client.call('specs.specs.create', { params: at, body: { name, type: 'feature', flow: 'quick', features: [documentId] } })
+  const spec = async (name: string, documentId: string | null, criterion: string) => {
+    const made = await client.call('specs.specs.create', { params: at, body: { name, type: 'feature', flow: 'quick', ...(documentId && { features: [documentId] }) } })
     const { documents } = await client.call('specs.specs.get', { params: { orgId, specId: made.id } })
     await seedDocument(team, documents.find((d) => d.kind === 'requirements')!.id, requirements(criterion))
     return made
@@ -75,7 +75,7 @@ test('IMP-3: a live, a changing and a retired rule; What is live today; linking 
   await expect.poll(async () => (await rulesNow(checkout.id)).counts, { timeout: 30_000 }).toEqual({ live: 2, changing: 0, retired: 1 })
 
   // the Viewer has the feature open: nothing is marked while no open spec changes a rule
-  const raise = await spec('Raise the card limit', checkout.id, NEW_LIMIT)
+  const raise = await spec('Raise the card limit', null, NEW_LIMIT)
   await openShown(viewer, team, featureUrl(team, 'checkout'), ready(viewer))
   await rulesTab(viewer).click()
   await expect(viewer.locator('[data-rules="3"]')).toBeVisible()
@@ -90,7 +90,10 @@ test('IMP-3: a live, a changing and a retired rule; What is live today; linking 
   await expect(editor.locator('[data-rule-changes-empty]')).toBeVisible()
   await editor.locator('[data-rule-link-open]').focus()
   await editor.keyboard.press('Enter')
-  await expect(editor.locator('[data-rule-field="criterion"]')).toBeFocused()
+  // the spec names no feature yet: the open form has its rules as soon as somebody adds one
+  await expect(editor.getByText(en('specs.rules.link.noFeatures'))).toBeVisible()
+  await client.call('specs.features.setForSpec', { params: { orgId, specId: raise.id }, body: { documentIds: [checkout.id] } })
+  await expect(editor.locator('[data-rule-field="criterion"]')).toBeFocused({ timeout: 15_000 })
   await editor.keyboard.press('Tab')
   await expect(editor.locator('[data-rule-field="rule"]')).toBeFocused()
   // nothing picked yet: it says so and sends nothing

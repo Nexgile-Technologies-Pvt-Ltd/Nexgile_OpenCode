@@ -35,6 +35,13 @@ describe('limitsOfRule', () => {
     expect(values(text)).toEqual(expected);
   });
 
+  test('names of a program, codes and generations are no limits', () => {
+    expect(values('The paragraph 1400-COMPUTE-FEES has no logic; 9999-ABEND-PROGRAM ends the job.')).toEqual([]);
+    expect(values('It is written with type 01 and category 05 to the generation SYSTRAN(+1).')).toEqual([]);
+    expect(values('A 10-character date and a 100-EUR voucher.')).toEqual(['9 10 11', '99 100 101']);
+    expect(values('Interest is the balance times the rate divided by 1200, in 1300-B-WRITE-TX.')).toEqual(['1199 1200 1201']);
+  });
+
   test('ids, dates, times, versions and places in a row are no limits', () => {
     expect(values('REQ-SHOP-003 holds since 2026-12-31 at 10:30 in version 1.2.3, for the 3rd H2O.')).toEqual([]);
     expect(values('')).toEqual([]);

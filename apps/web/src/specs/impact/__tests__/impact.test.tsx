@@ -118,6 +118,13 @@ describe('the tab', () => {
     expect(textOf(tab(value, false))).toContain('Somebody who may edit the spec adds the name of a table')
   })
 
+  test('a start says how many use it, one or many, whatever the number in all', () => {
+    const says = (direct: number, total: number) => textOf(tab(impact({ report: report({}, { starts: [{ ...START, direct, total }] }) })))
+    expect(says(1, 3)).toContain('1 uses it directly, 3 in all.')
+    expect(says(0, 1)).toContain('0 use it directly, 1 in all.')
+    expect(says(2, 14)).toContain('2 use it directly, 14 in all.')
+  })
+
   test('an entry says what it is, how it was found and where; names are never read as markup', () => {
     const name = '<img src=x> {{name}} שלום 👩🏽‍🚀'
     const html = tab(impact({ report: report({ code: { entries: [entry({ name, steps: 2, through: 'PAYROLL.POST' })] }, rules: { entries: [entry({ name: 'Paid within 5 days', what: 'REQ-PAY-001', how: 'evidence', in: 'Salaries', file: null, line: null, url: null, tested: false, target: target(), project: { key: 'HRD', name: 'HR desk' } })] } }) }))

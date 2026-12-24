@@ -19,7 +19,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { projectKeyOfPage } from '../features/ChangesPanel'
-import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { featurePath } from '../paths'
 import { ACTION_CHOICE_KEYS, actionKey, ruleLabel, specStateWords } from './model'
 import { RULE_FIELD_CLASS, RulesError, rulesProblemKey } from './RulesPanel'
@@ -86,6 +86,10 @@ export interface RuleChangeFormProps {
 
 /** The focus goes to what the pressed button gave way to, once it is there (the rules are read first). */
 const takeFocus = (element: HTMLElement | null) => element?.focus()
+/** As `takeFocus`, but not away from where somebody works meanwhile: the rules can come long after the form was opened. */
+const takeFreeFocus = (element: HTMLElement | null) => {
+  if (!document.activeElement || document.activeElement === document.body) element?.focus()
+}
 
 /** The form that links a criterion to a rule, or changes what a link says. */
 export function RuleChangeForm({ criteria, features, editing, busy, error, onSave, onCancel, onRetry }: RuleChangeFormProps) {
@@ -136,7 +140,7 @@ export function RuleChangeForm({ criteria, features, editing, busy, error, onSav
         <>
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={`${id}-criterion`} className="font-medium">{t('specs.rules.link.criterion')}</label>
-            <select ref={takeFocus} id={`${id}-criterion`} className={RULE_FIELD_CLASS} value={draft.criterionId} onChange={(e) => setDraft({ ...draft, criterionId: e.target.value })} data-rule-field="criterion">
+            <select ref={takeFreeFocus} id={`${id}-criterion`} className={RULE_FIELD_CLASS} value={draft.criterionId} onChange={(e) => setDraft({ ...draft, criterionId: e.target.value })} data-rule-field="criterion">
               {criteria.map((c) => (
                 <option key={c.id} value={c.id}>{ruleLabel({ ref: c.id, text: c.text })}</option>
               ))}
@@ -325,14 +329,22 @@ export function RuleChangesPanel({ ctx, client = platform }: { ctx: SpecDocument
   const box = useRef<HTMLElement>(null)
   const running = useRef(false)
 
-  const loadFeatures = useCallback(async () => {
-    setFeatures({ status: 'loading' })
-    try {
-      setFeatures({ status: 'ready', value: await readFeatureRules(client, orgId, specId) })
-    } catch (error) {
-      setFeatures({ status: 'error', error })
-    }
-  }, [client, orgId, specId])
+  const loadFeatures = useCallback(
+    async (quiet = false) => {
+      if (!quiet) setFeatures({ status: 'loading' })
+      try {
+        setFeatures({ status: 'ready', value: await readFeatureRules(client, orgId, specId) })
+      } catch (error) {
+        if (!quiet) setFeatures({ status: 'error', error })
+      }
+    },
+    [client, orgId, specId],
+  )
+  // the open form says that the spec changes no feature yet: it has the rules as soon as somebody adds one in the header
+  const isWaiting = form !== null && !form.editing && features.status === 'ready' && features.value.length === 0
+  useProjectEvents(orgId, eventsProjectOf(ctx), () => {
+    if (isWaiting) void loadFeatures(true)
+  })
 
   const open = (editing: SpecRuleChange | null) => {
     setFormError(null)
