@@ -61,6 +61,14 @@ itself, and beside it the outline (one entry per heading; choosing one puts the 
 - Screen readers hear "<name> is editing <section>" when someone moves to another section, at most once every 10
   seconds.
 
+### Markdown as you type
+
+In Editing, Markdown typed at the start of a line becomes what it stands for: `## ` a heading, `- ` or `1. ` a list, `> `
+a quote, `---` a line across the page, and three backticks (or `~~~`) with a language if you like, then Enter or a space,
+a block of code (`mermaid` draws a diagram). Within a line, `**bold**`, `*slanted*`, `` `code` ``, `~~struck~~`,
+`==highlighted==` and `[words](address)` do the same at their last character. Ctrl+Z right after takes it back to what you
+typed. To leave a block of code, press ArrowDown on its last line or Ctrl+Enter.
+
 ### Task lists
 
 In a tasks document each task line has a box that shows its state (Not started, In progress, Done, Queued). Clicking

@@ -5,7 +5,7 @@
  * {@link specEditorExtensions}, so a document one of them accepts the other accepts.
  */
 
-import { type AnyExtension, Extension, getSchema, Mark, markInputRule, mergeAttributes, Node } from '@tiptap/core'
+import { type AnyExtension, Extension, getSchema, InputRule, Mark, markInputRule, mergeAttributes, Node, textblockTypeInputRule } from '@tiptap/core'
 import Code from '@tiptap/extension-code'
 import Image from '@tiptap/extension-image'
 import Link from '@tiptap/extension-link'
@@ -147,8 +147,33 @@ const SpecHighlight = Mark.create({
  */
 export const isPastedAddress = (text: string): boolean => /^(?:[a-z][a-z0-9+.-]*:|www\.)/i.test(text) || /^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(text)
 
+/**
+ * `[text](address)` just typed, at the end of the text before the caret: the input rule that makes it a link. The address
+ * has no space, and its parentheses are in pairs, as in Markdown (`…/Pause_(contract)`); `![…](…)` is an image and stays text.
+ */
+export const LINK_INPUT = /(?<![!\\])\[([^[\]]*[^[\]\s][^[\]]*)\]\(((?:[^\s()<>]|\([^\s()<>]*\))+)\)$/
+
 /** A link whose href is not safe (`javascript:`, `data:` …) is kept and written back, but drawn as text, never as `<a>`. */
 const SpecLink = Link.extend({
+  addInputRules() {
+    return [
+      new InputRule({
+        find: LINK_INPUT,
+        handler: ({ state, range, match }) => {
+          const href = match[2] ?? ''
+          if (!isSafeHref(href)) return null
+          const { tr } = state
+          // the last `)` is not in the document yet when it is typed on a keyboard; a composed one is
+          const typed = match[0].length - (range.to - range.from)
+          const labelEnd = range.to - (href.length + ']('.length + 1 - typed)
+          // the words keep what they have (bold, code): only what stood around them goes
+          tr.delete(labelEnd, range.to).delete(range.from, range.from + 1)
+          tr.addMark(range.from, labelEnd - 1, this.type.create({ href }))
+          tr.removeStoredMark(this.type)
+        },
+      }),
+    ]
+  },
   renderHTML({ HTMLAttributes }) {
     const href = typeof HTMLAttributes.href === 'string' ? HTMLAttributes.href : ''
     if (!isSafeHref(href)) return ['span', { class: 'spec-link-unsafe', 'data-href': href }, 0]
@@ -222,6 +247,10 @@ const SpecListLine = Node.create({
   renderHTML: ({ HTMLAttributes }) => ['li', mergeAttributes(HTMLAttributes, { 'data-type': 'spec-line' }), 0],
 })
 
+/** The start of a code block as it is typed: three backticks (or tildes), the language, then a space or Enter. */
+export const CODE_INPUT = /^```([\w+#.-]{1,40})?[\s\n]$/
+export const TILDE_CODE_INPUT = /^~~~([\w+#.-]{1,40})?[\s\n]$/
+
 /** A fenced code block (Mermaid among them), its fence and info string as written. */
 const SpecCodeBlock = Node.create({
   name: N.specCodeBlock,
@@ -249,6 +278,10 @@ const SpecCodeBlock = Node.create({
     },
   ],
   renderHTML: ({ HTMLAttributes }) => ['pre', mergeAttributes(HTMLAttributes, { 'data-type': 'spec-code' }), ['code', 0]],
+  // three backticks or tildes, a language if any, and a space or Enter: a paragraph that holds only that becomes a block
+  addInputRules() {
+    return [CODE_INPUT, TILDE_CODE_INPUT].map((find, i) => textblockTypeInputRule({ find, type: this.type, getAttributes: (match) => ({ info: match[1] ?? '', fence: i === 0 ? '```' : '~~~' }) }))
+  },
 })
 
 /**
