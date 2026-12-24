@@ -172,16 +172,28 @@ export async function readAiPolicy(tx: OrgTx): Promise<AiPolicy> {
 /**
  * ACC-2: the organisation's default shared connection as the Specs agent's readiness reads it, with no key data: its
  * name, whether it reaches `workspaceId` (a scope of `all`, or `selected` with that workspace; never without a
- * workspace), and the last error a workspace reported. Null when the policy names no connection, or one that is gone.
+ * workspace), and the last error a workspace reported, with how long ago that was and whether it was a workspace the
+ * agent works in. Null when the policy names no connection, or one that is gone.
  */
 export async function defaultConnectionFacts(
   tx: OrgTx,
   workspaceId: string | null,
-): Promise<{ name: string; reachesWorkspace: boolean; lastError: { code: AiConnectionErrorCode; at: string } | null } | null> {
+): Promise<{ name: string; reachesWorkspace: boolean; lastError: { code: AiConnectionErrorCode; at: string; ageMs: number; byAgent: boolean } | null } | null> {
   const policy = await readAiPolicy(tx)
   if (policy.defaultConnectionSlug === null) return null
-  const rows = await tx.named('ai_settings.default_connection')<{ id: string; name: string; workspace_scope: AiWorkspaceScope; last_error_code: string | null; last_error_at: Date | null }>`
-    select id, name, workspace_scope, last_error_code, last_error_at from org_ai_connections where org_id = ${tx.orgId} and slug = ${policy.defaultConnectionSlug}`
+  const rows = await tx.named('ai_settings.default_connection')<{
+    id: string
+    name: string
+    workspace_scope: AiWorkspaceScope
+    last_error_code: string | null
+    last_error_at: Date | null
+    error_age_ms: number | null
+    error_by_agent: boolean
+  }>`
+    select c.id, c.name, c.workspace_scope, c.last_error_code, c.last_error_at,
+      (extract(epoch from now() - c.last_error_at) * 1000)::float8 as error_age_ms,
+      exists (select 1 from workspaces w where w.org_id = c.org_id and w.id = c.last_error_workspace_id and w.kind = 'specs_agent') as error_by_agent
+    from org_ai_connections c where c.org_id = ${tx.orgId} and c.slug = ${policy.defaultConnectionSlug}`
   const row = rows[0]
   if (!row) return null
   let reachesWorkspace = row.workspace_scope === 'all'
@@ -190,7 +202,10 @@ export async function defaultConnectionFacts(
       select 1 from org_ai_connection_workspaces where org_id = ${tx.orgId} and connection_id = ${row.id} and workspace_id = ${workspaceId}`
     reachesWorkspace = held.length > 0
   }
-  const lastError = row.last_error_code && row.last_error_at && ERROR_CODES.has(row.last_error_code) ? { code: row.last_error_code as AiConnectionErrorCode, at: iso(row.last_error_at) } : null
+  const lastError =
+    row.last_error_code && row.last_error_at && ERROR_CODES.has(row.last_error_code)
+      ? { code: row.last_error_code as AiConnectionErrorCode, at: iso(row.last_error_at), ageMs: row.error_age_ms ?? 0, byAgent: row.error_by_agent }
+      : null
   return { name: row.name, reachesWorkspace, lastError }
 }
 

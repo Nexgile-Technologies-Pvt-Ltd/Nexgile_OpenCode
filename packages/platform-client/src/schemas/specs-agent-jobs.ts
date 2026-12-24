@@ -583,8 +583,8 @@ export type AgentNotReadyReason = (typeof AGENT_NOT_READY_REASONS)[number]
 
 /**
  * The connection errors (`AI_CONNECTION_ERROR_CODES`) that stop the agent: a refused or expired key or a model the
- * provider does not offer fails every turn until a person replaces the key or edits the models, and either clears the
- * error (`docs/cloud/organisation-ai.md`, "What clears it"). The others (a rate limit, an outage, the network, billing
+ * provider does not offer fails every turn. It stops it for 15 minutes after the newest report, or until a person replaces
+ * the key or edits the models, and either clears the error (`docs/cloud/organisation-ai.md`, "What clears it"). The others (a rate limit, an outage, the network, billing
  * or a data policy settled at the provider) may pass without a change of the connection, so they do not stop it.
  */
 export const AGENT_BLOCKING_CONNECTION_ERRORS = ['invalid_api_key', 'invalid_credentials', 'expired_oauth_token', 'token_expired', 'invalid_model', 'model_no_tool_support'] as const

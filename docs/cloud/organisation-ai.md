@@ -193,7 +193,9 @@ when; "None reported" otherwise. Below 768 px it shows under the connection's na
   address or models does not count. A later report replaces an earlier one, never the other way round; a runner's clock
   ahead of the platform's is taken as the platform's now.
 - **What clears it.** Replace key, or an edit of the preset, provider type, base URL, models or default model. A
-  rename, a change of the workspaces or of the policy keeps it.
+  rename, a change of the workspaces or of the policy keeps it. It is the last error with its time, not the state of now:
+  chats go on with the connection, and the Specs agent waits 15 minutes after a refused key before it tries again
+  ([agent-jobs.md](../specs/agent-jobs.md#when-the-agent-cannot-start)).
 - **Who sees it.** `lastError` (`{ code, at, workspaceId, workspaceName }`) is in the connection for owners and admins,
   null for editors and viewers, whose page has no such column.
 

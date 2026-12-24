@@ -13,8 +13,10 @@
  *   workspace is not one of them (a project without an agent workspace yet is never one of them: the dispatcher makes
  *   the workspace on the first job, so such a connection would not reach it);
  * - `connection_failing`: the connection's last reported error is one of `AGENT_BLOCKING_CONNECTION_ERRORS` (a refused
- *   or expired key, a model the provider does not offer), which fails every turn until a person replaces the key or
- *   edits the models, and that change clears the error;
+ *   or expired key, a model the provider does not offer) and was reported less than `AGENT_CONNECTION_RETRY_MS` ago. A
+ *   person who replaces the key or edits the models clears it at once. Without that the next turn is a try (#1300): a
+ *   provider refuses a good key for some minutes too, and one that is still refused is reported again. An error about a
+ *   model counts only from a workspace the agent works in: in anybody else's it was about the model they chose;
  * - `feature_disabled`: the kill switch `specs.agent_drafting` is off (the caller says, `flagOn`). Last, so that the
  *   card names what a person can fix, and Ask the agent (which has a kill switch of its own, `specs.agent_chat`) still
  *   learns whether the connection reaches it.
@@ -46,7 +48,18 @@ export interface ReadinessFacts {
   hosted?: HostedModelState
 }
 
+/**
+ * How long a refused key stops the agent after a workspace reported it. Longer than a runner waits before it reports the
+ * same error again (`CONNECTION_ERROR_REPORT_GAP_MS`, 10 minutes), so that a try that fails always stops it anew.
+ */
+export const AGENT_CONNECTION_RETRY_MS = 15 * 60_000
+
 const BLOCKING: ReadonlySet<string> = new Set(AGENT_BLOCKING_CONNECTION_ERRORS)
+const ABOUT_THE_MODEL: ReadonlySet<string> = new Set(['invalid_model', 'model_no_tool_support'])
+
+type LastError = NonNullable<NonNullable<ReadinessFacts['connection']>['lastError']>
+
+const stopsTheAgent = (e: LastError): boolean => BLOCKING.has(e.code) && e.ageMs < AGENT_CONNECTION_RETRY_MS && (e.byAgent || !ABOUT_THE_MODEL.has(e.code))
 
 /** The answer for the facts: the first reason that holds, and the connection's error for those who may fix it. */
 export function decideReadiness(facts: ReadinessFacts, canFix: boolean): AgentReadiness {
@@ -55,14 +68,14 @@ export function decideReadiness(facts: ReadinessFacts, canFix: boolean): AgentRe
   let reason: AgentNotReadyReason | null = null
   if (!c) reason = onHosted ? null : 'no_default_connection'
   else if (!c.reachesWorkspace) reason = 'connection_not_shared'
-  else if (c.lastError && BLOCKING.has(c.lastError.code)) reason = 'connection_failing'
+  else if (c.lastError && stopsTheAgent(c.lastError)) reason = 'connection_failing'
   if (reason === null && !facts.flagOn) reason = 'feature_disabled'
   const hostedModel = onHosted ? ('in_use' as const) : !c && facts.hosted?.offered && !facts.hosted.enabled ? ('turned_off' as const) : null
   return {
     ready: reason === null,
     reason,
     canFix,
-    connection: c ? { name: c.name, lastError: canFix ? c.lastError : null } : null,
+    connection: c ? { name: c.name, lastError: canFix && c.lastError ? { code: c.lastError.code, at: c.lastError.at } : null } : null,
     ...(hostedModel ? { hostedModel } : {}),
   }
 }

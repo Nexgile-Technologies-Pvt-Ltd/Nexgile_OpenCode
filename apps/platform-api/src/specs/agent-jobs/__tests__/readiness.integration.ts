@@ -181,6 +181,27 @@ describe('who sees what', () => {
     expect((await read(P.editor)).body).toMatchObject({ ready: true, reason: null })
   })
 
+  test('a refused key that nobody replaces stops the agent for 15 minutes, and a model that one person chose does not stop it (#1300)', async () => {
+    const reported = (code: string, minutesAgo: number, workspaceId: string | null = null) =>
+      w.t.admin`update org_ai_connections set last_error_code = ${code}, last_error_at = now() - ${`${minutesAgo} minutes`}::interval, last_error_workspace_id = ${workspaceId} where id = ${connection.id}`
+    try {
+      await reported('invalid_api_key', 14)
+      expect((await read(P.editor)).body).toMatchObject({ ready: false, reason: 'connection_failing' })
+      await reported('invalid_api_key', 16)
+      expect((await read(P.editor)).body).toMatchObject({ ready: true, reason: null })
+      // the admins go on reading what was reported
+      expect((await read(P.owner)).body).toMatchObject({ ready: true, connection: { lastError: { code: 'invalid_api_key' } } })
+      const workspace = await aWorkspace()
+      await reported('invalid_model', 1, workspace)
+      expect((await read(P.editor)).body).toMatchObject({ ready: true, reason: null })
+      // the same from a workspace of the Specs agent
+      await w.t.admin`update workspaces set kind = 'specs_agent', spec_project_id = ${bareProjectId} where id = ${workspace}`
+      expect((await read(P.editor)).body).toMatchObject({ ready: false, reason: 'connection_failing' })
+    } finally {
+      await w.t.admin`update org_ai_connections set last_error_code = null, last_error_at = null, last_error_workspace_id = null where id = ${connection.id}`
+    }
+  })
+
   test('no answer carries key data: only ready, reason, canFix and the connection name and error', async () => {
     const list = await w.call(P.owner, 'GET', `/api/v1/orgs/${A}/ai-connections`)
     const last4 = (list.body.items as Array<{ id: string; keyLast4: string }>).find((x) => x.id === connection.id)!.keyLast4

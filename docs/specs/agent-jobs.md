@@ -110,7 +110,7 @@ itself cannot be read, the controls work as before and the platform still refuse
 |---|---|---|
 | "The agent has no AI connection to work with." | The organisation's AI policy names no shared connection as the default (or the default was deleted). | An organisation owner or admin, on the AI settings page ([organisation-ai.md](../cloud/organisation-ai.md)). |
 | "The organisation's AI connection isn't shared with the workspace the agent works in." | The default connection is shared with selected workspaces only. | An owner or admin shares it with every workspace. |
-| "The organisation's AI connection is failing, so the agent can't work." | A workspace reported a refused or expired key, or a model the provider does not offer. | An owner or admin replaces the key or edits the models; either clears the error. |
+| "The organisation's AI connection is failing, so the agent can't work." | In the last 15 minutes a workspace reported a refused or expired key, or the agent's own workspace a model the provider does not offer. | An owner or admin replaces the key or edits the models; either clears the error at once. When nobody does, the next question after the 15 minutes is a try: a provider can refuse a good key for a while. |
 
 In a personal space the sentences name your personal space's AI settings instead, and you fix them yourself.
 

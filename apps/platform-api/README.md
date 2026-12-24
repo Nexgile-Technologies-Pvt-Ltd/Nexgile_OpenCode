@@ -2034,8 +2034,8 @@ default shared connection (WEB-17's AI settings, `org_ai_policies.default_connec
 the first reason that holds: `feature_disabled` (the kill switch), `no_default_connection` (the policy names none, or
 one that is gone), `connection_not_shared` (the default is shared with selected workspaces and the project's agent
 workspace is not one of them, or does not exist yet), `connection_failing` (its last reported error is one of
-`AGENT_BLOCKING_CONNECTION_ERRORS`: a refused or expired key or a missing model, which replacing the key or editing the
-models clears). Any other error (a rate limit, an outage, billing) does not stop the agent: errors are kept until the
+`AGENT_BLOCKING_CONNECTION_ERRORS`, reported in the last 15 minutes: a refused or expired key, or a model that the agent's
+own workspace asked for in vain; replacing the key or editing the models clears it, and otherwise the next turn is a try). Any other error (a rate limit, an outage, billing) does not stop the agent: errors are kept until the
 connection changes, and those may pass by themselves. `GET …/agent-readiness` answers `canFix` for
 organisation owners and admins (`secret.org.manage`) and gives them the connection's last error; nobody gets key data.
 `createAgentJob` (a person's jobs) and Ask the agent's `sendMessage` refuse with 409 `agent_not_ready`.
