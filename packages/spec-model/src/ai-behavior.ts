@@ -140,8 +140,10 @@ const TOP_ITEM = /^\s{0,3}(?:[-*+]|\d+[.)])\s+/;
 
 /** The words of a line: without the signs that Markdown writes before one. */
 const plain = (text: string) => text.replace(/\\([!-/:-@[-`{-~])/g, '$1').trim();
+/** "TBD" with or without who decides it, or why it is open: `TBD, the product owner knows`. A word that opens a sentence too needs a mark after it. */
+const LEFT_OPEN = /^(?:(?:tbd|todo)(?![\p{L}\p{N}_])|(?:offen|à définir)\s*(?:$|[-–—.:;(]))/iu;
 /** Nothing yet: empty, a dash, "TBD", or a hint of the template. */
-const saysNothing = (text: string) => text === '' || /^[-–—?.…]+$/.test(text) || /^(?:tbd|todo|offen|à définir|n\/a)\.?$/iu.test(text) || HINTS.has(keyOf(text)) || /^<[^<>]*>$/.test(text);
+const saysNothing = (text: string) => text === '' || /^[-–—?.…]+$/.test(text) || /^n\/a\.?$/i.test(text) || LEFT_OPEN.test(text) || HINTS.has(keyOf(text)) || /^<[^<>]*>$/.test(text);
 
 /** The section of a document; null when it has none. A second one with the same name is not read. */
 export function aiBehaviorOf(markdown: string): AiBehavior | null {

@@ -134,6 +134,12 @@ describe('the section', () => {
     expect(aiBehaviorOf('# X\n\n## Behaviour\n\n- **Task:** an AI')).toBeNull();
     expect(aiBehaviorOf('')).toBeNull();
   });
+
+  test('what is left open says nothing, also with who decides it or why; an answer that only starts alike does', () => {
+    const model = (text: string) => aiBehaviorOf(`## AI behaviour\n\n- **Model:** ${text}`)!.parts.model!.text;
+    for (const open of ['TBD', 'tbd.', 'TBD — not chosen yet.', 'TBD, the product owner knows', 'TBD (the bank decides)', 'TODO ask Anna', 'offen', 'Offen: der Einkauf entscheidet', 'À définir - voir le contrat', 'n/a']) expect([open, model(open)]).toEqual([open, '']);
+    for (const said of ['Example Large 3, who runs it: TBD', 'Offene Gewichte, im eigenen Rechenzentrum', 'offen für jedes Modell der Liste', 'n/a, rules answer without a model', 'TBDmodel 2']) expect([said, model(said)]).toEqual([said, said]);
+  });
 });
 
 describe('the targets', () => {

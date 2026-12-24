@@ -24,7 +24,8 @@ is still open:
 
 **Add the section** writes it into the document, before **Requirements**, with a hint for each thing. In Suggesting the button is
 **Suggest the section**. The text is the truth: write over the hints, and change it later like any other text. The names are known
-in English, German and French, whatever the language of the document is. "TBD", a dash or the hint itself counts as nothing said.
+in English, German and French, whatever the language of the document is. "TBD", a dash or the hint itself counts as nothing said,
+and so does "TBD" with a reason after it, such as "TBD, the bank decides".
 
 Two other ways to begin:
 
