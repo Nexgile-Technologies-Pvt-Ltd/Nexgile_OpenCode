@@ -202,10 +202,12 @@ export const pastedHtmlPlugin = (): Plugin => new Plugin({ key: new PluginKey('s
 
 /**
  * The slice in place of the selection. Tasks pasted on a task line that holds nothing (Enter just opened it) take the
- * line's place: left beside them it would be an empty task with a number that one of them has.
+ * line's place: left beside them it would be an empty task with a number that one of them has. Blocks pasted over a
+ * section, from the start of its heading into another block, take the heading's place too: ProseMirror would keep it,
+ * empty, above them.
  */
 export function pasteTransaction(state: EditorState, slice: Slice): Transaction {
-  const { $from, empty } = state.selection
+  const { $from, $to, empty } = state.selection
   const pasted = slice.content.childCount === 1 ? slice.content.firstChild! : null
   if (empty && pasted?.type.name === N.specTaskList && $from.parent.type.name === N.specTaskItem && $from.parent.content.size === 0) {
     const next = $from.node(-1).maybeChild($from.index(-1) + 1)
@@ -214,7 +216,12 @@ export function pasteTransaction(state: EditorState, slice: Slice): Transaction 
       return tr.setSelection(Selection.near(tr.doc.resolve($from.before() + pasted.content.size), -1))
     }
   }
-  return state.tr.replaceSelection(slice)
+  const tr = state.tr.replaceSelection(slice)
+  if (slice.openStart === 0 && $from.parent.type.name === N.heading && $from.parentOffset === 0 && !$from.sameParent($to)) {
+    const heading = tr.doc.nodeAt($from.before())
+    if (heading?.type.name === N.heading && heading.content.size === 0) tr.delete($from.before(), $from.before() + heading.nodeSize)
+  }
+  return tr
 }
 
 export const smartPasteKey = new PluginKey('specSmartPaste')

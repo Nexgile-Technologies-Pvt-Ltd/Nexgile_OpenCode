@@ -8,7 +8,7 @@ import { N, parseSpecMarkdown, serializeSpecDoc, specSchema } from '@nexgile/spe
 import { Fragment, Slice } from '@tiptap/pm/model'
 import { EditorState, TextSelection, type Plugin, type Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
-import { codeFromClipboard, codeOfHtml, fenceLanguage, looksLikeMarkdown, markdownSlice, smartPastePlugin, smartPasteSlice, type ClipboardLike } from '../smart-paste'
+import { codeFromClipboard, codeOfHtml, fenceLanguage, looksLikeMarkdown, markdownSlice, pasteTransaction, smartPastePlugin, smartPasteSlice, type ClipboardLike } from '../smart-paste'
 
 const schema = specSchema('design')
 
@@ -71,6 +71,26 @@ describe('Markdown pasted as plain text', () => {
   test('blocks pasted mid-paragraph split it: its start, the blocks, its end', () => {
     expect(pasted('abcd\n', 3, { 'text/plain': '# Title\n\nbody' })).toBe('ab\n\n# Title\n\nbodycd\n')
     expect(pasted('abcd\n', 3, { 'text/plain': '```\nx\n```' })).toBe('ab\n\n```\nx\n```\n\ncd\n')
+  })
+
+  test('blocks pasted over a section take its heading away too, and leave no empty one above them', () => {
+    const over = (from: string, to: string, markdown: string) => {
+      const state = stateOf('# T\n\nIntro\n\n## B\n\nText\n\n- a\n- b\n', 1)
+      const at = (text: string) => {
+        let found = -1
+        state.doc.descendants((node, pos) => {
+          if (node.isText && node.text === text) found = pos
+        })
+        return found
+      }
+      const selected = state.apply(state.tr.setSelection(TextSelection.create(state.doc, at(from), at(to) + to.length)))
+      return serializeSpecDoc(selected.apply(pasteTransaction(selected, markdownSlice(markdown, schema)!)).doc)
+    }
+    expect(over('B', 'Text', '## New\n\nHello\n')).toBe('# T\n\nIntro\n\n## New\n\nHello\n\n- a\n- b\n')
+    expect(over('B', 'b', '## New\n\n- x\n')).toBe('# T\n\nIntro\n\n## New\n\n- x\n')
+    expect(over('B', 'a', '| x |\n| --- |\n| y |\n')).toStartWith('# T\n\nIntro\n\n| x |')
+    // text that joins the heading keeps it, and so does what of the heading was not selected
+    expect(over('B', 'Text', '**Bold** words\n')).toBe('# T\n\nIntro\n\n## **Bold** words\n\n- a\n- b\n')
   })
 
   test('task lines pasted into a tasks document are tasks', () => {

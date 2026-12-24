@@ -7,7 +7,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
-import { EditorState, TextSelection, type Plugin } from '@tiptap/pm/state'
+import { AllSelection, EditorState, TextSelection, type Plugin } from '@tiptap/pm/state'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import type { Editor } from '@tiptap/core'
 import { LOCALE_REGISTRY } from '@nexgile/shared/i18n'
@@ -16,6 +16,7 @@ import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
 import { parseSteeringContent } from '@nexgile/spec-model/steering/front-matter'
 import { render, textOf } from '../../__tests__/fixtures'
 import type { SpecDocumentContext, SpecEditorMode } from '../../editor/registries'
+import { markdownSlice, pasteTransaction } from '../../editor/smart-paste'
 import { FrontMatterPanel } from '../FrontMatterPanel'
 import * as Y from 'yjs'
 import { changesFrontMatterUnasked, FRONT_MATTER_PANEL_META, frontMatterFieldsTransaction, frontMatterGuardPlugin, frontMatterLineEdits, type TextEdit } from '../front-matter-guard'
@@ -68,13 +69,31 @@ describe('the guard', () => {
       expect(moved.selection.empty).toBe(true)
       expect(moved.selection.$from.parent.textContent).toBe('Technology')
     }
-    // elsewhere it stays, and so does a selection that begins in it (select all)
+    // elsewhere it stays, and so does a selection that begins in it and ends before the text does
     expect(caretAt(body + 4).selection.from).toBe(body + 4)
-    const all = apply(state, state.tr.setSelection(TextSelection.create(state.doc, 1, state.doc.content.size - 1)))
-    expect([all.selection.from, all.selection.to]).toEqual([1, state.doc.content.size - 1])
+    const part = apply(state, state.tr.setSelection(TextSelection.create(state.doc, 1, body + 4)))
+    expect([part.selection.from, part.selection.to]).toEqual([1, body + 4])
   })
 
-  test('a deletion across the front matter (select all and Delete) is refused', () => {
+  test('select all leaves the front matter out: what is pasted, typed or deleted then goes for the text', () => {
+    const own = '# Our own text\n\nFirst.\n\n- one\n- two\n'
+    const frontMatter = OWNED.slice(0, OWNED.indexOf('# Technology'))
+    const all = (doc: EditorState['doc']) => [new AllSelection(doc), TextSelection.create(doc, 1, doc.content.size - 1)]
+    for (const at of [0, 1]) {
+      const { state, refusals } = guarded(OWNED)
+      const selected = apply(state, state.tr.setSelection(all(state.doc)[at]!))
+      expect(selected.doc.textBetween(selected.selection.from, selected.selection.to, '|')).toBe('Technology|Use Bun.')
+      const pasted = apply(selected, pasteTransaction(selected, markdownSlice(own, selected.schema)!))
+      expect(serializeSpecDoc(pasted.doc)).toBe(frontMatter + own)
+      expect(frontMatterOfDoc(apply(selected, selected.tr.deleteSelection()).doc)).toBe(frontMatterOfDoc(state.doc))
+      expect(refusals).toEqual([])
+    }
+    // front matter with nothing after it, and no front matter at all: as the editor does it
+    const none = guarded('# Notes\n\nText.\n').state
+    expect(apply(none, none.tr.setSelection(new AllSelection(none.doc))).selection.from).toBe(0)
+  })
+
+  test('a deletion across the front matter is refused', () => {
     const { state, refusals } = guarded(OWNED)
     const all = state.tr.setSelection(TextSelection.create(state.doc, 1, state.doc.content.size - 1)).deleteSelection()
     expect(apply(state, all)).toBe(state)

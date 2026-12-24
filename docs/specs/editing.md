@@ -156,6 +156,8 @@ In Editing (EDT-5):
   spreadsheet or Word also puts a picture of the copied cells or text there: the cells or the text are pasted, never that picture.
 - **What is cut or copied in the editor** pastes as it was: a task keeps its box, its number, its place in the list and its details, and a
   block of code its language.
+- **Everything at once.** Ctrl+A in a document with front matter selects all of the text after it, so your own text, pasted over a
+  template, takes the template's place and the front matter stays. A section selected from its heading on is replaced with its heading.
 - In a code block, raw block or front matter a paste is always the code's text, in a table cell it is one line of the
   cell ([Tables](#tables)). A selection that only begins or ends in one of them, such as a whole template with a diagram at its
   end, takes a paste as any text does. In Suggesting a paste is suggested text ([suggestions.md](suggestions.md)), never new

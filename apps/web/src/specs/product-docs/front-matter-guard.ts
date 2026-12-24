@@ -2,10 +2,11 @@
  * Front matter in the editor (SPC-08 step 3): it changes only through the Front matter panel, never as free text.
  *
  * - `frontMatterGuardPlugin` refuses a local transaction that would change the document's front matter (typing that
- *   reaches into it, a deletion across it, a select-all and type) unless the panel made it. Changes from others and
+ *   reaches into it, a deletion across it) unless the panel made it. Changes from others and
  *   the CRDT's undo arrive through y-tiptap (`isChangeOrigin`) and always pass: the shared document decides.
  * - The same plugin keeps the caret out of the front matter: the browser moves none in a block that cannot be edited,
- *   so whoever comes into the document with the keyboard would be held there and could type nothing.
+ *   so whoever comes into the document with the keyboard would be held there and could type nothing. And it takes the
+ *   front matter out of "select all": whoever selects everything and pastes their own text replaces the text.
  * - `frontMatterFieldsTransaction` is the panel's change: `setFrontMatterFields` on the current text (unknown keys,
  *   their order and comments stay). With `replace`, front matter the panel cannot edit is replaced by the four fields.
  * - `writeFrontMatterFields` makes it. In a shared document it writes the shared text a whole line at a time
@@ -16,7 +17,7 @@
  *   A line at a time, changes to different lines merge as they are, and two changes of one line become two lines (a
  *   key twice, or two values run together): front matter that is not valid YAML, which the panel and the checks say.
  */
-import { Plugin, PluginKey, Selection, type EditorState, type Transaction } from '@tiptap/pm/state'
+import { Plugin, PluginKey, Selection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import type { Editor } from '@tiptap/core'
 import * as Y from 'yjs'
@@ -43,6 +44,20 @@ export function caretOutOfFrontMatter(state: EditorState): Transaction | null {
   return text ? state.tr.setSelection(text).setMeta('addToHistory', false) : null
 }
 
+/**
+ * "Select all" with the front matter in it becomes all the text after it, so that what is pasted, typed or cut goes for
+ * the text; null for any other selection, and for a document that ends in something no text selection can hold.
+ */
+export function selectAllWithoutFrontMatter(state: EditorState): Transaction | null {
+  const { selection, doc } = state
+  const first = doc.firstChild
+  if (selection.empty || first?.type.name !== N.frontMatter || selection.from >= first.nodeSize) return null
+  const start = Selection.findFrom(doc.resolve(first.nodeSize), 1, true)
+  const end = Selection.atEnd(doc)
+  if (!start || !(end instanceof TextSelection) || selection.to < end.to || start.from > end.to) return null
+  return state.tr.setSelection(TextSelection.create(doc, start.from, end.to)).setMeta('addToHistory', false)
+}
+
 /** Refuses local changes of the front matter; `onRefused` says where to change it instead. */
 export function frontMatterGuardPlugin(onRefused: () => void): Plugin {
   return new Plugin({
@@ -52,7 +67,7 @@ export function frontMatterGuardPlugin(onRefused: () => void): Plugin {
       onRefused()
       return false
     },
-    appendTransaction: (_transactions, _before, state) => caretOutOfFrontMatter(state),
+    appendTransaction: (_transactions, _before, state) => caretOutOfFrontMatter(state) ?? selectAllWithoutFrontMatter(state),
     props: {
       handleDOMEvents: {
         focus(view) {
