@@ -331,6 +331,10 @@ test('a list of the organisation: made once, used by a project, and changed only
 
   // the organisation says that a control is relevant to no project
   await openShown(page, team, `${regulationsPath(team)}?list=${listId}`, page.locator('[data-demand-list-page]'))
+  // its next version is made of the organisation's own files, and the dialog can list them
+  await page.locator('[data-demand-list-edition]').click()
+  await expect(dialog(page, 'new-demand-edition').locator('[data-choices-status]')).toHaveAttribute('data-choices-status', 'ready')
+  await dialog(page, 'new-demand-edition').getByRole('button', { name: 'Cancel' }).click()
   await page.locator('[data-demand-number="5.2"] [data-demand-open]').click()
   await dialog(page).locator('[data-demand-field="state"]').selectOption('not_a_demand')
   await dialog(page).locator('[data-demand-field="reason"]').fill('The provider keeps the keys.')

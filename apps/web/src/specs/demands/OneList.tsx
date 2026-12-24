@@ -505,7 +505,7 @@ export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimi
         />
       )}
       {dialog === 'export' && <ExportDialog {...common} list={list} />}
-      {dialog === 'edition' && <NewEditionDialog {...common} list={list} onStarted={(l) => changed(t('specs.demands.edition.started', { edition: l.edition }))} />}
+      {dialog === 'edition' && <NewEditionDialog {...common} filesOf={isOrgPage ? null : at.projectId} list={list} onStarted={(l) => changed(t('specs.demands.edition.started', { edition: l.edition }))} />}
       {dialog === 'change' && <ChangeListDialog {...common} list={list} onSaved={() => changed(t('specs.demands.changeList.saved'))} />}
       {dialog === 'people' && (
         <ListPeopleDialog

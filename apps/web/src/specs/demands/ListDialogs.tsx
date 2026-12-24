@@ -188,7 +188,8 @@ export function ChangeListDialog({ client, orgId, projectId, list, onClose, onSa
   )
 }
 
-export function NewEditionDialog({ client, orgId, projectId, list, onClose, onStarted }: DialogProps & { list: DemandList; onStarted(list: DemandList): void }) {
+/** `filesOf` null: a list of the organisation, which is made from the organisation's own files only. */
+export function NewEditionDialog({ client, orgId, projectId, filesOf, list, onClose, onStarted }: DialogProps & { filesOf: string | null; list: DemandList; onStarted(list: DemandList): void }) {
   const { t } = useTranslation()
   const { busy, problem, run } = useOneAction(demandsProblem)
   const [files, setFiles] = useState<ChosenFile[]>(() => list.files.map((f) => ({ id: f.fileId, name: f.name ?? t('specs.demands.files.hidden') })))
@@ -219,7 +220,7 @@ export function NewEditionDialog({ client, orgId, projectId, list, onClose, onSt
         </>
       }
     >
-      <FilePicker client={client} orgId={orgId} projectId={projectId} files={files} busy={busy} fault={tried && files.length === 0 ? t('specs.demands.files.missing') : null} onFiles={setFiles} />
+      <FilePicker client={client} orgId={orgId} projectId={filesOf} files={files} busy={busy} fault={tried && files.length === 0 ? t('specs.demands.files.missing') : null} onFiles={setFiles} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )
