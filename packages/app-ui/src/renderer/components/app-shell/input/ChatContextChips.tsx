@@ -3,22 +3,28 @@ import { useAtomValue, useSetAtom } from 'jotai'
 import { Code2, Eye, X } from 'lucide-react'
 import { removePendingContext, usePendingContexts } from '@/lib/chat-context'
 import { artifactPanelBySessionAtom, lookingAtArtifact } from '@/atoms/artifact-panel'
+import { ChatAgentChip, type ChatAgent } from './ChatAgentChip'
 
 /**
  * Context waiting to go out with the next message (e.g. an editor selection added with
  * Cmd/Ctrl+L), shown as removable chips above the composer. The artifact open in the side panel
  * (ART-22) shows as "Looking at: Launch plan v3": it goes with each message while it is open,
- * until the person removes the chip.
+ * until the person removes the chip. The chat's own agent stands first.
  */
-export function ChatContextChips({ sessionId }: { sessionId?: string }) {
+export function ChatContextChips({ sessionId, agent, onRemoveAgent }: {
+  sessionId?: string
+  agent?: ChatAgent
+  onRemoveAgent?: () => void
+}) {
   const { t } = useTranslation()
   const items = usePendingContexts(sessionId)
   const panel = useAtomValue(artifactPanelBySessionAtom)[sessionId ?? '']
   const setPanels = useSetAtom(artifactPanelBySessionAtom)
   const lookingAt = lookingAtArtifact(panel)
-  if (!sessionId || (items.length === 0 && !lookingAt)) return null
+  if (!sessionId || (items.length === 0 && !lookingAt && !agent)) return null
   return (
     <div className="flex flex-wrap gap-1.5 px-2.5 pt-2.5" aria-label={t('workbench.attachedContext')}>
+      {agent && <ChatAgentChip agent={agent} onRemove={onRemoveAgent} />}
       {lookingAt && (
         <span
           data-testid="artifact-looking-at-chip"

@@ -192,6 +192,27 @@ test('custom agents: Settings → Agents, instructions, tools, hooks, /agent-nam
   expect(lastUserText(typed.body)).not.toContain('/reviewer')
   await expect(composerAgent(window)).toHaveAttribute('data-composer-agent', 'reviewer')
 
+  // The message box says which agent answers in this chat, and its chip ends that (#1113)
+  const agentChip = window.getByTestId('chat-agent-chip')
+  await expect(agentChip).toContainText('Agent: Code reviewer')
+  await window.screenshot({ path: test.info().outputPath('chat-agent-chip.png') })
+  await agentChip.getByRole('button', { name: 'Stop using Code reviewer in this chat' }).click()
+  await expect(agentChip).toHaveCount(0)
+  await expect(composerAgent(window)).toHaveAttribute('data-composer-agent', 'default')
+  const beforeDefault = llm.requests.length
+  await sendPrompt(window, 'and now DEFAULT_TURN')
+  const defaultTurn = await agentRequest('DEFAULT_TURN', beforeDefault)
+  expect(JSON.stringify(defaultTurn.body)).not.toContain('REVIEWER-INSTRUCTIONS-41a')
+
+  // Enter on the first row of `/reviewe` takes the agent, not the mode of the same name (NAM-02)
+  await newChat(window)
+  await composer(window).click()
+  await window.keyboard.type('/reviewe')
+  await expect(window.getByRole('listbox', { name: 'Slash commands' }).getByRole('option').first()).toBeVisible()
+  await window.keyboard.press('Enter')
+  await expect(composerAgent(window)).toHaveAttribute('data-composer-agent', 'reviewer')
+  await expect(agentChip).toBeVisible()
+
   // KR-28: make the Writer the default for new chats (Settings → Agents)
   await openSettingsPage(window, 'Agents')
   const defaultAgent = window.getByTestId('settings-default-agent')

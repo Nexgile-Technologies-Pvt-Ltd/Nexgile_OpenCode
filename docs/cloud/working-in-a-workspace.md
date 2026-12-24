@@ -158,6 +158,14 @@ no space is needed before the `@`. Files that the agent may not use ("Agent igno
 a build made (`node_modules`, `dist`, Maven's `target`) are not offered. When the menu says "No results", Enter sends
 the message as it is.
 
+## Your own agents
+
+**Settings > Agents > New agent** writes an agent of your own: a file in `.nexgile/agents` with its instructions and, if you
+add them there, its model, tools and permissions. In a chat, type `/` and the first letters of its name and press Enter, or
+send `/its-name` with your message. That agent then answers every message of the chat; the message box says **Agent:** and
+its name, and the **×** on it goes back to the default one. **Default for new chats** on the same page gives each new chat
+an agent from the start.
+
 ## Several tabs and several people
 
 Open the same workspace in as many tabs as you like, on one computer or several. Every tab can send; each shows what the

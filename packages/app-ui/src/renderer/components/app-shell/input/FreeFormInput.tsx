@@ -2246,8 +2246,12 @@ export function FreeFormInput({
           onIndexClick={onFollowUpIndexClick}
         />
 
-        {/* Editor selections and other context attached with Cmd/Ctrl+L */}
-        <ChatContextChips sessionId={sessionId} />
+        {/* The chat's own agent; editor selections and other context attached with Cmd/Ctrl+L */}
+        <ChatContextChips
+          sessionId={sessionId}
+          agent={slashAgents.find(agent => agent.id === agentId)}
+          onRemoveAgent={onAgentChange ? () => onAgentChange(null) : undefined}
+        />
 
         {/* Rich Text Input with inline mention badges */}
         {/* In compact mode, hide input while the agent is processing — until the
