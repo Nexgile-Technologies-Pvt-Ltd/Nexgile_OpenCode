@@ -216,13 +216,13 @@ export function SentSet({ set, me, around, at, orgId, projectId, client, onSet, 
 /** What was asked, to read. */
 export function SetQuestions({ items }: { items: QuestionSet['items'] }) {
   const { t } = useTranslation()
-  const { list } = useWords()
+  const { list, oneOf } = useWords()
   return (
     <ol className={`${SPECS_PANEL} divide-y divide-border text-label-sm`} data-set-questions={items.length}>
       {items.map((q, i) => (
         <li key={q.id} className="min-w-0 p-3">
           <p className="font-medium wrap-anywhere" dir="auto">{i + 1}. {q.text}</p>
-          <p className="text-foreground/70 wrap-anywhere">{t(KIND_WORDS[q.kind])}{q.options.length > 0 && <span dir="auto">: {list(q.options)}</span>}{q.unit && <span dir="auto"> ({q.unit})</span>}</p>
+          <p className="text-foreground/70 wrap-anywhere">{t(KIND_WORDS[q.kind])}{q.options.length > 0 && <span dir="auto">: {q.kind === 'choice' ? oneOf(q.options) : list(q.options)}</span>}{q.unit && <span dir="auto"> ({q.unit})</span>}</p>
           {q.help && <p className="whitespace-pre-wrap text-foreground/70 wrap-anywhere" dir="auto">{q.help}</p>}
         </li>
       ))}

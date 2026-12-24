@@ -118,6 +118,8 @@ describe('a set that was sent', () => {
     expect(textOf(row(5))).toContain('Has not opened the link')
     expect(textOf(row(5))).toContain('Person 1 named this person.')
     expect(textOf(html)).toContain('3 of 8 answers are in')
+    // one of them is chosen, not all
+    expect(textOf(html)).toContain('Until it is sent or Never')
   })
 
   test('a question somebody gave back is named with who would know, and can be asked of somebody', () => {
@@ -182,6 +184,9 @@ describe('the answers side by side', () => {
     const point = view({ verdict: 'differ', toSettle: false, outcome: outcome({ kind: 'open_point', byName: null, openPoint: { number: 7, state: 'open' } }) })
     expect(point).toContain('href="/o/acme/specs/WINE/open-points/OP-7"')
     expect(textOf(point)).toContain('The answers differ, so an open point was made:')
+    // the question was asked for this open point, so none was made
+    const same = view({ verdict: 'differ', openPoint: 7, toSettle: false, outcome: outcome({ kind: 'open_point', byName: null, openPoint: { number: 7, state: 'open' } }) })
+    expect(textOf(same)).toContain('The answers differ. They are in the open point that the question is about:')
     expect(actions(point)).toEqual([])
     const suggested = view({ toSettle: false, outcome: outcome({ kind: 'requirement', suggestion: { id: ID(40), status: 'pending', documentId: ID(30) } }) })
     expect(suggested).toContain('href="/o/acme/specs/WINE/s/orders/requirements"')

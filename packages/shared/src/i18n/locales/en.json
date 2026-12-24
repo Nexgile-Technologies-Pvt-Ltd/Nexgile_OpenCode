@@ -22414,6 +22414,7 @@
   "specs.questionSets.outcome.on": "On {{date}}",
   "specs.questionSets.outcome.openPoint": "It is an open point:",
   "specs.questionSets.outcome.requirement": "A requirement was suggested.",
+  "specs.questionSets.outcome.sameOpenPoint": "The answers differ. They are in the open point that the question is about:",
   "specs.questionSets.outcome.settled": "Nothing more to do:",
   "specs.questionSets.passed.by": "{{name}} says that somebody else knows this.",
   "specs.questionSets.passed.title": "Somebody else would know",

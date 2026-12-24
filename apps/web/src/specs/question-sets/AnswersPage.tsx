@@ -78,7 +78,7 @@ function Outcome({ question: q, at, documents }: { question: MergedQuestion; at:
     <div className="flex min-w-0 flex-col gap-1 rounded-md border border-border bg-foreground/5 px-3 py-2" data-answers-outcome={o.kind} data-answers-changed={o.changedSince || undefined}>
       {o.kind === 'open_point' && (
         <p className="flex min-w-0 flex-wrap items-center gap-2">
-          <span>{t(o.byName ? 'specs.questionSets.outcome.openPoint' : 'specs.questionSets.outcome.byItself')}</span>
+          <span>{t(o.byName ? 'specs.questionSets.outcome.openPoint' : o.openPoint && o.openPoint.number === q.openPoint ? 'specs.questionSets.outcome.sameOpenPoint' : 'specs.questionSets.outcome.byItself')}</span>
           {o.openPoint && <ShellLink href={openPointPath(at.orgSlug, at.projectKey, o.openPoint.number)} className={`${LINK} font-mono`} data-answers-point={o.openPoint.number}>{`OP-${o.openPoint.number}`}</ShellLink>}
           {o.openPoint && <PointStateBadge state={o.openPoint.state} />}
         </p>

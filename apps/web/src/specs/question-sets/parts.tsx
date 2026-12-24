@@ -23,6 +23,8 @@ export function useWords() {
   return {
     number: (n: number) => numberFormat(locale, { maximumFractionDigits: 6 }).format(n),
     list: (items: string[]) => formatList(items, { locale, type: 'conjunction' }),
+    /** "A, B, or C" */
+    oneOf: (items: string[]) => formatList(items, { locale, type: 'disjunction' }),
   }
 }
 
