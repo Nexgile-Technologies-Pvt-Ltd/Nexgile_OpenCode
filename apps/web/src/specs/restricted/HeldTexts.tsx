@@ -13,7 +13,7 @@ import { nameProps } from '../../shell/display'
 import { argumentWords, callArgumentLines, toolWords } from '../automations/model'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { isWaiting, outcomeOf, restsOn, writtenBy, type Outcome } from './model'
+import { isWaiting, outcomeOf, restsOn, withFileNames, writtenBy, type Outcome } from './model'
 
 export type HeldTextsClient = Pick<PlatformClient, 'call'>
 type Choice = HeldTextDecideBody['choice']
@@ -160,7 +160,7 @@ const PLACE_ARGUMENTS: ReadonlySet<string> = new Set(['organisation', 'project',
 function HeldWords({ text, title }: { text: HeldText; title: string }) {
   const { t } = useTranslation()
   // where it goes is an id: the heading names the document
-  const lines = callArgumentLines(text.arguments).filter((line) => !PLACE_ARGUMENTS.has(line.name))
+  const lines = callArgumentLines(withFileNames(text.arguments, text.files) as HeldText['arguments']).filter((line) => !PLACE_ARGUMENTS.has(line.name))
   if (lines.length === 0 && text.texts.length === 0) return null
   return (
     <details open data-held-words="">

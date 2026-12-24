@@ -109,7 +109,7 @@ export function ApproveSummary({ step, policy, revision, stepId, rehearsal = nul
           </li>
         )}
       </ul>
-      {!blocked && <p className="text-foreground/70">{t(completesPhase({ ...step, required: policy.required }, stepId) ? 'specs.approvals.approve.locks' : 'specs.approvals.approve.needsMore', { file: step.file })}</p>}
+      {!blocked && <p className="text-foreground/70">{t(completesPhase({ ...step, required: policy.required }, stepId) ? (step.phase === 'tasks' ? 'specs.approvals.approve.locksLast' : 'specs.approvals.approve.locks') : 'specs.approvals.approve.needsMore', { file: step.file })}</p>}
     </div>
   )
 }

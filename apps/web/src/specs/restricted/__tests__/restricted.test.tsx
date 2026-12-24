@@ -86,6 +86,14 @@ describe('the texts that wait', () => {
     expect(draw([held('one'), held('three')])).toContain('data-held-all-leave-out=')
   })
 
+  test('names a file of its sources, not the id of the file', () => {
+    const text = textOf(draw([held('one', { arguments: { document: 'd1', sources: [{ quote: 'Within 30 days', fileId: 'f1' }, { quote: 'or later', fileId: 'f9' }] } })]))
+    expect(text).toContain('file: contract.pdf')
+    expect(text).not.toContain('f1')
+    // one that the person may not read has no name here
+    expect(text).toContain('fileId: f9')
+  })
+
   test('one whose file the person cannot open any more is not shown and cannot be sent, also not with all of them', () => {
     const html = draw([held('one', { closed: true, arguments: null, files: [] }), held('two')])
     expect(textOf(html)).toContain('You cannot open a file any more')

@@ -113,7 +113,11 @@ describe('a sent request', () => {
   test('done: by itself, or by a person', () => {
     const done: Partial<ChangeRequest> = { state: 'done', decision: 'accepted', decidedAt: AT, doneAt: AT, verdicts: [verdict()] }
     expect(textOf(view(done))).toContain('approved again')
-    expect(textOf(view({ ...done, doneBy: { id: id(11), name: 'Ann Owner' } }))).toContain('Ann Owner marked it as done')
+    const byHand = textOf(view({ ...done, doneBy: { id: id(11), name: 'Ann Owner' } }))
+    expect(byHand).toContain('Ann Owner marked it as done')
+    // nothing is left to do for it
+    expect(byHand).toContain(en('specs.changes.made.notReopened', { files: 'requirements.md, design.md' }))
+    expect(byHand).not.toContain('still to reopen')
   })
   test('a step names itself beside the decision', () => {
     expect(textOf(render(<VerdictList verdicts={[verdict({ stepName: 'Finance' })]} />))).toContain('(Finance)')

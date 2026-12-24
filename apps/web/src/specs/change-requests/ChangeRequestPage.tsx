@@ -338,7 +338,7 @@ export function SentView({ detail, effect, at }: SentViewProps) {
           <ul className="flex min-w-0 flex-col gap-1.5 text-label-sm">
             {(r.effect?.specs ?? []).filter((s) => s.phases.length > 0 && !r.reopens.some((o) => o.specId === s.id)).map((s) => (
               <li key={s.id} className="min-w-0 wrap-anywhere" data-change-to-reopen={s.slug}>
-                <ShellLink href={specPath(at.orgSlug, at.projectKey, s.slug)} className={LINK}><span dir="auto">{s.title}</span></ShellLink> · {t('specs.changes.made.toReopen', { files: phaseFiles(s.phases) })}
+                <ShellLink href={specPath(at.orgSlug, at.projectKey, s.slug)} className={LINK}><span dir="auto">{s.title}</span></ShellLink> · {t(accepted ? 'specs.changes.made.toReopen' : 'specs.changes.made.notReopened', { files: phaseFiles(s.phases) })}
               </li>
             ))}
             {r.reopens.map((o, i) => (

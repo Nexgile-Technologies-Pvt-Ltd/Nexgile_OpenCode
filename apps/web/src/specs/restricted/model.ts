@@ -63,6 +63,18 @@ export function writtenBy(text: Pick<HeldText, 'origin' | 'by'>, t: Translate): 
   return t(text.origin === 'automation' ? 'specs.restricted.by.automation' : 'specs.restricted.by.program', { name })
 }
 
+/** What the agent wants to write, with the names of its files in place of their ids: `fileId` says nothing to a person. */
+export function withFileNames(value: unknown, files: HeldText['files']): unknown {
+  if (Array.isArray(value)) return value.map((item) => withFileNames(item, files))
+  if (typeof value !== 'object' || value === null) return value
+  return Object.fromEntries(
+    Object.entries(value).map(([key, of]) => {
+      const file = key === 'fileId' ? files.find((f) => f.id === of) : undefined
+      return file ? ['file', file.name] : [key, withFileNames(of, files)]
+    }),
+  )
+}
+
 export const isWaiting = (text: Pick<HeldText, 'state'>): boolean => text.state === 'waiting' || text.state === 'sending'
 
 export interface Outcome {

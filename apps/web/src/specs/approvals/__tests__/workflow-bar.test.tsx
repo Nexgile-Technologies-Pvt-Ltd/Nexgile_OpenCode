@@ -230,7 +230,11 @@ describe('the Approve dialog', () => {
     expect(text).toContain('1 open comment thread')
     expect(text).not.toContain('1 open comment thread Decide')
     const clear = { ...step, pendingSuggestions: 0, openComments: 0 }
-    expect(textOf(render(<ApproveSummary step={clear} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: false }} revision={7} />))).toContain('Your approval completes this phase')
+    expect(textOf(render(<ApproveSummary step={clear} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: false }} revision={7} />))).toContain('until someone reopens it, and the next phase starts.')
+    // no phase comes after the tasks
+    const last = textOf(render(<ApproveSummary step={{ ...clear, phase: 'tasks', file: 'tasks.md' }} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: false }} revision={7} />))
+    expect(last).toContain('Your approval completes this phase')
+    expect(last).not.toContain('next phase')
     // approving what nobody wrote says so first
     const summary = (view: typeof clear) => textOf(render(<ApproveSummary step={view} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: false }} revision={1} />))
     expect(summary({ ...clear, starter: true })).toContain('Nobody has written')
