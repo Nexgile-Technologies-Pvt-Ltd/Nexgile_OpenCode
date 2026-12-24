@@ -316,6 +316,7 @@ export {
   type FileClassification,
 } from './lib/file-classification'
 export { fileNameOfPath } from './lib/file-name'
+export { sendsMessage, type SendMessageKey } from './lib/send-key'
 
 // Utilities
 export { cn } from './lib/utils'

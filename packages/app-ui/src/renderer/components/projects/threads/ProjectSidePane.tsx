@@ -12,6 +12,7 @@ import { MessageCircleQuestion, Send, Square, Trash2, X } from 'lucide-react'
 import { Spinner } from '@nexgile/ui'
 import { Markdown } from '@/components/markdown'
 import { Textarea } from '@/components/ui/textarea'
+import { useMessageBox } from '@/hooks/useMessageBox'
 import type { BtwExchange } from '@nexgile/shared/slash-commands/btw'
 
 let exchangeSeq = 0
@@ -76,6 +77,7 @@ export function ProjectSidePane({ side, onClose }: {
   const { t } = useTranslation()
   const { exchanges, loadError, load, ask, stop, clear } = side
   const [draft, setDraft] = useState('')
+  const { sends, typed, spellCheck } = useMessageBox()
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -165,10 +167,10 @@ export function ProjectSidePane({ side, onClose }: {
           <Textarea
             ref={inputRef}
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => setDraft(typed(event))}
+            spellCheck={spellCheck}
             onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return
-              if (event.key === 'Enter' && !event.shiftKey) {
+              if (sends(event)) {
                 event.preventDefault()
                 send()
               }

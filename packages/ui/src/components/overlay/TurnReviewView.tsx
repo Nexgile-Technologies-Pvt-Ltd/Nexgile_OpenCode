@@ -16,6 +16,8 @@ import { useCallback, useMemo, useState } from 'react'
 import { Check, FilePlus, FileText, MessageSquare, Undo2, X } from 'lucide-react'
 import type { DiffLineAnnotation } from '@pierre/diffs/react'
 import { ShikiDiffViewer } from '../code-viewer/ShikiDiffViewer'
+import { usePlatform } from '../../context/PlatformContext'
+import { sendsMessage } from '../../lib/send-key'
 import { cn } from '../../lib/utils'
 
 /** One contiguous block of changed lines. Line indexes are 0-based. */
@@ -150,6 +152,7 @@ function HunkControls({
   onAction: (action: TurnReviewAction) => void
   onAskAboutHunk?: (request: AskAboutHunkRequest) => Promise<void> | void
 }) {
+  const { sendMessageKey } = usePlatform()
   const [asking, setAsking] = useState(false)
   const [question, setQuestion] = useState('')
   const [sent, setSent] = useState(false)
@@ -214,7 +217,7 @@ function HunkControls({
             placeholder="Ask the agent about this change…"
             onChange={(event) => setQuestion(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey) {
+              if (sendsMessage(event, sendMessageKey)) {
                 event.preventDefault()
                 void submitQuestion()
               } else if (event.key === 'Escape') {

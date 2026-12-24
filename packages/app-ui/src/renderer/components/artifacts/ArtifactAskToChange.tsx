@@ -25,6 +25,7 @@ import type { ArtifactConfig, ArtifactVersion } from '@nexgile/core/types'
 import { SLIDE_FIELDS, selectionKindFor, type ArtifactSelection, type SlideField } from '@nexgile/shared/artifacts/selection'
 import { PAGE_PICK_MESSAGE, parsePagePick } from '@nexgile/shared/artifacts/page-pick'
 import { Button } from '@/components/ui/button'
+import { useMessageBox } from '@/hooks/useMessageBox'
 import { cn } from '@/lib/utils'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
@@ -133,6 +134,7 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
   const [picked, setPicked] = React.useState<Picked | null>(null)
   const [mode, setMode] = React.useState<'actions' | 'input'>('actions')
   const [instruction, setInstruction] = React.useState('')
+  const { sends, typed, spellCheck } = useMessageBox()
   const [field, setField] = React.useState<SlideField | ''>('')
   const [sending, setSending] = React.useState(false)
   const [place, setPlace] = React.useState<{ top: number; left: number } | null>(null)
@@ -412,17 +414,18 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
           rows={1}
           value={instruction}
           maxLength={2000}
+          spellCheck={spellCheck}
           // Text: the focus here ends the page's selection, which must not take the card away. A slide,
           // cells or a frame keep following what is shown until the person types.
           onFocus={() => { if (kind === 'text') setMode('input') }}
           onChange={(e) => {
             setMode('input')
-            setInstruction(e.target.value)
+            setInstruction(typed(e))
             e.target.style.height = 'auto'
             e.target.style.height = `${Math.min(160, e.target.scrollHeight + 2)}px`
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send() }
+            if (sends(e)) { e.preventDefault(); void send() }
             else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close() }
           }}
           placeholder={t('artifacts.edit.typeChange')}

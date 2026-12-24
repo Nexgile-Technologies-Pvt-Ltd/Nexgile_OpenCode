@@ -30,6 +30,7 @@ import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
 import { InlineMentionMenu, useInlineMention, type MentionItem } from '@/components/ui/mention-menu'
 import { INLINE_MENU_ITEM, INLINE_MENU_ITEM_SELECTED, INLINE_MENU_LIST, INLINE_MENU_SECTION_LABEL, INLINE_MENU_SURFACE } from '@/components/ui/inline-menu-styles'
+import { useMessageBox } from '@/hooks/useMessageBox'
 import { useSlashMenuSources } from '@/hooks/useSlashMenuSources'
 import { cn } from '@/lib/utils'
 import { parseBtwQuestion } from '@nexgile/shared/threads/chat-edits'
@@ -114,6 +115,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   const [commandIndex, setCommandIndex] = useState(0)
   const [commandsDismissed, setCommandsDismissed] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const { sends, typed, spellCheck } = useMessageBox()
   const [replyDrafts, setReplyDrafts] = useAtom(replyDraftsAtom)
   const replyTo = replyKey ? replyDrafts[replyKey] : undefined
   const cancelReply = () => {
@@ -358,7 +360,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
       if (handleEscapePress()) onStop()
       return
     }
-    if (event.key === 'Enter' && !event.shiftKey) {
+    if (sends(event)) {
       event.preventDefault()
       void send()
     }
@@ -462,7 +464,8 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
         <ComposerTextarea
           ref={inputRef}
           value={text}
-          onChange={(event) => change(event.target.value, event.target.selectionStart ?? event.target.value.length)}
+          onChange={(event) => change(typed(event), event.target.selectionStart ?? event.target.value.length)}
+          spellCheck={spellCheck}
           onKeyDown={onKeyDown}
           onPaste={(event) => void pasteFiles(event)}
           placeholder={runningElsewhere ? t('threads.windows.placeholder') : paused ? t('threads.pause.placeholder') : t('threads.chat.placeholder')}

@@ -27,6 +27,7 @@ import type { StoredAttachment, ContentBadge } from '@nexgile/core'
 import { normalizePath } from '@nexgile/core/utils'
 import { EMOJI_ICON_PREFIX } from '@nexgile/shared/utils/icon-constants'
 import { cn } from '../../lib/utils'
+import { sendsMessage } from '../../lib/send-key'
 import { useCopyToClipboard } from '../../lib/use-copy-to-clipboard'
 import { Markdown, type FileOpenHandler } from '../markdown'
 import { FileTypeIcon, getFileTypeLabel } from './attachment-helpers'
@@ -703,6 +704,7 @@ function UserMessageEditor({ initial, edit, className, onDone }: {
   onDone: () => void
 }) {
   const { t } = useTranslation()
+  const { sendMessageKey } = usePlatform()
   const [text, setText] = useState(initial)
   const [refusal, setRefusal] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -735,7 +737,7 @@ function UserMessageEditor({ initial, edit, className, onDone }: {
               event.preventDefault()
               event.stopPropagation()
               onDone()
-            } else if (event.key === 'Enter' && !event.shiftKey) {
+            } else if (sendsMessage(event, sendMessageKey)) {
               event.preventDefault()
               void send()
             }

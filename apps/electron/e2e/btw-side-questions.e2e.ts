@@ -144,7 +144,7 @@ test('/btw: streams a side answer, leaves the chat alone, keeps history, stops, 
   await expect(window.getByRole('button', { name: /Stop/ }).first()).toBeVisible()
   await window.waitForTimeout(1_500)
   await pane.getByRole('textbox', { name: 'Ask a side question' }).fill('is the check running?')
-  await pane.getByRole('button', { name: 'Send side question (Enter)' }).click()
+  await pane.getByRole('button', { name: 'Send side question' }).click()
   await expect(pane.getByTestId('btw-answer').filter({ hasText: 'is the check running?' })).toBeVisible({ timeout: 10_000 })
   // …while the main turn is still running its tool
   expect(llm.requests.some(r => lastMessageRole(r.body) === 'tool')).toBe(false)

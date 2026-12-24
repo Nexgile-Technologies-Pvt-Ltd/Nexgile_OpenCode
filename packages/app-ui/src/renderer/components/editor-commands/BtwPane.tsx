@@ -28,6 +28,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/ui/error-note'
 import { SIDE_PANE_EDGE_CLASS, SidePaneEdgeLine } from '@/components/app-shell/SidePaneEdge'
+import { useMessageBox } from '@/hooks/useMessageBox'
 import { useResizeGradient } from '@/hooks/useResizeGradient'
 import { cn } from '@/lib/utils'
 
@@ -91,6 +92,7 @@ export function BtwPane({ sessionId }: BtwPaneProps) {
   const loadHistory = useSetAtom(loadBtwHistoryAtom)
   const ask = useAskSideQuestion(sessionId)
   const [draft, setDraft] = React.useState('')
+  const { sends, typed, spellCheck } = useMessageBox()
   const [width, setWidth] = React.useState(readStoredWidth)
   // Its edge looks like the other panes' (a project panel's sash): a line that follows the mouse
   const edge = useResizeGradient()
@@ -299,9 +301,10 @@ export function BtwPane({ sessionId }: BtwPaneProps) {
             value={draft}
             aria-label={t('btw.placeholder')}
             placeholder={t('btw.placeholder')}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => setDraft(typed(e))}
+            spellCheck={spellCheck}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              if (sends(e)) {
                 e.preventDefault()
                 send()
               }

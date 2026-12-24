@@ -24,6 +24,7 @@ import { FocusProvider } from '@/context/FocusContext'
 import { ModalProvider } from '@/context/ModalContext'
 import { ExtensionPrompts } from '@/components/extensions/ExtensionPrompts'
 import { DismissibleLayerProvider } from '@/context/DismissibleLayerContext'
+import { useInputSettings } from '@/hooks/useInputSettings'
 import { useWindowCloseHandler } from '@/hooks/useWindowCloseHandler'
 import { FolderDialogHost } from '@/components/ui/folder-dialog'
 import { useOnboarding } from '@/hooks/useOnboarding'
@@ -2343,7 +2344,9 @@ export default function App() {
   // Platform actions for @nexgile/ui components (overlays, etc.)
   // Memoized to prevent re-renders when these callbacks don't change
   // NOTE: Must be defined before early returns to maintain consistent hook order
+  const { sendMessageKey } = useInputSettings()
   const platformActions = useMemo(() => ({
+    sendMessageKey,
     onOpenFile: handleOpenFile,
     onOpenImages: linkInterceptor.handleOpenImages,
     onOpenUrl: handleOpenUrl,
@@ -2453,7 +2456,7 @@ export default function App() {
     onSetTrafficLightsVisible: (visible: boolean) => {
       window.electronAPI.setTrafficLightsVisible(visible)
     },
-  }), [handleOpenFile, handleOpenUrl, linkInterceptor.openFileExternal, linkInterceptor.handleOpenImages, focusedSessionId, store, t])
+  }), [handleOpenFile, handleOpenUrl, linkInterceptor.openFileExternal, linkInterceptor.handleOpenImages, focusedSessionId, store, t, sendMessageKey])
 
   // Loading state - show splash screen
   if (appState === 'loading') {

@@ -40,6 +40,7 @@ import { appendRestoredInput } from '@/lib/input-text'
 import type { ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { AppShellProvider, useAppShellContext, type AppShellContextType } from '@/context/AppShellContext'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
+import { useMessageBox } from '@/hooks/useMessageBox'
 import { useReconnectCount } from '@/hooks/useReconnectCount'
 import { hasOpenOverlay } from '@/lib/overlay-detection'
 import { navigate, routes } from '@/lib/navigate'
@@ -592,6 +593,7 @@ export function StepItem({ step, workspaceId, projectSlug, threadId, children }:
 function ThreadMessageBox({ workspaceId, projectSlug, thread, threadsConnection, readOnly }: { workspaceId: string; projectSlug: string; thread: ThreadRecord; threadsConnection?: string; readOnly?: boolean }) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
+  const { sends, typed, spellCheck } = useMessageBox()
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState<'steered' | 'resumed' | 'added' | 'budget' | null>(null)
   const ref = useRef<HTMLTextAreaElement>(null)
@@ -633,9 +635,10 @@ function ThreadMessageBox({ workspaceId, projectSlug, thread, threadsConnection,
           ref={ref}
           value={text}
           disabled={locked}
-          onChange={(event) => { setText(event.target.value); setSent(null) }}
+          onChange={(event) => { setText(typed(event)); setSent(null) }}
+          spellCheck={spellCheck}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+            if (sends(event)) {
               event.preventDefault()
               void send()
             }

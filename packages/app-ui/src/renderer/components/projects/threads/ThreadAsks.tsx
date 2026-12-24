@@ -14,6 +14,7 @@ import { MessageCircleQuestion, ShieldQuestion } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { useMessageBox } from '@/hooks/useMessageBox'
 import type { ThreadAsk, ThreadRecord } from '@nexgile/shared/threads/types'
 import { askCoveredByAllowForThread, threadAskLine, threadQuestionNow, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
 
@@ -91,6 +92,7 @@ function ThreadAskLine({ ask, thread, workspaceId, projectSlug }: { ask: ThreadA
 export function ThreadQuestion({ thread, workspaceId, projectSlug, readOnly }: { thread: ThreadRecord; workspaceId: string; projectSlug: string; readOnly?: boolean }) {
   const { t } = useTranslation()
   const [answer, setAnswer] = useState('')
+  const { sends, typed, spellCheck } = useMessageBox()
   const [busy, setBusy] = useState(false)
   const question = threadQuestionNow(thread)
   if (!question) return null
@@ -143,9 +145,10 @@ export function ThreadQuestion({ thread, workspaceId, projectSlug, readOnly }: {
         <Textarea
           value={answer}
           disabled={busy || readOnly}
-          onChange={(event) => setAnswer(event.target.value)}
+          onChange={(event) => setAnswer(typed(event))}
+          spellCheck={spellCheck}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+            if (sends(event)) {
               event.preventDefault()
               void send()
             }
