@@ -153,7 +153,7 @@ export function ProjectSidePane({ side, onClose }: {
               <div className="px-1 text-tertiary">{t('btw.stopped')}</div>
             ) : (
               <div className="px-1" data-testid="project-side-answer">
-                <Markdown>{exchange.answer}</Markdown>
+                <Markdown lineBreaks>{exchange.answer}</Markdown>
                 {exchange.truncated && <div className="text-label-sm text-tertiary">{t('btw.truncated')}</div>}
               </div>
             )}

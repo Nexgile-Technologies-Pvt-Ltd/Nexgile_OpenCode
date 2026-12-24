@@ -110,7 +110,7 @@ const MemoizedBlock = React.memo(function Block({
   onFileClick?: FileOpenHandler
 }) {
   return (
-    <Markdown mode={mode} onUrlClick={onUrlClick} onFileClick={onFileClick}>
+    <Markdown mode={mode} onUrlClick={onUrlClick} onFileClick={onFileClick} lineBreaks>
       {content}
     </Markdown>
   )
@@ -153,7 +153,7 @@ export function StreamingMarkdown({
   // Not streaming - use simple Markdown (no block splitting needed)
   if (!isStreaming) {
     return (
-      <Markdown mode={mode} onUrlClick={onUrlClick} onFileClick={onFileClick}>
+      <Markdown mode={mode} onUrlClick={onUrlClick} onFileClick={onFileClick} lineBreaks>
         {content}
       </Markdown>
     )

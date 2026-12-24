@@ -165,6 +165,7 @@ export function MessageBubble({
               onFileClick={onOpenFile}
               id={message.id}
               collapsible
+              lineBreaks
             >
               {message.content}
             </Markdown>

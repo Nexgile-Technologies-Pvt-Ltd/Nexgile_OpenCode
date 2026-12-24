@@ -1569,6 +1569,7 @@ export function ResponseCard({
             onUrlClick={onOpenUrl}
             onFileClick={onOpenFile}
             hideFirstMermaidExpand={false}
+            lineBreaks={!isPlan}
             streamingFade={!isSettled && hasMountedRef.current}
           >
             {isSettled ? text : displayedText}
@@ -1743,7 +1744,7 @@ function TurnCommentary({ text, streaming, onOpenUrl, onOpenFile }: {
   const shown = useStreamReveal(text, streaming)
   return (
     <div className={cn(ANSWER_PROSE, 'select-text')} data-turn-commentary="true">
-      <Markdown mode="minimal" onUrlClick={onOpenUrl} onFileClick={onOpenFile} hideFirstMermaidExpand={false} streamingFade={streaming && mountedRef.current}>
+      <Markdown mode="minimal" onUrlClick={onOpenUrl} onFileClick={onOpenFile} hideFirstMermaidExpand={false} lineBreaks streamingFade={streaming && mountedRef.current}>
         {shown}
       </Markdown>
     </div>

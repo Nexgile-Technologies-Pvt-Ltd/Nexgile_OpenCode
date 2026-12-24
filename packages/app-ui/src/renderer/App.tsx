@@ -42,6 +42,7 @@ import { getSessionsToRefreshAfterStaleReconnect } from './lib/reconnect-recover
 import { usePendingInputs } from './hooks/usePendingInputs'
 import { formatSessionLoadFailure, shouldTreatSessionLoadFailureAsTransportFallback } from './lib/session-load'
 import { createKeyedBatcher } from './lib/project-move'
+import { changeAtOnce, type ShownSessionCommand } from './lib/change-at-once'
 import { extractWorkspaceSlugFromPath } from '@nexgile/shared/utils/workspace-slug'
 import { DEFAULT_THINKING_LEVEL } from '@nexgile/shared/agent/thinking-levels'
 import { initRendererPerf } from './lib/perf'
@@ -1409,25 +1410,31 @@ export default function App() {
     removeSession(sessionId)
   }, [removeSession, sharedWorkspace])
 
+  /** Shows a change to a chat at once and sends it; a refused one (a viewer's) is taken back. */
+  const changeSession = useCallback((sessionId: string, change: Partial<Session>, command: ShownSessionCommand) => {
+    void changeAtOnce(
+      () => store.get(sessionAtomFamily(sessionId)),
+      values => updateSessionById(sessionId, values),
+      change,
+      () => window.electronAPI.sessionCommand(sessionId, command),
+    )
+  }, [store, updateSessionById])
+
   const handleFlagSession = useCallback((sessionId: string) => {
-    updateSessionById(sessionId, { isFlagged: true })
-    window.electronAPI.sessionCommand(sessionId, { type: 'flag' })
-  }, [updateSessionById])
+    changeSession(sessionId, { isFlagged: true }, { type: 'flag' })
+  }, [changeSession])
 
   const handleUnflagSession = useCallback((sessionId: string) => {
-    updateSessionById(sessionId, { isFlagged: false })
-    window.electronAPI.sessionCommand(sessionId, { type: 'unflag' })
-  }, [updateSessionById])
+    changeSession(sessionId, { isFlagged: false }, { type: 'unflag' })
+  }, [changeSession])
 
   const handleArchiveSession = useCallback((sessionId: string) => {
-    updateSessionById(sessionId, { isArchived: true, archivedAt: Date.now() })
-    window.electronAPI.sessionCommand(sessionId, { type: 'archive' })
-  }, [updateSessionById])
+    changeSession(sessionId, { isArchived: true, archivedAt: Date.now() }, { type: 'archive' })
+  }, [changeSession])
 
   const handleUnarchiveSession = useCallback((sessionId: string) => {
-    updateSessionById(sessionId, { isArchived: false, archivedAt: undefined })
-    window.electronAPI.sessionCommand(sessionId, { type: 'unarchive' })
-  }, [updateSessionById])
+    changeSession(sessionId, { isArchived: false, archivedAt: undefined }, { type: 'unarchive' })
+  }, [changeSession])
 
   /**
    * Set which session user is actively viewing (for unread state machine).
@@ -1458,19 +1465,16 @@ export default function App() {
 
   const handleMarkSessionUnread = useCallback((sessionId: string) => {
     // Set hasUnread flag (primary source of truth for NEW badge)
-    updateSessionById(sessionId, { hasUnread: true, lastReadMessageId: undefined })
-    window.electronAPI.sessionCommand(sessionId, { type: 'markUnread' })
-  }, [updateSessionById])
+    changeSession(sessionId, { hasUnread: true, lastReadMessageId: undefined }, { type: 'markUnread' })
+  }, [changeSession])
 
   const handleSessionStatusChange = useCallback((sessionId: string, state: SessionStatus) => {
-    updateSessionById(sessionId, { sessionStatus: state })
-    window.electronAPI.sessionCommand(sessionId, { type: 'setSessionStatus', state })
-  }, [updateSessionById])
+    changeSession(sessionId, { sessionStatus: state }, { type: 'setSessionStatus', state })
+  }, [changeSession])
 
   const handleRenameSession = useCallback((sessionId: string, name: string) => {
-    updateSessionById(sessionId, { name })
-    window.electronAPI.sessionCommand(sessionId, { type: 'rename', name })
-  }, [updateSessionById])
+    changeSession(sessionId, { name }, { type: 'rename', name })
+  }, [changeSession])
 
   const handleSendMessage = useCallback(async (sessionId: string, rawMessage: string, attachments?: FileAttachment[], skillSlugs?: string[], rawExternalBadges?: ContentBadge[], sendOptions?: Pick<SendMessageOptions, 'intent' | 'replyTo'>) => {
     // A reply the box handed over (taken before any await, so no other send can carry it)

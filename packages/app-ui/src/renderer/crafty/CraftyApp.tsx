@@ -927,7 +927,7 @@ export function CraftyApp() {
               <div className="min-h-0 flex-1 overflow-y-auto border-t border-subtle px-card-pad py-2">
                 <div className="mb-1 text-caption text-tertiary">{turn.question}</div>
                 {turn.answer ? (
-                  <Markdown mode="minimal" className="text-label">{turn.answer}</Markdown>
+                  <Markdown mode="minimal" lineBreaks className="text-label">{turn.answer}</Markdown>
                 ) : turn.streaming ? (
                   <div className="flex items-center gap-2 text-label-sm text-secondary">
                     <Spinner /> {pendingLabel(turn, target ? sessionTitle(target) : null)}

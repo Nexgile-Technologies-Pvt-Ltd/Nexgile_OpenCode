@@ -29,6 +29,7 @@ import { preprocessLinks } from './linkify'
 import { describeFileLinkClick, resolveMarkdownLinkTarget, type FileOpenHandler } from './link-target'
 import remarkCollapsibleSections from './remarkCollapsibleSections'
 import remarkHeadingIds from './remarkHeadingIds'
+import remarkLineBreaks from './remarkLineBreaks'
 import remarkPlaceholderTags from './remarkPlaceholderTags'
 import remarkSpecTaskMarkers, { SPEC_TASK_TAG_ATTRIBUTE, SPEC_TASK_TAG_ELEMENT } from './remarkSpecTaskMarkers'
 import { SpecTaskTag, isSpecTaskTagKind } from './SpecTaskTag'
@@ -131,6 +132,8 @@ export interface MarkdownProps {
    * @default true
    */
   rawHtml?: boolean
+  /** A single new line is shown as one, as chats do (`remarkLineBreaks`); a document joins the lines of a paragraph. */
+  lineBreaks?: boolean
 }
 
 /** Context for collapsible sections */
@@ -693,6 +696,7 @@ export function Markdown({
   headingIdPrefix,
   showMermaidErrors = false,
   rawHtml = true,
+  lineBreaks = false,
 }: MarkdownProps) {
   const links = useMarkdownLinks()
   const onUrlClick = explicitUrlClick ?? links.onUrlClick
@@ -736,9 +740,10 @@ export function Markdown({
       const plugins: PluggableList = [remarkGfm, remarkSpecTaskMarkers, mathPlugin, remarkPlaceholderTags]
       if (headingIdPrefix !== undefined) plugins.push([remarkHeadingIds, { prefix: headingIdPrefix }])
       if (collapsible) plugins.push(remarkCollapsibleSections)
+      if (lineBreaks) plugins.push(remarkLineBreaks)
       return plugins
     },
-    [collapsible, headingIdPrefix]
+    [collapsible, headingIdPrefix, lineBreaks]
   )
 
   // While an answer streams, what the previous render showed (rehypeStreamFade fades the rest in)
@@ -787,7 +792,8 @@ export const MemoizedMarkdown = React.memo(
         prevProps.disablePreviewBlocks === nextProps.disablePreviewBlocks &&
         prevProps.headingIdPrefix === nextProps.headingIdPrefix &&
         prevProps.showMermaidErrors === nextProps.showMermaidErrors &&
-        prevProps.rawHtml === nextProps.rawHtml
+        prevProps.rawHtml === nextProps.rawHtml &&
+        prevProps.lineBreaks === nextProps.lineBreaks
       )
     }
     // Otherwise compare content and mode
@@ -797,7 +803,8 @@ export const MemoizedMarkdown = React.memo(
       prevProps.disablePreviewBlocks === nextProps.disablePreviewBlocks &&
       prevProps.headingIdPrefix === nextProps.headingIdPrefix &&
       prevProps.showMermaidErrors === nextProps.showMermaidErrors &&
-      prevProps.rawHtml === nextProps.rawHtml
+      prevProps.rawHtml === nextProps.rawHtml &&
+      prevProps.lineBreaks === nextProps.lineBreaks
     )
   }
 )

@@ -1,13 +1,14 @@
 import * as React from 'react'
 import { List, Plus } from 'lucide-react'
 import { toast } from 'sonner'
-import { useAtom, useAtomValue, useSetAtom } from 'jotai'
+import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { sessionMetaMapAtom, updateSessionMetaAtom, type SessionMeta } from '@/atoms/sessions'
 import { projectsAtom } from '@/atoms/projects'
 import { kanbanProjectFilterAtom, kanbanColumnStatusAtom, kanbanEditorTargetAtom } from '@/atoms/kanban'
 import { useNavigation } from '@/contexts/NavigationContext'
+import { changeAtOnce, type ShownSessionCommand } from '@/lib/change-at-once'
 import { showChatNotStarted } from '@/lib/chat-not-started'
 import { cn } from '@/lib/utils'
 import { PanelHeaderButton, PanelHeaderOverflowMenu, PanelHeaderRow, HEADER_HIDE_BELOW } from '../PanelHeaderRow'
@@ -70,6 +71,7 @@ export function KanbanBoardContainer() {
   const [projectFilter, setProjectFilter] = useAtom(kanbanProjectFilterAtom)
   const [columnStatus, setColumnStatus] = useAtom(kanbanColumnStatusAtom)
   const treatment = useProjectColorTreatment()
+  const store = useStore()
   const updateSessionMeta = useSetAtom(updateSessionMetaAtom)
   const { navigate, navigateToSession } = useNavigation()
   // The List/Board switch (and its place in the crowded header's ⋯ menu): the all-sessions list
@@ -351,32 +353,40 @@ export function KanbanBoardContainer() {
     [activeWorkspaceId, onCreateSession, projectFilter, t]
   )
 
+  // Shows a change to a tile at once and sends it; a refused one (a viewer's) is taken back.
+  const changeTask = React.useCallback(
+    (taskId: string, change: Partial<SessionMeta>, command: ShownSessionCommand) =>
+      changeAtOnce(
+        () => store.get(sessionMetaMapAtom).get(taskId),
+        values => updateSessionMeta(taskId, values),
+        change,
+        () => window.electronAPI.sessionCommand(taskId, command),
+      ),
+    [store, updateSessionMeta]
+  )
+
   // Change a task's status badge directly (independent from its column). Mirrors
   // the move handler's optimistic-then-persist shape so the badge reflows before
   // the RPC lands.
   const handleChangeStatus = React.useCallback(
-    (taskId: string, statusId: string) => {
-      updateSessionMeta(taskId, { sessionStatus: statusId })
-      void window.electronAPI.sessionCommand(taskId, { type: 'setSessionStatus', state: statusId })
-    },
-    [updateSessionMeta]
+    (taskId: string, statusId: string) => changeTask(taskId, { sessionStatus: statusId }, { type: 'setSessionStatus', state: statusId }),
+    [changeTask]
   )
 
   const handleMoveTask = React.useCallback(
     (taskId: string, toColumn: KanbanColumnId) => {
       // Optimistic: the column derives from `kanbanColumn` first, so writing it
       // immediately reflows the tile before the RPC lands.
-      updateSessionMeta(taskId, { kanbanColumn: toColumn })
-      void window.electronAPI.sessionCommand(taskId, { type: 'setKanbanColumn', column: toColumn })
+      void changeTask(taskId, { kanbanColumn: toColumn }, { type: 'setKanbanColumn', column: toColumn })
       // Optionally fold the status to the column's configured target. Project
       // columns carry their own `dropStatusId`; the default view reads the global
       // atom. Guarded on a known status so a stale mapping is a no-op.
       const autoStatus = activeColumns.find(c => c.id === toColumn)?.dropStatusId ?? columnStatus[toColumn]
       if (autoStatus && statusesById.has(autoStatus)) {
-        handleChangeStatus(taskId, autoStatus)
+        void handleChangeStatus(taskId, autoStatus)
       }
     },
-    [updateSessionMeta, activeColumns, columnStatus, statusesById, handleChangeStatus]
+    [changeTask, activeColumns, columnStatus, statusesById, handleChangeStatus]
   )
 
   // Persist a full ordered column set onto the focused project. The `projects:changed`
@@ -429,13 +439,12 @@ export function KanbanBoardContainer() {
       if (fallbackId) {
         for (const task of visibleTasks) {
           if (task.column !== columnId) continue
-          updateSessionMeta(task.id, { kanbanColumn: fallbackId })
-          void window.electronAPI.sessionCommand(task.id, { type: 'setKanbanColumn', column: fallbackId })
+          void changeTask(task.id, { kanbanColumn: fallbackId }, { type: 'setKanbanColumn', column: fallbackId })
         }
       }
       persistProjectColumns(remaining)
     },
-    [resolveEditableColumns, persistProjectColumns, visibleTasks, updateSessionMeta]
+    [resolveEditableColumns, persistProjectColumns, visibleTasks, changeTask]
   )
 
   // Set the status auto-applied when a task is dropped into a column (header picker).

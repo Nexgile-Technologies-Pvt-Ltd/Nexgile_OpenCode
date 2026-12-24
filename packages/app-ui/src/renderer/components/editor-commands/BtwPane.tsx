@@ -242,7 +242,7 @@ export function BtwPane({ sessionId }: BtwPaneProps) {
                   <span className="sr-only">{t('btw.nexgileSaid')}</span>
                   {exchange.answer && (
                     <div className="text-label text-foreground [&_p:first-child]:mt-0 [&_p:last-child]:mb-0" data-testid="btw-answer">
-                      <Markdown>{exchange.answer}</Markdown>
+                      <Markdown lineBreaks>{exchange.answer}</Markdown>
                     </div>
                   )}
                   {exchange.status === 'pending' && (

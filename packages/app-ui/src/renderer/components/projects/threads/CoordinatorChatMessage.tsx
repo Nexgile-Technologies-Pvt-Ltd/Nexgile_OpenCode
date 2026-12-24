@@ -36,7 +36,7 @@ export function CoordinatorChatMessage({ entry, workspaceId, projectSlug }: {
     const ref = buildReplyRef({ messageId: entry.id, role: 'assistant', content: entry.text, ...(selection ? { selection } : {}) })
     if (ref) replier?.reply(ref)
   }
-  const words = <Markdown mode="minimal">{entry.text}</Markdown>
+  const words = <Markdown mode="minimal" lineBreaks>{entry.text}</Markdown>
 
   React.useEffect(() => {
     if (!copied) return
