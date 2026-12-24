@@ -14,7 +14,7 @@ import { toast } from 'sonner'
 import { SkillMenu } from '@/components/app-shell/SkillMenu'
 import { SkillAvatar } from '@/components/ui/skill-avatar'
 import { confirmDelete } from '@/lib/confirm-delete'
-import { routes, navigate } from '@/lib/navigate'
+import { useNavigation } from '@/contexts/NavigationContext'
 import { getFileManagerName } from '@/lib/platform'
 import {
   Info_Page,
@@ -36,6 +36,7 @@ interface SkillInfoPageProps {
 
 export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory }: SkillInfoPageProps) {
   const { t } = useTranslation()
+  const { leaveDeleted } = useNavigation()
   const [skill, setSkill] = useState<LoadedSkill | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -105,13 +106,13 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
     try {
       await window.electronAPI.deleteSkill(workspaceId, skillSlug)
       toast.success(t('skillInfo.deletedSkill', { name: skill.metadata.name }))
-      navigate(routes.view.skills())
+      leaveDeleted('skill', skillSlug)
     } catch (err) {
       toast.error(t('skillInfo.failedToDelete'), {
         description: err instanceof Error ? err.message : undefined,
       })
     }
-  }, [skill, workspaceId, skillSlug])
+  }, [skill, workspaceId, skillSlug, leaveDeleted])
 
   // Handle opening in new window
   const handleOpenInNewWindow = useCallback(() => {

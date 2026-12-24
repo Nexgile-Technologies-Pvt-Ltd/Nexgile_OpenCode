@@ -412,7 +412,7 @@ function AppShellContent({
   const sessionListHandleRef = React.useRef<HTMLDivElement>(null)
   const [session, setSession] = useSession()
   const { resolvedMode, isDark, setMode } = useTheme()
-  const { isRestored, canGoBack, canGoForward, goBack, goForward, navigateToSource, navigateToSession } = useNavigation()
+  const { isRestored, canGoBack, canGoForward, goBack, goForward, navigateToSource, navigateToSession, leaveDeleted } = useNavigation()
 
   // Double-Esc interrupt feature: first Esc shows warning, second Esc interrupts
   const { handleEscapePress } = useEscapeInterrupt()
@@ -2338,11 +2338,12 @@ function AppShellContent({
     try {
       await window.electronAPI.deleteSource(activeWorkspace.id, sourceSlug)
       toast.success(t(isMcpServer ? 'toast.deletedServer' : 'toast.deletedSource'))
+      leaveDeleted('source', sourceSlug)
     } catch (error) {
       console.error('[Chat] Failed to delete source:', error)
       toast.error(t(isMcpServer ? 'toast.failedToDeleteServer' : 'toast.failedToDeleteSource'))
     }
-  }, [activeWorkspace, sources])
+  }, [activeWorkspace, sources, leaveDeleted])
 
   // Delete Skill
   const handleDeleteSkill = useCallback(async (skillSlug: string) => {
@@ -2350,11 +2351,12 @@ function AppShellContent({
     try {
       await window.electronAPI.deleteSkill(activeWorkspace.id, skillSlug)
       toast.success(t('toast.deletedSkill', { slug: skillSlug }))
+      leaveDeleted('skill', skillSlug)
     } catch (error) {
       console.error('[Chat] Failed to delete skill:', error)
       toast.error(t('toast.failedToDeleteSkill'), { description: error instanceof Error ? error.message : undefined })
     }
-  }, [activeWorkspace, skills])
+  }, [activeWorkspace, skills, leaveDeleted])
 
   // Respond to menu bar "New Chat" trigger
   const menuTriggerRef = useRef(menuNewChatTrigger)

@@ -207,7 +207,7 @@ function getPermissionsDescription(source: LoadedSource, t: (key: string) => str
 
 export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: SourceInfoPageProps) {
   const { t } = useTranslation()
-  const { navigateToSource } = useNavigation()
+  const { leaveDeleted } = useNavigation()
   const [source, setSource] = useState<LoadedSource | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -417,20 +417,20 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
     }
   }, [source])
 
-  // Handle deleting source (navigates to source list, preserving current filter)
+  // Handle deleting source (goes on to the next one of the list, preserving current filter)
   const handleDelete = useCallback(async () => {
     if (!source || !await confirmDelete(source.config.type === 'mcp' ? 'server' : 'source', source.config.name)) return
     try {
       await window.electronAPI.deleteSource(workspaceId, sourceSlug)
       toast.success(t(source.config.type === 'mcp' ? 'sourceInfo.deletedServer' : 'sourceInfo.deletedSource', { name: source.config.name }))
-      navigateToSource() // Navigate to source list, preserving filter
+      leaveDeleted('source', sourceSlug)
       onDelete?.()
     } catch (err) {
       toast.error(t(source.config.type === 'mcp' ? 'sourceInfo.failedToDeleteServer' : 'sourceInfo.failedToDelete'), {
         description: err instanceof Error ? err.message : undefined,
       })
     }
-  }, [source, workspaceId, sourceSlug, onDelete, navigateToSource])
+  }, [source, workspaceId, sourceSlug, onDelete, leaveDeleted])
 
   // Handle opening in new window
   const handleOpenInNewWindow = useCallback(() => {

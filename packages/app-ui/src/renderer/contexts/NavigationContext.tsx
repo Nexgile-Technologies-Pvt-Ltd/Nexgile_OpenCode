@@ -89,6 +89,7 @@ import { showChatNotStarted } from '@/lib/chat-not-started'
 import { MCP_INSTALL_ACTION, requestMcpInstall } from '@/lib/mcp-install-request'
 import { OPEN_SHARED_ARTIFACT_ACTION, requestOpenSharedArtifact } from '@/components/artifacts/artifact-share'
 import { skillsAtom } from '@/atoms/skills'
+import { routeAfterSkillDelete, routeAfterSourceDelete } from './after-delete'
 import {
   panelStackAtom,
   pushPanelAtom,
@@ -135,6 +136,8 @@ interface NavigationContextValue {
   toggleRightSidebar: (panel?: RightSidebarPanel) => void
   /** Navigate to a source (or source list if no slug), preserving the current filter type */
   navigateToSource: (sourceSlug?: string) => void
+  /** Leaves the page of a source or skill that was just deleted, for the next one or the empty list. Another page stays. */
+  leaveDeleted: (kind: 'source' | 'skill', slug: string) => void
   /** Navigate to a session, preserving the current filter type */
   navigateToSession: (sessionId: string) => void
 }
@@ -1267,6 +1270,12 @@ export function NavigationProvider({
     navigate(routes.view.sources(sourceSlug ? { sourceSlug } : undefined))
   }, [navigationState, navigate])
 
+  const leaveDeleted = useCallback((kind: 'source' | 'skill', slug: string) => {
+    const route = kind === 'source' ? routeAfterSourceDelete(navigationState, slug, sources) : routeAfterSkillDelete(navigationState, slug, skills)
+    // Without auto-selection: the list here may still have the deleted one, and would pick it
+    if (route) navigate(route, { skipAutoSelect: true })
+  }, [navigationState, sources, skills, navigate])
+
   const navigateToSession = useCallback((sessionId: string) => {
     if (!isSessionsNavigation(navigationState)) {
       navigate(routes.view.allSessions(sessionId))
@@ -1350,6 +1359,7 @@ export function NavigationProvider({
         updateRightSidebar,
         toggleRightSidebar,
         navigateToSource,
+        leaveDeleted,
         navigateToSession,
       }}
     >
