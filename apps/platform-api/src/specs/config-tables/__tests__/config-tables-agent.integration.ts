@@ -167,11 +167,20 @@ describe('a value as the source of a rule', () => {
     expect((await sources(doc))[0]!.configRow!.key).toEqual([{ column: 'CUSTOMER_TYPE', value: 'NEW' }, { column: 'COUNTRY', value: 'DE' }])
   })
 
-  test('a feature document is proposed with a rule that names a value', async () => {
-    await create(LIMITS, { name: 'T_LIMITS' })
-    const markdown = `# Ordering\n\n## Overview\n\nOrders.\n\n## Requirements\n\n- REQ-ORD-001: ${RULE}\n\n## Behaviour and rules\n\n- REQ-ORD-002: An order needs an address.\n`
-    const made = await (await turnOf(P.editor)).call('propose_document', { type: 'feature', title: 'Ordering', name: 'ordering', summary: 'How orders are taken', markdown, sources: [{ anchor: 'REQ-ORD-001', cell: cell() }] })
-    expect([made.isError ?? false, textOf(made)]).toEqual([false, expect.any(String)])
+  test('a feature document is proposed with rules that name values: Create keeps the values, but one that changed meanwhile', async () => {
+    const { table } = await create(LIMITS, { name: 'T_LIMITS' })
+    const markdown = `# Ordering\n\n## Overview\n\nOrders.\n\n## Requirements\n\n- REQ-ORD-001: ${RULE}\n- REQ-ORD-002: Gold customers in France may order for up to 15,000 euros.\n\n## Behaviour and rules\n\n- REQ-ORD-003: An order needs an address.\n`
+    const turn = await turnOf(P.editor)
+    const gold = { ...cell(), row: [{ column: 'CUSTOMER_TYPE', value: 'GOLD' }, { column: 'COUNTRY', value: 'FR' }], value: '15000' }
+    const made = await turn.call('propose_document', { type: 'feature', title: 'Ordering', name: 'ordering', summary: 'How orders are taken', markdown, sources: [{ anchor: 'REQ-ORD-001', cell: cell() }, { anchor: 'REQ-ORD-002', cell: gold }] })
+    expect([made.isError ?? false, textOf(made)]).toEqual([false, expect.stringContaining('Its 2 sources go with the suggestions that hold their places.')])
+    await world.w.t.admin`update spec_agent_chat_messages set status = 'done' where id = ${turn.messageId}`
+    await imported(table.id, limitsWith({ 'GOLD FR': '16000' }), 1)
+
+    const { applied } = good(await call(P.editor, 'POST', orgPath(`/agent-chats/${turn.chatId}/messages/${turn.messageId}/apply`), { proposalId: 'p1' })).body.message.proposals[0]
+    expect(applied).toMatchObject({ skipped: 0, sourcesLeft: 1 })
+    for (const id of applied.suggestionIds) good(await call(P.editor, 'POST', orgPath(`/suggestions/${id}/accept`)))
+    expect(await sources({ id: applied.created.id } as Doc)).toMatchObject([{ anchor: 'REQ-ORD-001', source: 'agent', kind: 'config_row', quote: '5000', configRow: { tableId: table.id, state: 'same' } }])
   })
 })
 

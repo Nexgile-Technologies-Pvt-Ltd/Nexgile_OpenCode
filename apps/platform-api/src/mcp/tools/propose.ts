@@ -336,7 +336,7 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
     const at = (i: number) => ({ anchor: found[i]!.id, anchorText: found[i]!.text })
     for (const place of found.slice(named.length)) accounted.add(place!.id)
     const sources: ProposalSource[] = [
-      ...named.map((s, i) => ({ ...at(i), ...(s.point !== undefined ? { point: s.point } : s.ticket !== undefined ? { ticket: s.ticket, ...(s.comment === undefined ? {} : { comment: s.comment }), quote: s.quote ?? '' } : { fileId: s.fileId!, quote: s.quote ?? '', ...(s.section ? { section: s.section } : {}) }) })),
+      ...named.map((s, i) => ({ ...at(i), ...(s.point !== undefined ? { point: s.point } : s.cell !== undefined ? { cell: s.cell } : s.ticket !== undefined ? { ticket: s.ticket, ...(s.comment === undefined ? {} : { comment: s.comment }), quote: s.quote ?? '' } : { fileId: s.fileId!, quote: s.quote ?? '', ...(s.section ? { section: s.section } : {}) }) })),
       ...lines.checked.map(({ code }, i) => ({ ...at(named.length + i), code: { ...code!, checkedAt: code!.checkedAt?.toISOString() ?? null } })),
       ...concluded.map((c, i) => ({ ...at(named.length + pieces.length + i), concluded: c.reason })),
     ]

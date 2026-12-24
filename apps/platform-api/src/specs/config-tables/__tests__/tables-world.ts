@@ -199,6 +199,8 @@ export async function turnOf(who: Person, o: { projectId?: string; orgId?: strin
     }
   }
   return {
+    chatId,
+    messageId,
     call: (name: string, args: Record<string, unknown> = {}) => as(async (c) => (await c.callTool({ name, arguments: args })) as ToolResult),
     tools: () => as(async (c) => (await c.listTools()).tools.map((t) => t.name)),
   }
