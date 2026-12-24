@@ -312,7 +312,7 @@ function ReviewFile({ file, kept, typed, onSend, onKeep, onDrop }: {
                   </button>
                 </div>
                 {here.map(k => (
-                  <div key={k.id} className="ml-24 mr-3 my-1 rounded bg-fill-hover px-2 py-1 font-sans text-label whitespace-pre-wrap" data-testid="review-kept-comment">
+                  <div key={k.id} className="ml-24 mr-3 my-1 rounded bg-fill-hover px-2 py-1 font-sans text-label whitespace-pre-wrap break-words" data-testid="review-kept-comment">
                     <div className="flex items-start gap-2">
                       <span className="flex-1">{k.comment.text}</span>
                       <button type="button" className="text-tertiary hover:text-foreground" onClick={() => onDrop(k.id)} aria-label={t('threads.review.dropComment')}>

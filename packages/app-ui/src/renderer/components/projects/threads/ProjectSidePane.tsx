@@ -138,7 +138,7 @@ export function ProjectSidePane({ side, onClose }: {
         {loadError && <div className="text-destructive" role="alert">{loadError}</div>}
         {exchanges.map(exchange => (
           <div key={exchange.id} className="space-y-1" data-side-exchange={exchange.id} data-status={exchange.status}>
-            <div className="rounded-md bg-fill-hover px-2.5 py-1.5 whitespace-pre-wrap" aria-label={t('btw.youSaid')}>{exchange.question}</div>
+            <div className="rounded-md bg-fill-hover px-2.5 py-1.5 whitespace-pre-wrap break-words" aria-label={t('btw.youSaid')}>{exchange.question}</div>
             {exchange.status === 'pending' ? (
               <div className="flex items-center gap-2 px-1 text-tertiary" role="status">
                 <Spinner className="text-label-sm" />

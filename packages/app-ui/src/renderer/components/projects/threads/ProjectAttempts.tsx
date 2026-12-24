@@ -314,7 +314,7 @@ function SideBySideColumnView({ workspaceId, projectSlug, thread, column, onOpen
         {report ? (
           <div data-testid="side-by-side-result" data-outcome={report.outcome}>
             <Info_Badge color={report.outcome === 'finished' ? 'success' : report.outcome === 'failed' ? 'destructive' : 'warning'} dot>{t(THREAD_STATE_LABEL_KEYS[report.outcome])}</Info_Badge>
-            {report.summary && <p className="mt-1 whitespace-pre-wrap"><TextWithCode text={report.summary} /></p>}
+            {report.summary && <p className="mt-1 whitespace-pre-wrap break-words"><TextWithCode text={report.summary} /></p>}
           </div>
         ) : (
           <p className="text-label-sm text-tertiary">{t(threadState(thread) === 'working' ? 'threads.sideBySide.working' : 'threads.sideBySide.noResult')}</p>

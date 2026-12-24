@@ -35,7 +35,7 @@ export function ThreadFolderRequest({ thread, workspaceId, projectSlug }: { thre
         <FolderLock className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <div className="break-words font-medium">{t(request.access === 'change' ? 'threads.folders.askChange' : 'threads.folders.askRead', { path: request.path })}</div>
-          {request.reason && <div className="whitespace-pre-wrap text-secondary" data-testid="thread-folder-request-reason">{request.reason}</div>}
+          {request.reason && <div className="whitespace-pre-wrap break-words text-secondary" data-testid="thread-folder-request-reason">{request.reason}</div>}
           <div className="text-label-sm text-tertiary" data-testid="thread-folder-request-facts">
             {t(request.inProject ? 'threads.folders.inProject' : 'threads.folders.notInProject')}
             {request.branch && <> · {t('threads.folders.branch', { branch: request.branch })}</>}

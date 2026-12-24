@@ -742,13 +742,13 @@ function ThreadInsightsPanel({ workspaceId, projectSlug, thread, runNow }: { wor
               {change.why && <div className="text-secondary"><TextWithCode text={t('threads.insights.changeWhy', { why: change.why })} /></div>}
               {change.find ? (
                 <div aria-label={t('threads.insights.diff')} className="space-y-1 font-mono text-label-sm">
-                  <div className="whitespace-pre-wrap rounded bg-destructive/10 px-2 py-1 line-through">{change.find}</div>
-                  <div className="whitespace-pre-wrap rounded bg-success/10 px-2 py-1">{change.replace}</div>
+                  <div className="whitespace-pre-wrap break-words rounded bg-destructive/10 px-2 py-1 line-through">{change.find}</div>
+                  <div className="whitespace-pre-wrap break-words rounded bg-success/10 px-2 py-1">{change.replace}</div>
                 </div>
               ) : (
                 <div>
                   <div className="text-label-sm text-tertiary">{t('threads.insights.changeAtEnd')}</div>
-                  <div className="whitespace-pre-wrap rounded bg-success/10 px-2 py-1 font-mono text-label-sm" data-testid="thread-insights-new-text">{change.replace}</div>
+                  <div className="whitespace-pre-wrap break-words rounded bg-success/10 px-2 py-1 font-mono text-label-sm" data-testid="thread-insights-new-text">{change.replace}</div>
                 </div>
               )}
               {insights.usedAt ? (
