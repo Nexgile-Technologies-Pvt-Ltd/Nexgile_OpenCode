@@ -81,6 +81,13 @@ test('an admin creates "Deploy" with role Editor: the secret shows once and work
   await expectNoSeriousViolations(page, { include: 'dialog[data-settings-dialog="create-token"]' })
   await page.keyboard.press('Escape')
   await expect(createDialog(page)).toHaveCount(0)
+  // The form starts at the lowest role each time it opens, not at the one chosen the last time (#1137): the second
+  // token of a visit must not silently get the rights of the first
+  await page.locator('[data-org-tokens-create]').click()
+  await expect(roleSelect(page)).toHaveValue('viewer')
+  await expect(scopeBox(page, 'workspaces:write')).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(createDialog(page)).toHaveCount(0)
 
   const consoleText: string[] = []
   page.on('console', message => consoleText.push(message.text()))

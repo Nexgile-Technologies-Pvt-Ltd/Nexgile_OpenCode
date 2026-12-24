@@ -143,6 +143,12 @@ export default function ApiTokensPage() {
   }
 
   const create = (body: CreateTokenBody) => platform.call('orgs.apiTokens.create', { params: { orgId: org.orgId }, body: { ...body, role: tokenRole } })
+  // The role is this page's state and the rest of the form the dialog's, which is new each time: without this the
+  // second token of a visit would silently start with the role of the first (#1137)
+  const openCreate = () => {
+    setTokenRole(defaultTokenRole(org.role))
+    setCreating(true)
+  }
 
   return (
     <SettingsColumn>
@@ -180,7 +186,7 @@ export default function ApiTokensPage() {
         <div role="tabpanel" id={`${id}-panel-service`} aria-labelledby={`${id}-tab-service`} hidden={tab !== 'service'} className="flex flex-col gap-3" data-org-tokens-panel="service">
           <div className="flex flex-wrap items-center gap-3">
             <p className="min-w-0 flex-1 basis-72 text-label-sm text-secondary">{t('web.settings.apiTokens.serviceIntro')}</p>
-            <PrimaryButton ref={createButton} onClick={() => setCreating(true)} className="min-h-9 gap-2 max-sm:w-full" data-org-tokens-create=""><Plus className="size-4" aria-hidden="true" />{t('web.settings.apiTokens.create')}</PrimaryButton>
+            <PrimaryButton ref={createButton} onClick={openCreate} className="min-h-9 gap-2 max-sm:w-full" data-org-tokens-create=""><Plus className="size-4" aria-hidden="true" />{t('web.settings.apiTokens.create')}</PrimaryButton>
           </div>
           <SettingsTable
             name="service-tokens"
