@@ -98,6 +98,19 @@ describe('runtimes', () => {
     await expect(resolvePython('/w', undefined, run, ['/broken'])).rejects.toThrow('Python 3 was not found')
   })
 
+  it('a Python that is not the program\'s own may refuse pip: says how to give it one, in the folder that is searched', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kr13-pep668-'))
+    const python = join(dir, '.venv', 'bin', 'python')
+    const run = async () => { throw Object.assign(new Error('Command failed'), { stderr: "ModuleNotFoundError: No module named 'debugpy'" }) }
+    const message = (command: string) => resolvePython(dir, undefined, run, [command]).then(() => '', (error: Error) => error.message)
+    const system = await message('/usr/local/bin/python3')
+    expect(system).toContain(`in its folder (${dir}) or one above: "/usr/local/bin/python3" -m venv .venv, then .venv`)
+    // The program's own takes debugpy as it is
+    mkdirSync(join(dir, '.venv', 'bin'), { recursive: true })
+    writeFileSync(join(dir, '.venv', 'pyvenv.cfg'), 'home = /usr/bin\n')
+    expect(await message(python)).toBe(`Python debugging needs debugpy, which is not installed for ${python}. Install it with: "${python}" -m pip install debugpy`)
+  })
+
   it('looks for the configured interpreter and the folder\'s virtualenv first', () => {
     const dir = mkdtempSync(join(tmpdir(), 'kr13-venv-'))
     mkdirSync(join(dir, '.venv', 'bin'), { recursive: true })

@@ -157,6 +157,11 @@ export function pythonCandidates(cwd: string | undefined, configured: string | u
   return [...new Set(candidates)].filter(candidate => candidate === configured || isFile(candidate))
 }
 
+/** Whether an interpreter is a virtual environment's: `pyvenv.cfg` is beside its `bin` or `Scripts` folder. */
+function isVirtualEnvironment(command: string): boolean {
+  return isFile(join(dirname(dirname(command)), 'pyvenv.cfg'))
+}
+
 /**
  * A Python interpreter that has debugpy, or a DebugSetupError saying what to install.
  */
@@ -181,7 +186,11 @@ export async function resolvePython(
     }
   }
   if (firstWorking) {
-    throw new DebugSetupError(`Python debugging needs debugpy, which is not installed for ${firstWorking}. Install it with: "${firstWorking}" -m pip install debugpy`)
+    const install = `Python debugging needs debugpy, which is not installed for ${firstWorking}. Install it with: "${firstWorking}" -m pip install debugpy`
+    if (isVirtualEnvironment(firstWorking)) throw new DebugSetupError(install)
+    // A Python that a package manager owns (uv's in a cloud workspace, Debian's, Homebrew's) refuses pip: PEP 668
+    const own = process.platform === 'win32' ? '.venv\\Scripts\\python.exe' : '.venv/bin/python'
+    throw new DebugSetupError(`${install}. If this Python may not be changed, give the program one of its own, in its folder${cwd ? ` (${cwd})` : ''} or one above: "${firstWorking}" -m venv .venv, then ${own} -m pip install debugpy`)
   }
   throw new DebugSetupError('Python 3 was not found. Install Python 3, then install debugpy with: pip install debugpy')
 }
