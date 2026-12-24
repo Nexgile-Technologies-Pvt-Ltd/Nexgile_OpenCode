@@ -241,7 +241,8 @@ test.describe('at 320 px', () => {
     await press('Enter')
     const states = dialog(page, 'connection-states')
     await expect(states).toContainText(words('states.empty'))
-    await tabTo(states.locator('[data-state-word-new]'))
+    // the words were loading as it opened; the first field has the focus, not Cancel under it
+    await expect(states.locator('[data-state-word-new]')).toBeFocused()
     await page.keyboard.insertText('Waiting for the works council')
     await press('Enter')
     const meaning = states.locator('[data-state-word="Waiting for the works council"] select')

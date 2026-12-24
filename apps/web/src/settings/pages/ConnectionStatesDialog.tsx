@@ -61,6 +61,8 @@ export function ConnectionStatesDialog({ connection, onSaved, onClose }: { conne
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ConnectionProblem | null>(null)
   const list = useRef<HTMLUListElement>(null)
+  const another = useRef<HTMLInputElement>(null)
+  const focusAtOpen = useRef<Element | null>(null)
   const params = { orgId, connectionId: connection.id }
 
   const load = useCallback(() => {
@@ -68,6 +70,16 @@ export function ConnectionStatesDialog({ connection, onSaved, onClose }: { conne
     platform.call('specs.knowledgeConnections.states.get', { params: { orgId, connectionId: connection.id } }).then((r) => setWords(r.words), setFailed)
   }, [orgId, connection.id])
   useEffect(load, [load])
+  // The dialog opens while the words load, with the focus on Cancel. The first field gets it, unless somebody moved it
+  const loaded = words !== null
+  useEffect(() => {
+    focusAtOpen.current = document.activeElement
+  }, [])
+  useEffect(() => {
+    if (!loaded || document.activeElement !== focusAtOpen.current) return
+    const field = list.current?.querySelector<HTMLSelectElement>('select:enabled') ?? another.current
+    field?.focus()
+  }, [loaded])
   // the word that was added is decided next
   useEffect(() => {
     if (added === null) return
@@ -146,6 +158,7 @@ export function ConnectionStatesDialog({ connection, onSaved, onClose }: { conne
             <div className="flex min-w-0 flex-1 basis-48 flex-col gap-1.5">
               <label htmlFor={`${id}-new`} className="text-label-sm font-medium">{t('web.settings.connections.states.another')}</label>
               <input
+                ref={another}
                 id={`${id}-new`}
                 value={typed}
                 disabled={busy || full}
