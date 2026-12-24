@@ -202,6 +202,25 @@ describe('Apply to my folder', () => {
     expect(existsSync(t.worktree!)).toBe(true)
     expect(sh(t.worktree!, ['log', '-1', '--format=%s'])).toBe('a ten')
   })
+
+  it('brings every byte over: a Latin-1 file, a large file, and with the person\'s own diff settings', async () => {
+    const latin = (text: string) => Buffer.from(text, 'latin1')
+    writeFileSync(join(repo, 'names.erl'), latin('%% Tarif f\u00fcr K\u00f6ln\n-module(names).\n'))
+    sh(repo, ['add', '.'])
+    sh(repo, ['commit', '-qm', 'latin'])
+    sh(repo, ['push', '-q'])
+    sh(repo, ['config', 'diff.noprefix', 'true'])
+    const t = await worktreeThread()
+    writeFileSync(join(t.worktree!, 'names.erl'), latin('%% Tarif f\u00fcr K\u00f6ln und D\u00fcren\n-module(names).\n'))
+    writeFileSync(join(t.worktree!, 'new.erl'), latin('%% \u00e9t\u00e9\n'))
+    // More text than the buffer that a git command's answer is read into (16 MB)
+    writeFileSync(join(t.worktree!, 'trace.txt'), 'a line of a trace\n'.repeat(1_000_000))
+
+    expect(await review.applyToFolder({ thread: t, folder: repo })).toEqual({ outcome: 'applied', files: ['names.erl', 'new.erl', 'trace.txt'] })
+    expect(readFileSync(join(repo, 'names.erl')).equals(latin('%% Tarif f\u00fcr K\u00f6ln und D\u00fcren\n-module(names).\n'))).toBe(true)
+    expect(readFileSync(join(repo, 'new.erl')).equals(latin('%% \u00e9t\u00e9\n'))).toBe(true)
+    expect(readFileSync(join(repo, 'trace.txt')).length).toBe(18_000_000)
+  })
 })
 
 describe('Move to a thread', () => {

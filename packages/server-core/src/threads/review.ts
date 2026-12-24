@@ -351,12 +351,14 @@ export class ThreadReviewGit {
 
   /** Applies `from..to` (read in `source`) to the checkout at `target`, as uncommitted changes. */
   private async applyDiff(source: string, from: string, to: string, target: string): Promise<{ ok: true } | { ok: false; detail: string }> {
-    const patch = await git(source, ['diff', '--binary', '--no-renames', '--no-ext-diff', '--full-index', from, to, '--'], { timeoutMs: BIG_TIMEOUT_MS })
-    if (!patch.ok) return { ok: false, detail: gitReason(patch.stderr) }
     mkdirSync(this.scratch, { recursive: true })
     const file = join(this.scratch, `.apply-${process.pid}-${Date.now()}.patch`)
-    writeFileSync(file, patch.stdout)
     try {
+      // Git writes the patch itself: read as text here, it would lose the bytes that are not UTF-8 (a Latin-1 source
+      // file) and end at the buffer's limit. `diff-tree` also ignores the person's diff settings (noprefix, textconv),
+      // which make a patch that does not apply.
+      const patch = await git(source, ['diff-tree', '-r', '-p', '--binary', '--no-renames', '--no-ext-diff', '--full-index', `--output=${file}`, from, to, '--'], { timeoutMs: BIG_TIMEOUT_MS })
+      if (!patch.ok) return { ok: false, detail: gitReason(patch.stderr) }
       const run = await git(target, ['apply', '--whitespace=nowarn', file], { timeoutMs: BIG_TIMEOUT_MS })
       return run.ok ? { ok: true } : { ok: false, detail: gitReason(run.stderr) || 'git apply failed' }
     } finally {
