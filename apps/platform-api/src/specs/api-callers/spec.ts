@@ -43,7 +43,7 @@ const changesJson = (compared: ComparedContract, touched: readonly TouchedBy[] |
   const rows = (compared.found?.breaking ?? []).map((change) => {
     const { id, where, trail, message, messageKey, values, routes, routeCount } = changeJson(change)
     const { inside = 0, maybe = 0, outside = 0 } = by.get(id) ?? {}
-    return { id, where, trail, message, messageKey, values, route: routes[0] ?? null, routeCount, inside, maybe, outside }
+    return { id, where, trail, message, messageKey, values, route: routes[0] ?? null, routes, routeCount, inside, maybe, outside }
   })
   return rows.sort((a, b) => b.inside + b.outside - a.inside - a.outside || b.maybe - a.maybe).slice(0, L.apiChanges)
 }

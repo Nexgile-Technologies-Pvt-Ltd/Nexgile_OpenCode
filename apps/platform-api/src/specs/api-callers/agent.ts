@@ -30,6 +30,7 @@ export function apiCallersNote(callers: ApiCallers): ApiCallersNote | null {
         .slice(0, L.apiCallersPerRoute)
         .map((c) => ({ repository: c.repository, file: c.file, line: c.line, sure: c.isSure })),
       outside: [...new Set(outside.filter((c) => c.route === at).map((c) => c.name))].slice(0, L.apiCallersPerRoute),
+      tell: [...new Set([...inside.filter((c) => c.route === at && !c.isTest).flatMap((c) => c.owners), ...outside.filter((c) => c.route === at).flatMap((c) => c.contact ?? [])])].slice(0, L.apiCallersPerRoute),
       lastUse: route.lastUse,
     })),
     total: called.length,
@@ -55,6 +56,7 @@ export function apiCallersText({ lookedAt, period, routes, total, notCalled, hid
       ...(r.code.length > 0 ? [`In code: ${r.code.map((c) => `${c.repository} ${c.file}:${c.line}${c.sure ? '' : ' (perhaps)'}`).join('; ')}.`] : []),
       ...(r.outside.length > 0 ? [`Outside: ${r.outside.join('; ')}.`] : []),
       ...(r.lastUse === null ? [] : [`Last call in a log: ${r.lastUse}.`]),
+      ...(r.tell.length > 0 ? [`Whom to tell: ${r.tell.join('; ')}.`] : []),
     ].join(' '),
   )
   return [
@@ -78,7 +80,7 @@ export const apisJson = (items: readonly ImpactApi[]): Apis =>
     inside,
     maybe,
     outside,
-    changes: changes.map((c) => ({ message: c.message, route: c.route, routeCount: c.routeCount, inside: c.inside, maybe: c.maybe, outside: c.outside })),
+    changes: changes.map((c) => ({ message: c.message, route: c.route, routes: c.routes, routeCount: c.routeCount, inside: c.inside, maybe: c.maybe, outside: c.outside })),
     plan: { state: plan.state, version: plan.plan?.version ?? null, due: plan.plan?.due ?? null, told: plan.plan?.told ?? [] },
   }))
 
@@ -108,7 +110,7 @@ export function apisText(apis: Apis): string[] {
       const touched = touchedWords(a)
       return tag([
         `${a.name}: ${counted(a.breaking, 'breaking change')}. ${a.isKnown ? (touched === '' ? 'No caller is known that they touch.' : `They touch ${touched}.`) : 'Nobody looked for callers yet.'} Plan: ${PLAN_WORDS[a.plan.state]}${planWords(a.plan)}.`,
-        ...a.changes.map((c) => `- ${c.message}${c.route === null ? '' : ` (${c.route}${c.routeCount > 1 ? ` and ${counted(c.routeCount - 1, 'more route')}` : ''})`}${touchedWords(c) === '' ? '' : `: ${touchedWords(c)}`}`),
+        ...a.changes.map((c) => `- ${c.message}${c.routes.length === 0 ? '' : ` (${c.routes.join(', ')}${c.routeCount > c.routes.length ? ` and ${counted(c.routeCount - c.routes.length, 'more route')}` : ''})`}${touchedWords(c) === '' ? '' : `: ${touchedWords(c)}`}`),
       ])
     }),
     ...plans,

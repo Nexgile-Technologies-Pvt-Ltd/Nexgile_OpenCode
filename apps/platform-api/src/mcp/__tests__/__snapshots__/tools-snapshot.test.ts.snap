@@ -1849,12 +1849,21 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "maxLength": 1100,
                         "type": "string",
                       },
+                      "tell": {
+                        "items": {
+                          "maxLength": 400,
+                          "type": "string",
+                        },
+                        "maxItems": 5,
+                        "type": "array",
+                      },
                     },
                     "required": [
                       "route",
                       "callers",
                       "code",
                       "outside",
+                      "tell",
                       "lastUse",
                     ],
                     "type": "object",
@@ -11263,10 +11272,19 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                           "minimum": 0,
                           "type": "integer",
                         },
+                        "routes": {
+                          "items": {
+                            "maxLength": 1100,
+                            "type": "string",
+                          },
+                          "maxItems": 20,
+                          "type": "array",
+                        },
                       },
                       "required": [
                         "message",
                         "route",
+                        "routes",
                         "routeCount",
                         "inside",
                         "maybe",

@@ -194,7 +194,7 @@ describe('the plan for breaking changes', () => {
 const api = (over: Partial<ImpactApi> = {}): ImpactApi =>
   ImpactApi.parse({
     documentId: id(4), name: 'orders.openapi.yaml', state: 'compared', base: { release: 'v2', repository: null, at: AT }, breaking: 2, isKnown: true, lookedAt: AT, inside: 2, maybe: 0, outside: 1,
-    changes: [{ id: 'c1', where: { part: 'route' }, trail: 'orders', message: 'the route was removed', messageKey: 'specs.contracts.change.x', values: {}, route: 'DELETE /orders/{id}', routeCount: 1, inside: 2, maybe: 0, outside: 1 }],
+    changes: [{ id: 'c1', where: { part: 'route' }, trail: 'orders', message: 'the route was removed', messageKey: 'specs.contracts.change.x', values: {}, route: 'DELETE /orders/{id}', routes: ['DELETE /orders/{id}'], routeCount: 1, inside: 2, maybe: 0, outside: 1 }],
     plan: { state: 'missing', plan: null }, ...over,
   })
 const place = { orgSlug: 'acme', projectKey: 'PAY', spec: { id: id(5), slug: 'raise-salaries' } }

@@ -2957,6 +2957,8 @@ const ApiCallersNote = z.strictObject({
         callers: z.number().int().min(1),
         code: z.array(z.strictObject({ repository: z.string().max(512), file: z.string().max(4096), line: z.number().int().min(1), sure: z.boolean() })).max(SPECS_MCP_LIMITS.apiCallersPerRoute),
         outside: z.array(z.string().max(400)).max(SPECS_MCP_LIMITS.apiCallersPerRoute),
+        /** Whom to tell before it changes: the owners of the code that calls it, and the contacts of callers outside. */
+        tell: z.array(z.string().max(400)).max(SPECS_MCP_LIMITS.apiCallersPerRoute),
         lastUse: z.string().max(10).nullable(),
       }),
     )
@@ -3538,7 +3540,7 @@ const GetSpecImpactOutput = z.strictObject({
     .nullable(),
   /** IMP-4: the spec's API contracts, each compared now with what clients have: what breaks them, whom it touches, and the plan. */
   apis: z.array(ImpactApi.pick({ documentId: true, name: true, state: true, breaking: true, isKnown: true, inside: true, maybe: true, outside: true }).extend({
-    changes: z.array(ImpactApi.shape.changes.element.pick({ message: true, route: true, routeCount: true, inside: true, maybe: true, outside: true })),
+    changes: z.array(ImpactApi.shape.changes.element.pick({ message: true, route: true, routes: true, routeCount: true, inside: true, maybe: true, outside: true })),
     plan: z.strictObject({ state: z.enum(API_PLAN_STATES), version: z.string().nullable(), due: z.string().nullable(), told: z.array(z.string()) }),
   })),
 })
