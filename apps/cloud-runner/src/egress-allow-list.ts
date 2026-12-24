@@ -195,6 +195,21 @@ export function allowListAnswer(allow: readonly AllowEntry[], rawHost: string, p
   return hostListed ? 'port' : 'not_allowed'
 }
 
+/**
+ * Why the gateway refuses an address, for the words a person reads. `host`: the organisation can allow it in Settings >
+ * Network access. It cannot allow the other two: an entry there names a host (never an IP `address`) and opens its
+ * ports 80 and 443 only (another `port`).
+ */
+export type HostRefusal = 'host' | 'port' | 'address'
+
+/** {@link HostRefusal} of host:port; null when the gateway lets it through. */
+export function hostRefusal(allow: readonly AllowEntry[], host: string, port: number): HostRefusal | null {
+  if (allowListAnswer(allow, host, port) === 'allowed') return null
+  if (WEB_PORTS.includes(port)) return 'host'
+  // The local stack opens its own server's port with the bare name (`developmentSourceHosts` in platform-api)
+  return normalizeHostName(host) === DEV_HOST && port === DEV_OAUTH_MCP_PORT ? 'host' : 'port'
+}
+
 /** Cloud metadata services: AWS (IPv4 and IPv6), ECS and EKS credentials, GCP, Azure and Oracle (169.254.169.254), Alibaba. */
 export const METADATA_ADDRESSES: readonly string[] = ['169.254.169.254', '169.254.170.2', '169.254.170.23', '100.100.100.200', 'fd00:ec2::254', 'fd00:ec2::23']
 

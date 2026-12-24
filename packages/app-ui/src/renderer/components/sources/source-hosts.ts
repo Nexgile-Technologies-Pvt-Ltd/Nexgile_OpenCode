@@ -35,10 +35,10 @@ export function signInLinkHref(url: string | null | undefined): string | null {
   }
 }
 
-/** The host of an http(s) address, lower case; null for anything else. */
+/** The host of an http(s) address, lower case, with the port it names (`mcp.example.com:8443`); null for anything else. */
 export function hostOf(url: string | null | undefined): string | null {
   const href = signInLinkHref(url)
-  return href ? new URL(href).hostname.toLowerCase() || null : null
+  return href ? new URL(href).host.toLowerCase() || null : null
 }
 
 /**
@@ -61,15 +61,31 @@ export function sourceHosts(config: Pick<SourceConfig, 'type' | 'provider' | 'mc
 }
 
 /**
+ * A host the workspace's network refuses. `host`: an organisation admin can allow it (`name` is then without a port, as
+ * Settings > Network access takes it). `port` and `address` (an IP address): nobody can, the source needs another address.
+ */
+export interface RefusedHost {
+  name: string
+  why: 'host' | 'port' | 'address'
+}
+
+/**
  * Asks the runner which of `hosts` the workspace's allow-list refuses, before something is saved; [] where there is no
  * such check (the desktop, a development runner) or it failed. Never stops the save.
  */
-export async function refusedHosts(hosts: readonly (string | null | undefined)[]): Promise<string[]> {
+export async function refusedHosts(hosts: readonly (string | null | undefined)[]): Promise<RefusedHost[]> {
   const unique = [...new Set(hosts.filter((host): host is string => !!host).map(host => host.toLowerCase()))].slice(0, CHECK_EGRESS_MAX_HOSTS)
   const api = typeof window === 'undefined' ? undefined : window.electronAPI
   if (unique.length === 0 || typeof api?.isChannelAvailable !== 'function' || !api.isChannelAvailable(CHECK_EGRESS_CHANNEL)) return []
   try {
-    return (await api.checkEgress({ hosts: unique })).refused
+    const { refused, never = [] } = await api.checkEgress({ hosts: unique })
+    const found = new Map<string, RefusedHost>()
+    for (const host of refused) {
+      const why = never.find(entry => entry.host === host)?.why ?? 'host'
+      const name = why === 'host' ? host.replace(/:\d+$/, '') : host
+      found.set(name, { name, why })
+    }
+    return [...found.values()]
   } catch {
     return []
   }
@@ -79,7 +95,7 @@ export async function refusedHosts(hosts: readonly (string | null | undefined)[]
  * `refusedHosts` for a page that stays open: asks now, and again each time the window came back to its runner, since a
  * workspace gets a changed allow-list when it starts again. Returns what ends it.
  */
-export function watchRefusedHosts(hosts: readonly string[], answered: (refused: string[]) => void): () => void {
+export function watchRefusedHosts(hosts: readonly string[], answered: (refused: RefusedHost[]) => void): () => void {
   let asked = 0
   const ask = () => {
     const mine = ++asked
@@ -94,6 +110,7 @@ export function watchRefusedHosts(hosts: readonly string[], answered: (refused: 
 }
 
 /** Of the registries that did not answer, those whose host is among the hosts the workspace's allow-list refuses. */
-export function sourcesNotAllowed<T extends { host?: string }>(failed: readonly T[], refused: readonly string[]): T[] {
-  return failed.filter(source => !!source.host && refused.includes(source.host.toLowerCase()))
+export function sourcesNotAllowed<T extends { host?: string }>(failed: readonly T[], refused: readonly RefusedHost[]): T[] {
+  const names = new Set(refused.map(host => host.name))
+  return failed.filter(source => !!source.host && [source.host, source.host.replace(/:\d+$/, '')].some(host => names.has(host.toLowerCase())))
 }

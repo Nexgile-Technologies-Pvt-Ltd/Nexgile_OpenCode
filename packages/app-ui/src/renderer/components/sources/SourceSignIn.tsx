@@ -24,10 +24,10 @@ import { Info_Alert, Info_Section } from '@/components/info'
 import { deriveConnectionStatus } from '@/components/ui/source-status-indicator'
 import { peekAppHost, useRoleAllows, useSharedWorkspace } from '@/host'
 import type { LoadedSource } from '../../../shared/types'
-import { CHECK_EGRESS_MAX_HOSTS, isOAuthSource, signInLinkHref, watchRefusedHosts } from './source-hosts'
+import { CHECK_EGRESS_MAX_HOSTS, isOAuthSource, signInLinkHref, watchRefusedHosts, type RefusedHost } from './source-hosts'
 import { runSignIn, sourceSignInKey, useSignInRun } from './sign-in-runs'
 
-export { CHECK_EGRESS_CHANNEL, hostOf, isOAuthSource, refusedHosts, signInLinkHref, sourceHosts, sourcesNotAllowed } from './source-hosts'
+export { CHECK_EGRESS_CHANNEL, hostOf, isOAuthSource, refusedHosts, signInLinkHref, sourceHosts, sourcesNotAllowed, type RefusedHost } from './source-hosts'
 
 /** "Continue sign-in": the provider's page in a new tab, from the person's own click (the popup was blocked). */
 export function ContinueSignInLink({ url, className }: { url: string | null | undefined; className?: string }) {
@@ -63,28 +63,34 @@ export function SharedSignInNotice({ className }: { className?: string }) {
  * The hosts of `hosts` that the workspace's allow-list refuses, once the runner answered; [] where there is no such
  * check (the desktop, a development runner) or it failed.
  */
-export function useEgressCheck(hosts: readonly string[]): string[] {
+export function useEgressCheck(hosts: readonly string[]): RefusedHost[] {
   const key = [...new Set(hosts.map(host => host.toLowerCase()))].sort().slice(0, CHECK_EGRESS_MAX_HOSTS).join('\n')
-  const [refused, setRefused] = React.useState<{ key: string; hosts: string[] }>({ key: '', hosts: [] })
+  const [refused, setRefused] = React.useState<{ key: string; hosts: RefusedHost[] }>({ key: '', hosts: [] })
   React.useEffect(() => key ? watchRefusedHosts(key.split('\n'), hosts => setRefused({ key, hosts })) : undefined, [key])
   return refused.key === key ? refused.hosts : []
 }
 
-/** One line for each refused host: who can allow it, and where. */
-export function EgressRefusedNotice({ refused, className }: { refused: readonly string[]; className?: string }) {
+const REFUSED_HOST_KEYS = {
+  host: 'cloud.sources.hostRefused',
+  port: 'cloud.sources.portRefused',
+  address: 'cloud.sources.addressRefused',
+} as const
+
+/** One line for each refused host: who can allow it, and where; or that its port or its IP address cannot be allowed. */
+export function EgressRefusedNotice({ refused, className }: { refused: readonly RefusedHost[]; className?: string }) {
   const { t } = useTranslation()
   if (refused.length === 0) return null
   return (
     <ul className={className ?? 'flex flex-col gap-1 text-label text-warning'} data-testid="source-egress-refused">
-      {refused.map(host => (
-        <li key={host}>{t('cloud.sources.hostRefused', { host })}</li>
+      {refused.map(({ name, why }) => (
+        <li key={name}>{t(REFUSED_HOST_KEYS[why], { host: name })}</li>
       ))}
     </ul>
   )
 }
 
 /** "Not reachable from the cloud", with the hosts to ask an admin for, on the source's page. */
-export function EgressRefusedAlert({ refused }: { refused: readonly string[] }) {
+export function EgressRefusedAlert({ refused }: { refused: readonly RefusedHost[] }) {
   const { t } = useTranslation()
   if (refused.length === 0) return null
   return (

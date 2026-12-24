@@ -52,7 +52,10 @@ describe('each entry is checked before saving (acceptance: bad input)', () => {
   test('the entries of the acceptance criterion each get their own words', () => {
     expect(hostFault('https://x.example.com')).toBe('scheme')
     expect(hostFault('x.example.com/path')).toBe('scheme')
+    expect(hostFault('x.example.com:8443')).toBe('port')
+    expect(hostFault('x.example.com:')).toBe('port')
     expect(hostFault('10.0.0.1')).toBe('address')
+    expect(hostFault('10.0.0.1:443')).toBe('address')
     expect(hostFault('[::1]')).toBe('address')
     expect(hostFault('*.*.example.com')).toBe('wildcard')
     expect(hostFault('api.*.example.com')).toBe('wildcard')

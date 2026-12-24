@@ -31,6 +31,8 @@ const WORDED_REASON_KEYS = [
   'cloud.ai.url.notHttps',
   'cloud.ai.url.localAddress',
   'cloud.ai.url.privateAddress',
+  'cloud.ai.url.closedPort',
+  'cloud.ai.url.ipAddress',
   'cloud.ai.localAddress',
   'cloud.ai.environmentAuth',
   'cloud.ai.localCredentialFile',

@@ -12,14 +12,15 @@
  *    private answers on every connection (so a name whose answer changes later is still refused there).
  * 4. The workspace's network allow-list, as RUN-09's gateway reads it (its starting list, the provider hosts of
  *    `provider-hosts.json` and `NEXGILE_EGRESS_ALLOWED_DOMAINS`) → "Ask an organisation admin to allow <host> in
- *    Settings > Network access."
+ *    Settings > Network access." For another port than 80 and 443, or an IP address, which no admin can allow, it says that.
  *
  * `devHosts` (`NEXGILE_DEV_ENDPOINT_HOSTS`, development and test only) are exact `host:port` entries of the local
  * stack's fake model: an address on one of them skips steps 1's address and scheme refusals and steps 2 to 4.
  */
 import { lookup as dnsLookup } from 'node:dns/promises'
+import { isIP } from 'node:net'
 import { checkCloudEndpointUrl, cloudAddressClass, cloudEndpointHost, cloudEndpointPort } from '@nexgile/shared/config/cloud-endpoint-url'
-import { allowListAnswer, DEV_HOST, DEV_OAUTH_MCP_HOST, DEV_OAUTH_MCP_PORT, readEgressRules, type AllowEntry } from '../egress-allow-list.ts'
+import { DEV_HOST, DEV_OAUTH_MCP_HOST, DEV_OAUTH_MCP_PORT, hostRefusal, readEgressRules, type AllowEntry, type HostRefusal } from '../egress-allow-list.ts'
 import { directHostEntries, matchesHostEntry } from '../url-guard.ts'
 
 export type EndpointRefusalReason = 'invalid' | 'not_https' | 'local_address' | 'private_address' | 'direct_host' | 'not_allowed'
@@ -38,6 +39,8 @@ export interface EndpointRefusal {
 export const NOT_REACHABLE_MESSAGE = 'This address is not reachable from the cloud.'
 export const INVALID_ADDRESS_MESSAGE = 'Enter an https:// address without a user name, password, query or fragment, at most 2,048 characters long.'
 export const NOT_HTTPS_MESSAGE = 'Use an https:// address: in the cloud, keys are sent only over https.'
+export const CLOSED_PORT_MESSAGE = 'The cloud reaches ports 80 and 443 only. Use an address without another port.'
+export const IP_ADDRESS_MESSAGE = 'The cloud reaches host names only, not IP addresses. Use the name of the server.'
 export const askAdminMessage = (host: string) => `Ask an organisation admin to allow ${host} in Settings > Network access.`
 
 /** How long a name may take to resolve before it is left to the gateway. */
@@ -78,7 +81,7 @@ export function gatewayAllowList(env: Record<string, string | undefined> = proce
   return cachedAllowList.entries
 }
 
-function refusal(reason: EndpointRefusalReason, host: string | null): EndpointRefusal {
+function refusal(reason: EndpointRefusalReason, host: string | null, why: HostRefusal = 'host'): EndpointRefusal {
   switch (reason) {
     case 'invalid':
       return { reason, reasonKey: 'cloud.ai.url.invalid', message: INVALID_ADDRESS_MESSAGE, host }
@@ -90,6 +93,8 @@ function refusal(reason: EndpointRefusalReason, host: string | null): EndpointRe
     case 'direct_host':
       return { reason, reasonKey: 'cloud.ai.url.privateAddress', message: NOT_REACHABLE_MESSAGE, host }
     case 'not_allowed':
+      if (why === 'port') return { reason, reasonKey: 'cloud.ai.url.closedPort', message: CLOSED_PORT_MESSAGE, host }
+      if (why === 'address') return { reason, reasonKey: 'cloud.ai.url.ipAddress', message: IP_ADDRESS_MESSAGE, host }
       return { reason, reasonKey: 'cloud.ai.url.notAllowed', message: askAdminMessage(host ?? ''), host }
   }
 }
@@ -144,6 +149,6 @@ export async function endpointRefusal(url: string, options: EndpointCheckOptions
   }
 
   const allow = (options.allowList ?? (() => gatewayAllowList()))()
-  if (allowListAnswer(allow, host, port) !== 'allowed') return refusal('not_allowed', host)
-  return null
+  const why = isIP(host.replace(/^\[|\]$/g, '')) ? 'address' : hostRefusal(allow, host, port)
+  return why ? refusal('not_allowed', host, why) : null
 }

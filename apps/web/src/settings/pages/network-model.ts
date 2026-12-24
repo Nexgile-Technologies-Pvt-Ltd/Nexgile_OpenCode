@@ -3,7 +3,7 @@
  *
  * - The organisation's extra allowed hosts are typed one per line; each line is checked against PLT-04's `EgressHost`
  *   (an exact lower-case host name, or `*.` and one), with its own words for the usual mistakes: a scheme or a path,
- *   an IP address, a wildcard that is not `*.` at the front, more than 253 characters, a second copy, past 200.
+ *   a port, an IP address, a wildcard that is not `*.` at the front, more than 253 characters, a second copy, past 200.
  * - Presets add the sign-in and API hosts of the built-in Google, Microsoft and Slack sources, and the hosts that projects
  *   in a language download it and its packages from, where the starting list does not have them.
  * - The hosts every workspace reaches anyway: RUN-09's starting list and RUN-11's AI provider hosts (a test keeps
@@ -78,10 +78,11 @@ export const BUILD_PRESETS: readonly NetworkPreset[] = [
   },
 ]
 
-export type HostFault = 'scheme' | 'address' | 'wildcard' | 'tooLong' | 'invalid' | 'duplicate' | 'tooMany'
+export type HostFault = 'scheme' | 'port' | 'address' | 'wildcard' | 'tooLong' | 'invalid' | 'duplicate' | 'tooMany'
 
 export const HOST_FAULT_KEYS: Readonly<Record<HostFault, string>> = {
   scheme: 'web.settings.network.faultScheme',
+  port: 'web.settings.network.faultPort',
   address: 'web.settings.network.faultAddress',
   wildcard: 'web.settings.network.faultWildcard',
   tooLong: 'web.settings.network.faultTooLong',
@@ -105,7 +106,8 @@ const IPV6 = /^\[?[0-9a-f]*:[0-9a-f:.]*\]?$/
 /** What is wrong with one host on its own (not counting copies or the limit), or nothing. */
 export function hostFault(host: string): HostFault | undefined {
   if (/^[a-z][a-z0-9+.-]*:\/\//.test(host) || host.includes('/')) return 'scheme'
-  if (IPV4.test(host) || IPV6.test(host)) return 'address'
+  if (IPV4.test(host.replace(/:\d*$/, '')) || IPV6.test(host)) return 'address'
+  if (/^[^:]+:\d*$/.test(host)) return 'port'
   if (host.includes('*') && !(host.startsWith('*.') && host.indexOf('*', 1) === -1)) return 'wildcard'
   if (host.length > HOST_MAX_CHARS) return 'tooLong'
   return EgressHost.safeParse(host).success ? undefined : 'invalid'

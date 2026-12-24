@@ -299,22 +299,35 @@ describe('source_test auto-enable', () => {
 
   it('a host that the network refuses is named, with who can allow it, and is not asked (#1184)', async () => {
     writeSource(tempDir, 'bank', { type: 'api', mcp: undefined, api: { baseUrl: 'https://api.harbour-bank.example/v1/', authType: 'bearer' } } as Partial<SourceConfig>);
-    writeSource(tempDir, 'mcp', { mcp: { transport: 'http', url: 'https://mcp.harbour-bank.example:8443/mcp' } } as Partial<SourceConfig>);
+    writeSource(tempDir, 'mcp', { mcp: { transport: 'http', url: 'https://mcp.harbour-bank.example:4430/mcp' } } as Partial<SourceConfig>);
     const asked: string[] = [];
     let probed = false;
 
     const ctx = createCtx(tempDir, {
-      refusesSourceHost: host => { asked.push(host); return true; },
+      refusesSourceHost: host => { asked.push(host); return 'host'; },
       validateMcpConnection: async () => { probed = true; return { success: true }; },
     });
-    for (const [slug, host] of [['bank', 'api.harbour-bank.example'], ['mcp', 'mcp.harbour-bank.example:8443']] as const) {
+    for (const [slug, host] of [['bank', 'api.harbour-bank.example'], ['mcp', 'mcp.harbour-bank.example']] as const) {
       const text = (await handleSourceTest(ctx, { sourceSlug: slug })).content[0]?.text ?? '';
-      expect(text).toContain(`does not allow ${host}`);
+      expect(text).toContain(`does not allow ${host}\n`); // the setting takes the name without a port
       expect(text).toContain('Settings > Network access');
       expect(text).not.toContain('Check if the URL is correct');
     }
-    expect(asked).toEqual(['api.harbour-bank.example', 'mcp.harbour-bank.example:8443']);
+    expect(asked).toEqual(['api.harbour-bank.example', 'mcp.harbour-bank.example:4430']);
     expect(probed).toBe(false);
+  });
+
+  it('a port or an IP address that no setting opens is not sent to an admin (#1113)', async () => {
+    writeSource(tempDir, 'port', { mcp: { transport: 'http', url: 'https://mcp.harbour-bank.example:8443/mcp' } } as Partial<SourceConfig>);
+    writeSource(tempDir, 'address', { mcp: { transport: 'http', url: 'https://93.184.216.34/mcp' } } as Partial<SourceConfig>);
+    const ctx = createCtx(tempDir, { refusesSourceHost: host => (host.endsWith(':8443') ? 'port' : 'address') });
+    const words = async (sourceSlug: string) => (await handleSourceTest(ctx, { sourceSlug })).content[0]?.text ?? '';
+
+    expect(await words('port')).toContain('does not allow mcp.harbour-bank.example:8443');
+    expect(await words('port')).toContain('ports 80 and 443 only');
+    expect(await words('address')).toContain('does not allow 93.184.216.34');
+    expect(await words('address')).toContain('no setting allows an IP address');
+    for (const slug of ['port', 'address']) expect(await words(slug)).not.toContain('an organisation admin can allow it');
   });
 
   it('successful activation reports a single auto-restart message (backend-agnostic)', async () => {

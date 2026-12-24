@@ -60,19 +60,36 @@ describe('cloud-workspace:check-egress', () => {
     expect(checkEgress(list, { hosts: ['api.github.com', 'files.slack.com', 'slack.com', 'mcp.example.com:8443', 'mcp.example.com', 'host.docker.internal:4130', 'host.docker.internal', 'API.GitHub.com.'] })).toEqual({
       allowed: ['api.github.com', 'files.slack.com', 'mcp.example.com:8443', 'host.docker.internal:4130', 'API.GitHub.com.'],
       refused: ['slack.com', 'mcp.example.com', 'host.docker.internal'],
+      never: [],
+    })
+  })
+
+  it('says of a refused host that no organisation can allow it: another port than 80 and 443, or an IP address (#1113)', () => {
+    const list = allow('mcp.example.com')
+    expect(checkEgress(list, { hosts: ['mcp.example.com:80', 'mcp.example.com:8443', 'new.example.com:443', 'new.example.com:9000', '10.0.0.1', '93.184.216.34:443', '[2001:db8::1]:443', 'host.docker.internal:4130', 'host.docker.internal:22'] })).toEqual({
+      allowed: ['mcp.example.com:80'],
+      refused: ['mcp.example.com:8443', 'new.example.com:443', 'new.example.com:9000', '10.0.0.1', '93.184.216.34:443', '[2001:db8::1]:443', 'host.docker.internal:4130', 'host.docker.internal:22'],
+      never: [
+        { host: 'mcp.example.com:8443', why: 'port' },
+        { host: 'new.example.com:9000', why: 'port' },
+        { host: '10.0.0.1', why: 'address' },
+        { host: '93.184.216.34:443', why: 'address' },
+        { host: '[2001:db8::1]:443', why: 'address' },
+        { host: 'host.docker.internal:22', why: 'port' },
+      ],
     })
   })
 
   it('refuses an IP address, a scheme or path, a bad port and anything that is not a host, as the gateway does', () => {
     const list = allow('api.github.com')
     const odd = ['10.0.0.1', '[::1]:443', 'https://api.github.com', 'api.github.com/x', 'api.github.com:0', 'api.github.com:70000', 'user@api.github.com', '2130706433', 'not a host']
-    expect(checkEgress(list, { hosts: odd })).toEqual({ allowed: [], refused: odd })
+    expect(checkEgress(list, { hosts: odd })).toMatchObject({ allowed: [], refused: odd })
     expect(parseCheckedHost('api.github.com')).toEqual({ host: 'api.github.com', port: 443 })
     expect(parseCheckedHost('Ünïcode.example:80')).toEqual({ host: domainToASCII('ünïcode.example'), port: 80 })
   })
 
   it('answers each entry once, as given (trimmed), and takes 1 to 20 strings', () => {
-    expect(checkEgress(allow('a.example'), { hosts: [' a.example ', 'a.example', 'b.example', 'b.example'] })).toEqual({ allowed: ['a.example'], refused: ['b.example'] })
+    expect(checkEgress(allow('a.example'), { hosts: [' a.example ', 'a.example', 'b.example', 'b.example'] })).toEqual({ allowed: ['a.example'], refused: ['b.example'], never: [] })
     for (const args of [undefined, null, {}, { hosts: [] }, { hosts: 'a.example' }, { hosts: [1] }, { hosts: Array(CHECK_EGRESS_MAX_HOSTS + 1).fill('a.example') }, { hosts: ['x'.repeat(301)] }]) {
       expect(() => checkEgress([], args)).toThrow(CHECK_EGRESS_BAD_ARGS)
     }
@@ -84,7 +101,7 @@ describe('cloud-workspace:check-egress', () => {
     const list = gatewayAllowList(env)
     expect(list).toEqual(readEgressRules(env, 'gateway').rules!.allow)
     const start = GATEWAY_START_ALLOW_LIST.find(h => !h.startsWith('*.') && !h.includes(':'))!
-    expect(checkEgress(list, { hosts: [start, 'api.deepseek.com', 'mcp.acme.example', 'x.acme-api.example', 'mcp.other.example'] })).toEqual({
+    expect(checkEgress(list, { hosts: [start, 'api.deepseek.com', 'mcp.acme.example', 'x.acme-api.example', 'mcp.other.example'] })).toMatchObject({
       allowed: [start, 'api.deepseek.com', 'mcp.acme.example', 'x.acme-api.example'],
       refused: ['mcp.other.example'],
     })
@@ -194,6 +211,6 @@ describe('a source that the agent adds by its files (#1184)', () => {
     const place = cloudSourcePlace(() => root, () => [parseAllowEntry('api.github.com') as AllowEntry])
     expect(await place.refusesFolder!(join(root, 'repo'))).toBeNull()
     for (const path of ['/etc', homedir(), join(root, 'link'), join(root, '..'), 'repo', '']) expect([path, await place.refusesFolder!(path)]).toEqual([path, ONLY_WORKSPACE_FOLDERS])
-    expect(['api.github.com', 'API.github.com:443', 'api.harbour-bank.example', '10.0.0.1', '[::1]:443'].map(host => place.refusesHost!(host))).toEqual([false, false, true, true, true])
+    expect(['api.github.com', 'API.github.com:443', 'api.harbour-bank.example', 'api.github.com:8443', '10.0.0.1', '[::1]:443'].map(host => place.refusesHost!(host))).toEqual([null, null, 'host', 'port', 'address', 'address'])
   })
 })

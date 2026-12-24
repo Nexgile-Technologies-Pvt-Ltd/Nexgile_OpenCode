@@ -242,7 +242,7 @@ export function createClaudeContext(options: ClaudeContextOptions): SessionToolC
 
     // What this host lets a source reach (a cloud runner sets it)
     refusesSourceFolder: async (path: string) => (await sourcePlace().refusesFolder?.(path)) ?? null,
-    refusesSourceHost: (host: string) => sourcePlace().refusesHost?.(host) ?? false,
+    refusesSourceHost: (host: string) => sourcePlace().refusesHost?.(host) ?? null,
 
     // Service inference
     inferGoogleService: (url?: string): GoogleService | undefined => {

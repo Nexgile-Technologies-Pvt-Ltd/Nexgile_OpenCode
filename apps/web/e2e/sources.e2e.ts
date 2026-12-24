@@ -646,7 +646,7 @@ test.describe('signing a source in from the browser (WEB-16)', () => {
     const owner = await openRpc(page, { orgId: org.id, workspaceId: workspace.id })
     const engine = await engineWorkspace(owner)
     const { slug } = await owner.call<{ slug: string }>('sources:create', engine, { name: 'DeepWiki', provider: 'deepwiki', type: 'mcp', mcp: { transport: 'http', url: 'https://mcp.deepwiki.com/mcp', authType: 'none' } })
-    expect(await owner.call<{ allowed: string[]; refused: string[] }>('cloud-workspace:check-egress', { hosts: ['mcp.deepwiki.com'] })).toEqual({ allowed: ['mcp.deepwiki.com'], refused: [] })
+    expect(await owner.call<{ allowed: string[]; refused: string[] }>('cloud-workspace:check-egress', { hosts: ['mcp.deepwiki.com'] })).toMatchObject({ allowed: ['mcp.deepwiki.com'], refused: [] })
 
     const session = await owner.call<{ id: string }>('sessions:create', engine, { permissionMode: 'allow-all', llmConnection: 'pi-api-key', workingDirectory: 'none', enabledSourceSlugs: [slug] })
     await owner.call('sessions:sendMessage', session.id, 'Use the read_wiki_structure tool of the "DeepWiki" source for the GitHub repository "modelcontextprotocol/typescript-sdk". Then name, in one sentence, two of the topics it listed, quoting them exactly.')

@@ -32,8 +32,8 @@ and PyPI) and the AI providers' hosts. Anything else must be on your organisatio
 
 Owners and admins keep that list on **Settings > Network access**: one host per line, such as `api.example.com`, or
 `*.example.com` for every name under it, up to 200. Buttons add the hosts that Java, .NET, Go, Rust, PHP and Ruby projects
-download from ([Building a project](./cloud-workspaces.md#building-a-project)), and those of the built-in sources. IP addresses and private network addresses cannot be allowed. A
-change applies when each workspace next starts.
+download from ([Building a project](./cloud-workspaces.md#building-a-project)), and those of the built-in sources. IP addresses and private network addresses cannot be allowed, and a
+host is reached on its ports 80 and 443 only. A change applies when each workspace next starts.
 
 A name that is not on the list is not even looked up, so a command cannot send data out through it.
 

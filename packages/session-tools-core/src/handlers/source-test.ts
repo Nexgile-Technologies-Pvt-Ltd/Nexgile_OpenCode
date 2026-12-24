@@ -405,11 +405,11 @@ async function testConnection(
   let error: string | undefined;
 
   // The probe of a host the network refuses only says "cannot reach": say what is in the way, and who can change it
-  const refusedHost = refusedSourceHost(ctx, source);
-  if (refusedHost) {
-    const message = `The organisation's network does not allow ${refusedHost}`;
+  const refused = refusedSourceHost(ctx, source);
+  if (refused) {
+    const message = `The organisation's network does not allow ${refused.host}`;
     lines.push(`✗ ${message}`);
-    lines.push('  Tell the user: an organisation admin can allow it in Settings > Network access. The workspace gets the change when it starts again.');
+    lines.push(`  Tell the user: ${REFUSED_HOST_ADVICE[refused.why]}`);
     return { lines, success: false, hasError: true, error: message, needsAuth: false };
   }
 
@@ -440,13 +440,22 @@ async function testConnection(
   return { lines, success, hasError, error, needsAuth };
 }
 
-/** The host of an API or a remote MCP server that this host's network refuses, or null. */
-function refusedSourceHost(ctx: SessionToolContext, source: SourceConfig): string | null {
+/** What to tell the user about a refused host: only a host's name can be allowed, and only its ports 80 and 443 are open. */
+const REFUSED_HOST_ADVICE = {
+  host: 'an organisation admin can allow it in Settings > Network access. The workspace gets the change when it starts again.',
+  port: 'a cloud workspace reaches ports 80 and 443 only, and no setting opens another one. The server needs an address on one of these ports.',
+  address: 'a cloud workspace reaches host names only, and no setting allows an IP address. Use the name of the server.',
+} as const;
+
+/** The host of an API or a remote MCP server that this host's network refuses, and why; or null. */
+function refusedSourceHost(ctx: SessionToolContext, source: SourceConfig): { host: string; why: keyof typeof REFUSED_HOST_ADVICE } | null {
   const address = source.type === 'api' ? source.api?.baseUrl : source.type === 'mcp' && source.mcp?.transport !== 'stdio' ? source.mcp?.url : undefined;
   if (!address || !ctx.refusesSourceHost) return null;
   try {
-    const { host } = new URL(address);
-    return host && ctx.refusesSourceHost(host) ? host : null;
+    const { host, hostname } = new URL(address);
+    const why = host ? ctx.refusesSourceHost(host) : null;
+    // Settings > Network access takes a host name without a port
+    return why ? { host: why === 'host' ? hostname : host, why } : null;
   } catch {
     return null; // not an address: the test below says so
   }

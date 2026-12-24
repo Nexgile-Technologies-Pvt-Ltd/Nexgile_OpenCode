@@ -23,7 +23,7 @@ import { toast } from 'sonner'
 import { Globe, Puzzle, RefreshCw, Search, Server, Store } from 'lucide-react'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { useRoleAllows } from '@/host'
-import { EgressRefusedNotice, hostOf, refusedHosts } from '@/components/sources/SourceSignIn'
+import { EgressRefusedNotice, hostOf, refusedHosts, type RefusedHost } from '@/components/sources/SourceSignIn'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@nexgile/ui'
@@ -265,7 +265,7 @@ function AddRegistry({ onAdded }: { onAdded: (view: CatalogSettingsView) => void
   const [url, setUrl] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   // A cloud workspace reaches only its allow-list's hosts (WEB-16): say which to ask an admin for; saving goes on
-  const [refused, setRefused] = React.useState<string[]>([])
+  const [refused, setRefused] = React.useState<RefusedHost[]>([])
   const mayAdd = useRoleAllows('catalog:addRegistry')
 
   const add = async () => {
@@ -419,7 +419,7 @@ function AddMarketplace({ onAdded }: { onAdded: (view: MarketplacesView) => void
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   // A cloud workspace reaches only its allow-list's hosts (WEB-16): say which to ask an admin for; adding goes on
-  const [refused, setRefused] = React.useState<string[]>([])
+  const [refused, setRefused] = React.useState<RefusedHost[]>([])
   const mayAdd = useRoleAllows('marketplaces:add')
 
   const add = async () => {

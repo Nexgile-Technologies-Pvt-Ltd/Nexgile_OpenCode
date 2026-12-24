@@ -8,9 +8,11 @@ import { describe, expect, it } from 'bun:test'
 import { parseAllowEntry, type AllowEntry } from '../../egress-allow-list.ts'
 import {
   askAdminMessage,
+  CLOSED_PORT_MESSAGE,
   endpointRefusal,
   gatewayAllowList,
   INVALID_ADDRESS_MESSAGE,
+  IP_ADDRESS_MESSAGE,
   NOT_HTTPS_MESSAGE,
   NOT_REACHABLE_MESSAGE,
   type EndpointCheckOptions,
@@ -124,7 +126,7 @@ describe('endpointRefusal: what the name resolves to', () => {
 
   it('does not look up an IP address, and refuses a public one that is not on the list', async () => {
     const options = offline()
-    expect(await endpointRefusal('https://93.184.216.34/v1', options)).toEqual({ reason: 'not_allowed', reasonKey: 'cloud.ai.url.notAllowed', message: askAdminMessage('93.184.216.34'), host: '93.184.216.34' })
+    expect(await endpointRefusal('https://93.184.216.34/v1', options)).toEqual({ reason: 'not_allowed', reasonKey: 'cloud.ai.url.ipAddress', message: IP_ADDRESS_MESSAGE, host: '93.184.216.34' })
     expect(options.looked).toEqual([])
   })
 })
@@ -143,7 +145,7 @@ describe('endpointRefusal: the workspace allow-list', () => {
     })
     // The domain itself is not under *.models.example.net, and a listed host's other port is not allowed
     expect(await endpointRefusal('https://models.example.net', options)).toMatchObject({ reason: 'not_allowed' })
-    expect(await endpointRefusal('https://api.example.com:8443', options)).toMatchObject({ reason: 'not_allowed', message: askAdminMessage('api.example.com') })
+    expect(await endpointRefusal('https://api.example.com:8443', options)).toMatchObject({ reason: 'not_allowed', reasonKey: 'cloud.ai.url.closedPort', message: CLOSED_PORT_MESSAGE })
     expect(await endpointRefusal('https://gateway.example.org', options)).toMatchObject({ reason: 'not_allowed' })
   })
 

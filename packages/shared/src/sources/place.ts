@@ -6,8 +6,11 @@
 export interface SourcePlace {
   /** Why a folder source may not be at `path`, in words; null when it may. */
   refusesFolder?: (path: string) => Promise<string | null>
-  /** Whether the network refuses `host` (`name` or `name:port`). */
-  refusesHost?: (host: string) => boolean
+  /**
+   * Why the network refuses `host` (`name` or `name:port`); null when it does not. The organisation can allow a `host`; no
+   * setting opens another `port` than 80 and 443, or an IP `address`.
+   */
+  refusesHost?: (host: string) => 'host' | 'port' | 'address' | null
 }
 
 let place: SourcePlace = {}

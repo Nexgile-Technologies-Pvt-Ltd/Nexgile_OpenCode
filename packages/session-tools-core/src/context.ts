@@ -636,8 +636,11 @@ export interface SessionToolContext {
    */
   refusesSourceFolder?(path: string): Promise<string | null>;
 
-  /** Whether the network this host's sources go out through refuses `host` (`name` or `name:port`). Absent where none does. */
-  refusesSourceHost?(host: string): boolean;
+  /**
+   * Why the network this host's sources go out through refuses `host` (`name` or `name:port`): an organisation's admin can
+   * allow a `host`, but no other `port` than 80 and 443 and no IP `address`. Null when it does not; absent where none does.
+   */
+  refusesSourceHost?(host: string): 'host' | 'port' | 'address' | null;
 
   // ============================================================
   // Session Paths (for transform_data / render_template)

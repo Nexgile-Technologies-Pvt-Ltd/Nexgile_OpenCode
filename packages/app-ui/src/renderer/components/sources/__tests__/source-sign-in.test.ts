@@ -4,7 +4,7 @@
  * egress check, which only a cloud runner offers.
  */
 import { afterEach, describe, expect, it } from 'bun:test'
-import { CHECK_EGRESS_CHANNEL, hostOf, isOAuthSource, refusedHosts, signInLinkHref, sourceHosts, sourcesNotAllowed, watchRefusedHosts } from '../source-hosts'
+import { CHECK_EGRESS_CHANNEL, hostOf, isOAuthSource, refusedHosts, signInLinkHref, sourceHosts, sourcesNotAllowed, watchRefusedHosts, type RefusedHost } from '../source-hosts'
 import { PROVIDER_SIGN_IN_HOSTS } from '../provider-hosts'
 
 type Config = Parameters<typeof sourceHosts>[0]
@@ -24,7 +24,7 @@ describe('isOAuthSource', () => {
 
 describe('sourceHosts', () => {
   it('a remote MCP server\'s host; none for a stdio server', () => {
-    expect(sourceHosts(mcp('https://MCP.Example.com:8443/mcp'))).toEqual(['mcp.example.com'])
+    expect(sourceHosts(mcp('https://MCP.Example.com:8443/mcp'))).toEqual(['mcp.example.com:8443'])
     expect(sourceHosts(mcp('', { transport: 'stdio', command: 'npx' } as never))).toEqual([])
   })
 
@@ -58,7 +58,7 @@ describe('refusedHosts (cloud-workspace:check-egress)', () => {
   const original = (globalThis as { window?: unknown }).window
   afterEach(() => { (globalThis as { window?: unknown }).window = original })
 
-  function runner(answer: (hosts: string[]) => Promise<{ allowed: string[]; refused: string[] }>, offered = true): string[][] {
+  function runner(answer: (hosts: string[]) => Promise<{ allowed: string[]; refused: string[]; never?: { host: string; why: 'port' | 'address' }[] }>, offered = true): string[][] {
     const asked: string[][] = []
     ;(globalThis as { window?: unknown }).window = {
       electronAPI: {
@@ -71,8 +71,17 @@ describe('refusedHosts (cloud-workspace:check-egress)', () => {
 
   it('asks once for the distinct hosts, in lower case, and answers the refused ones', async () => {
     const asked = runner(async hosts => ({ allowed: hosts.filter(h => h !== 'blocked.example.com'), refused: ['blocked.example.com'] }))
-    expect(await refusedHosts(['Blocked.Example.com', 'ok.example.com', null, 'blocked.example.com', undefined])).toEqual(['blocked.example.com'])
+    expect(await refusedHosts(['Blocked.Example.com', 'ok.example.com', null, 'blocked.example.com', undefined])).toEqual([{ name: 'blocked.example.com', why: 'host' }])
     expect(asked).toEqual([['blocked.example.com', 'ok.example.com']])
+  })
+
+  it('names a host without its port where an admin can allow it, and says where nobody can (#1113)', async () => {
+    runner(async hosts => ({ allowed: [], refused: hosts, never: [{ host: 'a.example.com:8443', why: 'port' }, { host: '93.184.216.34', why: 'address' }] }))
+    expect(await refusedHosts(['a.example.com:8443', '93.184.216.34', 'b.example.com:4130', 'b.example.com'])).toEqual([
+      { name: 'a.example.com:8443', why: 'port' },
+      { name: '93.184.216.34', why: 'address' },
+      { name: 'b.example.com', why: 'host' },
+    ])
   })
 
   it('never more than 20 hosts a call', async () => {
@@ -99,14 +108,14 @@ describe('refusedHosts (cloud-workspace:check-egress)', () => {
       reconnected = callback
       return () => { reconnected = undefined }
     }
-    const answers: string[][] = []
+    const answers: RefusedHost[][] = []
     const stop = watchRefusedHosts(['search.example.com'], refused => answers.push(refused))
     await Bun.sleep(0)
-    expect(answers).toEqual([['search.example.com']])
+    expect(answers).toEqual([[{ name: 'search.example.com', why: 'host' }]])
     allowed = true
     reconnected!()
     await Bun.sleep(0)
-    expect(answers).toEqual([['search.example.com'], []])
+    expect(answers).toEqual([[{ name: 'search.example.com', why: 'host' }], []])
     stop()
     expect(reconnected).toBeUndefined()
     expect(asked).toHaveLength(2)
@@ -121,7 +130,7 @@ describe('sourcesNotAllowed (a marketplace whose registries did not answer)', ()
       { name: 'Down', host: 'down.example.com' },
       { name: 'No host' },
     ]
-    expect(sourcesNotAllowed(failed, ['registry.modelcontextprotocol.io', 'registry.smithery.ai']).map(s => s.name)).toEqual(['MCP Registry', 'Smithery'])
+    expect(sourcesNotAllowed(failed, [{ name: 'registry.modelcontextprotocol.io', why: 'host' }, { name: 'registry.smithery.ai', why: 'host' }]).map(s => s.name)).toEqual(['MCP Registry', 'Smithery'])
     expect(sourcesNotAllowed(failed, [])).toEqual([])
   })
 })

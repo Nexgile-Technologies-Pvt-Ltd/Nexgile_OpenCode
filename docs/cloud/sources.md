@@ -104,13 +104,15 @@ screens name a refused host:
 - a source's page says **Not reachable from the cloud** and, for each refused host, "Ask an organisation admin to allow
   `<host>` in Settings > Network access". For the built-in Google, Microsoft and Slack sources it checks the provider's
   sign-in and API hosts too. (An MCP server's own sign-in hosts are found only by its discovery when it signs in.)
+  An allowed host is reached on its ports 80 and 443 only, and never by an IP address. A source at another port or at an
+  IP address is told that no setting can allow it, and that it needs another address.
 - the MCP install and marketplace dialogs and the Directory's **Add registry** and **Add marketplace** say the same
   before you save. Saving is still allowed: an admin may add the host later.
 
 **Settings > Network access** (`/o/<slug>/settings/network`, organisation owners and admins; editors and viewers do
 not see it) holds the organisation's extra allowed hosts, one per line: an exact host name such as `api.example.com`,
-or `*.example.com` for every name under it, at most 200. Each wrong line is named before you save (a scheme or a path,
-an IP address, a wildcard anywhere but the front, more than 253 characters, a second copy, the 201st entry), **Save**
+or `*.example.com` for every name under it, at most 200. Each wrong line is named before you save (a scheme, a path or a
+port, an IP address, a wildcard anywhere but the front, more than 253 characters, a second copy, the 201st entry), **Save**
 waits for a change, and buttons add the hosts of the built-in Google, Microsoft and Slack sources and those that
 building Java, .NET, Go, Rust, PHP and Ruby projects, conda-forge's packages or a browser for Playwright, Puppeteer or
 Cypress needs (`network-model.ts`; each host was found by a real download). The page also lists,
