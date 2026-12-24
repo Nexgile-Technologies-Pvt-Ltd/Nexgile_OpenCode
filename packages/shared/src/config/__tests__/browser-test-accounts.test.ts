@@ -95,4 +95,37 @@ describe('test accounts by name (BRW-12)', () => {
     const values = new Map([['hunter2-secret', 'STAGING_ADMIN_PASSWORD']])
     expect(redactFilledValues('textbox "Password" value="hunter2-secret"', values)).toBe('textbox "Password" value="[STAGING_ADMIN_PASSWORD]"')
   })
+
+  it('hides the piece of a value that is left where a result was cut short (#1238)', () => {
+    const values = new Map([['Rope-and-Karabiner-77', 'STAGING_SHOPPER_PASSWORD'], ['hunter2', 'STAGING_CLERK_PASSWORD']])
+    const hidden = (text: string) => redactFilledValues(text, values)
+    expect(hidden('Welcome. You typed Rope-and-Karabin…"')).toBe('Welcome. You typed [STAGING_SHOPPER_PASSWORD]…"')
+    expect(hidden('You typed Rope-an... (cut at 64 KB)')).toBe('You typed [STAGING_SHOPPER_PASSWORD]... (cut at 64 KB)')
+    expect(hidden('…rabiner-77 was typed')).toBe('…[STAGING_SHOPPER_PASSWORD] was typed')
+    // Both ends of one cut, and one after the other
+    expect(hidden('a Rope-and…biner-77, b hunte…')).toBe('a [STAGING_SHOPPER_PASSWORD]…[STAGING_SHOPPER_PASSWORD], b [STAGING_CLERK_PASSWORD]…')
+    // Other text beside a cut stays, and so does a piece of three characters, which says nothing
+    expect(hidden('A rope is… not here, Rop… neither')).toBe('A rope is… not here, Rop… neither')
+    expect(hidden('no cut: Rope-and')).toBe('no cut: Rope-and')
+  })
+
+  it('hides a value as an address, a sent form, JSON and HTML write it (#1238)', () => {
+    const value = 'Größe & "5€"/x\\y <z>'
+    const values = new Map([[value, 'STAGING_SHOPPER_PASSWORD']])
+    const shown = [
+      value,
+      new URLSearchParams({ password: value }).toString(),
+      `https://shop.test/?p=${encodeURIComponent(value)}`,
+      JSON.stringify({ password: value }),
+      '<p>Größe &amp; "5€"/x\\y &lt;z&gt;</p>',
+      '<input value="Größe &amp; &quot;5€&quot;/x\\y &lt;z&gt;">',
+    ]
+    for (const text of shown) {
+      const hidden = redactFilledValues(text, values)
+      expect(hidden).toContain('[STAGING_SHOPPER_PASSWORD]')
+      expect(hidden).not.toMatch(/5€|5%E2/)
+    }
+    // Two spaces in a row, which a page shows as one
+    expect(redactFilledValues('typed: a b c', new Map([['a  b  c', 'LOCAL_A_PASSWORD']]))).toBe('typed: [LOCAL_A_PASSWORD]')
+  })
 })
