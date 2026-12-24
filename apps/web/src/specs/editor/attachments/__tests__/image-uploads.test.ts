@@ -12,7 +12,7 @@ import { PlatformApiError, type AttachmentSummary, type PlatformErrorCode } from
 import { LOCALE_REGISTRY } from '@nexgile/shared/i18n'
 import { N, parseSpecMarkdown, serializeSpecDoc, specSchema } from '@nexgile/spec-editor'
 import { dataUrlImages, imageFilesOf, ImageUploads, imageUploadsKey, imageUploadsOf, imageUploadsPlugin, insertImageAt, pastedFiles, placeholderPositions, type ImageUploadsSetup } from '../image-uploads'
-import { checkAttachment, forgetAttachmentChecks, imagePlan } from '../image-view'
+import { checkAttachment, forgetAttachmentChecks, imagePlan, imageWords } from '../image-view'
 import type { AttachmentUploadDeps } from '../upload'
 
 const ORG = '11111111-1111-4111-8111-111111111111'
@@ -432,6 +432,22 @@ describe('drawing an attachment image', () => {
     expect(imagePlan('https://example.com/a.png', ORG)).toEqual({ kind: 'https' })
     expect(imagePlan('javascript:alert(1)', ORG)).toEqual({ kind: 'unsafe' })
     expect(imagePlan('data:image/png;base64,AAAA', ORG)).toEqual({ kind: 'unsafe' })
+  })
+
+  test('#1121: the words typed for a picture come back from the Markdown as they were written, in a line and in a table', () => {
+    expect(imageWords('  Street plan\nof  Mill Lane 🚰 ')).toBe('Street plan of Mill Lane 🚰')
+    expect(imageWords('a ] b [c](x) \\ `d` <script>')).toBe("a ) b (c)(x) / 'd' ‹script›")
+    for (const typed of ['خريطة الشارع 街道図', 'ends with \\', '](javascript:alert(1)) ![x', '<b>**bold**</b> | _x_ $1 `code', '{embed} &amp; "quoted"']) {
+      const words = imageWords(typed)
+      for (const before of [`Text ![](${url()}) more.\n`, `| A | B |\n| --- | --- |\n| ![](${url()}) | b |\n`]) {
+        const parsed = parseSpecMarkdown(before, 'requirements')
+        const written = JSON.parse(JSON.stringify(parsed.doc), (_, value) => (value?.type === N.image ? { ...value, attrs: { ...value.attrs, alt: words } } : value))
+        const markdown = serializeSpecDoc(written, parsed.meta)
+        const images: unknown[] = []
+        schema.nodeFromJSON(parseSpecMarkdown(markdown, 'requirements').doc).descendants((node) => void (node.type.name === N.image && images.push([node.attrs.alt, node.attrs.src])))
+        expect(images).toEqual([[words, url()]])
+      }
+    }
   })
 
   test("AC16: this organisation's attachment loads only when it is this project's; one question per attachment", async () => {

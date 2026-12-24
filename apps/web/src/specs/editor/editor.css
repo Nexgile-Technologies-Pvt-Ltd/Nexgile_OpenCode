@@ -454,6 +454,35 @@
   cursor: pointer;
 }
 
+/* a picture's description: a small line under it, in Editing only */
+.spec-editor .spec-editor-content .spec-image__words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.25rem;
+  white-space: normal;
+}
+
+.spec-editor .spec-editor-content .spec-image__words[hidden] { display: none; }
+
+.spec-editor .spec-editor-content .spec-image__words .spec-image__retry {
+  max-width: 100%;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.spec-editor .spec-editor-content .spec-image__field {
+  flex: 1 1 14rem;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.8125rem;
+}
+
+.spec-editor .spec-editor-content .spec-image__field:focus-visible,
 .spec-editor .spec-editor-content .spec-image__retry:focus-visible,
 .spec-editor .spec-editor-content .spec-image-upload__button:focus-visible {
   outline: 2px solid var(--accent-solid);

@@ -23,6 +23,10 @@ of the test case or test run) can open it.
   the placeholder away. Nothing is added to the document until the image is ready.
 - Images are PNG, JPEG, GIF or WebP, up to 10 MB, at most 20,000 pixels a side and 100 million pixels, and a document
   can hold 200. SVG is not accepted.
+- **Describe the picture** under an image, in Editing mode, takes the words for people who do not see it (up to 500 characters on
+  one line; Enter saves, Escape leaves). A screen reader reads them, and so do a Word or PDF file, the agent and the Markdown
+  (`![words](…)`). An image without them is silent. `[`, `]`, `<`, `>`, `\` and a backtick are written as `(`, `)`, `‹`, `›`,
+  `/` and `'`.
 - In Suggesting mode an image you add is a suggested insertion like typed text. Suggestions sent through the server
   (Commenters) cannot add images from the editor.
 - An image whose address is another organisation's attachment, or another project's, is not loaded: "This image comes

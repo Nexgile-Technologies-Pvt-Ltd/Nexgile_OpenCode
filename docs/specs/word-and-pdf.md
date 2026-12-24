@@ -179,7 +179,7 @@ made-up documents and one with every kind of block, comments, tables at the end 
 (`__tests__/pdf.test.ts`; cloud-ci runs it). All of them pass PDF/UA-1. A checker cannot judge everything the standard
 asks for. A person decides these, and they depend on the document:
 
-- whether a picture's alternative text says what the picture shows. A picture without one gets the word "Picture", and
+- whether a picture's alternative text says what the picture shows. **Describe the picture** in the editor writes it. A picture without one gets the word "Picture", and
   a diagram gets its source, which is complete but long to listen to;
 - whether the headings and the order of the text make sense;
 - whether colour alone carries a meaning. Ours never does: a suggestion is underlined or struck through, a comment has a number.

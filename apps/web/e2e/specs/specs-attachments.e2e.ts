@@ -174,6 +174,25 @@ test('AC1, AC8: an Editor pastes a screenshot; the Owner editing the same docume
   const info = await clientOf(team, team.people[VIEWER]!).call('specs.attachments.info', { params: { orgId: team.orgId, attachmentId: first! } })
   expect([info.status, info.contentType, info.width, info.height]).toEqual(['ready', 'image/png', 64, 40])
 
+  // #1121: the Editor writes what the picture shows, with the keyboard; the others hear it, and only who may edit writes it
+  const describe = images(editor).locator('[data-image-describe-open]')
+  const field = images(editor).locator('[data-image-words]')
+  await expect(images(viewer).locator('[data-image-describe-open]')).toBeHidden()
+  await describe.press('Enter')
+  await expect(field).toBeFocused()
+  await field.fill('The sign-in page [draft] 🔐')
+  await field.press('Enter')
+  const words = 'The sign-in page (draft) 🔐'
+  await expect(describe).toHaveText(en('specs.editor.attachments.described', { words }))
+  await expect(describe).toBeFocused()
+  for (const page of [editor, owner, viewer]) await expect(shownImages(page)).toHaveAttribute('alt', words)
+  await untilStored(team, documentId, md => md.includes(`![${words}](/api/v1/orgs/`), 'the words of the image')
+  await describe.press('Enter')
+  await field.fill('Not kept')
+  await field.press('Escape')
+  await expect(describe).toHaveText(en('specs.editor.attachments.described', { words }))
+  await expect(shownImages(editor)).toHaveAttribute('alt', words)
+
   // AC8: HTML with a base64 image (a word processor's copy) is uploaded, and only its URL is stored
   const inline = png(8, 8, [200, 40, 40]).toString('base64')
   await caretAtEndOf(editor, 'People switch the app to dark mode.')

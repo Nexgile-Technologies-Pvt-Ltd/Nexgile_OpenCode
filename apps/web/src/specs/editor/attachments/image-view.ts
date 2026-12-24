@@ -12,10 +12,11 @@
  *   **Retry**. Every request goes through the platform client; the image itself is the browser's own request.
  *
  * Every placeholder is `role="img"` with its sentence as its name; the image itself keeps the alt text written in the
- * document.
+ * document. An uploaded image has none until somebody writes it: while the person may change the document here
+ * (Editing), **Describe the picture** under it opens a line for the words a person hears who does not see it.
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import type { NodeView } from '@tiptap/pm/view'
+import type { EditorView, NodeView } from '@tiptap/pm/view'
 import { isPlatformApiError, parseAttachmentUrl, type PlatformClient } from '@nexgile/platform-client'
 import { isSafeImageSrc } from '@nexgile/spec-editor'
 import type { Translate } from '../nodes/SpecTaskItemView'
@@ -25,6 +26,18 @@ export interface ImageViewSetup {
   projectId: string
   t: Translate
   client: Pick<PlatformClient, 'call'>
+  /** Whether the person may change the document here now (Editing, not Suggesting). */
+  canEdit: (view: EditorView) => boolean
+}
+
+/** The longest description the field takes: more is a text beside the picture, not its alternative. */
+export const IMAGE_WORDS_MAX = 500
+
+const ALT_STAND_INS: Record<string, string> = { '[': '(', ']': ')', '\\': '/', '`': "'", '<': '‹', '>': '›' }
+
+/** What somebody typed as a picture's words, on one line and without the characters that end an image's text in Markdown. */
+export function imageWords(typed: string): string {
+  return typed.replace(/\s+/gu, ' ').trim().replace(/[[\]\\`<>]/g, (char) => ALT_STAND_INS[char]!)
 }
 
 /** What an image's source lets the editor do before anything is requested. */
@@ -69,7 +82,7 @@ export function forgetAttachmentChecks(one?: { setup: Pick<ImageViewSetup, 'orgI
 type Shown = 'loading' | 'image' | 'unsafe' | 'blocked' | 'gone' | 'failed'
 
 /** The node view of SPC-15's image on the spec page. */
-export function createImageView(node: ProseMirrorNode, setup: ImageViewSetup): NodeView {
+export function createImageView(node: ProseMirrorNode, view: EditorView, getPos: () => number | undefined, setup: ImageViewSetup): NodeView {
   const doc = document
   const dom = doc.createElement('span')
   dom.className = 'spec-image'
@@ -117,8 +130,65 @@ export function createImageView(node: ProseMirrorNode, setup: ImageViewSetup): N
       img.draggable = false
       if (onError) img.addEventListener('error', () => mine === generation && onError(), { once: true })
       img.src = src
-      el.append(img)
+      el.append(img, describe())
     })
+
+  /** **Describe the picture**, or the words it has: a button that turns into the line to write them in. */
+  const describe = (): HTMLElement => {
+    const place = doc.createElement('span')
+    place.className = 'spec-image__words'
+    // the editor's mirror (`extensions.ts`) shows and hides it with the person's rights
+    place.setAttribute('data-image-describe', '')
+    place.hidden = !setup.canEdit(view)
+    const button = (text: string, marker: string, press: () => void) => {
+      const el = doc.createElement('button')
+      el.type = 'button'
+      el.className = 'spec-image__retry'
+      el.textContent = text
+      el.setAttribute(marker, '')
+      el.addEventListener('mousedown', (event) => event.preventDefault())
+      el.addEventListener('click', (event) => {
+        event.preventDefault()
+        press()
+      })
+      return el
+    }
+    const closed = (focus: boolean) => {
+      const words = String(current.attrs.alt ?? '').trim()
+      const open = button(words ? setup.t('specs.editor.attachments.described', { words }) : setup.t('specs.editor.attachments.describe'), 'data-image-describe-open', opened)
+      place.replaceChildren(open)
+      if (focus) open.focus()
+    }
+    const opened = () => {
+      const field = doc.createElement('input')
+      field.type = 'text'
+      field.maxLength = IMAGE_WORDS_MAX
+      field.dir = 'auto'
+      field.value = String(current.attrs.alt ?? '')
+      field.className = 'spec-image__field'
+      field.setAttribute('aria-label', setup.t('specs.editor.attachments.describeField'))
+      field.setAttribute('data-image-words', '')
+      const save = () => {
+        const pos = getPos()
+        const now = pos === undefined ? null : view.state.doc.nodeAt(pos)
+        const alt = imageWords(field.value)
+        const wrote = pos !== undefined && now?.type === current.type && setup.canEdit(view) && alt !== String(now.attrs.alt ?? '')
+        if (wrote) view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { ...now.attrs, alt }, now.marks))
+        closed(true)
+      }
+      field.addEventListener('keydown', (event) => {
+        if (event.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return
+        event.preventDefault()
+        event.stopPropagation()
+        if (event.key === 'Enter') save()
+        else closed(true)
+      })
+      place.replaceChildren(field, button(setup.t('specs.editor.attachments.describeSave'), 'data-image-words-save', save), button(setup.t('specs.editor.attachments.describeCancel'), 'data-image-words-cancel', () => closed(true)))
+      field.focus()
+    }
+    closed(false)
+    return place
+  }
 
   const render = () => {
     const mine = (generation += 1)
@@ -165,9 +235,16 @@ export function createImageView(node: ProseMirrorNode, setup: ImageViewSetup): N
     dom,
     update(next) {
       if (next.type !== current.type) return false
-      const changed = next.attrs.src !== current.attrs.src || next.attrs.alt !== current.attrs.alt || next.attrs.title !== current.attrs.title
+      const changed = next.attrs.src !== current.attrs.src || next.attrs.title !== current.attrs.title
+      const described = next.attrs.alt !== current.attrs.alt
       current = next
-      if (changed) render()
+      // new words alone do not load the image again, nor close the line somebody is writing in
+      const img = dom.querySelector('img')
+      if (changed || (described && !img)) render()
+      else if (described && img) {
+        img.alt = String(next.attrs.alt ?? '')
+        if (!dom.querySelector('[data-image-words]')) dom.querySelector('[data-image-describe]')?.replaceWith(describe())
+      }
       return true
     },
     selectNode() {
@@ -176,7 +253,7 @@ export function createImageView(node: ProseMirrorNode, setup: ImageViewSetup): N
     deselectNode() {
       dom.classList.remove('ProseMirror-selectednode')
     },
-    stopEvent: (event) => event.target instanceof HTMLButtonElement,
+    stopEvent: (event) => event.target instanceof HTMLButtonElement || event.target instanceof HTMLInputElement,
     ignoreMutation: () => true,
     destroy() {
       generation += 1
