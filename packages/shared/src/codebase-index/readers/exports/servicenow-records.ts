@@ -99,13 +99,17 @@ export class NowRecords implements FieldNames {
     const own = this.byTable.get(table)
     if (own) own.push(record)
     else this.byTable.set(table, [record])
-    const english = (name: string): boolean => !field(record, name) || field(record, name).startsWith('en')
+    // English names what it can; what has a text in another language only, such as in a company that works in Chinese, takes that
+    const english = !field(record, 'language') || field(record, 'language').startsWith('en')
+    const keepLabel = (labels: Map<string, string>, key: string): void => {
+      if (field(record, 'label') && (english || !labels.has(key))) labels.set(key, field(record, 'label'))
+    }
     if (table === 'sys_user') this.people.add(record.id)
     else if (field(record, 'name') && SYS_ID_RE.test(record.id)) this.named.set(record.id, field(record, 'name'))
     if (table === 'sys_db_object' && field(record, 'label')) this.labels.set(field(record, 'name'), field(record, 'label'))
     if (table === 'sys_dictionary' && field(record, 'column_label')) this.labels.set(fieldKey(field(record, 'name'), field(record, 'element')), field(record, 'column_label'))
-    if (table === 'sys_documentation' && english('language') && field(record, 'label')) this.labels.set(fieldKey(field(record, 'name'), field(record, 'element')), field(record, 'label'))
-    if (table === 'sys_choice' && english('language') && field(record, 'label')) this.choices.set(`${fieldKey(field(record, 'name'), field(record, 'element'))}=${field(record, 'value')}`, field(record, 'label'))
+    if (table === 'sys_documentation') keepLabel(this.labels, fieldKey(field(record, 'name'), field(record, 'element')))
+    if (table === 'sys_choice') keepLabel(this.choices, `${fieldKey(field(record, 'name'), field(record, 'element'))}=${field(record, 'value')}`)
     for (const name of ['group', 'assignment_group', 'sys_user_group', 'sys_user_role']) {
       if (SYS_ID_RE.test(field(record, name)) && shown(record, name)) this.named.set(field(record, name), shown(record, name))
     }

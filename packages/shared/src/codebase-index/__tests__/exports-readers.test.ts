@@ -66,6 +66,23 @@ Message: "Above 10,000 a cost center is needed. Ask (e-mail address)."
     ])
   })
 
+  it('a company that works in one other language: its own labels name the table, the field and the value; English comes first where there is any', () => {
+    const CLOSED = record('sys_script', 'closed', { name: 'Received', collection: T, when: 'before', active: true, action_update: true, filter_condition: 'u_state=3^EQ', abort_action: true })
+    const ZH = [
+      record('sys_documentation', 'zh table', { name: T, element: 'NULL', language: 'zh', label: '退款申请' }),
+      record('sys_documentation', 'zh state', { name: T, element: 'u_state', language: 'zh', label: '状态' }),
+      record('sys_choice', 'zh 3', { name: T, element: 'u_state', language: 'zh', label: '已收货', value: '3' }),
+    ]
+    const EN = [
+      record('sys_documentation', 'en state', { name: T, element: 'u_state', language: 'en', label: 'State' }),
+      record('sys_choice', 'en 3', { name: T, element: 'u_state', language: 'en', label: 'Received', value: '3' }),
+    ]
+    expect(wordsOf('a.xml', updateSet('退款', [...ZH, CLOSED]))).toContain(`When: a record of 退款申请 (${T}) is updated, before it is saved, and 状态 (u_state) = 3 ("已收货")\n`)
+    for (const records of [[...ZH, ...EN], [...EN, ...ZH]]) {
+      expect(wordsOf('a.xml', updateSet('退款', [...records, CLOSED]))).toContain(`When: a record of 退款申请 (${T}) is updated, before it is saved, and State (u_state) = 3 ("Received")\n`)
+    }
+  })
+
   it('nothing says who created, changed, checked out or approves something', () => {
     const words = wordsOf('a.xml', THREE_RULES)
     for (const person of PEOPLE) {
