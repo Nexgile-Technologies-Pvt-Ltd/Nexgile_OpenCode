@@ -10,6 +10,9 @@ import type { GitConnection } from '@nexgile/platform-client'
 import { formatDate, formatShortDateTime } from '../format'
 import { connectionState } from './host-connection-model'
 
+/** What the last check found, which comes in words, as a sentence of its own. */
+export const asSentence = (found: string) => `${found.charAt(0).toUpperCase()}${found.slice(1)}${/[.!?]$/.test(found) ? '' : '.'}`
+
 /** `kind`: what it signs in with, in words. */
 export function ConnectionCredential({ connection, kind, now }: { connection: GitConnection; kind: string; now: number }) {
   const { t, i18n } = useTranslation()
@@ -19,8 +22,8 @@ export function ConnectionCredential({ connection, kind, now }: { connection: Gi
   return (
     <section className="flex min-w-0 flex-col gap-3" aria-label={t('web.settings.connections.credentialLabel')} data-connection-credential={state}>
       {state === 'expired' && <Finding tone="error">{t('web.settings.git.credential.expired')}</Finding>}
-      {state === 'refused' && <Finding tone="error">{t('web.settings.git.credential.refused')}{connection.lastError && <> {connection.lastError}</>}</Finding>}
-      {state === 'unreachable' && <Finding tone="warning">{t('web.settings.git.credential.notAnswered')} {connection.lastError}</Finding>}
+      {state === 'refused' && <Finding tone="error">{t('web.settings.git.credential.refused')}{connection.lastError && <> {asSentence(connection.lastError)}</>}</Finding>}
+      {state === 'unreachable' && <Finding tone="warning">{t('web.settings.git.credential.notAnswered')}{connection.lastError && <> {asSentence(connection.lastError)}</>}</Finding>}
       {state === 'ends_soon' && <Finding tone="warning">{t('web.settings.connections.endsSoon', { date: ends })}</Finding>}
       <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-label-sm sm:grid-cols-3">
         <Fact label={t('web.settings.connections.credentialLabel')}>{ends ? t('web.settings.connections.credentialEnds', { kind, date: ends }) : kind}</Fact>

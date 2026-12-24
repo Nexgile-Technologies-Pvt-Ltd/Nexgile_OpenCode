@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import type { GitConnection } from '@nexgile/platform-client'
 import { relayProblem } from '../../shell/relay-state'
 import { formatShortDateTime } from '../format'
-import { Fact, Finding } from './ConnectionCredential'
+import { asSentence, Fact, Finding } from './ConnectionCredential'
 import { relayHelpKey } from './relay-git-model'
 
 /** `isOn`: Git servers behind a relay are turned on for the organisation. */
@@ -19,7 +19,7 @@ export function RelayedConnection({ connection, isOn, now }: { connection: GitCo
     <section className="flex min-w-0 flex-col gap-3" aria-label={t('web.settings.git.relay.relay')} data-connection-relay={!isOn ? 'off' : (relay.problem ?? (connection.lastError ? 'not_answered' : 'ok'))}>
       {!isOn && <Finding tone="warning">{t('web.settings.git.relay.off')}</Finding>}
       {isOn && problem && <Finding tone="error">{t(problem.key, problem.values)} {t(relayHelpKey(relay.problem!))}</Finding>}
-      {isOn && !problem && connection.lastError && <Finding tone="warning">{t('web.settings.git.credential.notAnswered')} {connection.lastError}</Finding>}
+      {isOn && !problem && connection.lastError && <Finding tone="warning">{t('web.settings.git.credential.notAnswered')} {asSentence(connection.lastError)}</Finding>}
       <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-label-sm sm:grid-cols-3">
         <Fact label={t('web.settings.git.relay.relay')}>{relay.name ?? t('web.settings.git.relay.removedRelay')}</Fact>
         <Fact label={t('web.settings.connections.relay.lastSeen')}>{relay.lastSeenAt ? formatShortDateTime(relay.lastSeenAt, locale) : t('web.settings.connections.never')}</Fact>

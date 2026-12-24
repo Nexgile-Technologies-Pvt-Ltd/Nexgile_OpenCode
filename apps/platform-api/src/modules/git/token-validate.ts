@@ -85,6 +85,8 @@ export async function validateConnection(deps: GitTokenDeps, orgId: string, inst
   const provider = read.installation.provider as TokenProvider
   if (isTurnedOff(deps, orgId, provider)) return null
   const { credential } = read
+  // A connection made in the browser is labelled with its host, which two connections can have: the page shows the account
+  const label = credential.label === credential.host ? read.installation.accountLogin : credential.label
   const now = new Date(deps.now())
 
   let verdict: { state: CredentialState; result: ValidationResult; lastError: string | null; scopes?: string[]; canPush?: boolean; tokenExpiresAt?: Date | null; username?: string; reason?: string }
@@ -173,7 +175,7 @@ export async function validateConnection(deps: GitTokenDeps, orgId: string, inst
             type: 'git.token_invalid',
             orgId: tx.orgId,
             recipients,
-            payload: { installationId, host: credential.host, label: credential.label, expiresAt: credential.tokenExpiresAt ? credential.tokenExpiresAt.toISOString() : null },
+            payload: { installationId, host: credential.host, label, expiresAt: credential.tokenExpiresAt ? credential.tokenExpiresAt.toISOString() : null },
             dedupeKey: `git-token-invalid:${installationId}:${dayOf(now)}`,
           })
         }
@@ -187,7 +189,7 @@ export async function validateConnection(deps: GitTokenDeps, orgId: string, inst
             type: 'git.token_expiring',
             orgId: tx.orgId,
             recipients,
-            payload: { installationId, host: credential.host, label: credential.label, expiresAt: expiresAt.toISOString() },
+            payload: { installationId, host: credential.host, label, expiresAt: expiresAt.toISOString() },
             dedupeKey: `git-token-expiring:${installationId}:${due}`,
           })
         }

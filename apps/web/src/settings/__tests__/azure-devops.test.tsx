@@ -170,7 +170,9 @@ describe('the card', () => {
     const html = shown({ credentialState: 'invalid', lastError: 'The service principal has an access level without repositories (<b>Stakeholder</b>).' })
     expect(html).toContain(en('web.settings.git.credential.refused'))
     expect(html).toContain('(&lt;b&gt;Stakeholder&lt;/b&gt;)')
-    expect(shown({ lastError: 'Azure DevOps answered with an error (500).' })).toContain('(500)')
+    expect(shown({ lastError: 'Azure DevOps answered with an error (500).' })).toContain('(500).<')
+    // GitLab's check says it in part of a sentence
+    expect(shown({ credentialState: 'invalid', lastError: 'the token was refused (revoked, expired or wrong)' })).toContain(' The token was refused (revoked, expired or wrong).<')
     expect(shown({ credentialState: 'expired' })).toContain(en('web.settings.git.credential.expired'))
   })
 })

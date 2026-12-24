@@ -673,6 +673,14 @@ describe('the daily validation', () => {
     expect(told.map((n) => n.user_id).sort()).toEqual([s.owner.userId, s.admin.userId].sort())
     expect(told[0]!.payload).toMatchObject({ installationId: id, host: 'gitlab.test', label: 'GitLab' })
     expect((await audits(s, 'git.connection.validation_failed')).map((a) => a.details)).toEqual([{ provider: 'gitlab', host: 'gitlab.test', reason: 'token_refused', operation: 'daily' }])
+    // one made in the browser has its host as label, which another connection can have too: the account is named
+    const other = aProject(s)
+    const { body } = await create(s, gitlabBody(other.token, { label: 'gitlab.test' }))
+    s.gitlab.revoke(other.token)
+    await validateConnection(deps, s.org.id, body.installation.id)
+    const labels = (await notices(s, 'git.token_invalid')).filter((n) => n.payload.installationId === body.installation.id).map((n) => n.payload.label)
+    expect(labels).toEqual([body.installation.accountLogin, body.installation.accountLogin])
+    expect(labels[0]).not.toBe('gitlab.test')
     expect((await repoList(s))[0]).toMatchObject({ credentialState: 'invalid' })
     // a valid token again (rotated): valid, and an invalid one later is told again
     const next = newToken()
