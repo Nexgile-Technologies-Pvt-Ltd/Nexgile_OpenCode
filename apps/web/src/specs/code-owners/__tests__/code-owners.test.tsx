@@ -8,7 +8,7 @@ import { CODE_COVERAGE_ERRORS, CODE_OWNER_LIMITS, PlatformApiError, type CodeOwn
 import { en, i18n, render, textOf } from '../../__tests__/fixtures'
 import { ConnectedRepositoriesList } from '../../components/ConnectedRepositories'
 import { uid } from '../../parity/__tests__/fixtures'
-import { canBeRead, fileText, isOwnedBy, NO_OWNER, ownersOfArea, ownersOfRun, ownersProblem, peopleByOwner, reviewOwners, shownOwners, UNREAD_KEYS } from '../model'
+import { canBeRead, fileText, isOwnedBy, NO_OWNER, ownersAtWork, ownersOfArea, ownersOfRun, ownersProblem, peopleByOwner, reviewOwners, shownOwners, UNREAD_KEYS } from '../model'
 import { OwnerList, OWNERS_SHOWN } from '../OwnerList'
 import { RunOwners } from '../RunOwners'
 import type { CodeOwnersState } from '../useCodeOwners'
@@ -33,6 +33,12 @@ describe('the owners of areas', () => {
   test('of a run: in how many areas and with how many files', () => {
     const run = ownersOfRun([area([['@a', 5]], [['@a', 6]]), area([['@A', 1], ['@b', 2]]), area(null)])
     expect([...run.values()]).toEqual([{ name: '@a', areas: 2, files: 12 }, { name: '@b', areas: 1, files: 2 }])
+  })
+
+  test('of what a run works on: an area that was left out counts for nobody', () => {
+    const areas = [{ ...area([['@a', 5]]), state: 'done' as const }, { ...area([['@a', 6], ['@b', 2]]), state: 'left_out' as const }]
+    expect([...ownersAtWork(areas).values()]).toEqual([{ name: '@a', areas: 1, files: 5 }])
+    expect(ownersOfRun(areas).size).toBe(2)
   })
 
   test('the filter: by an owner of any place of the area, and by nobody at all', () => {

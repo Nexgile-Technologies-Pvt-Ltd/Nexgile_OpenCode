@@ -45,6 +45,9 @@ export function ownersOfRun(areas: ReadonlyArray<Pick<RecoveryArea, 'paths'>>): 
   return by
 }
 
+/** The owners of what a run works on: nobody has to say who the owner of an area is that was left out. */
+export const ownersAtWork = (areas: ReadonlyArray<Pick<RecoveryArea, 'paths' | 'state'>>): Map<string, InRun> => ownersOfRun(areas.filter((a) => a.state !== 'left_out'))
+
 /** The filter for areas that nobody is named for. */
 export const NO_OWNER = '-'
 export const isOwnedBy = (area: Pick<RecoveryArea, 'paths'>, owner: string): boolean =>

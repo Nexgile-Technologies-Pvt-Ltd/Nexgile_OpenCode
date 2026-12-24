@@ -61,6 +61,9 @@ added:
 - neighbours become one area only when the same people own most of both. One with less than a tenth of an area joins its
   neighbour whoever owns it, because an area costs something however few files it has.
 
+The list **Code owners** above the areas counts what the run works on: an owner of whom every area was left out is not in it,
+and nobody has to say who that is.
+
 A pattern for a kind of file, such as `*.sql`, divides nothing: the area then names both owners. You can still divide areas and put
 them together by hand.
 

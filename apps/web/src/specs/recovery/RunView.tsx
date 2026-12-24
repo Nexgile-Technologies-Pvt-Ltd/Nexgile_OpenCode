@@ -11,7 +11,7 @@ import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-p
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import { ownersOfRun, peopleByOwner } from '../code-owners/model'
+import { ownersAtWork, ownersOfRun, peopleByOwner } from '../code-owners/model'
 import { RunOwners } from '../code-owners/RunOwners'
 import { useCodeOwners } from '../code-owners/useCodeOwners'
 import { USES_LINK } from '../code-uses/UsesResult'
@@ -265,6 +265,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, onQue
 
   const { orgId, projectId } = params
   const owned = useMemo(() => ownersOfRun(areas ?? []), [areas])
+  const atWork = useMemo(() => ownersAtWork(areas ?? []), [areas])
   // without an answer the areas still say whose code they are
   const owners = useCodeOwners(client, orgId, projectId, owned.size > 0)
   const peopleOf = useMemo(() => peopleByOwner(owners.view), [owners.view])
@@ -332,7 +333,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, onQue
         {run.state !== 'planning' && <LeftOut repositories={run.repositories} unusedHref={unusedOn ? (repository) => unusedCodePath(org.slug, project.key, { repository }) : null} />}
       </section>
       <Merges merges={run.merges} featuresHref={featuresPath(org.slug, project.key)} />
-      <RunOwners state={owners} run={owned} />
+      <RunOwners state={owners} run={atWork} />
       {run.state !== 'planning' && run.state !== 'failed' && (
         <div ref={list} tabIndex={-1} className="min-w-0 outline-none">
           {areas ? (
