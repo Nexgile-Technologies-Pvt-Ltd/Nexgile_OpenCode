@@ -164,6 +164,15 @@ describe.skipIf(!found.ok)('CodeGraphs', () => {
     expect(builds(path)).toHaveLength(2)
   })
 
+  it('tries a repository again that an older version refused without saying how many files it has', async () => {
+    const path = project('old', { code: 'too_large' })
+    expect(await graphs.ask({ path }, path, 'nxgraph_explore', { query: 'x' })).toEqual({ state: 'failed', code: 'too_large' })
+    await graphs.dispose()
+    rmSync(join(path, 'plan.json'))
+    graphs = make()
+    expect(await graphs.ask({ path }, path, 'nxgraph_explore', { query: 'x' })).toMatchObject({ state: 'answered' })
+  })
+
   it('takes a process that aborted, as V8 does at its heap limit, for one that ran out of memory', async () => {
     const path = project('aborted', { abort: true })
     expect(await graphs.ask({ path }, path, 'nxgraph_explore', { query: 'x' })).toEqual({ state: 'failed', code: 'memory' })

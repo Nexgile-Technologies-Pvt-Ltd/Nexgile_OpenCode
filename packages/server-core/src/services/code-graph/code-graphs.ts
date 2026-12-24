@@ -271,7 +271,8 @@ export class CodeGraphs {
     if (failure.engineId !== ENGINE_ID) return 0
     if (SIZE_FAILURES.has(failure.code)) {
       const limits = this.options.limits()
-      const fits = limits && (failure.files ? limits.maxFiles >= failure.files : limits.maxRssMb >= failure.maxRssMb * 1.25)
+      // A record without the number of files is of an older version, which did not know when they fit
+      const fits = limits && (failure.code === 'too_large' ? limits.maxFiles >= (failure.files ?? 0) : limits.maxRssMb >= failure.maxRssMb * 1.25)
       return fits ? 0 : failure.at + 7 * DAY
     }
     return failure.at + Math.min(DAY, FIRST_RETRY_MS * 2 ** Math.max(0, failure.attempts - 1))

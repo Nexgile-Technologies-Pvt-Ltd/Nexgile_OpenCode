@@ -165,6 +165,9 @@ of 2,621 files whose shared package is published like that, this gave 104,438 li
 other. Where a Makefile, a script or an image puts the projects together, the manifests do not say it. So a module that is found
 nowhere is looked for in the folders with a `setup.py`, `setup.cfg` or `pyproject.toml` (`host/python-projects.cjs`), and counts when one
 of them alone has it. In a system of 2,818 files and a dozen projects, this found the other half of the calls of a shared function.
+Before that it is looked for beside the file, for programs that put a folder of their own on the path when they start: in a folder around
+the file, or in one directly below such a folder that is no package or is called `lib` (`packs/examples/lib/environ.py` for
+`from environ import get_environ` in `packs/examples/actions/isprime.py`). The nearest wins; two in the same place are nobody's.
 
 ## Where a graph is built, and when
 

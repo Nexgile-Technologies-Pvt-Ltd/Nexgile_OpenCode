@@ -10,12 +10,41 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { ask, build, hasNode, host } from './helpers.ts'
 
-const { moduleOfProject } = createRequire(import.meta.url)(join(dirname(host), 'python-projects.cjs')) as {
-  moduleOfProject(name: string, context: { getAllFiles(): string[]; fileExists(file: string): boolean }): string | null
+interface Context { getAllFiles(): string[]; fileExists(file: string): boolean }
+const { moduleNearby, moduleOfProject } = createRequire(import.meta.url)(join(dirname(host), 'python-projects.cjs')) as {
+  moduleNearby(name: string, from: string, context: Context): string | null
+  moduleOfProject(name: string, context: Context): string | null
 }
+const context = (files: string[]): Context => ({ getAllFiles: () => files, fileExists: (file: string) => files.includes(file) })
+
+describe('where a module is that a program puts on the path when it starts', () => {
+  const found = (name: string, from: string, ...files: string[]) => moduleNearby(name, from, context([from, ...files]))
+
+  it('is in the lib folder of a plugin, also when that is a package', () => {
+    expect(found('environ', 'packs/examples/actions/python/isprime.py', 'packs/examples/lib/environ.py', 'packs/examples/lib/__init__.py')).toBe('packs/examples/lib/environ.py')
+    expect(found('environ', 'actions/isprime.py', 'lib/environ.py')).toBe('lib/environ.py')
+  })
+  it('is in the folder that the tests of a plugin try, or in the one that holds the package', () => {
+    expect(found('dig', 'packs/linux/tests/test_dig.py', 'packs/linux/actions/dig.py')).toBe('packs/linux/actions/dig.py')
+    expect(found('mgmt.unload', 'packs/packs/tests/test_unload.py', 'packs/packs/actions/mgmt/unload.py', 'packs/packs/actions/mgmt/__init__.py')).toBe('packs/packs/actions/mgmt/unload.py')
+    expect(found('release.rules', 'plugins/release/register.py', 'plugins/release/rules.py', 'plugins/release/__init__.py')).toBe('plugins/release/rules.py')
+  })
+  it('is in the nearest one, and nowhere when that has two', () => {
+    expect(found('helper', 'packs/a/tests/test_a.py', 'packs/a/actions/helper.py', 'packs/lib/helper.py')).toBe('packs/a/actions/helper.py')
+    expect(found('helper', 'packs/a/tests/test_a.py', 'packs/a/actions/helper.py', 'packs/a/sensors/helper.py', 'packs/lib/helper.py')).toBeNull()
+    expect(found('helper', 'packs/a/tests/test_a.py', 'packs/b/actions/helper.py')).toBeNull()
+  })
+  it('is no module inside a package, whose own name stands before it, and none of a folder at the top', () => {
+    const PACKAGE = ['common/opscommon/__init__.py', 'common/opscommon/transport/__init__.py', 'common/opscommon/transport/kombu.py']
+    expect(found('kombu', 'common/opscommon/debugging.py', ...PACKAGE)).toBeNull()
+    expect(found('kombu', 'common/tests/test_transport.py', ...PACKAGE)).toBeNull()
+    expect(found('jwt', 'app/auth.py', 'scripts/jwt.py')).toBeNull()
+    expect(found('.environ', 'actions/isprime.py', 'lib/environ.py')).toBeNull()
+    expect(found('isprime', 'actions/isprime.py')).toBeNull()
+  })
+})
 
 describe('where a module of another project is', () => {
-  const context = (files: string[]) => ({ getAllFiles: () => files, fileExists: (file: string) => files.includes(file) })
   const found = (name: string, ...files: string[]) => moduleOfProject(name, context(files))
   const COMMON = ['common/setup.py', 'common/opscommon/__init__.py', 'common/opscommon/util/__init__.py', 'common/opscommon/util/clock.py']
 
@@ -52,6 +81,9 @@ const FILES: Record<string, string> = {
   'api/opsapi/__init__.py': '',
   'api/opsapi/clock.py': 'def now():\n    return 0\n',
   'api/opsapi/check.py': 'from tests.base import prepare\n\n\ndef check():\n    return prepare()\n',
+  'packs/examples/lib/__init__.py': '',
+  'packs/examples/lib/environ.py': 'import os\n\n\ndef get_environ(name):\n    return os.environ.get(name)\n',
+  'packs/examples/actions/isprime.py': 'from environ import get_environ\n\n\ndef run():\n    return get_environ("LIMIT")\n',
 }
 
 describe.skipIf(!hasNode)('who uses a module of another project', () => {
@@ -73,15 +105,17 @@ describe.skipIf(!hasNode)('who uses a module of another project', () => {
   it('is in the graph, also when no manifest names the other project', async () => {
     const store = join(dir, 'store')
     expect(build({ root, store }).last).toMatchObject({ type: 'done' })
-    const [clock, other, prepare] = await ask(store, root, [
+    const [clock, other, prepare, environ] = await ask(store, root, [
       ['nxgraph_callers', { symbol: 'now', file: 'common/opscommon/util/clock.py' }],
       ['nxgraph_callers', { symbol: 'now', file: 'api/opsapi/clock.py' }],
       ['nxgraph_callers', { symbol: 'prepare' }],
+      ['nxgraph_callers', { symbol: 'get_environ' }],
     ])
     expect(clock).toContain('stamp (function) - common/opscommon/trace.py')
     expect(clock).toContain('tick (function) - reactor/opsreactor/timer.py')
     expect(clock).toContain('work (function) - reactor/opsreactor/worker.py')
     expect(other).not.toContain('reactor/')
     expect(prepare).not.toContain('check (function) - api/opsapi/check.py')
+    expect(environ).toContain('run (function) - packs/examples/actions/isprime.py')
   }, 60_000)
 })

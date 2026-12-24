@@ -8,6 +8,11 @@
  * So a module that the engine finds nowhere is looked for in the projects of the repository. It counts only when one
  * project alone has a module of that name at the top of its folder (or of its `src`), so a `tests/unit/base.py` that
  * five projects have is still nobody's.
+ *
+ * Before that it is looked for beside the file, since a program often puts a folder of its own on the path when it starts: a
+ * plugin's `lib` (`from environ import get_environ` in `examples/actions/isprime.py` is `examples/lib/environ.py`), the
+ * `actions` that its `tests` try, the folder that holds a package. The nearest folder around the file wins, and a module inside
+ * a package (`opscommon/transport/kombu.py`) is never the one that another file calls by its last name alone.
  */
 'use strict'
 
@@ -56,15 +61,44 @@ function moduleOfProject(name, context) {
   return found.size === 1 ? [...found.values()][0] : null
 }
 
+/**
+ * The file of `name` near the file `from`: in a folder around it, or in one directly below such a folder that no
+ * `__init__.py` makes a package of, or that is called `lib`. Null when the nearest place has two.
+ */
+function moduleNearby(name, from, context) {
+  if (!name || name.startsWith('.') || !from) return null
+  const own = from.replaceAll('\\', '/')
+  const place = name.replaceAll('.', '/')
+  const isLib = folder => path.posix.basename(folder) === 'lib'
+  const isPackage = folder => context.fileExists(`${folder}/__init__.py`)
+  let nearest = ''
+  let found = []
+  for (const ending of [`${place}.py`, `${place}/__init__.py`]) {
+    for (const file of filesCalled(path.posix.basename(ending), context)) {
+      if (file === own || !file.endsWith(`/${ending}`)) continue
+      const folder = file.slice(0, -ending.length - 1)
+      const above = path.posix.dirname(folder).replace(/^\.$/, '')
+      const around = own.startsWith(`${folder}/`) ? folder : above === '' || own.startsWith(`${above}/`) ? above : null
+      // Every file of a repository is below its top: there a folder counts by its name only
+      if (around === null || (isPackage(folder) ? !isLib(folder) : around === '' && !isLib(folder))) continue
+      if (around.length > nearest.length) found = []
+      if (around.length < nearest.length) continue
+      nearest = around
+      found.push(file)
+    }
+  }
+  return found.length === 1 ? found[0] : null
+}
+
 /** Has the engine look there last. It never asks for a module of Python's own library. */
 function findPythonProjects(folder) {
   const last = require(path.join(folder, 'dist', 'resolution', 'python-image-modules.js'))
   const { pythonImageModule: own, clearPythonImageMemos: clear } = last
-  last.pythonImageModule = (name, from, context) => own(name, from, context) ?? moduleOfProject(name, context)
+  last.pythonImageModule = (name, from, context) => own(name, from, context) ?? moduleNearby(name, from, context) ?? moduleOfProject(name, context)
   last.clearPythonImageMemos = context => {
     byName.delete(context)
     return clear(context)
   }
 }
 
-module.exports = { findPythonProjects, moduleOfProject }
+module.exports = { findPythonProjects, moduleNearby, moduleOfProject }
