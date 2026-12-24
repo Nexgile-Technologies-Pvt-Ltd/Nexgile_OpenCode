@@ -192,6 +192,15 @@ export function upstreamOfKeyProxyUrl(url: string | undefined): string | null {
   return match ? `https://${match[1]}${match[2] ?? ''}` : null
 }
 
+/**
+ * `NO_PROXY` with the key proxy's own address in it. The key proxy listens inside the runner, and the runner's
+ * `HTTP_PROXY` is its network gateway, which refuses loopback: an agent that followed it would never reach its model.
+ */
+export function directToKeyProxy(env: NodeJS.ProcessEnv): { NO_PROXY: string; no_proxy: string } {
+  const list = (value: string | undefined) => [...new Set([...(value ?? '').split(',').map(s => s.trim()).filter(Boolean), '127.0.0.1', 'localhost'])].join(',')
+  return { NO_PROXY: list(env.NO_PROXY), no_proxy: list(env.no_proxy ?? env.NO_PROXY) }
+}
+
 /** Claude variables that carry a provider credential (the key's, a sign-in's, a cloud route's). */
 const CLAUDE_CREDENTIAL_KEYS = [
   'ANTHROPIC_API_KEY',

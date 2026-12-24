@@ -53,6 +53,25 @@ describe('buildClaudeSubprocessEnv', () => {
     expect(buildClaudeSubprocessEnv({ ANTHROPIC_BASE_URL: 'https://anthropic.com.example.net' }).ENABLE_TOOL_SEARCH).toBe('false');
   });
 
+  // The runner's HTTP proxy is its network gateway, which refuses loopback: Claude Code sends loopback requests there too
+  it('reaches the key proxy of a cloud runner directly, never through the runner\'s HTTP proxy', () => {
+    const proxy = { HTTP_PROXY: 'http://egress:3128', NO_PROXY: 'platform.internal' };
+    const keyProxy = `http://127.0.0.1:44297/k/${'0123456789abcdef'.repeat(2)}`;
+    const connections: Record<string, string>[] = [
+      { ANTHROPIC_BASE_URL: `${keyProxy}/api.anthropic.com` },
+      { CLAUDE_CODE_USE_VERTEX: '1', ANTHROPIC_VERTEX_BASE_URL: `${keyProxy}/europe-west1-aiplatform.googleapis.com/v1` },
+      { CLAUDE_CODE_USE_FOUNDRY: '1', ANTHROPIC_FOUNDRY_BASE_URL: `${keyProxy}/my-res.services.ai.azure.com/anthropic` },
+    ];
+    for (const connection of connections) {
+      const env = buildClaudeSubprocessEnv({ ...proxy, no_proxy: 'platform.internal' }, connection);
+      expect(env.HTTP_PROXY).toBe('http://egress:3128');
+      expect(env.NO_PROXY).toBe('platform.internal,127.0.0.1,localhost');
+      expect(env.no_proxy).toBe('platform.internal,127.0.0.1,localhost');
+    }
+    // A connection's own endpoint, on this computer or elsewhere, keeps the proxy settings as they are
+    expect(buildClaudeSubprocessEnv(proxy, { ANTHROPIC_BASE_URL: 'http://localhost:11434' }).NO_PROXY).toBe('platform.internal');
+  });
+
   it('leaves an explicit tool search setting alone', () => {
     process.env.ENABLE_TOOL_SEARCH = 'true';
     expect(buildClaudeSubprocessEnv({ ANTHROPIC_BASE_URL: 'https://openrouter.ai/api' }).ENABLE_TOOL_SEARCH).toBe('true');

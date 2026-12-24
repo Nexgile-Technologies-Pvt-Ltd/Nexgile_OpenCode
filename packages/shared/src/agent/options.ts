@@ -11,7 +11,7 @@ import { withoutDeniedEnv } from "../sandbox/command-env.ts";
 import { MANAGED_ANTHROPIC_AUTH_ENV_KEYS } from "../config/llm-connections.ts";
 import { CLAUDE_AUTH_ENV_KEYS } from "./connection-env-keys.ts";
 import { getGitBashPath } from "../config/storage.ts";
-import { assertNoClaudeProviderCredential, upstreamOfKeyProxyUrl } from "./key-broker.ts";
+import { assertNoClaudeProviderCredential, directToKeyProxy, upstreamOfKeyProxyUrl } from "./key-broker.ts";
 
 declare const NEXGILE_AGENT_CLI_VERSION: string | undefined;
 
@@ -276,6 +276,11 @@ export function buildClaudeSubprocessEnv(
     delete env.CLAUDE_CODE_USE_BEDROCK;
     delete env.AWS_BEARER_TOKEN_BEDROCK;
     delete env.ANTHROPIC_BEDROCK_BASE_URL;
+
+    // The runner's key proxy (RUN-20) is reached directly, never through the runner's HTTP proxy.
+    if ([env.ANTHROPIC_BASE_URL, env.ANTHROPIC_VERTEX_BASE_URL, env.ANTHROPIC_FOUNDRY_BASE_URL].some(url => upstreamOfKeyProxyUrl(url) !== null)) {
+        Object.assign(env, directToKeyProxy(env));
+    }
 
     // In the cloud runner (RUN-20) no CLI starts with a provider credential: its connection's key
     // is a key proxy token (ClaudeAgent.postInit, the one-off tasks), and anything else fails here.

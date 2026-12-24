@@ -31,7 +31,7 @@ import { join } from 'path'
 import { getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
 import { PI_BACKEND_SESSION_TOOL_NAMES } from './helpers.ts'
 import { PiAgent, buildPiSubprocessEnv } from '../pi-agent.ts'
-import { getAgentKeyBroker, KEY_PROXY_HOSTS_ENV, KEY_PROXY_PLACEHOLDER_AWS_SECRET, KEY_PROXY_URL_ENV, KeyBrokerRefusal, keyProxyChatGptKey, keyProxyCopilotToken, type AgentKeyGrant } from '../key-broker.ts'
+import { directToKeyProxy, getAgentKeyBroker, KEY_PROXY_HOSTS_ENV, KEY_PROXY_PLACEHOLDER_AWS_SECRET, KEY_PROXY_URL_ENV, KeyBrokerRefusal, keyProxyChatGptKey, keyProxyCopilotToken, type AgentKeyGrant } from '../key-broker.ts'
 import { bedrockRuntimeEndpoint, type ProviderOptions } from '../../config/provider-options.ts'
 import { VERTEX_DEFAULT_REGION, vertexEndpoint } from '../../config/provider-catalog.ts'
 import { COMMAND_ENV_DENY_ENV } from '../../sandbox/command-env.ts'
@@ -552,8 +552,7 @@ export function keyProxyEnv(env: NodeJS.ProcessEnv, grant: Pick<AgentKeyGrant, '
   return {
     [KEY_PROXY_URL_ENV]: grant.proxyUrl,
     [KEY_PROXY_HOSTS_ENV]: grant.hosts.join(','),
-    NO_PROXY: list(env.NO_PROXY, ['127.0.0.1', 'localhost']),
-    no_proxy: list(env.no_proxy ?? env.NO_PROXY, ['127.0.0.1', 'localhost']),
+    ...directToKeyProxy(env),
     [COMMAND_ENV_DENY_ENV]: list(env[COMMAND_ENV_DENY_ENV], [KEY_PROXY_URL_ENV, KEY_PROXY_HOSTS_ENV]),
   };
 }
