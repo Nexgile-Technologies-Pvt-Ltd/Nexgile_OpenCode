@@ -452,16 +452,27 @@ export function getModelDisplayName(modelId: string): string {
 }
 
 /**
- * A readable name for a model id the registry doesn't know: the `claude-` prefix and a date
+ * A readable name for a model id the registry doesn't know: the `claude-` prefix and a Claude model's date
  * suffix go, the first word is capitalized, consecutive numbers join with dots and other parts
  * with spaces ("claude-sonnet-3-5" → "Sonnet 3.5", "llama-3.1-70b-instruct" → "Llama 3.1 70b instruct").
+ * Any other model keeps the eight digits at its end: a provider that offers two dated versions of one model
+ * would otherwise list the same name twice ("qwen-max-20250125" → "Qwen max 2025-01-25").
  */
 function humanizeModelId(modelId: string): string {
   const normalized = bedrockToBareId(normalizeDeprecatedModelId(modelId));
-  const stripped = normalized.replace('claude-', '').replace(/-\d{8}$/, '');
-  const parts = stripped.split('-');
+  const [, undated = normalized, stamp] = normalized.match(/^(.+)-(\d{8})$/) ?? [];
+  const name = humanizeWords(undated.replace('claude-', ''));
+  if (!name) return modelId;
+  if (!stamp || normalized.startsWith('claude-')) return name;
+  const date = `${stamp.slice(0, 4)}-${stamp.slice(4, 6)}-${stamp.slice(6)}`;
+  return `${name} ${/^20\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(date) ? date : stamp}`;
+}
+
+/** The words of an id without its date, as a name; empty when it starts with a dash. */
+function humanizeWords(id: string): string {
+  const parts = id.split('-');
   const first = parts[0];
-  if (!first) return modelId;
+  if (!first) return '';
   let rest = '';
   let previousNumeric = false;
   for (const part of parts.slice(1)) {

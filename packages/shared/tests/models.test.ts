@@ -104,6 +104,14 @@ describe('getModelShortName', () => {
   it('strips date suffix for unknown claude models', () => {
     expect(getModelShortName('claude-sonnet-3-5-20241022')).toBe('Sonnet 3.5');
   });
+
+  it('tells two dated versions of another provider\'s model apart', () => {
+    expect(getModelShortName('qwen-max-20250125')).toBe('Qwen max 2025-01-25');
+    expect(getModelShortName('qwen-max-20240919')).toBe('Qwen max 2024-09-19');
+    expect(getModelDisplayName('doubao-1-5-20250115')).toBe('Doubao 1.5 2025-01-15');
+    // Eight digits that are no date are part of the name
+    expect(getModelShortName('scripted-00000401')).toBe('Scripted 00000401');
+  });
 });
 
 describe('Opus registry', () => {
