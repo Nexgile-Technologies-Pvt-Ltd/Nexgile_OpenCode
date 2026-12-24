@@ -14,11 +14,10 @@ import { initReactI18next } from 'react-i18next'
 import { setupI18n } from '@nexgile/shared/i18n'
 import type { AutomationListItem } from '../../automations/types'
 
-// mock-module-hygiene: the worker '?url' import is Vite's, with no module behind it under bun test
+// In a process of its own (`*.isolated.ts`): Vite's `?url` import, pdfjs-dist's DOMMatrix and the theme context's
+// `import.meta.glob` do not load under bun test
 mock.module('pdfjs-dist/build/pdf.worker.min.mjs?url', () => ({ default: '' }))
-// mock-module-hygiene: the real pdfjs-dist cannot load under bun test (it builds a DOMMatrix when it loads)
 mock.module('pdfjs-dist', () => ({ GlobalWorkerOptions: { workerSrc: '' }, getDocument: () => ({}) }))
-// mock-module-hygiene: the real ThemeContext cannot load under bun test (it reads the bundled themes with import.meta.glob)
 mock.module('@/context/ThemeContext', () => ({ ThemeProvider: () => null, useTheme: () => ({ isDark: false }) }))
 
 let ProjectSchedulesSection: typeof import('../ProjectSchedules').ProjectSchedulesSection
@@ -45,9 +44,8 @@ function panel(workspaceAccess: WorkspaceAccess): string {
   // What `useAutomations` gives a person who may not change them
   const shell = (workspaceAccess === 'owner' ? { onToggleAutomation: () => {}, onDeleteAutomation: () => {} } : {}) as unknown as AppShellContextType
   return renderToStaticMarkup(
-    <Provider store={store}><ModalProvider><AppShellProvider value={shell}><TooltipProvider>
-      <ProjectSchedulesSection workspaceId="w1" projectId="p1" projectName="ditto" />
-    </TooltipProvider></AppShellProvider></ModalProvider></Provider>,
+    React.createElement(Provider, { store }, React.createElement(ModalProvider, null, React.createElement(AppShellProvider, { value: shell, children: React.createElement(TooltipProvider, null,
+      React.createElement(ProjectSchedulesSection, { workspaceId: 'w1', projectId: 'p1', projectName: 'ditto' })) }))),
   )
 }
 
