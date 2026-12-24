@@ -1,6 +1,6 @@
 import { useArtifactWatchNotices } from '@/components/artifacts/ArtifactComments'
 import * as React from "react"
-import { useTranslation, Trans } from "react-i18next"
+import { useTranslation } from "react-i18next"
 import { useRef, useState, useEffect, useCallback, useMemo } from "react"
 import { useAtom, useAtomValue, useStore } from "jotai"
 import { motion, AnimatePresence } from "motion/react"
@@ -109,6 +109,7 @@ import { CommandPalette } from "./CommandPalette"
 import { SessionFoldersDialogHost } from "@/components/session-folders/SessionFoldersDialogHost"
 import { sessionFoldersDialogAtom } from "@/atoms/session-folders"
 import { RenameDialog } from "@/components/ui/rename-dialog"
+import { TypedTextTrans } from "@/components/ui/typed-text-trans"
 import { SettingsModal } from "@/components/settings/SettingsModal"
 import { browserDockSessionsAtom, toggleBrowserDockAtom } from "@/atoms/browser-dock"
 import { sourceControlDockSessionsAtom, toggleSourceControlDockAtom } from "@/atoms/source-control-dock"
@@ -3498,9 +3499,9 @@ function AppShellContent({
           <DialogHeader>
             <DialogTitle>{t(pendingDeleteAutomation?.projectId ? "dialog.deleteSchedule.title" : "dialog.deleteAutomation.title")}</DialogTitle>
             <DialogDescription>
-              <Trans
+              <TypedTextTrans
                 i18nKey={pendingDeleteAutomation?.projectId ? "dialog.deleteSchedule.description" : "dialog.deleteAutomation.description"}
-                values={{ name: pendingDeleteAutomation?.name }}
+                values={{ name: pendingDeleteAutomation?.name ?? '' }}
                 components={{ strong: <strong /> }}
               />
             </DialogDescription>
