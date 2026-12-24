@@ -165,6 +165,7 @@ without a webhook a push is noticed within 15 minutes ([pushes](../cloud/git-hos
   refactoring that moves everything loses no evidence.
 - When the host does not answer, the job tries again for about four hours; the next push catches up with what was
   missed.
+- Pages that are open show a rule whose code was changed or taken away within a few seconds of that, without being loaded again.
 
 **What changed since the rules were read**, over many pushes and in the whole code of each feature, says **What
 changed?** on the Features page ([feature-rechecks.md](feature-rechecks.md), RUL-7). It can also make the lines of now the

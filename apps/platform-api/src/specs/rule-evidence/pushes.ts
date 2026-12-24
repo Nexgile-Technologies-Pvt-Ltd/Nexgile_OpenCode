@@ -27,6 +27,9 @@
  *   over when the lines are there, and left as it is when they are not.
  * - Evidence that waits for its first check (`unchecked`) gets another one.
  *
+ * A document whose evidence is not as it was any more gets one entry of the project's activity (`specs.source.changed`), so
+ * that open pages and the list of sources to check read it again. Nobody is notified.
+ *
  * Every update names the state and the commit it was worked out from, so that two pushes at once cannot undo each other.
  * What the host did not answer is tried again; what was done stays done. While `specs.rule_evidence` is off nothing
  * happens. Log: `specs.rule_evidence.followed` with counts and a short commit, never a path.
@@ -48,6 +51,7 @@ import { treeOf } from '../design-docs/tree-cache.ts'
 import { rememberFirstCommits } from '../feature-rechecks/commits.ts'
 import { changesOfTrees, renamesOf } from '../new-code/changes.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
+import { recordTold, toldDocuments, type Told } from '../source-changes/tell.ts'
 import { atMost, CODE_FILE_MAX_BYTES, codeRepositories, hostFailure, READS_AT_ONCE, type CodeCheckEnv, type CodeRepository } from './check.ts'
 import { codeFileText } from './file-text.ts'
 import { addedPlaces, fileChange, fits, followCode, isTelling, newPlace, type FileChange } from './follow.ts'
@@ -437,6 +441,7 @@ async function write(run: Run, base: string, outcomes: readonly Outcome[], onBra
   if (outcomes.length === 0) return true
   let first = true
   await inTx(run, 'follow', async (tx) => {
+    const news: string[] = []
     for (const o of outcomes) {
       const { piece } = o
       // evidence from a branch that is not merged yet waits for its lines
@@ -444,29 +449,44 @@ async function write(run: Run, base: string, outcomes: readonly Outcome[], onBra
       const mine = tx.fragment`${atBase(tx, repo.id, base)} and x.source_id = ${piece.id} and x.state = ${piece.state}`
       const code = o.to === 'gone' ? null : { repository: piece.repository, path: o.place.path, lineFrom: o.place.range.from, lineTo: o.place.range.to, routine: o.place.file.objectAt?.(o.place.range.from) ?? piece.routine, text: storedLines(redactSecretsInText(codeText(o.place.file.lines, o.place.range))) }
       const test = o.to === 'gone' || !testsOn ? tx.fragment`x.test_state` : tx.fragment`${testCodeState(o.place.path, o.place.file.lines, o.place.range.from, o.place.range.to)}::text`
-      let rows: unknown[]
+      // what was marked before and is still is no news, but other lines in their place are
+      let rows: Array<{ news: boolean }>
       if (o.to === 'here') {
         rows = await tx.named('specs.rule_evidence.follow_here')`
           update requirement_source_code x set state = 'checked', seen_commit_sha = ${head.commitSha}, commit_sha = ${head.commitSha}, path = ${code!.path}, line_from = ${code!.lineFrom}, line_to = ${code!.lineTo}, lines = ${code!.text}, test_state = ${test},
             blob_sha = ${o.place.file.blob}, routine = ${code!.routine}, now_path = null, now_commit_sha = null, now_line_from = null, now_line_to = null, now_lines = null, changed_at = null, commit_gone = false, checked_at = ${at}, updated_at = ${at}
-          where ${mine} returning 1`
+          where ${mine} returning ${piece.state !== 'checked'}::boolean as news`
         if (rows.length > 0) await tx.named('specs.rule_evidence.follow_label')`update requirement_sources set label = ${codeLabel(code!)}, quote_sha256 = ${codeIdentity(code!)} where org_id = ${tx.orgId} and id = ${piece.id}`
       } else if (o.to === 'changed') {
         rows = await tx.named('specs.rule_evidence.follow_changed')`
           update requirement_source_code x set state = 'changed', seen_commit_sha = ${head.commitSha}, now_path = ${code!.path}, now_commit_sha = ${head.commitSha}, now_line_from = ${code!.lineFrom}, now_line_to = ${code!.lineTo}, now_lines = ${code!.text}, test_state = ${test},
             changed_at = case when x.now_lines = ${code!.text} then x.changed_at else ${at}::timestamptz end, checked_at = ${at}, updated_at = ${at}
-          where ${mine} returning 1`
+          where ${mine} returning x.changed_at = ${at}::timestamptz as news`
       } else {
         rows = await tx.named('specs.rule_evidence.follow_gone')`
           update requirement_source_code x set state = 'gone', seen_commit_sha = ${head.commitSha}, now_path = null, now_commit_sha = null, now_line_from = null, now_line_to = null, now_lines = null,
             changed_at = case when x.state = 'gone' then x.changed_at else ${at}::timestamptz end, checked_at = ${at}, updated_at = ${at}
-          where ${mine} returning 1`
+          where ${mine} returning x.changed_at = ${at}::timestamptz as news`
       }
       if (rows.length > 0) counts[o.to]++
       else first = false
+      if (rows[0]?.news) news.push(piece.id)
     }
+    if (news.length > 0) await tellPages(run, tx, news)
   })
   return first
+}
+
+/** One entry of the activity for each document that rests on these pieces. */
+async function tellPages(run: Run, tx: OrgTx, ids: readonly string[]): Promise<void> {
+  const documents = await tx.named('specs.rule_evidence.tell')<Told>`
+    with sources as (
+      select r.id, r.document_id, false as read_better from requirement_sources r
+      where r.org_id = ${tx.orgId} and r.id in (select v::uuid from jsonb_array_elements_text((${{ v: ids }}::jsonb) -> 'v') as v)
+        and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null
+    )
+    ${toldDocuments(tx)}`
+  await recordTold(tx, run.env, 'specs.source.changed', documents, EVIDENCE_PUSH_JOB)
 }
 
 /** Pieces that are as they were: right at the head too. `renew`: at a head that does not follow from their commit, which becomes theirs. */

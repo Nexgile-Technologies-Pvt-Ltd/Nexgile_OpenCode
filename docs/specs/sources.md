@@ -346,7 +346,7 @@ The number is the same in all of these places: they ask the same rule. The kill 
 A document holds 2,000 sources, one place 50 (422 `limit_reached`, `requirement_sources`). Adding, removing and confirming
 are in the activity and the audit log as `specs.source.added`, `specs.source.removed` and `specs.source.confirmed`: ids
 and the kind, never a name, a quote, a note or an address. A changed file is there once for each document, as `specs.source.changed`
-with the number of its places; files that were withdrawn as `specs.source.withdrawn`, those that are back as
+with the number of its places, and so is a push that changed lines of code; files that were withdrawn as `specs.source.withdrawn`, those that are back as
 `specs.source.returned`, and what ends or ended as `specs.source.ending` and `specs.source.ended`. Days that a person said are in the
 audit log as `specs.source.dated`. The kill switch is `specs.requirement_sources`
 ([kill-switches.md](../runbooks/kill-switches.md#specsrequirement_sources)).

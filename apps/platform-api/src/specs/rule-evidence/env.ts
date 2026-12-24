@@ -15,6 +15,7 @@ export function codeCheckEnv(deps: AppDeps): CodeCheckEnv {
     releasesOn: (orgId) => deps.flags.isEnabled('specs.code_releases', { orgId }),
     now: deps.now,
     logger: deps.logger,
+    events: { audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }) },
     testsOn: (orgId) => deps.flags.isEnabled(TEST_EVIDENCE_FLAG, { orgId }),
   }
 }

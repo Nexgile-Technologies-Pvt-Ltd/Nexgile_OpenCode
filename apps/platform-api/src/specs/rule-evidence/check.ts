@@ -37,6 +37,7 @@ import { repositoryNotRead } from '../agent-jobs/person-scope.ts'
 import { databaseCopySql } from '../code-imports/kinds.ts'
 import { releaseOfDocument, type ReleaseOfDocument } from '../design-docs/document-release.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
+import type { SpecsEventContext } from '../activity.ts'
 import { hostFailureOf } from '../repo-sync/host-errors.ts'
 import { readsFilesOf, type ConnectedRepository } from '../repo-sync/store.ts'
 import { codeFileText } from './file-text.ts'
@@ -88,6 +89,8 @@ export interface CodeCheckEnv {
   releasesOn: (orgId: string) => boolean
   now: () => number
   logger: Logger
+  /** Where a push that changes evidence is told to open pages (pushes.ts). */
+  events?: SpecsEventContext
   budgetMs?: number
   /** DBR-7, the kill switch `specs.test_evidence` for an organisation: off, lines of a test are code like any other. On when not given. */
   testsOn?: (orgId: string) => boolean

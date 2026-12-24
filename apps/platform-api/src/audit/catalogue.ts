@@ -2358,7 +2358,7 @@ export const AUDIT_ACTIONS = {
   'specs.source.changed': {
     targetType: 'requirement_source',
     details: z.strictObject({ project_id: Uuid, document_id: Uuid, count: Count }),
-    description: 'A knowledge file has other words where a document quotes it (TRC-2): once for the document and the new text, with how many of its sources are to be looked at; the target is the first of them.',
+    description: 'A knowledge file has other words where a document quotes it (TRC-2), or a push changed lines of code that a rule rests on, took them away or brought them back (RUL-1): once for the document and the new text or push, with how many of its sources are to be looked at; the target is the first of them.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', count: 2 },
   },
 

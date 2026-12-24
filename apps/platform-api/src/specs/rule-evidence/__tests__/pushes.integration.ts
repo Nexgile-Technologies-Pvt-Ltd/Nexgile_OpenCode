@@ -302,6 +302,9 @@ async function states(documentId: string, ids: readonly string[]): Promise<strin
     return `${c.state} ${place(c)}${c.now ? ` now ${place(c.now)}` : ''}${c.commitGone ? ' commit gone' : ''}`
   })
 }
+/** What the project's open pages were told of the document's evidence: how many places each time. */
+const told = async (documentId: string): Promise<number[]> =>
+  ((await w.t.admin`select (data->>'count')::int as count from spec_activity where document_id = ${documentId} and verb = 'specs.source.changed' order by id`) as Array<{ count: number }>).map((r) => r.count)
 const lastCounts = (): FollowCounts => {
   const e = log.lines.map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => l.event === 'specs.rule_evidence.followed').at(-1)!
   return { looked: e.looked, here: e.here, changed: e.changed, gone: e.gone } as FollowCounts
@@ -326,6 +329,7 @@ describe.each(HOSTS)('a push on %s', (host) => {
     const head = await push(host, { [`${f.dir}/refund.ts`]: `// Billing\n// of the shop\n${REFUND}`, [`${f.dir}/new.ts`]: 'export const x = 1\n', 'README.md': `# Shop ${n}\n` })
     expect(await states(f.documentId, ids)).toEqual(['checked refund.ts:6-7', 'checked refund.ts:15', 'checked other-1.ts:1', 'checked other-2.ts:1'])
     expect(lastCounts()).toEqual({ looked: 2, here: 2, changed: 0, gone: 0 })
+    expect(await told(f.documentId)).toEqual([])
     // the one file, before and after
     expect([...new Set(reads(host, at))]).toEqual([`${f.dir}/refund.ts`])
     expect(reads(host, at).length).toBe(2)
@@ -352,6 +356,8 @@ describe.each(HOSTS)('a push on %s', (host) => {
     w.clock.now += 60_000
     const head = await push(host, { [path]: REFUND.replace('limit = 500', 'limit = 300') })
     expect(await states(f.documentId, ids)).toEqual(['changed refund.ts:4 now refund.ts:4', 'checked refund.ts:5-7', 'checked refund.ts:13', 'changed refund.ts:4-5 now refund.ts:4-5', 'checked refund.ts:14'])
+    // open pages are told, so that they show the marks without being loaded again
+    expect(await told(f.documentId)).toEqual([2])
     const changed = (await sources(f.documentId)).get(ids[0]!)!
     expect(changed.code).toMatchObject({ commit: first, text: '  const limit = 500', changedAt: new Date(w.clock.now).toISOString(), commitGone: false, now: { path, commit: head, text: '  const limit = 300' } })
     expect(changed.code!.url).toContain(first)
@@ -363,11 +369,14 @@ describe.each(HOSTS)('a push on %s', (host) => {
     await push(host, { [path]: `// moved\n${REFUND.replace('limit = 500', 'limit = 300')}` })
     expect((await states(f.documentId, ids))[0]).toBe('changed refund.ts:4 now refund.ts:5')
     expect((await sources(f.documentId)).get(ids[0]!)!.code!.changedAt).toBe(when)
+    expect(await told(f.documentId)).toEqual([2])
     await push(host, { [path]: `// moved\n${REFUND.replace('limit = 500', 'limit = 200')}` })
     expect((await sources(f.documentId)).get(ids[0]!)!.code).toMatchObject({ text: '  const limit = 500', now: { text: '  const limit = 200' } })
     expect((await sources(f.documentId)).get(ids[0]!)!.code!.changedAt).not.toBe(when)
+    expect(await told(f.documentId)).toEqual([2, 2])
 
     await push(host, { [path]: REFUND })
+    expect(await told(f.documentId)).toEqual([2, 2, 2])
     expect(await states(f.documentId, ids)).toEqual(['checked refund.ts:4', 'checked refund.ts:5-7', 'checked refund.ts:13', 'checked refund.ts:4-5', 'checked refund.ts:14'])
   })
 
