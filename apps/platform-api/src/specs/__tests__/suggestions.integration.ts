@@ -867,6 +867,33 @@ describe('bulk decisions', () => {
     expect(rejected.body.decided.map((s: { id: string }) => s.id)).toEqual([again.id])
   })
 
+  // #1121: Get started wrote the requirements of a spec, then changed them itself; Accept all left its first text pending
+  test('a bulk accept takes an agent suggestion that other suggestions changed, waiting or accepted, and still leaves one somebody typed in', async () => {
+    const doc = await newDoc('Deploy the service.')
+    const editor = await connect(P.editor, doc)
+    const agent = agentOf('run_nested')
+    const first = await createSuggestion(agentEnv(), agent, A, doc.id, { kind: 'insert', anchor: { quote: { exact: 'service.' } }, text: kept(' Wait for 25 minutes. Then rotate the keys.') })
+    const waiting = await createSuggestion(agentEnv(), agent, A, doc.id, { kind: 'replace', anchor: { quote: { exact: '25 minutes' } }, text: kept('20 minutes') })
+    const accepted = await createSuggestion(agentEnv(), agent, A, doc.id, { kind: 'replace', anchor: { quote: { exact: 'the keys' } }, text: kept('all keys') })
+    expect((await decide(P.owner, accepted.id, 'accept')).status).toBe(200)
+    const read = async (id: string) => ((await w.t.admin`select status, after_text as "afterText" from spec_suggestions where id = ${id}`) as Array<{ status: string; afterText: string }>)[0]!
+    expect((await read(first.id)).afterText).toContain('Then rotate all keys.')
+    const all = await bulk(P.owner, doc, { decision: 'accept', source: 'agent' })
+    expect([all.status, all.body.skipped, all.body.decided.map((s: { id: string }) => s.id).sort()]).toEqual([200, [], [first.id, waiting.id].sort()])
+    expect(await markdownOf(doc.id)).toContain('Wait for 20 minutes. Then rotate all keys.')
+
+    // typed in before another suggestion of it was accepted: that decision does not hide what was typed
+    const second = await createSuggestion(agentEnv(), agent, A, doc.id, { kind: 'insert', anchor: { quote: { exact: 'all keys.' } }, text: kept(' Tell the team by mail.') })
+    await until(() => marksIn(editor, doc.kind).has(second.id), 'marks seen')
+    const part = marksIn(editor, doc.kind).get(second.id)!.parts.find((p) => p.kind === 'insert')!
+    yjsAdapter.edit(editor.doc(), doc.kind, (tr) => tr.insertText('whole ', part.from + ' Tell the '.length), 'editor')
+    const reader = await connect(P.viewer, doc)
+    await until(() => marksIn(reader, doc.kind).get(second.id)?.inserted === ' Tell the whole team by mail.', 'the typed word reached the server')
+    const inside = await createSuggestion(agentEnv(), agent, A, doc.id, { kind: 'replace', anchor: { quote: { exact: 'mail' } }, text: kept('phone') })
+    expect((await decide(P.owner, inside.id, 'accept')).status).toBe(200)
+    expect((await bulk(P.owner, doc, { decision: 'accept', source: 'agent' })).body).toMatchObject({ decided: [], skipped: [{ id: second.id, reason: 'changed_after_proposal' }] })
+  })
+
   test('ids of another document 404 and over 500 ids 400, deciding nothing; decided and outdated ids are skipped; Commenter and Viewer 403 (C26)', async () => {
     const doc = await newDoc('First document text. Removed soon.')
     const other = await newDoc('Second document text.')

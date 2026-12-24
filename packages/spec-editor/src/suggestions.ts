@@ -166,6 +166,42 @@ export function suggestionsIn(doc: ProseMirrorNode, only?: string): Map<string, 
   return out
 }
 
+/** `node` without what suggestions other than `id` put into it; null when nothing of it is left. */
+function withoutOthers(node: ProseMirrorNode, id: string): ProseMirrorNode | null {
+  if (node.isInline) return node.marks.some((m) => suggestionPartKind(m) === 'insert' && suggestionIdOf(m) !== id) ? null : node
+  if (node.childCount === 0) return node
+  const kept: ProseMirrorNode[] = []
+  node.forEach((child) => {
+    const own = withoutOthers(child, id)
+    if (own) kept.push(own)
+  })
+  return kept.length === 0 ? null : node.copy(Fragment.fromArray(kept))
+}
+
+/**
+ * The text a suggestion in `doc` inserts, as `inserted` has it, without what other pending suggestions propose inside
+ * it: a suggestion made on the text of another one is a proposal of its own and changes nothing of that one yet.
+ */
+export function ownInsertedText(doc: ProseMirrorNode, s: Pick<SuggestionInDoc, 'id' | 'parts'>): string {
+  const b: Building = { s: { id: s.id, from: 0, to: 0, parts: [], inserted: '', deleted: '', kind: 'insert' }, blocks: { insert: null, delete: null } }
+  const found = new Map([[s.id, b]])
+  for (const p of s.parts) {
+    if (p.kind !== 'insert') continue
+    if (p.block) {
+      const block = doc.nodeAt(p.from)
+      const own = block && withoutOthers(block, s.id)
+      if (own) addPart(found, s.id, 'insert', p.from, p.to, blockText(own), block, true)
+      continue
+    }
+    doc.nodesBetween(p.from, p.to, (node, pos, parent) => {
+      if (!node.isInline) return true
+      if (withoutOthers(node, s.id)) addPart(found, s.id, 'insert', pos, pos + node.nodeSize, inlineText(node), parent ?? doc, false)
+      return false
+    })
+  }
+  return b.s.inserted
+}
+
 /**
  * Whether `tr` may have brought a suggestion into its document. False only when each of its steps replaces content
  * with a slice that holds no suggestion mark and no block `suggestion` attribute, as typing, deleting and splitting a
@@ -214,7 +250,10 @@ export function decideSuggestion(tr: Transaction, id: string, decision: Suggesti
   // Removing a mark or an attribute moves nothing; the deletions then go from the end, so the earlier positions stay right.
   for (const p of s.parts) {
     if (p.kind !== keep) continue
+    const holder = decision === 'accept' && !p.block ? insertionAround(tr.doc, p, id) : null
     tr.removeMark(p.from, p.to, suggestionMark(schema, p.kind, id))
+    // Accepted inside the text of a suggestion that still waits: the words belong to that one, not yet to the document.
+    if (holder) tr.addMark(p.from, p.to, suggestionMark(schema, 'insert', holder))
     if (p.block) tr.setNodeAttribute(p.from, 'suggestion', null)
   }
   // A whole block that goes takes its marked text with it; inline parts go as before.
@@ -225,6 +264,29 @@ export function decideSuggestion(tr: Transaction, id: string, decision: Suggesti
   const moved = tr.mapping.slice(before)
   for (const at of lines.map((pos) => moved.map(pos)).sort((x, y) => y - x)) deleteEmptyLine(tr, at)
   return true
+}
+
+/** The other suggestion whose inserted text stands right before and right after the inline part `p` of `id`, or null. */
+function insertionAround(doc: ProseMirrorNode, p: SuggestionPart, id: string): string | null {
+  const line = doc.resolve(p.from).parent
+  const start = doc.resolve(p.from).start()
+  const other = (node: ProseMirrorNode): string | null => {
+    const mark = node.marks.find((m) => suggestionPartKind(m) === 'insert' && suggestionIdOf(m) !== id)
+    return mark ? suggestionIdOf(mark) : null
+  }
+  const own = (node: ProseMirrorNode) => node.marks.some((m) => suggestionPartKind(m) === 'insert' && suggestionIdOf(m) === id)
+  let before: string | null = null
+  let after: string | null | undefined
+  let replaces: string | null = null
+  line.forEach((node, offset) => {
+    const at = start + offset
+    if (at + node.nodeSize <= p.from) {
+      before = other(node)
+      // the text this suggestion deletes is the text its words replace
+      replaces = node.marks.some((m) => suggestionPartKind(m) === 'delete' && suggestionIdOf(m) === id) ? before : null
+    } else if (at >= p.to && after === undefined && !own(node)) after = other(node)
+  })
+  return replaces ?? (before !== null && before === after ? before : null)
 }
 
 /** What goes when the only thing it holds goes. A table's cell is not one: its row needs it. */

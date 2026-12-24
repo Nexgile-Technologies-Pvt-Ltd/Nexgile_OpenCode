@@ -68,6 +68,7 @@ import {
   decideSuggestion as decideMarks,
   hasNewLines,
   newLinesPlace,
+  ownInsertedText,
   parseSpecMarkdown,
   proposeBlockSuggestion,
   proposeSuggestion,
@@ -1056,6 +1057,7 @@ export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionAct
       if (!row) throw new ApiError('not_found')
       if (row.status !== 'pending') throw alreadyDecided(row)
       let found = false
+      let nested: Nested[] = []
       let fill: TextFill | null = null
       const sourced = decision === 'accept' && (await sourcesWaitWith(tx, [id]))
       const texts = { before: '', after: '', changed: false }
@@ -1067,9 +1069,9 @@ export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionAct
           fill = inDoc ? textFill(row, inDoc) : null
           if (sourced) {
             texts.before = adapter.toMarkdown(doc, kind)
-            texts.changed = Boolean(inDoc && changedAfterProposal(row, inDoc))
+            texts.changed = Boolean(inDoc && changedAfterProposal(row, inDoc, adapter.read(doc, kind)))
           }
-          adapter.edit(doc, kind, (tr) => (found = decideMarks(tr, id, decision)), 'suggestions')
+          ;({ found, nested } = decideInDocument(doc, adapter, kind, [id], decision))
           if (sourced && found) texts.after = adapter.toMarkdown(doc, kind)
         }))
       } catch (err) {
@@ -1083,6 +1085,7 @@ export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionAct
       }
       const now = new Date(env.now())
       if (fill) await writeFills(tx, [fill], now)
+      await writeNested(tx, nested, now)
       const status: SuggestionStatus = decision === 'accept' ? 'accepted' : 'rejected'
       await tx.named('specs.suggestions.decide')`
         update spec_suggestions set status = ${status}, decided_by = ${actor.userId}, decided_at = ${now}, decision_note = ${note ?? null}, updated_at = ${now}
@@ -1184,9 +1187,66 @@ async function lockBulk(tx: OrgTx, documentId: string, input: BulkDecision): Pro
   return rows
 }
 
-/** Whether a program's suggestion still holds the text it proposed (a person's may be changed by its author). */
-function changedAfterProposal(row: SuggestionRow, inDoc: SuggestionInDoc): boolean {
-  return row.source !== 'person' && row.afterSha256 !== null && sha256Hex(inDoc.inserted) !== row.afterSha256
+/**
+ * Whether a program's suggestion no longer holds the text it proposed (a person's may be changed by its author). What
+ * another pending suggestion proposes inside it is that one's, and does not count.
+ */
+function changedAfterProposal(row: Pick<SuggestionRow, 'source' | 'afterSha256'>, inDoc: SuggestionInDoc, doc: ReturnType<CollabDocAdapter['read']>): boolean {
+  if (row.source === 'person' || row.afterSha256 === null || sha256Hex(inDoc.inserted) === row.afterSha256) return false
+  return sha256Hex(ownInsertedText(doc, inDoc)) !== row.afterSha256
+}
+
+/** The text of a pending suggestion before and after a decision on another one inside it. */
+interface Nested {
+  id: string
+  before: string
+  after: string
+}
+
+/**
+ * The suggestions of `before` that stay pending and hold one of the `decided` inside them: a decision is about to
+ * change (or changed) their text.
+ */
+function holdersOf(marks: ReadonlyMap<string, SuggestionInDoc>, decided: ReadonlySet<string>): SuggestionInDoc[] {
+  const parts = [...decided].flatMap((id) => marks.get(id)?.parts ?? [])
+  return [...marks.values()].filter((s) => !decided.has(s.id) && s.parts.some((p) => p.kind === 'insert' && parts.some((d) => d.from < p.to && p.from < d.to)))
+}
+
+/**
+ * Decides `ids` in the document and answers the pending suggestions whose text that changed. Somebody decided this
+ * change, so it is no text typed into them behind the back of who proposed them.
+ */
+function decideInDocument(live: Parameters<CollabDocAdapter['edit']>[0], adapter: CollabDocAdapter, kind: SpecDocumentKind, ids: readonly string[], decision: SuggestionDecisionName): { found: boolean; nested: Nested[] } {
+  const doc = adapter.read(live, kind)
+  const holders = holdersOf(suggestionsIn(doc), new Set(ids)).map((s) => ({ id: s.id, before: ownInsertedText(doc, s) }))
+  let found = false
+  adapter.edit(
+    live,
+    kind,
+    (tr) => {
+      for (const id of ids) found = decideMarks(tr, id, decision) || found
+    },
+    'suggestions',
+  )
+  if (holders.length === 0) return { found, nested: [] }
+  const now = adapter.read(live, kind)
+  const marks = suggestionsIn(now)
+  const nested = holders.flatMap((h) => {
+    const s = marks.get(h.id)
+    const after = s && ownInsertedText(now, s)
+    return after !== undefined && after !== h.before ? [{ ...h, after }] : []
+  })
+  return { found, nested }
+}
+
+/** Stores the text that a decision left in the pending suggestions of a program around it, unless somebody had typed in them before. */
+async function writeNested(tx: OrgTx, nested: readonly Nested[], at: Date): Promise<void> {
+  for (const n of nested) {
+    const after = cutUtf8(n.after, SUGGESTION_LIMITS.displayBytes)
+    await tx.named('specs.suggestions.nested')`
+      update spec_suggestions set after_text = ${after.text}, after_sha256 = ${sha256Hex(n.after)}, truncated = truncated or ${after.cut}, updated_at = ${at}
+      where id = ${n.id} and org_id = ${tx.orgId} and status = 'pending' and source <> 'person' and after_sha256 = ${sha256Hex(n.before)}`
+  }
 }
 
 interface TextFill {
@@ -1241,21 +1301,24 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
       let gone: string[] = []
       let changed: string[] = []
       let fills: TextFill[] = []
+      let nested: Nested[] = []
       const sourced = input.decision === 'accept' && (await sourcesWaitWith(tx, pending.map((r) => r.id)))
       const texts = { before: '', after: '' }
       let copied = true
       if (pending.length > 0) {
         try {
           ;({ copied } = await change(env, orgId, documentId, { kind: 'suggestions', actorUserId: actor.userId, ref: pending[0]!.id }, ({ doc: live, adapter, kind }) => {
-            const marks = suggestionsIn(adapter.read(live, kind))
+            const read = adapter.read(live, kind)
+            const marks = suggestionsIn(read)
             chosen = []
             gone = []
             changed = []
             fills = []
+            nested = []
             for (const r of pending) {
               const inDoc = marks.get(r.id)
               if (!inDoc) gone.push(r.id)
-              else if (input.decision === 'accept' && changedAfterProposal(r, inDoc)) changed.push(r.id)
+              else if (input.decision === 'accept' && changedAfterProposal(r, inDoc, read)) changed.push(r.id)
               else {
                 chosen.push(r)
                 const fill = textFill(r, inDoc)
@@ -1264,14 +1327,7 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
             }
             if (chosen.length === 0) return
             if (sourced) texts.before = adapter.toMarkdown(live, kind)
-            adapter.edit(
-              live,
-              kind,
-              (tr) => {
-                for (const r of chosen) decideMarks(tr, r.id, input.decision)
-              },
-              'suggestions',
-            )
+            ;({ nested } = decideInDocument(live, adapter, kind, chosen.map((r) => r.id), input.decision))
             if (sourced) texts.after = adapter.toMarkdown(live, kind)
           }))
         } catch (err) {
@@ -1286,6 +1342,7 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
       if (chosen.length === 0) return { decided: [], skipped, outdated }
       const now = new Date(env.now())
       await writeFills(tx, fills, now)
+      await writeNested(tx, nested, now)
       const status: SuggestionStatus = input.decision === 'accept' ? 'accepted' : 'rejected'
       const ids = uuidArray(chosen.map((r) => r.id))
       await tx.named('specs.suggestions.bulk_decide')`

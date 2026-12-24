@@ -92,6 +92,7 @@ export {
   type TableCommandId,
 } from './table-editing.ts'
 export {
+  ownInsertedText,
   SUGGESTION_KINDS,
   SuggestionTargetError,
   blockSuggestionOf,

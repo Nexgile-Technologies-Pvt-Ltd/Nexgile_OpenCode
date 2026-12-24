@@ -58,7 +58,10 @@ a badge for its source, when it was made, the text it deletes and inserts, and t
   the filters show at once (at most 500), after you confirm. Without a filter they decide all of the document's
   pending suggestions.
 - A bulk accept leaves out a suggestion of the spec agent, an automation or another program that someone typed in after
-  it was proposed: it shows "Changed after it was proposed". Read it and accept it on its own.
+  it was proposed: it shows "Changed after it was proposed". Read it and accept it on its own. What another suggestion
+  proposes inside it does not count as typed, nor does what an accepted one left in it.
+- A suggestion inside the text of another one that still waits belongs to that one: accepted, its words wait with it.
+  They come into the document when the outer one is accepted, and go when it is rejected.
 - **Decided** lists the latest accepted, rejected, withdrawn and outdated suggestions with who decided and when.
 - A suggestion becomes **Outdated** when the text it changed was deleted or rewritten by someone else; it can no longer
   be applied.

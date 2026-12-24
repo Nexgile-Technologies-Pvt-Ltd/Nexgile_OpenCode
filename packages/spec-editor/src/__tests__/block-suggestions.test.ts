@@ -13,7 +13,7 @@ import { yjsAdapter as A } from '../collab/adapter.ts'
 import { parseSpecMarkdown } from '../codec.ts'
 import type { SpecDocumentKind } from '../kinds.ts'
 import { specSchema } from '../schema.ts'
-import { blockSuggestionOf, decideSuggestion, proposeBlockSuggestion, proposeInsertions, proposeSuggestion, suggestionsIn, SuggestionTargetError } from '../suggestions.ts'
+import { blockSuggestionOf, decideSuggestion, ownInsertedText, proposeBlockSuggestion, proposeInsertions, proposeSuggestion, suggestionsIn, SuggestionTargetError } from '../suggestions.ts'
 
 /** The top-level blocks of `markdown` as nodes of `kind`'s schema. */
 function blocksOf(markdown: string, kind: SpecDocumentKind): ProseMirrorNode[] {
@@ -95,6 +95,74 @@ describe('a pending whole-block insertion', () => {
     })
     // the title line was there before
     expect(unmarked).toBe(1)
+  })
+})
+
+describe('what a suggestion holds itself (#1121)', () => {
+  const own = (doc: Y.Doc, id: string) => {
+    const pm = A.read(doc, 'requirements')
+    return ownInsertedText(pm, suggestionsIn(pm).get(id)!)
+  }
+  /** Where `words` stand in the live document. */
+  const find = (doc: Y.Doc, words: string) => {
+    const at = A.findQuote(doc, 'requirements', { exact: words, prefix: '', suffix: '' })
+    return { from: at.from!, to: at.to! }
+  }
+  const pending = () => {
+    const doc = A.fromMarkdown(REQUIREMENTS_LINE, 'requirements')
+    propose(doc, 'requirements', 'first', offsets(doc, 'requirements').end, offsets(doc, 'requirements').end, REQUIREMENT)
+    return doc
+  }
+
+  it('leaves out what other pending suggestions put into it, and keeps what they would delete', () => {
+    const doc = pending()
+    const before = own(doc, 'first')
+    expect(before).toBe(suggestionsIn(A.read(doc, 'requirements')).get('first')!.inserted)
+    A.edit(doc, 'requirements', (tr) => proposeSuggestion(tr, { id: 'second', kind: 'replace', ...find(doc, '25 minutes'), text: '20 minutes 🕰️' }), 'test')
+    expect(suggestionsIn(A.read(doc, 'requirements')).get('first')!.inserted).not.toBe(before)
+    expect(own(doc, 'first')).toBe(before)
+  })
+
+  it('holds what somebody typed into it, and what an accepted suggestion left there', () => {
+    const typed = pending()
+    A.edit(typed, 'requirements', (tr) => tr.insertText('long ', find(typed, '25 minutes').from), 'editor')
+    expect(own(typed, 'first')).toContain('WHEN long 25 minutes pass')
+    const decided = pending()
+    A.edit(decided, 'requirements', (tr) => proposeSuggestion(tr, { id: 'second', kind: 'replace', ...find(decided, '25 minutes'), text: '20 minutes' }), 'test')
+    expect(decide(decided, 'requirements', 'second', 'accept')).toBe(true)
+    expect(own(decided, 'first')).toContain('WHEN 20 minutes pass')
+  })
+})
+
+describe('a suggestion inside the inserted words of another one (#1121)', () => {
+  const ways = [
+    { name: 'a replacement in the middle', exact: '25 minutes', text: '20 minutes', all: 'Deploy. Wait for 20 minutes. Then go.' },
+    { name: 'a replacement at the end', exact: 'Then go.', text: 'Then stop.', all: 'Deploy. Wait for 25 minutes. Then stop.' },
+    { name: 'words between its words', exact: null, text: ' long', all: 'Deploy. Wait for long 25 minutes. Then go.' },
+  ]
+  for (const way of ways) {
+    it(`${way.name}: accepted, it waits with the other one and goes or stays with it`, () => {
+      for (const decision of ['accept', 'reject'] as const) {
+        const doc = A.fromMarkdown('Deploy.\n', 'design')
+        const at = (words: string) => A.findQuote(doc, 'design', { exact: words, prefix: '', suffix: '' })
+        A.edit(doc, 'design', (tr) => proposeSuggestion(tr, { id: 'outer', kind: 'insert', from: 0, to: at('Deploy.').to!, text: ' Wait for 25 minutes. Then go.' }), 'test')
+        const place = way.exact === null ? { kind: 'insert' as const, from: 0, to: at('Wait for').to! } : { kind: 'replace' as const, from: at(way.exact).from!, to: at(way.exact).to! }
+        A.edit(doc, 'design', (tr) => proposeSuggestion(tr, { id: 'inner', ...place, text: way.text }), 'test')
+        expect(decide(doc, 'design', 'inner', 'accept')).toBe(true)
+        expect(A.toMarkdown(doc, 'design')).toBe('Deploy.\n')
+        expect(decide(doc, 'design', 'outer', decision)).toBe(true)
+        expect(A.toMarkdown(doc, 'design')).toBe(decision === 'accept' ? `${way.all}\n` : 'Deploy.\n')
+      }
+    })
+  }
+
+  it('words after its last one are the document\'s own', () => {
+    const doc = A.fromMarkdown('Deploy.\n', 'design')
+    const end = () => A.read(doc, 'design').content.size - 1
+    A.edit(doc, 'design', (tr) => proposeSuggestion(tr, { id: 'outer', kind: 'insert', from: 0, to: end(), text: ' Wait.' }), 'test')
+    A.edit(doc, 'design', (tr) => proposeSuggestion(tr, { id: 'inner', kind: 'insert', from: 0, to: end(), text: ' Go.' }), 'test')
+    decide(doc, 'design', 'inner', 'accept')
+    expect(A.toMarkdown(doc, 'design')).toBe('Deploy. Go.\n')
   })
 })
 
