@@ -2,7 +2,7 @@ import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { motion } from "motion/react"
 import { CircleAlert } from "lucide-react"
-import { StarSpinner } from "@nexgile/ui"
+import { StarSpinner, type AssistantTurn } from "@nexgile/ui"
 import { TWEEN } from "@nexgile/ui/motion"
 import { withEllipsis } from "@nexgile/shared/sessions/spinner-verbs"
 import { rotatingVerb, useSpinnerVerbs } from "@/lib/spinner-verbs"
@@ -15,6 +15,25 @@ export function formatElapsed(seconds: number): string {
   const minutes = Math.floor(seconds / 60)
   const remainingSeconds = seconds % 60
   return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`
+}
+
+/** After this long without anything from the model, the live line says so instead of a working word. */
+export const MODEL_QUIET_AFTER_S = 60
+
+/**
+ * True when the person should hear that nothing has come from the model yet: for a minute, with no step running and
+ * no status of the agent's own (a retry, a compaction) that says more. Thinking the model does not show counts as
+ * nothing yet, because nothing of it reaches the chat.
+ */
+export function modelIsQuiet(quietSince: number | undefined, now: number, busy: boolean): boolean {
+  return quietSince !== undefined && !busy && now - quietSince >= MODEL_QUIET_AFTER_S * 1000
+}
+
+/** What has reached the chat of a turn, as a word that changes with every step, its result and piece of the answer. */
+export function turnProgress(turn: Pick<AssistantTurn, 'activities' | 'response'>): string {
+  const finished = turn.activities.filter(activity => activity.status !== 'running' && activity.status !== 'pending').length
+  const written = turn.activities.reduce((sum, activity) => sum + (activity.content?.length ?? 0), 0)
+  return [turn.activities.length, finished, written, turn.response?.text.length ?? 0].join(':')
 }
 
 /** What the run is waiting on from the person: an approval card, or a question / form */
@@ -31,6 +50,11 @@ interface ProcessingIndicatorProps {
   activeTodo?: string
   /** The run is blocked on the person: shown instead of what it is doing */
   waitingFor?: ProcessingWaitingFor
+  /**
+   * Changes whenever something of the turn reaches the chat (a step, its result, a piece of the answer). Undefined
+   * while nothing has come since the person's message.
+   */
+  progress?: string
 }
 
 /**
@@ -43,11 +67,12 @@ interface ProcessingIndicatorProps {
  * (compacting), the step running now ("Editing math.test.js"), the to-do in progress by its active
  * form ("Running the tests…"), else one of the working words ("Cogitating…", "Noodling…"), a new
  * random one every few seconds while it works (Settings → Appearance → Working words adds to the
- * list or replaces it). In the app's amber (info) colour it says instead that
+ * list or replaces it). When nothing has come from the model for a minute it says that, and what the
+ * person can do. In the app's amber (info) colour it says instead that
  * the run waits for an approval or an answer, so no word sits there while a card waits. It is the
  * turn's only live indicator: the work log box holds no "Thinking…" row of its own.
  */
-export function ProcessingIndicator({ startTime, statusMessage, activityLabel, activeTodo, waitingFor }: ProcessingIndicatorProps) {
+export function ProcessingIndicator({ startTime, statusMessage, activityLabel, activeTodo, waitingFor, progress }: ProcessingIndicatorProps) {
   const { t } = useTranslation()
   const [elapsed, setElapsed] = React.useState(0)
 
@@ -67,6 +92,11 @@ export function ProcessingIndicator({ startTime, statusMessage, activityLabel, a
   // the waiting branch: a turn that starts waiting for approval must not render fewer hooks
   const words = useSpinnerVerbs()
   const [mountedAt] = React.useState(() => Date.now())
+
+  // Since when nothing has come: the person's message, or the last thing that reached the chat (a chat opened in the
+  // middle of a turn starts counting then)
+  const [lastProgress, setLastProgress] = React.useState({ progress, at: Date.now() })
+  if (lastProgress.progress !== progress) setLastProgress({ progress, at: Date.now() })
 
   if (waitingFor) {
     const label = waitingFor === 'approval' ? t('turnCard.waiting.approval') : t('turnCard.waiting.input')
@@ -92,8 +122,10 @@ export function ProcessingIndicator({ startTime, statusMessage, activityLabel, a
 
   // The work first: the agent's own status (compacting…), the step running now, the to-do in
   // progress; else the request's word
+  const quiet = modelIsQuiet(progress === undefined ? startTime : lastProgress.at, Date.now(), Boolean(statusMessage || activityLabel))
   const displayMessage = statusMessage
     || activityLabel
+    || (quiet ? t('chat.processing.noReplyYet') : '')
     || (activeTodo?.trim() ? withEllipsis(activeTodo) : '')
     || (verb ? withEllipsis(verb) : t('chat.processing.thinking'))
 

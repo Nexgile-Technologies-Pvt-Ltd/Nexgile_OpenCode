@@ -100,7 +100,7 @@ import { HookConfirmCard } from "./chat-display/HookConfirmCard"
 import { SkillProposalCard } from "./chat-display/SkillProposalCard"
 import { MemoizedMessageBubble } from "./chat-display/MessageBubble"
 import { useResponseReactions, useToggleSessionReaction } from "@/components/reactions/use-session-reactions"
-import { ProcessingIndicator } from "./chat-display/ProcessingIndicator"
+import { ProcessingIndicator, turnProgress } from "./chat-display/ProcessingIndicator"
 import { ScrollOnMount } from "./chat-display/ScrollOnMount"
 import { TurnFrame } from "./chat-display/TurnFrame"
 import { RevertTurnAction, useSessionCheckpoints } from "./chat-display/Checkpoints"
@@ -2274,6 +2274,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                       activityLabel={running ? describeActivityNow(running) : undefined}
                       activeTodo={activeTodo}
                       waitingFor={waitingFor}
+                      progress={lastTurn?.type === 'assistant' ? turnProgress(lastTurn) : undefined}
                     />
                   )
                 })()}
