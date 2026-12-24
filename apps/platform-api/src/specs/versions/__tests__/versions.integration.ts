@@ -890,9 +890,11 @@ describe('restore a spec to a point in time (M2)', () => {
     await tick(20)
     const at = new Date().toISOString()
     await tick(20)
-    // every document but the last changes after `at`
+    // every document but the last changes after `at`; each change becomes an automatic version on its own, before versions are counted below
     for (const d of docs.slice(0, -1)) {
+      const start = await versionCount(d)
       await applyServerChange(A, d.id, { kind: 'agent', actorUserId: P.owner.userId }, ({ doc: y, adapter, kind }) => adapter.edit(y, kind, (tr) => tr.insertText(' Later.', endOfBlock(tr.doc, 0)), 'agent'))
+      await until(async () => (await versionCount(d)) > start, 'the automatic version of the change')
     }
     const workflow = ((await w.t.admin`select workflow from specs where id = ${made.spec.id}`) as Array<{ workflow: unknown }>)[0]!.workflow
     const previewPath = `/api/v1/orgs/${A}/specs/${made.spec.id}/restore-to?at=${at}`
