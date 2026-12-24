@@ -47,6 +47,15 @@ describe('releaseIdleAgents', () => {
     expect(ended).toEqual(['done'])
   })
 
+  it("ends an idle Claude chat's program, which counts as processing between its turns, and not one that still answers", async () => {
+    const { sm, ended } = manager({ claude: { idleMin: 90 }, asked: { idleMin: 90 } })
+    Object.assign(sm.sessions.get('claude')!.agent!, { isProcessing: () => true, hasIdleProcess: () => true })
+    // It writes the chat's title
+    Object.assign(sm.sessions.get('asked')!.agent!, { isProcessing: () => false, hasIdleProcess: () => false })
+    expect(await sm.releaseIdleAgents({ roomMb: 2_000, freeMb: () => 0, now: NOW })).toEqual(['claude'])
+    expect(ended).toEqual(['claude'])
+  })
+
   it('ends nothing while there is room, and nothing on a machine whose limit is not known', async () => {
     const { sm, ended } = manager({ idle: { idleMin: 90 } })
     expect(await sm.releaseIdleAgents({ roomMb: 400, freeMb: () => 400, now: NOW })).toEqual([])

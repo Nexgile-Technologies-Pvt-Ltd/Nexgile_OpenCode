@@ -725,6 +725,10 @@ export class PiAgent extends BaseAgent {
     return control.disposeForRestart.call(this)
   }
 
+  hasIdleProcess(): boolean {
+    return control.hasIdleProcess.call(this)
+  }
+
   /**
    * Reconnect by killing subprocess -- next chat() will spawn fresh.
    */

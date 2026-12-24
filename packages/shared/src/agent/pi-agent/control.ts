@@ -199,6 +199,21 @@ export async function disposeForRestart(this: PiAgent): Promise<void> {
   this.debug('PiAgent disposed for restart');
 }
 
+/** A process that reported ready and that no turn, question or setting waits for. */
+export function hasIdleProcess(this: PiAgent): boolean {
+  if (!this.subprocess || this.subprocessStarting) return false;
+  if (this._isProcessing || this.agentRunActive || this.pendingPermissions.size > 0) return false;
+  return [
+    this.pendingToolExecutions,
+    this.pendingMiniCompletions,
+    this.pendingLlmQueries,
+    this.pendingEnsureSessionReady,
+    this.pendingCompactions,
+    this.pendingAutoCompactionToggles,
+    this.pendingRuntimeConfigUpdates,
+  ].every(waiting => waiting.size === 0);
+}
+
 /**
  * Gracefully stop the subprocess and wait briefly for the child to exit.
  * Used before an idle runtime restart so we don't leave transient children behind.

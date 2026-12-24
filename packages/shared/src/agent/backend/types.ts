@@ -608,6 +608,12 @@ export interface AgentBackend {
    */
   disposeForRestart?(): Promise<void>;
 
+  /**
+   * Whether the backend has a process of its own that nothing uses now. `isProcessing()` does not say it: a
+   * Claude chat's program stays open for the next turn and counts as processing all along.
+   */
+  hasIdleProcess?(): boolean;
+
   /** Get current thinking level */
   getThinkingLevel(): ThinkingLevel;
 

@@ -43,7 +43,9 @@ function lastUsedAt(managed: ManagedSession): number {
 
 /** Whether a chat's process can end without anybody missing it: no turn, no waiting message, no work in the background. */
 export function agentIsIdle(managed: ManagedSession, now = Date.now()): boolean {
-  if (!managed.agent || managed.isProcessing || managed.messageQueue.length > 0 || managed.agent.isProcessing()) return false
+  if (!managed.agent || managed.isProcessing || managed.messageQueue.length > 0 || managed.pendingHandoffSummary) return false
+  // Between two turns a Claude chat's program still counts as processing, so the backend is asked for its process
+  if (managed.agent.hasIdleProcess ? !managed.agent.hasIdleProcess() : managed.agent.isProcessing()) return false
   for (const task of managed.backgroundTaskRegistry.values()) if (task.status === 'running') return false
   return now - lastUsedAt(managed) >= AGENT_SETTLE_MS
 }

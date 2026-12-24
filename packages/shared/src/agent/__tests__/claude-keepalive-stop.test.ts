@@ -57,6 +57,20 @@ describe('ClaudeAgent keep-alive Stop', () => {
     await expect(starting).rejects.toThrow('Persistent query closed')
   })
 
+  it('has an idle process between two turns, though the query stays open', async () => {
+    const agent = await agentInPersistentTurn()
+    agent.config = {}
+    agent.stoppedTurn = null
+    expect(agent.hasIdleProcess()).toBe(false)
+
+    // The turn ended: the query waits for the next one
+    agent.activeTurnChannel = null
+    expect(agent.isProcessing()).toBe(true)
+    expect(agent.hasIdleProcess()).toBe(true)
+    agent.teardownPersistentQuery('test')
+    expect(agent.hasIdleProcess()).toBe(false)
+  })
+
   it('never lets an aborted query\'s consumer tear down the next query', async () => {
     const agent = Object.create(ClaudeAgent.prototype) as any
     agent.debug = () => {}

@@ -865,6 +865,11 @@ export class ClaudeAgent extends BaseAgent {
     super.destroy();
   }
 
+  /** The keep-alive CLI between two turns. */
+  hasIdleProcess(): boolean {
+    return this.persistentInput !== null && this.activeTurnChannel === null && this.stoppedTurn === null;
+  }
+
   /**
    * Check if currently processing a query.
    */
