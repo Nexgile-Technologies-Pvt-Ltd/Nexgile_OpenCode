@@ -122,9 +122,9 @@ describe('BrowserCDP on a CdpTarget', () => {
   it('asks for a new snapshot when a ref is of a page that has changed since', async () => {
     for (const said of ['Node with given id does not belong to the document', 'No node with given id found']) {
       const cdp = new BrowserCDP(fakeTarget({
-        answer: (method, params) => {
+        answer: (method) => {
           if (method === 'DOM.resolveNode') throw new Error(`send: Protocol error (DOM.resolveNode): ${said}`)
-          return treeAnswer(method, params)
+          return treeAnswer(method)
         },
       }))
       await cdp.getAccessibilitySnapshot()
