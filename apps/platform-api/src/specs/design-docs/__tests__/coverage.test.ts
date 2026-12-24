@@ -177,7 +177,8 @@ describe('coverageOf', () => {
   test('an empty repository, and one with only files at its root', () => {
     expect(coverageOf(tree([]), [link('d', 'src')])).toMatchObject({ files: 0, covered: 0, folders: [], uncovered: [], rootFiles: { files: 0, covered: 0 } })
     const root = coverageOf(tree(['main.go', 'go.sum', 'go.mod']), [link('d', 'main.go')])
-    expect(root).toMatchObject({ files: 1, covered: 1, folders: [], uncovered: [], rootFiles: { files: 1, covered: 1 } })
+    // go.mod says what the program is built from, as package.json does; go.sum is written by the tool
+    expect(root).toMatchObject({ files: 2, covered: 1, folders: [], uncovered: [], rootFiles: { files: 2, covered: 1 } })
   })
 
   test('over the limits: every top-level folder first, then their folders; the uncovered names are cut too', () => {

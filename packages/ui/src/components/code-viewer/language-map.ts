@@ -51,7 +51,7 @@ const HIGHLIGHTED: Record<string, string> = {
   'C#': 'csharp', 'Visual Basic': 'vb', 'Visual Basic 6': 'vb', 'F#': 'fsharp', Swift: 'swift', Scala: 'scala', Dart: 'dart',
   Groovy: 'groovy', Gradle: 'groovy', 'Jenkins pipeline': 'groovy', Ruby: 'ruby', 'Ruby build file': 'ruby', PHP: 'php',
   C: 'c', 'C with embedded SQL': 'c', 'C++': 'cpp', 'Objective-C': 'objc', Lua: 'lua', Luau: 'luau', Perl: 'perl', 'Perl test': 'perl',
-  R: 'r', Julia: 'julia', Elixir: 'elixir', Erlang: 'erlang', Clojure: 'clojure', Elm: 'elm', Haskell: 'haskell', OCaml: 'ocaml',
+  R: 'r', Julia: 'julia', Elixir: 'elixir', Erlang: 'erlang', 'Erlang application': 'erlang', Clojure: 'clojure', Elm: 'elm', Haskell: 'haskell', OCaml: 'ocaml',
   Zig: 'zig', Nim: 'nim', 'V or Verilog': 'v', Solidity: 'solidity', Shell: 'shell', PowerShell: 'powershell', 'Windows batch': 'bat',
   'Pascal and Delphi': 'pascal', COBOL: 'cobol', Assembler: 'asm', ABAP: 'abap', Apex: 'apex', SAS: 'sas',
   'Protocol Buffers': 'proto', GraphQL: 'graphql', HTML: 'html', 'HTML template': 'html', JSP: 'html', 'JSP tag library': 'xml',
@@ -59,7 +59,8 @@ const HIGHLIGHTED: Record<string, string> = {
   Jinja: 'jinja', Twig: 'twig', Liquid: 'liquid', 'ASP.NET Web Forms': 'html', Razor: 'razor', XAML: 'xml', CSS: 'css', SVG: 'xml',
   SQL: 'sql', 'PL/SQL': 'plsql', Prisma: 'prisma', XML: 'xml', 'XML Schema': 'xml', JSON: 'json', Jupyter: 'json', YAML: 'yaml', TOML: 'toml',
   'Settings file': 'ini', '.NET settings': 'xml', '.NET resources': 'xml', '.NET project': 'xml', 'Entity Framework model': 'xml',
-  'Java properties': 'properties', BPMN: 'xml', DMN: 'xml', SSIS: 'xml', SSRS: 'xml', CMake: 'cmake', Make: 'makefile', Dockerfile: 'dockerfile',
+  'Java properties': 'properties', BPMN: 'xml', DMN: 'xml', SSIS: 'xml', SSRS: 'xml', CMake: 'cmake', Make: 'makefile', Bazel: 'python', Dockerfile: 'dockerfile',
+  'systemd unit': 'systemd',
   Terraform: 'terraform', HCL: 'hcl', Nix: 'nix', Markdown: 'markdown', reStructuredText: 'rst', AsciiDoc: 'asciidoc', LaTeX: 'latex',
 }
 

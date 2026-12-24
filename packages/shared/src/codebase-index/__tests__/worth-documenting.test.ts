@@ -26,6 +26,12 @@ describe('isTestPath (RPO-8)', () => {
     'src/components/Button.stories.tsx',
     'src/pages/Pay.interaction.stories.ts',
     'web/.storybook/preview.tsx',
+    // a folder of tests with its words apart, and what tests share (magma/magma)
+    'lte/gateway/python/integ_tests/s1aptests/s1ap_wrapper.py',
+    'cloud/go/test_utils/identity.go',
+    'gateway/relay/mocks/client.go',
+    'tests-e2e/integration-tests/login/steps.rb',
+    'web/__snapshots__/a.ts',
   ])('%s is a test', path => expect(isTestPath(path)).toBe(true))
 
   test.each([
@@ -42,6 +48,9 @@ describe('isTestPath (RPO-8)', () => {
     'src/Audit.java',
     'src/pages/stories.ts',
     'src/stories/Story.tsx',
+    'src/snapshots/restore.ts',
+    'nms/mock/server.js',
+    'src/contests/list.ts',
   ])('%s is not', path => expect(isTestPath(path)).toBe(false))
 })
 

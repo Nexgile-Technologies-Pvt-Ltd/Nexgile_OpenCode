@@ -66,6 +66,9 @@ const INDEXED_EXTENSIONS = new Set(FILE_TYPES.filter(t => t.index).flatMap(t => 
 /** File names worth indexing whatever their extension, from the table. */
 const INDEXED_FILENAMES = new Set(FILE_TYPES.filter(t => t.index).flatMap(t => t.names ?? []))
 
+/** Every ending of the table by itself: one that is here and not indexed stays an unknown type. */
+const BY_LAST_PART = new Set(FILE_TYPES.flatMap(t => t.extensions))
+
 /** Generated files that would drown real code in search results. */
 const LOCK_FILENAMES = new Set([
   'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'bun.lockb', 'cargo.lock',
@@ -102,8 +105,8 @@ const TOOL_FILENAMES = new Set([
 /** Environment files (`.env`, `.env.local`) and keys: they hold secrets, so nothing reads them. */
 const SECRET_NAME_RE = /^\.env(?:\.|$)|\.(?:pem|key|crt|cer|der|csr|p8|p12|pfx|jks|keystore|kdbx|gpg|asc)$/
 
-/** The endings of templates: `.env.erb` and `server.key.j2` make a file of secrets, and are left out as it is (CIX-3). */
-const TEMPLATE_EXTENSIONS = new Set(FILE_TYPES.filter(t => TEMPLATE_LANGUAGES.includes(t.language)).flatMap(t => t.extensions))
+/** The endings of templates: `.env.erb`, `.env.template` and `server.key.j2` make a file of secrets, and are left out as it is (CIX-3). */
+const TEMPLATE_EXTENSIONS = new Set(FILE_TYPES.filter(t => TEMPLATE_LANGUAGES.includes(t.language) || t.language === 'Text template').flatMap(t => t.extensions))
 
 /** What is known not to be text, by extension. */
 const BINARY_EXTENSIONS = new Set([
@@ -161,7 +164,9 @@ export function classifyName(relPath: string, generated: GeneratedNames = 'minif
   const ext = fileExtension(base)
   if (INDEXED_EXTENSIONS.has(ext)) return TEMPLATE_EXTENSIONS.has(ext) && SECRET_NAME_RE.test(base.slice(0, -ext.length - 1)) ? 'ignored' : 'indexed'
   if (TOOL_FILENAMES.has(base) || SECRET_NAME_RE.test(base)) return 'ignored'
-  return BINARY_EXTENSIONS.has(ext) ? 'binary' : 'unknown_type'
+  if (BINARY_EXTENSIONS.has(ext)) return 'binary'
+  // by an ending of two parts (`app.src`), or a build file's name with something behind it (`Dockerfile.mme`)
+  return !BY_LAST_PART.has(ext) && fileTypeOf(base, ext)?.index ? 'indexed' : 'unknown_type'
 }
 
 /** Whether a file name looks like an indexable text file (before reading it). */

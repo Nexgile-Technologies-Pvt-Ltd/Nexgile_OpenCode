@@ -23,6 +23,8 @@ export interface FileType {
   extensions: readonly string[]
   /** Whole file names, lower case (files with no extension, or whose extension says something else). */
   names?: readonly string[]
+  /** Endings of two parts, lower case, without the first dot, for a last part that alone says nothing (`app.src`). */
+  endings?: readonly string[]
   /** The code index reads it. */
   index: boolean
   /** The code graph engine reads it, under this name of the engine's; absent when it does not. */
@@ -79,8 +81,9 @@ export const FILE_TYPES: readonly FileType[] = [
   { language: 'R', group: 'source', extensions: ['r'], index: true, graph: 'r' },
   { language: 'Julia', group: 'source', extensions: ['jl'], index: true },
   { language: 'Elixir', group: 'source', extensions: ['ex', 'exs'], index: true, graph: 'elixir' },
-  { language: 'Erlang', group: 'source', extensions: ['erl', 'hrl'], index: true, graph: 'erlang' },
-  { language: 'Erlang', group: 'source', extensions: ['escript'], index: false, graph: 'erlang' },
+  { language: 'Erlang', group: 'source', extensions: ['erl', 'hrl', 'escript'], index: true, graph: 'erlang' },
+  // What an application is made of: what it needs, which processes it registers and its defaults
+  { language: 'Erlang application', group: 'source', extensions: [], endings: ['app.src', 'app.src.script'], index: true },
   { language: 'Clojure', group: 'source', extensions: ['clj', 'cljs'], index: true },
   { language: 'Elm', group: 'source', extensions: ['elm'], index: true },
   { language: 'Haskell', group: 'source', extensions: ['hs'], index: true },
@@ -123,6 +126,8 @@ export const FILE_TYPES: readonly FileType[] = [
   { language: 'Jupyter', group: 'source', extensions: ['ipynb'], index: true },
   { language: 'Thrift', group: 'source', extensions: ['thrift'], index: false, graph: 'thrift' },
   { language: 'Protocol Buffers', group: 'source', extensions: ['proto'], index: true, graph: 'protobuf' },
+  // The messages of a standard (S1AP, LDAP, X.509), and what a device says over SNMP
+  { language: 'ASN.1', group: 'source', extensions: ['asn1', 'asn', 'mib'], index: true },
   { language: 'GraphQL', group: 'source', extensions: ['graphql', 'gql'], index: true },
   // ── pages ─────────────────────────────────────────────────────────────────
   { language: 'HTML', group: 'page', extensions: ['html', 'htm'], index: true, graph: 'html' },
@@ -169,7 +174,7 @@ export const FILE_TYPES: readonly FileType[] = [
   { language: 'JSON', group: 'data', extensions: ['json', 'jsonc', 'json5'], index: true },
   { language: 'YAML', group: 'data', extensions: ['yaml', 'yml'], index: true, graph: 'yaml' },
   { language: 'TOML', group: 'data', extensions: ['toml'], index: true },
-  { language: 'Settings file', group: 'data', extensions: ['ini', 'cfg', 'conf', 'env'], index: true },
+  { language: 'Settings file', group: 'data', extensions: ['ini', 'cfg', 'conf', 'cnf', 'env'], index: true },
   { language: '.NET settings', group: 'data', extensions: ['config', 'settings'], index: true },
   { language: '.NET resources', group: 'data', extensions: ['resx'], index: true },
   { language: 'Entity Framework model', group: 'data', extensions: ['edmx'], index: true },
@@ -203,7 +208,13 @@ export const FILE_TYPES: readonly FileType[] = [
   { language: '.NET project', group: 'build', extensions: ['csproj', 'vbproj', 'fsproj', 'sln', 'slnx'], index: true },
   { language: 'CMake', group: 'build', extensions: ['cmake'], names: ['cmakelists.txt'], index: true },
   { language: 'Make', group: 'build', extensions: ['mk'], names: ['makefile', 'justfile'], index: true },
-  { language: 'Dockerfile', group: 'build', extensions: ['dockerfile'], names: ['dockerfile'], index: true },
+  // `lz4.BUILD` describes a library from elsewhere; `meson.build` and NAnt's files end so too
+  { language: 'Bazel', group: 'build', extensions: ['bazel', 'bzl', 'build'], names: ['build', 'workspace'], index: true },
+  { language: 'Go module', group: 'build', extensions: [], names: ['go.mod', 'go.work'], index: true },
+  { language: 'Dockerfile', group: 'build', extensions: ['dockerfile'], names: ['dockerfile', 'containerfile'], index: true },
+  { language: 'systemd unit', group: 'build', extensions: ['service', 'timer', 'socket'], index: true },
+  // Helm's, Smarty's, and files that a script fills in when it installs something
+  { language: 'Text template', group: 'build', extensions: ['tpl', 'template'], index: true },
   { language: 'Terraform', group: 'build', extensions: ['tf'], index: true, graph: 'terraform' },
   { language: 'Terraform', group: 'build', extensions: ['tfvars', 'tofu'], index: false, graph: 'terraform' },
   { language: 'HCL', group: 'build', extensions: ['hcl'], index: true },
@@ -215,12 +226,14 @@ export const FILE_TYPES: readonly FileType[] = [
   { language: 'Markdown', group: 'document', extensions: ['md', 'mdx', 'markdown'], index: true },
   { language: 'reStructuredText', group: 'document', extensions: ['rst'], index: true },
   { language: 'AsciiDoc', group: 'document', extensions: ['adoc'], index: true },
+  { language: 'Org', group: 'document', extensions: ['org'], index: true },
   { language: 'LaTeX', group: 'document', extensions: ['tex'], index: true },
   { language: 'Text', group: 'document', extensions: ['txt'], names: ['readme', 'license'], index: true },
 ]
 
 const BY_EXTENSION = new Map<string, FileType>()
 const BY_NAME = new Map<string, FileType>()
+const BY_ENDING = FILE_TYPES.flatMap(type => (type.endings ?? []).map(ending => [`.${ending}`, type] as const))
 for (const type of FILE_TYPES) {
   for (const e of type.extensions) BY_EXTENSION.set(e, type)
   for (const n of type.names ?? []) BY_NAME.set(n, type)
@@ -231,7 +244,16 @@ export function graphEndings(): Record<string, string> {
   return Object.fromEntries(FILE_TYPES.filter(t => t.graph && t.graphTold).flatMap(t => t.extensions.map(e => [`.${e}`, t.graph!] as const)))
 }
 
-/** The type of a file by its base name in lower case and its extension (`fileExtension`); undefined when the table has none. */
+/**
+ * A build file with what it is for behind its name: `Dockerfile.mme`, `Makefile.am`, `Jenkinsfile.release`. Only names that no
+ * other kind of file has: `build.xyz` and `license.xyz` say nothing.
+ */
+const NAMED_FOR_RE = /^(dockerfile|containerfile|makefile|jenkinsfile|vagrantfile|procfile)\../
+
+/**
+ * The type of a file by its base name in lower case and its extension (`fileExtension`); undefined when the table has none.
+ * Its whole name counts first, then an ending of two parts, then the extension, then a name with something behind it.
+ */
 export function fileTypeOf(base: string, extension: string): FileType | undefined {
-  return BY_NAME.get(base) ?? BY_EXTENSION.get(extension)
+  return BY_NAME.get(base) ?? BY_ENDING.find(([ending]) => base.endsWith(ending))?.[1] ?? BY_EXTENSION.get(extension) ?? BY_NAME.get(NAMED_FOR_RE.exec(base)?.[1] ?? '')
 }

@@ -31,8 +31,9 @@ export function readableFile(relPath: string, lines: readonly string[]): readonl
   const language = fileTypeOf('', fileExtension(relPath))?.language ?? ''
   if (language === 'SAS') return withoutSasPasswords(redactSecretsInText(lines.join('\n'))).split('\n')
   if (metadataPlatform(relPath, lines)) return readableMetadata(redactSecretsInText(lines.join('\n')).split('\n'))
-  const template = templateLanguage(relPath) !== undefined
-  const settings = language === '.NET settings' || (template && makesSettings(relPath))
+  const template = templateLanguage(relPath) !== undefined || language === 'Text template'
+  // a unit of systemd can set a password for what it starts
+  const settings = language === '.NET settings' || language === 'systemd unit' || (template && makesSettings(relPath))
   if (!settings && !template && !WITH_SETTINGS.has(language)) return lines
   const text = lines.join('\n')
   const masked = (settings ? redactSecretsInText(text) : redactSecretsInMarkup(text)).split('\n')

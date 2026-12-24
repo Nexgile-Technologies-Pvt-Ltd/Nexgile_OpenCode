@@ -53,6 +53,10 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
   notebooks of Jupyter (`.ipynb`). How they are read: [below](#loads-reports-programs-of-sas-and-notebooks-in-words).
 - What was set up on the screens of a platform and exported (DBR-9): ServiceNow (`.xml`), Power Platform (a solution, `.zip`)
   and the contents of SAP's tables (`.tabu.json`). How they are read: [below](#exports-of-platforms-in-words).
+- What builds, starts and describes a system beside its programs: Bazel (`.bazel`, `.bzl`, `.build`, `BUILD`, `WORKSPACE`), `go.mod`,
+  `Dockerfile` and `Makefile` also with something behind the name (`Dockerfile.mme`), systemd's units (`.service`, `.timer`,
+  `.socket`), templates of Helm and of install scripts (`.tpl`, `.template`), an application of Erlang (`.app.src`), and the messages of
+  a standard in ASN.1 (`.asn1`, `.asn`, `.mib`). A target of Bazel, a message of ASN.1 and a function of Erlang are found by their names.
 - Mainframes and IBM i (CIX-6): COBOL (`.cbl`, `.cob`, `.cobol`, `.cpy`), JCL (`.jcl`, and `.prc` when it holds a procedure of
   jobs), PL/I (`.pli`, `.pl1`, and `.inc` when it holds PL/I), RPG (`.rpg`, `.rpgle`, `.sqlrpgle`, `.rpgleinc`,
   `.rpginc`), CL (`.clle`, `.clp`), the exports of a service program (`.bnd`, `.binder`), assembler (`.asm`, `.hlasm`, `.mac`), the maps of CICS screens (`.bms`), IBM i's file descriptions (`.dds`), and

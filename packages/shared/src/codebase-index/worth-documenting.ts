@@ -13,24 +13,38 @@ import { fileTypeOf } from './file-types.ts'
 import { canBeMember } from './mainframe-code.ts'
 import { fileExtension } from './symbols.ts'
 
-/** Folders of tests, and of what tests read, in any letter case. */
+/** Folders of tests, and of what tests read, in any letter case and without `-` and `_`: `integ_tests`, `__mocks__`, `test-data`. */
 const TEST_FOLDERS: ReadonlySet<string> = new Set([
   'test',
   'tests',
-  '__tests__',
-  '__mocks__',
-  '__fixtures__',
+  'mocks',
+  // not `snapshots`, which a product can keep of its data
   '__snapshots__',
   'testdata',
-  'test-data',
-  'test_data',
+  'testutil',
+  'testutils',
+  'testhelpers',
   'fixtures',
   'e2e',
+  'e2etest',
+  'e2etests',
   'androidtest',
   'unittest',
   'unittests',
+  'integtest',
+  'integtests',
   'integrationtest',
   'integrationtests',
+  'systemtest',
+  'systemtests',
+  'functionaltest',
+  'functionaltests',
+  'acceptancetest',
+  'acceptancetests',
+  'loadtest',
+  'loadtests',
+  'perftest',
+  'perftests',
   'cypress',
   '.storybook',
 ])
@@ -62,7 +76,7 @@ const TEST_NAMES: readonly RegExp[] = [
 export function isTestPath(path: string): boolean {
   const segments = path.split('/')
   const name = segments.pop() ?? ''
-  if (segments.some(s => TEST_FOLDERS.has(s.toLowerCase()) || /\.(?:unit)?tests?$/i.test(s))) return true
+  if (segments.some(s => TEST_FOLDERS.has(s.toLowerCase()) || TEST_FOLDERS.has(s.toLowerCase().replace(/[-_]/g, '')) || /\.(?:unit)?tests?$/i.test(s))) return true
   return TEST_NAMES.some(p => p.test(name))
 }
 

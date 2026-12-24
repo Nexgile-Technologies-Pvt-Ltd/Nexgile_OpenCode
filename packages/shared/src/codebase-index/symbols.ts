@@ -197,6 +197,66 @@ const MARKDOWN_RULES: Rule[] = [
   { re: /^#{1,4}\s+(.+?)\s*#*\s*$/, kind: 'heading' },
 ]
 
+const ERLANG_RULES: Rule[] = [
+  // a function begins in the first column, each of its clauses again
+  { re: /^([a-z][\w@]*|'[^']+')\s*\(/, kind: 'function' },
+  { re: /^-\s*module\s*\(\s*([a-z][\w@.]*|'[^']+')/, kind: 'module' },
+  { re: /^-\s*record\s*\(\s*([a-z][\w@]*|'[^']+')/, kind: 'record' },
+  { re: /^-\s*define\s*\(\s*([A-Za-z_][\w@]*)/, kind: 'macro' },
+  { re: /^-\s*(?:type|opaque|nominal)\s+([a-z][\w@]*|'[^']+')\s*\(/, kind: 'type' },
+  { re: /^-\s*callback\s+([a-z][\w@]*|'[^']+')/, kind: 'interface' },
+]
+
+const ELIXIR_RULES: Rule[] = [
+  { re: /^\s*def(?:module|impl|protocol)\s+([A-Z][\w.]*)/, kind: 'module' },
+  { re: /^\s*def(?:p|macro|macrop|guard|guardp|delegate)?\s+([a-z_]\w*[?!]?)/, kind: 'function' },
+]
+
+const LUA_RULES: Rule[] = [
+  { re: /^\s*(?:local\s+)?function\s+(?:\w+[.:])*([A-Za-z_]\w*)/, kind: 'function' },
+  { re: /^\s*(?:local\s+)?(?:\w+\.)*([A-Za-z_]\w*)\s*=\s*function\b/, kind: 'function' },
+]
+
+const PERL_RULES: Rule[] = [
+  { re: /^\s*sub\s+([A-Za-z_]\w*)/, kind: 'function' },
+  { re: /^\s*package\s+([A-Za-z_][\w:]*)/, kind: 'module' },
+]
+
+const POWERSHELL_RULES: Rule[] = [
+  { re: /^\s*(?:function|filter|workflow)\s+(?:\w+:)?([A-Za-z_][\w-]*)/i, kind: 'function' },
+  { re: /^\s*class\s+([A-Za-z_]\w*)/i, kind: 'class' },
+  { re: /^\s*enum\s+([A-Za-z_]\w*)/i, kind: 'enum' },
+]
+
+const SOLIDITY_RULES: Rule[] = [
+  { re: /^\s*(?:abstract\s+)?(?:contract|library)\s+([A-Za-z_]\w*)/, kind: 'class' },
+  { re: /^\s*interface\s+([A-Za-z_]\w*)/, kind: 'interface' },
+  { re: /^\s*(?:function|modifier|event|error)\s+([A-Za-z_]\w*)/, kind: 'function' },
+  { re: /^\s*(?:struct|enum)\s+([A-Za-z_]\w*)/, kind: 'type' },
+]
+
+/** The messages of a standard and their numbers: `InitialUEMessage ::= SEQUENCE {`, `id-S1Setup ProcedureCode ::= 17`, `ifIndex OBJECT-TYPE`. */
+const ASN1_RULES: Rule[] = [
+  { re: /^([A-Z][\w-]*)\s+DEFINITIONS\b/, kind: 'module' },
+  { re: /^(?!DEFINITIONS\b)([A-Z][\w-]*)(?:\s+[A-Z][\w-]*)*\s*(?:\{[^}]*\}\s*)?::=/, kind: 'type' },
+  { re: /^([a-z][\w-]*)\s+[A-Z][\w-]*(?:\s+[A-Z][\w-]*)*(?:\s+\{[^}]*\})?\s*::=/, kind: 'variable' },
+  { re: /^\s*([a-z][\w-]*)\s+(?:OBJECT-TYPE|OBJECT-IDENTITY|MODULE-IDENTITY|NOTIFICATION-TYPE|TRAP-TYPE)\b/, kind: 'variable' },
+]
+
+/** What a build makes: `py_binary(name = "subscriberdb", …)`, and the functions of a `.bzl` file. */
+const BAZEL_RULES: Rule[] = [
+  { re: /^\s+name\s*=\s*"([^"]+)"/, kind: 'module' },
+  { re: /^def\s+([A-Za-z_]\w*)/, kind: 'function' },
+]
+
+const TERRAFORM_RULES: Rule[] = [
+  { re: /^\s*(?:resource|data)\s+"[^"]+"\s+"([^"]+)"/, kind: 'type' },
+  { re: /^\s*(?:module|variable|output|provider)\s+"([^"]+)"/, kind: 'variable' },
+]
+
+/** Languages whose functions have several heads in a row, one for each clause: the first is the function. */
+const CLAUSES: ReadonlySet<Rule[]> = new Set([ERLANG_RULES, ELIXIR_RULES])
+
 const RULES_BY_EXTENSION: Record<string, Rule[]> = {}
 function assign(exts: string[], rules: Rule[]) {
   for (const ext of exts) RULES_BY_EXTENSION[ext] = rules
@@ -212,6 +272,15 @@ assign(['c', 'h', 'cc', 'cpp', 'cxx', 'hpp', 'hh', 'hxx', 'm', 'mm'], C_RULES)
 assign(['sh', 'bash', 'zsh', 'fish'], SHELL_RULES)
 assign(['sql'], SQL_RULES)
 assign(['graphql', 'gql', 'proto'], GRAPHQL_PROTO_RULES)
+assign(['erl', 'hrl', 'escript'], ERLANG_RULES)
+assign(['ex', 'exs'], ELIXIR_RULES)
+assign(['lua'], LUA_RULES)
+assign(['pl', 'pm'], PERL_RULES)
+assign(['ps1', 'psm1'], POWERSHELL_RULES)
+assign(['sol'], SOLIDITY_RULES)
+assign(['asn1', 'asn', 'mib'], ASN1_RULES)
+assign(['bazel', 'bzl', 'build'], BAZEL_RULES)
+assign(['tf'], TERRAFORM_RULES)
 assign(['md', 'mdx', 'markdown', 'rst'], MARKDOWN_RULES)
 
 export function fileExtension(relPath: string): string {
@@ -292,7 +361,7 @@ const BY_LINE: ReadonlySet<string> = new Set(['Visual Basic', 'Visual Basic 6', 
 export function isReadByLine(relPath: string): boolean {
   const rules = RULES_BY_EXTENSION[fileExtension(relPath)]
   if (templateLanguage(relPath) !== undefined) return false
-  return rules ? rules !== MARKDOWN_RULES && rules !== SQL_RULES : BY_LINE.has(fileTypeOf('', fileExtension(relPath))?.language ?? '')
+  return rules ? rules !== MARKDOWN_RULES && rules !== SQL_RULES && !CLAUSES.has(rules) : BY_LINE.has(fileTypeOf('', fileExtension(relPath))?.language ?? '')
 }
 
 /** Definitions in a file, in line order. Lines inside fenced code blocks of Markdown are skipped. */
@@ -317,7 +386,10 @@ export function extractSymbols(relPath: string, lines: readonly string[]): CodeS
     }
     if (inFence) continue
     const symbol = symbolOn(rules, line, i + 1)
-    if (symbol) symbols.push(symbol)
+    if (!symbol) continue
+    const before = symbols.at(-1)
+    if (CLAUSES.has(rules) && before?.name === symbol.name && before.kind === symbol.kind) continue
+    symbols.push(symbol)
   }
   return rules === SQL_RULES ? withPackagesAndTriggers(symbols, lines) : symbols
 }
