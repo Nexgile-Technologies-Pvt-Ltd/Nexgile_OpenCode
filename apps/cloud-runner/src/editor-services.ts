@@ -209,6 +209,9 @@ export async function isWorkspacePath(value: unknown, workspaceRoot: string): Pr
   }
 }
 
+/** What a client says about its open documents: these calls are taken in the order they came. */
+const DOCUMENT_CHANNELS: ReadonlySet<string> = new Set([RPC_CHANNELS.lsp.DID_OPEN, RPC_CHANNELS.lsp.DID_CHANGE, RPC_CHANNELS.lsp.DID_CLOSE])
+
 /** Whether `value` names the workspace's own folder. */
 async function isWorkspaceRoot(value: unknown, workspaceRoot: string): Promise<boolean> {
   if (typeof value !== 'string' || !isAbsolute(value)) return false
@@ -551,10 +554,21 @@ export function createRunnerEditorServices(options: RunnerEditorServicesOptions)
     return { args, repository: null }
   }
 
+  /** A client's last document call. The path checks take different times, and a close must not overtake an open. */
+  const lastDocumentCall = new Map<string, Promise<unknown>>()
+  const inOrder = <T>(clientId: string, call: () => Promise<T>): Promise<T> => {
+    const answer = (lastDocumentCall.get(clientId) ?? Promise.resolve()).then(call)
+    const done = answer.catch(() => undefined).then(() => {
+      if (lastDocumentCall.get(clientId) === done) lastDocumentCall.delete(clientId)
+    })
+    lastDocumentCall.set(clientId, done)
+    return answer
+  }
+
   /** The path check of step 7 in front of each channel that names a path. */
   const wrapHandler = (channel: string, handler: HandlerFn): HandlerFn => {
     if (pathsOfCall(channel, []) === null) return handler
-    return async (ctx, ...given: unknown[]) => {
+    const checked: HandlerFn = async (ctx, ...given: unknown[]) => {
       if (channel === RPC_CHANNELS.lsp.GET_STATE && await isWorkspaceRoot(given[0], workspaceRoot)) {
         return { servers: [], diagnostics: [] } satisfies LspRootState
       }
@@ -569,6 +583,7 @@ export function createRunnerEditorServices(options: RunnerEditorServicesOptions)
       if (channel !== RPC_CHANNELS.lsp.DID_OPEN || !repository) return handler(ctx, ...args)
       return { ...(await handler(ctx, ...args) as LspOpenResult), root: repository }
     }
+    return DOCUMENT_CHANNELS.has(channel) ? (ctx, ...args) => inOrder(ctx.clientId, async () => checked(ctx, ...args)) : checked
   }
 
   // launch.json's ${env:NAME}: the commands' environment, never the runner's own variables

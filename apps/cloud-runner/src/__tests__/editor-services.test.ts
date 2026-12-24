@@ -642,6 +642,22 @@ describe('a chat in the workspace\'s own folder', () => {
     expect(t.logs.filter(l => l.event === 'rpc.path_refused')).toEqual([])
   })
 
+  it('switching the chat from the repository to the folder above keeps the file open: close and open go to one server', async () => {
+    const t = setup()
+    const [web] = repositories()
+    const file = join(web, 'src', 'a.ts')
+    await t.call('c1', RPC_CHANNELS.lsp.DID_OPEN, document(file, undefined, web))
+    for (const [from, to] of [[web, ws], [ws, web], [web, ws]] as const) {
+      // As the editor sends them: the close of the old folder, and at once the open of the new one
+      const closed = t.call('c1', RPC_CHANNELS.lsp.DID_CLOSE, from, file)
+      await Promise.all([closed, t.call('c1', RPC_CHANNELS.lsp.DID_OPEN, document(file, undefined, to))])
+      expect([from, to, t.registered.lsp.attachedClients(web)]).toEqual([from, to, ['c1']])
+    }
+    const before = t.pushed.length
+    await t.call('c1', RPC_CHANNELS.lsp.DID_CHANGE, ws, file, 2, [{ text: 'const a = 3\n' }])
+    await waitFor(() => t.pushed.slice(before).some(p => p.channel === RPC_CHANNELS.lsp.DIAGNOSTICS), 'the edit to be checked')
+  })
+
   it('a file in no repository, or a link out of one, is refused as before, and nothing starts', async () => {
     const t = setup()
     const [web] = repositories()
