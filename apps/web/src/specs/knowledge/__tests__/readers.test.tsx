@@ -152,6 +152,18 @@ describe('the row of a source', () => {
     expect(row(source({ rule: 'source', people: null, you: 'known', all: null }))).not.toContain('data-knowledge-readers-you')
   })
 
+  test('SRC-2: after the connection is gone nobody reads what the source let people read, and the row says so instead of a reason of theirs', () => {
+    const gone = (you: (typeof KNOWLEDGE_READER_STANDS)[number], rule: 'source' | 'people' = 'source') => source({ rule, people: rule === 'people' ? 2 : null, you, all: null }, { state: 'disconnected' })
+    for (const you of ['known', 'no_match', 'not_read_yet'] as const) {
+      const words = textOf(row(gone(you)))
+      expect(words).toContain("Nobody sees its files now: SharePoint can't be asked any more who may open them. An Owner or Admin of the organisation can choose who reads them.")
+      expect(words).not.toContain('with your email address')
+    }
+    expect(textOf(row(gone('no_match'), { canConnect: true }))).toContain('Change this to choose who reads them.')
+    // people who were chosen read on
+    expect(row(gone('known', 'people'))).not.toContain('data-knowledge-readers-you')
+  })
+
   test('only people who manage connections change it, and see how many files nobody can read', () => {
     const readers = { rule: 'source' as const, people: null, you: 'not_read_yet' as const, all: { files: 1204, closed: 7 } }
     const admin = row(source(readers), { canConnect: true })

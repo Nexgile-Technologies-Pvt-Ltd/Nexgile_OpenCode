@@ -116,7 +116,7 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
   const alone = useOptionalCurrentOrg()?.personal === true
   const shared = alone && !source.shared ? null : sharedWords(source)
   const through = throughWords(source)
-  const none = readers && standKey(readers.you, canSetReaders)
+  const none = readers && standKey(readers.you, canSetReaders, isLetGo(source) && source.state !== 'removing' && readers.rule === 'source')
   const system = systemOf(source.kind) ?? source.name
   const copied = open?.counts ?? null
   const counts = isCounting(source)

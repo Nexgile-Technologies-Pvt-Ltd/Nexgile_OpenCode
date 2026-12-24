@@ -73,8 +73,12 @@ const STANDS: Readonly<Record<Exclude<KnowledgeReaderStand, 'known'>, string>> =
   address_not_verified: 'specs.knowledge.readers.you.notVerified',
   not_read_yet: 'specs.knowledge.readers.you.notReadYet',
 }
-/** Why the person who looks sees none of the files; null when they are one of the readers. Who may change the list is not sent to somebody else. */
-export function standKey(stand: KnowledgeReaderStand, canChange: boolean): string | null {
+/**
+ * Why the person who looks sees none of the files; null when they are one of the readers. Who may change the list is not sent to somebody else.
+ * `closed`: the source that says who reads them cannot be asked any more, so nobody does, also who could before.
+ */
+export function standKey(stand: KnowledgeReaderStand, canChange: boolean, closed = false): string | null {
+  if (closed) return canChange ? 'specs.knowledge.readers.you.letGoManager' : 'specs.knowledge.readers.you.letGo'
   if (stand === 'known') return null
   return stand === 'not_chosen' && canChange ? 'specs.knowledge.readers.you.notChosenManager' : STANDS[stand]
 }
