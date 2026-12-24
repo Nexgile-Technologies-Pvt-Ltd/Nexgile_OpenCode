@@ -140,6 +140,13 @@ export function javaProxyOptions(url: string, inherited = ''): string {
   ].filter(Boolean).join(' ');
 }
 
+/**
+ * proxy.golang.org hands larger modules (and Go's own toolchains) out from storage.googleapis.com, a host that serves
+ * anybody's files and so is not on the allow list. With `|`, unlike Go's default `,`, any error makes Go fetch the module
+ * from its repository instead (github.com is on the list); sum.golang.org still checks what it got.
+ */
+export const GO_PROXY = 'https://proxy.golang.org|direct';
+
 export function proxyEnv(url: string, inherited: Readonly<Record<string, string | undefined>> = process.env): Record<string, string> {
   const noProxy = 'localhost,127.0.0.1,::1';
   return {
@@ -151,6 +158,7 @@ export function proxyEnv(url: string, inherited: Readonly<Record<string, string 
     // Node 24+ fetch and https follow HTTP(S)_PROXY with this set
     NODE_USE_ENV_PROXY: '1',
     JAVA_TOOL_OPTIONS: javaProxyOptions(url, inherited.JAVA_TOOL_OPTIONS),
+    GOPROXY: inherited.GOPROXY?.trim() || GO_PROXY,
     // Lets tools and the agent see that they are sandboxed
     NEXGILE_SANDBOX_NETWORK: 'limited',
   };

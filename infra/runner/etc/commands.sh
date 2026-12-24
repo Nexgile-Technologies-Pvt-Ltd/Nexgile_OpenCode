@@ -16,6 +16,9 @@ export PATH
 unset PYTHONNOUSERSITE
 # node-gyp builds native add-ons with the headers of the image's Node.js; a workspace does not reach nodejs.org
 export npm_config_nodedir="${npm_config_nodedir:-/opt/node}"
+# Go fetches a module that its proxy keeps at storage.googleapis.com, which a workspace does not reach, from the module's
+# own repository instead (GO_PROXY in sandbox/backends.ts)
+export GOPROXY="${GOPROXY:-https://proxy.golang.org|direct}"
 # Java reads no proxy variable. Most commands come with these options (javaProxyOptions in sandbox/backends.ts); Claude's
 # own sandbox sets the variables only.
 if [ -n "${HTTPS_PROXY:-}" ] && [ "${JAVA_TOOL_OPTIONS#*proxyHost}" = "${JAVA_TOOL_OPTIONS:-}" ]; then

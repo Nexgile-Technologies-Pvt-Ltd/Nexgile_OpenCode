@@ -1310,8 +1310,18 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       resizeObserver.observe(content)
     }
 
+    // The room for the messages changes too: the terminal opens below them, the message box grows. The browser keeps
+    // `scrollTop` then, which would leave the end of the chat hidden, so a chat at its end goes on standing there.
+    const viewportObserver = new ResizeObserver(() => {
+      if (totalTurnCountRef.current === 0) return
+      if (isFocusedPanelRef.current && !isStickToBottomRef.current) return
+      viewport.scrollTop = viewport.scrollHeight
+    })
+    viewportObserver.observe(viewport)
+
     return () => {
       resizeObserver.disconnect()
+      viewportObserver.disconnect()
       if (debounceTimer) clearTimeout(debounceTimer)
     }
   }, [session?.id])

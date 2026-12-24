@@ -6,7 +6,7 @@ import { describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { buildSandboxPlan, buildSeatbeltProfile, claudeSdkSupportOnLinux, javaProxyOptions, seatbeltPaths, toWslPath, type SandboxPlanInput } from '../backends.ts'
+import { buildSandboxPlan, buildSeatbeltProfile, claudeSdkSupportOnLinux, javaProxyOptions, proxyEnv, seatbeltPaths, toWslPath, type SandboxPlanInput } from '../backends.ts'
 import { DEFAULT_SANDBOX_SETTINGS, isHostAllowed, normalizeDomainPattern, normalizeSandboxSettings } from '../settings.ts'
 import { inboundFolderName, statusFor, sensitivePaths } from '../session-sandbox.ts'
 import { planClaudeSdkSandbox } from '../claude-sdk.ts'
@@ -317,6 +317,14 @@ describe('Claude Agent SDK Bash', () => {
   it('Settings explains when Claude sessions have no Bash tool', () => {
     const status = statusFor(on, { ...linux, claudeSdk: { supported: false, reason: 'needs socat' } })
     expect(status).toMatchObject({ active: true, reason: 'needs socat' })
+  })
+})
+
+describe('proxyEnv', () => {
+  it('lets Go take a module from its repository when its proxy sends it to a host that is not allowed', () => {
+    // `|` falls back after any error, Go's own default (`,`) only after "not found"
+    expect(proxyEnv('http://127.0.0.1:3128', {}).GOPROXY).toBe('https://proxy.golang.org|direct')
+    expect(proxyEnv('http://127.0.0.1:3128', { GOPROXY: 'https://goproxy.example.test' }).GOPROXY).toBe('https://goproxy.example.test')
   })
 })
 

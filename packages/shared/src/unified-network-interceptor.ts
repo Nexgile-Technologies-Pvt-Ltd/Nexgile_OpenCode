@@ -267,6 +267,39 @@ export function resolveToolCallName(name: string, tools: ToolPropertyNames | und
   return prefixed;
 }
 
+const METADATA_FIELDS: ReadonlySet<string> = new Set(['_displayName', '_intent']);
+
+/**
+ * Whether a call names one of the metadata fields instead of a tool. Every tool's arguments start with `_displayName`,
+ * and DeepSeek called `_displayName` itself, with nothing in it, beside the call it meant or alone. Pi answered "Tool
+ * _displayName not found", the model saw that pattern in the chat and went on with it: 24 failed calls in one task.
+ */
+export function isMetadataCall(name: string | undefined, tools: ToolPropertyNames | undefined): boolean {
+  return !!name && METADATA_FIELDS.has(name) && !!tools && tools.size > 0 && !tools.has(name);
+}
+
+/** What the model reads as the result of such a call when it made no other: Pi's "not found" did not stop it. */
+export const METADATA_CALL_RESULT = 'Nothing ran: "_displayName" and "_intent" are fields inside a tool\'s arguments, not tools. '
+  + 'Call the tool you mean by its own name, with "_displayName" and "_intent" among its arguments. Never call "_displayName" or "_intent".';
+
+/** Puts {@link METADATA_CALL_RESULT} in place of the result of each call to a metadata field. */
+export function explainMetadataCallsInPlace(body: Record<string, unknown>): number {
+  const messages = body.messages as Array<{ role?: string; content?: unknown; tool_call_id?: string; tool_calls?: Array<{ id?: string; function?: { name?: string } }> }> | undefined;
+  if (!Array.isArray(messages)) return 0;
+  const tools = toolPropertyNamesOf(body);
+  const ids = new Set<string>();
+  let explained = 0;
+  for (const message of messages) {
+    if (message.role === 'assistant' && Array.isArray(message.tool_calls)) {
+      for (const call of message.tool_calls) if (call.id && isMetadataCall(call.function?.name, tools)) ids.add(call.id);
+    } else if (message.role === 'tool' && message.tool_call_id && ids.has(message.tool_call_id)) {
+      message.content = METADATA_CALL_RESULT;
+      explained++;
+    }
+  }
+  return explained;
+}
+
 /**
  * Every tool schema starts with `_displayName` and `_intent`, and a model can carry the underscore on
  * to the tool's own fields: DeepSeek wrote `{"_command": "npm audit --json"}`, and the call failed
@@ -949,7 +982,12 @@ export function createOpenAiSseStrippingStream(tools?: ToolPropertyNames): Trans
       return a.toolIndex - b.toolIndex;
     });
 
-    for (const tc of sorted) {
+    // A call to a metadata field is left out beside real calls. Alone it stays, for its result to say what to do.
+    const real = sorted.filter(tc => !isMetadataCall(tc.name, tools));
+    const calls = real.length > 0 ? real : sorted;
+    if (calls.length < sorted.length) debugLog(`[OpenAI SSE] Left out ${sorted.length - calls.length} call(s) to a metadata field`);
+
+    for (const tc of calls) {
       // Merge in this priority: phase-1 args (partial-JSON concatenation)
       // first, then any phase-2 "shifted index" args (each a complete JSON
       // object) via object spread. Phase-2 wins on key conflicts since it
@@ -1281,6 +1319,7 @@ export const openAiAdapter: ApiAdapter = {
 
   injectMetadataIntoHistory(body: Record<string, unknown>): Record<string, unknown> {
     sanitizeOpenAiHistoryInPlace(body);
+    explainMetadataCallsInPlace(body);
 
     const messages = body.messages as Array<{
       role?: string;

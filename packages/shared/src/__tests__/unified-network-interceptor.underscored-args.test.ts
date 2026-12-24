@@ -121,6 +121,46 @@ describe('a tool argument written with the metadata underscore (`_command`)', ()
     expect(JSON.parse(unchanged.function.arguments)).toEqual({ _command: 'npm audit --json', timeout: 120 });
   });
 
+  // DeepSeek called `_displayName` itself, 24 times in one task, each a failed row in the chat
+  describe('a call to a metadata field instead of a tool', () => {
+    const call = (index: number, id: string, name: string, args: string) => data({ choices: [{ index: 0, delta: { tool_calls: [{ index, id, type: 'function', function: { name, arguments: args } }] } }] });
+    const end = [data({ choices: [{ index: 0, finish_reason: 'tool_calls', delta: {} }] }), 'data: [DONE]\n\n'];
+    const names = (out: string) => events(out).flatMap(e => e.choices?.[0]?.delta?.tool_calls ?? []).map((c: any) => c.function.name);
+    const tools = () => mod.toolPropertyNamesOf(chatRequest);
+
+    it('is left out beside the calls the model meant', async () => {
+      const out = await run(mod.createOpenAiSseStrippingStream(tools()), [
+        call(0, 'call_0', '_displayName', '{}'),
+        call(1, 'call_1', 'bash', JSON.stringify({ _displayName: 'List', _intent: 'List files', command: 'ls' })),
+        call(2, 'call_2', '_intent', ''),
+        ...end,
+      ]);
+      expect(names(out)).toEqual(['bash']);
+      expect(events(out).at(-1).choices[0].finish_reason).toBe('tool_calls');
+    });
+
+    it('stays when it is the only call, so the turn goes on, and when a tool really has that name', async () => {
+      expect(names(await run(mod.createOpenAiSseStrippingStream(tools()), [call(0, 'call_0', '_displayName', '{}'), ...end]))).toEqual(['_displayName']);
+      const own = mod.toolPropertyNamesOf({ tools: [...chatRequest.tools, { type: 'function', function: { name: '_intent', parameters: { properties: { x: {} } } } }] });
+      expect(names(await run(mod.createOpenAiSseStrippingStream(own), [call(0, 'c0', '_intent', '{"x":1}'), call(1, 'c1', 'bash', '{"command":"ls"}'), ...end]))).toEqual(['_intent', 'bash']);
+    });
+
+    it('its result tells the model to call the tool itself; other results stay as they are', () => {
+      const body = {
+        ...structuredClone(chatRequest),
+        messages: [
+          { role: 'user', content: 'Build it' },
+          { role: 'assistant', content: null, tool_calls: [{ id: 'a', type: 'function', function: { name: '_displayName', arguments: '{}' } }] },
+          { role: 'tool', tool_call_id: 'a', content: 'Tool _displayName not found' },
+          { role: 'assistant', content: null, tool_calls: [{ id: 'b', type: 'function', function: { name: 'bash', arguments: '{"command":"ls"}' } }] },
+          { role: 'tool', tool_call_id: 'b', content: 'main.go' },
+        ],
+      };
+      const sent = mod.openAiAdapter.injectMetadataIntoHistory(body) as unknown as typeof body;
+      expect(sent.messages.filter(m => m.role === 'tool').map(m => m.content)).toEqual([mod.METADATA_CALL_RESULT, 'main.go']);
+    });
+  });
+
   it('Anthropic: the restored input is what the tool gets', async () => {
     const tools = mod.toolPropertyNamesOf({ tools: [{ name: 'Bash', input_schema: { properties: { _displayName: {}, _intent: {}, command: {} } } }] });
     const sse = [

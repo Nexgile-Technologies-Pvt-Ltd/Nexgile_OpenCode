@@ -14,6 +14,7 @@
  * - the connection drops the way WEB-05's reconnect test drops it (every socket closed with 4108 for 20 s) while the
  *   terminal prints: once back, the screen shows each line once, none missing; then the workspace is deleted while
  *   the terminal has the keyboard, and the app's own page load to the list leaves without "Leave site?";
+ * - a chat that stands at its end still shows its last line once the terminal takes the room below it;
  * - a runner without the terminal's and the Browser panel's channels (their names taken out of the handshake the
  *   page receives): no terminal or browser button, and no console error.
  */
@@ -290,6 +291,31 @@ test.describe('the terminal in the web app (WEB-08)', () => {
       return { content: 'The dev server runs on port 3000.' }
     }, { reply: 'OK.' })
     await devServerLinkOpensInBrowserPanel(page, org, { fakeGithub, model }, cue, { tabTimeout: 120_000, shots: 'dev-server' })
+  })
+
+  test('a chat that stands at its end still shows its last line once the terminal opens below it', async ({ page, org, fakeGithub, scriptedModel }) => {
+    test.setTimeout(240_000)
+    const model = await scriptedModel(body => (
+      askedBy(body) === 'chat' && lastUserText(body).includes('EVERY_FLAG')
+        ? { content: `${Array.from({ length: 60 }, (_, i) => `- flag ${i + 1}`).join('\n')}\n\nThat was the last flag.` }
+        : undefined
+    ), { reply: 'OK.' })
+    await createReadyWorkspace(page, org, { fakeGithub, model })
+    await newChat(page)
+    await page.locator('[contenteditable="true"]').first().click()
+    await page.keyboard.type('EVERY_FLAG')
+    await page.keyboard.press('Enter')
+    const lastLine = page.getByText('That was the last flag.')
+    await expect(lastLine).toBeInViewport({ timeout: 60_000 })
+    await openTerminal(page)
+    await expect(lastLine).toBeInViewport()
+    // Read further up, the chat stays where the person left it
+    const firstLine = page.getByText('flag 1', { exact: true })
+    await firstLine.scrollIntoViewIfNeeded()
+    await page.getByRole('button', { name: en('terminal.togglePane'), exact: true }).click()
+    await expect(page.locator('[data-terminal]')).toHaveCount(0)
+    await expect(firstLine).toBeInViewport()
+    await expect(lastLine).not.toBeInViewport()
   })
 
   test('a runner without the terminal\'s and the Browser panel\'s channels: no button for them, no console error', async ({ page, org, fakeGithub, fakeModel }) => {
