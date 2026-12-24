@@ -18,7 +18,7 @@ import { CONFIG_DIR } from '../config/paths.ts';
 import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
 import { startEgressProxy, type EgressDecision, type EgressPortRoute, type EgressProxy } from './egress-proxy.ts';
 import { applyForcedSandboxSettings, egressPortAllowed, isHostAllowed, isSandboxForced, readSandboxSettings, SANDBOX_BASH_ENV_ENV, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
-import { gitWriteFolders } from './git-folders.ts';
+import { gitWriteFolders, threadWorktreeTop } from './git-folders.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
 
 export interface SandboxStatus {
@@ -427,7 +427,7 @@ export class SessionSandbox {
     for (const bind of this.extraBinds()) (bind.writable ? writable : readable).push(bind.path);
     const git = this.cloudGitPaths(workingDir);
     if (!extra.cwdReadOnly) writable.push(...git.writable);
-    readable.push(...git.readable);
+    readable.push(...git.readable, ...this.worktreePaths(workingDir));
     const keep = [...writable, ...readable];
     const hidden = this.hiddenPaths(keep).map(p => ({ path: p, isDirectory: statSync(p).isDirectory() }));
 
@@ -505,7 +505,8 @@ export class SessionSandbox {
 
   /**
    * Paths for SDK sandboxes: what to keep writable, what to hide, and what to let through inside a hidden folder
-   * (`readable`: the extra binds and, in the cloud, the thread commit hooks and the agent's guides; writable binds are in both lists).
+   * (`readable`: the extra binds, the worktree around a thread that works in one of its subfolders and, in the cloud,
+   * the thread commit hooks and the agent's guides; writable binds are in both lists).
    */
   pathPolicy(cwd: string): { writable: string[]; hidden: string[]; readable: string[] } {
     const writable = [resolve(cwd), ...this.additionalWritable()];
@@ -518,7 +519,7 @@ export class SessionSandbox {
     }
     const git = this.cloudGitPaths(resolve(cwd));
     writable.push(...git.writable);
-    readable.push(...git.readable);
+    readable.push(...git.readable, ...this.worktreePaths(resolve(cwd)));
     const hidden = this.hiddenPaths([...writable, ...readable]);
     return { writable, hidden, readable };
   }
@@ -540,6 +541,12 @@ export class SessionSandbox {
       writable: gitWriteFolders(workingDir).filter(path => !overlapsAny(path, hidden)),
       readable: ['thread-hooks', 'docs'].map(name => resolve(configDir, name)).filter(path => existsSync(path)),
     };
+  }
+
+  /** Read-only, the rest of the thread's worktree around a working directory that is one of its subfolders. */
+  private worktreePaths(workingDir: string): string[] {
+    const top = threadWorktreeTop(workingDir, this.options.configDir ?? CONFIG_DIR);
+    return top ? [top] : [];
   }
 
   /** Every path this sandbox hides, whether it exists or not, resolved. */

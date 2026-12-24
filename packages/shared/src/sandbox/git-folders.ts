@@ -11,7 +11,7 @@
  * Only what exists is returned, resolved; nothing when the folder is in no repository or `.git` is unreadable.
  */
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 function real(path: string): string {
   try {
@@ -83,6 +83,19 @@ export function gitWriteFolders(cwd: string): string[] {
   }
   const within = (path: string) => path === top || path.startsWith(`${top}${sep}`)
   return [...new Set(folders)].filter(path => !within(path))
+}
+
+/**
+ * The top of the thread worktree that `cwd` is a folder of (`<config>/worktrees/<name>` for `<name>/services/orders`,
+ * where a workstream in a repository's subfolder works), or null when `cwd` is the top itself or no worktree's folder.
+ * The sandbox hides the config folder, so without the top a command would find no repository around its folder.
+ */
+export function threadWorktreeTop(cwd: string, configDir: string): string | null {
+  const base = resolve(configDir, 'worktrees')
+  const [name, ...below] = relative(base, resolve(cwd)).split(sep)
+  if (!name || name === '..' || isAbsolute(name) || below.length === 0) return null
+  const top = join(base, name)
+  return isDirectory(top) ? top : null
 }
 
 /**

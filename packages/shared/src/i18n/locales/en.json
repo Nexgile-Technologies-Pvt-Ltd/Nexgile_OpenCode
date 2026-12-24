@@ -3640,7 +3640,7 @@
   "newProject.resumeDraft": "Resume draft",
   "newProject.resumeDraftNamed": "Resume draft {{name}}",
   "newProject.threadsOpenPrs": "Threads open pull requests on GitHub",
-  "newProject.threadsOpenPrsHint": "Threads may open pull requests on their own. Unticked, a thread opens one only when you ask. Needs the GitHub CLI (gh), installed and signed in.",
+  "newProject.threadsOpenPrsHint": "Threads may open pull requests on their own. Switched off, a thread opens one only when you ask. Needs the GitHub CLI (gh), installed and signed in.",
   "newProject.title": "New workstream",
   "newProject.untitled": "Untitled workstream",
   "notifications.agentQuestion": "The agent asks you a question",

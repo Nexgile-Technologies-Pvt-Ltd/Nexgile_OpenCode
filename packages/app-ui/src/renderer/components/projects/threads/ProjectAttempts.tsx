@@ -19,6 +19,7 @@ import { ArrowLeft, Check, Columns3, Play, Plus, Split, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
 import { Button } from '@/components/ui/button'
+import { useAppShellContext } from '@/context/AppShellContext'
 import { formatUsd } from '@nexgile/shared/projects/usage'
 import { attemptRunsOn, attemptThreads, attemptsTotal, sideBySideCandidates, type AttemptsCard, type SideBySideColumn } from '@nexgile/shared/threads/attempts'
 import { usd } from '@nexgile/shared/threads/waits'
@@ -115,7 +116,8 @@ export function AttemptsCardView({ card, decisions, threads, onAction, onOpen, o
       <p className="text-label-sm text-tertiary" data-testid="attempts-basis">
         {[
           total !== undefined ? t('threads.attempts.total', { usd: dollars(total) }) : undefined,
-          t(BASIS_KEYS[card.basis.kind], { count: card.basis.count }),
+          // A provider whose prices are not known has no estimate, so nothing says what one is based on
+          card.attempts.some(attempt => attempt.expectedCostUsd !== undefined) ? t(BASIS_KEYS[card.basis.kind], { count: card.basis.count }) : undefined,
         ].filter(Boolean).join(' ')}
       </p>
       {card.budgetUsd ? <p className="text-label-sm text-tertiary" data-testid="attempts-budget">{t('threads.attempts.budget', { budget: usd(card.budgetUsd) })}</p> : null}
@@ -265,8 +267,11 @@ function SideBySideColumnView({ workspaceId, projectSlug, thread, column, onOpen
   const [keeping, setKeeping] = useState(false)
   const attempt = thread.attempt
   const canKeep = !!attempt && !attempt.keptAt && !thread.resolvedAt
-  const runsOn = thread.profile?.connection
-  const spent = column?.costUsd ?? thread.budget?.spentUsd
+  const { llmConnections } = useAppShellContext()
+  const connection = thread.profile?.connection
+  const runsOn = llmConnections.find(c => c.slug === connection)?.name ?? connection
+  // Nothing counted is not $0.00: the provider's prices are not known, or it has not begun
+  const spent = column?.costUsd || thread.budget?.spentUsd || undefined
   const report = column?.report
   const keep = async () => {
     setKeeping(true)
@@ -350,7 +355,8 @@ function Changes({ column }: { column?: SideBySideColumn }) {
       <ul className="space-y-0.5" aria-label={t('threads.sideBySide.files', { count: files.length })}>
         {files.map(file => (
           <li key={file.path} className="flex items-baseline gap-2 font-mono text-label-sm" data-file={file.path}>
-            <span className="min-w-0 flex-1 truncate" title={file.path}>{file.path}</span>
+            {/* A long path is cut at its start, so that the file's name stays */}
+            <span className="min-w-0 flex-1 truncate text-left [direction:rtl]" title={file.path}><bdi>{file.path}</bdi></span>
             <span aria-label={t('threads.sideBySide.counts', { added: file.added, removed: file.removed })}>
               <span className="text-success">+{file.added}</span> <span className="text-destructive">−{file.removed}</span>
             </span>

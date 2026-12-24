@@ -658,7 +658,7 @@ export const StartThreadSchema = z.object({
   task: z.string().min(1).describe('The thread\'s brief in your words: what to do, where, and how to know it is done'),
   message_id: z.string().optional().describe('The person\'s message this thread is for: the entry="…" of their <event source="person">. Its card sits under that message.'),
   done_when: z.array(z.string().min(1).max(200)).max(10).optional().describe('How its result is checked, one short line each, only from the person\'s words'),
-  mode: z.string().optional().describe('The mode it runs in. Absent: code. "chat" answers or explores without changing any file.'),
+  mode: z.string().optional().describe('The mode it runs in. "chat": it only answers, looks into or reviews something and is to change no file (a survey, anything the person called read-only). Absent: code, which is expected to change files.'),
   waits_for: z.array(z.string()).max(10).optional().describe('Ids of threads of this project it waits for (at most 10): it starts once each has finished, its worktree from their branches'),
   budget: z.union([z.number(), z.string()]).optional().describe('Its budget in USD, only when the person gave one ("$5" or 5): at it, it stops and asks the person to approve more'),
   repositories: z.array(z.string().min(1)).max(5).optional().describe('Only when one task changes several of the project\'s repositories (an API and the app that calls it): each a git repository in the project\'s folder, by its path (relative to the project\'s folder, or full). The thread gets a worktree and branch in each and opens a linked pull request in each it changed. The first is its own folder when the project\'s folder is not a repository itself.'),
@@ -706,7 +706,7 @@ const CardThreadSchema = z.object({
   task: z.string().min(1).describe('The thread\'s brief in your words: what to do, where, and how to know it is done'),
   waits_for: z.array(z.string()).max(10).optional().describe('plan_threads only: keys of threads on the same card it waits for'),
   done_when: z.array(z.string().min(1).max(200)).max(10).optional().describe('How its result is checked, one short line each, only from the person\'s words'),
-  mode: z.string().optional().describe('The mode it runs in. Absent: code. "chat" answers or explores without changing any file.'),
+  mode: z.string().optional().describe('The mode it runs in. "chat": it only answers, looks into or reviews something and is to change no file (a survey, anything the person called read-only). Absent: code, which is expected to change files.'),
   budget: z.union([z.number(), z.string()]).optional().describe('Its budget in USD, only when the person gave one ("$5" or 5): at it, it stops and asks the person to approve more'),
 });
 

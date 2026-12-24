@@ -233,6 +233,15 @@ describe.if(posix)('the session sandbox\'s paths for a commit', () => {
     expect(cloud.writable).toEqual(expect.arrayContaining([worktree, join(repo, '.git', 'worktrees', 't1'), join(repo, '.git')]))
     expect(cloud.readable).toEqual([join(config, 'thread-hooks'), join(config, 'docs')])
     for (const path of [...cloud.writable, ...cloud.readable]) expect(cloud.hidden).not.toContain(path)
+
+    // A workstream in a subfolder of the repository: its thread reads the rest of its worktree, and no other one's
+    const orders = join(worktree, 'services', 'orders')
+    mkdirSync(orders, { recursive: true })
+    const below = sandbox.pathPolicy(orders)
+    expect(below.readable).toContain(worktree)
+    expect(below.writable).toContain(orders)
+    expect(below.writable).not.toContain(worktree)
+    expect(sandbox.pathPolicy(join(config, 'worktrees')).readable).toEqual(cloud.readable)
     void sandbox.dispose()
   })
 })
@@ -301,6 +310,24 @@ bwrap('a commit in a thread worktree, under bubblewrap', () => {
     expect(code).toBe(0)
     expect(git(worktree, 'log', '-1', '--format=%B')).toBe('add cloud.txt\n\nNexgile-Thread: t1')
     expect(git(repo, 'log', '-1', '--format=%s', 'nexgile/t1')).toBe('add cloud.txt')
+  }, 30_000)
+
+  it('in the cloud a thread in a subfolder of its worktree commits too, reads the folders beside it and cannot write them', async () => {
+    process.env[SANDBOX_REQUIRED_ENV] = '1'
+    mkdirSync(join(worktree, 'services', 'orders'), { recursive: true })
+    writeFileSync(join(worktree, 'services', 'shared.txt'), 'shared\n')
+    git(repo, 'worktree', 'add', '-q', '-b', 'nexgile/t2', join(config, 'worktrees', 't2'))
+    const cwd = join(worktree, 'services', 'orders')
+    const sandbox = newSandbox('commit-subfolder')
+    const wrapped = await sandbox.wrapShellCommand(`cat ../shared.txt && echo change > sub.txt && git add sub.txt && git commit -q -m "add sub.txt" && echo committed; echo no > ../shared.txt; ls ${join(config, 'worktrees')} | sed 's/^/worktree /'`, cwd)
+    const { out } = await sh(wrapped.command, cwd, { ...wrapped.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' })
+    await sandbox.dispose()
+    expect(out).toContain('shared\n')
+    expect(out).toContain('committed')
+    expect(out).toContain('Read-only file system')
+    expect(out).toContain('worktree t1')
+    expect(out).not.toContain('worktree t2')
+    expect(git(worktree, 'log', '-1', '--format=%s')).toBe('add sub.txt')
   }, 30_000)
 
   it('without the forced mode the repository\'s git folder stays read-only, so the same commit fails', async () => {

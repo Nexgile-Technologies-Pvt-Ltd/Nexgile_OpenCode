@@ -49,6 +49,7 @@ import { threadState } from '@nexgile/shared/threads/state'
 import { ThreadColorStripe } from './ProjectOverview'
 import { ThreadCardChecks } from './ThreadChecks'
 import { ThreadBudgetLine } from './ThreadWaits'
+import { TextWithCode } from './TextWithCode'
 import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
 import { ThreadFolderGrants, ThreadFolderRequest, ThreadFoldersLine } from './ThreadFolders'
 import { RewindToHere, ThreadRewoundLine } from './ThreadRewind'
@@ -703,6 +704,7 @@ function ThreadInsightsPanel({ workspaceId, projectSlug, thread, runNow }: { wor
           {insights ? t('threads.insights.again') : t('threads.insights.run')}
         </Button>
       </div>
+      {!insights && !running && !error && <p className="text-label-sm text-secondary">{t('threads.insights.runHint')}</p>}
       {running && (
         <div className="flex items-center gap-2 text-label text-tertiary" role="status">
           <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
@@ -721,8 +723,8 @@ function ThreadInsightsPanel({ workspaceId, projectSlug, thread, runNow }: { wor
               <ol className="list-decimal space-y-1 pl-5" data-testid="thread-insights-points">
                 {insights.points.map((point, index) => (
                   <li key={index}>
-                    <div>{point.text}</div>
-                    {point.evidence && <div className="text-label-sm text-secondary">{t('threads.insights.evidence', { evidence: point.evidence })}</div>}
+                    <div><TextWithCode text={point.text} /></div>
+                    {point.evidence && <div className="text-label-sm text-secondary"><TextWithCode text={t('threads.insights.evidence', { evidence: point.evidence })} /></div>}
                   </li>
                 ))}
               </ol>
@@ -731,7 +733,7 @@ function ThreadInsightsPanel({ workspaceId, projectSlug, thread, runNow }: { wor
           {change && (
             <div className="space-y-1" data-testid="thread-insights-change">
               <h4 className="text-label-sm font-medium text-secondary">{t('threads.insights.change')}</h4>
-              {change.why && <div className="text-secondary">{t('threads.insights.changeWhy', { why: change.why })}</div>}
+              {change.why && <div className="text-secondary"><TextWithCode text={t('threads.insights.changeWhy', { why: change.why })} /></div>}
               {change.find ? (
                 <div aria-label={t('threads.insights.diff')} className="space-y-1 font-mono text-label-sm">
                   <div className="whitespace-pre-wrap rounded bg-destructive/10 px-2 py-1 line-through">{change.find}</div>
@@ -755,7 +757,7 @@ function ThreadInsightsPanel({ workspaceId, projectSlug, thread, runNow }: { wor
           {insights.memory && (
             <div className="space-y-1" data-testid="thread-insights-memory">
               <h4 className="text-label-sm font-medium text-secondary">{t('threads.insights.memory')}</h4>
-              <div>{insights.memory}</div>
+              <div><TextWithCode text={insights.memory} /></div>
               {insights.rememberedAt ? (
                 <div className="text-label-sm text-tertiary" role="status" data-testid="thread-insights-remembered">{t('threads.insights.remembered')}</div>
               ) : (

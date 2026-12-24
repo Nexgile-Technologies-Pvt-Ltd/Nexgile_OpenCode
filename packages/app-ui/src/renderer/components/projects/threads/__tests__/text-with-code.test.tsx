@@ -24,8 +24,14 @@ describe('TextWithCode', () => {
     expect(shown('`<b>`')).toBe('<code>&lt;b&gt;</code>')
   })
 
+  test('words between two stars are bold and a list has dots: a thread\'s last message can be its report', () => {
+    expect(shown('Committed as:\n\n- **Hash:** `9663d4c`\n- **Files:** two')).toBe('Committed as:\n\n• <strong class="font-semibold">Hash:</strong> <code>9663d4c</code>\n• <strong class="font-semibold">Files:</strong> two')
+    expect(shown('**Run `make` first**, then go.')).toBe('<strong class="font-semibold">Run <code>make</code> first</strong>, then go.')
+  })
+
   test('everything else stays as it was written', () => {
-    expect(shown('two\nlines, **stars** and a cut `off')).toBe('two\nlines, **stars** and a cut `off')
+    expect(shown('two\nlines, *one star* and a cut `off')).toBe('two\nlines, *one star* and a cut `off')
+    expect(shown('src/**/api/** and **/*.ts, 2 ** 3 ** 4, `a` - b')).toBe('src/**/api/** and **/*.ts, 2 ** 3 ** 4, <code>a</code> - b')
     expect(shown('``')).toBe('``')
     expect(shown('')).toBe('')
   })

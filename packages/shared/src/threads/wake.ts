@@ -182,13 +182,17 @@ function threadTable(threads: readonly ThreadRecord[]): string {
 
 /**
  * A thread's "Done when" checklist as its row says it: how many lines are met and the one it is on.
- * While it works, what it said last (`done_when_progress`) and else its last report; idle, its report.
+ * While it works, what it said last (`done_when_progress`) and else its last report; idle, its report, and what it
+ * said for a line the report does not answer (as its card shows it).
  */
 export function checklistLine(thread: Pick<ThreadRecord, 'doneWhen' | 'doneWhenProgress' | 'lastReport' | 'doneWhenSetAt' | 'running'>): string | undefined {
   const lines = thread.doneWhen
   if (lines.length === 0) return undefined
   const progress = thread.running ? thread.doneWhenProgress : undefined
-  const met = lines.filter((line, index) => progress?.met.includes(line) || threadLineMet(thread, index) === true).length
+  const met = lines.filter((line, index) => {
+    const reported = threadLineMet(thread, index)
+    return progress?.met.includes(line) || (reported ?? thread.doneWhenProgress?.met.includes(line)) === true
+  }).length
   const now = progress?.working && lines.includes(progress.working) && !progress.met.includes(progress.working) ? progress.working : undefined
   return `checklist: ${met} of ${lines.length} met${now ? `, now on: "${oneLine(cutText(now, 120))}"` : ''}`
 }

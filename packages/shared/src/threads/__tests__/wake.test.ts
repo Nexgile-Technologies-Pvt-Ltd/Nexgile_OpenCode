@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'bun:test'
 import { COORDINATOR_WAKE_TAGS as T } from '../../modes/prompts/coordinator-prompt.ts'
-import { buildCoordinatorWake, cutText, escapeWakeTags, firstOpenEventText, GOAL_MESSAGE_NOTE, personMessageText, replyContextText, threadReportEventText, WAKE_LIMITS, type CoordinatorWakeInput } from '../wake.ts'
+import { buildCoordinatorWake, checklistLine, cutText, escapeWakeTags, firstOpenEventText, GOAL_MESSAGE_NOTE, personMessageText, replyContextText, threadReportEventText, WAKE_LIMITS, type CoordinatorWakeInput } from '../wake.ts'
 import { buildThreadFirstMessage } from '../thread-prompt.ts'
 import type { ProjectChatEntry, ThreadRecord } from '../types.ts'
 
@@ -206,5 +206,22 @@ describe('a reply in the project chat', () => {
 
   it('a message with no reply reads as before', () => {
     expect(personMessageText(person('msg_3', 'Hello'))).toBe('Hello')
+  })
+})
+
+describe('checklistLine', () => {
+  const lines = ['The class exists', 'Its test exists']
+  const report = (doneWhen: { line: string; met: boolean; how: string }[]) =>
+    ({ at: '2026-11-10T11:00:00.000Z', report: { outcome: 'finished', summary: 'Committed', asked: '', did: '', assumed: [], couldNotReach: [], doneWhen } }) as ThreadRecord['lastReport']
+
+  it('keeps what an idle thread said it met when its newer report does not answer the lines, as its card does', () => {
+    const progress = { met: lines, at: '2026-11-10T10:00:00.000Z' }
+    expect(checklistLine(thread({ doneWhen: lines, running: false, doneWhenProgress: progress, lastReport: report([]) }))).toBe('checklist: 2 of 2 met')
+  })
+
+  it('lets a report that says a line is not met win over the earlier word', () => {
+    const progress = { met: lines, at: '2026-11-10T10:00:00.000Z' }
+    const last = report([{ line: lines[0]!, met: true, how: 'read' }, { line: lines[1]!, met: false, how: '' }])
+    expect(checklistLine(thread({ doneWhen: lines, running: false, doneWhenProgress: progress, lastReport: last }))).toBe('checklist: 1 of 2 met')
   })
 })
