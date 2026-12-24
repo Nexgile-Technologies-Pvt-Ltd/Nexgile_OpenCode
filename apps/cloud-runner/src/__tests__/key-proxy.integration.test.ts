@@ -60,6 +60,7 @@
  *
  * Linux only (`/proc`, gcore). About two minutes.
  */
+import { dlopen, FFIType } from 'bun:ffi'
 import { afterAll, describe, expect, it } from 'bun:test'
 import { generateKeyPairSync, randomInt } from 'node:crypto'
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -147,35 +148,49 @@ function formsIn(haystack: Buffer, key: string): string[] {
   return keyForms(key).filter(f => haystack.includes(f.bytes)).map(f => f.form)
 }
 
-/** What a core dump of `pid` (it keeps running) holds: which of `needles` (by name), and the key proxy tokens. */
+/** What a core dump of `pid` (it keeps running) holds: which of `needles` (by name), and the key proxy tokens. `bytes` is how much of it was searched. */
 async function scanCoreDump(pid: number, needles: Array<{ form: string; bytes: Buffer }>): Promise<{ bytes: number; found: string[]; tokens: string[] }> {
   const dir = mkdtempSync(join(tmpdir(), 'run20-core-'))
   made.push(dir)
+  // The Claude CLI asks the kernel to leave its memory out of its dumps (filter 0x10), and gcore obeys: with that, a
+  // dump of 0.5 MB held nothing to search. 0x33 is the kernel's default.
+  writeFileSync(`/proc/${pid}/coredump_filter`, '0x33')
   const proc = Bun.spawn([gcore!, '-o', join(dir, 'core'), String(pid)], { stdout: 'pipe', stderr: 'pipe' })
   const code = await proc.exited
   const file = readdirSync(dir).find(name => name.startsWith('core'))
   if (code !== 0 || !file) throw new Error(`gcore exited ${code}: ${(await new Response(proc.stderr).text()).slice(-400)}`)
   const path = join(dir, file)
-  // A Bun process's dump is gigabytes: read it in pieces, each overlapping the last by the longest needle
+  // A Bun process's dump is 40 GB, nearly all of it holes for memory it reserved and never used: only what was written
+  // to the file is read, in pieces, each overlapping the last by the longest needle
+  const libc = dlopen('libc.so.6', { lseek: { args: [FFIType.i32, FFIType.i64, FFIType.i32], returns: FFIType.i64 } })
+  const SEEK_DATA = 3
+  const SEEK_HOLE = 4
   const overlap = Math.max(64, ...needles.map(n => n.bytes.length))
   const found = new Set<string>()
   const tokens = new Set<string>()
   const chunk = Buffer.alloc(32 * 1024 * 1024)
   const fd = openSync(path, 'r')
+  let bytes = 0
   try {
-    let position = 0
-    let carried = 0
-    for (;;) {
-      const read = readSync(fd, chunk, carried, chunk.length - carried, position)
-      if (read === 0) break
-      position += read
-      const view = chunk.subarray(0, carried + read)
-      for (const n of needles) if (!found.has(n.form) && view.includes(n.bytes)) found.add(n.form)
-      for (const t of view.toString('latin1').match(/nxkp_[A-Za-z0-9_-]{43}/g) ?? []) tokens.add(t)
-      carried = Math.min(overlap, view.length)
-      view.copy(chunk, 0, view.length - carried)
+    for (let hole = 0; ;) {
+      const data = Number(libc.symbols.lseek(fd, BigInt(hole), SEEK_DATA))
+      if (data < 0) break // no more data after this hole
+      hole = Number(libc.symbols.lseek(fd, BigInt(data), SEEK_HOLE))
+      let carried = 0
+      for (let position = data; position < hole;) {
+        const read = readSync(fd, chunk, carried, Math.min(chunk.length - carried, hole - position), position)
+        if (read === 0) break
+        position += read
+        bytes += read
+        const view = chunk.subarray(0, carried + read)
+        for (const n of needles) if (!found.has(n.form) && view.includes(n.bytes)) found.add(n.form)
+        for (const t of view.toString('latin1').match(/nxkp_[A-Za-z0-9_-]{43}/g) ?? []) tokens.add(t)
+        carried = Math.min(overlap, view.length)
+        view.copy(chunk, 0, view.length - carried)
+      }
     }
-    return { bytes: statSync(path).size, found: [...found], tokens: [...tokens] }
+    if (bytes < 1_000_000) throw new Error(`the core dump of ${pid} holds none of its memory (${bytes} bytes)`)
+    return { bytes, found: [...found], tokens: [...tokens] }
   } finally {
     closeSync(fd)
     rmSync(path, { force: true })
@@ -483,7 +498,8 @@ describe.skipIf(!runnable)('the key proxy on a running runner (RUN-20)', () => {
     const location = 'europe-west4'
     const host = `${location}-aiplatform.googleapis.com`
     const account = serviceAccount(projectId)
-    const model = 'gemini-2.5-flash'
+    // a model of now: a retired one is replaced by its successor before the call
+    const model = 'gemini-3.6-flash'
     let release = () => {}
     const held = new Promise<void>(resolve => { release = resolve })
     const google = await startFakeGoogle({
@@ -507,7 +523,8 @@ describe.skipIf(!runnable)('the key proxy on a running runner (RUN-20)', () => {
       const session = await conn.invoke<{ id: string }>('sessions:create', wsId, { permissionMode: 'allow-all', llmConnection: 'pi-api-key', workingDirectory: 'none' })
       let from = conn.events.length
       await conn.invoke('sessions:sendMessage', session.id, 'RUN23_HOLD please')
-      const asked = () => google.requests.find(r => r.accepted && lastGeminiUserText(r.body).includes('RUN23_HOLD'))
+      // the chat's title is asked for too, with the small model
+      const asked = () => google.requests.find(r => r.accepted && r.path.includes(`/${model}:`) && lastGeminiUserText(r.body).includes('RUN23_HOLD'))
       await until('Vertex AI asked', () => !!asked() || google.requests.some(r => !r.accepted) || sessionEvents(conn!, from, session.id).some(e => e.type === 'error' || e.type === 'complete'), Boolean, 60_000)
       expect(google.requests.filter(r => !r.accepted).map(r => r.path)).toEqual([])
       const request = asked()!
