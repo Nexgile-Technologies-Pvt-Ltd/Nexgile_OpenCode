@@ -96,7 +96,7 @@ describe.skipIf(process.platform === 'win32')('twelve repositories of a Git host
     const t = fake.state.createInstallationToken(1001, names.map(n => n.split('/')[1]!))
     const access = { token: t.token, expiresAt: t.expiresAt, repositories: names, installations: [{ token: t.token, repositories: names }], botLogin: 'nexgile-dev[bot]', commitIdentity: { name: 'b', email: 'b@x' } }
     const path = join(mkdtempSync('/tmp/rd-'), 'git.sock')
-    const broker = { get: async () => access, current: () => access, allows: (name: string) => connected.has(name.toLowerCase()) }
+    const broker = { get: async () => access, current: () => access, allows: (name: string) => connected.has(name.toLowerCase()), refused: () => false }
     socket = await startCredentialSocket({ path, broker, host, allowHttp: true })
     mkdirSync(join(dir, 'home'))
     env = { ...process.env, HOME: join(dir, 'home'), NEXGILE_GIT_CREDENTIAL_SOCKET: path, GIT_CONFIG_NOSYSTEM: '1' }
@@ -116,7 +116,7 @@ describe.skipIf(process.platform === 'win32')('twelve repositories of a Git host
   function runner(name: string, over: Partial<ReadingOptions> = {}, room?: () => { bytes: number; openBytes: number; minFiles?: number }) {
     const root = join(dir, name, 'workspace')
     mkdirSync(root, { recursive: true })
-    const broker = { get: async () => ({ token: 't', expiresAt: Date.now() + 3_600_000, repositories: names, installations: [{ token: 't', repositories: names }], botLogin: 'b', commitIdentity: { name: 'b', email: 'b@x' } }), current: () => null, allows: () => true }
+    const broker = { get: async () => ({ token: 't', expiresAt: Date.now() + 3_600_000, repositories: names, installations: [{ token: 't', repositories: names }], botLogin: 'b', commitIdentity: { name: 'b', email: 'b@x' } }), current: () => null, allows: () => true, refused: () => false }
     const checkouts = new Checkouts({
       workspaceRoot: root,
       runnerId: 'runner-1',

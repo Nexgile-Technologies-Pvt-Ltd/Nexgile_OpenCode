@@ -62,7 +62,7 @@ beforeAll(async () => {
   const t = fake.state.createInstallationToken(1001, NAMES.filter(n => n !== 'private-lib'))
   const repositories = NAMES.map(n => `acme-dev/${n}`)
   const access = { token: t.token, expiresAt: t.expiresAt, repositories, installations: [{ token: t.token, repositories }], botLogin: 'nexgile-dev[bot]', commitIdentity: { name: 'b', email: 'b@x' } }
-  broker = { get: async () => access, current: () => access, allows: (name: string) => connected.has(name.toLowerCase()) }
+  broker = { get: async () => access, current: () => access, allows: (name: string) => connected.has(name.toLowerCase()), refused: () => false }
   const sock = join(mkdtempSync('/tmp/sm-'), 'git.sock')
   socket = await startCredentialSocket({ path: sock, broker, host, allowHttp: true })
   mkdirSync(join(dir, 'home'))

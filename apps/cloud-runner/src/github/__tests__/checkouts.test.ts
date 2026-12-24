@@ -35,6 +35,7 @@ const broker = {
   },
   current: () => access,
   allows: (name: string) => connected.has(name.toLowerCase()),
+  refused: () => false,
 }
 const lines: string[] = []
 // The Git credential socket is a Unix socket that the runner's helper scripts reach by its path. The runner runs in

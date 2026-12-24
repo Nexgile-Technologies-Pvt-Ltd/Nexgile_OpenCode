@@ -543,7 +543,9 @@ Each request is one `git.credential_request` line (op, host, repository, result,
 **The helpers** (`infra/runner/bin/`, `/opt/nexgile/bin/` in the image, root-owned, 0755; `NEXGILE_GIT_HELPERS_DIR`):
 
 - `git-credential-nexgile`: Git's credential helper. `get` asks the socket; a refusal prints `quit=1`, so Git neither
-  asks another helper nor prompts, and the reason goes to stderr. `store` and `erase` do nothing.
+  asks another helper nor prompts, and the reason goes to stderr. `erase`, which Git calls when the host refused the
+  password, makes the runner ask the platform for a new token before the next `get`, at most once a minute (`github.token_refused`): the
+  App was taken off the account and installed again, for example. `store` does nothing.
 - `gh`: first on `PATH` (the image and the runner's tool environment), it asks the socket and runs the real `gh`
   (`NEXGILE_REAL_GH`, `/usr/bin/gh` in the image) with the token in that one process's environment: `GH_TOKEN` for
   github.com and `*.ghe.com`, `GH_HOST` and `GH_ENTERPRISE_TOKEN` for GitHub Enterprise Server. In development and test,

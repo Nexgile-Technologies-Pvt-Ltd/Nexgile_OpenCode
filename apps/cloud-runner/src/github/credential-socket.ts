@@ -13,6 +13,8 @@
  * - The same request for a GitLab or generic host (RUN-19) answers `{ "username": <the connection's, `nexgile` for
  *   GitLab>, "password": "<token>" }` only from the entry whose host and sub-path match and whose repositories name
  *   the repository (`GitHostTokens.forGit`); `http` only in development and test.
+ * - `{ "op": "refused", "password": "<token>" }`, what Git says when the host refused a password, answers `{}`: the broker
+ *   then asks for a new token before it gives one again (`refused`). The caller has the token already.
  * - `{ "op": "gh" }` answers `{ "token": "<token>", "host": "<host>" }`.
  * - Any other `op` (RUN-19's `api` included) is `bad_request`: the runner's GitLab client takes its token from
  *   `GitHostTokens` in the runner's own memory, so no socket hands a GitLab API token to a command.
@@ -41,6 +43,8 @@ export const MAX_CONNECTIONS = 32
 export interface CredentialSource {
   get(): Promise<GitHubAccess>
   allows(nameWithOwner: string): boolean
+  /** The host refused this token; true when a new one is asked for next. */
+  refused(token: string): boolean
 }
 
 export interface CredentialSocketOptions {
@@ -69,6 +73,7 @@ const Request = z.discriminatedUnion('op', [
     path: z.string().max(1024).optional(),
   }),
   z.strictObject({ op: z.literal('gh') }),
+  z.strictObject({ op: z.literal('refused'), password: z.string().min(1).max(MAX_REQUEST_BYTES) }),
 ])
 
 type Answer = Record<string, string | boolean>
@@ -109,6 +114,10 @@ export async function startCredentialSocket(opts: CredentialSocketOptions): Prom
       return { error: 'bad_request' }
     }
     const req = parsed.data
+    if (req.op === 'refused') {
+      opts.broker.refused(req.password)
+      return {}
+    }
     if (req.op === 'gh') {
       try {
         const access = await opts.broker.get()

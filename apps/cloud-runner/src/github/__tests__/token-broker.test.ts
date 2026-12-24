@@ -81,6 +81,30 @@ describe('GitHubTokenBroker', () => {
     expect(lines.join('\n')).not.toContain('ghs_second')
   })
 
+  // An App that is taken off the account and installed again ends its tokens at once, and pushes failed with "Invalid
+  // username or token" until the hour was over.
+  test('a token that GitHub refuses is replaced at the next question, at most once a minute', async () => {
+    let now = 1_000_000
+    const { api, calls } = fakeApi(n => credential(`ghs_number${n}_aaaaaaaaaaaaaaaaaaaaaaaa`, now + 60 * MIN))
+    const broker = new GitHubTokenBroker({ api, sessionToken: () => 'nrs_x', host, now: () => now })
+    const first = (await broker.get()).token
+    expect(broker.refused('ghs_another_one')).toBe(false)
+    expect((await broker.get()).token).toBe(first)
+    expect(broker.refused(first)).toBe(true)
+    const second = (await broker.get()).token
+    expect(second).not.toBe(first)
+    // A command that still had the old one says so late: the new one stays.
+    expect(broker.refused(first)).toBe(false)
+    // The new one is refused as well (the App has no access any more): not a request for every try of the agent.
+    expect(broker.refused(second)).toBe(false)
+    expect((await broker.get()).token).toBe(second)
+    expect(calls()).toBe(2)
+    now += MIN
+    expect(broker.refused(second)).toBe(true)
+    expect((await broker.get()).token).not.toBe(second)
+    expect(lines.join('\n')).not.toContain('ghs_number')
+  })
+
   test('one request in flight at a time', async () => {
     let release!: () => void
     const gate = new Promise<void>(r => { release = r })

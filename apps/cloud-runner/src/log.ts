@@ -63,6 +63,7 @@ export type RunnerLogEvent =
   | 'egress.relay'
   | 'egress.stopping'
   | 'github.token_refresh'
+  | 'github.token_refused'
   | 'git.credential_request'
   | 'git.credential_socket'
   | 'git.host_tokens'

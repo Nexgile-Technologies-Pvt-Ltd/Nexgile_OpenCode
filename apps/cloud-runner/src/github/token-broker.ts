@@ -16,6 +16,10 @@
  * installation token covers the repositories it was minted for), keeping the cached one if that fails. While repositories
  * are open on demand (RPO-5.1) the list has their ids too, and the token is asked for exactly those.
  *
+ * A token can end before its hour is over: somebody took the App off the account and installed it again, or GitHub
+ * revoked a token that it found in public. Git then says that its password was refused (`erase`), and `refused` makes the
+ * next `get()` ask for a new one, at most once a minute.
+ *
  * A project's repositories can be of several GitHub accounts: the platform answers one token for each installation of
  * the App. All are kept and refreshed together, and Git gets the one of the repository it asks for
  * (`tokenForRepository`); what names no repository (`gh`, the PR watcher) gets the first.
@@ -34,6 +38,8 @@ export const NO_CREDENTIALS_COPY_MESSAGE = 'This cloud workspace has no GitHub a
 export const REFRESH_BEFORE_MS = 5 * 60 * 1000
 export const MIN_BACKOFF_MS = 1_000
 export const MAX_BACKOFF_MS = 60_000
+/** A token that GitHub refuses is asked for again at most this often: the platform may answer the same one. */
+export const REFUSED_AGAIN_MS = 60_000
 
 export interface GitHubAccess {
   /** The first installation's token: what is asked for without naming a repository (`gh`) gets this one. */
@@ -91,8 +97,9 @@ export class GitHubTokenBroker {
   private connected = new Set<string>()
   /** RPO-5.1: the ids a token is asked for while repositories are open on demand; null: all the platform lists. */
   private repositoryIds: string[] | null = null
-  /** The connected list changed to one the cached token does not cover. */
+  /** The connected list changed to one the cached token does not cover, or GitHub refused the token. */
   private stale = false
+  private refusedAt = Number.NEGATIVE_INFINITY
   private readonly now: () => number
   private readonly random: () => number
 
@@ -119,6 +126,17 @@ export class GitHubTokenBroker {
   /** The last token, if any, without a request (for the status's `tokenExpiresAt`). */
   current(): GitHubAccess | null {
     return this.access
+  }
+
+  /** GitHub refused this token: when it is still the one in use, the next `get()` asks for a new one. */
+  refused(token: string): boolean {
+    const access = this.access
+    if (!access || !(access.token === token || access.installations.some(i => i.token === token))) return false
+    if (this.now() - this.refusedAt < REFUSED_AGAIN_MS) return false
+    this.refusedAt = this.now()
+    this.stale = true
+    logEvent('github.token_refused', { expiresAt: new Date(access.expiresAt).toISOString() }, 'warn')
+    return true
   }
 
   /** Whether `owner/name` is in the workspace's connected list (case-insensitive). */

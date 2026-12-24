@@ -28,12 +28,14 @@ const OTHER_TOKEN = `${TOKEN}_of_another_account`
 const access: GitHubAccess = { token: TOKEN, expiresAt: Date.now() + 3_600_000, repositories: ['acme-dev/hello-world', 'acme-labs/api'], installations: [{ token: TOKEN, repositories: ['acme-dev/hello-world'] }, { token: OTHER_TOKEN, repositories: ['Acme-Labs/api'] }], botLogin: 'nexgile-dev[bot]', commitIdentity: { name: 'b', email: 'b@x' } }
 
 let up = true
+const refused: string[] = []
 const broker: CredentialSource = {
   async get() {
     if (!up) throw new GitHubAccessError(UNAVAILABLE_MESSAGE, 'platform_unavailable')
     return access
   },
   allows: name => ['acme-dev/hello-world', 'acme-labs/api'].includes(name.toLowerCase()),
+  refused: token => refused.push(token) > 0,
 }
 
 // The Git credential socket is a Unix socket that the runner's helper scripts reach by its path. The runner runs in
@@ -47,6 +49,7 @@ afterAll(() => { if (dir) rmSync(dir, { recursive: true, force: true }) })
 beforeEach(() => {
   lines.length = 0
   up = true
+  refused.length = 0
   restore = setLogWriters({ info: l => lines.push(l), warn: l => lines.push(l), error: l => lines.push(l) })
 })
 afterEach(() => restore())
@@ -193,11 +196,17 @@ describe.skipIf(!UNIX_SOCKETS)('credential socket (plain-HTTP fake GitHub, NEXGI
     expect(down.stderr).toBe(`${UNAVAILABLE_MESSAGE}\n`)
   })
 
-  test('the helper does nothing for store and erase, and says so when there is no socket', async () => {
+  test('the helper tells the runner which token the host refused (erase), does nothing for store, and says so when there is no socket', async () => {
     for (const action of ['store', 'erase']) {
-      const r = await helper(path, 'protocol=http\nhost=127.0.0.1:4110\nusername=x\npassword=y\n', action)
+      const r = await helper(path, `protocol=http\nhost=127.0.0.1:4110\nusername=x\npassword=${TOKEN}\n`, action)
       expect(r).toMatchObject({ code: 0, stdout: '', stderr: '' })
     }
+    expect(refused).toEqual([TOKEN])
+    expect(lines.join('\n')).not.toContain(TOKEN)
+    // Git also says it of a password it never got from here, and when the runner is gone
+    expect(await helper(path, 'protocol=http\nhost=127.0.0.1:4110\n', 'erase')).toMatchObject({ code: 0, stdout: '', stderr: '' })
+    expect(await helper(join(dir, 'missing.sock'), 'protocol=http\nhost=127.0.0.1:4110\npassword=x\n', 'erase')).toMatchObject({ code: 0, stdout: '', stderr: '' })
+    expect(refused).toEqual([TOKEN])
     const none = await helper(join(dir, 'missing.sock'), 'protocol=http\nhost=127.0.0.1:4110\npath=acme-dev/hello-world.git\n')
     expect(none.stdout).toBe('quit=1\n')
     expect(none.stderr).toContain('credential socket is not running')

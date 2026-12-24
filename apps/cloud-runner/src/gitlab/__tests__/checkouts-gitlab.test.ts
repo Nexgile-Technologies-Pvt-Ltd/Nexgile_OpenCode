@@ -75,6 +75,7 @@ beforeAll(async () => {
       throw new Error('the GitHub broker is not asked for a GitLab repository')
     },
     allows: () => false,
+    refused: () => false,
   }
   const sock = UNIX_SOCKETS ? join(mkdtempSync('/tmp/cogl-'), 'git.sock') : ''
   if (UNIX_SOCKETS) socket = await startCredentialSocket({ path: sock, broker, host: hostOf(GITHUB), allowHttp: true, hostTokens })
