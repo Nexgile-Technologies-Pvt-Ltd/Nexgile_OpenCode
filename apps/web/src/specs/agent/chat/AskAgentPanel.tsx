@@ -945,6 +945,42 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
   )
 }
 
+/**
+ * Delete chat, which asks in its own place. The button pressed goes away with each step, so the focus moves on: to Keep it
+ * when it asks, and back to Delete chat when the chat is kept. `children` stand before the button while it does not ask.
+ */
+function DeleteChat(props: { confirming: boolean; busy: boolean; onAsk(): void; onKeep(): void; onDelete(): void; children: ReactNode }) {
+  const { t } = useTranslation()
+  const keep = useRef<HTMLButtonElement>(null)
+  const ask = useRef<HTMLButtonElement>(null)
+  const shown = useRef(props.confirming)
+  useEffect(() => {
+    if (shown.current === props.confirming) return
+    shown.current = props.confirming
+    ;(props.confirming ? keep : ask).current?.focus()
+  }, [props.confirming])
+  if (!props.confirming)
+    return (
+      <>
+        {props.children}
+        <SecondaryButton ref={ask} className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={props.onAsk} data-chat-delete="">
+          {t('specs.agent.chat.delete')}
+        </SecondaryButton>
+      </>
+    )
+  return (
+    <span role="group" aria-label={t('specs.agent.chat.deleteConfirm')} className="flex items-center gap-1.5" data-chat-delete-confirm="">
+      <span className="text-label-sm">{t('specs.agent.chat.deleteConfirm')}</span>
+      <DangerButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={props.onDelete} data-chat-delete-yes="">
+        {t('specs.agent.chat.deleteYes')}
+      </DangerButton>
+      <SecondaryButton ref={keep} className="h-7 px-2 text-label-sm" onClick={props.onKeep} data-chat-delete-no="">
+        {t('specs.agent.chat.deleteNo')}
+      </SecondaryButton>
+    </span>
+  )
+}
+
 /** AGT-9: a message's text on one line, at most 60 characters (the Remove button's name). */
 function oneLineOf(text: string): string {
   const line = text.replace(/\s+/g, ' ').trim()
@@ -1139,28 +1175,19 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
             </span>
           )}
           {open && props.onChatAction && <ChatMenu chat={open} canDownload={props.canDownload ?? false} onAction={props.onChatAction} extraItems={props.chatMenuItems?.(open) ?? []} place="header" />}
-          {props.confirmingDelete === state.chatId ? (
-            <span className="flex items-center gap-1.5" data-chat-delete-confirm="">
-              <span className="text-label-sm">{t('specs.agent.chat.deleteConfirm')}</span>
-              <DangerButton className="h-7 px-2 text-label-sm" disabled={state.busy} onClick={() => props.onDelete(state.chatId!)} data-chat-delete-yes="">
-                {t('specs.agent.chat.deleteYes')}
-              </DangerButton>
-              <SecondaryButton className="h-7 px-2 text-label-sm" onClick={() => props.onAskDelete(null)}>
-                {t('specs.agent.chat.deleteNo')}
+          <DeleteChat
+            confirming={props.confirmingDelete === state.chatId}
+            busy={state.busy}
+            onAsk={() => props.onAskDelete(state.chatId)}
+            onKeep={() => props.onAskDelete(null)}
+            onDelete={() => props.onDelete(state.chatId!)}
+          >
+            {props.onShare && canShareChat(state.messages) && (
+              <SecondaryButton className="h-7 px-2 text-label-sm" aria-haspopup="dialog" disabled={state.busy} onClick={props.onShare} data-chat-share="">
+                {t('specs.agent.chat.share.open')}
               </SecondaryButton>
-            </span>
-          ) : (
-            <>
-              {props.onShare && canShareChat(state.messages) && (
-                <SecondaryButton className="h-7 px-2 text-label-sm" aria-haspopup="dialog" disabled={state.busy} onClick={props.onShare} data-chat-share="">
-                  {t('specs.agent.chat.share.open')}
-                </SecondaryButton>
-              )}
-              <SecondaryButton className="h-7 px-2 text-label-sm" disabled={state.busy} onClick={() => props.onAskDelete(state.chatId)} data-chat-delete="">
-                {t('specs.agent.chat.delete')}
-              </SecondaryButton>
-            </>
-          )}
+            )}
+          </DeleteChat>
         </div>
       )}
       {/* AUTO-1.3: a chat an automation's run started (as this person), with its run */}
@@ -1615,7 +1642,11 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   const [confirming, setConfirming] = useState<{ messageId: string; proposal: ConfirmedProposal } | null>(null)
   const onDelete = useCallback(
     (chatId: string) => {
-      void store.remove(chatId).then(() => setConfirmingDelete(null))
+      void store.remove(chatId).then(() => {
+        setConfirmingDelete(null)
+        // the chat's header is gone with its buttons: a new chat's question comes next
+        if (store.snapshot().chatId === null) question.current?.focus()
+      })
     },
     [store],
   )

@@ -395,10 +395,15 @@ test.describe('Ask the agent with runner containers', () => {
     await expect(chat(ana).locator('[data-proposal-applied]')).toBeVisible()
     await expectNoSeriousViolations(ana)
 
-    // Delete chat asks first, then the chat is gone
-    await chat(ana).locator('[data-chat-delete]').click()
+    // Delete chat asks first, then the chat is gone; the focus goes along at each step
+    await chat(ana).locator('[data-chat-delete]').press('Enter')
+    await expect(chat(ana).locator('[data-chat-delete-no]')).toBeFocused()
+    await ana.keyboard.press('Enter')
+    await expect(chat(ana).locator('[data-chat-delete]')).toBeFocused()
+    await ana.keyboard.press('Enter')
     await chat(ana).locator('[data-chat-delete-yes]').click()
     await expect(ana.locator('[data-chat-list] [data-chat-item]')).toHaveCount(0)
+    await expect(chat(ana).locator('textarea')).toBeFocused()
     expect(await chatsOf(team, ANA, target.project.id)).toEqual([])
 
     expect(toAttacker.map(r => r.url()), 'the browser asked nothing of attacker.example').toEqual([])
