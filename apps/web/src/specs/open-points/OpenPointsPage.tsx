@@ -95,57 +95,60 @@ export function PointFiltersBar({ filters, counts, members, specs, me, view = nu
   const id = useId()
   const owner = filters.owner === me ? 'me' : filters.owner
   return (
-    <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-end lg:justify-between" data-point-filters="">
-      <div role="group" aria-label={t('specs.openPoints.filter.state')} className="flex min-w-0 flex-wrap gap-1">
-        {statesOf(filters.kind, view).map((state) => (
-          <button
-            key={state}
-            type="button"
-            aria-pressed={filters.state === state}
-            onClick={() => onFilters({ ...filters, state })}
-            className={`min-h-9 rounded-lg px-3 py-1.5 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${filters.state === state ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
-            data-point-filter-state={state}
-          >
-            {counts ? t('specs.openPoints.filter.count', { state: t(POINT_STATE_KEYS[state]), n: countOf(counts, state) }) : t(POINT_STATE_KEYS[state])}
-          </button>
-        ))}
-      </div>
-      <div className={`grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:shrink-0 ${hasVerdict(filters.kind, view) ? 'lg:w-2xl lg:grid-cols-4' : 'lg:w-xl lg:grid-cols-3'}`}>
-        {kindsOf(view).length > 1 && (
-          <div className="flex min-w-0 flex-col gap-1">
-            <label htmlFor={`${id}-kind`} className="text-label-sm font-medium">{t('specs.openPoints.filter.kind')}</label>
-            <select id={`${id}-kind`} value={filters.kind ?? ''} onChange={(e) => onFilters(withKind(filters, (e.target.value || null) as OpenPointKind | null, view))} className={FIELD} data-point-filter-kind="">
-              <option value="">{t('specs.openPoints.filter.anyKind')}</option>
-              {kindsOf(view).map((k) => <option key={k} value={k}>{t(POINT_KIND_KEYS[k])}</option>)}
-            </select>
-          </div>
-        )}
-        {hasVerdict(filters.kind, view) && (
-          <div className="flex min-w-0 flex-col gap-1">
-            <label htmlFor={`${id}-verdict`} className="text-label-sm font-medium">{t('specs.openPoints.filter.verdict')}</label>
-            <select id={`${id}-verdict`} value={filters.verdict ?? ''} onChange={(e) => onFilters(withVerdict(filters, (e.target.value || null) as RuleVerdict | null))} className={FIELD} data-point-filter-verdict="">
-              <option value="">{t('specs.openPoints.filter.anyVerdict')}</option>
-              {RULE_VERDICTS.map((v) => <option key={v} value={v}>{t(VERDICT_KEYS[v])}</option>)}
-            </select>
-          </div>
-        )}
-        <div className="flex min-w-0 flex-col gap-1">
-          <label htmlFor={`${id}-owner`} className="text-label-sm font-medium">{t('specs.openPoints.owner.label')}</label>
-          <select id={`${id}-owner`} value={owner ?? 'any'} onChange={(e) => onFilters({ ...filters, owner: e.target.value === 'any' ? null : e.target.value || 'none' })} className={FIELD} data-point-filter-owner="">
-            <option value="any">{t('specs.openPoints.filter.anyOwner')}</option>
-            <option value="me">{t('specs.openPoints.owner.me')}</option>
-            <option value="none">{t('specs.openPoints.owner.nobody')}</option>
-            {members.filter((m) => m.userId !== me).map((m) => <option key={m.userId} value={m.userId}>{m.displayName ?? t('specs.members.unnamed')}</option>)}
-            {owner && owner !== 'me' && owner !== 'none' && !members.some((m) => m.userId === owner) && <option value={owner}>{t('specs.members.unnamed')}</option>}
-          </select>
+    // by the width the page has here, which the agent's drawer beside it takes from
+    <div className="@container min-w-0" data-point-filters="">
+      <div className="flex min-w-0 flex-col gap-3 @6xl:flex-row @6xl:items-end @6xl:justify-between">
+        <div role="group" aria-label={t('specs.openPoints.filter.state')} className="flex min-w-0 flex-wrap gap-1">
+          {statesOf(filters.kind, view).map((state) => (
+            <button
+              key={state}
+              type="button"
+              aria-pressed={filters.state === state}
+              onClick={() => onFilters({ ...filters, state })}
+              className={`min-h-9 rounded-lg px-3 py-1.5 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${filters.state === state ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
+              data-point-filter-state={state}
+            >
+              {counts ? t('specs.openPoints.filter.count', { state: t(POINT_STATE_KEYS[state]), n: countOf(counts, state) }) : t(POINT_STATE_KEYS[state])}
+            </button>
+          ))}
         </div>
-        <div className="flex min-w-0 flex-col gap-1">
-          <label htmlFor={`${id}-spec`} className="text-label-sm font-medium">{t('specs.openPoints.filter.spec')}</label>
-          <select id={`${id}-spec`} value={filters.spec ?? ''} onChange={(e) => onFilters({ ...filters, spec: e.target.value || null })} className={FIELD} data-point-filter-spec="">
-            <option value="">{t('specs.openPoints.filter.anySpec')}</option>
-            {specs.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
-            {filters.spec && !specs.some((s) => s.id === filters.spec) && <option value={filters.spec}>{t('specs.project.activity.aSpec')}</option>}
-          </select>
+        <div className={`grid min-w-0 grid-cols-1 gap-3 @md:grid-cols-2 @6xl:shrink-0 ${hasVerdict(filters.kind, view) ? '@2xl:grid-cols-4 @6xl:w-2xl' : '@2xl:grid-cols-3 @6xl:w-xl'}`}>
+          {kindsOf(view).length > 1 && (
+            <div className="flex min-w-0 flex-col gap-1">
+              <label htmlFor={`${id}-kind`} className="text-label-sm font-medium">{t('specs.openPoints.filter.kind')}</label>
+              <select id={`${id}-kind`} value={filters.kind ?? ''} onChange={(e) => onFilters(withKind(filters, (e.target.value || null) as OpenPointKind | null, view))} className={FIELD} data-point-filter-kind="">
+                <option value="">{t('specs.openPoints.filter.anyKind')}</option>
+                {kindsOf(view).map((k) => <option key={k} value={k}>{t(POINT_KIND_KEYS[k])}</option>)}
+              </select>
+            </div>
+          )}
+          {hasVerdict(filters.kind, view) && (
+            <div className="flex min-w-0 flex-col gap-1">
+              <label htmlFor={`${id}-verdict`} className="text-label-sm font-medium">{t('specs.openPoints.filter.verdict')}</label>
+              <select id={`${id}-verdict`} value={filters.verdict ?? ''} onChange={(e) => onFilters(withVerdict(filters, (e.target.value || null) as RuleVerdict | null))} className={FIELD} data-point-filter-verdict="">
+                <option value="">{t('specs.openPoints.filter.anyVerdict')}</option>
+                {RULE_VERDICTS.map((v) => <option key={v} value={v}>{t(VERDICT_KEYS[v])}</option>)}
+              </select>
+            </div>
+          )}
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor={`${id}-owner`} className="text-label-sm font-medium">{t('specs.openPoints.owner.label')}</label>
+            <select id={`${id}-owner`} value={owner ?? 'any'} onChange={(e) => onFilters({ ...filters, owner: e.target.value === 'any' ? null : e.target.value || 'none' })} className={FIELD} data-point-filter-owner="">
+              <option value="any">{t('specs.openPoints.filter.anyOwner')}</option>
+              <option value="me">{t('specs.openPoints.owner.me')}</option>
+              <option value="none">{t('specs.openPoints.owner.nobody')}</option>
+              {members.filter((m) => m.userId !== me).map((m) => <option key={m.userId} value={m.userId}>{m.displayName ?? t('specs.members.unnamed')}</option>)}
+              {owner && owner !== 'me' && owner !== 'none' && !members.some((m) => m.userId === owner) && <option value={owner}>{t('specs.members.unnamed')}</option>}
+            </select>
+          </div>
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor={`${id}-spec`} className="text-label-sm font-medium">{t('specs.openPoints.filter.spec')}</label>
+            <select id={`${id}-spec`} value={filters.spec ?? ''} onChange={(e) => onFilters({ ...filters, spec: e.target.value || null })} className={FIELD} data-point-filter-spec="">
+              <option value="">{t('specs.openPoints.filter.anySpec')}</option>
+              {specs.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+              {filters.spec && !specs.some((s) => s.id === filters.spec) && <option value={filters.spec}>{t('specs.project.activity.aSpec')}</option>}
+            </select>
+          </div>
         </div>
       </div>
     </div>
