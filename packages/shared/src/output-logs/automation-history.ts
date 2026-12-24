@@ -11,6 +11,7 @@ interface HistoryLike {
   id?: unknown;
   ok?: unknown;
   sessionId?: unknown;
+  threadId?: unknown;
   prompt?: unknown;
   error?: unknown;
   skipped?: unknown;
