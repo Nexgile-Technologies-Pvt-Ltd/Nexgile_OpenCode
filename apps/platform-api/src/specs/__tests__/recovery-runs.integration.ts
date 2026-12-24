@@ -215,7 +215,7 @@ describe('the plan (RPO-7.1)', () => {
     expect(m.run.files).toBe(list.reduce((s, a) => s + a.files, 0))
     expect(list.map((a) => a.position)).toEqual(list.map((_, i) => i + 1))
     // the folders of a fair size are areas of their own, the small ones are together, the large one is divided
-    expect(names(list.filter((a) => a.repository.fullName === ALPHA))).toEqual(['lib, *', 'src/billing +1', 'src/generic/f000.ts … f022.ts', 'src/generic/f023.ts … f044.ts', 'src/orders +2'])
+    expect(names(list.filter((a) => a.repository.fullName === ALPHA))).toEqual(['lib, Files at the root', 'src/billing +1', 'src/generic/f000.ts … f022.ts', 'src/generic/f023.ts … f044.ts', 'src/orders +2'])
     // the four files under tests/, the one beside its code, and hello-world's own
     expect(m.run.repositories[0]!.leftOut.find((l) => l.reason === 'tests')).toMatchObject({ files: expect.any(Number), folders: expect.arrayContaining(['tests/', 'src/billing/']) })
   })
