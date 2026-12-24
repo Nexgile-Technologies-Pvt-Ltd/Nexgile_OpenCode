@@ -6,7 +6,8 @@
  * 2. each file's places are stored, its rows deleted and its stored versions with them, in one transaction;
  * 3. the stored bytes are purged at once, all versions of the object, as `knowledge.purge` does it.
  *
- * A run takes the removals it works on for `TAKEN_MS`, so two runs never do the same ones. What a run did not finish is
+ * A run takes the removals it works on for `TAKEN_MS`, and again while a long look goes on (an organisation can have
+ * hundreds of thousands of files to look through), so two runs never do the same ones. What a run did not finish is
  * taken again, by its next attempt or by the job that the schedule `knowledge.removals_due` starts. The deletion was
  * promised and the list of places is only of help: from the `TRIES`th time on the text goes without a look, and the
  * report says that the places are not known.
@@ -62,14 +63,29 @@ async function textsOf(db: Pick<Db, 'withOrg'>, orgId: string, fileId: string): 
   return [...new Set(rows.flatMap((r) => r.passages.map((p) => unbreakTags(p.t))))]
 }
 
-async function look(db: Pick<Db, 'withOrg'>, orgId: string, taken: readonly Taken[], signal: AbortSignal): Promise<Map<string, PlacesFound>> {
+/** Called while the look goes on: takes the removals again when a part of their time is over. */
+function holding(db: Pick<Db, 'withOrg'>, orgId: string, taken: readonly Taken[], now: () => Date): () => Promise<void> {
+  let since = now().getTime()
+  return async () => {
+    const at = now().getTime()
+    if (at - since < TAKEN_MS / 6) return
+    since = at
+    await db.withOrg(
+      orgId,
+      (tx) => tx.named('knowledge.removal.hold')`update knowledge_removals set taken_until = ${new Date(at + TAKEN_MS)} where org_id = ${orgId} and id = any(${`{${taken.map((t) => t.id).join(',')}}`}::uuid[]) and state = 'removing'`,
+      { name: 'knowledge.removal.hold' },
+    )
+  }
+}
+
+async function look(db: Pick<Db, 'withOrg'>, orgId: string, taken: readonly Taken[], signal: AbortSignal, now: () => Date): Promise<Map<string, PlacesFound>> {
   const files = taken.filter((t) => t.tries < TRIES)
   const texts: string[][] = []
   for (const file of files) texts.push(await textsOf(db, orgId, file.fileId))
   const withText = files.filter((_, i) => texts[i]!.length > 0)
   if (withText.length === 0) return new Map(files.map((f) => [f.id, NOTHING]))
   const shared = new SharedText(texts.filter((t) => t.length > 0))
-  const found = await findPlaces(db, orgId, withText.map((f) => f.fileId), shared, signal)
+  const found = await findPlaces(db, orgId, withText.length, shared, signal, holding(db, orgId, taken, now))
   return new Map(files.map((f) => [f.id, found[withText.indexOf(f)] ?? NOTHING]))
 }
 
@@ -112,7 +128,7 @@ export function createRemovalHandler(deps: RemovalDeps | (() => RemovalDeps)) {
       if (taken.length === 0) break
       const left = new Set(taken.map((t) => t.id))
       try {
-        const found = await look(ctx.db, orgId, taken, ctx.signal)
+        const found = await look(ctx.db, orgId, taken, ctx.signal, ctx.now)
         for (const removal of taken) {
           const objectIds = await ctx.db.withOrg(orgId, (tx) => finish(tx, objects, removal, found.get(removal.id), ctx.now()), { name: 'knowledge.removal.finish', files: 'platform' })
           left.delete(removal.id)

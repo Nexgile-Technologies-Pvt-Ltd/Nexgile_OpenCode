@@ -195,6 +195,15 @@ export async function getRemoval(tx: OrgTx, removalId: string, viewerId: string)
         from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id where d.org_id = ${tx.orgId} and d.id = any(${uuids(documentIds)}::uuid[])`
     ).map((d) => [d.id, d]),
   )
+  // a thread whose comments were all deleted says nothing any more, unless it quotes the text it stands at
+  const threads = rows.filter((r) => r.kind === 'comment').map((r) => r.objectId)
+  const silent = new Set(
+    (
+      await tx.named('knowledge.removals.silent_threads')<{ id: string }>`
+        select t.id::text as id from spec_comment_threads t where t.org_id = ${tx.orgId} and t.id = any(${uuids(threads)}::uuid[]) and coalesce(t.anchor ->> 'quote', '') = ''
+          and not exists (select 1 from spec_comments c where c.org_id = t.org_id and c.thread_id = t.id and c.deleted_at is null)`
+    ).map((t) => t.id),
+  )
   const named = new Map<string, Named>()
   for (const [kind, names] of Object.entries(NAMES)) {
     const ids = rows.filter((r) => r.kind === kind).map((r) => r.objectId)
@@ -211,7 +220,7 @@ export async function getRemoval(tx: OrgTx, removalId: string, viewerId: string)
           : r.projectKey
             ? documentPath(org?.slug ?? '', r.projectKey, doc, doc.specSlug ?? undefined)
             : null
-    return { id: r.objectId, title: doc.title, path: path && r.kind === 'comment' ? `${path}?thread=${r.objectId}` : path, gone: doc.gone }
+    return { id: r.objectId, title: doc.title, path: path && r.kind === 'comment' ? `${path}?thread=${r.objectId}` : path, gone: doc.gone || silent.has(r.objectId) }
   }
   const places = rows.map((r): KnowledgeRemovalPlace => {
     const direct = named.get(`${r.kind}:${r.objectId}`)

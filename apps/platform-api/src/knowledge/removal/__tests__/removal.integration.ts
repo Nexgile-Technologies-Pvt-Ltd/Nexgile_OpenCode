@@ -547,16 +547,24 @@ describe('the report', () => {
     await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status) values (gen_random_uuid(), ${A}, ${chat}, 'agent', ${`It says: "${TERMS}"`}, 'done')`
     const thread = Bun.randomUUIDv7()
     await w.t.admin`insert into spec_comment_threads (id, org_id, project_id, document_id, anchor, created_by) values (${thread}, ${A}, ${project}, ${now2}, ${{ quote: TERMS }}::jsonb, ${P.editor.userId})`
+    const said = Bun.randomUUIDv7()
+    await w.t.admin`insert into spec_comment_threads (id, org_id, project_id, document_id, anchor, created_by) values (${said}, ${A}, ${project}, ${now2}, '{"type":"document"}', ${P.editor.userId})`
+    await w.t.admin`insert into spec_comments (id, org_id, thread_id, source, author_user_id, body) values (gen_random_uuid(), ${A}, ${said}, 'person', ${P.editor.userId}, ${TERMS})`
     const done = KnowledgeRemovalResult.parse((await legal(P.admin, f.a)).body)
     await work()
+    const whole = (await report(done.removals[0]!.id)).places.find((p) => p.objectId === said)
+    expect(whole).toMatchObject({ kind: 'comment', gone: false, url: expect.stringContaining(`thread=${said}`) })
     await w.t.admin`update spec_documents set deleted_at = now() where id = ${once}`
+    await w.t.admin`update spec_comments set body = '', deleted_at = now() where thread_id = ${said}`
     const seen = await report(done.removals[0]!.id)
     const by = Object.fromEntries(seen.places.map((p) => [p.objectId, p]))
-    expect(seen.places).toHaveLength(4)
+    expect(seen.places).toHaveLength(5)
     expect(by[now2]).toMatchObject({ kind: 'document', title: 'Now', current: true, gone: false, projectName: 'Sync' })
     expect(by[once]).toMatchObject({ kind: 'document', current: false, gone: true, url: null })
     expect(by[chat]).toMatchObject({ kind: 'chat', title: null, url: null, person: expect.any(String) })
-    expect(by[thread]).toMatchObject({ kind: 'comment', url: expect.stringContaining(`thread=${thread}`) })
+    expect(by[thread]).toMatchObject({ kind: 'comment', gone: false, url: expect.stringContaining(`thread=${thread}`) })
+    // the person who works through the list sees that this one is done
+    expect(by[said]).toMatchObject({ kind: 'comment', gone: true, url: null })
     expect(JSON.stringify(seen)).not.toMatch(/My private question|Alpha|six weeks/)
     // its own person opens it from there
     const own = await w.t.admin`update memberships set role = 'admin' where org_id = ${A} and user_id = ${P.editor.userId} returning 1`
@@ -566,6 +574,41 @@ describe('the report', () => {
     } finally {
       await w.t.admin`update memberships set role = 'editor' where org_id = ${A} and user_id = ${P.editor.userId}`
     }
+  })
+
+  // #1322: only files whose whole text was nearly the same were looked at
+  test('names every other knowledge file that has a paragraph of it, once each: a long one, one whose earlier version had it, and one of the organisation; a note is named as the document it is', async () => {
+    // more passages than one page of the look has
+    const filler = Array.from({ length: 4_000 }, (_, i) => `Line ${i} of the manual says how shelf ${i} is counted on day ${i % 31} of the month.`).join('\n\n')
+    const m = new MemoryConnector().put(
+      { id: 'a', name: 'Alpha.md', text: `# Alpha\n\n${TERMS}` },
+      { id: 'long', name: 'Manual.md', text: `# Manual\n\n${filler}\n\n## At the end\n\nThe desk is open on Mondays. ${TERMS}\n\n${RATE}` },
+      { id: 'was', name: 'Changed.md', text: `# Changed\n\n${RATE} ${TERMS}` },
+      { id: 'other', name: 'Other.md', text: `# Other\n\n${RATE} ${TERMS.slice(0, 30)}` },
+    )
+    const s = await source(m)
+    const shared = await source(new MemoryConnector().put({ id: 'house', name: 'House.md', text: `# House\n\n> ${TERMS.toUpperCase()}` }), { projectId: null })
+    m.put({ id: 'was', name: 'Changed.md', text: `# Changed\n\n${RATE}` })
+    await s.again()
+    await convert(s.id)
+    const ids = Object.fromEntries([...(await files(s.id)), ...(await files(shared.id))].map((f) => [f.external_id, f.id]))
+    const note = await document(TERMS, 'A note')
+    const noteFile = Bun.randomUUIDv7()
+    await w.t.admin`insert into knowledge_files (id, org_id, project_id, name, kind, status, document_id, created_by) values (${noteFile}, ${A}, ${project}, 'A note', 'note', 'ready', ${note}, ${P.owner.userId})`
+    await w.t.admin`insert into knowledge_chunks (org_id, file_id, project_id, version, ordinal, heading_path, heading_text, text) values (${A}, ${noteFile}, ${project}, 1, 0, '{}', '', ${TERMS})`
+    expect(await w.t.admin`select 1 from knowledge_similar_files where org_id = ${A} and (file_id = ${ids.a!} or other_id = ${ids.a!})`).toHaveLength(0)
+    const done = KnowledgeRemovalResult.parse((await legal(P.owner, ids.a!)).body)
+    await work()
+    const seen = await report(done.removals[0]!.id, P.owner)
+    const about = seen.places.map((p) => [p.objectId, p.kind, p.title, p.current, p.passages, p.chars]).sort()
+    expect(about).toEqual(
+      [
+        [ids.long, 'knowledge_file', 'Manual.md', true, 1, TERMS.length],
+        [ids.was, 'knowledge_file', 'Changed.md', false, 1, TERMS.length],
+        [ids.house, 'knowledge_file', 'House.md', true, 1, TERMS.length],
+        [note, 'document', 'A note', true, 1, TERMS.length],
+      ].sort(),
+    )
   })
 
   test('what quoted it stays and says that the passage was removed; the quote, the name and the headings are gone', async () => {
@@ -692,6 +735,30 @@ describe('the jobs', () => {
     expect((await removals()).every((r) => r.state === 'removed' && r.tries === 1)).toBe(true)
     expect(await lastRun(s.id)).toMatchObject({ state: 'done' })
   })
+
+  test('a look that takes hours keeps what it took: a run that starts meanwhile finds nothing to do', async () => {
+    const s = await source(new MemoryConnector().put(...originals(2)))
+    for (const f of await files(s.id)) expect((await legal(P.admin, f.id)).status).toBe(201)
+    let pages = 0
+    const others: number[] = []
+    const slow = new Proxy(w.t.db, {
+      get(target, key, receiver) {
+        if (key !== 'withOrg') return Reflect.get(target, key, receiver)
+        return async (...args: Parameters<Db['withOrg']>) => {
+          if (args[2]?.name === 'knowledge.removal.places') {
+            // each page of the look takes ten minutes
+            w.clock.now += 10 * 60_000
+            if (++pages % 10 === 0) others.push((await finish()).files)
+          }
+          return target.withOrg(...args)
+        }
+      },
+    })
+    expect(await finish(slow)).toMatchObject({ files: 2 })
+    expect(pages).toBeGreaterThan(20)
+    expect(others).toEqual(others.map(() => 0))
+    expect((await removals()).map((r) => [r.state, r.places_state, r.tries])).toEqual([['removed', 'known', 1], ['removed', 'known', 1]])
+  })
 })
 
 describe('a file that not everyone may read (SRC-6)', () => {
@@ -745,8 +812,6 @@ describe('a file that not everyone may read (SRC-6)', () => {
     const m = new MemoryConnector().put({ id: 'tui', name: 'Tui.md', text: `# Tui\n\n${TERMS}` }, { id: 'takahe', name: 'Takahe secret.md', text: `# Takahe\n\n${TERMS}` })
     const s = await source(m)
     const ids = Object.fromEntries((await files(s.id)).map((f) => [f.external_id, f.id]))
-    const [first, second] = [ids.tui!, ids.takahe!].sort()
-    await w.t.admin`insert into knowledge_similar_files (org_id, file_id, other_id, agreement) values (${A}, ${first!}, ${second!}, 95) on conflict do nothing`
     await only(s.id, [ids.takahe!], P.owner)
     const { removals: gone } = KnowledgeRemovalResult.parse((await legal(P.admin, ids.tui!)).body)
     await work()

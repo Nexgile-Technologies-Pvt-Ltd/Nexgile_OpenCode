@@ -93,6 +93,9 @@ the two ways has an entry:
   test case, change request, finding, version of a [shared requirement](shared-requirements.md) or other text that has at least 40 characters of the file in a row. Spaces, line breaks, capitals, dashes
   and formatting do not count. Each entry says how many characters, whether only an earlier version has them, and whether the
   text was deleted since. A press on the name opens it, so that you can change it.
+- **Another file with the same words** is another knowledge file, of any project or of the organisation, that has at least 40
+  characters of the file in a row, however different the rest of it is. Its earlier versions are read too, as long as their text
+  is kept. Its name is shown to those who may read it; the others see only that there is one.
 - Of a conversation with the agent you see whose it is, and never its title or its words.
 - **What nobody can edit** is named too. The words of a frozen version stay until it is deleted, and those of a decided
   [change request](change-requests.md) until its project is deleted. An impact report of a spec has the wording of its rules
@@ -100,8 +103,7 @@ the two ways has an entry:
 
 Not looked through, because Nexgile cannot open them or keeps them only for a short time:
 
-- files that people attached to a document, a chat or a ticket, and other knowledge files that nobody copied from the same
-  original, unless they say the same words: those are listed as **Another file with the same words**;
+- files that people attached to a document, a chat or a ticket, and what a knowledge file holds that Nexgile could not read;
 - code in connected repositories, frames in Figma, and documents that were exported or downloaded;
 - files that people imported as tables of their own: [configuration tables](config-tables.md), [measurements](measurements.md)
   and [test sets](ai-features.md#test-sets) for features that use AI;

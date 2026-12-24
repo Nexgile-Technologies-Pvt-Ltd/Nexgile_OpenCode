@@ -6,12 +6,15 @@
  * transaction, each with the texts of the tables below it. `old` are texts that only an earlier version or a recorded
  * change has; they count when the text of today has nothing. The test of the tables (removal-tables.integration.ts) knows
  * for each table of the database whether it is read here, goes with the file, or cannot hold its words, and fails for one
- * it does not know. Files that people attached or uploaded are not opened: removed-files.md says so.
+ * it does not know. The other knowledge files are read after them (`lookAtFiles`). Files that people attached to a document,
+ * a chat or a ticket are not opened: removed-files.md says so.
  *
  * Nothing here logs or stores a text: a place is an id with two numbers.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import type { KnowledgeRemovalPlaceKind } from '@nexgile/platform-client'
+import { unbreakTags } from '../chunker.ts'
+import { chunksToMarkdown } from '../text.ts'
 import { type SharedRuns, type SharedText, textsIn } from './shared-text.ts'
 
 interface ScanRow {
@@ -440,6 +443,9 @@ export const QUALITY_TABLE = 'quality_entries'
 
 const FIRST = '00000000-0000-0000-0000-000000000000'
 const VERSIONS_PAGE = 20
+/** Other knowledge files read at a time, and the passages of each that come with them. */
+const FILES_PAGE = 20
+const PASSAGES_PAGE = 200
 /** Places kept of one file: a longer list helps nobody, and the report says that there are more. */
 export const REMOVAL_PLACES_MAX = 500
 
@@ -454,12 +460,14 @@ export interface FoundPlace {
   current: boolean
 }
 
+type LookedAt = Omit<FoundPlace, 'passages' | 'chars'>
+
 /** The places of one file, up to `REMOVAL_PLACES_MAX`. */
 class PlacesOfFile {
   readonly places = new Map<string, FoundPlace>()
   more = false
 
-  add(at: Omit<FoundPlace, 'passages' | 'chars'>, runs: SharedRuns): void {
+  add(at: LookedAt, runs: SharedRuns): void {
     const key = `${at.kind}:${at.objectId}`
     const before = this.places.get(key)
     if (!before) {
@@ -482,17 +490,18 @@ export interface PlacesFound {
 }
 
 /**
- * Looks for the words of `files` (their ids, in the order `shared` was made with) in everything people and agents wrote in
- * the organisation. Between two pages it lets other work of the process go on, and stops when `signal` says so.
+ * Looks for the words of the `files` files that `shared` was made with, in that order, in everything people and agents wrote in
+ * the organisation and in its other knowledge files. Between two pages it lets other work of the process go on, calls `still`, and stops when `signal` says so.
  */
-export async function findPlaces(db: Pick<Db, 'withOrg'>, orgId: string, files: readonly string[], shared: SharedText, signal: AbortSignal): Promise<PlacesFound[]> {
-  const found = files.map(() => new PlacesOfFile())
-  const look = (at: Omit<FoundPlace, 'passages' | 'chars'>, text: unknown) => {
+export async function findPlaces(db: Pick<Db, 'withOrg'>, orgId: string, files: number, shared: SharedText, signal: AbortSignal, still: () => Promise<void> = async () => {}): Promise<PlacesFound[]> {
+  const found = Array.from({ length: files }, () => new PlacesOfFile())
+  const look = (at: LookedAt, text: unknown) => {
     for (const [file, runs] of shared.find(textsIn(text))) found[file]!.add(at, runs)
   }
   const pause = async () => {
     await Bun.sleep(0)
     signal.throwIfAborted()
+    await still()
   }
   for (const scan of SCANS) {
     for (let after = FIRST; ; ) {
@@ -510,7 +519,7 @@ export async function findPlaces(db: Pick<Db, 'withOrg'>, orgId: string, files: 
   }
   const questions = await db.withOrg(orgId, (tx) => tx.named('knowledge.places.quality')<{ id: string; content: unknown }>`select entry_id as id, content from quality_entries where org_id = ${orgId}`, { name: 'knowledge.removal.places', files: 'platform' })
   for (const q of questions) look({ kind: 'quality_question', objectId: q.id, projectId: null, documentId: null, current: true }, q.content)
-  await lookAtCopies(db, orgId, files, shared, found, pause)
+  await lookAtFiles(db, orgId, look, pause)
   return found.map((f) => ({ places: [...f.places.values()], more: f.more }))
 }
 
@@ -533,19 +542,57 @@ async function lookAtVersions(db: Pick<Db, 'withOrg'>, orgId: string, document: 
   }
 }
 
-/** Other knowledge files that say nearly the same (REG-2 found them while the file was here). */
-async function lookAtCopies(db: Pick<Db, 'withOrg'>, orgId: string, files: readonly string[], shared: SharedText, found: readonly PlacesOfFile[], pause: () => Promise<void>): Promise<void> {
-  const copies = await db.withOrg(
-    orgId,
-    (tx) => tx.named('knowledge.places.copies')<{ id: string; projectId: string | null }>`
-      select distinct f.id, f.project_id as "projectId" from knowledge_similar_files s
-        join knowledge_files f on f.org_id = s.org_id and f.id in (s.file_id, s.other_id) and f.status <> 'deleted'
-      where s.org_id = ${orgId} and (s.file_id = any(${`{${files.join(',')}}`}::uuid[]) or s.other_id = any(${`{${files.join(',')}}`}::uuid[])) order by f.id`,
-    { name: 'knowledge.removal.places', files: 'platform' },
-  )
-  for (const copy of copies) {
+type Passages = ReadonlyArray<{ h: string[]; t: string }>
+
+/** A file's text with what its passages repeat left out, so that a sentence counts once. */
+const textOf = (passages: Passages) => chunksToMarkdown(passages.map((p) => ({ headingPath: p.h.map(unbreakTags), text: unbreakTags(p.t) })))
+
+/**
+ * Every other knowledge file of the organisation: what it says now, and what its earlier versions said that can still be
+ * opened. A note is a document, and was read as one. Read file by file, since passages have no order across files that an
+ * index of the organisation's knows; most files have fewer than `PASSAGES_PAGE` and come with their list.
+ */
+async function lookAtFiles(db: Pick<Db, 'withOrg'>, orgId: string, look: (at: LookedAt, text: unknown) => void, pause: () => Promise<void>): Promise<void> {
+  const span = { name: 'knowledge.removal.places', files: 'platform' } as const
+  for (let after = FIRST; ; ) {
     await pause()
-    const rows = await db.withOrg(orgId, (tx) => tx.named('knowledge.places.copy')<{ text: string }>`select text from knowledge_chunks where org_id = ${orgId} and file_id = ${copy.id} order by ordinal`, { name: 'knowledge.removal.places', files: 'platform' })
-    for (const [file, runs] of shared.find(rows.map((r) => r.text))) found[file]!.add({ kind: 'knowledge_file', objectId: copy.id, projectId: copy.projectId, documentId: null, current: true }, runs)
+    const files = await db.withOrg(
+      orgId,
+      (tx) => tx.named('knowledge.places.files')<{ id: string; projectId: string | null; passages: Passages | null; versions: number[] }>`
+        select f.id::text as id, f.project_id as "projectId",
+          (select jsonb_agg(jsonb_build_object('h', to_jsonb(c.heading_path), 't', c.text) order by c.ordinal)
+            from (select k.ordinal, k.heading_path, k.text from knowledge_chunks k where k.org_id = f.org_id and k.file_id = f.id order by k.version, k.ordinal limit ${PASSAGES_PAGE}) c) as passages,
+          array(select t.version from knowledge_version_texts t where t.org_id = f.org_id and t.file_id = f.id order by t.version desc) as versions
+        from knowledge_files f where f.org_id = ${orgId} and f.id > ${after}::uuid and f.status <> 'deleted' and f.document_id is null order by f.id limit ${FILES_PAGE}`,
+      span,
+    )
+    for (const file of files) {
+      const at = { kind: 'knowledge_file' as const, objectId: file.id, projectId: file.projectId, documentId: null }
+      const passages = [...(file.passages ?? [])]
+      while (passages.length > 0 && passages.length % PASSAGES_PAGE === 0) {
+        await pause()
+        const next: Passages = await db.withOrg(
+          orgId,
+          (tx) => tx.named('knowledge.places.passages')<{ h: string[]; t: string }>`
+            select to_jsonb(heading_path) as h, text as t from knowledge_chunks where org_id = ${orgId} and file_id = ${file.id} order by version, ordinal limit ${PASSAGES_PAGE} offset ${passages.length}`,
+          span,
+        )
+        if (next.length === 0) break
+        passages.push(...next)
+      }
+      await pause()
+      look({ ...at, current: true }, textOf(passages))
+      for (const version of file.versions) {
+        await pause()
+        const [kept] = await db.withOrg(
+          orgId,
+          (tx) => tx.named('knowledge.places.file_version')<{ passages: Passages }>`select passages from knowledge_version_texts where org_id = ${orgId} and file_id = ${file.id} and version = ${version}`,
+          span,
+        )
+        if (kept) look({ ...at, current: false }, textOf(kept.passages))
+      }
+    }
+    if (files.length < FILES_PAGE) return
+    after = files[files.length - 1]!.id
   }
 }
