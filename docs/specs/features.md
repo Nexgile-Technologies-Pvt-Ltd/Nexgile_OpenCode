@@ -23,8 +23,6 @@ second or two.
 
 **What changed?** above the tree compares the code of every feature with the code its rules were read from, and has the
 agent read only what does something else now: [feature-rechecks.md](feature-rechecks.md). **Second look** in a feature's
-Rules tab has its code read once more and compares the rules: [second-look.md](second-look.md). **Compare with another system** finds the
-same capability in other projects, and where its rules differ: [compare-systems.md](compare-systems.md).
 Rules tab has its code read once more and compares the rules: [second-look.md](second-look.md). **Compare with another system**
 finds the same capability in other projects, and where its rules differ: [compare-systems.md](compare-systems.md). **Forks** says
 what the copies of the product for single customers do differently: [product-forks.md](product-forks.md).
