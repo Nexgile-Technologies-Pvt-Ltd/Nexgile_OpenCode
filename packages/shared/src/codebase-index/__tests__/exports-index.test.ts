@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path'
 import { CodebaseIndex, searchKeptIndex, type CodebaseSearchHit } from '../codebase-index.ts'
 import { exportedObject, readRules, textOfFile } from '../readers/index.ts'
 import { contentFactsOf, RepositoryRules } from '../repository-rules.ts'
-import { CONDITION, idOf, LIMITS_JSON, MANDATORY, PEOPLE, PURCHASING_SOLUTION, THREE_RULES, TOLERANCES_JSON, updateSet } from './made-up-exports.ts'
+import { CONDITION, idOf, LIMITS_JSON, MANDATORY, PEOPLE, PURCHASING_SOLUTION, record, THREE_RULES, TOLERANCES_JSON, updateSet } from './made-up-exports.ts'
 
 const DEMO = join(import.meta.dir, '../../../../../infra/dev/fixtures/exports-demo')
 const UPDATE_SET = 'servicenow/sys_remote_update_set_purchasing.xml'
@@ -127,6 +127,20 @@ describe('exports of platforms in the index', () => {
     const out = files.filter(f => rules.verdict(f.path, f.size).verdict !== 'indexed').map(f => f.path).sort()
     expect(out).toEqual(['power-platform/Purchasing_1_2_0_6.zip', 'sap/data/tcurr.tabu.json', 'servicenow/sys_remote_update_set_conflict.xml', 'servicenow/sys_remote_update_set_cut.xml'])
     expect(files.filter(f => !index.has(f.path)).map(f => f.path).sort()).toEqual(out)
+  })
+
+  it('what looks like a credential in the program of a rule is masked in the hit, its symbols and the kept copy', async () => {
+    const script = "(function executeRule(current, previous) {\n  var password = 'made-up-Tr0ub4dor';\n  current.u_sent = send(current.u_amount, password);\n})(current, previous);"
+    write('servicenow/sys_remote_update_set_send.xml', updateSet('Send', [record('sys_script', 'send', { name: 'Send large requests', collection: 'u_purchase_request', active: true, action_insert: true, when: 'after', script })]))
+    const index = open({ cacheDir })
+    const { hits } = await index.search('send large requests', { maxHits: 50 })
+    const found = JSON.stringify([hits, await index.searchSymbols('Send large requests')])
+    expect(found).toContain('u_sent = send(current.u_amount, password)')
+    expect(found).not.toContain('Tr0ub4dor')
+    await index.save()
+    const kept = readFileSync(join(cacheDir, readdirSync(cacheDir)[0]!), 'utf8')
+    expect(kept).toContain('Send large requests')
+    expect(kept).not.toContain('Tr0ub4dor')
   })
 
   it('a package of something else is none of its files, and no other name of one is opened', async () => {

@@ -137,6 +137,9 @@ export function rulesPieces(rules: RulesText): RulesPiece[] {
 /** Longest text of a rule in a list of what a passage has. */
 const RULE_CHARS = 500
 
+/** The text of a rule on one line. A rule of Drools or of an export has a whole program in it: what looks like a credential is masked before it is cut. */
+const maskedLine = (text: string): string => oneLine(redactSecretsInText(text), RULE_CHARS)
+
 /** What the rule of Drools at `at` asks for and does, in one text: `when … then …`. */
 function saidOf(rules: RulesText, at: number): string {
   const out: string[] = []
@@ -163,9 +166,9 @@ const storeName = (name: string): string => (FILE_RE.test(name) ? name.slice(Mat
 export function rulesSymbols(rules: RulesText): CodeSymbol[] {
   const named = rules.entries.map((entry): CodeSymbol => {
     if (entry.kind !== 'rule') return { name: entry.name, kind: entry.kind, line: entry.from }
-    return { name: entry.name, kind: 'rule', line: entry.from, text: oneLine(saidOf(rules, entry.at), RULE_CHARS) }
+    return { name: entry.name, kind: 'rule', line: entry.from, text: maskedLine(saidOf(rules, entry.at)) }
   })
-  const points = rules.points.map((p): CodeSymbol => ({ name: p.name, kind: 'rule', line: p.line, of: p.entry, text: redactSecretsInText(oneLine(p.text, RULE_CHARS)) }))
+  const points = rules.points.map((p): CodeSymbol => ({ name: p.name, kind: 'rule', line: p.line, of: p.entry, text: maskedLine(p.text) }))
   const tables = rules.tables.map((t): CodeSymbol => ({ name: storeName(t.name), kind: t.use, line: t.line, of: t.entry, text: t.name }))
   return [...named, ...points, ...tables, ...rules.names].sort((a, b) => a.line - b.line)
 }
