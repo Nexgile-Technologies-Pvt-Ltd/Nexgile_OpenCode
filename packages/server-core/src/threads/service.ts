@@ -1687,7 +1687,7 @@ export class ThreadsService {
     return { outcome: 'applied', files }
   }
 
-  /** The projects whose folder holds `folder` (the same folder, or one it is inside). */
+  /** The projects whose folder holds `folder` (the same folder, or one it is inside), the nearest folder first. */
   private projectsHolding(root: string, folder: string): LoadedProject[] {
     const norm = (p: string) => {
       let out = resolvePath(p)
@@ -1695,12 +1695,13 @@ export class ThreadsService {
       return process.platform === 'win32' ? out.toLowerCase() : out
     }
     const target = norm(folder)
-    return loadWorkspaceProjects(root).filter(({ config }) => {
-      const own = (config.workingDirectory ?? '').trim()
-      if (!own || config.archivedAt) return false
-      const dir = norm(expandPath(own))
-      return target === dir || target.startsWith(dir + sep)
-    })
+    return loadWorkspaceProjects(root)
+      .map(project => ({ project, own: (project.config.workingDirectory ?? '').trim() }))
+      .filter(({ project, own }) => own && !project.config.archivedAt)
+      .map(({ project, own }) => ({ project, dir: norm(expandPath(own)) }))
+      .filter(({ dir }) => target === dir || target.startsWith(dir + sep))
+      .sort((a, b) => b.dir.length - a.dir.length)
+      .map(({ project }) => project)
   }
 
   /**
@@ -1721,7 +1722,10 @@ export class ThreadsService {
     const inspected = await this.runner.review.inspectFolder(folder)
     if (!inspected.top || !inspected.hasCommits) return { projects: [], folder, refusal: 'not_git' }
     if (!inspected.branch) return { projects: [], folder, refusal: 'no_branch' }
-    const projects = this.projectsHolding(root, folder).map(({ config }) => ({ id: config.id, slug: config.slug, name: config.name }))
+    // The chat's own project first: the dialog offers the first one.
+    const holding = this.projectsHolding(root, folder)
+    const projects = [...holding.filter(p => p.config.id === info.projectId), ...holding.filter(p => p.config.id !== info.projectId)]
+      .map(({ config }) => ({ id: config.id, slug: config.slug, name: config.name }))
     if (projects.length === 0) return { projects, folder, branch: inspected.branch, refusal: 'no_project' }
     if (info.isProcessing) return { projects, folder, branch: inspected.branch, refusal: 'working' }
     return { projects, folder, branch: inspected.branch }

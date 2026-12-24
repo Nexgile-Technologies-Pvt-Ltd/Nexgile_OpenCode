@@ -142,6 +142,11 @@ describe('Move This Chat to a Thread', () => {
     // A chat in a subfolder belongs to the project too.
     mkdirSync(join(repo, 'web'))
     expect((await service.getMoveTargets('ws', chat({ workingDirectory: join(repo, 'web') }).id)).projects).toHaveLength(1)
+    // Two projects hold it: the one with the nearest folder is offered first, or the chat's own.
+    createProject(root, { name: 'Web', workingDirectory: join(repo, 'web') })
+    const names = async (projectId?: string) => (await service.getMoveTargets('ws', chat({ workingDirectory: join(repo, 'web'), projectId }).id)).projects.map(p => p.name)
+    expect(await names()).toEqual(['Web', 'Shop'])
+    expect(await names(project.id)).toEqual(['Shop', 'Web'])
 
     expect((await service.getMoveTargets('ws', chat({ parentSessionId: 'p' }).id)).refusal).toBe('subtask')
     expect((await service.getMoveTargets('ws', chat({ isProcessing: true }).id)).refusal).toBe('working')
