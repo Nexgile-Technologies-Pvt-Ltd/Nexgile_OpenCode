@@ -489,3 +489,16 @@ describe('payloads', () => {
     expect(() => renderEmail('thread.needs_you', { ...SAMPLE_PAYLOADS['thread.needs_you'], content: 'secret' }, ctx)).toThrow()
   })
 })
+
+test('one day, one file, one of anything is not written as several', () => {
+  // a sentence counts one thing with `count`; any other number in it can be 1 too
+  const ones = (value: unknown): unknown =>
+    typeof value === 'number' ? 1 : Array.isArray(value) ? value.map(ones) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, part]) => [key, ones(part)])) : value
+  // these two are sent 30 and 7 days before a certificate ends, and 60 and 83 days after a workspace was opened
+  const never1 = ['sso.certificate_expiring', 'workspace.retention_warning']
+  const wrong = TYPES.filter((type) => !never1.includes(type)).flatMap((type) => {
+    const { subject, text } = renderEmail(type, ones(SAMPLE_PAYLOADS[type]), ctxRecording().ctx)
+    return [subject, ...text.split('\n')].filter((line) => /(?<![\w.,:-])1 (?:days|hours|minutes|months|weeks|files|folders|people|documents|items|cases|rules|requirements|sources|places|versions|members|questions|workspaces|errors|findings|changes)\b/.test(line)).map((line) => `${type}: ${line}`)
+  })
+  expect(wrong).toEqual([])
+})
