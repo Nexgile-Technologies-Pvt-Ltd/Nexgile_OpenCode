@@ -249,8 +249,9 @@ It changes nothing. Nexgile is told whether each source can be read and, if not,
 
 ## When something goes wrong
 
-- **The relay is not reachable for a while**, or your network is cut: nothing is lost. It goes on where it stopped. Nexgile shows it after two minutes. After an hour without
-  contact the person who looks after the connection gets an email.
+- **The relay is not reachable for a while**, or your network is cut: nothing is lost. It goes on where it stopped. Nexgile shows it after two minutes,
+  at the connection and at each source that is read through it, with the time of the last contact. The files that were copied stay. After an
+  hour without contact the person who looks after the connection gets an email.
 - **A source cannot be read:** `nexgile-relay check` says why for each one, and so does the page in Nexgile.
 - **What it does** is in its log, one line for each order: the name of the source, how long it took and what failed. There are no
   names of documents, no addresses and no passwords in it. On Windows it is `C:\ProgramData\Nexgile Relay\logs\relay.log`.

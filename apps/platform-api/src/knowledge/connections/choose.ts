@@ -60,6 +60,7 @@ import { BusyProblem, ConnectionProblem, SOURCE_BEING_REMOVED, SOURCE_DISCONNECT
 import { otherKind, PlaceRefused, type SourcePicker } from './picker.ts'
 import { connectionToRead, letSourcesGo, noteConnection, type ConnectionCaller, type ConnectionDeps } from './service.ts'
 import type { ConnectionSession } from './session.ts'
+import { awayOf, relaySeenAt } from './where.ts'
 
 /** One request for places collects parts of a list for this long, and one call has this long. */
 const COLLECT_MS = 5_000
@@ -303,6 +304,7 @@ interface PreviewRow {
   originals: KnowledgeOriginals
   createdAt: Date
   waitUntil: Date | null
+  relaySeenAt: Date | null
   runId: string
   runState: string
   errorCode: string | null
@@ -317,7 +319,7 @@ interface PreviewRow {
 /** The source and its count: a source nobody started, or other filters nobody confirmed. Null for any other, also once it was started. */
 async function previewRow(tx: OrgTx, sourceId: string, opts: { lock?: boolean } = {}): Promise<PreviewRow | null> {
   const [row] = await tx.named('knowledge.choose.preview')<PreviewRow>`
-    select s.project_id as "projectId", s.connection_id as "connectionId", s.kind, s.name, s.state, s.settings, s.place, s.originals, s.created_at as "createdAt", s.wait_until as "waitUntil",
+    select s.project_id as "projectId", s.connection_id as "connectionId", s.kind, s.name, s.state, s.settings, s.place, s.originals, s.created_at as "createdAt", s.wait_until as "waitUntil", ${relaySeenAt(tx)} as "relaySeenAt",
       r.id as "runId", r.state as "runState", r.error_code as "errorCode", r.finished_at is not null as finished, r.listed, r.filters, r.found, r.started_at as "startedAt", r.counted_at as "countedAt"
     from knowledge_sources s cross join lateral (select * from knowledge_sync_runs l where l.org_id = s.org_id and l.source_id = s.id order by l.started_at desc, l.id desc limit 1) r
     where s.id = ${sourceId} and s.org_id = ${tx.orgId} and s.connection_id is not null and s.state in (${SOURCE_PREVIEW}, 'active')
@@ -355,6 +357,7 @@ export async function previewOf(tx: OrgTx, deps: Pick<ChooseDeps, 'config' | 'qu
     errorCode: state === 'failed' ? (row.errorCode ?? 'internal') : null,
     found: found ? [...found.files, ...found.leftOut].reduce((n, f) => n + f.files, 0) : Math.max(Number(row.listed), Number(read?.n ?? 0)),
     waitUntil: state === 'counting' && row.waitUntil ? row.waitUntil.toISOString() : null,
+    ...(state === 'counting' ? awayOf(row.relaySeenAt) : {}),
     files: found?.files ?? [],
     leftOut: found?.leftOut ?? [],
     sizeUnknown: found?.sizeUnknown ?? 0,

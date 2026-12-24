@@ -204,6 +204,10 @@ describe("a source's row", () => {
   test('a source that asked for time: until when, in words, and no progress meanwhile', () => {
     const html = row(source({ run: open('copying', { listed: 9, added: 2 }), waitUntil: at(32) }))
     expect(textOf(html)).toContain('Team site asked us to wait until 14:32. The sync goes on by itself after that.')
+    // nobody there asked for anything when the relay in between is away
+    const away = textOf(row(source({ waitUntil: at(1), relayAwaySince: at(-20) })))
+    expect(away).toContain('The relay that reads Team site has not been in contact since 13:40. The files that were copied stay, and the sync goes on by itself when it is back.')
+    expect(away).not.toContain('asked us to wait')
     expect(textOf(html)).toContain('Waiting')
     expect(html).not.toContain('<progress')
   })

@@ -70,7 +70,7 @@ import {
   type SourceActor,
   type UploadResult,
 } from './files.ts'
-import { connectionAt } from './connections/where.ts'
+import { awayOf, connectionAt, relaySeenAt } from './connections/where.ts'
 import { createFolder } from './folders.ts'
 import { comesBack, goes } from './withdrawals/store.ts'
 import { cutTo, type KnowledgeContentType, numberedName } from './limits.ts'
@@ -114,6 +114,8 @@ interface SourceRow {
   nextAt: Date | null
   syncedAt: Date | null
   waitUntil: Date | null
+  /** SRC-10: when its relay was heard of last. */
+  relaySeenAt: Date | null
   failedRuns: number
   notCopied: number
   withdrawalId: string | null
@@ -195,6 +197,7 @@ const sourceJson = (r: SourceRow, totals: SourceTotals, may: SourceRights): Know
           nextAt: r.nextAt ? iso(r.nextAt) : null,
           syncedAt: r.syncedAt ? iso(r.syncedAt) : null,
           waitUntil: r.waitUntil ? iso(r.waitUntil) : null,
+          ...awayOf(r.relaySeenAt),
           failedRuns: Number(r.failedRuns),
           notCopied: knowsAll(r, may) ? Number(r.notCopied) : null,
           withdrawal: r.withdrawalId && (knowsAll(r, may) || may.decides) ? { id: r.withdrawalId, files: totals.asked, of: totals.files - totals.withdrawn, askedAt: iso(r.withdrawalAskedAt!) } : null,
@@ -244,7 +247,7 @@ async function readSources(tx: OrgTx, where: { projectId: string | null } | { id
       s.created_at as "createdAt", s.updated_at as "updatedAt", n.files as "fileCount", n.withdrawn as "withdrawnCount", c.name as "connectionName", ${connectionAt(tx)} as "connectionAt", case when ${careOn(tx.orgId)} then ${endedAt(tx)} end as "endedAt",
       s.shared, (select count(*)::int from knowledge_source_projects g where g.org_id = s.org_id and g.source_id = s.id) as "sharedWith",
       s.originals, s.sync_every_minutes as "everyMinutes", s.delete_after_days as "deleteAfterDays", case when ${trustOn(tx.orgId)} then s.trust end as trust, s.next_sync_at as "nextAt", s.synced_at as "syncedAt",
-      s.wait_until as "waitUntil", s.failed_runs as "failedRuns", coalesce(s.kind in ('sharepoint', 'google_drive') and s.settings ? 'driveId', false) as filterable, s.withdrawal_id as "withdrawalId", s.withdrawal_asked_at as "withdrawalAskedAt", s.readers_rule as "readersRule",
+      s.wait_until as "waitUntil", ${relaySeenAt(tx)} as "relaySeenAt", s.failed_runs as "failedRuns", coalesce(s.kind in ('sharepoint', 'google_drive') and s.settings ? 'driveId', false) as filterable, s.withdrawal_id as "withdrawalId", s.withdrawal_asked_at as "withdrawalAskedAt", s.readers_rule as "readersRule",
       coalesce(u.email_verified, false) as verified,
       exists (select 1 from knowledge_principals p where p.org_id = s.org_id and p.source_id = s.id and p.address = u.primary_email and u.email_verified)
         or exists (select 1 from knowledge_principals p where p.org_id = s.org_id and p.source_id = s.id and p.sign_in = u.primary_email and u.email_verified)

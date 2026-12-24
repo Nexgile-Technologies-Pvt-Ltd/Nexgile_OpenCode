@@ -637,6 +637,8 @@ export const KnowledgeSourcePreview = z.strictObject({
   found: PreviewCount,
   /** Until when the document system asked for no further request; null when it did not. */
   waitUntil: Timestamp.nullable(),
+  /** SRC-10: since when the relay that counts does not answer; not there while it does. */
+  relayAwaySince: Timestamp.optional(),
   /** To be copied, by type; `attached`: files attached to a page. Empty until it is counted. `bytes`: of the ones whose size is known; a page has none. */
   files: z.array(z.strictObject({ attached: z.boolean(), contentType: z.string().max(255), files: PreviewCount, bytes: PreviewCount })).max(500),
   leftOut: z

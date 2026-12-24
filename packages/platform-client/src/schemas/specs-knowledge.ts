@@ -777,6 +777,8 @@ export const KnowledgeSync = z.strictObject({
   syncedAt: Timestamp.nullable(),
   /** Until when the source asked for no further request; null, or in the past, when it does not. */
   waitUntil: Timestamp.nullable(),
+  /** SRC-10: since when the relay that reads the source does not answer; not there while it does, and for a source that no relay reads. */
+  relayAwaySince: Timestamp.optional(),
   /** Runs in a row that failed; 0 after one that ended well. */
   failedRuns: SyncCount,
   /** Originals that failed or were left out (`specs.knowledge.sources.notCopied` lists them); SRC-6: null for who may not know of them. */

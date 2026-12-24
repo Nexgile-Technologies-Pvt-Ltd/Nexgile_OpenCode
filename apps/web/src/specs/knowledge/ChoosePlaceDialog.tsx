@@ -690,7 +690,12 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
                 {t('specs.knowledge.choose.foundSoFar', { count: shownPreview.found, number: number(shownPreview.found) })}
               </p>
             )}
-            {shownPreview?.state === 'counting' && shownPreview.waitUntil && Date.parse(shownPreview.waitUntil) > Date.now() && (
+            {shownPreview?.state === 'counting' && shownPreview.relayAwaySince && (
+              <p className="text-label-sm" data-choose-wait="">
+                {t('specs.knowledge.choose.relayAway', { when: whenWords(shownPreview.relayAwaySince, Date.now(), locale) })}
+              </p>
+            )}
+            {shownPreview?.state === 'counting' && !shownPreview.relayAwaySince && shownPreview.waitUntil && Date.parse(shownPreview.waitUntil) > Date.now() && (
               <p className="text-label-sm" data-choose-wait="">
                 {t('specs.knowledge.choose.waitUntil', { system, when: whenWords(shownPreview.waitUntil, Date.now(), locale) })}
               </p>

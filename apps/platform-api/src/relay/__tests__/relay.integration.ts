@@ -11,7 +11,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
-import { RELAY_VERSION } from '@nexgile/platform-client'
+import { RELAY_VERSION, type KnowledgeSource } from '@nexgile/platform-client'
 import { A, B, log, P, w } from '../../knowledge/__tests__/sync-world.ts'
 import { ConnectorError } from '../../knowledge/connectors/connector.ts'
 import { watchRelays } from '../jobs.ts'
@@ -427,6 +427,18 @@ describe('silence', () => {
     w.clock.now += 2 * MINUTE + 1
     expect(await asked).toBe('throttled')
     expect(await rows('relay_orders')).toBe(0)
+  })
+
+  test('the row of a source says since when its relay is away, and nothing of that while the relay answers', async () => {
+    const { id } = await paired()
+    const source = Bun.randomUUIDv7()
+    await w.t.admin`insert into knowledge_sources (id, org_id, kind, name, state, connection_id, wait_until, readers_rule) values (${source}, ${A}, 'relay', 'Handbook of the plant', 'active', ${id}, now() + interval '1 minute', 'everyone')`
+    const sync = async () => (ok(await call('GET', '/knowledge-sources')).sources as KnowledgeSource[]).find((s) => s.id === source)!.sync!
+    await w.t.admin`update relays set last_seen_at = now() where connection_id = ${id}`
+    expect(await sync()).not.toHaveProperty('relayAwaySince')
+    const seen = new Date(Date.now() - 20 * MINUTE)
+    await w.t.admin`update relays set last_seen_at = ${seen} where connection_id = ${id}`
+    expect((await sync()).relayAwaySince).toBe(seen.toISOString())
   })
 
   test('one that was never paired reads nothing', async () => {

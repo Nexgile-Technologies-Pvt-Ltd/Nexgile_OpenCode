@@ -272,9 +272,9 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
           )}
         </div>
       )}
-      {wait && (
+      {(wait || sync.relayAwaySince) && (
         <p className="break-words text-label-sm" data-knowledge-connected-wait="">
-          {t('specs.knowledge.sources.waitUntil', { source: source.name, when: when(wait) })}
+          {sync.relayAwaySince ? t('specs.knowledge.sources.relayAway', { source: source.name, when: when(sync.relayAwaySince) }) : t('specs.knowledge.sources.waitUntil', { source: source.name, when: when(wait!) })}
         </p>
       )}
 
