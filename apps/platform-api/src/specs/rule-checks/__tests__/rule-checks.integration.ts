@@ -555,7 +555,7 @@ describe('what is right instead', () => {
     await sent(project, { areas: [to(doc, P.anna)] })
     const items = (await mine(project, P.anna)).items
     expect(items.map((i) => [i.rule.ref, i.rule.heading])).toEqual([[null, null], ['REQ-BIL-004', null], [null, 'Refunds'], [null, 'Refunds'], [null, 'Refunds'], [null, null]])
-    const right = [null, `REQ-BIL-004: The small ${SECRET} costs 12 euros.`, `Same ${SECRET} words there.`, `A ${SECRET} within two.`, `A paragraph of the ${SECRET} is a rule as well.`, `Second ${SECRET}.`]
+    const right = [null, `REQ-BIL-004: The small ${SECRET} costs 12 euros.`, `Same ${SECRET} words there.`, `A ${SECRET} within two.`, `A paragraph of the ${SECRET} is a rule as well.`, `Second ${SECRET} of __all__.`]
     const made: string[] = []
     for (const [i, item] of items.entries()) {
       if (right[i] === null) continue
@@ -571,7 +571,8 @@ describe('what is right instead', () => {
       [null, `Same ${SECRET} words there.`, 'confirmed'],
       [null, `A ${SECRET} within two.`, 'confirmed'],
       [null, `A paragraph of the ${SECRET} is a rule as well.`, 'confirmed'],
-      [null, `Second ${SECRET}.`, 'confirmed'],
+      // the name of something in the code keeps its signs
+      [null, `Second ${SECRET} of __all__.`, 'confirmed'],
     ])
     const text = await markdownOf(doc)
     expect(text).toContain('**REQ-BIL-004**: The ')

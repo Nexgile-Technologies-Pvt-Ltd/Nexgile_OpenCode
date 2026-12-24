@@ -56,18 +56,26 @@ export function featureRuleSectionOf(line: string): FeatureRuleSection | null {
   return SECTION_OF.find(([, re]) => re.test(name))?.[0] ?? null;
 }
 
-/** The words of a Markdown line as they read: links and images as their text, no marks, one line. */
+const CODE_SPAN = /(?<!\\)(`+)([\s\S]*?[^`])\1(?!`)/g;
+const ESCAPED = /\\([\\`*_{}[\]()#+\-.!|~<>])/g;
+const HELD = /\ue010(\d+)\ue011/g;
+
+/** The words of a Markdown line as they read: links and images as their text, no marks, one line. Code and escaped signs keep theirs. */
 export function plainRuleText(markdown: string): string {
+  // code and escaped signs are not read as marks, so they are taken out first: `__init__` is a name and no bold word
+  const held: string[] = [];
+  const hold = (text: string): string => `\ue010${held.push(text) - 1}\ue011`;
   return markdown
     .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(CODE_SPAN, (_whole, _ticks: string, code: string) => hold(code))
+    .replace(ESCAPED, (_whole, sign: string) => hold(sign))
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/(`+)([\s\S]*?)\1/g, '$2')
     .replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, '$2')
     .replace(/~~(?=\S)([\s\S]*?\S)~~/g, '$1')
     .replace(/(^|[^\p{L}\p{N}*])\*(?=\S)([^*]*?\S)\*(?![\p{L}\p{N}*])/gu, '$1$2')
     .replace(/(^|[^\p{L}\p{N}_])_(?=\S)([^_]*?\S)_(?![\p{L}\p{N}_])/gu, '$1$2')
-    .replace(/\\([\\`*_{}[\]()#+\-.!|~<>])/g, '$1')
+    .replace(HELD, (_whole, n: string) => held[Number(n)]!)
     .replace(/\s+/g, ' ')
     .trim();
 }

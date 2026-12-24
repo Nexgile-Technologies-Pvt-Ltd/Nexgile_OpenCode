@@ -11,16 +11,17 @@
  */
 import { FEATURE_RULE_LIMITS } from '@nexgile/platform-client'
 import { proposeSuggestion, suggestionMark, suggestionPartKind, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { typedCodeNames } from '@nexgile/spec-model/code-names'
 import { parseFeatureRules, plainRuleText, splitRuleRef } from '@nexgile/spec-model/feature-rules'
 import { removedRuleNote } from '@nexgile/spec-model/urgent-fix'
 import { wordingKey } from '../rule-certainty.ts'
 import { textBlocks, type LiveDoc } from '../rule-ids.ts'
 import type { SuggestionWriter } from '../suggestions.ts'
 
-/** What an expert typed as a rule's words: on one line, without Markdown marks and without the rule's own id. */
+/** What an expert typed as a rule's words: on one line, without Markdown marks and without the rule's own id. A name such as `__init__` stays one. */
 export function rightWords(typed: string, ref: string | null): string {
   const { ref: named, rest } = splitRuleRef(typed.trim())
-  return plainRuleText(ref !== null && named === ref ? rest : typed)
+  return plainRuleText(typedCodeNames(ref !== null && named === ref ? rest : typed))
 }
 
 export interface WordChange {

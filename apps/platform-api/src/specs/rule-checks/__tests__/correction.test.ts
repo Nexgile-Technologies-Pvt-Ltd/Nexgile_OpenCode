@@ -8,6 +8,9 @@ describe('what is right, as the text of a rule', () => {
     // an id that is another rule's is part of what they say
     expect(rightWords('REQ-BIL-020: applies here too', 'REQ-BIL-014')).toBe('REQ-BIL-020: applies here too')
     expect(rightWords('REQ-BIL-020: applies here too', null)).toBe('REQ-BIL-020: applies here too')
+    // the name of a folder in the code is no bold word, also when the words are read again
+    expect(rightWords('The name __markers__ is **never** allowed.', null)).toBe('The name __markers__ is never allowed.')
+    expect(rightWords('The name __markers__ is never allowed.', null)).toBe('The name __markers__ is never allowed.')
   })
 })
 

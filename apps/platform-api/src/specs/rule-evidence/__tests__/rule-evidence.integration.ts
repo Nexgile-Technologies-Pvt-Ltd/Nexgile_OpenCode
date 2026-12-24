@@ -471,11 +471,12 @@ test("the markers of an answer are taken out of a document's text, and the agent
   expect((await proposalsOf(turn))[0]!.markdown).toBe('## Requirements\n\n- REQ-BIL-001: Refunds over 500 need approval.\n- REQ-BIL-002: Every other refund is paid at once.\n')
   const { documentId, suggestionIds } = await create(turn, 'p1')
   for (const id of suggestionIds) await accept(id)
-  const change = await tool(await aTurn(projectId), 'suggest_spec_change', { document: documentId, kind: 'insert', at: 'end', text: `- REQ-BIL-003: A refund is paid once. ${marker}`, note: 'One more rule' })
+  const change = await tool(await aTurn(projectId), 'suggest_spec_change', { document: documentId, kind: 'insert', at: 'end', text: `- REQ-BIL-003: A refund is paid once, by __main__. ${marker}`, note: 'One more rule' })
   expect(said(change)).toContain('A marker such as [code:…] was taken out of the text')
   await accept(change.structuredContent.suggestion.id)
   const text = await markdownOf(documentId)
-  expect(text).toContain('REQ-BIL-003: A refund is paid once.')
+  // as plain text, the name would be a bold "main"
+  expect(text).toContain('REQ-BIL-003: A refund is paid once, by `__main__`.')
   expect(text).not.toContain('[code:')
 })
 
