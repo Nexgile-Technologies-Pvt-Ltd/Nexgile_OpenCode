@@ -120,6 +120,11 @@ export function ExpertQuestions({ client, org, project, mine, mayAnswer, onRules
     if (question && !again) setAt(question.id)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- when another question is shown
   }, [question?.id, again])
+  // all of them are read: the next one waits behind the questions again, and does not push aside what is being written
+  const none = statements.length === 0
+  useEffect(() => {
+    if (none) setReading(false)
+  }, [none])
   useEffect(() => {
     if (!shown && acted.current) heading.current?.focus()
     acted.current = false

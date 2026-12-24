@@ -18,7 +18,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers } from '../support/fixtures.ts'
 import { en } from '../support/session-checks.ts'
 import { editorContent, seedDocument, storedMarkdown } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const EXPERT = 'member@acme.test'
@@ -361,4 +361,31 @@ test('RUL-5: five questions answered by keyboard at 320 px, with days in between
   await expect(editorContent(editor)).toContainText('after two working days.')
   const { items } = await clientOf(team).call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: {} })
   expect(items.map((s) => s.authorName).sort()).toEqual([EXPERT_NAME, await nameOf(team, EDITOR)].sort())
+})
+
+test('RUL-5: once every sentence is read, the next one waits behind the questions and does not take the place of the one that is asked', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: EXPERT, orgRole: 'editor' }])
+  const { projectId, documentId } = await bakery(team)
+  const { page: expert, userId: expertId } = team.people[EXPERT]!
+  const [bake, fetch] = [randomUUID(), randomUUID()]
+  const id = await questionsWritten(team, projectId, team.people[EDITOR]!.userId, expertId, [{ id: bake, question: 'When do you bake?' }, { id: fetch, question: 'What happens to a cake that nobody fetches?' }])
+  await clientOf(team).call('specs.expertInterviews.state', { params: { orgId: team.orgId, projectId, interviewId: id }, body: { to: 'sent' } })
+  await openShown(expert, team, at(team, '/checks'), card(expert))
+  await expert.locator('[data-expert-text]').fill('At night.')
+  await expert.locator('[data-expert-send]').click()
+  await expect(left(expert, 2)).toBeVisible()
+  await answersRead(team, projectId, id, [{ questionId: bake, what: 'new', text: 'Cakes are baked at night.', documentId }])
+  await reloadShown(expert, team, expert.locator('[data-expert-switch="statements"]'))
+  await expert.locator('[data-expert-switch="statements"]').click()
+  await expert.locator('[data-statement-yes]').click()
+  await expect(words(expert)).toHaveText('What happens to a cake that nobody fetches?')
+
+  // a sentence comes while the person is at the questions again: the next question is asked, and the sentence is one click away
+  await answersRead(team, projectId, id, [{ questionId: bake, what: 'new', text: 'Nobody bakes by day.', documentId }])
+  await expert.locator('[data-expert-text]').fill('We give it to the shelter.')
+  await expert.locator('[data-expert-send]').click()
+  await expect(left(expert, 1, 1)).toBeVisible()
+  await expect(words(expert)).toHaveText(w('last'))
+  await expert.locator('[data-expert-switch="statements"]').click()
+  await expect(expert.locator('[data-expert-statement-text]')).toHaveText('Nobody bakes by day.')
 })

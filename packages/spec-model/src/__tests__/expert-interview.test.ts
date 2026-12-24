@@ -155,6 +155,26 @@ describe('what is kept of an answer', () => {
     expect(refused).toBe(7);
   });
 
+  test('why something is as it is that no rule says yet is a sentence of its own', () => {
+    const { statements, refused } = read('Two people need an hour for 40 loaves.', [{ what: 'reason', feature: 'F2', rule: null, text: 'At most 40 loaves are baked in an hour because two people need an hour for them.', words: 'Two people need an hour for 40 loaves' }]);
+    expect(statements).toMatchObject([{ what: 'new', feature: 1, rule: null }]);
+    expect(refused).toBe(0);
+  });
+
+  test('a further answer: what they said before counts too', () => {
+    const answer = said('In December only 12.', { after: { question: 'How many cakes a day?', answer: 'At most 25 cakes.' } });
+    const sentences = [
+      { what: 'new', text: 'At most 25 cakes are baked a day.', words: 'At most 25 cakes' },
+      { what: 'new', text: 'In December 12 cakes are baked a day.', words: 'In December only 12' },
+      { what: 'new', text: 'At most 25 cakes are baked a day, in December 12.', words: 'At most 25 cakes ... In December only 12' },
+      { what: 'new', text: 'Cakes are baked a day.', words: 'How many cakes a day' },
+      { what: 'new', text: 'At most 25 cakes are baked.', words: 'At most 25 cakes … on a Sunday' },
+    ];
+    const { statements, refused } = read(answer, sentences);
+    expect(statements.map((s) => s.text)).toEqual(sentences.slice(0, 3).map((s) => s.text));
+    expect(refused).toBe(2);
+  });
+
   test('a number of the question it says yes to, or of the rule, is one that somebody said', () => {
     expect(read(said('Yes, also at Christmas.', { question: 'Do 12 people work at Christmas?' }), [{ what: 'new', text: 'At Christmas 12 people work.', words: 'Yes, also at Christmas' }]).statements).toHaveLength(1);
     expect(read('Also for shops.', [{ what: 'change', rule: 'R1', text: 'A customer or a shop orders up to 40 cakes a day.', words: 'also for shops' }]).statements).toHaveLength(1);

@@ -227,7 +227,7 @@ export function buildExpertAnswersPrompt(input: ExpertAnswersInput): string {
     '   - `new`: none of them says it;',
     '   - `change`: one of them says something else, or less. Write that rule whole, as it has to read;',
     '   - `same`: the person says that one of them is right as it is;',
-    '   - `reason`: the person says why one of them is as it is. The sentence is the reason alone.',
+    '   - `reason`: the person says why one of them is as it is. The sentence is the reason alone. Why something is as it is that none of the rules says is `new`: one sentence that names both, what holds and why.',
     '3. Name the feature it belongs to, or none when no feature fits.',
     '4. When the person does not know, set `knows` to false. When they name who does (a person, a team, a department), write it into `who` in their words. Never guess who might know.',
     '5. Where an answer leaves out what the rule cannot do without (how much, when, who), you may ask **one** further question, and only for answers that say "one further question is possible". Mostly there is no need to.',
@@ -355,13 +355,17 @@ export interface ReadAnswer {
 const OWN_WORDS = 0.4;
 
 function statementOf(raw: Record<string, unknown>, answer: AnswerOfExpert, features: readonly FeatureOfExpert[]): ExpertStatement | null {
-  const what = EXPERT_STATEMENT_KINDS.find((k) => k === raw.what);
   const listed = listedRules(features);
   const place = placeOf(raw.rule, 'R', listed.length);
   const named = place === null ? null : listed[place]!;
+  const kind = EXPERT_STATEMENT_KINDS.find((k) => k === raw.what);
+  // why something is as it is that no rule says yet, often a limit the person named a moment ago: a sentence of its own
+  const what = kind === 'reason' && !named ? 'new' : kind;
   if (!what || (what !== 'new' && !named)) return null;
-  const words = textKey(str(raw.words));
-  if (!words || !textKey(answer.answer).includes(words)) return null;
+  // copied in one piece, or in several with dots between them, from the answer or the one before it
+  const words = str(raw.words).split(/…|\.{3,}/).map(textKey).filter(Boolean);
+  const said = [answer.answer, ...(answer.after ? [answer.after.answer] : [])].map(textKey);
+  if (words.length === 0 || !words.every((w) => said.some((s) => s.includes(w)))) return null;
   const rule = what === 'new' ? null : features[named!.feature]!.rules[named!.rule]!;
   const feature = named && what !== 'new' ? named.feature : placeOf(raw.feature, 'F', features.length);
   const at = { feature, rule: what === 'new' ? null : named!.rule, section: raw.section === 'behaviour' ? ('behaviour' as const) : ('requirements' as const) };
