@@ -56,7 +56,8 @@ in the documents of these features, and nothing else: no code, no other document
   it: perhaps nobody wrote the rule down. The table never says "no".
 - **Not compared yet** stands there when a feature of that system was added after the comparison.
 - Two rules with different numbers are never called the same, whatever the agent answers.
-- **Rules that are not in the table** lists what the agent did not place, and rules that were written after the comparison.
+- **Rules that are not in the table** lists what the agent did not place, rules that were written after the comparison, and those
+  whose counterpart was in a feature that was taken out.
 - A rule that was changed since shows its words of now, marked as **reworded since**; one that was deleted is marked as **no
   longer in the document**.
 

@@ -11558,7 +11558,7 @@
   "specs.compareSystems.exportComparedAt": "Compared on {{date}}.",
   "specs.compareSystems.intro": "Find the same capability in two or three systems, and see where their rules differ. Each system is a project, and only projects that you can open are offered.",
   "specs.compareSystems.leftHeading": "Rules that are not in the table",
-  "specs.compareSystems.leftText": "They came after the comparison, or the agent did not place them.",
+  "specs.compareSystems.leftText": "They came after the comparison, the agent did not place them, or the feature they were compared with was taken out.",
   "specs.compareSystems.linkFromFeatures": "Compare with another system",
   "specs.compareSystems.list.compared": "Compared on {{date}}",
   "specs.compareSystems.list.different_one": "{{number}} difference",

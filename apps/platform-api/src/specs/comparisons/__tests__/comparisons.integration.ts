@@ -500,6 +500,28 @@ describe('the table', () => {
     expect((await w.call(P.editor, 'DELETE', `${base()}/${id}`)).status).toBe(404)
   })
 
+  test('one of two features of a system is taken out: nothing says that the system has no rule about what stood there', async () => {
+    const { shop, depot, id } = await pricing()
+    await same(shop.features.get('Orders')!, depot.features.get('Conditions')!)
+    reply = (prompt) =>
+      rows([
+        { about: 'Discount for large quantities', rules: [numberOf(prompt, '20 pieces'), numberOf(prompt, '100 pieces')], result: 'different', difference: '5 or 8 percent.' },
+        { about: 'Cancelling', rules: [numberOf(prompt, 'let the customer cancel')], result: 'same' },
+        { about: 'Large orders', rules: [numberOf(prompt, '10 pieces of one article'), numberOf(prompt, 'round each'), numberOf(prompt, 'group A')], result: 'different', difference: 'Another limit.' },
+        { about: 'Freight', rules: [numberOf(prompt, 'Freight')], result: 'same' },
+      ])
+    await compared(id)
+    const gone = await w.call(P.editor, 'DELETE', `${base()}/${id}/features/${shop.features.get('Pricing')!}`)
+    const table = FeatureComparison.parse(gone.body)
+    expect(table.rows.map((r) => [r.about, r.cells.slice(0, 2).map((x) => x.state)])).toEqual([
+      ['Cancelling', ['found', 'not_found']],
+      ['Large orders', ['found', 'found']],
+      // the agent found no rule for it in either feature of the shop
+      ['Freight', ['not_found', 'found']],
+    ])
+    expect(table.left.map((r) => r.text)).toContain('WHEN an order has more than 100 pieces THE SYSTEM SHALL take 8 percent off.')
+  })
+
   test('an answer about features that changed meanwhile is dropped, and so is one for a comparison that is gone', async () => {
     const { id, plant } = await pricing()
     reply = PRICING

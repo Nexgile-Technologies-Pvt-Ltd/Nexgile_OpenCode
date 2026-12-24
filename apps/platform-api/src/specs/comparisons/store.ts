@@ -144,19 +144,26 @@ export async function deleteComparison(tx: OrgTx, id: string): Promise<void> {
 
 /**
  * Takes a feature out with its rules. A row that has none left goes. What the agent said of the others may be about the
- * feature that went, so a row where they differ says nothing any more; the same stays the same.
+ * feature that went, so a row where they differ says nothing any more; the same stays the same. While its system still has
+ * another feature here, a row in which that system has no rule any more goes too: "not found" would say that its documents
+ * have none. The other rules of such a row are then listed as not in the table.
  */
 export async function takeOut(tx: OrgTx, comparisonId: string, documentId: string, at: Date): Promise<boolean> {
   const gone = await tx.named('specs.comparisons.take_out')`
     delete from feature_comparison_features where org_id = ${tx.orgId} and comparison_id = ${comparisonId} and document_id = ${documentId} returning 1`
   if (gone.length === 0) return false
-  await tx.named('specs.comparisons.take_out_rows')`
+  const touched = await tx.named('specs.comparisons.take_out_rows')<{ id: string }>`
     with cells as (
       delete from feature_comparison_cells c using feature_rules r
       where c.org_id = ${tx.orgId} and c.comparison_id = ${comparisonId} and r.org_id = c.org_id and r.id = c.rule_id and r.document_id = ${documentId} returning c.row_id
     )
     update feature_comparison_rows w set note = null, result = case when w.result = 'same' then w.result end
-    where w.org_id = ${tx.orgId} and w.id in (select row_id from cells)`
+    where w.org_id = ${tx.orgId} and w.id in (select row_id from cells) returning w.id`
+  await tx.named('specs.comparisons.take_out_unread')`
+    delete from feature_comparison_rows w using spec_documents d
+    where w.org_id = ${tx.orgId} and w.id = any(${uuidArray(touched.map((r) => r.id))}::uuid[]) and d.org_id = w.org_id and d.id = ${documentId}
+      and exists (select 1 from feature_comparison_features f join spec_documents o on o.org_id = f.org_id and o.id = f.document_id where f.org_id = w.org_id and f.comparison_id = w.comparison_id and o.project_id = d.project_id)
+      and not exists (select 1 from feature_comparison_cells c join feature_rules r on r.org_id = c.org_id and r.id = c.rule_id where c.org_id = w.org_id and c.row_id = w.id and r.project_id = d.project_id)`
   await tidyRows(tx, comparisonId)
   await touch(tx, comparisonId, at)
   return true
