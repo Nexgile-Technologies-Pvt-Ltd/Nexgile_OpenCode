@@ -104,6 +104,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.members.addTitle': 'team',
   'specs.members.invite': 'team',
   'specs.members.noMatch': 'team',
+  'specs.members.onlyViews': 'team',
   'specs.members.orgAdmin': 'team',
   'specs.members.orgViewer': 'team',
   'specs.members.peopleFailed': 'team',
