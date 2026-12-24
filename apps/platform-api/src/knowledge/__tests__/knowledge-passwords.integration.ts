@@ -11,7 +11,7 @@
  * - The passwords are in no table (jobs and audit log among them), no log line and no answer.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -93,8 +93,8 @@ async function work(fileId: string, at: number): Promise<string[]> {
 }
 
 /** Uploads a file or a new version of it, and converts it. */
-async function upload(name: string, bytes: Uint8Array, contentType: string, app: Pick<WorldApp, 'call'> = w): Promise<string> {
-  const res = await app.call(P.editor, 'POST', files(), { files: [{ name, contentType, sizeBytes: bytes.byteLength, sha256: sha(bytes) }] })
+async function upload(name: string, bytes: Uint8Array, contentType: string): Promise<string> {
+  const res = await w.call(P.editor, 'POST', files(), { files: [{ name, contentType, sizeBytes: bytes.byteLength, sha256: sha(bytes) }] })
   expect([res.status, res.body.error]).toEqual([201, undefined])
   const sent = res.body.uploads[0] as { fileId: string; objectId: string; url: string; headers: Record<string, string> }
   expect((await w.fetch(sent.url, { method: 'PUT', headers: { ...sent.headers, 'content-length': String(bytes.byteLength) }, body: bytes })).status).toBe(200)
@@ -178,8 +178,8 @@ describe('entering the password', () => {
 
   test('an old Excel file only says that it needs one', async () => {
     // Taken where LibreOffice is missing too: the password is found in the file itself, whatever LibreOffice answers
-    const app = w.app({ deps: { knowledgeExtractor: { ...extractor, reads: async () => true } } })
-    const id = await upload('Old.xls', locked('pricing.xls'), 'application/vnd.ms-excel', app)
+    const which = spyOn(Bun, 'which').mockReturnValue('/usr/bin/soffice')
+    const id = await upload('Old.xls', locked('pricing.xls'), 'application/vnd.ms-excel').finally(() => which.mockRestore())
     expect(await state(id)).toBe('needs_password')
     const res = await enter(id, RIGHT)
     expect([res.status, res.body.error.details]).toEqual([409, { reason: 'no_password_needed' }])
