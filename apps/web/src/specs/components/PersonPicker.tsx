@@ -57,7 +57,8 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
   const matches = useMemo(() => matchPeople<P>(people.status === 'ready' ? people.value.people : [], exclude, query), [people, exclude, query])
-  const expanded = open && query.trim() !== '' && value === null
+  const searching = query.trim() !== '' && value === null
+  const expanded = open && searching
   const activeId = expanded && matches.shown[active] ? `${id}-option-${matches.shown[active]!.userId}` : undefined
 
   // a value taken away from outside (it was added) empties the field
@@ -155,7 +156,8 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
         {people.status === 'loading' ? t('specs.members.peopleLoading') : people.status === 'error' ? t('specs.members.peopleFailed') : t('specs.members.personHint')}
       </p>
       <p aria-live="polite" className="text-label-sm text-foreground/70 empty:sr-only" data-person-matches="">
-        {expanded && matches.shown.length === 0 ? t('specs.members.noMatch') : expanded && matches.more ? t('specs.members.typeMore') : ''}
+        {/* It stays when the field is left: a line that went away then moved the button under the pointer, and the press was lost */}
+        {searching && matches.shown.length === 0 ? t('specs.members.noMatch') : searching && matches.more ? t('specs.members.typeMore') : ''}
       </p>
       {people.status === 'ready' && people.value.truncated && <p className="text-label-sm text-foreground/70">{t('specs.members.truncated')}</p>}
       {people.status === 'error' && <SpecsProblemNotice problem={specsProblem(people.error)} />}
