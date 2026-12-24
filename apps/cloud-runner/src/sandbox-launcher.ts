@@ -107,6 +107,10 @@ export function commandEnv(env: Record<string, string>, purpose: LaunchPurpose, 
     out[name] = value
   }
   for (const [name, value] of Object.entries(rules.replaced ?? {})) if (out[name] !== undefined) out[name] = value
+  // The image keeps the runner's own Python out of `~/.local/lib`; what `pip install` puts there is for commands. bash
+  // reads that in commands.sh, but the debugger and a tool server start without a bash. A script that runs in every
+  // permission mode goes without the home folder's packages
+  if (purpose !== 'script') delete out.PYTHONNOUSERSITE
   const pathDropped = rules.pathDropped?.() ?? []
   if (out.PATH !== undefined && pathDropped.length) out.PATH = pathWithout(out.PATH, pathDropped)
   // RUN-04 step 3: language servers never get the workspace's secrets, nor do the scripts that run in every permission

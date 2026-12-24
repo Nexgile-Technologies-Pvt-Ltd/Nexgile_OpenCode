@@ -32,6 +32,12 @@ describe('commandEnv', () => {
     for (const purpose of ['lsp', 'script'] as const) expect(commandEnv(env, purpose, rules)).toEqual({ PATH: '/usr/bin', HOME: '/data/home', NEXGILE_RUNNERX: 'kept', NEXGILE_GIT_CREDENTIAL_SOCKET: '/run/nexgile/git-credentials.sock' })
   })
 
+  it('lets a program find what `pip install` put into the home folder, which the runner\'s own Python never reads (#1243)', () => {
+    const image = { ...env, PYTHONNOUSERSITE: '1' }
+    for (const purpose of ['other', 'mcp', 'setup', 'hook', 'terminal'] as const) expect(commandEnv(image, purpose, rules)).not.toHaveProperty('PYTHONNOUSERSITE')
+    expect(commandEnv(image, 'script', rules).PYTHONNOUSERSITE).toBe('1')
+  })
+
   it('names the runner\'s files and puts them in the environment for every session sandbox', () => {
     const paths = { dataDir: '/data', configDir: '/data/config', homeDir: '/data/home', workspaceRoot: '/data/workspace', gitCredentialSocket: '/run/nexgile/git-credentials.sock', tokenFiles: ['/srv/dev-token'] }
     expect(runnerHiddenPaths(paths)).toEqual(['/run/nexgile', '/run/nexgile-bootstrap', '/run/nexgile-dev', '/opt/nexgile/git-sandbox', '/data/.nexgile-volume.json', '/data/.lease', '/data/home/.claude', '/data/home/.nexgile', '/srv/dev-token'])
