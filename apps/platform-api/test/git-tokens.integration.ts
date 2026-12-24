@@ -538,6 +538,16 @@ describe('generic connections', () => {
     const lb = await call(s, s.viewer, 'GET', `/api/v1/orgs/${s.org.id}/repositories/${gitlab.id}/branches?query=dev`)
     expect(lb.body.items).toEqual([{ name: 'develop', sha: 'c'.repeat(40), protected: false }])
   })
+
+  test('the branches of a repository that was deleted at its host answer 404, not that the host is out of reach', async () => {
+    const s = await setup()
+    const g = aGenericServer(s)
+    await create(s, genericBody(g, ['https://git.test/team/app.git']))
+    const [repo] = await repoList(s, s.viewer)
+    g.server.removeRepository('team/app.git')
+    const gone = await call(s, s.viewer, 'GET', `/api/v1/orgs/${s.org.id}/repositories/${repo!.id}/branches`)
+    expect([gone.status, gone.body.error.code]).toEqual([404, 'not_found'])
+  })
 })
 
 describe('rotation', () => {

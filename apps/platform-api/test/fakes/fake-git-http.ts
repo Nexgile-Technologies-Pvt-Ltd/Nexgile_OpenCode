@@ -17,6 +17,8 @@ export interface FakeGitHttp {
   readonly port: number
   /** Adds a repository at `path` (e.g. `team/app.git`). */
   addRepository(path: string, repo: Partial<FakeRepository> & { branches?: Record<string, string> }): FakeRepository
+  /** Deletes a repository: it then answers 404, as a host's does. */
+  removeRepository(path: string): void
   /** Grants `username:token` read (and push) on a repository. */
   grant(path: string, username: string, token: string, opts?: { push?: boolean }): void
   /** Answers every request with this status (null: normal). */
@@ -102,6 +104,9 @@ export function createFakeGitHttp(): FakeGitHttp {
       const repo: FakeRepository = { branches: r.branches ?? { main: 'a'.repeat(40) }, head: r.head === undefined ? 'main' : r.head, readers: r.readers ?? new Set(), pushers: r.pushers ?? new Set() }
       repos.set(path.replace(/^\/+/, ''), repo)
       return repo
+    },
+    removeRepository(path) {
+      repos.delete(path.replace(/^\/+/, ''))
     },
     grant(path, username, token, opts = {}) {
       const repo = repos.get(path.replace(/^\/+/, ''))

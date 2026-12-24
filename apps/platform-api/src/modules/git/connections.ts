@@ -963,6 +963,8 @@ export async function tokenBranches(deps: GitTokenDeps, orgId: string, repo: { i
   } catch (err) {
     if (err instanceof ConnectionInputError && err.path === 'token') throw new ApiError('conflict', 'The host refused the connection\'s token.', { details: { reason: 'credential_invalid' } })
     if ((err instanceof SmartHttpError && err.reason === 'unauthorized') || azureProblem(err)?.refused) throw new ApiError('conflict', 'The host refused the connection\'s token.', { details: { reason: 'credential_invalid' } })
+    // deleted at its host since the list was read; trying again does not help
+    if (err instanceof SmartHttpError && err.reason === 'not_found') throw new ApiError('not_found')
     if (err instanceof AzureBusyError || err instanceof BitbucketBusyError) {
       const seconds = Math.max(1, Math.ceil((err.resetAt - deps.now()) / 1000))
       throw new ApiError('unavailable', err.message, { headers: { 'Retry-After': String(seconds) }, details: { retryAfterSeconds: seconds, reason: 'git_host_unavailable' } })
