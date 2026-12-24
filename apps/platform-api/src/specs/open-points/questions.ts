@@ -5,12 +5,13 @@
  *
  * Only the chat's own person sees it, so only they keep its questions. A question that an assumption of the project asks
  * already is not kept twice; one that the agent proposed meanwhile is accepted. The agent shortens the questions of its
- * cards when it proposes them ("Is that intended?" says little as a title), so among the assumptions of the same chat the
- * one with a question's words is that question. The assumptions concern the spec the chat was started on; without one they
+ * cards when it proposes them, so among the assumptions of the same chat the one with a question's words is that question
+ * (`questionsInFewerWords`; the web app offers what this would keep). The assumptions concern the spec the chat was started on; without one they
  * are the person's own.
  */
 import type { OrgTx } from '@nexgile/db'
 import { OPEN_POINT_LIMITS, openQuestionKey, unansweredQuestions, type AgentChatQuestion, type KeptQuestions } from '@nexgile/platform-client'
+import { questionsInFewerWords } from '@nexgile/spec-model/open-points'
 import { ownChat, readMessages } from '../agent-chat/store.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { SourceReader } from '../requirement-sources.ts'
@@ -30,40 +31,6 @@ async function specOfChat(tx: OrgTx, projectId: string, context: { kind: string;
   return document?.specId && document.projectId === projectId ? [{ specId: document.specId }] : []
 }
 
-/** How much of a title's words a question must have, and how many of them at the least. */
-const SAME_QUESTION = { share: 0.7, words: 3 } as const
-
-/** The words of a text that say something: without "a", "of" and "in", but with the short words of scripts whose words are short. */
-const wordsOf = (text: string): Set<string> =>
-  new Set(
-    [...new Intl.Segmenter('en', { granularity: 'word' }).segment(text.normalize('NFKC').toLowerCase())]
-      .filter((part) => part.isWordLike && (part.segment.length > 2 || /\P{Script=Latin}/u.test(part.segment)))
-      .map((part) => part.segment),
-  )
-
-/** "insert" and "inserts" are one word here. */
-const sameWord = (a: string, b: string): boolean => a === b || (Math.min(a.length, b.length) > 3 && (a.startsWith(b) || b.startsWith(a)))
-
-/** Which of these questions asks what a title asks in fewer words: each question and each title at most once, the likest first. */
-function byWords<T extends { title: string }>(questions: readonly string[], points: readonly T[]): Map<string, T> {
-  const asked = questions.map((question) => ({ question, words: [...wordsOf(question)] }))
-  const pairs = points.flatMap((point) => {
-    const words = [...wordsOf(point.title)]
-    return asked.flatMap(({ question, words: there }) => {
-      const same = words.filter((word) => there.some((other) => sameWord(word, other))).length
-      return same >= SAME_QUESTION.words && same / words.length >= SAME_QUESTION.share ? [{ question, point, share: same / words.length }] : []
-    })
-  })
-  const out = new Map<string, T>()
-  const taken = new Set<T>()
-  for (const { question, point } of pairs.toSorted((a, b) => b.share - a.share)) {
-    if (out.has(question) || taken.has(point)) continue
-    out.set(question, point)
-    taken.add(point)
-  }
-  return out
-}
-
 export async function keepQuestions(tx: OrgTx, env: OpenPointsEnv, reader: SourceReader, actor: SpecsChangeActor, projectId: string, chatId: string): Promise<KeptQuestions> {
   requireOpenPoints(env, tx.orgId, reader.userId)
   const rights = await rightsOn(tx, reader, projectId)
@@ -75,7 +42,7 @@ export async function keepQuestions(tx: OrgTx, env: OpenPointsEnv, reader: Sourc
   await lockProjectPoints(tx, projectId)
   const there = await assumptionsByQuestion(tx, projectId)
   const isThere = new Set(questions.flatMap((q) => there.get(openQuestionKey(cut(q.text, L.titleChars)))?.number ?? []))
-  const reworded = byWords(
+  const reworded = questionsInFewerWords(
     questions.map((q) => q.text).filter((text) => !there.has(openQuestionKey(cut(text, L.titleChars)))),
     (await assumptionsOfChat(tx, projectId, chat.id)).filter((point) => !isThere.has(point.number)),
   )

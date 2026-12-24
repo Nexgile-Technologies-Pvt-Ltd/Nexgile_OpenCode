@@ -1,8 +1,8 @@
 /**
  * REG-4: under a chat whose cards have questions that nobody answered (the guided start's, above all), **Keep them as
  * assumptions**: one press makes an assumption of each, with the question as its title, that somebody can confirm
- * later. Questions that an assumption of the project asks already are not offered; one that the agent only proposed is,
- * and the press accepts it.
+ * later. Questions that an assumption of the project asks already are not offered, also when the agent proposed it in this
+ * chat in fewer words; one that it only proposed is, and the press accepts it.
  *
  * Shown to people who may comment, while open points are on. What the project has is read once for each count of
  * questions; when that fails nothing is offered.
@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, OPEN_POINT_LIMITS, openQuestionKey, unansweredQuestions, type AgentChatMessage, type KeptQuestions, type PlatformClient } from '@nexgile/platform-client'
+import { questionsInFewerWords } from '@nexgile/spec-model/open-points'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
@@ -19,14 +20,27 @@ import { pointFiltersSearch, pointProblem, NO_FILTERS, type PointProblem } from 
 /** Pages of the project's assumptions that are read to see which questions they ask. */
 const PAGES = 10
 
-/** The titles the questions get, each once. */
-export function questionTitles(messages: Parameters<typeof unansweredQuestions>[0]): string[] {
+/** What tells one question from another: the title it gets. */
+const keyOf = (question: string): string => openQuestionKey(Array.from(question).slice(0, OPEN_POINT_LIMITS.titleChars).join(''))
+
+/** The questions that were passed over, each once. */
+export function passedOver(messages: Parameters<typeof unansweredQuestions>[0]): string[] {
   const out = new Map<string, string>()
-  for (const q of unansweredQuestions(messages)) {
-    const title = Array.from(q.text).slice(0, OPEN_POINT_LIMITS.titleChars).join('')
-    if (!out.has(openQuestionKey(title))) out.set(openQuestionKey(title), title)
-  }
+  for (const q of unansweredQuestions(messages)) if (!out.has(keyOf(q.text))) out.set(keyOf(q.text), q.text)
   return [...out.values()].slice(0, OPEN_POINT_LIMITS.keptQuestions)
+}
+
+interface Asked {
+  title: string
+  state: string
+}
+
+/** The questions that no assumption asks yet: `points` are the project's, and `ofChat` those that the agent proposed in this chat. */
+export function questionsLeft(questions: readonly string[], points: readonly Asked[], ofChat: readonly Asked[]): string[] {
+  const keys = new Set(questions.map(keyOf))
+  const same = new Map(points.map((p) => [openQuestionKey(p.title), p.state]))
+  const reworded = questionsInFewerWords(questions.filter((q) => !same.has(keyOf(q))), ofChat.filter((p) => !keys.has(openQuestionKey(p.title))))
+  return questions.filter((q) => (same.get(keyOf(q)) ?? reworded.get(q)?.state ?? 'proposed') === 'proposed')
 }
 
 export interface KeepQuestionsViewProps {
@@ -76,33 +90,36 @@ export interface KeepQuestionsProps {
 
 export function KeepQuestions({ client, orgId, projectId, chatId, messages, place }: KeepQuestionsProps) {
   const on = useFlag('specs.open_points', orgId)
-  const titles = questionTitles(messages)
-  const asked = titles.join('\n')
-  /** The questions that an assumption asks already; null until they are read. */
-  const [there, setThere] = useState<ReadonlySet<string> | null>(null)
+  const asked = JSON.stringify(passedOver(messages))
+  /** The questions that no assumption asks yet; null until they are read. */
+  const [left, setLeft] = useState<readonly string[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [kept, setKept] = useState<KeptQuestions | null>(null)
   const [problem, setProblem] = useState<PointProblem | null>(null)
   const running = useRef(false)
   useEffect(() => {
-    if (!on || asked === '') return
+    if (!on || asked === '[]') return
     let stopped = false
-    const read = async () => {
-      const found = new Set<string>()
+    const read = async (chat?: string) => {
+      const found: Asked[] = []
       let cursor: string | null = null
       for (let i = 0; i < PAGES; i++) {
-        const page: { items: ReadonlyArray<{ title: string; state: string }>; nextCursor: string | null } = await client.call('specs.openPoints.list', { params: { orgId, projectId }, query: { kind: 'assumption', state: 'all', ...(cursor ? { cursor } : {}) } })
-        for (const p of page.items) if (p.state !== 'proposed') found.add(openQuestionKey(p.title))
+        const page: { items: ReadonlyArray<{ title: string; state: string }>; nextCursor: string | null } = await client.call('specs.openPoints.list', { params: { orgId, projectId }, query: { kind: 'assumption', state: 'all', ...(chat ? { chatId: chat } : {}), ...(cursor ? { cursor } : {}) } })
+        found.push(...page.items)
         cursor = page.nextCursor
         if (!cursor) break
       }
-      if (!stopped) setThere(found)
+      return found
     }
-    read().catch(() => undefined)
+    Promise.all([read(), read(chatId)])
+      .then(([points, ofChat]) => {
+        if (!stopped) setLeft(questionsLeft(JSON.parse(asked) as string[], points, ofChat))
+      })
+      .catch(() => undefined)
     return () => {
       stopped = true
     }
-  }, [asked, client, on, orgId, projectId])
+  }, [asked, chatId, client, on, orgId, projectId])
 
   async function keep() {
     if (running.current) return
@@ -111,7 +128,7 @@ export function KeepQuestions({ client, orgId, projectId, chatId, messages, plac
     setProblem(null)
     try {
       setKept(await client.call('specs.openPoints.keepQuestions', { params: { orgId, projectId }, body: { chatId } }, { idempotencyKey: createIdempotencyKey() }))
-      setThere(new Set(titles.map(openQuestionKey)))
+      setLeft([])
     } catch (error) {
       setProblem(pointProblem(error))
     } finally {
@@ -119,10 +136,10 @@ export function KeepQuestions({ client, orgId, projectId, chatId, messages, plac
       setBusy(false)
     }
   }
-  if (!on || there === null) return null
+  if (!on || left === null) return null
   return (
     <KeepQuestionsView
-      count={titles.filter((title) => !there.has(openQuestionKey(title))).length}
+      count={left.length}
       busy={busy}
       problem={problem}
       kept={kept}

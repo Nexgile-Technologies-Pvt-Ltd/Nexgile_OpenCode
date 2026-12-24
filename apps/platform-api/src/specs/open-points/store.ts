@@ -148,11 +148,12 @@ export async function listPointRows(tx: OrgTx, projectId: string, query: OpenPoi
   const after = decodeCursor(query.cursor)
   const owners = query.owner === 'me' ? me : query.owner === undefined || query.owner === 'none' ? [] : [query.owner]
   const kinds = query.kind ? [query.kind] : query.view === 'oddities' ? [...ODDITY_KINDS] : [...OPEN_POINT_KINDS]
-  const isAskedFor = Boolean(query.kind ?? query.view ?? query.owner ?? query.specId ?? query.documentId)
+  const isAskedFor = Boolean(query.kind ?? query.view ?? query.owner ?? query.specId ?? query.documentId ?? query.chatId)
   const waitedLong = new Date(now.getTime() - L.oddityDays * DAY_MS)
   const where = tx.fragment`p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.kind in (select value from jsonb_array_elements_text((${{ v: kinds }}::jsonb) -> 'v'))
     and (${isAskedFor}::boolean or p.kind <> 'oddity' or p.state not in ('open', 'proposed') or p.created_at <= ${waitedLong}) and (${query.verdict ?? null}::text is null or p.verdict = ${query.verdict ?? null})
-    and (${query.owner === undefined}::boolean or (${query.owner === 'none'}::boolean and p.owner_user_id is null) or p.owner_user_id = any(${uuidArray(owners)}::uuid[])) and ${concernsCondition(tx, query)}`
+    and (${query.owner === undefined}::boolean or (${query.owner === 'none'}::boolean and p.owner_user_id is null) or p.owner_user_id = any(${uuidArray(owners)}::uuid[])) and ${concernsCondition(tx, query)}
+    and (${query.chatId ?? null}::text is null or p.source_ref->>'agentChatId' = ${query.chatId ?? null})`
   const byDate = query.state === 'open'
   // the last page row's place in the order: the day it is due (`infinity` for none), then the newest first
   const due = after?.due ?? 'infinity'

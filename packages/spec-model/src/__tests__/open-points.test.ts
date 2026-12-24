@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { samePassages, sentenceKey, sentencesTouched, type Passage } from '../open-points.ts';
+import { questionsInFewerWords, samePassages, sentenceKey, sentencesTouched, type Passage } from '../open-points.ts';
 
 const policy = [
   { headingPath: ['Refunds'], text: 'Refunds are paid within 5 working days. The buyer gets an email.\n\n- Gifts are paid back to the giver.\n- Vouchers are not paid back.' },
@@ -49,5 +49,26 @@ describe('the same pair of passages', () => {
   test('a third side does not make another contradiction of the same two', () => {
     expect(samePassages([side('a', 'x'), side('b', 'z')], [side('a', 'x'), side('b', 'z'), side('c', 'q')])).toBe(true);
     expect(samePassages([], [side('a', 'x')])).toBe(false);
+  });
+});
+
+describe('a question of a chat that the agent proposed in fewer words', () => {
+  const found = (questions: string[], titles: string[]) => [...questionsInFewerWords(questions, titles.map((title) => ({ title })))].map(([q, p]) => [questions.indexOf(q), titles.indexOf(p.title)]);
+  const get = 'In the get macro: what permissions should a newly created file get when the panel leaves them empty?';
+  const put = 'In the put macro: what permissions should a newly created file get when the panel leaves them empty?';
+
+  test('it is known by its words, whatever their endings and order', () => {
+    expect(found(['It inserts a tab only when a block ends in two blanks. Is that intended?'], ['Should a tab be inserted only when a block ends in two blanks?'])).toEqual([[0, 0]]);
+    expect(found(['Wo ist das Limit für die Nacht festgelegt? Im Code steht nichts.'], ['Wo ist das Limit für die Nacht festgelegt?'])).toEqual([[0, 0]]);
+    expect(found(['夜間処理の上限件数はどこで定義されていますか。コードには見つかりません。'], ['夜間処理の上限件数はどこで定義されていますか'])).toEqual([[0, 0]]);
+  });
+
+  test('of two that are much alike each has its own, the likest first', () => {
+    expect(found([get, put], ['What permissions should a newly created file get in the put macro?', 'What permissions should a newly created file get in the get macro?'])).toEqual([[1, 0], [0, 1]]);
+    expect(found([get], ['What permissions should a new file get in the get macro?', 'What permissions should a newly created file get?'])).toHaveLength(1);
+  });
+
+  test('another question is not taken for it, and neither is one of two words', () => {
+    expect(found([get], ['Who reads the nightly report of the macro?', 'What now?', ''])).toEqual([]);
   });
 });

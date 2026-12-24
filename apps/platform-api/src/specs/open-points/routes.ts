@@ -15,6 +15,7 @@ import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject,
 import { configuredAgentJobsEnv, type AgentJobsEnv } from '../agent-jobs/service.ts'
 import { agentJobsEnvOf } from '../agent-jobs/env.ts'
 import { AGENT_JOB_CREATES } from '../agent-jobs/handlers.ts'
+import { ownChat } from '../agent-chat/store.ts'
 import { readerOf } from '../requirement-sources.ts'
 import { deputiesNow, standsInFor } from '../deputies/store.ts'
 import { codeCheckEnv } from '../rule-evidence/env.ts'
@@ -80,6 +81,7 @@ export function openPointHandlers(deps: AppDeps): Handlers<R> {
         const reader = readerIn(ctx, params)
         if (query.view === 'oddities') requireOddities(env(), params.orgId, reader.userId)
         const { tx } = orgScope(ctx)
+        if (query.chatId && (await ownChat(tx, query.chatId, reader.userId)).projectId !== params.projectId) throw new ApiError('not_found')
         const away = query.owner === 'me' ? await standsInFor(tx, reader.userId, params.projectId, deputiesNow(deps, params.orgId)) : []
         const page = await listPointRows(tx, params.projectId, query, [reader.userId, ...away.map((p) => p.userId)], new Date(deps.now()))
         return { items: await pointsFor(tx, reader, params.projectId, page.rows), nextCursor: page.nextCursor, counts: page.counts }

@@ -472,6 +472,8 @@ export const ListOpenPointsQuery = z.strictObject({
   /** Points that concern this spec, one of its documents or a place in one. */
   specId: Id.optional(),
   documentId: Id.optional(),
+  /** What the agent proposed in this chat of the reader's own; another chat answers 404. */
+  chatId: Id.optional(),
   limit: z.coerce.number().int().min(1).max(L.page).default(L.page),
   cursor: z.string().min(1).max(200).optional(),
 })

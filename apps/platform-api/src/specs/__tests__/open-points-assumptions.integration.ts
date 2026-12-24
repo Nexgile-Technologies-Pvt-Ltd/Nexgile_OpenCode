@@ -357,6 +357,10 @@ describe('the questions of a chat', () => {
     expect(kept.created.map((x) => x.title)).toEqual([tabs.title, asked[2]!, asked[3]!])
     expect([kept.created[0]!.number, kept.existing]).toEqual([tabs.number, [dismissed.number]])
     expect([(await get(tabs.number)).point.state, (await get(dismissed.number)).point.state]).toEqual(['open', 'dismissed'])
+    // the web app asks for those of the chat, to offer only what the press would add
+    const ofChat = await list(`?kind=assumption&state=all&chatId=${chatId}`, P.editor)
+    expect(ofChat.items.map((x) => x.title)).toEqual([`Who reads the nightly report ${nth} of the macro?`, dismissed.title, tabs.title])
+    expect(answer(await w.call(P.owner, 'GET', `${base()}?chatId=${chatId}`))).toEqual([404, 'not_found'])
     // a second press finds them all
     const again = KeptQuestions.parse((await keep(P.editor, chatId)).body)
     expect([again.created, again.existing.toSorted((a, b) => a - b)]).toEqual([[], [tabs.number, dismissed.number, ...kept.created.slice(1).map((x) => x.number)].toSorted((a, b) => a - b)])

@@ -10,7 +10,7 @@ import { PointsToDecide } from '../../approvals/PointsToDecide'
 import { approvalProblem } from '../../approvals/model'
 import { ItemAssumptions } from '../../items/ItemAssumptions'
 import { ASSUMPTION_KEYS, assumptionOf, toCheck } from '../../sources/model'
-import { KeepQuestionsView, questionTitles, type KeepQuestionsViewProps } from '../KeepQuestions'
+import { KeepQuestionsView, passedOver, questionsLeft, type KeepQuestionsViewProps } from '../KeepQuestions'
 import { ASSUMPTION_FIELDS, ASSUMPTION_LABELS, checkPoint, emptyPoint, isSound, KIND_CHOICE_KEYS, pointBody, pointRights, statesOf } from '../model'
 import { PointView, type PointViewProps } from '../OpenPointPage'
 import { PointProblemNotice } from '../parts'
@@ -158,9 +158,22 @@ describe('the questions of a chat', () => {
   const strip = (over: Partial<KeepQuestionsViewProps> = {}) => render(<KeepQuestionsView count={5} busy={false} problem={null} kept={null} href="/o/acme-dev/specs/NEX/open-points?kind=assumption" onKeep={noop} {...over} />)
 
   test('those that were passed over, each once; none of a card that still waits', () => {
-    expect(questionTitles(asked)).toEqual([])
-    expect(questionTitles([...asked, { id: id(92), answers: { messageId: id(90), skipped: false, answers: [{ questionId: 'b', text: 'We do' }] } }])).toEqual(['How long?'])
-    expect(questionTitles([{ id: id(90), questions: [q('a', 'x'.repeat(500))] }, { id: id(92), answers: { messageId: id(90), skipped: true, answers: [] } }])[0]).toHaveLength(Math.min(500, OPEN_POINT_LIMITS.titleChars))
+    expect(passedOver(asked)).toEqual([])
+    expect(passedOver([...asked, { id: id(92), answers: { messageId: id(90), skipped: false, answers: [{ questionId: 'b', text: 'We do' }] } }])).toEqual(['How long?'])
+    // two that get the same title are one
+    const long = 'x'.repeat(OPEN_POINT_LIMITS.titleChars)
+    expect(passedOver([{ id: id(90), questions: [q('a', `${long} one`), q('b', `${long} two`)] }, { id: id(92), answers: { messageId: id(90), skipped: true, answers: [] } }])).toHaveLength(1)
+  })
+
+  test('those with an assumption are not offered, also one that the agent proposed in this chat in fewer words; one that waits is', () => {
+    const [tabs, panels, pays] = ['Tab macro: it inserts a tab only when two blanks follow a block. Is that threshold intended?', 'Tab macro: where are the panels defined that the macro shows?', 'Who pays?']
+    const titled = (title: string, state = 'open') => ({ title, state })
+    const short = titled('Should the macro insert a tab only when two blanks follow a block?')
+    expect(questionsLeft([tabs, panels, pays], [], [])).toEqual([tabs, panels, pays])
+    expect(questionsLeft([tabs, panels, pays], [short, titled('who  pays')], [short])).toEqual([panels])
+    expect(questionsLeft([tabs, panels, pays], [{ ...short, state: 'proposed' }, titled('Who pays?', 'proposed')], [{ ...short, state: 'proposed' }])).toEqual([tabs, panels, pays])
+    // of another chat it may be another question
+    expect(questionsLeft([tabs], [short], [])).toEqual([tabs])
   })
 
   test('the strip offers them, says what it made and leads there; without any it is not there', () => {
