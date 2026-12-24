@@ -9,6 +9,7 @@ import type { AgentEvent } from '@nexgile/core/types'
 import type { FileAttachment } from '../../utils/files.ts'
 import type { ChatOptions } from '../backend/types.ts'
 import { AbortReason } from '../backend/types.ts'
+import { AgentEndedAtStart } from '../errors.ts'
 import { SourceActivationDrainController } from '../source-activation-drain.ts'
 import type { ThinkingLevel } from '../thinking-levels.ts'
 import { getSystemPrompt } from '../../prompts/system.ts'
@@ -331,7 +332,7 @@ export async function* chatImpl(
     }
     const typedError = this.parsePiError(errorObj);
 
-    if (typedError.code !== 'unknown_error') {
+    if (typedError.code !== 'unknown_error' || errorObj instanceof AgentEndedAtStart) {
       yield { type: 'typed_error', error: typedError };
     } else {
       yield { type: 'error', message: errorObj.message };

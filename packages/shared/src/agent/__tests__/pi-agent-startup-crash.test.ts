@@ -4,10 +4,11 @@
  * "__require is not a function", and the onboarding connection test only showed a request
  * timeout after 30 s while the backend kept waiting 45 s).
  */
-import { afterAll, describe, expect, it } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { ensureConfigDir } from '../../config/storage/config-file.ts'
 import { PiAgent } from '../pi-agent.ts'
 import { stderrErrorLine } from '../pi-agent/subprocess-requests.ts'
 import type { BackendConfig } from '../backend/types.ts'
@@ -50,6 +51,54 @@ describe('Pi subprocess crashing at startup', () => {
       agent.destroy()
     }
   })
+})
+
+describe('Pi subprocess ending while a turn waits for it', () => {
+  beforeAll(() => ensureConfigDir())
+
+  const answerOf = async (script: string, before?: (agent: PiAgent) => void) => {
+    const agent = agentRunning(script)
+    before?.(agent)
+    const events: { type: string; text?: string; error?: { title: string; message: string } }[] = []
+    try {
+      for await (const event of agent.chat('Say ok')) events.push(event as never)
+    } finally {
+      agent.destroy()
+    }
+    return events.filter(event => ['error', 'typed_error', 'text_complete', 'complete'].includes(event.type))
+  }
+
+  it('killed by the system: says once that memory ran out, whatever its last lines name', async () => {
+    const events = await answerOf(`
+      process.stderr.write('Killed: service 503\\n')
+      setTimeout(() => process.kill(process.pid, 'SIGKILL'), 50)
+    `)
+    expect(events.map(event => event.type)).toEqual(['typed_error', 'complete'])
+    expect(events[0]!.error).toMatchObject({ title: 'The agent stopped', message: expect.stringContaining('ran out of memory') })
+  }, 20_000)
+
+  it('started once more for a chat with a session: the turn shows no error of the first start', async () => {
+    const marker = join(dir, 'second-start')
+    const events = await answerOf(`
+      const fs = require('node:fs')
+      if (!fs.existsSync(${JSON.stringify(marker)})) {
+        fs.writeFileSync(${JSON.stringify(marker)}, '')
+        process.kill(process.pid, 'SIGKILL')
+      } else {
+        const say = message => process.stdout.write(JSON.stringify(message) + '\\n')
+        say({ type: 'ready', sessionId: null })
+        require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+          const { type, id } = JSON.parse(line)
+          if (id && type !== 'prompt') say({ type: type + '_result', id, enabled: true, updated: true })
+          if (type !== 'prompt') return
+          say({ type: 'event', event: { type: 'agent_start' } })
+          say({ type: 'event', event: { type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }], stopReason: 'stop' } } })
+          say({ type: 'event', event: { type: 'agent_end', messages: [] } })
+        })
+      }
+    `, agent => { Object.assign(agent, { piSessionId: 'earlier' }) })
+    expect(events.map(event => event.type)).toEqual(['text_complete', 'complete'])
+  }, 20_000)
 })
 
 describe('Pi subprocess ending in the middle of a turn', () => {

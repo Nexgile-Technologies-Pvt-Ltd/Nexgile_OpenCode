@@ -599,6 +599,14 @@ export function agentProcessEndedError(end: { code: number | null; signal: strin
   };
 }
 
+/** The agent's process ended before it was ready: `message` is for the log, `agentError` for the person. */
+export class AgentEndedAtStart extends Error {
+  constructor(message: string, readonly agentError: AgentError) {
+    super(message);
+    this.name = 'AgentEndedAtStart';
+  }
+}
+
 /** What only the owner of a connection's key can repair, not who chats with it. */
 const SHARED_CONNECTION_MESSAGES: Partial<Record<ErrorCode, string>> = {
   invalid_api_key: 'The provider rejected the API key of this AI connection.',

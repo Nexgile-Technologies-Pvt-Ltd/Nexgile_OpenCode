@@ -8,7 +8,7 @@
 import type { BackendRuntimeUpdate } from '../backend/types.ts'
 import type { PiCompactResult } from '../backend/pi/protocol.ts'
 import type { PiAgent } from '../pi-agent.ts'
-import { agentProcessEndedError } from '../errors.ts'
+import { AgentEndedAtStart, agentProcessEndedError } from '../errors.ts'
 import { isSandboxForced } from '../../sandbox/settings.ts'
 
 /**
@@ -111,18 +111,15 @@ export function handleSubprocessExit(this: PiAgent, code: number | null, signal:
   this.subprocessReady = null;
   this.subprocessReadyResolve = null;
   this.subprocessReadyReject = null;
+  const agentError = agentProcessEndedError({ code, signal, lastError: stderrErrorLine(this.getRecentStderr()), inCloud: isSandboxForced() });
   if (readyReject) {
     const exitReason = signal ? `signal ${signal}` : `code ${code}`;
     const cause = stderrErrorLine(this.getRecentStderr());
-    readyReject(new Error(`Pi subprocess exited before it was ready (${exitReason})${cause ? `: ${cause}` : ''}`));
-  }
-
-  // If we were processing, emit error + complete
-  if (this._isProcessing) {
-    this.eventQueue.enqueue({
-      type: 'typed_error',
-      error: agentProcessEndedError({ code, signal, lastError: stderrErrorLine(this.getRecentStderr()), inCloud: isSandboxForced() }),
-    });
+    // The turn that waits for it tells the person, or starts it once more: not an event of the turn as well
+    readyReject(new AgentEndedAtStart(`Pi subprocess exited before it was ready (${exitReason})${cause ? `: ${cause}` : ''}`, agentError));
+  } else if (this._isProcessing) {
+    // If we were processing, emit error + complete
+    this.eventQueue.enqueue({ type: 'typed_error', error: agentError });
     this.eventQueue.complete();
   }
 

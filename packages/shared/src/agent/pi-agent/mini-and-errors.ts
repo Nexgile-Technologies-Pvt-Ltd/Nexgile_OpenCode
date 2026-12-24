@@ -5,7 +5,7 @@
  * `this: PiAgent` are the bodies of PiAgent methods; the class delegates to them.
  */
 
-import { createAgentError, parseError, type AgentError } from '../errors.ts'
+import { AgentEndedAtStart, createAgentError, parseError, type AgentError } from '../errors.ts'
 import { KeyBrokerRefusal } from '../key-broker.ts'
 import { LLM_QUERY_CLEANUP_MS, LLM_QUERY_TIMEOUT_MS, llmQueryAbortError, type LLMQueryOptions, type LLMQueryRequest, type LLMQueryResult } from '../llm-tool.ts'
 import type { PiAgent } from '../pi-agent.ts'
@@ -103,6 +103,8 @@ export function parsePiError(this: PiAgent, error: Error): AgentError {
   if (error instanceof KeyBrokerRefusal) {
     return { ...createAgentError('invalid_credentials', error.message), message: error.message, canRetry: false };
   }
+  // Its last lines can name a service or a number that has nothing to do with why it ended
+  if (error instanceof AgentEndedAtStart) return error.agentError;
   const errorMessage = error.message.toLowerCase();
 
   // Auth errors
