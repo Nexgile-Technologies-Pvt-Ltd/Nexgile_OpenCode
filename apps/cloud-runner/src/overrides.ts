@@ -208,6 +208,9 @@ export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.projects.CHECK_FOLDER]: arg(1),
   [RPC_CHANNELS.projects.LIBRARY_ADD_FILES]: list(2),
   [RPC_CHANNELS.projects.LIBRARY_ADD_FOLDER]: arg(2),
+  [RPC_CHANNELS.projects.LIBRARY_REPLACE]: arg(3),
+  [RPC_CHANNELS.projects.UPLOAD_ASSET]: field(2, 'sourcePath'),
+  [RPC_CHANNELS.projects.CREATE]: args => asList(record(args[1]).assets ?? []).map(asset => record(asset).sourcePath),
   // WEB-14: a file sent to object storage for the browser to download
   [RPC_CHANNELS.file.EXPORT_TRANSFER]: field(1, 'path'),
   [RPC_CHANNELS.plugins.INSTALL_FROM_FOLDER]: arg(1),

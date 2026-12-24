@@ -215,7 +215,7 @@ describe.skipIf(!platformModeRunnable)('the channel table on a running runner', 
       ['designSystem:get', dirs.home],
     ] as const) {
       const answer = await viewer.request(channel, path)
-      expect(answer.error?.message ?? JSON.stringify(answer.result), `${channel} ${path}`).toContain('Access denied')
+      expect(answer.error?.message ?? JSON.stringify(answer.result), `${channel} ${path}`).toContain('outside the workspace\'s folders')
     }
     // Git would show an untracked file's text; the composer's #folder reads a folder's files; a Library
     // copy would make a file readable; a settings folder outside: all refused with the same words
@@ -226,13 +226,16 @@ describe.skipIf(!platformModeRunnable)('the channel table on a running runner', 
       [editor, 'chatContext:resolve', { sessionId: 'none', provider: 'folder', argument: '.' }],
       [editor, 'chatContext:suggest', { provider: 'folder', workingDirectory: dirs.home, query: '' }],
       [editor, 'projects:libraryAddFiles', wsId, 'any-project', [join(dirs.config, 'config.json')]],
+      [editor, 'projects:libraryReplace', wsId, 'any-project', 'lib_any', join(dirs.config, 'config.json')],
+      [editor, 'projects:uploadAsset', wsId, 'any-project', { filename: 'c.json', sourcePath: join(dirs.config, 'config.json') }],
+      [editor, 'projects:create', wsId, { name: 'Copied settings', assets: [{ filename: 'c.json', sourcePath: join(dirs.config, 'config.json') }] }],
       [viewer, 'modes:list', wsId, dirs.home],
       [viewer, 'hooks:list', wsId, dirs.config],
       [editor, 'artifacts:export', wsId, { id: 'any', format: 'md', destination: 'folder', folder: dirs.home }],
       [editor, 'artifacts:importShared', wsId, { path: join(dirs.config, 'config.json') }],
     ] as Array<[RpcConn, string, ...unknown[]]>) {
       const answer = await conn.request(channel, ...args)
-      expect(answer.error?.message ?? JSON.stringify(answer.result), channel).toContain('Access denied')
+      expect(answer.error?.message ?? JSON.stringify(answer.result), channel).toContain('outside the workspace\'s folders')
     }
     expect(existsSync(join(dirs.config, '.git'))).toBe(false)
     // Inside the workspace these answer as on the desktop

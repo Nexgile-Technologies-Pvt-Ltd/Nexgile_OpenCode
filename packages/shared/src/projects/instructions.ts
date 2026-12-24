@@ -35,6 +35,16 @@ export function assertProjectInstructionsLength(text: string | undefined | null)
   if (over > 0) throw new ProjectInstructionsTooLongError(over)
 }
 
+/** Longest name a project keeps, in characters: it is a heading, a row of the sidebar and a line of each prompt. */
+export const PROJECT_NAME_MAX = 200
+
+/** A name as stored: one line, spaces collapsed, cut at {@link PROJECT_NAME_MAX}; empty means none was given. */
+export function normalizeProjectName(name: unknown): string | undefined {
+  if (typeof name !== 'string') return undefined
+  const line = [...name.replace(/\s+/g, ' ').trim()].slice(0, PROJECT_NAME_MAX).join('').trimEnd()
+  return line || undefined
+}
+
 /** A goal as stored: one line, spaces collapsed; empty means none. */
 export function normalizeProjectGoal(goal: string | undefined | null): string | undefined {
   const line = (goal ?? '').replace(/\s+/g, ' ').trim()

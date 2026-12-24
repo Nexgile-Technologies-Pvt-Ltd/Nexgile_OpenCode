@@ -42,7 +42,7 @@ import { isProjectIconId, newProjectIcon } from './icons.ts';
 import { newProjectColor } from './colors.ts';
 import type { MemoryMode } from '@nexgile/session-tools-core';
 import { addProjectLibraryFiles, copyProjectLibrary, listProjectLibraryFilesForPrompt } from './library.ts';
-import { assertProjectInstructionsLength, normalizeProjectGoal } from './instructions.ts';
+import { assertProjectInstructionsLength, normalizeProjectGoal, normalizeProjectName } from './instructions.ts';
 import { assertValidCostLimit } from './usage.ts';
 import { normalizeProjectSessionDefaults } from './session-defaults.ts';
 
@@ -347,20 +347,21 @@ export function createProject(
   input: CreateProjectInput,
 ): ProjectConfig {
   assertProjectInstructionsLength(input.details);
-  const slug = generateProjectSlug(workspaceRootPath, input.name);
+  const name = normalizeProjectName(input.name) ?? '';
+  const slug = generateProjectSlug(workspaceRootPath, name);
   const now = Date.now();
   const goal = normalizeProjectGoal(input.goal);
 
   // An icon and a colour of its own, so the sidebar and the Projects page tell projects apart
   // (PRJ-11); Project settings change either
   const others = loadWorkspaceProjects(workspaceRootPath).map(p => p.config);
-  const icon = newProjectIcon(input.name, others.map(p => p.icon));
+  const icon = newProjectIcon(name, others.map(p => p.icon));
   const color = input.color || newProjectColor(others.map(p => p.color));
 
   const config: ProjectConfig = {
     id: `proj_${randomUUID().slice(0, 8)}`,
     slug,
-    name: input.name,
+    name,
     description: input.description,
     workingDirectory: input.workingDirectory,
     details: input.details,
@@ -480,6 +481,8 @@ export function updateProject(
   if (typeof patch.details === 'string' && patch.details !== existing.details) {
     assertProjectInstructionsLength(patch.details);
   }
+  // An emptied name keeps the one the project has: a row without a name cannot be found again
+  if ('name' in patch) patch = { ...patch, name: normalizeProjectName(patch.name) ?? existing.name };
   if ('goal' in patch) patch = { ...patch, goal: normalizeProjectGoal(patch.goal) };
   if (patch.icon !== undefined && patch.icon !== null && !isProjectIconId(patch.icon)) {
     throw new Error(`Unknown project icon: ${patch.icon}`);

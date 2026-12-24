@@ -19,6 +19,7 @@ import { PROJECT_COLOR_PALETTE } from '@/utils/project-colors'
 import { InlineColorPickerRow } from '@/components/ui/inline-color-picker-row'
 import { PROJECT_ICONS, ProjectIcon } from '@/components/projects/ProjectIcon'
 import { PROJECT_ICON_IDS } from '@nexgile/shared/projects/icons'
+import { PROJECT_NAME_MAX } from '@nexgile/shared/projects/instructions'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { fieldsOf, reloadedFields, savedFields, savePatch, type FieldKey } from './project-general-fields'
 
@@ -70,7 +71,7 @@ export function ProjectGeneralSettings({ workspaceId, project }: { workspaceId: 
   return (
     <div className="space-y-4 px-3.5 py-3.5">
       <Field label={t('projectInfo.title')}>
-        <Input value={edit.name} onChange={(e) => set('name')(e.target.value)} placeholder={project.config.name} />
+        <Input maxLength={PROJECT_NAME_MAX} value={edit.name} onChange={(e) => set('name')(e.target.value)} placeholder={project.config.name} />
       </Field>
       <Field label={t('projectInfo.goal')} hint={t('projectInfo.goalHint')}>
         <Input value={edit.goal} onChange={(e) => set('goal')(e.target.value)} placeholder={t('projectInfo.goalPlaceholder')} />

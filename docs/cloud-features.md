@@ -1699,7 +1699,7 @@ Works in the cloud:
 | `projects:archive` | Served by runner | editor and up | As on the desktop. |
 | `projects:unarchive` | Served by runner | editor and up | As on the desktop. |
 | `projects:listAssets` | Served by runner | viewer and up | As on the desktop. |
-| `projects:uploadAsset` | Served by runner | editor and up | As on the desktop. |
+| `projects:uploadAsset` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `projects:deleteAsset` | Served by runner | editor and up | As on the desktop. |
 | `projects:addUrl` | Served by runner | editor and up | As on the desktop. |
 | `projects:removeUrl` | Served by runner | editor and up | As on the desktop. |
@@ -1713,7 +1713,7 @@ Works in the cloud:
 | `projects:libraryList` | Served by runner | viewer and up | As on the desktop. |
 | `projects:libraryAddFiles` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `projects:libraryAddFolder` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `projects:libraryReplace` | Served by runner | editor and up | As on the desktop. |
+| `projects:libraryReplace` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `projects:libraryRemove` | Served by runner | editor and up | As on the desktop. |
 | `projects:libraryRestoreVersion` | Served by runner | editor and up | As on the desktop. |
 | `projects:getUsage` | Served by runner | viewer and up | As on the desktop. |

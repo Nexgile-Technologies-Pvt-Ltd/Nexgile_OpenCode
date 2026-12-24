@@ -9,6 +9,7 @@ import { join } from 'path'
 import {
   INSTRUCTIONS_TEMPLATE_PARTS,
   PROJECT_INSTRUCTIONS_MAX,
+  PROJECT_NAME_MAX,
   ProjectInstructionsTooLongError,
   buildInstructionsTemplate,
   instructionsOverBy,
@@ -115,6 +116,23 @@ describe('Goal', () => {
     const project = createProject(root, { name: 'Plain' })
     const prompt = formatProjectContextForPrompt(buildProjectPromptContext(root, loadProject(root, project.slug)!))
     expect(prompt).not.toContain('Goal:')
+  })
+})
+
+describe('Name', () => {
+  it('is one line of at most 200 characters, whole emoji included', () => {
+    const long = createProject(root, { name: `Contract\n pause ${'🙂'.repeat(300)}` })
+    expect(long.name.startsWith('Contract pause 🙂')).toBe(true)
+    expect([...long.name]).toHaveLength(PROJECT_NAME_MAX)
+    expect(long.name.endsWith('🙂')).toBe(true)
+    expect(createProject(root, { name: '../../etc' }).name).toBe('../../etc')
+    expect(updateProject(root, long.slug, { name: 'x'.repeat(10_000) }).name).toBe('x'.repeat(PROJECT_NAME_MAX))
+  })
+
+  it('stays as it is when a change empties it, and when a change does not name it', () => {
+    const project = createProject(root, { name: 'Launch' })
+    expect(updateProject(root, project.slug, { name: ' \n ' }).name).toBe('Launch')
+    expect(updateProject(root, project.slug, { goal: 'Ship it' }).name).toBe('Launch')
   })
 })
 

@@ -54,7 +54,7 @@ import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
 import { projectsAtom } from '@/atoms/projects'
 import { projectDraftsAtom, readDraft } from '@/atoms/project-drafts'
 import type { LoadedProject, ProjectConfig, ProjectFolderCheck, ProjectFolderProblem } from '@nexgile/shared/projects/types'
-import { PROJECT_INSTRUCTIONS_MAX, instructionsOverBy } from '@nexgile/shared/projects/instructions'
+import { PROJECT_INSTRUCTIONS_MAX, PROJECT_NAME_MAX, instructionsOverBy } from '@nexgile/shared/projects/instructions'
 import {
   addDraftFiles,
   buildCreateProjectInput,
@@ -378,6 +378,7 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
             <Field label={t('newProject.nameLabel')}>
               <Input
                 autoFocus
+                maxLength={PROJECT_NAME_MAX}
                 value={draft.name}
                 onChange={(e) => update({ name: e.target.value })}
                 placeholder={t('projectsList.createDialogNamePlaceholder')}
