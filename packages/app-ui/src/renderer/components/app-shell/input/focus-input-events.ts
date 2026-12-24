@@ -39,6 +39,15 @@ export function clearPendingFocusForSession(sessionId?: string | null): void {
   }
 }
 
+/**
+ * Whether somebody types in an open dialog, such as the search opened by its shortcut while a small window of the chat
+ * was open. That window asks for the message box as it closes; the focus must stay where the person is.
+ */
+export function openDialogHasFocus(active: Pick<Element, 'closest'> | null = document.activeElement): boolean {
+  const dialog = active?.closest('[role="dialog"], [role="alertdialog"]')
+  return dialog != null && dialog.getAttribute('data-state') !== 'closed'
+}
+
 /** Test-only reset helper. */
 export function __resetPendingFocusForTests(): void {
   pendingFocusSessionId = null
