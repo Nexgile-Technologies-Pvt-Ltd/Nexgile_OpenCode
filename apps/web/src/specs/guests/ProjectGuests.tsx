@@ -20,7 +20,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { GuestList } from './GuestList'
 import { InvitationLinkField, InviteGuestDialog, type InviteFrom } from './InviteGuestDialog'
-import { BLOCKED_KEYS, grantsFor, grantTitle, guestName, guestsProblem, toConfirm, type GuestsProblem } from './model'
+import { BLOCKED_KEYS, grantInSentence, grantsFor, guestName, guestsProblem, toConfirm, type GuestsProblem } from './model'
 
 type Loaded = { status: 'loading' } | { status: 'ready'; value: ProjectGuestsAnswer } | { status: 'error'; error: unknown }
 type Asked = { kind: 'invite' } | { kind: 'link'; email: string; acceptUrl: string } | { kind: 'revoke'; entry: GuestEntry } | { kind: 'end'; entry: GuestEntry; grantId: string; title: string } | { kind: 'sees'; person: { userId: string; name: string } }
@@ -127,7 +127,7 @@ export function ProjectGuests({ orgId, projectId, from, client = platform }: Pro
             })
           }
           onConfirm={(entry, grant) => confirm([grant.id], resumed => t(resumed > 0 ? 'specs.guests.said.resumed' : 'specs.guests.said.confirmed', { name: guestName(entry) }))}
-          onEndGrant={(entry, grant) => setAsked({ kind: 'end', entry, grantId: grant.id, title: grantTitle(t, grant) })}
+          onEndGrant={(entry, grant) => setAsked({ kind: 'end', entry, grantId: grant.id, title: grantInSentence(t, grant) })}
           onResend={entry =>
             void run(async () => {
               const answer = await client.call('specs.guests.resend', { params: { orgId, projectId, invitationId: entry.id } })

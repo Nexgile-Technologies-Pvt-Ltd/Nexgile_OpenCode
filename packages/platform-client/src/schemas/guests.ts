@@ -42,7 +42,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import { TokenBody } from './invitations.ts'
-import { APPROVAL_LIMITS, ApprovalStepId, ApproveContract, SpecPhaseSchema } from './specs-approvals.ts'
+import { APPROVAL_LIMITS, ApprovalStepId, ApproveContract, EARLIER_APPROVALS, SpecPhaseSchema } from './specs-approvals.ts'
 import { SignatureRule } from './specs-signature-parts.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema, SpecDocumentLockSchema, SpecsActionSchema } from './specs.ts'
 import { AcceptRestricted } from './specs-restricted.ts'
@@ -314,6 +314,8 @@ export const GuestSeenApproval = z.strictObject({
   id: Id,
   name: Name,
   guestDomain: z.string().max(255).nullable(),
+  /** SGN-8: a deputy gave it, for this person (null when their account is gone). */
+  standingInFor: z.strictObject({ name: Name }).optional(),
   stepName: z.string().max(APPROVAL_LIMITS.stepNameChars).nullable(),
   mine: z.boolean(),
   /** For an earlier text than the one shown. */
@@ -340,6 +342,8 @@ export const GuestDocumentDetail = GuestDocument.extend({
       steps: z.array(z.strictObject({ id: ApprovalStepId, name: z.string().max(APPROVAL_LIMITS.stepNameChars) })).max(APPROVAL_LIMITS.steps),
       waitingFor: z.array(z.string().max(APPROVAL_LIMITS.stepNameChars)).max(APPROVAL_LIMITS.steps),
       maySendBack: z.boolean(),
+      /** What sending back does to the approvals given before (absent: the policy's default, `again_if_changed`). */
+      earlierApprovals: z.enum(EARLIER_APPROVALS).optional(),
       mayWithdraw: z.boolean(),
       approvals: z.array(GuestSeenApproval).max(200),
       count: z.number().int().min(0),

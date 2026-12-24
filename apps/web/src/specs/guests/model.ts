@@ -139,6 +139,11 @@ export function extendTo(grant: Pick<GuestGrant, 'endsOn'>, now: number): string
   return grant.endsOn <= dayOf(now + GUEST_LIMITS.askDays[0] * DAY_MS) ? endDays(now).usual : null
 }
 
+/** What an access is to, inside a sentence: "this whole project" has no capital there. */
+export function grantInSentence(t: Translate, grant: Parameters<typeof grantTitle>[1]): string {
+  return grant.wholeProject ? t('specs.guests.invite.what.project') : grantTitle(t, grant)
+}
+
 /** What an access is to. */
 export function grantTitle(t: Translate, grant: Pick<GuestGrant, 'spec' | 'document' | 'withArea' | 'wholeProject' | 'questions'>): string {
   if (grant.wholeProject) return t('specs.guests.grant.project')

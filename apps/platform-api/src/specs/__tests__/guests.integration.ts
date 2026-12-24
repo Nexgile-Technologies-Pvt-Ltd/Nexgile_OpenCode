@@ -786,7 +786,7 @@ describe('approving', () => {
     expect(people.find((p) => p.userId === guest.userId)).toMatchObject({ role: 'guest', guest: { domain: 'client.test', phases: ['requirements'] } })
     expect(people.find((p) => p.userId === reader.userId)).toBeUndefined()
 
-    expect(await one(guest, doc)).toMatchObject({ approval: 'waiting', signing: { state: 'waiting', waitingFor: ['Product'], steps: [{ id: 'customer', name: 'Customer' }], maySendBack: false } })
+    expect(await one(guest, doc)).toMatchObject({ approval: 'waiting', signing: { state: 'waiting', waitingFor: ['Product'], steps: [{ id: 'customer', name: 'Customer' }], maySendBack: false, earlierApprovals: 'withdraw' } })
     expect((await approveAs(guest, doc)).status).toBe(409)
     expect((await w.call(P.lead, 'POST', `${org()}/specs/${s.id}/phases/requirements/approve`, { revision: 1 })).status).toBe(200)
     expect(await one(guest, doc)).toMatchObject({ approval: 'turn', signing: { maySendBack: true } })
@@ -800,6 +800,20 @@ describe('approving', () => {
     await w.call(P.lead, 'POST', `${org()}/specs/${s.id}/phases/requirements/approve`, { revision: 1 })
     expect((await approveAs(guest, doc, { stepId: 'product' })).status).toBeGreaterThanOrEqual(403)
     expect((await approveAs(guest, doc)).body).toMatchObject({ approval: 'approved' })
+  })
+
+  test('a deputy approved before them: the guest reads both names, and no id of either', async () => {
+    const s = await newSpec()
+    const doc = s.docs.requirements!
+    const guest = await newGuest(s, { role: 'approver' })
+    await w.t.admin`update users set display_name = 'Ed Away' where id = ${P.ed.userId}`
+    expect((await policy(s, stepsFor(step('product', 'Product', 1, P.ed), step('customer', 'Customer', 2, guest)))).status).toBe(200)
+    const made = await w.call(P.ed, 'POST', `${org()}/spec-deputies`, { deputyUserId: P.lead.userId, from: dayFrom(0), until: dayFrom(3), timeZone: 'UTC', projectIds: [s.projectId] })
+    expect(made.status).toBe(201)
+    expect((await w.call(P.lead, 'POST', `${org()}/specs/${s.id}/phases/requirements/approve`, { revision: 1 })).status).toBe(200)
+    const seen = await w.call(guest, 'GET', `${org()}/guest/documents/${doc}`)
+    expect(GuestDocumentDetail.parse(seen.body)).toMatchObject({ approval: 'turn', signing: { approvals: [{ name: 'Lena Lead', standingInFor: { name: 'Ed Away' }, stepName: 'Product', mine: false }] } })
+    expect([P.lead.userId, P.ed.userId].filter((id) => seen.text.includes(id))).toEqual([])
   })
 
   test('the design with API contracts: only a guest who may read every contract approves it', async () => {

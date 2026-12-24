@@ -12,7 +12,7 @@ import type { SessionSnapshot } from '../../shell/session'
 import { en, render, textOf } from '../../specs/__tests__/fixtures'
 import { DocumentList } from '../GuestHomePage'
 import { guestProblemKey, takeGuestToken } from '../GuestInvitePage'
-import { GuestSigning } from '../GuestSigning'
+import { GuestSigning, sendBackKeys } from '../GuestSigning'
 import { blockedKey, guestApprovalProblem, guestInviteRefusal, guestInviteTitleKey, lastDay, LIST_STATE_KEYS, splitDocuments } from '../model'
 import { guestItemLink, guestNotificationLink } from '../notification-link'
 import { GuestOrgsStore, type GuestOrg } from '../orgs'
@@ -180,14 +180,26 @@ describe('the approval panel', () => {
     expect(textOf(panel({ state: 'changed' }))).toContain(en('web.guest.signing.approveAgain'))
   })
 
+  test('sending back says what the policy does to the approvals given before, as members read it', () => {
+    const said = (earlierApprovals?: Signing['earlierApprovals']) => sendBackKeys(detail(earlierApprovals ? { earlierApprovals } : {}).signing).map(key => en(key))
+    expect([said(), said('withdraw'), said('keep')].map(words => words[1])).toEqual([
+      'Approvals given so far count until the text changes. Then their people approve again and see what changed.',
+      'The approvals given so far are withdrawn.',
+      'Approvals given so far keep counting.',
+    ])
+    expect(said()[0]).toBe('The people who write the document read your reason and change it.')
+  })
+
   test('who approved so far, a guest with the mail domain, an earlier text said; how many are needed; what is in the way', () => {
     const approvals = [
       { id: id(20), name: 'Gina Customer', guestDomain: 'client.test', stepName: 'Customer', mine: true, outdated: false, at: AT },
-      { id: id(21), name: 'Lena Lead', guestDomain: null, stepName: null, mine: false, outdated: true, at: AT },
+      { id: id(21), name: 'Lena Lead', guestDomain: null, standingInFor: { name: 'Kim Away' }, stepName: null, mine: false, outdated: true, at: AT },
       { id: id(22), name: null, guestDomain: null, stepName: null, mine: false, outdated: false, at: AT },
     ]
     const text = textOf(panel({ approvals, count: 2, required: 3, blockedBy: { comments: 2, suggestions: 1, openPoints: 0 } }))
     expect(text).toContain('Gina Customer (Guest, client.test) , Customer')
+    // SGN-8: a deputy's approval names both
+    expect(text).toContain('Lena Lead for Kim Away')
     expect(text).toContain(en('web.guest.signing.outdated'))
     expect(text).toContain('Someone')
     expect(text).toContain(en('web.guest.signing.count', { done: 2, required: 3 }))

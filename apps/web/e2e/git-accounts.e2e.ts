@@ -97,6 +97,14 @@ test.describe('Git accounts (BRN-4)', () => {
     await expect(second.locator('[data-git-unlinked="already"]')).toHaveText(en('web.account.gitAccounts.alreadyGone'))
     await expect(second.locator('[data-git-account="github"]')).toHaveAttribute('data-linked', 'no')
     await second.close()
+
+    // unlinked right after the link: "is linked" does not stand beside "is unlinked"
+    await page.getByRole('button', { name: en('web.account.gitAccounts.link') }).click()
+    await expect(page.locator('[data-git-link-return="linked"]')).toBeVisible()
+    await page.getByRole('button', { name: en('web.account.gitAccounts.unlinkOf', { login: LOGIN }) }).click()
+    await dialog.locator('[data-git-unlink-confirm]').click()
+    await expect(page.locator('[data-git-unlinked="now"]')).toBeVisible()
+    await expect(page.locator('[data-git-link-return]')).toHaveCount(0)
   })
 
   test('a cancel on GitHub says nothing was linked; a double click starts one link; an unknown error code is never shown as it came; 320 px', async ({ page, signInAs }) => {

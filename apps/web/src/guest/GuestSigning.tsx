@@ -17,7 +17,9 @@ import { SettingsDialog } from '../settings/components/SettingsDialog'
 import { nameProps } from '../shell/display'
 import { platform } from '../shell/platform'
 import { useSession } from '../shell/session'
-import { approveRevision } from '../specs/approvals/model'
+import { approverName, approveRevision } from '../specs/approvals/model'
+import { nameWords } from '../specs/approvals/name-words'
+import { EARLIER_WORDS } from '../specs/approvals/SendBackDialog'
 import { ShellLink, SpecsProblemNotice } from '../specs/components/parts'
 import type { SpecsClient } from '../specs/hooks/useSpecsProject'
 import { sharedFileName } from '../specs/shares/model'
@@ -85,7 +87,7 @@ export function GuestSigning(props: GuestSigningProps) {
           {signing.approvals.map(approval => (
             <li key={approval.id} className="min-w-0 break-words" data-approval-by-guest={approval.guestDomain ?? undefined}>
               <span aria-hidden="true" className={approval.outdated ? 'text-foreground/50' : 'text-success'}>✓ </span>
-              <span className="font-medium" {...nameProps(approval.name ?? t('specs.approvals.someone'), 200)} />
+              <span className="font-medium" {...nameProps(approverName({ displayName: approval.name, ...(approval.standingInFor ? { standingInFor: { displayName: approval.standingInFor.name } } : {}) }, nameWords(t)), 420)} />
               {approval.guestDomain && <span className="text-foreground/70"> ({t('specs.guests.mark', { domain: approval.guestDomain })})</span>}
               <span className="text-foreground/70">
                 {approval.stepName ? `, ${approval.stepName}` : ''}, <time dateTime={approval.at}>{formatDateTime(approval.at, { locale: i18n.language || 'en' })}</time>
@@ -271,6 +273,9 @@ function WithdrawAsGuest({ orgId, doc, file, client = platform, onClose, onDone,
   )
 }
 
+/** What sending back does, in two sentences: who reads the reason, and what the policy does to the approvals given before. */
+export const sendBackKeys = (signing: Pick<NonNullable<GuestDocumentDetail['signing']>, 'earlierApprovals'> | null) => ['web.guest.sendBack.description', EARLIER_WORDS[signing?.earlierApprovals ?? 'again_if_changed']]
+
 function SendBackAsGuest({ orgId, doc, file, client = platform, onClose, onDone, onReload }: DialogProps) {
   const { t } = useTranslation()
   const id = useId()
@@ -284,7 +289,7 @@ function SendBackAsGuest({ orgId, doc, file, client = platform, onClose, onDone,
     <SettingsDialog
       name="guest-send-back"
       title={t('specs.approvals.sendBack.title', { file })}
-      description={<p>{t('web.guest.sendBack.description')}</p>}
+      description={<p>{sendBackKeys(doc.signing).map((key) => t(key)).join(' ')}</p>}
       busy={busy}
       onClose={onClose}
       onSubmit={() => {

@@ -19,14 +19,14 @@ import { SettingsCard } from '../settings/components/SettingsCard'
 import { SettingsDialog } from '../settings/components/SettingsDialog'
 import { isHandledBySession } from '../shell/errors'
 import { platform } from '../shell/platform'
-import { gitAccountsProblem, LINK_ERROR_KEYS, linkReturnOf, loadGitIdentities, safeLinkUrl, startGitHubLink, unlinkGitHub, withoutLinkReturn, type GitAccountsProblem } from './git-account-links'
+import { gitAccountsProblem, LINK_ERROR_KEYS, linkReturnOf, loadGitIdentities, safeLinkUrl, startGitHubLink, unlinkGitHub, withoutLinkReturn, type GitAccountsProblem, type LinkReturn } from './git-account-links'
 
 type ListState = { status: 'loading' } | { status: 'ready'; answer: GitIdentitiesAnswer } | { status: 'failed'; problem: GitAccountsProblem }
 
 export default function GitAccountsTab() {
   const { t, i18n } = useTranslation()
   const id = useId()
-  const [returned] = useState(() => linkReturnOf(window.location.search))
+  const [returned, setReturned] = useState<LinkReturn>(() => linkReturnOf(window.location.search))
   const [state, setState] = useState<ListState>({ status: 'loading' })
   const [linking, setLinking] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -59,6 +59,7 @@ export default function GitAccountsTab() {
     setLinking(true)
     setProblem(null)
     setUnlinked(null)
+    setReturned({ kind: 'none' })
     try {
       const url = safeLinkUrl(await startGitHubLink(platform))
       if (!url) throw new Error('not an address')
@@ -73,6 +74,8 @@ export default function GitAccountsTab() {
     if (busy) return
     setBusy(true)
     setProblem(null)
+    // "Your GitHub account is linked" would stand beside "is unlinked"
+    setReturned({ kind: 'none' })
     try {
       await unlinkGitHub(platform)
       setConfirming(false)

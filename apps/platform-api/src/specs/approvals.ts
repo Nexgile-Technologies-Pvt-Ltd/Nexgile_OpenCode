@@ -83,6 +83,7 @@ import {
   type SpecReviewRequest,
   type UpdateApprovalPolicyBody,
   type WithdrawReason,
+  type EarlierApprovals,
 } from '@nexgile/platform-client'
 import {
   approvalProgress,
@@ -2005,6 +2006,7 @@ export interface GuestSigning {
   steps: Array<{ id: string; name: string }>
   waitingFor: string[]
   maySendBack: boolean
+  earlierApprovals?: EarlierApprovals
   mayWithdraw: boolean
   approvals: SpecPhaseApproval[]
   count: number
@@ -2073,6 +2075,7 @@ export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: 
       steps: now.stepped ? now.steps.filter(belongs).map((s) => ({ id: s.id, name: s.name ?? '' })) : [],
       waitingFor: state === 'waiting' ? openStepNames(now.progress) : [],
       maySendBack: current && now.stepped && may && now.progress.steps.some((s) => s.state === 'open' && belongs(s.step)),
+      ...(spec.approvalPolicy.earlierApprovals ? { earlierApprovals: spec.approvalPolicy.earlierApprovals } : {}),
       mayWithdraw: !approved && may && own.length > 0,
       approvals: now.rows.map((r) => approvalJson(r, { outdated: outdated.has(r.id) })),
       count: now.count,

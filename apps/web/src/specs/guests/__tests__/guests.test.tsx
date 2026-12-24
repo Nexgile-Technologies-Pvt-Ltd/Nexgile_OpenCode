@@ -8,7 +8,7 @@ import { GUEST_LIMITS, GUEST_PROJECT_ROLES, GUEST_ROLES, GuestEntry, PlatformApi
 import { answersOf, parseDomains, REVIEW_CHOICES, settingsChanged } from '../../../settings/pages/guests-model'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { GuestList } from '../GuestList'
-import { BLOCKED_KEYS, dayOf, endDays, endFault, extendTo, grantsFor, grantTitle, guestName, guestsProblem, isInvitation, rolesOf, toConfirm, willSee, type InviteWhat } from '../model'
+import { BLOCKED_KEYS, dayOf, endDays, endFault, extendTo, grantInSentence, grantsFor, grantTitle, guestName, guestsProblem, isInvitation, rolesOf, toConfirm, willSee, type InviteWhat } from '../model'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
 const AT = '2026-12-23T10:00:00.000Z'
@@ -107,6 +107,10 @@ describe('a role on the whole project (SGN-10)', () => {
     expect([...html.matchAll(/<option value="(\w+)"/g)].map(m => m[1])).toEqual([...GUEST_PROJECT_ROLES])
     expect(html).not.toContain(en('specs.guests.review.confirm'))
     expect(textOf(html)).not.toContain('Extend')
+  })
+
+  test('the question before it ends speaks of "this whole project" inside its sentence', () => {
+    expect(en('specs.guests.endText', { name: 'Chris', title: grantInSentence(en, whole(41, { endsOn: far })) })).toStartWith('Chris can no longer open this whole project.')
   })
 
   test('one that is nearly over is extended with one click, by the usual time from today', () => {
