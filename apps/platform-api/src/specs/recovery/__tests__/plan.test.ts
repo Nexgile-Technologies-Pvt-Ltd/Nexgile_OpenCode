@@ -82,6 +82,7 @@ describe('areas (RPO-7.1)', () => {
   test('a name leads with the largest place, and names a second one only when it is of a similar size', () => {
     const of = (...sizes: number[]) => sizes.map((n, i) => ({ path: `p${i}/`, files: n }))
     expect(areaName(of(4, 60, 3), 'acme/shop')).toBe('p1 +2')
+    expect(areaName([{ path: '*', files: 5 }], 'acme/shop')).toBe('Files at the root')
     expect(areaName(of(20, 60), 'acme/shop')).toBe('p1, p0')
     expect(areaName([{ path: 'a.ts', files: 1 }, { path: 'b/c.ts', files: 1 }, { path: '*', files: 1 }], 'acme/shop')).toBe('a.ts, b/c.ts +1')
   })

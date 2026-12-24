@@ -38,7 +38,7 @@ const parentOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1)
  * many more there are; the first and the last of the files of one folder.
  */
 export function areaName(paths: readonly RecoveryPath[], repository: string): string {
-  const say = ({ path }: RecoveryPath) => (path === '/' ? repository : path.replace(/\/$/, ''))
+  const say = ({ path }: RecoveryPath) => (path === '/' ? repository : path === '*' ? 'Files at the root' : path.replace(/\/$/, ''))
   const [first, second] = [...paths].sort((a, b) => b.files - a.files)
   const folder = parentOf(first!.path)
   const last = paths.at(-1)!
