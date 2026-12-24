@@ -65,7 +65,7 @@ export async function specsOrgPart(ctx: ExportPartContext): Promise<void> {
     for (let after: SpecRow | null = null; ; ) {
       if (ctx.signal.aborted) throw new Error('the job was taken over')
       const last: SpecRow | null = after
-      const { specs, documents } = await ctx.db.withOrg(
+      const page: { specs: SpecRow[]; documents: DocumentRow[] } = await ctx.db.withOrg(
         orgId,
         async (tx) => {
           const specs = await tx.named('specs.org_export.specs')<SpecRow>`
@@ -81,20 +81,20 @@ export async function specsOrgPart(ctx: ExportPartContext): Promise<void> {
         },
         read,
       )
-      for (const spec of specs) {
-        const own = documents.filter((d) => d.specId === spec.id)
+      for (const spec of page.specs) {
+        const own = page.documents.filter((d) => d.specId === spec.id)
         for (const file of specFiles(ROOTS, { ...spec, documents: own })) write(file.path, file.content)
         specCount++
         documentCount += own.length
       }
-      if (specs.length < SPECS_EXPORT_PAGE) break
-      after = specs[specs.length - 1]!
+      if (page.specs.length < SPECS_EXPORT_PAGE) break
+      after = page.specs[page.specs.length - 1]!
     }
 
     for (let after: string | null = null; ; ) {
       if (ctx.signal.aborted) throw new Error('the job was taken over')
       const last: string | null = after
-      const documents = await ctx.db.withOrg(
+      const documents: DocumentRow[] = await ctx.db.withOrg(
         orgId,
         (tx) => tx.named('specs.org_export.project_documents')<DocumentRow>`
           select id, spec_id as "specId", kind, name, markdown, revision::float8 as revision, export_path as "exportPath" from spec_documents

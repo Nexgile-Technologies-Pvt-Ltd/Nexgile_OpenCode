@@ -80,4 +80,8 @@ describe('spaces', () => {
     expect(strings['web.orgs.create.name']).toBe('Organisation name')
     expect(strings['web.orgs.create.nameHint']).toContain('Not your own name')
   })
+
+  test('the account page says what replaces a name a person typed there (#1136)', () => {
+    expect(strings['web.account.name.hint']).toContain("If your company's sign-in or your Nexgile account has a name for you, that name replaces it")
+  })
 })

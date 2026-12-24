@@ -29885,7 +29885,7 @@
   "web.account.name.error.rateLimited_one": "Too many changes. Try again in {{count}} minute.",
   "web.account.name.error.rateLimited_other": "Too many changes. Try again in {{count}} minutes.",
   "web.account.name.error.tooLong": "Use {{max}} characters or fewer.",
-  "web.account.name.hint": "Your own name. The people of your organisations see it.",
+  "web.account.name.hint": "Your own name. The people of your organisations see it. If your company's sign-in or your Nexgile account has a name for you, that name replaces it the next time you sign in there.",
   "web.account.name.label": "Your name",
   "web.account.name.save": "Save name",
   "web.account.name.saved": "Saved.",

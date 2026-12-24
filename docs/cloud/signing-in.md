@@ -128,7 +128,9 @@ removes it from the address bar as soon as it opens.
 ## Your account
 
 **Account** (`/account`, in the organisation menu) shows your name and email address and whether the email is verified.
-Both are changed in your Nexgile account; the page links to it when the site is built with
+You change your name there, under **Your name**. If your company's sign-in or your Nexgile account has a name for you,
+that name replaces the one you typed the next time you sign in there; signing in with a code by email leaves it as it is.
+The email address is changed in your Nexgile account; the page links to it when the site is built with
 `NEXGILE_WEB_PUBLIC_ACCOUNT_URL`.
 
 **Where you are signed in** lists your sessions, most recently used first: the browser and system, when it signed in
