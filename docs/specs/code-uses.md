@@ -23,6 +23,9 @@ A **data file** of batch jobs is found by its data set name (`PROD.LEDGER.KSDS`)
 programs with (`LEDGER`); a file of online programs by the name in their `EXEC CICS`. It is one thing, however many jobs and
 programs name it.
 
+A **copy member** goes by its name, `LGPOLICY` for the file `lgpolicy.cpy`, and so does any other file whose name without its ending
+is typed, when nothing else has that name.
+
 The answer lists each piece of code with its file and line, which opens it on GitHub, on GitLab, or here for an
 [imported database](../cloud/database-export.md#import-it). It is grouped by how the code uses the thing, then by folder:
 
@@ -66,7 +69,8 @@ and in none of the numbers, and does not say that nothing uses a routine that ha
 line before you rely on one.
 
 What names the thing itself comes first; after it what uses that code, up to five steps away, each with what it goes
-through ("through SALARY_OF"). The buttons above the list leave one kind of use, and a box leaves out what is in tests. 200
+through ("through SALARY_OF"). The route of a proxy for everything below an address (`/api/**`) is listed and not followed
+further: who calls it may want any of the services behind it. The buttons above the list leave one kind of use, and a box leaves out what is in tests. 200
 uses are shown at first, with the full number; **Show more** adds the next 200, up to 5,000.
 
 The page names the commit the graph is of. When a push came after it, it says that the code is newer; the agent brings the

@@ -45,12 +45,16 @@ export function usesSearchOf(search: string): UsesSearch {
   }
 }
 
-/** The question for the platform; null while there is none. */
+/**
+ * The question for the platform; null while there is none. The page asks as far as can be asked: the screen that starts
+ * a program is often four or five steps away from the file that the program writes.
+ */
 export function usesQuery(search: UsesSearch, repository: string | null = search.repository): CodeUsesQuery | null {
   if (!repository || !search.name) return null
   return {
     repository,
     symbol: search.name,
+    steps: CODE_USES_LIMITS.maxSteps,
     ...(search.match ? { match: search.match } : {}),
     ...(search.column ? { column: search.column } : {}),
     ...(search.kind ? { kind: search.kind } : {}),

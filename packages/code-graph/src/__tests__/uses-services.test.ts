@@ -70,6 +70,77 @@ public class Loan {
   private String loanId;
 }
 `,
+  'refunds/src/main/java/refunds/RefundController.java': `package refunds;
+
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/refunds")
+public class RefundController {
+  @GetMapping(path = "/{id}")
+  public String refund(@PathVariable String id) { return amount(id); }
+
+  private String amount(String id) { return id; }
+}
+`,
+  'gateway/src/main/resources/application.yml': `server:
+  port: 18888
+spring:
+  application:
+    name: gateway
+  cloud:
+    gateway:
+      routes:
+        - id: refunds
+          uri: lb://refunds
+          predicates:
+            - Path=/api/v1/refunds/**
+`,
+  'gateway/pom.xml': '<project><artifactId>gateway</artifactId><dependencies><dependency><groupId>org.springframework.cloud</groupId><artifactId>spring-cloud-starter-gateway</artifactId></dependency></dependencies></project>',
+  'refunds/src/main/resources/application.yml': `spring:
+  application:
+    name: refunds
+`,
+  'docker-compose.yml': `services:
+  gateway:
+    build: gateway
+    ports: ["18888:18888"]
+  refunds:
+    build: refunds
+  site:
+    build: site
+    ports: ["8080:8080"]
+`,
+  'site/nginx.conf': `http {
+  server {
+    listen 8080;
+    location /api/v1/ {
+      proxy_pass http://gateway:18888;
+    }
+  }
+}
+`,
+  'site/refund.js': `function askRefund(id) {
+  return fetch("/api/v1/refunds/" + id);
+}
+`,
+  'site/stations.js': `function deleteStation(id) {
+  return fetch("/api/v1/stations/" + id, { method: "DELETE" });
+}
+`,
+  'cobol/BILLING.cbl': `       IDENTIFICATION DIVISION.
+       PROGRAM-ID. BILLING.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+           COPY BILLREC.
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           MOVE 1 TO BILL-TOTAL.
+           GOBACK.
+`,
+  'cobol/billrec.cpy': `       01  BILL-RECORD.
+           03 BILL-TOTAL              PIC 9(6).
+`,
   'delays/Delay.java': `package delays;
 
 import jakarta.persistence.*;
@@ -175,6 +246,20 @@ describe.skipIf(!hasNode)('what uses a table of a mapped class, and a topic', ()
     expect(lines(whole!)).toEqual(lines(bare!))
     expect(lines(minutes!)).toEqual(['1 uses class Delay delays/Delay.java:9'])
     expect(other!.target).toBeNull()
+  }, 60_000)
+
+  it('the route of a proxy for everything below an address ends the chain: who calls it may want any of what is behind it', async () => {
+    const [amount] = await uses({ symbol: 'amount', steps: 5 })
+    const said = lines(amount!)
+    expect(said.filter(line => line.includes('site/refund.js'))).toHaveLength(1)
+    expect(said.some(line => line.includes('ANY /api/v1/refunds/**'))).toBe(true)
+    expect(said.filter(line => line.includes('stations.js'))).toEqual([])
+  }, 60_000)
+
+  it('a copy member is found by its name, without the ending of its file', async () => {
+    const [member] = await uses({ symbol: 'BILLREC' })
+    expect(member!.target).toMatchObject({ name: 'billrec.cpy', what: 'file', file: 'cobol/billrec.cpy' })
+    expect(lines(member!).map(line => line.split(' ').pop())).toContain('cobol/BILLING.cbl:8')
   }, 60_000)
 
   it('a column of such a table: the class whose lines hold its name', async () => {

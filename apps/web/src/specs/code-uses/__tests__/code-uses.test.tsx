@@ -46,8 +46,8 @@ describe('the address', () => {
     const search = usesSearchOf('?name=employees')
     expect(usesQuery(search)).toBeNull()
     expect(usesQuery({ ...search, name: '' }, REPOSITORY)).toBeNull()
-    expect(usesQuery(search, REPOSITORY)).toEqual({ repository: REPOSITORY, symbol: 'employees' })
-    expect(usesQuery({ ...search, match: 'a.sql:1', column: 'salary', kind: 'writes', tests: false }, REPOSITORY)).toEqual({ repository: REPOSITORY, symbol: 'employees', match: 'a.sql:1', column: 'salary', kind: 'writes', tests: 'false' })
+    expect(usesQuery(search, REPOSITORY)).toEqual({ repository: REPOSITORY, symbol: 'employees', steps: 5 })
+    expect(usesQuery({ ...search, match: 'a.sql:1', column: 'salary', kind: 'writes', tests: false }, REPOSITORY)).toEqual({ repository: REPOSITORY, symbol: 'employees', steps: 5, match: 'a.sql:1', column: 'salary', kind: 'writes', tests: 'false' })
   })
 })
 

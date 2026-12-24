@@ -43,6 +43,8 @@ const HOW = { writes: 'writes', publishes_to: 'writes', reads: 'reads', consumes
 const NOT_A_USE = new Set(['contains', 'depends_on', 'exports'])
 /** Links whose owner uses the thing, but whose own users do not use it by that: a type's name, an import. */
 const ENDS_HERE = new Set(['imports', 'type_of', 'returns', 'decorates', 'extends'])
+/** A proxy's route for everything below an address (`/api/v1/**`): who calls it may want any of what is behind it. */
+const isProxyRoute = node => node.kind === 'route' && /\/\*+$/.test(node.name)
 /** The links of code that names something this repository does not have. */
 const UNDECLARED = ['reads', 'writes', 'executes', 'calls', 'instantiates']
 const NOT_A_THING = new Set(['import', 'export', 'parameter', 'section', 'package'])
@@ -207,6 +209,11 @@ function reader({ graph, db }, view, hiddenFiles) {
     if (found.length === 0 && tail && tail !== wanted) {
       const isSo = name => name === wanted || name.endsWith(`.${wanted}`)
       found = thingsOf(byName(tail)).filter(node => isSo(plain(node.qualifiedName)) || (VALUES_BESIDE.has(node.language) && node.kind === 'enum_member' && isSo(besideItsEnum(plain(node.qualifiedName)))))
+    }
+    // A program copies a member by its name (`COPY LGPOLICY`), and the member is the file `lgpolicy.cpy`
+    if (found.length === 0 && /^[\w$#@-]+$/.test(text)) {
+      const files = db.prepare("SELECT id, name FROM nodes WHERE kind = 'file' AND lower(name) >= ? AND lower(name) < ? LIMIT ?").all(`${wanted}.`, `${wanted}/`, MAX_PLACES)
+      return thingsOf(files.filter(row => row.name.indexOf('.') === row.name.lastIndexOf('.')).map(row => row.id))
     }
     // `user` is not `User`, unless nothing is written like that
     const last = text.split(/::|\./).pop()
@@ -390,10 +397,10 @@ function reader({ graph, db }, view, hiddenFiles) {
         if (held) {
           // The first line of several, and one name whatever order the graph has them in
           if (line < held.line || (line === held.line && through !== null && through < held.through)) Object.assign(held, { line, through })
-          held.ends = held.ends && ENDS_HERE.has(link.kind)
+          held.ends = held.ends && (ENDS_HERE.has(link.kind) || isProxyRoute(node))
           held.imported = held.imported && link.kind === 'imports'
         } else if (step > 1 || keep(node)) {
-          found.set(key, { node, how, line, step, through, ends: ENDS_HERE.has(link.kind), imported: link.kind === 'imports' })
+          found.set(key, { node, how, line, step, through, ends: ENDS_HERE.has(link.kind) || isProxyRoute(node), imported: link.kind === 'imports' })
         }
       }
       // The same line said twice says it once, in the words that tell more
