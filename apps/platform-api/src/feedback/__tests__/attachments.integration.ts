@@ -14,6 +14,7 @@ import { auditRows } from '../../../test/helpers/audit-rows.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
+import { sweepStorage } from '../../modules/storage/lifecycle.ts'
 import { insertToken } from '../../modules/api-tokens/store.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { bytes, png } from '../../specs/__tests__/attachment-fixtures.ts'
@@ -312,6 +313,28 @@ describe('refusals', () => {
     expect((await itemOf(P.editor, item.id)).attachments).toEqual([])
     expect(log.lines.some((l) => l.includes('"event":"feedback.attachment_refused"') && l.includes('"reason":"type_not_allowed"') && l.includes(u.id))).toBe(true)
     expect(w.deps.metrics.registry.render()).toMatch(/feedback_attachments_refused_total\{reason="type_not_allowed"\} [1-9]/)
+  })
+
+  test('the reason stays when the storage sweep has removed the file, until the daily sweep; an upload that never came takes no place', async () => {
+    const item = await sendItem(P.sender)
+    const u = await upload(P.sender, item.id, file(`page-${run}.png`, 'image/png', bytes('<html></html>')))
+    expect(u.outcome).toBe('refused')
+    const never = FeedbackAttachmentUpload.parse((await create(P.sender, item.id, screenshot())).body)
+    expect((await itemOf(P.sender, item.id)).attachments.map((a) => a.status)).toEqual(['refused', 'uploading'])
+    await w.t.admin`update objects set state = 'deleting' where id = ${never.objectId}`
+    await sweepStorage({ db: w.t.db, store: w.deps.objectStore, replica: null, classes: w.deps.objects.classes, log: log.logger }, { now: new Date(w.clock.now) })
+    expect(await objectOf(u.objectId)).toBeNull()
+    expect(await objectOf(never.objectId)).toBeNull()
+    expect((await itemOf(P.sender, item.id)).attachments.map((a) => [a.name, a.status, a.refuseReason])).toEqual([[`page-${run}.png`, 'refused', 'type_not_allowed']])
+    expect((await itemOf(P.editor, item.id)).attachments).toEqual([])
+    // five places are free, and no sixth
+    for (let i = 0; i < 5; i++) expect((await upload(P.sender, item.id, screenshot())).outcome).toBe('ready')
+    expect(errorOf(await create(P.sender, item.id, screenshot()))).toEqual([422, 'limit_reached'])
+    // the inspection of the upload that never came, and the daily sweep, manage without the object
+    expect(await inspectFeedbackAttachment(jobsEnv(), log.logger, A, never.attachment.id)).toBe('refused')
+    await sweepFeedbackAttachments({ db: w.t.db, objects: w.deps.objects }, w.clock.now + DAY + HOUR)
+    expect(await row(u.id)).toBeNull()
+    expect(await row(never.attachment.id)).toBeNull()
   })
 
   test('a log with a credential is refused (secret_in_attachment) naming the rule, never the value', async () => {

@@ -19,7 +19,7 @@ const EDITOR = 'editor@acme.test'
 const dialog = (page: Page, name: 'rename-item' | 'delete-item') => page.locator(`[data-settings-dialog="${name}"]`)
 const deletedRow = (page: Page, slug: string) => page.locator(`[data-deleted-spec="${slug}"]`)
 
-test('a spec is renamed by an Editor, deleted by an Owner, and restored from the project\'s deleted specs', async ({ page, browser, specsTeam }) => {
+test('a spec is renamed by an Editor, deleted by an Owner, and restored from the project\'s deleted specs', async ({ page, browser, specsTeam, consoleGuard }) => {
   test.setTimeout(120_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const project = await createProject(team, { name: 'Rename', key: 'REN' })
@@ -42,7 +42,7 @@ test('a spec is renamed by an Editor, deleted by an Owner, and restored from the
   await title.fill('Refund <b>reasons</b> 💳')
   await title.press('Enter')
   await expect(dialog(as, 'rename-item')).toHaveCount(0)
-  await expect(as.getByRole('heading', { level: 1 })).toContainText('Refund <b>reasons</b> 💳')
+  await expect(as.getByRole('heading', { level: 1, name: 'Refund <b>reasons</b> 💳' })).toBeVisible()
   await expect(as).toHaveURL(new RegExp(`/s/${spec.slug}`))
 
   // the Owner: Delete, one request for a double click, and the list of deleted specs
@@ -52,6 +52,8 @@ test('a spec is renamed by an Editor, deleted by an Owner, and restored from the
   await page.locator('[data-item-delete="spec"]').click()
   await expect(dialog(page, 'delete-item')).toContainText(en('specs.itemActions.delete.question', { title: 'Refund <b>reasons</b> 💳' }))
   await expectNoSeriousViolations(page)
+  // the open page still asks for the spec when the news of the deletion arrives before it has left
+  consoleGuard.allow(/status of 404/)
   await dialog(page, 'delete-item').locator('[data-item-delete-confirm]').dblclick()
   await expect(page).toHaveURL(`${stack.web}${home}`)
   await expect(deletedRow(page, spec.slug)).toContainText('Refund <b>reasons</b> 💳')
@@ -63,6 +65,7 @@ test('a spec is renamed by an Editor, deleted by an Owner, and restored from the
   await expect(clientOf(team, editor).call('specs.specs.listDeleted', { params: { orgId: team.orgId, projectId: project.id }, query: {} })).rejects.toMatchObject({ status: 403 })
 
   // a newer spec with the same folder name: said, and nothing is lost
+  consoleGuard.allow(/status of 409/)
   const newer = await createSpec(team, project.id, { name: 'Refnud reasons', type: 'feature' })
   const restore = page.getByRole('button', { name: en('specs.project.archived.restoreOf', { name: 'Refund <b>reasons</b> 💳' }) })
   await restore.click()
@@ -75,7 +78,7 @@ test('a spec is renamed by an Editor, deleted by an Owner, and restored from the
   await expect(page.locator('.ProseMirror')).toContainText('Kept text.')
 })
 
-test('a product document and a design document get another title and name, and are deleted', async ({ page, browser, specsTeam }) => {
+test('a product document and a design document get another title and name, and are deleted', async ({ page, browser, specsTeam, consoleGuard }) => {
   test.setTimeout(120_000)
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Rename docs', key: 'RED' })
@@ -92,6 +95,7 @@ test('a product document and a design document get another title and name, and a
     await box.getByLabel(en('specs.productDocs.new.title'), { exact: true }).fill('Payments')
     const field = box.getByLabel(en('specs.productDocs.new.name'), { exact: true })
     if (tab === 'product') {
+      consoleGuard.allow(/status of 409/)
       await field.fill('taken')
       await box.locator('[data-item-rename-save]').click()
       await expect(box).toContainText(en('specs.productDocs.errors.nameTaken'))
@@ -99,7 +103,7 @@ test('a product document and a design document get another title and name, and a
     await field.fill(name)
     await box.locator('[data-item-rename-save]').click()
     await expect(page).toHaveURL(new RegExp(`/${tab}/${name}$`))
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Payments')
+    await expect(page.getByRole('heading', { level: 1, name: 'Payments' }).first()).toBeVisible()
     await expectNoSeriousViolations(page)
     await page.locator('[data-item-delete="document"]').click()
     await expect(dialog(page, 'delete-item')).toContainText(en('specs.itemActions.delete.documentEffect'))

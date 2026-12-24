@@ -1,5 +1,5 @@
 /**
- * The rows of `feedback_attachments` (migrations 0067 and 0068) and their JSON (SAG-05 M2). The routes, the inspection
+ * The rows of `feedback_attachments` (migrations 0067, 0068 and 0350) and their JSON (SAG-05 M2). The routes, the inspection
  * and the sweep are in attachments.ts; an item's answer lists its files through `attachmentsOfItem`.
  */
 import type { OrgTx, Tx } from '@nexgile/db'
@@ -16,7 +16,8 @@ export interface FeedbackAttachmentRow {
   contentType: string
   sizeBytes: number
   sha256: string
-  objectId: string
+  /** Null once the object is gone: a refused file's row stays a day longer, with its reason. */
+  objectId: string | null
   status: AttachmentStatus
   refuseReason: AttachmentRefusal | null
   refuseRule: string | null
@@ -69,21 +70,24 @@ export const ITEM_ATTACHMENTS_LISTED = 20
 
 /**
  * An item's files as `viewerUserId` sees them, oldest first: the ready ones, and the viewer's own uploads that are
- * still being checked or were refused (so the uploader learns why). Nobody else sees a file before it passed.
+ * still being checked or were refused (so the uploader learns why). Nobody else sees a file before it passed. An upload
+ * that never came, whose object the storage sweep removed, is no file of the item: its row waits for the daily sweep.
  */
 export async function attachmentsOfItem(tx: OrgTx, itemId: string, viewerUserId: string | null): Promise<FeedbackAttachment[]> {
   const rows = await tx.named('feedback.attachments.of_item')<FeedbackAttachmentRow>`
     select ${COLUMNS(tx)} from feedback_attachments a join feedback_items i on i.id = a.item_id and i.org_id = a.org_id
     where a.org_id = ${tx.orgId} and a.item_id = ${itemId}
       and (a.status = 'ready' or (${viewerUserId}::uuid is not null and a.created_by = ${viewerUserId}::uuid))
+      and (a.status <> 'uploading' or a.object_id is not null)
     order by a.created_at, a.id
     limit ${ITEM_ATTACHMENTS_LISTED}`
   return rows.map(feedbackAttachmentJson)
 }
 
-/** Attachments of the item that count toward its limit (every one not refused). */
+/** Attachments of the item that count toward its limit (every one not refused, and no upload that never came). */
 export async function countItemAttachments(tx: OrgTx, itemId: string): Promise<number> {
   const rows = await tx.named('feedback.attachments.count')<{ n: number }>`
-    select count(*)::int as n from feedback_attachments where org_id = ${tx.orgId} and item_id = ${itemId} and status <> 'refused'`
+    select count(*)::int as n from feedback_attachments where org_id = ${tx.orgId} and item_id = ${itemId}
+      and status <> 'refused' and (status <> 'uploading' or object_id is not null)`
   return rows[0]?.n ?? 0
 }

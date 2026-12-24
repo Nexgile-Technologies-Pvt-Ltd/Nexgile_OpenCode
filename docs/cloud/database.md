@@ -1488,6 +1488,9 @@ The base tables:
 - `0348_ai_model_details.sql` ([organisation-ai.md](organisation-ai.md#the-models-of-a-server-of-your-own)) adds
   `org_ai_connections.model_details`: what the organisation says that the models of its own server can do and cost, by model id.
   Empty for every connection there is. Expand only.
+- `0350_refused_feedback_files.sql` ([feedback](../specs/feedback.md)) lets a file of a feedback item keep its row when its
+  object is gone: `feedback_attachments.object_id` becomes null (`on delete set null`), so that a refused file says why for
+  the day until `feedback.attachments.sweep` takes the row.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -174,6 +174,7 @@ export async function inspectFeedbackAttachment(env: FeedbackAttachmentJobsEnv, 
   if (!a || a.status !== 'uploading') return 'skipped'
   let verdict: InspectVerdict | { ok: false; reason: 'upload_rejected' }
   try {
+    if (!a.objectId) throw new ApiError('not_found')
     verdict = inspectAttachment(await readAll(await env.objects.read(orgId, a.objectId), FEEDBACK_ATTACHMENT_LIMITS.maxBytes), a.contentType)
   } catch (err) {
     // the object went, or is going (deleted with its item, or swept): nothing to inspect. The job is queued in the
@@ -211,7 +212,7 @@ export async function inspectFeedbackAttachment(env: FeedbackAttachmentJobsEnv, 
       await tx.named('feedback.attachments.refuse')`
         update feedback_attachments set status = 'refused', refuse_reason = ${verdict.reason}, refuse_rule = ${rule}
         where id = ${attachmentId} and org_id = ${orgId}`
-      await env.objects.delete(tx, orgId, cur.objectId)
+      if (cur.objectId) await env.objects.delete(tx, orgId, cur.objectId)
       return 'refused'
     },
     { name: 'feedback.attachments.inspect' },
@@ -277,7 +278,7 @@ export async function sweepFeedbackAttachments(env: { db: Db; objects: Pick<Obje
             // the condition again, in the organisation's transaction
             const stillDue = kind === 'abandoned' ? a.status === 'uploading' && a.createdAt <= uploadingCutoff : a.status === 'refused' && a.createdAt <= refusedCutoff
             if (!stillDue) continue
-            await env.objects.delete(tx, orgId, a.objectId)
+            if (a.objectId) await env.objects.delete(tx, orgId, a.objectId)
             await tx.named('feedback.attachments.sweep.delete')`delete from feedback_attachments where id = ${id} and org_id = ${orgId}`
             counts[kind]++
           }
@@ -441,7 +442,7 @@ export function feedbackAttachmentHandlers(deps: AppDeps): Pick<Handlers<R>, Att
         // the uploader's own (the same token for an upload through the API); anyone else's is not found
         if (a.createdBy !== uploader.userId || a.tokenId !== uploader.tokenId) throw new ApiError('not_found')
         traceProject(ctx, a.projectId)
-        if (a.status === 'uploading') await deps.objects.complete(tx, a.objectId, uploader.userId)
+        if (a.status === 'uploading' && a.objectId) await deps.objects.complete(tx, a.objectId, uploader.userId)
         return { attachment: feedbackAttachmentJson(a) }
       },
     },
@@ -463,7 +464,7 @@ export function feedbackAttachmentHandlers(deps: AppDeps): Pick<Handlers<R>, Att
             traceProject(ctx, a.projectId)
             if (a.status === 'refused' || (a.status !== 'ready' && a.createdBy !== userId)) throw new ApiError('not_found')
             if (a.status === 'uploading') throw new ApiError('conflict', 'The file is not uploaded and checked yet.', { details: { reason: 'object_not_ready' } })
-            return deps.objects.find(tx, a.objectId)
+            return a.objectId ? deps.objects.find(tx, a.objectId) : null
           },
           { userId, name: 'feedback.attachments.read' },
         )
