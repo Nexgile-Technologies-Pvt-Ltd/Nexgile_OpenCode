@@ -4,11 +4,12 @@
  * that openssl makes for the test. Every field a check of saml.ts reads can be set, and the raw XML can be changed
  * after signing (the signature-wrapping fixtures).
  */
+import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { inflateRawSync } from 'node:zlib'
-import { signSamlPost } from '@node-saml/node-saml/lib/saml-post-signing'
+import { signSamlPost } from '@node-saml/node-saml/lib/saml-post-signing.js'
 
 export interface KeyPair {
   key: string
@@ -21,11 +22,8 @@ export function makeKeyPair(options: { days?: number; cn?: string } = {}): KeyPa
   try {
     const keyFile = join(dir, 'idp.key')
     const certFile = join(dir, 'idp.crt')
-    const out = Bun.spawnSync(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', keyFile, '-out', certFile, '-days', String(options.days ?? 365), '-subj', `/CN=${options.cn ?? 'Test IdP'}`], {
-      stdout: 'ignore',
-      stderr: 'pipe',
-    })
-    if (out.exitCode !== 0) throw new Error(`openssl could not make a test key pair: ${out.stderr.toString()}`)
+    // Node's API: Playwright runs this in Node, for the browser test of the settings page
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', keyFile, '-out', certFile, '-days', String(options.days ?? 365), '-subj', `/CN=${options.cn ?? 'Test IdP'}`], { stdio: ['ignore', 'ignore', 'pipe'] })
     return { key: readFileSync(keyFile, 'utf8'), cert: readFileSync(certFile, 'utf8') }
   } finally {
     rmSync(dir, { recursive: true, force: true })
