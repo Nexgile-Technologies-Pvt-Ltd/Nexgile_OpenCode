@@ -64,12 +64,20 @@ function stopWords(language: SpecLanguage): ReadonlySet<string> {
   return stop;
 }
 
-/** The words of `text` but the stop words, in lower case: each run of digits and letters (A to Z in English, any other language's too). */
+/** Writing without spaces between words. */
+const UNSPACED = String.raw`\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}`;
+const UNSPACED_LETTER = new RegExp(`[${UNSPACED}]`, 'u');
+/** A run of letters and digits of any language, or one letter of a writing without spaces. */
+const WORD = new RegExp(String.raw`[${UNSPACED}]|(?:(?![${UNSPACED}])[\p{L}\p{M}\p{N}])+`, 'gu');
+
+/**
+ * The words of `text` but the stop words, in lower case. A criterion in the English form may say the rest in any
+ * language: "WHEN 会员提交订单 THEN THE 商城系统 SHALL …". Read as A to Z only, all of those would be the same.
+ */
 function words(text: string, language: SpecLanguage): string[] {
   const out: string[] = [];
   const stop = stopWords(language);
-  const found = language === 'en' ? text.toLowerCase().match(/[a-z0-9]+/g) : plainWords(text).toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu);
-  for (const w of found ?? []) if (!stop.has(w)) out.push(w);
+  for (const w of plainWords(text).toLowerCase().match(WORD) ?? []) if (!stop.has(w)) out.push(w);
   return out;
 }
 
@@ -143,6 +151,7 @@ const NEGATIONS: ReadonlySet<string> = new Set([
   ...'not no never none nor cannot without t'.split(' '),
   ...'nicht nie niemals kein keine keinen keinem keiner keines ohne'.split(' '),
   ...'ne n pas jamais aucun aucune sans'.split(' '),
+  ...'不没沒未无無非否勿',
 ]);
 
 /** The words that a condition denies: `stored` of "is in the list and is not stored". */
@@ -447,6 +456,8 @@ export function analyzeRequirements(
         message: `Requirement ${req.id} has no user story.`,
         suggestion: `**${vocabulary.headings.userStory.text}** ${vocabulary.userStory}`,
       });
+    } else if (UNSPACED_LETTER.test(req.userStory)) {
+      // "作为会员，我想…，以便…": the form is known in the languages of `EARS_LANGUAGES` only
     } else if (vocabulary.checks.userStory && !vocabulary.checks.userStory.test(req.userStory) && !EARS_LANGUAGES.en.checks.userStory!.test(req.userStory)) {
       add({
         category: 'structure',

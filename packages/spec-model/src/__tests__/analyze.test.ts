@@ -207,3 +207,37 @@ describe('criteria that belong together are no contradiction', () => {
     expect(compareCriteria(`WHEN an order is not paid and not sent ${refund}`, `WHEN an order is not sent and not paid ${keep}`)).toBe('contradiction');
   });
 });
+
+describe('criteria in the English form that say the rest in another language', () => {
+  const doc = (criteria: string[], story = '作为会员，我想用团购券下单，以便省钱') =>
+    analyzeRequirements(['# Requirements Document: 团购券', '', '## Introduction', '', '三人成团。', '', '### Requirement 1: 下单', '', `**User Story:** ${story}`, '', '#### Acceptance Criteria', '', ...criteria.map((c, i) => `${i + 1}. ${c}`)].join('\n'));
+  const said = (criteria: string[], story?: string) => doc(criteria, story).findings.filter((f) => f.category !== 'missing-edge-case').map((f) => f.message);
+
+  it('different criteria are not the same because no word is from A to Z', () => {
+    expect(
+      said([
+        'WHEN 会员提交订单 THEN THE 商城系统 SHALL 保存订单',
+        'WHEN 会员取消订单 THEN THE 商城系统 SHALL 退还库存',
+        'IF 订单金额低于 100.00 元 THEN THE 商城系统 SHALL 拒绝使用团购券',
+        'IF 订单金额低于 100.00 元 THEN THE 商城系统 SHALL 显示还差多少元',
+        'WHILE 团未满 THE 商城系统 SHALL 保持订单为待发货',
+      ]),
+    ).toEqual([]);
+    expect(compareCriteria('WHEN покупатель отменяет заказ THEN THE магазин SHALL вернуть деньги', 'WHEN покупатель платит THEN THE магазин SHALL отправить чек')).toBeNull();
+  });
+
+  it('the same, a contradiction and a near copy are found', () => {
+    const refund = 'WHEN 会员取消订单 THEN THE 商城系统 SHALL 退还订单使用的积分';
+    expect(compareCriteria(refund, refund.replace('积分', '积分。'))).toBe('same');
+    expect(compareCriteria(refund, refund.replace('SHALL', 'SHALL NOT'))).toBe('contradiction');
+    expect(compareCriteria(refund, `${refund}数`)).toBe('merge');
+    expect(compareCriteria(refund, refund.replace('会员取消订单', '会员未取消订单').replace('SHALL', 'SHALL NOT'))).toBeNull();
+    const cancel = 'WHEN покупатель отменяет заказ THEN THE магазин SHALL вернуть деньги';
+    expect(compareCriteria(cancel, cancel.replace('SHALL', 'SHALL NOT'))).toBe('contradiction');
+  });
+
+  it('a user story in Chinese is not told to be in the English form, an English one is', () => {
+    expect(said(['WHEN 会员提交订单 THEN THE 商城系统 SHALL 保存订单']).some((m) => m.includes('user story'))).toBe(false);
+    expect(said(['WHEN 会员提交订单 THEN THE 商城系统 SHALL 保存订单'], 'Buy with friends').some((m) => m.includes('user story is not in the "As a'))).toBe(true);
+  });
+});
