@@ -8,7 +8,7 @@ import { CODE_COVERAGE_ERRORS, CODE_RULE_CAUSES, CODE_RULE_SIGNS, PlatformApiErr
 import { FOLDER_SIGNS, RULE_CAUSES } from '@nexgile/shared/codebase-index/repository-rules'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { leftOutPhrase, type LeftOutRow } from '../code/left-out'
-import { folderActions, folderProblem, folderReasonKey, FolderList, FOLDERS_ERROR_KEYS } from '../components/CodeFolders'
+import { AnotherFolder, folderActions, folderProblem, folderReasonKey, FolderList, FOLDERS_ERROR_KEYS } from '../components/CodeFolders'
 import { render } from './fixtures'
 
 const words = en as Record<string, string>
@@ -83,6 +83,33 @@ describe('the folders of a repository', () => {
     expect(refused('validation_failed', [], 400).key).toBe('specs.codeFolders.error.invalid')
     expect(refused('unavailable', undefined, 503)).toMatchObject({ retryable: true })
     expect(refused('forbidden', undefined, 403)).toMatchObject({ notAllowed: true })
+  })
+})
+
+describe('where a refusal is said', () => {
+  const NOT_FOUND = { key: 'specs.codeFolders.error.notFound' }
+  const words = 'The default branch has no such folder.'
+  const field = (refused: { folder: string; typed: boolean; problem: { key: string } } | null, missing = false) =>
+    render(<AnotherFolder rules={RULES} value="src/legcy" busy={false} missing={missing} refused={refused} onType={() => {}} onChoose={() => {}} />)
+
+  test('of a row: in that row, not above a hundred others', () => {
+    const folders = [FOLDER, { ...FOLDER, path: 'gen' }, { ...FOLDER, path: 'third_party' }]
+    const html = render(<FolderList rules={{ ...RULES, folders }} busy={false} refused={{ folder: 'gen', typed: false, problem: NOT_FOUND }} onChoose={() => {}} />)
+    const rows = html.split('<li').slice(1)
+    expect(rows.map(row => row.includes(words))).toEqual([false, true, false])
+  })
+
+  test('of the field: below it, and the field is told apart as wrong', () => {
+    const refused = { folder: 'gen', typed: true, problem: NOT_FOUND }
+    expect(render(<FolderList rules={{ ...RULES, folders: [{ ...FOLDER, path: 'gen' }] }} busy={false} refused={refused} onChoose={() => {}} />)).not.toContain(words)
+    const html = field(refused)
+    expect(html).toContain(words)
+    const [, described] = /aria-describedby="([^"]+)"/.exec(html)!
+    expect(html).toContain(`id="${described}"`)
+    expect(html).toContain('aria-invalid="true"')
+    expect(html.indexOf(words)).toBeGreaterThan(html.indexOf('<input'))
+    expect(field(null, true)).toContain('Enter a folder of the repository')
+    expect(field({ ...refused, typed: false })).not.toContain('aria-invalid')
   })
 })
 

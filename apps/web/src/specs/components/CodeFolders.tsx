@@ -96,8 +96,15 @@ const ACTION_KEYS: Record<CodeRuleChoice | 'rules', { label: string; of: string;
   rules: { label: 'specs.codeFolders.useRules', of: 'specs.codeFolders.useRulesOf', done: 'specs.codeFolders.rulesAgain' },
 }
 
-/** The folders of one repository, as rows. */
-export function FolderList({ rules, busy, onChoose }: { rules: CodeRules; busy: boolean; onChoose(folder: string, choice: CodeRuleChoice | null): void }) {
+/** A choice that was refused: of a folder's row, or (`typed`) of the field below them. */
+export interface RefusedChoice {
+  folder: string
+  typed: boolean
+  problem: SpecsProblem
+}
+
+/** The folders of one repository, as rows. A refusal is said in its row: a list of a hundred folders is long. */
+export function FolderList({ rules, busy, refused = null, onChoose }: { rules: CodeRules; busy: boolean; refused?: RefusedChoice | null; onChoose(folder: string, choice: CodeRuleChoice | null): void }) {
   const { t } = useTranslation()
   if (rules.folders.length === 0) return rules.error ? null : <p className="text-label-sm text-foreground/70" data-code-folders-empty="">{t('specs.codeFolders.none')}</p>
   return (
@@ -117,6 +124,7 @@ export function FolderList({ rules, busy, onChoose }: { rules: CodeRules; busy: 
                   </>
                 )}
               </p>
+              {refused && !refused.typed && refused.folder === f.path && <SpecsProblemNotice problem={refused.problem} />}
             </div>
             {rules.enabled && (
               <div className="flex shrink-0 flex-wrap gap-2">
@@ -137,6 +145,52 @@ export function FolderList({ rules, busy, onChoose }: { rules: CodeRules; busy: 
   )
 }
 
+/** **Leave another folder out**, by its path. What is wrong with the path, or why it was refused, is said below the field. */
+export function AnotherFolder({ rules, value, busy, missing, refused, onType, onChoose }: { rules: CodeRules; value: string; busy: boolean; missing: boolean; refused: RefusedChoice | null; onType(value: string): void; onChoose(choice: CodeRuleChoice): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const problem = refused?.typed ? refused.problem : null
+  const isWrong = missing || problem !== null
+  return (
+    <form
+      noValidate
+      onSubmit={(event: FormEvent) => {
+        event.preventDefault()
+        onChoose('leave_out')
+      }}
+      className="flex min-w-0 flex-col gap-1.5"
+      data-leave-out-folder=""
+    >
+      <label htmlFor={`${id}-path`} className="text-label-sm font-medium">{t('specs.codeFolders.another')}</label>
+      <div className="flex min-w-0 flex-wrap gap-2">
+        <input
+          id={`${id}-path`}
+          value={value}
+          readOnly={busy}
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={CODE_RULE_LIMITS.folderChars}
+          aria-invalid={isWrong ? true : undefined}
+          aria-describedby={isWrong ? `${id}-path-error` : `${id}-path-hint`}
+          onChange={event => onType(event.target.value)}
+          className={`h-9 min-w-0 flex-1 basis-48 rounded-md border bg-background px-3 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${isWrong ? 'border-destructive' : 'border-border'}`}
+        />
+        <SecondaryButton type="submit" disabled={busy}>{t('specs.codeFolders.leaveOut')}</SecondaryButton>
+        {/* where not every folder is listed, one can be counted by its path too */}
+        {(rules.error !== null || rules.foldersTruncated || rules.truncated) && <SecondaryButton disabled={busy} onClick={() => onChoose('count')}>{t('specs.codeFolders.count')}</SecondaryButton>}
+      </div>
+      {isWrong ? (
+        <div id={`${id}-path-error`}>
+          {problem ? <SpecsProblemNotice problem={problem} /> : <p className="text-label-sm text-destructive">{t('specs.codeFolders.error.invalid')}</p>}
+        </div>
+      ) : (
+        <p id={`${id}-path-hint`} className="text-label-sm text-foreground/70">{t('specs.codeFolders.anotherHint')}</p>
+      )}
+    </form>
+  )
+}
+
 type State = { status: 'closed' } | { status: 'loading' } | { status: 'ready'; rules: CodeRules } | { status: 'error'; error: unknown }
 
 function RepositoryFolders({ orgId, projectId, repository, client, openFirst }: { orgId: string; projectId: string; repository: SpecProjectRepository; client: Pick<SpecsClient, 'call'>; openFirst: boolean }) {
@@ -145,7 +199,7 @@ function RepositoryFolders({ orgId, projectId, repository, client, openFirst }: 
   const [state, setState] = useState<State>({ status: 'closed' })
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
-  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const [refused, setRefused] = useState<RefusedChoice | null>(null)
   const [folder, setFolder] = useState('')
   const [missing, setMissing] = useState(false)
   const round = useRef(0)
@@ -174,11 +228,11 @@ function RepositoryFolders({ orgId, projectId, repository, client, openFirst }: 
     if (notice) noticeRef.current?.focus()
   }, [notice])
 
-  async function choose(path: string, choice: CodeRuleChoice | null): Promise<boolean> {
+  async function choose(path: string, choice: CodeRuleChoice | null, typed = false): Promise<boolean> {
     if (saving.current) return false
     saving.current = true
     setBusy(true)
-    setProblem(null)
+    setRefused(null)
     setNotice(null)
     const mine = ++round.current
     const pressed = document.activeElement
@@ -189,7 +243,7 @@ function RepositoryFolders({ orgId, projectId, repository, client, openFirst }: 
       setNotice(t(ACTION_KEYS[choice ?? 'rules'].done, { folder: path }))
       return true
     } catch (error) {
-      if (mine === round.current) setProblem(folderProblem(error))
+      if (mine === round.current) setRefused({ folder: path, typed, problem: folderProblem(error) })
       // the buttons were off while the choice was saved, which takes the focus from the pressed one
       requestAnimationFrame(() => {
         if (document.activeElement === document.body && pressed instanceof HTMLElement && pressed.isConnected) pressed.focus()
@@ -205,11 +259,7 @@ function RepositoryFolders({ orgId, projectId, repository, client, openFirst }: 
     // as the server keeps it, so that the outcome names the row's folder
     const path = folder.trim().replace(/\\/g, '/').replace(/^(?:\.\/)+|\/+$/g, '')
     setMissing(path === '')
-    if (path !== '' && (await choose(path, choice))) setFolder('')
-  }
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    void chooseTyped('leave_out')
+    if (path !== '' && (await choose(path, choice, true))) setFolder('')
   }
 
   const open = state.status !== 'closed'
@@ -228,7 +278,7 @@ function RepositoryFolders({ orgId, projectId, repository, client, openFirst }: 
               round.current += 1
               setState({ status: 'closed' })
               setNotice(null)
-              setProblem(null)
+              setRefused(null)
             }}
             data-code-folders-toggle=""
           >
@@ -254,37 +304,22 @@ function RepositoryFolders({ orgId, projectId, repository, client, openFirst }: 
                   <Notice tone="info">{notice}</Notice>
                 </div>
               )}
-              <SpecsProblemNotice problem={problem} />
-              <FolderList rules={rules} busy={busy} onChoose={(path, choice) => void choose(path, choice)} />
+              <FolderList rules={rules} busy={busy} refused={refused} onChoose={(path, choice) => void choose(path, choice)} />
               {rules.foldersTruncated && <p className="text-label-sm text-foreground/70">{t('specs.codeFolders.truncated', { shown: formatNumber(rules.folders.length) })}</p>}
               {rules.enabled && (
-                <form noValidate onSubmit={submit} className="flex min-w-0 flex-col gap-1.5" data-leave-out-folder="">
-                  <label htmlFor={`${id}-path`} className="text-label-sm font-medium">{t('specs.codeFolders.another')}</label>
-                  <div className="flex min-w-0 flex-wrap gap-2">
-                    <input
-                      id={`${id}-path`}
-                      value={folder}
-                      readOnly={busy}
-                      autoComplete="off"
-                      autoCapitalize="none"
-                      spellCheck={false}
-                      maxLength={CODE_RULE_LIMITS.folderChars}
-                      aria-invalid={missing ? true : undefined}
-                      aria-describedby={missing ? `${id}-path-error` : `${id}-path-hint`}
-                      onChange={event => {
-                        setFolder(event.target.value)
-                        setMissing(false)
-                      }}
-                      className={`h-9 min-w-0 flex-1 basis-48 rounded-md border bg-background px-3 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${missing ? 'border-destructive' : 'border-border'}`}
-                    />
-                    <SecondaryButton type="submit" disabled={busy}>{t('specs.codeFolders.leaveOut')}</SecondaryButton>
-                    {/* where not every folder is listed, one can be counted by its path too */}
-                    {(rules.error !== null || rules.foldersTruncated || rules.truncated) && <SecondaryButton disabled={busy} onClick={() => void chooseTyped('count')}>{t('specs.codeFolders.count')}</SecondaryButton>}
-                  </div>
-                  {missing
-                    ? <p id={`${id}-path-error`} className="text-label-sm text-destructive">{t('specs.codeFolders.error.invalid')}</p>
-                    : <p id={`${id}-path-hint`} className="text-label-sm text-foreground/70">{t('specs.codeFolders.anotherHint')}</p>}
-                </form>
+                <AnotherFolder
+                  rules={rules}
+                  value={folder}
+                  busy={busy}
+                  missing={missing}
+                  refused={refused}
+                  onType={value => {
+                    setFolder(value)
+                    setMissing(false)
+                    if (refused?.typed) setRefused(null)
+                  }}
+                  onChoose={choice => void chooseTyped(choice)}
+                />
               )}
             </>
           )}
