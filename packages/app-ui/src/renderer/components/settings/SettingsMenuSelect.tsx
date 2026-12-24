@@ -129,7 +129,7 @@ export function SettingsMenuSelect({
     }
   }
 
-  const optionButtons = () => [...(listRef.current?.querySelectorAll('button') ?? [])]
+  const optionButtons = () => Array.from(listRef.current?.querySelectorAll('button') ?? [])
 
   // Opens on the search field, or on the chosen option: Enter there keeps it
   const focusOnOpen = (event: Event) => {
