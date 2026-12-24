@@ -66,6 +66,8 @@ describe('another Git server', () => {
       expect(problem(`https://git.example.com/team/app.git\n${url}`)).toEqual({ key: 'web.settings.git.server.problem.repositoryInvalid', values: { url } })
     // the password in it is not shown again
     for (const signIn of ['ann', 'ann:a-made-up-word']) expect(problem(`https://${signIn}@git.example.com/team/app.git`)).toEqual({ key: 'web.settings.git.server.problem.repositoryHasSignIn' })
+    // the form that adds more of them has no fields for a user name and a password
+    expect(problem('https://ann:a-made-up-word@git.example.com/team/app.git', 'git.example.com')).toEqual({ key: 'web.settings.git.server.problem.repositoryHasSignInMore' })
     const other = 'https://elsewhere.example.com/team/app.git'
     expect(problem(`${server.repositories}\n${other}`)).toEqual({ key: 'web.settings.git.server.problem.otherServer', values: { url: other, host: 'git.example.com' } })
     expect(problem(other, 'git.example.com')?.key).toBe('web.settings.git.server.problem.otherServer')

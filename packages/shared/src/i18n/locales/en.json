@@ -32671,6 +32671,7 @@
   "web.settings.git.server.problem.notGit": "No Git repository answers at {{url}}. Copy the HTTPS address it is cloned from.",
   "web.settings.git.server.problem.otherServer": "{{url}} is not on {{host}}. One connection has the repositories of one server.",
   "web.settings.git.server.problem.repositoryHasSignIn": "An address has a user name or a password in it. Take it out, and enter both in the fields below.",
+  "web.settings.git.server.problem.repositoryHasSignInMore": "An address has a user name or a password in it. Take it out: the sign-in of this connection is used.",
   "web.settings.git.server.problem.repositoryInvalid": "{{url}} is not an HTTPS address that a repository is cloned from.",
   "web.settings.git.server.problem.repositoryUnknown": "The server has no repository at {{url}} that this user can see.",
   "web.settings.git.server.problem.tokenRefused": "The server refused the user name or the token.",
