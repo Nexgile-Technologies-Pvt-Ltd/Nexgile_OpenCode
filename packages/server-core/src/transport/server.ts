@@ -21,7 +21,7 @@ import {
   runtimeMaxMessageBytes,
   formatAttachmentBytes,
   isErrorCode,
-  SLOW_CHANNEL_TIMEOUTS_MS,
+  requestTimeoutMs,
   USER_DIALOG_TIMEOUT_MS,
   type MessageEnvelope,
   type PushTarget,
@@ -826,7 +826,7 @@ export class WsRpcServer implements RpcServer {
     }
 
     // Slow channels (git network commands, native dialogs) get the same allowance as on the client
-    const handlerTimeoutMs = Math.max(WsRpcServer.HANDLER_TIMEOUT_MS, SLOW_CHANNEL_TIMEOUTS_MS[channel] ?? 0)
+    const handlerTimeoutMs = requestTimeoutMs(channel, args, WsRpcServer.HANDLER_TIMEOUT_MS)
     let handlerTimer: ReturnType<typeof setTimeout> | undefined
     try {
       const result = await Promise.race([

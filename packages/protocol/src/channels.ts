@@ -1608,6 +1608,12 @@ export const SETUP_CONNECTION_TEST_TIMEOUT_MS = 45_000
  */
 export const FILE_TRANSFER_TIMEOUT_MS = 30 * 60_000
 
+/** How long a request may wait for one answer of a model, which itself stops after two minutes. */
+const MODEL_ANSWER_TIMEOUT_MS = 130_000
+
+/** How long a request may wait for a worktree of a large repository. */
+const WORKTREE_TIMEOUT_MS = 390_000
+
 /**
  * Channels whose work can outlast the client's default request timeout (REQUEST_TIMEOUT_MS) and
  * the server's handler timeout: network git commands and commit hooks run up to their own
@@ -1647,17 +1653,33 @@ export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
   [RPC_CHANNELS.export.PRINT_HTML_TO_PDF]: 120_000,
   // The first `#codebase` of a large folder waits until its index is built: half a minute for 20,000 files
   [RPC_CHANNELS.chatContext.RESOLVE]: 120_000,
-  // What went wrong? reads a whole thread with the model, for at most 5 minutes (`runInsights`)
+  // An answer of a model, up to the time the work itself allows it
   [RPC_CHANNELS.threads.RUN_INSIGHTS]: 310_000,
-  // A thread's worktree checked out, snapshotted or removed: seconds in most repositories, minutes in a very large one
-  [RPC_CHANNELS.threads.MOVE_CHAT_TO_THREAD]: 330_000,
-  [RPC_CHANNELS.threads.MOVE_BACK_TO_FOLDER]: 330_000,
-  [RPC_CHANNELS.threads.APPLY_TO_FOLDER]: 330_000,
-  [RPC_CHANNELS.threads.REWIND_THREAD]: 330_000,
-  [RPC_CHANNELS.threads.UNDO_REWIND]: 330_000,
-  [RPC_CHANNELS.threads.RESOLVE_THREAD]: 330_000,
-  [RPC_CHANNELS.threads.REOPEN_THREAD]: 330_000,
-  [RPC_CHANNELS.threads.KEEP_ATTEMPT]: 330_000,
-  // Its base fetched (at most a minute) and merged
-  [RPC_CHANNELS.threads.UPDATE_FROM_BASE]: 190_000,
+  [RPC_CHANNELS.threads.ASK_SIDE_QUESTION]: MODEL_ANSWER_TIMEOUT_MS,
+  [RPC_CHANNELS.sessions.RUN_UTILITY_COMPLETION]: MODEL_ANSWER_TIMEOUT_MS,
+  // A worktree of a large repository: its branch is fetched (60 s), then its files are written, moved or removed (5 min)
+  [RPC_CHANNELS.threads.RESOLVE_THREAD]: WORKTREE_TIMEOUT_MS,
+  [RPC_CHANNELS.threads.REOPEN_THREAD]: WORKTREE_TIMEOUT_MS,
+  [RPC_CHANNELS.threads.UPDATE_FROM_BASE]: WORKTREE_TIMEOUT_MS,
+  [RPC_CHANNELS.threads.GET_THREAD_CHANGES]: WORKTREE_TIMEOUT_MS,
+  [RPC_CHANNELS.threads.APPLY_TO_FOLDER]: WORKTREE_TIMEOUT_MS,
+  [RPC_CHANNELS.threads.MOVE_BACK_TO_FOLDER]: WORKTREE_TIMEOUT_MS,
+  [RPC_CHANNELS.threads.MOVE_CHAT_TO_THREAD]: WORKTREE_TIMEOUT_MS,
+  [RPC_CHANNELS.threads.REWIND_THREAD]: WORKTREE_TIMEOUT_MS,
+  [RPC_CHANNELS.threads.UNDO_REWIND]: WORKTREE_TIMEOUT_MS,
+  [RPC_CHANNELS.threads.KEEP_ATTEMPT]: WORKTREE_TIMEOUT_MS,
+  // It clones a repository that is not on the machine yet (10 min)
+  [RPC_CHANNELS.git.CREATE_WORKTREE]: 12 * 60_000,
+}
+
+/** The chat commands (`sessions:command`) that wait for a model's answer; every other one keeps the default. */
+const MODEL_SESSION_COMMANDS: ReadonlySet<string> = new Set([
+  'continueInNewSession', 'editorCommand', 'planPreviewEdit', 'refreshTitle', 'skillProposalAction',
+])
+
+/** How long a request on `channel` may take: `defaultMs`, or the longer time its work needs. The client and the server ask the same. */
+export function requestTimeoutMs(channel: string, args: readonly unknown[] | undefined, defaultMs: number): number {
+  const command = channel === RPC_CHANNELS.sessions.COMMAND ? (args?.[1] as { type?: unknown } | null | undefined)?.type : undefined
+  const model = typeof command === 'string' && MODEL_SESSION_COMMANDS.has(command) ? MODEL_ANSWER_TIMEOUT_MS : 0
+  return Math.max(defaultMs, SLOW_CHANNEL_TIMEOUTS_MS[channel] ?? 0, model)
 }

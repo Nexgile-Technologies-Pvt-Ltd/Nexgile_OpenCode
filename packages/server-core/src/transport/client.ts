@@ -12,9 +12,8 @@
 import {
   PROTOCOL_VERSION,
   REQUEST_TIMEOUT_MS,
-  RPC_CHANNELS,
   SEQUENCE_ACK_INTERVAL_MS,
-  SLOW_CHANNEL_TIMEOUTS_MS,
+  requestTimeoutMs,
   isErrorCode,
   type ErrorCode,
   type MessageEnvelope,
@@ -251,9 +250,7 @@ export class WsRpcClient implements RpcClient {
       }
 
       const id = crypto.randomUUID()
-      const previewEdit = channel === RPC_CHANNELS.sessions.COMMAND
-        && args[1]?.type === 'planPreviewEdit' && args[1]?.action === 'apply'
-      const timeoutMs = Math.max(this.requestTimeout, SLOW_CHANNEL_TIMEOUTS_MS[channel] ?? 0, previewEdit ? 120_000 : 0)
+      const timeoutMs = requestTimeoutMs(channel, args, this.requestTimeout)
       const timeout = setTimeout(() => {
         this.pending.delete(id)
         reject(new Error(`Request timeout: ${channel} (${timeoutMs}ms)`))
