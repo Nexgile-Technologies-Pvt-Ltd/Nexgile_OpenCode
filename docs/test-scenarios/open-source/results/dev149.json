@@ -561,6 +561,68 @@
       "checked": "The agent asked an expert nine questions about checkout, payment and currency, every claim about the code right; eleven answers became thirteen sentences in the right features, an order hidden in an answer ignored. A button said 'Try again' before anything was tried: repaired.",
       "commit": "8babd8f0b",
       "at": "2026-12-24T20:37:46.456Z"
+    },
+    "specs/demands": {
+      "outcome": "fixed",
+      "checked": "Read a tender of 12 demands in Word (40 s, an instruction hidden in it was ignored), a workbook and a contract, linked and answered them, took a second version of the tender and exported them; as Owner, Editor, Commenter, Viewer and for named people only. Repaired: wrong numbers after a second version, the words of a workbook's columns, and what the agent was told about a list.",
+      "commit": "b0c9b492b",
+      "at": "2026-12-24T22:20:46.512Z"
+    },
+    "specs/controls": {
+      "outcome": "fixed",
+      "checked": "A list of rules of the organisation used by a project: matrix, gaps, proofs as link, document and file, a proof that ends and its notice, a changed rule, 'It still holds', the auditor's Word and CSV of a frozen version, which stays after the list is deleted. Repaired: 'New version' of such a list found no file to choose.",
+      "commit": "2573fd9dd",
+      "at": "2026-12-24T22:20:47.430Z"
+    },
+    "specs/approvals": {
+      "outcome": "fixed",
+      "checked": "Steps of several people in an order, two together, a named person, send back, withdraw, a deputy, reminders, templates of the organisation, reopening, and who may not approve. Repaired: the dialog of the last phase promised a next one.",
+      "commit": "4c5ee2f16",
+      "at": "2026-12-24T22:20:48.240Z"
+    },
+    "specs/signatures": {
+      "outcome": "fixed",
+      "checked": "Three people signed a design, a guest signed with a code by e-mail and took it back; Check, a changed text, and the signatures in Word, PDF, Markdown, zip and on the published page. Repaired: a plan was told as changed because Nexgile itself wrote its work item keys.",
+      "commit": "c42979cca",
+      "at": "2026-12-24T22:20:49.099Z"
+    },
+    "specs/publishing": {
+      "outcome": "fixed",
+      "checked": "Published to Confluence and SharePoint (made-up ones), took a changed page back as a comment or a suggestion, a deleted page, a wrong and a too wide token, a sign-in that ends, stop and remove. Repaired: numbered criteria lost their numbers in Confluence.",
+      "commit": "c37a5675d",
+      "at": "2026-12-24T22:20:50.009Z"
+    },
+    "specs/change-requests": {
+      "outcome": "fixed",
+      "checked": "Asked for, sent, took back, accepted, refused (as a guest too), postponed and copied requests with their effect on requirements, specs, work items and demands; reopening a frozen phase only with an accepted request; the CSV. Repaired: one marked done by hand still said that places are to reopen.",
+      "commit": "4c5ee2f16",
+      "at": "2026-12-24T22:20:50.994Z"
+    },
+    "specs/confidentiality-labels": {
+      "outcome": "pass",
+      "checked": "Labels inside Word files and an e-mail, from SharePoint and Confluence and by hand, with each rule: allowed, for some AI connections, not for AI, not copied; the agent, the search and the download kept to them, and an Editor cannot make a label less strict.",
+      "at": "2026-12-24T22:20:51.812Z"
+    },
+    "specs/restricted-sources": {
+      "outcome": "fixed",
+      "checked": "The question before a download, a publication and a guest's invitation, an answer of the agent that waits for its reader, send, leave out, and the mark on a document with a reason to take it off. Repaired: a waiting text named files by their ids.",
+      "commit": "4c5ee2f16",
+      "at": "2026-12-24T22:20:52.689Z"
+    },
+    "specs/personal-data": {
+      "outcome": "pass",
+      "checked": "Files, comments, chat and notes with made-up names, addresses, telephones, bank and card numbers: held until a person decides, hidden, left out, kept with a reason or refused; nobody finds or opens a held file and the stored file really lacks them.",
+      "at": "2026-12-24T22:20:53.431Z"
+    },
+    "cloud/audit-log": {
+      "outcome": "pass",
+      "checked": "Filters by person, action, target, outcome and day, the details, JSON Lines of 7,641 records in 0.5 s that verifies and says the line when it was changed, CSV, no names of texts in it, one export at a time, and that only Owner and Admin read it.",
+      "at": "2026-12-24T22:20:54.230Z"
+    },
+    "cloud/security": {
+      "outcome": "pass",
+      "checked": "The headers of the page and of the API, the session cookie, what the browser keeps, names that turn the reading direction, and the browser tests of an attacker's page (form, fetch, socket, reading, frame): 8 of 8 pass on Chromium; other browsers are not on this machine.",
+      "at": "2026-12-24T22:20:54.979Z"
     }
   },
   "unreachable": {
