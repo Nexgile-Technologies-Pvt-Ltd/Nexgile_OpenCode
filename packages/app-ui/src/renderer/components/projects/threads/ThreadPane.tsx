@@ -288,14 +288,15 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threadsConnection
             {t('threads.pane.back')}
           </Button>
         )}
-        <nav className={cn('flex min-w-0 flex-1 items-center gap-1 text-label in-data-compact:h-10 in-data-compact:basis-full', expanded && '@max-[639px]/threadpane:order-first @max-[639px]/threadpane:h-9 @max-[639px]/threadpane:basis-full')} aria-label={t('threads.tab.threads')}>
+        <nav className={cn('flex min-w-44 flex-1 items-center gap-1 text-label in-data-compact:h-10 in-data-compact:basis-full', expanded && '@max-[639px]/threadpane:order-first @max-[639px]/threadpane:h-9 @max-[639px]/threadpane:basis-full')} aria-label={t('threads.tab.threads')}>
           <button type="button" className="shrink-0 rounded-sm px-1 text-secondary hover:bg-fill-hover hover:text-foreground" onClick={onBackToList} data-testid="thread-pane-back-to-list">
             {t('threads.tab.threads')}
           </button>
           <ChevronRight className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
           <h2 id={titleId} className="min-w-0 truncate font-medium text-foreground" title={thread.title}>{thread.title}</h2>
         </nav>
-        <Info_Badge color={STATE_COLORS[state]} dot data-thread-state={state}>{t(threadStateLabelKey(thread))}</Info_Badge>
+        {/* A long state ("Stopped when Nexgile Code stopped") gives way before the title does */}
+        <Info_Badge color={STATE_COLORS[state]} dot data-thread-state={state} className="min-w-16 shrink" title={t(threadStateLabelKey(thread))}><span className="truncate">{t(threadStateLabelKey(thread))}</span></Info_Badge>
         {stoppable && (
           <IconButton size="md" tooltipSide="bottom" aria-label={t('threads.pane.stopHint')} tooltip icon={<Square className="size-3.5" />} onClick={() => onStop(thread.id)} data-testid="thread-pane-stop" />
         )}

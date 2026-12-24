@@ -168,9 +168,12 @@ const ACCESSIBILITY_CHECK_ASKED = 'The person asked for accessibility: on each c
 
 const ACCESSIBILITY_CHECK_NOT_ASKED = 'On each changed page, run `check-accessibility` once at the desktop size (not again as a phone). Nobody asked for accessibility, so add no "Accessibility of" row, whatever your task says: name the page\'s serious or critical findings in one sentence of your summary.'
 
-/** The files a page shows among `paths` (markup, styles, components, templates). */
+/** Folders a package manager fills: a page file in one belongs to a dependency, nobody changed it by hand. */
+const DEPENDENCY_FOLDER = /(?:^|[\\/])(?:node_modules|bower_components|site-packages|\.venv|vendor[\\/]bundle)[\\/]/
+
+/** The files a page shows among `paths` (markup, styles, components, templates), but for those of dependencies. */
 export function pageFiles(paths: readonly string[]): string[] {
-  return paths.filter(path => PAGE_FILE.test(path))
+  return paths.filter(path => PAGE_FILE.test(path) && !DEPENDENCY_FOLDER.test(path))
 }
 
 /** What a thread is told when its finished report lists no screenshots after it changed page files. */

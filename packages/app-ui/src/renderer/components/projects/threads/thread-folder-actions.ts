@@ -28,6 +28,8 @@ export function useThreadFolderActions(workspaceId: string, projectSlug: string,
     if (busy) return
     setRefusal(null)
     setBusy(action)
+    // A large change takes some seconds: the page says that it goes on
+    const progress = toast.loading(t(action === 'apply' ? 'threads.apply.applying' : 'threads.moveBack.moving'))
     try {
       const unsaved = unsavedEditorPaths()
       const result = action === 'apply'
@@ -46,6 +48,7 @@ export function useThreadFolderActions(workspaceId: string, projectSlug: string,
     } catch (err) {
       setRefusal(errorText(err))
     } finally {
+      toast.dismiss(progress)
       setBusy(null)
     }
   }, [busy, workspaceId, projectSlug, thread.id, thread.sessionId, onMovedBack, t])

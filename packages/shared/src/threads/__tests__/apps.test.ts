@@ -95,6 +95,7 @@ describe('the first message', () => {
 describe('screenshots', () => {
   it('are asked for after a change to a file a page shows, not a server file', () => {
     expect(pageFiles(['src/App.tsx', 'server.js', 'styles/site.css', 'README.md', 'app/cart.component.ts'])).toEqual(['src/App.tsx', 'styles/site.css', 'app/cart.component.ts'])
+    expect(pageFiles(['node_modules/playwright-core/lib/index.html', 'web/node_modules/x/a.css', '.venv/lib/site-packages/y/t.html', 'web/node_modules_page.html'])).toEqual(['web/node_modules_page.html'])
     const message = screenshotsSentBackMessage(['a.html', 'b.css', 'c.tsx', 'd.vue', 'e.svelte', 'f.astro'], 4001)
     expect(message).toContain('`a.html`, `b.css`, `c.tsx`, `d.vue`, `e.svelte` and 1 more')
     expect(message).toContain('http://localhost:4001')

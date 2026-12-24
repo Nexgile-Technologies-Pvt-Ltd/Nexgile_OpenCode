@@ -169,7 +169,7 @@ test('quitting the app mid-thread and reopening resumes the thread; Pause in the
   // The project's Pause and Resume are in the pane's More actions
   await pane.getByTestId('thread-pane-more').click()
   await window.getByTestId('thread-pane-pause-project').click()
-  await expect(pane.locator('[data-thread-state]')).toHaveText('Stopped: the workstream is paused', { timeout: 30_000 })
+  await expect(pane.locator('[data-thread-state]')).toHaveText('Stopped by the pause', { timeout: 30_000 })
   await pane.getByTestId('thread-pane-more').click()
   await expect(window.getByTestId('thread-pane-resume-project')).toBeVisible()
   await screenshot(window, 'thr23-3-paused-from-the-pane')

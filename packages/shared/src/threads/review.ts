@@ -212,7 +212,8 @@ export interface MoveToThreadTargets {
 }
 
 export type MoveToThreadResult =
-  | { outcome: 'moved'; projectId: string; projectSlug: string; threadId: string; files: string[] }
+  /** `stayed`: moved files that are still in the folder too, such as one written again while the chat moved. */
+  | { outcome: 'moved'; projectId: string; projectSlug: string; threadId: string; files: string[]; stayed?: string[] }
   | { outcome: 'refused'; reason: MoveToThreadRefusal; files?: string[]; detail?: string }
 
 /** The i18n key that words an Apply / Move back refusal. */

@@ -124,7 +124,7 @@ export const STATUS_BOARD_ENGLISH: Readonly<Record<string, string>> = {
   'threads.state.stoppedArchived': 'Stopped: the workstream was archived',
   'threads.state.stoppedAtBudget': 'Stopped at its budget',
   'threads.state.stoppedByCoordinator': 'Stopped by the coordinator',
-  'threads.state.stoppedPaused': 'Stopped: the workstream is paused',
+  'threads.state.stoppedPaused': 'Stopped by the pause',
   'threads.ask.line.admin': 'Approve as administrator:',
   'threads.ask.line.edit': 'Approve: edit',
   'threads.ask.line.other': 'Approve:',

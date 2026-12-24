@@ -59,7 +59,11 @@ export function MoveToThreadDialog({ workspaceId }: { workspaceId: string | null
         setRefusal(t(MOVE_REFUSAL_KEYS[result.reason], { folder: targets?.folder ?? '', files: (result.files ?? []).join(', '), detail: result.detail ?? '' }))
         return
       }
-      toast.success(t('threads.move.done', { count: result.files.length }))
+      const stayed = result.stayed ?? []
+      toast.success(t('threads.move.done', { count: result.files.length }), stayed.length ? {
+        description: t('threads.move.stayed', { files: stayed.slice(0, 5).join(', ') + (stayed.length > 5 ? ', …' : '') }),
+        duration: 15_000,
+      } : undefined)
       setRequest(null)
       // The project opens on its chat, with the new thread's pane.
       setPanes(prev => ({ ...prev, [result.projectSlug]: { threadId: result.threadId } }))
@@ -87,7 +91,7 @@ export function MoveToThreadDialog({ workspaceId }: { workspaceId: string | null
           </div>
         ) : (
           <div className="space-y-2 text-label">
-            {targets?.folder && <div className="text-secondary">{t('threads.move.folder', { folder: targets.folder, branch: targets.branch ?? '' })}</div>}
+            {targets?.folder && <div className="text-secondary">{targets.branch ? t('threads.move.folder', { folder: targets.folder, branch: targets.branch }) : t('threads.move.folderOnly', { folder: targets.folder })}</div>}
             {targets && targets.projects.length > 1 && (
               <SettingsMenuSelect
                 aria-label={t('threads.move.project')}

@@ -322,13 +322,64 @@ describe('Move to a thread', () => {
     // Uncommitted in the worktree.
     expect(sh(place.worktree, ['log', '-1', '--format=%s'])).toBe('feature work')
 
-    await review.clearFolderChanges(repo, saved.files)
+    expect(await review.clearFolderChanges(repo, saved)).toEqual([])
     expect(sh(repo, ['status', '--porcelain'])).toBe('')
     expect(readFileSync(join(repo, 'app.ts'), 'utf8')).toBe('export const a = 1\nexport const b = 2\n')
     expect(existsSync(join(repo, 'old.ts'))).toBe(true)
     expect(existsSync(join(repo, 'loose.ts'))).toBe(false)
     // Still saved in the repository.
     expect(sh(repo, ['show', `${threadMoveRef(id)}:loose.ts`])).toBe('untracked')
+  })
+
+  it('takes the folders the moved files leave empty with them, but keeps the chat\'s own folder', async () => {
+    mkdirSync(join(repo, 'pkg', 'deep', 'er'), { recursive: true })
+    writeFileSync(join(repo, 'pkg', 'deep', 'er', 'one.ts'), '1\n')
+    writeFileSync(join(repo, 'pkg', 'two.ts'), '2\n')
+    mkdirSync(join(repo, 'service', 'src'), { recursive: true })
+    writeFileSync(join(repo, 'service', 'src', 'main.ts'), 'main\n')
+    const saved = (await review.saveFolderChanges(repo, 'thr_dddddddd0000'))!
+    expect(await review.clearFolderChanges(repo, saved, [join(repo, 'service')])).toEqual([])
+    expect(existsSync(join(repo, 'pkg'))).toBe(false)
+    expect(existsSync(join(repo, 'service'))).toBe(true)
+    expect(existsSync(join(repo, 'service', 'src'))).toBe(false)
+  })
+
+  it('leaves what was written in the folder after it was saved', async () => {
+    writeFileSync(join(repo, 'app.ts'), 'edited\n')
+    writeFileSync(join(repo, 'loose.ts'), 'untracked\n')
+    writeFileSync(join(repo, 'other.ts'), 'other\n')
+    rmSync(join(repo, 'old.ts'))
+    const saved = (await review.saveFolderChanges(repo, 'thr_eeeeeeee0000'))!
+    // The person goes on while the worktree is made: two files saved again, a deleted one put back, a new one
+    writeFileSync(join(repo, 'app.ts'), 'edited, and again\n')
+    writeFileSync(join(repo, 'loose.ts'), 'untracked, and more\n')
+    writeFileSync(join(repo, 'old.ts'), 'written anew\n')
+    writeFileSync(join(repo, 'later.ts'), 'later\n')
+    expect((await review.clearFolderChanges(repo, saved)).sort()).toEqual(['app.ts', 'loose.ts', 'old.ts'])
+    expect(readFileSync(join(repo, 'app.ts'), 'utf8')).toBe('edited, and again\n')
+    expect(readFileSync(join(repo, 'loose.ts'), 'utf8')).toBe('untracked, and more\n')
+    expect(readFileSync(join(repo, 'old.ts'), 'utf8')).toBe('written anew\n')
+    expect(existsSync(join(repo, 'later.ts'))).toBe(true)
+    expect(existsSync(join(repo, 'other.ts'))).toBe(false)
+  })
+
+  it('leaves everything when the branch got another commit meanwhile, and a repository inside the folder', async () => {
+    const inner = join(repo, 'inner')
+    mkdirSync(inner)
+    sh(inner, ['init', '-q'])
+    sh(inner, ['-c', 'user.name=T', '-c', 'user.email=t@example.test', 'commit', '-q', '--allow-empty', '-m', 'inner'])
+    writeFileSync(join(repo, 'loose.ts'), 'untracked\n')
+    const saved = (await review.saveFolderChanges(repo, 'thr_ffffffff0000'))!
+    expect(await review.clearFolderChanges(repo, saved)).toEqual(['inner'])
+    expect(existsSync(join(inner, '.git'))).toBe(true)
+    expect(existsSync(join(repo, 'loose.ts'))).toBe(false)
+
+    writeFileSync(join(repo, 'loose.ts'), 'untracked\n')
+    const again = (await review.saveFolderChanges(repo, 'thr_abababab0000'))!
+    sh(repo, ['add', 'loose.ts'])
+    sh(repo, ['commit', '-qm', 'committed meanwhile'])
+    expect(await review.clearFolderChanges(repo, again)).toContain('loose.ts')
+    expect(existsSync(join(repo, 'loose.ts'))).toBe(true)
   })
 
   it('saves nothing for a clean folder, and finds no branch on a detached HEAD', async () => {

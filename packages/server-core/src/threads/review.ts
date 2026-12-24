@@ -13,9 +13,9 @@
  * - **Compared with** a branch: from where the thread's work and that branch last met.
  */
 
-import { existsSync, mkdirSync, lstatSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, lstatSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { execFile } from 'node:child_process'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { realpathSync } from 'node:fs'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { threadIdKey } from '@nexgile/shared/threads/worktrees'
@@ -47,6 +47,19 @@ function normPath(p: string): string {
 }
 
 /** Reads objects (`<rev>:<path>`) in one `git cat-file --batch`: their bytes, or null when missing. */
+function isFolder(path: string): boolean {
+  try { return lstatSync(path).isDirectory() } catch { return false }
+}
+
+/** Removes `folder` and the folders around it while they are empty, up to `top`; one that is or holds a folder of `keep` stays. */
+function removeEmptyFolders(folder: string, top: string, keep: readonly string[]): void {
+  for (let at = folder; at !== top && at.startsWith(top + sep); at = dirname(at)) {
+    const here = normPath(at)
+    if (keep.some(k => { const kept = normPath(k); return kept === here || kept.startsWith(here + sep) })) return
+    try { rmdirSync(at) } catch { return } // not empty, or in use
+  }
+}
+
 function catFileBatch(dir: string, specs: readonly string[]): Promise<Array<Buffer | null>> {
   if (specs.length === 0) return Promise.resolve([])
   return new Promise((done, fail) => {
@@ -514,9 +527,21 @@ export class ThreadReviewGit {
     if (!run.ok) throw new Error(gitReason(run.stderr) || 'git restore failed')
   }
 
-  /** The moved changes leave the folder: each file back as HEAD has it (a new file goes). */
-  async clearFolderChanges(top: string, files: readonly ChangedPath[]): Promise<void> {
-    if (files.length === 0) return
+  /**
+   * The moved changes (`saved`) leave the folder: each file back as HEAD has it (a new file goes, and with it
+   * the folders it leaves empty, but for those that hold one of `keepFolders`). A file written again since it
+   * was saved stays as it is now, and so does all of it once the folder's branch has another commit. Returns
+   * the files that stay.
+   */
+  async clearFolderChanges(top: string, saved: { commit: string; files: readonly ChangedPath[] }, keepFolders: readonly string[] = []): Promise<string[]> {
+    if (saved.files.length === 0) return []
+    const all = saved.files.map(f => f.path)
+    if (await gitText(top, ['rev-parse', 'HEAD']) !== await gitText(top, ['rev-parse', `${saved.commit}^`])) return all
+    const now = await this.stateTree(top, `clear-${saved.commit.slice(0, 8)}`)
+    const since = new Set((await gitText(top, ['diff', '--no-renames', '--no-ext-diff', '--name-only', '-z', saved.commit, now, '--'])).split('\0').filter(Boolean))
+    // A repository of its own inside the folder is no file: git saved only which commit it is on
+    const files = saved.files.filter(f => !since.has(f.path) && !(f.status === 'added' && isFolder(join(top, f.path))))
+    if (files.length === 0) return all
     mkdirSync(this.scratch, { recursive: true })
     const list = join(this.scratch, `.move-${process.pid}-${Date.now()}.paths`)
     const inHead = files.filter(f => f.status !== 'added').map(f => f.path)
@@ -539,7 +564,10 @@ export class ThreadReviewGit {
       const rel = relative(top, abs)
       if (rel.startsWith('..') || isAbsolute(rel)) continue
       rmSync(abs, { force: true })
+      removeEmptyFolders(dirname(abs), top, keepFolders)
     }
+    const cleared = new Set(files.map(f => f.path))
+    return all.filter(path => !cleared.has(path))
   }
 
   // ─── THR-12: Rewind to here ──────────────────────────────────────────────

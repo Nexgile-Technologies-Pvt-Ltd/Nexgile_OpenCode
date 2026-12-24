@@ -1782,10 +1782,12 @@ export class ThreadsService {
     } catch (error) {
       return { outcome: 'refused', reason: 'failed', detail: error instanceof Error ? error.message : String(error) }
     }
-    // Then they leave the folder (saved first, so a failure here loses nothing).
+    // Then they leave the folder (saved first, so a failure here loses nothing). A project's own folder stays, though empty.
+    let stayed: string[] = []
     try {
-      if (saved) await review.clearFolderChanges(top, saved.files)
+      if (saved) stayed = await review.clearFolderChanges(top, saved, [folder, ...loadWorkspaceProjects(root).map(p => expandPath((p.config.workingDirectory ?? '').trim())).filter(Boolean)])
     } catch (error) {
+      stayed = files.map(f => f.path)
       this.host.log?.warn(`[threads] the moved changes stay in ${folder} too: ${error instanceof Error ? error.message : String(error)}`)
     }
     const at = new Date().toISOString()
@@ -1826,7 +1828,7 @@ export class ThreadsService {
       landing: threadLandingReminder({ ...landing, requests: await requestsByOf(this.githubCli, made.workDir) }),
     }))
     this.host.log?.info(`[threads] ${config.slug}: chat ${sessionId} moved to thread ${threadId} in ${made.worktree} on ${made.branch} (${files.length} file(s))`)
-    return { outcome: 'moved', projectId: config.id, projectSlug: config.slug, threadId, files: files.map(f => f.path) }
+    return { outcome: 'moved', projectId: config.id, projectSlug: config.slug, threadId, files: files.map(f => f.path), ...(stayed.length ? { stayed } : {}) }
   }
 
   /** THR-18: the person opened these threads, or chose Mark all as read: their unread dots go. */
