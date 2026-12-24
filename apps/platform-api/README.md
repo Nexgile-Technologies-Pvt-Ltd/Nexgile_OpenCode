@@ -107,6 +107,7 @@ entry (ids, part names and the status only). `GET …/:projectId/copy` reads the
 | `GET …/:projectId/members`, `PUT` and `DELETE …/members/:userId` | `specs.members.list`, `.put`, `.remove` | `specs.project.view`, `specs.members.manage` |
 | `GET` and `POST …/:projectId/repositories`, `DELETE …/repositories/:repositoryId` | `specs.repositories.list`, `.connect`, `.disconnect` | `specs.project.view`, `specs.repositories.manage` |
 | `GET` and `POST …/:projectId/specs`, `GET …/specs/by-slug/:slug` | `specs.specs.list`, `.create`, `.getBySlug` | `specs.document.read`, `specs.spec.create` |
+| `GET /spec-projects/:projectId/deleted-specs` | `specs.specs.listDeleted` (the deleted specs that can still be restored, latest deletion first, with `deletedAt` and `purgeAfter`) | `specs.spec.delete` |
 | `GET`, `PATCH`, `DELETE /specs/:specId`, `POST /specs/:specId/restore` | `specs.specs.get`, `.update`, `.delete`, `.restore` | `specs.document.read`, `specs.document.edit`, `specs.spec.delete` (delete and restore) |
 | `GET /documents/:documentId`, `GET /documents/:documentId/markdown` | `specs.document.get`, `specs.document.markdown` | `specs.document.read` |
 | `GET …/:projectId/activity` | `specs.activity.list` | `specs.project.view` |

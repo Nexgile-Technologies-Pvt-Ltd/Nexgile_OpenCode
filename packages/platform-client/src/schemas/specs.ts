@@ -22,6 +22,7 @@
  * PATCH  /api/v1/orgs/:orgId/specs/:specId                                  specs.specs.update          specs.document.edit
  * DELETE /api/v1/orgs/:orgId/specs/:specId                                  specs.specs.delete          specs.spec.delete (restorable 30 days)
  * POST   /api/v1/orgs/:orgId/specs/:specId/restore                          specs.specs.restore         specs.spec.delete
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/deleted-specs         specs.specs.listDeleted     specs.spec.delete (the deleted specs that can still be restored)
  * GET    /api/v1/orgs/:orgId/documents/:documentId                          specs.document.get          specs.document.read
  * GET    /api/v1/orgs/:orgId/documents/:documentId/markdown                 specs.document.markdown     specs.document.read (text/markdown, ETag; ?download=1 as a file)
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/activity              specs.activity.list         specs.project.view
@@ -411,6 +412,20 @@ export const Spec = z.strictObject({
 
 export const SpecsPage = Page(Spec)
 
+/** A deleted spec that can be restored until `purgeAfter`; its documents are read again once it is back. */
+export const DeletedSpec = z.strictObject({
+  id: Id,
+  slug: z.string().max(64),
+  title: z.string().max(200),
+  type: SpecTypeSchema,
+  deletedAt: Timestamp,
+  /** It is deleted for good after this moment. */
+  purgeAfter: Timestamp,
+})
+export type DeletedSpec = z.infer<typeof DeletedSpec>
+
+export const DeletedSpecsPage = Page(DeletedSpec)
+
 /**
  * RPL-2: a template a feature spec can start from instead of the usual one (`@nexgile/spec-model/starter-documents`
  * `SPEC_STARTERS`; a test keeps them equal). It changes only the starting text of the documents.
@@ -758,6 +773,16 @@ export const SPECS_ROUTES = {
     path: '/api/v1/orgs/:orgId/specs/:specId/restore',
     params: SpecParams,
     response: Spec,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.specs.listDeleted': defineRoute({
+    id: 'specs.specs.listDeleted',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/deleted-specs',
+    params: ProjectParams,
+    query: PageQuery,
+    response: DeletedSpecsPage,
     auth: 'session',
     scope: 'org',
   }),

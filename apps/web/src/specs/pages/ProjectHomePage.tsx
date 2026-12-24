@@ -47,6 +47,7 @@ import { useSession } from '../../shell/session'
 import { ActivityList, type ActivityLookup } from '../components/ActivityList'
 import { CopyProjectDialog } from '../components/CopyProjectDialog'
 import { NewSpecDialog } from '../components/NewSpecDialog'
+import { DeletedSpecs } from '../components/DeletedSpecs'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ProjectEmpty } from '../components/ProjectEmpty'
@@ -275,7 +276,9 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   // SPJ-1: the server also checks that the person can view this project, which they do here
   const mayCopy = canCreateProject(org.role) && !part
 
+  const [changes, setChanges] = useState(0)
   const refreshAll = () => {
+    setChanges((n) => n + 1)
     void store.refresh()
     void activityList.refresh()
     void refreshHome()
@@ -371,6 +374,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         onRetry={() => void store.refresh()}
         download={part ? undefined : (specIds, ready) => <SpecsCombinedDownload orgId={org.orgId} projectId={project.id} projectKey={project.key} specIds={specIds} ready={ready} />}
       />
+      {projectAllows(project, 'spec.delete') && !part && <DeletedSpecs client={client} orgId={org.orgId} projectId={project.id} refreshKey={changes} onRestored={refreshAll} />}
       <ActivityList
         snapshot={activity}
         lookup={lookup}

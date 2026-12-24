@@ -10,7 +10,7 @@
  * own dialogs. It opens no event stream of its own: the browser keeps six connections to the site, and each stream
  * holds one for as long as the page is open.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail, SpecRepoStatus } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -137,11 +137,14 @@ export function RepoSyncStatus({
   spec,
   refreshKey = 0,
   onChanged,
+  actions,
 }: {
   client: SpecsClient
   orgId: string
   project: Pick<SpecProjectDetail, 'id' | 'allowed'>
   spec: { id: string; slug: string; title: string }
+  /** More buttons beside the downloads: Rename and Delete. */
+  actions?: ReactNode
   /**
    * Changes when the page saw the project's events: the line reads its status again. The page passes it instead of
    * this line opening its own event stream, because each stream holds one of the browser's six connections to the
@@ -198,6 +201,7 @@ export function RepoSyncStatus({
           {t('specs.repo.download.spec')}
         </DownloadLink>
         <DocumentFileButton orgId={orgId} target={{ of: 'spec', specId: spec.id, projectId: project.id }} className="h-7 px-2" />
+        {actions}
       </div>
       {dialog?.kind === 'export' && (
         <ExportDialog

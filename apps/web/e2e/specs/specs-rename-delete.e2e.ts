@@ -1,0 +1,110 @@
+/**
+ * Rename and Delete on the page of a spec, a product document and a system design document, and the deleted specs of a
+ * project (#1277), on the local stack:
+ *
+ * - An Editor renames a spec (the address stays) and sees no Delete; an empty title is refused in the dialog.
+ * - An Owner deletes it with a double click on the confirmation (one request), and lands on the project's specs, where
+ *   Deleted specs lists it with its date; an Editor sees no such list; Restore brings it back with its text.
+ * - A restore whose folder name a newer spec took says so, and the spec stays in the list.
+ * - A product document gets another title and name: the page follows the new name, a taken name is said under the
+ *   field; deleting leads to the Product page. A system design document the same way under Design.
+ */
+import type { Page } from '@playwright/test'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import { en } from '../support/session-checks.ts'
+import { stack } from '../support/stack.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test } from './support/specs-fixtures.ts'
+
+const EDITOR = 'editor@acme.test'
+const dialog = (page: Page, name: 'rename-item' | 'delete-item') => page.locator(`[data-settings-dialog="${name}"]`)
+const deletedRow = (page: Page, slug: string) => page.locator(`[data-deleted-spec="${slug}"]`)
+
+test('a spec is renamed by an Editor, deleted by an Owner, and restored from the project\'s deleted specs', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [EDITOR])
+  const project = await createProject(team, { name: 'Rename', key: 'REN' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  const editor = team.people[EDITOR]!
+  const spec = await createSpec(team, project.id, { name: 'Refnud reasons', type: 'feature', description: 'Kept text.' })
+  const home = specsPaths.project(team.orgSlug, 'REN')
+
+  // the Editor: Rename, no Delete
+  const as = editor.page
+  await as.goto(`${home}/s/${spec.slug}`)
+  await expect(as.locator('[data-item-rename="spec"]')).toBeVisible()
+  await expect(as.locator('[data-item-delete]')).toHaveCount(0)
+  await as.locator('[data-item-rename="spec"]').click()
+  await expectNoSeriousViolations(as)
+  const title = dialog(as, 'rename-item').getByLabel(en('specs.productDocs.new.title'), { exact: true })
+  await title.fill('  ')
+  await dialog(as, 'rename-item').locator('[data-item-rename-save]').click()
+  await expect(dialog(as, 'rename-item')).toContainText(en('specs.productDocs.new.titleRequired'))
+  await title.fill('Refund <b>reasons</b> 💳')
+  await title.press('Enter')
+  await expect(dialog(as, 'rename-item')).toHaveCount(0)
+  await expect(as.getByRole('heading', { level: 1 })).toContainText('Refund <b>reasons</b> 💳')
+  await expect(as).toHaveURL(new RegExp(`/s/${spec.slug}`))
+
+  // the Owner: Delete, one request for a double click, and the list of deleted specs
+  await page.goto(`${home}/s/${spec.slug}`)
+  const deletes: string[] = []
+  page.on('request', (request) => { if (request.method() === 'DELETE' && request.url().includes(`/specs/${spec.id}`)) deletes.push(request.url()) })
+  await page.locator('[data-item-delete="spec"]').click()
+  await expect(dialog(page, 'delete-item')).toContainText(en('specs.itemActions.delete.question', { title: 'Refund <b>reasons</b> 💳' }))
+  await expectNoSeriousViolations(page)
+  await dialog(page, 'delete-item').locator('[data-item-delete-confirm]').dblclick()
+  await expect(page).toHaveURL(`${stack.web}${home}`)
+  await expect(deletedRow(page, spec.slug)).toContainText('Refund <b>reasons</b> 💳')
+  expect(deletes).toHaveLength(1)
+  await expectNoSeriousViolations(page)
+  await as.goto(home)
+  await expect(as.locator('[data-specs-empty="specs"], [data-activity-list]').first()).toBeVisible()
+  await expect(as.locator('[data-deleted-specs]')).toHaveCount(0)
+  await expect(clientOf(team, editor).call('specs.specs.listDeleted', { params: { orgId: team.orgId, projectId: project.id }, query: {} })).rejects.toMatchObject({ status: 403 })
+
+  // a newer spec with the same folder name: said, and nothing is lost
+  const newer = await createSpec(team, project.id, { name: 'Refnud reasons', type: 'feature' })
+  const restore = page.getByRole('button', { name: en('specs.project.archived.restoreOf', { name: 'Refund <b>reasons</b> 💳' }) })
+  await restore.click()
+  await expect(deletedRow(page, spec.slug)).toContainText(en('specs.deletedSpecs.nameTaken'))
+  await clientOf(team).call('specs.specs.delete', { params: { orgId: team.orgId, specId: newer.id } })
+  await restore.click()
+  await expect(page.locator('[data-deleted-specs] [role=status]')).toHaveText(en('specs.deletedSpecs.restored', { title: 'Refund <b>reasons</b> 💳' }))
+  await expect(restore).toHaveCount(0)
+  await page.goto(`${home}/s/${spec.slug}`)
+  await expect(page.locator('.ProseMirror')).toContainText('Kept text.')
+})
+
+test('a product document and a design document get another title and name, and are deleted', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Rename docs', key: 'RED' })
+  const params = { orgId: team.orgId, projectId: project.id }
+  const client = clientOf(team)
+  await client.call('specs.projectDocs.create', { params, body: { kind: 'product', name: 'taken', title: 'Taken' } })
+  await client.call('specs.projectDocs.create', { params, body: { kind: 'steering', name: 'payemnts', title: 'Payemnts' } })
+  await client.call('specs.projectDocs.create', { params, body: { kind: 'system_design', name: 'overveiw', title: 'Overveiw', scope: 'overview' } as never })
+
+  for (const [tab, old, name] of [['product', 'payemnts', 'payments'], ['design', 'overveiw', 'overview']] as const) {
+    await page.goto(`${specsPaths.project(team.orgSlug, 'RED')}/${tab}/${old}`)
+    await page.locator('[data-item-rename="document"]').click()
+    const box = dialog(page, 'rename-item')
+    await box.getByLabel(en('specs.productDocs.new.title'), { exact: true }).fill('Payments')
+    const field = box.getByLabel(en('specs.productDocs.new.name'), { exact: true })
+    if (tab === 'product') {
+      await field.fill('taken')
+      await box.locator('[data-item-rename-save]').click()
+      await expect(box).toContainText(en('specs.productDocs.errors.nameTaken'))
+    }
+    await field.fill(name)
+    await box.locator('[data-item-rename-save]').click()
+    await expect(page).toHaveURL(new RegExp(`/${tab}/${name}$`))
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Payments')
+    await expectNoSeriousViolations(page)
+    await page.locator('[data-item-delete="document"]').click()
+    await expect(dialog(page, 'delete-item')).toContainText(en('specs.itemActions.delete.documentEffect'))
+    await dialog(page, 'delete-item').locator('[data-item-delete-confirm]').click()
+    await expect(page).toHaveURL(new RegExp(`/${tab}$`))
+    await expect(page.getByText(`${name}.md`)).toHaveCount(0)
+  }
+})

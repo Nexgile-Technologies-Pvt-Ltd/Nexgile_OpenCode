@@ -201,8 +201,7 @@ folder (that is where specs go). Any other path is refused when the document is 
 
 Two documents cannot write the same file: an export path is unique among the system design documents of a repository
 (a document of no repository is exported to every repository, so it clashes with all of them), and cannot be the file
-of a product or steering document (`export_path_taken`). A deleted document keeps its path for the 30 days it can be
-restored.
+of a product or steering document (`export_path_taken`). A deleted document keeps its path for 30 days.
 
 Once a document has been exported, its export path, repository and name are fixed: the repository has the file, and
 a later import finds the document by it (`export_path_locked`, `name_locked`). Its title, scope and text can change.

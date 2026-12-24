@@ -1,10 +1,11 @@
 /**
  * Specs of a project (SPC-01 step 4): list, create (with the desktop app's starter documents), read by id or slug,
- * change the title, delete (soft: restorable for 30 days), restore.
+ * change the title, delete (soft: restorable for 30 days), list the deleted ones, restore.
  *
  * A new spec's slug is `slugifySpecName(name)`; a name with letters or digits but none of them Latin ("登录") gets the
  * first free `spec`, `spec-2`…, and one with no letter or digit at all is 422 `invalid_name`. A slug the project uses
- * (or, for a name without Latin letters, the title of a live spec) answers 409 `conflict` with `details.suggestedSlug`. A deleted spec answers 404 everywhere but `restore`.
+ * (or, for a name without Latin letters, the title of a live spec) answers 409 `conflict` with `details.suggestedSlug`. A deleted spec answers 404 everywhere but `restore`,
+ * and only `listDeleted` lists it, for those who may restore it.
  * DOC-1: New spec also takes the feature documents the spec changes (`features`, features.ts).
  * RPL-2: and the template to start from (`template: 'data_migration'`), refused while `specs.data_migration` is off.
  */
@@ -14,14 +15,14 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, SPEC_CREATES, specJson, specResource, specsContext, traceProject, WRITES } from './http.ts'
-import { getSpecBySlug, listSpecs, specView } from './reads.ts'
+import { getSpecBySlug, listDeletedSpecs, listSpecs, specView } from './reads.ts'
 import { DATA_MIGRATION_FLAG } from './rehearsals.ts'
 import { AI_FEATURES_FLAG, aiFeaturesOn } from '../testing/ai-sets/flag.ts'
 import { setSpecFeatures } from './features.ts'
-import { createSpec, deleteSpec, getSpecRow, restoreSpec, updateSpec } from './store.ts'
+import { createSpec, deleteSpec, getSpecRow, purgeDateOf, restoreSpec, SPECS_RETENTION_DAYS, updateSpec } from './store.ts'
 
 type R = typeof SPECS_ROUTES
-type SpecRoutes = 'specs.specs.list' | 'specs.specs.create' | 'specs.specs.getBySlug' | 'specs.specs.get' | 'specs.specs.update' | 'specs.specs.delete' | 'specs.specs.restore'
+type SpecRoutes = 'specs.specs.list' | 'specs.specs.create' | 'specs.specs.getBySlug' | 'specs.specs.get' | 'specs.specs.update' | 'specs.specs.delete' | 'specs.specs.restore' | 'specs.specs.listDeleted'
 
 export function specHandlers(deps: AppDeps): Pick<Handlers<R>, SpecRoutes> {
   return {
@@ -114,6 +115,20 @@ export function specHandlers(deps: AppDeps): Pick<Handlers<R>, SpecRoutes> {
         const spec = await restoreSpec(tx, specsContext(deps, ctx), actorOf(ctx), params.specId)
         traceProject(ctx, spec.projectId)
         return specJson(await specView(tx, spec))
+      },
+    },
+
+    'specs.specs.listDeleted': {
+      authz: { action: 'specs.spec.delete', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const since = new Date(deps.now() - SPECS_RETENTION_DAYS * 86_400_000)
+        const page = await listDeletedSpecs(orgScope(ctx).tx, params.projectId, since, query)
+        return {
+          items: page.items.map((spec) => ({ id: spec.id, slug: spec.slug, title: spec.title, type: spec.type, deletedAt: spec.deletedAt.toISOString(), purgeAfter: purgeDateOf(spec.deletedAt).toISOString() })),
+          nextCursor: page.nextCursor,
+        }
       },
     },
   }

@@ -609,6 +609,7 @@ describe('the specs module sources', () => {
         'specs.specs.get specs.document.read spec',
         'specs.specs.getBySlug specs.document.read spec_project',
         'specs.specs.list specs.document.read spec_project',
+        'specs.specs.listDeleted specs.spec.delete spec_project',
         'specs.specs.restore specs.spec.delete spec',
         'specs.specs.update specs.document.edit spec',
         // TRC-1: adding and removing ask for `specs.document.edit` in the handler unless the source belongs to a waiting suggestion

@@ -18,7 +18,9 @@ import { nameProps } from '../../shell/display'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
+import { ItemActions } from '../components/ItemActions'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -27,7 +29,7 @@ import { WithFeatureNavigator } from '../features/FeatureNavigator'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { PointsOfDocument } from '../open-points/PointsOfDocument'
 import { WithProject } from '../pages/ProjectHomePage'
-import { productPath } from '../paths'
+import { designDocPath, designPath, productPath, projectDocPath } from '../paths'
 import { seesLess } from '../permissions'
 import { FeaturePlacesPanel } from '../places/FeaturePlacesPanel'
 import { RetirementPanel } from '../retirement/RetirementPanel'
@@ -132,6 +134,22 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
                 </dd>
               </div>
             </dl>
+            {/* a feature and a skill are renamed and deleted on their own pages */}
+            {(tab === 'product' || tab === 'design') && !seesLess(project) && (
+              <div className={`flex flex-wrap items-center gap-2 ${productDocument ? '' : 'mt-2'}`}>
+                <ItemActions
+                  client={client}
+                  orgId={org.orgId}
+                  project={project}
+                  item={{ of: 'document', id: ready.id, title: ready.title, name: ready.name }}
+                  onRenamed={(renamed) => {
+                    if (renamed && renamed !== ready.name) navigateShell((tab === 'design' ? designDocPath : projectDocPath)(org.slug, project.key, renamed), { replace: true })
+                    else void load(true)
+                  }}
+                  onDeleted={() => navigateShell((tab === 'design' ? designPath : productPath)(org.slug, project.key), { replace: true })}
+                />
+              </div>
+            )}
           </div>
           {/* RPL-7: where a feature is live, and what counts in the place the reader is about */}
           {ready.kind === 'feature' && !seesLess(project) && <FeaturePlacesPanel key={`places:${ready.id}`} client={client} orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} documentId={ready.id} />}

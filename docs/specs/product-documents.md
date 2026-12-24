@@ -44,7 +44,7 @@ project can replace each starter's text with its own under **Settings**, **Templ
 A document's name is its file name in the repository without `.md`: 1 to 64 lower-case letters, digits and dashes,
 starting with a letter or digit (the spec name rule). It is unique in the project across product and steering
 documents, and cannot be `design-<name>` while a system design document called `<name>` exists, since that is the
-file the design document exports to. A deleted document keeps its name for 30 days, so it can be restored. Once the
+file the design document exports to. A deleted document keeps its name for 30 days. Once the
 document has been exported, its name cannot change ("This document has been exported, so its name is its file name
 in the repository and cannot change."); its title can.
 
@@ -95,5 +95,6 @@ The **Front matter** tab beside the document sets the four fields the desktop re
 ## Who can do what
 
 Everyone in the project reads these documents. Editors and above create them, set up the starter set, rename them and
-change their text and front matter; Admins and Owners delete them (restorable for 30 days). Commenters suggest changes
+change their text and front matter; Admins and Owners delete them. **Rename** and **Delete** are at the top of the
+document's page, beside its file name. A deleted document closes for everyone and cannot be brought back. Commenters suggest changes
 to the text. The `specs.enabled` switch turns all of it off for an organisation.

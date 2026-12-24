@@ -19,7 +19,7 @@ import { currentLegalVersion, DEFAULT_APPROVAL_POLICY, PERSONAL_DATA_KINDS, type
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { ensureOrgKnowledgeProject } from '../src/specs/org-knowledge-project.ts'
 import { marksOf, noteSources } from '../src/specs/restricted/marks.ts'
-import { archiveProject, connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
+import { archiveProject, connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, deleteSpec, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { createApprovalTemplate } from '../src/specs/approval-templates.ts'
 import { createRequest, decideRequest, sendRequest, type ChangeRequestsEnv } from '../src/specs/change-requests/service.ts'
 import { addPoint, type OpenPointsEnv } from '../src/specs/open-points/service.ts'
@@ -393,7 +393,7 @@ interface ASpecProject {
  * thousands of projects in A), and its projects have copies of the built-in skills only when
  * asked: 43 documents each, the same in every organisation, which the suite reads before and after each call.
  */
-async function aSpecProject(ctx: TwoOrgContext, opts: { repository?: boolean; member?: boolean; archived?: boolean; builtinSkills?: boolean } = {}): Promise<ASpecProject> {
+async function aSpecProject(ctx: TwoOrgContext, opts: { repository?: boolean; member?: boolean; archived?: boolean; deletedSpec?: boolean; builtinSkills?: boolean } = {}): Promise<ASpecProject> {
   const owner = ctx.members.A.owner.userId
   const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 1_000_000 }, now: () => ctx.world.clock.now }
   const actor = { userId: owner, source: 'person' as const }
@@ -408,6 +408,7 @@ async function aSpecProject(ctx: TwoOrgContext, opts: { repository?: boolean; me
       const connection = inst ? await connectRepository(tx, sctx, actor, project.id, { gitRepositoryId: inst.repoId }) : null
       if (opts.member) await putMember(tx, sctx, actor, project.id, ctx.members.A.viewer.userId, 'commenter')
       if (opts.archived) await archiveProject(tx, sctx, actor, project.id)
+      if (opts.deletedSpec) await deleteSpec(tx, sctx, actor, spec.id)
       const documentIds = documents.map((d) => d.id)
       const ids = [project.id, name, spec.id, spec.slug, spec.title, ...documentIds, ...documents.map((d) => d.markdownSha256)]
       if (connection && inst) ids.push(connection.id, inst.repoId, inst.fullName)
@@ -421,7 +422,7 @@ async function aSpecProject(ctx: TwoOrgContext, opts: { repository?: boolean; me
 const underB = (ctx: TwoOrgContext, req: { params: Record<string, string>; query?: Record<string, string>; body?: unknown }) => ({ ...req, params: { ...req.params, orgId: ctx.orgB.id } })
 
 /** A fixture of a route that names A's project (or its spec or document) in its path. */
-function specFixture(make: (p: ASpecProject, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, opts: { repository?: boolean; member?: boolean; archived?: boolean } = {}): IsolationFixture {
+function specFixture(make: (p: ASpecProject, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, opts: { repository?: boolean; member?: boolean; archived?: boolean; deletedSpec?: boolean } = {}): IsolationFixture {
   return {
     setup: async (ctx) => {
       const p = await aSpecProject(ctx, opts)
@@ -4189,6 +4190,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.codeRepositories.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
   'specs.repositories.disconnect': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string } }), { repository: true }),
   'specs.specs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '100' } })),
+  'specs.specs.listDeleted': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '100' } }), { deletedSpec: true }),
   'specs.specs.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: `B was here ${p.key}`, type: 'bugfix' } })),
   'specs.specs.getBySlug': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, slug: p.slug } })),
   'specs.specs.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),

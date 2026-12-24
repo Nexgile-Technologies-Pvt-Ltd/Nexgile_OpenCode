@@ -352,6 +352,9 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   ai: 'specs',
   // Specs product: SCP-7 (the controls of a regulation, their proofs and the organisation's lists).
   controls: 'specs',
+  // Specs product: #1277 (rename and delete a spec or a document on its page; the deleted specs of a project).
+  itemActions: 'specs',
+  deletedSpecs: 'specs',
   // Specs product: SCP-1 (the demands of a tender, a contract or a regulation).
   demands: 'specs',
   // Specs product: SCP-12 (the topics a project's documents should speak of).

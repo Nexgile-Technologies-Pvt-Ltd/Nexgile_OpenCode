@@ -806,9 +806,9 @@ export async function archiveProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
   return { id: projectId, archivedAt: at, purgeAfter: new Date(at.getTime() + RETENTION_MS) }
 }
 
-/** When an archived project is purged (`archivedAt` + 30 days). */
-export function purgeDateOf(archivedAt: Date): Date {
-  return new Date(archivedAt.getTime() + RETENTION_MS)
+/** When an archived project or a deleted spec is purged (30 days later). */
+export function purgeDateOf(at: Date): Date {
+  return new Date(at.getTime() + RETENTION_MS)
 }
 
 /**

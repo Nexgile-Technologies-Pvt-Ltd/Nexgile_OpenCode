@@ -251,6 +251,22 @@ export async function listSpecs(tx: OrgTx, projectId: string, page: PageRequest)
   return { items: page1.items.map((spec) => ({ spec, documents: docs.get(spec.id) ?? [] })), nextCursor: page1.nextCursor }
 }
 
+export type DeletedSpecRow = Pick<SpecRow, 'id' | 'slug' | 'title' | 'type'> & { deletedAt: Date }
+
+/** The project's deleted specs that can still be restored (deleted after `since`), latest deletion first. */
+export async function listDeletedSpecs(tx: OrgTx, projectId: string, since: Date, page: PageRequest): Promise<PageOf<DeletedSpecRow>> {
+  const after = decodeCursor(page.cursor)
+  const rows = await tx.named('specs.spec.list_deleted')<DeletedSpecRow & { us: string }>`
+    select id, slug, title, type, deleted_at as "deletedAt", (extract(epoch from deleted_at) * 1000000)::bigint::text as us
+    from specs
+    where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at > ${since}
+      and (${after?.us ?? null}::bigint is null
+           or (deleted_at, id) < (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
+    order by deleted_at desc, id desc
+    limit ${page.limit + 1}`
+  return pageOf(rows, page.limit, (r) => r.id, ({ us: _us, ...spec }) => spec as DeletedSpecRow)
+}
+
 /** A spec with its documents. */
 export async function specView(tx: OrgTx, spec: SpecRow): Promise<SpecView> {
   const docs = await documentsOf(tx, [spec.id])

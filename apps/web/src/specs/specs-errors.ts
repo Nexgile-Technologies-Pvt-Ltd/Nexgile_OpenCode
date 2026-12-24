@@ -48,6 +48,8 @@ export const SPECS_CONFLICT_KEYS: Readonly<Record<string, string>> = {
   five_kept_open: 'specs.project.errors.fiveKeptOpen',
   // SPJ-2: restore of a project that is not archived (restored in another tab, or by someone else)
   not_archived: 'specs.project.errors.notArchived',
+  // the same for a deleted spec
+  not_deleted: 'specs.deletedSpecs.notDeleted',
 }
 
 /** Codes whose sentence needs a value: the page that calls them fills it in. */

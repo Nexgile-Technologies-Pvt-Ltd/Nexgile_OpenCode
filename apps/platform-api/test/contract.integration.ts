@@ -559,6 +559,14 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     await s.c.call('specs.specs.delete', { params: { orgId: s.orgId, specId: back.id } })
     return s.c.call('specs.specs.restore', { params: { orgId: s.orgId, specId: back.id } })
   },
+  'specs.specs.listDeleted': async () => {
+    const s = await specsScene()
+    const gone = await s.c.call('specs.specs.create', { params: { orgId: s.orgId, projectId: s.projectId }, body: { name: 'Contract deleted spec', type: 'feature' } })
+    await s.c.call('specs.specs.delete', { params: { orgId: s.orgId, specId: gone.id } })
+    const out = await s.c.call('specs.specs.listDeleted', { params: { orgId: s.orgId, projectId: s.projectId }, query: { limit: 10 } })
+    expect(out.items.map((i) => i.id)).toContain(gone.id)
+    return out
+  },
   'specs.document.get': async () => {
     const s = await specsScene()
     return s.c.call('specs.document.get', { params: { orgId: s.orgId, documentId: s.spec.documents[0]?.id as string } })

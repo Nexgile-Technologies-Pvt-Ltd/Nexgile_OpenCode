@@ -618,6 +618,7 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.specs.update': { action: 'document.edit', ok: 200, fresh: {}, call: (s, who) => api(who, 'PATCH', `${org()}/specs/${s.specId}`, { title: 'Sign-in flow' }) },
   'specs.specs.delete': { action: 'spec.delete', ok: 204, fresh: {}, call: (s, who) => api(who, 'DELETE', `${org()}/specs/${s.specId}`) },
   'specs.specs.restore': { action: 'spec.delete', ok: 200, fresh: { deletedSpec: true }, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/restore`) },
+  'specs.specs.listDeleted': { action: 'spec.delete', ok: 200, fresh: { deletedSpec: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/deleted-specs`) },
   'specs.document.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.documentIds[0]}`) },
   'specs.document.markdown': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.documentIds[0]}/markdown`) },
   'specs.activity.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/activity`) },
@@ -2102,6 +2103,24 @@ describe('deleting and restoring', () => {
     // 31 days after the delete it is gone for good (the purge job removes the rows).
     await w.t.admin`update specs set deleted_at = deleted_at - interval '31 days' where id = ${s.specId}`
     expect((await api(P.admin, 'POST', `${org()}/specs/${s.specId}/restore`)).status).toBe(404)
+  })
+
+  test('the deleted specs of a project: latest first, page by page, for its Admins, until they are restored or 30 days have passed', async () => {
+    const s = await scene()
+    const path = `${org()}/spec-projects/${s.projectId}/deleted-specs`
+    expect((await api(P.admin, 'GET', path)).body).toEqual({ items: [], nextCursor: null })
+    const second = (await api(P.editor, 'POST', `${org()}/spec-projects/${s.projectId}/specs`, { name: 'Zweite <b> 💳 Fassung', type: 'bugfix' })).body
+    expect((await api(P.admin, 'DELETE', `${org()}/specs/${s.specId}`)).status).toBe(204)
+    w.clock.now += 1000
+    expect((await api(P.admin, 'DELETE', `${org()}/specs/${second.id}`)).status).toBe(204)
+    const first = await api(P.admin, 'GET', `${path}?limit=1`)
+    expect(first.body.items).toEqual([{ id: second.id, slug: second.slug, title: 'Zweite <b> 💳 Fassung', type: 'bugfix', deletedAt: new Date(w.clock.now).toISOString(), purgeAfter: new Date(w.clock.now + 30 * 86_400_000).toISOString() }])
+    const next = await api(P.admin, 'GET', `${path}?limit=1&cursor=${encodeURIComponent(first.body.nextCursor)}`)
+    expect([next.body.items.map((i: { id: string }) => i.id), next.body.nextCursor]).toEqual([[s.specId], null])
+    for (const who of [P.editor, P.viewer]) expect((await api(who, 'GET', path)).status).toBe(403)
+    expect((await api(P.admin, 'POST', `${org()}/specs/${second.id}/restore`)).status).toBe(200)
+    await w.t.admin`update specs set deleted_at = deleted_at - interval '31 days' where id = ${s.specId}`
+    expect((await api(P.admin, 'GET', path)).body.items).toEqual([])
   })
 
   test('deleting a project archives it: 202 with the purge date, 404 from then on, out of the list', async () => {

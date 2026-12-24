@@ -38,6 +38,7 @@ import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { forgetRecentHref } from '../home/recent'
 import { Notice } from '../../pages/page-parts'
+import { ItemActions } from '../components/ItemActions'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
@@ -58,7 +59,7 @@ import { RepoSyncStatus } from '../repo/RepoSyncStatus'
 import { SpecPublicationLine } from '../publishing/SpecPublicationLine'
 import { SpecRequestsField } from '../requests/SpecRequestsField'
 import { useSpecApprovals } from '../approvals/store'
-import { isDocumentKind, scopePath, sourcesToCheckPath, specContractPath, specImpactPath, specPath } from '../paths'
+import { isDocumentKind, projectPath, scopePath, sourcesToCheckPath, specContractPath, specImpactPath, specPath } from '../paths'
 import { specWorkItemsPath } from '../views/model/query-url'
 import { flowWords, phaseOf, TYPE_KEYS, workflowState } from '../phase'
 import { specsProblem } from '../specs-errors'
@@ -282,7 +283,16 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
               {/* SGN-5: what it needs from other projects */}
               {!part && <SpecRequestsField org={org} project={project} client={client} spec={{ id: ready.id, title: ready.title }} refreshKey={eventsSeen} />}
             </dl>
-            {!part && <RepoSyncStatus client={client} orgId={org.orgId} project={project} spec={{ id: ready.id, slug: ready.slug, title: ready.title }} refreshKey={eventsSeen} onChanged={() => afterApproval(false)} />}
+            {!part && <RepoSyncStatus client={client} orgId={org.orgId} project={project} spec={{ id: ready.id, slug: ready.slug, title: ready.title }} refreshKey={eventsSeen} onChanged={() => afterApproval(false)} actions={
+              <ItemActions
+                client={client}
+                orgId={org.orgId}
+                project={project}
+                item={{ of: 'spec', id: ready.id, title: ready.title }}
+                onRenamed={() => void loadSpec(true)}
+                onDeleted={() => navigateShell(projectPath(org.slug, project.key), { replace: true })}
+              />
+            } />}
             {!part && <SpecPublicationLine client={client} orgId={org.orgId} specId={ready.id} refreshKey={`${eventsSeen}:${acted}`} />}
             {session && !part && (
               <SpecApprovalsBar

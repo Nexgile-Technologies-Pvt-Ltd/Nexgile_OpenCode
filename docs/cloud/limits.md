@@ -1110,6 +1110,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.specs.get` (GET /api/v1/orgs/:orgId/specs/:specId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.getBySlug` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/specs/by-slug/:slug) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/specs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.specs.listDeleted` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/deleted-specs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.restore` (POST /api/v1/orgs/:orgId/specs/:specId/restore) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.update` (PATCH /api/v1/orgs/:orgId/specs/:specId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.standards.add` (POST /api/v1/orgs/:orgId/standards) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
