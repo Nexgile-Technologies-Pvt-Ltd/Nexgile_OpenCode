@@ -72,7 +72,7 @@ import { ApiError } from '../http/errors.ts'
 import { codingAgentWorkedOn } from '../audit/recorded.ts'
 import { roleMayUseRiskySettings } from '../automations/authz.ts'
 import { policyOf } from './approval-policy.ts'
-import { deputyMayApprovePhase, roleMayApprovePhase } from './approvals.ts'
+import { approvedTextChanged, deputyMayApprovePhase, roleMayApprovePhase } from './approvals.ts'
 import { allowedSpecsActions, effectiveRole, findLiveProject, type SpecsAction, type SpecsProjectRef, type SpecsRole } from './authz.ts'
 import { databaseCopySql } from './code-imports/kinds.ts'
 import { deputiesNow, standsInFor, type DeputiesAt } from './deputies/store.ts'
@@ -157,6 +157,7 @@ async function requestsTo(tx: OrgTx, projectId: string, userId: string, approver
         and not exists (
           select 1 from spec_phase_approvals a
           where a.org_id = r.org_id and a.spec_id = r.spec_id and a.phase = r.phase and a.withdrawn_at is null
+            and (a.changed_told_at is null or not ${approvedTextChanged(tx)})
             and (a.user_id in (${userId}::uuid, ${approverId}::uuid) or a.for_user_id in (${userId}::uuid, ${approverId}::uuid)))
       order by r.spec_id, r.phase, r.created_at desc
     ) newest

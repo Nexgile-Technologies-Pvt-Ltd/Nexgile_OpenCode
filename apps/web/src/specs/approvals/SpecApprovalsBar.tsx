@@ -84,11 +84,11 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
   const { t, i18n } = useTranslation()
   const { state, reload } = useSpecApprovals(client, orgId, specId)
   const [open, setOpen] = useState<Open>(null)
-  /** Whether a document is the one of a phase that has approvals in steps. */
-  const stepped = (documentId: string | undefined) =>
-    state?.status === 'ready' && state.value.phases.some((p) => p.state === 'current' && p.steps !== undefined && p.approvals.length > 0 && p.documentId === documentId)
-  const latest = useRef({ reload, onChanged, stepped })
-  latest.current = { reload, onChanged, stepped }
+  /** Whether a document is the one of a phase whose approvals are for the exact text: in steps, or signed. */
+  const holdsText = (documentId: string | undefined) =>
+    state?.status === 'ready' && state.value.phases.some((p) => p.state === 'current' && p.approvals.length > 0 && (p.steps !== undefined || p.approvals.some((a) => a.signature)) && p.documentId === documentId)
+  const latest = useRef({ reload, onChanged, holdsText })
+  latest.current = { reload, onChanged, holdsText }
 
   useEffect(() => {
     if (typeof (globalThis as { EventSource?: unknown }).EventSource !== 'function') return
@@ -107,8 +107,8 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
     }
     const stream = subscribe(orgId, projectId, (event) => {
       if (WATCHED.has(event.type)) soon(event.type === 'approval.changed')
-      // SGN-1: a changed text makes the approvals given in the steps so far ones for an earlier text
-      else if (event.type === 'document.changed' && latest.current.stepped(event.documentId)) soon(false)
+      // SGN-1, SGN-11: a changed text makes the approvals given so far ones for an earlier text
+      else if (event.type === 'document.changed' && latest.current.holdsText(event.documentId)) soon(false)
     }, {
       onStatus: (status) => {
         if (status === 'reconnecting') dropped = true

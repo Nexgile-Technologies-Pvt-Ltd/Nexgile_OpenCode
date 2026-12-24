@@ -462,11 +462,15 @@ const contractsChanged = (tx: OrgTx) => tx.fragment`(
       select 1 from spec_documents c
       where c.org_id = a.org_id and c.id = (i->>'documentId')::uuid and c.spec_id = a.spec_id and c.kind = 'contract' and c.deleted_at is null)))`
 
-const APPROVAL_COLUMNS = (tx: OrgTx) => tx.fragment`
-  a.step_id as "stepId", a.step_name as "stepName",
+/** Whether the texts of approval `a`'s phase are not the ones it was given for, compared by hash. */
+export const approvedTextChanged = (tx: OrgTx) => tx.fragment`(
   coalesce((select v.markdown_sha256 is distinct from d.markdown_sha256 from spec_document_versions v
     join spec_documents d on d.org_id = v.org_id and d.id = v.document_id where v.id = a.version_id and v.org_id = a.org_id), false)
-    or (a.phase = 'design' and ${contractsChanged(tx)}) as "textChanged",
+    or (a.phase = 'design' and ${contractsChanged(tx)}))`
+
+const APPROVAL_COLUMNS = (tx: OrgTx) => tx.fragment`
+  a.step_id as "stepId", a.step_name as "stepName",
+  ${approvedTextChanged(tx)} as "textChanged",
   a.id, a.spec_id::text as "specId", a.phase, a.user_id::text as "userId", u.display_name as "displayName", a.source, a.version_id::text as "versionId", a.revision::float8 as revision,
   a.note, a.created_at as "createdAt", a.withdrawn_at as "withdrawnAt", a.withdrawn_by::text as "withdrawnBy", a.withdraw_reason as "withdrawReason", a.contracts,
   a.guest_domain as "guestDomain", a.signed_name as "signedName",
@@ -521,6 +525,8 @@ const signatureJson = ({ printedName: _name, signedFor: _for, ...signature }: No
 interface Standing {
   /** The phase goes by named steps (SGN-1); else it is one step that counts as before. */
   stepped: boolean
+  /** An approval counts for the text it was given for: in named steps, unless the policy keeps it, and wherever approvals are signed (SGN-11). */
+  holdsText: boolean
   steps: ApprovalStepRule[]
   rows: ApprovalRow[]
   given: GivenApproval[]
@@ -530,15 +536,16 @@ interface Standing {
   required: number
 }
 
+const holdsTextOf = (policy: ApprovalPolicy, phase: SpecPhase): boolean => (hasSteps(policy, phase) ? policy.earlierApprovals !== 'keep' : policy.signature !== undefined)
+
 /** The standing of a phase from its open approvals (oldest first). */
 export function standingFrom(policy: ApprovalPolicy, phase: SpecPhase, rows: ApprovalRow[]): Standing {
   const stepped = hasSteps(policy, phase)
   const steps = stepsOfPhase(policy, phase)
-  // the exact text: an approval of an earlier one does not count in a step, unless the policy keeps it
-  const holdsText = stepped && policy.earlierApprovals !== 'keep'
+  const holdsText = holdsTextOf(policy, phase)
   const given = rows.map((r): GivenApproval => ({ id: r.id, userId: r.userId, ...(r.forUserId ? { forUserId: r.forUserId } : {}), stepId: r.stepId, ...(holdsText && r.textChanged ? { outdated: true } : {}) }))
   const progress = approvalProgress(steps, given)
-  return { stepped, steps, rows, given, progress, count: stepped ? progress.count : rows.length, required: progress.required }
+  return { stepped, holdsText, steps, rows, given, progress, count: stepped ? progress.count : given.filter((a) => !a.outdated).length, required: progress.required }
 }
 
 async function standingOf(tx: OrgTx, spec: SpecLocked, phase: SpecPhase): Promise<Standing> {
@@ -939,7 +946,9 @@ async function runApproval(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: st
         await requireReader(env, tx, actor, spec, phase, input.asGuest)
         const acting = await requireApprover(env, tx, actor, spec, phase)
         const stepped = hasSteps(spec.approvalPolicy, phase)
-        const free = stepped ? null : requireFreeTurn(await standingOf(tx, spec, phase), acting)
+        // which approvals count is known once the text is stored
+        const late = stepped || holdsTextOf(spec.approvalPolicy, phase)
+        const free = late ? null : requireFreeTurn(await standingOf(tx, spec, phase), acting)
         if (!stepped && input.stepId !== undefined) throw new ApiError('validation_failed', 'This phase has no approval steps.', { details: [{ path: 'stepId', message: 'names a step of a phase without steps' }] })
         requireCurrent(spec.workflow, phase, new Date(env.now()).toISOString())
         const asked = spec.approvalPolicy.signature
@@ -947,7 +956,7 @@ async function runApproval(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: st
         const doc = await phaseDocument(tx, specId, phase, true)
         if (!doc) throw new ApiError('not_found', 'The spec has no document for this phase.')
         const approving = [doc.id, ...(phase === 'design' ? (await lockContracts(tx, specId)).map((c) => c.id) : [])]
-        if (!stepped) {
+        if (!late) {
           await requireDecided(tx, spec.approvalPolicy, approving)
           await requirePointsDecided(env, tx, actor, spec)
           await requireRehearsalHeld(tx, spec, phase)
@@ -956,13 +965,13 @@ async function runApproval(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: st
         // earlier approvals are compared with
         const version = await writeDocumentVersion(tx, doc.id, { kind: 'approval', createdBy: actor.userId }, versionCtx(env))
         const versions = await writeContractVersions(env, tx, actor, specId, phase, after)
-        const before = stepped ? await standingOf(tx, spec, phase) : null
-        const turn = before ? await requireTurn(tx, spec, phase, before, acting, input.stepId) : free!
-        const step = before ? turn.step : null
+        const before = late ? await standingOf(tx, spec, phase) : null
+        const turn = !before ? free! : stepped ? await requireTurn(tx, spec, phase, before, acting, input.stepId) : requireFreeTurn(before, acting)
+        const step = stepped ? turn.step : null
         const { forUserId } = turn
         if (version.revision !== input.revision) throw new ApiError('stale_revision', undefined, { details: { revision: version.revision } })
         if (input.asGuest && version.revision === 1 && (await stillStarter(tx, specId, phase))) throw new ApiError('conflict', 'Nobody has written this document yet.', { details: { reason: 'not_written' } })
-        if (stepped) {
+        if (late) {
           await requireDecided(tx, spec.approvalPolicy, approving)
           await requirePointsDecided(env, tx, actor, spec)
           await requireRehearsalHeld(tx, spec, phase)
@@ -989,7 +998,7 @@ async function runApproval(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: st
         if (signing) requireMeaning(asked, signing.meaning)
         // SGN-1: their approval of an earlier text is given again (in every step, when they count in one only), and with it
         // that of the person it is for
-        const again = (before?.given ?? []).filter((a) => a.outdated && (isApprovalOf(a, actor.userId) || (forUserId !== null && isApprovalOf(a, forUserId))) && (a.stepId === step?.id || !spec.approvalPolicy.allowSamePerson))
+        const again = (before?.given ?? []).filter((a) => a.outdated && (isApprovalOf(a, actor.userId) || (forUserId !== null && isApprovalOf(a, forUserId))) && (a.stepId === (step?.id ?? DEFAULT_STEP_ID) || !spec.approvalPolicy.allowSamePerson))
         await withdrawRows(tx, again.map((a) => a.id), actor.userId, 'text_changed', at)
         const inserted = await tx.named('specs.approvals.insert')<{ id: string }>`
           insert into spec_phase_approvals (id, org_id, project_id, spec_id, phase, user_id, source, version_id, revision, note, step_id, step_name, contracts, guest_domain, signed_name, for_user_id, as_deputy, created_at)
@@ -1094,7 +1103,7 @@ export async function finishPhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor, 
         const version = await writeDocumentVersion(tx, doc.id, { kind: 'approval', createdBy: actor.userId }, versionCtx(env))
         const contracts = await writeContractVersions(env, tx, actor, specId, phase, [])
         if (plans && plansMustBeThere(spec, phase)) requirePlans(plans)
-        if (open.stepped) {
+        if (open.stepped || open.holdsText) {
           // the text stored by now decides which approvals count
           open = await standingOf(tx, spec, phase)
           if (!open.progress.complete) throw missing()
@@ -1600,7 +1609,8 @@ export async function tellOutdatedApprovers(env: ApprovalsEnv, e: Pick<DocumentM
         select case when d.kind = 'contract' then 'design' else d.kind end as kind from spec_documents d
         where d.org_id = ${tx.orgId} and d.id = ${e.documentId} and d.deleted_at is null and exists (
           select 1 from spec_phase_approvals a
-          where a.org_id = d.org_id and a.spec_id = ${specId} and a.phase = case when d.kind = 'contract' then 'design' else d.kind end and a.withdrawn_at is null and a.changed_told_at is null and a.step_id <> ${DEFAULT_STEP_ID})`
+          where a.org_id = d.org_id and a.spec_id = ${specId} and a.phase = case when d.kind = 'contract' then 'design' else d.kind end and a.withdrawn_at is null and a.changed_told_at is null
+            and (a.step_id <> ${DEFAULT_STEP_ID} or exists (select 1 from approval_signatures g where g.org_id = a.org_id and g.approval_id = a.id)))`
       if (!doc || !PHASE.test(doc.kind)) return 0
       const phase = doc.kind as SpecPhase
       const spec = await lockSpec(tx, specId)

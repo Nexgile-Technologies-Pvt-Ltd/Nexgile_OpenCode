@@ -47,6 +47,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], inviterName: null }, ctx)
   one('member.joined', { ...SAMPLE_PAYLOADS['member.joined'], memberName: null }, ctx)
   one('specs.knowledge_source.asked', { ...SAMPLE_PAYLOADS['specs.knowledge_source.asked'], actorName: null }, ctx)
+  one('specs.phase.approval_outdated', { ...SAMPLE_PAYLOADS['specs.phase.approval_outdated'], stepName: '' }, ctx)
   one('workspace.failed', { ...SAMPLE_PAYLOADS['workspace.failed'], reason: 'something_new' }, ctx)
   for (const reason of WORKSPACE_FAILURE_REASONS) one('workspace.failed', { ...SAMPLE_PAYLOADS['workspace.failed'], reason }, ctx)
   one('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], role: 'admin' }, ctx)
@@ -183,6 +184,14 @@ describe('what a guest of an organisation is sent (SGN-2)', () => {
     expect(footer('workspace.failed')).toContain('because of your notification settings')
     for (const type of TYPES.filter((x) => notificationTypeSpec(x).mandatory)) expect(footer(type), type).not.toContain('because of your notification settings')
     expect(footer('api_token.expiring')).toContain(`This email from ${SAMPLE_ORG.name} is always sent, because your account needs it.`)
+  })
+
+  test('a signed approval of a phase without steps names no step', () => {
+    const { ctx } = ctxRecording()
+    const text = (stepName: string) => renderEmail('specs.phase.approval_outdated', { ...SAMPLE_PAYLOADS['specs.phase.approval_outdated'], stepName }, ctx).text
+    expect(text('Legal')).toContain('Your approval in the step Legal was for an earlier text')
+    expect(text('')).toContain('Your signed approval was for an earlier text')
+    expect(text('')).not.toContain('in the step')
   })
 
   test('leads to their own page of it, and says neither the project, the spec nor a comment', () => {

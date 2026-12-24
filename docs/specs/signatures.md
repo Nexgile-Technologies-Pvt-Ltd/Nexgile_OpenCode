@@ -37,6 +37,8 @@ Where nobody turned it on, approving works as it always did.
 - **Each signature needs a sign-in of its own.** One sign-in never gives two signatures, not even for two phases of the same spec
   ([why](#why-a-new-sign-in-for-each-one)).
 - When the text changes while you sign in, the signature is refused and you see the newer text, as with every approval.
+- When the text changes after you signed, while the phase still waits for others, your approval does not count any more, also in a
+  phase without steps. You are told, see what changed, and sign again. The signature of the earlier text stays on the page.
 - Your account needs a name. It is printed as it is at that moment, and later changes of the account do not touch it.
 - A [deputy](deputies.md) signs as themselves: "Dana for Kim". A [guest](guests.md) signs too, and their mail domain is printed with the
   name.

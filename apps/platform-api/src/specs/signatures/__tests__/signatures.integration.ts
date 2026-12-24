@@ -18,8 +18,10 @@ import { guestRows } from '../../../../test/helpers/guests.ts'
 import { addMember, uniqueEmail, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { eraseOrgAudit } from '../../../audit/erase.ts'
 import { changeFlag } from '../../../flags/store.ts'
-import { approvePhaseOf } from '../../approvals.ts'
+import { approvePhaseOf, tellOutdatedApprovers } from '../../approvals.ts'
+import { applyServerChange, startCollab } from '../../collab/index.ts'
 import { purgeSpecs } from '../../jobs.ts'
+import { approvalsFor } from '../../project-home.ts'
 import { createProject } from '../../store.ts'
 import { forgetRequests } from '../keep.ts'
 import { signatureKeys } from '../routes.ts'
@@ -528,6 +530,36 @@ describe('who signs, and what', () => {
     const design = await check(spec.docs.design!, result.signatureId)
     expect(design).toMatchObject({ fits: false, others: 1, record: 'intact' })
     expect(design.text.found).toBe(design.text.signed)
+  })
+
+  test('a signature counts for the text it was given for, also without steps: who signed is told once, and signs the new text again', async () => {
+    const spec = await x.aSpec({ required: 2 })
+    const doc = spec.docs.requirements!
+    expect(errorOf(await x.w.call(P.owner, 'POST', x.path(spec, '/phases/requirements/review-requests'), { userIds: [P.kim.userId] }))).toEqual([201])
+    /** The specs whose approval Kim reads on the project's home that they are asked for. */
+    const askedOfKim = async () => (await x.w.t.db.withOrg(x.A, (tx) => approvalsFor(tx, { id: x.projectId } as Parameters<typeof approvalsFor>[1], P.kim.userId, 'editor'))).items.map((r) => r.specId).filter((id) => id === spec.id)
+    expect(await askedOfKim()).toEqual([spec.id])
+    const { result } = await x.signed(P.kim, spec)
+    expect(result).toMatchObject({ count: 1, required: 2, approved: false })
+    expect(await askedOfKim()).toEqual([])
+    const collab = await startCollab({ db: x.w.t.db, config: { ...x.w.config.specsCollab, materializeDebounceMs: 30, materializeMaxMs: 200 }, logger: x.w.deps.logger, authenticator: x.w.deps.authenticator, audit: x.w.deps.auditSink, now: () => x.w.clock.now })
+    try {
+      await applyServerChange(x.A, doc, { kind: 'api', actorUserId: P.owner.userId }, ({ doc: ydoc, adapter, kind }) => adapter.applyMarkdown(ydoc, `${TEXT}\nOne more line.\n`, kind, 'api'))
+      for (let i = 0; i < 250 && !((await rows(x.w.t.admin`select markdown from spec_documents where id = ${doc}`))[0]!.markdown as string).includes('One more line.'); i++) await Bun.sleep(20)
+    } finally {
+      await collab.close()
+    }
+    for (let i = 0; i < 2; i++) await tellOutdatedApprovers(x.env, { orgId: x.A, documentId: doc, specId: spec.id })
+    expect(await rows(x.w.t.admin`select user_id, payload ->> 'stepName' as step from notifications where type = 'specs.phase.approval_outdated' and payload ->> 'documentId' = ${doc}`)).toEqual([{ user_id: P.kim.userId, step: '' }])
+    const now = (await x.approvals(spec, P.kim)).phases.find((p) => p.phase === 'requirements')!
+    expect([now.mayApprove, now.mayFinish, now.approvals.map((a) => [a.userId, a.outdated ?? false, a.earlierText ?? false])]).toEqual([true, false, [[P.kim.userId, true, false]]])
+    expect(await askedOfKim()).toEqual([spec.id])
+    // the other one signs the new text: that is one of two, not the end of the phase
+    expect((await x.signed(P.ed, spec)).result).toMatchObject({ count: 1, required: 2, approved: false })
+    expect((await x.signed(P.kim, spec)).result).toMatchObject({ count: 2, required: 2, approved: true })
+    expect((await approvalRows(spec)).map((a) => [a.user_id, a.withdraw_reason, a.withdrawn_at !== null])).toEqual([[P.kim.userId, 'text_changed', true], [P.ed.userId, null, false], [P.kim.userId, null, false]])
+    // the signature of the earlier text stays, with the text that it was given for
+    expect((await listed(doc)).map((s) => [s.printedName, s.sameText, s.withdrawnAt !== null])).toEqual([['Kim | “Kimmy” Example', true, false], ['Ed Editor', true, false], ['Kim | “Kimmy” Example', false, true]])
   })
 
   test('a policy that starts to ask drops approvals without a signature; one that stops keeps the signed ones', async () => {

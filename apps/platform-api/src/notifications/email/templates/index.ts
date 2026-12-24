@@ -1112,10 +1112,12 @@ function phaseEmail(
 ): EmailBody {
   const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)), file: `${data.documentKind}.md`, ...(data.stepName !== undefined ? { stepName: data.stepName } : {}) }
   const subject: Msg = { key: `${P}.specs.${kind}.subject`, params }
+  // a signed approval of a phase without steps
+  const body: Msg = kind === 'phase.approval_outdated' && !data.stepName ? { key: `${P}.specs.phase.approval_outdated.body_noStep`, params } : { key: `${P}.specs.${kind}.body`, params }
   return {
     subject,
     heading: subject,
-    paragraphs: [...whyDeputy(data, ctx), { key: `${P}.specs.${kind}.body`, params }, ...whichDocument(data, ctx)],
+    paragraphs: [...whyDeputy(data, ctx), body, ...whichDocument(data, ctx)],
     about: documentPlace(data, ctx),
     action: { label: { key: `${P}.specs.phase.action` }, href: specsDocumentPath(ctx, data) },
     reason: reason(ctx),

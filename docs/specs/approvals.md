@@ -34,7 +34,7 @@ leads to the spec's work items.
   ("The document changed after you looked at it") and the page shows the newer text to approve.
 - When a phase needs several approvals and has no [steps](#steps), an approval goes on counting when the text changes
   afterwards. The page then says so: "Approved an earlier text, which still counts: Kim Example". Where every approval
-  has to be for the same text, set up steps.
+  has to be for the same text, set up steps or ask for [signatures](signatures.md).
 - For the design of a spec with [API contracts](api-contracts.md), the dialog also lists the breaking changes of each
   contract against its last approved version ("2 breaking changes"). The contracts are approved and become read-only with
   the design, each at the version you saw. It also says whom the changes touch and what the plan for them is

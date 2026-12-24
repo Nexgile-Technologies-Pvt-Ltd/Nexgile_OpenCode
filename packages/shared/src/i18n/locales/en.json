@@ -31399,6 +31399,7 @@
   "web.notifications.email.specs.parity.asked.subject": "{{actorName}} asks you to agree to a drop in {{projectKey}}",
   "web.notifications.email.specs.phase.action": "Open the document",
   "web.notifications.email.specs.phase.approval_outdated.body": "Your approval in the step {{stepName}} was for an earlier text of {{file}}, so it no longer counts. Open the document to see what changed and approve it again.",
+  "web.notifications.email.specs.phase.approval_outdated.body_noStep": "Your signed approval was for an earlier text of {{file}}, so it no longer counts. Open the document to see what changed, then approve and sign it again.",
   "web.notifications.email.specs.phase.approval_outdated.subject": "{{file}} changed after you approved it",
   "web.notifications.email.specs.phase.approved.body": "{{actorName}} gave the last approval {{file}} needed. The document is now read-only, and the next phase of the spec can start.",
   "web.notifications.email.specs.phase.approved.subject": "{{file}} is approved",

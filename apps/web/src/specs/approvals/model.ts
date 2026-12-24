@@ -135,7 +135,7 @@ export function stepsOf(approvals: SpecApprovals, words: NameWords, userId?: str
       number: index + 1,
       state: stepState(status),
       documentId: status.documentId,
-      count: status.progress?.count ?? status.approvals.length,
+      count: status.progress?.count ?? status.approvals.filter((a) => status.state !== 'current' || !a.outdated).length,
       required: status.progress?.required ?? ruleOfPhase(approvals.policy, status.phase).required,
       names: status.approvals.map((a) => approverName(a, words)),
       approvedAt: status.approvedAt,

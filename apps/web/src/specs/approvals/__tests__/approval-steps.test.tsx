@@ -407,6 +407,12 @@ describe('a deputy (SGN-8)', () => {
     expect(stepsOf(view({ approvals: [{ ...byDana, outdated: true }] }), WORDS, SUE)[0]!.myOutdated).toBeNull()
   })
 
+  test('a signed approval of an earlier text is not counted, also in a phase without steps', () => {
+    const counts = (approvals: SpecPhaseApproval[]) => { const [own] = stepsOf(view({ approvals, steps: undefined, progress: undefined }), WORDS, KIM); return [own!.count, own!.outdatedNames] }
+    expect(counts([approval(1, { outdated: true }), approval(2)])).toEqual([1, ['Lena Legal']])
+    expect(counts([approval(1), approval(2)])).toEqual([2, []])
+  })
+
   test('the Approve dialog says it for the step that is chosen', () => {
     const [phase] = stepsOf(view({ mayApprove: true, standsInFor: until, steps: [status('Legal', 'open', { mayApprove: true, standsInFor: until }), status('Security', 'open', { mayApprove: true })] }), WORDS, SAM)
     const said = (stepId?: string) => textOf(render(<ApproveSummary step={phase!} policy={POLICY} revision={3} stepId={stepId} />))
