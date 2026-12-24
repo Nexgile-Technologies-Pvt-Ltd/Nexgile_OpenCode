@@ -372,7 +372,9 @@ expires.
 **Connected again.** A repository of a new connection that a removed connection of the organisation had is the same row (the
 host's id at the same `base_url`, or the clone URL on another Git server): `bringBack` in `modules/git/connections.ts` gives it
 the new connection's `external_id`, so projects of Specs and workspaces go on with it. Of several removed rows the one in use
-counts. A repository that a connection lost while the connection stayed keeps its row there.
+counts. A repository that a connection lost while the connection stayed keeps its row there. What a webhook of the removed
+connection reported (`push_reported_at`) is forgotten: until the new connection has a webhook of its own, the look every 15
+minutes finds the pushes.
 
 ## Runners
 

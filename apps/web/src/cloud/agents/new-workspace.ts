@@ -105,6 +105,16 @@ export function changedOnGitHub(installation: Pick<GitInstallation, 'provider'> 
   return installation?.provider === 'github'
 }
 
+/** The sign-in of a connection that its host refuses, or that has ended: its repositories cannot be checked out until it is replaced. */
+export function signInRefused(installation: Pick<GitInstallation, 'connection'> | null): boolean {
+  return (installation?.connection?.credentialState ?? 'valid') !== 'valid'
+}
+
+/** The account that is chosen when the page opens: the first one whose repositories can be checked out. */
+export function firstAccount<T extends Pick<GitInstallation, 'suspended' | 'connection'>>(installations: readonly T[]): T | undefined {
+  return installations.find(one => !one.suspended && !signInRefused(one)) ?? installations[0]
+}
+
 /** The initials shown for an installation's account (no image is fetched): the first letters of its first two words. */
 export function accountInitials(login: string): string {
   const words = login.split(/[-_.\s]+/).filter(Boolean)

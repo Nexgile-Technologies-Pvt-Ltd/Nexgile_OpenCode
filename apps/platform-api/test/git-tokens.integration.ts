@@ -203,11 +203,18 @@ describe('GitLab connections', () => {
     const foreign = aProject({ ...s, gitlab: elsewhere }, undefined, { id: projectId }).token
     const detach = async (id: string) => expect((await call(s, s.admin, 'DELETE', `/api/v1/orgs/${s.org.id}/git/installations/${id}`, { confirm: `acme/app-${projectId}` })).status).toBe(200)
     const first = (await create(s, gitlabBody(token))).body
+    // the first connection's webhook reported a push and the look read the branch
+    const heard = new Date(Date.now() - 3_600_000)
+    const heads = async () => (await w.t.admin`select push_reported_at as reported, head_commit as commit from repositories where id = ${first.repositories[0].id}`)[0]
+    await w.t.admin`update repositories set push_reported_at = ${heard}, head_checked_at = ${heard}, head_branch = 'main', head_commit = ${'a'.repeat(40)}, head_source = 'x' where id = ${first.repositories[0].id}`
     await detach(first.installation.id)
+    expect(await heads()).toEqual({ reported: heard, commit: 'a'.repeat(40) })
     const other = (await create(s, gitlabBody(foreign, { baseUrl: 'https://gitlab.example' }))).body
     expect(other.repositories[0].id).not.toBe(first.repositories[0].id)
     const again = (await create(s, gitlabBody(token))).body
     expect([again.repositories[0].id, again.installation.id === first.installation.id]).toEqual([first.repositories[0].id, false])
+    // the new connection has no webhook yet, so the 15 minute look takes the repository at once, from the commit it knew
+    expect(await heads()).toEqual({ reported: null, commit: 'a'.repeat(40) })
   })
 
   test('a token with only read_repository: 400 validation_failed naming read_api, nothing stored, the refusal audited', async () => {

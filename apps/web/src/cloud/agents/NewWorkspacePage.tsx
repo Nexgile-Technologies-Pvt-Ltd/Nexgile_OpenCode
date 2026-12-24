@@ -45,6 +45,7 @@ import {
   accountInitials,
   accountsLabelKey,
   checkWorkspaceName,
+  firstAccount,
   NAME_FAULT_KEYS,
   afterCreatePath,
   changedOnGitHub,
@@ -54,6 +55,7 @@ import {
   presetTimeZone,
   RepositoryBrowser,
   RepositorySelection,
+  signInRefused,
   requestedRepository,
   timeZoneChoices,
   type CreateProblem,
@@ -335,7 +337,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
       (answer) => {
         if (!live) return
         setInstallations(answer.items)
-        const first = answer.items.find(i => !i.suspended) ?? answer.items[0]
+        const first = firstAccount(answer.items)
         if (first) {
           setCurrent(first.id)
           void browser.selectInstallation(first.id, first.createdAt)
@@ -478,6 +480,14 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
                     <Notice>
                       {t('cloud.newWorkspace.installations.suspended', { account: currentInstallation.accountLogin })}{' '}
                       {mayInstall ? t('cloud.newWorkspace.installations.suspendedFix') : t('cloud.newWorkspace.installations.suspendedAsk')}
+                    </Notice>
+                  )}
+                  {currentInstallation && signInRefused(currentInstallation) && (
+                    <Notice>
+                      <span data-sign-in-refused="">
+                        {t('cloud.newWorkspace.installations.refused', { account: currentInstallation.accountLogin })}{' '}
+                        {mayInstall ? t('cloud.newWorkspace.installations.refusedFix') : t('cloud.newWorkspace.installations.refusedAsk')}
+                      </span>
                     </Notice>
                   )}
                   {relayStop && <Notice><span data-relay-problem="">{t(relayStop.key, relayStop.values)} {t('cloud.newWorkspace.installations.relayStops')}</span></Notice>}

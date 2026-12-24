@@ -4,7 +4,7 @@
  * the refusals' words, and the repository list's search (300 ms), pages, archived ones and stale answers.
  */
 import { describe, expect, test } from 'bun:test'
-import { PlatformApiError, WORKSPACE_NAME_MAX, type Repository } from '@nexgile/platform-client'
+import { PlatformApiError, WORKSPACE_NAME_MAX, type GitInstallation, type Repository } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { createWebPlatformClient } from '../../../shell/platform'
 import { errorAnswer, fakeFetch, IDS, type Answer } from '../../../shell/__tests__/fake-fetch'
@@ -16,6 +16,7 @@ import {
   checkWorkspaceName,
   createProblem,
   defaultNameFor,
+  firstAccount,
   NAME_FAULT_KEYS,
   nameAfterSelection,
   NewWorkspaceForm,
@@ -24,6 +25,7 @@ import {
   RepositoryBrowser,
   RepositorySelection,
   SEARCH_DEBOUNCE_MS,
+  signInRefused,
   FIRST_SYNC_POLL_MS,
   FIRST_SYNC_WAIT_MS,
   timeZoneChoices,
@@ -169,6 +171,16 @@ describe('an organisation whose code is not on GitHub', () => {
     expect(changedOnGitHub(installation())).toBe(true)
     for (const provider of ['gitlab', 'generic', 'azure_devops', 'bitbucket'] as const) expect(changedOnGitHub(installation({ provider })), provider).toBe(false)
     expect(changedOnGitHub(null)).toBe(false)
+  })
+
+  test('a connection whose sign-in ended or is refused is known, and is not the account that the page opens with', () => {
+    const connection = (credentialState: 'valid' | 'invalid' | 'expired') => ({ credentialState }) as GitInstallation['connection']
+    const [refused, ended, works] = (['invalid', 'expired', 'valid'] as const).map(state => installation({ provider: 'azure_devops', connection: connection(state) }))
+    expect([refused, ended, works, installation({ connection: null }), null].map(one => signInRefused(one!))).toEqual([true, true, false, false, false])
+    expect(firstAccount([refused!, installation({ suspended: true }), ended!, works!])).toBe(works!)
+    // nothing better: the first one, which says what is wrong with it
+    expect(firstAccount([refused!, ended!])).toBe(refused!)
+    expect(firstAccount([])).toBeUndefined()
   })
 
   test('who may not connect is not told to ask for the GitHub App', () => {

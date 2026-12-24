@@ -58,6 +58,10 @@ GitHub account is chosen; for an account of another host **Manage Git connection
 When the App is suspended on GitHub, New workspace says so: its repositories cannot be checked out until someone
 unsuspends it on GitHub.
 
+When the sign-in of a connection to another host no longer works, such as a token that was revoked, New workspace says so
+and owners and admins replace it under **Manage Git connections**. With several connections, New workspace opens with one that
+works.
+
 ## Making a workspace
 
 Owners, admins and editors of the organisation can make workspaces. On **New workspace**:

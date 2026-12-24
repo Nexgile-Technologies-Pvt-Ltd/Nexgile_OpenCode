@@ -604,11 +604,12 @@ async function storePushRights(tx: OrgTx, installationId: string, provider: Toke
  * Repositories that this connection has, and one that was removed had: their rows come back with this connection, so what
  * uses them (projects of Specs, workspaces) goes on, as after a GitHub App was installed again. A host's id holds within one
  * address only; another Git server has none, and there it is the clone address. Of several removed ones the one in use counts.
+ * The webhook of the removed connection reported its pushes, and this one has none yet, so the look (push-look.ts) takes them.
  */
 async function bringBack(tx: OrgTx, installationId: string, provider: TokenProvider, base: NormalisedBase, repos: readonly GitHubRepoInput[]): Promise<void> {
   const rows = repos.map((r) => ({ external_id: r.externalId, clone_url: r.cloneUrl }))
   await tx.named('git_tokens.bring_back')`
-    update repositories r set installation_id = ${installationId}, external_id = back.external_id
+    update repositories r set installation_id = ${installationId}, external_id = back.external_id, push_reported_at = null
     from (
       select distinct on (i.external_id) i.external_id, o.id
       from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as i(external_id text, clone_url text)
