@@ -129,6 +129,22 @@ describe('a contract that an agent reads', () => {
 })
 
 describe('what a spec breaks', () => {
+  test('approved with its breaking changes, a contract breaks nobody any more, and its plan is still named', async () => {
+    const { id, specId, name } = await a.anApi()
+    expect((await a.approveDesign(specId)).status).toBe(200)
+    expect((await a.x.call(a.x.owner, 'POST', `/specs/${specId}/phases/design/reopen`, { reason: 'Totals move to the invoice' })).status).toBe(200)
+    await a.replace(id, shopApi({ without: ['total'] }))
+    const { changes } = await a.compare(id)
+    expect(changes.length).toBeGreaterThan(0)
+    expect((await a.x.call(a.x.owner, 'PUT', `/contracts/${id}/plan`, { version: '3.0', due: day(-30), told: ['Checkout team'], changeIds: changes.map((c) => c.id) })).status).toBe(200)
+    expect((await a.approveDesign(specId)).status).toBe(200)
+
+    const [{ slug, key }] = (await a.x.w.t.admin`select s.slug, p.key from specs s join spec_projects p on p.id = s.project_id where s.id = ${specId}`) as [{ slug: string; key: string }]
+    const { answer, text } = await tool('get_spec_impact', { project: key, spec: slug })
+    expect(answer.apis).toMatchObject([{ breaking: 0, plan: { state: 'none_needed', version: '3.0' } }])
+    expect(text).toContain(`${name}: planned (version 3.0, ${day(-30)}, told: Checkout team).`)
+  })
+
   test('is said without a report too: the changes, whom they touch, and the plan', async () => {
     const first = await a.anApi()
     expect((await a.approveDesign(first.specId)).status).toBe(200)

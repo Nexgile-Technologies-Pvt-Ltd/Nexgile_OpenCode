@@ -93,19 +93,24 @@ const PLAN_WORDS: Record<ImpactApi['plan']['state'], string> = {
 const touchedWords = ({ inside, maybe, outside }: { inside: number; maybe: number; outside: number }): string =>
   [...(inside > 0 ? [`${counted(inside, 'call')} in code`] : []), ...(maybe > 0 ? [`perhaps ${counted(maybe, 'call')} in code`] : []), ...(outside > 0 ? [`${counted(outside, 'caller')} outside`] : [])].join(', ')
 
-/** What the spec's contracts change for those who call them; no lines for a spec without a contract that breaks somebody. */
+const planWords = ({ version, due, told }: Apis[number]['plan']): string => (version === null ? '' : ` (version ${version}, ${due}, told: ${told.join('; ')})`)
+
+/** What the spec's contracts change for those who call them; no lines for a spec without a contract that breaks somebody or has a plan. */
 export function apisText(apis: Apis): string[] {
   const breaking = apis.filter((a) => a.breaking > 0)
-  if (breaking.length === 0) return []
+  // approved with its breaking changes, a contract is what clients are compared with from then on: its plan is still the one they are told
+  const planned = apis.filter((a) => a.breaking === 0 && a.plan.version !== null)
+  const plans = planned.length === 0 ? [] : ['API contracts of the spec with a plan for breaking changes that were approved, and no newer ones:', tag(planned.map((a) => `${a.name}: planned${planWords(a.plan)}.`))]
+  if (breaking.length === 0) return plans
   return [
     'API contracts of the spec that break clients which work today (read_spec_document of the contract names the callers):',
     ...breaking.map((a) => {
       const touched = touchedWords(a)
-      const { state, version, due, told } = a.plan
       return tag([
-        `${a.name}: ${counted(a.breaking, 'breaking change')}. ${a.isKnown ? (touched === '' ? 'No caller is known that they touch.' : `They touch ${touched}.`) : 'Nobody looked for callers yet.'} Plan: ${PLAN_WORDS[state]}${version === null ? '' : ` (version ${version}, ${due}, told: ${told.join('; ')})`}.`,
+        `${a.name}: ${counted(a.breaking, 'breaking change')}. ${a.isKnown ? (touched === '' ? 'No caller is known that they touch.' : `They touch ${touched}.`) : 'Nobody looked for callers yet.'} Plan: ${PLAN_WORDS[a.plan.state]}${planWords(a.plan)}.`,
         ...a.changes.map((c) => `- ${c.message}${c.route === null ? '' : ` (${c.route}${c.routeCount > 1 ? ` and ${counted(c.routeCount - 1, 'more route')}` : ''})`}${touchedWords(c) === '' ? '' : `: ${touchedWords(c)}`}`),
       ])
     }),
+    ...plans,
   ]
 }
