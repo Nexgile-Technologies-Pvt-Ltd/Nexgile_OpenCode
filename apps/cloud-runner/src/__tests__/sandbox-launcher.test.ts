@@ -44,9 +44,9 @@ describe('commandEnv', () => {
     const env = sandboxEnv(paths)
     const binds = env.NEXGILE_SANDBOX_EXTRA_BINDS!.split(':')
     expect(binds).toContain('/run/nexgile/git-credentials.sock')
-    for (const folder of ['.npm', '.gradle', '.m2', '.cargo', 'go', '.local/bin']) expect(binds).toContain(`/data/home/${folder}`)
+    for (const folder of ['.npm', '.gradle', '.m2', '.cargo', 'go', '.local']) expect(binds).toContain(`/data/home/${folder}`)
     // What a program of the runner reads outside a sandbox stays out of a command's reach
-    for (const kept of ['', '/.config', '/.local', '/.local/lib', '/.claude', '/.nexgile', '/.ssh', '/.pi', '/.terminal']) expect(binds).not.toContain(`/data/home${kept}`)
+    for (const kept of ['', '/.config', '/.claude', '/.nexgile', '/.ssh', '/.pi', '/.terminal']) expect(binds).not.toContain(`/data/home${kept}`)
     expect(env.NEXGILE_SANDBOX_BASH_ENV).toBe('/opt/nexgile/etc/commands.sh')
   })
 

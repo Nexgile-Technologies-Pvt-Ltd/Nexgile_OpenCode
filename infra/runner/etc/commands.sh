@@ -1,5 +1,6 @@
-# What every bash of a workspace's commands starts with: BASH_ENV of the agent's commands (session-sandbox.ts), and
-# /etc/profile.d for the terminal's login shell, whose /etc/profile sets a PATH of its own. The workspace's own helpers
+# What every bash of a workspace's commands starts with: BASH_ENV of the agent's commands (session-sandbox.ts),
+# CLAUDE_ENV_FILE of Claude's own Bash tool (agent/options.ts), and /etc/profile.d for the terminal's login shell, whose
+# /etc/profile sets a PATH of its own. The workspace's own helpers
 # come first; what a person or the agent installed in the home folder (tool-folders.ts) comes last, so nothing there can
 # stand in for a program of the image. The runner itself never has those folders on its PATH.
 nexgile_path=":$PATH:"
@@ -11,5 +12,17 @@ for nexgile_dir in .local/bin .cargo/bin go/bin .dotnet .dotnet/tools .bun/bin .
 done
 unset nexgile_path nexgile_dir
 export PATH
+# The image keeps the runner's own Python out of ~/.local/lib; what `pip install --user` puts there is for commands
+unset PYTHONNOUSERSITE
 # node-gyp builds native add-ons with the headers of the image's Node.js; a workspace does not reach nodejs.org
 export npm_config_nodedir="${npm_config_nodedir:-/opt/node}"
+# Java reads no proxy variable. Most commands come with these options (javaProxyOptions in sandbox/backends.ts); Claude's
+# own sandbox sets the variables only.
+if [ -n "${HTTPS_PROXY:-}" ] && [ "${JAVA_TOOL_OPTIONS#*proxyHost}" = "${JAVA_TOOL_OPTIONS:-}" ]; then
+  nexgile_proxy="${HTTPS_PROXY#*://}"
+  nexgile_proxy="${nexgile_proxy##*@}"
+  nexgile_proxy="${nexgile_proxy%%/*}"
+  JAVA_TOOL_OPTIONS="-Dhttp.proxyHost=${nexgile_proxy%:*} -Dhttp.proxyPort=${nexgile_proxy##*:} -Dhttps.proxyHost=${nexgile_proxy%:*} -Dhttps.proxyPort=${nexgile_proxy##*:} -Dhttp.nonProxyHosts=localhost|127.*|[::1] -Daether.transport.http.useSystemProperties=true -Daether.connector.http.useSystemProperties=true ${JAVA_TOOL_OPTIONS:-}"
+  export JAVA_TOOL_OPTIONS
+  unset nexgile_proxy
+fi

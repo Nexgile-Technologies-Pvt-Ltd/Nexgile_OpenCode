@@ -752,6 +752,7 @@ if (sandboxForced) {
     { cloudDenyList, setCloudDenyList, setCloudPathGuardObserver },
     { getExtraCommandEnv },
     { makeToolFolders, toolFolders, COMMANDS_BASH_ENV },
+    { setHostHomeFolders },
   ] = await Promise.all([
     import('./sandbox-launcher.ts'),
     import('@nexgile/shared/sandbox/command-launcher'),
@@ -760,6 +761,7 @@ if (sandboxForced) {
     import('@nexgile/shared/agent/cloud-path-guard'),
     import('@nexgile/shared/agent/extra-env'),
     import('./tool-folders.ts'),
+    import('@nexgile/shared/agent/folder-scope'),
   ])
   makeToolFolders(cfg.homeDir, (folder, error) => logEvent('runner.tool_folder', { result: 'error', folder, reason: error instanceof Error ? error.message : String(error) }, 'warn'))
   const tokenFiles = [cfg.credentialFile, cfg.devTokenFile, cfg.devDataKeyFile].filter((p): p is string => !!p)
@@ -795,6 +797,8 @@ if (sandboxForced) {
     { path: '/run/nexgile-dev', pathClass: 'run', kind: 'tree' },
     ...tokenFiles.map(path => ({ path, pathClass: 'run' as const, kind: 'file' as const })),
   ])
+  // The home folder is the workspace's, not a person's: reading it, or writing where a build keeps its files, asks nothing
+  setHostHomeFolders({ home: cfg.homeDir, writable: [`${cfg.homeDir}/.cache`, ...paths.toolFolders] })
   setCloudPathGuardObserver((refusal) => {
     incrementCounter('runner_file_tool_refused_total', 1, { path_class: refusal.pathClass })
     logEvent('sandbox.file_tool_refused', { tool: refusal.tool, pathClass: refusal.pathClass, ...(refusal.sessionId ? { sessionId: refusal.sessionId } : {}) }, 'warn')

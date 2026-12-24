@@ -20,6 +20,9 @@
  *   stay readable.
  * Plan (Explore) asks too, and blocks only in a session nobody is watching.
  *
+ * A host whose home folder is nobody's own (the cloud runner) names it with `setHostHomeFolders`: reads
+ * there do not ask, nor do writes to the folders its commands may write.
+ *
  * The user widens the scope by trusting the folder, by `allowedWritePaths`
  * (writes), by an allow permission rule, or by "Always Allow" on the prompt,
  * which covers that folder for the rest of the session.
@@ -135,6 +138,25 @@ export function tempFolders(
   return [...folders, ...folders.map(longName)];
 }
 
+export interface HostHomeFolders {
+  /** The home folder: reads there ask nothing. */
+  home: string;
+  /** The folders of it that commands may write: package caches and the tools somebody installed. */
+  writable: readonly string[];
+}
+
+let hostHome: HostHomeFolders | null = null;
+
+/**
+ * The cloud runner's home folder. It holds no person's files, only what builds and tools keep there, so the reason to
+ * confine reads to the connected folders is missing: `cat ~/.gradle/gradle.properties` or looking for a JDK in
+ * `~/.cache` asked in every mode, and a build nobody was watching stopped there. What the runner keeps in it for itself
+ * stays refused by the cloud's own list (cloud-path-guard.ts) and hidden from commands (the sandbox).
+ */
+export function setHostHomeFolders(folders: HostHomeFolders | null): void {
+  hostHome = folders && { home: normalizeFolderPath(folders.home), writable: folders.writable.map(normalizeFolderPath) };
+}
+
 /** The connected folders of a session, normalized. */
 export function connectedFolders(ctx: FolderScopeContext): string[] {
   const folders = [
@@ -155,6 +177,7 @@ export function isInFolderScope(absPath: string, access: ScopeAccess, ctx: Folde
   if (HARMLESS_TARGETS.has(absPath)) return true;
   const target = normalizeFolderPath(absPath);
   if (folders.some(folder => isPathInside(folder, target))) return true;
+  if (hostHome && (access === 'read' ? [hostHome.home] : hostHome.writable).some(folder => isPathInside(folder, target))) return true;
   if (access === 'write') {
     return !!ctx.allowedWritePaths?.length && matchesAllowedWritePath(absPath, ctx.allowedWritePaths);
   }

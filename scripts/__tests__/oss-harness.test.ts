@@ -247,6 +247,8 @@ describe('the runner image', () => {
     const lines = proxyCaDockerfile('nexgile/cloud-runner:dev', 'abc').trim().split('\n')
     expect(lines[0]).toBe('FROM nexgile/cloud-runner:dev')
     expect(lines).toContain('LABEL nexgile.harness.proxy-ca=abc')
+    // Java has its own list of certificates: without this one no Gradle and no Maven downloads anything
+    expect(lines.find(line => line.startsWith('ENV JAVA_TOOL_OPTIONS='))).toContain('-Djavax.net.ssl.trustStore=/etc/ssl/certs/java-cacerts.p12')
     expect(lines.at(-1)).toBe('USER 10001:10001')
   })
 })

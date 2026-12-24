@@ -8,6 +8,7 @@ import { debug } from "../utils/debug";
 import { getProxyEnvVars } from "../config/proxy-env.ts";
 import { getExtraCommandEnv } from "./extra-env.ts";
 import { withoutDeniedEnv } from "../sandbox/command-env.ts";
+import { SANDBOX_BASH_ENV_ENV } from "../sandbox/settings.ts";
 import { MANAGED_ANTHROPIC_AUTH_ENV_KEYS } from "../config/llm-connections.ts";
 import { CLAUDE_AUTH_ENV_KEYS } from "./connection-env-keys.ts";
 import { getGitBashPath } from "../config/storage.ts";
@@ -214,6 +215,10 @@ export function buildClaudeSubprocessEnv(
         // Propagate debug mode from argv flag OR existing env var
         NEXGILE_DEBUG: (process.argv.includes('--debug') || process.env.NEXGILE_DEBUG === '1') ? '1' : '0',
     };
+    // The cloud runner's start file of a command's bash (PATH of the tools in the home folder, Java's proxy). The CLI
+    // reads it before each command of its Bash tool, inside the sandbox; BASH_ENV would reach what it starts outside too.
+    const commandsFile = process.env[SANDBOX_BASH_ENV_ENV];
+    if (commandsFile && env.CLAUDE_ENV_FILE === undefined) env.CLAUDE_ENV_FILE = commandsFile;
     if (connectionEnv) {
         for (const key of CLAUDE_AUTH_ENV_KEYS) delete env[key];
         Object.assign(env, connectionEnv);

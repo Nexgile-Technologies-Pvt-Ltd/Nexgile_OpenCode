@@ -14,9 +14,10 @@ import { posix } from 'node:path'
 export const COMMANDS_BASH_ENV = '/opt/nexgile/etc/commands.sh'
 
 export const TOOL_FOLDERS: readonly string[] = Object.freeze([
-  // Programs a person or the agent installs for themselves, and what they keep (not `.local/lib`: Python of the runner's
-  // document tools would import from it)
-  '.local/bin', '.local/share', '.local/state',
+  // Programs a person or the agent installs for themselves, and what they keep: `~/.local/bin`, `~/.local/share`, a JDK in
+  // `~/.local/jdk`. The runner's own Python does not import from `~/.local/lib` (PYTHONNOUSERSITE in the image, which
+  // `commands.sh` takes away again for commands).
+  '.local',
   // Node.js, Bun and Deno
   '.npm', '.bun', '.yarn', '.deno', '.nvm', '.volta',
   // Java, Kotlin and Scala

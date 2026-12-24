@@ -17,7 +17,7 @@ import { delimiter, dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
 import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
 import { startEgressProxy, type EgressDecision, type EgressProxy } from './egress-proxy.ts';
-import { applyForcedSandboxSettings, egressPortAllowed, isHostAllowed, isSandboxForced, readSandboxSettings, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
+import { applyForcedSandboxSettings, egressPortAllowed, isHostAllowed, isSandboxForced, readSandboxSettings, SANDBOX_BASH_ENV_ENV, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
 import { gitWriteFolders } from './git-folders.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
 
@@ -138,8 +138,6 @@ export interface SessionSandboxOptions {
 export const SANDBOX_EXTRA_HIDDEN_ENV = 'NEXGILE_SANDBOX_EXTRA_HIDDEN';
 /** Path list of paths to bind writable into every session sandbox of this process tree. */
 export const SANDBOX_EXTRA_BINDS_ENV = 'NEXGILE_SANDBOX_EXTRA_BINDS';
-/** The file every bash of a sandboxed command reads first (`BASH_ENV`); the cloud runner sets it, and no process outside a sandbox gets it. */
-export const SANDBOX_BASH_ENV_ENV = 'NEXGILE_SANDBOX_BASH_ENV';
 
 /** The process cap every bubblewrap of this process tree starts under (`SessionSandboxOptions.nproc`). */
 export const SANDBOX_NPROC_ENV = 'NEXGILE_SANDBOX_NPROC';

@@ -66,17 +66,21 @@ export function imageBuildEnv(env: Readonly<Record<string, string | undefined>>,
 }
 
 const PROXY_CA_LABEL = 'nexgile.harness.proxy-ca'
+const JAVA_TRUST_STORE = '/etc/ssl/certs/java-cacerts.p12'
 
 /**
  * One more layer on the runner image, for a cloud session only: a proxy opens every HTTPS connection of its containers
  * and signs it with a certificate of its own, so without that certificate a workspace here can download nothing, neither
- * a package nor a tool, where a real one can.
+ * a package nor a tool, where a real one can. Java has a list of its own, so it gets the same certificates as a file.
  */
 export const proxyCaDockerfile = (image: string, caHash: string): string => `FROM ${image}
 USER 0:0
 COPY proxy-ca.crt /tmp/proxy-ca.crt
-RUN cat /tmp/proxy-ca.crt >> /etc/ssl/certs/ca-certificates.crt && rm /tmp/proxy-ca.crt
+RUN cat /tmp/proxy-ca.crt >> /etc/ssl/certs/ca-certificates.crt && rm /tmp/proxy-ca.crt \\
+ && openssl pkcs12 -export -nokeys -jdktrust anyExtendedKeyUsage -in /etc/ssl/certs/ca-certificates.crt -out ${JAVA_TRUST_STORE} -passout pass:changeit \\
+ && chmod 0644 ${JAVA_TRUST_STORE}
 ENV NODE_USE_SYSTEM_CA=1
+ENV JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStore=${JAVA_TRUST_STORE} -Djavax.net.ssl.trustStoreType=PKCS12 -Djavax.net.ssl.trustStorePassword=changeit"
 LABEL ${PROXY_CA_LABEL}=${caHash}
 USER 10001:10001
 `
@@ -85,7 +89,8 @@ function trustProxyCa(): void {
   const file = PROXY_CA_BUNDLE
   if (!existsSync(file)) return
   const ca = readFileSync(file)
-  const caHash = createHash('sha256').update(ca).digest('hex')
+  // The layer's own lines count too, so an image with an older one gets the new one
+  const caHash = createHash('sha256').update(proxyCaDockerfile(IMAGE, '')).update(ca).digest('hex')
   const has = spawnSync('docker', ['image', 'inspect', IMAGE, '--format', `{{index .Config.Labels "${PROXY_CA_LABEL}"}}`], { encoding: 'utf8' })
   if (has.stdout?.trim() === caHash) return
   say("adding this session's proxy certificate to the runner image")

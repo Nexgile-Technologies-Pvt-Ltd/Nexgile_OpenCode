@@ -362,6 +362,7 @@ ENV NEXGILE_RUNNER_MODE=platform \
     NEXGILE_BUNDLED_ASSETS_ROOT=/app/apps/electron/dist \
     NEXGILE_CONFIG_DIR=/data/config \
     HOME=/data/home \
+    PYTHONNOUSERSITE=1 \
     NEXGILE_WORKSPACE_ROOT=/data/workspace \
     UV_CACHE_DIR=/data/home/.cache/uv \
     NEXGILE_UV=/usr/local/bin/uv \

@@ -20,7 +20,7 @@ import { planClaudeSdkSandbox } from '../claude-sdk.ts'
 import { setCommandEnvRule } from '../command-env.ts'
 import { setCommandLauncher, type LaunchRequest } from '../command-launcher.ts'
 import { SessionSandbox } from '../session-sandbox.ts'
-import { normalizeSandboxSettings, SANDBOX_REQUIRED_ENV } from '../settings.ts'
+import { normalizeSandboxSettings, SANDBOX_BASH_ENV_ENV, SANDBOX_REQUIRED_ENV } from '../settings.ts'
 import { runSkillShellProcess, SKILL_SHELL_NO_LAUNCHER } from '../../skills/skill-shell-process.ts'
 import { forgetHookCommandEnvForTests, hookCommandEnv } from '../../hooks/env-file.ts'
 import { buildClaudeSubprocessEnv, CLI_CONNECTION_ENV_KEYS } from '../../agent/options.ts'
@@ -187,6 +187,21 @@ describe('the Claude CLI\'s environment', () => {
       expect(buildClaudeSubprocessEnv().NEXGILE_RUNNER_MODE_RUN16).toBe('dev')
     } finally {
       delete process.env.NEXGILE_RUNNER_MODE_RUN16
+    }
+  })
+
+  it("names the file the commands of its Bash tool start with, as other commands' bash reads it", () => {
+    const before = process.env[SANDBOX_BASH_ENV_ENV]
+    try {
+      delete process.env[SANDBOX_BASH_ENV_ENV]
+      expect(buildClaudeSubprocessEnv().CLAUDE_ENV_FILE).toBe(process.env.CLAUDE_ENV_FILE as string)
+      process.env[SANDBOX_BASH_ENV_ENV] = '/opt/nexgile/etc/commands.sh'
+      const env = buildClaudeSubprocessEnv()
+      expect(env.CLAUDE_ENV_FILE).toBe(process.env.CLAUDE_ENV_FILE ?? '/opt/nexgile/etc/commands.sh')
+      expect(env.BASH_ENV).toBe(process.env.BASH_ENV as string)
+    } finally {
+      if (before === undefined) delete process.env[SANDBOX_BASH_ENV_ENV]
+      else process.env[SANDBOX_BASH_ENV_ENV] = before
     }
   })
 })

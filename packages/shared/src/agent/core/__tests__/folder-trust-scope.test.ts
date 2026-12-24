@@ -18,7 +18,7 @@ import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
 import type { PermissionMode } from '../../mode-types.ts';
 import { permissionsConfigCache } from '../../permissions-config.ts';
 import { PermissionManager } from '../permission-manager.ts';
-import { getFolderScopeViolation, tempFolders } from '../folder-scope.ts';
+import { getFolderScopeViolation, setHostHomeFolders, tempFolders } from '../folder-scope.ts';
 import { shippedModeFiles } from '../../../modes/prompt-placeholders.ts';
 import { setBundledAssetsRoot } from '../../../utils/paths.ts';
 import { applyGuardedModeCheck } from '../guarded-mode.ts';
@@ -185,6 +185,30 @@ describe('folder confinement (CW-41)', () => {
     // The app docs the system prompt points to stay readable, even with another config folder
     expect(getFolderScopeViolation('Bash', { command: 'cat ~/.nexgile-opencode/docs/permissions.md' }, ctx)).toBeNull();
     expect(getFolderScopeViolation('Read', { file_path: join(homedir(), '.nexgile-opencode', 'credentials.enc') }, ctx)).not.toBeNull();
+  });
+
+  // The cloud runner: its home folder is no person's. A build that read ~/.gradle asked, and with nobody
+  // watching it stopped there.
+  it("a host's own home folder is read without asking, and written where its commands may write", async () => {
+    const ctx = { workingDirectory: project, workspaceRootPath };
+    const home = homedir();
+    const inHome = (path: string) => shellWord(join(home, path));
+    const command = (line: string) => getFolderScopeViolation('Bash', { command: line }, ctx);
+    try {
+      expect(command(`cat ${inHome('.gradle/gradle.properties')}`)).toMatchObject({ access: 'read' });
+      setHostHomeFolders({ home, writable: [join(home, '.gradle'), join(home, '.cache')] });
+      expect(command(`cat ${inHome('.gradle/gradle.properties')} && ls ${shellWord(home)}`)).toBeNull();
+      expect(command(`mkdir -p ${inHome('.cache/tools/jdk')} && tar -xzf ${inHome('.cache/jdk.tgz')} -C ${inHome('.cache/tools/jdk')}`)).toBeNull();
+      expect(getFolderScopeViolation('Write', { file_path: join(home, '.gradle', 'gradle.properties') }, ctx)).toBeNull();
+      // The rest of the home folder and everything outside it still ask
+      expect(command(`echo x > ${inHome('.bunfig.toml')}`)).toMatchObject({ access: 'write' });
+      expect(getFolderScopeViolation('Write', { file_path: join(home, '.config', 'x.json') }, ctx)).toMatchObject({ access: 'write' });
+      expect(command(`echo x > ${systemOutside}/x.txt`)).toMatchObject({ access: 'write' });
+      expect((await decide('Bash', { command: `cat ${inHome('.gradle/gradle.properties')}` }, 'guarded')).type).toBe('allow');
+    } finally {
+      setHostHomeFolders(null);
+    }
+    expect(command(`cat ${inHome('.gradle/gradle.properties')}`)).toMatchObject({ access: 'read' });
   });
 
   // DSK-12: on macOS /var and /tmp are links into /private. The folder resolved to its real path and a new file

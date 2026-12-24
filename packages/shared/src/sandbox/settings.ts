@@ -149,6 +149,13 @@ export function readSandboxSettings(configFile: string = join(CONFIG_DIR, 'confi
 
 /** Set to `1` by the cloud runner's image: the sandbox cannot be turned off. */
 export const SANDBOX_REQUIRED_ENV = 'NEXGILE_SANDBOX_REQUIRED';
+
+/**
+ * Names the file every bash of a sandboxed command reads first (its `BASH_ENV`; the `CLAUDE_ENV_FILE` of the Claude
+ * CLI's Bash tool). The cloud runner sets it, and no process outside a sandbox gets it as its own.
+ */
+export const SANDBOX_BASH_ENV_ENV = 'NEXGILE_SANDBOX_BASH_ENV';
+
 /** Comma-separated hosts the workspace may reach (RUN-09's allow-list, set by PLT-07). */
 export const EGRESS_ALLOWED_DOMAINS_ENV = 'NEXGILE_EGRESS_ALLOWED_DOMAINS';
 /** The fields forced mode fixes; a change to any of them is refused. */
