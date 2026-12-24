@@ -204,6 +204,10 @@ const isConfirmed = (c: Pick<LightCheck, 'confirmedKey' | 'textKey'>) => c.confi
 /** A rule that others confirmed waits for nobody any more, unless the agent proposes something else. */
 const waits = (c: LightCheck) => c.proposed || (c.state === 'waiting' && !isConfirmed(c))
 
+/** An answer about words that somebody changed since. It asks nothing of anybody while it waits as a correction or its open point was decided. */
+const ofOtherWords = (rule: LightCheck, c: LightCheck) =>
+  c.state !== 'waiting' && !waits(c) && !c.settled && c.suggestionStatus !== 'pending' && c.wordingKey !== rule.textKey && c.rightKey !== rule.textKey
+
 interface AskedRule extends Placed {
   checks: LightCheck[]
   confirmed: boolean
@@ -232,8 +236,8 @@ async function askedRules(tx: OrgTx, projectId: string, by: 'me' | 'everyone', u
         checks,
         confirmed,
         waiting: checks.some(waits),
-        // too few said right, and everybody else who was asked cannot say
-        nobody: !confirmed && !verdict.enough && checks.every((c) => c.state === 'unknown' || c.state === 'not_mine' || verdict.right.includes(c)),
+        // too few said right, and everybody else who was asked cannot say, or spoke of words that the rule no longer has
+        nobody: !confirmed && !verdict.enough && checks.every((c) => c.state === 'unknown' || c.state === 'not_mine' || verdict.right.includes(c) || ofOtherWords(rule, c)),
         // nobody said what is right, or what they said is not waiting in the document
         wrong: !confirmed && !settled && verdict.wrong.length > 0 && !verdict.wrong.some((c) => c.suggestionStatus === 'pending'),
         disagree: verdict.disagree && !settled,

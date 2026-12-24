@@ -762,6 +762,30 @@ describe('two people', () => {
     expect((await rulesOf(project, '?show=nobody')).items.map((i) => [i.rule.ref, i.checks.map((x) => x.state).sort()])).toEqual([['REQ-BIL-001', ['not_mine', 'not_mine', 'unknown']]])
     for (const passTo of [P.cleo.userId, P.viewer.userId, P.stranger.userId, P.outsider.userId, crypto.randomUUID()]) expect(answered(await put(project, P.cleo, got[0]!.id, { answer: 'not_mine', passTo }))).toEqual([400, 'validation_failed'])
   })
+
+  test('a rule that somebody changed after the answers is listed for the sender, for nobody is asked about its new words', async () => {
+    const project = await aProject()
+    const doc = await aFeature(project)
+    await sent(project, { areas: [to(doc, P.anna, P.ben)], needed: 2 })
+    const listed = async () => [(await progress(project)).attention.nobody, (await rulesOf(project, '?show=nobody')).items.map((i) => i.rule.ref)]
+    await sayOf(project, P.anna, 'REQ-BIL-001', { answer: 'right' })
+    await write(doc, FEATURE(RULES[0].replace('5 days', '6 days'), RULES[1], RULES[2]))
+    // Ben is still asked, and reads the new words
+    expect(await listed()).toEqual([0, []])
+    expect((await sayOf(project, P.ben, 'REQ-BIL-001', { answer: 'right' })).confirmed).toBe(false)
+    expect(await listed()).toEqual([1, ['REQ-BIL-001']])
+    // sent to Anna again it waits for her, and her answer completes it
+    expect(await sent(project, { areas: [to(doc, P.anna)] })).toMatchObject({ sent: 1 })
+    expect(await listed()).toEqual([0, []])
+    expect((await sayOf(project, P.anna, 'REQ-BIL-001', { answer: 'right' })).confirmed).toBe(true)
+    // a correction that waits in the document is somebody's to decide; what an editor rejects and rewords is not
+    const out = await sayOf(project, P.ben, 'REQ-BIL-002', { answer: 'wrong', right: `The ${SECRET} pays at most 45 euros.` })
+    await sayOf(project, P.anna, 'REQ-BIL-002', { answer: 'unknown' })
+    expect(await listed()).toEqual([0, []])
+    expect((await decide(out.check.suggestion!.id, 'reject')).status).toBe(200)
+    await write(doc, FEATURE(RULES[0].replace('5 days', '6 days'), RULES[1].replace('40', '42'), RULES[2]))
+    expect(await listed()).toEqual([1, ['REQ-BIL-002']])
+  })
 })
 
 describe('at the same moment', () => {

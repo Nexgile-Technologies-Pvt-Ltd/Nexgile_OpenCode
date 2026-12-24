@@ -116,7 +116,8 @@ needs nothing more: it leaves the list, and leads to the decision. An answer giv
 ## Who is asked and no longer there
 
 A rule that needs somebody else to answer is listed as such: everybody who was asked does not know, or said that it is not
-their area, or only one of the two people it needs said that it is right. So
+their area, only one of the two people it needs said that it is right, or somebody changed the rule after they answered: send it
+to them again, for an answer is about words. So
 are rules that wait for somebody who left the project, may not suggest there any more, or whose account is gone. The
 sender passes them on to somebody else, or takes them back. Passing on moves what waits; what a person answered stays
 theirs, and who has a rule already is not asked twice.
