@@ -83,10 +83,14 @@ export function playwrightCdpTarget(page: Page): CdpTarget {
 /** The last title read for each page (Playwright reads it with a round trip). */
 const titles = new WeakMap<Page, string>()
 
+/** What Playwright answers in place of a title while another page is on its way: its own words, no page's title. */
+const PLAYWRIGHT_LOADING = /^Loading [a-z][a-z0-9+.-]*:\S*$/i
+
 /** Read the page's title now, for the CDP target's synchronous `title()`. */
 export async function refreshTitle(page: Page): Promise<string> {
   try {
     const title = await page.title()
+    if (PLAYWRIGHT_LOADING.test(title)) return titles.get(page) ?? ''
     titles.set(page, title)
     return title
   } catch {

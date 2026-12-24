@@ -783,6 +783,15 @@ describe('BrowserPaneManager', () => {
     expect(contents.loadURL).toHaveBeenCalledWith('http://localhost:3000')
   })
 
+  it('navigate answers a load that was given up with a note, not an error', async () => {
+    manager.createInstance('nav-stopped')
+    const contents = (manager as any).instances.get('nav-stopped').pageView.webContents
+    contents.loadURL.mockImplementationOnce(async () => { throw new Error("ERR_ABORTED (-3) loading 'http://localhost:3000/'") })
+    expect(await manager.navigate('nav-stopped', 'localhost:3000')).toMatchObject({
+      notes: ['The page of localhost:3000 is not shown: it was stopped, another address was opened before it had loaded, or its answer was no page.'],
+    })
+  })
+
   it('navigate treats plain text as search query', async () => {
     manager.createInstance('nav-2')
     await manager.navigate('nav-2', 'craft agents browser tools')

@@ -26,3 +26,21 @@ export function loadFailure(address: string, message: string): string | null {
   const say = FAILURES.find(([known]) => known.test(code))?.[1] ?? ((h: string) => `${h} could not be opened`)
   return `${say(host)} (net::${code}).`
 }
+
+/**
+ * What a load that was given up says (`ERR_ABORTED`), to the agent: the browser shows another page and nothing went wrong, so
+ * it is a note and no error, as Chrome says nothing either. Null: it was not given up.
+ */
+export function loadGivenUp(address: string, message: string, stopped = false): string | null {
+  const replaced = /is interrupted by another navigation to (?!"?chrome-error:)/.test(message)
+  if (!replaced && !/\bERR_ABORTED\b/.test(message)) return null
+  const host = URL.canParse(address) ? new URL(address).host || address : address
+  return stopped
+    ? loadStopped(address)
+    : `The page of ${host} is not shown: it was stopped, another address was opened before it had loaded, or its answer was no page.`
+}
+
+/** What a load that the person stopped says to the agent: what had arrived is shown, or else the page before it. */
+export function loadStopped(address: string): string {
+  return `Loading ${URL.canParse(address) ? new URL(address).host || address : address} was stopped before it was done.`
+}

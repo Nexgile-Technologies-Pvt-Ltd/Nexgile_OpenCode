@@ -6,7 +6,7 @@
  */
 
 import { BrowserWindow, screen } from 'electron'
-import { loadFailure } from '@nexgile/shared/utils/load-failure'
+import { loadFailure, loadGivenUp } from '@nexgile/shared/utils/load-failure'
 import { typedHostAddress, typedSearchAddress } from '@nexgile/shared/utils/typed-address'
 import { mainLog } from '../logger'
 import type { BrowserPaneManager } from '../browser-pane-manager'
@@ -68,7 +68,10 @@ export async function navigate(this: BrowserPaneManager, id: string, url: string
       const redirected = this.checkSitePolicy(failure.url, instance)
       if (!redirected.allowed) throw new SitePolicyBlockedError(failure.url, redirected)
     }
-    const said = loadFailure(normalizedUrl, error instanceof Error ? error.message : String(error))
+    const message = error instanceof Error ? error.message : String(error)
+    const givenUp = loadGivenUp(normalizedUrl, message)
+    if (givenUp) return { url: instance.currentUrl, title: instance.title, notes: [...notes, givenUp] }
+    const said = loadFailure(normalizedUrl, message)
     throw said ? new Error(said) : error
   } finally {
     if (timeoutHandle) {

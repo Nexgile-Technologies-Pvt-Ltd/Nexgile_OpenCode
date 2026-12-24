@@ -167,6 +167,14 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
           case '/spa': return html(`<title>Records</title><a id="dead" href="http://127.0.0.1:${url.searchParams.get('to')}/late">Late</a><button id="next" onclick="history.pushState(null, '', '/late'); setTimeout(() => { document.title = 'Late registrations' }, 50)">Next</button>`)
           case '/a11y': return html(`<title>A11y</title><main><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><button></button></main>`)
           case '/nothing': return new Response(null, { status: 204 })
+          case '/silent': return Bun.sleep(8_000).then(() => new Response('too late'))
+          case '/begun': return new Response(new ReadableStream({
+            async start(controller) {
+              controller.enqueue(new TextEncoder().encode(`<!doctype html><title>Begun</title><h1>Begun</h1>${' '.repeat(4_000)}`))
+              await Bun.sleep(8_000)
+              controller.close()
+            },
+          }), { headers: { 'content-type': 'text/html' } })
           case '/file-escape': return html(`<title>Escape</title><a id="out" href="file:///etc/hostname">file</a>`)
           default: return new Response('not found', { status: 404 })
         }
@@ -339,6 +347,35 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
       expect({ link, url: shown().url, loading: shown().isLoading }).toEqual({ link, url: `${origin}/spa?to=${closed}`, loading: false })
     }
     await manager.shutdown()
+  })
+
+  test('a load that is stopped, replaced or answered without a page is a note, not an error', async () => {
+    const id = await manager.createForSessionAsync('chat-stopped')
+    const host = origin.slice('http://'.length)
+    await manager.navigate(id, `${origin}/`)
+    const stopped = [`Loading ${host} was stopped before it was done.`]
+    // Nothing had arrived: the page before it stays
+    const silent = manager.navigate(id, `${origin}/silent`)
+    await Bun.sleep(500)
+    manager.stop(id)
+    expect(await silent).toEqual({ url: `${origin}/`, title: 'Fixture shop', notes: stopped })
+    // A page that had begun stays as far as it came, and the answer does not wait for the end of it
+    const began = Date.now()
+    const begun = manager.navigate(id, `${origin}/begun`)
+    await waitFor(() => manager.listInstances().find(info => info.id === id)?.title === 'Begun')
+    manager.stop(id)
+    expect(await begun).toEqual({ url: `${origin}/begun`, title: 'Begun', notes: stopped })
+    expect(Date.now() - began).toBeLessThan(4_000)
+    expect(manager.listInstances().find(info => info.id === id)!.isLoading).toBe(false)
+    // An answer without a page, and an address that another one replaced
+    const notShown = [`The page of ${host} is not shown: it was stopped, another address was opened before it had loaded, or its answer was no page.`]
+    await manager.navigate(id, `${origin}/`)
+    expect(await manager.navigate(id, `${origin}/nothing`)).toEqual({ url: `${origin}/`, title: 'Fixture shop', notes: notShown })
+    const first = manager.navigate(id, `${origin}/silent`)
+    await Bun.sleep(300)
+    expect(await manager.navigate(id, `${origin}/recorded`)).toMatchObject({ url: `${origin}/recorded` })
+    expect((await first).notes).toEqual(notShown)
+    manager.destroyForSession('chat-stopped')
   })
 
   test('navigate, snapshot and the desktop\'s address rules', async () => {

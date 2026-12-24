@@ -51,7 +51,7 @@ import {
   visibleCrop,
 } from '@nexgile/server-core/browser/page-picker'
 import type { SitePolicyDecision } from '@nexgile/shared/config/browser-site-policy'
-import { loadFailure } from '@nexgile/shared/utils/load-failure'
+import { loadFailure, loadGivenUp, loadStopped } from '@nexgile/shared/utils/load-failure'
 import { typedHostAddress, typedSearchAddress } from '@nexgile/shared/utils/typed-address'
 import {
   getWorkspaceAllowedDirs,
@@ -2378,7 +2378,10 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     const instance = this.instances.get(id)
     const live = instance?.live
     if (!instance || !live) return
+    const navigation = live.navigation
+    if (navigation) navigation.stopped = true
     void live.scripts.send('Page.stopLoading').then(() => {
+      navigation?.end()
       // A page that had begun to show sends no load event once it was stopped
       if (instance.live !== live || !live.loading) return
       live.loading = false
@@ -2757,10 +2760,21 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         const all = [...notes, ...(result.notes ?? [])]
         return all.length > 0 ? { ...result, notes: all } : result
       }
+      // A load that was given up is no failure: the browser shows what it showed, or what had arrived
+      const stays = async (note: string) => {
+        instance.title = await refreshTitle(live.page)
+        this.emitStateChange(instance)
+        return withNotes({ url: instance.url, title: instance.title, notes: [note] })
+      }
       let response: import('playwright-core').Response | null = null
       const errorPage = watchForErrorPage(live.page)
+      // Stop: a page that had begun to show sends no load event any more, and one that had not is given up
+      const navigation: NonNullable<LivePage['navigation']> = { stopped: false, end: () => {} }
+      const ended = new Promise<null>((resolve) => { navigation.end = () => resolve(null) })
+      live.navigation = navigation
       try {
-        response = await withTimeout(live.page.goto(normalized, { waitUntil: 'load', timeout: 0 }), NAVIGATION_TIMEOUT_MS, `Navigation to "${normalized}" timed out after ${NAVIGATION_TIMEOUT_MS / 1000}s`)
+        const load = live.page.goto(normalized, { waitUntil: 'load', timeout: 0 })
+        response = await withTimeout(Promise.race([load, ended]), NAVIGATION_TIMEOUT_MS, `Navigation to "${normalized}" timed out after ${NAVIGATION_TIMEOUT_MS / 1000}s`)
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         if (/Download is starting/i.test(message)) {
@@ -2779,10 +2793,14 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         }
         const words = this.whyNotLoaded(normalized, message)
         if (words) throw new Error(words)
+        const givenUp = loadGivenUp(normalized, message, navigation.stopped)
+        if (givenUp) return await stays(givenUp)
         throw error
       } finally {
         errorPage.dispose()
+        if (live.navigation === navigation) live.navigation = undefined
       }
+      if (navigation.stopped) return stays(loadStopped(normalized))
       if (live.refusedNavigation) throw new Error(live.refusedNavigation)
       // A plain-HTTP page the gateway refused comes back as its refusal page
       const headers = response?.headers() ?? {}

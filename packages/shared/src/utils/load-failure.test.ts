@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { loadFailure } from './load-failure.ts'
+import { loadFailure, loadGivenUp } from './load-failure.ts'
 
 describe('loadFailure', () => {
   test('says what happened and to which host, without the words of the program', () => {
@@ -13,5 +13,21 @@ describe('loadFailure', () => {
   test('is nothing for a load that another one replaced, and for another error', () => {
     expect(loadFailure('http://a.test/', 'net::ERR_ABORTED at http://a.test/')).toBeNull()
     expect(loadFailure('http://a.test/', 'Navigation to "http://a.test/" timed out after 30s')).toBeNull()
+  })
+})
+
+describe('loadGivenUp', () => {
+  test('is a note for a load that was stopped, replaced or answered without a page', () => {
+    const aborted = 'goto: net::ERR_ABORTED at http://a.test:81/x\nCall log:\n  - navigating to "http://a.test:81/x"'
+    expect(loadGivenUp('http://a.test:81/x', aborted, true)).toBe('Loading a.test:81 was stopped before it was done.')
+    expect(loadGivenUp('http://a.test:81/x', aborted)).toBe('The page of a.test:81 is not shown: it was stopped, another address was opened before it had loaded, or its answer was no page.')
+    expect(loadGivenUp('http://a.test/', "ERR_ABORTED (-3) loading 'http://a.test/'")).toStartWith('The page of a.test is not shown')
+    expect(loadGivenUp('http://a.test/', 'Navigation to "http://a.test/" is interrupted by another navigation to "http://b.test/"')).toStartWith('The page of a.test is not shown')
+  })
+
+  test('is nothing for a load that failed', () => {
+    expect(loadGivenUp('http://a.test/', 'net::ERR_CONNECTION_REFUSED at http://a.test/')).toBeNull()
+    expect(loadGivenUp('http://a.test/', 'net::ERR_CONNECTION_ABORTED at http://a.test/')).toBeNull()
+    expect(loadGivenUp('http://a.test/', 'Navigation to "http://a.test/" is interrupted by another navigation to "chrome-error://chromewebdata/"')).toBeNull()
   })
 })

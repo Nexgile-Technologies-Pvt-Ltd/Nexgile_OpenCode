@@ -85,6 +85,8 @@ export interface LivePage {
   lastNetworkActivityAt: number
   /** A main-frame navigation is under way (no verdict on a security challenge mid-load). */
   loading: boolean
+  /** The running `navigate`: Stop marks it and ends its wait. */
+  navigation?: { stopped: boolean; end(): void }
   /** Why the network refused where the current navigation redirected to, for `navigate`'s error. */
   refusedNavigation?: string
   /** The address whose "Site blocked" page the main frame shows (the site rules refused it). */
