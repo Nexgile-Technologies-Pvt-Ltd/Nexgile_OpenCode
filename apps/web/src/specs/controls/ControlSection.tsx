@@ -124,7 +124,11 @@ function ProofRow({ client, params, proof: p, at, mayEdit, onDone }: { client: D
   const renew = () => {
     setTried(true)
     if (dayFault(day, todayUtc())) return document.getElementById(`${id}-day`)?.focus()
-    void run(async () => onDone(await client.call('specs.controlProofs.update', { params: { ...params, proofId: p.id }, body: { revision: p.revision, goodUntil: day } }), 'specs.controls.proof.renewed'))
+    void run(async () => {
+      const now = await client.call('specs.controlProofs.update', { params: { ...params, proofId: p.id }, body: { revision: p.revision, goodUntil: day } })
+      begin(null)
+      onDone(now, 'specs.controls.proof.renewed')
+    })
   }
   const button = 'h-7 px-2 text-label-sm'
   return (
