@@ -162,9 +162,12 @@ export async function compareFeature(code: FeatureCode, trees: TwoTrees, evidenc
 // ── the project ─────────────────────────────────────────────────────────────
 
 /** The evidence of the features in a repository, as it stands after `followEvidence`. */
+/** Evidence `r` of a rule that stands in its document: not of one that is gone, nor of words that are only suggested. */
+const EVIDENCE_NOW = (tx: OrgTx) => tx.fragment`r.org_id = x.org_id and r.id = x.source_id and r.removed_at is null and r.anchor_gone_at is null and r.activated_at is not null`
+
 const evidenceOf = (tx: OrgTx, projectId: string, repositoryId: string) => tx.named('specs.feature_rechecks.evidence')<Evidence>`
   select r.document_id as "documentId", x.state, x.path, x.now_path as "nowPath", coalesce(x.lines, '') as lines, x.changed_at as "changedAt"
-  from requirement_source_code x join requirement_sources r on r.org_id = x.org_id and r.id = x.source_id and r.removed_at is null
+  from requirement_source_code x join requirement_sources r on ${EVIDENCE_NOW(tx)}
     join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null and d.retired_at is null
   where x.org_id = ${tx.orgId} and x.project_id = ${projectId} and x.repository_id = ${repositoryId} and x.state in ('checked', 'changed', 'gone')`
 
@@ -391,7 +394,7 @@ async function featuresOfRepositories(tx: OrgTx, projectId: string): Promise<Map
 async function evidenceCounts(tx: OrgTx, projectId: string): Promise<Map<string, { found: number; lost: number }>> {
   const rows = await tx.named('specs.feature_rechecks.evidence_counts')<{ documentId: string; found: number; lost: number }>`
     select r.document_id as "documentId", count(*) filter (where x.state = 'checked')::int as found, count(*) filter (where x.state in ('changed', 'gone'))::int as lost
-    from requirement_source_code x join requirement_sources r on r.org_id = x.org_id and r.id = x.source_id and r.removed_at is null
+    from requirement_source_code x join requirement_sources r on ${EVIDENCE_NOW(tx)}
     where x.org_id = ${tx.orgId} and x.project_id = ${projectId} group by 1`
   return new Map(rows.map((r) => [r.documentId, r]))
 }

@@ -736,6 +736,22 @@ test('the prompt: what changed and nothing else; findings become suggestions, wi
   expect((await latest(s)).recheck!.items[0]!.findings.map((x) => x.suggestion!.status)).toEqual(['accepted', 'accepted', 'accepted'])
 })
 
+test('the evidence of a rule that is gone from the document counts no more', async () => {
+  const s = await scene()
+  const at = (name: string) => `${s.dir}/${name}.ts`
+  await commit('github', { [at('kept')]: code('kept'), [at('removed')]: code('removed') })
+  const f = await aFeature(s)
+  await evidence(f.id, f.ref(1), at('kept'), 3)
+  await evidence(f.id, f.ref(2), at('removed'), 11, 12)
+  await push('github', { [at('removed')]: null })
+  const first = await look(s)
+  expect(first.items).toMatchObject([{ verdict: 'changed', evidence: { found: 1, lost: 1 } }])
+  script = (prompt) => answer({ rules: askedOf(prompt).map((rule) => (rule === 2 ? { rule, verdict: 'gone', why: 'Its file is gone.' } : { rule, verdict: 'right' })) })
+  await start(s, first)
+  await decide((await suggestionsOf(f.id))[0]!.id, 'accept')
+  expect((await look(s)).items).toMatchObject([{ verdict: 'unchanged', evidence: { found: 1, lost: 0 } }])
+})
+
 test('a rule that gets other words keeps its evidence when the agent names lines it had already and that did not change', async () => {
   const s = await scene()
   const path = `${s.dir}/fee.ts`
