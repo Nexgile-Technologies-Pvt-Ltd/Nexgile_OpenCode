@@ -158,6 +158,11 @@ describe('refusals', () => {
     })
   })
 
+  test('a newer export keeps the columns that tell the rows apart, so nobody is told to choose one more', () => {
+    const { key, values } = tablesProblem(refused(422, 'config_table_refused', { reason: 'key_not_unique', rows: [2, 3] }), 'settings', true)
+    expect(en(key, values)).toBe('These rows of the file are the same in the columns that tell the rows of this table apart: 2, 3. Export each row once. To choose other columns, remove the table and import it anew.')
+  })
+
   test('a newer reason than this page knows, and everything else that can stand in the way', () => {
     expect(said(refused(422, 'config_table_refused', { reason: 'something_new' }))).toBe('This file cannot be imported.')
     expect(said(refused(409, 'conflict', { reason: 'name_taken', tableId: TABLE }))).toStartWith('This project has a table of this name')

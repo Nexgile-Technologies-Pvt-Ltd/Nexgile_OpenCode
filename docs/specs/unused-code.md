@@ -78,8 +78,8 @@ echo 'Method,Path,Calls' > calls.csv
 awk '{ gsub(/"/, "", $6); sub(/\?.*/, "", $7); n[$6 "," $7]++ } END { for (k in n) print k "," n[k] }' access.log >> calls.csv
 ```
 
-Numbers and ids inside an address may stay as they are: `/orders/1047` is a call of `/orders/:id`. Names that look like personal data,
-such as an address with an email address in it, are not taken over, and the page says how many.
+Numbers and ids inside an address may stay as they are: `/orders/1047` is a call of `/orders/:id`, and an email address in it becomes
+`{…}` too. Names that look like personal data are not taken over, and the page says how many.
 
 | | At most |
 | --- | --- |

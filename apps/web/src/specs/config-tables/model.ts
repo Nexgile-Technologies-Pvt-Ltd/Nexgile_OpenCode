@@ -256,8 +256,12 @@ const REFUSED_OF: Readonly<Partial<Record<ConfigTableKind, Partial<Record<Config
   },
 }
 
-/** The words for a file or an import that was refused, and for everything else that can stand in the way. `kind`: of a list of feature flags or a plan of batch jobs some are said otherwise. */
-export function tablesProblem(error: unknown, kind: ConfigTableKind = 'settings'): SpecsProblem {
+/**
+ * The words for a file or an import that was refused, and for everything else that can stand in the way. `kind`: of a list of
+ * feature flags or a plan of batch jobs some are said otherwise. `again`: a newer export keeps the columns that tell the rows
+ * apart, so nobody can choose one more there.
+ */
+export function tablesProblem(error: unknown, kind: ConfigTableKind = 'settings', again = false): SpecsProblem {
   if (error instanceof FileGone) return { key: 'specs.configTables.refused.fileGone' }
   const code = codeOf(error)
   const details = detailsOf(error)
@@ -266,7 +270,7 @@ export function tablesProblem(error: unknown, kind: ConfigTableKind = 'settings'
     const list = (name: string) => (Array.isArray(details[name]) ? (details[name] as unknown[]) : [])
     const day = detailString(error, 'takenOn')
     return {
-      key: reason && Object.hasOwn(REFUSED, reason) ? (REFUSED_OF[kind]?.[reason as ConfigTableRefusal] ?? REFUSED[reason as ConfigTableRefusal]) : 'specs.configTables.errors.refused',
+      key: reason === 'key_not_unique' && kind === 'settings' && again ? 'specs.configTables.refused.keyNotUniqueAgain' : reason && Object.hasOwn(REFUSED, reason) ? (REFUSED_OF[kind]?.[reason as ConfigTableRefusal] ?? REFUSED[reason as ConfigTableRefusal]) : 'specs.configTables.errors.refused',
       values: {
         count: formatNumber(detailNumber(error, 'count') ?? 0),
         max: formatNumber(detailNumber(error, 'max') ?? 0),

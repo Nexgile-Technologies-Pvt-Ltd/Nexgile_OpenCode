@@ -59,7 +59,7 @@ export function ImportTableDialog({ orgId, projectId, client, before, kind: ofNe
   const id = useId()
   const kind = before?.kind ?? ofNew
   const words = IMPORT_WORDS[kind]
-  const problemOf = (error: unknown) => tablesProblem(error, kind)
+  const problemOf = (error: unknown) => tablesProblem(error, kind, !!before)
   const [today] = useState(() => todayOf(new Date()))
   const input = useRef<HTMLInputElement>(null)
   const [read, setRead] = useState<Read | null>(null)

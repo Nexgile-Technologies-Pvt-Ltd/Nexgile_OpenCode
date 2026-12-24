@@ -43,7 +43,7 @@ export interface FlagFile {
 
 const ON = /^(?:on|true|yes|y|1|enabled?|active|activated|live|an|ein|ja|wahr|aktiv|aktiviert|x|✓|✔)$/i
 const OFF = /^(?:off|false|no|n|0|disabled?|inactive|deactivated|aus|nein|falsch|inaktiv|deaktiviert|✗|✘)$/i
-const RULE = /^(?:rules?|targeted|targeting|conditional|conditions?|regeln?|bedingt)\b\s*[:=–-]?\s*(.*)$/i
+const RULE = /^(?:(?:by )?(?:a )?rules?|targeted|targeting|conditional|conditions?|regeln?|bedingt)\b\s*[:=–-]?\s*(.*)$/i
 const PART = /^(?:share|partial|partly|partially|rollout|percentage|anteil|teilweise)$/i
 const SHARE = /^(?:(?:on|enabled|active|an|aktiv)\s*(?:for|at|bei|für|:)?\s*)?(\d{1,3}(?:[.,]\d+)?)\s*(?:%|percent|pct|prozent)(?:\s+(?:of|der|von)\b.*)?$/i
 

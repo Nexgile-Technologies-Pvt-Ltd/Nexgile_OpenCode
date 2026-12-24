@@ -11813,6 +11813,7 @@
   "specs.configTables.refused.keyEmpty": "A row needs a value in each column that tells the rows apart. It is empty in these rows of the file: {{rows}}.",
   "specs.configTables.refused.keyMissing": "The column {{column}} tells the rows of this table apart, but it is not in this file or is left out.",
   "specs.configTables.refused.keyNotUnique": "These rows of the file are the same in the columns that tell the rows apart: {{rows}}. Choose one more column.",
+  "specs.configTables.refused.keyNotUniqueAgain": "These rows of the file are the same in the columns that tell the rows of this table apart: {{rows}}. Export each row once. To choose other columns, remove the table and import it anew.",
   "specs.configTables.refused.mustLeaveOut": "These columns cannot be stored: {{columns}}. They hold personal data that this organisation never keeps, or secrets.",
   "specs.configTables.refused.mustLeaveOut_personalSpace": "These columns cannot be stored: {{columns}}. They hold personal data that is never kept in your personal space, or secrets.",
   "specs.configTables.refused.noRows": "There are no rows below the names of the columns.",

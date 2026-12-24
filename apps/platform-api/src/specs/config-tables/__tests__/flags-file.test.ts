@@ -31,6 +31,8 @@ describe('words', () => {
     expect(stateOfWord('partial').state).toEqual({ state: 'share', percent: null })
     expect(stateOfWord('rule: country = AT')).toEqual({ state: { state: 'rule' }, detail: 'country = AT' })
     expect(stateOfWord('targeted')).toEqual({ state: { state: 'rule' }, detail: '' })
+    // As the page itself calls it
+    for (const word of ['by a rule', 'By rule']) expect(stateOfWord(word)).toEqual({ state: { state: 'rule' }, detail: '' })
     for (const word of ['see the wiki', '?', 'maybe', '120 %', '-1', 'on hold', 'official', 'online soon', '20', 'ruler', 'not on']) expect([word, stateOfWord(word)]).toEqual([word, { state: { state: 'unknown' }, detail: word }])
     expect(stateOfWord('')).toEqual({ state: { state: 'unknown' }, detail: '' })
   })
