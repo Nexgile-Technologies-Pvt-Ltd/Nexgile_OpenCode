@@ -92,9 +92,11 @@ What a person types is read in two parts: the filters, then the words.
 Filters that cannot all hold (`in:documents status:done`) find nothing.
 
 **Order.** A work item key typed alone (`NEX-12`) puts that item first; a spec slug typed alone (`sign-in`) puts that
-spec's documents first (their opening section is found even when the slug is not in the text). A spec whose name holds
-every typed word, each from the beginning of a word on, comes first too, at most three of them, each with its first
-document: so a new spec is found while its documents are still empty. Then come chunks whose
+spec's documents first (their opening section is found even when the slug is not in the text). A spec, a feature or
+another document of the project (Design, Product, Steering) whose name holds every typed word, each from the beginning
+of a word on, comes first too: at most three of them, the shortest name first, each with its first passage. So a new
+document is found while it is still empty, and an exact name stands above texts that only mention it. With `kind:` only
+the project's own documents of that kind count, and the built-in skills come first only with `kind:skill`. Then come chunks whose
 heading path, or work item title, holds the words, then the rest by `ts_rank_cd` (a heading counts more than the body,
 an exact word more than a stemmed one).
 

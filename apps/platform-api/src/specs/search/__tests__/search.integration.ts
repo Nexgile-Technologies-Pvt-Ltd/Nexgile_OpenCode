@@ -360,6 +360,24 @@ describe('words and filters (AC2, AC3)', () => {
     expect(new Set(seen).size).toBe(seen.length)
   })
 
+  test("a feature or another document of the project's own is found first by its name, before longer names and before texts that say it more often", async () => {
+    const own = await aProject({ spec: 'Payments' })
+    const make = (body: Parameters<typeof createProjectDoc>[4]) => w.t.db.withOrg(A, (tx) => createProjectDoc(tx, sctx, { userId: owner.userId, source: 'person' }, own.projectId, body), { userId: owner.userId })
+    const feature = await make({ kind: 'feature', name: 'vanadium-limits', title: 'Vanadium limits', markdown: '# Limits\n\n## Rules\n\nAt most 60 are kept.\n' })
+    const design = await make({ kind: 'system_design', scope: 'service', name: 'vanadium-limits-design', title: 'Vanadium limits design' })
+    await writeDoc(A, design.id, '# Vanadium limits design\n\n## Vanadium limits\n\nThe vanadium limits are read from a table.\n', 'read from a table')
+    await writeDoc(A, own.docs.requirements!, '# Requirements\n\n## Vanadium limits\n\nVanadium limits, vanadium limits.\n', 'vanadium limits.')
+    const names = async (q: string) => [...new Set((await found(owner, q, { projectId: own.projectId })).items.map((r) => r.documentId))]
+    for (const q of ['vanadium limits', '"Vanadium limits"', 'limits vanadium', 'vanadium-limits']) expect((await names(q))[0]).toBe(feature.id)
+    expect((await names('vanadium limits')).slice(0, 2)).toEqual([feature.id, design.id])
+    // A filter keeps to its kinds
+    expect((await names('kind:design vanadium limits'))[0]).toBe(design.id)
+    expect(await names('kind:feature vanadium limits')).toEqual([feature.id])
+    // Every project has the built-in skills: their names are no reason to come first
+    await writeDoc(A, design.id, '# Vanadium limits design\n\n## Old specs\n\nCompare old specs with this page.\n', 'Compare old specs')
+    expect((await names('old specs'))[0]).toBe(design.id)
+  })
+
   test('pages: a cursor to the next page, no result twice, the last page without a cursor', async () => {
     const seen: string[] = []
     let cursor: string | null = null
