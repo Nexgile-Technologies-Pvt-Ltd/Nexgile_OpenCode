@@ -256,7 +256,7 @@ export default function HooksSettingsPage() {
     </li>
   )
 
-  const renderScope = (scope: 'global' | 'project', list: HookItem[], file: { exists: boolean } | undefined, first: boolean) => {
+  const renderScope = (scope: 'global' | 'project', list: HookItem[], file: { path: string; exists: boolean } | undefined, first: boolean) => {
     const exists = !!file?.exists
     const issues = (data?.issues ?? []).filter(issue => issue.scope === scope)
     return (
@@ -282,6 +282,7 @@ export default function HooksSettingsPage() {
             )}
           </div>
         </div>
+        {file && <span className="text-label-sm text-tertiary font-mono break-all">{file.path}</span>}
         {scope === 'project' && settings?.projectHooksAllowed === false && (
           <div className="border-l-2 border-warning pl-3 text-label-sm text-secondary" data-testid="hooks-policy-disabled">
             {t('settings.hooks.policyDisabled')}
