@@ -26,7 +26,8 @@ Where the page has an **Email** field ([ADR 0013](../adr/0013-email-sign-in.md))
 password:
 
 1. Type your email address and press **Continue with email**. A sign-in code of 8 digits comes by email. On the local
-   stack no email is sent: it is written to the folder of the `log` email provider ([notifications.md](notifications.md)).
+   stack no email leaves the machine: read it in Mailpit at `http://localhost:8025`, or, without Docker, in the newest
+   file of `infra/.data/local-mail/` ([local-stack.md](local-stack.md#without-docker)).
 2. Type the code on the page and press **Sign in**, or press the button in the email, which opens the page with the
    code filled in.
 
@@ -49,7 +50,10 @@ you land on **Welcome**.
 your email address and the code sent to it, or with your Nexgile account. When the site is built with
 `NEXGILE_WEB_PUBLIC_ACCOUNT_SIGNUP_URL`, the page also links to the Nexgile account's own registration page.
 
-After the first sign-in you land on **Welcome**. If you signed up with your email address it first asks **What should
+After the first sign-in **Before you continue** lists the documents to accept: the terms of service, the acceptable use
+policy and the privacy statement. The same page comes back when a new version of one of them asks for it.
+
+Then you land on **Welcome**. If you signed up with your email address it first asks **What should
 we call you?**: enter your own name, not your company's or team's. Then it asks where you want to work: **On your
 own**, in a personal space, or **With a team**, in an organisation you create; its **Members** page then invites the
 people of your team by email ([You and where you work](#you-and-where-you-work), [Invitations](#invitations)). Someone
@@ -58,8 +62,9 @@ you invited signs up with the invited address the same way and joins from the in
 ### Signing in again for a sensitive action
 
 Some actions, such as deleting an organisation, need a recent sign-in. When you try one long after signing in, the page
-says "For this action, sign in again" and takes you to the sign-in after a moment; once you have signed in you are back
-on the same page and can try again.
+says "For this action, sign in again" and takes you to the sign-in after a moment: the way you signed in before, which is
+your Nexgile account, a code by email or your organisation's own sign-in. Once you have signed in you are back on the same
+page and can try again.
 
 Signing an approval asks for a new sign-in each time, however short ago the last one was. "Sign in again" takes you to the way you signed
 in before, and back to the document you sign ([signatures](../specs/signatures.md#sign)).
@@ -75,7 +80,8 @@ Three things have a name, and the web app asks for each in its own place:
 - **Your organisations.** An organisation is a shared space for a company or a team. You name it, invite people and
   give them roles. You can be in several.
 
-**Welcome** (`/welcome`) shows one question at a time. Without a name it shows only **What should we call you?**.
+**Welcome** (`/welcome`) shows one question at a time. Without a name it shows only **What should we call you?**; the start page brings you here until
+you have one, also when your organisation's own sign-in made your account without a name.
 With a name and no space it offers **On your own** (**Start a personal space**) and **With a team** (**Create an
 organisation**). Once you have spaces it lists them, your personal space first, and offers what you do not have yet.
 If a teammate invited you, open the invitation link they sent instead.
@@ -111,8 +117,8 @@ exist.
 An invitation link looks like `https://<site>/invite#token=…`. The part after `#` never reaches a server, and the page
 removes it from the address bar as soon as it opens.
 
-- **Signed out:** the page asks you to sign in. The invitation waits in this browser tab (for at most an hour) and opens
-  again after the sign-in.
+- **Signed out:** the page asks you to sign in. **Sign in** shows every way to do so, and **Create your account** for
+  someone who is new. The invitation waits in this browser tab (for at most an hour) and opens again after the sign-in.
 - **Signed in:** the page shows the organisation, who invited you, the role you will have and when the invitation
   expires. If you have no name yet (you signed up with a code by email), the page asks for it first: the people you
   work with see it. **Accept invitation** adds you and opens the organisation.

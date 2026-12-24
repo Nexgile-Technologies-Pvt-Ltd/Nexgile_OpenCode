@@ -504,6 +504,9 @@ describe('homePathFor (the `/` redirect, step 3)', () => {
   test('no organisation: /welcome', () => {
     expect(homePathFor(base)).toBe('/welcome')
   })
+  test('no name yet, whatever the organisations: /welcome asks for it', () => {
+    for (const displayName of [null, '', '  ']) expect(homePathFor({ user: { ...USER, displayName }, memberships: [ACME], currentOrgId: ACME.orgId })).toBe('/welcome')
+  })
   test('the current organisation, else the first by name', () => {
     expect(homePathFor({ ...base, memberships: [BETA, ACME], currentOrgId: BETA.orgId })).toBe('/o/beta/agents')
     expect(homePathFor({ ...base, memberships: [BETA, ACME], currentOrgId: null })).toBe('/o/acme-dev/agents')

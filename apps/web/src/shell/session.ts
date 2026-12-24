@@ -339,13 +339,14 @@ export interface HomeChoice {
 }
 
 /**
- * Where `/` sends a signed-in person (step 3): `/welcome` without an organisation, else the home organisation's
+ * Where `/` sends a signed-in person (step 3): `/welcome` without an organisation or without a name (an identity
+ * provider that sends none), which asks for it, else the home organisation's
  * (`homeOrgFor`) Agents home, or its Specs home when the person last used Specs there and `specs.enabled` is on
  * (ACC-1).
  */
 export function homePathFor(session: ShellSession, home: HomeChoice = {}): string {
   const org = homeOrgFor(session)
-  if (!org) return '/welcome'
+  if (!org || !session.user.displayName?.trim()) return '/welcome'
   const area = home.lastArea?.(org.orgId) === 'specs' && (home.specsOn?.(org.orgId) ?? true) ? 'specs' : 'agents'
   return `/o/${encodeURIComponent(org.slug)}/${area}`
 }

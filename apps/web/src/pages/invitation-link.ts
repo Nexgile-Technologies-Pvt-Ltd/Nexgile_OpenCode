@@ -1,4 +1,4 @@
-/** Where the two invitation pages (`/invite`, `/guest-invite`) send somebody to sign in. */
+/** Where the two invitation pages (`/invite`, `/guest-invite`) and a guest's page send somebody to sign in. */
 import type { SignInMethods } from '@nexgile/platform-client'
 import { signInStartUrl } from './SignInPage'
 
