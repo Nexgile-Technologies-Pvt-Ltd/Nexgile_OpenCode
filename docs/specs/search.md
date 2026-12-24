@@ -107,7 +107,9 @@ of a word on, comes first too: at most three of them, the shortest name first, e
 document is found while it is still empty, and an exact name stands above texts that only mention it. With `kind:` only
 the project's own documents and the contracts of that kind count, and the built-in skills come first only with `kind:skill`. Then come chunks whose
 heading path, or work item title, holds the words, then the rest by `ts_rank_cd` (a heading counts more than the body,
-an exact word more than a stemmed one).
+an exact word more than a stemmed one). The skills that every project is given ([built-in skills](skills.md#built-in-skills)) come after all of
+these, changed or not: each project has the same forty, and none is what the company wrote about its product. A skill that a team wrote itself
+ranks like any document, and `kind:skill` shows skills alone.
 
 **Results.** Each result names where it is and how to open it: its project key, the document's kind and title (and
 spec slug, or the name of a product, steering or system design document), the heading path of a document section, the

@@ -378,6 +378,24 @@ describe('words and filters (AC2, AC3)', () => {
     expect((await names('old specs'))[0]).toBe(design.id)
   })
 
+  test('the skills that every project is given come after what people wrote, however often they say the words; a skill of their own does not (#1180)', async () => {
+    const own = await aProject({ spec: 'Ledger' })
+    await writeDoc(A, own.docs.requirements!, '# Requirements\n\n## Rule 1\n\nA payment is kept with its rhodium rate, and nothing else about rhodium is written.\n', 'rhodium rate')
+    const [given] = (await w.t.admin`select id from spec_documents where project_id = ${own.projectId} and skill_source is not null order by name limit 1`) as Array<{ id: string }>
+    const skill = (heading: string) => `---\nname: Rates\ndescription: How rates are read.\n---\n\n## ${heading}\n\n${'Rhodium, rhodium and rhodium. '.repeat(5)}\n`
+    await writeDoc(A, given!.id, skill('Rhodium'), 'Rhodium, rhodium')
+    const order = async (q: string, extra: Record<string, string> = {}) => [...new Set((await found(owner, q, { projectId: own.projectId, ...extra })).items.map((r) => r.documentId))]
+    expect(await order('rhodium')).toEqual([own.docs.requirements!, given!.id])
+    expect(await order('kind:skill rhodium')).toEqual([given!.id])
+    // on the pages too: the first holds one result
+    const first = await found(owner, 'rhodium', { projectId: own.projectId, limit: '1' })
+    expect(first.items.map((r) => r.documentId)).toEqual([own.docs.requirements!])
+    expect(await order('rhodium', { limit: '1', cursor: first.nextCursor! })).toEqual([given!.id])
+    const theirs = await w.t.db.withOrg(A, (tx) => createProjectDoc(tx, sctx, { userId: owner.userId, source: 'person' }, own.projectId, { kind: 'skill', name: 'rates-of-ours', title: 'Rates of ours', markdown: skill('Rhodium rates') }), { userId: owner.userId })
+    await writeDoc(A, theirs.id, skill('Rhodium rates of ours'), 'Rhodium, rhodium')
+    expect(await order('rhodium')).toEqual([theirs.id, own.docs.requirements!, given!.id])
+  })
+
   test('pages: a cursor to the next page, no result twice, the last page without a cursor', async () => {
     const seen: string[] = []
     let cursor: string | null = null

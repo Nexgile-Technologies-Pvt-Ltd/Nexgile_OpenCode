@@ -1494,6 +1494,8 @@ The base tables:
 - `0351_oauth_grant_sign_in.sql` ([oauth.md](oauth.md#authorize-and-consent)) adds `oauth_grants.identity_provider_id` and
   `.identity_provider_until`: the organisation's sign-in an app was allowed in, and that sign-in's end. Empty for every grant
   there is. Expand only.
+- `0352_search_given_skills_last.sql` ([search](../specs/search.md#searching)) replaces the function `spec_search_languages`: the
+  passages of the skills that every project is given come after everything else. No row changes. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
