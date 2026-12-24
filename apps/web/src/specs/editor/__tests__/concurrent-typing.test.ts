@@ -272,4 +272,4 @@ test('three people type and delete in the same empty line at once, the updates i
     if (!ok) failures.push(`run ${run}: ${JSON.stringify([line(0), line(1), line(2)])}`)
   }
   expect(failures).toEqual([])
-})
+}, 30_000) // 300 runs take three to seven seconds

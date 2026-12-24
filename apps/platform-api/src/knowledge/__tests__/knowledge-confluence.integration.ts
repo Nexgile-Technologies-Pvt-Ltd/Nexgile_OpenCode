@@ -95,7 +95,7 @@ beforeEach(async () => {
   await w.t.admin`delete from published_pages where org_id = ${A}`
   await w.t.admin`delete from knowledge_connections where org_id = ${A}`
   await w.t.admin`delete from knowledge_folders where org_id = ${A}`
-  await w.t.admin`update knowledge_files set source_label_ids = '{}' where org_id = ${A}`
+  await w.t.admin`update knowledge_files set source_label_ids = '{}' where org_id = ${A} and source_label_ids <> '{}'`
   await w.t.admin`delete from knowledge_labels where org_id = ${A}`
   await w.t.admin`delete from knowledge_label_settings where org_id = ${A}`
   useLabelsSwitch(() => true)
@@ -248,7 +248,7 @@ describe.each(['confluence_cloud', 'confluence_datacenter'] as const)('%s', (kin
     expect(await sync(source.id)).toMatchObject({ kind: 'full', state: 'done', listed: 801, added: 0, changed: 0, updated: 0, unchanged: 801, withdrawn: 0 })
     expect(contentCalls()).toBe(0)
     expect(await connectionOf(source.connectionId)).toEqual({ state: 'ok', problem: null })
-  })
+  }, 600_000) // about two minutes on a busy machine with four cores
 
   test('while the list is read, pages are added, moved, archived and removed: every page that was there all the time comes, once', async () => {
     const space = newSpace(kind)

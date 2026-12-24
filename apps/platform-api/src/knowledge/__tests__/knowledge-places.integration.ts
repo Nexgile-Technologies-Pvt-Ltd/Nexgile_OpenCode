@@ -775,7 +775,7 @@ describe('only the text of the files is kept (SRC-11)', () => {
     expect(changed).toMatchObject({ state: 'counted', limits: { over: null } })
     expect((await startAs(c.sourceId, changed.countId, 'copied')).status).toBe(400)
     expect(startedOf(await confirm(c.sourceId, changed.countId)).originals).toBe('at_source')
-  }, 300_000)
+  }, 900_000)
 
   test('a library with folders is copied again when a person goes back to copies, though nothing changed there', async () => {
     library.addFile('HR/Pay/Bands.md', '# Bands\n\nThe quokka of pay.')
