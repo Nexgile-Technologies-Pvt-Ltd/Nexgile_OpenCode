@@ -284,6 +284,8 @@ export class ProjectCoordinator {
   /** THR-10/23: events read at the next turn that do not start one themselves. */
   private readonly quietEvents = new WeakSet<CoordinatorWakeEvent>()
   private readonly running = new Map<string, Promise<void>>()
+  /** When what runs now began, per project: a page that is opened meanwhile counts from there. */
+  private readonly runningSince = new Map<string, number>()
   private readonly bindings = new Map<string, Binding>()
   /** `message_thread`: what the coordinator sent each project's threads lately (the same words go once). */
   private readonly followUps = new Map<string, SentFollowUp[]>()
@@ -302,6 +304,12 @@ export class ProjectCoordinator {
   isWorking(projectId: string): boolean {
     for (const key of this.running.keys()) if (key.endsWith(`:${projectId}`)) return true
     return false
+  }
+
+  /** Since when the project's coordinator is answering (a time of this machine), while it is. */
+  workingSince(projectId: string): number | undefined {
+    for (const [key, since] of this.runningSince) if (key.endsWith(`:${projectId}`)) return since
+    return undefined
   }
 
   /** THR-09: the project's coordinator has worked on one turn for over 5 minutes. */
@@ -809,10 +817,12 @@ export class ProjectCoordinator {
         }
       } finally {
         this.running.delete(key)
+        this.runningSince.delete(key)
         this.host.changed(workspaceId, project.config.id)
       }
     })()
     this.running.set(key, run)
+    this.runningSince.set(key, Date.now())
     this.host.changed(workspaceId, project.config.id)
   }
 

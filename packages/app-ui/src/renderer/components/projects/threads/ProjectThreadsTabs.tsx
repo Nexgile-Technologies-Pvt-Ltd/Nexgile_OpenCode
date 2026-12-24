@@ -205,10 +205,12 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
       toast.error(t('threads.chat.stopFailed'), { description: err instanceof Error ? err.message : String(err) })
     })
   }
-  // The working line counts from when its reply began, as the chat's does.
+  // The working line counts from when its reply began, as the chat's does, also on a page that was opened meanwhile.
   const [workingSince, setWorkingSince] = useState<number | undefined>(undefined)
+  const workingMs = useRef(state.coordinatorWorkingMs)
+  workingMs.current = state.coordinatorWorkingMs
   useEffect(() => {
-    setWorkingSince(state.coordinatorWorking ? Date.now() : undefined)
+    setWorkingSince(state.coordinatorWorking ? Date.now() - (workingMs.current ?? 0) : undefined)
   }, [state.coordinatorWorking])
 
   // Reply to a message: the person's own or the coordinator's. Reply puts it above the box; a

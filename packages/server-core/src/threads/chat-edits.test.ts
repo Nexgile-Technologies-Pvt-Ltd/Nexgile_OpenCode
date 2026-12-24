@@ -279,10 +279,14 @@ describe('Retry and Restart (THR-09)', () => {
     sessions.script = turn.script
     service.coordinator.postMessage('ws', project.slug, 'Hello?')
     await Bun.sleep(50)
-    expect(service.getProjectState('ws', project.slug)).toMatchObject({ coordinatorWorking: true, coordinatorSilent: true })
+    const now = service.getProjectState('ws', project.slug)
+    expect(now).toMatchObject({ coordinatorWorking: true, coordinatorSilent: true })
+    expect(now.coordinatorWorkingMs).toBeGreaterThanOrEqual(40)
     turn.release()
     await service.coordinator.idle('ws', project.id)
-    expect(service.getProjectState('ws', project.slug)).toMatchObject({ coordinatorWorking: false, coordinatorSilent: false })
+    const after = service.getProjectState('ws', project.slug)
+    expect(after).toMatchObject({ coordinatorWorking: false, coordinatorSilent: false })
+    expect(after.coordinatorWorkingMs).toBeUndefined()
   })
 })
 

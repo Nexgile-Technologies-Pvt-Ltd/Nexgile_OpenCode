@@ -650,6 +650,7 @@ export class ThreadsService {
     const { workspaceRootPath: root, config } = project
     const index = readThreadsIndex(root, config.slug)
     const folder = config.workingDirectory?.trim() || null
+    const since = this.coordinatorInstance?.workingSince(config.id)
     return {
       projectId: config.id,
       projectSlug: config.slug,
@@ -659,6 +660,7 @@ export class ThreadsService {
       folder,
       folderTrusted: folder ? isFolderTrusted(folder) : null,
       coordinatorWorking: this.coordinatorInstance?.isWorking(config.id) ?? false,
+      ...(since === undefined ? {} : { coordinatorWorkingMs: Math.max(0, Date.now() - since) }),
       ...(index.coordinatorSessionId ? { coordinatorSessionId: index.coordinatorSessionId } : {}),
       coordinatorSilent: this.coordinatorInstance?.isSilent(config.id) ?? false,
       ...(this.coordinatorInstance?.retryingLine(config.id) ? { coordinatorRetrying: this.coordinatorInstance.retryingLine(config.id) } : {}),
