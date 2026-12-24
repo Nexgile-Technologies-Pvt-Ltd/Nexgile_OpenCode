@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import type { RunnerRepository, WorkspaceInfo } from '@nexgile/platform-client/internal'
 import type { CloudWorkspaceStatus } from '@nexgile/shared/protocol'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
@@ -214,8 +214,34 @@ describe.skipIf(!UNIX_SOCKETS)('Checkouts', () => {
     mkdirSync(join(root, 'acme-dev', 'kept', '.git'), { recursive: true })
     mkdirSync(join(root, 'acme-dev', 'kept', 'x.partial-y'), { recursive: true })
     const { checkouts } = make(root)
-    expect(checkouts.removePartials()).toEqual([join(root, 'acme-dev', 'hello-world.partial-old-runner')])
+    expect(checkouts.removeLeftovers()).toEqual({ partials: [join(root, 'acme-dev', 'hello-world.partial-old-runner')], locks: [] })
     expect(existsSync(join(root, 'acme-dev', 'kept', 'x.partial-y'))).toBe(true)
+  })
+
+  test("the lock files a killed runner's Git left are deleted, so a commit works again; nothing else is", async () => {
+    const root = freshRoot('locks')
+    const { checkouts } = make(root)
+    checkouts.setRepositories([repo('acme-dev/hello-world', root)], '1')
+    await checkouts.sync()
+    const path = join(root, 'acme-dev', 'hello-world')
+    const commit = (cwd: string) => Bun.spawnSync(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.test', 'commit', '--quiet', '--allow-empty', '-m', 'after the crash'], { cwd, stderr: 'pipe' })
+    expect(Bun.spawnSync(['git', 'worktree', 'add', '--quiet', '-b', 'thread/one', join(root, 'threads', 'one')], { cwd: path }).exitCode).toBe(0)
+    const outside = join(root, 'outside')
+    mkdirSync(outside)
+    symlinkSync(outside, join(path, '.git', 'refs', 'linked'))
+    const left = ['index.lock', 'HEAD.lock', 'objects/info/commit-graph.lock', 'refs/heads/main.lock', 'worktrees/one/index.lock'].map(name => join(path, '.git', name))
+    const kept = [join(outside, 'x.lock'), join(path, 'yarn.lock'), join(path, '.git', 'hooks', 'mine.lock')]
+    for (const file of [...left, ...kept]) {
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, '')
+    }
+    expect(commit(path).stderr.toString()).toContain('.lock')
+    expect(commit(join(root, 'threads', 'one')).exitCode).not.toBe(0)
+
+    expect(checkouts.removeLeftovers()).toEqual({ partials: [], locks: left.sort() })
+    expect(kept.map(file => existsSync(file))).toEqual([true, true, true])
+    expect(commit(path).exitCode).toBe(0)
+    expect(commit(join(root, 'threads', 'one')).exitCode).toBe(0)
   })
 
   test('a repository removed from the list is disconnected, keeps its checkout, and stays so after a restart', async () => {

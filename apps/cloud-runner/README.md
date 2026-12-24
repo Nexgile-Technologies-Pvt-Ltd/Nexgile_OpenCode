@@ -562,7 +562,8 @@ inside `NEXGILE_WORKSPACE_ROOT` with no symbolic link below it, and the `cloneUr
 `GITHUB_WEB_URL` and no user; otherwise it is `failed` with `invalid_repository` and nothing is written. A new repository
 is cloned with `--filter=blob:none` into `<path>.partial-<runnerId>` and renamed when done (two at a time, timeout
 `NEXGILE_GIT_CLONE_TIMEOUT_MS`, 10 minutes); one with a checkout gets `git fetch --prune origin`. A start first deletes
-every leftover `*.partial-*`, so a runner killed during a clone leaves nothing half done. After a clone, a `.git/config`
+every leftover `*.partial-*`, so a runner killed during a clone leaves nothing half done, and the lock files Git left in
+a checkout (`index.lock` and the like, `src/github/left-locks.ts`), so a commit works after a crash in the middle of one. After a clone, a `.git/config`
 holding `x-access-token` or `ghs_` is deleted with the clone. The list is read at start, every 10 minutes, when the
 heartbeat answer's `repositoriesVersion` changes (`GET workspace`), and on `cloud-workspace:sync-repositories`; one sync
 runs at a time and a call during one gets its result. A repository no longer connected keeps its checkout and shows as
@@ -2066,7 +2067,7 @@ The named events: `runner.start`, `runner.config_warning`, `runner.handshake`, `
 `secrets.env_too_large`; `rpc.url_refused` (`reason`: `scheme`, `local_name`, `direct_host`, `private_address`,
 `unresolved`, and `sub`, never the link) is logged for each refused `#url`; RUN-03 adds `github.token_refresh` (`result`,
 `expiresAt`, `repositoryCount`), `git.credential_socket`, `git.credential_request` (`op`, `host`, `repository`, `result`,
-`reason`), `github.checkout` (`repository`, `action` `clone`, `fetch`, `validate` or `remove_partial`, `result`, `code`,
+`reason`), `github.checkout` (`repository`, `action` `clone`, `fetch`, `validate`, `remove_partial` or `remove_lock`, `result`, `code`,
 `seconds`), `github.git_home_config` and `github.workspace`; RUN-19 adds `git.host_tokens` (`result`, `hosts`, `entries`,
 `refused`, `unavailable`, or `reason`, `failures`, `retryInMs`, `keptEntries`), `gitlab.request` (`op`, `host`, `status`,
 `seconds`, `attempt`, `result`; never a path or the token), the same `azure_devops.request` for Azure DevOps (RPO-3.3) and `bitbucket.request` for Bitbucket (RPO-4), and `github.checkout` `action` `identity` and `result`

@@ -284,7 +284,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
       }
     },
   })
-  checkouts.removePartials()
+  checkouts.removeLeftovers()
   checkouts.setRepositories(registration.workspace.repositories, registration.workspace.repositoriesVersion)
   registerReadinessCheck('repositories', () => checkouts.ready())
   let readingIndex: ReadingIndex | null = null

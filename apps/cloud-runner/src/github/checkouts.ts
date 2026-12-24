@@ -16,7 +16,8 @@
  * - A repository without `<path>/.git` is cloned with `git clone --filter=blob:none` into
  *   `<path>.partial-<runnerId>`, renamed to `<path>` on success (10 minute timeout, two clones at a time); one
  *   with a checkout is fetched (`git fetch --prune origin`). At start every leftover `*.partial-*` folder is deleted
- *   first, so a runner killed during a clone never leaves a half checkout behind.
+ *   first, so a runner killed during a clone never leaves a half checkout behind, and so are Git's lock files in the
+ *   checkouts, which a runner killed during a commit or a fetch left there (`left-locks.ts`).
  * - Git gets its token only from the credential helper; after each clone `.git/config` is checked for
  *   `x-access-token`, `ghs_`, `glpat-`, Bitbucket's `ATCTT` and `ATATT`, and any URL with a user name.
  * - DBR-1.2, RPO-17: an imported database or uploaded code (`readOnlyCopy`) removed from the connected list loses its checkout.
@@ -47,6 +48,7 @@ import { logEvent, redact } from '../log.ts'
 import { repositoryOfPath, type GitHubHost } from './host.ts'
 import { NOT_CONNECTED_MESSAGE } from './credential-socket.ts'
 import { credentialHelperValue } from './gitconfig.ts'
+import { removeLeftLocks } from './left-locks.ts'
 import type { RepositoryAt } from './large-files.ts'
 import { moduleName, MODULES_FOLDER, Submodules, type SubmoduleGitRun } from './submodules.ts'
 import { GitHubAccessError, tokenForRepository, type GitHubAccess } from './token-broker.ts'
@@ -394,9 +396,13 @@ export class Checkouts {
     this.loadRemembered()
   }
 
-  /** Deletes every leftover `*.partial-*` folder under the workspace root (a runner killed during a clone). */
-  removePartials(): string[] {
+  /**
+   * What a killed runner left under the workspace root: every `*.partial-*` folder of a clone is deleted, and so are the
+   * lock files Git left in a checkout (`left-locks.ts`).
+   */
+  removeLeftovers(): { partials: string[]; locks: string[] } {
     const removed: string[] = []
+    const locks: string[] = []
     const walk = (dir: string, depth: number) => {
       let names: string[]
       try {
@@ -418,13 +424,19 @@ export class Checkouts {
           removed.push(path)
           continue
         }
-        if (name === '.git' || depth >= PARTIAL_SWEEP_DEPTH || existsSync(join(path, '.git'))) continue
+        if (name === '.git' || depth >= PARTIAL_SWEEP_DEPTH) continue
+        if (existsSync(join(path, '.git'))) {
+          // A thread's worktree has a `.git` file; its locks are in its repository's folder
+          if (lstatSync(join(path, '.git')).isDirectory()) locks.push(...removeLeftLocks(join(path, '.git')))
+          continue
+        }
         walk(path, depth + 1)
       }
     }
     walk(resolve(this.opts.workspaceRoot), 1)
     for (const path of removed) logEvent('github.checkout', { action: 'remove_partial', result: 'ok', path })
-    return removed
+    for (const path of locks) logEvent('github.checkout', { action: 'remove_lock', result: 'ok', path })
+    return { partials: removed, locks }
   }
 
   /** The connected list (PLT-15's `register` or `workspace` answer). */
