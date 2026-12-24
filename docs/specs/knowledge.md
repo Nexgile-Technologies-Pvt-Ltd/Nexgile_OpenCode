@@ -1128,7 +1128,7 @@ An operator can turn the map off (`specs.knowledge_outline`), or only the senten
 A long runbook often holds one line with a password or a key. Nexgile hides that line and reads the rest of the file.
 
 - **What is hidden**: a line with something shaped like a key, a token, or a password in an address; a line that names a password
-  or a key and then says it, such as `Password: …`, `DB_PASSWORD_PROD=…` or `密码：…`; and a private key from its first line to its last. The
+  or a key and then says it, such as `Password: …`, `DB_PASSWORD_PROD=…`, `Access token: …` or `密码：…`; and a private key from its first line to its last. The
   text says `[line hidden: looks like a secret]` in its place. Search, the agent and coding agents get the text without the
   line; so do the audit log and our own logs.
 - **What the file says**: it is **Ready** and has the note **Places in this file that look like a secret are hidden (1)**. **Details**

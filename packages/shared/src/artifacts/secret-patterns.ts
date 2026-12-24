@@ -57,9 +57,9 @@ export const NAMED_PASSWORD = { id: 'secret.named-password', label: 'a password 
 const NAMED_PASSWORD_LINE = new RegExp(
   [
     /^.{0,200}?/u, // what stands before the name: a bullet, a user, the first words or letters of the name (`dbPassword`, `Adminpasswort`, 数据库密码)
-    /(?:pass(?:word|wort|wd|phrase)|pwd|kennwort|mot de passe|contraseña|(?:client|api|secret|access)[ _-]?(?:key|secret)|密码|密碼|口令|(?:密|秘)[钥鑰]|令牌)/u,
+    /(?:pass(?:word|wort|wd|phrase)|pwd|kennwort|mot de passe|contraseña|(?:client|api|secret|access)[ _-]?(?:key|secret)|(?:api|access|auth|authentication|refresh|session|bot|deploy|personal|service|registry|zugangs|zugriffs)[ _-]?token|密码|密碼|口令|(?:密|秘)[钥鑰]|令牌)/u,
     // which one of several, such as `password_1`, `DB_PASSWORD_PROD` and "Password 2"; not what is said about passwords (`password_policy`)
-    /(?:[ _.-]?\d{1,3}(?![\p{L}\d])|[_.-](?!(?:policy|rules?|length|min|max|age|days|algorithm|hash|pattern|file|path|url|uri|id|type|version|label|hint)(?![\p{L}\d]))[\p{L}\d]{1,30}){0,4}/u,
+    /(?:[ _.-]?\d{1,3}(?![\p{L}\d])|[_.-](?!(?:policy|rules?|length|min|max|age|days|ttl|lifetime|expiry|expires|expiration|algorithm|hash|pattern|file|path|url|uri|id|type|version|label|hint)(?![\p{L}\d]))[\p{L}\d]{1,30}){0,4}/u,
     /(?:\s*[(（][^)）]{1,60}[)）]|\s(?:of|for|to|für|von|vom|der|des|du|de|pour|para)\s[^:=|]{1,60})?/u, // whose it is
     /["'`*_]{0,3}\s*(?:[:=|：＝]|(?<=[密码碼令牌钥鑰]\s{0,3})[是为為])["'`*_\s“”]*/u,
     /(?=[^\s|]*\p{L})(?=[^\s|]*\d)([^\s|"'`“”（，。；\p{Script=Han}]{8,128})/u, // a rule about passwords goes on in Chinese
