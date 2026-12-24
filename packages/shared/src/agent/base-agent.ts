@@ -2965,6 +2965,10 @@ ${formattedMessages}
    */
   abstract respondToPermission(requestId: string, allowed: boolean, alwaysAllow?: boolean): string[] | void;
 
+  forgetAllowedCalls(): void {
+    this.permissionManager.clearWhitelists();
+  }
+
   /**
    * Run a simple text completion using the agent's auth infrastructure.
    * No tools, no system prompt - just text in → text out.

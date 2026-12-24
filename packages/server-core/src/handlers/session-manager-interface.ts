@@ -333,6 +333,11 @@ export interface ISessionManager {
     alwaysAllow: boolean,
     options?: PermissionResponseOptions,
   ): boolean
+  /**
+   * A saved rule stopped allowing something: the workspace's open chats forget what "Always Allow"
+   * answers stored in them, or they would go on without asking until they are opened again.
+   */
+  forgetAllowedCalls(workspaceId: string): void
   respondToCredential(sessionId: string, requestId: string, response: CredentialResponse): Promise<boolean>
   /** Answer an MCP server's request for input (MCP-07) */
   respondToMcpElicitation(sessionId: string, requestId: string, answer: McpElicitationAnswer): boolean

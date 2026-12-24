@@ -791,6 +791,12 @@ export interface AgentBackend {
    */
   respondToPermission(requestId: string, allowed: boolean, alwaysAllow?: boolean): string[] | void;
 
+  /**
+   * Forget what "Always Allow" answers stored in this chat, so it asks again. Rules saved in a
+   * permissions.json stay as they are.
+   */
+  forgetAllowedCalls(): void;
+
   // ============================================================
   // Callbacks (set by facade after construction)
   // ============================================================

@@ -1351,6 +1351,10 @@ export class SessionManager implements ISessionManager {
     return permissions.respondToPermission.call(this, sessionId, requestId, allowed, alwaysAllow, options)
   }
 
+  forgetAllowedCalls(workspaceId: string): void {
+    return permissions.forgetAllowedCalls.call(this, workspaceId)
+  }
+
   respondToCredential(sessionId: string, requestId: string, response: import('@nexgile/shared/protocol').CredentialResponse): Promise<boolean> {
     return auth.respondToCredential.call(this, sessionId, requestId, response)
   }

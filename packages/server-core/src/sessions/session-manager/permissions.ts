@@ -173,6 +173,13 @@ export function respondToPermission(
   }
 }
 
+/** The open chats of a workspace ask again for what an "Always Allow" answer stored in them. */
+export function forgetAllowedCalls(this: SessionManager, workspaceId: string): void {
+  for (const managed of this.sessions.values()) {
+    if (managed.workspace.id === workspaceId) managed.agent?.forgetAllowedCalls()
+  }
+}
+
 /**
  * Set the permission mode for a session ('safe', 'ask', 'guarded', 'allow-all')
  */

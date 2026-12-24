@@ -333,6 +333,7 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
     try {
       const { setConnectorToolRule } = await import('@nexgile/shared/agent')
       setConnectorToolRule(workspace.rootPath, sourceSlug, 'mcp', toolName, effect)
+      if (effect !== 'allow') deps.sessionManager.forgetAllowedCalls(workspace.id)
       log.info(`Tool permission for ${sourceSlug}/${toolName}: ${effect ?? 'mode default'}`)
       return { success: true }
     } catch (error) {
@@ -407,6 +408,7 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
       const { removePermissionRule } = await import('@nexgile/shared/agent')
       const removed = removePermissionRule(workspace.rootPath, parsed.data)
       if (removed === false) return { success: false, error: 'Rule not found' }
+      if (parsed.data.effect === 'allow') deps.sessionManager.forgetAllowedCalls(workspace.id)
       log.info(`Removed permission rule ${parsed.data.effect} ${parsed.data.capability} "${parsed.data.match}" from ${workspace.rootPath}`)
       return { success: true }
     } catch (error) {
