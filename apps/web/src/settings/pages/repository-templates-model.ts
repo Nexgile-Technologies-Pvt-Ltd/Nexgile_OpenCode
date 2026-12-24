@@ -27,16 +27,28 @@ export function templatePathOf(text: string): string {
   return path.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '')
 }
 
-export function templateFaults(form: { path: string; purpose: string; provider: 'github' | 'gitlab' | null }): { path: FieldWords | null; purpose: FieldWords | null } {
+/** The host of a pasted address when it is not the one of the chosen Git account: the same path there is another repository. */
+function otherHostOf(text: string, host: string | null): string | null {
+  const typed = text.trim()
+  if (host === null || !/^https?:\/\//i.test(typed) || !URL.canParse(typed)) return null
+  const bare = (name: string) => name.toLowerCase().replace(/^www\./, '')
+  const pasted = new URL(typed).host
+  return bare(pasted) === bare(host) ? null : pasted
+}
+
+export function templateFaults(form: { path: string; purpose: string; provider: 'github' | 'gitlab' | null; host: string | null }): { path: FieldWords | null; purpose: FieldWords | null } {
   const path = templatePathOf(form.path)
   const purpose = form.purpose.trim()
+  const otherHost = otherHostOf(form.path, form.host)
   return {
     path:
       path === ''
         ? { key: 'web.settings.git.templates.errors.pathRequired' }
-        : !RepositoryFullName.safeParse(path).success || (form.provider === 'github' && path.split('/').length !== 2)
-          ? { key: form.provider === 'gitlab' ? 'web.settings.git.templates.errors.pathInvalidGitLab' : 'web.settings.git.templates.errors.pathInvalid' }
-          : null,
+        : otherHost !== null
+          ? { key: 'web.settings.git.templates.errors.pathOtherHost', values: { host: otherHost, connected: form.host! } }
+          : !RepositoryFullName.safeParse(path).success || (form.provider === 'github' && path.split('/').length !== 2)
+            ? { key: form.provider === 'gitlab' ? 'web.settings.git.templates.errors.pathInvalidGitLab' : 'web.settings.git.templates.errors.pathInvalid' }
+            : null,
     purpose:
       purpose === ''
         ? { key: 'web.settings.git.templates.errors.purposeRequired' }

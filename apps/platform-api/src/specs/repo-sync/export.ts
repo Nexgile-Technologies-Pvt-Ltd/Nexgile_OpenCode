@@ -317,6 +317,7 @@ export interface StartExport {
   orgId: string
   projectId: string
   actor: SpecsChangeActor
+  /** `specIds` may be empty here, unlike in the route's body: then only what belongs to the project as a whole goes. */
   body: CreateSpecExportBody
 }
 

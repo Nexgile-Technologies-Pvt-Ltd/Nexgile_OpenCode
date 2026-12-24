@@ -272,6 +272,8 @@ describe('a repository on GitHub', () => {
 
     expect(await onGitHub(opened.body.createUrl)).toMatchObject({ status: 201 })
     await gh(`/repos/${OWNER}/shop-api/protected-branches`, { branches: ['main'] })
+    // a spec that the project has for its other code
+    expect((await app.call(p.lead, 'POST', `/api/v1/orgs/${A}/spec-projects/${p.projectId}/specs`, { name: 'Refund within 14 days', type: 'feature' })).status).toBe(201)
     const connected = await call(p.lead, 'specs.repositoryCreations.connect', { ...params, creationId: opened.body.id }, {})
     expect(connected.status).toBe(200)
     expect(connected.body).toMatchObject({ repository: { fullName: `${OWNER}/shop-api` }, defaultBranch: 'main', protected: true, fromTemplate: true, export: { state: 'started' } })
@@ -285,8 +287,9 @@ describe('a repository on GitHub', () => {
     expect((await call(p.lead, 'specs.repositoryCreations.list', params)).body.items).toEqual([])
     const [row] = (await g.w.t.admin`select state, connection_id, work_item_id, export_id from repository_creations where id = ${opened.body.id}`) as Array<Record<string, string>>
     expect(row).toEqual({ state: 'connected', connection_id: connected.body.repository.id, work_item_id: connected.body.workItem.id, export_id: connected.body.export.exportId })
-    const exported = (await g.w.t.admin`select repository_id, include_project_documents as docs from spec_exports where id = ${connected.body.export.exportId}`) as Array<{ repository_id: string; docs?: boolean }>
-    expect(exported[0]!.repository_id).toBe(connected.body.repository.id)
+    const exported = (await g.w.t.admin`select repository_id, include_project_documents as docs, cardinality(spec_ids) as specs from spec_exports where id = ${connected.body.export.exportId}`) as Array<{ repository_id: string; docs: boolean; specs: number }>
+    // the project's own documents and skills go into the new repository, and no spec that was written for other code
+    expect(exported[0]).toEqual({ repository_id: connected.body.repository.id, docs: true, specs: 0 })
 
     // the audit log has the person at both steps, and no name
     const [started] = (await audits('specs.repository.creation_started')).filter((e) => e.target_id === opened.body.id)

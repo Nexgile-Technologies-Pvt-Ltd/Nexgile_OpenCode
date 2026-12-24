@@ -62,8 +62,9 @@ repositories (its Admins and Owners).
    to its list, unless the person ticked the App on GitHub's page.
 4. **Connect.** Nexgile reads the repository, connects it to the project, and shows:
    - the default branch, and whether the host protects it;
-   - a pull request with the product and steering documents, as **Export to repository** makes one
-     ([repository](repository.md)): nothing is written to the default branch;
+   - a pull request with the product, steering and design documents, the features and the skills of the project, as **Export to
+     repository** makes one ([repository](repository.md)): nothing is written to the default branch. The specs that are there
+     already stay out, because they are about the project's other code; **Export** sends one when it belongs here;
    - the first work item, **Fill in what the template leaves open**, with a list of what to look at;
    - a note when the host says that the repository was not made from the template. It is connected all the same.
 

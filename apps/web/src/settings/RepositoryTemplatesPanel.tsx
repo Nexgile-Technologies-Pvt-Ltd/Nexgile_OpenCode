@@ -174,8 +174,9 @@ function TemplateDialog({ template, owners, onClose, onSaved, onStale }: { templ
   const choices = template && !owners.some(o => o.installationId === template.installationId)
     ? [{ installationId: template.installationId, provider: template.provider, host: template.host, owner: template.fullName.split('/')[0]! }, ...owners]
     : owners
-  const provider = choices.find(o => o.installationId === installationId)?.provider ?? null
-  const faults = templateFaults({ path, purpose, provider })
+  const chosen = choices.find(o => o.installationId === installationId)
+  const provider = chosen?.provider ?? null
+  const faults = templateFaults({ path, purpose, provider, host: chosen?.host ?? null })
   const words = (w: { key: string; values?: Record<string, string | number> } | null) => (w ? t(w.key, w.values) : null)
   const pathError = (touched ? words(faults.path) : null) ?? (problem?.field === 'path' ? words(problem) : null)
   const purposeError = touched ? words(faults.purpose) : null

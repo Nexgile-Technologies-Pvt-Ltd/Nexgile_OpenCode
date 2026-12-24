@@ -27,7 +27,7 @@ describe('the repository as typed or pasted', () => {
   })
 
   test('GitHub takes two parts, GitLab two or more; both fields are needed', () => {
-    const faults = (path: string, provider: 'github' | 'gitlab', purpose = 'Services') => templateFaults({ path, purpose, provider })
+    const faults = (path: string, provider: 'github' | 'gitlab', purpose = 'Services') => templateFaults({ path, purpose, provider, host: `${provider}.com` })
     expect(faults('acme/base', 'github')).toEqual({ path: null, purpose: null })
     expect(faults('acme/shop/base', 'gitlab').path).toBeNull()
     for (const path of ['acme', 'acme/shop/base', 'acme/a b', 'acme/..', 'https://github.com/acme/base/tree/main', 'https://']) expect([path, faults(path, 'github').path?.key]).toEqual([path, 'web.settings.git.templates.errors.pathInvalid'])
@@ -35,6 +35,14 @@ describe('the repository as typed or pasted', () => {
     expect(faults('  ', 'github', '  ')).toEqual({ path: { key: 'web.settings.git.templates.errors.pathRequired' }, purpose: { key: 'web.settings.git.templates.errors.purposeRequired' } })
     expect(said(faults('acme/base', 'github', 'p'.repeat(REPOSITORY_TEMPLATE_LIMITS.purposeChars + 1)).purpose!)).toContain(String(REPOSITORY_TEMPLATE_LIMITS.purposeChars))
     for (const fault of [faults('acme', 'gitlab').path!, faults('', 'github', '').path!, faults('', 'github', '').purpose!, faults('acme', 'github').path!]) said(fault)
+  })
+
+  test('an address on another host is not taken as a repository of the chosen account', () => {
+    const fault = (path: string, host: string | null) => templateFaults({ path, purpose: 'Services', provider: 'github', host }).path
+    for (const path of ['https://github.com/acme/base', 'https://www.GitHub.com/acme/base.git', 'acme/base']) expect([path, fault(path, 'github.com')]).toEqual([path, null])
+    expect(fault('http://127.0.0.1:4110/acme/base', '127.0.0.1:4110')).toBeNull()
+    expect(said(fault('https://gitlab.com/acme/base', 'github.com')!)).toBe('This address is on gitlab.com, and the chosen Git account is on github.com. Choose a repository there, or connect gitlab.com first.')
+    expect(fault('https://gitlab.com/acme/base', null)).toBeNull()
   })
 })
 

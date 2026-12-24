@@ -519,12 +519,15 @@ async function connectCreation(env: CreationEnv, ctx: SpecsContext, workItems: R
   }
 }
 
-/** The pull request with the project's product and steering documents (and its specs), or why there is none now. */
+/**
+ * The pull request with what belongs to the project as a whole: its product, steering and design documents, features and
+ * skills. No spec goes with them: those there are were written for the project's other code. Or why there is none now.
+ */
 async function exportDocuments(env: CreationEnv, actor: SpecsChangeActor, projectId: string, creationId: string, connectionId: string): Promise<ConnectedRepositoryCreation['export']> {
   try {
     // TRC-9: nobody is asked here, so what rests on restricted sources is not sent: the answer says why, and Export asks
-    await env.deps.db.withOrg(env.orgId, (tx) => askBeforeSending(tx, askEnv(env.deps), actor, 'pull_request', projectId, { specIds: null, projectDocuments: true }, undefined), { userId: actor.userId, name: 'specs.repository_creations.ask' })
-    const { exportId } = await startExport(exportEnv(env.deps), { orgId: env.orgId, projectId, actor, body: { repositoryId: connectionId, includeProjectDocuments: true } })
+    await env.deps.db.withOrg(env.orgId, (tx) => askBeforeSending(tx, askEnv(env.deps), actor, 'pull_request', projectId, { specIds: [], projectDocuments: true }, undefined), { userId: actor.userId, name: 'specs.repository_creations.ask' })
+    const { exportId } = await startExport(exportEnv(env.deps), { orgId: env.orgId, projectId, actor, body: { repositoryId: connectionId, specIds: [], includeProjectDocuments: true } })
     await env.deps.db.withOrg(env.orgId, (tx) => tx.named('specs.repository_creations.exported')`update repository_creations set export_id = ${exportId} where id = ${creationId}`, { name: 'specs.repository_creations.exported' })
     return { state: 'started', exportId }
   } catch (err) {
