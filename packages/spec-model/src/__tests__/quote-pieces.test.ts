@@ -29,6 +29,20 @@ describe('the pieces of a text', () => {
     expect(quotePieces([...POLICY, POLICY[1]!], { limit: 100 }).items).toHaveLength(11);
   });
 
+  test('a sentence that begins or ends with a quoted word keeps both of its quotation marks', () => {
+    const steps = [at(['Steps'], '1. Open the panel "Compactor".\n2. Look at the panel "Compactor"\n3. Read the log for \u201Elevel=error\u201C\n\n"Paid" is the last state of an order\n\n"The whole sentence is somebody\u2019s words."\n\nThe users\u2019 orders stay')];
+    const pieces = texts(undefined, 100, steps);
+    expect(pieces).toEqual([
+      'Open the panel "Compactor".',
+      'Look at the panel "Compactor"',
+      'Read the log for \u201Elevel=error\u201C',
+      '"Paid" is the last state of an order',
+      'The whole sentence is somebody\u2019s words.',
+      'The users\u2019 orders stay',
+    ]);
+    for (const piece of pieces) expect(findQuote(steps, piece)).toMatchObject({ exact: piece, count: 1 });
+  });
+
   test('every piece is found again in the text it is of, with its headings', () => {
     for (const piece of quotePieces(POLICY, { limit: 100 }).items) {
       const found = findQuote(POLICY, piece.text, piece.headingPath.join(' > '));

@@ -156,6 +156,20 @@ function trimQuote(quote: string): string {
     .trim();
 }
 
+/** Whether a sign is a quotation mark of the double kind, which an apostrophe is not. */
+const isDoubleMark = (sign: string | undefined): boolean => sign !== undefined && (QUOTES[sign] ?? sign) === '"';
+
+/**
+ * A quote is looked for without the marks around it, so one that ends in a quoted word (`Open the panel "Queue"`) is found
+ * without its last mark. It gets the mark back that stands right beside it in the file and closes, or opens, what it holds.
+ */
+function withItsMark(text: string, start: number, end: number): { start: number; end: number } {
+  const marks = Array.from(text.slice(start, end)).filter(isDoubleMark).length;
+  if (marks % 2 === 0) return { start, end };
+  if (isDoubleMark(text[end])) return { start, end: end + 1 };
+  return isDoubleMark(text[start - 1]) ? { start: start - 1, end } : { start, end };
+}
+
 /** A text as it is compared: two that differ only in spaces, hyphens, marks and capitals have the same key. */
 export function quoteKey(text: string): string {
   return signsOf([trimQuote(text)]).text;
@@ -197,7 +211,11 @@ export function quoteIndex(passages: readonly QuotePassage[], maxChars = SOURCE_
     const at = inSection !== -1 ? inSection : first;
     if (at === -1) return 'not_found';
     const last = at + want.length - 1;
-    return { start: { passage: signs.piece[at]!, at: signs.from[at]! }, end: { passage: signs.piece[last]!, at: signs.to[last]! }, count };
+    const start = { passage: signs.piece[at]!, at: signs.from[at]! };
+    const end = { passage: signs.piece[last]!, at: signs.to[last]! };
+    if (start.passage !== end.passage) return { start, end, count };
+    const marked = withItsMark(passages[start.passage]!.text, start.at, end.at);
+    return { start: { ...start, at: marked.start }, end: { ...end, at: marked.end }, count };
   };
   return {
     find(quote, section) {

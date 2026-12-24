@@ -8,12 +8,13 @@ described in [knowledge.md](knowledge.md), tokens in [api-tokens.md](../cloud/ap
 
 ## What you need
 
-- **An API token with `knowledge:write`.** Make it under **Settings, API tokens**. Add `knowledge:read` if the script also
-  searches or downloads.
-  - A *personal token* has your own rights. To push to a project you need to be its Editor, Admin or Owner.
-  - A *service token* has its own role and keeps working when its maker leaves. To push it needs the role `admin`, which
-    reaches every project's files and the organisation's own. An `editor` or `viewer` service token only reads, and only
-    projects that the whole organisation sees.
+- **An API token with `knowledge:write`.** Add `knowledge:read` if the script also searches or downloads.
+  - A *personal token* has your own rights. Make it on your account's page, under **API tokens**. To push to a project you
+    need to be its Editor, Admin or Owner.
+  - A *service token* is made by an Admin or Owner under the organisation's **Settings, API tokens**. It has its own role
+    and keeps working when its maker leaves. To push it needs the role `admin`, which reaches every project's files and
+    the organisation's own. An `editor` or `viewer` service token only reads, and only projects that the whole
+    organisation sees.
 - **The ids** of the organisation and the project. `GET /api/v1/orgs` with the token answers its organisation. For the
   project, sign in to the web app and open `<the app's address>/api/v1/orgs/<organisation id>/spec-projects` in the same
   browser: it lists your projects with their ids. The organisation's own files need no project.

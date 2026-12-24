@@ -226,6 +226,8 @@ describe('the hint and the errors', () => {
       expect([commentErrorKey(error), workItemProblem(error).key, testsProblem(error).key, chatProblem(error).key, knowledgeProblem(error).key]).toEqual([key, key, key, key, key])
     }
     expect(personalDataErrorKey(new PlatformApiError({ status: 422, code: 'secret_in_comment', message: 'x' }))).toBeNull()
+    const inReason = new PlatformApiError({ status: 422, code: 'personal_data_found', message: 'x', details: { field: 'reason', found } })
+    expect(en(knowledgeProblem(inReason).key)).toBe('The reason itself holds personal data. Say it without.')
     expect(foundOf(new PlatformApiError({ status: 422, code: 'personal_data_found', message: 'x', details: { found: [...found, { kind: 'shoe_size', count: 2 }, { kind: 'iban', count: 'many' }, null] } }))).toEqual(found)
     expect(foundOf(new Error('offline'))).toEqual([])
     const conflict = (reason: string) => en(knowledgeProblem(new PlatformApiError({ status: 409, code: 'conflict', message: 'x', details: { reason } })).key)

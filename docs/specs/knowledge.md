@@ -150,7 +150,7 @@ what it is doing now, when it was last synced and when it is next, and what the 
 shows how far it is. When the source asked for time, the page says so ("Team site asked us to wait until 14:32"); the sync
 goes on by itself after that.
 
-- **Sync now**, how often a source is synced, and the files that could not be copied are for the people who may change the
+- **Sync now**, how often a source is synced, and the files that were not copied are for the people who may change the
   files. **Show which** lists these files with the reason, their folder and a link to the original. **Try the failed ones
   again** reads them once more, also those that were left out. Both buttons start a sync at most every 5 minutes; pressed
   during a sync, the files are tried in the next one.

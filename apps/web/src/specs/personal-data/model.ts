@@ -122,5 +122,7 @@ const CODES: Readonly<Record<string, string>> = {
 /** The sentence of one of DSI-6's error codes, or null for another error. */
 export function personalDataErrorKey(error: unknown): string | null {
   const code = codeOf(error)
+  // the reason itself: hiding the data, or giving a reason, is no way out of it
+  if (code === 'personal_data_found' && (error as { details?: { field?: unknown } }).details?.field === 'reason') return 'specs.personalData.errors.inReason'
   return code && Object.hasOwn(CODES, code) ? CODES[code]! : null
 }
