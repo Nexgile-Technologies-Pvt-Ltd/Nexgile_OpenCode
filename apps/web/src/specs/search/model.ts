@@ -4,6 +4,7 @@
  * - A snippet is plain text with the `[start, end)` ranges of the matched words (`marks`, from the server).
  *   `snippetParts` cuts it into text and marked parts, which the components draw as React text and `<mark>`: a
  *   document's words are never read as HTML. Ranges that overlap, run backwards or past the text are dropped.
+ * - `fromFirstMark` is the snippet for the box's two lines: it begins shortly before the first marked word.
  * - `markedWords` are the words a result's snippet marks, which the editor highlights when the result opens.
  * - The query in the box is also where the filters are (`in:comments`, `project:NEX`, ...): the page's filter chips
  *   add and remove those words (`toggleFilter`), so the address (`?q=`) always holds the whole search.
@@ -42,6 +43,24 @@ export function snippetParts(snippet: SpecsSearchSnippet): SnippetPart[] {
   }
   if (at < text.length) parts.push({ text: text.slice(at), marked: false })
   return parts
+}
+
+/** In the box's two lines, at most this many characters stand before the first marked word. */
+export const BOX_CHARS_BEFORE_MARK = 40
+
+/**
+ * The snippet from shortly before its first marked word on, with "…" for what is left out: the box shows two lines
+ * of a snippet, and a match behind a long sentence or a long path would not be seen. It starts at a word where one
+ * begins near enough, else between two characters (never inside an emoji). `marks` move with the text.
+ */
+export function fromFirstMark(snippet: SpecsSearchSnippet, before = BOX_CHARS_BEFORE_MARK): SpecsSearchSnippet {
+  const first = snippet.marks[0]?.[0]
+  if (first === undefined || !Number.isInteger(first) || first <= before || first > snippet.text.length) return snippet
+  const near = snippet.text.slice(first - before, first)
+  const word = near.search(/\s\S/)
+  let from = first - before + (word === -1 ? 0 : word + 1)
+  if (/[\uDC00-\uDFFF]/.test(snippet.text.charAt(from))) from++
+  return { text: `…${snippet.text.slice(from)}`, marks: snippet.marks.map(([start, end]) => [start - from + 1, end - from + 1]) }
 }
 
 /** The words a snippet marks, each once (compared without case), in the order they first appear. */

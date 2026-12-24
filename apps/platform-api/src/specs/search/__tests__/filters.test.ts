@@ -1,7 +1,7 @@
 /** SPC-14: the filters of the search box, the object types they leave, the request rules and the cursor (no database). */
 import { describe, expect, test } from 'bun:test'
 import { decodeSpecsSearchCursor, encodeSpecsSearchCursor, parseSpecsSearchQuery, SpecsSearchQuery, specsSearchFilterKeys } from '@nexgile/platform-client'
-import { searchTypes } from '../query.ts'
+import { documentKindsOf, searchTypes } from '../query.ts'
 
 describe('the filters of the box', () => {
   test('in:comments is:open lockout: open comment threads with the word', () => {
@@ -51,6 +51,16 @@ describe('the filters of the box', () => {
     // REG-1: in:points keeps open points
     expect(searchTypes(undefined, parseSpecsSearchQuery('in:points refund').filters)).toEqual(['open_point'])
     expect(searchTypes(undefined, parseSpecsSearchQuery('in:point status:done x').filters)).toEqual([])
+  })
+})
+
+describe('kind:', () => {
+  test("kind:design keeps the documents of the Design page too; every other kind keeps itself", () => {
+    const kinds = (q: string) => documentKindsOf(parseSpecsSearchQuery(q).filters.kinds ?? [])
+    expect(kinds('kind:design throttle')).toEqual(['design', 'system_design'])
+    expect(kinds('kind:system-design throttle')).toEqual(['system_design'])
+    expect(kinds('kind:system_design kind:design kind:tasks')).toEqual(['system_design', 'design', 'tasks'])
+    expect(kinds('kind:feature')).toEqual(['feature'])
   })
 })
 

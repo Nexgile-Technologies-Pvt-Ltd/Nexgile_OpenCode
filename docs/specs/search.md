@@ -79,7 +79,7 @@ What a person types is read in two parts: the filters, then the words.
 | `in:documents`, `in:comments`, `in:items`, `in:tests`, `in:points` | one kind of result (also `document`, `comment`, `item`, `test`, `point`) |
 | `project:NEX` | one project, by key (one the person can view). When the project has [places](places.md), the page then offers them, and a result in a feature says the feature's state in the chosen one (RPL-7) |
 | `spec:sign-in` | one spec, by slug: its documents, their comments and its work items |
-| `kind:requirements` (`bugfix`, `design`, `tasks`, `product`, `steering`, `system_design`) | documents of that kind and their comments |
+| `kind:requirements` (`bugfix`, `design`, `tasks`, `feature`, `product`, `steering`, `system_design`, `skill`, `contract`) | documents of that kind and their comments. `kind:design` is every design: a spec's, and the documents of the Design page, which `kind:system_design` keeps alone |
 | `status:in_progress` (any work item status, `-` or `_`) | work items in that status |
 | `assignee:me` | work items assigned to the person |
 | `is:open`, `is:resolved` | comment threads in that state |
@@ -118,15 +118,15 @@ document gets no keystroke. The box searches 200 ms after the last key press and
 search page with the words, and Escape closes the list. The results stay while the words are the same, so Escape and
 then Down shows them again without searching.
 
-**The page** (`SearchPage.tsx`) is `/o/:orgSlug/specs/search?q=<words>`. It shows the results in three groups,
-Documents, Comments and Work items, each in the order the search ranked them, 50 at a time ("Show more results") up to
-the API's ten pages. The address keeps the whole query, filters included, so a search can be shared. Typing replaces
+**The page** (`SearchPage.tsx`) is `/o/:orgSlug/specs/search?q=<words>`. It shows the results in five groups,
+Documents, Comments, Work items, Test cases and Open points, each in the order the search ranked them, 50 at a time
+("Show more results") up to the API's ten pages. The address keeps the whole query, filters included, so a search can be shared. Typing replaces
 the address rather than adding to the history, so Back leaves the page. Back and Forward between two searches of the
 page show each one again.
 
-- The filter chips stand for the filter words. Documents, Comments, Work items, Open threads, Resolved threads and
-  Assigned to me add or remove `in:documents`, `in:comments`, `in:items`, `is:open`, `is:resolved` and `assignee:me` in
-  the field (in whatever spelling it was typed, such as `in:docs`). Every other filter in the query (`project:`,
+- The filter chips stand for the filter words. Documents, Comments, Work items, Test cases, Open points, Open threads,
+  Resolved threads and Assigned to me add or remove `in:documents`, `in:comments`, `in:items`, `in:tests`, `in:points`,
+  `is:open`, `is:resolved` and `assignee:me` in the field (in whatever spelling it was typed, such as `in:docs`). Every other filter in the query (`project:`,
   `spec:`, `kind:`, `status:`) gets a chip that removes it.
 - Tab reaches the field, the chips and then the first result. Up and Down move between the results, Home and End go to
   the first and last, and Enter opens one.
@@ -137,7 +137,8 @@ On the document already open, it does the same without reloading. A comment resu
 in the Comments panel (`?thread=<id>`). A work item result opens the item's page.
 
 **Snippets** are text and `<mark>` built from the `marks` ranges (`Snippet.tsx`). A range that overlaps another, runs
-backwards or goes past the text is dropped, and nothing of a document is read as HTML.
+backwards or goes past the text is dropped, and nothing of a document is read as HTML. In the box, which has two
+lines for it, a snippet begins shortly before its first marked word (`fromFirstMark`), so the match is always seen.
 
 **Angle brackets.** PostgreSQL's text search parser reads `<DatePicker>`, `List<Order>` or `<b onmouseover="…">` as
 HTML tags: it indexes no word of them, and `ts_headline` leaves them out of a snippet. So the indexer writes U+001F

@@ -20,7 +20,7 @@ import { KeyBadge } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { searchPath } from '../paths'
 import { openSearchResult } from './jump'
-import { BOX_RESULTS, isSearchShortcut, KIND_KEYS, resultPlace, searchableQuery, searchShortcutLabel } from './model'
+import { BOX_RESULTS, fromFirstMark, isSearchShortcut, KIND_KEYS, resultPlace, searchableQuery, searchShortcutLabel } from './model'
 import { Snippet } from './Snippet'
 import { useSpecsSearch, type SpecsSearchState } from './useSpecsSearch'
 
@@ -56,7 +56,7 @@ function BoxResult({ result }: { result: SpecsSearchResult }) {
         {result.objectType === 'comment' && result.anchor.resolved && <span className="text-label-sm text-foreground/70">{t('specs.search.result.resolved')}</span>}
       </div>
       {place && result.objectType !== 'comment' && <span className="min-w-0 break-words text-label-sm text-foreground/70 [overflow-wrap:anywhere]">{place}</span>}
-      <Snippet snippet={result.snippet} className="line-clamp-2" />
+      <Snippet snippet={fromFirstMark(result.snippet)} className="line-clamp-2" />
     </div>
   )
 }

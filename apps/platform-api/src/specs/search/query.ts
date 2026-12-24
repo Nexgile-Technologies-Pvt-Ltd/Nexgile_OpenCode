@@ -30,6 +30,7 @@ import {
   type OrgRole,
   type SpecsSearchAnchor,
   type SpecsSearchCursor,
+  type SpecsSearchDocumentKind,
   type SpecsSearchFilters,
   type SpecsSearchObjectType,
   type SpecsSearchResult,
@@ -107,6 +108,14 @@ export function searchTypes(type: SpecsSearchObjectType | undefined, f: SpecsSea
   if (f.statuses || f.assigneeMe) keep(['work_item'])
   if (f.threadStates) keep(['comment'])
   return types
+}
+
+/**
+ * The document kinds a `kind:` filter keeps. `kind:design` is every design of the project: a spec's, and the documents
+ * of the Design page, which are stored as `system_design` and have a filter of their own beside it.
+ */
+export function documentKindsOf(kinds: readonly SpecsSearchDocumentKind[]): SpecsSearchDocumentKind[] {
+  return [...new Set(kinds.flatMap((kind): SpecsSearchDocumentKind[] => (kind === 'design' ? ['design', 'system_design'] : [kind])))]
 }
 
 interface ProjectRow {
@@ -232,7 +241,7 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
       ${uuids(projectIds)}::uuid[],
       ${allTypes ? null : texts(types)}::text[],
       ${specIds ? uuids(specIds) : null}::uuid[],
-      ${filters.kinds ? texts(filters.kinds) : null}::text[],
+      ${filters.kinds ? texts(documentKindsOf(filters.kinds)) : null}::text[],
       ${filters.statuses ? texts(filters.statuses) : null}::text[],
       ${assignee}::uuid,
       ${resolved}::boolean,

@@ -29,6 +29,7 @@ import { createCapturingLogger, createLogger } from '../../../observability/logg
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
 import { registerSpecsActivityJobs, specsActivityJobKind } from '../../activity.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
+import { createProjectDoc } from '../../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, type SpecsContext } from '../../store.ts'
 import { SEARCH_HANDLER, startSearchIndex } from '../index.ts'
 import { searchTestHooks } from '../routes.ts'
@@ -318,6 +319,11 @@ describe('words and filters (AC2, AC3)', () => {
     expect((await found(owner, 'in:items captcha', { projectId: m.projectId })).items).toHaveLength(2)
     expect((await found(owner, 'kind:design throttle', { projectId: m.projectId })).items.every((r) => r.documentKind === 'design')).toBe(true)
     expect((await found(owner, 'kind:design throttle', { projectId: m.projectId })).items.length).toBeGreaterThan(0)
+    // A document of the Design page is a design too (its kind is `system_design`).
+    const page = await w.t.db.withOrg(A, (tx) => createProjectDoc(tx, sctx, { userId: owner.userId, source: 'person' }, m.projectId, { kind: 'system_design', scope: 'overview', name: 'quota-design', title: 'Quota design' }), { userId: owner.userId })
+    await writeDoc(A, page.id, '# Quota design\n\n## Overview\n\nThe quotavalve closes at the limit.\n', 'quotavalve')
+    for (const kind of ['design', 'system_design']) expect((await found(owner, `kind:${kind} quotavalve`, { projectId: m.projectId })).items.map((r) => r.documentId)).toEqual([page.id])
+    expect((await found(owner, 'kind:requirements quotavalve', { projectId: m.projectId })).items).toEqual([])
     expect((await found(owner, `spec:${m.specSlug} lockout`, { projectId: m.projectId })).items.length).toBeGreaterThan(0)
     expect((await found(owner, 'spec:no-such-spec lockout', { projectId: m.projectId })).items).toEqual([])
     // project: keeps to that project among every project the person can view
