@@ -18535,6 +18535,7 @@
   "specs.openPoints.decide.title": "Decide {{key}}",
   "specs.openPoints.decide.which": "Which side holds?",
   "specs.openPoints.dismiss.intro": "There is nothing to decide: the sides do not contradict each other, or the question no longer matters. The point can be opened again.",
+  "specs.openPoints.dismiss.introAssumption": "Nobody has to find this out: the question no longer matters. The point can be opened again.",
   "specs.openPoints.dismiss.submit": "Dismiss",
   "specs.openPoints.dismiss.title": "Dismiss {{key}}?",
   "specs.openPoints.due.label": "Due date",

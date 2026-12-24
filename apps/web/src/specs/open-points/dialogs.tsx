@@ -233,7 +233,7 @@ export function ReasonDialog({ outcome, point, onClose, onSend, onDone }: Dialog
     <Shell
       name={again ? 'reopen-open-point' : 'dismiss-open-point'}
       title={t(again ? 'specs.openPoints.reopen.title' : 'specs.openPoints.dismiss.title', { key: point.key })}
-      intro={t(again ? 'specs.openPoints.reopen.intro' : point.kind === 'oddity' ? 'specs.oddities.dismiss.intro' : 'specs.openPoints.dismiss.intro')}
+      intro={t(again ? 'specs.openPoints.reopen.intro' : point.kind === 'oddity' ? 'specs.oddities.dismiss.intro' : point.kind === 'assumption' ? 'specs.openPoints.dismiss.introAssumption' : 'specs.openPoints.dismiss.intro')}
       submit={t(again ? 'specs.openPoints.reopen.submit' : 'specs.openPoints.dismiss.submit')}
       busy={busy}
       problem={problem}
