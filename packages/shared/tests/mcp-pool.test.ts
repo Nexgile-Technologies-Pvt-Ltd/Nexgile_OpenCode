@@ -107,24 +107,28 @@ describe('McpClientPool.sync — config change detection', () => {
     expect(pool.connectCalls).toHaveLength(1);
   });
 
-  it('does not reconnect when only non-auth headers change', async () => {
-    // Only Authorization and URL should trigger reconnect — other header
-    // changes (tracing, versioning) should not cause connection churn.
-    const config1: SdkMcpServerConfig = {
+  it('reconnects when a header other than Authorization changes: it may hold a secret that was just approved', async () => {
+    const withKey = (key: string): SdkMcpServerConfig => ({
       type: 'http',
       url: 'https://mcp.example.com',
-      headers: { Authorization: 'Bearer same', 'X-Request-Id': 'aaa' },
-    };
-    const config2: SdkMcpServerConfig = {
-      type: 'http',
-      url: 'https://mcp.example.com',
-      headers: { Authorization: 'Bearer same', 'X-Request-Id': 'bbb' },
-    };
+      headers: { Authorization: 'Bearer same', 'X-Api-Key': key },
+    });
 
-    await pool.sync({ craft: config1 });
+    await pool.sync({ craft: withKey('') });
     pool.resetTracking();
 
-    await pool.sync({ craft: config2 });
+    await pool.sync({ craft: withKey('approved') });
+
+    expect(pool.disconnectCalls).toEqual(['craft']);
+    expect(pool.connectCalls).toHaveLength(1);
+  });
+
+  it('does not reconnect when the same headers come in another order', async () => {
+    const headers = { Authorization: 'Bearer same', 'X-Request-Id': 'aaa' };
+    await pool.sync({ craft: { type: 'http', url: 'https://mcp.example.com', headers } });
+    pool.resetTracking();
+
+    await pool.sync({ craft: { type: 'http', url: 'https://mcp.example.com', headers: { 'X-Request-Id': 'aaa', Authorization: 'Bearer same' } } });
 
     expect(pool.connectCalls).toHaveLength(0);
     expect(pool.disconnectCalls).toHaveLength(0);
