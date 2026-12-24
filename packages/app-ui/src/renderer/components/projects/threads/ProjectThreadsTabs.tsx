@@ -45,6 +45,7 @@ import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
 import { ReportPictures, ThreadAppLine, ThreadAppsProvider } from './ThreadApp'
 import { ReportArtifacts } from '@/components/projects/ProjectArtifacts'
 import { CoordinatorChatMessage } from './CoordinatorChatMessage'
+import { useFollowNewest } from './follow-newest'
 import { DeliveredFiles } from '@/components/deliverables/DeliveredFiles'
 import { CoordinatorModelPicker, ProjectFolderChip } from './ComposerSelect'
 import { TextWithCode } from './TextWithCode'
@@ -170,11 +171,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
   const onCardAction = useProjectCardAction(workspaceId, projectSlug)
   const scrollRef = useRef<HTMLDivElement>(null)
   // Follows the newest entry while the person is at the bottom, as a chat does
-  const atBottom = useRef(true)
-  useLayoutEffect(() => {
-    const el = scrollRef.current
-    if (el && atBottom.current) el.scrollTop = el.scrollHeight
-  }, [state.chat.length, state.coordinatorWorking, state.coordinatorSilent])
+  useFollowNewest(scrollRef, `${state.chat.length} ${state.coordinatorWorking} ${state.coordinatorSilent}`)
 
   const threads = new Map(state.threads.map(th => [th.id, th]))
   const chat = orderProjectChat(state.chat)
@@ -252,10 +249,6 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
         // Positioned, so it clips what is positioned inside it (a screen-reader label): out of it, that
         // stretched the whole window's panels, which a focus could then scroll up.
         className="relative min-h-0 flex-1 overflow-y-auto"
-        onScroll={(event) => {
-          const el = event.currentTarget
-          atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
-        }}
       >
         {/* A long path or link breaks where it must: nothing in the column is wider than it, which would
             make the whole project chat scroll sideways (a code block scrolls in its own box) */}
