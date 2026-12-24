@@ -16,7 +16,8 @@
  * `](assets/<name>` link to a file of the spec's `assets/` folder is a file added in the repository: it goes through
  * the checks of an upload (an image of an allowed type, 10 MB, its size from its header) and becomes a new attachment
  * of the document (import.ts); one that fails is named in the preview with its reason and its link stays as written.
- * A link to a file the folder does not have stays as written too (it shows its alt text).
+ * A link to a file the folder does not have stays as written too (it shows its alt text). A file whose bytes an image of
+ * the spec holds already is that image, not another one: an import adds each file once, however often it is repeated.
  *
  * Product and steering documents keep their attachment addresses as they are (their folder holds no assets).
  */
@@ -163,6 +164,26 @@ export async function documentImages(tx: OrgTx, projectId: string, ids: readonly
       and a.id = any(${`{${wanted.join(',')}}`}::uuid[])`
   return new Map(rows.map((r) => [r.id, r]))
 }
+
+/** The ready images of the documents of each spec of `slugs`, by their bytes: slug, then SHA-256 (hex), then id. One that its document shows goes first; a deleted one is there too, because a text may still show it. */
+export async function imagesOfSpecs(tx: OrgTx, projectId: string, slugs: readonly string[]): Promise<Map<string, Map<string, string>>> {
+  const out = new Map<string, Map<string, string>>()
+  if (slugs.length === 0) return out
+  const rows = await tx.named('specs.repo_sync.images_of_specs')<{ slug: string; sha256: string; id: string }>`
+    select s.slug, a.sha256, a.id from spec_attachments a
+    join objects o on o.id = a.object_id and o.org_id = a.org_id and o.state = 'ready'
+    join spec_documents d on d.id = a.target_id and d.org_id = a.org_id and d.deleted_at is null
+    join specs s on s.id = d.spec_id and s.org_id = d.org_id and s.deleted_at is null
+    where a.org_id = ${tx.orgId} and a.project_id = ${projectId} and a.target_type = 'document' and a.status = 'ready'
+      and s.slug in (select jsonb_array_elements_text((${{ v: slugs }}::jsonb) -> 'v'))
+    order by position(a.id::text in d.markdown) > 0, (a.deleted_at is null), a.created_at desc, a.id desc`
+  // the last row of the same bytes wins: one that its document shows, one that is not deleted, the oldest
+  for (const r of rows) out.set(r.slug, (out.get(r.slug) ?? new Map<string, string>()).set(r.sha256, r.id))
+  return out
+}
+
+/** SHA-256 of a file's bytes, as `spec_attachments.sha256` keeps it. */
+export const sha256OfFile = (bytes: Uint8Array): string => new Bun.CryptoHasher('sha256').update(bytes).digest('hex')
 
 /** How many images each of `documentIds` holds now (not deleted, not refused). */
 export async function imageCounts(tx: OrgTx, documentIds: readonly string[]): Promise<Map<string, number>> {

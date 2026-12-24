@@ -108,7 +108,7 @@ import { createProjectDoc, type CreateProjectDocInput } from '../project-docs.ts
 import { countImportable, importConfirmations } from '../rule-confirmations.ts'
 import { createSpec, getProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { refusalOf, repoRefOf } from './export.ts'
-import { ASSET_LIMITS, assetAttachmentName, assetIdsIn, assetImageType, assetNamesIn, checkAssetFile, documentImages, fromAssetLinks, imageCounts, toAddedAssets } from './assets.ts'
+import { ASSET_LIMITS, assetAttachmentName, assetIdsIn, assetImageType, assetNamesIn, checkAssetFile, documentImages, fromAssetLinks, imageCounts, imagesOfSpecs, sha256OfFile, toAddedAssets } from './assets.ts'
 import type { GitHostClient, GitTreeEntry, RepoRef } from './git-host.ts'
 import { CONTRACTS_FOLDER, FEATURE_SOURCES_PATH, projectDocumentText, SPEC_FILE_KINDS, WORKFLOW_FILE, type SpecDocumentKind, type SpecType } from './layout.ts'
 import { conflictCount, planFile, resolveConflict, unresolved } from './plan.ts'
@@ -418,10 +418,16 @@ export function withKnownImages(listing: Listing, texts: ReadonlyMap<string, str
   return out
 }
 
+/** What `planAssets` found: the files, and by spec the names of those that an image of the spec holds already. */
+export interface AssetPlan {
+  files: SpecImportFile[]
+  kept: Map<string, Map<string, string>>
+}
+
 /**
  * The plan of the `assets/` files the changed spec documents link to (see the file comment), each checked as an upload
- * is; `counts` are the images each document holds now. A file is counted for the first document (in path order) that
- * links to it, as apply adds it.
+ * is; `counts` are the images each document holds now, `images` those of each spec by their bytes: such a file is
+ * `unchanged` and adds nothing. A file is counted for the first document (in path order) that links to it, as apply adds it.
  */
 export async function planAssets(
   host: BlobHost,
@@ -430,9 +436,11 @@ export async function planAssets(
   texts: ReadonlyMap<string, string | null>,
   plan: readonly SpecImportFile[],
   counts: ReadonlyMap<string, number>,
-): Promise<SpecImportFile[]> {
+  images: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map(),
+): Promise<AssetPlan> {
   const out: SpecImportFile[] = []
-  const toRead: Array<{ file: SpecImportFile; name: string; size: number | undefined }> = []
+  const kept: AssetPlan['kept'] = new Map()
+  const toRead: Array<{ file: SpecImportFile; slug: string; target: string; name: string; size: number | undefined }> = []
   const planned = new Map<string, number>()
   let files = 0
   let bytes = 0
@@ -457,12 +465,11 @@ export async function planAssets(
         if (notAFile(f.entry) || !blobSha) refuse('not_a_file')
         else if (size > ATTACHMENT_LIMITS.maxBytes) refuse('asset_too_large')
         else if (!assetImageType(assetName)) refuse('asset_type_not_allowed')
-        else if ((counts.get(target) ?? 0) + (planned.get(target) ?? 0) >= ATTACHMENT_LIMITS.imagesPerDocument || files >= ASSET_LIMITS.importFiles || bytes + size > ASSET_LIMITS.importBytes) refuse('asset_limit_reached')
+        else if (files >= ASSET_LIMITS.importFiles || bytes + size > ASSET_LIMITS.importBytes) refuse('asset_limit_reached')
         else {
-          planned.set(target, (planned.get(target) ?? 0) + 1)
           files += 1
           bytes += size
-          toRead.push({ file, name: assetName, size: f.entry.size })
+          toRead.push({ file, slug, target, name: assetName, size: f.entry.size })
         }
       }
     }
@@ -480,9 +487,29 @@ export async function planAssets(
       if (a.size === undefined) bytes += blob.byteLength
       if (bytes > ASSET_LIMITS.importBytes) return refuse('asset_limit_reached')
       const check = checkAssetFile(a.name, blob)
-      if (check.ok) out.push(a.file)
-      else refuse(check.reason)
+      if (!check.ok) return refuse(check.reason)
+      const same = images.get(a.slug)?.get(sha256OfFile(blob))
+      if (same) {
+        kept.set(a.slug, (kept.get(a.slug) ?? new Map<string, string>()).set(a.name, same))
+        return out.push({ ...a.file, status: 'unchanged' })
+      }
+      const held = (counts.get(a.target) ?? 0) + (planned.get(a.target) ?? 0)
+      if (held >= ATTACHMENT_LIMITS.imagesPerDocument) return refuse('asset_limit_reached')
+      planned.set(a.target, (planned.get(a.target) ?? 0) + 1)
+      return out.push(a.file)
     })
+  }
+  return { files: out, kept }
+}
+
+/** `texts` with the links to the files that images of the specs hold already (`kept`) pointing at those images. Pure. */
+export function withKeptImages(listing: Listing, texts: ReadonlyMap<string, string | null>, orgId: string, kept: AssetPlan['kept']): Map<string, string | null> {
+  const out = new Map(texts)
+  for (const [slug, names] of kept) {
+    for (const [name, f] of listing.specs.get(slug) ?? []) {
+      const text = texts.get(f.path)
+      if (isDocumentFile(name) && text) out.set(f.path, toAddedAssets(text, orgId, names))
+    }
   }
   return out
 }
@@ -877,14 +904,18 @@ export async function previewImport(env: ImportEnv, input: PreviewImport): Promi
       async (tx) => {
         const found = await importTargets(tx, input.projectId, [...listing.specs.keys()])
         const documentIds = [...found.specs.values()].flatMap((s) => s.documents.map((d) => d.id))
-        return { ...found, states: await syncStates(tx, repo.id), repositoryId: repo.id, images: await documentImages(tx, input.projectId, linkedImageIds(listing, read)), counts: await imageCounts(tx, documentIds), sources: await sourcesTargets(tx, input, listing, read, found.specs), featureSources: await featureSourcesTarget(tx, input, listing, read, env.sources) }
+        return { ...found, states: await syncStates(tx, repo.id), repositoryId: repo.id, images: await documentImages(tx, input.projectId, linkedImageIds(listing, read)), counts: await imageCounts(tx, documentIds), held: await imagesOfSpecs(tx, input.projectId, [...found.specs.keys()]), sources: await sourcesTargets(tx, input, listing, read, found.specs), featureSources: await featureSourcesTarget(tx, input, listing, read, env.sources) }
       },
       { userId: input.actor.userId, name: 'specs.repo_sync.import.targets' },
     )
     // the links to the project's images read back (SPC-17), so an exported commit plans as unchanged
     const texts = withKnownImages(listing, read, input.orgId, new Set(targets.images.keys()))
-    plan = buildPlan(listing, texts, { ...targets, ...(env.contractsOpen === undefined ? {} : { contractsOpen: env.contractsOpen }) })
-    plan = [...plan, ...(await planAssets(host, ref, listing, texts, plan, targets.counts))].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+    const planOf = (t: ReadonlyMap<string, string | null>) => buildPlan(listing, t, { ...targets, ...(env.contractsOpen === undefined ? {} : { contractsOpen: env.contractsOpen }) })
+    plan = planOf(texts)
+    const assets = await planAssets(host, ref, listing, texts, plan, targets.counts, targets.held)
+    // a link to a file that an image here holds already (an earlier import added it) is no change of the document
+    if (assets.kept.size > 0) plan = planOf(withKeptImages(listing, texts, input.orgId, assets.kept))
+    plan = [...plan, ...assets.files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
     if (Buffer.byteLength(JSON.stringify(plan), 'utf8') > PLAN_MAX_BYTES) throw tooLarge('plan_bytes', PLAN_MAX_BYTES, 'The import has too many conflicts to show at once: choose folders.')
   } catch (err) {
     throw refusalOf(err, 'import')
@@ -981,6 +1012,8 @@ async function applyText(orgId: string, importId: string, documentId: string, te
 interface AssetState {
   file: SpecImportFile
   stored?: { id: string; objectId: string; name: string; contentType: string; sizeBytes: number; sha256: string; width: number; height: number }
+  /** The image of the spec that holds the same bytes already; nothing is stored then. */
+  kept?: string
   refused?: SpecImportRefusal
   /** The document its attachment was added to. */
   addedTo?: string
@@ -995,6 +1028,8 @@ interface ApplyContext {
   ref: RepoRef
   /** The planned `assets/` files still to apply, by path (SPC-17). */
   assets: Map<string, AssetState>
+  /** The images of the specs of those files, by their bytes (`imagesOfSpecs`). */
+  images: Map<string, Map<string, string>>
   texts: Map<string, string>
   resolutions: Record<string, SpecImportResolution>
   applied: string[]
@@ -1014,11 +1049,16 @@ async function storeAssets(c: ApplyContext, slug: string, text: string): Promise
   if (!objects) return
   for (const name of assetNamesIn(text)) {
     const a = c.assets.get(assetPathOf(c, slug, name))
-    if (!a || a.stored || a.refused || a.file.status !== 'new' || !a.file.blobSha) continue
+    if (!a || a.stored || a.kept || a.refused || !a.file.blobSha) continue
     const bytes = await c.host.readBlob(c.ref, a.file.blobSha)
     const check = checkAssetFile(name, bytes)
     if (!check.ok) {
       a.refused = check.reason
+      continue
+    }
+    const same = c.images.get(slug)?.get(sha256OfFile(bytes))
+    if (same) {
+      a.kept = same
       continue
     }
     const id = Bun.randomUUIDv7()
@@ -1037,7 +1077,10 @@ async function storeAssets(c: ApplyContext, slug: string, text: string): Promise
 function withStoredAssets(c: ApplyContext, slug: string, text: string): string {
   const added = new Map<string, string>()
   const prefix = assetPathOf(c, slug, '')
-  for (const [path, a] of c.assets) if (a.stored && path.startsWith(prefix)) added.set(path.slice(prefix.length), a.stored.id)
+  for (const [path, a] of c.assets) {
+    const id = a.stored?.id ?? a.kept
+    if (id && path.startsWith(prefix)) added.set(path.slice(prefix.length), id)
+  }
   return toAddedAssets(text, c.row.orgId, added)
 }
 
@@ -1045,8 +1088,9 @@ function withStoredAssets(c: ApplyContext, slug: string, text: string): string {
 async function addAssetAttachments(c: ApplyContext, tx: OrgTx, slug: string, documentId: string, text: string): Promise<void> {
   const prefix = assetPathOf(c, slug, '')
   for (const [path, a] of c.assets) {
-    if (!a.stored || a.addedTo || !path.startsWith(prefix) || !text.includes(`/attachments/${a.stored.id}`)) continue
-    await addImportedImage(tx, c.env.specs.audit, { ...a.stored, projectId: c.row.projectId, documentId }, c.actor)
+    const id = a.stored?.id ?? a.kept
+    if (!id || a.addedTo || !path.startsWith(prefix) || !text.includes(`/attachments/${id}`)) continue
+    if (a.stored) await addImportedImage(tx, c.env.specs.audit, { ...a.stored, projectId: c.row.projectId, documentId }, c.actor)
     a.addedTo = documentId
     c.applied.push(path)
   }
@@ -1434,11 +1478,13 @@ export async function applyImport(env: ApplyImportEnv, input: ApplyImport): Prom
       }
       const host = env.host(input.orgId, repo)
       const ref = repoRefOf(input.orgId, repo)
-      const c: ApplyContext = { env, row, repo, actor: input.actor, host, ref, assets: new Map(), texts: new Map(), resolutions, applied: [...row.applied], after: [], createdSpecs: 0, approvals: 0 }
+      const c: ApplyContext = { env, row, repo, actor: input.actor, host, ref, assets: new Map(), images: new Map(), texts: new Map(), resolutions, applied: [...row.applied], after: [], createdSpecs: 0, approvals: 0 }
       try {
         const all = applyOrder(row.plan, done)
         // the images added in the repository go with the documents that link to them (SPC-17)
         for (const f of all) if (f.kind === 'asset') c.assets.set(f.path, { file: f })
+        const withFiles = [...new Set([...c.assets.values()].flatMap((a) => (a.file.spec === null ? [] : [a.file.spec])))]
+        c.images = await env.db.withOrg(input.orgId, (tx) => imagesOfSpecs(tx, row.projectId, withFiles), { userId: input.actor.userId, name: 'specs.repo_sync.import.images_of_specs' })
         const todo = all.filter((f) => f.kind !== 'asset')
         // the repository's text again, by blob (a blob never changes): the plan keeps no file text
         const needed = todo.filter((f) => f.blobSha)

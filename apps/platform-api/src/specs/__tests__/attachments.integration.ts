@@ -1527,6 +1527,43 @@ describe('export and import', () => {
     expect(bytesAt(ex.branch, `${dir()}/assets/${added[0]!.id}-diagram-${run}.png`)).toEqual(png(200, 100))
   })
 
+  test('step 8: an image that an earlier import added is not added again: not while its file is the same, and not when another line changes', async () => {
+    const path = `${dir()}/requirements.md`
+    const name = `twice ${run}.png`
+    const link = `![Twice](assets/twice%20${run}.png)`
+    const text = `${committed.trimEnd()}\n\n${link}\n`
+    const added = async () => (await w.t.admin`select id from spec_attachments where org_id = ${A} and name = ${name}`) as Array<{ id: string }>
+    host.push('main', { [`${dir()}/assets/${name}`]: png(64, 48), [path]: text })
+    const first = await preview()
+    expect(planOf(first.files)[`assets/${name}`]).toBe('new')
+    const resolutions = Object.fromEntries(first.files.filter((f) => f.status === 'conflict').map((f) => [f.path, { take: 'theirs' as const }]))
+    expect((await applyImport(importEnv(), { orgId: A, importId: first.id, actor: { userId: P.owner.userId, source: 'person' }, resolutions } as never)).status).toBe('applied')
+    expect(await added()).toHaveLength(1)
+    const url = attachmentUrl(A, (await added())[0]!.id)
+    expect(await markdownOf(spec.docs.requirements!)).toContain(`![Twice](${url})`)
+
+    // nothing changed in the repository: there is nothing to import
+    expect(planOf((await preview()).files)).toMatchObject({ 'requirements.md': 'unchanged', [`assets/${name}`]: 'unchanged' })
+
+    // another line changed there: that line comes in, the image stays the one that is here
+    host.push('main', { [path]: `${text}\nOne more line ${run}.\n` })
+    const imp = await preview()
+    expect(planOf(imp.files)).toMatchObject({ 'requirements.md': 'fast_forward', [`assets/${name}`]: 'unchanged' })
+    expect((await apply(imp.id)).status).toBe('applied')
+    const md = await markdownOf(spec.docs.requirements!)
+    expect(md).toContain(`![Twice](${url})`)
+    expect(md).toContain(`One more line ${run}.`)
+    expect(await added()).toHaveLength(1)
+
+    // other bytes under the same name are another image
+    host.push('main', { [`${dir()}/assets/${name}`]: png(65, 49), [path]: `${text}\nOne more line ${run}, and a new picture.\n` })
+    const other = await preview()
+    expect(planOf(other.files)[`assets/${name}`]).toBe('new')
+    expect((await apply(other.id)).status).toBe('applied')
+    expect(await added()).toHaveLength(2)
+    expect(await markdownOf(spec.docs.requirements!)).not.toContain(url)
+  })
+
   test('EDT-3: an embedded prototype and video are exported beside the spec (the line points at assets/, the bytes are the upload) and come back byte for byte', async () => {
     const actor = { userId: P.owner.userId, source: 'person' as const }
     const other = { id: '', slug: '', requirements: '' }

@@ -230,8 +230,10 @@ same checks as an upload in the editor: PNG, JPEG, GIF or WebP by its name and i
 most 10 MB (`asset_too_large`, never read), 20,000 pixels a side and 100 million pixels (`image_too_large`), 200 images
 on its document, 200 images or 100 MB of images per import (`asset_limit_reached`). Applying stores each image as an
 attachment of the first document that shows it, counted toward the organisation's storage (past the quota it is left
-out with `quota_exceeded`, and the rest of the import is applied), and points the link at it. A refused image's link,
-and a link to a file the folder does not have, stays as written: the editor shows its alt text.
+out with `quota_exceeded`, and the rest of the import is applied), and points the link at it. The next import knows it
+again by its bytes: it is `unchanged`, and so is a document that only links to it, however often the import is repeated;
+another picture under the same name is a new image. A refused image's link, and a link to a file the folder does not
+have, stays as written: the editor shows its alt text.
 
 **Sources.** A spec folder's `sources.json` is read after the spec's documents. The preview says how many sources it
 would add; the sources that are here stay as they are, and importing the same file twice adds nothing, also when a
