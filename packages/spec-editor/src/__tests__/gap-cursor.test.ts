@@ -7,7 +7,7 @@ import { describe, expect, it } from 'bun:test'
 import { GapCursor } from '@tiptap/pm/gapcursor'
 import { EditorState } from '@tiptap/pm/state'
 import { parseSpecMarkdown, serializeSpecDoc } from '../codec.ts'
-import { toDocumentEdge } from '../document-edges.ts'
+import { toDocumentEdge, toTextEdge } from '../document-edges.ts'
 import { N } from '../nodes.ts'
 import { specSchema } from '../schema.ts'
 
@@ -62,5 +62,17 @@ describe('the caret beside a block that keeps it', () => {
       expect(go(`${block}\n\nText.\n`, 'end')).toBeNull()
     }
     expect(go('- one\n- two\n', 'end')).toBeNull()
+  })
+
+  it('without a caret on the page (after a click on the front matter) the keys go to the first and the last words', () => {
+    const go = (edge: 'start' | 'end') => {
+      const markdown = '---\ninclusion: always\n---\n\n# Title\n\nLast words\n'
+      const doc = specSchema('steering').nodeFromJSON(parseSpecMarkdown(markdown, 'steering').doc)
+      let state = EditorState.create({ doc })
+      expect(toTextEdge(edge)(state, (tr) => (state = state.apply(tr)))).toBe(true)
+      return serializeSpecDoc(state.apply(state.tr.insertText('X')).doc)
+    }
+    expect(go('end')).toBe('---\ninclusion: always\n---\n\n# Title\n\nLast wordsX\n')
+    expect(go('start')).toBe('---\ninclusion: always\n---\n\n# XTitle\n\nLast words\n')
   })
 })
