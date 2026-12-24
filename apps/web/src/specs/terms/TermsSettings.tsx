@@ -61,6 +61,9 @@ type Loaded = { status: 'loading' } | { status: 'ready'; list: SpecTermList } | 
 /** The form that is open: a new term, or a change of one (`from` is the row as it was read). */
 type Open = { kind: 'add'; values: TermValues; title: string | null } | { kind: 'edit'; from: SpecTerm; values: TermValues }
 
+type RowAction = 'agree' | 'edit'
+const buttonOf = (action: RowAction, term: SpecTerm) => `[data-term-id="${term.id}"] [data-term-${action}]`
+
 /** Whether the person may change the terms of a scope. */
 export function canEditTerms(scope: TermsScope, org: Pick<CurrentOrg, 'role'>, project: Pick<SpecProjectDetail, 'allowed'>): boolean {
   return scope === 'organisation' ? org.role === 'owner' || org.role === 'admin' : projectAllows(project, 'document.edit')
@@ -82,6 +85,9 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
   const [rowProblem, setRowProblem] = useState<{ id: string; problem: TermProblem } | null>(null)
   const [deleting, setDeleting] = useState<SpecTerm | null>(null)
   const [announcement, setAnnouncement] = useState('')
+  /** Where the focus goes after a button that is no longer there (Agree, Edit, Save, Delete): the first of these that is on the page. */
+  const [focusOn, setFocusOn] = useState<readonly string[] | null>(null)
+  const root = useRef<HTMLDivElement>(null)
   /** Raised after each change: the meanings are compared with the list, so they are read again. */
   const [changes, setChanges] = useState(0)
   const round = useRef(0)
@@ -112,6 +118,17 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
       live = false
     }
   }, [client, orgId, projectId, t])
+
+  useEffect(() => {
+    if (!focusOn || busy !== null) return
+    setFocusOn(null)
+    // whoever went on meanwhile keeps their place
+    if (document.activeElement && document.activeElement !== document.body) return
+    for (const selector of focusOn) {
+      const found = root.current?.querySelector<HTMLElement>(selector)
+      if (found) return found.focus()
+    }
+  }, [focusOn, busy])
 
   const create = useMemo(
     () =>
@@ -145,6 +162,18 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
     setProblem(null)
     setRowProblem(null)
     if (next?.kind === 'add') requestAnimationFrame(() => formHeading.current?.focus())
+    if (next?.kind === 'edit') setFocusOn(['[data-term-field="term"]'])
+  }
+  const close = (form: Open) => {
+    show(null)
+    setFocusOn(form.kind === 'edit' ? [buttonOf('edit', form.from)] : ['[data-term-add]'])
+  }
+
+  /** The buttons of the rows after `term`'s, then of those before it, and the one that adds a term. */
+  const buttonsAfter = (term: SpecTerm, action: RowAction): string[] => {
+    const mine = shownTerms(state.status === 'ready' ? state.list.items : [], query).flatMap((row) => (row.term.scope === scope ? [row.term] : []))
+    const at = mine.findIndex((item) => item.id === term.id)
+    return [...[...mine.slice(at + 1), ...mine.slice(0, Math.max(at, 0))].filter((item) => action === 'edit' || item.state === 'proposed').map((item) => buttonOf(action, item)), '[data-term-add]']
   }
 
   /** Adds a term, or saves the change of `from`; answers what refused it, or null. */
@@ -180,7 +209,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
   const save = async (form: Open, values: TermValues) => {
     if (busy) return
     setProblem(null)
-    setProblem(await send(form.kind === 'edit' ? form.from : null, values, () => setOpen(null)))
+    setProblem(await send(form.kind === 'edit' ? form.from : null, values, () => close(form)))
   }
 
   const agree = async (term: SpecTerm) => {
@@ -190,6 +219,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
     try {
       const saved = await update(term, { ...valuesOfTerm(term), state: 'agreed' })
       await changed(t('specs.terms.agreed', { term: saved.term }))
+      setFocusOn([...buttonsAfter(term, 'agree').slice(0, -1), buttonOf('edit', term)])
     } catch (error) {
       setRowProblem({ id: term.id, problem: refused(error) })
       void load()
@@ -212,7 +242,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
   const full = own.length >= SPEC_TERM_LIMITS.perList
 
   return (
-    <div className="flex min-w-0 flex-col gap-5" data-terms-settings={scope}>
+    <div ref={root} className="flex min-w-0 flex-col gap-5" data-terms-settings={scope}>
       <ProjectSettingsHeading title={t('specs.terms.title')} description={t('specs.terms.intro')} />
       <p className="sr-only" aria-live="polite">{announcement}</p>
       <fieldset className="flex min-w-0 flex-col gap-2" data-terms-scope-picker="">
@@ -264,7 +294,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
           {open?.kind === 'add' && editable && (
             <section aria-labelledby={`${id}-add`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-4`}>
               <h3 id={`${id}-add`} ref={formHeading} tabIndex={-1} className="text-label font-semibold outline-none">{open.title ?? t('specs.terms.addTitle')}</h3>
-              <TermForm key={`${open.title}:${open.values.term}`} name="add" initial={open.values} people={people} busy={busy === 'add'} problem={problem} submitLabel={t('specs.terms.save')} onSubmit={(values) => void save(open, values)} onCancel={() => show(null)} />
+              <TermForm key={`${open.title}:${open.values.term}`} name="add" initial={open.values} people={people} busy={busy === 'add'} problem={problem} submitLabel={t('specs.terms.save')} onSubmit={(values) => void save(open, values)} onCancel={() => close(open)} />
             </section>
           )}
 
@@ -276,9 +306,9 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
           ) : (
             <ul className="flex min-w-0 flex-col divide-y divide-border rounded-xl border border-border" aria-label={t('specs.terms.title')} data-terms-list="">
               {rows.map((row) => (
-                <li key={row.term.id} className="flex min-w-0 flex-col gap-3 p-4" data-term-row={row.term.term} data-term-scope={row.term.scope} data-term-state={row.term.state}>
+                <li key={row.term.id} className="flex min-w-0 flex-col gap-3 p-4" data-term-id={row.term.id} data-term-row={row.term.term} data-term-scope={row.term.scope} data-term-state={row.term.state}>
                   {open?.kind === 'edit' && open.from.id === row.term.id && editable ? (
-                    <TermForm name={row.term.term} initial={open.values} people={people} busy={busy === row.term.id} problem={problem} submitLabel={t('specs.terms.save')} onSubmit={(values) => void save(open, values)} onCancel={() => show(null)} />
+                    <TermForm name={row.term.term} initial={open.values} people={people} busy={busy === row.term.id} problem={problem} submitLabel={t('specs.terms.save')} onSubmit={(values) => void save(open, values)} onCancel={() => close(open)} />
                   ) : (
                     <TermRow
                       row={row}
@@ -336,6 +366,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
             }
             setDeleting(null)
             await changed(t('specs.terms.deleted', { term: deleting.term }))
+            setFocusOn(buttonsAfter(deleting, 'edit'))
           }}
         />
       )}

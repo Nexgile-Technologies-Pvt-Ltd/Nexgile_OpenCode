@@ -1792,8 +1792,8 @@ the chat's project: `terms`, 1 to 30 of them, each with `term`, `meaning` and, o
 `exceptions`, `codeName` and `language` (default `en`), with the limits of a term a person adds. Each one is a row in
 state `proposed`: no check, prompt or export uses it until a person agrees to it in **Project settings > Terms**. A word
 that the project's or the organisation's list already has in that language is left as it is. The answer is `{ terms: [{
-term, result, termId }], url }`; `result` is `added`, `exists` or `full` (the list has 500 terms), and `url` is the
-page where the person decides.
+term, result, termId }], url }`; `result` is `added`, `exists`, `full` (the list has 500 terms) or `several` (the term names more
+than one thing, such as "AUTN, RAND, XRES": not added, the agent proposes each of them), and `url` is the page where the person decides.
 
 Needs the token's `specs.document.suggest` and a person whose role may edit the project's documents, as for a term they
 add themselves. While `specs.terms` is off the tool is not listed and a call answers `feature_disabled`. Errors:

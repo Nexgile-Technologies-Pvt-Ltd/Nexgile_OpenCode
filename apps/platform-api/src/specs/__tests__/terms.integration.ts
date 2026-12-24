@@ -315,4 +315,6 @@ test("the agent's proposals wait for a person, and leave the words of both lists
   ])
   const usable = await w.t.db.withOrg(A, (tx) => usableTerms(tx, { flagEnabled: () => true }, projectId), { userId: P.owner.userId })
   expect(usable.map((t) => t.term)).toEqual(['customer'])
+  // words that a document defines in one line are a term each: no text writes them so, and no reader would see a meaning
+  expect((await propose('AUTN, RAND, XRES', 'OP / OPc', 'Read/write split', 'HSS (home subscriber server, 4G)')).map((t) => t.result)).toEqual(['several', 'several', 'added', 'added'])
 })

@@ -36,7 +36,9 @@ next Save replaces their change.
   list, agreed. The documents stay as they are; one that says something else then has a hint.
 - **Ask the agent to collect terms** puts the request in the agent's question box. The agent reads the documents, and
   what it finds arrives in the list as "Proposed by the agent" (`propose_terms`, [mcp.md](mcp.md#propose_terms)). Press
-  **Agree**, change it first, or delete it. Until then nothing uses it.
+  **Agree**, change it first, or delete it. Until then nothing uses it. After each **Agree** the focus is on the next
+  one that waits, so Enter goes through the list. Words that a document defines together ("OP / OPc") are a term each:
+  nobody writes them so in a sentence, and a reader would never see their meaning.
 - **Reverse engineering** proposes the names of code that is in another language than the documents, such as "customer number"
   with the name `KUNDNR` in the code ([reverse-engineering.md](reverse-engineering.md#code-in-another-language), LNG-4). They
   wait for **Agree** too.

@@ -167,6 +167,27 @@ test('the list: add, refuse, change, define an organisation term for the project
     await expect(clientOf(team, viewer).call('specs.terms.create', { params: { orgId: team.orgId, projectId: project.id }, body: CreateSpecTermBody.parse({ term: 'mine' }) })).rejects.toMatchObject({ status: 403 })
   })
 
+  await test.step('by keyboard: after Agree the focus is on the next that waits, and after Edit, Save and Delete on the list', async () => {
+    for (const term of ['basket', 'courier', 'depot']) await addTerm(team, project.id, { term, meaning: 'A word.', state: 'proposed' })
+    await reloadShown(page, team, row(page, 'depot'))
+    await page.locator('[data-term-agree="basket"]').press('Enter')
+    await expect(row(page, 'basket')).toHaveAttribute('data-term-state', 'agreed')
+    await expect(page.locator('[data-term-agree="courier"]')).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('[data-term-agree="depot"]')).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(row(page, 'depot')).toHaveAttribute('data-term-state', 'agreed')
+    await expect(page.locator('[data-term-edit="depot"]')).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(field(page, 'term')).toBeFocused()
+    await page.locator('[data-term-save="depot"]').press('Enter')
+    await expect(page.locator('[data-term-edit="depot"]')).toBeFocused()
+    await page.locator('[data-term-delete="courier"]').press('Enter')
+    await page.getByRole('dialog').getByRole('button', { name: en('specs.terms.delete'), exact: true }).press('Enter')
+    await expect(row(page, 'courier')).toHaveCount(0)
+    await expect(page.locator('[data-term-edit="customer"]')).toBeFocused()
+  })
+
   await test.step('the longest word, other scripts, finding, and 320 px', async () => {
     await addTerm(team, project.id, { term: `${'W'.repeat(99)}x`, meaning: 'm'.repeat(1000), avoid: ['顧客', 'عميل'], codeName: 'c'.repeat(200) })
     await reloadShown(page, team, row(page, 'customer'))

@@ -1085,7 +1085,7 @@ const ProposeTermsInput = z.strictObject({
   terms: z
     .array(
       z.strictObject({
-        term: TermWord.describe('The word to use, as the documents write it in the middle of a sentence'),
+        term: TermWord.describe('The word to use, as the documents write it in a sentence ("OP / OPc" is two terms)'),
         meaning: z
           .string()
           .trim()
@@ -1103,7 +1103,7 @@ const ProposeTermsInput = z.strictObject({
     )
     .min(1)
     .max(SPECS_MCP_LIMITS.proposedTerms)
-    .describe('1 to 30 terms, one for each thing'),
+    .describe('1 to 30 terms'),
   requestId: RequestId.optional(),
 })
 
@@ -4036,8 +4036,8 @@ const ProposeTermsOutput = z.strictObject({
     .array(
       z.strictObject({
         term: z.string(),
-        /** `added`: it waits for a person; `exists`: a list of the project or its organisation has the word; `full`: the list is full. */
-        result: z.enum(['added', 'exists', 'full']),
+        /** `added`: it waits for a person; `exists`: a list of the project or its organisation has the word; `full`: the list is full; `several`: it names more than one thing. */
+        result: z.enum(['added', 'exists', 'full', 'several']),
         termId: Id.nullable(),
       }),
     )

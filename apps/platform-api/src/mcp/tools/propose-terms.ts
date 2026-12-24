@@ -54,10 +54,13 @@ export const proposeTermsTool = defineSpecsTool('propose_terms', async (deps, in
   })
   const url = `${projectUrl(deps, place.org.slug, key)}/settings/terms`
   const of = (result: (typeof done)[number]['result']) => done.filter((t) => t.result === result).map((t) => t.term)
-  const [added, exists, full] = [of('added'), of('exists'), of('full')]
+  const [added, exists, full, several] = [of('added'), of('exists'), of('full'), of('several')]
   const text = [
     added.length > 0 ? `Proposed ${added.length} term${added.length === 1 ? '' : 's'}: ${added.join(', ')}. Nothing uses ${added.length === 1 ? 'it' : 'them'} until a person agrees: ${url}` : `No term was added: ${url}`,
     ...(exists.length > 0 ? [`Already in the list, and left as they are: ${exists.join(', ')}.`] : []),
+    ...(several.length > 0
+      ? [`Not added, because one term names one thing: ${several.map((term) => `"${term}"`).join(', ')}. Propose each word in it as a term of its own, with its own meaning; another word for the same thing goes in allowed.`]
+      : []),
     ...(full.length > 0 ? [`The list is full (500 terms), so these were not added: ${full.join(', ')}.`] : []),
   ].join('\n')
   return { result: { terms: done, url }, text }

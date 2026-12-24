@@ -27298,7 +27298,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "terms": {
-          "description": "1 to 30 terms, one for each thing",
+          "description": "1 to 30 terms",
           "items": {
             "properties": {
               "allowed": {
@@ -27348,7 +27348,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "string",
               },
               "term": {
-                "description": "The word to use, as the documents write it in the middle of a sentence",
+                "description": "The word to use, as the documents write it in a sentence ("OP / OPc" is two terms)",
                 "maxLength": 100,
                 "type": "string",
               },
@@ -27384,6 +27384,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "added",
                       "exists",
                       "full",
+                      "several",
                     ],
                     "type": "string",
                   },

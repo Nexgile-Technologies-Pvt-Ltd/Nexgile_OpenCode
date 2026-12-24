@@ -376,14 +376,22 @@ export async function deleteTerm(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
 
 export interface ProposedTerm {
   term: string
-  /** `added`: proposed now; `exists`: the project's or the organisation's list has the word; `full`: no room. */
-  result: 'added' | 'exists' | 'full'
+  /** `added`: proposed now; `exists`: the project's or the organisation's list has the word; `full`: no room; `several`: names more than one thing. */
+  result: 'added' | 'exists' | 'full' | 'several'
   termId: string | null
 }
 
 /**
+ * "AUTN, RAND, XRES" or "OP / OPc", as a Terminology section may define a few words in one line. No document writes them so in a
+ * sentence: as one term, a reader would never see a meaning. "HSS (home subscriber server, 4G)" is one thing.
+ */
+const SEVERAL_THINGS = /[,;،、，；]|\s\/\s/u
+const namesSeveral = (term: string): boolean => SEVERAL_THINGS.test(term.replace(/\([^()]*\)/g, ''))
+
+/**
  * Terms the agent proposes to a project (state `proposed`: nothing uses them until a person agrees). A word that the
- * project's or the organisation's list already has in that language is left as it is, whatever meaning the agent gives.
+ * project's or the organisation's list already has in that language is left as it is, whatever meaning the agent gives,
+ * and one that names several things is not added: the agent proposes each of them.
  */
 export async function proposeTerms(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, terms: readonly Omit<CreateSpecTermBody, 'state' | 'ownerUserId'>[]): Promise<ProposedTerm[]> {
   await lockList(tx, projectId)
@@ -393,6 +401,10 @@ export async function proposeTerms(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   const out: ProposedTerm[] = []
   for (const body of terms) {
     const values = valuesOf({ ...body, state: 'proposed', ownerUserId: null })
+    if (namesSeveral(values.term)) {
+      out.push({ term: values.term, result: 'several', termId: null })
+      continue
+    }
     const known = listed.get(`${values.language}\n${values.key}`)
     if (known) {
       out.push({ term: values.term, result: 'exists', termId: known.id })
