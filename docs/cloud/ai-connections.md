@@ -29,6 +29,10 @@ Connections the organisation shares (WEB-17, [organisation-ai.md](organisation-a
 **Organisation**: the owner can make one the default and anyone who may validate can test it, but nobody in the
 workspace renames, edits, duplicates or removes it ("This connection is managed by your organisation.").
 
+A connection the owner adds becomes the default for new chats, also where the organisation's was the default before;
+**···** > **Set as default** on another one changes that. A connection to an endpoint of your own is listed by its host
+(`llm.example.com`) until you rename it.
+
 ## The first connection
 
 A new workspace of an organisation that shares a connection ([organisation-ai.md](organisation-ai.md)) uses that one

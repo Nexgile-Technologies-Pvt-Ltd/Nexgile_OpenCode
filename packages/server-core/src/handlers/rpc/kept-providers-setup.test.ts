@@ -9,7 +9,7 @@ import { readFileSync, existsSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import * as sharedConfig from '@nexgile/shared/config'
-import { getLlmConnection, registerPiModelResolver, getPiModelsForAuthProvider, getAllPiModels } from '@nexgile/shared/config'
+import { getLlmConnection, updateLlmConnection, registerPiModelResolver, getPiModelsForAuthProvider, getAllPiModels } from '@nexgile/shared/config'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { loadStoredConfig, saveConfig } from '@nexgile/shared/config/storage'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
@@ -123,6 +123,23 @@ describe('kept providers add and list models (PRV-05)', () => {
       expect(result).toEqual({ success: true })
       expect(getLlmConnection(slug)).toMatchObject({ providerType: 'pi_compat', baseUrl: url, customEndpoint: { api }, defaultModel: model })
     }
+  })
+})
+
+describe('the name of an endpoint of the company\'s own', () => {
+  const add = (slug: string, baseUrl: string) => call(RPC_CHANNELS.settings.SETUP_LLM_CONNECTION, {
+    slug, credential: 'custom-key', baseUrl, defaultModel: 'bank-1', models: ['bank-1'], piAuthProvider: 'openai', customEndpoint: { api: 'openai-completions' },
+  })
+
+  it('is its host, with a number for the second one there, and a name the person gave stays', async () => {
+    expect(await add('pi-api-key-50', 'https://llm.harbour-bank.example/v1')).toEqual({ success: true })
+    expect(await add('pi-api-key-51', 'https://llm.harbour-bank.example/cards/v1')).toEqual({ success: true })
+    expect(await add('pi-api-key-52', 'https://models.visa.example:8443/v1')).toEqual({ success: true })
+    expect(['pi-api-key-50', 'pi-api-key-51', 'pi-api-key-52'].map(slug => getLlmConnection(slug)!.name))
+      .toEqual(['llm.harbour-bank.example', 'llm.harbour-bank.example (2)', 'models.visa.example:8443'])
+    updateLlmConnection('pi-api-key-50', { name: 'Card models' })
+    expect(await add('pi-api-key-50', 'https://llm2.harbour-bank.example/v1')).toEqual({ success: true })
+    expect(getLlmConnection('pi-api-key-50')).toMatchObject({ name: 'Card models', baseUrl: 'https://llm2.harbour-bank.example/v1' })
   })
 })
 

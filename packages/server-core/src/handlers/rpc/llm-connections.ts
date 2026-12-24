@@ -9,7 +9,7 @@ import {
   validateStoredBackendConnection,
 } from '@nexgile/shared/agent/backend'
 import { getModelRefreshService } from '@nexgile/server-core/model-fetchers'
-import { parseTestConnectionError, createBuiltInConnection, validateModelList, piAuthProviderDisplayName, validateSetupTestInput, setupTestRequiresApiKey, resolveCustomEndpointSetup, resolveSetupTestApiKey, maskApiKey, isMaskedApiKey, resolveCatalogProviderSetup, catalogStaticPickerModels, editionSetupError, connectionForEdition, getConnectionUsage, storeSetupOAuthToken, deleteConnectionCredentials, releaseLegacyClaudeSlot } from '@nexgile/server-core/domain'
+import { parseTestConnectionError, createBuiltInConnection, customEndpointName, validateModelList, piAuthProviderDisplayName, validateSetupTestInput, setupTestRequiresApiKey, resolveCustomEndpointSetup, resolveSetupTestApiKey, maskApiKey, isMaskedApiKey, resolveCatalogProviderSetup, catalogStaticPickerModels, editionSetupError, connectionForEdition, getConnectionUsage, storeSetupOAuthToken, deleteConnectionCredentials, releaseLegacyClaudeSlot } from '@nexgile/server-core/domain'
 import { homedir } from 'node:os'
 import { fetchCatalogProviderModels, getCatalogProvider, parseFoundryServicePrincipal, type FoundryServicePrincipal } from '@nexgile/shared/config/provider-catalog'
 import { qwenCodeBaseUrl, readQwenCodeCredentials, validateVertexCredentialsJson } from '@nexgile/shared/config/provider-credentials'
@@ -207,6 +207,11 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         // OpenCode Go, the other branded OpenAI-compatible preset, is named the same way (PRV-08)
         if (isNewConnection && !updates.name && setup.baseUrl?.toLowerCase().includes('opencode.ai/zen/go')) {
           updates.name = 'OpenCode Go'
+        }
+        // A company's own endpoint has no brand: its host tells it from the next one, here and in a chat's model menu
+        if (isNewConnection && !updates.name) {
+          const name = customEndpointName(setup.baseUrl, getLlmConnections().map(c => c.name))
+          if (name) updates.name = name
         }
       } else if (setup.baseUrl !== undefined) {
         // Base URL was explicitly updated without custom protocol config.

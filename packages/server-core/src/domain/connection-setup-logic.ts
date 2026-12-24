@@ -348,6 +348,20 @@ export function piAuthProviderDisplayName(piAuthProvider: string): string | null
 // ============================================================
 
 /**
+ * The name of a new connection to an endpoint of the company's own: its host, with a number when another connection has
+ * that name. Null for an address that is none.
+ */
+export function customEndpointName(baseUrl: string | null | undefined, taken: readonly string[]): string | null {
+  const text = baseUrl?.trim()
+  if (!text || !URL.canParse(text)) return null
+  const host = new URL(text).host
+  if (!host) return null
+  let name = host
+  for (let n = 2; taken.includes(name); n++) name = `${host} (${n})`
+  return name
+}
+
+/**
  * Create an LLM connection configuration from a connection slug.
  * Uses built-in templates for known slugs, throws for unknown slugs
  * (custom connections are created through the settings UI).

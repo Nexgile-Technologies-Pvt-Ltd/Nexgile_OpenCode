@@ -747,7 +747,7 @@ test.describe('AI connections in the cloud (WEB-06)', () => {
     // Settings > AI closes its form once the runner tested and saved the connection, which is the default
     await expect(page.getByTestId('connection-setup')).toHaveCount(0, { timeout: 90_000 })
     await expect.poll(async () => (await connections(page)).map(c => c.isDefault), { timeout: 30_000 }).toEqual([true])
-    await expect(connectionRow(settingsDialog(page), 'Nexgile Code Backend (API Key)').getByText(en('common.default'), { exact: true })).toBeVisible()
+    await expect(connectionRow(settingsDialog(page), new URL(model.baseUrl).host).getByText(en('common.default'), { exact: true })).toBeVisible()
     await settled(page)
     await expectKeysNowhere(page, [key], { logFrom, workspaceIds: [workspace.id], label: 'saved after the runner came back' })
   })
