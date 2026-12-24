@@ -296,6 +296,11 @@ describe('filters and bulk decisions', () => {
     expect(textOf(reject)).not.toContain('is approved')
     const bulk = render(<SuggestionsPanelView {...props({ lockedFile: 'design.md', confirming: 'accept' })} />)
     expect(textOf(bulk)).toContain('Accept these 5 suggestions? design.md is approved. Accepting reopens it and every later phase, and withdraws their approvals. Reopen and accept Cancel')
+    // an Editor who may not reopen the phase reads why there is nothing to press, and can still take back their own
+    const editor = render(<SuggestionsPanelView {...props({ lockedFile: 'requirements.md', canDecide: false, needsReopen: true })} />)
+    expect(textOf(editor)).toContain('requirements.md is approved. Only people who may reopen it can accept or reject suggestions.')
+    expect(editor).not.toContain('data-suggestion-accept')
+    expect(editor).not.toContain('data-suggestions-bulk')
     // not approved: no reopen sentence
     expect(textOf(render(<SuggestionsPanelView {...props({ reopening: { id: id(2) } })} />))).not.toContain('is approved')
   })

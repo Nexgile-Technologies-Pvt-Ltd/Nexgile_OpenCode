@@ -22,7 +22,7 @@ import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { PendingSuggestionsDocument, PlatformClient, Suggestion, SuggestionSource } from '@nexgile/platform-client'
-import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
+import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { suggestionsIn } from '@nexgile/spec-editor'
 import { isMac } from '@/lib/platform'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -32,7 +32,8 @@ import { requestApprove, useSpecApprovals } from '../approvals/store'
 import type { SpecDocumentContext } from '../editor/registries'
 import { projectOfPath } from '../paths'
 import { WriteRequestLink } from '../change-requests/WriteRequestLink'
-import { RETRYABLE_ERRORS, suggestionErrorKey } from './errors'
+import { lockedFileOf, useDecideRight } from './decide'
+import { decisionErrorKey, RETRYABLE_ERRORS } from './errors'
 import { filterOptions, inDocumentOrder, SOURCE_BADGE_KEYS, type FilterOptions, type PanelFilter } from './panel-model'
 import { suggestionRecordsFor, type SuggestionRecords } from './records'
 import { installReviewCurrent, type ReviewCurrentView } from './review-current'
@@ -353,8 +354,8 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
   const shown: Suggestion | null = index >= 0 ? (list[index] ?? null) : null
   const found = filterOptions(pending, t)
   const options = optionsWithChosen(found, filters, review.authorName, t)
-  const canDecide = ctx.allowed.includes('suggestion.decide')
-  const lockedFile = ctx.locked && ctx.specId && Object.hasOwn(SPEC_DOC_FILE_NAMES, ctx.kind) ? SPEC_DOC_FILE_NAMES[ctx.kind as SpecDocKind] : null
+  const canDecide = useDecideRight(client, ctx) === 'yes'
+  const lockedFile = lockedFileOf(ctx)
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState<{ id: string } | null>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
@@ -492,7 +493,7 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
           }
         } catch (err) {
           if (!alive.current) return
-          const key = suggestionErrorKey(err)
+          const key = decisionErrorKey(err)
           setError({ key, id: target.id, retry: RETRYABLE_ERRORS.has(key) ? () => decide(decision, false, target, true) : null })
         } finally {
           if (alive.current) setBusy(false)

@@ -33,7 +33,6 @@ import type { Editor } from '@tiptap/core'
 import type { Transaction } from '@tiptap/pm/state'
 import type { DecideSuggestionsResult, PlatformClient, RequirementSource, Suggestion, SuggestionSource } from '@nexgile/platform-client'
 import { mayAddSuggestions, suggestionsIn } from '@nexgile/spec-editor'
-import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { openThread } from '../comments/attach'
@@ -42,7 +41,8 @@ import { ShellLink } from '../components/parts'
 import type { SpecDocumentContext } from '../editor/registries'
 import { shownText } from '../editor/shown-text'
 import { asksForRequest, WriteRequestLink } from '../change-requests/WriteRequestLink'
-import { RETRYABLE_ERRORS, suggestionErrorKey } from './errors'
+import { lockedFileOf, useDecideRight } from './decide'
+import { decisionErrorKey, RETRYABLE_ERRORS, suggestionErrorKey } from './errors'
 import { suggestionColour } from './marks-view'
 import {
   authorOf,
@@ -97,6 +97,8 @@ export interface SuggestionsPanelViewProps {
   filter: PanelFilter
   options: FilterOptions
   canDecide: boolean
+  /** The person decides suggestions, but not on this approved document, which they may not reopen: the panel says so. */
+  needsReopen?: boolean
   busy: boolean
   /** Ids a bulk accept skipped because someone typed in them after a program proposed them. */
   changed: ReadonlySet<string>
@@ -379,6 +381,11 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
           </Select>
         </div>
       )}
+      {props.needsReopen && props.lockedFile && shown.length > 0 && (
+        <p className="text-label-sm text-foreground/70" data-suggestions-needs-reopen="">
+          {t('specs.suggestions.panel.needsReopen', { file: props.lockedFile })}
+        </p>
+      )}
       {props.canDecide && shown.length > 0 && (
         <div className="flex flex-col gap-1.5" data-suggestions-bulk="">
           {props.confirming === null ? (
@@ -542,6 +549,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const answersOn = useFlag('specs.suggestion_answers', ctx.orgId)
   const { proposed } = useSourcesSnapshot(sourcesStoreFor(client, ctx.orgId, ctx.documentId))
   const pathname = useShellPath()
+  const right = useDecideRight(client, ctx)
   const [busy, setBusy] = useState(false)
   const [changed, setChanged] = useState<ReadonlySet<string>>(new Set())
   // a bulk decision waiting for its confirmation, under the filters it counted: a change of them (here, in the review
@@ -616,14 +624,14 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const drift = driftId === null ? null : { id: driftId, name: driftRecord ? driftCheckName(driftRecord, t) : null }
 
   const run = useCallback(
-    async (action: () => Promise<void>, ids: readonly string[]) => {
+    async (action: () => Promise<void>, ids: readonly string[], keyOf: (error: unknown) => string = decisionErrorKey) => {
       setBusy(true)
       setError(null)
       setOutcome([])
       try {
         await action()
       } catch (err) {
-        if (alive.current) setError({ key: suggestionErrorKey(err), ids, retry: () => void run(action, ids) })
+        if (alive.current) setError({ key: keyOf(err), ids, retry: () => void run(action, ids, keyOf) })
       } finally {
         if (alive.current) setBusy(false)
         void reload()
@@ -650,7 +658,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
       void run(async () => {
         await client.call('specs.suggestions.withdraw', { params: { orgId: ctx.orgId, suggestionId: id } })
         if (alive.current) setOutcome([{ key: 'specs.suggestions.panel.withdrew', values: {} }])
-      }, [id])
+      }, [id], suggestionErrorKey)
     },
     [client, ctx.orgId, run],
   )
@@ -679,11 +687,12 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
       inDocument={inDocument}
       filter={shownFilter}
       options={options}
-      canDecide={ctx.allowed.includes('suggestion.decide')}
+      canDecide={right === 'yes'}
+      needsReopen={right === 'needs_reopen'}
       busy={busy}
       changed={changed}
       confirming={confirming}
-      lockedFile={ctx.locked && ctx.specId && Object.hasOwn(SPEC_DOC_FILE_NAMES, ctx.kind) ? SPEC_DOC_FILE_NAMES[ctx.kind as SpecDocKind] : null}
+      lockedFile={lockedFileOf(ctx)}
       reopening={reopening}
       onReopen={setReopening}
       error={error?.key ?? null}

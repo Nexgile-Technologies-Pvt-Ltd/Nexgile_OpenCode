@@ -21,7 +21,8 @@ import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../page
 import { useSession } from '../../shell/session'
 import type { SpecDocumentContext } from '../editor/registries'
 import { WriteRequestLink } from '../change-requests/WriteRequestLink'
-import { suggestionErrorKey } from '../suggestions/errors'
+import { useDecideRight } from '../suggestions/decide'
+import { decisionErrorKey } from '../suggestions/errors'
 import { bulkOutcome, shortText } from '../suggestions/panel-model'
 import { suggestionRecordsFor, type SuggestionRecords } from '../suggestions/records'
 import { agentActionsShown, canCancel, costWords, durationWords, elapsedSeconds, isActive, jobErrorKey, KIND_KEYS, namedSourceProblem, NOT_READY_PROBLEMS, STATUS_KEYS, suggestionsOfRun, targetBody, type AgentProblem } from './model'
@@ -387,6 +388,7 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
       })
   }, [composing, ctx, instruction, picked, sourcesOn, store])
 
+  const right = useDecideRight(client, ctx)
   const onDecideRun = useCallback(
     (decision: RunDecision) => {
       setConfirming(null)
@@ -401,7 +403,7 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
           if (alive.current) setOutcome(bulkOutcome(result, decision))
         })
         .catch((error: unknown) => {
-          if (alive.current) setDecideError(suggestionErrorKey(error))
+          if (alive.current) setDecideError(decisionErrorKey(error))
         })
         .finally(() => {
           if (alive.current) setDeciding(false)
@@ -436,7 +438,7 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
       canStart={canStart}
       setup={setup}
       setupDone={setupDone}
-      canDecide={ctx.allowed.includes('suggestion.decide')}
+      canDecide={right === 'yes'}
       runPending={runPending.length}
       confirming={confirming}
       outcome={outcome}

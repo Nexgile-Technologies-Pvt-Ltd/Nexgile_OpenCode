@@ -29,6 +29,11 @@ export function suggestionErrorKey(error: unknown): string {
   return 'specs.suggestions.errors.notApplied'
 }
 
+/** The sentence of a failed accept or reject: a lost right is the right to decide here, not the one to suggest. */
+export function decisionErrorKey(error: unknown): string {
+  return codeOf(error) === 'forbidden' ? 'specs.suggestions.errors.decideForbidden' : suggestionErrorKey(error)
+}
+
 /** The errors Retry can help with: no answer, a 5xx, too many requests, Next document not read. */
 export const RETRYABLE_ERRORS: ReadonlySet<string> = new Set([
   'specs.suggestions.errors.notApplied',
