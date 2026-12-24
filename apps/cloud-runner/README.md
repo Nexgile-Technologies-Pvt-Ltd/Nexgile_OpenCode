@@ -319,7 +319,7 @@ Everything a workspace keeps lives on its volume, `NEXGILE_RUNNER_DATA_DIR` (`/d
 | Path | What |
 |---|---|
 | `/data/.nexgile-volume.json` | `{ "formatVersion": 1, "workspaceId": "<uuid>", "createdAt": "<ISO>" }` (0600), written on the first start |
-| `/data/.lease` | `{ "runnerId": "<id>", "heartbeatAt": "<ISO>" }` (0600), rewritten every 30 s, removed on a stop |
+| `/data/.lease` | `{ "runnerId": "<id>", "heartbeatAt": "<ISO>" }` (0600), rewritten in place every 30 s (a rename would undo the mount that hides it from commands), removed on a stop |
 | `/data/config` | `NEXGILE_CONFIG_DIR`: config, chats, threads, projects, settings and the encrypted `credentials.enc` |
 | `/data/home` | `HOME`: Claude Code's own state, the terminal's shell history (RUN-07), the uv cache |
 | `/data/workspace` | `NEXGILE_WORKSPACE_ROOT`: repository checkouts (RUN-03) |

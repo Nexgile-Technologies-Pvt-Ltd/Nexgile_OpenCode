@@ -13,12 +13,13 @@
  *   (`kill -9`, a lost node): it is taken over, one taker at a time (it is renamed away first). So is, at
  *   once, the lease of a runner that platform-api knows to have ended (`endedRunnerIds`, #591): its
  *   process reported an exit code, so nobody waits for a lease that no one will release.
- * - Every write is atomic (`<name>.tmp-<pid>`, fsync, rename) and followed by an fsync of the folder.
+ * - The identity is written atomically (`<name>.tmp-<pid>`, fsync, rename), followed by an fsync of the folder. A
+ *   renewed lease is written in place: a rename would take away the mounts that hide it from commands (#1199).
  *
  * It runs in `platform` mode, and in `dev` mode only when `NEXGILE_RUNNER_DATA_DIR` is set. The times
  * assume the runners sharing a volume have clocks within a few seconds of each other.
  */
-import { closeSync, fsyncSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeSync } from 'node:fs'
+import { closeSync, fsyncSync, ftruncateSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
 import { RUNNER_VOLUME_LEASE_EXPIRY_MS } from '@nexgile/platform-client/internal'
 import { z } from 'zod'
@@ -165,7 +166,7 @@ export async function claimVolume(opts: ClaimVolumeOptions): Promise<VolumeClaim
       return
     }
     try {
-      writeAtomic(leaseFile, leaseText(opts.runnerId, now()))
+      rewriteLease(leaseFile, leaseText(opts.runnerId, now()))
       lastRefresh = now()
     } catch (error) {
       // A full disk: keep the lease we have; it expires only after 90 s.
@@ -272,7 +273,7 @@ function tryTakeLease(file: string, runnerId: string, timings: VolumeTimings, no
   if (!current.exists) return tryTakeLease(file, runnerId, timings, now, ended) // released meanwhile
   // 2. Our own lease (the same runner instance started again): refresh it.
   if (current.lease?.runnerId === runnerId) {
-    writeAtomic(file, leaseText(runnerId, now()))
+    rewriteLease(file, leaseText(runnerId, now()))
     return { ok: true }
   }
   const at = current.lease ? Date.parse(current.lease.heartbeatAt) : current.mtimeMs
@@ -317,6 +318,24 @@ function releaseLease(file: string, runnerId: string): void {
     if (current.lease?.runnerId === runnerId) unlinkSync(file)
   } catch {
     // It expires on its own
+  }
+}
+
+/**
+ * Writes a lease of ours in its own file, never with a rename over it. Every command's sandbox hides the lease by a
+ * mount on the file (sandbox-launcher.ts), and Linux takes away the mounts on a file that is replaced: a sandbox that is
+ * starting then fails ("Can't bind mount /dev/null on /data/.lease"), and a running command sees the file (#1199). The
+ * text of one runner always has the same length, and one cut short is judged by the file's time (`readLease`).
+ */
+function rewriteLease(file: string, text: string): void {
+  const data = Buffer.from(text)
+  const fd = openSync(file, 'r+')
+  try {
+    writeAll(fd, data)
+    ftruncateSync(fd, data.length)
+    fsyncSync(fd)
+  } finally {
+    closeSync(fd)
   }
 }
 

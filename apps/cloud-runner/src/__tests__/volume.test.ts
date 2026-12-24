@@ -3,7 +3,7 @@
  * clock the test moves for the wait and expiry cases and real (short) times for the refresh.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setLogWriters } from '../log.ts'
@@ -248,8 +248,12 @@ describe('volume lease', () => {
     const timings = { refreshMs: 40, expiryMs: 2_000, waitMs: 1_000, pollMs: 100 }
     const claim = await claimVolume(opts({ timings, onLeaseLost: h => { lost = h } }))
     const first = lease().heartbeatAt
+    const sameFile = join(data, 'the-lease-as-a-sandbox-mounts-it')
+    linkSync(join(data, VOLUME_LEASE_FILE), sameFile)
     await Bun.sleep(120)
     expect(Date.parse(lease().heartbeatAt)).toBeGreaterThan(Date.parse(first))
+    // In the same file: a rename over it would take away the mount that hides it from every command's sandbox (#1199)
+    expect(Date.parse(JSON.parse(readFileSync(sameFile, 'utf8')).heartbeatAt)).toBeGreaterThan(Date.parse(first))
     expect(claim.holdsLease()).toBe(true)
     writeFileSync(join(data, VOLUME_LEASE_FILE), JSON.stringify({ runnerId: RUNNER_B, heartbeatAt: new Date().toISOString() }))
     await Bun.sleep(120)
