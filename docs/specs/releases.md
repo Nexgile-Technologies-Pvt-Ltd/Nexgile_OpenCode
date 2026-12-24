@@ -156,6 +156,8 @@ release 5?" is answered from the code of release 5, not from today's, and the an
   fetches the commit and makes its index from the one of the default branch, which reads only the files that differ. The chat shows
   how far it is. Under the answer stands "Read for this answer: the code of release Release 5 in acme/shop, at commit abc1234." Links to its code name the
   release.
+- **A branch moves on.** It is read as it is when somebody asks, also for a frozen release, so that the fixes on `release/5` count. A
+  release that names `main` therefore has the code of today's `main`: name a tag or a commit to keep the code of the day.
 - **Compare the code** (on **Compare**) asks for the differences between two releases, or between one and the default branch as it
   is now. The guide [Compare releases](skills.md#compare-releases) reports what a user of the product notices: rules, limits and pages that
   were added, changed or removed, each with the line in both releases. The report is a note in the project's knowledge, which you accept as every
