@@ -17,7 +17,9 @@ import type { OrgTx } from '@nexgile/db'
 import { REPO_SYNC_LIMITS } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { contractPath } from '@nexgile/spec-model/contracts/files'
+import { featureFilePath } from '@nexgile/spec-model/features'
 import { defaultDesignExportPath } from '@nexgile/spec-model/project-docs'
+import { skillFilePath } from '@nexgile/spec-model/skills'
 import { importsLastSql } from './link-repository.ts'
 import { ApiError } from '../../http/errors.ts'
 import { unsafePathReason } from '../repo-sync/paths.ts'
@@ -36,7 +38,10 @@ export interface PathDocument {
 export function documentFilePath(roots: Pick<DesignRoots, 'specsRoot' | 'steeringRoot'>, d: PathDocument): string | null {
   if (d.specSlug) return `${roots.specsRoot}/${d.kind === 'contract' ? contractPath(d.specSlug, d.name ?? '') : `${d.specSlug}/${d.kind}.md`}`
   if (d.kind === 'system_design') return d.exportPath ?? (d.name ? defaultDesignExportPath(roots.steeringRoot, d.name) : null)
-  if ((d.kind === 'product' || d.kind === 'steering') && d.name) return `${roots.steeringRoot}/${d.name}.md`
+  if (!d.name) return null
+  if (d.kind === 'product' || d.kind === 'steering') return `${roots.steeringRoot}/${d.name}.md`
+  if (d.kind === 'feature') return featureFilePath(d.name)
+  if (d.kind === 'skill') return skillFilePath(d.name)
   return null
 }
 

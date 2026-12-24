@@ -339,6 +339,27 @@ describe('the picker', () => {
     }
   })
 
+  test('a feature and a skill are offered with their file, and a link to it is a mention of the document', async () => {
+    const m = await aProject()
+    const owner = { userId: P.owner.userId, source: 'person' as const }
+    const { createProjectDoc } = await import('../../project-docs.ts')
+    const made = await w.t.db.withOrg(
+      A,
+      async (tx) => ({
+        feature: (await createProjectDoc(tx, sctx, owner, m.projectId, { kind: 'feature', name: 'late-visits', title: 'Late visits' })).id,
+        skill: (await createProjectDoc(tx, sctx, owner, m.projectId, { kind: 'skill', name: 'late-words', title: 'Late words' })).id,
+      }),
+      { userId: P.owner.userId },
+    )
+    const out = await w.call(P.viewer, 'GET', `${org()}/spec-projects/${m.projectId}/mention-targets?q=late&kind=document`)
+    const paths = new Map((out.body as MentionTargetList).items.map((d) => [d.documentId, d.path]))
+    expect(paths.get(made.feature)).toBe('.nexgile/features/late-visits.md')
+    expect(paths.get(made.skill)).toBe('.nexgile/skills/late-words/SKILL.md')
+    await write(m.requirementsId, '# Checkout\n\nSee [Late visits](../../features/late-visits.md) and [Late words](../../skills/late-words/SKILL.md).\n')
+    const chips = await mentions(m.requirementsId)
+    expect(chips.map((x) => [x.documentId, x.found])).toEqual([[made.feature, true], [made.skill, true]])
+  })
+
   test('another organisation gets 404 on every mention route; a bad query is 400', async () => {
     const m = await aProject()
     for (const path of [`documents/${m.requirementsId}/mentions`, `spec-projects/${m.projectId}/mentions?kind=work_item&ref=X-1`, `spec-projects/${m.projectId}/mention-targets?q=a`]) {

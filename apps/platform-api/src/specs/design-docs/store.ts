@@ -26,7 +26,9 @@ import { DESIGN_DOC_LIMITS, type Backlink, type DesignDocumentSummary, type Docu
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { codeReferenceTarget } from '@nexgile/spec-model/code-reference'
 import { CONTRACT_FOLDER } from '@nexgile/spec-model/contracts/files'
+import { FEATURES_ROOT } from '@nexgile/spec-model/features'
 import { decisionFieldsOf, type DesignScope } from '@nexgile/spec-model/project-docs'
+import { SKILL_FILE, SKILLS_ROOT } from '@nexgile/spec-model/skills'
 import { DEFAULT_STEERING_ROOT } from '../store.ts'
 import { designRoots, documentFilePath, type DesignRoots, type PathDocument } from './export-path.ts'
 import { candidatePaths, linksOfMarkdown, namedTargets, repositoryFileKey, resolveLink, type FoundLink, type ResolvedLink } from './links.ts'
@@ -60,6 +62,8 @@ async function documentsAtPaths(tx: OrgTx, projectId: string, roots: DesignRoots
           when d.spec_id is not null then ${roots.specsRoot} || '/' || s.slug || '/' || d.kind || '.md'
           when d.kind = 'system_design' then coalesce(d.export_path, ${roots.steeringRoot} || '/design-' || d.name || '.md')
           when d.kind in ('product', 'steering') then ${roots.steeringRoot} || '/' || d.name || '.md'
+          when d.kind = 'feature' then ${FEATURES_ROOT} || '/' || d.name || '.md'
+          when d.kind = 'skill' then ${SKILLS_ROOT} || '/' || d.name || '/' || ${SKILL_FILE}
         end as path
       from spec_documents d
       left join specs s on s.org_id = d.org_id and s.id = d.spec_id and s.deleted_at is null

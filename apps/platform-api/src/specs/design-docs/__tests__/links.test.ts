@@ -141,6 +141,9 @@ describe('where a link points', () => {
     expect(documentFilePath(roots, { kind: 'steering', name: 'tech', specSlug: null, exportPath: null })).toBe('steer/tech.md')
     expect(documentFilePath(roots, { kind: 'system_design', name: 'billing', specSlug: null, exportPath: null })).toBe('steer/design-billing.md')
     expect(documentFilePath(roots, { kind: 'system_design', name: 'billing', specSlug: null, exportPath: 'docs/billing.md' })).toBe('docs/billing.md')
+    // the two folders that are the same whatever the roots
+    expect(documentFilePath(roots, { kind: 'feature', name: 'checkout', specSlug: null, exportPath: null })).toBe('.nexgile/features/checkout.md')
+    expect(documentFilePath(roots, { kind: 'skill', name: 'review-design', specSlug: null, exportPath: null })).toBe('.nexgile/skills/review-design/SKILL.md')
   })
 })
 
