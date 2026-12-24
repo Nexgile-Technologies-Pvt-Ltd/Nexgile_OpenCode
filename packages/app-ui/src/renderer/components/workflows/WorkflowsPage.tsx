@@ -21,7 +21,7 @@ import type {
   WorkflowStepDto,
   WorkflowSummaryDto,
 } from '../../../shared/types'
-import { canPause, canResume, canStop, isJson, RUN_STATUS_LABEL_KEYS, formatParams } from './workflow-run-state'
+import { canPause, canResume, canStop, hasEnded, isJson, RUN_STATUS_LABEL_KEYS, formatParams, stepReason } from './workflow-run-state'
 
 /** The view polls while it is open: runs advance in the background. */
 const POLL_MS = 1500
@@ -417,6 +417,7 @@ function RunDetail({
           <StepRow
             key={step.id}
             step={step}
+            neverRun={step.state === 'pending' && hasEnded(run)}
             canDecide={step.state === 'waiting' && run.status !== 'stopped'}
             onDecide={onDecide}
             onOpenSession={onOpenSession}
@@ -427,10 +428,14 @@ function RunDetail({
   )
 }
 
-function StatePill({ state }: { state: string }) {
+function StatePill({ state, neverRun }: { state: string; neverRun?: boolean }) {
   const { t } = useTranslation()
   const pill = resolveNodeStatePill(state)
-  return <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-label-sm font-medium', pill.className)}>{pill.labelKey ? t(pill.labelKey) : state}</span>
+  return (
+    <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-label-sm font-medium', pill.className)}>
+      {neverRun ? t('workflows.neverRun') : pill.labelKey ? t(pill.labelKey) : state}
+    </span>
+  )
 }
 
 function KindIcon({ kind }: { kind: string }) {
@@ -454,30 +459,33 @@ function StepOutput({ text }: { text: string }) {
 
 function StepRow({
   step,
+  neverRun,
   canDecide,
   onDecide,
   onOpenSession,
 }: {
   step: WorkflowStepDto
+  neverRun: boolean
   canDecide: boolean
   onDecide: (nodeId: string, decision: 'approved' | 'rejected') => void
   onOpenSession: (sessionId: string) => void
 }) {
   const { t } = useTranslation()
+  const reason = stepReason(step)
   return (
     <li className="rounded-md border border-subtle p-2" aria-label={t('workflows.stepLabel', { title: step.title, state: step.state })}>
       <div className="flex items-center gap-2">
         <KindIcon kind={step.iterations ? 'loop' : step.kind} />
         <span className="min-w-0 flex-1 truncate text-label font-medium">{step.title}</span>
         <span className="font-mono text-label-sm text-tertiary">{step.kind}</span>
-        <StatePill state={step.state} />
+        <StatePill state={step.state} neverRun={neverRun} />
         {step.sessionId && !step.items && (
           <Button type="button" variant="ghost" size="sm" onClick={() => onOpenSession(step.sessionId!)}>
             {t('workflows.openSession')}
           </Button>
         )}
       </div>
-      {step.reason && <div className="mt-1 text-label-sm text-tertiary">{step.reason}</div>}
+      {reason && <div className="mt-1 text-label-sm text-tertiary">{reason}</div>}
       {step.chosen && <div className="mt-1 text-label-sm text-secondary">{t('workflows.routeChose', { targets: step.chosen.join(', ') || '—' })}</div>}
       {canDecide && (
         <div className="mt-2 flex items-center gap-2">

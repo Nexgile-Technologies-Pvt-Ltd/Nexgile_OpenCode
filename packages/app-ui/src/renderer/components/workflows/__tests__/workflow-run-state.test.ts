@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test'
-import { canPause, canResume, canStop, formatParams, isJson } from '../workflow-run-state'
+import { canPause, canResume, canStop, formatParams, hasEnded, isJson, stepReason } from '../workflow-run-state'
 
 describe('workflow run controls', () => {
   it('offers Pause / Resume / Stop by status and liveness', () => {
@@ -8,6 +8,17 @@ describe('workflow run controls', () => {
     expect([canPause, canResume, canStop].map(f => f({ status: 'interrupted', active: false }))).toEqual([false, true, false])
     expect([canPause, canResume, canStop].map(f => f({ status: 'completed', active: false }))).toEqual([false, false, false])
     expect([canPause, canResume, canStop].map(f => f({ status: 'verifying', active: true }))).toEqual([false, false, true])
+  })
+
+  it('tells a run that ended from one that can still go on', () => {
+    expect(['completed', 'failed', 'stopped'].map(status => hasEnded({ status }))).toEqual([true, true, true])
+    expect(['running', 'paused', 'verifying', 'interrupted'].map(status => hasEnded({ status }))).toEqual([false, false, false, false])
+  })
+
+  it('says a rejection once, and what the person wrote with it', () => {
+    expect(stepReason({ reason: 'rejected', approval: 'rejected' })).toBeUndefined()
+    expect(stepReason({ reason: 'rejected: too large', approval: 'rejected' })).toBe('rejected: too large')
+    expect(stepReason({ reason: 'stopped' })).toBe('stopped')
   })
 
   it('formats params as key=value', () => {

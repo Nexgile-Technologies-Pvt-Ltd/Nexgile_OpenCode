@@ -34029,6 +34029,7 @@
   "workflows.iterationResult.exhausted": "Goal not met, no attempts left",
   "workflows.iterationResult.running": "Running",
   "workflows.iterationResult.satisfied": "Goal met",
+  "workflows.neverRun": "Not run",
   "workflows.noMatches": "No workflows or runs match your search.",
   "workflows.noRuns": "No runs yet",
   "workflows.noWorkflows": "No workflows yet. Use a recipe below, or ask the agent to write a task.yaml.",

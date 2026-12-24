@@ -24,6 +24,16 @@ export function canStop(run: RunControlState): boolean {
   return run.active && (run.status === 'running' || run.status === 'paused' || run.status === 'verifying')
 }
 
+/** A run that ended for good: a step that is still pending was never run, and nothing will run it. */
+export function hasEnded(run: Pick<RunControlState, 'status'>): boolean {
+  return run.status === 'completed' || run.status === 'failed' || run.status === 'stopped'
+}
+
+/** Why a step ended as it did, for a person; not the bare "rejected" that the decision's own line says already. */
+export function stepReason(step: { reason?: string; approval?: string }): string | undefined {
+  return step.reason === step.approval ? undefined : step.reason
+}
+
 /** i18n keys of the run statuses (literal keys keep the i18n coverage check effective). */
 export const RUN_STATUS_LABEL_KEYS: Record<string, string> = {
   running: 'workflows.status.running',
