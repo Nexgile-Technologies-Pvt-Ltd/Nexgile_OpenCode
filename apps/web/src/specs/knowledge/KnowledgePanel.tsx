@@ -57,7 +57,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEven
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, FilePlus2, Files, FolderOpen, NotebookPen, UploadCloud } from 'lucide-react'
 import { ListCount, ListEmpty } from '../../settings/components/SettingsList'
-import { Id, isKnowledgeRecordingType, KNOWLEDGE_COPY_FILES_MAX, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, knowledgePasswordAsked, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileReaders, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLabelList, type KnowledgeLanguage, type KnowledgeMarkWithdrawnBody, type KnowledgeOwnerBody, type KnowledgeValidityBody, type KnowledgeStateBody, type KnowledgeTrustLevel, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
+import { Id, isChatKind, isKnowledgeRecordingType, KNOWLEDGE_COPY_FILES_MAX, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, knowledgePasswordAsked, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileReaders, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLabelList, type KnowledgeLanguage, type KnowledgeMarkWithdrawnBody, type KnowledgeOwnerBody, type KnowledgeValidityBody, type KnowledgeStateBody, type KnowledgeTrustLevel, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { formatLanguageName, formatList } from '../../format'
 import { formatShortDateTime } from '../../settings/format'
@@ -295,6 +295,9 @@ export function DescriptionForm(p: { name: string; initial: string | null; busy:
   )
 }
 
+/** Of a thread that was saved from a chat only the newest version is kept (SRC-13); of any other file all of them. */
+const keptVersions = (file: KnowledgeFile) => (file.source && isChatKind(file.source.kind) ? 1 : file.currentVersion)
+
 /** One file of the list. */
 export function FileRow(p: FileRowProps) {
   const { t } = useTranslation()
@@ -432,7 +435,7 @@ export function FileRow(p: FileRowProps) {
         )}
         {!inEditor && (
           <SecondaryButton className="gap-1.5" onClick={p.onToggleVersions} aria-expanded={p.expanded} aria-controls={`${id}-versions`} data-knowledge-versions-toggle="">
-            {t('specs.knowledge.versions.show', { count: p.file.currentVersion })}
+            {t('specs.knowledge.versions.show', { count: keptVersions(p.file) })}
             <ChevronDown aria-hidden="true" className={`size-4 shrink-0 text-muted-foreground ${p.expanded ? 'rotate-180' : ''}`} />
           </SecondaryButton>
         )}

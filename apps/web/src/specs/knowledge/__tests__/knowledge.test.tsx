@@ -587,6 +587,11 @@ describe('the parts of the page', () => {
       expect(row({ modifiedBy: '<img src=x onerror=alert(1)>' })).not.toContain('<img src=x')
     })
 
+    test('a thread saved from a chat has one version, however often it was read again (SRC-13); other files have all of theirs', () => {
+      const versions = (kind: string) => textOf(row({}, { file: file({ currentVersion: 12, source: source({ kind }) }) })).match(/\d+ versions?/)?.[0]
+      expect(['slack', 'teams', 'sharepoint'].map(versions)).toEqual(['1 version', '1 version', '12 versions'])
+    })
+
     test('says the source, when the original was changed there, and links to it in a new tab without a referrer', () => {
       const html = row()
       expect(textOf(html)).toMatch(/From Company handbook, changed there on [^.]*2026/)
