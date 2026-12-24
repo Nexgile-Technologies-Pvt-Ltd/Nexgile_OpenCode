@@ -9,6 +9,7 @@ import {
   plainRuleText,
   RULE_CHANGES_MAX,
   ruleSimilarity,
+  splitRuleRef,
   saysWording,
   specRuleState,
   wordingLanded,
@@ -114,6 +115,16 @@ describe('parseFeatureRules', () => {
     expect(text(parseFeatureRules('## Requirements\n- 返金は5日以内に支払われる。\n- Rückerstattung 💶 bis 100 €\n'))).toEqual(['返金は5日以内に支払われる。', 'Rückerstattung 💶 bis 100 €']);
   });
 });
+
+test('an id in bold together with a title: the words have no stars left over (#1228)', () => {
+  const rules = (line: string) => parseFeatureRules(`## Requirements\n\n${line}\n`).map((r) => [r.ref, r.text])
+  for (const line of ['- **REQ-INT-001 — Job invocation.** The job runs at night.', '- **REQ-INT-001: Job invocation.** The job runs at night.', '- __REQ-INT-001 Job invocation.__ The job runs at night.', '- **REQ-INT-001** — **Job invocation.** The job runs at night.', '### **REQ-INT-001: Job invocation.** The job runs at night.'])
+    expect(rules(line)).toEqual([['REQ-INT-001', 'Job invocation. The job runs at night.']])
+  expect(splitRuleRef('**REQ-INT-001: Job invocation.** The job runs.')).toEqual({ ref: 'REQ-INT-001', rest: '**Job invocation.** The job runs.' })
+  // nothing is opened that the line does not close, and what is closed already stays as it is
+  expect(splitRuleRef('**REQ-INT-001: The job runs.').rest).toBe('The job runs.')
+  expect(splitRuleRef('**REQ-INT-001:** The job runs **at night**.').rest).toBe('The job runs **at night**.')
+})
 
 test('plainRuleText: names with underscores and stars that are no marks stay', () => {
   expect(plainRuleText('The flag `max_refunds_day` and snake_case_name are 2 * 3')).toBe('The flag max_refunds_day and snake_case_name are 2 * 3');

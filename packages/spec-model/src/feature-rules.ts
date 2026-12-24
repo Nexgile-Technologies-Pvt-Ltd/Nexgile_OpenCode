@@ -80,10 +80,14 @@ export function ruleKey(text: string): string {
 /** A whole line in italics: a section's guidance, or the note the agent left for a removed requirement (DOC-1.2). */
 const isItalicNote = (line: string): boolean => /^_[^_](?:.*[^_])?_\.?$/s.test(line) || /^\*[^*](?:.*[^*])?\*\.?$/s.test(line);
 
-/** `REQ-BIL-014: Refunds …` as its id and the rest. */
+/** `REQ-BIL-014: Refunds …` as its id and the rest. Of `**REQ-BIL-014: Refunds.** They …` the rest is bold up to where it was. */
 export function splitRuleRef(source: string): { ref: string | null; rest: string } {
   const m = LEADING_ID.exec(source);
-  return m ? { ref: m[1]!.toUpperCase(), rest: source.slice(m[0].length) } : { ref: null, rest: source };
+  if (!m) return { ref: null, rest: source };
+  const rest = source.slice(m[0].length);
+  const bold = /^(?:\*\*|__)/.exec(source)?.[0];
+  const open = bold !== undefined && !m[0].slice(bold.length).includes(bold) && rest.includes(bold);
+  return { ref: m[1]!.toUpperCase(), rest: open ? bold + rest : rest };
 }
 
 /**
