@@ -618,8 +618,15 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
         });
       });
       forward.on('error', (error) => {
-        if (via && !res.headersSent) reportUpstream({ host, port, kind: 'http', status: null, reason: null });
-        if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'text/plain' });
+        // A reset in the middle of an answer comes here: the client sees the break too, and nothing of the
+        // proxy's own is written into the answer
+        if (res.headersSent) {
+          res.destroy();
+          finish();
+          return;
+        }
+        if (via) reportUpstream({ host, port, kind: 'http', status: null, reason: null });
+        res.writeHead(502, { 'Content-Type': 'text/plain' });
         res.end(`Upstream error: ${error.message}\n`);
         finish();
       });
