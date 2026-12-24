@@ -365,6 +365,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       if ('error' in version) throw new Error(`Version ${version.version} of "${version.config.name}" cannot be read.`)
       const { config } = version
       assertWritable(config.type)
+      const author = authorOf(ctx.principal)
       if (version.version.n !== config.currentVersion) {
         throw new Error(`You are looking at version ${version.version.n}; the latest is ${config.currentVersion}. Ask to change the latest version.`)
       }
@@ -392,7 +393,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
         const threads = getThreadsService()
         threads.refuseElsewhere(workspace.id, owner.projectId, ctx.clientId)
         const artifactSelectionId = guardFor(owner.sessionId)
-        await threads.sendToThread(workspace.id, owner.projectId, owner.threadId, text, { turnNote: note, artifactSelectionId })
+        await threads.sendToThread(workspace.id, owner.projectId, owner.threadId, text, { turnNote: note, artifactSelectionId, ...(author ? { author } : {}) })
         return { sentTo: { kind: 'thread', projectId: owner.projectId, threadId: owner.threadId, sessionId: owner.sessionId }, where }
       }
 
@@ -420,7 +421,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
               ...fence(located.located.part),
               `Change only that part with update_artifact (base ${n}); a version that changes anything else is refused.`,
             ]).join('\n')
-        await threads.coordinator.postMessage(workspace.id, owner.projectId, words, [])
+        await threads.coordinator.postMessage(workspace.id, owner.projectId, words, [], undefined, author)
         return { sentTo: { kind: 'coordinator', projectId: owner.projectId }, where }
       }
 
@@ -437,7 +438,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       }
       const artifactSelectionId = guardFor(sessionId)
       void deps.sessionManager
-        .sendMessage(sessionId, text, [], [], { turnNote: note, artifactSelectionId })
+        .sendMessage(sessionId, text, [], [], { turnNote: note, artifactSelectionId, ...(author ? { author } : {}) })
         .catch((error: unknown) => deps.platform.logger.warn(`[artifacts] Ask to change could not reach ${sessionId}:`, error))
       return { sentTo: { kind: 'chat', sessionId }, where }
     },
@@ -448,7 +449,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   // or a chat made for them (a run's artifact: the run is never woken; the person's own artifact
   // not open beside a chat). They are marked sent with the session they reached.
   async function deliverComments(
-    clientId: string | undefined,
+    { clientId, principal }: { clientId?: string; principal?: Principal },
     workspace: ArtifactWorkspace,
     id: string,
     comments: readonly ArtifactComment[],
@@ -466,6 +467,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
     }
     let linkedRun: { title?: string } | undefined
     let created = false
+    const author = authorOf(principal)
     if (destination.kind === 'new-chat') {
       const runTitle = destination.runSessionId ? (await deps.sessionManager.getSession(destination.runSessionId))?.name : undefined
       const chat = await deps.sessionManager.createSession(workspace.id, {
@@ -490,13 +492,13 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       }
       // One the app or the coordinator resolved is reopened by the send itself, its worktree back
       // and set up before it reads them (THR-07)
-      await threads.sendToThread(workspace.id, destination.projectId, destination.threadId, text)
+      await threads.sendToThread(workspace.id, destination.projectId, destination.threadId, text, author ? { author } : undefined)
       sentTo = { kind: 'thread', sessionId: destination.sessionId, projectId: destination.projectId, threadId: destination.threadId }
     } else if (destination.kind === 'coordinator') {
       const { getThreadsService } = await import('../../threads/service')
       const threads = getThreadsService()
       threads.refuseElsewhere(workspace.id, destination.projectId, clientId)
-      await threads.coordinator.postMessage(workspace.id, destination.projectId, text, [])
+      await threads.coordinator.postMessage(workspace.id, destination.projectId, text, [], undefined, author)
       sentTo = { kind: 'coordinator', sessionId: destination.sessionId, projectId: destination.projectId }
     } else if (destination.kind === 'chat') {
       if (!(await deps.sessionManager.getSession(destination.sessionId))) {
@@ -504,7 +506,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       }
       const sessionId = destination.sessionId
       void deps.sessionManager
-        .sendMessage(sessionId, text)
+        .sendMessage(sessionId, text, undefined, undefined, author ? { author } : undefined)
         .catch((error: unknown) => deps.platform.logger.warn(`[artifacts] Comments could not reach ${sessionId}:`, error))
       sentTo = { kind: 'chat', sessionId, ...(created ? { created: true } : {}) }
     } else {
@@ -532,7 +534,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       const added = await service.addComment(workspace, request.id, { ...input, ...(person ? { person } : {}) })
       if (send !== 'now') return added
       const fromSessionId = typeof request.fromSessionId === 'string' ? request.fromSessionId : undefined
-      const sent = await deliverComments(ctx.clientId, workspace, request.id, [added.comment], fromSessionId)
+      const sent = await deliverComments(ctx, workspace, request.id, [added.comment], fromSessionId)
       return { ...added, config: (await service.get(workspace, request.id)) ?? added.config, sent }
     },
   )
@@ -547,7 +549,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       const wanted = Array.isArray(ids) ? new Set(ids.filter((each): each is string => typeof each === 'string')) : null
       // Held ones only, oldest first: one sent already is not sent twice
       const held = artifactCommentsOf(config).filter(comment => comment.sentAt === undefined && (!wanted || wanted.has(comment.id)))
-      return deliverComments(ctx.clientId, workspace, id, held, typeof fromSessionId === 'string' ? fromSessionId : undefined)
+      return deliverComments(ctx, workspace, id, held, typeof fromSessionId === 'string' ? fromSessionId : undefined)
     },
   )
 

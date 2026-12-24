@@ -128,6 +128,7 @@ import { StatusBoardKeeper } from './status-board'
 import { contractsProblem, dropRunContracts, keepRunContracts } from './contract-files'
 import { WorkItemThreadEvents, type WorkItemEventTimers, type WorkItemThreadChanged } from './work-item-events'
 import { appClosedNoteText, RUNNING_ELSEWHERE_REFUSAL } from '@nexgile/shared/threads/lifecycle'
+import type { MessageAuthor } from '@nexgile/core'
 import { createProjectWithContext } from '@nexgile/shared/projects'
 import {
   chatTranscript,
@@ -1306,12 +1307,12 @@ export class ThreadsService {
    * THR-07: **Remember this**: What went wrong?'s fact goes to the project chat as the person's
    * message, once; `rememberedAt` keeps the button from coming back (a new What went wrong? is new).
    */
-  rememberInsights(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): ThreadRecord {
+  rememberInsights(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, author?: MessageAuthor): ThreadRecord {
     const { project, thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
     const { workspaceRootPath: root, config } = project
     if (!thread.insights?.memory) throw new Error('What went wrong? found nothing to remember.')
     if (thread.insights.rememberedAt) throw new Error('This was sent to the project chat already.')
-    this.coordinator.postMessage(workspaceId, config.id, text)
+    this.coordinator.postMessage(workspaceId, config.id, text, [], undefined, author)
     let changed: ThreadRecord | undefined
     updateThreads(root, config.slug, threads => {
       const th = threads.find(t => t.id === threadId)

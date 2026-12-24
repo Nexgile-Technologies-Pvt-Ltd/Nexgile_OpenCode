@@ -128,6 +128,33 @@ describe('artifact comments (ART-40)', () => {
     expect(copy.provenance.person?.name).toBe('Ben')
   })
 
+  it('says who sent a comment or asked for a change, in the chat, the thread and the project chat it goes to', async () => {
+    configureThreadsService(() => ({}) as ThreadsServiceHost)
+    const threads = getThreadsService()
+    const toThread: unknown[] = []
+    const toCoordinator: unknown[] = []
+    threads.refuseElsewhere = () => {}
+    threads.getProjectState = (() => ({ threads: [{ id: 't1' }] })) as unknown as typeof threads.getProjectState
+    threads.sendToThread = async (...args: unknown[]) => { toThread.push((args[4] as { author?: unknown } | undefined)?.author); return 'resumed' as const }
+    Object.defineProperty(threads, 'coordinator', { value: { postMessage: (...args: unknown[]) => { toCoordinator.push(args[5]); return {} } } })
+    const { as, sent } = harness(new Set(['chat-1']))
+    const author = { id: 'u-ben', name: 'Ben' }
+    const ben = as({ kind: 'person', sub: 'u-ben', name: 'Ben', role: 'editor' } as RequestContext['principal'])
+    const selection = { kind: 'text', text: 'Introduction', occurrence: 0 }
+    for (const facts of [
+      { sessionId: 'chat-1' },
+      { sessionId: 'thread-session', thread: { projectId: 'p1', threadId: 't1' } },
+      { sessionId: 'coord-session', coordinatorOf: 'p1' },
+    ]) {
+      const id = await create({ kind: 'agent', facts })
+      await ben(RPC_CHANNELS.artifacts.ADD_COMMENT, { id, version: 1, text: 'Shorter', target: intro, send: 'now' })
+      await ben(RPC_CHANNELS.artifacts.ASK_TO_CHANGE, { id, version: 1, selection, instruction: 'Shorter' })
+    }
+    expect(sent.map(s => s.options?.author)).toEqual([author, author])
+    expect(toThread).toEqual([author, author])
+    expect(toCoordinator).toEqual([author, author])
+  })
+
   it('names nobody on the desktop, where one person uses the app', async () => {
     const { add, as } = harness(new Set())
     const made = await as(undefined)<ArtifactConfig>(RPC_CHANNELS.artifacts.CREATE, { type: 'doc', name: 'Release notes', description: 'Notes.', icon: 'doc', content: DOC })

@@ -490,7 +490,7 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     const { id, threads } = service(workspaceId)
     if (typeof text !== 'string' || !text.trim()) throw new Error('The message is empty')
     threads.refuseElsewhere(id, projectIdOrSlug, ctx.clientId)
-    return threads.rememberInsights(id, projectIdOrSlug, threadId, text)
+    return threads.rememberInsights(id, projectIdOrSlug, threadId, text, authorOf(ctx.principal))
   })
 
   // THR-18: a thread opened from the Overview, or Mark all as read.
