@@ -652,8 +652,8 @@ export async function dueWakes(db: Db, at: Date): Promise<DueWorkspace[]> {
 export interface OrphanFacts {
   /** Runner instances by id: their workspace, organisation and when they stopped (null: active). */
   instances: Map<string, { workspaceId: string; orgId: string; stoppedAt: Date | null }>
-  /** Workspaces by id: organisation, state, provider ref and whether an instance is active. */
-  workspaces: Map<string, { orgId: string; state: WorkspaceState; providerRef: string | null; activeInstance: boolean }>
+  /** Workspaces by id: organisation, state, provider ref, whether an instance is active and when the last one stopped. */
+  workspaces: Map<string, { orgId: string; state: WorkspaceState; providerRef: string | null; activeInstance: boolean; lastStoppedAt: Date | null }>
 }
 
 /** What the orphan clean-up needs to know about the instances and workspaces the provider's labels name. */
@@ -672,11 +672,12 @@ export async function orphanFacts(db: Db, instanceIds: readonly string[], worksp
         for (const r of rows) facts.instances.set(r.id, { workspaceId: r.workspace_id, orgId: r.org_id, stoppedAt: r.stopped_at })
       }
       if (ws.length > 0) {
-        const rows = await tx.named('runners.orphan_workspaces')<{ id: string; org_id: string; state: WorkspaceState; provider_ref: string | null; active: boolean }>`
+        const rows = await tx.named('runners.orphan_workspaces')<{ id: string; org_id: string; state: WorkspaceState; provider_ref: string | null; active: boolean; last_stopped_at: Date | null }>`
           select w.id, w.org_id, w.state, w.provider_ref,
-            exists (select 1 from runner_instances i where i.workspace_id = w.id and i.stopped_at is null) as active
+            exists (select 1 from runner_instances i where i.workspace_id = w.id and i.stopped_at is null) as active,
+            (select max(i.stopped_at) from runner_instances i where i.workspace_id = w.id) as last_stopped_at
           from workspaces w where w.id in ${tx.sql(ws)}`
-        for (const r of rows) facts.workspaces.set(r.id, { orgId: r.org_id, state: r.state, providerRef: r.provider_ref, activeInstance: r.active })
+        for (const r of rows) facts.workspaces.set(r.id, { orgId: r.org_id, state: r.state, providerRef: r.provider_ref, activeInstance: r.active, lastStoppedAt: r.last_stopped_at })
       }
     },
     { name: 'runners.orphan_facts' },

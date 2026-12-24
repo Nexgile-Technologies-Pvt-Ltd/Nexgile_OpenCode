@@ -553,6 +553,19 @@ describe('orphan clean-up (step 6)', () => {
     expect([...fake.workspaceResources]).toEqual([live])
   })
 
+  test("a stopped workspace's egress resources go an hour after its stop, also when platform-api restarted in between", async () => {
+    const { svc, fake } = runnerServices()
+    const org = await freshOrg()
+    const parked = await running(svc, org)
+    await stop(svc, org, parked)
+    const unknown = Bun.randomUUIDv7()
+    for (const id of [parked, unknown]) fake.workspaceResources.add(id)
+    w.clock.now += minutes(61)
+    // A process that never saw them: the stop is known from the database, the stray's first sight is now
+    expect((await svc.reconciler!.sweepOrphans()).resources).toEqual({ seen: 2, orphans: 2, removed: 1 })
+    expect([...fake.workspaceResources]).toEqual([unknown])
+  })
+
   test('an orphan that goes away and comes back starts its grace again', async () => {
     const { svc, fake } = runnerServices()
     const stray = { providerRef: 'fake-flaky', workspaceId: Bun.randomUUIDv7(), runnerInstanceId: Bun.randomUUIDv7() }

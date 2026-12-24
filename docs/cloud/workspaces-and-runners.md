@@ -335,7 +335,8 @@ the internal listener must be reachable at `RUNNER_DOCKER_PLATFORM_URL` for a wo
   counted from the instance's `stopped_at` or, without one, from the sweep that first saw it. It is logged
   `runner_orphan_removed`, audited `runner.orphan_removed` and counted in `runner_orphans_removed_total`.
 - RUN-09's egress resources (containers and networks labelled `nexgile.egress.workspace`, named `nexgile-egress-<id>`)
-  of a workspace with no active runner instance are removed after the same grace (`runner_workspace_resources_removed`).
+  of a workspace with no active runner instance are removed after the same grace (`runner_workspace_resources_removed`),
+  counted from the stop of the workspace's last runner while the workspace is `stopped`, `failed` or `deleted`.
 
 The grace keeps a runner that is being created, or one whose instance row a restarting platform-api has not written
 yet, from being removed. Volumes are never orphans: they go only through `runner.volume_delete`.

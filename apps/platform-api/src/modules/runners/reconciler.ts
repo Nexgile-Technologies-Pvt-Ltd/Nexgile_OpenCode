@@ -340,8 +340,8 @@ export class Reconciler {
   /**
    * Orphan clean-up (step 6): runners the provider lists (`listManaged`) without an active runner instance, and the
    * extra resources (`listWorkspaceResources`: RUN-09's egress gateways) of workspaces with no active instance, are
-   * removed once they have been orphans for RUNNER_ORPHAN_GRACE_SECONDS: since the instance stopped, or since this
-   * process first saw them. A stopped workspace's stopped runner (its `provider_ref`, which the next wake replaces) is
+   * removed once they have been orphans for RUNNER_ORPHAN_GRACE_SECONDS: since the instance stopped (of a stopped,
+   * failed or deleted workspace: its last one), or since this process first saw them. A stopped workspace's stopped runner (its `provider_ref`, which the next wake replaces) is
    * not an orphan. Each removed runner writes `runner.orphan_removed`; volumes are never touched.
    */
   async sweepOrphans(): Promise<OrphanSweepResult> {
@@ -395,7 +395,10 @@ export class Reconciler {
       const ws = facts.workspaces.get(workspaceId)
       if (ws?.activeInstance) continue
       result.resources.orphans++
-      if (!overdue(`resources:${workspaceId}`, null)) continue
+      // The stop is in the database, so a restart of this process does not start the grace again. Only of a workspace at
+      // rest: one that is waking has its old stop too, and its new gateway must stay.
+      const atRest = ws?.state === 'stopped' || ws?.state === 'failed' || ws?.state === 'deleted'
+      if (!overdue(`resources:${workspaceId}`, atRest ? (ws.lastStoppedAt?.getTime() ?? null) : null)) continue
       try {
         await provider.deleteWorkspaceResources!(workspaceId)
       } catch (err) {
