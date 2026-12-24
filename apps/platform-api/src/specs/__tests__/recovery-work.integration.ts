@@ -883,6 +883,27 @@ describe('the common list (RPO-7.2)', () => {
     expect((await proposalsOf(ids)).flat()).toHaveLength(2)
   })
 
+  // #1326: it was kept for the project's first repository, which the answer never read
+  test('evidence that names no repository is of the repository of the area', async () => {
+    const answers: Called[] = []
+    script = async (t) => {
+      if (t.place === 'merge') return noMerge
+      const rule = `REQ-${t.place === 'src/a/' ? 'AAA' : 'BBB'}-001`
+      answers.push(await t.call('propose_document', { type: 'feature', title: titleOf(t.place), summary: 'x', markdown: `## Requirements\n\n- ${rule}: Refunds over 500 need approval.\n`, evidence: [{ rule, path: `${t.place}refund.ts`, lineFrom: 3, lineTo: 4, quote: 'if (amount > 500) return approval' }] }))
+      return {}
+    }
+    const ids = await started([{ place: 'src/a/' }, { place: 'src/b/', repo: 'beta' }])
+    await work(ids)
+    expect(answers.map((a) => [a.isError ?? false, a.structuredContent?.code])).toEqual([[false, undefined], [false, undefined]])
+    const rows = (await w.t.admin`
+      select distinct code ->> 'path' as path, code ->> 'repository' as repository, code ->> 'repositoryId' as id from recovery_jobs j join spec_agent_chat_messages m on m.org_id = j.org_id and m.id = j.message_id,
+        jsonb_path_query(m.proposals, '$.**.code') code where j.run_id = ${ids.runId} order by 1`) as Array<{ path: string; repository: string; id: string }>
+    expect(rows).toEqual([
+      { path: 'src/a/refund.ts', repository: names.alpha, id: ids.connections.alpha },
+      { path: 'src/b/refund.ts', repository: names.beta, id: ids.connections.beta },
+    ])
+  })
+
   test('features of two areas that are the same under two names are proposed to be put together', async () => {
     const pairs = '```json\n{ "merges": [{ "keep": "invoices", "drop": "billing-documents", "reason": "Both are the bill a customer gets." }, { "keep": "invoices", "drop": "made-up" }, { "keep": "orders", "drop": "invoices" }] }\n```'
     script = (t) => (t.place === 'merge' ? { text: `Here they are.\n\n${pairs}`, costUsd: 0.1 } : { docs: t.place === 'src/area-01/' ? [{ title: 'Invoices' }, { title: 'Orders' }] : [{ title: 'Billing documents' }] })

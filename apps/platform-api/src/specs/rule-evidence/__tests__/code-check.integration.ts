@@ -124,6 +124,34 @@ describe('evidence that is right', () => {
     const out = await one({ routine: 'refund', part: 'the limit' })
     expect(out).toEqual({ code: { repositoryId: connected.alpha, repository: ALPHA, path: 'src/refund.ts', lineFrom: 3, lineTo: 4, commit: head, blob: expect.stringMatching(/^[0-9a-f]{40}$/), routine: 'refund', part: 'the limit', text: "  if (amount > 500) {\n    return 'approval'", state: 'checked', checkedAt: new Date(w.clock.now), seen: true } })
   })
+  // #1326: a project whose first repository did not answer kept every piece for that one
+  test('without a repository, the words count: in the next one when the first has no such file, other words in it, or does not answer', async () => {
+    const cobol = { path: 'cobol/REFUND.cbl', lineFrom: 1, lineTo: 2, quote: 'IF WS-AMOUNT > 750 PERFORM ASK-MANAGER' }
+    const inBeta = { code: { repository: BETA, repositoryId: connected.beta, state: 'checked' } }
+    expect(await one(cobol)).toMatchObject(inBeta)
+    hosts[ALPHA]!.push('main', { 'cobol/REFUND.cbl': '       DISPLAY WS-NAME-OF-THE-SHOP\n       STOP RUN.\n' })
+    expect(await one(cobol)).toMatchObject(inBeta)
+    // the words at other lines of the first one: that is what the agent is told, and lines without words are of the first one
+    hosts[BETA]!.push('main', { 'src/refund.ts': REFUND })
+    expect(await one({ lineFrom: 5, lineTo: 6 })).toMatchObject({ refused: { problem: 'lines_wrong' } })
+    expect(await one({})).toMatchObject({ code: { repository: ALPHA } })
+    expect(await one({ ...cobol, quote: null })).toMatchObject({ code: { repository: ALPHA } })
+    hosts[ALPHA]!.failNext('getBranchHead', down(503))
+    expect((await check([piece(), piece(cobol)])).map((o) => ('code' in o ? [o.code.repository, o.code.state] : o.refused.problem))).toEqual([[BETA, 'checked'], [BETA, 'checked']])
+    // words that stand nowhere: the answer of the first one, and it is kept for later when that one did not answer
+    expect(short(await one({ quote: 'nothing like this anywhere' }))).toBe('quote_not_found')
+    hosts[ALPHA]!.failNext('getBranchHead', down(503))
+    expect(await one({ quote: 'nothing like this anywhere' })).toMatchObject({ code: { repository: ALPHA, state: 'unchecked' } })
+  })
+  test('an answer that works in one repository means that one, also when the first has the same file or does not answer', async () => {
+    hosts[BETA]!.push('main', { 'src/refund.ts': REFUND })
+    const inBeta = (named: NamedCode[]) => checkCodeSources(env, { orgId: A, projectId, userId: owner.userId, byAgent: true, inRepository: connected.beta }, named)
+    expect(await inBeta([piece()])).toMatchObject([{ code: { repository: BETA, repositoryId: connected.beta, state: 'checked' } }])
+    expect(await inBeta([piece({ repository: ALPHA })])).toMatchObject([{ code: { repository: ALPHA } }])
+    expect((await inBeta([piece({ quote: 'nothing like this' })])).map(short)).toEqual(['quote_not_found'])
+    hosts[BETA]!.failNext('getBranchHead', down(503))
+    expect(await inBeta([piece()])).toMatchObject([{ code: { repository: BETA, state: 'unchecked' } }])
+  })
   test('another repository by name, whatever its case; an older commit after the file changed', async () => {
     expect(await one({ repository: 'Octo-Org/BETA', path: 'cobol/REFUND.cbl', lineFrom: 1, lineTo: 2, quote: 'IF WS-AMOUNT > 750 PERFORM ASK-MANAGER' })).toMatchObject({ code: { repository: BETA, repositoryId: connected.beta, state: 'checked' } })
     const old = hosts[ALPHA]!.branches.get('main')!

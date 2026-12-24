@@ -2429,6 +2429,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1326):** evidence without a `repository` is looked for in the repository that the answer works on (a step of a long
+  recovery run), else in the project's first one, else in the next four, by its words. It was the project's first one always.
 - **2026-12 (#1320):** `search_specs` finds API contracts by their routes, schemas and fields; `anchor` then has `route` or
   `component`. Comments on a contract are found too.
 - **2026-12 (#1213):** the reasons why code could not be looked at have `fetch_failed` too, in the answers of `read_config_tables` and

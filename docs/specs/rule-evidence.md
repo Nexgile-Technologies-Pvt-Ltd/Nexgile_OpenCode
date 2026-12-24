@@ -40,7 +40,7 @@ or when the suggestion that brought it was rejected. The platform gives the numb
 
 Evidence is a [source](sources.md) of the kind `code`. It names:
 
-- the **repository** (`owner/name`, connected to the project; the project's first one when none is named), the **path**,
+- the **repository** (`owner/name`, connected to the project; when none is named, the one that has the lines), the **path**,
   the **first and last line** (at most 20 lines and 4,000 characters) and the **commit** (the newest of the default
   branch when none is named, or of the [release](design-documents.md#a-document-about-a-release) the document is about);
 - the lines, copied from the file;
@@ -68,6 +68,10 @@ whatever number of pieces name it.
 | More than 20 lines or 4,000 characters, or too few signs to tell a place | `too_many_lines`, `lines_too_long`, `quote_too_short` |
 | The file is larger than 5 MB | `file_too_large` |
 | The lines belong to a test that is switched off (`details.places` says the line that does it) | `test_off` |
+
+**No repository is named:** an answer that works on an area of a [long recovery run](recovery-runs.md) means the repository of its area. In every other
+answer the lines are looked for in the project's first connected repository and, when they do not stand there or its host does not
+answer, in the next four. When none of them has the lines, the answer is the one of the first.
 
 **The host does not answer** (an outage, a rate limit, 8 seconds gone): nothing is refused. The evidence is kept as
 **not checked yet**, with what was copied, and the job `specs.evidence.check` compares it later, for about four hours.

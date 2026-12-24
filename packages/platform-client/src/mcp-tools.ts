@@ -1521,7 +1521,7 @@ const EvidenceWord = (max: number) => z.string().trim().min(1).max(max).refine(o
 const CodeLineNumber = z.number().int().min(1).max(10_000_000)
 const NamedEvidence = z.strictObject({
   rule: EvidenceWord(REQUIREMENT_SOURCE_LIMITS.anchorChars).describe('The rule it is for, by the id its line has once your text is accepted: REQ-BIL-014. In another document than a feature: a criterion, a requirement or the words of a heading'),
-  repository: EvidenceWord(REQUIREMENT_SOURCE_LIMITS.codeRepositoryChars).optional().describe("owner/name of the connected repository; without it, the project's first one"),
+  repository: EvidenceWord(REQUIREMENT_SOURCE_LIMITS.codeRepositoryChars).optional().describe("owner/name of the repository; say it when several are connected"),
   path: CodePath.describe('The file from the root of the repository, such as src/billing/refund.ts'),
   lineFrom: CodeLineNumber.describe('The first line that decides the rule, counted from 1'),
   lineTo: CodeLineNumber.optional().describe('The last one (at most 20 lines in all); without it, only the first'),

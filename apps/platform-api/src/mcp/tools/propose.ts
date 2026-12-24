@@ -302,7 +302,9 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
   const evidenceKept = evidence.length > 0 && evidenceOn(deps, ctx, place.org.id)
   const states = namedConclusions(deps, ctx, place.org.id, input.states, input.type === 'feature')
   // RUL-1: the hosts are asked before the transaction that makes the proposal
-  const lines = evidenceKept ? await checkedEvidence(deps, ctx, { orgId: place.org.id, projectId: place.projectId }, evidence) : { checked: [], unchecked: 0 }
+  // RPO-7.2: an area of a long recovery run is in one repository, which its answer does not have to name
+  const inRepository = place.turn.recovery?.area?.repositoryId ?? undefined
+  const lines = evidenceKept ? await checkedEvidence(deps, ctx, { orgId: place.org.id, projectId: place.projectId, ...(inRepository ? { inRepository } : {}) }, evidence) : { checked: [], unchecked: 0 }
   let ruleIds: Awaited<ReturnType<typeof ownRuleIds>> = { markdown: input.markdown, renumbered: new Map() }
   /** The rules with evidence, and those it says it concluded. */
   const accounted = new Set<string>()

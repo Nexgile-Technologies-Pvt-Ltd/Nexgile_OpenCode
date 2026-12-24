@@ -4,8 +4,10 @@
  * from the host (`GitHostClient.readFileAt`) and answers for each piece the file's own lines, or why it is refused, with
  * the lines where the words really stand.
  *
- * - Which repository: the one named (`owner/name`), else the project's first connected one. One that is not connected,
- *   and one the agent may not read for the person (BRN-4), are both `repository_not_connected`.
+ * - Which repository: the one named (`owner/name`). When none is named: the one the answer works in (`inRepository`: an
+ *   area of a long recovery run); else the project's first connected one or, when the words do not stand there or it does
+ *   not answer, the first of the next `OTHER_REPOSITORIES` in which they do. One that is not connected, and one the agent
+ *   may not read for the person (BRN-4), are both `repository_not_connected`.
  * - Which commit: the one named, else the head of the default branch, asked once per repository. RPO-10: for a document
  *   about a release (`documentId`) what the release names in the repository; `commit_not_found` when it names nothing there
  *   or that is gone. While `specs.code_releases` is off such a piece stays `unchecked`.
@@ -51,6 +53,10 @@ export const READS_AT_ONCE = 8
 /** The largest file that is read (a generated or bundled file is no place for a rule). */
 export const CODE_FILE_MAX_BYTES = 5 * 1024 * 1024
 const REPOSITORIES_MAX = 200
+/** How many more repositories are looked in for words that name none. */
+export const OTHER_REPOSITORIES = 4
+/** The first repository does not have the words: another one may. */
+const NOT_THERE: ReadonlySet<RequirementSourceProblem> = new Set(['repository_not_connected', 'commit_not_found', 'file_not_found', 'lines_outside', 'quote_not_found'])
 
 /** A piece of evidence as it is named: nothing in it is checked yet. */
 export interface NamedCode {
@@ -302,11 +308,12 @@ export function checkQuote(file: { lines: readonly string[]; inWords: () => Rule
 /**
  * Checks pieces of evidence for documents of a project (see the file comment), an outcome for each in their order.
  * `userId`: the person they are written for; `byAgent`: an agent names them, which reads no file that the repository's
- * `.nexgileignore` keeps from it, nor learns what is in one; `documentId`: the document, for the release it may be about. Reads the database in a transaction of its own; nothing is written.
+ * `.nexgileignore` keeps from it, nor learns what is in one; `documentId`: the document, for the release it may be about;
+ * `inRepository`: the connected repository (its id in the project) that a piece without a name means. Reads the database in a transaction of its own; nothing is written.
  */
-export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string; projectId: string; userId: string | null; byAgent?: boolean; documentId?: string }, named: readonly NamedCode[]): Promise<CodeOutcome[]> {
+export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string; projectId: string; userId: string | null; byAgent?: boolean; documentId?: string; inRepository?: string }, named: readonly NamedCode[]): Promise<CodeOutcome[]> {
   if (named.length === 0) return []
-  const { orgId, projectId, userId, byAgent = false, documentId } = input
+  const { orgId, projectId, userId, byAgent = false, documentId, inRepository } = input
   const { repositories, release } = await env.db.withOrg(
     orgId,
     async (tx) => ({ repositories: await codeRepositories(tx, projectId), release: documentId === undefined ? null : await releaseOfDocument(tx, documentId) }),
@@ -324,12 +331,24 @@ export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string
   }
   const files = new CodeFiles(env, orgId, release)
 
+  const worksIn = inRepository === undefined ? undefined : repositories.find((r) => r.id === inRepository)
   const one = async (n: NamedCode): Promise<CodeOutcome> => {
+    if (n.repository) return inOne(n, byName.get(n.repository.toLowerCase()))
+    const first = await inOne(n, worksIn ?? repositories[0])
+    // without the words there is nothing that says which repository is meant
+    if (worksIn || !n.quote || n.quote.trim() === '') return first
+    if ('refused' in first ? !NOT_THERE.has(first.refused.problem) : first.code.state === 'checked') return first
+    for (const other of repositories.slice(1, 1 + OTHER_REPOSITORIES)) {
+      const found = await inOne(n, other)
+      if ('code' in found && found.code.state === 'checked') return found
+    }
+    return first
+  }
+  const inOne = async (n: NamedCode, repo: CodeRepository | undefined): Promise<CodeOutcome> => {
     const range = { from: Math.min(n.lineFrom, n.lineTo), to: Math.max(n.lineFrom, n.lineTo) }
     const quote = n.quote === null || n.quote === undefined || n.quote.trim() === '' ? null : withoutLineNumbers(n.quote)
     const atOnce = refusedAtOnce(range, quote)
     if (atOnce) return { refused: atOnce }
-    const repo = n.repository ? byName.get(n.repository.toLowerCase()) : repositories[0]
     if (!repo || (await isHidden(repo))) return { refused: { problem: 'repository_not_connected' } }
     const code = { repositoryId: repo.id, repository: repo.fullName, path: n.path, lineFrom: range.from, lineTo: range.to, routine: n.routine ?? null, part: n.part ?? null }
     const unchecked = (commit: string | null, later: TryLater): CodeOutcome => ({

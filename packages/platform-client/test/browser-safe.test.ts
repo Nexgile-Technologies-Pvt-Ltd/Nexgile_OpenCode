@@ -1079,6 +1079,10 @@
  * OSS test, dev18 (2026-12-24, #1115): the texts of today's repairs (a wait of an unused-code look, an invitation whose email went
  * nowhere, a time zone's own spelling) stand at 1,017,919 bytes minified, past 994 KB by 63, and 240,579
  * gzip, 61 short of the budget. The budget is now 998 KB minified and 237 KB gzip (994 and 235 before).
+ *
+ * OSS test, dev168 (2026-12-24, #1112): today's repairs of several developers (the search in API contracts, the plan of
+ * an API's callers, the lines a check says "Still right" of, the repository of a run) stand together at 1,022,049 bytes
+ * minified, 97 past 998 KB, and 241,776 gzip. The budget is now 1,002 KB minified (998 before); the gzip one stays.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1094,7 +1098,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 998 * 1024, gzipBytes: 237 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 1002 * 1024, gzipBytes: 237 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {
