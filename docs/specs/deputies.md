@@ -59,9 +59,8 @@ stands in for somebody is looked up at the moment they press Approve.
   both people. When an account is deleted later, "for someone" stays, so nobody reads the approval as the deputy's own.
 
 A deputy does not see more than before: private chats, documents and projects they have no role on stay closed to them. A
-[guest](guests.md) cannot be a deputy and cannot have one. A program with an API token and an MCP client can approve with
-the rights of a person, and for them the same rules apply; setting, changing and ending a deputy takes a person who is
-signed in.
+[guest](guests.md) cannot be a deputy and cannot have one. Approving for somebody, and setting, changing and
+ending a deputy, takes a person who is signed in: no program with an API token and no MCP client does it.
 
 ## When something is not as expected
 

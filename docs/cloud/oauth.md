@@ -68,7 +68,9 @@ Scopes, from `apps/platform-api/src/authz/scopes.ts` (`OAUTH_SCOPE_ACTIONS`):
 - `workspaces:connect` (HND-05): open the cloud workspaces the person can use through the runner gateway. Only
   first-party clients may ask for it (`invalid_scope` for any other); it is not an API token scope. On `/api` it
   reaches only `GET /api/v1/orgs/:orgId/workspaces` (`workspaces.list`), which the desktop reads to show the
-  workspaces the person can open.
+  workspaces the person can open;
+- `skills:read` and `skills:write` (SAG-03): the Skills Library in the desktop app: see, publish and install skills.
+  First-party clients only as well.
 
 A request without `scope` gets `specs:read` and `specs:write`. Organisation access is never stored in a token: every call is authorised again
 by PLT-04, so a person removed from an organisation loses access on the next call.
@@ -192,9 +194,9 @@ Routes take OAuth tokens through their `auth` (`packages/platform-client/src/def
   else `/api`), holding one of the route's `scopes`, which must be OAuth scopes. Without a token it answers 401
   `WWW-Authenticate: Bearer resource_metadata="<issuer>/.well-known/oauth-protected-resource/mcp"` (RFC 9728 §5.1),
   which is how an MCP client finds where to sign in;
-- `auth: 'session_or_token'` also takes an access token for `/api` (first-party clients); the route's `scopes` may
-  list OAuth scopes besides API token scopes. No route on main lists one yet, so such a token answers 403
-  `insufficient_scope` everywhere until a later issue opens a route to it;
+- `auth: 'session_or_token'` also takes an access token for `/api` (first-party clients); the route's `scopes`
+  list OAuth scopes besides API token scopes: `workspaces.list` and the routes of the Skills Library. Every other such
+  route answers 403 `insufficient_scope`;
 - a refused token answers 401 `Bearer error="invalid_token", resource_metadata="…"`, with the reason only in the log
   (`oauth_auth_failed`); a token sent with the session cookie answers 400 `ambiguous_credentials`; after 30 refused
   tokens from one address in a minute, its OAuth bearer requests answer 429.

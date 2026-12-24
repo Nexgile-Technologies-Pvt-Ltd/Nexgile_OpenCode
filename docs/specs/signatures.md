@@ -40,8 +40,7 @@ Where nobody turned it on, approving works as it always did.
 - Your account needs a name. It is printed as it is at that moment, and later changes of the account do not touch it.
 - A [deputy](deputies.md) signs as themselves: "Dana for Kim". A [guest](guests.md) signs too, and their mail domain is printed with the
   name.
-- **Only a person in a browser can sign.** An API token, a connected app and an agent are refused, also with the scope
-  `specs:approve`. So is somebody who approves through the API without a sign-in.
+- **Only a person in a browser can sign.** An API token, a connected app and an agent are refused.
 
 "You were let in without being asked to sign in again" means that the sign-in service of your company used your earlier sign-in, or did
 not say when it asked you. That gives no signature. Whoever looks after single sign-on finds what to set in

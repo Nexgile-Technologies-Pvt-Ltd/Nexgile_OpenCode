@@ -49,10 +49,13 @@ of the token's scopes.
 | `workspaces:write` | `POST …/workspaces`, `…/workspaces/:workspaceId/start`, `…/stop` | editor |
 | `audit:read` | `GET …/audit-events`, `POST …/audit-events/export` | admin |
 | `usage:read` | `GET …/usage/summary`, `…/usage/daily`, `…/usage/export`, `…/plan`, `…/storage/usage` | admin |
-| `specs:read` | `POST /mcp`, the Specs MCP endpoint's read tools (personal tokens only; HND-04); `GET …/specs-search` (SPC-14); `GET` of the test case routes (`…/spec-projects/:projectId/test-cases`, `…/test-criteria`, `…/test-cases/:caseId`, its `history` and `comments`; TST-1) | viewer (the spec project's role decides) |
-| `specs:write` | `POST /mcp`, the write tools: status, links, comments, suggestions (personal tokens only; HND-04); creating, changing (`PATCH`, `…/test-cases/bulk` without `delete`) and commenting on test cases (TST-1). Deleting a test case is session only | viewer (the spec project's role decides) |
-| `knowledge:read` | Knowledge files of a spec project (`…/spec-projects/:projectId/knowledge`) and of the organisation (`…/knowledge`; SRC-1): `GET` of the lists, a file with its versions, the folders and the sources, search, and a version's download | viewer (the spec project's role decides) |
-| `knowledge:write` | The same places (SRC-1): upload and push, complete an upload, notes, rename, describe, file, move, retry and delete; folders; sources and their full run. Also the lists it needs (files, a file, folders, sources), but not search or a download | viewer (the spec project's role decides) |
+| `specs:read` | `POST /mcp`, the read tools of the Specs MCP endpoint (personal tokens only; HND-04); `GET …/specs-search` (SPC-14). `GET` of the Tests module (TST-1): `…/test-cases`, `…/test-criteria`, `…/test-runs`, `…/test-executions`, `…/test-bugs`, `…/test-accounts`, `…/ai-test-sets`; of releases (SCP-4): `…/releases`, `…/spec-releases`; and of `…/measurements` (IMP-8) | viewer (the spec project's role decides) |
+| `specs:write` | `POST /mcp`, the write tools: status, links, comments, suggestions (personal tokens only; HND-04). Creating, changing and commenting on `…/test-cases` (`bulk` without `delete`; deleting one is session only), `…/test-runs` with their `results`, `…/test-executions`, `…/test-bugs` and `…/ai-test-sets` with their results; importing `…/measurements`; a run of a parity check (`…/parity/:planId/runs`) | viewer (the spec project's role decides) |
+| `feedback:write` | `POST …/spec-projects/:projectId/feedback` and the attachments of what was sent (`…/feedback/:itemId/attachments`; SAG-05, [feedback.md](../specs/feedback.md)) | viewer (the spec project's role decides) |
+| `skills:read` | `GET` of the Skills Library: `…/skills`, a skill with a version's bundle, and `…/me/library-skills`, the ones a person installed (SAG-03) | viewer |
+| `skills:write` | `POST …/skills` publishes one for review; `…/me/skills/:skillId/install` installs and removes one for whoever the token acts as. Reviewing is session only | editor |
+| `knowledge:read` | Knowledge files of a spec project (`…/spec-projects/:projectId/knowledge`) and of the organisation (`…/knowledge`; SRC-1): `GET` of the lists, a file with its versions, the folders (`…/knowledge-folders`) and the sources (`…/knowledge-sources`), search, and a version's download | viewer (the spec project's role decides) |
+| `knowledge:write` | The same places, `…/knowledge`, `…/knowledge-folders` and `…/knowledge-sources` (SRC-1): upload and push, complete an upload, notes, rename, describe, file, move, retry and delete; folders; sources and their full run. Also the lists it needs (files, a file, folders, sources), but not search or a download | viewer (the spec project's role decides) |
 
 A service token's own role counts on the knowledge routes, as an organisation role without a role on any project: an
 `admin` token manages every project's files and the organisation's own, an `editor` or `viewer` token reads those of
@@ -63,8 +66,9 @@ The lowest role, `minRole` in `API_TOKEN_SCOPES`, is what WEB-15 and WEB-18 show
 also the OAuth scopes of `/mcp` (HND-06); a personal token with them is for a coding agent that cannot sign in through
 OAuth ([mcp.md](../specs/mcp.md); each client's token form is in
 [connect-coding-agents.md](../specs/connect-coding-agents.md)), and acts only in the token's organisation. A
-service token is refused on `/mcp`. Later issues add their scopes in their own pull requests: `specs:approve`,
-`specs:restore`, `feedback:write`, `skills:read` and `skills:write`.
+service token is refused on `/mcp`.
+
+No scope lets a token approve a phase, decide a change request or restore a version: a person does that, signed in.
 
 Every other route is session-only and answers 401 to a bearer token. That includes:
 - sign-out and sessions;

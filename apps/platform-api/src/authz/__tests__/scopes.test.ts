@@ -1,5 +1,6 @@
 /** The API token scopes (PLT-14 step 4): registry rules, the export of packages/platform-client, the intersection. */
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { API_TOKEN_SCOPES, API_TOKEN_SCOPE_NAMES, DEFAULT_OAUTH_SCOPES, FIRST_PARTY_ONLY_OAUTH_SCOPES, OAUTH_SCOPES, ORG_ROLES, type OrgRole, ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../actions.ts'
 import { POLICY, roleAllows } from '../policy.ts'
@@ -63,6 +64,21 @@ describe('scope registry', () => {
       expect([info.scope, info.minRole]).toEqual([info.scope, lowest as OrgRole])
       expect(info.descriptionKey).toMatch(/^web\.apiTokens\.scopes\.[a-zA-Z]+$/)
     }
+  })
+
+  test('docs/cloud/api-tokens.md has a row for each scope, which names every place its routes reach', () => {
+    const doc = readFileSync(new URL('../../../../../docs/cloud/api-tokens.md', import.meta.url), 'utf8')
+    const rows = new Map([...doc.matchAll(/^\| `([a-z_]+:[a-z_]+)` \|(.+)\|$/gm)].map((m) => [m[1]!, m[2]!]))
+    expect([...rows.keys()].sort()).toEqual([...API_TOKEN_SCOPE_NAMES].sort())
+    const unnamed = Object.values(ROUTES).flatMap((route) =>
+      (('scopes' in route ? route.scopes : undefined) ?? [])
+        .filter((scope) => rows.has(scope))
+        // the first word after the organisation, or after its spec project: `test-runs`, `knowledge-folders`
+        .map((scope) => ({ scope, place: route.path.replace('/api/v1/orgs/:orgId', '').replace('/spec-projects/:projectId', '').replace(/^\/me\//, '/').split('/')[1] ?? '' }))
+        .filter(({ scope, place }) => !rows.get(scope)!.includes(place))
+        .map(({ scope, place }) => `${scope}: ${place}`),
+    )
+    expect([...new Set(unnamed)]).toEqual([])
   })
 
   test('the intersection: a scope covers only its actions; unknown names cover nothing', () => {

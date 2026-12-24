@@ -84,8 +84,8 @@ Each spec has an approval policy, which its project's Owners and Admins can chan
   open approvals (shown as "Approver removed"); approvals of phases that are already approved stay. Their place in the
   steps and in open reviews can be given to somebody else in one step ([handover.md](handover.md)).
 - Lowering the number of approvals needed approves nothing by itself: an approver chooses **Finish approval**.
-- The spec agent and automations never approve. A program using an API token or an MCP client approves only with the
-  scope `specs:approve`, for a person who may approve; the approval shows its source. Where approvals are signed, it does not at all.
+- The spec agent and automations never approve, and neither does a program with an API token or an MCP client: a person
+  approves, signed in to the web app.
 
 **Somebody who is away** can have a deputy from one day to another, who then approves for them; the approval says "Dana for
 Kim" and counts once ([deputies.md](deputies.md)).
@@ -109,7 +109,7 @@ whose step comes later reads "Your turn comes after Legal." and has no **Approve
   approved when every step has its approvals.
 - A phase can have a rule of its own, for example Security for the design only.
 - Only the people of an open step can approve. Someone whose step comes later is refused in a sentence, such as "Legal
-  has to approve requirements.md first.", in the page, for a program with an API token, and for an MCP client.
+  has to approve requirements.md first.".
 - One person counts in one step of a phase, so two people of Legal cannot also be the approvals of Security. An Owner
   or Admin can allow it for a spec ("One person may approve in several steps").
 - **Send back** is for the people of an open step. The reason becomes a comment on the document; the phase stays open,

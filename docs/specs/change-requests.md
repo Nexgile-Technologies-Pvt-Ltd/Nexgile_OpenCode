@@ -66,7 +66,7 @@ A [deputy](deputies.md) decides for somebody who is away, in the steps in which 
 says for whom they decide and until when, and the decision names both ("Dana for Kim"). It is one vote: the person has none
 left in that step. One person from outside who decides has no deputy.
 
-An API token or an MCP client decides only with the scope `specs:approve`. The agent and automations never decide.
+Only a person who is signed in decides: no API token, no MCP client, no agent and no automation.
 
 ## Reopening after a frozen version
 
