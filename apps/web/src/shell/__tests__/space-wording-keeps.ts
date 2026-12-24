@@ -389,6 +389,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // SGN-10: a guest of a whole project, and a member with a last day: a personal space has neither
   'specs.guests.invite.givesProjectHint': 'team',
   'specs.guests.project.mine': 'otherSpace',
+  'specs.project.repositories.whoManages': 'team',
   'web.settings.guests.agentHint': 'team',
   'web.notifications.types.guest.project_added.description': 'team',
   'web.notifications.email.guest.invitation_received.body_project_commenter': 'otherSpace',

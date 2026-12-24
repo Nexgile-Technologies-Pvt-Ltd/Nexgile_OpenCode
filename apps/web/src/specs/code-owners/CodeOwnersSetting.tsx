@@ -20,7 +20,7 @@ function FileRow({ repository, mayRead, onRead }: { repository: CodeOwnerReposit
   const { t } = useTranslation()
   const { busy, problem, send } = useSendOf(ownersProblem, () => undefined)
   const [said, setSaid] = useState<string | null>(null)
-  const { key, values } = fileText(repository)
+  const { key, values } = fileText(repository, mayRead)
   const read = () =>
     void send(async () => {
       setSaid(null)

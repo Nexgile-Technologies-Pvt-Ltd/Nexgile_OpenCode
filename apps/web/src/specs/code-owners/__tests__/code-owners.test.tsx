@@ -109,14 +109,17 @@ describe('the page of a run', () => {
 
 describe('words', () => {
   test('which file, or why there is none', () => {
-    const said = (r: CodeOwnerRepository) => {
-      const { key, values } = fileText(r)
+    const said = (r: CodeOwnerRepository, mayRead = true) => {
+      const { key, values } = fileText(r, mayRead)
       return en(key, { ...values, rules: values.count })
     }
     expect(said(file({ rules: 1 }))).toBe('CODEOWNERS, 1 line with a pattern.')
     expect(said(file({ path: 'docs/CODEOWNERS', state: 'too_large' }))).toBe('docs/CODEOWNERS is too large to be read.')
     expect(said(file({ state: 'none', path: null }))).toBe('There is no CODEOWNERS file.')
-    expect(said(file({ state: 'not_read', path: null, readAt: null, commitSha: null }))).toContain('Not read yet.')
+    const unread = file({ state: 'not_read', path: null, readAt: null, commitSha: null })
+    expect(said(unread)).toBe('Not read yet. This happens with the next push or once a day, or now with the button.')
+    // whoever may only read the page has no button
+    expect(said(unread, false)).toBe('Not read yet. This happens with the next push or once a day.')
     // such a server has no way to read a file, so there is nothing to wait for or to press
     const other = file({ state: 'not_read', path: null, readAt: null, commitSha: null, provider: 'generic' })
     expect(said(other)).toBe('Files of a repository on another Git server are not read, so it has no code owners here.')

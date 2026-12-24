@@ -88,11 +88,11 @@ export const UNREAD_KEYS: Record<CodeCoverageError, string> = {
 }
 export const canBeRead = (r: Pick<CodeOwnerRepository, 'provider'>): boolean => r.provider !== 'generic'
 
-/** Which of a repository's files the owners are from, or why there are none. */
-export function fileText(r: CodeOwnerRepository): { key: string; values: Record<string, string | number> } {
+/** Which of a repository's files the owners are from, or why there are none; only who may have it read hears of the button. */
+export function fileText(r: CodeOwnerRepository, mayRead: boolean): { key: string; values: Record<string, string | number> } {
   if (r.state === 'none') return { key: 'specs.codeOwners.file.none', values: {} }
   if (r.state === 'not_read' && !canBeRead(r)) return { key: UNREAD_KEYS.not_supported, values: {} }
-  if (r.state === 'not_read') return { key: 'specs.codeOwners.file.notRead', values: {} }
+  if (r.state === 'not_read') return { key: mayRead ? 'specs.codeOwners.file.notRead' : 'specs.codeOwners.file.notReadYet', values: {} }
   if (r.state === 'too_large') return { key: 'specs.codeOwners.file.tooLarge', values: { path: r.path ?? '' } }
   return { key: 'specs.codeOwners.file.read', values: { path: r.path ?? '', count: r.rules } }
 }
