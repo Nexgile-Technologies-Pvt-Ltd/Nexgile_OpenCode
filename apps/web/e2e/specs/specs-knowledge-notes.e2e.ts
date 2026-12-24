@@ -149,7 +149,7 @@ test('KB-3: two people write an organisation note together; a comment mentioning
 })
 
 test('KB-3: a note refused for a secret says to take it out of the text, and its open page says soon after that searches find it again', async ({ page, browser, specsTeam }) => {
-  const team = await specsTeam(browser)
+  const team = await specsTeam(browser, [])
   await page.goto(orgKnowledge(team))
   const key = ['AKIA', 'Z7QW3RTY', 'UIOP4ASD'].join('')
   await newNote(page, 'keys.md', `# Keys\n\nThe key is ${key}\n`)

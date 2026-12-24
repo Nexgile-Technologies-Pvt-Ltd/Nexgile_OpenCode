@@ -32,7 +32,7 @@ describe('the page', () => {
     expect(html).toContain('aria-label="Change who can read them: files of Handbook"')
     // each button says which files it shows, and nothing is read before somebody asks
     expect([...html.matchAll(/aria-expanded="false"[^>]*aria-label="([^"]+)"/g)].map((m) => m[1])).toEqual([
-      'Show these files of Handbook: Shared only by a link that anyone can use. That is no list of people.', 'Show these files of Handbook: Shared with the whole company, and we are not told who that is.', 'Show these files of Handbook: We can&#x27;t tell who has access at the source.',
+      'Show which files of Handbook: Shared only by a link that anyone can use. That is no list of people.', 'Show which files of Handbook: Shared with the whole company, and we are not told who that is.', 'Show which files of Handbook: We can&#x27;t tell who has access at the source.',
     ])
     expect(html).not.toContain('data-knowledge-closed-list')
     expect(text).not.toContain('sources with the most')

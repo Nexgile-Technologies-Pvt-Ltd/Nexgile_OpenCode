@@ -103,10 +103,10 @@ export function HistoryPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: { 
                     type="button"
                     onClick={() => setVersionView(ctx.documentId, { kind: 'preview', versionId: version.id })}
                     aria-current={shownId === version.id ? 'true' : undefined}
-                    aria-label={t('specs.versions.panel.open', { name: title, time: time(version.createdAt) })}
                     className="flex w-full flex-col gap-0.5 px-2 py-1.5 text-left outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-accent"
                     data-history-open=""
                   >
+                    <span className="sr-only">{t('specs.versions.panel.open')} </span>
                     <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-label-sm">
                       <span className="shrink-0 tabular-nums text-foreground/70">{time(version.createdAt)}</span>
                       <KindBadge kind={version.kind} />
@@ -120,12 +120,12 @@ export function HistoryPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: { 
                   <span className="flex flex-wrap gap-2 px-2 pb-1 text-label-sm">
                     {where && <VersionChats version={version} orgSlug={where.orgSlug} projectKey={where.key} />}
                     {pair && (
-                      <button type="button" className="underline underline-offset-2" onClick={() => void compare(version.id)} aria-label={t('specs.versions.panel.compareOf', { name: title })} data-history-compare="">
+                      <button type="button" className="min-h-6 underline underline-offset-2" onClick={() => void compare(version.id)} aria-label={t('specs.versions.panel.compareOf', { name: title })} data-history-compare="">
                         {t('specs.versions.panel.compare')}
                       </button>
                     )}
                     {rights.name && (version.kind === 'auto' || version.kind === 'named') && (
-                      <button type="button" className="underline underline-offset-2" onClick={() => setDialog({ kind: 'rename', id: version.id, name: version.name })} aria-label={t('specs.versions.panel.renameOf', { name: title })} data-history-rename="">
+                      <button type="button" className="min-h-6 underline underline-offset-2" onClick={() => setDialog({ kind: 'rename', id: version.id, name: version.name })} aria-label={t('specs.versions.panel.renameOf', { name: title })} data-history-rename="">
                         {version.name === null ? t('specs.versions.panel.name') : t('specs.versions.panel.rename')}
                       </button>
                     )}

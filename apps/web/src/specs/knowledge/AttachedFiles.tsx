@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { ChevronDown, Paperclip } from 'lucide-react'
 import type { KnowledgeFile, KnowledgeFileRef } from '@nexgile/platform-client'
 
-const NAME = 'min-w-0 break-all text-left underline underline-offset-2'
+const NAME = 'min-h-6 min-w-0 break-all text-left underline underline-offset-2'
 
 interface AttachedFilesProps {
   file: Pick<KnowledgeFile, 'id' | 'name' | 'attachedTo' | 'attachedFiles'>
@@ -37,7 +37,7 @@ export function AttachedFiles({ file, load, onShow }: AttachedFilesProps) {
         </p>
       )}
       {attachedFiles > 0 && (
-        <button type="button" className="flex items-center gap-1.5 text-foreground/70 hover:text-foreground" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls={`${id}-files`} data-knowledge-attached-toggle="">
+        <button type="button" className="flex min-h-6 items-center gap-1.5 text-foreground/70 hover:text-foreground" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls={`${id}-files`} data-knowledge-attached-toggle="">
           <Paperclip aria-hidden="true" className="size-4 shrink-0" />
           {t('specs.knowledge.attached.show', { count: attachedFiles })}
           <ChevronDown aria-hidden="true" className={`size-4 shrink-0 ${open ? 'rotate-180' : ''}`} />

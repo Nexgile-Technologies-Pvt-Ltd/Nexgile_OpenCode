@@ -258,10 +258,11 @@ test('SCP-8: a draft applied from the agent’s answer shows on the open page; w
   team.people[EDITOR]!.consoleGuard.allow(/\/case$/)
   await open(editor, theme.key)
   await expect(section(editor).locator('[data-case-empty]')).toBeVisible()
+  const empty = { audience: null, value: null, measure: null, risks: null, doNothing: null, people: null, valueAmount: null, cost: null }
   /** What **Update theme** under an answer does: the server writes the case, and the drawer says so on the window. */
   const applied = async (problem: string) => {
     const seen = (await client.call('specs.themes.get', { params: { orgId: team.orgId, themeId: theme.id } })).theme.case
-    await client.call('specs.themeCases.save', { params: { orgId: team.orgId, themeId: theme.id }, body: { state: 'working', problem, updatedAt: seen?.updatedAt ?? null } })
+    await client.call('specs.themeCases.save', { params: { orgId: team.orgId, themeId: theme.id }, body: { ...empty, state: 'working', problem, updatedAt: seen?.updatedAt ?? null } })
     await editor.evaluate((orgId) => window.dispatchEvent(new CustomEvent('nexgile:proposal-applied', { detail: { orgId, kind: 'feedback' } })), team.orgId)
   }
   await applied('From the agent')

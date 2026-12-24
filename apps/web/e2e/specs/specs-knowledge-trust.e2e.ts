@@ -20,6 +20,7 @@ import { heading, p, run, wordFile } from '../../../platform-api/src/knowledge/_
 import { allMessagesText, lastMessageRole, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { signInAs } from '../support/people.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
@@ -260,7 +261,9 @@ test('white words in a Word file are marked on the page with its text, and a cod
   await page.setViewportSize({ width: 320, height: 720 })
   await noWiderThanScreen(page)
 
-  const { token } = await clientOf(team).call('me.apiTokens.create', { params: { orgId: team.orgId }, body: { name: 'SRC-16', scopes: ['specs:read'], expiresInDays: 1 } })
+  // a token needs a recent sign-in, which the session kept for the run is not late in a long one
+  await signInAs(page, team.owner.email, '/', { fresh: true })
+  const { token } = await clientOf(team, page).call('me.apiTokens.create', { params: { orgId: team.orgId }, body: { name: 'SRC-16', scopes: ['specs:read'], expiresInDays: 1 } })
   const agent = new Client({ name: 'SRC-16', version: '1.0.0' })
   await agent.connect(new StreamableHTTPClientTransport(new URL('/mcp', stack.web), { requestInit: { headers: { authorization: `Bearer ${token}` } } }))
   try {

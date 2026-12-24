@@ -139,7 +139,7 @@ export function SiteBrowser({ id, orgId, connection, client, start, error, onCho
           {here ? here.name : t(top.top)}
         </h3>
         {here && canChoose(here) && (
-          <SecondaryButton className="min-h-9 !px-3 !text-label-sm" aria-label={t('specs.knowledge.places.chooseOf', { name: here.name })} onClick={() => onChoose(trail)} data-place-choose-here="">
+          <SecondaryButton className="min-h-9 !px-3 !text-label-sm" aria-label={`${t(chooseHereKey(here.kind))}: ${here.name}`} onClick={() => onChoose(trail)} data-place-choose-here="">
             {t(chooseHereKey(here.kind))}
           </SecondaryButton>
         )}

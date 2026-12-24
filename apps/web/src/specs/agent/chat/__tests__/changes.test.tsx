@@ -258,7 +258,7 @@ describe('the box as drawn', () => {
     // the document first, its spec under it; the link's name is both
     expect(text).toContain('Requirements Sign-in 2 pending · 1 accepted · 0 rejected · 1 comment')
     expect(text).toContain('Design Sign-in 3 pending · 0 accepted · 1 rejected · 1 outdated')
-    expect(html).toContain('aria-label="Sign-in › Design" data-agent-changes-link=""')
+    expect(html).toContain('title="Sign-in › Design" data-agent-changes-link=""')
     expect(text).toContain('Product overview 🚀 (概要) 1 pending · 0 accepted · 0 rejected')
     expect(html).toContain(`href="/o/acme/specs/AGT/s/sign-in/design?chat=${CHAT}"`)
     expect(html).toContain(`href="/o/acme/specs/AGT/product/product.md?chat=${CHAT}"`)

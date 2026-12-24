@@ -242,7 +242,7 @@ function DocumentRow({ d, changes, chatId, place, busy, locale, onAsk, onFollow 
       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5">
         {/* the document first, its spec under it on one line: a long spec name never hides which document it is */}
         {href ? (
-          <ShellLink href={href} className="flex min-w-0 max-w-full flex-col text-label-sm text-accent underline-offset-2 hover:underline" title={label} aria-label={label} onClick={() => onFollow?.()} data-agent-changes-link="">
+          <ShellLink href={href} className="flex min-w-0 max-w-full flex-col text-label-sm text-accent underline-offset-2 hover:underline" title={label} onClick={() => onFollow?.()} data-agent-changes-link="">
             <DocumentName d={d} />
           </ShellLink>
         ) : (
