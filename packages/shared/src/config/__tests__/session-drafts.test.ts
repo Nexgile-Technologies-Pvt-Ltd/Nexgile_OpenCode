@@ -182,6 +182,17 @@ describe('session draft storage', () => {
     expect(JSON.parse(output)).toEqual({ valid: { text: 'stay' } })
   })
 
+  // A cloud workspace (#1172): several people open the same chats on one computer
+  it('keeps what each person typed apart: nobody sees, overwrites or deletes the words of another', () => {
+    const configDir = makeConfigDir()
+    runEval(configDir, "setSessionDraft('s1', { text: 'of the desktop' }); setSessionDraft('s1', { text: 'of Omar' }, 'omar'); setSessionDraft('s1', { text: 'of Lena' }, 'lena'); setSessionDraft('s2', { text: 'more of Lena' }, 'lena')")
+    const all = () => JSON.parse(runEval(configDir, "console.log(JSON.stringify(['omar', 'lena', 'petra', undefined].map((p) => getAllSessionDrafts(p))))"))
+    expect(all()).toEqual([{ s1: { text: 'of Omar' } }, { s1: { text: 'of Lena' }, s2: { text: 'more of Lena' } }, {}, { s1: { text: 'of the desktop' } }])
+    expect(runEval(configDir, "console.log(JSON.stringify([getSessionDraft('s1', 'omar'), getSessionDraft('s2', 'omar')]))")).toBe('[{"text":"of Omar"},null]')
+    runEval(configDir, "deleteSessionDraft('s1', 'lena'); setSessionDraft('s2', { text: '' }, 'lena')")
+    expect(all()).toEqual([{ s1: { text: 'of Omar' } }, {}, {}, { s1: { text: 'of the desktop' } }])
+  })
+
   it('deleteSessionDraft removes the entry', () => {
     const configDir = makeConfigDir()
     runEval(configDir, "setSessionDraft('s1', { text: 'hi' })")

@@ -252,11 +252,26 @@ test.describe('the person added in Settings opens the workspace', () => {
       })).toBe(true)
       await window.getByRole('button', { name: en('common.close'), exact: true }).click()
 
+      // What the editor types and does not send is theirs (#1172): the owner's box is empty, and typing there takes nothing away
+      const unsent = 'Not sent yet: ask Olivia about the budget.'
+      await input.fill(unsent)
+      const owner = await page.context().newPage()
+      await owner.goto(workspaceAddress(org, workspace.id, route))
+      await expect(owner.locator('[data-chat-kind="user"]').filter({ hasText: text })).toHaveCount(1, { timeout: 120_000 })
+      await expect(owner.getByTestId('project-chat-input')).toHaveValue('')
+      await owner.getByTestId('project-chat-input').fill('The owner types too.')
+      // the box saves what it holds half a second after the last key
+      await owner.waitForTimeout(1_500)
+      await owner.close()
+      await editor.reload()
+      await expect(input).toHaveValue(unsent, { timeout: 120_000 })
+
       // Viewer, in the owner's Settings: the gateway ends the editor's connection for the role, the page comes back read only
       await entry(page, editorId).getByLabel(en('web.settings.workspaces.roleOf', { name: 'Eddie Editor' })).selectOption('viewer')
       await expect(entry(page, editorId)).toHaveAttribute('data-access-role', 'viewer')
       await expect(editor.locator('[data-view-only]')).toBeVisible({ timeout: 60_000 })
       await expect(editor.locator('[data-testid="project-name-menu"]')).toBeVisible({ timeout: 60_000 })
+      await expect(input).toHaveValue(unsent)
 
       // Removed in Settings: the connection ends (access_removed) and the page is the not-found page
       await entry(page, editorId).getByRole('button', { name: en('web.settings.workspaces.removeOf', { name: 'Eddie Editor' }) }).click()

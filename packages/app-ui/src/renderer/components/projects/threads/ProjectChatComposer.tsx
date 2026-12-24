@@ -8,7 +8,8 @@
  * and Esc twice stops it, as in a chat (the first says "Press Esc again"). It is the chat's box
  * (ComposerCard): the row under it has the project's folder and the coordinator's profile and effort.
  * A reply shows "Replying to …" at the top of the box (X or Esc cancels it) and goes with the next
- * message sent to the coordinator.
+ * message sent to the coordinator. What is typed and not sent is kept as a chat's is, so it is still
+ * there after another screen, another project or a reload.
  */
 
 import * as React from 'react'
@@ -24,6 +25,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { ComposerAttachButton, ComposerCard, ComposerTextarea } from '@/components/app-shell/input/ComposerCard'
 import { SendButton } from '@/components/app-shell/input/SendButton'
 import { NoConnectionNotice } from '@/components/app-shell/input/NoConnectionNotice'
+import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
 import { InlineMentionMenu, useInlineMention, type MentionItem } from '@/components/ui/mention-menu'
 import { INLINE_MENU_ITEM, INLINE_MENU_ITEM_SELECTED, INLINE_MENU_LIST, INLINE_MENU_SECTION_LABEL, INLINE_MENU_SURFACE } from '@/components/ui/inline-menu-styles'
@@ -32,6 +34,7 @@ import { cn } from '@/lib/utils'
 import { parseBtwQuestion } from '@nexgile/shared/threads/chat-edits'
 import { parseProjectCommand, projectCommandSends, type ParsedProjectCommand } from '@nexgile/shared/threads/project-commands'
 import { PROJECT_COMMAND_TEXT, projectChatMenu, type ProjectChatMenuItem } from './project-chat-menu'
+import { DRAFTS_LOADED_EVENT } from '@/lib/drafts'
 import { FEATURE_DISABLED_KEY, isFeatureDisabled, isForbiddenRole } from '@/lib/feature-disabled'
 import type { LoadedSkill, LoadedSource } from '../../../../shared/types'
 
@@ -77,14 +80,34 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   paused?: boolean
   /** THR-23: another window runs the project: nothing typed here is sent until that window closes. */
   runningElsewhere?: boolean
-  /** Where this box's reply is kept (`projectReplyKey`); no reply without it. */
+  /** Where this box's reply and its unsent text are kept (`projectReplyKey`); neither without it. */
   replyKey?: string
 }) {
   const { t } = useTranslation()
   const locked = !!paused || !!runningElsewhere
   const { showEscapeOverlay, handleEscapePress } = useEscapeInterrupt()
-  const [text, setText] = useState('')
+  const app = useOptionalAppShellContext()
+  const getDraft = app?.getDraft
+  const keepDraft = app?.onInputChange
+  const [text, showText] = useState(() => (replyKey && getDraft?.(replyKey)) || '')
   const [files, setFiles] = useState<string[]>([])
+  const [shownKey, setShownKey] = useState(replyKey)
+  if (shownKey !== replyKey) {
+    // The same box, another project: its own words, never the ones of the project before
+    setShownKey(replyKey)
+    showText((replyKey && getDraft?.(replyKey)) || '')
+    setFiles([])
+  }
+  const setText = (value: string) => {
+    showText(value)
+    if (replyKey) keepDraft?.(replyKey, value)
+  }
+  // After a reload the drafts come a moment after the screen
+  useEffect(() => {
+    const loaded = () => showText(current => current || (replyKey && getDraft?.(replyKey)) || '')
+    window.addEventListener(DRAFTS_LOADED_EVENT, loaded)
+    return () => window.removeEventListener(DRAFTS_LOADED_EVENT, loaded)
+  }, [getDraft, replyKey])
   const [sending, setSending] = useState(false)
   const [commandIndex, setCommandIndex] = useState(0)
   const [commandsDismissed, setCommandsDismissed] = useState(false)

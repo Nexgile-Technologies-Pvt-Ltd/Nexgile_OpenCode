@@ -32,7 +32,7 @@ import { navigate, routes } from './lib/navigate'
 
 // The onboarding wizard is only needed before setup, so it loads on demand.
 const OnboardingWizard = React.lazy(() => import('@/components/onboarding/OnboardingWizard').then(m => ({ default: m.OnboardingWizard })))
-import { attachmentFromContentRef, toDraftRef } from './lib/drafts'
+import { attachmentFromContentRef, DRAFTS_LOADED_EVENT, toDraftRef } from './lib/drafts'
 import { discardsWhenLeft } from './lib/empty-chat'
 import { stripMarkdown } from './utils/text'
 import { classifyTurnEnd } from './utils/notification-kind'
@@ -844,7 +844,9 @@ export default function App() {
     // is opened so app startup isn't delayed by reading potentially large files.
     window.electronAPI.getAllDrafts().then((drafts) => {
       if (Object.keys(drafts).length > 0) {
-        sessionDraftsRef.current = new Map(Object.entries(drafts))
+        // What was typed while they were on their way is newer
+        sessionDraftsRef.current = new Map([...Object.entries(drafts), ...sessionDraftsRef.current])
+        window.dispatchEvent(new CustomEvent(DRAFTS_LOADED_EVENT))
       }
     })
   }, [appState, loadSessionsFromServer, resolveDefaultConnectionSlug])

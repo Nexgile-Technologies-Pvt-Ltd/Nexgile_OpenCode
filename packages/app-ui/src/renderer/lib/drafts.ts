@@ -16,6 +16,9 @@
 import type { FileAttachment } from '@nexgile/shared/protocol'
 import type { DraftAttachmentContent, DraftAttachmentRef } from '@nexgile/shared/config'
 
+/** Window event: the drafts of the last time are read, and `getDraft` answers with them from now on. */
+export const DRAFTS_LOADED_EVENT = 'craft:drafts-loaded'
+
 /** Per-attachment cap on inlined draft content. Huge pastes are dropped from the draft
  *  (with a warn) rather than bloating drafts.json. Tuned to the same 20 MB limit the
  *  shared readFileAttachment helper uses for file reads. */
