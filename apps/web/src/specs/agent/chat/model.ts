@@ -166,6 +166,12 @@ export function questionToAskAgain(messages: readonly AgentChatMessage[], answer
   return asked && asked.status === 'done' && !asked.answers ? asked : null
 }
 
+/** The box after **Ask again**: the question, and after it what somebody wrote meanwhile. A second press adds it no second time. */
+export function draftToAskAgain(question: string, draft: string): string {
+  if (!draft.trim()) return question
+  return draft === question || draft.startsWith(`${question}\n\n`) ? draft : `${question}\n\n${draft}`
+}
+
 /** AGT-9: why a message that waited for an answer could not start (its `errorCode`), or null for any other message. */
 export function waitingProblemKey(message: Pick<AgentChatMessage, 'role' | 'status' | 'errorCode' | 'planOnly'>): string | null {
   if (message.role !== 'person' || message.status !== 'failed') return null

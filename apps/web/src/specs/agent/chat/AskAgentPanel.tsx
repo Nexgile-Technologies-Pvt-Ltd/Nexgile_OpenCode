@@ -70,7 +70,7 @@ import { moveToHeading } from './cited-heading'
 import { AgentSetupCard } from '../AgentSetupCard'
 import { NOT_READY_PROBLEMS, type AgentProblem } from '../model'
 import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type ReadinessClient } from '../readiness'
-import { answerProblemKey, problemIsAt, problemPlace, questionToAskAgain, toolsNoteKey, waitingProblemKey } from './model'
+import { answerProblemKey, draftToAskAgain, problemIsAt, problemPlace, questionToAskAgain, toolsNoteKey, waitingProblemKey } from './model'
 import type { ChangesClient } from './changes'
 import { changeCounts, changeHref, changeLabel, changeThread, plainClick } from './answer-changes'
 import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, itemChangesNote, mayApply, pressProposal, proposalLine, type ConfirmedProposal, type FeedbackProposal } from './proposals'
@@ -1796,8 +1796,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           })
         }
         onAskAgain={(asked) => {
-          // what somebody wrote meanwhile stays, after it
-          store.setDraft(state.draft.trim() ? `${asked.text}\n\n${state.draft}` : asked.text)
+          store.setDraft(draftToAskAgain(asked.text, state.draft))
           if (offer) store.chooseSkill(skillOfSent(asked.skills?.[0], offer.state.skills))
           if (referencesOn) store.addReferences((asked.references ?? []).map(refOfSent))
           question.current?.focus()

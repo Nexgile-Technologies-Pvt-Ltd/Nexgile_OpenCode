@@ -466,6 +466,18 @@ describe('the analysis', () => {
     }
   });
 
+  test('an email that the system sends is no input of a person, its address in a form is', () => {
+    const cases = {
+      en: ['WHEN a tenant comes near its limit THEN THE service SHALL send one email to its contacts', 'WHEN a person gives an email address THEN THE app SHALL keep it'],
+      de: ['WENN ein Mandant seinem Limit nahekommt, MUSS der Dienst eine E-Mail an die Kontakte senden', 'WENN eine Person ihre E-Mail-Adresse angibt, MUSS die App sie behalten'],
+      fr: ['QUAND un client approche de sa limite, le service DOIT envoyer un e-mail aux contacts', 'QUAND une personne donne son adresse e-mail, l’application DOIT la garder'],
+    } as const;
+    for (const language of ['en', 'de', 'fr'] as const) {
+      const asked = cases[language].map((criterion) => analyzeRequirements(documentOf(language, [criterion]).replace(language === 'en' ? /^---[\s\S]*?---\n/ : /$^/, '')).findings.some((f) => f.message.includes('takes user input')));
+      expect([language, ...asked]).toEqual([language, false, true]);
+    }
+  });
+
   test('a refusal and its message are one behaviour in each language, a third one still counts', () => {
     const cases = {
       en: ['IF the end date is missing THEN THE system SHALL refuse the pause and show that an end date is required', ' and send an email'],

@@ -318,7 +318,7 @@ const en: EarsLanguage = {
     refusal: /^(?:refuse|reject|deny|decline|block|keep|leave)\b.*?\band\s+(?:show|display|return|notify|tell)\b/i,
     edgeCases: {
       'invalid-input': {
-        when: /\b(input|enter|enters|type|types|form|field|submit|upload|import|paste|email|password|name|value)s?\b/i,
+        when: /\b(input|enter|enters|type|types|form|field|submit|upload|import|paste|password|name|value|email (?:address|field))(?:es|s)?\b/i,
         covered: /\b(invalid|malformed|wrong|incorrect|empty|blank|missing|too long|too short|exceeds?|format|valid(ate|ation)?|unknown|not found|match(?:es)? no|(?:does|do) not (?:match|exist))\b/i,
         suggestion: 'IF the <input> is empty or invalid THEN THE system SHALL <reject it with a message>',
       },
@@ -467,7 +467,7 @@ const de: EarsLanguage = {
     refusal: word('(?:ablehnen|zurückweisen|verweigern|sperren|behalten) (?:und|sowie)'),
     edgeCases: {
       'invalid-input': {
-        when: stem('eingabe|eingeb|eingib|formular|(?<!um)feld|absende|hoch(?:lädt|lad|gelad)|upload|import|einfüg|e-mail|passwort|kennwort|name'),
+        when: stem('eingabe|eingeb|eingib|formular|(?<!um)feld|absende|hoch(?:lädt|lad|gelad)|upload|import|einfüg|e-mail-?(?:adresse|feld)|passwort|kennwort|name'),
         covered: stem('ungültig|fehlerhaft|falsch|leer|fehlt|fehlen|zu lang|zu kurz|überschreit|format|gültig|prüf|validier|unbekannt|nicht gefunden|nicht existier|existiert nicht|zu kein'),
         suggestion: 'FALLS <die Eingabe> leer oder ungültig ist, DANN MUSS das System <sie mit einer Meldung ablehnen>',
       },
@@ -613,7 +613,7 @@ const fr: EarsLanguage = {
     refusal: /^(?:refuser|rejeter|bloquer|garder|conserver|laisser)(?![\p{L}\p{N}_-]).*?(?<![\p{L}\p{N}_-])et (?:afficher|renvoyer|notifier)(?![\p{L}\p{N}_-])/iu,
     edgeCases: {
       'invalid-input': {
-        when: word("saisi(?:e|s|es|r|t|ssent)?|formulaires?|champs?|soumet(?:tre|tent)?|téléverse(?:r|nt)?|import(?:e|er|ent)?|coll(?:e|er)|e-mails?|courriels?|mots? de passe|noms?|valeurs?"),
+        when: word("saisi(?:e|s|es|r|t|ssent)?|formulaires?|champs?|soumet(?:tre|tent)?|téléverse(?:r|nt)?|import(?:e|er|ent)?|coll(?:e|er)|adresses? (?:e-mail|de courriel)|mots? de passe|noms?|valeurs?"),
         covered: word("invalides?|erronée?s?|fau(?:x|sses?)|incorrecte?s?|vides?|manquante?s?|manque|trop (?:longue?|courte?)s?|dépasse(?:nt)?|formats?|valid(?:e|er|ation)|vérifi(?:e|er|ent)|inconnue?s?|introuvables?|ne correspond(?:ent)?|n['’]existe(?:nt)? pas"),
         suggestion: 'SI <la saisie> est vide ou invalide, ALORS le système DOIT <la refuser avec un message>',
       },

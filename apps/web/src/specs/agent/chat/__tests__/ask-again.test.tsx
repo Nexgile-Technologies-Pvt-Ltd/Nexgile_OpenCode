@@ -8,7 +8,7 @@ import { createElement } from 'react'
 import type { AgentChatMessage, AgentChatMessageReference } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../../__tests__/fixtures'
 import { AskAgentView, type AskAgentViewProps } from '../AskAgentPanel'
-import { questionToAskAgain } from '../model'
+import { draftToAskAgain, questionToAskAgain } from '../model'
 import { refOfSent, refOfTarget } from '../references'
 import { skillOfSent, type ChatSkill } from '../skill-menu'
 
@@ -60,6 +60,14 @@ describe('Ask again', () => {
     expect(questionToAskAgain([asked, steer, failed], failed.id)).toBe(asked)
     expect(questionToAskAgain([msg({ role: 'person', answers: { skipped: true, answers: [] } as never }), failed], failed.id)).toBeNull()
     expect(questionToAskAgain([failed], failed.id)).toBeNull()
+  })
+
+  test('puts the question before what somebody wrote meanwhile, and a second press adds it no second time', () => {
+    expect(draftToAskAgain('Get started', ' ')).toBe('Get started')
+    expect(draftToAskAgain('Get started', 'Get started')).toBe('Get started')
+    const both = draftToAskAgain('Get started', 'In German, please')
+    expect(both).toBe('Get started\n\nIn German, please')
+    expect(draftToAskAgain('Get started', both)).toBe(both)
   })
 })
 
