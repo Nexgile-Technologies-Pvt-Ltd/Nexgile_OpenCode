@@ -42,8 +42,9 @@ A CSV file, an Excel workbook (`.xlsx`) or JSON.
 | JSON | `{ "new-pricing": true }`, `{ "new-pricing": { "production": "on", "test": "20 %" } }`, or a list of flags with such fields |
 | An export of Unleash | the JSON with `features`, `featureEnvironments` and `featureStrategies` |
 | LaunchDarkly's list of flags | the JSON of its API with `items` and their `environments` |
+| The flag definitions of flagd (OpenFeature) | the JSON file with `flags`, each with its `variants` and `defaultVariant`. Everybody gets the default variant, unless `targeting` chooses. The state of a disabled flag is not known: the default in the code holds. The file names no environment |
 
-The last two are read by the fields that the [documentation of Unleash](https://docs.getunleash.io/api/export-features) and
+The exports of Unleash and LaunchDarkly are read by the fields that the [documentation of Unleash](https://docs.getunleash.io/api/export-features) and
 [of LaunchDarkly](https://launchdarkly.com/docs/api/feature-flags/get-feature-flags) name. They were not tried with a file of a real
 installation. If yours is refused, export or write a table.
 

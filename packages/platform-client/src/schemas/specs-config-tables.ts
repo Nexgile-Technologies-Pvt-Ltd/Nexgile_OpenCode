@@ -219,7 +219,7 @@ export const CheckedConfigColumn = z.strictObject({
 export type CheckedConfigColumn = z.infer<typeof CheckedConfigColumn>
 
 /** How the file says the states: a row for each flag and environment, a column for each environment, JSON, or the export of a tool. */
-export const CONFIG_FLAGS_FORMATS = ['rows', 'columns', 'json', 'unleash', 'launchdarkly'] as const
+export const CONFIG_FLAGS_FORMATS = ['rows', 'columns', 'json', 'unleash', 'launchdarkly', 'flagd'] as const
 export type ConfigFlagsFormat = (typeof CONFIG_FLAGS_FORMATS)[number]
 
 export const CheckedFlags = z.strictObject({

@@ -5,8 +5,9 @@
  * - **A table** (CSV or Excel): a row for each flag and environment, or a row for each flag with a column for each
  *   environment. Columns are known by their headings.
  * - **JSON**: a list of flags, or flags by their names, each with a state or with its environments.
- * - **Exports of tools**, by the fields that their documentation names: the export of Unleash (`featureEnvironments`,
- *   `featureStrategies`) and LaunchDarkly's list of flags (`items[].environments`).
+ * - **Files of tools**, by the fields that their documentation names: the export of Unleash (`featureEnvironments`,
+ *   `featureStrategies`), LaunchDarkly's list of flags (`items[].environments`) and the flag definitions of flagd (`flags`
+ *   with `variants` and `defaultVariant`), which stand in the repository of the system itself.
  *
  * A word that is no state is `unknown` and stays beside it (`detail`), so that somebody is asked: nothing is guessed. The
  * same holds for a day that can be read in two ways (`04/03/2026`): it is left out, and counted. Pure: bytes in, cells out.
@@ -282,6 +283,11 @@ function fromJson(json: Json): { said: Said[]; format: ConfigFlagsFormat; unread
     launchDarkly(items, out)
     return done('launchdarkly')
   }
+  const definitions = isObject(json) && isObject(json.flags) ? Object.entries(json.flags) : []
+  if (definitions.length > 0 && definitions.every(([, flag]) => isObject(flag) && isObject(flag.variants) && /^(?:EN|DIS)ABLED$/.test(textOf(flag.state)))) {
+    flagd(definitions as Array<[string, JsonObject]>, out)
+    return done('flagd')
+  }
   // the list itself, or the one that the file wraps
   const wrapped = isObject(json) ? field(json, oneOf('flags', 'features', 'feature flags', 'toggles', 'items', 'data')) : null
   const all = wrapped && typeof wrapped.value === 'object' && wrapped.value !== null ? wrapped.value : json
@@ -382,6 +388,42 @@ function launchDarkly(items: readonly JsonObject[], out: JsonFlags): void {
       out.add(textOf(item.key), environment, state, since ?? '')
     }
   }
+}
+
+/**
+ * flagd (https://flagd.dev/reference/flag-definitions/): `state` only says whether the definition counts. What everybody gets
+ * is the default variant, unless `targeting` chooses; without one, and for a disabled flag, it is what the code asks for.
+ * Of the values only true and false are on and off, and 0 or nothing under the name `off` is off.
+ */
+function flagd(flags: ReadonlyArray<[string, JsonObject]>, out: JsonFlags): void {
+  for (const [name, flag] of flags) {
+    out.next()
+    const variants = flag.variants as JsonObject
+    const serves = (variant: string): { state: FlagState; detail: string } => {
+      const value = Object.hasOwn(variants, variant) ? variants[variant] : undefined
+      if (typeof value === 'boolean') return { state: { state: value ? 'on' : 'off' }, detail: '' }
+      if ((value === 0 || value === '') && OFF.test(variant)) return { state: { state: 'off' }, detail: '' }
+      return { state: { state: 'unknown' }, detail: `everybody gets the variant ${variant}` }
+    }
+    const targeting = isObject(flag.targeting) && Object.keys(flag.targeting).length > 0 ? flag.targeting : null
+    let state: { state: FlagState; detail: string }
+    if (flag.state === 'DISABLED') state = { state: { state: 'unknown' }, detail: 'disabled: the default in the code holds' }
+    else if (targeting) state = shareOfVariants(targeting, variants) ?? { state: { state: 'rule' }, detail: 'targeting chooses who gets it' }
+    else if (typeof flag.defaultVariant !== 'string') state = { state: { state: 'unknown' }, detail: 'no default variant: the default in the code holds' }
+    else state = serves(flag.defaultVariant)
+    out.add(name, null, state, '')
+  }
+}
+
+/** `{"fractional": [["on", 20], ["off", 80]]}`, with or without what tells the customers apart before it; null for other rules. */
+function shareOfVariants(targeting: JsonObject, variants: JsonObject): { state: FlagState; detail: string } | null {
+  if (Object.keys(targeting).length !== 1 || !Array.isArray(targeting.fractional)) return null
+  const parts = targeting.fractional.filter((part): part is Json[] => Array.isArray(part))
+  // without a weight each part counts one
+  const weights = parts.map(([variant, weight]) => ({ value: typeof variant === 'string' ? variants[variant] : undefined, weight: weight === undefined ? 1 : Number(weight) }))
+  const total = weights.reduce((sum, part) => sum + part.weight, 0)
+  if (!(total > 0) || weights.some((part) => typeof part.value !== 'boolean')) return null
+  return { state: shareOf((weights.reduce((sum, part) => sum + (part.value === true ? part.weight : 0), 0) / total) * 100), detail: '' }
 }
 
 // ── the file ─────────────────────────────────────────────────────────────────

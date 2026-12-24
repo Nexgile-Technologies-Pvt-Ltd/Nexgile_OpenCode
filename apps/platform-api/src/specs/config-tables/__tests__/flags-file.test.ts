@@ -227,6 +227,34 @@ describe('JSON', () => {
     expect(cells(file)[7]![4]).toBe('everybody gets the variation Green')
   })
 
+  test('the definitions of flagd: what everybody gets is the default variant, and `state` does not say it', () => {
+    const flag = (defaultVariant: string | null | undefined, more: object = {}, variants: object = { on: true, off: false }) => ({ state: 'ENABLED', variants, ...(defaultVariant === undefined ? {} : { defaultVariant }), description: 'About it', ...more })
+    const definitions = {
+      $schema: 'https://flagd.dev/schema/v0/flags.json',
+      flags: {
+        adFailure: flag('off'),
+        newCheckout: flag('on'),
+        slowImages: flag('off', {}, { off: 0, '5sec': 5000 }),
+        slowNow: flag('5sec', {}, { off: 0, '5sec': 5000 }),
+        forSome: flag('off', { targeting: { if: [{ '==': [{ var: 'product_id' }, 'A1'] }, 'on', 'off'] } }),
+        tenth: flag('off', { targeting: { fractional: [{ var: 'user' }, ['on', 10], ['off', 90]] } }),
+        half: flag('off', { targeting: { fractional: [['on'], ['off']] } }),
+        plain: flag('off', { targeting: {} }),
+        disabled: flag('on', { state: 'DISABLED' }),
+        none: flag(null),
+        missing: flag(undefined),
+        wrong: flag('constructor'),
+      },
+    }
+    const file = readJson(definitions)
+    expect(file.facts).toMatchObject({ format: 'flagd', flags: 12, environments: [], needsEnvironment: true })
+    expect(cells(file).map((row) => [row[0], row[2]])).toEqual([
+      ['adFailure', 'off'], ['newCheckout', 'on'], ['slowImages', 'off'], ['slowNow', 'unknown'], ['forSome', 'rule'], ['tenth', '10 %'], ['half', '50 %'], ['plain', 'off'],
+      ['disabled', 'unknown'], ['none', 'unknown'], ['missing', 'unknown'], ['wrong', 'unknown'],
+    ])
+    expect(cells(file)[3]![4]).toBe('everybody gets the variant 5sec')
+  })
+
   test('JSON that is broken, empty, or says nothing of flags', () => {
     expect(refusal(() => readText('{"a": '))).toEqual(['unreadable', {}])
     expect(refusal(() => readJson([]))).toEqual(['empty', {}])
