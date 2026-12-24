@@ -27,6 +27,12 @@ describe('findQuote (TRC-1)', () => {
     expect(exact(f, 'Not a heading VAT')).toBe('Not a heading VAT')
   })
 
+  test('a sign that Markdown escapes is the sign itself: a code of a Word table, a star, a path', () => {
+    const f = file('| NOT\\_RECEIVED | Goods did not arrive |', 'Price \\* quantity for 2 \\[boxes\\] in C:\\temp')
+    expect(exact(f, 'NOT_RECEIVED | Goods did not arrive')).toBe('NOT_RECEIVED | Goods did not arrive')
+    expect(exact(f, 'Price * quantity for 2 [boxes] in C:\\temp')).toBe('Price * quantity for 2 [boxes] in C:\\temp')
+  })
+
   test('a changed number, sign or word is not the quote', () => {
     const f = file('Refund within 14 days. Between 5-10 days for cards. At least 510 days of logs. Keep it at -5 degrees, for loads > 100 kg, and pay 1.5 days late.')
     for (const wrong of ['Refund within 7 days', 'Refund within 1 4 days', 'Between 510 days', 'At least 5-10 days', 'Keep it at 5 degrees', 'for loads 100 kg', 'pay 15 days late', 'Refund in 14 days']) expect([wrong, exact(f, wrong)]).toEqual([wrong, 'not_found'])

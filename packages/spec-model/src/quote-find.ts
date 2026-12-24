@@ -111,7 +111,8 @@ function readableQuote(text: string): string {
     .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, '')
     .replace(/(?<=\p{L})-[ \t]*\n[ \t]*(?=\p{L})/gu, '-')
     .replace(/\n[ \t]*(?:[#>]+[ \t]*)+/g, '\n')
-    .replace(/\*{1,3}|`+|~~|\\(?=[^\w\s])/g, '')
+    // an escaped sign is the sign itself: a code of a Word table stands as `NOT\_RECEIVED` in the text
+    .replace(/\\([^\w\s]|_)|\*{1,3}|`+|~~/g, (_, sign: string | undefined) => sign ?? '')
     .replace(/\s+/g, ' ')
     .trim();
 }
