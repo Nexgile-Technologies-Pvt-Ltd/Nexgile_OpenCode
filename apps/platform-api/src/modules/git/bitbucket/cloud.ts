@@ -6,14 +6,14 @@
  * token itself, the scope `repository`, the workspace or the repository, and a list without any repository. What the token
  * may do beyond reading is told by Bitbucket with the same answer (`X-OAuth-Scopes`).
  */
-import type { BitbucketProblem } from '@nexgile/platform-client'
+import { GIT_CONNECTION_REPOSITORIES_MAX, type BitbucketProblem } from '@nexgile/platform-client'
 import type { SafeResponse } from '../../../http/safe-fetch.ts'
 import { HostUnavailableError } from '../gitlab.ts'
 import { BitbucketRefusedError, messageOf, missingPermissionOf, objectOf, scopesOf, type BitbucketApi } from './api.ts'
 import type { BitbucketPlace } from './place.ts'
 
 /** Most repositories of one connection. */
-export const BITBUCKET_REPOSITORIES_MAX = 2000
+export const BITBUCKET_REPOSITORIES_MAX = GIT_CONNECTION_REPOSITORIES_MAX
 /** What a connection reads with, and what an export and a workspace write with. */
 export const CLOUD_SCOPES = { read: 'repository', readRequests: 'pullrequest', write: 'repository:write', writeRequests: 'pullrequest:write' } as const
 

@@ -51,7 +51,8 @@ export interface SettingsTableProps<T> {
   onLoadMore(): void
   /** Retry after a failed first page (`load`) or "Load more" (`loadMore`). */
   onRetry(): void
-  filter?: { label: string; match(row: T, text: string): boolean }
+  /** `onSearch`: told each text, by a page that also asks the server; then the field stays while its answer is loaded or empty. */
+  filter?: { label: string; match(row: T, text: string): boolean; onSearch?(text: string): void }
   /** `data-settings-table` value, for the tests. */
   name?: string
   className?: string
@@ -84,6 +85,7 @@ export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel,
     return filter && needle ? snapshot.items.filter(row => filter.match(row, needle)) : snapshot.items
   }, [filter, snapshot.items, text])
   const problem = snapshot.error ? settingsProblem(snapshot.error) : null
+  const isSearching = filter?.onSearch !== undefined && text.trim() !== ''
   const count = useRef(0)
   count.current = rows.length
 
@@ -125,8 +127,8 @@ export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel,
 
   return (
     <div className={`flex min-w-0 flex-col ${filter ? 'gap-3' : 'gap-2'} ${className}`} data-settings-table={name}>
-      {filter && snapshot.status === 'ready' && snapshot.items.length > 0 && (
-        <ListSearch label={filter.label} value={text} onChange={setText} />
+      {filter && (isSearching || (snapshot.status === 'ready' && snapshot.items.length > 0)) && (
+        <ListSearch label={filter.label} value={text} onChange={(next) => { setText(next); filter.onSearch?.(next) }} />
       )}
       {snapshot.status === 'loading' && <SettingsTableSkeleton />}
       {snapshot.status === 'error' && problem && !problem.silent && (
@@ -135,7 +137,7 @@ export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel,
           <SecondaryButton onClick={onRetry}>{t('cloud.common.retry')}</SecondaryButton>
         </div>
       )}
-      {snapshot.status === 'ready' && snapshot.items.length === 0 && <p className="text-label-sm text-foreground/70">{emptyText}</p>}
+      {snapshot.status === 'ready' && snapshot.items.length === 0 && <p className="text-label-sm text-foreground/70">{isSearching ? t('web.settings.table.noMatch') : emptyText}</p>}
       {snapshot.status === 'ready' && snapshot.items.length > 0 && (
         // WEB-12: relative keeps the table's hidden texts (sr-only, absolutely placed) inside the region it scrolls in;
         // placed against the page's root, they would widen it past the window

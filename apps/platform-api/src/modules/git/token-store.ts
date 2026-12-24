@@ -8,6 +8,7 @@
  * A connection whose server is behind a relay (RPO-9, `relay-connection.ts`) has no credential here: `relay` says how it is reached.
  */
 import type { OrgTx } from '@nexgile/db'
+import { GIT_CONNECTION_REPOSITORIES_MAX } from '@nexgile/platform-client'
 import type { EncryptForOrg, DecryptForOrg } from '../../notifications/email-data.ts'
 import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
 import type { StoredSignIn } from './azure-devops/entra.ts'
@@ -203,6 +204,21 @@ export async function recordValidation(
       scopes = coalesce(${v.scopes ? scopeArray(v.scopes) : null}::text[], scopes), can_push = coalesce(${v.canPush ?? null}::boolean, can_push), username = coalesce(${v.username ?? null}::text, username),
       token_expires_at = case when ${v.tokenExpiresAt !== undefined} then ${v.tokenExpiresAt ?? null}::timestamptz else token_expires_at end
     where installation_id = ${installationId}`
+}
+
+/** What a list of the repositories said of the right to push, unless another credential came in between. */
+export async function storePushRight(tx: OrgTx, installationId: string, canPush: boolean, rotatedAt: Date | null): Promise<void> {
+  await tx.named('git_tokens.push_right')`update git_token_credentials set can_push = ${canPush} where installation_id = ${installationId} and rotated_at is not distinct from ${rotatedAt}`
+}
+
+/** Those of the connections that list as many repositories as one can: their host may have more. */
+export async function connectionsAtLimit(tx: OrgTx, installationIds: readonly string[]): Promise<Set<string>> {
+  if (installationIds.length === 0) return new Set()
+  const rows = await tx.named('git_tokens.at_limit')<{ installation_id: string }>`
+    select installation_id from repositories
+    where removed_at is null and installation_id = any(${uuidArray(installationIds)}::uuid[])
+    group by installation_id having count(*) >= ${GIT_CONNECTION_REPOSITORIES_MAX}`
+  return new Set(rows.map((r) => r.installation_id))
 }
 
 /** The credential goes with its connection (`git.installations.detach`). */

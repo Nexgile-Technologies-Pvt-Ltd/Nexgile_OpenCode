@@ -6,6 +6,7 @@
  *   a connection to a Bitbucket server with many repositories, whose default branches take several, and by
  * - `git.tokens.sync_all`, every 6 hours: one `git.tokens.sync` per attached connection.
  *
+ * A host that refuses the credential has the connection checked at once (`git.token.validate_one`): "Refresh list" then says why.
  * Repositories that are no longer listed are marked removed and PLT-05's "repositories removed" hook runs for them.
  */
 import type { JobQueue, OrgTx } from '@nexgile/db'
@@ -13,6 +14,7 @@ import type { JobRegistry } from '../../jobs/registry.ts'
 import { syncConnection, TOKEN_PROVIDERS, type GitTokenDeps } from './connections.ts'
 import { allAttachedInstallations } from './github/store.ts'
 import { REPOSITORIES_REMOVED_JOB, SYNC_ALL_EVERY_SECONDS } from './github/sync.ts'
+import { enqueueTokenValidation } from './token-validate.ts'
 
 export const TOKEN_SYNC_JOB = 'git.tokens.sync'
 export const TOKEN_SYNC_ALL_JOB = 'git.tokens.sync_all'
@@ -36,6 +38,8 @@ export function registerTokenJobs(registry: JobRegistry, deps: () => GitTokenDep
               tx,
             )
           },
+          // the check says on the card, and to the owners and admins, what is wrong with it
+          onRefused: (tx) => enqueueTokenValidation(ctx.queue, tx, installationId, `sync:${Math.floor(ctx.now().getTime() / 60_000)}`),
         })
         if (!r) return
         // a server of Bitbucket has the default branches one by one: the next sync goes on, as long as this one came further

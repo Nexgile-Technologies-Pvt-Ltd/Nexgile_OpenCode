@@ -46,6 +46,9 @@ export type GitSignIn = (typeof GIT_SIGN_INS)[number]
 export const GitRelayState = z.strictObject({ name: z.string().max(255).nullable(), lastSeenAt: Timestamp.nullable(), problem: z.string().max(60).nullable() })
 export type GitRelayState = z.infer<typeof GitRelayState>
 
+/** As many repositories as one connection lists, at every host. */
+export const GIT_CONNECTION_REPOSITORIES_MAX = 2000
+
 /** A GitLab, generic, Azure DevOps or Bitbucket connection's credential, as owners and admins see it (never the credential itself; PLT-06). */
 export const GitConnection = z.strictObject({
   baseUrl: z.string().max(2048),
@@ -66,6 +69,8 @@ export const GitConnection = z.strictObject({
   lastError: z.string().max(2000).nullable(),
   /** A GitLab webhook is set up (PLT-06 step 9). */
   webhook: z.boolean(),
+  /** It lists `GIT_CONNECTION_REPOSITORIES_MAX` repositories: its host may have more. */
+  limitReached: z.literal(true).optional(),
   /** RPO-9: the server is inside a network, and a relay there reaches it. */
   relay: GitRelayState.extend({
     /** The knowledge connection of the relay; null when it was removed. */

@@ -13,7 +13,7 @@
  * 5. the repositories the identity can read: none means that it is in no project (or has the wrong access level);
  * 6. whether it may push to each of them (the permission Contribute), which is not needed for the connection.
  */
-import type { AzureDevOpsProblem } from '@nexgile/platform-client'
+import { GIT_CONNECTION_REPOSITORIES_MAX, type AzureDevOpsProblem } from '@nexgile/platform-client'
 import { HostUnavailableError } from '../gitlab.ts'
 import type { UrlProblem } from '../url-normalise.ts'
 import { AZURE_DEVOPS_ENTITLEMENTS_HOST, AzureRefusedError, errorCodeOf, itemsOf, objectOf, type AzureDevOpsApi } from './api.ts'
@@ -21,7 +21,7 @@ import { isPrincipal, type AzureCredential } from './entra.ts'
 import { AZURE_DEVOPS_HOST } from './names.ts'
 
 /** Most repositories of one connection. */
-export const AZURE_REPOSITORIES_MAX = 2000
+export const AZURE_REPOSITORIES_MAX = GIT_CONNECTION_REPOSITORIES_MAX
 /** The list has no pages: each repository is about 1 KB of it, and an organisation can have tens of thousands. */
 const LIST_MAX_BYTES = 48 * 1024 * 1024
 const LIST_TIMEOUT_MS = 45_000

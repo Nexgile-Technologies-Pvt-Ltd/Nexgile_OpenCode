@@ -11,6 +11,7 @@
  * - A repository that the connection may only read: the export says which permission is missing.
  * - The switch `cloud.azure_devops` off: coverage, path search and export say so; on again, all is as before. A Viewer reads the
  *   same and has no Export.
+ * - An organisation with 1,201 repositories: the last one is found on the Git page and for a project (#1143).
  * axe on each page, and 320 px. What starts a drift check is the host's event: `apps/platform-api/src/drift/__tests__/drift-azure.integration.ts`.
  *
  * Each run makes its own Azure DevOps organisation and application on the shared fake.
@@ -96,6 +97,59 @@ async function connected(team: SpecsTeam, key: string, files: Record<string, str
 
 test.beforeAll(({ browserName }) => {
   test.skip(browserName !== 'chromium', 'the same pages run in every browser in the GitHub and GitLab tests')
+})
+
+test('one of 1,201 repositories: found by its name on the Git page and for a project; the card has a new right to push after a refresh; 320 px, axe', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [])
+  const client = clientOf(team)
+  const organisation = `many-${randomUUID().slice(0, 8)}`
+  const app = { clientId: randomUUID(), secret: `made-up-${randomUUID()}` }
+  await order('app', app)
+  await order('repository', { organisation, project: 'Archive', repositories: 1200 })
+  await order('repository', { organisation, project: PROJECT, name: REPOSITORY })
+  const role = (name: 'reader' | 'contributor') => order('user', { organisation, identity: app.clientId, level: 'express', projects: { Archive: name, [PROJECT]: name } })
+  await role('reader')
+  await client.call('git.connections.create', { params: { orgId: team.orgId }, body: { provider: 'azure_devops', baseUrl: organisation, label: organisation, signIn: { method: 'client_secret', tenant: 'fabrikam.onmicrosoft.com', ...app } } }, { idempotencyKey: randomUUID() })
+  // by project and name, it is the last of all
+  const wanted = `${organisation}/${PROJECT}/${REPOSITORY}`
+
+  const card = page.locator(`[data-installation="${organisation}"]`)
+  await openShown(page, team, `/o/${team.orgSlug}/settings/git`, card)
+  await expect(card.locator('[data-repository]')).toHaveCount(50)
+  await card.getByRole('searchbox').fill(`${PROJECT}/${REPOSITORY}`)
+  await expect(card.locator('[data-repository]')).toHaveCount(1)
+  await expect(card.locator('[data-repository]')).toHaveAttribute('data-repository', wanted)
+  await expect(card.getByRole('searchbox')).toBeFocused()
+  await card.getByRole('searchbox').fill('no such repository')
+  await expect(card.getByText(en('web.settings.table.noMatch'))).toBeVisible()
+  await card.getByRole('searchbox').fill('')
+  await expect(card.locator('[data-repository]')).toHaveCount(50)
+
+  const needsPush = card.getByText(en('web.settings.git.azure.functions.needsPush'), { exact: true })
+  await expect(needsPush).toHaveCount(2)
+  await role('contributor')
+  await card.getByRole('button', { name: en('web.settings.git.syncOf', { account: organisation }) }).click()
+  await expect(needsPush).toHaveCount(0, { timeout: 30_000 })
+
+  await createProject(team, { name: 'Many repositories', key: 'MNY', visibility: 'organisation' })
+  const form = page.locator('[data-connect-repository]')
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'MNY')}/settings/repositories`, form)
+  const choice = form.locator('[data-repository-select]')
+  await expect(choice.locator('option')).toHaveCount(1001)
+  await expect(choice.locator('option', { hasText: wanted })).toHaveCount(0)
+  await form.getByRole('searchbox').fill(REPOSITORY)
+  await expect(choice.locator('option', { hasText: wanted })).toHaveCount(1)
+  await choice.selectOption({ label: wanted })
+  // the choice stays when the next search does not find it
+  await form.getByRole('searchbox').fill('r-0001')
+  await expect(form.getByRole('status')).toHaveText(en('specs.project.repositories.searchFound_one', { count: 1 }))
+  await expect(choice.locator('option:checked')).toHaveText(wanted)
+  await expectNoSeriousViolations(page)
+  await page.setViewportSize({ width: 320, height: 720 })
+  expect(await sideways(page)).toBeLessThanOrEqual(0)
+  await form.locator('[data-connect-button]').click()
+  await expect(page.locator('[data-repository-name]')).toHaveText(wanted)
 })
 
 test('an Azure DevOps repository in Specs: the path search, link checks, coverage, code folders, a moved file, the switch; 320 px, axe', async ({ page, browser, specsTeam, consoleGuard }) => {

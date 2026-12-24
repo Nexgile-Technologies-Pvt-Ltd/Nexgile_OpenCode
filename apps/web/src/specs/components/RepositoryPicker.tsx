@@ -315,6 +315,36 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
   )
 }
 
+/** The server is asked once a person stops typing for this long. */
+const SEARCH_PAUSE_MS = 250
+
+/** Repositories by their name, for an organisation that has more than the list holds; `found` is null while nothing is searched. */
+function useRepositorySearch(client: SpecsClient, orgId: string, on: boolean) {
+  const [text, setText] = useState('')
+  const [answer, setAnswer] = useState<{ found: Repository[]; hasMore: boolean } | null>(null)
+  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const query = text.trim()
+  useEffect(() => {
+    setProblem(null)
+    if (!on || query === '') {
+      setAnswer(null)
+      return
+    }
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      client.call('repositories.list', { params: { orgId }, query: { query, limit: 100 } }, { signal: controller.signal }).then(
+        page => setAnswer({ found: page.items, hasMore: page.nextCursor !== null }),
+        (error: unknown) => { if (!controller.signal.aborted) setProblem(specsProblem(error)) },
+      )
+    }, SEARCH_PAUSE_MS)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [client, orgId, on, query])
+  return { text, change: setText, found: answer?.found ?? null, hasMore: answer?.hasMore ?? false, problem }
+}
+
 /** Connect: a repository of the organisation and its two folders. */
 export function RepositoryPicker({ org, project, client, repositories, connected, elsewhere, truncated, onConnected }: {
   org: CurrentOrg
@@ -328,8 +358,13 @@ export function RepositoryPicker({ org, project, client, repositories, connected
 }) {
   const { t } = useTranslation()
   const id = useId()
-  const offered = useMemo(() => repositoryChoices(repositories, connected), [repositories, connected])
-  const [repositoryId, setRepositoryId] = useState('')
+  const [picked, setPicked] = useState<Repository | null>(null)
+  const search = useRepositorySearch(client, org.orgId, truncated)
+  const offered = useMemo(() => {
+    const listed = search.found ?? repositories
+    // the one that was chosen stays when the next search does not find it
+    return repositoryChoices(picked && !listed.some(r => r.id === picked.id) ? [picked, ...listed] : listed, connected)
+  }, [search.found, repositories, connected, picked])
   const [specsRoot, setSpecsRoot] = useState(DEFAULT_SPECS_ROOT)
   const [steeringRoot, setSteeringRoot] = useState(DEFAULT_STEERING_ROOT)
   const [touched, setTouched] = useState(false)
@@ -340,7 +375,7 @@ export function RepositoryPicker({ org, project, client, repositories, connected
       client.call('specs.repositories.connect', { params: { orgId: org.orgId, projectId: project.id }, body }, { idempotencyKey })),
     [client, org.orgId, project.id],
   )
-  const chosen = offered.find(r => r.id === repositoryId)
+  const chosen = picked ? offered.find(r => placeOf(r) === placeOf(picked)) : undefined
   const sharedWith = chosen ? elsewhere.get(chosen.id) ?? [] : []
   const specsFault = touched ? rootFault(specsRoot) : null
   const steeringFault = touched ? steeringRootFault(specsRoot, steeringRoot) : null
@@ -356,28 +391,54 @@ export function RepositoryPicker({ org, project, client, repositories, connected
     setBusy(false)
     if (outcome.kind === 'done') {
       onConnected(outcome.value)
-      setRepositoryId('')
+      setPicked(null)
+      search.change('')
       setTouched(false)
     } else if (outcome.kind === 'failed') {
       setProblem(specsProblem(outcome.error))
     }
   }
 
-  if (offered.length === 0) {
+  if (offered.length === 0 && !truncated) {
     return <p className="text-label-sm text-foreground/70" data-no-repositories-left="">{repositories.length === 0 ? t('specs.project.repositories.noneInOrg') : t('specs.project.repositories.allConnected')}</p>
   }
   return (
     <form noValidate onSubmit={event => void submit(event)} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-4`} aria-labelledby={`${id}-title`} data-connect-repository="">
       <h3 id={`${id}-title`} className="text-label font-medium">{t('specs.project.repositories.connectTitle')}</h3>
+      {truncated && (
+        <div className="flex flex-col gap-1.5" data-repository-search="">
+          <label htmlFor={`${id}-search`} className="text-label-sm font-medium">{t('specs.project.repositories.search')}</label>
+          <input
+            id={`${id}-search`}
+            type="search"
+            value={search.text}
+            disabled={busy}
+            maxLength={100}
+            autoComplete="off"
+            spellCheck={false}
+            aria-describedby={`${id}-search-state`}
+            onChange={event => search.change(event.target.value)}
+            className="h-9 min-w-0 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          />
+          <p id={`${id}-search-state`} role="status" className="text-label-sm text-foreground/70">
+            {search.found === null
+              ? t('specs.project.repositories.truncated')
+              : search.found.length === 0
+                ? t('specs.project.repositories.searchNone')
+                : t(search.hasMore ? 'specs.project.repositories.searchMore' : 'specs.project.repositories.searchFound', { count: search.found.length })}
+          </p>
+          <SpecsProblemNotice problem={search.problem} />
+        </div>
+      )}
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-repository`} className="text-label-sm font-medium">{t('specs.project.repositories.repository')}</label>
         <select
           id={`${id}-repository`}
-          value={repositoryId}
+          value={chosen?.id ?? ''}
           disabled={busy}
           aria-invalid={touched && !chosen ? true : undefined}
           aria-describedby={sharedWith.length > 0 ? `${id}-shared` : touched && !chosen ? `${id}-repository-error` : undefined}
-          onChange={event => setRepositoryId(event.target.value)}
+          onChange={event => setPicked(offered.find(r => r.id === event.target.value) ?? null)}
           className="h-9 rounded-md border border-border bg-background px-2 text-label-sm"
           data-repository-select=""
         >
@@ -390,7 +451,6 @@ export function RepositoryPicker({ org, project, client, repositories, connected
         </select>
         {touched && !chosen && <p id={`${id}-repository-error`} className="text-label-sm text-destructive">{t('specs.project.repositories.chooseRequired')}</p>}
         {sharedWith.length > 0 && <p id={`${id}-shared`} className="text-label-sm text-foreground/70" data-shared-note="">{t('specs.project.repositories.sharedNote', { projects: sharedWith.join(', ') })}</p>}
-        {truncated && <p className="text-label-sm text-foreground/70">{t('specs.project.repositories.truncated')}</p>}
       </div>
       <div className="grid gap-4 @lg:grid-cols-2">
         <RootField id={`${id}-specs`} label={t('specs.project.repositories.specsFolder')} hint={t('specs.project.repositories.specsFolderHint')} value={specsRoot} onChange={setSpecsRoot} fault={specsFault} disabled={busy} />

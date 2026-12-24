@@ -16,11 +16,11 @@
  * words of `cloud.github.installError.<code>` (never an unknown value as it came) with Try again; the query is then
  * taken out of the address, so a reload does not say it again. This page replaces WEB-04's install return page.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, Cable, GitBranch, Globe, KeyRound, LockKeyhole, Plus, RefreshCw, Unplug, Webhook, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
-import type { GitInstallation, Repository } from '@nexgile/platform-client'
+import { GIT_CONNECTION_REPOSITORIES_MAX, type GitInstallation, type Repository } from '@nexgile/platform-client'
 import { canCreateWorkspace, newWorkspacePath } from '../../cloud/agents/agents-model'
 import { InstallButton } from '../../cloud/agents/InstallButton'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -61,6 +61,10 @@ import { RelayGitDialog } from './RelayGitDialog'
 
 /** After "Refresh list" is queued, and again and again after a new connection, the list is read this much later (PLT-05's sync job runs in the background). */
 export const SYNC_REREAD_MS = 3_000
+/** After "Refresh list": soon, and once more for a host that takes longer, or refuses and is asked why. */
+const SYNC_REREADS_MS = [SYNC_REREAD_MS, 12_000]
+/** The server is asked once a person stops typing for this long. */
+const SEARCH_PAUSE_MS = 250
 /** How often the connections are read again while one goes through a relay, which can stop and come back at any time. */
 const RELAYED_REREAD_MS = 30_000
 
@@ -135,6 +139,11 @@ export default function GitPage() {
       () => {},
     )
   }, RELAYED_REREAD_MS)
+
+  /** The cards again, without a word when it fails: what is shown stays. */
+  const refreshCards = useCallback(() => {
+    platform.call('git.installations.list', { params: { orgId: org.orgId } }).then(answer => setInstallations(answer.items), () => {})
+  }, [org.orgId])
 
   const count = installations?.length ?? 0
   const Connect = HOSTS[connecting?.host ?? 'azure_devops'].Dialog
@@ -226,6 +235,7 @@ export default function GitPage() {
             canManage={canManage}
             relaysOn={on.relay}
             onRemove={() => setRemoving(inst)}
+            onRefreshed={refreshCards}
             onReplace={host ? () => setConnecting({ host, replacing: inst }) : undefined}
             onHooks={hooks ? () => setHooksOf({ host: hooks, installation: inst }) : undefined}
           />
@@ -292,11 +302,13 @@ export default function GitPage() {
 }
 
 /** One installation: what it is, its repositories, and (owners and admins) Refresh list and Remove. */
-function InstallationSection({ inst, canManage, relaysOn, onRemove, onReplace, onHooks }: {
+function InstallationSection({ inst, canManage, relaysOn, onRemove, onRefreshed, onReplace, onHooks }: {
   inst: GitInstallation
   canManage: boolean
   relaysOn: boolean
   onRemove(): void
+  /** "Refresh list" may have changed what the card says: the right to push, or that the host refuses the sign-in. */
+  onRefreshed(): void
   /** Replaces what the connection signs in with; none where this page cannot. */
   onReplace?(): void
   /** The address and the secret for the host's webhooks or service hooks (RPO-3.3, RPO-4); none where this page cannot make them. */
@@ -309,6 +321,19 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onReplace, o
   const [repositories, list] = usePagedList<Repository>(`repositories:${org.orgId}:${inst.id}`, cursor =>
     platform.call('repositories.list', { params: { orgId: org.orgId }, query: { installationId: inst.id, limit: 50, ...(cursor ? { cursor } : {}) } }),
   )
+  // Not all of them are loaded: a search asks the server, which has up to 2,000 of one connection
+  const [wanted, setWanted] = useState('')
+  const [found, foundList] = usePagedList<Repository>(`repositories:${org.orgId}:${inst.id}:${wanted}`, async cursor =>
+    wanted === '' ? { items: [], nextCursor: null } : platform.call('repositories.list', { params: { orgId: org.orgId }, query: { installationId: inst.id, query: wanted, limit: 50, ...(cursor ? { cursor } : {}) } }),
+  )
+  const [shown, shownList] = wanted === '' ? [repositories, list] : [found, foundList]
+  const typing = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const search = (text: string) => {
+    if (typing.current) clearTimeout(typing.current)
+    const next = text.trim().slice(0, 100)
+    if (next === '' || !repositories.hasMore) setWanted('')
+    else typing.current = setTimeout(() => setWanted(next), SEARCH_PAUSE_MS)
+  }
   const [syncing, setSyncing] = useState(false)
   const [syncNotice, setSyncNotice] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -316,9 +341,10 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onReplace, o
   const [changed, setChanged] = useState<{ key: string; count: number; name?: string; readOnly?: boolean } | null>(null)
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
   const wait = useCountdown()
-  const reread = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const rereads = useRef<ReturnType<typeof setTimeout>[]>([])
   useEffect(() => () => {
-    if (reread.current) clearTimeout(reread.current)
+    rereads.current.forEach(clearTimeout)
+    if (typing.current) clearTimeout(typing.current)
   }, [])
   const [now, setNow] = useState(() => Date.now())
   const reading = !inst.suspended && repositories.status === 'ready' && firstReading(inst.createdAt, repositories.items.length, now)
@@ -339,8 +365,11 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onReplace, o
     try {
       await platform.call('repositories.sync', { params: { orgId: org.orgId }, body: { installationId: inst.id } })
       setSyncNotice(true)
-      if (reread.current) clearTimeout(reread.current)
-      reread.current = setTimeout(() => void list.refresh(), SYNC_REREAD_MS)
+      rereads.current.forEach(clearTimeout)
+      rereads.current = SYNC_REREADS_MS.map(ms => setTimeout(() => {
+        void shownList.refresh()
+        onRefreshed()
+      }, ms))
     } catch (error) {
       const found = gitProblem(error)
       if (found.retryAfterSeconds) wait.hold(found.retryAfterSeconds)
@@ -480,17 +509,19 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onReplace, o
             <ConnectionCredential connection={inst.connection} kind={t(host === 'azure_devops' ? METHOD_KEYS[inst.connection.signIn].label : 'web.settings.git.bitbucket.token')} now={Date.now()} />
           )}
           {inst.connection && inst.provider !== 'github' && <ConnectionFunctions provider={inst.provider} connection={inst.connection} />}
+          {inst.connection?.limitReached && <p className="text-label-sm text-foreground/70" data-connection-full="">{t('web.settings.git.full', { number: formatNumber(GIT_CONNECTION_REPOSITORIES_MAX) })}</p>}
           {changed && <p role="status" className="text-label-sm text-foreground/70" data-repositories-changed="">{t(changed.key, { count: changed.count, number: formatNumber(changed.count), name: changed.name })}{changed.readOnly && <> {t('web.settings.git.server.cannotPush')}</>}</p>}
           <SettingsTable
             className="[&_thead]:bg-sunken [&_td]:py-3 [&_tbody_tr:hover]:bg-fill-hover"
             filter={{
-              label: t(repositories.hasMore ? 'web.settings.git.searchLoaded' : 'web.settings.git.search'),
+              label: t('web.settings.git.search'),
               match: (repo, text) => repo.fullName.toLowerCase().includes(text.toLowerCase()),
+              onSearch: search,
             }}
             name={`repositories-${inst.accountLogin}`}
             caption={t('web.settings.git.repositoriesCaption', { account: inst.accountLogin })}
             columns={columns}
-            snapshot={repositories}
+            snapshot={shown}
             rowKey={r => r.id}
             rowLabel={r => r.fullName}
             emptyText={reading ? (
@@ -502,8 +533,8 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onReplace, o
                 {canManage && inst.provider === 'github' && !inst.suspended && t('web.settings.git.noRepositoriesHint')}
               </ListEmpty>
             )}
-            onLoadMore={() => void list.loadMore()}
-            onRetry={() => void (repositories.status === 'error' ? list.load() : list.loadMore())}
+            onLoadMore={() => void shownList.loadMore()}
+            onRetry={() => void (shown.status === 'error' ? shownList.load() : shownList.loadMore())}
           />
         </div>
       </SettingsCard>

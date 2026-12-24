@@ -57,7 +57,7 @@ import type { GitRelayPort } from '../../relay/git.ts'
 import { relayOfConnection } from '../../relay/store.ts'
 import { readRelayedServer, relayedRepo, relayedToken, requireGitRelay, viaRelay, type RelayedServer } from './relay-connection.ts'
 import { fetchAdvertisement, probeRepository, SmartHttpError, type RepositoryProbe } from './smart-http.ts'
-import { credentialOf, encryptToken, insertCredential, replaceToken, setRelay, tokenOf, type CredentialRow } from './token-store.ts'
+import { credentialOf, encryptToken, insertCredential, replaceToken, setRelay, storePushRight, tokenOf, type CredentialRow } from './token-store.ts'
 import { CLONE_URLS_MAX, normaliseBaseUrl, normaliseCloneUrl, repositoryNameOf, type NormalisedBase } from './url-normalise.ts'
 
 export const TOKEN_PROVIDERS = ['gitlab', 'generic', 'azure_devops', 'bitbucket'] as const
@@ -761,7 +761,7 @@ export async function syncConnection(
   deps: GitTokenDeps,
   orgId: string,
   installationId: string,
-  opts: { onRemoved?(tx: OrgTx, removedAt: Date): Promise<void> } = {},
+  opts: { onRemoved?(tx: OrgTx, removedAt: Date): Promise<void>; /** The host refused what the connection signs in with. */ onRefused?(tx: OrgTx): Promise<unknown> } = {},
 ): Promise<{ removed: string[]; total: number; unfinished?: number } | null> {
   const read = await deps.db.withOrg(
     orgId,
@@ -801,6 +801,8 @@ export async function syncConnection(
       checked = { generic: await probeAll(read.cloneUrls, base, { username: read.credential.username, token: read.token }, rules) } as Checked
     }
   } catch (err) {
+    const { onRefused } = opts
+    if (onRefused && isRefusal(err)) await deps.db.withOrg(orgId, (tx) => onRefused(tx), { name: 'git_tokens.sync_refused' })
     deps.logger.warn('Git connection not synced', { event: 'git_connection_sync_failed', installation_id: installationId, provider, reason: err instanceof ConnectionInputError || err instanceof HostUnavailableError ? err.reason : err instanceof SafeFetchError ? err.reason : ((azureProblem(err) ?? bitbucketProblem(err))?.error.reason ?? 'error') })
     return null
   }
@@ -810,6 +812,9 @@ export async function syncConnection(
     async (tx) => {
       const before = new Set((await tx.named('git_tokens.live_ids')<{ id: string }>`select id from repositories where installation_id = ${installationId} and removed_at is null`).map((r) => r.id))
       const ids = await storeRepositories(tx, installationId, provider, checked, base, at, new Set(), { removeMissing: listsItself(provider) || checked.relayed !== undefined })
+      // somebody gave it the right to push, or took it, since the last check
+      const canPush = pushRightRead(checked)
+      if (canPush !== undefined && canPush !== read.credential.canPush) await storePushRight(tx, installationId, canPush, read.credential.rotatedAt)
       const after = new Set((await tx.named('git_tokens.live_ids')<{ id: string }>`select id from repositories where installation_id = ${installationId} and removed_at is null`).map((r) => r.id))
       const removed = [...before].filter((id) => !after.has(id))
       // in the same transaction, with the time the rows were marked removed at (PLT-05's job finds them by it)
@@ -819,6 +824,14 @@ export async function syncConnection(
     { name: 'git_tokens.sync' },
   )
 }
+
+/** Whether a list of the repositories says that the connection may push; undefined where only a check of the token tells. */
+const pushRightRead = ({ azure, bitbucket, relayed, generic }: Partial<Checked>): boolean | undefined =>
+  azure?.canPush ?? bitbucket?.canPush ?? relayed?.canPush ?? generic?.every((g) => g.probe.canPush)
+
+/** The host said no to the credential, and did not only fail to answer. */
+const isRefusal = (err: unknown): boolean =>
+  (err instanceof ConnectionInputError && (err.path === 'token' || err.reason === 'credential_refused')) || (azureProblem(err) ?? bitbucketProblem(err))?.refused === true
 
 /** Branches of a repository of a token connection (the route caches them 60 s); the host is called outside the transaction. */
 export async function tokenBranches(deps: GitTokenDeps, orgId: string, repo: { installationId: string; provider: string; externalId: string; cloneUrl: string }): Promise<Array<{ name: string; sha: string; protected: boolean }>> {

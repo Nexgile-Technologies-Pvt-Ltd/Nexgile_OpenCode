@@ -31,7 +31,7 @@ import { claimSyncRequest, getInstallation, getRepository, listInstallations, li
 import { tokenBranches } from './connections.ts'
 import { relayedProblem, type RelayedCredential } from './relay-connection.ts'
 import { enqueueTokenSync } from './token-jobs.ts'
-import { credentialOf, credentialsOf, deleteCredential, type CredentialRow } from './token-store.ts'
+import { connectionsAtLimit, credentialOf, credentialsOf, deleteCredential, type CredentialRow } from './token-store.ts'
 import type { GitProvider } from '@nexgile/platform-client'
 import { enqueueRepositoriesRemoved, enqueueSync } from './github/sync.ts'
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from './github/tokens.ts'
@@ -58,7 +58,7 @@ const iso = (d: Date) => d.toISOString()
 /** A token connection, as owners and admins see it (never the token). */
 const relayState = (relay: RelayedCredential, now: number) => ({ name: relay.name, lastSeenAt: relay.lastSeenAt ? iso(relay.lastSeenAt) : null, problem: relayedProblem(relay, now) })
 
-export function connectionJson(c: CredentialRow, now: number) {
+export function connectionJson(c: CredentialRow, now: number, isFull = false) {
   return {
     baseUrl: c.baseUrl,
     host: c.host,
@@ -73,14 +73,15 @@ export function connectionJson(c: CredentialRow, now: number) {
     validatedAt: iso(c.validatedAt),
     lastError: c.lastError,
     webhook: c.webhook,
+    ...(isFull ? { limitReached: true as const } : {}),
     ...(c.relay ? { relay: { ...relayState(c.relay, now), connectionId: c.relay.connectionId, source: c.relay.source, webhooks: c.relay.webhooks } } : {}),
   }
 }
 
-export function installationJson(i: InstallationRow, c: CredentialRow | null = null, now: number = Date.now()) {
+export function installationJson(i: InstallationRow, c: CredentialRow | null = null, now: number = Date.now(), isFull = false) {
   return {
     id: i.id,
-    connection: c ? connectionJson(c, now) : null,
+    connection: c ? connectionJson(c, now, isFull) : null,
     provider: i.provider as GitProvider,
     accountLogin: i.accountLogin,
     accountType: i.accountType,
@@ -248,8 +249,9 @@ export function gitHandlers(deps: AppDeps): {
         const { tx } = orgScope(ctx)
         const items = await listInstallations(tx)
         const creds = await credentialsOf(tx, items.filter((i) => i.provider !== 'github').map((i) => i.id))
+        const full = await connectionsAtLimit(tx, [...creds.keys()])
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { items: items.map((i) => installationJson(i, creds.get(i.id) ?? null, deps.now())) }
+        return { items: items.map((i) => installationJson(i, creds.get(i.id) ?? null, deps.now(), full.has(i.id))) }
       },
     },
 

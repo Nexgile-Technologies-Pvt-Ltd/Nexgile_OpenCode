@@ -13,13 +13,14 @@
  * Fallback (no self endpoint): read access is proven by Git smart HTTP on the project's clone URL with the token
  * (`read_repository`), push access by `git-receive-pack` (`write_repository`), and `read_api` by the reads above.
  */
+import { GIT_CONNECTION_REPOSITORIES_MAX } from '@nexgile/platform-client'
 import { safeFetch, SafeFetchError, type SafeFetchOptions } from '../../http/safe-fetch.ts'
 import { probeRepository, SmartHttpError } from './smart-http.ts'
 
 /** The fixed Git user name of GitLab tokens (Git over HTTPS takes any non-blank one). */
 export const GITLAB_GIT_USERNAME = 'nexgile'
 /** Most projects one group connection lists (newest activity first). */
-export const GITLAB_PROJECTS_MAX = 2000
+export const GITLAB_PROJECTS_MAX = GIT_CONNECTION_REPOSITORIES_MAX
 const PER_PAGE = 100
 
 export type FetchRules = Omit<SafeFetchOptions, 'headers' | 'method' | 'body'>

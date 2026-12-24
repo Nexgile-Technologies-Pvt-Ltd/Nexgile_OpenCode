@@ -259,6 +259,9 @@ describe('connecting an organisation', () => {
     const id = r.body.installation.id as string
     s.contoso.repository('Shop', 'a-new-one')
     expect(await syncConnection(s.deps, s.org.id, id)).toEqual({ removed: [], total: 2000 })
+    // the card goes on saying so after the sync, which has no answer of its own
+    const listed = async () => (await call(s, s.owner, 'GET', '/git/installations')).body.items[0].connection.limitReached
+    expect(await listed()).toBe(true)
     s.contoso.removeRepository('Shop', 'r-0007')
     const synced = await syncConnection(s.deps, s.org.id, id)
     expect([synced!.removed.length, synced!.total]).toEqual([1, 2000])
@@ -398,6 +401,31 @@ describe('repositories and branches', () => {
       ['contoso/Store/orders api', before.get('contoso/Shop/api'), 'https://dev.azure.com/contoso/Store/_git/orders%20api'],
       ['contoso/Store/web', before.get('contoso/Shop/web'), 'https://dev.azure.com/contoso/Store/_git/web'],
     ])
+  })
+
+  test('a sync brings the connection\'s right to push up to date, given or taken since the check', async () => {
+    const s = await setup()
+    s.contoso.user(s.clientId, { projects: { Shop: 'reader' } })
+    const id = (await create(s)).body.installation.id as string
+    const card = async () => (await call(s, s.owner, 'GET', '/git/installations')).body.items[0].connection
+    expect([(await card()).canPush, (await card()).limitReached]).toEqual([false, undefined])
+    s.contoso.user(s.clientId, { projects: { Shop: 'contributor' } })
+    await syncConnection(s.deps, s.org.id, id)
+    expect([(await card()).canPush, (await repoList(s)).map((r) => r.canPush)]).toEqual([true, [true]])
+    s.contoso.user(s.clientId, { projects: { Shop: 'reader' } })
+    await syncConnection(s.deps, s.org.id, id)
+    expect((await card()).canPush).toBe(false)
+  })
+
+  test('a sync that is refused has the connection checked, one that got no answer has not', async () => {
+    const s = await setup()
+    const id = (await create(s)).body.installation.id as string
+    const refused: string[] = []
+    const onRefused = async (tx: { orgId: string }) => void refused.push(tx.orgId)
+    s.server.fail({ path: '/_apis/git/repositories' }, { kind: 'status', status: 500 })
+    expect([await syncConnection(s.deps, s.org.id, id, { onRefused }), refused]).toEqual([null, []])
+    s.contoso.removeUser(s.clientId)
+    expect([await syncConnection(s.deps, s.org.id, id, { onRefused }), refused]).toEqual([null, [s.org.id]])
   })
 
   test('a sync that is refused, held back too long or cut changes nothing', async () => {
