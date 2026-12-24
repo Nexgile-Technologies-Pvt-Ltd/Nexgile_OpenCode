@@ -37,7 +37,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'connect-code',
     title: 'Connecting code: Git hosts, uploads, templates, specs in a repository',
     pages: [
-      'cloud/connect-a-repository', 'cloud/github-app', 'cloud/git-hosts', 'cloud/azure-devops', 'cloud/bitbucket', 'cloud/bitbucket-server',
+      'cloud/connect-a-repository', 'cloud/github-app', 'cloud/git-hosts', 'cloud/azure-devops', 'cloud/bitbucket', 'cloud/bitbucket-server', 'cloud/gitlab', 'cloud/git-server',
       'cloud/git-relay', 'cloud/code-upload', 'specs/repository', 'specs/repository-templates',
     ],
     routes: [
