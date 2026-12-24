@@ -238,7 +238,7 @@ describe('refusals and waits', () => {
   test('taken out of the organisation, an ended secret, a repository that is gone or turned off', async () => {
     const s = await world()
     s.repository.disabled = true
-    expect(hostFailureOf(await caught(s.host.getCommit(s.ref, s.git.head('main')!)))).toMatchObject({ provider: 'azure_devops', kind: 'unavailable', status: 403, retry: false })
+    expect(hostFailureOf(await caught(s.host.getCommit(s.ref, s.git.head('main')!)))).toEqual({ provider: 'azure_devops', kind: 'gone', status: 403 })
     s.repository.disabled = false
     const { id } = s.repository
     s.organisation.removeRepository('Rückgaben & Zahlung', 'Order service')

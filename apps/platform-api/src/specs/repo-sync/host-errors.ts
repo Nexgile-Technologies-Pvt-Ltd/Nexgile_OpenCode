@@ -5,13 +5,14 @@
  * - `rate_limited`: the host takes calls again at `retryAt`.
  * - `unavailable`: it did not answer, or answered with an error; `retry` when another attempt may work (`retryAt`: not
  *   before, a 5xx with `Retry-After`).
- * - `gone`: the repository, its branch or the commit is not there, or the credential does not see it (404).
+ * - `gone`: the repository, its branch or the commit is not there, or the credential does not see it (404); or the
+ *   repository is turned off at Azure DevOps (403), which is the same to a reader until it is on again.
  * - `access`: the credential is refused, expired, or missing. `scope`: it is good but lacks a right (`scope`).
  * - `suspended`, `removed`: the state of GitHub's App installation.
  */
 import { GitHubError, GitHubNotFoundError, GitHubRateLimitError, isGitHubUnavailable } from '../../modules/git/github/client.ts'
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../../modules/git/github/tokens.ts'
-import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, isConnectedHost, type ConnectedHost } from './host-error-types.ts'
+import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, isConnectedHost, isRepositoryOff, type ConnectedHost } from './host-error-types.ts'
 
 export type HostProvider = 'github' | ConnectedHost
 
@@ -32,7 +33,7 @@ export function hostFailureOf(err: unknown): HostFailure | null {
   if (err instanceof HostScopeError) return { provider: err.provider, status: 403, kind: 'scope', scope: err.scope }
   if (err instanceof HostRateLimitError) return { provider: err.provider, status: err.status, kind: 'rate_limited', retryAt: err.resetAt }
   if (err instanceof HostRequestError) {
-    if (err.status === 404) return { provider: err.provider, status: 404, kind: 'gone' }
+    if (err.status === 404 || isRepositoryOff(err)) return { provider: err.provider, status: err.status, kind: 'gone' }
     return { provider: err.provider, status: err.status, kind: 'unavailable', retry: err.retryable, retryAt: err.retryAt }
   }
   return null

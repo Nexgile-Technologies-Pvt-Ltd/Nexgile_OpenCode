@@ -22,7 +22,7 @@ const notNow = (reason: string, message: string, seconds: number) =>
 /** Seconds from `now` until `at` (at least 1), or the usual wait. */
 const secondsUntil = (at: number | null, now: number) => (at === null ? RETRY_AFTER_SECONDS : Math.max(1, Math.ceil((at - now) / 1000)))
 
-const gone = () => new ApiError('not_found', 'The repository or its default branch is not on its Git host.')
+const gone = () => new ApiError('not_found', 'The repository or its default branch is not on its Git host, or is turned off there.')
 /** GitHub's lists fail for neither reason: its App has permissions that every installation accepted. */
 const hostOf = (err: TreeFailedError): ConnectedHost => (isConnectedHost(err.provider) ? err.provider : 'gitlab')
 /** The scope of a GitLab or Bitbucket token, or the permission on Azure DevOps, that reads a repository. */

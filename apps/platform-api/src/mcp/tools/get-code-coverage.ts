@@ -63,7 +63,7 @@ const NOT_COUNTED: Record<ReleaseCoverageError, string> = {
   rate_limited: "{host}'s rate limit was reached; try again later",
   installation_suspended: 'the GitHub App installation is suspended',
   installation_removed: 'the GitHub App was uninstalled',
-  repository_removed: 'the repository or its default branch is gone',
+  repository_removed: 'the repository or its default branch is gone, or it is turned off at the Git host',
   access_refused: "{host} refuses the connection's token: an admin of the organisation enters a new one in Settings, Git",
   missing_scope: "the connection's credential may not read it (GitLab: the scope read_api or api; Azure DevOps: the permission Read; Bitbucket: the scope repository)",
   reading_files: 'its list of files is being read for the first time, which takes some minutes; ask again then',

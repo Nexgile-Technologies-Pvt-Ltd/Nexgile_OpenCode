@@ -74,6 +74,11 @@ export class HostRequestError extends Error {
   }
 }
 
+/** Azure DevOps' number of the error for a repository that is turned off in its project (**Disable repository**), with 403. */
+const AZURE_REPOSITORY_OFF = 'VS403403'
+/** The repository is there and nobody can read it until somebody turns it on again. */
+export const isRepositoryOff = (err: HostRequestError): boolean => err.provider === 'azure_devops' && 'code' in err && err.code === AZURE_REPOSITORY_OFF
+
 /** The host is down, slow or limiting calls: worth another attempt of a job. */
 export const isHostUnavailable = (err: unknown): err is HostRequestError | HostRateLimitError => err instanceof HostRateLimitError || (err instanceof HostRequestError && err.retryable)
 

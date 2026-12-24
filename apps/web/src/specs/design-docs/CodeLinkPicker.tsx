@@ -176,6 +176,7 @@ export function searchErrorKey(error: unknown): string {
   const code = codeOf(error)
   if (code === 'feature_disabled') return 'specs.designDocs.picker.paused'
   if (code === 'rate_limited') return 'specs.designDocs.picker.tooFast'
+  if (code === 'not_found') return 'specs.designDocs.picker.repositoryGone'
   // RPO-2.1: a GitLab or Azure DevOps repository whose files are being read for the first time, and one whose host is not read
   if (reasonOf(error) === 'reading_files') return 'specs.designDocs.picker.readingFiles'
   if (reasonOf(error) === 'provider_not_supported') return 'specs.designDocs.picker.notSupported'

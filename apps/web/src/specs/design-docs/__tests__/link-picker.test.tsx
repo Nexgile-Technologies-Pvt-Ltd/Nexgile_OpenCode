@@ -163,6 +163,7 @@ describe('link statuses in the editor', () => {
     for (const reason of ['gitlab_access_unavailable', 'azure_devops_access_unavailable', 'bitbucket_access_unavailable']) expect(t(failed('conflict', { reason }))).toContain('needs a new one')
     expect(t(failed('conflict', { reason: 'provider_not_supported' }))).toContain('are not read here')
     expect(t(failed('unavailable', { reason: 'host_unavailable' }))).toBe('The search did not work. Try again.')
+    expect(t(failed('not_found'))).toContain('has no default branch')
   })
 })
 

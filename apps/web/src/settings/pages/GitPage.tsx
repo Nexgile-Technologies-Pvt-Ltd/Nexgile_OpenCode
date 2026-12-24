@@ -401,7 +401,7 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onRefreshed,
       cell: r => (
         <div className="flex min-w-0 flex-col">
           <span className="break-all font-mono font-medium" data-repository={r.fullName} {...nameProps(r.fullName, 120)} />
-          {r.archived && <span className="text-foreground/65">{t('web.settings.git.archived')}</span>}
+          {r.archived && <span className="text-foreground/65">{t(host === 'azure_devops' ? 'web.settings.git.turnedOff' : 'web.settings.git.archived')}</span>}
           {/* RPO-9: the relay's file says it of each repository, and another Git server answers it for each */}
           {(relay || host === 'generic') && !r.canPush && !r.archived && <span className="text-foreground/65" data-repository-read-only="">{t('web.settings.git.relay.readOnly')}</span>}
         </div>
