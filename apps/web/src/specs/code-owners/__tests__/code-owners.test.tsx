@@ -4,8 +4,9 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
-import { CODE_COVERAGE_ERRORS, CODE_OWNER_LIMITS, PlatformApiError, type CodeOwner, type CodeOwnerRepository, type CodeOwners, type RecoveryArea } from '@nexgile/platform-client'
+import { CODE_COVERAGE_ERRORS, CODE_OWNER_LIMITS, PlatformApiError, type CodeOwner, type CodeOwnerRepository, type CodeOwners, type RecoveryArea, type SpecProjectRepository } from '@nexgile/platform-client'
 import { en, i18n, render, textOf } from '../../__tests__/fixtures'
+import { ConnectedRepositoriesList } from '../../components/ConnectedRepositories'
 import { uid } from '../../parity/__tests__/fixtures'
 import { canBeRead, fileText, isOwnedBy, NO_OWNER, ownersOfArea, ownersOfRun, ownersProblem, peopleByOwner, reviewOwners, shownOwners, UNREAD_KEYS } from '../model'
 import { OwnerList, OWNERS_SHOWN } from '../OwnerList'
@@ -148,5 +149,35 @@ describe('words', () => {
     const many = Array.from({ length: 5 }, (_, i) => ({ name: `@t${i}`, links: 5 - i, people: [DANA] }))
     const { owns, withoutPeople } = reviewOwners([...many, { name: '@k', links: 1, people: [KIM, DANA] }, ...Array.from({ length: 7 }, (_, i) => ({ name: `@n${i}`, links: 1, people: [] }))])
     expect([owns.get(DANA.id), owns.get(KIM.id), withoutPeople]).toEqual([['@t0', '@t1', '@t2'], ['@k'], ['@n0', '@n1', '@n2', '@n3', '@n4']])
+  })
+})
+
+describe('the settings tab of whoever may not change the repositories', () => {
+  const connected = (...items: Array<Partial<SpecProjectRepository>>) => render(createElement(ConnectedRepositoriesList, {
+    project: { name: 'Payments' },
+    connected: {
+      status: 'ready',
+      error: null,
+      hasMore: false,
+      loadingMore: false,
+      items: items.map((r, i) => ({ id: uid(60 + i), provider: 'github', fullName: `acme/shop${i}`, specsRoot: '.nexgile/specs', steeringRoot: '.nexgile/steering', removed: false, ...r }) as SpecProjectRepository),
+    },
+    onLoadMore() {},
+    onRetry() {},
+  }))
+
+  test('names each repository with its folders, says who changes them, and has nothing to press', () => {
+    const html = connected({}, { fullName: 'acme/old', removed: true }, { provider: 'import', fullName: 'upload/Card system' })
+    const text = textOf(html)
+    for (const name of ['acme/shop0', 'acme/old', 'upload/Card system']) expect(text).toContain(name)
+    expect(text).toContain(en('specs.project.repositories.whoManages'))
+    expect(text).toContain(en('specs.project.repositories.removed'))
+    // uploaded code has no folders of ours; each of the other two says them once for a wide and once for a narrow window
+    expect(html.match(/data-repository-folders/g)).toHaveLength(4)
+    expect(html).not.toContain('<button')
+  })
+
+  test('without a repository it says who can connect one', () => {
+    expect(textOf(connected())).toContain(`${en('specs.project.repositories.emptyTitle')} ${en('specs.project.repositories.whoManages')}`)
   })
 })

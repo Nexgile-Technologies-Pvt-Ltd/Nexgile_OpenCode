@@ -1,0 +1,101 @@
+/**
+ * The Repositories tab of a project's settings for the people who may not manage them (`repositories.manage`): which
+ * repositories are connected and in which folders, and who owns the code (RPO-12), which Editors say here too.
+ * Connecting, the folders, the code pages, uploads and imports are in `RepositoryPicker.tsx`.
+ */
+import { useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { SpecProjectDetail, SpecProjectRepository } from '@nexgile/platform-client'
+import { FolderGit2 } from 'lucide-react'
+import type { PagedListSnapshot } from '../../settings/components/paged-list'
+import { SettingsTable, type SettingsColumn } from '../../settings/components/SettingsTable'
+import { usePagedList } from '../../settings/components/use-paged-list'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { CodeOwnersSetting } from '../code-owners/CodeOwnersSetting'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { ProjectEmpty } from './ProjectEmpty'
+import { ProjectSettingsHeading } from './ProjectSettingsParts'
+
+/** Where a repository has its specs and its steering documents. */
+export function RepositoryFolders({ repository, className }: { repository: Pick<SpecProjectRepository, 'specsRoot' | 'steeringRoot'>; className: string }) {
+  const { t } = useTranslation()
+  return (
+    <div className={`flex-col font-mono text-label-sm ${className}`} data-repository-folders="">
+      <span className="break-all">{t('specs.project.repositories.specsFolderShort', { folder: repository.specsRoot })}</span>
+      <span className="break-all">{t('specs.project.repositories.steeringFolderShort', { folder: repository.steeringRoot })}</span>
+    </div>
+  )
+}
+
+export function ConnectedRepositories({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const { t } = useTranslation()
+  const [connected, list] = usePagedList<SpecProjectRepository>(`repositories:${org.orgId}:${project.id}`, cursor =>
+    client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
+  )
+  return (
+    <div className="flex min-w-0 flex-col gap-5" data-repositories-settings="">
+      <ProjectSettingsHeading title={t('specs.project.repositories.title')} description={t('specs.project.repositories.description')} />
+      <ConnectedRepositoriesList
+        project={project}
+        connected={connected}
+        onLoadMore={() => void list.loadMore()}
+        onRetry={() => void (connected.status === 'error' ? list.load() : list.loadMore())}
+      />
+      {connected.status === 'ready' && connected.items.length > 0 && <CodeOwnersSetting orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
+    </div>
+  )
+}
+
+/** The list without its data (unit tests render it with `react-dom/server`). */
+export function ConnectedRepositoriesList({ project, connected, onLoadMore, onRetry }: {
+  project: Pick<SpecProjectDetail, 'name'>
+  connected: PagedListSnapshot<SpecProjectRepository>
+  onLoadMore(): void
+  onRetry(): void
+}) {
+  const { t } = useTranslation()
+  const columns = useMemo<SettingsColumn<SpecProjectRepository>[]>(() => [
+    {
+      key: 'name',
+      header: t('specs.project.repositories.columnRepository'),
+      cell: r => (
+        <div className="flex min-w-0 flex-col">
+          <span className="break-all font-mono" data-repository-name="">{r.fullName}</span>
+          {r.removed && <span className="text-destructive">{t('specs.project.repositories.removed')}</span>}
+          {/* uploaded code and an imported database have no folders of ours */}
+          {r.provider !== 'import' && <RepositoryFolders repository={r} className="flex md:hidden" />}
+        </div>
+      ),
+    },
+    {
+      key: 'folders',
+      header: t('specs.project.repositories.columnFolders'),
+      wideOnly: true,
+      cell: r => r.provider !== 'import' && <RepositoryFolders repository={r} className="flex" />,
+    },
+  ], [t])
+  if (connected.status === 'ready' && connected.items.length === 0) {
+    return (
+      <ProjectEmpty icon={FolderGit2} data-specs-empty="repositories">
+        <h3 className="text-label-lg font-semibold">{t('specs.project.repositories.emptyTitle')}</h3>
+        <p className="text-label-sm text-foreground/70">{t('specs.project.repositories.whoManages')}</p>
+      </ProjectEmpty>
+    )
+  }
+  return (
+    <>
+      <p className="text-label-sm text-foreground/70" data-repositories-read-only="">{t('specs.project.repositories.whoManages')}</p>
+      <SettingsTable
+        name="project-repositories"
+        caption={t('specs.project.repositories.caption', { project: project.name })}
+        columns={columns}
+        snapshot={connected}
+        rowKey={r => r.id}
+        rowLabel={r => r.fullName}
+        emptyText={t('specs.project.repositories.emptyTitle')}
+        onLoadMore={onLoadMore}
+        onRetry={onRetry}
+      />
+    </>
+  )
+}

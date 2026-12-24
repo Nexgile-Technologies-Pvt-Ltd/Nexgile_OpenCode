@@ -65,6 +65,7 @@ import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import { AreasSettings } from '../areas/AreasSettings'
 import { AREAS_FLAG } from '../areas/model'
 import { ApprovalsSettings } from '../approvals/ApprovalsSettings'
+import { ConnectedRepositories } from '../components/ConnectedRepositories'
 import { RepositoriesSettings } from '../components/RepositoryPicker'
 import { DriftSettings } from '../drift/DriftSettings'
 import { GuestsSettings } from '../guests/GuestsSettings'
@@ -232,7 +233,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
           {tab === 'members' && <MembersSettings org={org} project={project} client={client} onProjectChanged={() => void controls.reload()} />}
           {tab === 'parts' && <AreasSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'guests' && <GuestsSettings org={org} project={project} client={client} />}
-          {tab === 'repositories' && <RepositoriesSettings org={org} project={project} client={client} />}
+          {tab === 'repositories' && (projectAllows(project, 'repositories.manage') ? <RepositoriesSettings org={org} project={project} client={client} /> : <ConnectedRepositories org={org} project={project} client={client} />)}
           {tab === 'pull-requests' && <PullRequestSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'drift-checks' && <DriftSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'feedback-form' && <FeedbackFormSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}

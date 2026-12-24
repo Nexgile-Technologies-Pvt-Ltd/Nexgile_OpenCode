@@ -28,7 +28,8 @@ Code owners** of the project (for its owners and admins), list them with the peo
 | nobody chose, and it is an address | the person of the project with this address |
 | anything else, such as a team | nobody yet: the name is shown with a field to choose people |
 
-Editors and above choose, up to 20 people for an owner. Somebody who left the project does not count any more, whoever chose them.
+Editors and above choose, up to 20 people for an owner. Everybody on the project can open the page and read it; Editors,
+Commenters and Viewers see there which repositories are connected, and only Admins and Owners change those. Somebody who left the project does not count any more, whoever chose them.
 When you take the last person off, the linked account or the address counts again. When two people choose for the same owner at
 the same time, the second is told so and sees what the first one chose.
 

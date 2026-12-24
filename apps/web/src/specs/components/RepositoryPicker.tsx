@@ -1,5 +1,6 @@
 /**
- * The Repositories tab of a project's settings (SPC-16 step 6), for people allowed `repositories.manage`: the
+ * The Repositories tab of a project's settings (SPC-16 step 6), for people allowed `repositories.manage` (everybody else
+ * reads `ConnectedRepositories.tsx`): the
  * connected repositories with their specs and steering folders, Disconnect, and Connect: a repository of the
  * organisation's Git connections (PLT-05's `GET …/repositories`, so only this organisation's), with the folders
  * (defaults `.nexgile/specs` and `.nexgile/steering`). A repository connected to another project of the organisation
@@ -38,6 +39,7 @@ import { CodeOwnersSetting } from '../code-owners/CodeOwnersSetting'
 import { CodeAreasSetting } from './CodeAreas'
 import { CodeFolders } from './CodeFolders'
 import { CodePagesSetting } from './CodePages'
+import { RepositoryFolders } from './ConnectedRepositories'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from './parts'
 import { ProjectEmpty } from './ProjectEmpty'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from './ProjectSettingsParts'
@@ -177,13 +179,6 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
     return stop && <span className="text-destructive" data-relay-problem={relay?.problem}>{t(stop.key, stop.values)}</span>
   }
 
-  const folders = (r: SpecProjectRepository, className: string) => (
-    <div className={`flex-col font-mono text-label-sm ${className}`} data-repository-folders="">
-      <span className="break-all">{t('specs.project.repositories.specsFolderShort', { folder: r.specsRoot })}</span>
-      <span className="break-all">{t('specs.project.repositories.steeringFolderShort', { folder: r.steeringRoot })}</span>
-    </div>
-  )
-
   const actions = (r: SpecProjectRepository, className: string) => (
     <div className={`flex-wrap gap-1.5 ${className}`}>
       {choosesReads && !r.removed && (
@@ -217,7 +212,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
             </span>
           )}
           {/* on a phone the folders and the buttons stand under the name: beside it they broke it after every few letters */}
-          {folders(r, 'flex md:hidden')}
+          <RepositoryFolders repository={r} className="flex md:hidden" />
           {actions(r, 'mt-2 flex md:hidden')}
         </div>
       ),
@@ -226,7 +221,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
       key: 'folders',
       header: t('specs.project.repositories.columnFolders'),
       wideOnly: true,
-      cell: r => folders(r, 'flex'),
+      cell: r => <RepositoryFolders repository={r} className="flex" />,
     },
     {
       key: 'actions',

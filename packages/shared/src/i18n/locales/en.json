@@ -21221,6 +21221,7 @@
   "specs.project.repositories.title": "Repositories",
   "specs.project.repositories.truncated": "The list has the first 1,000 repositories. Search to find the others.",
   "specs.project.repositories.whenNeeded": "The agent opens it when needed",
+  "specs.project.repositories.whoManages": "Only the Owners and Admins of the project connect repositories and choose their folders.",
   "specs.project.retry": "Retry",
   "specs.project.retrying": "Retrying…",
   "specs.project.rules.detail_one": "In {{count}} feature.",

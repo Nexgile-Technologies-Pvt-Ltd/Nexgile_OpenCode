@@ -595,7 +595,7 @@ test.describe('who may do what in the Browser panel and the terminal (WEB-08)', 
     await deleteWorkspaces(org)
   })
 
-  test('a viewer watches the Browser panel and reads the terminal, with no Take over, input, New tab or Restart; a terminal:write and a browser-pane:input sent by hand answer FORBIDDEN_ROLE, the page says so once and stays usable', async ({ page, browser, org, fakeGithub, fakeModel, addMember, signInAs }) => {
+  test('a viewer watches the Browser panel and reads the terminal, with no Take over, input, New tab or Restart; a terminal:write and a browser-pane:input called by hand are refused before they are sent, the page says so once and stays usable', async ({ page, browser, org, fakeGithub, fakeModel, addMember, signInAs }) => {
     test.setTimeout(480_000)
     await page.setViewportSize(WIDE)
     const { target, id, sessionId, route } = await readyPanel(page, org, { fakeGithub, model: fakeModel })
@@ -651,15 +651,15 @@ test.describe('who may do what in the Browser panel and the terminal (WEB-08)', 
       await expectNoSeriousViolations(v, { include: '[data-terminal]' })
       await shot(v, 'terminal-viewer')
 
-      // By hand over the viewer's own connection: both refused for the role, one toast, the page goes on
+      // By hand through the page's own functions: both refused for the role before anything is sent (the gateway refuses
+      // the same, `gateway.integration.ts`), one toast, the page goes on
       const outcomes = await v.evaluate(async ({ terminalId, instanceId }) => {
         const api = (window as unknown as { electronAPI: { terminal: { write(id: string, data: string): Promise<void> }; browserPane: { input(id: string, events: unknown[]): Promise<unknown> } } }).electronAPI
         const outcome = (call: Promise<unknown>) => call.then(() => 'sent', () => 'refused')
         return [await outcome(api.terminal.write(terminalId, 'echo hand-sent\r')), await outcome(api.browserPane.input(instanceId, [{ kind: 'text', text: 'hand-sent' }]))]
       }, { terminalId: sessionId, instanceId: id })
       expect(outcomes).toEqual(['refused', 'refused'])
-      await expect.poll(() => viewer.log.requests.filter(r => r.channel === 'terminal:write' || r.channel === 'browser-pane:input').map(r => `${r.channel} ${r.error}`), { message: 'the runner\'s answers' })
-        .toEqual(['terminal:write FORBIDDEN_ROLE', 'browser-pane:input FORBIDDEN_ROLE'])
+      await holds(() => viewer.log.requests.filter(r => r.channel === 'terminal:write' || r.channel === 'browser-pane:input').length, 0, 1_000, 'the refused calls on the connection')
       const toasts = v.locator('[data-sonner-toast]')
       await expect(toasts.filter({ hasText: en('cloud.workspace.viewOnlyRefused') })).toHaveCount(1, { timeout: 15_000 })
       await holds(() => toasts.count(), 1, 2_000, 'the toasts after the refused calls')

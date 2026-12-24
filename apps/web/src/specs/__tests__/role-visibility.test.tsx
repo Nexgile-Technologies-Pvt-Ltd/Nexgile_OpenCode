@@ -39,7 +39,7 @@ describe('project roles', () => {
     expect(SPECS_ROLES.filter(r => projectAllows(rights(r), 'project.view'))).toEqual([...SPECS_ROLES])
   })
 
-  test('settings tabs: an Editor, Commenter or Viewer sees Members, Drift checks, Templates, Approvals (SGN-1), Statuses, Terms (DSI-4; an Editor changes them), Security contacts (IMP-10; read-only) and Standards (DSI-2); Feedback form from Editor up; Guests (SGN-2.2), Design categories (DOC-3) and Test accounts (#793) for an Owner or Admin', () => {
+  test('settings tabs: an Editor, Commenter or Viewer sees Members, Repositories (RPO-12; an Editor says who an owner is), Drift checks, Templates, Approvals (SGN-1), Statuses, Terms (DSI-4; an Editor changes them), Security contacts (IMP-10; read-only) and Standards (DSI-2); Feedback form from Editor up; Guests (SGN-2.2), Design categories (DOC-3) and Test accounts (#793) for an Owner or Admin', () => {
     expect(Object.fromEntries(SPECS_ROLES.map(r => [r, visibleSettingsTabs(rights(r))]))).toEqual(SETTINGS_TABS_BY_ROLE)
   })
 

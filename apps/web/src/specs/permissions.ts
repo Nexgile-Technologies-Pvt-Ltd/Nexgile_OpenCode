@@ -60,7 +60,9 @@ export function visibleSettingsTabs(project: Pick<SpecProjectDetail, 'allowed'> 
   if (projectAllows(project, 'members.manage') && project.kind !== 'programme') tabs.push('parts')
   // SGN-2.2: who from outside can open documents, for the people who may invite them (not in a personal space)
   if (projectAllows(project, 'members.manage')) tabs.push('guests')
-  if (projectAllows(project, 'repositories.manage')) tabs.push('repositories')
+  // RPO-12: every member reads which repositories are connected and who owns the code, and editors say who an owner is;
+  // connecting and the folders need repositories.manage (the tab says so)
+  if (projectAllows(project, 'project.view')) tabs.push('repositories')
   // SPC-12: the switches need project.manage, Re-scan repositories.manage
   if (projectAllows(project, 'project.manage') || projectAllows(project, 'repositories.manage')) tabs.push('pull-requests')
   // SAG-06: the list reads with project.view, the settings and Retry need project.manage

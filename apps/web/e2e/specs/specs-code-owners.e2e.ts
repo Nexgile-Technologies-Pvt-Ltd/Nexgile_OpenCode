@@ -5,6 +5,7 @@
  * - **Settings, Repositories**: the file is read by a press; a repository connected on the page is there at once; whoever has nobody here comes first; people are chosen by
  *   keyboard, taken off, and are there after a reload; a page that was open since before is told and overwrites nothing;
  *   a name that looks like an instruction is a name; axe and 320 px.
+ *   An Editor sees the tab too and chooses there; a Viewer reads it and has nothing to press.
  * - **A long recovery run**: its areas follow the owners and name them with their people; the filter is in the address;
  *   an Editor chooses who an owner is on the page of the run, and the areas say it without a reload; a Viewer reads.
  * - **Request review** of a spec: whoever owns code that it links to comes first with the owner's name, nobody is ticked and
@@ -131,6 +132,26 @@ test('RPO-12: owners in the settings, on a recovery run and where review is aske
     await page.getByRole('button', { name: `Disconnect ${second.fullName}` }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click()
     await expect(file(page)).toHaveCount(1)
+  })
+
+  await test.step('the settings of an Editor, who says who an owner is, and of a Viewer, who reads it', async () => {
+    const page = eddie.page
+    await openShown(page, team, settings, owner(setting(page), TEAM))
+    await expect(page.locator('[data-repositories-read-only]')).toBeVisible()
+    await expect(page.locator('[data-repository-name]')).toHaveText([repository.fullName])
+    await expect(page.locator('[data-connect-repository]')).toHaveCount(0)
+    await field(owner(setting(page), TEAM)).selectOption({ label: 'Victor Viewer' })
+    await expect(people(owner(setting(page), TEAM))).toHaveText(['Adam Admin', 'Victor Viewer'])
+    await expectNoSeriousViolations(page, { include: '[data-repositories-settings]' })
+    await fits(page, 'the settings of an Editor', page.locator('[data-repositories-settings]'))
+
+    await openShown(vic.page, team, settings, owner(setting(vic.page), TEAM))
+    await expect(people(owner(setting(vic.page), TEAM))).toHaveText(['Adam Admin', 'Victor Viewer'])
+    await expect(setting(vic.page)).toContainText('Editors, Admins and Owners of the project say who an owner is.')
+    await expect(vic.page.locator('[data-repositories-settings]').locator('button, select, input')).toHaveCount(0)
+
+    await owner(setting(page), TEAM).getByRole('button', { name: `Take Victor Viewer off ${TEAM}` }).click()
+    await expect(people(owner(setting(page), TEAM))).toHaveText(['Adam Admin'])
   })
 
   const recovery = `${specsPaths.project(team.orgSlug, KEY)}/recovery`
