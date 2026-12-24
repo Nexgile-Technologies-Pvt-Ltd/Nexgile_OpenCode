@@ -267,13 +267,13 @@ function ChangeRow({ change, ...props }: { change: SpecRuleChange } & Omit<RuleC
         <div className="flex flex-wrap gap-2">
           {change.status === 'proposed' ? (
             <>
-              <SecondaryButton disabled={busy} onClick={() => props.onAccept(change)} aria-label={t('specs.rules.link.acceptLabel', { rule: name })} data-change-accept="">{t('specs.rules.link.accept')}</SecondaryButton>
-              <SecondaryButton disabled={busy} onClick={() => props.onRemove(change)} aria-label={t('specs.rules.link.dismissLabel', { rule: name })} data-change-dismiss="">{t('specs.rules.link.dismiss')}</SecondaryButton>
+              <SecondaryButton disabled={busy} onClick={() => props.onAccept(change)} aria-label={t('specs.rules.link.acceptLabel', { rule: name, criterion: change.criterionId })} data-change-accept="">{t('specs.rules.link.accept')}</SecondaryButton>
+              <SecondaryButton disabled={busy} onClick={() => props.onRemove(change)} aria-label={t('specs.rules.link.dismissLabel', { rule: name, criterion: change.criterionId })} data-change-dismiss="">{t('specs.rules.link.dismiss')}</SecondaryButton>
             </>
           ) : (
             <>
-              <SecondaryButton disabled={busy} onClick={() => props.onEdit(change)} aria-label={t('specs.rules.link.editLabel', { rule: name })} data-change-edit="">{t('specs.rules.link.edit')}</SecondaryButton>
-              <SecondaryButton disabled={busy} onClick={() => props.onRemove(change)} aria-label={t('specs.rules.link.removeLabel', { rule: name })} data-change-remove="">{t('specs.rules.link.remove')}</SecondaryButton>
+              <SecondaryButton disabled={busy} onClick={() => props.onEdit(change)} aria-label={t('specs.rules.link.editLabel', { rule: name, criterion: change.criterionId })} data-change-edit="">{t('specs.rules.link.edit')}</SecondaryButton>
+              <SecondaryButton disabled={busy} onClick={() => props.onRemove(change)} aria-label={t('specs.rules.link.removeLabel', { rule: name, criterion: change.criterionId })} data-change-remove="">{t('specs.rules.link.remove')}</SecondaryButton>
             </>
           )}
         </div>

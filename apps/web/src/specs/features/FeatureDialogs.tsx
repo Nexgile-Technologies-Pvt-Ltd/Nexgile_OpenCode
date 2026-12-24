@@ -14,6 +14,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
 import { codeOf } from '../../shell/errors'
 import { DeletedReadersNote, SpecReadersNote } from '../areas/PartReaders'
+import { LostRuleLinksNote } from '../feature-rules/LostRuleLinks'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { SpecsProblem } from '../specs-errors'
@@ -425,6 +426,7 @@ export function SpecFeaturesDialog({ orgId, projectId, specId, client, current, 
       {features.status === 'ready' && features.items.length === 0 && <p className="text-label-sm text-foreground/70" data-spec-features-none="">{t('specs.features.spec.noFeatures')}</p>}
       {features.status === 'ready' && features.items.length > 0 && <FeaturePicker features={features.items} selected={selected} onChange={setSelected} busy={busy} legend={t('specs.features.spec.legend')} />}
       <SpecReadersNote client={client} orgId={orgId} projectId={projectId} current={current.map((f) => f.id)} selected={selected} />
+      <LostRuleLinksNote client={client} orgId={orgId} specId={specId} selected={selected} />
       <SpecsProblemNotice problem={problem} onRetry={problem?.retryable ? () => void save() : undefined} retrying={busy} />
     </SettingsDialog>
   )

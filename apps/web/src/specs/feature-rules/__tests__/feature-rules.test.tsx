@@ -467,7 +467,9 @@ describe('the Rule changes tab of a spec', () => {
     expect(text).toMatch(/In the feature since .*2026/)
     expect(text).toContain('The rule&#x27;s line is not in the feature any more.'.replace('&#x27;', "'"))
     expect(html).toContain('href="/f/checkout"')
-    expect(html).toContain('aria-label="Accept the change of REQ-PAY-001 The system shall take cards up to 100 euros."')
+    expect(html).toContain('aria-label="Accept the change of REQ-PAY-001 The system shall take cards up to 100 euros. by criterion 1.1"')
+    // two criteria may change the same rule: their buttons have names of their own
+    expect(html).toContain(`aria-label="Remove link of criterion ${item().criterionId} to REQ-PAY-001`)
     expect([...html.matchAll(/data-change-(accept|dismiss|edit|remove)=/g)].map((m) => m[1])).toEqual(['accept', 'dismiss', 'edit', 'remove', 'edit', 'remove', 'edit', 'remove'])
     expect(list({}, false)).not.toContain('<button')
     expect(list({}, true, id(200))).toContain('disabled=""')
