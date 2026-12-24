@@ -161,6 +161,9 @@ describe('the Agent tab', () => {
     expect(textOf(html)).toContain('1 change was not suggested: its text changed while the agent worked, or it was outside the selection.')
     const none = view({ job: job({ status: 'succeeded', finishedAt: '2026-12-02T10:00:47.000Z' }) })
     expect(textOf(none)).toContain('The agent found nothing to change.')
+    // it wrote something that could not be put into the text: that is not "nothing to change"
+    const lost = textOf(view({ job: job({ status: 'succeeded', skippedCount: 2, finishedAt: '2026-12-02T10:00:47.000Z' }) }))
+    expect([lost.includes('2 changes were not suggested'), lost.includes('The agent found nothing to change.')]).toEqual([true, false])
   })
 
   test('the words of each error, with the cost when the runner reported one (A21)', () => {

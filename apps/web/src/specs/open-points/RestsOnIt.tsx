@@ -36,7 +36,8 @@ export const jobActive = (job: Pick<Job, 'status'> | null): boolean => job !== n
 export function jobWords(job: Job | null): { key: string; values?: Record<string, unknown>; failed: boolean } | null {
   if (!job || jobActive(job)) return null
   if (job.status !== 'succeeded') return { key: job.errorCode === 'no_verdict' ? 'specs.openPoints.rests.noAnswer' : (jobErrorKey({ status: job.status as AgentJobStatus, errorCode: job.errorCode as never }) ?? 'specs.agent.errors.unexpected'), failed: true }
-  return job.suggestions > 0 ? { key: 'specs.openPoints.rests.suggested', values: { count: job.suggestions }, failed: false } : { key: 'specs.openPoints.rests.nothingSuggested', failed: false }
+  if (job.suggestions > 0) return { key: 'specs.openPoints.rests.suggested', values: { count: job.suggestions }, failed: false }
+  return job.skipped > 0 ? { key: 'specs.openPoints.rests.skipped', failed: true } : { key: 'specs.openPoints.rests.nothingSuggested', failed: false }
 }
 
 export interface RestsViewProps {

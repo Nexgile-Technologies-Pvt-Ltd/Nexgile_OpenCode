@@ -226,11 +226,45 @@ export function liveBlocks(doc: LiveDoc): LiveBlock[] {
     const pendingInsertOf = s?.kind === 'insert' ? s.id : null
     let key: string | null = null
     if (!pendingInsertOf) {
-      const text = serializeSpecDoc({ type: 'doc', content: [block.toJSON()] }, { eol: '\n', finalNewline: true })
+      const text = textOf([block])
       key = text.trim() === '' ? null : blockKey(text)
     }
     out.push({ node: block, from: offset, to: offset + block.nodeSize, key, pendingInsertOf })
   })
+  return out
+}
+
+/** Blocks of a live document that are one block in its Markdown. */
+interface WrittenBlock {
+  nodes: Array<LiveBlock['node']>
+  from: number
+  to: number
+  key: string
+}
+
+const textOf = (nodes: ReadonlyArray<LiveBlock['node']>) => serializeSpecDoc({ type: 'doc', content: nodes.map((n) => n.toJSON()) }, { eol: '\n', finalNewline: true })
+
+const LISTS = new Set(['bulletList', 'orderedList', 'specTaskList'])
+
+/** Whether the Markdown has two lists that stand next to each other as one: between items of a list a blank line may stand. */
+const joinedInMarkdown = (a: LiveBlock['node'], b: LiveBlock['node']): boolean =>
+  LISTS.has(a.type.name) && LISTS.has(b.type.name) && textBlocks(textOf([a, b]), 'requirements').length === 1
+
+/**
+ * The live blocks as the base has them, which was read from the Markdown: rules that somebody accepted one by one stand
+ * there as a list each, and in the Markdown as one list.
+ */
+function writtenBlocks(live: readonly LiveBlock[]): WrittenBlock[] {
+  const out: WrittenBlock[] = []
+  for (const { node, from, to, key } of live) {
+    if (key === null) continue
+    const last = out.at(-1)
+    if (last && joinedInMarkdown(last.nodes.at(-1)!, node)) {
+      last.nodes.push(node)
+      last.to = to
+    } else out.push({ nodes: [node], from, to, key })
+  }
+  for (const b of out) if (b.nodes.length > 1) b.key = blockKey(textOf(b.nodes))
   return out
 }
 
@@ -241,9 +275,9 @@ export function liveBlocks(doc: LiveDoc): LiveBlock[] {
  */
 export function placeHunk(doc: LiveDoc, baseKeys: readonly string[], hunk: BlockHunk, ownIds: ReadonlySet<string>): { from: number; to: number } | null {
   const live = liveBlocks(doc)
-  const written = live.filter((b) => b.key !== null)
+  const written = writtenBlocks(live)
   const toWritten = new Map<number, number>()
-  for (const [i, j] of alignKeys(baseKeys, written.map((b) => b.key!))) toWritten.set(i, j)
+  for (const [i, j] of alignKeys(baseKeys, written.map((b) => b.key))) toWritten.set(i, j)
   if (hunk.baseTo > hunk.baseFrom) {
     const first = toWritten.get(hunk.baseFrom)
     if (first === undefined) return null

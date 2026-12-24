@@ -51,6 +51,9 @@ A decided, confirmed, wrong or dismissed point can be opened again, with a reaso
 | Change the title, the note, the date and the links of a point one added oneself, until it is decided | `document.comment` |
 | Accept, assign, decide, dismiss, open again; change any point | `document.edit` |
 
+An owner who may only comment writes what they know as a comment, which the point's page says; somebody who may edit
+settles it.
+
 Only a signed-in person does any of this: the routes take no API token, and no agent or MCP client can assign, decide or
 dismiss. An agent only proposes.
 

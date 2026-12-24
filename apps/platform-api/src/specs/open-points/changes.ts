@@ -178,6 +178,7 @@ interface JobView {
   status: AgentJobStatus
   errorCode: string | null
   suggestions: number
+  skipped: number
   result: Record<string, unknown> | null
   by: string | null
   byName: string | null
@@ -187,7 +188,7 @@ interface JobView {
 async function jobOf(tx: OrgTx, point: Pick<OpenPointRow, 'changesJobId'>): Promise<JobView | null> {
   if (!point.changesJobId) return null
   const [row] = await tx.named('specs.open_points.changes_job')<JobView>`
-    select j.id, j.status, j.error_code as "errorCode", j.suggestion_count as suggestions, j.result, j.requested_by as "by", (select u.display_name from users u where u.id = j.requested_by) as "byName", j.created_at as at
+    select j.id, j.status, j.error_code as "errorCode", j.suggestion_count as suggestions, j.skipped_count as skipped, j.result, j.requested_by as "by", (select u.display_name from users u where u.id = j.requested_by) as "byName", j.created_at as at
     from agent_jobs j where j.org_id = ${tx.orgId} and j.id = ${point.changesJobId}`
   return row ?? null
 }
@@ -207,6 +208,7 @@ export async function restsOnPoint(tx: OrgTx, point: OpenPointRow): Promise<Rest
       status: job.status,
       errorCode: job.errorCode,
       suggestions: job.suggestions,
+      skipped: job.skipped,
       documents: (report.documents ?? []).flatMap((d) => (documents.has(d.documentId) ? [{ document: json(documents.get(d.documentId)!), suggestions: d.suggestions }] : [])).slice(0, 50),
       followUps: report.followUps ?? [],
       by: job.by,

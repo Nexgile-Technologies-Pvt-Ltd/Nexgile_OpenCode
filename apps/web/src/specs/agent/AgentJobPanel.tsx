@@ -216,7 +216,7 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
               {t(errorKey)}
             </p>
           )}
-          {job.status === 'succeeded' && !props.held && job.suggestionCount === 0 && <p className="text-label-sm text-foreground/80" data-agent-no-change="">{t('specs.agent.panel.noChange')}</p>}
+          {job.status === 'succeeded' && !props.held && job.suggestionCount === 0 && job.skippedCount === 0 && <p className="text-label-sm text-foreground/80" data-agent-no-change="">{t('specs.agent.panel.noChange')}</p>}
           {job.status === 'succeeded' && job.guessCount > 0 && (
             <div className="flex flex-col items-start gap-1" data-agent-guesses={job.guessCount}>
               <p className="text-label-sm text-foreground/80">{t('specs.agent.panel.guesses', { count: job.guessCount })}</p>

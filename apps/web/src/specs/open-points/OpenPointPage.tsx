@@ -163,6 +163,8 @@ export function PointView({ at, detail, me, rights, members, now, busy, problem,
           {point.note && <p className="min-w-0 whitespace-pre-wrap wrap-anywhere text-label" dir="auto" data-point-note="">{point.note}</p>}
           {point.state === 'proposed' && <p className="text-label-sm text-foreground/70">{t(assumption ? (rights.edit ? 'specs.openPoints.assumption.proposedEditor' : 'specs.openPoints.assumption.proposed') : behaviour ? (rights.edit ? 'specs.openPoints.rule.proposedEditor' : 'specs.openPoints.page.proposed') : oddity ? (rights.edit ? 'specs.oddities.proposedEditor' : 'specs.oddities.proposed') : rights.edit ? 'specs.openPoints.page.proposedEditor' : 'specs.openPoints.page.proposed')}</p>}
           {point.state === 'open' && point.verdict === 'unknown' && <p className="text-label-sm" data-point-unknown="">{t(oddity ? 'specs.oddities.unknown' : 'specs.openPoints.rule.unknown')}</p>}
+          {/* anyone in the project can be made the owner, and the mail asks them to settle it: say what their role lets them do */}
+          {point.state === 'open' && point.ownerId === me && !rights.edit && rights.comment && <p className="text-label-sm" data-point-owner-comments="">{t('specs.openPoints.page.ownerComments')}</p>}
           <div className="flex flex-wrap gap-2" data-point-actions="">
             {rights.edit && point.state === 'proposed' && <PrimaryButton onClick={onAccept} disabled={busy} data-point-action="accept">{t('specs.openPoints.page.accept')}</PrimaryButton>}
             {rights.edit && point.state === 'open' && point.kind === 'contradiction' && <PrimaryButton onClick={() => onOpen('decide')} disabled={busy} data-point-action="decide">{t('specs.openPoints.page.decide')}</PrimaryButton>}

@@ -548,6 +548,8 @@ export const RestsOnPoint = z.strictObject({
       status: z.string().max(40),
       errorCode: z.string().max(60).nullable(),
       suggestions: z.number().int().min(0),
+      /** Changes it wrote that found their place no more: the text was another one by then. */
+      skipped: z.number().int().min(0),
       /** Documents with suggestions of it. */
       documents: z.array(z.strictObject({ document: OpenPointDocument, suggestions: z.number().int().min(0) })).max(50),
       followUps: z.array(PointFollowUp).max(L.restsOnIt),

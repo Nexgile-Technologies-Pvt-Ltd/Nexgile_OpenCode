@@ -52,6 +52,12 @@ describe('the page of an assumption', () => {
     expect(textOf(show(point({ state: 'wrong', decision })))).toContain('It was wrong: this holds instead')
   })
 
+  test('an owner whose role cannot settle it is told to write a comment; nobody else is', () => {
+    const says = (over: Partial<OpenPoint>, role: string[]) => textOf(show(point({ createdBy: EDDIE, ...over }), { rights: pointRights(role) })).includes('Write what you know as a comment')
+    expect(says({ ownerId: ME }, ALLOWED.commenter)).toBe(true)
+    expect([says({ ownerId: ME }, ALLOWED.editor), says({ ownerId: EDDIE }, ALLOWED.commenter), says({ ownerId: ME }, ALLOWED.viewer), says({ ownerId: ME, state: 'confirmed', decision }, ALLOWED.commenter)]).toEqual([false, false, false, false])
+  })
+
   test('the list of what rests on it has its place on the page', () => {
     expect(show(point(), { resting: <p data-here="" /> })).toContain('data-here')
   })
@@ -85,7 +91,7 @@ const RESTS = RestsOnPoint.parse({
   items: [{ id: id(70), key: 'NEX-7', title: 'Check the date', status: null, category: 'done', specId: SPEC, requirements: ['1.1'] }],
   job: null,
 })
-const JOB = { id: id(80), status: 'succeeded', errorCode: null, suggestions: 2, documents: [{ document: RESTS.requirements[0]!.document, suggestions: 2 }], followUps: [{ itemId: id(70), itemKey: 'NEX-7', title: 'Accept 30 days', purpose: 'The check has 14.', createdKey: null }], by: ME, byName: 'Mia Member', at: T0 }
+const JOB = { id: id(80), status: 'succeeded', errorCode: null, suggestions: 2, skipped: 0, documents: [{ document: RESTS.requirements[0]!.document, suggestions: 2 }], followUps: [{ itemId: id(70), itemKey: 'NEX-7', title: 'Accept 30 days', purpose: 'The check has 14.', createdKey: null }], by: ME, byName: 'Mia Member', at: T0 }
 const rests = (over: Partial<RestsViewProps> = {}) => render(<RestsView at={AT} rests={RESTS} wrong mayEdit mayMakeItems agentOn busy={false} problem={null} onRetry={null} onChanges={noop} onFollowUp={noop} {...over} />)
 
 describe('what rests on it', () => {
@@ -117,6 +123,8 @@ describe('what rests on it', () => {
     const done = textOf(at({}))
     for (const words of ['The agent suggests 2 changes. Accept or reject them in the documents.', 'Returns: Requirements: 2 changes', 'Accept 30 days', 'After NEX-7, which is finished', 'Add as a work item', 'Suggest the changes again']) expect(done).toContain(words)
     expect(textOf(at({ suggestions: 0, documents: [] }))).toContain('The agent found nothing to change')
+    // it wrote something, and none of it could be put into the text
+    expect(textOf(at({ suggestions: 0, skipped: 1, documents: [] }))).toContain('The agent wrote changes, but the text was another one by then')
     const failed = { ...JOB, status: 'failed', errorCode: 'no_verdict' }
     expect(jobWords(failed)).toEqual({ key: 'specs.openPoints.rests.noAnswer', failed: true })
     for (const errorCode of ['no_verdict', 'budget_exceeded', null, 'something_new']) expect(en(jobWords({ ...failed, errorCode })!.key)).not.toMatch(/^specs\./)
