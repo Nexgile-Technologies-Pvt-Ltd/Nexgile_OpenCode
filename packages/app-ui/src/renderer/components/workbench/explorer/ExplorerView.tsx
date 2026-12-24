@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils'
 import { getPathBasename } from '@/lib/platform'
 import { updateWorkbenchAtom } from '@/atoms/workbench'
 import { useAppShellContext } from '@/context/AppShellContext'
+import { useReconnectCount } from '@/hooks/useReconnectCount'
 import { makeFileTab, openTab } from '../workbench-state'
 import type { SideViewProps } from '../side-views'
 import {
@@ -144,10 +145,20 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
     return [...roots, ...open, ...(gitDirs ? gitDirs.split('\n') : [])]
   }, [roots, expanded, gitDirs])
   const watchedKey = watched.join('\n')
+  const reconnects = useReconnectCount()
   React.useEffect(() => {
     void window.electronAPI.workbenchWatchFolders(watched).catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [watchedKey])
+  }, [watchedKey, reconnects])
+  // Nobody said what changed while the connection was lost
+  const openFoldersRef = React.useRef(watched)
+  openFoldersRef.current = watched
+  React.useEffect(() => {
+    if (reconnects === 0) return
+    const current = rootRef.current.split('\n').filter(Boolean)
+    for (const dir of openFoldersRef.current) if (rootOf(current, dir) !== null) void loadFolder(dir, true)
+    void refreshStatus()
+  }, [reconnects, loadFolder, refreshStatus])
   React.useEffect(() => () => { void window.electronAPI.workbenchWatchFolders([]).catch(() => {}) }, [])
 
   const statusTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import {
+  closeOtherTabs,
   closeTab,
   closeTabEverywhere,
   createInitialWorkbenchState,
@@ -13,6 +14,7 @@ import {
   normalizeWorkbenchState,
   openTab,
   splitTabRight,
+  unsavedFilesLost,
   setSideWidth,
   showSideView,
   DEFAULT_SIDE_WIDTH,
@@ -34,6 +36,17 @@ describe('workbench state', () => {
     expect(getActiveTab(state)?.path).toBe('/a.ts')
     state = openTab(state, makeChatTab('s1'))
     expect(state.groups[0]!.tabs.map(t => t.id)).toEqual(['file:/a.ts', 'chat:s1', 'file:/b.ts'])
+  })
+
+  it('names the unsaved files that closing tabs would drop, and not one that another group still shows', () => {
+    let state = createInitialWorkbenchState()
+    for (const path of ['/a.ts', '/b.ts', '/c.ts']) state = openTab(state, makeFileTab(path))
+    const group = state.groups[0]!.id
+    const dirty = ['/a.ts', '/c.ts']
+    expect(unsavedFilesLost(closeOtherTabs(state, group, 'file:/a.ts'), dirty)).toEqual(['/c.ts'])
+    expect(unsavedFilesLost(closeTab(state, group, 'file:/b.ts'), dirty)).toEqual([])
+    const split = splitTabRight(state, group, 'file:/c.ts')
+    expect(unsavedFilesLost(closeTab(split, group, 'file:/c.ts'), dirty)).toEqual([])
   })
 
   it('activates the right neighbour when closing the active tab', () => {

@@ -10,12 +10,13 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useAtom, useAtomValue, useSetAtom } from 'jotai'
+import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai'
 import { ArrowLeftRight, Columns2, FileCode2, FolderOpen, MessageSquare, MessageSquareText, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { cn } from '@/lib/utils'
 import { getPathBasename } from '@/lib/platform'
+import { useReconnectCount } from '@/hooks/useReconnectCount'
 import { updateWorkbenchAtom, workbenchStateAtom } from '@/atoms/workbench'
 import { editorPositionAtom, toggleEditorPositionAtom } from '@/atoms/layout'
 import { TITLE_BAR_HEIGHT } from '../../../shared/window-chrome'
@@ -35,10 +36,12 @@ import {
   moveTab,
   openTab,
   splitTabRight,
+  unsavedFilesLost,
   setSideWidth,
   setWorkbenchOpen,
   showSideView,
   type EditorGroup,
+  type WorkbenchState,
   type WorkbenchTab,
 } from './workbench-state'
 import { CodeEditor } from './CodeEditor'
@@ -142,13 +145,16 @@ function EditorGroupView({ group, isActive, canSplit }: GroupViewProps) {
   const activeIsMarkdown = activeTab?.kind === 'file' && isMarkdownReviewPath(activeTab.path)
   const reviewing = activeIsMarkdown && !!activeTab?.path && reviewPaths.has(activeTab.path)
 
-  const requestClose = React.useCallback(async (tab: WorkbenchTab) => {
-    if (tab.kind === 'file' && tab.path && fileModels.isDirty(tab.path)) {
-      if (!await confirmDialog({ title: t('workbench.confirmDiscard', { name: getPathBasename(tab.path) }), confirmLabel: t('workbench.discard'), destructive: true })) return
-      void fileModels.reload(tab.path)
+  const store = useStore()
+  // Closing the last tab of a file drops what is not saved in it: ask first
+  const close = React.useCallback(async (change: (state: WorkbenchState) => WorkbenchState) => {
+    const lost = unsavedFilesLost(change(store.get(workbenchStateAtom)), fileModels.dirtyPaths())
+    if (lost.length > 0) {
+      if (!await confirmDialog({ title: t('workbench.confirmDiscard', { name: lost.map(getPathBasename).join(', ') }), confirmLabel: t('workbench.discard'), destructive: true })) return
     }
-    update(state => closeTab(state, group.id, tab.id))
-  }, [group.id, t, update])
+    update(change)
+  }, [store, t, update])
+  const requestClose = (tab: WorkbenchTab) => close(state => closeTab(state, group.id, tab.id))
 
   return (
     <section
@@ -264,7 +270,7 @@ function EditorGroupView({ group, isActive, canSplit }: GroupViewProps) {
                 aria-label={t('workbench.closeOthers')}
                 title={t('workbench.closeOthers')}
                 className="p-1 rounded hover:bg-fill-hover text-muted-foreground text-[10px] whitespace-nowrap"
-                onClick={() => update(state => closeOtherTabs(state, group.id, activeTab.id))}
+                onClick={() => { void close(state => closeOtherTabs(state, group.id, activeTab.id)) }}
               >
                 {t('workbench.closeOthersShort')}
               </button>
@@ -383,8 +389,9 @@ export default function Workbench() {
     root: debugRoot,
     activeFile: activeDebugTab?.kind === 'file' ? activeDebugTab.path ?? null : null,
   })
+  const reconnects = useReconnectCount()
   // Language servers run in the focused chat's folder (#28)
-  useLanguageClientRoot(debugRoot)
+  useLanguageClientRoot(debugRoot, reconnects)
   const openPaths = React.useMemo(() => getOpenFilePaths(state).sort(), [state])
   const openPathsKey = openPaths.join('\n')
 
@@ -392,7 +399,10 @@ export default function Workbench() {
   React.useEffect(() => {
     void window.electronAPI.workbenchWatchFiles(openPaths).catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openPathsKey])
+  }, [openPathsKey, reconnects])
+  React.useEffect(() => {
+    if (reconnects > 0) void fileModels.readChangedFiles()
+  }, [reconnects])
   React.useEffect(() => {
     return window.electronAPI.onWorkbenchFilesChanged((paths) => {
       void fileModels.handleDiskChanges(paths).then(() => window.electronAPI.workbenchWatchFiles(openPaths).catch(() => {}))

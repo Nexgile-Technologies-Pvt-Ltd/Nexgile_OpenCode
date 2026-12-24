@@ -13,6 +13,7 @@
 
 import * as React from 'react'
 import type { PrDetails, PrEntry, PrMergeMethod, PrSummary, PrWatchSessionState, PrWatchState } from '@nexgile/shared/protocol'
+import { useReconnectCount } from './useReconnectCount'
 
 /** While the card is open, its details are re-read this often (the server caches them for 10 s). */
 const DETAILS_REFRESH_MS = 15_000
@@ -104,6 +105,7 @@ export function usePrWatch(sessionId: string, enabled: boolean, workingDirectory
   const [refreshing, setRefreshing] = React.useState(false)
   const [cardOpen, setCardOpen] = React.useState(false)
   const active = enabled && visible
+  const reconnects = useReconnectCount()
 
   const entries = entriesOf(base)
   // Clamp the active index into range (bound PRs come and go); stays put otherwise.
@@ -148,7 +150,7 @@ export function usePrWatch(sessionId: string, enabled: boolean, workingDirectory
       off()
       if (subscriptionId) void api.prWatchUnsubscribe(subscriptionId)
     }
-  }, [active, sessionId, workingDirectory, setBase])
+  }, [active, sessionId, workingDirectory, setBase, reconnects])
 
   // Details belong to one PR (kept on screen across pushes so the card doesn't flash skeletons);
   // each push re-reads them while the card is open. Keyed by the active entry's id.

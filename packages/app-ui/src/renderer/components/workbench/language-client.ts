@@ -230,6 +230,12 @@ export async function setLanguageClientRoot(next: string | null): Promise<void> 
   clearFolder()
   root = next
   setProblemsRoot(next)
+  await openInFolder()
+}
+
+/** Opens the editor's files in the folder's servers, and shows what these know already. */
+async function openInFolder(): Promise<void> {
+  const next = root
   if (!next) return
   startListening()
   for (const entry of tracked.values()) sendOpen(entry)
@@ -246,8 +252,12 @@ export async function setLanguageClientRoot(next: string | null): Promise<void> 
   }
 }
 
-export function useLanguageClientRoot(next: string | null): void {
+/** `reconnects` (useReconnectCount): the servers closed this window's files when its connection was lost. */
+export function useLanguageClientRoot(next: string | null, reconnects = 0): void {
   React.useEffect(() => {
     void setLanguageClientRoot(next)
   }, [next])
+  React.useEffect(() => {
+    if (reconnects > 0) void openInFolder()
+  }, [reconnects])
 }

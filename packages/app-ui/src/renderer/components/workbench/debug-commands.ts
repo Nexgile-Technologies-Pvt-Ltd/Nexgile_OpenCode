@@ -6,6 +6,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAction } from '@/actions'
+import { useReconnectCount } from '@/hooks/useReconnectCount'
 import { getActiveEditor } from '@/lib/workbench-bridge'
 import { openFileInWorkbench, WORKBENCH_UPDATE_EVENT } from '@/atoms/workbench'
 import { showSideView, type WorkbenchState } from './workbench-state'
@@ -49,6 +50,7 @@ export function useDebugCommands(options: DebugCommandsOptions): void {
   const { t } = useTranslation()
   const store = useDebugStore()
   const { debugKey } = options
+  const reconnects = useReconnectCount()
   const optionsRef = React.useRef(options)
   optionsRef.current = options
 
@@ -56,10 +58,14 @@ export function useDebugCommands(options: DebugCommandsOptions): void {
     store.ensureListening()
     store.setActiveKey(debugKey)
     // Pick up a session that was started before this window (or view) was shown.
+    // Asking is also what makes its next pushes come here, again after a lost connection.
     void window.electronAPI.debug.getState(debugKey).then((state) => {
-      if (state && !store.getState(debugKey)) store.applyState(state)
+      const known = store.getState(debugKey)
+      if (state && (!known || reconnects > 0)) store.applyState(state)
+      // It ran in a runner that is gone
+      else if (!state && known && reconnects > 0 && known.status !== 'terminated') store.applyState({ ...known, status: 'terminated', frames: [], threadId: null })
     }).catch(() => {})
-  }, [store, debugKey])
+  }, [store, debugKey, reconnects])
 
   useAction('debug.start', () => startOrContinue(optionsRef.current, t('debug.noDebuggableFile')), { enabled: () => true }, [t])
   useAction('debug.stop', () => { void store.stop(debugKey) }, { enabled: () => store.isActive(optionsRef.current.debugKey) }, [debugKey])

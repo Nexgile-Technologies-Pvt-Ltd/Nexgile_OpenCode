@@ -229,6 +229,12 @@ export function getOpenFilePaths(state: WorkbenchState): string[] {
   return [...paths]
 }
 
+/** Of the files with unsaved changes, those that no tab shows any more after a change of the layout. */
+export function unsavedFilesLost(after: WorkbenchState, dirtyPaths: readonly string[]): string[] {
+  const open = new Set(getOpenFilePaths(after))
+  return dirtyPaths.filter(path => !open.has(path))
+}
+
 /** Validate persisted state (older versions, hand edits) and fall back to a fresh layout. */
 export function normalizeWorkbenchState(raw: unknown): WorkbenchState {
   const fresh = createInitialWorkbenchState()

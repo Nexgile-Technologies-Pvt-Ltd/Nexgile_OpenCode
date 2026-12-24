@@ -33,6 +33,13 @@ Larger files go through the platform's storage instead (below, "Large files").
   larger. Export fewer slides or pages at a time.
 - Anything shown in a frame (a creation, a page, a preview) can be at most 20 MB; a file stops earlier, at the read limit.
 
+## Unsaved changes
+
+An edit in the editor stays in the page until **Save** (Ctrl+S): closing the editor or opening another chat keeps it.
+Closing a file's last tab asks before it drops the changes, and so does the browser when the page is closed or loaded again.
+When the agent, or someone else in the workspace, changed the file in the meantime, the editor says so over the text, also
+after the connection to the workspace was lost: **Reload from disk** takes their version, **Keep my version** saves yours.
+
 ## Files that are not UTF-8
 
 A source from before UTF-8 (a Java properties file, a COBOL copybook, a Windows resource file) keeps the character set it is

@@ -180,6 +180,21 @@ class FileModelStore {
     }
   }
 
+  /** After a lost connection nobody said which files changed: compare the open ones with the disk. */
+  async readChangedFiles(): Promise<void> {
+    await Promise.all([...this.entries.values()].map(async (entry) => {
+      if (entry.status !== 'ready') return
+      const file = await this.read(entry.path).catch(() => null)
+      if (!file || file.mtimeMs === entry.mtimeMs || this.entries.get(entry.path) !== entry) return
+      if (this.isDirty(entry.path)) {
+        entry.changedOnDisk = true
+        this.emit()
+      } else {
+        this.applyFile(entry, file)
+      }
+    }))
+  }
+
   async save(path: string, options: { force?: boolean } = {}): Promise<SaveOutcome> {
     const entry = this.entries.get(path)
     if (!entry?.model) return { status: 'error', message: 'File is not open' }
