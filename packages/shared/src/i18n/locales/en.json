@@ -15847,6 +15847,7 @@
   "specs.itemActions.delete.question": "Delete “{{title}}”?",
   "specs.itemActions.delete.spec": "Delete spec",
   "specs.itemActions.delete.specEffect": "The spec and its documents close for everyone. An admin or owner of the project can restore it for 30 days, under the project's specs.",
+  "specs.itemActions.delete.specEffect_personalSpace": "The spec and its documents close. You can restore it for 30 days, under the project's specs.",
   "specs.itemActions.rename.document": "Rename document",
   "specs.itemActions.rename.documentIntro": "The title is shown in lists, links and search; the heading in the text stays as it is. Once the document is exported, its name cannot change.",
   "specs.itemActions.rename.open": "Rename",
