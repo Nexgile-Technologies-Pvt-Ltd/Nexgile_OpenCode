@@ -57,9 +57,10 @@ describe('what was found', () => {
     // and one that the second look wrote as two rules is one rule of the document
     const split = [...pairs, same({ n: 6, second: second({ text: 'The reason of a refund is kept.' }) })]
     expect(foundAgain(split)).toEqual({ found: 2, of: 3 })
-    // so it stands there once: only the document's words are shown, and twice the same sentence tells nobody anything
+    // so it stands there once, with both that the second look wrote
     expect(groupsOf(split).at(-1)).toMatchObject({ group: 'same', pairs: [{ n: 3 }] })
     expect(textOf(view(done(split))).split('A refund needs a reason.')).toHaveLength(2)
+    for (const said of ['Every refund needs a reason.', 'The reason of a refund is kept.']) expect(textOf(view(done(split)))).toContain(`${en('specs.secondLook.row.second')} ${said}`)
     expect(textOf(html)).toContain(en('specs.secondLook.found.again_other', { found: '2', number: '3' }))
     expect(textOf(html)).toContain(en('specs.secondLook.readBy', { name: 'Eddie Editor', date: 'Dec 20, 2026' }).split(' on ')[0]!)
   })
@@ -81,11 +82,15 @@ describe('what was found', () => {
     for (const url of [null, 'javascript:alert(1)']) expect(lines(url)).not.toContain('target="_blank"')
     expect(textOf(lines(null))).toContain(`a.ts , ${en('specs.sources.code.line', { line: 3 })}`)
   })
-  test('of two that say the same, the document’s words are shown once and nothing is offered', () => {
+  test('of a rule in both, other words of the second look stand below it, and the same words once; nothing is offered', () => {
+    // the comparison reads words and not meaning: whoever reads the page sees what it took for the same rule
     const html = view(done([same()]))
-    expect(textOf(html)).toContain('A refund needs a reason.')
-    expect(textOf(html)).not.toContain('Every refund needs a reason.')
+    expect(textOf(html)).toContain(`${en('specs.secondLook.row.document')} A refund needs a reason. ${en('specs.secondLook.row.second')} Every refund needs a reason.`)
+    expect(textOf(html)).toContain(en('specs.secondLook.group.sameHelp'))
     expect(html).not.toContain('data-look-take')
+    const alike = view(done([same({ second: second({ text: 'A  refund needs a Reason.' }) })]))
+    expect(alike).not.toContain('data-look-second')
+    expect(textOf(alike)).not.toContain(en('specs.secondLook.row.document'))
   })
   test('a rule people confirmed says so and offers the question only', () => {
     const html = view(done([different({ first: first({ confirmed: true }), may: ['point'] })]))

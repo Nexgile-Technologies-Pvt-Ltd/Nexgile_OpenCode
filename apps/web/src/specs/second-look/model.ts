@@ -1,4 +1,5 @@
 /** RUL-6: the words of **Second look**, and how its rules are listed. Apart from React and requests. */
+import { ruleKey } from '@nexgile/spec-model/feature-rules'
 import { AGENT_JOB_ERRORS, SECOND_LOOK_LIMITS, type SecondLookDifference, type SecondLookPair, type SecondLookRefusal, type SecondLookResult } from '@nexgile/platform-client'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { agentProblem } from '../agent/model'
@@ -13,7 +14,7 @@ export const GROUP_WORDS: Readonly<Record<Group, { title: string; help: string |
   more: { title: 'specs.secondLook.group.more', help: 'specs.secondLook.group.moreHelp' },
   less: { title: 'specs.secondLook.group.less', help: 'specs.secondLook.group.lessHelp' },
   elsewhere: { title: 'specs.secondLook.group.elsewhere', help: 'specs.secondLook.group.elsewhereHelp' },
-  same: { title: 'specs.secondLook.group.same', help: null },
+  same: { title: 'specs.secondLook.group.same', help: 'specs.secondLook.group.sameHelp' },
 }
 
 export function groupOf(pair: Pick<SecondLookPair, 'first' | 'second' | 'difference' | 'elsewhere'>): Group {
@@ -22,10 +23,11 @@ export function groupOf(pair: Pick<SecondLookPair, 'first' | 'second' | 'differe
   return pair.difference === null ? 'same' : 'different'
 }
 
-/**
- * The rules by what a person has to look at. Of two that say the same only the document's words are shown, so one that the
- * second look wrote as two rules stands there once.
- */
+/** Whether the second look has other words for the rule. Capitals and spaces do not count. */
+export const saysItOtherwise = (pair: Pick<SecondLookPair, 'first' | 'second' | 'difference'>): boolean =>
+  pair.first !== null && pair.second !== null && (pair.difference !== null || ruleKey(pair.first.text) !== ruleKey(pair.second.text))
+
+/** The rules by what a person has to look at. One that both have and the second look wrote as several stands there once (`alsoOf`). */
 export function groupsOf(pairs: readonly SecondLookPair[]): Array<{ group: Group; pairs: SecondLookPair[] }> {
   return GROUPS.flatMap((group) => {
     const all = pairs.filter((p) => groupOf(p) === group)
@@ -33,6 +35,9 @@ export function groupsOf(pairs: readonly SecondLookPair[]): Array<{ group: Group
     return own.length > 0 ? [{ group, pairs: own }] : []
   })
 }
+
+/** The other pairs of a rule that both have, when the second look wrote it as several. */
+export const alsoOf = (pairs: readonly SecondLookPair[], pair: SecondLookPair): SecondLookPair[] => (groupOf(pair) === 'same' ? pairs.filter((p) => p !== pair && groupOf(p) === 'same' && p.first!.ruleId === pair.first!.ruleId) : [])
 
 /** How many of the document's rules the second look found again, of those whose code it read. One that it wrote as two rules counts once. */
 export function foundAgain(pairs: SecondLookResult['pairs']): { found: number; of: number } {

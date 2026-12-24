@@ -33,7 +33,7 @@ shows the price afterwards. **Stop** ends it.
 | **Only in the second look** | May be missing in the document | **Take over**, one or all: suggestions with a new id and the lines of code |
 | **Only in the document** | The second look did not write it. It can be right all the same | Look at the code when you are not sure |
 | **Not looked at** | Its code is in a repository that was not read | |
-| **Both say the same** (closed) | | nothing |
+| **In both** (closed) | The second look has the rule too, and no number, "not" or single word speaks against it. Where its words are others, they stand below the rule: two that come from the same lines can still mean something else | Read both when the rule matters |
 
 **Nothing in the document changes by itself.** What you take over is a [suggestion](suggestions.md) that somebody accepts or
 rejects. A new rule goes after the last one of its section. In a document that has only one of the two sections of rules, it goes there. Once it is accepted, the lines of code the second look named are the evidence of the new words. An approved document takes none until it is opened for changes. The page shows what became of each: accepted,

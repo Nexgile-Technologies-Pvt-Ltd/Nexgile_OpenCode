@@ -30,7 +30,7 @@ import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { featurePath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { failedKey, foundAgain, GROUP_WORDS, groupsOf, lookProblem, takesTogether } from './model'
+import { alsoOf, failedKey, foundAgain, GROUP_WORDS, groupsOf, lookProblem, takesTogether } from './model'
 import { PairRow, type LookPlace, type PairActions } from './PairRow'
 
 const AT_WORK_MS = 4_000
@@ -86,7 +86,7 @@ export function SecondLookView({ look, place, busy, onTake, onStart, onStop }: S
                 </div>
               )}
               <ul role="list" className={`${SPECS_PANEL} divide-y divide-border`} aria-label={t(GROUP_WORDS[group].title)}>
-                {pairs.map((p) => <PairRow key={p.n} pair={p} place={place} busy={busy} onTake={onTake} />)}
+                {pairs.map((p) => <PairRow key={p.n} pair={p} also={alsoOf(result.pairs, p)} place={place} busy={busy} onTake={onTake} />)}
               </ul>
             </Rules>
           )

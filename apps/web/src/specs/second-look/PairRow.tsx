@@ -1,6 +1,7 @@
 /**
  * RUL-6: one rule on **Second look**: the words of the document beside those of the second look, with the lines it was
- * read from, and what the person can make of it. The suggestion and the open point are decided at their own places;
+ * read from, and what the person can make of it. The same words stand there once; others are always shown, because the
+ * comparison reads words and not meaning. The suggestion and the open point are decided at their own places;
  * here they are named with what became of them.
  */
 import { useTranslation } from 'react-i18next'
@@ -11,7 +12,7 @@ import { ruleLabel } from '../feature-rules/model'
 import { POINT_STATE_KEYS } from '../open-points/model'
 import { openPointPath, suggestionHref } from '../paths'
 import { SUGGESTION_WORDS } from '../what-changed/model'
-import { DIFFERENCE_WORDS } from './model'
+import { DIFFERENCE_WORDS, saysItOtherwise } from './model'
 
 export interface PairActions {
   busy: boolean
@@ -28,29 +29,16 @@ export interface LookPlace {
 const WORDS = 'min-w-0 wrap-anywhere'
 const LINK = 'min-w-0 wrap-anywhere underline underline-offset-2'
 
-export function PairRow({ pair, place, busy, onTake }: { pair: SecondLookPair; place: LookPlace } & PairActions) {
+/** What the second look says, and from which lines; with a label where the document's words stand above it. */
+function SecondWords({ second, rule, labelled }: { second: NonNullable<SecondLookPair['second']>; rule: string; labelled: boolean }) {
   const { t } = useTranslation()
-  const { first, second, difference, suggestion, point, may } = pair
-  const rule = ruleLabel({ ref: first?.ref ?? null, text: (first ?? second)?.text ?? '' }, 80)
-  const head = [...(first?.ref ? [first.ref] : []), ...(difference ? [t(DIFFERENCE_WORDS[difference])] : [])]
-  // two texts that say the same are shown once: the document's words count
-  const both = first !== null && second !== null && difference !== null
   return (
-    <li tabIndex={-1} className="flex min-w-0 flex-col gap-2 p-4 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent" data-look-rule={pair.n} data-look-difference={difference ?? ''}>
-      {head.length > 0 && <p className="font-medium">{head.join(' · ')}</p>}
-      {first && (
-        <p className={WORDS} data-look-first="">
-          {both && <span className="text-foreground/70">{t('specs.secondLook.row.document')} </span>}
-          <span dir="auto">{first.text}</span>
-        </p>
-      )}
-      {second && (both || !first) && (
-        <p className={WORDS} data-look-second="">
-          {both && <span className="text-foreground/70">{t('specs.secondLook.row.second')} </span>}
-          <span dir="auto">{second.text}</span>
-        </p>
-      )}
-      {second && second.code.length > 0 && (both || !first) && (
+    <>
+      <p className={WORDS} data-look-second="">
+        {labelled && <span className="text-foreground/70">{t('specs.secondLook.row.second')} </span>}
+        <span dir="auto">{second.text}</span>
+      </p>
+      {second.code.length > 0 && (
         <ul role="list" className="flex min-w-0 flex-col gap-0.5 text-foreground/70" aria-label={t('specs.secondLook.row.linesOf', { rule })}>
           {second.code.map((c) => {
             const lines = c.lineFrom === c.lineTo ? t('specs.sources.code.line', { line: c.lineFrom }) : t('specs.sources.code.lines', { from: c.lineFrom, to: c.lineTo })
@@ -69,9 +57,31 @@ export function PairRow({ pair, place, busy, onTake }: { pair: SecondLookPair; p
           })}
         </ul>
       )}
-      {second?.concluded && (both || !first) && <p className={`${WORDS} text-foreground/70`} data-look-concluded="">{t('specs.secondLook.row.concluded')} <span dir="auto">{second.concluded}</span></p>}
+      {second.concluded && <p className={`${WORDS} text-foreground/70`} data-look-concluded="">{t('specs.secondLook.row.concluded')} <span dir="auto">{second.concluded}</span></p>}
+    </>
+  )
+}
+
+/** `also`: the other pairs of a rule that the second look wrote as several. */
+export function PairRow({ pair, also = [], place, busy, onTake }: { pair: SecondLookPair; also?: readonly SecondLookPair[]; place: LookPlace } & PairActions) {
+  const { t } = useTranslation()
+  const { first, second, difference, suggestion, point, may } = pair
+  const rule = ruleLabel({ ref: first?.ref ?? null, text: (first ?? second)?.text ?? '' }, 80)
+  const head = [...(first?.ref ? [first.ref] : []), ...(difference ? [t(DIFFERENCE_WORDS[difference])] : [])]
+  const said = [pair, ...also].flatMap((p) => (p.second && (!p.first || saysItOtherwise(p)) ? [p.second] : []))
+  const both = first !== null && said.length > 0
+  return (
+    <li tabIndex={-1} className="flex min-w-0 flex-col gap-2 p-4 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent" data-look-rule={pair.n} data-look-difference={difference ?? ''}>
+      {head.length > 0 && <p className="font-medium">{head.join(' · ')}</p>}
+      {first && (
+        <p className={WORDS} data-look-first="">
+          {both && <span className="text-foreground/70">{t('specs.secondLook.row.document')} </span>}
+          <span dir="auto">{first.text}</span>
+        </p>
+      )}
+      {said.map((s, i) => <SecondWords key={i} second={s} rule={rule} labelled={first !== null} />)}
       {first && (first.now === 'gone' || (first.now === 'changed' && suggestion?.status !== 'accepted')) && <p className={WORDS} data-look-now={first.now}>{t(first.now === 'gone' ? 'specs.secondLook.row.gone' : 'specs.secondLook.row.changed')}</p>}
-      {both && first.confirmed && <p className={WORDS} data-look-confirmed="">{t('specs.secondLook.row.confirmed')}</p>}
+      {first && difference !== null && first.confirmed && <p className={WORDS} data-look-confirmed="">{t('specs.secondLook.row.confirmed')}</p>}
       {suggestion && (
         <p className={WORDS} data-look-suggestion={suggestion.status}>
           {suggestion.status === 'pending' ? <ShellLink href={suggestionHref(place.href, suggestion.id)} className={LINK}>{t(SUGGESTION_WORDS.pending)}</ShellLink> : t(SUGGESTION_WORDS[suggestion.status])}
