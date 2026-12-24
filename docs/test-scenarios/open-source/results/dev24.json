@@ -176,6 +176,18 @@
       "checked": "Form with wrong day, 29 February, past and empty time, double press, Plan and Auto; time zones of browser and workspace; a stopped workspace woke on time; edit, run now, history, one thread continued, GitHub event trigger; coordinator as owner makes a task, as editor is refused; viewer reads only; the switch cloud.tasks.start held runs and was counted missed",
       "commit": "38ba784c5",
       "at": "2026-12-24T15:56:33.230Z"
+    },
+    "cloud/ai-connections": {
+      "outcome": "fixed",
+      "checked": "First connection as owner, editor and viewer, Skip for now, wrong key, no answer, wrong model, 402 429 500, 20 tests then refused, offline while a form is open keeps what was typed, second connection becomes the default, profiles, shared connection for chosen workspaces only",
+      "commit": "d92d3fa96",
+      "at": "2026-12-24T16:06:35.028Z"
+    },
+    "cloud/workspaces-and-runners": {
+      "outcome": "fixed",
+      "checked": "Create, start, idle stop, scheduled wake, crash and crash loop, resize, time zone, share, stop and delete with the page open elsewhere, name typed wrong, fourth running workspace refused with the reason, link of a deleted workspace; every role and a person of another organisation",
+      "commit": "e57d6c74f",
+      "at": "2026-12-24T16:06:35.748Z"
     }
   },
   "unreachable": {},
