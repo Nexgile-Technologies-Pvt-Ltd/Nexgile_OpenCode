@@ -61,6 +61,7 @@ import { GoalChip } from '@/components/editor-commands/GoalChip'
 import { specsAtom } from '@/atoms/specs'
 import { useSteeringList } from '@/components/app-shell/SteeringListPanel'
 import type { LabelConfig } from '@nexgile/shared/labels'
+import { isConnectionLoss } from '@/lib/file-error'
 import { parseMentions } from '@/lib/mentions'
 import { isMac } from '@/lib/platform'
 import { enqueueMessage, queuedMessagesAtom, withoutQueuedMessage, type QueuedMessage } from '@/atoms/queued-messages'
@@ -730,7 +731,7 @@ export function FreeFormInput({
       void dispatcher.request().catch(error => {
         const message = error instanceof Error ? error.message : String(error)
         // Not while the connection is down or the page is going away: the next mount or idle asks again
-        if (!/Connection closed|Connection lost|Not connected|Client destroyed|Client disconnected|transport|socket/.test(message)) {
+        if (!isConnectionLoss(error) && !/Connection closed|Client destroyed|Client disconnected|transport|socket/.test(message)) {
           console.error('[FreeFormInput] Failed to resume pending plan execution:', error)
         }
       })

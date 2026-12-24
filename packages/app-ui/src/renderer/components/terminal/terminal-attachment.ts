@@ -18,6 +18,7 @@
  *
  * Plain TypeScript with the screen as an interface (xterm in the panel, a recorder in tests).
  */
+import { isConnectionLoss } from '@/lib/file-error'
 import type { TerminalInfo } from '../../../shared/types'
 import { workspaceBreadcrumb } from '../../../shared/workspace-breadcrumbs'
 
@@ -60,11 +61,6 @@ export interface TerminalAttachment {
   dispose(): void
 }
 
-/** The client's answer to a call whose connection closed before its answer came (`WsRpcClient`). */
-function isConnectionLost(error: unknown): boolean {
-  return error instanceof Error && error.message.startsWith('Connection lost')
-}
-
 export function attachTerminal(options: {
   api: TerminalAttachmentApi
   terminalId: string
@@ -104,7 +100,7 @@ export function attachTerminal(options: {
       },
       (error: unknown) => {
         if (disposed || mine !== latest) return
-        if (again && isConnectionLost(error)) return
+        if (again && isConnectionLoss(error)) return
         events.failed(error)
       },
     )

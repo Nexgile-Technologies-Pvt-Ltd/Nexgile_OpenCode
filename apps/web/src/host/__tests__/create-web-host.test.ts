@@ -313,7 +313,7 @@ describe('dispose while the shared app waits for an answer', () => {
       return seen
     }
     // Before beforeunload: the failure reaches the shared app
-    await expect(api.getWorkspaces()).rejects.toThrow('Connection lost')
+    await expect(api.getWorkspaces()).rejects.toThrow('The connection to the workspace was interrupted. Try again in a moment.')
     host.pageLeaving()
     clock += 10
     const lost = outcome(api.getWorkspaces())
@@ -328,7 +328,17 @@ describe('dispose while the shared app waits for an answer', () => {
     // A "leave this page?" prompt kept the page: later, a lost connection is reported again
     clock += LEAVING_GRACE_MS
     failWith = new Error('Connection lost')
-    await expect(api.getWorkspaces()).rejects.toThrow('Connection lost')
+    await expect(api.getWorkspaces()).rejects.toThrow('The connection to the workspace was interrupted. Try again in a moment.')
+  })
+
+  test('a call lost with its connection fails in words for people, and is still known as a lost connection', async () => {
+    const { api, client } = setupHost()
+    for (const raw of ['Connection lost', 'WebSocket error during connection setup', 'Not connected (channel: threads:startSuggested)', 'Connection timeout after 10000ms']) {
+      client.invoke = (() => Promise.reject(new Error(raw))) as typeof client.invoke
+      const error = await api.getWorkspaces().then(() => null, (reason: unknown) => reason)
+      expect((error as Error).message).toBe('The connection to the workspace was interrupted. Try again in a moment.')
+      expect(isConnectionLoss(error)).toBe(true)
+    }
   })
 
   test('isConnectionLoss knows the client\'s connection errors only', () => {
@@ -513,7 +523,7 @@ describe('a call refused for the workspace role', () => {
       await expect(api.getWorkspaces()).rejects.toMatchObject({ code })
     }
     client.invoke = (() => Promise.reject(new Error('Connection lost'))) as typeof client.invoke
-    await expect(api.getWorkspaces()).rejects.toThrow('Connection lost')
+    await expect(api.getWorkspaces()).rejects.toThrow('The connection to the workspace was interrupted. Try again in a moment.')
     expect(page.toasts).toEqual([])
   })
 

@@ -8,7 +8,19 @@ import { ipcErrorMessage } from './ipc-error'
 
 /** The client's errors for a connection that dropped or is not there (`packages/server-core/src/transport/client.ts`). */
 export function isConnectionLoss(error: unknown): boolean {
+  if (error instanceof Error && (error as { connectionLoss?: unknown }).connectionLoss === true) return true
   return /^(?:Connection lost\b|Not connected \(channel: |WebSocket error during connection setup\b|Connection timeout after )/.test(ipcErrorMessage(error))
+}
+
+/**
+ * Gives a connection's error words for people. Many screens show the message of the error they got under what they
+ * could not do, and "WebSocket error during connection setup" tells nobody that trying again is all there is to do.
+ * `isConnectionLoss` still knows the error afterwards.
+ */
+export function wordConnectionLoss(error: unknown, message: string): void {
+  if (!(error instanceof Error) || !isConnectionLoss(error)) return
+  error.message = message
+  ;(error as { connectionLoss?: boolean }).connectionLoss = true
 }
 
 export function fileErrorText(t: TFunction, error: unknown, path: string): string {
