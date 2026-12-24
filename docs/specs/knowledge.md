@@ -26,8 +26,8 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
   change it with **Edit description**; an empty description takes it away. A new description is checked for secrets
   like any file's text, and search finds the new words within a few seconds. A new version of an image keeps its
   description.
-- **New note** writes a Markdown note of up to 200 KB. It is shown as text, never as HTML. The note then opens in the
-  Specs editor, where people write it together ([Notes in the editor](#notes-in-the-editor)).
+- **New note** writes a Markdown note of up to 200 KB. It is shown as text, never as HTML. **Open** on its row
+  then opens it in the Specs editor, where people write it together ([Notes in the editor](#notes-in-the-editor)).
 - A file shows **Uploading**, then **Processing** while its text is read, then **Ready**, usually within a minute. A long file
   says how far it is: **Reading: page 300 of 900**.
 - **Personal data** (names in a column, email addresses, telephone numbers, IBANs and more) is looked for in every file and

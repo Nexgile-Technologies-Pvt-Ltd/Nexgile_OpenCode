@@ -37,6 +37,17 @@ export function hunkRows(hunk: VersionCompareHunk): SideBySideRow[] {
   return sideBySideRows(hunk.lines)
 }
 
+/** Unchanged lines that a changed block may show as removed and added again before the lines say it better. */
+const REPEATED_LINES_MAX = 5
+
+/**
+ * The view a file's texts open in: the changed blocks as written, or the lines side by side where the file has long blocks of
+ * lines (a runbook, a log): there one changed line would show the whole block as removed and added again.
+ */
+export function openingMode(hunks: readonly VersionCompareHunk[]): CompareMode {
+  return hunks.some((hunk) => hunkRows(hunk).filter((row) => row.kind === 'same' && row.left?.text.trim()).length > REPEATED_LINES_MAX) ? 'lines' : 'rendered'
+}
+
 /**
  * The stats line's key and values ("Lines added: 3. Removed: 1. Changed: 2. Places changed: 2."); none when equal. The
  * places are the ones Previous and Next change go through, not the blocks inside them.

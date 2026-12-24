@@ -23,6 +23,7 @@ import { SettingsDialog, type SettingsDialogProps } from '../../settings/compone
 import { formatShortDateTime } from '../../settings/format'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
+import { openingMode } from '../versions/compare-model'
 import { CompareBody } from '../versions/CompareView'
 import { chosenOf, COPIES_POLL_MS, mayKeepAll, mayKeepBoth, mayUndo, olderFirst, othersOf, replacedIf, type CopyQuestion } from './copies-model'
 import { sizeWords } from './model'
@@ -229,7 +230,7 @@ export function ComparisonView({ read, names, backLabel, problemOf, onBack }: Co
   return (
     <div className="flex min-w-0 flex-col gap-2" data-knowledge-comparison="">
       {(both.from.cut || both.to.cut) && <p role="note" className="text-label-sm text-foreground/70">{t('specs.knowledge.copies.cut', { max: KNOWLEDGE_COMPARE_MAX_CHARS })}</p>}
-      <CompareBody compare={{ hunks: both.hunks, stats: both.stats }} names={names ?? { from: both.from.name, to: both.to.name }} files={!names} onBack={onBack} backLabel={backLabel} />
+      <CompareBody compare={{ hunks: both.hunks, stats: both.stats }} names={names ?? { from: both.from.name, to: both.to.name }} files={!names} initialMode={openingMode(both.hunks)} onBack={onBack} backLabel={backLabel} />
     </div>
   )
 }

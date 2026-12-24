@@ -149,7 +149,7 @@ export function KnowledgePreview({ orgId, client = platform, file, downloadHref,
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
   const label = t('specs.knowledge.preview.regionOf', { name: file.name })
   return (
-    <section className="flex flex-col gap-2 rounded-md border border-border p-2" aria-label={label} data-knowledge-preview={kind ?? ''} data-knowledge-preview-state={loaded.state}>
+    <section className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-2" aria-label={label} data-knowledge-preview={kind ?? ''} data-knowledge-preview-state={loaded.state}>
       <div className={scans ? 'grid min-w-0 gap-4 lg:grid-cols-2' : 'contents'}>
         <div className={scans ? 'flex min-w-0 flex-col gap-2' : 'contents'}>
           {loaded.state === 'loading' && (

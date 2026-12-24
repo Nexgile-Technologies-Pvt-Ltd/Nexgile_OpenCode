@@ -6,6 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type KnowledgeCopies, type KnowledgeCopy, type KnowledgeCopyGroup, type KnowledgeHit, type PlatformClient, type PlatformErrorCode, type VersionCompareHunk } from '@nexgile/platform-client'
 import { ORG_ID, PROJECT_ID, render, textOf } from '../../__tests__/fixtures'
+import { openingMode } from '../../versions/compare-model'
 import { CompareBody } from '../../versions/CompareView'
 import { chosenOf, mayKeepAll, mayKeepBoth, mayUndo, olderFirst, questionsOf, replacedIf } from '../copies-model'
 import { SearchHits } from '../KnowledgePanel'
@@ -184,6 +185,24 @@ describe('the comparison and the errors', () => {
     expect(body(true, [])).not.toContain('Removed is')
     expect(body(false, [])).toContain('The two versions have the same text.')
     expect(body(false, [HUNK])).not.toContain('Removed is')
+  })
+
+  test('a file with a long block of lines opens line by line: its block would be shown as removed and added again', () => {
+    const step = (n: number) => `Step ${n}: look at light ${n}.`
+    const runbook = (changed: string): string => [step(1), changed, ...Array.from({ length: 12 }, (_, i) => step(i + 3))].join('\n')
+    const long: VersionCompareHunk = {
+      from: { startLine: 1, lineCount: 14, blocks: [runbook(step(2))] },
+      to: { startLine: 1, lineCount: 14, blocks: [runbook('Step 2: call the shift lead.')] },
+      lines: [
+        { kind: 'same', text: step(1), oldNo: 1, newNo: 1 },
+        { kind: 'removed', text: step(2), oldNo: 2 },
+        { kind: 'added', text: 'Step 2: call the shift lead.', newNo: 2 },
+        ...Array.from({ length: 12 }, (_, i) => ({ kind: 'same' as const, text: step(i + 3), oldNo: i + 3, newNo: i + 3 })),
+      ],
+    }
+    expect(openingMode([HUNK, long])).toBe('lines')
+    expect(openingMode([HUNK])).toBe('rendered')
+    expect(openingMode([])).toBe('rendered')
   })
 
   test('the words for what the server refuses', () => {

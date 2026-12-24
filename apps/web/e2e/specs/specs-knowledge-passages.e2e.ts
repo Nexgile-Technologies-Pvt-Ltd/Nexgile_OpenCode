@@ -43,6 +43,8 @@ async function press(target: Locator): Promise<void> {
 async function narrow(page: Page): Promise<void> {
   await page.setViewportSize({ width: 320, height: 720 })
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true)
+  // the page of a PDF is not cut off either: it can be scrolled inside its own frame
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('[data-knowledge-preview]')].every((frame) => frame.getBoundingClientRect().right <= innerWidth))).toBe(true)
   await page.setViewportSize({ width: 1280, height: 800 })
 }
 
@@ -112,6 +114,7 @@ test('a chip of a chat opens page 412 of a PDF of 600 pages with the sentence ma
   await press(page.locator('[data-passage-go]'))
   await expect(textMark(page).first()).toBeFocused()
   await expectNoSeriousViolations(page)
+  await narrow(page)
 
   await reloadShown(page, team, pdfMark(page).first())
   await expect(said(page)).toHaveText('The passage is marked on page 412.')
