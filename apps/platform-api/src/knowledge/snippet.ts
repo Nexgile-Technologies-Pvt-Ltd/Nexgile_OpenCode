@@ -4,6 +4,8 @@
  * SRC-14 (#917): a passage that is a table holds some dozen rows, and the one that a person or an agent asked for can be the
  * last. So a hit in a table shows its heading row and the rows that hold the most words of the question, not the first rows. Where the
  * heading row alone is too long for that, each value of the row comes after its own heading.
+ *
+ * #1223: of any other passage a hit shows the place that holds the most words of the question, which can be its last line.
  */
 import { readQuestion } from '../text-search/words.ts'
 import { tableStart } from './chunker.ts'
@@ -39,12 +41,62 @@ const cellsOf = (row: string): string[] =>
     .split(/(?<!\\)\|/)
     .map((cell) => cell.trim())
 
+/** Where the words of a question stand in a text, in order: {@link counterOf} says which words count. */
+function placesOf(question: string, text: string): Array<{ word: string; from: number; to: number }> {
+  const { words, runs } = readQuestion(question).marks
+  const wanted = [...new Set(words.flatMap(wordsIn))]
+  const out: Array<{ word: string; from: number; to: number }> = []
+  for (const m of text.matchAll(/[\p{L}\p{N}]+/gu)) {
+    const held = m[0].toLowerCase()
+    const word = wanted.find((w) => w === held) ?? wanted.find((w) => w.length >= 5 && held.startsWith(w.slice(0, -2)))
+    if (word !== undefined) out.push({ word, from: m.index, to: m.index + m[0].length })
+  }
+  for (const run of new Set(runs)) for (let at = text.indexOf(run); at !== -1; at = text.indexOf(run, at + run.length)) out.push({ word: run, from: at, to: at + run.length })
+  return out.sort((a, b) => a.from - b.from)
+}
+
+/** A sentence, a line or a word starts after this. */
+const STARTS = [/(?:[.!?。！？]["'”’»)]*\s+|[。！？]|\n\s*)(?=\S)/gu, /\s+(?=\S)/gu]
+
+/** The part of `text` with the most words of the question, with some words before it; null when its start holds as many. */
+function aroundWords(text: string, max: number, question: string): string | null {
+  const room = max - 2
+  const places = placesOf(question, text)
+  const wordsFrom = (first: number, end: number): Set<string> => {
+    const held = new Set<string>()
+    for (let i = first; i < places.length && places[i]!.to <= end; i++) held.add(places[i]!.word)
+    return held
+  }
+  let best = -1
+  let most = wordsFrom(0, cutSnippet(text, max).length - 1).size
+  for (const [i, place] of places.entries()) {
+    const held = wordsFrom(i, place.from + room).size
+    if (held > most) [best, most] = [i, held]
+  }
+  if (best === -1) return null
+  // the last of these words, so what is left of the room can stand before and after them
+  const { from } = places[best]!
+  let last = best
+  for (const held = new Set([places[best]!.word]); held.size < most; ) held.add(places[++last]!.word)
+  const spare = room - (places[last]!.to - from)
+  let start = from
+  for (const pattern of STARTS) {
+    const earliest = Math.max(0, from - Math.floor(spare / 2))
+    const found = [...text.slice(earliest, from).concat(text.slice(from, from + 1)).matchAll(pattern)].map((m) => earliest + m.index + m[0].length).find((at) => at <= from)
+    if (found === undefined) continue
+    start = found
+    break
+  }
+  return `…${cutSnippet(text.slice(start), max - 1)}`
+}
+
 /** The passage `text` in at most `max` characters, for somebody who asked `question`. */
 export function snippetOf(text: string, max: number, question: string): string {
   const cut = cutSnippet(text, max)
   const lines = text.trim().split('\n')
   const start = tableStart(lines)
-  if (text.trim().length <= max || start === -1) return cut
+  if (text.trim().length <= max) return cut
+  if (start === -1) return aroundWords(text.trim(), max, question) ?? cut
   const after = lines.slice(start + 2)
   const end = after.findIndex((line) => !line.includes('|'))
   const rows = end === -1 ? after : after.slice(0, end)
