@@ -8,6 +8,7 @@
  */
 import type { CodeIndexRepoStatus } from '@nexgile/shared/protocol'
 import { RunnerCallError } from '../modules/runners/call-runner.ts'
+import { lockRepositoryRows } from '../modules/runners/store.ts'
 import type { Logger } from '../observability/logger.ts'
 import { callCodeIndex, STATUS_TIMEOUT_MS, type CodeIndexEnv } from './env.ts'
 import { indexRows, keepStatus, keptStatus, type IndexRow } from './store.ts'
@@ -46,6 +47,7 @@ export async function freshIndexRows(
   const rows = await env.db.withOrg(
     target.orgId,
     async (tx) => {
+      await lockRepositoryRows(tx, target.workspaceId)
       for (const row of seen.rows) {
         const s = statuses.find((x) => typeof x?.repository === 'string' && x.repository.toLowerCase() === row.fullName.toLowerCase())
         if (s) await keepStatus(tx, target.workspaceId, row.repositoryId, keptStatus(s), at, { clearPending: false })

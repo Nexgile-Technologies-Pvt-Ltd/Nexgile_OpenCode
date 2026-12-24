@@ -27,6 +27,7 @@ import {
   type CodeReadingStatus,
 } from '@nexgile/shared/protocol'
 import { RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../modules/runners/call-runner.ts'
+import { lockRepositoryRows } from '../modules/runners/store.ts'
 import type { Logger } from '../observability/logger.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
 
@@ -187,10 +188,12 @@ export async function freshReadingRows(
   }
   const byId = new Map((Array.isArray(answer?.repositories) ? answer.repositories : []).map((r) => [String(r?.repositoryId).toLowerCase(), keptReading(r)]))
   const rows = seen.rows.map((r) => ({ ...r, reading: byId.get(r.repositoryId.toLowerCase()) ?? r.reading }))
+  const said = rows.filter((r, i) => r.reading && r.reading !== seen.rows[i]!.reading)
   await env.db.withOrg(
     target.orgId,
     async (tx) => {
-      for (const [i, r] of rows.entries()) if (r.reading && r.reading !== seen.rows[i]!.reading) await keepReading(tx, target.workspaceId, r.repositoryId, r.reading)
+      if (said.length > 0) await lockRepositoryRows(tx, target.workspaceId)
+      for (const r of said) await keepReading(tx, target.workspaceId, r.repositoryId, r.reading!)
     },
     { userId: target.userId, name: 'code_reading.status_keep' },
   )

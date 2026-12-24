@@ -34,7 +34,7 @@ import { checkCapacity } from './capacity.ts'
 import { quotaExceeded, runnerProviderNotConfigured, workspaceDeletedConflict } from './errors.ts'
 import type { StopReason } from './index.ts'
 import type { RunnerProvider } from './provider.ts'
-import { countRunning, countWorkspaces, getWorkspace, insertEvent, insertWorkspace, lockOrgLimits, lockWorkspace, orgSuspended, repositoriesOf, setDesiredState, type WorkspaceRow } from './store.ts'
+import { countRunning, countWorkspaces, getWorkspace, insertEvent, insertWorkspace, lockOrgLimits, lockRepositoryRows, lockWorkspace, orgSuspended, repositoriesOf, setDesiredState, type WorkspaceRow } from './store.ts'
 import { createWorkspaceDeletionRequest } from '../../privacy/requests.ts'
 
 /** The actor of these functions' audit rows and events. */
@@ -277,6 +277,7 @@ export async function setAgentWorkspaceRepositories(deps: AgentWorkspaceDeps, or
       if (added.some((rid) => !found.has(rid))) throw new ApiError('not_found', 'A repository of this workspace was not found.')
       const gone = added.find((rid) => found.get(rid)?.removed)
       if (gone) throw new ApiError('conflict', 'A repository of this workspace is no longer reachable.', { details: { reason: 'repository_removed', repositoryId: gone } })
+      await lockRepositoryRows(tx, ws.id)
       if (removed.length > 0) {
         await tx.named('runners.agent_repositories_delete')`
           delete from workspace_repositories where org_id = ${tx.orgId} and workspace_id = ${ws.id} and repository_id in ${tx.sql(removed)}`

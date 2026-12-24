@@ -115,6 +115,16 @@ export async function lockWorkspace(tx: OrgTx, workspaceId: string): Promise<voi
   await tx.named('runners.lock')`select pg_advisory_xact_lock(hashtextextended(${`workspace:${workspaceId}`}, 0))`
 }
 
+/**
+ * Locks the rows of the workspace's repositories, before a transaction writes several of them: the order of the list
+ * (`setAgentWorkspaceRepositories`) and what the runner says of each one (a page that shows it) are written at the same
+ * time, each in an order of its own, and would else wait for each other.
+ */
+export async function lockRepositoryRows(tx: OrgTx, workspaceId: string): Promise<void> {
+  await tx.named('runners.lock_repositories')`
+    select 1 from workspace_repositories where org_id = ${tx.orgId} and workspace_id = ${workspaceId} order by repository_id for update`
+}
+
 /** The organisation's limit lock: counts and the change they allow happen one request at a time per organisation. */
 export async function lockOrgLimits(tx: OrgTx): Promise<void> {
   await tx.named('runners.limits_lock')`select pg_advisory_xact_lock(hashtextextended(${`workspace-limits:${tx.orgId}`}, 0))`

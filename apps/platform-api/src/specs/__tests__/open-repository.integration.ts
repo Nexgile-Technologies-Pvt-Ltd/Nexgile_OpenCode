@@ -479,6 +479,40 @@ describe('specs.codeRepositories.get', () => {
     await w.t.admin`update workspaces set state = 'running', desired_state = 'running' where id = ${project.ws}`
   })
 
+  test('the page keeps what the runner says of each repository while an answer changes which of them are kept open: neither ends in a deadlock', async () => {
+    const all = repos
+    const two = await newProject('RPDL', 2)
+    repos = two.repos
+    let release = () => {}
+    const free = new Promise<void>((resolve) => (release = resolve))
+    try {
+      const [first, second] = two.repos.map((r) => r.id) as [string, string]
+      const { runners } = api.deps
+      await runners.setAgentWorkspaceRepositories(A, two.ws, [first, second])
+      const waiting = async () => ((await w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as Array<{ n: number }>)[0]!.n
+      let locked = () => {}
+      const isLocked = new Promise<void>((resolve) => (locked = resolve))
+      const held = w.t.admin.begin(async (sql) => {
+        await sql`select 1 from workspace_repositories where workspace_id = ${two.ws} and repository_id = ${first} for update`
+        locked()
+        await free
+      })
+      await isLocked
+      const page = api.call(P.viewer, 'GET', projectPath('code-repositories', two.id))
+      await until(waiting, (n) => n >= 1, 'the page to write')
+      // the second comes first now: its row is written before the one that the page waits for
+      const change = runners.setAgentWorkspaceRepositories(A, two.ws, [second], [first])
+      await until(waiting, (n) => n >= 2, 'the change to write')
+      release()
+      await held
+      expect(await change).toEqual({ added: [], removed: [] })
+      expect((await page).status).toBe(200)
+    } finally {
+      release()
+      repos = all
+    }
+  })
+
   test('the switch off, a removed repository, a project whose agent never ran; another organisation and signed out see nothing', async () => {
     await setFlag(false)
     try {
