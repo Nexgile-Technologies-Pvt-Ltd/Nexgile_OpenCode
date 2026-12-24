@@ -257,12 +257,17 @@ export function decodeSource(bytes: Uint8Array, codePage?: CodePage | null): Dec
     const page = decodeEbcdic(bytes, codePage)
     if (page !== null) return { text: page, charset: codePage }
   }
-  if (looksLikeEbcdic(bytes)) return null
+  // A Japanese text with full-width spaces (0x81 0x40) has EBCDIC's space in every line; its lines end as in ASCII
+  const japanese = () => {
+    const read = strictly('shift_jis', bytes)
+    return read !== null && isJapanese(read) ? ({ text: read, charset: 'shift_jis' } as const) : null
+  }
+  if (looksLikeEbcdic(bytes)) return bytes.includes(0x0a) ? japanese() : null
   if (isBrokenUtf8(bytes)) return { text: new TextDecoder().decode(bytes), charset: 'utf-8' }
   const chinese = isChinese(bytes) ? strictly('gb18030', bytes) : null
   if (chinese !== null) return { text: chinese, charset: 'gb18030' }
-  const japanese = strictly('shift_jis', bytes)
-  if (japanese !== null && isJapanese(japanese)) return { text: japanese, charset: 'shift_jis' }
+  const inShiftJis = japanese()
+  if (inShiftJis) return inShiftJis
   const latin = new TextDecoder('windows-1252').decode(bytes)
   if (!readsAsText(latin) && latin.length >= 32) return null
   return { text: latin, charset: bytes.some(byte => ONLY_ISO.has(byte)) ? 'iso-8859-1' : 'windows-1252' }

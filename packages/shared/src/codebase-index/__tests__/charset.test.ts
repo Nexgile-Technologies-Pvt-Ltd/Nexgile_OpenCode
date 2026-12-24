@@ -49,6 +49,9 @@ describe('the character set of a source file (CIX-9)', () => {
     // 保険料を計算する (premium is worked out), then ﾃﾞｰﾀ in half-width kana
     const line = [0x95, 0xdb, 0x8c, 0xaf, 0x97, 0xbf, 0x82, 0xf0, 0x8c, 0x76, 0x8e, 0x5a, 0x82, 0xb7, 0x82, 0xe9]
     expect(decodeSource(bytes('// ', line, '\nint premium;\n'))).toEqual({ text: '// 保険料を計算する\nint premium;\n', charset: 'shift_jis' })
+    // Full-width spaces and small kana end in 0x40, the space of EBCDIC
+    const indented = [0x81, 0x40, 0x83, 0x74, 0x83, 0x40, 0x83, 0x43, 0x83, 0x8b, 0x81, 0x40, 0x92, 0x78, 0x89, 0x84]
+    expect(decodeSource(bytes(indented, '\r\n', indented, '\r\n'))).toEqual({ text: '　ファイル　遅延\r\n'.repeat(2), charset: 'shift_jis' })
     expect(decodeSource(bytes('* ', [0xc3, 0xde, 0xb0, 0xc0, 0xc3, 0xde, 0xb0, 0xc0], '\n'))).toEqual({ text: '* ﾃﾞｰﾀﾃﾞｰﾀ\n', charset: 'shift_jis' })
   })
 
