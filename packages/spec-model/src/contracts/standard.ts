@@ -185,6 +185,11 @@ function reduce(standard: Loaded, errors: readonly OutputUnit[], root: JsonObjec
     if (error.keyword === 'required') {
       const name = NAMED.exec(error.error)?.[1] ?? '';
       if (name === '' || (name === '$ref' && objectOf(valueAt(keys)) === null)) continue;
+      if (name === 'default' && keys.at(-1) === 'responses') {
+        // OpenAPI 3.1 and 3.2 write "at least one answer" as "a default when there is no status"
+        add(`other ${at}`, { keys, code: 'CONTRACT_STANDARD', message: 'This does not follow the standard (minProperties).', values: { rule: 'minProperties', name: 'responses' } });
+        continue;
+      }
       const group = either.get(error);
       const known = group ? said.get(`required ${group}`) : undefined;
       if (known) {
@@ -238,7 +243,7 @@ function reduce(standard: Loaded, errors: readonly OutputUnit[], root: JsonObjec
       add(`value ${at}`, { keys, code: 'CONTRACT_PATTERN', message: `"${value}" does not have the form that is needed here.`, values: { value } });
       continue;
     }
-    add(`other ${at}`, { keys, code: 'CONTRACT_STANDARD', message: `This does not follow the standard (${error.keyword}).`, values: { rule: error.keyword } });
+    add(`other ${at}`, { keys, code: 'CONTRACT_STANDARD', message: `This does not follow the standard (${error.keyword}).`, values: { rule: error.keyword, name: short(keys.findLast((key) => !/^\d+$/.test(key)) ?? 'openapi') } });
   }
 
   // a count (`minProperties`) beside a missing field says the same thing again

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { checkContract } from '../check.ts';
+import { contractFindings } from '../findings.ts';
 import { contractFilesIn, refsOf } from '../refs.ts';
 import { contractNameFor, contractPath, isContractName, readContractRef } from '../files.ts';
 import { largeContract } from './large.ts';
@@ -207,6 +208,19 @@ describe('a hostile file', () => {
     expect(({} as { polluted?: boolean }).polluted).toBeUndefined();
     expect(Object.keys(root!)).toEqual(['openapi', '__proto__', 'constructor']);
     expect(Object.getPrototypeOf(root)).toBe(Object.prototype);
+  });
+});
+
+describe('the sentence of a rule of the standard', () => {
+  const words = (text: string) => contractFindings('a.openapi.yaml', check(text).problems).map((f) => [f.messageKey, f.values?.name, f.line]);
+
+  const OLD = HEAD.replace('3.1.0', '3.0.3');
+
+  it('names what is empty, twice or not an allowed number, not the keyword of the schema', () => {
+    expect(words(`${HEAD}paths:\n  /c:\n    get:\n      responses: {}\n`)).toEqual([['specs.contracts.problems.CONTRACT_STANDARD_EMPTY', 'responses', 6]]);
+    expect(words(`${OLD}paths:\n  /c:\n    get:\n      responses: {}\n`)).toEqual([['specs.contracts.problems.CONTRACT_STANDARD_EMPTY', 'responses', 6]]);
+    expect(words(`${OLD}paths: {}\ncomponents:\n  schemas:\n    A: {type: string, maxLength: -1}\n`)).toEqual([['specs.contracts.problems.CONTRACT_STANDARD_NUMBER', 'maxLength', 6]]);
+    expect(words(`${OLD}paths: {}\ncomponents:\n  schemas:\n    A: {type: object, required: [a, a]}\n`)).toEqual([['specs.contracts.problems.CONTRACT_STANDARD_TWICE', 'required', 6]]);
   });
 });
 

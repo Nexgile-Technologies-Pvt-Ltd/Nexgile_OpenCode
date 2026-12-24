@@ -11,11 +11,27 @@ export const CONTRACT_NOT_CHECKED = 'CONTRACT_NOT_CHECKED';
 /** The code of the finding that says a contract was not checked because it reaches too many other contracts. */
 export const CONTRACT_TOO_MANY_FILES = 'CONTRACT_TOO_MANY_FILES';
 
+/** The rules of the standard that have a sentence of their own: a keyword of a JSON schema says nothing to who writes an API. */
+const STANDARD_WORDS = {
+  minProperties: 'EMPTY',
+  minItems: 'EMPTY',
+  minLength: 'EMPTY',
+  maxProperties: 'TOO_MANY',
+  maxItems: 'TOO_MANY',
+  uniqueItems: 'TWICE',
+  minimum: 'NUMBER',
+  maximum: 'NUMBER',
+  exclusiveMinimum: 'NUMBER',
+  exclusiveMaximum: 'NUMBER',
+  multipleOf: 'NUMBER',
+} as const;
+
 /** The web app's words of a problem (`specs.contracts.problems.*`): its code, with one of its own where a code has two sentences. */
 function wordsOf({ code, values }: ContractProblem): string {
   if (code === 'CONTRACT_REQUIRED' && values.oneOf) return `${code}_ONE_OF`;
   if (code === 'CONTRACT_PATTERN' && values.path) return `${code}_PATH`;
   if (code === 'CONTRACT_PATH_PARAMETER' && values.declared) return `${code}_UNUSED`;
+  if (code === 'CONTRACT_STANDARD' && typeof values.rule === 'string' && Object.hasOwn(STANDARD_WORDS, values.rule)) return `${code}_${STANDARD_WORDS[values.rule as keyof typeof STANDARD_WORDS]}`;
   return code;
 }
 
