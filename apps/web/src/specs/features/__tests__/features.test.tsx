@@ -122,8 +122,8 @@ describe('the Features page', () => {
     expect(chosen).toContain('aria-label="Rename Saved cards"')
     expect(chosen).toContain('aria-label="Delete Saved cards"')
     expect(chosen).toContain('aria-label="Move Saved cards up"')
-    expect(chosen).toContain('aria-label="Move Saved cards under the feature before it"')
-    expect(chosen).toContain('aria-label="Move Saved cards one level up"')
+    expect(chosen).toContain('aria-label="In: move Saved cards under the feature before it"')
+    expect(chosen).toContain('aria-label="Out: move Saved cards one level up"')
     expect(chosen).toMatch(/aria-selected="true"[^>]*data-feature-row="saved-cards"/)
     // the moves are the Tree view's
     expect(list({ selected: NODES[1], view: 'az' })).not.toContain('data-feature-move')
