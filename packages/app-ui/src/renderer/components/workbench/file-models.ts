@@ -24,9 +24,18 @@ export interface FileEntry {
   savedVersionId: number
   /** The file changed on disk while it had unsaved edits */
   changedOnDisk: boolean
+  /** The file's character set as people write it, when it is not plain UTF-8 */
+  charset?: string
+  /** The file holds broken characters, so a save would change more than what was edited */
+  readOnly?: boolean
 }
 
-export type SaveOutcome = { status: 'saved' } | { status: 'conflict' } | { status: 'error'; message: string }
+export type SaveOutcome =
+  | { status: 'saved' }
+  | { status: 'conflict' }
+  /** Nothing was written: the file's character set does not have these characters */
+  | { status: 'characters'; charset: string; characters: string[] }
+  | { status: 'error'; message: string }
 
 type Loader = (path: string) => Promise<WorkbenchTextFile>
 type Writer = typeof window.electronAPI.workbenchWriteTextFile
@@ -104,6 +113,8 @@ class FileModelStore {
   private applyFile(entry: FileEntry, file: WorkbenchTextFile): void {
     entry.mtimeMs = file.mtimeMs
     entry.eol = file.eol
+    entry.charset = file.charset
+    entry.readOnly = file.readOnly === true
     entry.changedOnDisk = false
     if (file.binary || file.tooLarge) {
       entry.status = file.binary ? 'binary' : 'tooLarge'
@@ -175,6 +186,7 @@ class FileModelStore {
     const versionAtSave = entry.model.getAlternativeVersionId()
     try {
       const result = await this.write(path, entry.model.getValue(), entry.eol, { expectedMtimeMs: entry.mtimeMs, force: options.force })
+      if (!result.ok && !result.conflict) return { status: 'characters', charset: result.charset, characters: result.characters }
       if (!result.ok) {
         entry.changedOnDisk = true
         this.emit()

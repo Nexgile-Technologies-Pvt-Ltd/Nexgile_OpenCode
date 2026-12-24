@@ -33,6 +33,25 @@ Larger files go through the platform's storage instead (below, "Large files").
   larger. Export fewer slides or pages at a time.
 - Anything shown in a frame (a creation, a page, a preview) can be at most 20 MB; a file stops earlier, at the read limit.
 
+## Files that are not UTF-8
+
+A source from before UTF-8 (a Java properties file, a COBOL copybook, a Windows resource file) keeps the character set it is
+in. Which one that is comes from its bytes: Windows-1252, ISO 8859-1, UTF-16, Shift JIS, GB18030, or UTF-8 with a byte order
+mark. The app, on the desktop and in the browser, treats such a file like this:
+
+| Where | What happens |
+|---|---|
+| The editor | Shows the text and names the character set in the status bar. **Save** writes the file back in it. |
+| A character the set does not have | Nothing is saved, and the notice names the set and the characters. |
+| A file with characters that are broken already | Opens to read only, with a notice: a save would change them. |
+| Search | Finds the lines. A search text with letters outside ASCII is only found in UTF-8 and UTF-16 files. |
+| Replace | Writes the replacement in the file's set, or leaves the file alone and says so. |
+| Source Control, previews | Show the text in the file's own set. |
+| The agent | Reads the text and is told the set. An edit keeps the set; one that would lose a character is refused. |
+
+EBCDIC is not among them: such a file is shown as binary. A project can name its code page for
+[the code index](code-index.md), which then reads it.
+
 ## Large files
 
 A file larger than one answer travels between your browser and the workspace's runner through the platform's object

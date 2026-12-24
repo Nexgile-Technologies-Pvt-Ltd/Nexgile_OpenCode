@@ -15,6 +15,7 @@ import type {
   SourceControlStatusResult,
   SourceControlSyncResult,
 } from '@nexgile/shared/protocol'
+import { readTextBytes } from '@nexgile/shared/utils/text-file'
 import { git, gitOrThrow, NETWORK_TIMEOUT_MS } from './git-exec'
 import { parsePorcelainV2, toStatus } from './status'
 
@@ -201,11 +202,11 @@ interface Side {
   tooLarge?: boolean
 }
 
-function side(text: string): Side {
-  if (text.length > MAX_DIFF_FILE_BYTES) return { text: '', tooLarge: true }
-  // git's own heuristic: a NUL byte in the first 8000 bytes means binary
-  if (text.slice(0, 8000).includes('\0')) return { text: '', binary: true }
-  return { text }
+function side(bytes: Buffer): Side {
+  if (bytes.length > MAX_DIFF_FILE_BYTES) return { text: '', tooLarge: true }
+  // In the file's own character set, as the editor shows it
+  const read = readTextBytes(bytes)
+  return read ? { text: read.text } : { text: '', binary: true }
 }
 
 /** A blob from the repository (`HEAD:path`, `:path` for the index); empty when it does not exist. */
@@ -217,7 +218,7 @@ async function blob(root: string, spec: string): Promise<Side> {
     if (/maxBuffer/i.test(run.stderr)) return { text: '', tooLarge: true }
     return { text: '' }
   }
-  return side(run.stdout)
+  return side(run.bytes)
 }
 
 async function workingFile(root: string, path: string): Promise<Side> {
@@ -225,7 +226,7 @@ async function workingFile(root: string, path: string): Promise<Side> {
     const info = await stat(join(root, path))
     if (!info.isFile()) return { text: '' }
     if (info.size > MAX_DIFF_FILE_BYTES) return { text: '', tooLarge: true }
-    return side(await readFile(join(root, path), 'utf8'))
+    return side(await readFile(join(root, path)))
   } catch {
     return { text: '' }
   }

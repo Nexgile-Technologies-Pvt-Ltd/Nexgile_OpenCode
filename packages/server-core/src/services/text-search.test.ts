@@ -206,6 +206,27 @@ describe('replaceText', () => {
     expect(readFileSync(join(root, 'a.txt'), 'utf8')).toBe('xx foo foo\n')
   })
 
+  it("writes a replacement in the file's own character set, or leaves the file alone", async () => {
+    const root = folder({ 'plain.txt': 'groesse\n' })
+    const latin = join(root, 'latin.properties')
+    writeFileSync(latin, Buffer.from('a=Pr\xfcfung groesse\nb=groesse \xe4\n', 'latin1'))
+    const result = await replaceText(rgPath, { root, query: 'groesse', replacement: 'Größe' })
+    expect(result.totalReplacements).toBe(3)
+    expect(readFileSync(latin)).toEqual(Buffer.from('a=Pr\xfcfung Gr\xf6\xdfe\nb=Gr\xf6\xdfe \xe4\n', 'latin1'))
+    expect(readFileSync(join(root, 'plain.txt'), 'utf8')).toBe('Größe\n')
+
+    const found = await search(root, 'Gr')
+    expect(found.files.find(f => f.path === latin)!.matches[0]).toMatchObject({ line: 1, column: 11, before: 'a=Prüfung ', after: 'öße' })
+
+    const before = readFileSync(latin)
+    const group = await replaceText(rgPath, { root, query: 'a=((?-u:\\S)+)', isRegex: true, replacement: '$1=a' })
+    expect(group.skipped.map(s => s.reason)).toEqual(['characters'])
+    expect(readFileSync(latin)).toEqual(before)
+    const refused = await replaceText(rgPath, { root, query: 'a=', replacement: '日=' })
+    expect(refused.skipped).toEqual([{ path: latin, reason: 'characters', message: 'Windows-1252' }])
+    expect(readFileSync(latin)).toEqual(before)
+  })
+
   it('skips files with unsaved edits in the editor', async () => {
     const root = folder({ 'open.txt': 'foo\n', 'closed.txt': 'foo\n' })
     const result = await replaceText(rgPath, { root, query: 'foo', replacement: 'bar', skipPaths: [join(root, 'open.txt')] })

@@ -109,7 +109,8 @@ export interface WorkbenchReplaceFileResult {
   lines: WorkbenchReplaceLinePreview[]
 }
 
-export type WorkbenchReplaceSkipReason = 'unsaved' | 'changed' | 'outsideRoot' | 'error'
+/** `characters`: the file's character set does not have a character of the replacement (`message` names the set) */
+export type WorkbenchReplaceSkipReason = 'unsaved' | 'changed' | 'outsideRoot' | 'characters' | 'error'
 
 export interface WorkbenchReplaceResult {
   files: WorkbenchReplaceFileResult[]

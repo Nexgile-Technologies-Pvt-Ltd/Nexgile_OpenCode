@@ -202,6 +202,7 @@ export function StatusBar({ sessionId, onToggleSourceControl }: StatusBarProps) 
               {t('statusBar.cursor', { line: file.line, column: file.column })}
               {file.selected > 0 && ` ${t('statusBar.selected', { count: file.selected })}`}
             </span>
+            {file.charset && <span className={ITEM} title={t('statusBar.charset', { charset: file.charset })} data-testid="status-bar-charset">{file.charset}</span>}
             <span className={ITEM} data-testid="status-bar-language">{languageName(file.languageId)}</span>
           </>
         )}

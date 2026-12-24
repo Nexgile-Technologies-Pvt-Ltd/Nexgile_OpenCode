@@ -30,6 +30,7 @@ import { getWorkspaceAllowedDirs, validateFilePath } from '../utils'
 import { carryProjectMcpApproval, projectRootOfMcpFile, readProjectMcpState } from '@nexgile/shared/mcp-config/project-files'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { getExplorerStatus, readExplorerDirectory } from '../../services/explorer'
+import { formLabel, missingCharacters, readTextBytes, UTF8, writeTextBytes } from '@nexgile/shared/utils/text-file'
 import type { HandlerDeps } from '../handler-deps'
 import type { RequestContext as HandlerContext } from '../../transport/types'
 
@@ -70,21 +71,50 @@ export function decodeTextFile(path: string, buffer: Buffer, mtimeMs: number): W
   if (size > WORKBENCH_MAX_TEXT_BYTES) {
     return { path, content: '', mtimeMs, size, tooLarge: true, eol: 'LF' }
   }
-  // A NUL byte in the first 8 KB is the same heuristic git uses for "binary".
-  const head = buffer.subarray(0, 8192)
-  if (head.includes(0)) {
-    return { path, content: '', mtimeMs, size, binary: true, eol: 'LF' }
+  const read = readTextBytes(buffer)
+  if (!read) return { path, content: '', mtimeMs, size, binary: true, eol: 'LF' }
+  const charset = formLabel(read.form)
+  return {
+    path,
+    content: read.text,
+    mtimeMs,
+    size,
+    eol: mostLineEnds(read.text),
+    ...(charset ? { charset } : {}),
+    ...(read.exact ? {} : { readOnly: true as const }),
   }
-  let content = buffer.toString('utf-8')
-  if (content.charCodeAt(0) === 0xfeff) content = content.slice(1)
-  const eol = /\r\n/.test(content) ? 'CRLF' : 'LF'
-  return { path, content, mtimeMs, size, eol }
+}
+
+/** The line ends that most lines have: one stray line must not change all the others at the next save. */
+function mostLineEnds(text: string): 'LF' | 'CRLF' {
+  const windows = text.split('\r\n').length - 1
+  return windows > 0 && windows * 2 >= text.split('\n').length - 1 ? 'CRLF' : 'LF'
 }
 
 /** Convert editor text (always LF in Monaco's model value when eol is LF) to the file's style. */
 export function encodeTextForEol(content: string, eol: 'LF' | 'CRLF' | undefined): string {
   if (eol !== 'CRLF') return content
   return content.replace(/\r?\n/g, '\r\n')
+}
+
+/**
+ * Saves the editor's text over the file (inside the caller's folders already), or says why not. The file keeps its
+ * character set, its byte order mark and its line ends; a new one is plain UTF-8. Exported for tests.
+ */
+export async function writeWorkbenchTextFile(path: string, content: string, eol?: 'LF' | 'CRLF', options?: WorkbenchWriteOptions): Promise<WorkbenchWriteResult> {
+  const current = await stat(path).catch(() => null)
+  // A file that changed on disk after the editor loaded it: don't overwrite silently.
+  if (options?.expectedMtimeMs != null && !options.force && current && Math.abs(current.mtimeMs - options.expectedMtimeMs) > 1) {
+    return { ok: false, conflict: true, mtimeMs: current.mtimeMs }
+  }
+  const before = current ? readTextBytes(await readFile(path)) : null
+  const form = before?.form ?? UTF8
+  const characters = missingCharacters(content, form)
+  if (characters.length > 0 || before?.exact === false) return { ok: false, conflict: false, charset: formLabel(form) ?? 'UTF-8', characters }
+  await mkdir(dirname(path), { recursive: true })
+  await writeFile(path, writeTextBytes(encodeTextForEol(content, eol), form))
+  const info = await stat(path)
+  return { ok: true, mtimeMs: info.mtimeMs, size: info.size }
 }
 
 export interface ListFilesOptions {
@@ -207,19 +237,11 @@ export function registerWorkbenchHandlers(server: RpcServer, deps: HandlerDeps):
     RPC_CHANNELS.workbench.WRITE_TEXT_FILE,
     async (ctx, path: string, content: string, eol?: 'LF' | 'CRLF', options?: WorkbenchWriteOptions): Promise<WorkbenchWriteResult> => {
       const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, callerWorkspaceId(ctx, deps)))
-      if (options?.expectedMtimeMs != null && !options.force) {
-        const current = await stat(safePath).catch(() => null)
-        // A file that changed on disk after the editor loaded it: don't overwrite silently.
-        if (current && Math.abs(current.mtimeMs - options.expectedMtimeMs) > 1) {
-          return { ok: false, conflict: true, mtimeMs: current.mtimeMs }
-        }
-      }
       // The user's own edit of a project's .nexgile/mcp.json keeps its approval (MCP-03).
       const mcpProjectRoot = projectRootOfMcpFile(safePath)
       const mcpBefore = mcpProjectRoot ? readProjectMcpState(mcpProjectRoot) : null
-      await mkdir(dirname(safePath), { recursive: true })
-      await writeFile(safePath, encodeTextForEol(content, eol), 'utf-8')
-      const info = await stat(safePath)
+      const saved = await writeWorkbenchTextFile(safePath, content, eol, options)
+      if (!saved.ok) return saved
       log.info('[workbench] saved', safePath)
       if (mcpProjectRoot && mcpBefore) {
         try {
@@ -230,7 +252,7 @@ export function registerWorkbenchHandlers(server: RpcServer, deps: HandlerDeps):
           log.warn('[workbench] project MCP sync after save failed:', error)
         }
       }
-      return { ok: true, mtimeMs: info.mtimeMs, size: info.size }
+      return saved
     },
   )
 

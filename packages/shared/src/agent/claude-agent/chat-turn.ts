@@ -636,6 +636,7 @@ export async function* chatTurn(
               shellProfile: this.shellProfile ? { profile: this.shellProfile, wrapBash: true } : undefined,
               // Variables hooks keep for the agent's commands (CLAUDE_ENV_FILE)
               hookEnvDir: this.hooksJson.envFileDir(),
+              fileToolsWriteUtf8: true,
               // Plan asks only where someone can answer (automations and task runs refuse instead)
               canAsk: () => isAttended(this.guardedModeCheck),
               onDebug: (msg) => this.onDebug?.(msg),

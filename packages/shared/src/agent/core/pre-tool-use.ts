@@ -71,6 +71,7 @@ import { collectShellCommands, commandBaseName } from './shell-commands.ts';
 import type { PermissionRule } from '../mode-types.ts';
 import { applyCommandTimeout, type CommandTimeoutContext } from './command-timeout.ts';
 import { wrapCommandForBashHost, type TerminalProfile } from '../../terminal/profiles.ts';
+import { charsetBlockReason } from './charset-guard.ts';
 import { checkToolAgainstAgentIgnore } from './ignore-guard.ts';
 import { readScopeRefusal } from './read-scope.ts';
 import { isComputerUseToolName } from '../../computer-use/types.ts';
@@ -736,6 +737,8 @@ export interface PreToolUseInput {
    * Pi applies them in its shell tool instead and leaves this unset.
    */
   hookEnvDir?: string;
+  /** Claude: its file tools write every file as UTF-8, so they do not write one in another character set (charset-guard.ts) */
+  fileToolsWriteUtf8?: boolean;
   /** Set by `checkDevServerCall`: this Bash call is the command a `dev_server` start runs */
   devServerStart?: boolean;
   /**
@@ -1362,6 +1365,10 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   } catch (error) {
     onDebug?.(`Agent ignore check failed: ${error instanceof Error ? error.message : String(error)}`);
   }
+
+  // 5a3. A file that is not UTF-8 would lose its characters in Claude's own Edit and Write
+  const charsetBlock = ctx.fileToolsWriteUtf8 ? charsetBlockReason(toolName, currentInput, workingDirectory) : null;
+  if (charsetBlock) return { type: 'block', reason: charsetBlock };
 
   // 5b. Config-domain Bash guard (block direct labels/automations path operations unless using craft-agent)
   if (FEATURE_FLAGS.craftAgentsCli && toolName === 'Bash') {

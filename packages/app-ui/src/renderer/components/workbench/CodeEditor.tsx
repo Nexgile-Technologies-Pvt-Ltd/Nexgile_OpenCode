@@ -111,6 +111,10 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
       toast.warning(t('workbench.saveConflict'), {
         action: { label: t('workbench.overwrite'), onClick: () => { void fileModels.save(target, { force: true }) } },
       })
+    } else if (outcome.status === 'characters') {
+      toast.error(outcome.characters.length > 0
+        ? t('workbench.saveCharacters', { charset: outcome.charset, characters: outcome.characters.join(' ') })
+        : t('workbench.brokenCharacters'))
     } else if (outcome.status === 'error') {
       toast.error(t('workbench.saveFailed', { error: outcome.message }))
     }
@@ -168,8 +172,8 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
 
   // Editor settings (editor-settings.json) apply live, per the file's language
   React.useEffect(() => {
-    editorRef.current?.updateOptions({ ...(options.editor as monaco.editor.IEditorOptions), readOnly: isReadOnlyWorkbenchPath(path) })
-  }, [options.editor, path])
+    editorRef.current?.updateOptions({ ...(options.editor as monaco.editor.IEditorOptions), readOnly: isReadOnlyWorkbenchPath(path) || entry?.readOnly === true })
+  }, [options.editor, path, entry?.readOnly])
   const model = entry?.status === 'ready' ? entry.model : null
   React.useEffect(() => {
     if (!model || model.isDisposed()) return
@@ -220,7 +224,7 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
       if (previous === loaded.model) return
       if (previous) viewStates.set(`${groupId}:${previous.uri.fsPath}`, editor.saveViewState())
       editor.setModel(loaded.model)
-      editor.updateOptions({ readOnly: isReadOnlyWorkbenchPath(path) })
+      editor.updateOptions({ readOnly: isReadOnlyWorkbenchPath(path) || loaded.readOnly === true })
       const state = viewStates.get(`${groupId}:${path}`)
       if (state) editor.restoreViewState(state)
       const reveal = takeReveal(path)
@@ -268,6 +272,7 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
         line: position?.lineNumber ?? 1,
         column: position?.column ?? 1,
         selected,
+        charset: entry.charset,
       })
     }
     publishCursor()
@@ -279,7 +284,7 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
       clearActiveEditor(info)
       clearActiveFile(info)
     }
-  }, [isActiveGroup, path, entry?.status, entry?.languageId])
+  }, [isActiveGroup, path, entry?.status, entry?.languageId, entry?.charset])
 
   // "Go to this position" for the file this editor already shows (the problems list)
   React.useEffect(() => {
@@ -305,6 +310,9 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
           <button type="button" className="underline" onClick={() => { void fileModels.reload(path) }}>{t('workbench.reloadFromDisk')}</button>
           <button type="button" className="underline" onClick={() => { void save(true) }}>{t('workbench.keepMine')}</button>
         </div>
+      )}
+      {status === 'ready' && entry?.readOnly && (
+        <div role="status" className="px-3 py-1.5 text-xs bg-info-tint text-foreground border-b border-separator">{t('workbench.brokenCharacters')}</div>
       )}
       <div ref={containerRef} className={status === 'ready' ? 'flex-1 min-h-0' : 'hidden'} />
       {status !== 'ready' && (

@@ -11,7 +11,7 @@
 export interface WorkbenchTextFile {
   /** Absolute path that was read (symlinks resolved) */
   path: string
-  /** UTF-8 text; empty when `binary` or `tooLarge` */
+  /** The text; empty when `binary` or `tooLarge` */
   content: string
   /** Modification time, used to detect changes made on disk (by the agent or other tools) */
   mtimeMs: number
@@ -20,8 +20,12 @@ export interface WorkbenchTextFile {
   binary?: boolean
   /** The file is larger than WORKBENCH_MAX_TEXT_BYTES; the editor shows a notice instead */
   tooLarge?: boolean
-  /** Line ending style found in the file, preserved on save */
+  /** Line ending style of most of the file's lines, preserved on save */
   eol: 'LF' | 'CRLF'
+  /** The character set as people write it, for a file that is not plain UTF-8. A save keeps it. */
+  charset?: string
+  /** Saving would change bytes nobody edited (characters that are broken in the file): the editor shows it read-only */
+  readOnly?: true
 }
 
 /** Options for saving a file from the editor. */
@@ -39,6 +43,8 @@ export interface WorkbenchWriteOptions {
 export type WorkbenchWriteResult =
   | { ok: true; mtimeMs: number; size: number }
   | { ok: false; conflict: true; mtimeMs: number }
+  /** Nothing was written: the file's character set does not have these characters */
+  | { ok: false; conflict: false; charset: string; characters: string[] }
 
 /** Largest file the editor opens as text (bytes). */
 export const WORKBENCH_MAX_TEXT_BYTES = 5 * 1024 * 1024

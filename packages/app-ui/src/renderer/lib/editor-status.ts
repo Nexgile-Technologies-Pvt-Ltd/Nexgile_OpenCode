@@ -18,6 +18,8 @@ export interface ActiveFileStatus {
   column: number
   /** Characters selected (0 without a selection) */
   selected: number
+  /** The file's character set, when it is not plain UTF-8 */
+  charset?: string
 }
 
 export type ProblemSeverity = 'error' | 'warning' | 'info'
@@ -91,7 +93,7 @@ export function setActiveFile(owner: object, status: ActiveFileStatus): void {
   activeOwner = owner
   const prev = activeFile
   if (prev && prev.path === status.path && prev.languageId === status.languageId && prev.line === status.line
-    && prev.column === status.column && prev.selected === status.selected) return
+    && prev.column === status.column && prev.selected === status.selected && prev.charset === status.charset) return
   activeFile = status
   publish()
 }

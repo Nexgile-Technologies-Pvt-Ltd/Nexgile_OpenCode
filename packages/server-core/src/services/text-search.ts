@@ -25,6 +25,7 @@ import {
   type WorkbenchSearchResult,
 } from '@nexgile/shared/protocol'
 import { isSensitivePath, validateFilePath } from '../handlers/utils'
+import { decodeBytes, formLabel, missingCharacters, readTextBytes, UTF8, writeTextBytes } from '@nexgile/shared/utils/text-file'
 
 /** Hard ceilings, whatever the client asks for. */
 const HARD_MAX_RESULTS = 20_000
@@ -50,7 +51,8 @@ export interface TextSearchControl {
 /** A match with what replace needs and the client never sees. */
 interface FoundMatch extends WorkbenchSearchMatch {
   byteStart: number
-  byteLength: number
+  /** The bytes that matched, to see whether the file still has them */
+  matched: Buffer
   /** The whole line, without its line ending */
   lineText: string
   /** Position among ripgrep's matches on the line (empty ones included) */
@@ -243,8 +245,13 @@ interface RgMatchData {
   submatches: Array<{ match: RgText; start: number; end: number }>
 }
 
-function utf16Length(bytes: Buffer, end: number): number {
-  return bytes.subarray(0, end).toString('utf8').length
+/** ripgrep gives a line that is not UTF-8 as base64. Such a line (Windows-1252, Shift JIS…) is read in its own character set. */
+function lineOf(text: RgText | undefined): { bytes: Buffer; decode: (bytes: Buffer) => string } | null {
+  if (text?.text != null) return { bytes: Buffer.from(text.text, 'utf8'), decode: bytes => bytes.toString('utf8') }
+  if (text?.bytes == null) return null
+  const bytes = Buffer.from(text.bytes, 'base64')
+  const charset = readTextBytes(bytes)?.form.charset ?? 'utf-8'
+  return { bytes, decode: part => decodeBytes(part, charset) }
 }
 
 function previewBefore(text: string): string {
@@ -256,19 +263,20 @@ function previewAfter(text: string): string {
   return text.length > PREVIEW_AFTER ? `${text.slice(0, PREVIEW_AFTER)}…` : text
 }
 
-/** Turn one ripgrep `match` message into matches (non-empty ones; JSON-safe text only). */
+/** Turn one ripgrep `match` message into matches (non-empty ones). */
 function parseMatch(data: RgMatchData): FoundMatch[] {
-  const rawLine = data.lines?.text
-  if (rawLine == null) return []
-  const lineBytes = Buffer.from(rawLine, 'utf8')
+  const line = lineOf(data.lines)
+  if (!line) return []
+  const rawLine = line.decode(line.bytes)
   // The editor drops a UTF-8 byte order mark, so columns on line 1 start after it.
   const bom = data.line_number === 1 && rawLine.charCodeAt(0) === 0xfeff ? 1 : 0
   const lineText = rawLine.replace(/\r?\n$/, '').slice(bom)
   const out: FoundMatch[] = []
   for (const [subIndex, sub] of (data.submatches ?? []).entries()) {
-    const text = sub.match?.text
-    if (text == null || sub.end <= sub.start) continue
-    const start = utf16Length(lineBytes, sub.start) - bom
+    if (sub.end <= sub.start) continue
+    const matched = line.bytes.subarray(sub.start, sub.end)
+    const text = line.decode(matched)
+    const start = line.decode(line.bytes.subarray(0, sub.start)).length - bom
     out.push({
       line: data.line_number,
       column: start + 1,
@@ -277,7 +285,7 @@ function parseMatch(data: RgMatchData): FoundMatch[] {
       before: previewBefore(lineText.slice(0, start)),
       after: previewAfter(lineText.slice(start + text.length)),
       byteStart: data.absolute_offset + sub.start,
-      byteLength: sub.end - sub.start,
+      matched,
       lineText,
       subIndex,
     })
@@ -412,7 +420,7 @@ async function attachReplacements(
 }
 
 function publicMatch(match: FoundMatch): WorkbenchSearchMatch {
-  const { byteStart: _b, byteLength: _l, lineText: _t, subIndex: _i, ...rest } = match
+  const { byteStart: _b, matched: _m, lineText: _t, subIndex: _i, ...rest } = match
   return rest
 }
 
@@ -555,18 +563,27 @@ export async function replaceText(rgPath: string, request: WorkbenchReplaceReque
       const before = await stat(file.path)
       const buffer = await readFile(file.path)
       const usable = file.matches.filter(m =>
-        m.replacement != null && buffer.subarray(m.byteStart, m.byteStart + m.byteLength).toString('utf8') === m.text)
+        m.replacement != null && buffer.subarray(m.byteStart, m.byteStart + m.matched.length).equals(m.matched))
       // The file changed after ripgrep read it: leave it alone rather than patch stale offsets.
       if (usable.length !== file.matches.length) {
         result.skipped.push({ path: file.path, reason: 'changed' })
+        continue
+      }
+      // A replacement goes into the file in the file's own character set
+      const form = usable.some(m => /[^\x00-\x7f]/.test(m.replacement!)) ? readTextBytes(buffer)?.form ?? UTF8 : UTF8
+      const replacements = usable.map(m => m.replacement!).join('')
+      // A group of a regex that matched characters outside UTF-8 comes back from ripgrep without them
+      const lost = replacements.includes('\ufffd') && !request.replacement.includes('\ufffd')
+      if (lost || missingCharacters(replacements, form).length > 0) {
+        result.skipped.push({ path: file.path, reason: 'characters', message: formLabel(form) ?? 'UTF-8' })
         continue
       }
       const pieces: Buffer[] = []
       let cursor = 0
       for (const match of [...usable].sort((a, b) => a.byteStart - b.byteStart)) {
         if (match.byteStart < cursor) continue
-        pieces.push(buffer.subarray(cursor, match.byteStart), Buffer.from(match.replacement!, 'utf8'))
-        cursor = match.byteStart + match.byteLength
+        pieces.push(buffer.subarray(cursor, match.byteStart), writeTextBytes(match.replacement!, { ...form, mark: false }))
+        cursor = match.byteStart + match.matched.length
       }
       pieces.push(buffer.subarray(cursor))
 

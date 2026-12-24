@@ -19,6 +19,7 @@ import type { HandlerDeps } from '../handler-deps'
 import { getWorkbenchAllowedDirs } from './workbench'
 import { requestClientOpenFileDialog } from '@nexgile/server-core/transport'
 import { maxAttachmentBytes, runtimeMaxMessageBytes } from '@nexgile/shared/protocol'
+import { readTextBytes } from '@nexgile/shared/utils/text-file'
 import { writeWorkspaceUpload, type WorkspaceUploadInput } from './files-upload'
 
 export const HANDLED_CHANNELS = [
@@ -55,8 +56,9 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
     try {
       const workspaceId = ctx.workspaceId ?? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId!)
       const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, workspaceId))
-      const content = await readFile(safePath, 'utf-8')
-      return content
+      const bytes = await readFile(safePath)
+      // A source that is not UTF-8 is read in its own character set, as in the editor
+      return readTextBytes(bytes)?.text ?? bytes.toString('utf-8')
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error'
       // ENOENT is expected for optional config files (e.g. automations.json)

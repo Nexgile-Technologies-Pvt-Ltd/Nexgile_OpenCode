@@ -188,6 +188,14 @@ describe('status, staging and commits', () => {
     expect(await fileDiff(dir, 'b [glob].txt', false)).toEqual({ path: 'b [glob].txt', original: '', modified: 'two\n' })
     await expect(fileDiff(dir, '../escape.txt', false)).rejects.toThrow(/outside the repository/)
 
+    // A file that is not UTF-8 is compared in its own character set
+    writeFileSync(join(dir, 'latin.txt'), Buffer.from('Pr\xfcfung\n', 'latin1'))
+    await stage(dir, ['latin.txt'])
+    writeFileSync(join(dir, 'latin.txt'), Buffer.from('Pr\xfcfung \xe4\n', 'latin1'))
+    expect(await fileDiff(dir, 'latin.txt', false)).toEqual({ path: 'latin.txt', original: 'Prüfung\n', modified: 'Prüfung ä\n' })
+    rmSync(join(dir, 'latin.txt'))
+    await stage(dir, ['latin.txt'])
+
     // Deleting a tracked file and staging the deletion
     rmSync(join(dir, 'sub', 'c.txt'))
     await stage(dir, ['sub/c.txt'])

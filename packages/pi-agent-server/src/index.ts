@@ -21,6 +21,7 @@ import { join } from 'node:path';
 import { mkdirSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { createPortableFindTool } from './tools/find.ts';
+import { createTextEditTool, createTextReadTool, createTextWriteTool } from './tools/text-files.ts';
 
 // Pi SDK
 import {
@@ -28,10 +29,7 @@ import {
   SessionManager as PiSessionManager,
   ModelRegistry as PiModelRegistry,
   ModelRuntime as PiModelRuntime,
-  createReadToolDefinition,
   createBashToolDefinition,
-  createEditToolDefinition,
-  createWriteToolDefinition,
   createGrepToolDefinition,
   createLsToolDefinition,
   createToolSearchExtension,
@@ -767,12 +765,12 @@ async function createMainSession(): Promise<AgentSession> {
   //   - Do NOT pass tool *objects* to `tools` — names are matched as strings, so
   //     objects match nothing → zero tools active.
   const builtinDefs = [
-    withLineNumberAdvice(createReadToolDefinition(cwd)),
+    withLineNumberAdvice(createTextReadTool(cwd)),
     initConfig.shellProfile
       ? createProfileBashToolDefinition(cwd, initConfig.shellProfile, getSessionSandbox(), withHookEnvFiles)
       : createBashToolDefinition(cwd, { operations: withHookEnvFiles(createSandboxedBashOperations(getSessionSandbox())) }),
-    createEditToolDefinition(cwd),
-    createWriteToolDefinition(cwd),
+    createTextEditTool(cwd),
+    createTextWriteTool(cwd),
     createGrepToolDefinition(cwd),
     // Keep the local ripgrep search and upstream's Windows fd fallback.
     initConfig.ripgrepPath

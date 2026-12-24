@@ -14,6 +14,8 @@ export const NETWORK_TIMEOUT_MS = 180_000
 export interface GitRun {
   ok: boolean
   stdout: string
+  /** stdout as git wrote it: a file's content is not always UTF-8 */
+  bytes: Buffer
   stderr: string
   /** git is not installed (spawn ENOENT) */
   missing?: boolean
@@ -38,6 +40,7 @@ export function git(cwd: string, args: string[], options: GitRunOptions = {}): P
         timeout: options.timeoutMs ?? LOCAL_TIMEOUT_MS,
         maxBuffer: options.maxBuffer ?? 32 * 1024 * 1024,
         windowsHide: true,
+        encoding: 'buffer',
         env: {
           ...process.env,
           GIT_TERMINAL_PROMPT: '0',
@@ -48,8 +51,9 @@ export function git(cwd: string, args: string[], options: GitRunOptions = {}): P
         const missing = (error as NodeJS.ErrnoException | null)?.code === 'ENOENT'
         done({
           ok: !error,
-          stdout: String(stdout),
-          stderr: String(stderr).trim() || (error ? error.message : ''),
+          stdout: stdout.toString('utf8'),
+          bytes: stdout,
+          stderr: stderr.toString('utf8').trim() || (error ? error.message : ''),
           ...(missing ? { missing: true } : {}),
         })
       },

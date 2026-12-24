@@ -250,6 +250,10 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
     const changed = outcome.skipped.filter(s => s.reason === 'changed' || s.reason === 'error').length + (outcome.staleMatches > 0 ? 1 : 0)
     if (unsaved > 0) toast.warning(t('search.skippedUnsaved', { count: unsaved }))
     if (changed > 0) toast.warning(t('search.skippedChanged'))
+    const charsets = outcome.skipped.filter(s => s.reason === 'characters')
+    if (charsets.length > 0) {
+      toast.warning(t('search.skippedCharacters', { count: charsets.length, charset: [...new Set(charsets.map(s => s.message))].join(', ') }))
+    }
     setRefreshToken(n => n + 1)
   }
 
