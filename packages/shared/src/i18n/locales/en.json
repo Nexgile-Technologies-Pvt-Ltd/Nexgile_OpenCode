@@ -12900,7 +12900,7 @@
   "specs.cutover.run.goingBack_other": "The run goes back: {{formatted}} steps to undo, the last one first.",
   "specs.cutover.run.last": "Last: {{time}}, {{name}}. {{what}}",
   "specs.cutover.run.longer": "{{length}} longer than planned.",
-  "specs.cutover.run.noDocument": "The project has no room for another document, so this page is the record.",
+  "specs.cutover.run.noDocument": "The project has no document of it, so this page is the record.",
   "specs.cutover.run.notConnected": "Nexgile cannot be reached. What you see is from {{time}}.",
   "specs.cutover.run.onlyMine": "You can press the buttons of the steps that name you.",
   "specs.cutover.run.open": "Open it",

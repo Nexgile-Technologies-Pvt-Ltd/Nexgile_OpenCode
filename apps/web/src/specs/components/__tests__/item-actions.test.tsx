@@ -13,13 +13,19 @@ const client = { call: () => Promise.reject(new Error('no request in a render'))
 const spec: ChangeableItem = { of: 'spec', id: 's1', title: 'Rück <b> 💳' }
 const none = () => {}
 
-const actions = (allowed: string[]) => render(<ItemActions client={client} orgId="o" project={{ allowed } as unknown as SpecProjectDetail} item={spec} onRenamed={none} onDeleted={none} />)
+const actions = (allowed: string[], item = spec) => render(<ItemActions client={client} orgId="o" project={{ allowed } as unknown as SpecProjectDetail} item={item} onRenamed={none} onDeleted={none} />)
 
 describe('Rename and Delete', () => {
   test('an Editor renames, an Admin also deletes, a Viewer sees neither', () => {
     expect(actions([])).toBe('')
     expect(textOf(actions(['document.edit']))).toBe(en('specs.itemActions.rename.open'))
     expect(actions(['document.edit', 'spec.delete'])).toContain('data-item-delete="spec"')
+  })
+
+  test('a document that nobody can change is not renamed', () => {
+    const doc = (locked: boolean): ChangeableItem => ({ of: 'document', id: 'd1', title: 'The night', name: 'switch-over-2027-08-01', locked })
+    expect(textOf(actions(['document.edit', 'spec.delete'], doc(true)))).toBe(en('specs.itemActions.delete.open'))
+    expect(textOf(actions(['document.edit'], doc(false)))).toBe(en('specs.itemActions.rename.open'))
   })
 })
 

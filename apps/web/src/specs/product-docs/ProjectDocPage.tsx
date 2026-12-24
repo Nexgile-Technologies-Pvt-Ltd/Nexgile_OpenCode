@@ -141,7 +141,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
                   client={client}
                   orgId={org.orgId}
                   project={project}
-                  item={{ of: 'document', id: ready.id, title: ready.title, name: ready.name }}
+                  item={{ of: 'document', id: ready.id, title: ready.title, name: ready.name, locked: ready.lock !== 'none' }}
                   onRenamed={(renamed) => {
                     if (renamed && renamed !== ready.name) navigateShell((tab === 'design' ? designDocPath : projectDocPath)(org.slug, project.key, renamed), { replace: true })
                     else void load(true)

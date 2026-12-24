@@ -19,7 +19,8 @@ import { SpecsProblemNotice } from './parts'
 
 export type ChangeableItem =
   | { of: 'spec'; id: string; title: string }
-  | { of: 'document'; id: string; title: string; name: string }
+  /** `locked`: nobody can change it, such as the record of a switch-over (RPL-5); the server refuses a rename too. */
+  | { of: 'document'; id: string; title: string; name: string; locked?: boolean }
 
 export interface ItemActionsProps {
   client: SpecsClient
@@ -36,7 +37,7 @@ const FIELD = 'h-9 rounded-md border bg-background px-3 text-label-sm outline-no
 export function ItemActions({ client, orgId, project, item, onRenamed, onDeleted }: ItemActionsProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState<'rename' | 'delete' | null>(null)
-  const mayRename = projectAllows(project, 'document.edit')
+  const mayRename = projectAllows(project, 'document.edit') && !(item.of === 'document' && item.locked)
   const mayDelete = projectAllows(project, 'spec.delete')
   if (!mayRename && !mayDelete) return null
   return (

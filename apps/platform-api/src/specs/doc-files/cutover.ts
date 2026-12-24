@@ -41,7 +41,7 @@ export async function collectCutoverFile(env: CollectEnv, orgId: string, userId:
     },
     { userId, name: 'specs.document_files.collect_cutover' },
   )
-  const { name: title, steps } = run ? run.plan : plan
+  const { name: title, steps, timeZone } = run ? run.plan : plan
   const content: DocFileDocument = {
     text: { json: run ? { type: N.doc, content: runDocument(run, t) } : planDocument(plan, t) },
     changes: null,
@@ -55,8 +55,9 @@ export async function collectCutoverFile(env: CollectEnv, orgId: string, userId:
   await Bun.write(join(folder, 'document-1.json'), json)
 
   const sample = steps.map((s) => [s.name, s.check, s.undo].filter(Boolean).join('\n')).join('\n').slice(0, DETECT_MAX_CHARS)
-  // the file says when it was made, to the minute: a plan is printed more than once before the night
-  const date = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: request.timeZone }).format(now)
+  // the file says when it was made, to the minute: a plan is printed more than once before the night. In the time zone of the
+  // plan, as every other time in it: `timeZone` of the request is where its reader is.
+  const date = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone }).format(now)
   const what = t(run ? (run.kind === 'real' ? 'specs.cutover.run.real' : 'specs.cutover.run.rehearsal') : 'specs.cutover.file.plan')
   const job: DocFileJob = {
     format: request.format,

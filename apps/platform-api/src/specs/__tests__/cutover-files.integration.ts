@@ -161,6 +161,16 @@ describe('a switch-over as a file', () => {
     expect((await pdfFile((await made(P.editor, await ask(P.editor, { ...s, plan: bare.body as CutoverPlan }, 'pdf'))).bytes)).text).toContain('No steps yet.')
   })
 
+  test('it says when it was made in the time zone of the plan, as every other time in it, wherever its reader is', async () => {
+    const s = await aNight()
+    const far = await w.call(P.editor, 'POST', `${org()}/spec-projects/${s.projectId}/cutover`, { name: 'Leer', timeZone: 'Pacific/Kiritimati', startsAt: '2027-01-01T00:00', endsAt: '2027-01-02T00:00' })
+    const madeAt = (timeZone: string) => `Plan for the switch-over \u00b7 ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone }).format(new Date(w.clock.now))}`
+    // `ask` reads in Vienna, at least twelve hours behind
+    const { text } = wordFile((await made(P.editor, await ask(P.editor, { ...s, plan: far.body as CutoverPlan }))).bytes)
+    expect(text).toContain(madeAt('Pacific/Kiritimati'))
+    expect(text).not.toContain(madeAt('Europe/Vienna'))
+  })
+
   test('a run: what was planned, what happened and the log, while it goes on and afterwards', async () => {
     const s = await aNight()
     const runs = `${org()}/spec-projects/${s.projectId}/cutover/${s.plan.id}/runs`
