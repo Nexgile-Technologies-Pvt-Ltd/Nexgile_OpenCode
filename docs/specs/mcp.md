@@ -2419,6 +2419,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1213):** the reasons why code could not be looked at have `fetch_failed` too, in the answers of `read_config_tables` and
+  `get_spec_impact`: the repository's Git host did not give the agent's machine the code.
 - **2026-12 (AGT-2.2):** a document that `propose_document` proposes again in the same answer replaces the earlier proposal,
   whose id is gone. A new system design document starts with its title only, as a feature does, and a title at the start of
   `markdown` is left out.
