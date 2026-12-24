@@ -59,7 +59,9 @@ test('Project settings has the reference pages and saves thread settings (THR-21
   // The Settings pop-up's menu: the reference's pages as its sections (Instructions are under Memory,
   // Folders under Environment), then Advanced.
   const nav = window.getByRole('navigation', { name: 'Settings pages' })
-  await expect(nav.getByRole('button', { name: 'General', exact: true })).toHaveAttribute('aria-current', 'page')
+  // The folder's chip opens the page the folder is on
+  await expect(nav.getByRole('button', { name: 'Environment', exact: true })).toHaveAttribute('aria-current', 'page')
+  await nav.getByRole('button', { name: 'General', exact: true }).click()
   await expect(nav.getByRole('button')).toHaveText(['General', 'Memory', 'Environment', 'Tools', 'Thread approvals', 'Usage', 'Notifications', 'Advanced'])
 
   // General: the reference's controls, with its defaults.
@@ -71,7 +73,7 @@ test('Project settings has the reference pages and saves thread settings (THR-21
   await expect(general.getByRole('switch', { name: 'Verify threads before review' })).not.toBeChecked()
   await expect(general.getByRole('switch', { name: 'Second opinion before review' })).not.toBeChecked()
   await expect(general.getByRole('switch', { name: 'Offer insights when a thread had trouble' })).not.toBeChecked()
-  await expect(general.getByRole('radio', { name: /^Open a pull request · A thread/ })).toBeChecked()
+  await expect(general.getByRole('radio', { name: /^Open a pull request\s*A thread/ })).toBeChecked()
   await expect(general.getByRole('radio', { name: /^Propose first/ })).toBeChecked()
   await screenshot(general, 'thr21-general')
 

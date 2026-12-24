@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
-import { directoryProblemKey, directoryToSelect } from '../server-directory'
+import { directoryProblemKey, directoryToSelect, openStartFolder } from '../server-directory'
 
 describe('directoryProblemKey', () => {
   test("the system's errors have words; any other message is shown as it is", () => {
@@ -21,5 +21,32 @@ describe('directoryToSelect', () => {
     expect(directoryToSelect({ highlighted: '/data/workspace/shop', typed: '/data/workspace', listed: '/data/workspace' })).toEqual({ path: '/data/workspace/shop', open: false })
     expect(directoryToSelect({ highlighted: null, typed: '', listed: '/data/workspace' })).toEqual({ path: '/data/workspace', open: false })
     expect(directoryToSelect({ highlighted: null, typed: ' ', listed: null })).toBeNull()
+  })
+})
+
+describe('openStartFolder', () => {
+  const folders = (there: string[]) => {
+    const asked: string[] = []
+    return { asked, open: async (path: string) => { asked.push(path); if (!there.includes(path)) throw new Error(`no ${path}`) } }
+  }
+  const home = async () => '/data/workspace'
+
+  test('starts in the folder of the field, and in the workspace when that one cannot be opened', async () => {
+    const right = folders(['/data/workspace', '/data/workspace/shop'])
+    await openStartFolder('/data/workspace/shop', right.open, home)
+    expect(right.asked).toEqual(['/data/workspace/shop'])
+    const wrong = folders(['/data/workspace'])
+    await openStartFolder('/data/workspace/没有这个', wrong.open, home)
+    expect(wrong.asked).toEqual(['/data/workspace/没有这个', '/data/workspace'])
+    const empty = folders(['/data/workspace'])
+    await openStartFolder(' ', empty.open, home)
+    expect(empty.asked).toEqual(['/data/workspace'])
+  })
+
+  test('a server that does not name its home is asked for ~ and its root; the last error is told', async () => {
+    const old = folders(['/'])
+    await openStartFolder(undefined, old.open, async () => { throw new Error('no such channel') })
+    expect(old.asked).toEqual(['~', '/'])
+    await expect(openStartFolder(undefined, folders([]).open, home)).rejects.toThrow('no /')
   })
 })

@@ -29,7 +29,6 @@ import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { navigate, routes } from '@/lib/navigate'
 import { useOpenThreadPane } from '@/components/projects/threads/useOpenThreadPane'
-import { useHostCapabilities } from '@/host'
 import { LibraryVersionBadge, LibraryVersions } from '@/components/projects/LibraryVersions'
 
 /** The limits the Add buttons explain (LIBRARY_FILE_LIMITS / LIBRARY_FOLDER_LIMITS in shared). */
@@ -65,8 +64,6 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
   const [entries, setEntries] = React.useState<ProjectLibraryEntry[]>([])
   const [loaded, setLoaded] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
-  // A folder is copied in from this computer: not in a browser, which uploads files only (WEB-02)
-  const { localFolders } = useHostCapabilities()
 
   const load = React.useCallback(async () => {
     try {
@@ -213,12 +210,11 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
             <FilePlus className="size-3.5" />
             {t('projectLibrary.addFiles')}
           </Button>
-          {localFolders && (
-            <Button size="md" variant="secondary" onClick={() => { void addFolder() }} disabled={busy}>
-              <FolderPlus className="size-3.5" />
-              {t('projectLibrary.addFolder')}
-            </Button>
-          )}
+          {/* In a browser it is a folder of the workspace: `openFolderDialog` shows those */}
+          <Button size="md" variant="secondary" onClick={() => { void addFolder() }} disabled={busy}>
+            <FolderPlus className="size-3.5" />
+            {t('projectLibrary.addFolder')}
+          </Button>
         </div>
   )
   const body = loaded && entries.length === 0 ? (

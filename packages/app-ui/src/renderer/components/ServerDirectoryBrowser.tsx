@@ -13,7 +13,7 @@ import { useRegisterModal } from '@/context/ModalContext'
 import type { DirectoryListingResult } from '../../shared/types'
 import { FolderIcon, FolderSymlinkIcon, ChevronRightIcon } from 'lucide-react'
 import { Spinner } from '@nexgile/ui'
-import { directoryProblemKey, directoryToSelect } from './server-directory'
+import { directoryProblemKey, directoryToSelect, openStartFolder } from './server-directory'
 
 /**
  * Detect paths that are clearly from the wrong platform.
@@ -97,11 +97,6 @@ export function ServerDirectoryBrowser({
       if (mode === 'browse') {
         setLoading(true)
 
-        // Resolve the start path with cascading fallback for backward compat:
-        // 1. initialPath (if provided and valid)
-        // 2. getServerHomeDir() — REMOTE_ELIGIBLE, returns server's home (new servers)
-        // 3. listServerDirectory('~') — server-side ~ resolution (medium-age servers)
-        // 4. listServerDirectory('/') — root directory (old servers)
         const tryNavigate = async (path: string) => {
           const result = await window.electronAPI.listServerDirectory(path)
           setListing(result)
@@ -110,23 +105,7 @@ export function ServerDirectoryBrowser({
         }
 
         try {
-          if (initialPath) {
-            await tryNavigate(initialPath)
-          } else {
-            // Try server home dir API first (REMOTE_ELIGIBLE — correct for remote workspaces)
-            try {
-              const serverHome = await window.electronAPI.getServerHomeDir()
-              await tryNavigate(serverHome)
-            } catch {
-              // Fallback: ~ resolution (server-side)
-              try {
-                await tryNavigate('~')
-              } catch {
-                // Final fallback: root directory
-                await tryNavigate('/')
-              }
-            }
-          }
+          await openStartFolder(initialPath, tryNavigate, () => window.electronAPI.getServerHomeDir())
         } catch (err) {
           setError(wordsOf(err))
         } finally {

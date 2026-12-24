@@ -101,8 +101,8 @@ export function useProjectThreads(workspaceId: string, projectSlug: string, proj
   return { state, error, reload: load }
 }
 
-/** Why no thread can work in the project's folder yet: none, or not trusted (with Trust folder). */
-export function ThreadFolderNotice({ state, onTrusted }: { state: ProjectThreadsState; onTrusted: () => void }) {
+/** Why no thread can work in the project's folder yet: none (with the settings that take one), or not trusted (with Trust folder). */
+export function ThreadFolderNotice({ state, onTrusted, onAddFolder }: { state: ProjectThreadsState; onTrusted: () => void; onAddFolder: () => void }) {
   const { t } = useTranslation()
   const { busy, trust } = useTrustFolder(onTrusted)
   if (state.folderTrusted === null) {
@@ -110,6 +110,10 @@ export function ThreadFolderNotice({ state, onTrusted }: { state: ProjectThreads
       <Info_Alert icon={<FolderX />} data-testid="threads-no-folder">
         <Info_Alert.Title>{t('threads.folder.noneTitle')}</Info_Alert.Title>
         <Info_Alert.Description>{t('threads.folder.noneBody')}</Info_Alert.Description>
+        <Button size="sm" variant="secondary" className="mt-2" onClick={onAddFolder} data-testid="threads-add-folder">
+          <FolderPlus className="size-3.5" aria-hidden="true" />
+          {t('threads.folder.add')}
+        </Button>
       </Info_Alert>
     )
   }
@@ -197,6 +201,8 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
     }
   }
   const openSettings = useSetAtom(projectSettingsOpenAtom)
+  // The folder is in the settings' Environment page
+  const openFolderSettings = () => openSettings({ projectSlug, section: 'environment' })
   // Stop (or Esc in the box), as in a chat: its reply stops; threads go on.
   const stopCoordinator = () => {
     void window.electronAPI.threads.stopCoordinator(workspaceId, projectSlug).catch((err: unknown) => {
@@ -324,7 +330,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
           reload()
           // Queued threads start now that the folder is trusted (THR-04).
           void window.electronAPI.threads.openProject(workspaceId, projectSlug).catch(() => {})
-        }} />
+        }} onAddFolder={openFolderSettings} />
         <RunningElsewhereBanner runningElsewhere={state.runningElsewhere} />
         <PausedBanner workspaceId={workspaceId} projectSlug={projectSlug} pausedAt={state.pausedAt} />
         <AppClosedBanner workspaceId={workspaceId} projectSlug={projectSlug} state={state} />
@@ -339,7 +345,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
           runningElsewhere={state.runningElsewhere}
           working={state.coordinatorWorking && !state.runningElsewhere}
           onStop={stopCoordinator}
-          leading={state.folder ? <ProjectFolderChip folder={state.folder} onOpen={() => openSettings({ projectSlug, section: 'general' })} /> : undefined}
+          leading={state.folder ? <ProjectFolderChip folder={state.folder} onOpen={openFolderSettings} /> : undefined}
           // As the chat's row: the chat's model chip, then its context meter
           toolbar={project && !state.runningElsewhere ? (
             <CoordinatorModelPicker

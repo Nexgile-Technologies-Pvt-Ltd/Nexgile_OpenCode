@@ -27,7 +27,7 @@
  *     New, Output or Send feedback.
  */
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer } from '../../../electron/e2e/support/fake-llm-server'
 import { sendPrompt, transcriptMessage } from '../../../electron/e2e/support/setup'
@@ -247,8 +247,14 @@ test('workstream files are uploaded to the workspace and listed; a 20 MB file is
   await expect(toasts(page).filter({ hasText: 'Added 1 file' })).toBeVisible()
   await expect(library.getByText('second.md', { exact: true })).toBeVisible()
   expect(added().filter(name => name.endsWith('/second.md'))).toHaveLength(1)
-  // The browser cannot upload a folder: no Add folder…
-  await expect(library.getByRole('button', { name: /^Add folder/ })).toHaveCount(0)
+  // Add folder… asks for a folder of the workspace, since the browser uploads files only
+  writeFileSync(join(folder, 'notes.txt'), 'kept with the workstream\n')
+  await library.getByRole('button', { name: /^Add folder/ }).click()
+  const folders = page.getByRole('dialog').filter({ hasText: 'Choose a folder of this workspace' })
+  await folders.getByPlaceholder('Enter path...').fill(folder)
+  await folders.getByRole('button', { name: 'Go' }).click()
+  await folders.getByRole('button', { name: 'Select' }).click()
+  await expect(library.getByText(folder.split('/').at(-1)!, { exact: true })).toBeVisible()
 
   // Over the limit: refused before anything is sent, with the limit named
   const before = filesUnder(uploads)
