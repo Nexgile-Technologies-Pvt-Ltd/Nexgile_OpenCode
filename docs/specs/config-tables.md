@@ -107,7 +107,8 @@ on a value that is another one now.
 | the old value is back | the entry goes away by itself |
 
 What a person can do on **Sources to check** is the same as with a file: **Still right** (the value of now becomes the source),
-**Ask the agent for a change**, **Reopen and change**, and **Remove the source** for a row that is gone. The same people are
+**Ask the agent for a change**, **Reopen and change**, and **Remove the source** for a row that is gone. Accepting a change that names
+the value of now closes the entry, for a place names each cell once. The same people are
 told ([sources.md](sources.md#sources-to-check)). Approved versions of a document keep the value they were approved with.
 
 An export of an earlier day than the last one is refused. When two people import at the same moment, the second is told that the table changed, and

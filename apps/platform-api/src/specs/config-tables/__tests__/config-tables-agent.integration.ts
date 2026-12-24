@@ -143,6 +143,25 @@ describe('a value as the source of a rule', () => {
     expect((await toCheck()).items.map((i) => i.source.configRow!.now!.value)).toEqual(['6000'])
   })
 
+  test('accepting a change that names the value of now closes the entry of the old value, and of no other cell or place', async () => {
+    const { table } = await create(LIMITS, { name: 'T_LIMITS' })
+    const doc = await newDoc()
+    const claude = await writer(P.editor)
+    await rest(doc, table.id, ['NEW', 'DE'], 'MAX_AMOUNT', '1.1')
+    await rest(doc, table.id, ['NEW', 'DE'], 'NOTE', '1.1')
+    await rest(doc, table.id, ['NEW', 'DE'], 'MAX_AMOUNT', '1.4')
+    await imported(table.id, limitsWith({ 'NEW DE': '6000' }).map((row) => (row[0] === 'NEW' && row[1] === 'DE' ? [...row.slice(0, 3), 'another note'] : row)), 1)
+    expect((await toCheck()).counts.all).toBe(3)
+    const made = await suggest(claude, doc, [{ anchor: '1.1', cell: cell({ value: '6000' }) }])
+    expect((await toCheck()).counts.all).toBe(3)
+    good(await accept(made))
+    expect((await toCheck()).items.map((i) => [i.source.anchor, i.source.configRow!.column]).sort()).toEqual([['1.1', 'NOTE'], ['1.4', 'MAX_AMOUNT']])
+    expect((await sources(doc)).filter((s) => s.anchor === '1.1' && s.configRow!.column === 'MAX_AMOUNT')).toMatchObject([{ quote: '6000', source: 'agent', configRow: { state: 'same', seen: { value: '6000' } } }])
+    // the next change is found again
+    expect(await imported(table.id, limitsWith({ 'NEW DE': '7000' }), 2)).toMatchObject({ sourcesChanged: 2 })
+    expect((await toCheck()).items.filter((i) => i.source.anchor === '1.1').map((i) => i.source.configRow!.now?.value)).toContain('7000')
+  })
+
   test('what is not there refuses the call, says what to do, and writes nothing', async () => {
     await create(LIMITS, { name: 'T_LIMITS' })
     const doc = await newDoc()

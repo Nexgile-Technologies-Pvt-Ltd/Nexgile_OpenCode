@@ -146,13 +146,14 @@ export async function activateSourcesInTx(tx: OrgTx, input: AcceptedSuggestions,
  * a new conclusion are named.
  * SGN-6: and another version of the same shared requirement.
  * IMP-8: and earlier values of the same measurement, whose target this one is now.
+ * DBR-2: and an earlier value of the same cell of a configuration table: accepting a change that names the value of now closes the entry of the old one.
  * Versions keep the ones they had.
  */
 export async function replaceSourcesInTx(tx: OrgTx, documentId: string, ids: readonly string[], now: Date): Promise<void> {
   if (ids.length === 0) return
   await tx.named('specs.sources.replace')`
     update requirement_sources o set removed_at = ${now}
-    where o.org_id = ${tx.orgId} and o.document_id = ${documentId} and o.kind in ('code', 'conclusion', 'shared', 'measurement') and o.removed_at is null and o.activated_at is not null and o.id <> all(${uuidArray(ids)}::uuid[])
+    where o.org_id = ${tx.orgId} and o.document_id = ${documentId} and o.kind in ('code', 'conclusion', 'shared', 'measurement', 'config_row') and o.removed_at is null and o.activated_at is not null and o.id <> all(${uuidArray(ids)}::uuid[])
       and exists (
         select 1 from requirement_sources r
         where r.org_id = o.org_id and r.id = any(${uuidArray(ids)}::uuid[]) and r.document_id = o.document_id and r.anchor = o.anchor and r.activated_at is not null and r.anchor_gone_at is null
@@ -160,6 +161,9 @@ export async function replaceSourcesInTx(tx: OrgTx, documentId: string, ids: rea
             when o.kind = 'measurement' then r.kind = 'measurement' and exists (
               select 1 from requirement_source_measurements was join requirement_source_measurements is_now on is_now.org_id = was.org_id and is_now.source_id = r.id
               where was.org_id = o.org_id and was.source_id = o.id and was.name_key = is_now.name_key)
+            when o.kind = 'config_row' then r.kind = 'config_row' and exists (
+              select 1 from requirement_source_config_rows was join requirement_source_config_rows is_now on is_now.org_id = was.org_id and is_now.source_id = r.id
+              where was.org_id = o.org_id and was.source_id = o.id and was.table_id = is_now.table_id and was.key = is_now.key and was.column_name = is_now.column_name)
             else r.wording_key is not null and (o.kind = 'conclusion' or (r.kind = 'code' and o.wording_key is distinct from r.wording_key and (r.quote_sha256 = o.quote_sha256 or exists (
               select 1 from requirement_source_code was join requirement_source_code is_now on is_now.org_id = was.org_id and is_now.source_id = r.id
               where was.org_id = o.org_id and was.source_id = o.id and was.state = 'changed' and is_now.repository = was.repository and is_now.path = coalesce(was.now_path, was.path)

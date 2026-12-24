@@ -55,7 +55,8 @@ A new drawing of an icon in the same size and the same colour is not seen: Figma
 
 On **Sources to check** and in the Sources tab, the frame stands as it was and as it is now, side by side, with a list of what is different. What a
 person can do is the same as with a file: **Still right** (the frame of now becomes the source), **Ask the agent for a change**,
-**Reopen and change**, and **Remove the source** for one that is gone. The bar above the document and the Approve dialog count
+**Reopen and change**, and **Remove the source** for one that is gone. An agent names no frame as a source: once its change is
+accepted, press **Still right**, and the entry goes. The bar above the document and the Approve dialog count
 it, a policy that blocks on changed sources blocks on it, and the same people are told ([sources.md](sources.md#sources-to-check)).
 
 **When it is seen.** Nexgile asks Figma once a day whether a file changed, and reads its frames only then. **Ask now** in the
