@@ -295,11 +295,12 @@ const en: EarsLanguage = {
   stopWords: 'a an the to of and or in on for with by is are be when then if while where shall system user users it its that this as at from into'.split(' '),
   checks: {
     vague: {
-      speed: /\b(fast|quick(ly)?|rapid(ly)?|slow(ly)?|responsive|real[- ]time|instant(ly)?|immediately|promptly|as soon as possible|asap)\b/i,
-      usability: /\b(user[- ]friendly|easy|easily|simple|simply|intuitive(ly)?|seamless(ly)?|clean|nice|modern)\b/i,
+      // Some are part of a thing's name: a clean-up, a fast-forward merge, a many-to-many relation, a best-before date
+      speed: /\b(fast(?![- ]forward)|quick(?![- ]start\b)(ly)?|rapid(ly)?|slow(?![- ]query log)(ly)?|responsive|real[- ]time(?![- ]clock)|instant(?![- ]messag)(ly)?|immediately|promptly|as soon as possible|asap)\b/i,
+      usability: /\b(user[- ]friendly|easy|easily|simple|simply|intuitive(ly)?|seamless(ly)?|(?<!\b(?:shall|to|not) )clean(?![- ]?up\b)|nice|modern)\b/i,
       suitability: /\b(appropriate(ly)?|adequate(ly)?|reasonable|reasonably|suitable|sufficient(ly)?|proper(ly)?|correct(ly)?|relevant|as needed|as required|if necessary|(?:if|when|where) (?:possible|applicable)|as (?:applicable|appropriate)|as far as (?:possible|practicable|feasible|reasonable))\b/i,
-      quality: /\b(robust|flexible|scalable|efficient(ly)?|reliable|secure(ly)?|optimal|optimi[sz]ed?|best)\b/i,
-      amount: /\b(some|several|many|few|various|numerous|(?<!\bat )most|a lot of|large|small|big|huge|minimal|maximal)\b/i,
+      quality: /\b(robust|flexible|scalable|efficient(ly)?|reliable|secure(ly)?|optimal|optimi[sz]ed?|best(?![- ]before\b))\b/i,
+      amount: /\b(some|several|(?<!-to-)many(?!-to-)|few|various|numerous|(?<!\bat )most|a lot of|large|small|big|huge|minimal|maximal)\b/i,
       frequency: /\b(often|usually|normally|typically|generally|sometimes|frequently|rarely|periodically)\b/i,
       comparison: /\b(?:faster|slower|better|worse|easier|simpler|cheaper|(?:uses?|needs?|takes?) (?:less|fewer)|(?:less|more|fewer)(?: [\w-]+){1,2} than (?:today|now|before|the (?:old|current|previous)))\b(?! than \d)/i,
       absolute: /\bnever (?:fails?|crash(?:es)?|goes? down)\b|\b100 ?% (?:of the time|available|availability|uptime)|\bat (?:all|any) times?\b/i,

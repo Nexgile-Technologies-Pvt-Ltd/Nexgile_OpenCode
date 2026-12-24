@@ -116,6 +116,10 @@ describe('analyzeRequirements', () => {
       'WENN eine Zahlung kommt, MUSS das System sie nach 5 min melden',
       'WENN der Nachtlauf endet, MUSS das System alle 5 prüfen',
       'THE platform SHALL show „Schnell löschen“, «rapide» and `fast` as they are written',
+      'WHEN the clean-up of old trials starts at 23:00 THEN THE platform SHALL finish by 06:00',
+      'THE platform SHALL clean up the folder of an export after 7 days',
+      'WHEN a branch is behind THEN THE platform SHALL offer a fast-forward merge',
+      'THE platform SHALL keep a many-to-many relation of rules and packs',
     ])('says nothing of "%s"', (criterion) => {
       expect(said(criterion)).toEqual([]);
     });
