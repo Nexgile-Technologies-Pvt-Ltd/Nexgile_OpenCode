@@ -19,14 +19,14 @@ import {
 } from '@/components/ui/styled-dropdown'
 import { ConnectionIcon } from '@/components/icons/ConnectionIcon'
 import { ANTHROPIC_MODELS, type ModelDefinition } from '@config/models'
-import { isCompatProvider, isPiProvider, modelSupportsImages, type LlmConnectionWithStatus } from '@config/llm-connections'
+import { isPiProvider, modelSupportsImages, type LlmConnectionWithStatus } from '@config/llm-connections'
 import { thinkingLevelsForModel, getThinkingLevelNameKey, recommendedThinkingLevel, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import { withContext1MEntries } from '@config/context-1m'
 import { useExtendedContext } from '@/hooks/useExtendedContext'
 import { AUTO_MODEL_ID, isAutoModel } from '@nexgile/shared/agent/model-router'
 import { ModelOptionLabel } from './ModelOptionLabel'
 import { stripPiPrefixForDisplay } from './model-picker-helpers'
-import { useModelVisionToggle, type ToggleModelVision } from './useModelVisionToggle'
+import { useMayToggleVision, useModelVisionToggle, type ToggleModelVision } from './useModelVisionToggle'
 import type { ModelPickerState } from './useModelPickerState'
 import type { getContextDisplay, getContextDisplayLabels } from './context-display'
 import { COMPOSER_CHIP } from './composer-styles'
@@ -172,6 +172,7 @@ export function ComposerModelMenu({
   } = state
   const ownVisionToggle = useModelVisionToggle()
   const onToggleVision = onToggleVisionProp ?? ownVisionToggle
+  const mayToggleVision = useMayToggleVision()
   const [ownOpen, setOwnOpen] = React.useState(false)
   const open = openProp ?? ownOpen
   const onOpenChange = onOpenChangeProp ?? setOwnOpen
@@ -249,7 +250,7 @@ export function ComposerModelMenu({
         <div role="group" aria-label={t('common.model')} className={cn('overflow-y-auto overscroll-contain', models.length > 0 && 'min-h-row-menu')}>
           {models.map(model => {
             const id = typeof model === 'string' ? model : model.id
-            const showVision = connection && isCompatProvider(connection.providerType)
+            const showVision = connection && mayToggleVision(connection)
             const visionOn = !!showVision && modelSupportsImages(connection, id)
             return (
               <StyledDropdownMenuItem key={id} onSelect={() => onModelChange(id, slug)} className="cursor-pointer justify-between">
@@ -327,7 +328,7 @@ export function ComposerModelMenu({
             // Model row is disabled (locked to this session); vision toggle
             // remains interactive.
             const showVisionToggle =
-              !!effectiveConnectionDetails && isCompatProvider(effectiveConnectionDetails.providerType)
+              !!effectiveConnectionDetails && mayToggleVision(effectiveConnectionDetails)
             const visionOn = showVisionToggle && modelSupportsImages(effectiveConnectionDetails!, connectionDefaultModel)
             return (
               <>

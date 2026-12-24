@@ -185,7 +185,7 @@ test('finds and replaces text in the session folder', async ({ launch, profile }
     "// draft\nimport { welcome } from './util'\n\nexport function main(): void {\n  console.log(welcome('world'))\n}\n",
   )
   await expect.poll(() => editorText(window)).toContain("console.log(welcome('world'))")
-  await expect(status).toHaveText('No results found.')
+  await expect(status).toHaveText('No results found.Files over 5 MB are not searched.')
   // Ignored and untouched files
   expect(readFileSync(file('build/out.ts'), 'utf8')).toBe('greet()\n')
   expect(readFileSync(file('notes.md'), 'utf8')).toBe(FILES['notes.md'])

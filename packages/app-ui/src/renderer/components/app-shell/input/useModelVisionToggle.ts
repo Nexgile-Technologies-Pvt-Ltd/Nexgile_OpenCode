@@ -2,11 +2,14 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import {
+  isCompatProvider,
   setModelSupportsImages,
   type LlmConnection,
   type LlmConnectionWithStatus,
 } from '@config/llm-connections'
+import { isOrgManagedConnection } from '@/components/apisetup/cloud-setup'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
+import { useProviderHost } from '@/host'
 
 const NO_CONNECTIONS: LlmConnectionWithStatus[] = []
 
@@ -15,6 +18,17 @@ export type ToggleModelVision = (
   modelId: string,
   enabled: boolean,
 ) => Promise<void>
+
+const PREFIX_ONLY = { orgConnectionSlugs: [] }
+
+/**
+ * Whether the person may say that a model of this connection takes images: only a custom endpoint has the choice, and
+ * a connection the organisation shares is changed in the organisation's AI settings (its runner refuses every change).
+ */
+export function useMayToggleVision(): (connection: Pick<LlmConnection, 'slug' | 'providerType'>) => boolean {
+  const host = useProviderHost()
+  return React.useCallback(connection => isCompatProvider(connection.providerType) && !isOrgManagedConnection(connection.slug, host, PREFIX_ONLY), [host])
+}
 
 /**
  * Toggle per-model image support on a pi_compat (custom endpoint) connection.

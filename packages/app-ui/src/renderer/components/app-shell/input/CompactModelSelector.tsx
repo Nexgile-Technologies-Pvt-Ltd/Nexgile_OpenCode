@@ -29,7 +29,6 @@ import {
   getModelContextWindow,
 } from '@config/models'
 import {
-  isCompatProvider,
   modelSupportsImages,
   type LlmConnectionWithStatus,
 } from '@config/llm-connections'
@@ -42,7 +41,7 @@ import { ConnectionIcon } from '@/components/icons/ConnectionIcon'
 import { stripPiPrefixForDisplay } from './model-picker-helpers'
 import { useModelPickerState } from './useModelPickerState'
 import { getContextDisplay, getContextDisplayLabels, type ContextStatus } from './context-display'
-import { useModelVisionToggle } from './useModelVisionToggle'
+import { useMayToggleVision, useModelVisionToggle } from './useModelVisionToggle'
 import { ModelOptionLabel } from './ModelOptionLabel'
 import { COMPOSER_CHIP } from './composer-styles'
 
@@ -88,6 +87,7 @@ export function CompactModelSelector({
   const workspaceDefaultConnection = appShellCtx?.workspaceDefaultLlmConnection
 
   const toggleVision = useModelVisionToggle()
+  const mayToggleVision = useMayToggleVision()
 
   const {
     effectiveConnection,
@@ -270,7 +270,7 @@ export function CompactModelSelector({
                             const modelId = typeof model === 'string' ? model : model.id
                             const isSelectedModel =
                               isCurrentConnection && currentModel === modelId
-                            const showVision = isCompatProvider(conn.providerType)
+                            const showVision = mayToggleVision(conn)
                             const visionOn = showVision && modelSupportsImages(conn, modelId)
                             return (
                               <DrawerClose asChild key={modelId}>
@@ -319,7 +319,7 @@ export function CompactModelSelector({
               const isSelected = currentModel === modelId
               const showVision =
                 !!effectiveConnectionDetails &&
-                isCompatProvider(effectiveConnectionDetails.providerType)
+                mayToggleVision(effectiveConnectionDetails)
               const visionOn =
                 showVision && modelSupportsImages(effectiveConnectionDetails!, modelId)
               return (
@@ -463,7 +463,8 @@ function LockedSingleRow({
   onToggleVision: (connectionSlug: string, modelId: string, enabled: boolean) => Promise<void>
 }) {
   const { t } = useTranslation()
-  const showVision = !!connection && isCompatProvider(connection.providerType)
+  const mayToggleVision = useMayToggleVision()
+  const showVision = !!connection && mayToggleVision(connection)
   const visionOn = !!(showVision && connection && modelSupportsImages(connection, modelId))
   return (
     <div className={cn(SHEET_ROW, 'justify-between select-none')}>

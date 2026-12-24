@@ -5,8 +5,8 @@ import { AlertTriangle } from 'lucide-react'
 export interface ImageSupportWarningBannerProps {
   /** Display name of the active model — interpolated into the message. */
   modelName: string
-  /** Click-handler for the inline "Enable image support" action. */
-  onEnable: () => void
+  /** Click-handler for the inline "Enable image support" action; without it the person cannot change this connection. */
+  onEnable?: () => void
 }
 
 /**
@@ -30,13 +30,15 @@ export function ImageSupportWarningBanner({
       <span className="min-w-[min(100%,14rem)] flex-1">
         {t('chat.imageWarning.title', { modelName })}
       </span>
-      <button
-        type="button"
-        onClick={onEnable}
-        className="min-h-control-sm shrink-0 font-medium text-foreground underline underline-offset-2"
-      >
-        {t('chat.imageWarning.action')}
-      </button>
+      {onEnable && (
+        <button
+          type="button"
+          onClick={onEnable}
+          className="min-h-control-sm shrink-0 font-medium text-foreground underline underline-offset-2"
+        >
+          {t('chat.imageWarning.action')}
+        </button>
+      )}
     </div>
   )
 }

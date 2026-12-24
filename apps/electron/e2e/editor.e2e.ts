@@ -315,7 +315,7 @@ test('with more tabs than fit, the open tab is in view and the buttons beside th
     await expect(workbench.getByRole('tab', { name })).toBeInViewport({ ratio: 0.99 })
   }
 
-  const closeOthers = await workbench.getByRole('button', { name: 'Close other tabs' }).evaluate((button) => {
+  const closeOthers = await workbench.getByRole('button', { name: 'Close others' }).evaluate((button) => {
     const range = document.createRange()
     range.selectNodeContents(button)
     return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size

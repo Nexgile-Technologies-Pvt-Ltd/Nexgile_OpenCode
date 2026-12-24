@@ -106,7 +106,7 @@ import { WorkingDirectorySelector, formatPathForDisplay } from './WorkingDirecto
 import { CompactPermissionModeSelector } from './CompactPermissionModeSelector'
 import { CompactModelSelector } from './CompactModelSelector'
 import { stripPiPrefixForDisplay } from './model-picker-helpers'
-import { useModelVisionToggle } from './useModelVisionToggle'
+import { useMayToggleVision, useModelVisionToggle } from './useModelVisionToggle'
 import { useModelPickerState } from './useModelPickerState'
 import { ComposerSourcesChip } from './ComposerSourcesChip'
 import { useModeShortcuts } from './mode-shortcuts'
@@ -663,6 +663,7 @@ export function FreeFormInput({
   }, [onInputChange])
 
   const handleToggleModelVision = useModelVisionToggle()
+  const mayToggleVision = useMayToggleVision()
 
   const consumeInputDraftSnapshot = React.useCallback((): string => {
     const snapshot = input.trim()
@@ -2042,7 +2043,7 @@ export function FreeFormInput({
   const attachButton = (
     <IconButton
       aria-label={attachments.length > 0
-        ? t("chat.filesCount", { count: attachments.length })
+        ? `${t("chat.attachFiles")}, ${t("chat.filesCount", { count: attachments.length })}`
         : t("chat.attachFiles")
       }
       tooltip={t("chat.attachFilesTooltip")}
@@ -2215,7 +2216,7 @@ export function FreeFormInput({
         {showVisionWarning && effectiveConnectionDetails && (
           <ImageSupportWarningBanner
             modelName={isAuto ? stripPiPrefixForDisplay(capabilityModel) : currentModelDisplayName}
-            onEnable={() => handleToggleModelVision(effectiveConnectionDetails.slug, capabilityModel, true)}
+            onEnable={mayToggleVision(effectiveConnectionDetails) ? () => handleToggleModelVision(effectiveConnectionDetails.slug, capabilityModel, true) : undefined}
           />
         )}
 
