@@ -259,7 +259,6 @@ test('a contract for named people: others see only that a requirement has a sour
   await make.locator('[data-list-people-choice="named"]').check()
   await make.locator('[data-person-input]').fill('eddie')
   await page.keyboard.press('Enter')
-  await page.keyboard.press('Enter')
   await expect(make.locator('[data-list-person]')).toHaveCount(2)
   await expect(make).toBeVisible()
   await expectNoSeriousViolations(page, { include: '[data-settings-dialog="new-demand-list"]' })

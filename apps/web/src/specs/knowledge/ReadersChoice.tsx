@@ -11,7 +11,7 @@ import { formatNumber } from '../../format'
 import { Notice } from '../../pages/page-parts'
 import { Choice } from '../../settings/components/form-fields'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
-import { PersonPicker, type PeopleLoad } from '../components/PersonPicker'
+import { PersonToList, type PeopleLoad } from '../components/PersonPicker'
 import { loadOrgPeople, personLabel } from '../org-people'
 import { everyoneWords, isFull, readersFault, type ReadersDraft } from './readers-model'
 
@@ -103,16 +103,12 @@ export function ReadersChoice({ draft, orgId, projectId, shared = false, system,
           {isFull(draft.people) ? (
             <p className="text-label-sm">{t('specs.knowledge.readers.full', { max: formatNumber(KNOWLEDGE_READERS_MAX_PEOPLE, { locale: i18n.language || 'en' }) })}</p>
           ) : (
-            <PersonPicker
+            <PersonToList
               people={people}
               exclude={new Set(draft.people)}
               busy={busy}
               label={t('specs.knowledge.readers.addPerson')}
-              addLabel={t('specs.knowledge.readers.add')}
-              onAdd={async (person) => {
-                onChange({ ...draft, people: [...draft.people, person.userId] })
-                return true
-              }}
+              onAdd={(person) => onChange({ ...draft, people: [...draft.people, person.userId] })}
             />
           )}
           {fault?.at === 'people' && (

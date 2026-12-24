@@ -1,10 +1,11 @@
 /**
  * Pick one person of the organisation: a type-ahead of names (a combobox with a list box) and a button. The people come
  * from PLT-04's members list (`org-people.ts`); `exclude` leaves out those already on the list. It is no form of its own,
- * so it also works inside one: Enter picks the highlighted person, and pressed again adds them. `PersonInput` is the
- * type-ahead alone, for a form that keeps the chosen person itself (SGN-9).
+ * so it also works inside one: Enter picks the highlighted person, and pressed again adds them. `PersonToList` puts the
+ * person on the list of a form as soon as they are picked, and `PersonInput` is the type-ahead alone, for a form that
+ * keeps the chosen person itself (SGN-9).
  */
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Member } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -30,6 +31,23 @@ export function PersonPicker({ people, exclude, busy, label, addLabel, onAdd }: 
       <SecondaryButton onClick={() => void submit()} disabled={!chosen || busy} aria-disabled={!chosen || busy} className="h-9" data-person-add="">{addLabel}</SecondaryButton>
     </PersonInput>
   )
+}
+
+/**
+ * For a list inside a form that has a Save of its own: who is picked is on the list at once. With a button of its own
+ * beside the field, somebody who stood in the field and was not added yet got lost with Save, and nothing said so.
+ */
+export function PersonToList({ people, exclude, busy, label, onAdd }: { people: PeopleLoad; exclude: ReadonlySet<string>; busy: boolean; label: string; onAdd(person: Member): void }) {
+  const [picked, setPicked] = useState<Member | null>(null)
+  const add = useRef(onAdd)
+  add.current = onAdd
+  useEffect(() => {
+    if (!picked) return
+    add.current(picked)
+    // empties the field for the next one
+    setPicked(null)
+  }, [picked])
+  return <PersonInput<Member> people={people} exclude={exclude} busy={busy} label={label} value={picked} onChange={setPicked} />
 }
 
 export interface PersonInputProps<P extends Pickable = Member> {

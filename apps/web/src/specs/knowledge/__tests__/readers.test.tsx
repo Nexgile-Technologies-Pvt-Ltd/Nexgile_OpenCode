@@ -66,6 +66,12 @@ describe('what an Admin chooses', () => {
     expect(offered(render(choice({ rule: 'people' }, { withoutSource: true })))).toEqual(['people', 'everyone'])
   })
 
+  test('who is picked is on the list at once: no second button, with which a person left in the field got lost on Save', () => {
+    const html = render(choice({ rule: 'people', people: [id(1)] }))
+    expect(html).toContain('data-person-input')
+    expect(html).not.toContain('data-person-add')
+  })
+
   test('SRC-12: Notion tells nobody who may open a page: that is said, "the same people" is no answer, and a person has to choose', () => {
     expect(['notion', 'slack', 'teams', 'sharepoint', 'google_drive', 'confluence_cloud', 'confluence_datacenter', 'relay', 'script', 'constructor'].filter((kind) => !tellsReaders(kind))).toEqual(['notion'])
     const draft = withoutSourceRule(NEW_READERS, false)

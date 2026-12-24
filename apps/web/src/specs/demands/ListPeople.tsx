@@ -11,7 +11,7 @@ import { formatList } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
-import { PersonPicker, type PeopleLoad } from '../components/PersonPicker'
+import { PersonToList, type PeopleLoad } from '../components/PersonPicker'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useOneAction } from '../hooks/useOneAction'
 import { loadOrgPeople } from '../org-people'
@@ -106,16 +106,12 @@ export function PeopleField({ client, orgId, value, fixed, busy, fault, onChange
             </ul>
           )}
           {all.length < DEMAND_LIMITS.peoplePerList ? (
-            <PersonPicker
+            <PersonToList
               people={members}
               exclude={new Set(all.map((p) => p.userId))}
               busy={busy}
               label={t('specs.demands.people.add')}
-              addLabel={t('specs.demands.add.confirm')}
-              onAdd={async (person) => {
-                onChange([...(value ?? []), { userId: person.userId, name: person.displayName ?? person.email ?? null }])
-                return true
-              }}
+              onAdd={(person) => onChange([...(value ?? []), { userId: person.userId, name: person.displayName ?? person.email ?? null }])}
             />
           ) : (
             <p className="text-label-sm text-foreground/70">{t('specs.demands.people.full', { max: DEMAND_LIMITS.peoplePerList })}</p>

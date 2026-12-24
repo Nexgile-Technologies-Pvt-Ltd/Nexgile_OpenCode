@@ -232,7 +232,6 @@ test('a page is chosen by keyboard, somebody says who reads the copies, and what
     await expect(page.locator('[data-person-input]')).toBeFocused()
     await page.locator('[data-person-input]').fill(VIEWER)
     await page.locator('[data-person-option]').first().click()
-    await page.locator('[data-person-add]').click()
     await press(page, '[data-choose-start]')
     await expect(dialog(page)).toHaveCount(0)
     await expect(mine).toHaveAttribute('data-knowledge-connected-phase', 'synced', { timeout: JOBS_MS })

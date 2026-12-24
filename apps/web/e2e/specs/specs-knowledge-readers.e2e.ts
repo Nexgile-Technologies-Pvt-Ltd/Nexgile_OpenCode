@@ -71,11 +71,10 @@ async function count(page: Page, space: { key: string; name: string }): Promise<
   await expect(page.locator('[data-choose-step="counted"]')).toBeVisible({ timeout: 60_000 })
 }
 
-/** Finds a person by their address and adds them to the list. */
+/** Finds a person by their address: who is picked is on the list. */
 async function add(page: Page, email: string): Promise<void> {
   await page.locator('[data-person-input]').fill(email)
   await page.locator('[data-person-option]').first().click()
-  await page.locator('[data-person-add]').click()
 }
 
 const THE_FILE = { found: true, files: 1 }
@@ -301,9 +300,8 @@ test.describe('at 320 px', () => {
     await page.keyboard.type(VIEWER)
     await expect(page.locator('[data-person-option]')).toHaveCount(1)
     await press('Enter')
-    await tabTo(page.locator('[data-person-add]'))
-    await press('Enter')
     await expect(page.locator('[data-reader]')).toHaveCount(1)
+    await expect(page.locator('[data-person-input]')).toHaveValue('')
     await fits()
     await expectNoSeriousViolations(page)
 

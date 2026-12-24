@@ -16695,7 +16695,6 @@
   "specs.knowledge.preview.show": "Preview",
   "specs.knowledge.preview.showOf": "Preview {{name}}",
   "specs.knowledge.preview.tooLarge": "This file is too large to preview. Download it to open it.",
-  "specs.knowledge.readers.add": "Add",
   "specs.knowledge.readers.addPerson": "Add a person",
   "specs.knowledge.readers.chosen": "People who can read the copies",
   "specs.knowledge.readers.closed.aboveUnknown": "Below something in Confluence that doesn't say who has access, such as a whiteboard.",

@@ -5,10 +5,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react'
-import { ANSWER_PLACE, QUESTION_SET_LIMITS, type Member, type QuestionKind, type QuestionSetList } from '@nexgile/platform-client'
+import { ANSWER_PLACE, QUESTION_SET_LIMITS, type QuestionKind, type QuestionSetList } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
-import { PersonPicker, type PeopleLoad } from '../components/PersonPicker'
+import { PersonToList, type PeopleLoad } from '../components/PersonPicker'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { describedBy, FIELD, Labelled, SELECT } from '../demands/parts'
 import { openPointPath } from '../paths'
@@ -252,16 +252,12 @@ export function PeopleFields({ people, members, outside, busy, onChange }: Peopl
         <p className="text-label-sm text-foreground/70">{t('specs.questionSets.people.full', { max: L.people })}</p>
       ) : (
         <>
-          <PersonPicker
+          <PersonToList
             people={members}
             exclude={known}
             busy={busy}
             label={t('specs.questionSets.people.member')}
-            addLabel={t('specs.questionSets.people.add')}
-            onAdd={async (m: Member) => {
-              onChange([...people, { kind: 'member', userId: m.userId, name: m.displayName }])
-              return true
-            }}
+            onAdd={(m) => onChange([...people, { kind: 'member', userId: m.userId, name: m.displayName }])}
           />
           {outside === 'yes' ? (
             <OutsideInput busy={busy} known={known} members={members} onAdd={(p) => onChange([...people, p])} />

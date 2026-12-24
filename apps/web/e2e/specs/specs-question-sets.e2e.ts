@@ -83,7 +83,6 @@ async function choosePerson(within: Page | Locator, name: string): Promise<void>
 
 async function addMember(page: Page, name: string): Promise<void> {
   await choosePerson(page, name)
-  await page.locator('[data-person-add]').click()
   await expect(page.locator('[data-set-person]', { hasText: name })).toBeVisible()
 }
 
