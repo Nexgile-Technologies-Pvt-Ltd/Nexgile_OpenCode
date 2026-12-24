@@ -380,6 +380,11 @@ test.describe('threads', () => {
     await added.getByTestId('review-comment-line').click()
     const box = file.getByTestId('review-comment-box')
     await box.getByRole('textbox', { name: en('threads.review.comment') }).fill(comment)
+    // Half a comment outlives a look at the thread's chat
+    await page.getByTestId('review-close').click()
+    await expect(box).toHaveCount(0)
+    await pane.getByTestId('thread-pane-review').click()
+    await expect(box.getByRole('textbox')).toHaveValue(comment, { timeout: 30_000 })
     await box.getByTestId('review-comment-send').click()
     await expect.poll(() => taskWorkspace.requests().some(r => threadOf(r.body, title) && lastUserText(r.body).includes(comment)), { timeout: 60_000 }).toBe(true)
     const sent = taskWorkspace.requests().find(r => threadOf(r.body, title) && lastUserText(r.body).includes(comment))!

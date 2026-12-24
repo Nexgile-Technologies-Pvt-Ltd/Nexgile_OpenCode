@@ -38,6 +38,7 @@ import {
 } from '@nexgile/shared/threads/review'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { keepComments, keptComments, type KeptComment } from './kept-comments'
+import { typedCommentsOf, type TypedComments } from './review-drafts'
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
@@ -208,6 +209,7 @@ export function ThreadChanges({ workspaceId, projectSlug, thread, onClose }: {
               key={f.path}
               file={f}
               kept={kept.filter(k => k.comment.path === f.path)}
+              typed={typedCommentsOf(workspaceId, projectSlug, thread.id)}
               onSend={sendOne}
               onKeep={(comment) => setKept(prev => [...prev, { id: `${Date.now()}-${prev.length}`, comment }])}
               onDrop={(id) => setKept(prev => prev.filter(k => k.id !== id))}
@@ -229,9 +231,11 @@ export function ThreadChanges({ workspaceId, projectSlug, thread, onClose }: {
 }
 
 /** One changed file: its name, counts and lines, with a comment button on each line. */
-function ReviewFile({ file, kept, onSend, onKeep, onDrop }: {
+function ReviewFile({ file, kept, typed, onSend, onKeep, onDrop }: {
   file: ThreadChangedFile
   kept: KeptComment[]
+  /** The text of each file's open comment box, kept while the review is closed. */
+  typed: TypedComments
   onSend: (comment: ReviewComment) => Promise<boolean>
   onKeep: (comment: ReviewComment) => void
   onDrop: (id: string) => void
@@ -240,7 +244,11 @@ function ReviewFile({ file, kept, onSend, onKeep, onDrop }: {
   const rows = useMemo(() => (file.binary || file.tooLarge ? [] : reviewRows(file.before, file.after)), [file])
   const lines = rows.filter(r => r.kind !== 'gap')
   const [active, setActive] = useState(0)
-  const [open, setOpen] = useState<string | null>(null)
+  const [open, setOpenLine] = useState<string | null>(typed.get(file.path)?.line ?? null)
+  const setOpen = (line: string | null) => {
+    if (line !== typed.get(file.path)?.line) typed.delete(file.path)
+    setOpenLine(line)
+  }
   const listRef = useRef<HTMLDivElement>(null)
 
   const commentFor = (row: ReviewRow, text: string): ReviewComment => ({
@@ -316,6 +324,9 @@ function ReviewFile({ file, kept, onSend, onKeep, onDrop }: {
                 ))}
                 {open === key && (
                   <CommentBox
+                    key={key}
+                    initial={typed.get(file.path)?.text ?? ''}
+                    onChange={(text) => typed.set(file.path, { line: key, text })}
                     onCancel={() => { setOpen(null); listRef.current?.focus() }}
                     onKeep={(text) => { onKeep(commentFor(row, text)); setOpen(null); listRef.current?.focus() }}
                     onSend={async (text) => {
@@ -336,9 +347,9 @@ function ReviewFile({ file, kept, onSend, onKeep, onDrop }: {
 }
 
 /** A comment on one line: **Send** (Ctrl+Enter) now, or **Add to review** to send with the others. */
-function CommentBox({ onSend, onKeep, onCancel }: { onSend: (text: string) => Promise<boolean>; onKeep: (text: string) => void; onCancel: () => void }) {
+function CommentBox({ initial, onChange, onSend, onKeep, onCancel }: { initial: string; onChange: (text: string) => void; onSend: (text: string) => Promise<boolean>; onKeep: (text: string) => void; onCancel: () => void }) {
   const { t } = useTranslation()
-  const [text, setText] = useState('')
+  const [text, setText] = useState(initial)
   const [sending, setSending] = useState(false)
   const words = text.trim()
   const send = async () => {
@@ -353,7 +364,7 @@ function CommentBox({ onSend, onKeep, onCancel }: { onSend: (text: string) => Pr
         autoFocus
         rows={2}
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => { setText(event.target.value); onChange(event.target.value) }}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void send() }
           else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onCancel() }
