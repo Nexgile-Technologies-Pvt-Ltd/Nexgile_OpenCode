@@ -48,9 +48,15 @@ const OF_THE_DATABASE: Record<string, string> = {
     SELECT SYSDATE INTO v FROM dual;
     SELECT COUNT(*) INTO n FROM user_tab_columns WHERE table_name = 'T_FEES';
     SELECT COUNT(*) INTO n FROM information_schema.columns;
+    SELECT COUNT(*) INTO n FROM all_directories WHERE directory_name = 'IMPORT_DIR';
+    SELECT COUNT(*) INTO n FROM all_nested_tables WHERE parent_table_name = 'T_FEES';
+    SELECT COUNT(*) INTO n FROM all_registry_banners WHERE banner LIKE 'JServer%';
+    SELECT COUNT(*) INTO n FROM nls_session_parameters WHERE parameter = 'NLS_DATE_FORMAT';
+    SELECT COUNT(*) INTO n FROM dba_profiles WHERE limit = 'UNLIMITED';
     SELECT value INTO n FROM v$parameter WHERE name = 'processes';
     SELECT value INTO n FROM sysusers WHERE code = 'A';
     SELECT fee INTO n FROM user_fees;
+    SELECT max_days INTO n FROM user_directories WHERE code = 'A';
     RETURN v;
   END;
 END api;
@@ -115,7 +121,7 @@ describe.skipIf(!hasNode)('tables that look like settings', () => {
 
   it('none of the database itself: its dummy table and its catalogue', async () => {
     const { candidates, tables } = await settings('database')
-    expect(candidates.map(c => c.name).sort()).toEqual(['USER_FEES', 'sysusers'])
-    expect(tables).toBe(2)
+    expect(candidates.map(c => c.name).sort()).toEqual(['USER_DIRECTORIES', 'USER_FEES', 'sysusers'])
+    expect(tables).toBe(3)
   }, 60_000)
 })
