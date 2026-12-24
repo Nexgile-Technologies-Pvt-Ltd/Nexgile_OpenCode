@@ -23,7 +23,8 @@
  * instructions, so such a checkout cannot be trusted.
  *
  * Limits: at most 500 entries per list, each hook command cut at 2,000 characters and the whole summary at most
- * 256 KiB of JSON; `truncated` says that something was cut. Values are plain strings, shown as text.
+ * 256 KiB of JSON; `truncated` says that something was cut, `searchLimited` that a repository with thousands of folders
+ * was not searched to the end. Values are plain strings, shown as text.
  *
  * `changedSinceTrust`: names that changed in the trust folders (`TRUST_PATHSPECS`) between the trusted commit and
  * HEAD, and between it and the fetched default branch (`git diff --name-only --no-renames`, commits only: the
@@ -160,6 +161,7 @@ export async function changedSince(checkoutPath: string, commitSha: string, defa
 /** Collects entries up to the list limit and remembers whether anything was left out. */
 class Lists {
   truncated = false
+  searchLimited = false
   readonly checkoutReal: string
   readonly outside = new Set<string>()
 
@@ -378,7 +380,7 @@ function listSkills(lists: Lists, root: string): string[] {
     skillsIn(lists, folder.dir, out)
     for (const mode of modeSkillsDirs(folder.dir)) skillsIn(lists, mode.dir, out)
   }
-  if (nested.problems.some(p => p.code === 'nested-search-limit')) lists.truncated = true
+  if (nested.problems.some(p => p.code === 'nested-search-limit')) lists.searchLimited = true
   return out
 }
 
@@ -390,7 +392,7 @@ function listContextFiles(lists: Lists, root: string, homeDir: string | undefine
     lists.checkLink(path)
     lists.add(out, path)
   }
-  if (scan.truncated) lists.truncated = true
+  if (scan.truncated) lists.searchLimited = true
   return out
 }
 
@@ -476,5 +478,6 @@ export async function trustSummary(checkoutPath: string, opts: TrustSummaryOptio
     changedSinceTrust,
     outsideLinks: [...lists.outside].sort(),
     truncated: lists.truncated,
+    ...(lists.searchLimited ? { searchLimited: true } : {}),
   })
 }

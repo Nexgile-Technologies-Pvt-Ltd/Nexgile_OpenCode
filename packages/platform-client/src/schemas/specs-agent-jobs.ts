@@ -55,6 +55,10 @@ export function isFinalAgentJobStatus(status: string): boolean {
 export const AGENT_JOB_ERRORS = {
   /** The project's agent runner could not be reached after 4 attempts, or its workspace could not be made. */
   runner_unavailable: 'specs.agent.errors.runnerUnavailable',
+  /** The agent's workspace could not start: as many run as the plan allows (`runners.running.max`). */
+  running_limit: 'specs.agent.errors.runningLimit',
+  /** The agent's workspace could not start because of another limit of the plan. */
+  plan_limit: 'specs.agent.errors.planLimit',
   /** The model or the runner failed the turn (`errorDetail` holds the provider's or runner's code only). */
   turn_failed: 'specs.agent.errors.turnFailed',
   /** The turn reached the job's cost cap and was stopped. */

@@ -83,6 +83,25 @@ function ProgressStatus({ label, detail, children }: { label: string; detail?: s
   )
 }
 
+/** From here on the wait for the runner is shown as what it is: the clone or fetch of the repositories. */
+const CHECKOUT_SHOWN_AFTER_MS = 5_000
+
+/** The runner takes connections once every repository is there, so nobody but the clock can say how far it is. */
+function Connecting({ since, now }: { since: number; now: () => number }) {
+  const { t } = useTranslation()
+  const [checkingOut, setCheckingOut] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setCheckingOut(true), CHECKOUT_SHOWN_AFTER_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  if (!checkingOut) return <ProgressStatus label={t('cloud.workspace.startup.connecting')} />
+  return (
+    <ProgressStatus label={t('cloud.workspace.startup.checkingOutAll')} detail={t('cloud.workspace.startup.checkoutTime')}>
+      <Elapsed since={since} now={now} />
+    </ProgressStatus>
+  )
+}
+
 function FileList({ title, files }: { title: string; files: readonly string[] }) {
   if (files.length === 0) return null
   return (
@@ -126,6 +145,7 @@ function TrustDetails({ summary }: { summary: TrustSummary }) {
       <FileList title={t('cloud.trust.contextFiles')} files={load.contextFiles} />
       <FileList title={t('cloud.trust.other')} files={load.other} />
       {summary.truncated && <p className="text-label-sm text-foreground/70">{t('cloud.trust.truncated')}</p>}
+      {summary.searchLimited && <p className="text-label-sm text-foreground/70">{t('cloud.trust.searchLimited')}</p>}
     </div>
   )
 }
@@ -318,7 +338,7 @@ export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, o
       {snap.platform === 'running' && (
         <section className="flex flex-col gap-3" aria-labelledby={`${id}-repos`}>
           <h3 id={`${id}-repos`} className="text-label-lg font-semibold">{t('cloud.workspace.startup.repositories')}</h3>
-          {!runner && <ProgressStatus label={t('cloud.workspace.startup.connecting')} />}
+          {!runner && <Connecting since={snap.openedAt} now={now} />}
           {snap.runnerProblem && <Notice>{t(snap.runnerProblem.key)}</Notice>}
           {runner && snap.repositories === null && !snap.runnerProblem && <ProgressStatus label={t('cloud.workspace.startup.readingRepositories')} />}
           {snap.repositories && (

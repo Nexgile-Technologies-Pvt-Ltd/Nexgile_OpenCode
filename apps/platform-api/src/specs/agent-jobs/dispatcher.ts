@@ -63,7 +63,7 @@ import { holdReply } from './held-reply.ts'
 import { activeRunningJobs, lockOrgAgentJobs } from './limits.ts'
 import { narrowFacts, type PersonScope } from './person-scope.ts'
 import { agentReadiness } from './readiness.ts'
-import { forgetRunnerWorkspace, runnerWorkspaceId, type RunnerWorkspace } from './runner-workspace.ts'
+import { forgetRunnerWorkspace, runnerWorkspaceId, unreachableCode, type RunnerWorkspace } from './runner-workspace.ts'
 import {
   actingForOf,
   agentJobKind,
@@ -515,7 +515,7 @@ async function revokeJobToken(env: AgentJobsEnv, job: Pick<AgentJobRow, 'id' | '
 async function unreachable(env: AgentJobsEnv, ctx: JobContext, job: AgentJobRow, err: unknown, detail: string): Promise<void> {
   const permanent = err instanceof ApiError || (err instanceof RunnerCallError && err.reason === 'refused')
   if (permanent || ctx.attempt >= ctx.maxAttempts) {
-    await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'runner_unavailable', errorDetail: detail })
+    await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: unreachableCode(err), errorDetail: detail })
     ctx.log.warn('Agent job: the runner could not be reached', { event: 'specs.agent_job.runner_unavailable', job_id: job.id, org_id: job.orgId, attempt: ctx.attempt, detail })
     return
   }

@@ -473,6 +473,11 @@ test.describe('the start-up view', () => {
         await expect(page.getByText(en('cloud.workspace.startup.connecting'))).toBeVisible({ timeout: 120_000 })
         await expectNoSeriousViolations(page)
         await shot('connecting')
+        // A runner takes connections once its repositories are there: a longer wait is shown as the checkout it is
+        await expect(page.getByText(en('cloud.workspace.startup.checkingOutAll'), { exact: true })).toBeVisible({ timeout: 15_000 })
+        await expect(page.getByText(en('cloud.workspace.startup.checkoutTime'))).toBeVisible()
+        await expectNoSeriousViolations(page)
+        await shot('checking-out')
 
         // 3. A failed checkout (the fault was set before Create)
         holdSocket = false

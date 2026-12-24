@@ -5,6 +5,7 @@
  * (in every platform service's list) and kept for 10 minutes per platform workspace.
  */
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
+import { planLimitOf } from '../../modules/runners/errors.ts'
 import { RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
 
 export interface RunnerWorkspace {
@@ -22,6 +23,12 @@ const cache = new Map<string, { value: RunnerWorkspace; at: number }>()
 export function forgetRunnerWorkspace(workspaceId?: string): void {
   if (workspaceId) cache.delete(workspaceId.toLowerCase())
   else cache.clear()
+}
+
+/** The code a job or an answer ends with when its runner could not be reached: what the person can do differs when the plan refused the start. */
+export function unreachableCode(err: unknown): 'running_limit' | 'plan_limit' | 'runner_unavailable' {
+  const limit = planLimitOf(err)
+  return limit === null ? 'runner_unavailable' : limit === 'runners.running.max' ? 'running_limit' : 'plan_limit'
 }
 
 /** The first engine workspace the runner lists, or `runner_error` / `no_workspace` when it lists none. */

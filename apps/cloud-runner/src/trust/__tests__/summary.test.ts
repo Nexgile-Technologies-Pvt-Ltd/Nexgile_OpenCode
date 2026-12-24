@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { HOOK_TRIGGER_EVENTS } from '@nexgile/shared/hooks'
+import { NESTED_SKILLS_MAX_FOLDERS } from '@nexgile/shared/skills'
 import { changedSince, headCommit, safeBranch, SUMMARY_COMMAND_MAX_CHARS, SUMMARY_LIST_MAX, SUMMARY_MAX_BYTES, trustSummary } from '../summary.ts'
 import { git, put, repoAt } from './fixtures.ts'
 
@@ -171,6 +172,15 @@ describe.skipIf(!posix)('trustSummary', () => {
     expect(summary.wouldLoad.hooks[0]!.commands[0]!.endsWith('…')).toBe(true)
     expect(Buffer.byteLength(JSON.stringify(summary))).toBeLessThan(SUMMARY_MAX_BYTES)
   }, 30_000)
+
+  it('says that a repository with thousands of folders was not searched to the end, and that no list was cut', async () => {
+    const root = repo('many-folders', { 'AGENTS.md': '# rules\n' })
+    for (let i = 0; i <= NESTED_SKILLS_MAX_FOLDERS; i++) mkdirSync(join(root, `module-${i}`))
+    const summary = await trustSummary(root, opts())
+    expect(summary).toMatchObject({ truncated: false, searchLimited: true })
+    expect(summary.wouldLoad.contextFiles).toEqual(['AGENTS.md'])
+    expect(await trustSummary(repo('few-folders', { 'AGENTS.md': '# rules\n' }), opts())).not.toHaveProperty('searchLimited')
+  })
 
   it('cuts the longest lists until the whole summary fits in 256 KiB', async () => {
     const files: Record<string, string> = {}
