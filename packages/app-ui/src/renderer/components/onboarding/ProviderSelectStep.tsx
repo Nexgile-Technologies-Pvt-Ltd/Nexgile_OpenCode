@@ -1,6 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
+import { menuSearchFocus } from "@/components/ui/menu-search-focus"
 import { ArrowRight, Check, ChevronDown, ExternalLink, Github, Key, Monitor, Search, SlidersHorizontal } from "lucide-react"
 import { CraftAgentsSymbol } from "@/components/icons/CraftAgentsSymbol"
 import {
@@ -139,6 +140,7 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
   const [selection, setSelection] = useState<Selection | null>(null)
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   // The key form says when Finish can send (WEB-06: an empty key or address, or one the cloud refuses, cannot)
   const [canFinish, setCanFinish] = useState(true)
@@ -244,6 +246,7 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
               <ChevronDown aria-hidden className="size-3.5 shrink-0 text-tertiary" />
             </DropdownMenuTrigger>
             <StyledDropdownMenuContent
+              {...menuSearchFocus(searchRef)}
               align="start"
               side="bottom"
               sideOffset={webOnboarding ? 6 : undefined}
@@ -262,6 +265,7 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
               <div className="mb-1 shrink-0 border-b border-subtle px-1 pb-1.5">
                 <div className="field-surface flex h-control items-center rounded-md px-2">
                   <input
+                    ref={searchRef}
                     type="text"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
@@ -284,7 +288,6 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
                     placeholder={t("apiSetup.provider.searchProviders")}
                     aria-label={t("apiSetup.provider.searchProviders")}
                     className="w-full bg-transparent text-label text-foreground placeholder:text-tertiary outline-none"
-                    autoFocus
                   />
                 </div>
               </div>

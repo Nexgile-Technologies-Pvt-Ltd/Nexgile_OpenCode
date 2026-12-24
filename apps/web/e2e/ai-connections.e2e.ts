@@ -529,6 +529,14 @@ test.describe('AI connections in the cloud (WEB-06)', () => {
 
     // Add connection: the second one, through the same form; it becomes the default
     await settings.getByTestId('add-connection').click()
+    // #1263: what is typed in the open list goes to its search, in the Settings dialog too
+    await page.getByTestId('api-provider').click()
+    await expect(page.getByRole('menu').getByPlaceholder(en('apiSetup.provider.searchProviders'))).toBeFocused()
+    await page.keyboard.type('compatible')
+    await expect(page.getByRole('menu').locator('[data-provider]')).toHaveCount(1)
+    await expect(page.getByRole('menu').locator('[data-provider="key:custom"]')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toHaveCount(0)
     await expect(settings.getByTestId('connection-setup')).toBeVisible()
     await addConnectionThroughForm(page, second, { key: secondKey })
     await expect.poll(async () => (await connections(page)).filter(c => c.isDefault).map(c => c.slug), { timeout: 30_000 }).not.toEqual([first!.slug])
