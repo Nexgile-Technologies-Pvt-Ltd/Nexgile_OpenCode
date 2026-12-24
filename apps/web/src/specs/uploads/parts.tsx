@@ -11,7 +11,7 @@ import { nameProps } from '../../shell/display'
 import { pendingVersion } from '../database/model'
 import { useUnsaved } from '../hooks/useUnsaved'
 import type { SpecsProblem } from '../specs-errors'
-import { dayOf, failureWords, nameOfFile, UPLOAD_ACCEPT, UPLOAD_PICK_KEYS, uploadFaults, uploadFormWords, uploadPickProblem, uploadProblem, type UploadField, type UploadValues } from './model'
+import { dayOf, failureWords, fileCount, nameOfFile, UPLOAD_ACCEPT, UPLOAD_PICK_KEYS, uploadFaults, uploadFormWords, uploadPickProblem, uploadProblem, type UploadField, type UploadValues } from './model'
 import { uploadCode, UploadPickError, type CodeUploadTarget } from './upload'
 
 export type UploadsClient = Pick<PlatformClient, 'call'>
@@ -25,7 +25,7 @@ export function UploadFacts({ version }: { version: CodeImportVersion }) {
   if (!version.code) return null
   return (
     <p className="text-label-sm wrap-anywhere text-foreground/70" data-upload-version={version.number}>
-      {t('specs.uploads.facts', { version: formatNumber(version.number), name: version.named ?? version.fileName, day: version.dated ? formatDay(version.dated) : '', count: version.code.files, files: formatNumber(version.code.files) })}
+      {t('specs.uploads.facts', { version: formatNumber(version.number), name: version.named ?? version.fileName, day: version.dated ? formatDay(version.dated) : '', count: fileCount(version.code), files: formatNumber(fileCount(version.code)) })}
     </p>
   )
 }

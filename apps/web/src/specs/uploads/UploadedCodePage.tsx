@@ -36,7 +36,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { designPath, uploadedCodePath, uploadedFilePath, type ImportedFilePlace } from '../paths'
 import { projectAllows } from '../permissions'
-import { comparedVersions, LEFT_OUT_KEYS, readyVersions, uploadProblem } from './model'
+import { comparedVersions, fileCount, LEFT_OUT_KEYS, readyVersions, uploadProblem } from './model'
 import { DeleteUploadDialog, formatDay, PendingCode, UploadCode, UploadFullName } from './parts'
 
 interface PageProps {
@@ -198,7 +198,7 @@ function VersionDetails({ orgId, projectId, importId, number, link, client }: { 
       <dl className="flex min-w-0 flex-wrap gap-x-8 gap-y-2">
         <Fact label={t('specs.uploads.fact.named')}>{v.named}</Fact>
         {v.dated && <Fact label={t('specs.uploads.fact.dated')}>{formatDay(v.dated)}</Fact>}
-        <Fact label={t('specs.uploads.fact.files')}>{t('specs.uploads.fact.filesValue', { count: v.code.files, files: formatNumber(v.code.files), size: formatBytes(v.code.bytes) })}</Fact>
+        <Fact label={t('specs.uploads.fact.files')}>{t('specs.uploads.fact.filesValue', { count: fileCount(v.code), files: formatNumber(fileCount(v.code)), size: formatBytes(v.code.bytes) })}</Fact>
         <Fact label={t('specs.uploads.fact.uploaded')}>{v.createdByName ? t('specs.uploads.fact.uploadedBy', { when: formatDateTime(v.code.at), name: v.createdByName }) : formatDateTime(v.code.at)}</Fact>
         <Fact label={t('specs.uploads.fact.file')}>{v.fileName}</Fact>
         <Fact label={t('specs.uploads.fact.tag')}><code className="font-mono" data-upload-tag="">{v.code.tag}</code></Fact>

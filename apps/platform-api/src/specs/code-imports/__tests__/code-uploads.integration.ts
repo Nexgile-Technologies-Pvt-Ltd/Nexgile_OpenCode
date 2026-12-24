@@ -205,7 +205,7 @@ describe('an archive becomes a repository of the project', () => {
     expect(one).toMatchObject({
       kind: 'archive',
       name: 'Shop & Söhne 😀',
-      fullName: 'upload/Shop-So-hne',
+      fullName: 'upload/Shop-Sohne',
       current: { number: 1, state: 'ready', failure: null, named: 'Spring delivery', dated: '2026-03-01', fileName: 'shop.zip', ready: null, code: { tag: 'upload-1', format: 'zip', files: 6, links: 0, folder: 'shop', leftOut: 0, changes: { added: 6, changed: 0, removed: 0 } } },
     })
     expect(one.repositoryId).not.toBeNull()
@@ -762,6 +762,22 @@ describe('rights, limits and the kill switch', () => {
     }
     const made = CodeUpload.parse((await w.call(P.owner, 'POST', path, { ...body, name: long, named: `  ${long}  `, fileName: 'Größe 😀 <b>.zip' })).body)
     expect([made.import.name, made.version.named, made.version.fileName]).toEqual([long, long, 'Größe 😀 <b>.zip'])
+  })
+
+  test('a refused archive stays with its reason when other code is uploaded, and gives its place to the next try of the same name', async () => {
+    const { projectId } = await aProject()
+    const send = (name: string, bytes: Uint8Array) => uploadCode(w.deps, { orgId: A, projectId, userId: P.owner.userId, bytes, name })
+    const listed = async () =>
+      CodeImportList.parse((await w.call(P.viewer, 'GET', `${org()}/spec-projects/${projectId}/code-imports`)).body)
+        .items.map((i) => [i.name, (i.latest ?? i.current)?.state, i.latest?.failure ?? null])
+        .sort()
+    await send('Billing', new TextEncoder().encode('no archive'))
+    const refused = (await listed())[0]!
+    expect(refused.slice(0, 2)).toEqual(['Billing', 'failed'])
+    await send('Shop', zipOf(SHOP))
+    expect(await listed()).toEqual([refused, ['Shop', 'ready', null]])
+    await send('billing', zipOf(SHOP))
+    expect(await listed()).toEqual([['Shop', 'ready', null], ['billing', 'ready', null]])
   })
 
   test('ten of a project, and no eleventh, an upload on its way counted; databases have their own ten', async () => {

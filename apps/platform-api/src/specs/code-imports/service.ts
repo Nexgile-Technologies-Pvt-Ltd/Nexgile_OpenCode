@@ -97,28 +97,33 @@ async function startUpload(tx: OrgTx, env: CodeImportsEnv, actor: SpecsChangeAct
   return { import: importJson(row, versions), version: versionJson(versions.find((v) => v.id === id)!), upload: { objectId: object.id, ...upload } }
 }
 
-/** Makes sure that the project has room for another import of this kind. */
-export async function placeForImport(tx: OrgTx, env: CodeImportsEnv, projectId: string, kind: CodeImportKind): Promise<void> {
+/**
+ * Makes sure that the project has room for another import of this kind. One that never had a version gives its place to the
+ * next try, which has the same name; a database is named after its file, so the same person's next file counts as one too.
+ * Any other stays, so that whoever sent it still finds why it was refused.
+ */
+export async function placeForImport(tx: OrgTx, env: CodeImportsEnv, projectId: string, kind: CodeImportKind, next: { name: string; userId: string }): Promise<void> {
   // one at a time for each project, so that the count holds
   await tx.named('specs.code_imports.project')`select pg_advisory_xact_lock(hashtextextended(${`specs.code_imports:${projectId}`}, 0))`
   const rows = (await importsOfProject(tx, projectId)).filter((r) => r.kind === kind)
-  // one that never had a version gives its place to the next try, but an archive that is still on its way comes for hours
+  // an archive that is still on its way comes for hours
   const versions = await versionsOf(tx, rows.map((r) => r.id))
   const kept = rows.filter((r) => versions.some((v) => v.importId === r.id && (v.state === 'ready' || v.state === 'processing' || v.uploadId !== null)))
   if (kept.length >= CODE_IMPORT_LIMITS.perProject) {
     env.specs.onLimit?.('code_imports_per_project')
     throw new ApiError('limit_reached', `A project has at most ${CODE_IMPORT_LIMITS.perProject} ${kind === 'database' ? 'imported databases' : 'uploaded folders of code'}.`, { details: { limit: 'code_imports_per_project', max: CODE_IMPORT_LIMITS.perProject } })
   }
-  for (const r of rows) {
-    const failed = versions.some((v) => v.importId === r.id && v.state === 'failed')
-    if (failed && !kept.includes(r)) await dropImport(tx, env, r)
-  }
+  const sent = (r: ImportRow) => versions.find((v) => v.importId === r.id && v.state === 'failed')
+  const failed = rows.filter((r) => !kept.includes(r) && sent(r)).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+  const sameTry = (r: ImportRow) => r.name.toLowerCase() === next.name.toLowerCase() || (kind === 'database' && sent(r)?.createdBy === next.userId)
+  for (const [i, r] of failed.entries()) if (sameTry(r) || i >= CODE_IMPORT_LIMITS.perProject) await dropImport(tx, env, r)
 }
 
 export async function createImport(tx: OrgTx, env: CodeImportsEnv, actor: SpecsChangeActor, projectId: string, body: UploadBody): Promise<CodeImportUpload> {
-  await placeForImport(tx, env, projectId, 'database')
+  const name = firstName(body.fileName)
+  await placeForImport(tx, env, projectId, 'database', { name, userId: actor.userId! })
   const id = Bun.randomUUIDv7()
-  await insertImport(tx, { id, projectId, kind: 'database', name: firstName(body.fileName), createdBy: actor.userId!, at: new Date(env.specs.now()) })
+  await insertImport(tx, { id, projectId, kind: 'database', name, createdBy: actor.userId!, at: new Date(env.specs.now()) })
   return startUpload(tx, env, actor, await requireImport(tx, id), body)
 }
 

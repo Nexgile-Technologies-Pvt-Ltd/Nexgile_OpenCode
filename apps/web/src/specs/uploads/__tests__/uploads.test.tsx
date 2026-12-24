@@ -248,6 +248,8 @@ describe('words', () => {
   test('a version in a line: its number, name and day, the same day in every time zone', () => {
     expect(render(<UploadFacts version={version(2)} />)).toMatch(/Version 2: r2, [^<]*15[^<]*, 1,240 files\./)
     expect(render(<UploadFacts version={version(1, { code: { ...version(1).code!, files: 1 } })} />)).toContain(', 1 file.')
+    // a link in the archive is a file of the version, as in the list below it
+    expect(render(<UploadFacts version={version(1, { code: { ...version(1).code!, files: 1, links: 1 } })} />)).toContain(', 2 files.')
     expect(render(<UploadFacts version={version(3, { code: null, state: 'failed' })} />)).toBe('')
   })
 })

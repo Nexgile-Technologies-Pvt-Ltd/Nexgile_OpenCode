@@ -25,6 +25,9 @@ export const uploadsOf = (items: readonly CodeImport[]): CodeImport[] => items.f
 /** Of the project's repositories: code that was uploaded, not one of a Git host and not a database. */
 export const isUploadedCode = (r: Pick<SpecProjectRepository, 'provider' | 'fullName'>): boolean => r.provider === 'import' && r.fullName.startsWith('upload/')
 
+/** How many files a version has: as in its list, and as Git counts them, a link is one too. */
+export const fileCount = (code: Pick<NonNullable<CodeImportVersion['code']>, 'files' | 'links'>): number => code.files + code.links
+
 // ── the picked file ─────────────────────────────────────────────────────────
 
 /** A browser knows the last ending of a name only. */

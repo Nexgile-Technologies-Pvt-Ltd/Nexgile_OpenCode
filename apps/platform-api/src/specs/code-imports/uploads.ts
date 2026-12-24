@@ -96,7 +96,7 @@ async function startUpload(tx: OrgTx, env: CodeUploadsEnv, actor: SpecsChangeAct
 }
 
 export async function createCodeUpload(tx: OrgTx, env: CodeUploadsEnv, actor: SpecsChangeActor, projectId: string, body: z.output<typeof CodeUploadBody>): Promise<CodeUpload> {
-  await placeForImport(tx, env, projectId, 'archive')
+  await placeForImport(tx, env, projectId, 'archive', { name: body.name, userId: actor.userId! })
   const id = Bun.randomUUIDv7()
   await insertImport(tx, { id, projectId, kind: 'archive', name: body.name, createdBy: actor.userId!, at: new Date(env.specs.now()) })
   return startUpload(tx, env, actor, await requireImport(tx, id), body)
