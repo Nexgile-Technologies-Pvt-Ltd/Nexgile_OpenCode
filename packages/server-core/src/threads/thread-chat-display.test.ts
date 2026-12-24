@@ -113,9 +113,9 @@ const add = (slug: string, title: string, over: Partial<ThreadRecord> = {}): Thr
   return th
 }
 const get = (slug: string, id: string) => readThreadsIndex(root, slug).threads.find(t => t.id === id)!
-const ask = (slug: string, text: string): string => {
+const ask = (slug: string, text: string, author?: { id: string; name: string }): string => {
   const id = newThreadsId('msg')
-  appendProjectChatEntry(root, slug, { id, at: new Date().toISOString(), kind: 'user_message', text, files: [] })
+  appendProjectChatEntry(root, slug, { id, at: new Date().toISOString(), kind: 'user_message', text, files: [], ...(author ? { author } : {}) })
   return id
 }
 const settle = () => new Promise(resolve => setTimeout(resolve, 20))
@@ -148,6 +148,23 @@ describe('a thread\'s chat', () => {
     expect(brief(fe).message).toContain('Do Calculator frontend')
     expect(brief(be).options).toEqual({ hidden: true })
     expect(brief(other).options).toEqual({ hidden: true })
+  })
+
+  it('in a shared workspace the message the first thread shows keeps its author, and a message in a thread has its own', async () => {
+    const project = createProject(root, { name: 'Calc', workingDirectory: repo })
+    const erin = { id: 'user-erin', name: 'Erin' }
+    const entry = ask(project.slug, 'Please create a calculator.', erin)
+    const fe = add(project.slug, 'Calculator frontend', { fromEntryId: entry })
+    const be = add(project.slug, 'Calculator backend', { fromEntryId: entry })
+    await runner.schedule('ws', project.id)
+    await settle()
+    const messages = (th: ThreadRecord) => sessions.all(get(project.slug, th.id).sessionId!)
+    expect(messages(fe)[0]!.options).toEqual({ hidden: true, shownAs: 'Please create a calculator.', author: erin })
+    expect(messages(be)[0]!.options).toEqual({ hidden: true })
+    const eli = { id: 'user-eli', name: 'Eli' }
+    await runner.sendFromPerson('ws', project.slug, fe.id, 'With a history', { author: eli })
+    await settle()
+    expect(messages(fe).at(-1)).toMatchObject({ message: 'With a history', options: { author: eli } })
   })
 
   it('the coordinator\'s note that a thread now waits for it is marked as the coordinator\'s', async () => {

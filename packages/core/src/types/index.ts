@@ -44,6 +44,7 @@ export type {
   MessageIntent,
   MessageReaction,
   MessageReactionAuthor,
+  MessageAuthor,
   MessageReplyRef,
   StoredMessage,
   TurnModelRoute,

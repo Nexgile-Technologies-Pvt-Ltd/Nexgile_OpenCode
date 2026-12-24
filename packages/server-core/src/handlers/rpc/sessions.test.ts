@@ -24,6 +24,10 @@ function harness() {
       return { id: 'new-session', workspaceId, messages: [] }
     },
     notifySessionCreated: record('notifySessionCreated'),
+    async editCheckpointMessage(...args: unknown[]) {
+      record('editCheckpointMessage')(...args)
+      return { ok: true }
+    },
     async runUtilityCompletion(workspaceId: string, prompt: string, options: unknown) {
       record('runUtilityCompletion')(workspaceId, prompt, options)
       return 'done'
@@ -56,6 +60,19 @@ describe('sessions:getMetadata', () => {
     const { call } = harness()
     expect(await call(RPC_CHANNELS.sessions.GET_METADATA, {}, 'known')).toMatchObject({ id: 'known' })
     expect(await call(RPC_CHANNELS.sessions.GET_METADATA, {}, 'missing')).toBeNull()
+  })
+})
+
+describe('sessions:command', () => {
+  it('sends an edited message again as the person of the connection', async () => {
+    const { call, calls } = harness()
+    const principal = { sub: 'user-erin', orgId: 'org', workspaceId: 'ws', role: 'editor', name: 'Erin Editor', kind: 'person', tokenId: 't1' } as const
+    await call(RPC_CHANNELS.sessions.COMMAND, { principal }, 'known', { type: 'editCheckpointMessage', messageId: 'm1', text: 'Again' })
+    await call(RPC_CHANNELS.sessions.COMMAND, {}, 'known', { type: 'editCheckpointMessage', messageId: 'm1', text: 'On the desktop' })
+    expect(calls.map(c => c.args)).toEqual([
+      ['known', 'm1', 'Again', { id: 'user-erin', name: 'Erin Editor' }],
+      ['known', 'm1', 'On the desktop', undefined],
+    ])
   })
 })
 

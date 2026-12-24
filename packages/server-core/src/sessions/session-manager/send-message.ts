@@ -362,6 +362,7 @@ export async function sendAdmittedMessage(
       ...(options?.sender ? { sender: options.sender } : {}),
       ...(options?.hidden && options.shownAs ? { shownAs: options.shownAs } : {}),
       ...replyToOf(managed, options),
+      ...(options?.author ? { author: options.author } : {}),
     }
     managed.messages.push(userMessage)
 
@@ -454,6 +455,7 @@ export async function sendAdmittedMessage(
       ...(options?.sender ? { sender: options.sender } : {}),
       ...(options?.hidden && options.shownAs ? { shownAs: options.shownAs } : {}),
       ...replyToOf(managed, options),
+      ...(options?.author ? { author: options.author } : {}),
     }
     managed.messages.push(userMessage)
 

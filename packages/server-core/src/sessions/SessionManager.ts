@@ -46,7 +46,7 @@ import type {
 } from '@nexgile/shared/protocol'
 import type { CheckpointFileEntry, TurnBaseline } from '@nexgile/shared/checkpoints'
 
-import type { HookConfirmState, Message, SkillProposalCard, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
+import type { HookConfirmState, Message, MessageAuthor, SkillProposalCard, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
 import type { SkillProposalAction, SkillProposalReview, SkillProposalScope } from '@nexgile/shared/skills/proposals/types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { AutoLabelMatch } from '@nexgile/shared/labels/auto'
@@ -1064,8 +1064,8 @@ export class SessionManager implements ISessionManager {
     return checkpoints.restoreCheckpoint.call(this, sessionId, messageId, options)
   }
 
-  editCheckpointMessage(sessionId: string, messageId: string, text: string): Promise<CheckpointRestoreOutcome> {
-    return checkpoints.editCheckpointMessage.call(this, sessionId, messageId, text)
+  editCheckpointMessage(sessionId: string, messageId: string, text: string, author?: MessageAuthor): Promise<CheckpointRestoreOutcome> {
+    return checkpoints.editCheckpointMessage.call(this, sessionId, messageId, text, author)
   }
 
   canUndoCheckpointRestore(sessionId: string): Promise<boolean> {

@@ -68,3 +68,12 @@ describe('UserMessageBubble with badges', () => {
     for (const match of html.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/g)) expect(match[1]).not.toMatch(/<(div|p)\b/)
   })
 })
+
+describe('UserMessageBubble with an author', () => {
+  test('names the person who wrote it above the bubble, as text; one’s own message has no name', async () => {
+    const { UserMessageBubble } = await import('../UserMessageBubble')
+    const bubble = (author?: string) => renderToStaticMarkup(React.createElement(UserMessageBubble, { content: 'Add a refund reason', compactMode: true, author }))
+    expect(bubble('Erin <b>Editor</b>')).toContain('Erin &lt;b&gt;Editor&lt;/b&gt;</span>')
+    expect(bubble()).not.toContain('user-message-author')
+  })
+})

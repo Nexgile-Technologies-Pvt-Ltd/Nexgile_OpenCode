@@ -841,6 +841,8 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
       text: nonEmpty.max(REPLY_QUOTE_MAX),
       partial: z.boolean().optional(),
     }).optional(),
+    /** Who wrote it, where several people share the workspace: absent on the desktop. */
+    author: z.object({ id: nonEmpty, name: nonEmpty }).optional().catch(undefined),
   }),
   entry('coordinator_message', {
     text: z.string(),

@@ -6,6 +6,8 @@ import { buildReplyRef } from "@nexgile/shared/sessions/reply-to"
 import { getModelById } from "@config/models"
 import { stripPiPrefixForDisplay } from "../input/model-picker-helpers"
 import { cn } from "@/lib/utils"
+import { otherAuthor } from "@/lib/message-author"
+import { useMemberId } from "@/host"
 import { IconButton } from "@/components/ui/button"
 import { Markdown, CollapsibleMarkdownProvider, StreamingMarkdown, type RenderMode } from "@/components/markdown"
 import type { Message } from "../../../../shared/types"
@@ -79,6 +81,7 @@ export function MessageBubble({
   const { edit, dialog: editDialog } = useCheckpointEdit(message.role === 'user' ? restore : undefined)
   // Reply (the chat binds it): the person can answer their own earlier message too
   const replier = React.useContext(ChatReplyContext)
+  const memberId = useMemberId()
 
   // === USER MESSAGE: Right-aligned bubble with attachments above, its time above it ===
   if (message.role === 'user') {
@@ -97,6 +100,7 @@ export function MessageBubble({
         onFileClick={onOpenFile}
         compactMode={compactMode}
         timestamp={message.timestamp}
+        author={otherAuthor(message.author, memberId)}
         edit={edit}
         leadingActions={reactionTarget && !compactMode ? <ReactButton onPick={addReaction} align="end" /> : undefined}
         reactions={message.reactions?.length ? (
@@ -295,6 +299,7 @@ export function messageBubblePropsEqual(prev: MemoProps, next: MemoProps): boole
     prev.message.serverId === next.message.serverId &&
     prev.onToggleReaction === next.onToggleReaction &&
     prev.message.replyTo === next.message.replyTo &&
+    prev.message.author?.id === next.message.author?.id &&
     prev.message.isQueued === next.message.isQueued &&
     prev.message.isPending === next.message.isPending &&
     prev.sessionId === next.sessionId &&

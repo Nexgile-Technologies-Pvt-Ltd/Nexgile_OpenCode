@@ -389,6 +389,8 @@ export interface UserMessageBubbleProps {
   actions?: ReactNode
   /** When the message was sent (ms or ISO), shown above the bubble */
   timestamp?: number | string
+  /** Who wrote it, before the time: another person of a workspace that several share. None for one's own */
+  author?: string
   /** The message was edited: "edited" before the time */
   edited?: boolean
   /** The host can take an edit: Edit beside Copy, and the box it opens */
@@ -422,6 +424,7 @@ export function UserMessageBubble({
   compactMode,
   actions,
   timestamp,
+  author,
   edited,
   edit,
   bubbleFooter,
@@ -523,9 +526,10 @@ export function UserMessageBubble({
 
   return (
     <div className={cn("group/user-message flex w-full flex-col items-end gap-2", className)}>
-      {/* When it was sent, above the bubble */}
-      {(sentAt || edited) && (
-        <div className="-mb-1 flex items-center gap-1 text-caption text-tertiary" data-testid="user-message-time">
+      {/* Who wrote it (someone else's) and when it was sent, above the bubble */}
+      {(sentAt || edited || author) && (
+        <div className={cn("-mb-1 flex min-w-0 items-center gap-1 text-caption text-tertiary", maxWidth)} data-testid="user-message-time">
+          {author && <span className="min-w-0 truncate font-medium text-secondary" title={author} dir="auto" data-testid="user-message-author">{author}</span>}
           {edited && <span data-testid="chat-message-edited">{t('chat.userMessage.edited')}{sentAt ? ' ·' : ''}</span>}
           {sentAt && <MessageTime at={timestamp!} />}
         </div>

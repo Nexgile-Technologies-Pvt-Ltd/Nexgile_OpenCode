@@ -180,7 +180,7 @@ export function canSteerTextPayload(
     if ((key === 'skillSlugs' || key === 'badges') && Array.isArray(value) && !value.length) return false
     if (key === 'hidden' && value === false) return false
     // Only how the chat shows the message: the model reads the same words
-    if (key === 'sender' || key === 'shownAs') return false
+    if (key === 'sender' || key === 'shownAs' || key === 'author') return false
     // Unknown future options conservatively use the full-payload path.
     return true
   })

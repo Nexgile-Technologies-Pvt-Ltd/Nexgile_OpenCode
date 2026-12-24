@@ -765,6 +765,11 @@ export interface SendMessageOptions {
    * `Message.replyTo` and named in the turn's context (`sessions/reply-to.ts` `replyTurnNote`).
    */
   replyTo?: import('@nexgile/core').MessageReplyRef
+  /**
+   * Who wrote the message, where several people share the workspace: stored as `Message.author`.
+   * The server sets it from the connection; one that a client sends is dropped.
+   */
+  author?: import('@nexgile/core').MessageAuthor
 }
 
 // ---------------------------------------------------------------------------

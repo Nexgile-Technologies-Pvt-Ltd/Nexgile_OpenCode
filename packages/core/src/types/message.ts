@@ -446,6 +446,8 @@ export interface Message {
   shownAs?: string;
   /** A user message that replies to an earlier message (or a part of it) */
   replyTo?: MessageReplyRef;
+  /** A user message in a workspace that several people share: who wrote it (absent on the desktop). */
+  author?: MessageAuthor;
   /**
    * Smart intent detection: set on a user message the app read as a question, which was then
    * answered without changes (any change in that turn asked first). Unset for everything else.
@@ -508,6 +510,17 @@ export interface Message {
 }
 
 /**
+ * The person who wrote a message in a workspace that several people share, as the server knows them
+ * from their connection: never from what a client says about itself.
+ */
+export interface MessageAuthor {
+  /** The person's user id. */
+  id: string;
+  /** The name other members see. */
+  name: string;
+}
+
+/**
  * The earlier message a user message replies to: a snapshot of the quoted words, kept with the
  * reply so it still reads the same if that message is edited or deleted (shared
  * `sessions/reply-to.ts` builds, checks and words it for the model).
@@ -567,6 +580,8 @@ export interface StoredMessage {
   intent?: MessageIntent;
   /** Persisted copy of `Message.replyTo` */
   replyTo?: MessageReplyRef;
+  /** Persisted copy of `Message.author` */
+  author?: MessageAuthor;
   // Turn grouping - critical for TurnCard rendering after reload
   isIntermediate?: boolean;
   turnId?: string;

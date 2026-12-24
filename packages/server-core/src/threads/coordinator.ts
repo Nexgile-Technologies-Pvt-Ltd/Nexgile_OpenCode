@@ -132,6 +132,7 @@ import { coordinatorFollowUpText, followUpDeliveredMessage, REPEAT_WINDOW_MS, re
 import { personMessageText } from '@nexgile/shared/threads/wake'
 import { personWordsFromThread, threadTookWorkNote } from '@nexgile/shared/threads'
 import type { ISessionManager } from '../handlers/session-manager-interface'
+import type { MessageAuthor } from '@nexgile/core'
 import { getLlmConnection } from '@nexgile/shared/config'
 import { sameEngine } from '../sessions/session-manager/connection-switch'
 import { findGitRoot } from '../services/project-folder-check'
@@ -334,7 +335,7 @@ export class ProjectCoordinator {
   }
 
   /** The person's message in the project chat: recorded, then the coordinator is woken for it. */
-  postMessage(workspaceId: string, projectIdOrSlug: string, text: string, files: string[] = [], replyTo?: unknown): ProjectChatEntry {
+  postMessage(workspaceId: string, projectIdOrSlug: string, text: string, files: string[] = [], replyTo?: unknown, author?: MessageAuthor): ProjectChatEntry {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
     const trimmed = text.trim()
@@ -363,6 +364,7 @@ export class ProjectCoordinator {
       files,
       ...(command ? { command } : {}),
       ...(inReplyTo ? { inReplyTo } : {}),
+      ...(author ? { author } : {}),
     })
     // The person wrote first: the project takes no first look of its own.
     const index = readThreadsIndex(root, config.slug)
@@ -475,7 +477,7 @@ export class ProjectCoordinator {
    * stays in its place, marked edited, and the coordinator reads it again; nothing is rewound.
    * Returns it as edited, or null when the edit changed nothing.
    */
-  editMessage(workspaceId: string, projectIdOrSlug: string, entryId: string, text: string, files?: readonly string[]): ProjectChatEntry | null {
+  editMessage(workspaceId: string, projectIdOrSlug: string, entryId: string, text: string, files?: readonly string[], by?: string): ProjectChatEntry | null {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
     // An edit cannot turn a message into one of the chat's own commands (they run in the app)
@@ -483,7 +485,7 @@ export class ProjectCoordinator {
     if (isLocalProjectCommand(text.trim()) && parseBtwQuestion(text.trim()) === undefined) throw new Error(`${text.trim().split(/\s/)[0]} runs in the app, not in the coordinator's chat.`)
     const command = this.commandOf(project, text.trim())
     const before = readProjectChat(root, config.slug)
-    const result = editChatMessage(before, entryId, { text, ...(files ? { files } : {}) }, new Date().toISOString(), command)
+    const result = editChatMessage(before, entryId, { text, ...(files ? { files } : {}) }, new Date().toISOString(), command, by)
     if (!result) return null
     const oldText = before.find(e => e.id === entryId)
     const newWords = oldText?.kind === 'user_message' && oldText.text !== result.edited.text
@@ -505,10 +507,10 @@ export class ProjectCoordinator {
    * the coordinator has not read yet never reaches it; one the running turn read is followed by a
    * note that it was deleted, and the reply does not go under it. Threads started for it go on.
    */
-  deleteMessage(workspaceId: string, projectIdOrSlug: string, entryId: string): void {
+  deleteMessage(workspaceId: string, projectIdOrSlug: string, entryId: string, by?: string): void {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
-    const result = deleteChatMessage(readProjectChat(root, config.slug), entryId, new Date().toISOString())
+    const result = deleteChatMessage(readProjectChat(root, config.slug), entryId, new Date().toISOString(), by)
     if (!result) return
     writeProjectChat(root, config.slug, result.entries)
     const key = `${workspaceId}:${config.id}`

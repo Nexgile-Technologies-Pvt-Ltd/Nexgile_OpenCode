@@ -188,6 +188,8 @@ export interface PersonMessageExtra {
   artifactSelectionId?: string
   /** A reply to a message of the thread's chat (`SendMessageOptions.replyTo`). */
   replyTo?: SendMessageOptions['replyTo']
+  /** Who wrote it, where several people share the workspace (`SendMessageOptions.author`). */
+  author?: SendMessageOptions['author']
 }
 
 export interface ThreadChecks {
@@ -1932,8 +1934,9 @@ export class ThreadRunner {
     // The brief is for the thread's model only: hidden, so its chat starts with the thread's own work.
     // The first thread started for a message in the project chat shows that message in its place.
     const shownAs = personMessage?.kind === 'user_message' && firstThreadFor(all, thread) ? personMessage.text.trim() : (passedOn ?? '')
+    const shownAuthor = personMessage?.kind === 'user_message' ? personMessage.author : undefined
     void Promise.resolve()
-      .then(() => this.host.sessions.sendMessage(sessionId, message, [], [], { hidden: true, ...(shownAs ? { shownAs } : {}) }))
+      .then(() => this.host.sessions.sendMessage(sessionId, message, [], [], { hidden: true, ...(shownAs ? { shownAs } : {}), ...(shownAs && shownAuthor ? { author: shownAuthor } : {}) }))
       .catch((error: unknown) => {
         if (!this.bySession.has(sessionId)) return
         this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
@@ -2127,6 +2130,7 @@ export class ThreadRunner {
       ...(extra?.artifactSelectionId ? { artifactSelectionId: extra.artifactSelectionId } : {}),
       // A reply waits for the turn's end too: its note goes with its own turn
       ...(extra?.replyTo ? { replyTo: extra.replyTo } : {}),
+      ...(extra?.author ? { author: extra.author } : {}),
     }
     const options = working
       ? { person: 'steer' as const, ...selection, ...(extra?.turnNote ? { turnNote: extra.turnNote } : {}) }
@@ -3602,7 +3606,7 @@ export class ThreadRunner {
    * a turn they start (`turn`) carries the waiting notes in its turn note, which the model reads and
    * the chat does not show; words that go into a running turn (`steer`) leave them waiting.
    */
-  private sendToThread(root: string, slug: string, threadId: string, sessionId: string, text: string, options?: Pick<SendMessageOptions, 'hidden' | 'sender' | 'turnNote' | 'artifactSelectionId' | 'replyTo'> & { person?: 'turn' | 'steer' }): Promise<void> {
+  private sendToThread(root: string, slug: string, threadId: string, sessionId: string, text: string, options?: Pick<SendMessageOptions, 'hidden' | 'sender' | 'turnNote' | 'artifactSelectionId' | 'replyTo' | 'author'> & { person?: 'turn' | 'steer' }): Promise<void> {
     const { person, ...rest } = options ?? {}
     const sendOptions = Object.keys(rest).length > 0 ? rest : undefined
     const send = (message: string, opts = sendOptions) => opts ? this.host.sessions.sendMessage(sessionId, message, undefined, undefined, opts) : this.host.sessions.sendMessage(sessionId, message)

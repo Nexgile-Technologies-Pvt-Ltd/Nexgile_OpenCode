@@ -27,6 +27,8 @@ import { parseBtwQuestion } from '@nexgile/shared/threads/chat-edits'
 import { fileName } from './ProjectChatComposer'
 import { ReactButton, ReactionBar } from '@/components/reactions/Reactions'
 import { personGave, useToggleChatReaction } from '@/components/reactions/use-session-reactions'
+import { useMemberId, useWorkspaceAccessOrOwner } from '@/host'
+import { otherAuthor } from '@/lib/message-author'
 
 type PersonEntry = Extract<ProjectChatEntry, { kind: 'user_message' }>
 
@@ -46,6 +48,10 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
   const toggleReaction = useToggleChatReaction(workspaceId, projectSlug)
   const addReaction = (emoji: string) => (personGave(entry.reactions, emoji) ? undefined : toggleReaction(entry.id, emoji))
   const replier = React.useContext(ChatReplyContext)
+  // Someone else's message of a shared workspace: their name on it, and theirs to edit. The workspace's
+  // owner may still take it out.
+  const other = otherAuthor(entry.author, useMemberId())
+  const access = useWorkspaceAccessOrOwner()
 
   const remove = async () => {
     setBusy(true)
@@ -62,7 +68,7 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
   if (entry.deletedAt) {
     return (
       <li className="ml-auto max-w-[85%] rounded-lg px-3 py-2 text-label text-tertiary italic inset-ring inset-ring-border" data-chat-kind="user" data-entry-id={entry.id} data-deleted="true">
-        {t('threads.chat.deleted')}
+        {other ? t('threads.chat.deletedOther', { name: other }) : t('threads.chat.deleted')}
       </li>
     )
   }
@@ -121,12 +127,13 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
 
   return (
     <li className="w-full text-label" data-chat-kind="user" data-entry-id={entry.id} data-edited={entry.editedAt ? 'true' : undefined}>
-      <span className="sr-only">{t('threads.chat.you')}</span>
+      {!other && <span className="sr-only">{t('threads.chat.you')}</span>}
       <UserMessageBubble
         content={entry.text}
         timestamp={entry.at}
+        author={other}
         edited={!!entry.editedAt}
-        edit={edit}
+        edit={other ? undefined : edit}
         bubbleFooter={bubbleFooter}
         leadingActions={<ReactButton onPick={addReaction} align="end" />}
         reactions={entry.reactions?.length ? (
@@ -142,12 +149,12 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
           const ref = buildReplyRef({ messageId: entry.id, role: 'user', content: entry.text })
           if (ref) replier.reply(ref)
         } : undefined}
-        actions={(
+        actions={(!other || access === 'owner') && (
           <UserMessageAction
             icon={<Trash2 aria-hidden />}
             label={t('threads.chat.delete')}
-            aria-label={t('threads.chat.deleteLabel')}
-            title={t('threads.chat.deleteLabel')}
+            aria-label={other ? t('threads.chat.deleteLabelOther', { name: other }) : t('threads.chat.deleteLabel')}
+            title={other ? t('threads.chat.deleteLabelOther', { name: other }) : t('threads.chat.deleteLabel')}
             data-state={confirmDelete ? 'open' : undefined}
             onClick={() => setConfirmDelete(true)}
             data-testid="chat-message-delete"

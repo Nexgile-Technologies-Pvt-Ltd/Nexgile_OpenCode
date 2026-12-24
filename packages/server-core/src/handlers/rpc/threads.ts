@@ -18,6 +18,7 @@ import { THREAD_ASK_ANSWERS, type ThreadAskAnswer } from '@nexgile/shared/thread
 import { isThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
+import { authorOf } from '../message-author'
 import { configureThreadsService, getThreadsService, threadsServiceStarted } from '../../threads/service'
 import { sessionRuntimeHooks, setSessionRuntimeHooks } from '../../sessions/session-manager/runtime'
 import { setThreadSessionTools } from '../../sessions/session-manager/project-tools'
@@ -338,7 +339,7 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     if (typeof text !== 'string' || !text.trim()) throw new Error('The message is empty')
     getThreadsService().refuseElsewhere(workspace.id, projectIdOrSlug, ctx.clientId)
     const { attachedFilesOf } = await import('../../threads/attached-files')
-    return getThreadsService().coordinator.postMessage(workspace.id, projectIdOrSlug, text, attachedFilesOf(files), replyTo)
+    return getThreadsService().coordinator.postMessage(workspace.id, projectIdOrSlug, text, attachedFilesOf(files), replyTo, authorOf(ctx.principal))
   })
 
   // THR-03: a project page opened. A project made while Threads was on takes its first look once.
@@ -468,7 +469,8 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     threads.refuseElsewhere(id, projectIdOrSlug, ctx.clientId)
     // A reply to a message of the thread's chat (checked again where it is stored)
     const reply = replyTo == null ? undefined : parseReplyRef(replyTo) ?? undefined
-    return threads.sendToThread(id, projectIdOrSlug, threadId, text, reply ? { replyTo: reply } : undefined)
+    const author = authorOf(ctx.principal)
+    return threads.sendToThread(id, projectIdOrSlug, threadId, text, reply || author ? { ...(reply ? { replyTo: reply } : {}), ...(author ? { author } : {}) } : undefined)
   })
   server.handle(RPC_CHANNELS.threads.SET_THREAD_PROFILE, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, profile: { connection?: string; effort?: string }) => {
     const { id, threads } = service(workspaceId)
@@ -694,15 +696,17 @@ export function registerThreadsProjectSettingsHandlers(server: RpcServer): void 
   })
 
   // THR-09: Edit and Delete of the person's own messages; nothing is rewound.
-  server.handle(RPC_CHANNELS.threads.EDIT_MESSAGE, async (_ctx, workspaceId: string, projectIdOrSlug: string, entryId: string, text: string, files?: unknown) => {
+  server.handle(RPC_CHANNELS.threads.EDIT_MESSAGE, async (ctx, workspaceId: string, projectIdOrSlug: string, entryId: string, text: string, files?: unknown) => {
     const workspace = workspaceOf(workspaceId)
     if (typeof text !== 'string') throw new Error('An edit needs the message\'s words')
     const kept = Array.isArray(files) ? files.filter((f): f is string => typeof f === 'string') : undefined
-    return getThreadsService().coordinator.editMessage(workspace.id, projectIdOrSlug, entryId, text, kept)
+    return getThreadsService().coordinator.editMessage(workspace.id, projectIdOrSlug, entryId, text, kept, authorOf(ctx.principal)?.id)
   })
-  server.handle(RPC_CHANNELS.threads.DELETE_MESSAGE, async (_ctx, workspaceId: string, projectIdOrSlug: string, entryId: string) => {
+  server.handle(RPC_CHANNELS.threads.DELETE_MESSAGE, async (ctx, workspaceId: string, projectIdOrSlug: string, entryId: string) => {
     const workspace = workspaceOf(workspaceId)
-    getThreadsService().coordinator.deleteMessage(workspace.id, projectIdOrSlug, entryId)
+    // The workspace's owner may take out anybody's message (a password somebody pasted, say)
+    const by = ctx.principal?.role === 'owner' ? undefined : authorOf(ctx.principal)?.id
+    getThreadsService().coordinator.deleteMessage(workspace.id, projectIdOrSlug, entryId, by)
   })
   // Emoji reactions in the project chat: the person's own, added or taken back.
   server.handle(RPC_CHANNELS.threads.TOGGLE_REACTION, async (_ctx, workspaceId: string, projectIdOrSlug: string, entryId: string, emoji: unknown) => {

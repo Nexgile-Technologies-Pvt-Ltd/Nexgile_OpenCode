@@ -300,7 +300,7 @@ export interface ISessionManager {
   /** `files: false` (THR-12 Conversation only, or a thread whose worktree git already put back): the conversation alone. */
   /** `keepUndo` (THR-12): keep what **Undo rewind** needs to put the conversation back, until `dropCheckpointRestoreUndo`. */
   restoreCheckpoint(sessionId: string, messageId: string, options?: { files?: boolean; keepUndo?: boolean; prompt?: false; stopReply?: true }): Promise<import('@nexgile/shared/protocol').CheckpointRestoreOutcome>
-  editCheckpointMessage(sessionId: string, messageId: string, text: string): Promise<import('@nexgile/shared/protocol').CheckpointRestoreOutcome>
+  editCheckpointMessage(sessionId: string, messageId: string, text: string, author?: import('@nexgile/core').MessageAuthor): Promise<import('@nexgile/shared/protocol').CheckpointRestoreOutcome>
   /** THR-12: whether the last `keepUndo` restore can still be undone (the conversation has not moved on). */
   canUndoCheckpointRestore(sessionId: string): Promise<boolean>
   /** THR-12: **Undo rewind**: the conversation and the backend's context back as before the last `keepUndo` restore. */

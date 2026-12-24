@@ -44,7 +44,7 @@ import type {
   SessionCheckpoint,
   SessionCheckpointFile,
 } from '@nexgile/shared/protocol'
-import { generateMessageId, type Message } from '@nexgile/core/types'
+import { generateMessageId, type Message, type MessageAuthor } from '@nexgile/core/types'
 import type { FileAttachment } from '@nexgile/shared/protocol'
 import { readFileAttachment } from '@nexgile/shared/utils'
 import { sessionLog } from './runtime'
@@ -284,7 +284,7 @@ export async function restoreCheckpoint(this: SessionManager, sessionId: string,
  * the edited words are sent in its place with the files it carried. The message box is left alone.
  * A reply that is running stops first. Resolves once the restore is done; the new turn runs on.
  */
-export async function editCheckpointMessage(this: SessionManager, sessionId: string, messageId: string, text: string): Promise<CheckpointRestoreOutcome> {
+export async function editCheckpointMessage(this: SessionManager, sessionId: string, messageId: string, text: string, author?: MessageAuthor): Promise<CheckpointRestoreOutcome> {
   const words = text.trim()
   if (!words) throw new Error('Write the message to send')
   const managed = getManaged.call(this, sessionId)
@@ -299,7 +299,8 @@ export async function editCheckpointMessage(this: SessionManager, sessionId: str
     return file ? [{ ...file, name: attachment.name }] : []
   })
   if (files.length < stored.length) sessionLog.warn(`Edit of ${messageId} in ${sessionId}: ${stored.length - files.length} attachment(s) could not be read again`)
-  void this.sendMessage(sessionId, words, files.length ? files : undefined, files.length ? stored : undefined, replyTo ? { replyTo } : undefined).catch(error =>
+  const options = replyTo || author ? { ...(replyTo ? { replyTo } : {}), ...(author ? { author } : {}) } : undefined
+  void this.sendMessage(sessionId, words, files.length ? files : undefined, files.length ? stored : undefined, options).catch(error =>
     sessionLog.error(`Edit of ${messageId} in ${sessionId}: the edited message failed to send:`, error))
   return outcome
 }

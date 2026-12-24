@@ -6,6 +6,8 @@
  * - **Edit** keeps the message in its place with the new words (`editedAt`); the coordinator reads
  *   it again, marked edited. An edit with no words and no file is refused (delete it instead), and
  *   an edit never turns a message into `/btw`.
+ * - In a workspace that several people share, a message is its author's: nobody else edits it, and
+ *   only the workspace's owner may also delete it.
  * - **Delete** leaves the message's place in the chat ("You deleted this message") with no words
  *   or files (`deletedAt`). Nothing is rewound: threads started for it go on, their cards stay.
  * - **`/btw`** asks about the project in a side pane. The question is no chat entry and never
@@ -49,10 +51,12 @@ export function parseBtwQuestion(text: string): string | undefined {
   return (match[1] ?? '').trim()
 }
 
-function personMessage(entries: readonly ProjectChatEntry[], entryId: string): PersonEntry {
+/** `by`: the id of the person who asks, where several share the workspace (absent: anybody's may go). */
+function personMessage(entries: readonly ProjectChatEntry[], entryId: string, by?: string): PersonEntry {
   const entry = entries.find(candidate => candidate.id === entryId)
   if (!entry) throw new ChatEditError('missing')
   if (entry.kind !== 'user_message') throw new ChatEditError('not_yours')
+  if (by && entry.author && entry.author.id !== by) throw new ChatEditError('not_yours')
   return entry
 }
 
@@ -74,9 +78,10 @@ export function editChatMessage(
   edit: ChatMessageEdit,
   at: string,
   command?: PersonEntry['command'],
+  by?: string,
 ): { entries: ProjectChatEntry[]; edited: PersonEntry } | null {
   if (parseBtwQuestion(edit.text) !== undefined) throw new ChatEditError('to_btw')
-  const message = personMessage(entries, entryId)
+  const message = personMessage(entries, entryId, by)
   if (message.deletedAt) throw new ChatEditError('deleted')
   const files = edit.files ? message.files.filter(file => edit.files!.includes(file)) : message.files
   const text = edit.text.trim()
@@ -93,8 +98,9 @@ export function deleteChatMessage(
   entries: readonly ProjectChatEntry[],
   entryId: string,
   at: string,
+  by?: string,
 ): { entries: ProjectChatEntry[]; deleted: PersonEntry } | null {
-  const message = personMessage(entries, entryId)
+  const message = personMessage(entries, entryId, by)
   if (message.deletedAt) return null
   const { command: _command, editedAt: _edited, reactions: _reactions, inReplyTo: _reply, ...rest } = message
   const deleted: PersonEntry = { ...rest, text: '', files: [], deletedAt: at }

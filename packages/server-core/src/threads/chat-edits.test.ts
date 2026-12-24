@@ -137,6 +137,28 @@ describe('Edit and Delete (THR-09)', () => {
     expect(readProjectChat(root, project.slug)[0]).toMatchObject({ text: '', files: [], deletedAt: expect.any(String) })
   })
 
+  it('in a shared workspace a message keeps its author, and only they can edit it or, with the owner, delete it', async () => {
+    const coordinator = coordinatorWith()
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const erin = { id: 'user-erin', name: 'Erin' }
+    const entry = coordinator.postMessage('ws', project.slug, 'Add a refund reason', [], undefined, erin)
+    await coordinator.idle('ws', project.id)
+    const stored = () => readProjectChat(root, project.slug).find(e => e.id === entry.id)
+    expect(stored()).toMatchObject({ author: erin })
+
+    expect(() => coordinator.editMessage('ws', project.slug, entry.id, 'Drop the refunds', undefined, 'user-eli')).toThrow('Only your own messages')
+    expect(() => coordinator.deleteMessage('ws', project.slug, entry.id, 'user-eli')).toThrow('Only your own messages')
+    expect(stored()).toMatchObject({ text: 'Add a refund reason' })
+
+    coordinator.editMessage('ws', project.slug, entry.id, 'Add a refund reason code', undefined, erin.id)
+    await coordinator.idle('ws', project.id)
+    expect(stored()).toMatchObject({ text: 'Add a refund reason code', author: erin })
+    // No name: the workspace's owner, who may take out anybody's
+    coordinator.deleteMessage('ws', project.slug, entry.id)
+    await coordinator.idle('ws', project.id)
+    expect(stored()).toMatchObject({ text: '', author: erin, deletedAt: expect.any(String) })
+  })
+
   it('a message deleted before the coordinator read it never reaches it', async () => {
     const coordinator = coordinatorWith()
     const project = createProject(root, { name: 'Shop', workingDirectory: folder })

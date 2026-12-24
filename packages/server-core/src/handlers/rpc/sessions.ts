@@ -11,6 +11,7 @@ import { isPermissionMode, PERMISSION_MODE_ORDER } from '@nexgile/shared/agent/m
 const VALID_THINKING_LEVELS_LIST = THINKING_LEVEL_IDS.map(id => `'${id}'`).join(', ')
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
+import { authorOf, withAuthor } from '../message-author'
 import { setTransferableHandler } from './transfer'
 import { rememberSessionChoice } from './session-choice'
 import { projectMoveDestination, projectMoveSelection, projectRestoreStates } from '../../sessions/project-move'
@@ -403,7 +404,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
       }
 
       sessionManager
-        .sendMessage(sessionId, message, attachments, storedAttachments, options, undefined, undefined, onAck, { callerClientId })
+        .sendMessage(sessionId, message, attachments, storedAttachments, withAuthor(options, ctx.principal), undefined, undefined, onAck, { callerClientId })
         .then(() => {
           // sendMessage finished without firing onAck — should not happen in
           // practice (every code path that creates a user message acks).
@@ -480,7 +481,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
 
   // Session commands - consolidated handler for session operations
   server.handle(RPC_CHANNELS.sessions.COMMAND, async (
-    _ctx,
+    ctx,
     sessionId: string,
     command: import('@nexgile/shared/protocol').SessionCommand
   ) => {
@@ -671,7 +672,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         // The chat's Restore: a reply that is running stops first
         return sessionManager.restoreCheckpoint(sessionId, command.messageId, { stopReply: true })
       case 'editCheckpointMessage':
-        return sessionManager.editCheckpointMessage(sessionId, command.messageId, command.text)
+        return sessionManager.editCheckpointMessage(sessionId, command.messageId, command.text, authorOf(ctx.principal))
       case 'revertLatestTurn':
         return sessionManager.revertLatestTurn(sessionId)
       case 'editorCommand':
