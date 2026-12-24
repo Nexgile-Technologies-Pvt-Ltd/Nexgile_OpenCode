@@ -119,7 +119,7 @@ import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { planFolderMove } from '../../knowledge/folders.ts'
 import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
 import { linksOfMarkdown } from '../../specs/design-docs/links.ts'
-import { designLinkProblems, designLinksNote, REFUSED_AGAIN, unconnectedNamesIn, unconnectedNote } from '../../specs/design-docs/proposal-links.ts'
+import { designLinkProblems, designLinksNote, REFUSED_AGAIN, REPLACES, unconnectedNamesIn, unconnectedNote } from '../../specs/design-docs/proposal-links.ts'
 import { coverageEnv } from '../../specs/design-docs/routes.ts'
 import { getSpecBySlug } from '../../specs/reads.ts'
 import { hasLetterOrDigit, liveSpecSlugWithTitle } from '../../specs/store.ts'
@@ -218,7 +218,7 @@ const CODE_PATH = /^[\w@.-]+(?:\/[\w@.-]+)*\/(?:[\w@-][\w@.-]*\.[A-Za-z0-9]{1,8}
  * panel and the link check do not read it. A real model wrote nine of its 28 designs so, though the Reverse engineering
  * skill says not to; told at once, it can propose the design again. Empty when the design links anything or names no path.
  */
-export function codeSpanPathsNote(markdown: string, again = 'and propose the design again under the same name in this answer: it replaces this one.'): string {
+export function codeSpanPathsNote(markdown: string, again = `and propose the design again ${REPLACES}`): string {
   const paths = [...new Set([...markdown.matchAll(/`([^`\s]+)`/g)].map((m) => m[1]!).filter((p) => CODE_PATH.test(p)))]
   if (paths.length === 0) return ''
   try {

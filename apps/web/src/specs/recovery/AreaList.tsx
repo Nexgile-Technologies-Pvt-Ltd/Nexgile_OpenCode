@@ -80,7 +80,7 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {review && mayCreate && <PrimaryButton onClick={ask('create')} aria-label={t('specs.recovery.area.actionOf', { action: t('specs.recovery.create.button'), name: area.name })} data-recovery-area-press="create">{t('specs.recovery.create.button')}</PrimaryButton>}
         {chatHref && <ShellLink href={chatHref} className="inline-flex min-h-11 items-center underline underline-offset-2 hover:text-accent" aria-label={t('specs.recovery.area.chatOf', { name: area.name })} data-recovery-area-chat="">{t('specs.recovery.area.chat')}</ShellLink>}
-        {!chatHref && area.chatId && <span className="text-foreground/70 wrap-anywhere" data-recovery-area-other="">{t('specs.recovery.area.otherChat', { person: person(area.chatOf) })}</span>}
+        {!chatHref && area.chatId && <span className="text-foreground/70 wrap-anywhere" data-recovery-area-other="">{t(review ? 'specs.recovery.area.otherChat' : 'specs.recovery.area.otherChatDone', { person: person(area.chatOf) })}</span>}
         <button type="button" className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-foreground/80 hover:text-accent" aria-expanded={open} aria-controls={`${id}-more`} aria-label={t('specs.recovery.area.moreOf', { name: area.name })} onClick={() => setOpen(!open)} data-recovery-area-more="">
           <ChevronDown aria-hidden="true" className={`size-4 shrink-0 ${open ? 'rotate-180' : ''}`} />
           {t('specs.recovery.area.more')}

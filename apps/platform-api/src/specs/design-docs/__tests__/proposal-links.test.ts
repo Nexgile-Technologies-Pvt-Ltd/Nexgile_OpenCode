@@ -64,7 +64,7 @@ describe('offBranchLinksNote', () => {
 
   test('one path, in the words the agent acts on', () => {
     expect(offBranchLinksNote('octo-org/alpha', ['apps/platform-api/src'])).toBe(
-      " Note: one code link of the design is no file or folder of octo-org/alpha's default branch: `apps/platform-api/src`. A link's path is from the repository's root exactly as your file tools list it in the checkout: not behind the repository's name or the checkout's folder, and not a path a README or another text names from a larger repository. Correct or drop each of them (only paths you have seen), and propose the design again under the same name in this answer: it replaces this one.",
+      " Note: one code link of the design is no file or folder of octo-org/alpha's default branch: `apps/platform-api/src`. A link's path is from the repository's root exactly as your file tools list it in the checkout: not behind the repository's name or the checkout's folder, and not a path a README or another text names from a larger repository. Correct or drop each of them (only paths you have seen), and propose the design again under the same name in this answer: it replaces this one, so say nothing in its text of a correction.",
     )
   })
 
@@ -106,7 +106,7 @@ describe('several repositories (RPO-1.2)', () => {
     const { out, note } = await problems('#[[file:acme/apii//src/orders.ts]] and #[[file:acme/api//src/orders.ts]] and #[[folder:Acme/Old//src]]')
     expect(out.unconnected).toEqual({ names: ['acme/apii', 'Acme/Old'], connected: NAMES })
     expect(note).toStartWith(' Note: `acme/apii`, `Acme/Old` are no repositories connected to this project (connected: `acme/web`, `acme/api`, `group/sub/mobile`), so nothing checks or counts the links that name them. ')
-    expect(note).toEndWith('propose the design again under the same name in this answer: it replaces this one.')
+    expect(note).toEndWith('propose the design again under the same name in this answer: it replaces this one, so say nothing in its text of a correction.')
   })
 
   test("a named repository's links are checked against its own default branch", async () => {

@@ -22220,6 +22220,7 @@
   "specs.recovery.area.more": "Details",
   "specs.recovery.area.moreOf": "Details of {{name}}",
   "specs.recovery.area.otherChat": "Its proposals are in a chat of {{person}}, who creates them.",
+  "specs.recovery.area.otherChatDone": "Its chat belongs to {{person}}.",
   "specs.recovery.area.ownFiles": "(only the files in the folder itself)",
   "specs.recovery.area.placesOf": "Folders and files of {{name}}",
   "specs.recovery.area.questions_one": "{{questions}} question",

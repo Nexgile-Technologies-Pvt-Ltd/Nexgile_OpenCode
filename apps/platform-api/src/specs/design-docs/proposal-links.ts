@@ -69,7 +69,10 @@ const named = (names: readonly string[]): string =>
 const offBranch = (fullName: string, paths: readonly string[]): string =>
   `${paths.length === 1 ? 'one code link of the design is' : `${paths.length} code links of the design are`} no file or folder of ${fullName}'s default branch: ${named(paths)}.`
 
-const AGAIN = 'and propose the design again under the same name in this answer: it replaces this one.'
+/** How a proposed document is proposed again. A real model began the second text with "Corrected revision: use this one". */
+export const REPLACES = 'under the same name in this answer: it replaces this one, so say nothing in its text of a correction.'
+
+const AGAIN = `and propose the design again ${REPLACES}`
 
 /** RPO-8: how a design that was refused for its links is proposed again (nothing was proposed yet). */
 export const REFUSED_AGAIN = 'and call propose_document again.'
@@ -96,7 +99,7 @@ const FORM = "A file of a connected repository other than the document's own is 
 
 /** RPO-1: what the answer of a document proposal adds when its links name repositories the project does not connect. */
 export function unconnectedNote(unconnected: UnconnectedNames | null): string {
-  return unconnected ? ` Note: ${unconnectedSentence(unconnected)} ${FORM} Correct or drop each of these links, and propose the document again under the same name in this answer: it replaces this one.` : ''
+  return unconnected ? ` Note: ${unconnectedSentence(unconnected)} ${FORM} Correct or drop each of these links, and propose the document again ${REPLACES}` : ''
 }
 
 /** What is wrong with the code links of a proposed design (null and empty: nothing, or it could not be told). */

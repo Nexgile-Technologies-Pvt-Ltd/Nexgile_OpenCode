@@ -77,6 +77,11 @@ describe('the areas', () => {
   test('say what they came to, why one failed, and why one is left out', () => {
     const text = textOf(list(run(), [done(1), area(2, { state: 'failed', tries: 3, lastError: 'cost_limit' }), area(3, { state: 'left_out', reason: 'Old code' }), area(4, { state: 'waiting', tries: 1, lastError: 'timeout' }), done(5, { changedFiles: 2, chatOf: OLIVIA })]))
     for (const words of ['1. src/area1', '20 files · 2 documents proposed, 0 created · 1 question · $1.50', 'reached the cost limit of an area', 'Tried 3 times.', 'Why it is left out: Old code', 'took too long. Tried 1 time.', '2 files changed since', 'in a chat of Olivia Owner, who creates them']) expect(text).toContain(words)
+    // nothing waits for them any more, or nothing was proposed
+    for (const over of [done(1, { documents: 2, created: 2, chatOf: OLIVIA }), area(1, { state: 'failed', documents: 0, tries: 3, lastError: 'error', chatId: uid(301), chatOf: OLIVIA })]) {
+      expect(textOf(list(run(), [over]))).toContain('Its chat belongs to Olivia Owner.')
+      expect(textOf(list(run(), [over]))).not.toContain('creates them')
+    }
   })
 
   test('only the person whose chat it is creates its documents, once nothing works on it any more', () => {

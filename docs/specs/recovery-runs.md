@@ -31,7 +31,7 @@ Every code file is in **exactly one area**, or the plan says why it is in none:
 | Left out because | |
 | --- | --- |
 | it is a test | tests and what belongs to them: folders such as `tests/` and `__tests__/`, names such as `invoice.test.ts` and `InvoiceTest.java`, and Storybook's `Button.stories.tsx`. `withTests` plans them too |
-| a document describes it | a code link of a live document names the file or a folder above it. `withCovered` plans them again |
+| a document describes it | a code link of a live document names the file or a folder above it. A link that is still a suggestion does not count: accept the documents of the last run before you plan the next one. `withCovered` plans them again |
 | it is probably never used | nothing in the code uses anything in the file, and a list of what production called has not seen it ([unused-code.md](unused-code.md)). These files are named, the first 20 of each repository. `withUnused` plans them |
 | the plan is full | a run has at most 2,000 areas; make them larger, or run some repositories first |
 
