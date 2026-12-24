@@ -103,6 +103,7 @@ export {
   proposeBlockSuggestion,
   proposeInsertions,
   proposeSuggestion,
+  replacesNothing,
   suggestionIdOf,
   suggestionIdsAt,
   suggestionMark,

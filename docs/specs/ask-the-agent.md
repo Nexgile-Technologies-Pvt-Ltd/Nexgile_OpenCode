@@ -304,7 +304,8 @@ The agent cites what each claim rests on. Every citation becomes a chip in the a
 | A web page, by its title and site (`Art. 5 GDPR · gdpr-info.eu`) | the page, in a new tab, with nothing of this page passed on; only a page the same answer's web search listed or read (AGT-8) |
 
 - Citations belong to the answer. When the agent writes one into the text of a document it proposes or changes, it is
-  taken out there; a rule names its lines of code as [evidence](rule-evidence.md).
+  taken out there; a rule names its lines of code as [evidence](rule-evidence.md). Where the sentence needs a word
+  ("meets the criteria of …", "(see …)"), the document's title, the file's name or the path and line stands in its place.
 - A citation of something you cannot read is dropped, and so is a code citation of a repository that is not connected
   to the project or of a path with `..`.
 - Answers are shown as plain Markdown (headings, lists, bold, code), never as HTML. **Images are never loaded**: an

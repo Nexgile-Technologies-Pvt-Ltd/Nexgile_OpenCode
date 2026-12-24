@@ -14,7 +14,7 @@ import { N } from './nodes.ts'
 export type NewLinesPlace =
   /** As whole blocks: those between `from` and `to` go, `markdown` is added at `to`. */
   | { from: number; to: number; markdown: string }
-  /** It belongs into the quoted text as it is: it has no lines of its own, or the quote is in code or a table. */
+  /** It belongs into the quoted text as it is: it has no lines of its own, or the quote is in code or it is about a table's cell or row. */
   | 'inline'
   /** Its first line is indented under a list item, which has no place of its own. */
   | { refused: 'under_item' }
@@ -74,6 +74,14 @@ const numberOf = (line: string): number | null => {
   return id && /^\d+$/.test(id) ? Number(id) : null
 }
 
+/** The place after the block `index`, which ends at `end`, and after what others suggested there already, so that two new criteria keep their order. */
+function afterBlock(doc: ProseMirrorNode, index: number, end: number): { from: number; to: number; next: number } {
+  let next = index + 1
+  let to = end
+  while (next < doc.childCount && isPendingInsert(doc.child(next))) to += doc.child(next++).nodeSize
+  return { from: to, to, next }
+}
+
 /** Where the text of an insert or a replacement goes whose quote was found at `from`..`to`. */
 export function newLinesPlace(doc: ProseMirrorNode, input: { kind: 'insert' | 'replace'; from: number; to: number; text: string }): NewLinesPlace {
   const $to = doc.resolve(input.to)
@@ -81,8 +89,15 @@ export function newLinesPlace(doc: ProseMirrorNode, input: { kind: 'insert' | 'r
   const index = $to.index(0)
   const block = doc.child(index)
   const isList = LISTS.includes(block.type.name)
-  if (!isList && !TEXTS.includes(block.type.name)) return 'inline'
   const start = $to.before(1)
+  if (block.type.name === N.specTable && input.kind === 'insert') {
+    // no cell holds a heading, a list or a paragraph of its own: they stand below the table
+    const below = newLinesOf(input.text)
+    if (below === null || below.first.startsWith('|')) return 'inline'
+    const { from, to } = afterBlock(doc, index, start + block.nodeSize)
+    return { from, to, markdown: below.markdown }
+  }
+  if (!isList && !TEXTS.includes(block.type.name)) return 'inline'
 
   if (input.kind === 'replace') {
     // a quote of several lines is replaced by what the program wrote for all of them
@@ -97,10 +112,7 @@ export function newLinesPlace(doc: ProseMirrorNode, input: { kind: 'insert' | 'r
   // its first line would go on in the quoted one, and a diagram or a list below it would become words of that line
   if (!lines) return hasMoreBlocks(input.text.replace(/^\r?\n/, '')) ? { refused: 'part_inserted' } : 'inline'
   if (isList && indentOf(lines.first) >= 2) return { refused: 'under_item' }
-  // after what others suggested here already, so that two new criteria keep their order
-  let next = index + 1
-  let to = start + block.nodeSize
-  while (next < doc.childCount && isPendingInsert(doc.child(next))) to += doc.child(next++).nodeSize
+  const { next, to } = afterBlock(doc, index, start + block.nodeSize)
   const number = numberOf(lines.first)
   if (number !== null) {
     const taken: number[] = []

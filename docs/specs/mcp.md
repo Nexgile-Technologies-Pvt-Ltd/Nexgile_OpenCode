@@ -1487,9 +1487,10 @@ is refused. The answer is the comment's `id` and `url`. Errors: `not_found`, `am
 Write. Proposes a change to a spec `document`; a person accepts or rejects it in the editor, and the document does not
 change until then. Input: `kind` (`insert`, `delete` or `replace`), `quote` (`exact`, the text to change or after which
 to insert, up to 2,000 characters, with `prefix` and `suffix` of up to 64 when it occurs more than once), `text` (the
-new text, up to 20,000 characters, for insert and replace), `note` (why), `requestId`. A `text` that begins with a line break and a list item, a heading or, after an empty line, a
-paragraph becomes lines of its own after the block that holds the quote: a further criterion goes after the last item of
-its list and needs a number that the list does not have (`invalid_input` names the next free one). After the quote of
+new text, up to 20,000 characters, for insert and replace), `note` (why), `requestId`. The `text` is
+Markdown: a name in backticks becomes code, a link a link. A `text` that begins with a line break and a list item, a heading or, after an empty line, a
+paragraph becomes lines of its own after the block that holds the quote (after a table, when the quote is one of its cells): a
+further criterion goes after the last item of its list and needs a number that the list does not have (`invalid_input` names the next free one). After the quote of
 a heading, one line break is enough. A `text` that goes on in the quoted line and has further paragraphs, a list or a diagram
 below it is refused (`invalid_input`): begin it with an empty line. A `replace` of a whole paragraph
 or heading may have several blocks; one of a list item stays one line. KB-4: instead of `quote`,

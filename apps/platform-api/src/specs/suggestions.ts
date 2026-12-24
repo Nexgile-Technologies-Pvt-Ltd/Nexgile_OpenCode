@@ -72,6 +72,7 @@ import {
   parseSpecMarkdown,
   proposeBlockSuggestion,
   proposeSuggestion,
+  replacesNothing,
   SPEC_QUOTE_LIMITS,
   SpecSerializeError,
   suggestionsIn,
@@ -696,6 +697,9 @@ async function storeCreated(
   return out
 }
 
+/** An agent reads a document as Markdown and writes Markdown: `name` in its text is code, and not a word between two backticks. */
+const writesMarkdown = (actor: SuggestionActor): boolean => actor.source !== 'person' && actor.source !== 'api'
+
 /** A new suggestion from the API: anchor, marks (one server change), then the record. */
 export async function createSuggestion(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: CreateSuggestionBody): Promise<SuggestionRow> {
   return (await makeSuggestion(env, actor, orgId, documentId, input)).row
@@ -721,10 +725,10 @@ export async function makeSuggestion(env: SuggestionsEnv, actor: SuggestionActor
           live,
           kind,
           (tr) => {
+            const proposed = { id, kind: input.kind, from: range.from, to: range.to, ...(input.text !== undefined ? { text: input.text } : {}), markdown: writesMarkdown(actor) }
             // nobody could decide on it: what it says to write stands there. With sources it adds these.
-            const same = input.kind === 'replace' && !sources?.items.length && tr.doc.textBetween(range.from, range.to, '\n', '\n') === input.text
-            if (same) throw new SuggestionTargetError('unchanged')
-            proposeSuggestion(tr, { id, kind: input.kind, from: range.from, to: range.to, ...(input.text !== undefined ? { text: input.text } : {}) })
+            if (input.kind === 'replace' && !sources?.items.length && replacesNothing(tr.doc, proposed)) throw new SuggestionTargetError('unchanged')
+            proposeSuggestion(tr, proposed)
             s = suggestionsIn(tr.doc, id).get(id)
           },
           'suggestions',

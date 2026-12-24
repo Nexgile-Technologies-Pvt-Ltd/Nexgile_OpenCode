@@ -12,7 +12,7 @@ import { yjsAdapter as A } from '../collab/adapter.ts'
 import { parseSpecMarkdown, serializeSpecDoc } from '../codec.ts'
 import type { SpecDocumentKind } from '../kinds.ts'
 import { specSchema } from '../schema.ts'
-import { decideSuggestion, mayAddSuggestions, proposeSuggestion, suggestionIdsAt, suggestionMark, suggestionsIn, SuggestionTargetError, type ProposedSuggestion } from '../suggestions.ts'
+import { decideSuggestion, mayAddSuggestions, proposeSuggestion, replacesNothing, suggestionIdsAt, suggestionMark, suggestionsIn, SuggestionTargetError, type ProposedSuggestion } from '../suggestions.ts'
 
 const REQUIREMENTS = `# Requirements Document
 
@@ -47,7 +47,7 @@ function range(doc: Y.Doc, exact: string, prefix = ''): { from: number; to: numb
 
 function propose(doc: Y.Doc, s: Omit<ProposedSuggestion, 'from' | 'to'> & { exact: string; prefix?: string }): void {
   const { from, to } = range(doc, s.exact, s.prefix)
-  A.edit(doc, KIND, (tr) => proposeSuggestion(tr, { id: s.id, kind: s.kind, from, to, ...(s.text !== undefined ? { text: s.text } : {}) }), 'test')
+  A.edit(doc, KIND, (tr) => proposeSuggestion(tr, { id: s.id, kind: s.kind, from, to, ...(s.text !== undefined ? { text: s.text } : {}), ...(s.markdown ? { markdown: true } : {}) }), 'test')
 }
 
 function decide(doc: Y.Doc, id: string, decision: 'accept' | 'reject'): boolean {
@@ -69,6 +69,30 @@ describe('a pending suggestion is not in the Markdown', () => {
       expect(A.toMarkdown(doc, KIND)).toBe(expected)
       expect(suggestionsIn(A.read(doc, KIND)).size).toBe(0)
     }
+  })
+
+  it('the Markdown of a program is formatting in the text, and the same words of a person stay as typed', () => {
+    const said = (kind: 'insert' | 'replace', exact: string, text: string, markdown: boolean) => {
+      const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+      propose(doc, { id: 's1', kind, exact, text, markdown })
+      expect(A.toMarkdown(doc, KIND)).toBe(REQUIREMENTS)
+      const { inserted } = suggestionsIn(A.read(doc, KIND)).get('s1')!
+      decide(doc, 's1', 'accept')
+      return [inserted, A.toMarkdown(doc, KIND).match(/Sign-in links[^\n]*/)![0]]
+    }
+    const text = ' as `LINK_TTL` says ([limits](../limits.md)), and [x](javascript:x) **never** later than 2 * 3'
+    expect(said('insert', 'expire after 15 minutes', text, true)).toEqual([' as LINK_TTL says (limits), and x never later than 2 * 3', 'Sign-in links for **the web app** expire after 15 minutes as `LINK_TTL` says ([limits](../limits.md)), and x **never** later than 2 * 3.'])
+    expect(said('insert', 'expire after 15 minutes', ' as `LINK_TTL` says', false)).toEqual([' as `LINK_TTL` says', 'Sign-in links for **the web app** expire after 15 minutes as \\`LINK\\_TTL\\` says.'])
+    // words that were formatted keep it where the new text has them again
+    expect(said('replace', 'for the web app expire', 'for the web app and `cli` end', true)).toEqual(['for the web app and cli end', 'Sign-in links for **the web app** and `cli` end after 15 minutes.'])
+    expect(said('replace', 'the web app', '`cli`', true)[1]).toBe('Sign-in links for **`cli`** expire after 15 minutes.')
+  })
+
+  it('a replacement that says what stands there, with its formatting, replaces nothing', () => {
+    const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+    const nothing = (exact: string, text: string, markdown: boolean) => replacesNothing(A.read(doc, KIND), { ...range(doc, exact), text, markdown })
+    for (const [text, markdown] of [['the web app expire', false], ['the web app expire', true], ['**the web app** expire', true]] as const) expect(nothing('the web app expire', text, markdown)).toBe(true)
+    for (const [text, markdown] of [['**the web app** expire', false], ['`the web app` expire', true], ['the web app ends', true]] as const) expect(nothing('the web app expire', text, markdown)).toBe(false)
   })
 
   it('an insertion goes after the quoted text and is left out until accepted', () => {

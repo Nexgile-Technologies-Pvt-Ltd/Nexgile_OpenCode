@@ -84,6 +84,22 @@ describe('a text with lines of its own', () => {
     expect(textOf(await suggest(turn, doc, LAST.replace('14', '7'), { kind: 'replace' }))).toContain('Suggested a change (replace)')
   })
 
+  test('names in backticks are code in the text, whether the quote has the marks or not', async () => {
+    const doc = await newDoc(3)
+    const turn = await writer()
+    const plain = await suggest(turn, doc, `WHEN case 3 is open THE SYSTEM SHALL close it within \`MAX_DAYS\` days.`, { kind: 'replace' })
+    expect(plain.isError).toBeFalsy()
+    good(await accept(plain))
+    expect(await markdownOf(doc)).toContain('3. WHEN case 3 is open THE SYSTEM SHALL close it within `MAX_DAYS` days.')
+    const marked = await suggest(turn, doc, 'close it within **exactly** `CASE_DAYS` days', { kind: 'replace', quote: { exact: 'close it within `MAX_DAYS` days' } })
+    expect(marked.isError).toBeFalsy()
+    good(await accept(marked))
+    // the same words with the same formatting change nothing, however they are quoted
+    for (const exact of ['close it within **exactly** `CASE_DAYS` days', 'close it within exactly CASE_DAYS days'])
+      expect(textOf(await suggest(turn, doc, 'close it within **exactly** `CASE_DAYS` days', { kind: 'replace', quote: { exact } }))).toContain('nothing would change')
+    expect(await markdownOf(doc)).toContain('3. WHEN case 3 is open THE SYSTEM SHALL close it within **exactly** `CASE_DAYS` days.')
+  })
+
   test('words that go on in the quoted line stay in it, and a passage that is not there is refused as before', async () => {
     const doc = await newDoc(3)
     const turn = await writer()

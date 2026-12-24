@@ -7,9 +7,11 @@
  * Plain ProseMirror: the server proposes, accepts and rejects through the CRDT adapter's `edit`, and the browser's
  * Suggesting mode and Suggestions panel read the same marks.
  */
-import { Fragment, type Mark, type MarkType, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model'
+import { Fragment, type Mark, type MarkType, type Node as ProseMirrorNode, type ResolvedPos, type Schema } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
 import { ReplaceStep } from '@tiptap/pm/transform'
+import { parseInline } from './inline.ts'
+import { isSafeHref } from './links.ts'
 import { BLOCK_SUGGESTION_NODES, N } from './nodes.ts'
 
 export const SUGGESTION_KINDS = ['insert', 'delete', 'replace'] as const
@@ -395,6 +397,45 @@ export interface ProposedSuggestion {
   to: number
   /** The text to insert (insert and replace); a line break stays in the text (a soft line break in the Markdown). */
   text?: string
+  /** A program wrote `text` as Markdown: names in backticks become code, a link a link. A person's text stays as typed. */
+  markdown?: boolean
+}
+
+/** A text and the formatting its words brought along. */
+interface FormattedText {
+  text: string
+  runs: { from: number; to: number; marks: readonly Mark[] }[]
+}
+
+/**
+ * `markdown` as words with their formatting; null when it holds more than words (a picture, a hard line break) or nothing
+ * formatted. `upright`: it replaces a line of guidance, whose italics a program copies (`replacementNodes`).
+ */
+function formattedText(schema: Schema, markdown: string, upright: boolean): FormattedText | null {
+  const out: FormattedText = { text: '', runs: [] }
+  for (const node of parseInline(markdown)) {
+    if (node.type !== N.text || !node.text) return null
+    const marks = (node.marks ?? []).filter((m) => (m.type === N.link ? isSafeHref(String(m.attrs?.href ?? '')) : !(upright && m.type === N.italic))).map((m) => schema.markFromJSON(m))
+    if (marks.length > 0) out.runs.push({ from: out.text.length, to: out.text.length + node.text.length, marks })
+    out.text += node.text
+  }
+  return out.text === markdown ? null : out
+}
+
+/** `nodes`, whose text is `formatted.text`, with the formatting of its runs on top of their own. */
+function withRuns(nodes: readonly ProseMirrorNode[], formatted: FormattedText): ProseMirrorNode[] {
+  const out: ProseMirrorNode[] = []
+  let at = 0
+  for (const node of nodes) {
+    const start = at
+    at += node.text!.length
+    const cuts = [start, ...formatted.runs.flatMap((run) => [run.from, run.to]).filter((cut) => cut > start && cut < at), at]
+    for (let i = 1; i < cuts.length; i++) {
+      const own = formatted.runs.find((run) => run.from <= cuts[i - 1]! && run.to >= cuts[i]!)?.marks ?? []
+      if (cuts[i]! > cuts[i - 1]!) out.push(node.type.schema.text(node.text!.slice(cuts[i - 1]! - start, cuts[i]! - start), own.reduce((marks, m) => m.addToSet(marks), node.marks)))
+    }
+  }
+  return out
 }
 
 /** Whether the range is a line of guidance: a paragraph all in italics, replaced whole. */
@@ -449,6 +490,29 @@ function replacementNodes(doc: ProseMirrorNode, from: number, to: number, text: 
   return nodes
 }
 
+/** What a replacement puts in: its words with the formatting of the range (`replacementNodes`) and their own. */
+function replacement(doc: ProseMirrorNode, input: Pick<ProposedSuggestion, 'from' | 'to' | 'markdown'> & { text: string }, mark: Mark): ProseMirrorNode[] {
+  const formatted = input.markdown ? formattedText(doc.type.schema, input.text, isGuidanceLine(doc, input.from, input.to)) : null
+  const nodes = replacementNodes(doc, input.from, input.to, formatted?.text ?? input.text, mark)
+  return formatted ? withRuns(nodes, formatted) : nodes
+}
+
+/** What an insertion puts in at `$at`: its words with the formatting that stands there and their own. */
+function inserted($at: ResolvedPos, input: Pick<ProposedSuggestion, 'markdown'> & { text: string }, mark: Mark): ProseMirrorNode[] {
+  const schema = $at.doc.type.schema
+  const formatted = input.markdown ? formattedText(schema, input.text, false) : null
+  const nodes = [schema.text(formatted?.text ?? input.text, mark.addToSet($at.marks().filter((m) => !isSuggestionMark(m))))]
+  return formatted ? withRuns(nodes, formatted) : nodes
+}
+
+/** Whether a replacement would leave the text as it stands, its formatting too: nobody could decide on it. */
+export function replacesNothing(doc: ProseMirrorNode, input: Pick<ProposedSuggestion, 'from' | 'to' | 'text' | 'markdown'>): boolean {
+  const { from, to, text } = input
+  if (!text || from >= to || !doc.resolve(from).sameParent(doc.resolve(to)) || !doc.resolve(from).parent.inlineContent) return false
+  const plain = (nodes: readonly ProseMirrorNode[]) => Fragment.fromArray(nodes.map((n) => n.mark(n.marks.filter((m) => !isSuggestionMark(m)))))
+  return plain(replacement(doc, { ...input, text }, suggestionMark(doc.type.schema, 'insert', 'none'))).eq(plain(doc.slice(from, to).content.content))
+}
+
 /**
  * Writes the marks (and inserted text) of a new suggestion into `tr`. Throws `SuggestionTargetError` when it cannot
  * be put there: an empty range or text, a range outside the document, a place that holds no text, or a block that
@@ -485,7 +549,7 @@ export function proposeSuggestion(tr: Transaction, input: ProposedSuggestion): v
     const mark = suggestionMark(schema, 'insert', id)
     // Text nodes only, line breaks included (a soft line break once accepted): the CRDT keeps marks on text only, so a
     // hard break node would lose its mark and show in the Markdown while the suggestion is pending.
-    const content = Fragment.fromArray(kind === 'replace' ? replacementNodes(tr.doc, from, to, text, mark) : [schema.text(text, mark.addToSet($at.marks().filter((m) => !isSuggestionMark(m))))])
+    const content = Fragment.fromArray(kind === 'replace' ? replacement(tr.doc, { ...input, text }, mark) : inserted($at, { ...input, text }, mark))
     const index = $at.index()
     if (!$at.parent.canReplace(index, index, content)) throw new SuggestionTargetError('not_text')
     tr.insert(to, content)

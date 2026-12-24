@@ -83,6 +83,7 @@ import {
   extractAgentChatProposals,
   parseAgentChatCitations,
   removeAgentChatMarkers,
+  markersToName,
   withoutAnswerMarkers,
   renderAgentChatAnswers,
   renderAgentChatQuestions,
@@ -263,6 +264,13 @@ describe('withoutAnswerMarkers', () => {
       taken: 6,
     });
     expect(withoutAnswerMarkers('It waits for [item:NC-12].')).toEqual({ text: 'It waits for NC-12.', taken: 1 });
+  });
+  it('a marker that is a word of the sentence leaves the name of what it leads to, not a hole', () => {
+    const heading = `[doc:${DOC}#Out of scope]`;
+    const markdown = `The design meets all criteria of [doc:${DOC}] (see ${code}). It does not send letters (${heading}). As in ${code}, \`${code}\` it waits, laut [kb:${DOC2}#Rules], and by [web:https://example.test/a].`;
+    expect(markersToName(markdown).map((m) => m.marker)).toEqual([`[doc:${DOC}]`, heading, `[kb:${DOC2}#Rules]`]);
+    const names = new Map([[`[doc:${DOC}]`, 'Lockout: Requirements'], [heading, 'Lockout: Requirements'], [`[kb:${DOC2}#Rules]`, 'Handbook']]);
+    expect(withoutAnswerMarkers(markdown, names).text).toBe('The design meets all criteria of Lockout: Requirements (see `src/lock.ts:42`). It does not send letters. As in `src/lock.ts:42`, `src/lock.ts:42` it waits, laut Handbook, and by https://example.test/a.');
   });
   it("leaves fenced code and brackets that are the text's own", () => {
     for (const text of [`\`\`\`\n${code}\n\`\`\``, 'Write [doc:<id>#<heading>], [code:nothing] or [file:readme].', 'No marker at all']) expect(withoutAnswerMarkers(text)).toEqual({ text, taken: 0 });

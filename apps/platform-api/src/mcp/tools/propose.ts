@@ -514,9 +514,9 @@ async function keepInCommonList(deps: McpToolDeps, tx: OrgTx, turn: AgentTurnRef
 export const proposeDocumentTool = defineSpecsTool(
   'propose_document',
   async (deps, given, ctx) => {
-    const { text: markdown, said: markers } = documentText(given.markdown, given.type === 'note')
-    const input = { ...given, markdown }
     const place = await turnPlace(deps, ctx, 'propose_document')
+    const { text: markdown, said: markers } = await documentText(deps, ctx, 'propose_document', place, given.markdown, given.type === 'note')
+    const input = { ...given, markdown }
     if (place.turn.automation) return createDesign(deps, ctx, place, input)
     const asked = await askedDocument(deps, ctx, place, input)
     const proposed = await propose(deps, ctx, 'propose_document', place, asked.check, async (tx, made) => {
@@ -532,8 +532,8 @@ export const proposeDocumentTool = defineSpecsTool(
   {
     // RPO-8: what the call would be refused for, and links that lead nowhere, while the agent can still correct them
     async beforeHold(deps, given, ctx) {
-      const input = { ...given, markdown: documentText(given.markdown, given.type === 'note').text }
       const place = await turnPlace(deps, ctx, 'propose_document')
+      const input = { ...given, markdown: (await documentText(deps, ctx, 'propose_document', place, given.markdown, given.type === 'note')).text }
       requireDesign(input)
       const asked = await askedDocument(deps, ctx, place, input)
       await inOrg(deps, ctx, place.org, 'propose_document', asked.check)

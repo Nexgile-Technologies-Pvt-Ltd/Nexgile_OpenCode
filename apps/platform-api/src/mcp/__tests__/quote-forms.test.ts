@@ -21,13 +21,26 @@ describe('quoteForms', () => {
     expect(quoteForms({ exact: '- **API.** stores an invitation and\n  queues its email' }, '- **API.** stores it and\n  queues the email').map((f) => [f.quote.exact, f.text])).toEqual([
       ['- **API.** stores an invitation and\n  queues its email', '- **API.** stores it and\n  queues the email'],
       ['**API.** stores an invitation and\n  queues its email', '**API.** stores it and\n  queues the email'],
-      ['API. stores an invitation and\n  queues its email', 'API. stores it and\n  queues the email'],
+      ['API. stores an invitation and\n  queues its email', '**API.** stores it and\n  queues the email'],
       ['- **API.** stores an invitation and\nqueues its email', '- **API.** stores it and\nqueues the email'],
       ['**API.** stores an invitation and\nqueues its email', '**API.** stores it and\nqueues the email'],
-      ['API. stores an invitation and\nqueues its email', 'API. stores it and\nqueues the email'],
+      ['API. stores an invitation and\nqueues its email', '**API.** stores it and\nqueues the email'],
     ])
     // a quote without an indented line gets no more forms
     expect(quoteForms({ exact: 'one line\nanother' }).map((f) => f.quote.exact)).toEqual(['one line\nanother'])
+  })
+
+  test('a replacement keeps its code and bold words, also when only they change', () => {
+    expect(quoteForms({ exact: 'reads `activeSeries`' }, 'reads `numSeries`').map((f) => [f.quote.exact, f.text])).toEqual([
+      ['reads `activeSeries`', 'reads `numSeries`'],
+      ['reads activeSeries', 'reads `numSeries`'],
+    ])
+    expect(quoteForms({ exact: 'reads numSeries' }, 'reads `numSeries`')).toEqual([{ quote: { exact: 'reads numSeries' }, text: 'reads `numSeries`' }])
+    // whether it changes nothing is said where the passage is found, so the form with the document's words stays
+    expect(quoteForms({ exact: 'reads `numSeries`' }, 'reads `numSeries`').map((f) => [f.quote.exact, f.text])).toEqual([
+      ['reads `numSeries`', 'reads `numSeries`'],
+      ['reads numSeries', 'reads `numSeries`'],
+    ])
   })
 
   test('plain text has one form; marks in the middle of a line stay', () => {
@@ -58,12 +71,12 @@ describe('quoteForms', () => {
     expect(quoteForms({ exact: '#### Acceptance Criteria' }).map((f) => f.quote.exact)).toEqual(['#### Acceptance Criteria', 'Acceptance Criteria'])
   })
 
-  test('leaves out a form that is empty, changes nothing or repeats one', () => {
+  test('leaves out a form that is empty or repeats one, and keeps one that changes nothing', () => {
     expect(quoteForms({ exact: '## ' }).map((f) => f.quote.exact)).toEqual(['## '])
     expect(quoteForms({ exact: '**' }).map((f) => f.quote.exact)).toEqual(['**'])
-    // the replacement equals the quote once the marks are gone: that form would change nothing
-    expect(quoteForms({ exact: '**Sign in**' }, 'Sign in').map((f) => f.quote.exact)).toEqual(['**Sign in**'])
-    expect(quoteForms({ exact: 'Same' }, 'Same')).toEqual([])
+    // the replacement equals the quote once the marks are gone: the document refuses it, and says why (`replacesNothing`)
+    expect(quoteForms({ exact: '**Sign in**' }, 'Sign in').map((f) => f.quote.exact)).toEqual(['**Sign in**', 'Sign in'])
+    expect(quoteForms({ exact: 'Same' }, 'Same')).toEqual([{ quote: { exact: 'Same' }, text: 'Same' }])
   })
 })
 

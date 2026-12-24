@@ -268,12 +268,45 @@ export function removeAgentChatMarkers(text: string, markers: ReadonlySet<string
     .replace(TAKEN_ALL, '');
 }
 
+type ValidMarker = Exclude<ParsedAgentChatCitation, { invalid: true }>;
+
+/** A word that needs what follows it, so a marker behind it is a word of the sentence ("the criteria of [doc:…]", "(see [code:…])") and no source at its end. */
+const NEEDS_A_WORD =
+  /(?:^|[\s("'])(?:of|in|see|from|by|to|with|per|at|on|under|via|than|and|or|into|like|von|vom|aus|siehe|laut|nach|mit|und|oder|auf|für|wie|gemäß|vgl\.?|de|du|des|dans|voir|selon|par|avec|et|ou|sur)[ \t]*$/iu;
+
+/** A marker in the text of a document; null when it names nothing valid. A heading written with its words (`#Out of scope`) names a document all the same. */
+function writtenMarker(kind: AgentChatCitationKind, body: string, marker: string): ValidMarker | null {
+  const parsed = parseMarker(kind, body, marker);
+  if (!('invalid' in parsed)) return parsed;
+  const hash = kind === 'doc' ? body.indexOf('#') : -1;
+  const document = hash < 0 ? parsed : parseMarker(kind, body.slice(0, hash), marker);
+  return 'invalid' in document ? null : document;
+}
+
+/** What a marker is called where it is a word of the sentence: a line of code and a web page by themselves, the rest by `names`; null: nothing to call it. */
+function markerWords(parsed: ValidMarker, names: ReadonlyMap<string, string>): string | null {
+  if (parsed.kind === 'code') return `\`${parsed.path}${parsed.line === null ? '' : `:${parsed.line}`}\``;
+  if (parsed.kind === 'web') return parsed.url;
+  return names.get(parsed.marker) ?? null;
+}
+
+/** The markers of a document's text that lead to a document or a file, whose names only the platform knows (`withoutAnswerMarkers`' `names`). */
+export function markersToName(markdown: string): Array<Extract<ValidMarker, { kind: 'doc' | 'kb' }>> {
+  const found = new Map<string, Extract<ValidMarker, { kind: 'doc' | 'kb' }>>();
+  for (const m of markdown.matchAll(MARKER)) {
+    const parsed = writtenMarker(m[1] as AgentChatCitationKind, m[2]!, m[0]);
+    if (parsed !== null && (parsed.kind === 'doc' || parsed.kind === 'kb') && found.size < AGENT_CHAT_PARSE_LIMITS.citations) found.set(m[0], parsed);
+  }
+  return [...found.values()];
+}
+
 /**
  * A document's text without the markers of an answer. They become links in the chat only: in a document people read
- * them as they are. Of a work item's its key stays, for it may be a word of the sentence. Markers that name nothing
- * valid are the text's own words, and fenced code stays as it is.
+ * them as they are. Of a work item's its key stays, for it may be a word of the sentence, and a marker that the sentence
+ * needs (`NEEDS_A_WORD`) gives its place to the name of what it leads to (`names`, by the marker). Markers that name
+ * nothing valid are the text's own words, and fenced code stays as it is.
  */
-export function withoutAnswerMarkers(markdown: string): { text: string; taken: number } {
+export function withoutAnswerMarkers(markdown: string, names: ReadonlyMap<string, string> = new Map()): { text: string; taken: number } {
   let taken = 0;
   let fence: string | null = null;
   const lines = markdown.split('\n').flatMap((line) => {
@@ -287,13 +320,23 @@ export function withoutAnswerMarkers(markdown: string): { text: string; taken: n
       return [line];
     }
     const before = taken;
-    const marked = line.replace(/(`?)(\[(doc|kb|code|item|file|web):([^\]\n]{1,500})\])\1/g, (whole: string, _tick: string, marker: string, kind: AgentChatCitationKind, body: string) => {
-      const parsed = parseMarker(kind, body, marker);
-      if ('invalid' in parsed) return whole;
+    let marked = '';
+    let from = 0;
+    let wasWord = false;
+    for (const m of line.matchAll(/(`?)(\[(doc|kb|code|item|file|web):([^\]\n]{1,500})\])\1/g)) {
+      const parsed = writtenMarker(m[3] as AgentChatCitationKind, m[4]!, m[2]!);
+      if (parsed === null) continue;
       taken++;
-      return parsed.kind === 'item' ? parsed.key : TAKEN;
-    });
+      const between = line.slice(from, m.index);
+      marked += between;
+      from = m.index + m[0].length;
+      // "in [code:…], [code:…]": what is listed after a word of the sentence is one too
+      const words: string | null = parsed.kind === 'item' ? parsed.key : NEEDS_A_WORD.test(marked) || (wasWord && /^[ \t]*[,;][ \t]*$/.test(between)) ? markerWords(parsed, names) : null;
+      wasWord = words !== null;
+      marked += words ?? TAKEN;
+    }
     if (taken === before) return [line];
+    marked += line.slice(from);
     return TAKEN_ONLY.test(marked) ? [] : [marked.replace(TAKEN_PLACES, '')];
   });
   return taken === 0 ? { text: markdown, taken } : { text: lines.join('\n'), taken };

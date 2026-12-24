@@ -101,12 +101,18 @@ describe('a text with lines of its own beside a quote', () => {
     expect(place(REQUIREMENTS, 'insert', 'What the bell does.', ' It rings.\n\n- softly\n- loudly')).toEqual({ refused: 'part_inserted' })
   })
 
-  test('words that go on in the same line, a soft line break, code and a table stay where the quote is', () => {
+  test('a heading or a list after words of a table stands below the table, for no cell holds one', () => {
+    const design = '# Design\n\n| a | b |\n| --- | --- |\n| one | two |\n\nEnd.\n'
+    expect(accepted(design, [['insert', 'two', '\n\n### Which number\n\nThe first.'], ['insert', 'one', '\n\n- b']], 'design')).toBe('# Design\n\n| a | b |\n| --- | --- |\n| one | two |\n\n### Which number\n\nThe first.\n\n- b\n\nEnd.\n')
+  })
+
+  test('words that go on in the same line, a soft line break, code and a cell or row of a table stay where the quote is', () => {
     expect(place(REQUIREMENTS, 'insert', 'SHALL wait', ' for 5 minutes')).toBe('inline')
     expect(place(REQUIREMENTS, 'insert', 'What the bell does.', '\nIt rings.')).toBe('inline')
     const design = '# Design\n\n```ts\nconst a = 1\n```\n\n| a | b |\n| --- | --- |\n| one | two |\n'
     expect(place(design, 'insert', 'const a = 1', '\n\n- b', 'design')).toBe('inline')
-    expect(place(design, 'insert', 'one', '\n\n- b', 'design')).toBe('inline')
+    expect(place(design, 'insert', 'one', ' more', 'design')).toBe('inline')
+    expect(place(design, 'insert', 'two', '\n| three | four |', 'design')).toBe('inline')
   })
 
   test('a line under an item has no place of its own', () => {

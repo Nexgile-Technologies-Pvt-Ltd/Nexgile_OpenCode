@@ -478,6 +478,10 @@ test("the markers of an answer are taken out of a document's text, and the agent
   // as plain text, the name would be a bold "main"
   expect(text).toContain('REQ-BIL-003: A refund is paid once, by `__main__`.')
   expect(text).not.toContain('[code:')
+  // a marker that is a word of the sentence gives its place to the document's title
+  const named = await tool(await aTurn(projectId), 'suggest_spec_change', { document: documentId, kind: 'insert', at: 'end', text: `- REQ-BIL-004: A refund follows every rule of [doc:${documentId}#Requirements and rules], and one of no document of [doc:${crypto.randomUUID()}] (see ${marker}).`, note: 'One more rule' })
+  await accept(named.structuredContent.suggestion.id)
+  expect(await markdownOf(documentId)).toContain('REQ-BIL-004: A refund follows every rule of Billing, and one of no document of (see `src/billing/refund.ts:2`).')
 })
 
 describe('suggest_spec_change', () => {

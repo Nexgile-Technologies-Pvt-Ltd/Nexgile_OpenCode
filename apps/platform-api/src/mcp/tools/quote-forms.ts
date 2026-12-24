@@ -6,11 +6,13 @@
  * (`markdownTextLevels`, as SAG-09's proposals do). Then each of those again with the indentation of continuation lines
  * removed: a list item's sentence that runs onto the next line of the Markdown (`- … stores an invitation and\n  queues
  * its email`) is one paragraph whose text holds the line break without the indentation (SYNC-2.1: real models quote
- * such sentences whole, and every one was refused). The prefix, the suffix and a replacement text are taken to the same
- * level as the quote. Last come the forms whose prefix and suffix have one line ending between two blocks, as the
+ * such sentences whole, and every one was refused). The prefix and the suffix are taken to the same level as the quote; a
+ * replacement text loses its block markers with it and keeps its bold words and code, which the document formats
+ * (`proposeSuggestion`'s `markdown`). Last come the forms whose prefix and suffix have one line ending between two blocks, as the
  * document's text has: the Markdown has a blank line there (`#### Acceptance Criteria\n\n1. WHEN …`), and a client may
  * leave the line ending out. Without them the block beside it never told one repeated heading from the others. A form
- * that is empty, changes nothing or repeats an earlier one is left out.
+ * that is empty or repeats an earlier one is left out. One that changes nothing stays: where the passage is found, the
+ * suggestion is refused for that (`replacesNothing`) and not for a passage that is not there.
  */
 import { markdownTextLevels } from '@nexgile/shared/specs/agent-chat-prompt'
 import { ApiError } from '../../http/errors.ts'
@@ -23,7 +25,7 @@ export interface QuotedPassage {
 
 export interface QuoteForm {
   quote: QuotedPassage
-  /** The replacement at the quote's level (only when one was given). */
+  /** The replacement with the quote's block markers and indentation, or without them (only when one was given). */
   text?: string
 }
 
@@ -39,12 +41,14 @@ export function quoteForms(quote: QuotedPassage, replacement?: string): QuoteFor
   const text = replacement !== undefined ? levels(replacement) : null
   const forms: QuoteForm[] = []
   const seen = new Set<string>()
+  // of every three levels, the last one has no inline marks: the one before it says what the client wrote
+  const marked = (level: string[], i: number) => level[i % 3 === 2 ? i - 1 : i]!
   const add = (q: QuotedPassage, i: number) => {
-    if (!q.exact.trim() || (text && q.exact === text[i])) return
+    if (!q.exact.trim()) return
     const key = JSON.stringify([q.exact, q.prefix ?? null, q.suffix ?? null])
     if (seen.has(key)) return
     seen.add(key)
-    forms.push({ quote: q, ...(text ? { text: text[i]! } : {}) })
+    forms.push({ quote: q, ...(text ? { text: marked(text, i) } : {}) })
   }
   const passages = exact.map((words, i): QuotedPassage => ({ exact: words, ...(prefix ? { prefix: prefix[i]! } : {}), ...(suffix ? { suffix: suffix[i]! } : {}) }))
   passages.forEach(add)

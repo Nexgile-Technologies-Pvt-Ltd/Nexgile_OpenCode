@@ -56,7 +56,7 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   const orgs = await organisationsOf(deps, ctx, given.organisation)
   const found = await findOne(deps, ctx, orgs, 'suggest_spec_change', `The document ${given.document}`, (tx) => findVisibleDocument(deps, tx, ctx.actor, given.document))
   const kind: string = found.hit.kind
-  const { text, said: markers } = documentText(given.text ?? '', kind === 'knowledge')
+  const { text, said: markers } = await documentText(deps, ctx, 'suggest_spec_change', { org: found.org, projectId: found.hit.projectId }, given.text ?? '', kind === 'knowledge')
   const input = given.text === undefined ? given : { ...given, text }
   const where = await inOrg(deps, ctx, found.org, 'suggest_spec_change', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'document.suggest', { projectId: found.hit.projectId, documentId: found.hit.id })
