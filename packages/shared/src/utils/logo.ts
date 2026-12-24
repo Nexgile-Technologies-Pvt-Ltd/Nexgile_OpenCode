@@ -133,6 +133,17 @@ export function extractDomain(url: string): string | null {
 }
 
 /**
+ * Whether a host name belongs to a computer or a company's own network. Only its members know such a name, so it is
+ * never sent to a service that looks up icons: addresses, names without a dot (`splunk`), and names under an ending
+ * that no public site has.
+ */
+export function isInternalDomain(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  if (!host.includes('.') || host.startsWith('[') || /^[\d.]+$/.test(host)) return true;
+  return /\.(?:local|localhost|localdomain|internal|intranet|intra|private|corp|home|lan|test|invalid|onion|home\.arpa)$/.test(host);
+}
+
+/**
  * Extract root domain from hostname (strips subdomains like api., www., etc.)
  * e.g., "api.github.com" -> "github.com"
  *       "mcp.linear.app" -> "linear.app"
@@ -316,7 +327,7 @@ export async function getHighQualityLogoUrl(serviceUrl: string, provider?: strin
   }
 
   // Skip internal domains
-  if (fullDomain === 'localhost' || fullDomain.endsWith('.local') || /^[\d.]+$/.test(fullDomain)) {
+  if (isInternalDomain(fullDomain)) {
     return null;
   }
 
@@ -395,7 +406,7 @@ export function getLogoUrl(serviceUrl: string, provider?: string): string | null
   }
 
   // Skip internal domains
-  if (fullDomain === 'localhost' || fullDomain.endsWith('.local') || /^[\d.]+$/.test(fullDomain)) {
+  if (isInternalDomain(fullDomain)) {
     return null;
   }
 
