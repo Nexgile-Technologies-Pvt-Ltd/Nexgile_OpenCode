@@ -14,9 +14,9 @@ words, and the export hands them to your coding agents.
 | Term | The word everyone writes, at most 100 characters |
 | Language | English, German or French: which endings of the word are found, such as `customers` or `Kunden` |
 | Meaning | One or two sentences, at most 1,000 characters. Readers see it at the word |
-| Words not to use | One per line, at most 20. Documents get a hint at them |
+| Words not to use | One per line or with commas, at most 20. Documents get a hint at them |
 | Phrases that are fine | One per line, at most 20: they hold a word not to use and are right as they are, such as `HTTP client` |
-| Other words for it | One per line, at most 20: they mean the same and may be used |
+| Other words for it | One per line or with commas, at most 20: they mean the same and may be used |
 | Name in the code | Such as `Customer`, `KUNDNR` or `crm_customers`, several with commas, at most 200 characters. The agent's search of the code looks for it |
 | Whom to ask | A member of the organisation |
 | Agreed | Ticked: documents, readers, the agent and the export use it. Not ticked: a proposal, which nothing uses |

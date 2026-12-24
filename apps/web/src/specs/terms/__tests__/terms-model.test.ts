@@ -13,6 +13,9 @@ const apiError = (status: number, code: string, details?: unknown) => Object.ass
 describe('a term’s fields', () => {
   test('one word or phrase a line, trimmed, once each; an empty code name is none', () => {
     expect(wordsOf(' client \n\nHTTP client\r\nclient\n')).toEqual(['client', 'HTTP client'])
+    // the list shows the words with commas, so people type them so: one "word" with a comma would match nothing
+    expect(wordsOf('shadow, digital copy,\nclone')).toEqual(['shadow', 'digital copy', 'clone'])
+    expect(bodyOf({ ...EMPTY_TERM, term: 'customer', exceptions: 'dear client, hello' }).exceptions).toEqual(['dear client, hello'])
     const body = bodyOf({ ...EMPTY_TERM, term: ' customer ', avoid: 'client\npatron', codeName: '  ' })
     expect(body).toMatchObject({ term: 'customer', avoid: ['client', 'patron'], codeName: null, state: 'agreed', language: 'en' })
     const term = specTerm({ allowed: ['buyer', 'account holder'], codeName: 'Customer' })
