@@ -238,11 +238,14 @@ export async function guestEntry(tx: OrgTx, id: string, projectId: string, now: 
   return entry
 }
 
-/** The mail domains of the current guests, the most used first. */
+/** The mail domains of the current guests and the open invitations, as the list has them, the most used first. */
 export async function guestDomains(tx: OrgTx): Promise<Array<{ domain: string; guests: number }>> {
   return tx.named('guests.domains')<{ domain: string; guests: number }>`
-    select email_domain as domain, count(*)::int as guests from org_guests where org_id = ${tx.orgId} and ended_at is null
-    group by email_domain order by count(*) desc, email_domain limit 100`
+    select e.domain, count(*)::int as guests from (
+      select g.email_domain as domain from org_guests g where g.org_id = ${tx.orgId} and g.ended_at is null
+      union all
+      select lower(split_part(i.email::text, '@', 2)) from guest_invitations i where i.org_id = ${tx.orgId} and i.accepted_at is null and i.revoked_at is null) e
+    group by e.domain order by count(*) desc, e.domain limit 100`
 }
 
 /** 422 for a last day that is over, or more than `GUEST_LIMITS.maxDays` away. */

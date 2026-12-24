@@ -1366,7 +1366,11 @@ describe("the Admins' overview", () => {
     const page = async (query: string) => GuestsList.parse((await w.call(P.owner, 'GET', `${org()}/guests?domain=${domain}${query}`)).body)
     const all = await page('&limit=100')
     expect(all.items.map((g) => [g.name, g.state, g.grants.length])).toEqual([[null, 'invited', 1], ['Three', 'active', 1], ['Two', 'active', 1], ['One', 'active', 2]])
-    expect(all.domains.find((d) => d.domain === domain)).toEqual({ domain, guests: 3 })
+    expect(all.domains.find((d) => d.domain === domain)).toEqual({ domain, guests: 4 })
+    // a domain with nothing but an open invitation can be chosen, and ended, too
+    const invitedOnly = `invited-${Date.now().toString(36)}.test`
+    await invite(P.lead, other, uniqueEmail('only', invitedOnly))
+    expect((await page('')).domains.find((d) => d.domain === invitedOnly)).toEqual({ domain: invitedOnly, guests: 1 })
     expect(all.items[3]!.grants.map((g) => g.projectId).sort()).toEqual([s.projectId, other.projectId].sort())
     const seen: string[] = []
     let cursor: string | null = ''

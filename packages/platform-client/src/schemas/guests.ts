@@ -219,7 +219,7 @@ export const GuestsList = Page(GuestEntry).extend({
   /** Current guests and open invitations of the organisation, and what its plan allows (null: no limit). */
   used: z.number().int().min(0),
   limit: z.number().int().min(0).nullable(),
-  /** The mail domains of the current guests, the most used first. */
+  /** The mail domains of the current guests and the open invitations, the most used first. */
   domains: z.array(z.strictObject({ domain: z.string().max(255), guests: z.number().int().min(1) })).max(100),
 })
 export type GuestsList = z.infer<typeof GuestsList>
