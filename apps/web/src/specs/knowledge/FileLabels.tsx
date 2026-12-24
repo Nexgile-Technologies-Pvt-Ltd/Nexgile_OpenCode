@@ -18,7 +18,7 @@ const LINK = 'rounded-sm underline underline-offset-2 disabled:opacity-60 focus-
 export type LabelGiven = 'done' | { problem: string } | { takes: number }
 
 export interface FileLabelsProps {
-  file: Pick<KnowledgeFile, 'name' | 'labels'>
+  file: Pick<KnowledgeFile, 'name' | 'labels' | 'refused'>
   busy: boolean
   locale: string
   /** Reads the labels to choose from; the words why that failed. With `onSet` absent for people who may not change files, and while labels are switched off. */
@@ -32,6 +32,8 @@ export function FileLabels({ file, busy, locale, load, onSet }: FileLabelsProps)
   const button = useRef<HTMLButtonElement>(null)
   const focusButton = useFocusWhenFree(busy, () => button.current)
   const { labels } = file
+  // A label took the contents away, and its rule is another one now: nobody gets a file of which nothing is here.
+  const isEmpty = file.refused?.rule === 'label' && labels?.rule !== 'no_copy'
   if (!labels && !(load && onSet)) return null
   const close = () => {
     setOpen(false)
@@ -47,7 +49,7 @@ export function FileLabels({ file, busy, locale, load, onSet }: FileLabelsProps)
             ))}
           </ul>
         )}
-        {labels && <span className="min-w-0 break-words" data-knowledge-label-says="">{t(RULES[labels.rule].file)}</span>}
+        {labels && !isEmpty && <span className="min-w-0 break-words" data-knowledge-label-says="">{t(RULES[labels.rule].file)}</span>}
         {labels?.labels.every((l) => l.from === 'attached_to') && <span className="text-foreground/70">{t('specs.knowledge.labels.fromParent')}</span>}
         {labels?.set && <span className="text-foreground/70">{t('specs.knowledge.labels.setBy', { name: labels.set.personName ?? t('specs.knowledge.someone'), date: formatDate(labels.set.at, { locale }) })}</span>}
         {load && onSet && !open && (

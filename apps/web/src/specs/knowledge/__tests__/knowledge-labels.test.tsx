@@ -122,7 +122,7 @@ test('an Editor gives a stricter label or another equally strict one; an Owner o
 
 describe("a file's labels on its row", () => {
   const labels = (over: Partial<KnowledgeFileLabels> = {}): KnowledgeFileLabels => ({ rule: 'search_only', labels: [{ id: 'id-a', name: 'Secret', from: 'source' }], set: null, ...over }) as KnowledgeFileLabels
-  const row = (file: Pick<KnowledgeFile, 'name' | 'labels'>, over: Partial<FileLabelsProps> = {}) => render(<FileLabels file={file} busy={false} locale="en" load={never} onSet={never} {...over} />)
+  const row = (file: FileLabelsProps['file'], over: Partial<FileLabelsProps> = {}) => render(<FileLabels file={file} busy={false} locale="en" load={never} onSet={never} {...over} />)
 
   test('a file without one: a button for who may change files, and nothing for others', () => {
     expect(textOf(row({ name: 'pay.md' }))).toBe('Give it a label')
@@ -140,6 +140,12 @@ describe("a file's labels on its row", () => {
   test('what is attached to a file says that the label is that file’s; each rule has its sentence', () => {
     expect(textOf(row({ name: 'x', labels: labels({ labels: [{ id: 'id-a', name: 'Secret', from: 'attached_to' }] } as never) }))).toContain('It has the label of what it is attached to.')
     expect(new Set(KNOWLEDGE_LABEL_RULES.map((rule) => textOf(row({ name: 'x', labels: labels({ rule }) })))).size).toBe(4)
+  })
+
+  test('a file whose contents a label took away: after another rule nothing says that the agent may use it', () => {
+    const emptied = { name: 'x', refused: { rule: 'label' } } as FileLabelsProps['file']
+    expect(textOf(row({ ...emptied, labels: labels({ rule: 'no_copy' }) }))).toContain('Not copied: nothing of it is kept here.')
+    for (const rule of KNOWLEDGE_LABEL_RULES.filter((r) => r !== 'no_copy')) expect(textOf(row({ ...emptied, labels: labels({ rule }) }))).toBe('Secret Change')
   })
 })
 
