@@ -228,9 +228,10 @@ A decided point has two more buttons, for people who may edit the project's docu
 
 ## When two people decide at once
 
-Each change names the version of the point its page showed (`updatedAt`). Who comes second gets 409 `version_conflict`
+Each change names the version of the point its page showed (`updatedAt`); a dialog names the one it was opened with, also
+when the page behind it has followed the other person since. Who comes second gets 409 `version_conflict`
 (or `already_decided`), with the point as it is now; the page shows it, says that somebody else was faster, and keeps
-what was typed. Nothing is overwritten.
+what was typed. Nothing is overwritten without a word.
 
 ## The same question twice
 

@@ -192,7 +192,7 @@ test('RUL-5: the editor asks for questions by keyboard, changes them and sends t
   await expect(words(expert)).toHaveText('Why are there at most 40 cakes a day, also in December?')
   await expect(expert.locator('[data-expert-example]')).toContainText('A baker works eight hours.')
   await openShown(expert, team, specsPaths.project(team.orgSlug, KEY), expert.locator('[data-attention="expertQuestions"]'))
-  await expect(expert.locator('[data-attention="expertQuestions"]').getByRole('link', { name: en('specs.project.attention.questionsWaiting_other', { count: 4 }) })).toBeVisible()
+  await expect(expert.locator('[data-attention="expertQuestions"]').getByRole('link', { name: en('specs.project.attention.expertQuestionsWaiting_other', { count: 4 }) })).toBeVisible()
   for (const page of [expert, viewer]) await openShown(page, team, interviewAt(team, id), page.getByRole('heading', { name: en('web.shell.notFound.title') }))
   await openShown(viewer, team, at(team, '/checks'), viewer.locator('[data-rule-checks]'))
   await expect(card(viewer)).toHaveCount(0)

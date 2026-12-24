@@ -20,6 +20,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
+import { HeldVersion } from '../hooks/held-version'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { featurePath, openPointPath, ruleCheckProgressPath } from '../paths'
@@ -202,6 +203,9 @@ function Interview({ org, project, client, id }: { org: CurrentOrg; project: Spe
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [said, setSaid] = useState('')
   const running = useRef(false)
+  /** The questions somebody began to change are those of the version from then, whatever the page read since. */
+  const version = useRef(new HeldVersion<string>())
+  const updatedAt = interview && version.current.of(interview.updatedAt, draft !== null || expertId !== null)
 
   useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'expert_interview.changed' || event.type === 'agent_job.changed', refresh)
   const atWork = interview !== null && (interview.state === 'preparing' || interview.reading)
@@ -243,7 +247,7 @@ function Interview({ org, project, client, id }: { org: CurrentOrg; project: Spe
     }
   }
   const save = async (): Promise<ExpertInterview> => {
-    const now = await client.call('specs.expertInterviews.write', { params, body: bodyOf(interview!.updatedAt, expert, questions) })
+    const now = await client.call('specs.expertInterviews.write', { params, body: bodyOf(updatedAt!, expert, questions) })
     // what is stored is what the form shows from here on
     set(now)
     setDraft(null)

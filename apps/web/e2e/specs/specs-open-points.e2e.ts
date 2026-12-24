@@ -257,6 +257,30 @@ test('two people at once: who comes second is told, sees the point as it is now 
   expect((await clientOf(team).call('specs.openPoints.get', { params })).point.decision?.decision).toBe(FOURTEEN)
 })
 
+test('two people edit the same words: the page follows the first, and the dialog of the second does not write over them without a word', async ({ page, browser, specsTeam, consoleGuard }) => {
+  test.setTimeout(180_000)
+  consoleGuard.allow(/status of 409/)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { target, files } = await setUp(team, { [EDITOR]: 'editor' })
+  const point = await addPoint(team, target, files)
+  await openShown(page, team, `${listPath(team, target)}/OP-1`, view(page))
+  await action(page, 'edit').click()
+  const form = dialog(page, 'edit-open-point')
+  await form.locator('[data-point-text="note"]').fill('Ask the night shift.')
+  const params = { orgId: team.orgId, projectId: target.project.id, number: 1 }
+  await clientOf(team, team.people[EDITOR]!).call('specs.openPoints.update', { params, body: { note: 'The law decides this.', updatedAt: point.updatedAt } })
+  // the page behind the dialog has read the other person's words by itself
+  await expect(view(page)).toContainText('The law decides this.')
+  await form.locator('[data-point-confirm]').click()
+  await expect(form.getByRole('alert')).toContainText(en('specs.openPoints.errors.changed'))
+  await expect(form.locator('[data-point-text="note"]')).toHaveValue('Ask the night shift.')
+  expect((await clientOf(team).call('specs.openPoints.get', { params })).point.note).toBe('The law decides this.')
+  // told, they may write their own all the same
+  await form.locator('[data-point-confirm]').click()
+  await expect(form).toBeHidden()
+  await expect(view(page)).toContainText('Ask the night shift.')
+})
+
 test('a Commenter adds and takes a point and decides nothing; a Viewer reads; a person outside gets the not-found page; filters stay in the address', async ({ page, browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [

@@ -34,6 +34,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
+import { HeldVersion } from '../hooks/held-version'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { designDocPath, odditiesPath, openPointsPath, questionSetPath } from '../paths'
@@ -339,6 +340,8 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
   const [said, setSaid] = useState('')
   const running = useRef(false)
   const reads = useRef(0)
+  /** An open dialog has the words from when it was opened, whatever the page read since. */
+  const version = useRef(new HeldVersion<string>())
   /** A change went through that may take away the button it was made with. */
   const changed = useRef(false)
   const on = useFlag('specs.open_points', org.orgId)
@@ -393,6 +396,7 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
   }
   /** Someone was faster: the point as it is now, then its history. */
   const showCurrent = (current: OpenPoint) => {
+    version.current.told(current.updatedAt)
     setState((now) => (now.status === 'ready' ? { status: 'ready', detail: { ...now.detail, point: current } } : now))
     void load(true)
   }
@@ -440,8 +444,9 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
     )
   const { detail } = state
   const { point } = detail
-  const decide = (body: Outcome, idempotencyKey: string) => change(() => client.call('specs.openPoints.decide', { params, body: { ...body, updatedAt: point.updatedAt } }, { idempotencyKey }))
-  const update = (body: TextChange | Pick<UpdateOpenPointBody, 'ownerId' | 'dueOn'>) => client.call('specs.openPoints.update', { params, body: { ...body, updatedAt: point.updatedAt } })
+  const updatedAt = version.current.of(point.updatedAt, dialog !== null)
+  const decide = (body: Outcome, idempotencyKey: string) => change(() => client.call('specs.openPoints.decide', { params, body: { ...body, updatedAt } }, { idempotencyKey }))
+  const update = (body: TextChange | Pick<UpdateOpenPointBody, 'ownerId' | 'dueOn'>) => client.call('specs.openPoints.update', { params, body: { ...body, updatedAt } })
   const done = (what: string) => {
     setDialog(null)
     setProblem(null)
