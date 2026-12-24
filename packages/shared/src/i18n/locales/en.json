@@ -8452,7 +8452,7 @@
   "specs.agent.errors.offline": "No connection. Check your network and try again.",
   "specs.agent.errors.phaseApproved": "This document is approved. Reopen it before the agent works on it.",
   "specs.agent.errors.phaseGate": "This document can't be written yet: the spec is waiting for an earlier document to be approved.",
-  "specs.agent.errors.planLimit": "The agent could not start, because a limit of the plan is reached. Usage and plan in the settings shows which one.",
+  "specs.agent.errors.planLimit": "The agent could not start, because a limit of the plan is reached. Most often it is the number of workspaces: the agent of each project needs one of its own, and it counts. Delete a workspace under Agents that is not needed, or choose a larger plan. Usage and plan in the settings has the limits.",
   "specs.agent.errors.rateLimited": "You started many agent jobs in the last hour. Try again in {{minutes}} min.",
   "specs.agent.errors.runnerUnavailable": "The agent could not be reached. Try again in a few minutes.",
   "specs.agent.errors.runningLimit": "The agent could not start, because as many workspaces are running as the plan allows. Stop one under Agents, or ask again when one has gone to sleep.",

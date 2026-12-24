@@ -75,7 +75,7 @@ checked.
 | --- | --- | --- |
 | `members.max` | members plus open, unexpired invitations (PLT-04) | `PLATFORM_DEFAULT_MAX_MEMBERS` (50) |
 | `guests.max` | guests, plus addresses with an open invitation as one (SGN-2, [../specs/guests.md](../specs/guests.md)); they are not counted as members | 100 |
-| `workspaces.max` | workspaces not deleted | `PLATFORM_DEFAULT_MAX_WORKSPACES` (20) |
+| `workspaces.max` | workspaces not deleted, those of the projects' agents included | `PLATFORM_DEFAULT_MAX_WORKSPACES` (20) |
 | `runners.running.max` | workspaces desired running | `PLATFORM_DEFAULT_MAX_RUNNING` (3) |
 | `runner.resource_classes` | allowed classes (`["small", "medium"]`); null: all | null |
 | `runner.seconds.monthly` | `runner.seconds` this period, the open part included | null |

@@ -51,6 +51,9 @@ or its side panel's tab. The shortcut and the button put the focus in the questi
   takes a few minutes the first time, then the answer starts." You can leave the page, or press **Cancel**. The time an
   answer may take counts from when the code is there. After 11 minutes without it the answer ends with "The agent could
   not be reached. Try again in a few minutes."
+- **The agent's workspace counts** toward the number of workspaces of the organisation's plan, though the list under
+  Agents does not show it. When the plan has no room for one more, the answer says so: delete a workspace that nobody
+  needs, or ask an owner or admin for a larger plan ([usage-and-quotas.md](../cloud/usage-and-quotas.md#plans)).
 - Screen readers hear the answer one whole sentence at a time (a polite live region), then that it ended or why not.
   While an answer is written, Tab reaches **Cancel**.
 
