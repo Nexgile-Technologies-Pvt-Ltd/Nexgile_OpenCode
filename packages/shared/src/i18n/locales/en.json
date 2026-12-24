@@ -14555,7 +14555,7 @@
   "specs.features.delete.confirm": "Delete feature",
   "specs.features.delete.deleting": "Deleting…",
   "specs.features.delete.dialogTitle": "Delete feature",
-  "specs.features.delete.effect": "The specs that changed it are kept. Its name stays reserved for 30 days.",
+  "specs.features.delete.effect": "The feature closes for everyone and cannot be brought back. The specs that changed it are kept, and its sub-features move up. Its name stays reserved for 30 days.",
   "specs.features.delete.question": "Delete the feature “{{title}}”?",
   "specs.features.errors.featureGone": "A feature you chose was deleted meanwhile, so it is no longer chosen. Check the list and save again.",
   "specs.features.errors.nameLocked": "This feature has been exported, so its name is its file name in the repository and cannot change.",

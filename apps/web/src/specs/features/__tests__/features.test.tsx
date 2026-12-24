@@ -340,3 +340,9 @@ describe('the update words', () => {
     expect(updatePending([change()])).toBe(false)
   })
 })
+
+test('the question before a feature is deleted says that it cannot come back and where its sub-features go', () => {
+  const effect = en('specs.features.delete.effect')
+  expect(effect).toContain('cannot be brought back')
+  expect(effect).toContain('its sub-features move up')
+})

@@ -144,7 +144,7 @@ still recorded, so the spec shows as finished with its date either way.
 | The feature is too large for the agent to read. | Past the agent's limit for one document. | Split the feature, or update by hand. |
 | The spec was reopened before the update ran. | A phase or a work item was reopened. | Finish the spec again: that runs a new update. |
 | The spec was deleted before the update ran. | | Nothing, or restore the spec and finish it again. |
-| The feature was deleted before the update ran. | | Nothing, or restore the feature. |
+| The feature was deleted before the update ran. | | Nothing. |
 | The feature or the spec changed before the update ran. | The link between them was gone when the agent job was made. | Nothing, or link the spec again and update by hand. |
 | Another agent job on this feature was still running after ten minutes. | The update waited two minutes at a time, six times. | Update by hand once that job ends. |
 | Nobody could be named to run the update. | The person and the spec's author have both left. | Update by hand. |
@@ -302,8 +302,8 @@ The Features tab and the left side of a feature's or a spec's page show the same
 ## Renaming and deleting
 
 **Rename** changes the title, and the name while the feature has never been exported. **Delete** (Admins and Owners)
-asks first. The specs that changed the feature are kept, the feature drops out of their lists, and its name stays
-reserved for 30 days.
+asks first, because a deleted feature cannot be brought back. The specs that changed the feature are kept, the feature
+drops out of their lists, its sub-features move up, and its name stays reserved for 30 days.
 
 A feature that the product had and no longer has is better [retired](#retiring-a-feature) than deleted: its text, its rules and
 the reason stay to be read.
