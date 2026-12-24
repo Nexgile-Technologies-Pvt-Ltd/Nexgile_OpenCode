@@ -6,7 +6,7 @@
 import { isTestPath } from '../worth-documenting.ts'
 import { saysGenerated } from '../repository-rules.ts'
 import { extractSymbols } from '../symbols.ts'
-import { closing, definitionKey, Expressions, resolve, type Definition, type Names, type Piece, type Resolved, type Through } from './expressions.ts'
+import { closing, definitionKey, Expressions, readsSetting, resolve, type Definition, type Names, type Piece, type Resolved, type Through } from './expressions.ts'
 import { syntaxOf, tokensOf, type Token } from './lexer.ts'
 import { addressOf, UNKNOWN, type Address, type Routes } from './routes.ts'
 
@@ -435,7 +435,7 @@ export class SourceFile {
         // `exchange(url, HttpMethod.PUT)` after an `if` that gave `url` one of two addresses: each is called there
         const several = pieces.flatMap(p => (p && 'name' in p && !p.isCall ? [{ name: p.name, values: this.branches(p.name, i) }] : [])).find(x => x.values.length > 1)
         for (const value of several?.values ?? [null]) {
-          const got = resolve(pieces, { settings: names.settings, definitionOf: (name, within) => (value && within === null && name === several!.name ? value : own(name, within)) })
+          const got = resolve(pieces, { settings: names.settings, file: this.path, definitionOf: (name, within) => (value && within === null && name === several!.name ? value : own(name, within)) })
           // `.antMatchers(HttpMethod.POST, orders).hasRole(…)`: who may call the server's own route
           if (GUARDS.test(around.calls[0] ?? '')) for (const d of got.definitions) guarded.add(definitionKey(d))
           const found = this.read(got, around, { client, prefix, bases, routes })
@@ -681,6 +681,7 @@ export class SourceFile {
     if (!address || address.segments.length === 0) return []
     const nearest = around.calls[0] ?? ''
     const isOffered = !isDeclared && this.isOffer(address, around)
+    if (readsSetting(nearest)) return []
     if (!isOffered && !isDeclared && (address.isPattern || NO_CALL.test(around.calls.find(c => !JOINS.test(c)) ?? nearest) || (around.note !== null && !client))) return []
     if (!isOffered && around.key !== null && isFileKey(around.key)) return []
     if (!isOffered && !isDeclared && around.note === null && address.host === null && through === null && !text.includes('/') && !(around.key !== null && ADDRESS_KEY.test(around.key)) && !takesWord(nearest)) return []
@@ -888,7 +889,7 @@ export class SourceFile {
         if (word.kind !== 'text') continue
         const key = isSign(tokens[j - 1], '=') && tokens[j - 2]?.kind === 'name' ? (tokens[j - 2] as { text: string }).text : null
         if (t.text === '@FeignClient' ? key !== 'path' : key !== null && !/^(?:value|path|url)$/.test(key)) continue
-        const { text } = resolve(this.expressions.partsAsPieces(word.parts, 0), { settings: names.settings, definitionOf: () => null })
+        const { text } = resolve(this.expressions.partsAsPieces(word.parts, 0), { settings: names.settings, file: this.path, definitionOf: () => null })
         if (/^[/\w]/.test(text) && !text.includes('://')) return text
       }
     }
@@ -901,7 +902,7 @@ export class SourceFile {
       const found = new Map<string, { text: string; through: Through | null }>()
       for (const d of definitions) {
         if (!BASE_NAME.test(d.name)) continue
-        const got = resolve(d.pieces, { settings: names.settings, definitionOf: name => names.definitionOf(name, this.facts) })
+        const got = resolve(d.pieces, { settings: names.settings, file: d.file, definitionOf: name => names.definitionOf(name, this.facts) })
         const through = got.through[0] ?? null
         if (through === null && !/^(?:https?:)?\/\/|^\//.test(got.text)) continue
         found.set(through ? through.key : got.text, { text: got.text === '' ? UNKNOWN : got.text, through })

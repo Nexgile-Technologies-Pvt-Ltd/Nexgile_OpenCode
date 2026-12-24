@@ -11,7 +11,7 @@ import { isTestPath } from '../worth-documenting.ts'
 import { fileWord, importsOf, isGeneratedClient, isProcedureCode, Lines, operationKey, SourceFile, type FileFacts, type FoundCall, type RepositoryNames } from './calls.ts'
 import { definitionKey, expressionsOf, resolve, type Definition } from './expressions.ts'
 import { addressOf, Routes, type ApiDescription } from './routes.ts'
-import { Settings, settingsFormat, settingsOf, type Setting } from './settings.ts'
+import { Settings, settingsFormat, settingsOf, sharedFolders, type Setting } from './settings.ts'
 
 export type { CallKind, FoundCall } from './calls.ts'
 export type { ApiDescription, ApiRoute } from './routes.ts'
@@ -59,7 +59,10 @@ const READS_ENVIRONMENT = /process\.env|import\.meta\.env|getenv|environ|GetEnvi
 const DEFINES = /(?:^|[\s,{(;])["']?([A-Za-z_$][\w$]*)["']?\s*(?::\s*[A-Za-z_][\w<>?.]*\s*)?(?::=|=|:)\s*(?=[^\n;]*(?:process\.env|meta\.env|getenv|Getenv|environ|\benv\(|\bENV\b|GetEnvironmentVariable|[cC]onfig|["'`][^"'`\n]*\/))(?=([^\n;]{1,300}))/gm
 /** `(id: string) => …`, `id => …`: the name is a function. */
 const ARROW = /^(?:async\s+)?(?:\([^()]*\)(?:\s*:\s*[\w<>]+)?|\w+)\s*=>\s*/
-const MAX_DEFINITIONS = 20_000
+/** A repository of 20,000 files has 80,000. */
+const MAX_DEFINITIONS = 150_000
+/** What a library brings in one file has no address of the program, and thousands of names. */
+const PACKED = /[.-]min\.\w+$/
 /** A generated method, with the text on its parameters, has the address of its operation this near to its name. */
 const METHOD_CHARS = 4_000
 
@@ -162,7 +165,7 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
   const isLate = () => (isCut ||= source.isLate?.() ?? false)
 
   // a word of a route as a part of an address: `/orders/`, `"orders"`, never the word in a sentence
-  const hasRoute = alternatives(routes.needles, '[/"\'`]', '(?=[/"\'`?#\\s{$%:<\\\\]|$)')
+  const hasRoute = alternatives(routes.needles, '[/"\'`]', '(?=[/"\'`?#\\s{}$%:<\\\\]|$)')
   const hasOperation = operations.size > 0 ? new RegExp(`(?:[.]|->|::)(?:${[...operations.keys()].map(k => [...k].join('_?')).join('|')})(?:Async|WithHttpInfo|WithResponse|Raw|_with_http_info|_async)?(?:<[^>\\n]*>)?\\s*(?:[(,;)\\]}]|$)`, 'im') : null
   const candidates = new Set<string>()
   /** What the generated clients of the repository say of an operation's name (#1303). */
@@ -246,7 +249,7 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
     code.push(path)
     if (hasRoute?.test(text) || hasOperation?.test(text)) candidates.add(path)
     if (isProcedureCode(path, text) || (hasRoute?.test(text) && isGeneratedClient(path, text))) noteOperations(path, text)
-    if (defined < MAX_DEFINITIONS && (READS_ENVIRONMENT.test(text) || text.includes('://') || /["'`]\//.test(text))) {
+    if (defined < MAX_DEFINITIONS && !PACKED.test(path) && (READS_ENVIRONMENT.test(text) || text.includes('://') || /["'`]\//.test(text))) {
       for (const d of definitionsIn(path, text)) {
         definitions.set(d.name, [...(definitions.get(d.name) ?? []), d])
         if (++defined >= MAX_DEFINITIONS) break
@@ -264,7 +267,7 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
   const whole = settings.all().filter(holdsRoute)
   // the same for a constant of another file
   const constants = [...definitions.values()].flat().filter(d => {
-    const got = resolve(d.pieces, { settings, definitionOf: () => null })
+    const got = resolve(d.pieces, { settings, file: d.file, definitionOf: () => null })
     const address = addressOf(got.text, { isConfigured: got.through.length > 0 })
     return address !== null && routes.match(address, null).length > 0
   })
@@ -351,7 +354,10 @@ function repositoryNames(settings: Settings, definitions: ReadonlyMap<string, De
       const imports = importedBy(from)
       // OrdersRoutes.BY_ID: the file of the class in front
       const near = all.filter(d => imports.has(d.file) || (parts.length > 1 && fileWord(d.file).toLowerCase() === parts.at(-2)!.toLowerCase()))
-      const of = near.length > 0 ? near : parts.at(-1)!.length >= 6 ? all : []
+      const known = near.length > 0 ? near : parts.at(-1)!.length >= 6 ? all : []
+      // each service of the repository has a file of this name: its own counts
+      const folders = Math.max(...known.map(d => sharedFolders(d.file, from.file)))
+      const of = known.filter(d => sharedFolders(d.file, from.file) === folders)
       return of.length > 0 && of.every(d => print(d) === print(of[0]!)) ? of[0]! : null
     },
     basesOf: from => [...importedBy(from)].flatMap(f => byFile.get(f) ?? []),

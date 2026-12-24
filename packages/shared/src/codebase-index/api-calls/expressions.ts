@@ -8,7 +8,7 @@ import { UNKNOWN } from './routes.ts'
 import type { Settings } from './settings.ts'
 
 /** A piece of an address: words, a name to look up, the key of a setting, the nth value of a format, or nothing known. */
-export type Piece = { text: string; style?: 'colon' | 'angle' } | { name: string; isCall?: true; /** What the call is given, where it may give that back. */ given?: Piece[] } | { key: string } | { index: number | null } | null
+export type Piece = { text: string; style?: 'colon' | 'angle' } | { name: string; isCall?: true; /** What the call is given, where it may give that back. */ given?: Piece[] } | { key: string; /** What the code itself takes where the setting is not set. */ given?: Piece[] } | { index: number | null } | null
 
 export interface Definition {
   name: string
@@ -46,6 +46,8 @@ const FORMATS_ITSELF = /^\.(?:format|formatted|expand|buildAndExpand)$/
 const READS_SETTING = /(?:^|\.)(?:getenv|env|Getenv|LookupEnv|GetEnvironmentVariable|getProperty|getRequiredProperty|GetValue|GetSection|getOrThrow|get|getString|GetString|getOptional|fetch|config|setting|get_config|get_setting|required?|var|value|string|str|conf|lookup|property)$/
 /** What such a call is made on; without one of these words `get("x")` is any map's. */
 const SETTINGS_OWNER = /env|config|conf|settings?|propert|props|viper|options|System|process|os\b|secrets|vault|decouple/i
+/** `os.environ.get("ORDERS_PATH", "/v2/orders")`: neither of what it is given is called there. */
+export const readsSetting = (call: string): boolean => READS_SETTING.test(call) && SETTINGS_OWNER.test(call)
 const KEY = /^[A-Za-z][\w.:-]{2,150}$/
 /** `process.env.ORDERS_URL`, `import.meta.env.VITE_ORDERS_URL`, `ENV.ORDERS_URL`. */
 const ENVIRONMENT = /(?:^|\.)(?:process\.env|meta\.env|env|ENV|environ|environment|Environment)\.(\w+)$/
@@ -99,7 +101,9 @@ export class Expressions {
       if ((t?.kind === 'sign' && ALTERNATIVES.has(t.text)) || (t?.kind === 'name' && t.text === 'or' && this.syntax.language === 'Python')) {
         const other = this.value(next + 1, depth)
         if (other.pieces.length === 0) break
+        const [only] = pieces
         if (pieces.every(p => p === null)) pieces = other.pieces
+        else if (pieces.length === 1 && only && 'key' in only && !only.given) pieces = [{ key: only.key, given: other.pieces }]
         next = other.next
         continue
       }
@@ -152,7 +156,7 @@ export class Expressions {
         const format = args.findIndex(a => a.some(p => p !== null && 'text' in p))
         if (format >= 0) return this.after(filled(args[format]!, args.slice(format + 1)), next, depth)
       }
-      if (only && 'text' in only && KEY.test(only.text) && READS_SETTING.test(name) && (SETTINGS_OWNER.test(name) || /^[A-Z][A-Z\d]*_[A-Z\d_]+$/.test(only.text))) return this.after([{ key: only.text }], next, depth)
+      if (only && 'text' in only && KEY.test(only.text) && READS_SETTING.test(name) && (SETTINGS_OWNER.test(name) || /^[A-Z][A-Z\d]*_[A-Z\d_]+$/.test(only.text))) return this.after([{ key: only.text, ...(args[1]?.some(p => p !== null) ? { given: args[1] } : {}) }], next, depth)
       if (PASS_THROUGH.test(name) && args.length > 0) {
         // new URL('/orders', base)
         const isOnBase = /(?:^|\.)(?:URL|urljoin)$/.test(name) && args.length > 1
@@ -205,8 +209,8 @@ export class Expressions {
       if (p.style === 'colon' || p.style === 'angle') return [{ text: UNKNOWN, style: p.style }]
       if (p.style === 'braces' && !FILLS_BRACES.has(this.syntax.language)) return [null]
       // `${orders.url}` in Java, `${orders.url:http://localhost}`, `${ORDERS_URL}`: the key of a setting
-      const key = /^([A-Za-z][\w.-]*)(?::(?!:).*)?$/.exec(p.code)
-      if (key && (this.syntax.language === 'Java' || (/-/.test(key[1]!) && key[1]!.includes('.')) || (/:/.test(p.code) && key[1]!.includes('.')) || /^[A-Z][A-Z\d]*_[A-Z\d_]+$/.test(key[1]!))) return [{ key: key[1]! }]
+      const key = /^([A-Za-z][\w.-]*)(?::(?!:)-?(.*))?$/.exec(p.code)
+      if (key && (this.syntax.language === 'Java' || (/-/.test(key[1]!) && key[1]!.includes('.')) || (/:/.test(p.code) && key[1]!.includes('.')) || /^[A-Z][A-Z\d]*_[A-Z\d_]+$/.test(key[1]!))) return [{ key: key[1]!, ...(key[2] && !/[#${}]/.test(key[2]) ? { given: [{ text: key[2] }] } : {}) }]
       if (depth > 4 || p.code.length > 300) return [null]
       const tokens = tokensOf(p.code, this.syntax)
       const { pieces, next } = new Expressions(tokens, this.syntax).value(0, depth + 1)
@@ -237,6 +241,8 @@ export interface Resolved {
 
 export interface Names {
   settings: Settings
+  /** Where the code is: its own settings count before those of another service. */
+  file: string
   /** The one value a name has where the code is, or in `within`, the definition that has the name in it; null when it has none, or several. */
   definitionOf(name: string, within: Definition | null): Definition | null
 }
@@ -248,8 +254,21 @@ const MAX_PIECES = 60
 /** The address as far as it is known, each unknown value as one `UNKNOWN`. */
 export function resolve(pieces: readonly Piece[], names: Names, within: Definition | null = null, seen: ReadonlySet<string> = new Set()): Resolved {
   const out: Resolved = { text: '', isPattern: false, through: [], definitions: [] }
-  const setting = (key: string): boolean => {
-    const found = names.settings.find(key)
+  const find = (key: string) => names.settings.find(key, within?.file ?? names.file)
+  const setting = (key: string, given?: readonly Piece[]): boolean => {
+    const found = find(key)
+    // `process.env.BILL_PATH || '/bills'`: one that is only spelled alike, `bill.path` of another service, says less than the code itself
+    if (given && found?.key !== key) {
+      const own = resolve(given, names, within, seen)
+      // a server alone names no route
+      if (/[^/]/.test(own.text.replace(/^[a-z][\w+.-]*:\/\/[^/]*/i, '')) && own.text.includes('/')) {
+        out.text += own.text
+        out.isPattern ||= own.isPattern
+        out.through.push({ key, file: within?.file ?? null, line: within?.line ?? null }, ...own.through)
+        out.definitions.push(...own.definitions)
+        return true
+      }
+    }
     out.through.push({ key, file: found?.file ?? null, line: found?.line ?? null })
     if (!found) return false
     // a setting that is put together from others: `${ORDERS_HOST:http://orders}/api`
@@ -262,7 +281,7 @@ export function resolve(pieces: readonly Piece[], names: Names, within: Definiti
       out.text += p.text
       if (p.style) out.isPattern = true
     } else if ('key' in p) {
-      if (!setting(p.key)) out.text += UNKNOWN
+      if (!setting(p.key, p.given)) out.text += UNKNOWN
     } else if (p.name.includes('.') && names.settings.has(p.name)) setting(p.name)
     else {
       const definition = seen.size < MAX_STEPS ? names.definitionOf(p.name, within) : null
@@ -277,7 +296,7 @@ export function resolve(pieces: readonly Piece[], names: Names, within: Definiti
       }
       // settings.orders_url, options.OrdersUrl, props.getOrdersUrl: a setting by the name of its member
       const member = p.name.slice(p.name.lastIndexOf('.') + 1).replace(/^get(?=[A-Z])/, '')
-      if (!(p.name.includes('.') || /^[A-Z\d_]+$/.test(member)) || !/ur[il]|host|endpoint|address|base|path|service|server|api/i.test(member) || !names.settings.find(member)) out.text += UNKNOWN
+      if (!(p.name.includes('.') || /^[A-Z\d_]+$/.test(member)) || !/ur[il]|host|endpoint|address|base|path|service|server|api/i.test(member) || !find(member)) out.text += UNKNOWN
       else setting(member)
     }
   }

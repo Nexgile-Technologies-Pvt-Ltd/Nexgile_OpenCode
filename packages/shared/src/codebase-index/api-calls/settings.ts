@@ -20,6 +20,9 @@ const MAX_LINES = 5_000
 const MAX_OF_ONE_KEY = 50
 const KEY_CHARS = 200
 const VALUE_CHARS = 500
+/** One setting can hold the addresses of several services: `urls={"PT":"http://tax/…","WS":"http://water/…"}`. */
+const MAP_CHARS = 5_000
+const MAP_ENTRY = /(["']?)([\w.-]+)\1\s*[:=]\s*(["'])(.*?)\3/g
 
 const FORMATS: Readonly<Record<string, 'lines' | 'yaml' | 'json' | 'xml' | 'sections'>> = {
   'Java properties': 'lines',
@@ -60,6 +63,11 @@ export function settingsOf(file: string, text: string): Setting[] {
   const lines = text.split('\n', MAX_LINES)
   const out: Setting[] = []
   const add = (key: string, raw: string, line: number) => {
+    const map = /^(["']?)\{(.*)\}\1$/.exec(raw.trim())?.[2]
+    if (map && map.length <= MAP_CHARS) {
+      for (const entry of map.matchAll(MAP_ENTRY)) add(`${key}.${entry[2]}`, entry[4]!, line)
+      return
+    }
     const value = unquoted(raw)
     if (key !== '' && key.length <= KEY_CHARS && value.length <= VALUE_CHARS && !/\s/.test(value) && isAddress(value)) out.push({ key, value, file, line })
   }
@@ -160,18 +168,33 @@ export class Settings {
     return this.byKey.has(plainKey(key))
   }
 
-  /** The setting that code means with `key`. A program has one for each place it runs in: the first by file name counts. */
-  find(key: string): Setting | null {
+  /**
+   * The setting that the code of `file` means with `key`. In a repository of many services each has its own, so the nearest
+   * one counts; of those as near, such as one for each place a program runs in, the first by file name.
+   */
+  find(key: string, file: string): Setting | null {
     const plain = plainKey(key)
-    let found = this.found.get(plain)
+    const folder = file.slice(0, file.lastIndexOf('/') + 1)
+    const asked = `${plain} ${folder}`
+    let found = this.found.get(asked)
     if (found === undefined) {
       const exact = this.byKey.get(plain)
       const ending = exact || plain.length < 6 ? [] : [...this.byKey].filter(([k]) => k.endsWith(plain))
-      found = exact ? first(exact) : ending.length === 1 ? first(ending[0]![1]) : null
-      this.found.set(plain, found)
+      const of = exact ?? (ending.length === 1 ? ending[0]![1] : [])
+      const near = Math.max(...of.map(s => sharedFolders(s.file, folder)))
+      found = of.length > 0 ? first(of.filter(s => sharedFolders(s.file, folder) === near)) : null
+      this.found.set(asked, found)
     }
     return found
   }
+}
+
+/** How many folders two paths have in common, from the top. */
+export function sharedFolders(a: string, b: string): number {
+  const [x, y] = [a.split('/'), b.split('/')]
+  let n = 0
+  while (n < x.length - 1 && n < y.length - 1 && x[n] === y[n]) n++
+  return n
 }
 
 const rank = (s: Setting): number => (/example|sample|template|dist$/.test(s.file) ? 2 : /test/i.test(s.file) ? 1 : 0)

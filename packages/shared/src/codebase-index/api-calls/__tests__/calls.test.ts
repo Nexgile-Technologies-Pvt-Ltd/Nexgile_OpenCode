@@ -110,6 +110,52 @@ describe('an address that is put together', () => {
     expect(got.calls[0]!.through).toEqual({ key: 'ORDERS_URL', file: null, line: null })
   })
 
+  test('of the services in one repository each has its own setting: the nearest one completes the address', async () => {
+    const service = (name: string, url: string) => ({
+      [`services/${name}/src/main/resources/application.properties`]: `billing.endpoint=${url}\n`,
+      [`services/${name}/src/main/java/Config.java`]: '@Configuration\npublic class Config {\n  @Value("${billing.endpoint}")\n  private String billingEndpoint;\n}',
+      [`services/${name}/src/main/java/Billing.java`]: 'class Billing {\n  @Value("${billing.endpoint}")\n  private String url;\n  Order load(String id) { return rest.getForObject(url + "/" + id, Order.class); }\n}',
+    })
+    const got = await inFiles({ ...service('births', '/parcels'), ...service('fire', '/orders'), ...service('tax', '/parcels') })
+    expect(got.calls.map(c => `${c.file}:${c.line} ${c.through?.file}`)).toEqual(['services/fire/src/main/java/Billing.java:4 services/fire/src/main/resources/application.properties'])
+  })
+
+  test('each service has a file of its addresses under the same name: its own counts', async () => {
+    const service = (name: string, address: string) => ({
+      [`${name}/addresses.js`]: `export const addresses = {\n  BILLS: process.env.BILLS_PATH || '${address}',\n}`,
+      [`${name}/load.js`]: "import { addresses } from './addresses'\nexport const load = id => fetch(addresses.BILLS + '/' + id)",
+    })
+    expect(said(await inFiles({ ...service('fire', '/v2/orders'), ...service('water', '/v2/parcels') }))).toEqual(['GET /orders/{orderId} configured fire/load.js:2'])
+  })
+
+  test('the names of a large repository do not push out those of its last folder', async () => {
+    const pages = Object.fromEntries(Array.from({ length: 220 }, (_, n) => [`pages/p${n}.js`, Array.from({ length: 100 }, (_, i) => `const name${i} = '/img/${n}/${i}.png'`).join('\n')]))
+    const late = { 'zones/addresses.js': "export const BILLS_PATH = '/v2/orders/'", 'zones/load.js': "import { BILLS_PATH } from './addresses'\nexport const load = id => fetch(BILLS_PATH + id)" }
+    expect(said(await inFiles({ ...pages, ...late }))).toEqual(['GET /orders/{orderId} address zones/load.js:2'])
+  })
+
+  test('what the code itself takes for a setting that is not set counts before one that is only spelled alike', async () => {
+    const program = (address: string) => ({
+      'bot/config.js': `const env = {\n  billsPath: process.env.BILL_SERVICE_PATH || '${address}',\n}\nmodule.exports = env`,
+      'bot/bills.js': "const config = require('./config')\nexport const load = id => fetch(config.host + '/' + config.billsPath + '/' + id)",
+    })
+    // no file sets it: the call is where the address is used, and not certain
+    expect(said(await inFiles(program('orders')))).toEqual([])
+    expect(said(await inFiles(program('v2/orders')))).toEqual(['GET /orders/{orderId} configured bot/bills.js:2'])
+    // another service has `bill.service.path`
+    const other = { 'water/application.properties': 'bill.service.path=/orders/{id}\n' }
+    expect(said(await inFiles({ ...program('/parcels/latest'), ...other }))).toEqual(['GET /orders/{orderId} configured? water/application.properties:1', 'DELETE /orders/{orderId} configured? water/application.properties:1'])
+    // the file of the environment has the very key
+    expect(said(await inFiles({ ...program('/parcels/latest'), '.env': 'BILL_SERVICE_PATH=/v2/orders\n' }))).toEqual(['GET /orders/{orderId} configured bot/bills.js:2'])
+  })
+
+  test.each([
+    ['a.py', 'def load(i):\n    return requests.get(os.environ.get("HOST_URL") + os.environ.get("ORDERS_PATH", "/v2/orders") + "/" + str(i))'],
+    ['A.java', 'class A {\n  @Value("${shop.orders.path:/v2/orders}")\n  private String path;\n  Order load(String id) { return rest.getForObject(host + path + "/" + id, Order.class); }\n}'],
+  ])('the default beside the key: %s', async (path, text) => {
+    expect((await callsIn(path, text)).map(c => c.replace(/ :\d+$/, ''))).toEqual(['GET /orders/{orderId} configured'])
+  })
+
   test('a setting of the tests completes the address of a test, and no call of the program', async () => {
     const files = {
       'src/main/java/shop/Doc.java': 'class Doc {\n  String start() { return read(Fields.BASE); }\n}',
@@ -147,6 +193,14 @@ describe('an address that is put together', () => {
 
   test('an address that only a setting holds is named where the setting is', async () => {
     expect(said(await inFiles({ 'deploy/values.yaml': 'env:\n  - name: ORDER_LOOKUP\n    value: http://orders:8080/orders/{id}\n' }))).toEqual(['GET /orders/{orderId} configured? deploy/values.yaml:3', 'DELETE /orders/{orderId} configured? deploy/values.yaml:3'])
+  })
+
+  test.each([
+    ['service/app.properties', `# who is told\norders.byKind.url= {"PT":"http://orders:8080/orders/{id}","WS":"http://water/parcels","TL":""}\n`, 2],
+    ['service/app.yaml', `orders:\n  urls: "{PT:'http://orders:8080/orders/{id}', WS:'http://water/parcels'}"\n`, 2],
+    ['service/app.toml', `[orders]\nurls = { pt = "http://orders:8080/orders/{id}", ws = "http://water/parcels" }\n`, 2],
+  ])('one setting that holds the addresses of several services: %s', async (path, text, line) => {
+    expect(said(await inFiles({ [path]: text }))).toEqual([`GET /orders/{orderId} configured? ${path}:${line}`, `DELETE /orders/{orderId} configured? ${path}:${line}`])
   })
 })
 
