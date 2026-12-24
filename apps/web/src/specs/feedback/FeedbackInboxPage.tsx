@@ -235,7 +235,7 @@ export function FeedbackInboxView(props: FeedbackInboxViewProps) {
                         type="button"
                         onClick={(event) => props.onAddToChat?.(item, event.currentTarget)}
                         aria-label={t('specs.agent.chat.addToChatItem', { key: item.key })}
-                        className="ml-2 whitespace-nowrap rounded px-1 text-label-sm text-accent underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        className="ml-2 inline-flex min-h-6 items-center whitespace-nowrap rounded px-1 text-label-sm text-accent underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                         data-feedback-add-to-chat={item.key}
                       >
                         {t('specs.agent.chat.addToChat')}
