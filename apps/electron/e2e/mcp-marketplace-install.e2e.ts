@@ -168,7 +168,7 @@ test('installs, updates and uninstalls marketplace servers, with secrets kept ou
     await expect(dialog.getByTestId('mcp-marketplace-install-target')).toHaveText('npx -y @e2e/weather-mcp@1.0.0')
     const runtime = dialog.getByTestId('mcp-marketplace-runtime')
     await expect(runtime).toContainText('Requires Node.js')
-    await expect(runtime).toContainText(/Installed: (npx|node) \(|Not found on this computer/)
+    await expect(runtime).toContainText(/Installed: (npx|node) \(|Not found on this workspace's computer/)
     await expect(dialog.getByRole('radio', { name: /Global/ })).toBeChecked()
     await expect(dialog).toContainText(userMcp)
     await expect(dialog).toContainText(projectMcp)
