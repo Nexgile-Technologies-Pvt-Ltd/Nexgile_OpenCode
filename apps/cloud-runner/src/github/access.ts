@@ -34,7 +34,7 @@ import { registerReadinessCheck } from '../health.ts'
 import { logEvent } from '../log.ts'
 import type { PlatformApi } from '../platform-api.ts'
 import { bootstrapCloudWorkspace, type BootstrapResult } from './bootstrap-workspace.ts'
-import { Checkouts, runnerGitTransportArgs } from './checkouts.ts'
+import { Checkouts, runnerGitTransportArgs, startRepositoryRefresh } from './checkouts.ts'
 import { pushCloudWorkspaceStatus, setCloudWorkspaceService } from './cloud-workspace.ts'
 import { ReadingRepositories, type ReadingIndex } from './reading.ts'
 import { ReleaseCheckouts, type ReleaseCode } from './releases.ts'
@@ -57,8 +57,6 @@ import { BitbucketPullRequests } from '../bitbucket/pull-requests.ts'
 import { BitbucketServerClient, serverPerson } from '../bitbucket/server-client.ts'
 import { ThreadPullRequests } from '../host-pull-requests.ts'
 
-/** How often the connected list is read again while the runner runs. */
-export const REPOSITORY_REFRESH_MS = 10 * 60 * 1000
 /** The SSH port of a Bitbucket Data Center server that nobody changed. */
 const BITBUCKET_SSH_PORT = 7999
 export const DEFAULT_SOCKET_PATH = '/run/nexgile/git-credentials.sock'
@@ -343,8 +341,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     sync: async (): Promise<CloudWorkspaceStatus> => decorated(await checkouts.sync(refresh)),
   })
 
-  const timer = setInterval(() => { void checkouts.sync(refresh) }, Math.max(1_000, REPOSITORY_REFRESH_MS * cfg.timeScale))
-  timer.unref?.()
+  const timer = startRepositoryRefresh(checkouts, refresh, cfg.timeScale)
 
   return {
     broker,

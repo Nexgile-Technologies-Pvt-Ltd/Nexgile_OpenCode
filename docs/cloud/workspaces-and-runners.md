@@ -135,7 +135,8 @@ before it reads the suspension, so a start either sees it or is stopped by it. R
 with reason `idle` when all four hold:
 
 1. no open gateway connection (`openConnections` is 0);
-2. the runner reports `busy: false`;
+2. the runner reports `busy: false`. What the runner does for itself is not work: its refresh of the connected
+   repositories every 10 minutes runs in the background, so it neither holds a stop nor starts the idle time again;
 3. the later of `last_active_at` and the time it became `running` is at least `idle_stop_minutes` (5 to 240, default
    30) ago. Counting from the start means a workspace that was last active before its previous stop gets its full
    idle time after a wake;

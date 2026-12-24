@@ -421,7 +421,7 @@ finished work. The runner says when it is busy and when it must be woken; PLT-07
 | `session_processing` | a session's turn runs (server-core's `onSessionStarted` and `onSessionStopped`) |
 | `thread_working` | a thread's turn runs (its record says running) or a thread keeps the computer awake (`keepThreadsAwake`). A thread that waits on the person (Needs you) is not busy |
 | `coordinator_turn` | a project coordinator's turn runs |
-| `clone` | RUN-03's sync clones or fetches a connected repository |
+| `clone` | RUN-03's sync clones or fetches a connected repository for somebody: at a start, when a person asks, when a repository was just connected. The refresh every 10 minutes runs in the background and is not work, or an idle stop of 10 minutes or more would never come |
 | `terminal`, `dev_server` | RUN-07's terminals and dev servers (no source until RUN-07) |
 | `debug_session` | a debug session that has not ended (RUN-13): a program paused at a breakpoint waits for the person. Open language servers do not hold the runner |
 | `spec_tasks` | a spec's task run (the Specs panel's Run all Tasks) |

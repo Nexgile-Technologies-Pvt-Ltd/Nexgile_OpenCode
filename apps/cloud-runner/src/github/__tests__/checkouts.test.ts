@@ -13,7 +13,7 @@ import type { RunnerRepository, WorkspaceInfo } from '@nexgile/platform-client/i
 import type { CloudWorkspaceStatus } from '@nexgile/shared/protocol'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
 import { setLogWriters } from '../../log.ts'
-import { Checkouts, classifyGitError, lastLine, validateRepository } from '../checkouts.ts'
+import { Checkouts, classifyGitError, lastLine, REPOSITORY_REFRESH_MS, startRepositoryRefresh, validateRepository } from '../checkouts.ts'
 import { startCredentialSocket, type CredentialSocket } from '../credential-socket.ts'
 import { readGitHubHost, type GitHubHost } from '../host.ts'
 import { GitHubAccessError, UNAVAILABLE_MESSAGE, type GitHubAccess } from '../token-broker.ts'
@@ -335,6 +335,40 @@ describe.skipIf(!UNIX_SOCKETS)('Checkouts', () => {
     expect(lines.filter(l => l.includes('"action":"clone"'))).toHaveLength(1)
   }, 60_000)
 
+  test("the refresh every 10 minutes is not work (RUN-08's idle rule); a sync somebody waits for is, also one that joins a refresh", async () => {
+    const root = freshRoot('background')
+    const { checkouts } = make(root)
+    checkouts.setRepositories([repo('acme-dev/hello-world', root)], '1')
+    expect([checkouts.syncing(), checkouts.working()]).toEqual([false, false])
+    // The first sync of a start: the runner is busy while it clones
+    const first = checkouts.sync()
+    expect([checkouts.syncing(), checkouts.working()]).toEqual([true, true])
+    await first
+    expect([checkouts.syncing(), checkouts.working()]).toEqual([false, false])
+
+    // The timer's refresh fetches in the background: a sync runs, but the runner is not busy with it
+    const fetched = () => lines.filter(l => l.includes('"action":"fetch"') && l.includes('"result":"ok"')).length
+    const refresh = checkouts.sync(undefined, { background: true })
+    expect([checkouts.syncing(), checkouts.working()]).toEqual([true, false])
+    expect((await refresh).repositories[0]!.state).toBe('ready')
+    expect(fetched()).toBe(1)
+
+    // A person presses Sync while a refresh runs: they get that sync, and from then on somebody waits for it
+    const again = checkouts.sync(undefined, { background: true })
+    expect(checkouts.working()).toBe(false)
+    const asked = checkouts.sync()
+    expect(asked).toBe(again)
+    expect(checkouts.working()).toBe(true)
+    await asked
+    expect(fetched()).toBe(2)
+    // ...and the refresh after it is a background one again; a second refresh that meets it changes nothing
+    const later = checkouts.sync(undefined, { background: true })
+    expect(checkouts.sync(undefined, { background: true })).toBe(later)
+    expect([checkouts.syncing(), checkouts.working()]).toEqual([true, false])
+    await later
+    expect([checkouts.syncing(), checkouts.working()]).toEqual([false, false])
+  }, 60_000)
+
   test('an empty folder at the mount path is replaced; a folder with files is not', async () => {
     const root = freshRoot('existing')
     mkdirSync(join(root, 'acme-dev', 'hello-world'), { recursive: true })
@@ -351,4 +385,19 @@ describe.skipIf(!UNIX_SOCKETS)('Checkouts', () => {
     expect(readFileSync(join(root2, 'acme-dev', 'hello-world', 'notes.txt'), 'utf8')).toBe('mine')
     expect(execFileSync('ls', [join(root2, 'acme-dev')], { encoding: 'utf8' }).trim()).toBe('hello-world')
   }, 60_000)
+})
+
+describe('startRepositoryRefresh', () => {
+  test('the timer asks for a background sync with the list read again, every 10 minutes (never more often than once a second)', async () => {
+    expect(REPOSITORY_REFRESH_MS).toBe(600_000)
+    const calls: Array<{ refresh: unknown; opts: unknown }> = []
+    const refresh = async (): Promise<WorkspaceInfo> => { throw new Error('not called here') }
+    const timer = startRepositoryRefresh({ sync: (r, opts) => { calls.push({ refresh: r, opts }); return Promise.resolve({ repositories: [], tokenExpiresAt: null } as unknown as CloudWorkspaceStatus) } }, refresh, 0.000_001)
+    try {
+      await Bun.sleep(1_150)
+      expect(calls).toEqual([{ refresh, opts: { background: true } }])
+    } finally {
+      clearInterval(timer)
+    }
+  })
 })

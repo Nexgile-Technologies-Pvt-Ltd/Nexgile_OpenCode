@@ -7,7 +7,8 @@
  *   (`keepThreadsAwake`, installed here; null on a headless server before RUN-08). A thread that waits on the
  *   person (Needs you) is not busy;
  * - `coordinator_turn`: a project coordinator's turn runs;
- * - `clone`: RUN-03's sync clones or fetches a connected repository;
+ * - `clone`: RUN-03's sync clones or fetches a connected repository for somebody (a start, a person, a repository
+ *   just connected); its refresh every 10 minutes runs in the background and is not work;
  * - `terminal`, `dev_server`: RUN-07's terminals and dev servers, once RUN-07 gives a source;
  * - `spec_tasks`: a spec's task run (the Specs panel's Run all Tasks);
  * - `workflow_run`: a Conductor workflow run on the Tasks board (step 10: its steps run as sessions, but a run
@@ -61,7 +62,7 @@ export interface ActivitySources {
   threadsWorking?: () => number
   /** Coordinator turns running. */
   coordinatorTurns?: () => number
-  /** Whether RUN-03's sync clones or fetches now. */
+  /** Whether RUN-03's sync clones or fetches now for somebody (`Checkouts.working`; not the refresh every 10 minutes). */
   cloning?: () => boolean
   terminals?: () => number
   devServers?: () => number

@@ -371,6 +371,8 @@ export class Checkouts {
   private version: string | null = null
   private remembered = new Map<string, Remembered>()
   private running: Promise<CloudWorkspaceStatus> | null = null
+  /** The sync that runs is the refresh every 10 minutes, which nobody waits for (`working`). */
+  private background = false
   private initialDone = false
   /** RPO-11: the repositories the agent may open, which can be submodules too, and those that are one now. */
   private openable: RunnerRepository[] = []
@@ -668,17 +670,32 @@ export class Checkouts {
     return this.initialDone
   }
 
-  /** A sync (clones and fetches) runs now (RUN-08: the runner is busy while it does). */
+  /** A sync (clones and fetches) runs now. */
   syncing(): boolean {
     return this.running !== null
   }
 
   /**
-   * Clones the repositories without a checkout and fetches the others. `refresh` first gets the connected list again
-   * (PLT-15's `workspace`). One sync at a time: a call while one runs gets that sync's result.
+   * RUN-08: the runner is busy with its repositories: a sync runs that somebody waits for (the first one of a start,
+   * one a person asked for, one for a repository that was just connected). The refresh every 10 minutes is not work:
+   * it runs in the background, and if it counted, a workspace's own refresh would keep starting its idle time again,
+   * so that no idle stop of 10 minutes or more would ever come.
    */
-  sync(refresh?: () => Promise<WorkspaceInfo>): Promise<CloudWorkspaceStatus> {
-    if (this.running) return this.running
+  working(): boolean {
+    return this.running !== null && !this.background
+  }
+
+  /**
+   * Clones the repositories without a checkout and fetches the others. `refresh` first gets the connected list again
+   * (PLT-15's `workspace`). One sync at a time: a call while one runs gets that sync's result. `background` is the
+   * timer's refresh (`working`); a call without it that meets such a sync makes it one somebody waits for.
+   */
+  sync(refresh?: () => Promise<WorkspaceInfo>, opts: { background?: boolean } = {}): Promise<CloudWorkspaceStatus> {
+    if (this.running) {
+      if (!opts.background) this.background = false
+      return this.running
+    }
+    this.background = opts.background === true
     const run = (async () => {
       if (refresh) {
         try {
@@ -702,7 +719,10 @@ export class Checkouts {
       }
       this.changed()
       return this.status()
-    })().finally(() => { this.running = null })
+    })().finally(() => {
+      this.running = null
+      this.background = false
+    })
     this.running = run
     return run
   }
@@ -978,4 +998,18 @@ export class Checkouts {
       logEvent('github.workspace', { result: 'error', step: 'save_state', reason: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'warn')
     }
   }
+}
+
+/** How often the runner reads the connected list again and fetches its checkouts. */
+export const REPOSITORY_REFRESH_MS = 10 * 60 * 1000
+
+/**
+ * The refresh of the connected repositories every 10 minutes: the list again, a fetch of each checkout. It runs in the
+ * background (`Checkouts.working`), so it is not work for RUN-08's idle rule: a workspace nobody uses stops although
+ * its runner keeps its repositories fresh.
+ */
+export function startRepositoryRefresh(checkouts: Pick<Checkouts, 'sync'>, refresh: () => Promise<WorkspaceInfo>, timeScale: number): ReturnType<typeof setInterval> {
+  const timer = setInterval(() => { void checkouts.sync(refresh, { background: true }) }, Math.max(1_000, REPOSITORY_REFRESH_MS * timeScale))
+  timer.unref?.()
+  return timer
 }
