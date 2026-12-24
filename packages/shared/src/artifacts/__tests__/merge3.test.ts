@@ -43,6 +43,25 @@ describe('merge3', () => {
     expect(merged.text).toContain('theirs\n')
   })
 
+  it('knows one place whichever blank line the comparison took for the new one', () => {
+    const base = '# Design\n\n## Overview\n\n## Data Models\n\n## Errors\n\n## Tests\n'
+    const mine = base.replace('## Overview\n', '## Overview\n\nA line.\n').replace('## Data Models\n', '## Data Models\n\nA file on disk.\n')
+    const theirs = base.replace('## Data Models\n', '## Data Models\n\nA table.\n').replace('## Tests\n', '## Tests\n\nUnit tests.\n')
+    const conflict = { kind: 'conflict', mine: 'A file on disk.\n\n', theirs: 'A table.\n\n', base: '' }
+    // written with the blank line before the paragraph on one side and after it on the other
+    const before = 'One.\n\nTwo.\n\nThree.\n'
+    for (const [m, t] of [['One.\n\nMine.\n\nTwo.\n\nThree.\n', 'One.\n\nTheirs.\n\nTwo.\n\nThree, too.\n'], ['One!\n\nMine.\n\nTwo.\n\nThree.\n', 'One.\n\nTheirs.\n\nTwo.\n\nThree.\n']] as const) {
+      expect(merge3Chunks(before, m, t).filter((c) => c.kind === 'conflict')).toEqual([{ kind: 'conflict', mine: 'Mine.\n\n', theirs: 'Theirs.\n\n', base: '' }])
+    }
+    expect(merge3Chunks(base, mine, theirs).filter((c) => c.kind === 'conflict')).toEqual([conflict])
+  })
+
+  it('takes a paragraph both sides added, or removed, at one place once', () => {
+    const base = '# A\n\nOne.\n\nTwo.\n\nThree.\n'
+    expect(merge3(base, '# A\n\nNew.\n\nOne.\n\nTwo.\n\nThree.\n', '# B\n\nNew.\n\nOne.\n\nTwo.\n\nThree.\n')).toEqual({ text: '# B\n\nNew.\n\nOne.\n\nTwo.\n\nThree.\n', conflicts: 0 })
+    expect(merge3(base, '# A\n\nOne.\n\nThree.\n', '# B\n\nOne.\n\nThree.\n')).toEqual({ text: '# B\n\nOne.\n\nThree.\n', conflicts: 0 })
+  })
+
   it('handles a last line without a newline', () => {
     const merged = merge3('a\nb', 'A\nb', 'a\nb!')
     expect(merged).toEqual({ text: 'A\nb!', conflicts: 0 })

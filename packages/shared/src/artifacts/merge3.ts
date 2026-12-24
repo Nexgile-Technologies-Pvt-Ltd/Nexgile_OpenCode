@@ -156,11 +156,28 @@ function lcsPairs(base: string[], side: string[]): Array<[number, number]> {
   return pairs
 }
 
+/**
+ * The same pairs, each moved to the first line that is equal to it after the pair before. A paragraph added between two
+ * blank lines came with the blank line before it or with the one after it, whichever the comparison met first. Without
+ * one rule for both sides, two paragraphs added at one place would count as added at two, and both would be kept
+ * without a word; a paragraph that both sides added would be there twice.
+ */
+function asEarlyAsPossible(base: string[], side: string[], pairs: Array<[number, number]>): Array<[number, number]> {
+  let b = 0
+  let s = 0
+  // each line is looked at once: the lines passed over are part of the change before the pair
+  return pairs.map(([pb, ps]) => {
+    while (base[b] !== side[ps]) b += 1
+    while (side[s] !== base[b]) s += 1
+    return [b++, s++]
+  })
+}
+
 function hunksOf(base: string[], side: string[]): Hunk[] {
   const hunks: Hunk[] = []
   let b = 0
   let s = 0
-  const pairs = lcsPairs(base, side)
+  const pairs = asEarlyAsPossible(base, side, lcsPairs(base, side))
   pairs.push([base.length, side.length])
   for (const [pb, ps] of pairs) {
     if (pb > b || ps > s) hunks.push({ baseStart: b, baseEnd: pb, sideStart: s, sideEnd: ps })
