@@ -5,6 +5,7 @@
  */
 import type { DocumentMention, MentionTarget, MentionTargetKind } from '@nexgile/platform-client'
 import { agentChatHeadingSlug } from '@nexgile/shared/specs/agent-chat-prompt'
+import { plainHeading } from '@nexgile/spec-model/plain-heading'
 import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
 import { itemMentionHref, mentionLinkText, parseItemMention, type ItemMentionKind } from '@nexgile/spec-editor/mentions'
 import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
@@ -165,7 +166,7 @@ export function headingsOfMarkdown(markdown: string): PickedHeading[] {
     if (fence !== null) continue
     const h = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/.exec(line)
     if (!h) continue
-    const text = h[1]!.replace(/[*_`]/g, '').trim()
+    const text = plainHeading(h[1]!)
     const slug = agentChatHeadingSlug(h[1]!)
     if (!slug || seen.has(slug)) continue
     seen.add(slug)
