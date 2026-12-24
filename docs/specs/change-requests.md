@@ -33,7 +33,7 @@ does its effect or its decision: the server refuses it, and the database does to
 "Touches 3 requirements, 2 specs, 5 work items, 1 contract clause." The page works it out from what the request names and
 shows it before the request is sent:
 
-- **Requirements**, each changed, new or dropped, with the criteria that change. For suggestions the text with them accepted is
+- **Requirements**, each changed, new or dropped, with the criteria that change and their words. For suggestions the text with them accepted is
   compared with the text as it is. Each says whether it is as it was in the frozen version, changed since, or not in it, and
   [how important it is and what it takes](scope.md), when somebody said so.
 - **Specs** of those documents, with the approved phases that have to be opened again: the document's own and every later
