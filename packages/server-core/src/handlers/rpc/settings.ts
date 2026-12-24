@@ -14,6 +14,7 @@ import { isValidWorkingDirectory } from '../../utils/path-validation'
 import { rememberModelPick } from './session-choice'
 import { getThreadsService, threadsServiceStarted } from '../../threads/service'
 import { normalizeModeProfiles } from '@nexgile/shared/modes'
+import { invalidWorkspaceSetting } from './workspace-setting-values'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.workspace.SETTINGS_GET,
@@ -385,6 +386,9 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     if (!validKeys.includes(key)) {
       throw new Error(`Invalid workspace setting key: ${key}. Valid keys: ${validKeys.join(', ')}`)
     }
+
+    const invalid = invalidWorkspaceSetting(key, normalizedValue)
+    if (invalid) throw new Error(invalid)
 
     // Validate defaultLlmConnection exists before saving
     if (key === 'defaultLlmConnection' && normalizedValue !== undefined && normalizedValue !== null) {
