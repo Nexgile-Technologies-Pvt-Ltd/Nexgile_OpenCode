@@ -127,7 +127,7 @@ describe('list_open_points', () => {
       sides: [{ target: { kind: 'knowledge', fileId: files.operations, quote: SECRET.operations } }, { target: { kind: 'knowledge', fileId: files.legal, quote: SECRET.legal } }],
       links: [{ documentId: spec.documentId, anchor: '1.1' }],
     })
-    plain = await add(editor, { title: 'Which currency?', sides: [statement('Prices are in euro'), statement('Prices are in francs')] })
+    plain = await add(editor, { title: 'Which currency?', note: 'Anna: euro\n\nBen: francs\n', sides: [statement('Prices are in euro'), statement('Prices are in francs')] })
   })
 
   test("a Viewer's agent reads both sides with their files, the owner, the date and the place; the next due date comes first", async () => {
@@ -141,6 +141,8 @@ describe('list_open_points', () => {
       expect(points[0].sides.map((s: { source: string; says: string; section: string; fileId: string }) => [s.source, s.says, s.section, s.fileId])).toEqual([['Operations.md', SECRET.operations, 'Refunds', files.operations], ['Legal.md', SECRET.legal, 'Refunds', files.legal]])
       expect(points[0].concerns).toEqual([{ title: 'Refunds', spec: 'refunds', documentId: spec.documentId, place: '1.1', url: expect.stringMatching(/\/specs\/OPA\/s\/refunds\/requirements$/) }])
       expect(textOf(res)).toContain(`Operations.md, Refunds`)
+      // what each person said still ends where it ends
+      expect(textOf(res)).toContain('  - Note: Anna: euro / Ben: francs\n')
       expect(textOf(res)).toContain('Concerns: Refunds (1.1)')
     }, ['specs:read'])
   })

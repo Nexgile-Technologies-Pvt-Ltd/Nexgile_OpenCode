@@ -54,7 +54,7 @@ export const listQualityQuestionsTool = defineSpecsTool('list_quality_questions'
   }))
   const omitted = leftOut + asked.length - questions.length
 
-  const text = [`${questions.length} quality questions for a ${QUALITY_SYSTEM_NAMES[input.system].name.en} (${language}):`]
+  const text = [`${questions.length} quality questions (kind of system: ${QUALITY_SYSTEM_NAMES[input.system].name.en}, language: ${language}):`]
   for (const q of questions) {
     text.push(
       `- **${q.name}** \`${q.id}\`${q.inDocument === 'target' ? ' (the document has a target)' : q.inDocument === 'not_relevant' ? ' (the document calls it not relevant)' : ''}: ${q.question}`,

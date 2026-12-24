@@ -184,6 +184,7 @@ describe('list_quality_questions', () => {
       const own = out.questions.find((q: { id: string }) => q.id === ownEntry)
       expect(own).toMatchObject({ name: 'Paper', usual: [], inDocument: null, sentence: 'WHEN a person prints an order THE {system} SHALL use at most {pages} pages' })
       expect(textOf(res)).toContain('No usual value.')
+      expect(textOf(res)).toContain(`${out.questions.length} quality questions (kind of system: Web shop, language: en):`)
       const machine = await call(c, 'list_quality_questions', { project: f.project.key, system: 'machine_control' })
       expect(machine.structuredContent.questions.map((q: { id: string }) => q.id)).toContain('safe-stop')
     }, { scopes: ['specs:read'] })

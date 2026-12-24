@@ -33,6 +33,8 @@ const SETTLED_WORD: Partial<Record<OpenPoint['state'], string>> = { confirmed: '
 const VERDICT_WORD: Partial<Record<NonNullable<OpenPoint['verdict']>, string>> = { keep: 'It stays as it is', fix: 'The code is wrong and will be changed. What is right' }
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
+/** A text of several lines in one, so that what each person said still ends where it ends. */
+const linesOf = (s: string) => s.split(/\n+/).map(oneLine).filter(Boolean).join(' / ')
 
 export const listOpenPointsTool = defineSpecsTool('list_open_points', async (deps, input, ctx) => {
   requireScope(ctx, 'document.read')
@@ -108,7 +110,7 @@ export const listOpenPointsTool = defineSpecsTool('list_open_points', async (dep
 
   const lines = points.flatMap((p) => [
     `- **${p.key}** ${oneLine(p.title)} (${[...(p.kind === 'contradiction' ? [] : [p.kind]), p.state, ...(p.verdict ? [p.verdict] : []), p.owner ? `owner ${oneLine(p.owner)}` : 'no owner', ...(p.dueOn ? [`due ${p.dueOn}`] : [])].join(', ')})`,
-    ...(p.note ? [`  - Note: ${oneLine(p.note)}`] : []),
+    ...(p.note ? [`  - Note: ${linesOf(p.note)}`] : []),
     ...(p.assumed ? [`  - Assumed: ${oneLine(p.assumed)}`] : []),
     ...(p.howToCheck ? [`  - How to check: ${oneLine(p.howToCheck)}`] : []),
     ...(p.ifWrong ? [`  - If it is wrong: ${oneLine(p.ifWrong)}`] : []),
