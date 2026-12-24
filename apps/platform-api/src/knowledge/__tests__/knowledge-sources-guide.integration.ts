@@ -95,7 +95,7 @@ async function run(script: Script, folder: string, extra: Record<string, string>
 
 const HARD = ['Über uns/2026/日本 [draft] {1,2} $HOME \'q\'.md', 'Über uns/ta&b=#%.csv', 'a/b/c/d/e/f/deep.txt']
 
-/** 23 documents (two requests), and one file of a type that is not taken. */
+/** 23 documents (two requests), one file of a type that is not taken, and an empty one: a request with it would be refused. */
 function documents(name: string): string {
   const folder = join(dir, name)
   const write = (path: string, text: string) => {
@@ -105,6 +105,7 @@ function documents(name: string): string {
   for (let i = 1; i <= 20; i++) write(`page ${i}.md`, `# Page ${i}\n`)
   for (const path of HARD) write(path, `text of ${path}\n`)
   write('setup.exe', 'not a document')
+  write('blank.md', '')
   return folder
 }
 

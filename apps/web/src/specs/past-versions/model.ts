@@ -31,9 +31,16 @@ export function originWords(entry: Pick<PastVersion, 'origin' | 'sourceName' | '
   return entry.origin === 'person' || !name ? { key: 'specs.pastVersions.entry.byHand', values: { day } } : { key: FROM[entry.origin], values: { name, day } }
 }
 
+/** Whose word an approval is: the original's, the table's, or that of the person who wrote the entry down. */
+const APPROVED = {
+  document: { by: 'specs.pastVersions.entry.approvedBy', on: 'specs.pastVersions.entry.approvedOn', byOn: 'specs.pastVersions.entry.approvedByOn' },
+  table: { by: 'specs.pastVersions.entry.approvedByTable', on: 'specs.pastVersions.entry.approvedOnTable', byOn: 'specs.pastVersions.entry.approvedByOnTable' },
+  person: { by: 'specs.pastVersions.entry.approvedByHand', on: 'specs.pastVersions.entry.approvedOnHand', byOn: 'specs.pastVersions.entry.approvedByOnHand' },
+} as const
+
 /**
  * What the original says, a sentence each: who wrote it and when, who approved it and when (and that this is what the
- * original or the table says, not what Nexgile knows), and what the approval stands for. `day` writes a `YYYY-MM-DD`.
+ * original, the table or a person says, not what Nexgile knows), and what the approval stands for. `day` writes a `YYYY-MM-DD`.
  */
 export function factWords(entry: PastVersionFacts & Pick<PastVersion, 'origin' | 'namesLeftOut'>, day: (ymd: string) => string): Words[] {
   const { author, datedOn, approvedBy, approvedOn, meaning, namesLeftOut } = entry
@@ -41,10 +48,10 @@ export function factWords(entry: PastVersionFacts & Pick<PastVersion, 'origin' |
   if (author && datedOn) out.push({ key: 'specs.pastVersions.entry.writtenByOn', values: { name: author, day: day(datedOn) } })
   else if (author) out.push({ key: 'specs.pastVersions.entry.writtenBy', values: { name: author } })
   else if (datedOn) out.push({ key: 'specs.pastVersions.entry.writtenOn', values: { day: day(datedOn) } })
-  const table = entry.origin === 'table'
-  if (approvedBy && approvedOn) out.push({ key: table ? 'specs.pastVersions.entry.approvedByOnTable' : 'specs.pastVersions.entry.approvedByOn', values: { name: approvedBy, day: day(approvedOn) } })
-  else if (approvedBy) out.push({ key: table ? 'specs.pastVersions.entry.approvedByTable' : 'specs.pastVersions.entry.approvedBy', values: { name: approvedBy } })
-  else if (approvedOn) out.push({ key: table ? 'specs.pastVersions.entry.approvedOnTable' : 'specs.pastVersions.entry.approvedOn', values: { day: day(approvedOn) } })
+  const words = APPROVED[entry.origin === 'table' || entry.origin === 'person' ? entry.origin : 'document']
+  if (approvedBy && approvedOn) out.push({ key: words.byOn, values: { name: approvedBy, day: day(approvedOn) } })
+  else if (approvedBy) out.push({ key: words.by, values: { name: approvedBy } })
+  else if (approvedOn) out.push({ key: words.on, values: { day: day(approvedOn) } })
   if (meaning) out.push({ key: 'specs.pastVersions.entry.meaning', values: { meaning } })
   if (namesLeftOut) out.push({ key: 'specs.pastVersions.entry.namesLeftOut' })
   return out

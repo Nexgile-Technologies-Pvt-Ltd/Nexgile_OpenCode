@@ -392,7 +392,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
           })}
         </ul>
       )}
-      <ScriptSources sources={scripts} locale={locale} stateOf={(source) => rows[source.id] ?? {}} {...(canApprove ? { onTrust: setTrust } : {})} />
+      <ScriptSources sources={scripts} now={now} locale={locale} stateOf={(source) => rows[source.id] ?? {}} {...(canApprove ? { onTrust: setTrust } : {})} />
       {loadProblem && <SpecsProblemNotice problem={loadProblem} onRetry={() => void refresh()} />}
       {dialog?.kind === 'choose' && (
         <ChoosePlaceDialog

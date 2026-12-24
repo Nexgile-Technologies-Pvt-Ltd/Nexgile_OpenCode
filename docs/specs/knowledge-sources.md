@@ -58,9 +58,9 @@ the page. Take the one you prefer, and change how it finds documents, ids and ad
 | `DOCUMENTS_URL` | Where people open the originals, with a `/` at the end, such as `https://docs.example.com/handbook/`. The path in the folder is added to it. Leave it out when they have no address. |
 
 A run prints one line, such as `50 documents: 3 sent, 47 unchanged, 1 no longer there`. When a document was
-[deleted for legal reasons](removed-files.md#delete-for-legal-reasons), it leaves that one out and says how many there were. It ends with an
-error, and marks nothing as gone, when a document is refused or the folder is empty. Run it again after that: it sends
-only what is still missing.
+[deleted for legal reasons](removed-files.md#delete-for-legal-reasons), it leaves that one out and says how many there were.
+An empty file counts as not there: it has nothing to read. A run ends with an error, and marks nothing as gone, when a
+document is refused or the folder has no documents. Run it again after that: it sends only what is still missing.
 
 To run it every night at two, put a line like this in the crontab of a machine that sees the documents, with the
 variables in a file that only its user can read:
@@ -139,10 +139,14 @@ async function api(method: string, url: string, body?: unknown): Promise<any> {
 }
 
 // The documents: the path in the folder is the id of each
-const paths = (await readdir(folder, { recursive: true, withFileTypes: true }))
-  .filter((entry) => entry.isFile() && TYPES[extname(entry.name).toLowerCase()])
-  .map((entry) => join(entry.parentPath, entry.name))
-  .sort()
+const paths: string[] = []
+for (const entry of await readdir(folder, { recursive: true, withFileTypes: true })) {
+  if (!entry.isFile() || !TYPES[extname(entry.name).toLowerCase()]) continue
+  const path = join(entry.parentPath, entry.name)
+  // An empty file has nothing to read and would be refused: it counts as not there
+  if ((await stat(path)).size > 0) paths.push(path)
+}
+paths.sort()
 // An empty folder is more likely a drive that is not there than a source without documents
 if (paths.length === 0) throw new Error(`No documents in ${folder}: nothing was changed`)
 const idOf = (path: string) => relative(folder, path).split(sep).join('/')
@@ -271,11 +275,12 @@ type_of() {
   esac
 }
 
-# The documents: the path in the folder is the id of each
+# The documents: the path in the folder is the id of each. An empty file has nothing to read and would be refused: it
+# counts as not there
 paths=()
 while IFS= read -r -d '' path; do
   if [ -n "$(type_of "$path")" ]; then paths+=("$path"); fi
-done < <(find "$folder" -type f -print0 | sort -z)
+done < <(find "$folder" -type f -size +0c -print0 | sort -z)
 # An empty folder is more likely a drive that is not there than a source without documents
 if [ ${#paths[@]} -eq 0 ]; then
   echo "No documents in $folder: nothing was changed" >&2
@@ -444,6 +449,8 @@ them** first.
   copy, `DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId/files?externalId=<id>`. A document that comes back is
   current again with the next `seen` or push. What quotes such a file keeps the words; the way to take them out too is
   [Delete for legal reasons](removed-files.md).
+- **The source's row** under **Filled by a program** on the Knowledge page says when the last `seen` came, and how many files
+  are no longer at the source: look there when you want to know whether the script still runs.
 - **Do not send `seen` after a run that stopped half way**: every document it did not reach would be marked.
 - **On the page** a file with a source is not renamed, replaced or moved to another project, because the next run would
   undo it. It can be put in a folder, retried and deleted. A deleted one comes back with the next run while its

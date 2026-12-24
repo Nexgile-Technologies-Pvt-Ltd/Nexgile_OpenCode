@@ -74,6 +74,10 @@ describe('an entry', () => {
     expect(keys({ origin: 'table', approvedBy: 'B', approvedOn: '2023-01-02' })).toEqual(['approvedByOnTable'])
     expect(keys({ origin: 'table', approvedBy: 'B' })).toEqual(['approvedByTable'])
     expect(keys({ origin: 'table', approvedOn: '2023-01-02' })).toEqual(['approvedOnTable'])
+    // No document says so when a person wrote the entry down
+    expect(keys({ origin: 'person', approvedBy: 'B', approvedOn: '2023-01-02' })).toEqual(['approvedByOnHand'])
+    expect(keys({ origin: 'person', approvedBy: 'B' })).toEqual(['approvedByHand'])
+    expect(keys({ origin: 'person', approvedOn: '2023-01-02' })).toEqual(['approvedOnHand'])
     expect(originWords(entry({ origin: 'person', proof }), day)?.key).toBe('specs.pastVersions.entry.byHand')
     expect(originWords(entry({ origin: 'table', proof }), day)?.key).toBe('specs.pastVersions.entry.fromTable')
     expect(originWords(entry({ state: 'proposed', takenOverAt: null }), day)).toBeNull()

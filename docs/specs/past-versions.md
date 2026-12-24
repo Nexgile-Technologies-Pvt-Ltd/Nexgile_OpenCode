@@ -24,9 +24,9 @@ Spec documents and project documents can have it. A note of the [project knowled
 ## Where to find it
 
 The **History** tab of a document's side panel has the part **Before Nexgile** under the document's own versions. Each
-entry has the badge **Taken over**, says who approved what "as written in the document", and has its proof: a file to
-download, or a link to the original. **Details** shows the words the entry rests on, the file's version and its SHA-256
-sum, and who took the entry over and when.
+entry has the badge **Taken over**, says who approved what "as written in the document" or "as a person wrote it down",
+and has its proof: a file to download, or a link to the original. **Details** shows the words the entry rests on, the
+file's version and its SHA-256 sum, and who took the entry over and when.
 
 | Who | Sees the entries | Sees what waits, takes over, removes |
 |---|---|---|

@@ -108,10 +108,12 @@ describe("a source's level", () => {
   })
 
   test('the sources that a program fills are listed with their files', () => {
-    const list = (sources: KnowledgeSource[]) => render(<ScriptSources sources={sources} locale="en" stateOf={() => ({})} />)
+    const list = (sources: KnowledgeSource[]) => render(<ScriptSources sources={sources} now={Date.parse('2026-12-24T12:00:00.000Z')} locale="en" stateOf={() => ({})} />)
     expect(list([])).toBe('')
     const html = textOf(list([source({ name: 'Call notes', trust: 'conversation' })]))
-    for (const words of ['Filled by a program', 'Call notes', '3 files', 'Conversation']) expect(html).toContain(words)
+    for (const words of ['Filled by a program', 'Call notes', '3 files', 'Conversation', 'No complete run yet']) expect(html).toContain(words)
+    // A program that said what is still there: what is gone, and when it last did so
+    expect(textOf(list([source({ withdrawnCount: 2, lastFullRunAt: '2026-12-20T12:00:00.000Z' })]))).toMatch(/3 files · 2 no longer at the source · Last complete run Dec 20/)
   })
 })
 
