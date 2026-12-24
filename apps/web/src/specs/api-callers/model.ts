@@ -50,7 +50,8 @@ export const FILTER_KEYS: Readonly<Record<CallersFilter, string>> = {
   gone: 'specs.apiCallers.filter.gone',
 }
 
-export const isCalled = (route: Pick<ApiCallerRoute, 'inside' | 'tests' | 'outside'>): boolean => route.inside + route.tests + route.outside > 0
+/** A test is no caller: it changes with its program (docs/specs/api-callers.md). */
+export const isCalled = (route: Pick<ApiCallerRoute, 'inside' | 'outside'>): boolean => route.inside + route.outside > 0
 const FITS: Readonly<Record<CallersFilter, (route: ApiCallerRoute) => boolean>> = {
   all: () => true,
   called: isCalled,
@@ -111,7 +112,7 @@ const MISSING_KEYS: Readonly<Record<ApiLookMissing, string>> = {
   no_answer: CODE_MISSING_KEYS.no_answer,
   old_version: CODE_MISSING_KEYS.old_version,
   start_failed: CODE_MISSING_KEYS.start_failed,
-  too_many_repositories: 'specs.apiCallers.missing.tooManyRepositories',
+  too_many_repositories: 'specs.apiCallers.missing.notKeptOpen',
   repository_removed: CODE_MISSING_KEYS.repository_removed,
   no_repository: 'specs.apiCallers.missing.noRepository',
   no_routes: 'specs.apiCallers.missing.noRoutes',

@@ -9,8 +9,10 @@ last one's. Open a contract of a spec, then **Callers**.
 
 ## Callers in the code
 
-**Search the code for callers** reads the files of every connected repository of the project, on the machine of the project's agent. It takes
-seconds, or a few minutes when the machine has to start first. For each route it lists the file and the line, with a link to your Git host:
+**Search the code for callers** reads the files of the project's connected repositories that the agent keeps open (at most five,
+[which five](../cloud/code-index.md#repositories-opened-on-demand)), on the machine of the project's agent. It takes seconds, or a few minutes when the
+machine has to start first. A repository that it did not read is named with the reason. For each route it lists the file and the line, with a link
+to your Git host:
 
 | It finds | Example |
 |---|---|
@@ -19,13 +21,15 @@ seconds, or a few minutes when the machine has to start first. For each route it
 | An address that a setting completes | `client.get(ordersUrl + "/" + id)`, with `orders.url` in `application.yml` or `ORDERS_URL` in `.env`, Docker or Kubernetes files. It names the setting and its line, never its value |
 | A method of a generated client | `ordersApi.getOrder(id)`, after the `operationId` of the route. The same when the code hands the method on: `useApi(ordersApi.getOrder, { id })` |
 
+- Where an `if` gives the address one of two values before the request, each of them is a call at the line of the request, with its method.
 - A call is marked **perhaps this route** when the code does not say for certain that it is this API: another API can have a route of
   the same name.
 - A program often calls the API through a function of its own that adds the start of the address: `call("GET", "/orders/" + id)` for
   `/api/2/orders/{id}`. Such a call is found too, and is marked **perhaps this route**. The start that may be left out is `api`, `rest` and the
   version, no other word.
 - Calls in tests, and in the examples of Storybook (`Button.stories.tsx`), are listed apart, and are not counted as callers that a
-  change breaks: they change with their program. A route that a server offers is no call of it.
+  change breaks: they change with their program. A route that a server offers is no call of it. So is a rule that says who may call it
+  (`.requestMatchers("/orders").hasRole(…)`), and a list of requests that a program wrote down in a JSON file.
 - Beside a call stand the **fields** of its route that the code near it names, and the **owners** of the file from the repository's
   `CODEOWNERS` ([code-owners.md](code-owners.md)).
 - What is searched for are the routes of the contract as it is now, and those of what clients have. A caller of a route that the

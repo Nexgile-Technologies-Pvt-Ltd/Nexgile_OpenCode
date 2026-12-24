@@ -84,6 +84,11 @@ describe('the Callers page', () => {
     const routes = [route({ id: 'GET /a', path: '/a', inside: 1 }), route({ id: 'GET /b', path: '/b', quietMonths: 3 }), route({ id: 'GET /c', path: '/c', quietMonths: 14 }), route({ id: 'GET /d', path: '/d', outside: 1, isGone: true })]
     expect(filterCounts(routes)).toEqual({ all: 4, called: 2, unknown: 2, quiet: 2, gone: 1 })
     expect(shownRoutes(routes, 'quiet', '').map((r) => r.at)).toEqual([2, 1])
+    // a test is no caller, and its calls can still be opened
+    expect(filterCounts([route({ tests: 2 })])).toMatchObject({ called: 0, unknown: 1 })
+    const tested = view(callers({ look: look(), routes: [route({ tests: 1 })], inside: [call({ isTest: true })] }))
+    expect(textOf(tested)).toContain('A caller is known for 0 of 1 route.')
+    expect(tested).toContain('aria-expanded="false"')
     expect(shownRoutes(routes, 'all', '  GET  /B ').map((r) => r.at)).toEqual([1])
     expect(shownRoutes(routes, 'gone', 'b')).toEqual([])
     expect(routeWords({ id: 'sends orders.created', method: null, path: 'orders.created' })).toBe('sends orders.created')

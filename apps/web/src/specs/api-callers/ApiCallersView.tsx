@@ -307,7 +307,8 @@ function RouteRow({ route, at, callers, isOpen, onToggle, onOpen }: { route: Api
   const id = useId()
   const { period } = callers
   const tell = whomToTell(callers, at)
-  const known = isCalled(route)
+  // calls of tests are listed too, though nobody who has to be told makes them
+  const known = isCalled(route) || route.tests > 0
   // a number of none is said only where somebody looked
   const facts = [
     ...(route.inside > 0 || callers.look ? [t('specs.apiCallers.inCode', { count: route.inside, calls: formatNumber(route.inside) })] : []),

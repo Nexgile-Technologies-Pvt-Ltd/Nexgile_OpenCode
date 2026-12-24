@@ -62,6 +62,8 @@ const CALLS = /fetch|request|http|axios|ajax|curl|client|rest|ur[il]|exchange|se
 /** What is done with an address that is not called. */
 const NO_CALL =
   /(?:^|\.)(?:log|logger|logging|print\w*|console|debug|info|warn|warning|error|fatal|trace|echo|puts|throw|raise|panic|assert\w*|expect\w*|describe|it|test|equals?|equalsIgnoreCase|startsWith|starts_with|startswith|StartsWith|endsWith|endswith|EndsWith|includes|contains|Contains|matches|match|indexOf|split|navigate|push|replace|redirect\w*|sendRedirect|Redirect\w*|goto|visit|antMatchers|requestMatchers|mvcMatchers|pathMatchers|securityMatcher|excludePathPatterns|addPathPatterns|authorize|toBe\w*|toEqual\w*|toStrictEqual|toContain\w*|toHaveBeen\w*|toMatch\w*|Exception|Error)$|^(?:Link|NavLink|Route|Redirect|Navigate|Errorf?|fmt\.Errorf)$/
+/** What says who may call a server's own routes. */
+const GUARDS = /(?:^|\.)(?:ant|request|mvc|regex|path|security)Matchers?$/i
 /** Members that hold an address of a page, not of an API. */
 const PAGE_KEY = /^(?:to|path|pathname|route|href|pathMatch|redirect\w*|src|matcher|pattern|from|source|destination|component|navigate|link|action|formAction|children|title|label|text|message|description|summary|name|id)$/i
 const ADDRESS_KEY = /ur[il]|endpoint|address|api|resource|template|(?:^|_)path$|Path$|PATH$/i
@@ -98,6 +100,11 @@ const WITHOUT_BRACKETS: ReadonlySet<string> = new Set(['Ruby', 'Groovy', 'Perl',
 const GOES_ON = /^(?:[.+\-*/%?:,=&|<>)\]}]|\|\||&&|\?\?|=>|->|<>|\+\+|\.\.|:=)$/
 const GOES_ON_AFTER = /^(?:[+*/%?:,=&|<([{\\`]|\|\||&&|\?\?|=>|->|<>|\+\+|\.\.|:=)$/
 
+/** So many values that branches give one name are read, the last ones. */
+const MAX_BRANCHES = 8
+/** A routine is at most so long where they are looked for. */
+const ROUTINE_TOKENS = 3_000
+
 /** A statement is read this far: a module that is one call (`define(…)`) is not read again for each address in it. */
 const STATEMENT_TOKENS = 1_000
 
@@ -124,6 +131,10 @@ export class Lines {
       else high = middle - 1
     }
     return low + 1
+  }
+  /** Where a line starts. */
+  start(line: number): number {
+    return this.starts[line - 1] ?? 0
   }
 }
 
@@ -256,6 +267,78 @@ export class SourceFile {
   }
 
   /**
+   * All values a name can have at a place where the branches of its routine give it one each:
+   * `if (isFast) url = a + "/orders"; else url = b + "/others"`. One value or none is what `own` says.
+   */
+  private branches(name: string, i: number): LazyDefinition[] {
+    const all = this.byName.get(lastPart(name))
+    if (!all || all.length < 2) return []
+    const owner = ownerOf(name)
+    const known = all.filter(d => d.value < i && i - d.value < ROUTINE_TOKENS && (owner === null || d.owner === null || d.owner === owner) && !d.isFunction && !d.isMember)
+    const out: LazyDefinition[] = []
+    for (const d of known.length < 2 ? [] : known.slice(-MAX_BRANCHES).reverse()) {
+      const how = this.reaches(d, i)
+      if (how === 'never') break
+      if (d.end < this.tokens[i]!.at && d.isKnown) out.push(d)
+      if (how === 'always') break
+    }
+    return out
+  }
+
+  /** Whether a value given at one place is still there at a later one: `always` from the same block, `perhaps` from a branch. */
+  private reaches(d: LazyDefinition, to: number): 'always' | 'perhaps' | 'never' {
+    const { tokens } = this
+    if (this.language === 'Python') {
+      const indent = (line: number) => /^[ \t]*/.exec(this.text.slice(this.lines.start(line)))![0].length
+      const own = indent(d.line)
+      let least = own
+      for (let i = d.value; i <= to; i++) {
+        const t = tokens[i]!
+        if (i > 0 && this.endsBefore(i)) {
+          const here = indent(this.lines.at(t.at))
+          // the next routine
+          if (t.kind === 'name' && /^(?:def|class|async)$/.test(t.text) && here < own) return 'never'
+          least = Math.min(least, here)
+        }
+      }
+      return least === own ? 'always' : 'perhaps'
+    }
+    let depth = 0
+    let least = 0
+    for (let i = d.value; i < to; i++) {
+      if (isSign(tokens[i], '{')) depth++
+      else if (isSign(tokens[i], '}')) least = Math.min(least, --depth)
+    }
+    if (least < 0) {
+      // the block that holds both: a routine or a part of one, and not a class, an object or the file
+      let up = -least
+      for (let i = d.value; i >= 0; i--) {
+        if (isSign(tokens[i], '}')) up++
+        else if (isSign(tokens[i], '{') && --up < 0) return this.isStatements(i) ? 'perhaps' : 'never'
+      }
+      return 'never'
+    }
+    // if (isFast) url = …; else url = …;
+    let first = d.value - 1
+    while (first > 0 && tokens[first]!.at > d.at) first--
+    const before = tokens[first - 1]
+    return isSign(before, ')') || (before?.kind === 'name' && before.text === 'else') ? 'perhaps' : 'always'
+  }
+
+  /** Whether the `{` at `i` opens statements, `) {`, `=> {`, `else {`, `) throws X {`, and not a class or an object. */
+  private isStatements(i: number): boolean {
+    for (let j = i - 1; j >= 0 && i - j < 10; j--) {
+      const t = this.tokens[j]!
+      if (t.kind === 'name') {
+        if (/^(?:else|try|do|finally|loop|unsafe)$/.test(t.text)) return true
+        if (/^(?:class|interface|struct|enum|object|record|trait|namespace|module)$/.test(t.text)) return false
+      } else if (t.kind !== 'sign' || !/^(?:\)|=>|[<>,:?[\]|]|->)$/.test(t.text)) return false
+      else if (t.text === ')' || t.text === '=>') return true
+    }
+    return false
+  }
+
+  /**
    * The places where an address of the API can start: near a text with a word of its routes, and near the names such a
    * text is given to. The rest of a file is not read any closer.
    */
@@ -306,6 +389,7 @@ export class SourceFile {
     const isTest = isTestPath(this.path)
     const hits: Array<{ call: FoundCall; definitions: Definition[]; within: Definition | null }> = []
     const offered = new Set<number>()
+    const guarded = new Set<string>()
     // the notes above the interface say what all of its routes start with, those in it name one each
     const type = client ? Math.max(0, this.tokens.findIndex(t => t.kind === 'name' && (t.text === 'interface' || t.text === 'class'))) : 0
     const prefix = client ? this.notePrefix(type, names) : ''
@@ -335,17 +419,24 @@ export class SourceFile {
       const around = hasText || this.isGiven(i, end) ? this.around(i, end) : null
       // a name alone is an address only where a call takes it
       if (around && (hasText || pieces.length > 1 || around.calls.length > 0 || (around.key !== null && ADDRESS_KEY.test(around.key)))) {
-        const got = resolve(pieces, { settings: names.settings, definitionOf: (name, within) => (within && within.file !== this.path ? null : this.own(name, within?.at ?? t.at)) ?? names.definitionOf(name, this.facts) })
-        const found = this.read(got, around, { client, prefix, bases, routes })
-        for (const { route, isSure, how, through, isOffered } of found) {
-          if (isOffered) offered.add(route)
-          else {
-            const line = this.lines.at(t.at)
-            hits.push({
-              call: { route, file: this.path, line, routine: null, how, isSure, through, isTest },
-              definitions: got.definitions,
-              within: byValue.get(i) ?? null,
-            })
+        const own = (name: string, within: Definition | null) => (within && within.file !== this.path ? null : this.own(name, within?.at ?? t.at)) ?? names.definitionOf(name, this.facts)
+        // `exchange(url, HttpMethod.PUT)` after an `if` that gave `url` one of two addresses: each is called there
+        const several = pieces.flatMap(p => (p && 'name' in p && !p.isCall ? [{ name: p.name, values: this.branches(p.name, i) }] : [])).find(x => x.values.length > 1)
+        for (const value of several?.values ?? [null]) {
+          const got = resolve(pieces, { settings: names.settings, definitionOf: (name, within) => (value && within === null && name === several!.name ? value : own(name, within)) })
+          // `.antMatchers(HttpMethod.POST, orders).hasRole(…)`: who may call the server's own route
+          if (GUARDS.test(around.calls[0] ?? '')) for (const d of got.definitions) guarded.add(definitionKey(d))
+          const found = this.read(got, around, { client, prefix, bases, routes })
+          for (const { route, isSure, how, through, isOffered } of found) {
+            if (isOffered) offered.add(route)
+            else {
+              const line = this.lines.at(t.at)
+              hits.push({
+                call: { route, file: this.path, line, routine: null, how, isSure, through, isTest },
+                definitions: got.definitions,
+                within: byValue.get(i) ?? null,
+              })
+            }
           }
         }
       }
@@ -355,7 +446,7 @@ export class SourceFile {
     const kept = new Map<string, FileCalls['calls'][number]>()
     for (const { call, within } of hits) {
       // a server's own constants
-      if (within && offered.has(call.route)) continue
+      if (within && (offered.has(call.route) || guarded.has(definitionKey(within)))) continue
       const key = `${call.route}:${call.line}`
       const known = kept.get(key)
       if (!known || (call.isSure && !known.call.isSure)) kept.set(key, { call, constant: within && definitionKey(within) })

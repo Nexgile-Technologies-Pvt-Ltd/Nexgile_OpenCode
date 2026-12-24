@@ -16,6 +16,8 @@ export interface Setting {
 
 /** Settings are read up to this many lines of a file: longer ones hold data. */
 const MAX_LINES = 5_000
+/** A list of services has one key for each of them; more of one key are records. */
+const MAX_OF_ONE_KEY = 50
 const KEY_CHARS = 200
 const VALUE_CHARS = 500
 
@@ -73,6 +75,8 @@ export function settingsOf(file: string, text: string): Setting[] {
     return out
   }
   if (format === 'json') {
+    // a list of records is what a program wrote down (requests, traces), and no settings
+    if (/^\s*\[/.test(text)) return []
     // one key on a line, as people keep settings; `"a": { "b": "…" }` nests by its brackets
     const above: string[] = []
     let open = ''
@@ -84,10 +88,16 @@ export function settingsOf(file: string, text: string): Setting[] {
         } else if (m[0] === '{' || m[0] === '[') {
           above.push(open)
           open = ''
-        } else above.pop()
+        } else {
+          above.pop()
+          open = ''
+        }
       }
     }
-    return out
+    // the same key again and again: records under a name of their own, `{ "traces": [ … ] }`
+    const times = new Map<string, number>()
+    for (const { key } of out) times.set(key, (times.get(key) ?? 0) + 1)
+    return out.filter(s => times.get(s.key)! <= MAX_OF_ONE_KEY)
   }
   if (format === 'yaml') {
     if (/^(?:openapi|swagger|asyncapi)\s*:/m.test(text)) return []

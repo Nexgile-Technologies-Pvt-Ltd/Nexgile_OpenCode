@@ -150,6 +150,28 @@ describe('an address that is put together', () => {
   })
 })
 
+/** `if (isFast) url = …; else url = …`, and one request after it: each address is called there, with the method of the request. */
+describe('an address that branches choose', () => {
+  const request = 'rest.exchange(\n  url,\n  HttpMethod.DELETE, null, Void.class);'
+  test.each([
+    ['A.java', `class A {\n void a(String id) {\n  String url = "";\n  if (isFast) {\n   url = shop + "/v2/orders/" + id;\n  } else {\n   url = other + "/v2/parcels/" + id;\n  }\n  ${request}\n }\n}`, ['DELETE /orders/{orderId} address :10']],
+    ['A.java', `class A {\n void a(String id) {\n  String url;\n  if (isFast)\n   url = shop + "/v2/orders/" + id;\n  else\n   url = other + "/v2/parcels/" + id;\n  ${request}\n }\n}`, ['DELETE /orders/{orderId} address :9']],
+    ['a.js', "function send(isAll) {\n let url;\n if (isAll) { url = '/v2/orders'; } else { url = '/v2/parcels'; }\n return fetch(url, { method: 'POST' });\n}", ['POST /orders address :4']],
+    ['a.py', 'def send(kind, id):\n    if kind == 1:\n        url = shop + "/v2/orders/" + id\n    else:\n        url = other + "/v2/parcels/" + id\n    return requests.delete(url)', ['DELETE /orders/{orderId} address :6']],
+  ])('%s: %s', async (path, text, expected) => {
+    expect(await callsIn(path, text)).toEqual(expected)
+  })
+
+  test('a value that another one took the place of is not called', async () => {
+    expect(await callsIn('A.java', `class A {\n void a(String id) {\n  String url = shop + "/v2/orders/" + id;\n  url = other + "/v2/parcels/" + id;\n  ${request}\n }\n}`)).toEqual(['GET /orders/{orderId} address? :3', 'DELETE /orders/{orderId} address? :3'])
+  })
+
+  test('the value of another routine is not taken', async () => {
+    const text = `class A {\n void a(String id) {\n  if (x) { url = shop + "/v2/orders/" + id; }\n  rest.getForObject(url, Order.class);\n }\n void b(String id) {\n  if (x) { url = other + "/v2/parcels/" + id; }\n  ${request}\n }\n}`
+    expect(await callsIn('A.java', text)).toEqual(['GET /orders/{orderId} address :4'])
+  })
+})
+
 describe('a client that is written or generated for the API', () => {
   test.each([
     ['OrdersClient.java', '@FeignClient(name = "orders", url = "${services.orders.url}")\npublic interface OrdersClient {\n  @GetMapping("/orders/{id}")\n  Order get(@PathVariable("id") String id);\n  @RequestMapping(method = RequestMethod.DELETE, value = "/orders/{id}")\n  void cancel(@PathVariable String id);\n}', ['GET /orders/{orderId} configured :3', 'DELETE /orders/{orderId} configured :5']],
@@ -256,6 +278,23 @@ export class OrdersApi extends BaseAPI {
 })
 
 describe('what is no call', () => {
+  test('who may call the server\'s own routes', async () => {
+    const rules = (use: string) => `class SecurityConfig {\n  String orders = "/v2/orders";\n  void configure(HttpSecurity http) {\n    http.authorizeRequests()\n      ${use};\n  }\n}`
+    expect(await callsIn('SecurityConfig.java', rules('.antMatchers(HttpMethod.POST, orders).hasAnyRole("ADMIN")'))).toEqual([])
+    expect(await callsIn('SecurityConfig.java', rules('.requestMatchers(orders).permitAll()'))).toEqual([])
+    // a request in the same file is one all the same
+    expect(await callsIn('SecurityConfig.java', rules('.requestMatchers(orders).permitAll();\n    rest.postForObject(shop + orders, order, Order.class)'))).toEqual(['POST /orders address :6'])
+  })
+
+  test('requests that a program wrote down in JSON', async () => {
+    const trace = (n: number) => `{ "key": "http.url", "value": "http://orders:8080/v2/orders/${n}", "endpoint": { "port": 8080 } }`
+    expect(await callsIn('traces/one.json', `[\n${[1, 2].map(trace).join(',\n')}\n]`)).toEqual([])
+    expect(await callsIn('traces/many.json', `{ "spans": [\n${Array.from({ length: 60 }, (_, n) => trace(n)).join(',\n')}\n] }`)).toEqual([])
+    // the settings of a gateway have a list too, each with a key of its own
+    const routes = '{\n  "routes": [\n    { "port": 1, "name": "a" },\n    { "orders": "http://orders:8080/v2/orders/search" }\n  ]\n}'
+    expect((await inFiles({ 'gateway.json': routes })).calls.map(c => c.through?.key)).toEqual(['routes.orders'])
+  })
+
   test.each([
     ['server.js', "app.get('/orders/:id', (req, res) => res.json(find(req.params.id)))\nrouter.delete('/orders/:id', cancel)"],
     ['server.js', "app.get('/orders', list)\napp.route('/orders/search').get(search)"],
