@@ -43,6 +43,21 @@ describe('Office previews (ART-02 #235)', () => {
     expect(html).toContain('<td>=B2*2</td>')
   })
 
+  it('an Excel workbook shows dates and money as Excel does, and says which sheet is hidden (#1239)', () => {
+    const cell = (ref: string, style: number, value: string) => `<c r="${ref}" s="${style}"><v>${value}</v></c>`
+    const file = zipSync({
+      'xl/workbook.xml': strToU8('<workbook><sheets><sheet name="Prices" sheetId="1" r:id="r1"/><sheet name="Margins" sheetId="2" state="hidden" r:id="r2"/></sheets></workbook>'),
+      'xl/_rels/workbook.xml.rels': strToU8('<Relationships><Relationship Id="r1" Target="worksheets/sheet1.xml"/><Relationship Id="r2" Target="worksheets/sheet2.xml"/></Relationships>'),
+      'xl/styles.xml': strToU8('<styleSheet><numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd"/><numFmt numFmtId="165" formatCode="#,##0.00\\ &quot;€&quot;"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="164"/><xf numFmtId="165"/><xf numFmtId="9"/></cellXfs></styleSheet>'),
+      'xl/worksheets/sheet1.xml': strToU8(`<worksheet><sheetData><row r="1">${cell('A1', 1, '46082')}${cell('B1', 2, '1129.9')}${cell('C1', 3, '0.2')}${cell('D1', 0, '46082')}</row></sheetData></worksheet>`),
+      'xl/worksheets/sheet2.xml': strToU8(`<worksheet><sheetData><row r="1">${cell('A1', 0, '1.5')}</row></sheetData></worksheet>`),
+    })
+    const { html } = convertOfficeBytes(file, 'xlsx')
+    expect([...html.matchAll(/<td class="n">([^<]*)<\/td>/g)].map(m => m[1])).toEqual(['2026-03-01', '1,129.90 €', '20%', '46082', '1.5'])
+    expect(html).toContain('<h2>Prices</h2>')
+    expect(html).toContain('<h2>Margins <small class="note">(hidden sheet)</small></h2>')
+  })
+
   it('a PowerPoint deck shows its slides in order with titles and text', () => {
     const { html, parts } = convertOfficeBytes(bytes('deck.pptx'), 'pptx')
     expect(parts).toBe(3)
