@@ -117,6 +117,9 @@ export interface FileRow extends RecordingColumn, StateRow, WithdrawnRow, Validi
   createdBy: string | null
   createdAt: Date
   updatedAt: Date
+  /** Of the current version. */
+  addedBy: string | null
+  addedAt: Date
   contentType: KnowledgeFileContentType
   sizeBytes: number
   /** KB-3: the note's document in the Specs editor. */
@@ -216,6 +219,7 @@ export function fileJson(r: FileRow): KnowledgeFile {
     createdBy: r.createdBy,
     createdAt: iso(r.createdAt),
     updatedAt: iso(r.updatedAt),
+    added: { by: r.addedBy, at: iso(r.addedAt) },
     documentId: r.documentId,
     folderId: r.folderId,
     source: sourceOf(r),
@@ -247,7 +251,8 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
   const found = await tx.named('knowledge.files.get')<FileRow>`
     select f.id, f.project_id as "projectId", f.name, f.kind, f.status, f.current_version as "currentVersion", f.description,
       f.refused_reason as "refusedReason", f.failed_reason as "failedReason", f.created_by as "createdBy",
-      f.created_at as "createdAt", f.updated_at as "updatedAt", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
+      f.created_at as "createdAt", f.updated_at as "updatedAt", v.uploaded_by as "addedBy", v.uploaded_at as "addedAt",
+      v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
       f.document_id as "documentId", f.folder_id as "folderId", v.reading_report as "readingReport",
       jsonb_array_length(v.pictures) as pictures,
       case when f.status = 'processing' then (
@@ -640,7 +645,8 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
   const rows = await tx.named('knowledge.files.list')<FileRow>`
     select f.id, f.project_id as "projectId", f.name, f.kind, f.status, f.current_version as "currentVersion", f.description,
       f.refused_reason as "refusedReason", f.failed_reason as "failedReason", f.created_by as "createdBy",
-      f.created_at as "createdAt", f.updated_at as "updatedAt", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
+      f.created_at as "createdAt", f.updated_at as "updatedAt", v.uploaded_by as "addedBy", v.uploaded_at as "addedAt",
+      v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
       f.document_id as "documentId", f.folder_id as "folderId", v.reading_report as "readingReport",
       jsonb_array_length(v.pictures) as pictures,
       case when f.status = 'processing' then (

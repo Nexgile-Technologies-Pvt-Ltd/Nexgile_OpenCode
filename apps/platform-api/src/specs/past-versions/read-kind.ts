@@ -14,6 +14,7 @@ import type { OrgTx } from '@nexgile/db'
 import { isFinalAgentJobStatus, PAST_VERSION_LIMITS } from '@nexgile/platform-client'
 import { buildPastApprovalsPrompt, checkedPastVersions, tellingParts } from '@nexgile/shared/specs/past-approvals'
 import { ApiError } from '../../http/errors.ts'
+import { unbreakTags } from '../../text-search/breaks.ts'
 import { AgentJobTargetGone } from '../agent-jobs/document-kinds.ts'
 import { refuseOtherFields, saveReport } from '../agent-jobs/kinds/report.ts'
 import { registerAgentJobKind, type AgentJobKind, type AgentJobsEnv } from '../agent-jobs/service.ts'
@@ -47,7 +48,9 @@ async function fileText(tx: OrgTx, fileId: string): Promise<string[]> {
   const rows = await tx.named('specs.past_versions.file_text')<{ heading: string; text: string }>`
     select heading_text as heading, text from knowledge_chunks where file_id = ${fileId} and org_id = ${tx.orgId} order by ordinal`
   let last = ''
-  return rows.map(({ heading, text }) => {
+  return rows.map(({ heading: storedHeading, text: storedText }) => {
+    const heading = unbreakTags(storedHeading)
+    const text = unbreakTags(storedText)
     const part = heading && heading !== last ? `${heading}\n\n${text}` : text
     last = heading
     return part

@@ -254,9 +254,13 @@ export function knowledgeProblem(error: unknown): SpecsProblem {
   return specsProblem(error)
 }
 
-/** Who added a file: a person's name, or the connected source that copied it (SRC-5), which is nobody's file. */
-export function addedByWords(file: Pick<KnowledgeFile, 'createdBy' | 'source'>, names: ReadonlyMap<string, string>, t: (key: string) => string): string {
-  if (file.createdBy !== null) return names.get(file.createdBy) || t('specs.knowledge.someone')
+/**
+ * Who added the version a file has now (a note of the editor: who wrote it): a person's name, or the connected source that
+ * copied it (SRC-5), which is nobody's file.
+ */
+export function addedByWords(file: Pick<KnowledgeFile, 'createdBy' | 'source' | 'added' | 'documentId'>, names: ReadonlyMap<string, string>, t: (key: string) => string): string {
+  const by = file.added && file.documentId === null ? file.added.by : file.createdBy
+  if (by !== null) return names.get(by) || t('specs.knowledge.someone')
   return file.source && file.source.kind !== 'api' ? file.source.name : t('specs.knowledge.deletedUser')
 }
 

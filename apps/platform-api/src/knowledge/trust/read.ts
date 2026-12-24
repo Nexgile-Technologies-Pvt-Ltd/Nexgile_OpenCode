@@ -9,6 +9,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeFileTrust, KnowledgeTrustLevel } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
+import { TAG_BREAK } from '../../text-search/breaks.ts'
 import { trustOn } from './switch.ts'
 
 /** Whether what a person said of the file `f` holds. */
@@ -63,7 +64,7 @@ export async function textChanged(tx: OrgTx, fileId: string): Promise<void> {
 /** A mark of the file's text while somebody approved it, so that whoever writes it anew sees whether it changed; null for any other file. */
 export async function approvedText(tx: OrgTx, fileId: string): Promise<string | null> {
   const [row] = await tx.named('knowledge.trust.approved_text')<{ mark: string }>`
-    select coalesce((select md5(string_agg(c.heading_text || chr(10) || c.text, chr(10) order by c.ordinal)) from knowledge_chunks c where c.file_id = f.id and c.org_id = f.org_id), '') as mark
+    select coalesce((select md5(replace(string_agg(c.heading_text || chr(10) || c.text, chr(10) order by c.ordinal), ${TAG_BREAK}::text, '')) from knowledge_chunks c where c.file_id = f.id and c.org_id = f.org_id), '') as mark
     from knowledge_files f where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.trust_set = 'approved' and f.trust_set_version is not null`
   return row?.mark ?? null
 }

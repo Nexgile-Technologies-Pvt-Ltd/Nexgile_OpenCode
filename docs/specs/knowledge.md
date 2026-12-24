@@ -38,6 +38,7 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
   the text of an earlier version said and what it says now, for versions that were replaced since December 2026. When a
   requirement quotes a passage that changed, it is listed under **Sources to check** ([sources.md](sources.md#sources-to-check)). A file keeps 20 versions; past
   that the oldest go, except version 1 and the current one.
+- The row says who added the version the file has now, and when. Another folder, owner or state changes neither.
 - A project holds up to 1,000 files, and so does the organisation's own list. All of an organisation's knowledge
   files together, every version counted, hold up to 5 GB.
 

@@ -35,6 +35,7 @@ import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type 
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { processExtractor } from '../extractor.ts'
+import { unbreakTags } from '../../text-search/breaks.ts'
 import { createDocumentIndexHandler } from '../documents.ts'
 import { createIngestHandler } from '../ingest.ts'
 import { createPurgeHandler } from '../purge.ts'
@@ -164,6 +165,25 @@ async function auditRows(fileId: string, action: string) {
 const search = (who: Person, q: string, projectId = projectA) => w.call(who, 'GET', `${projectFiles(projectId)}/search?q=${encodeURIComponent(q)}`)
 
 describe('upload, ready and search', () => {
+  test('a file says who added its current version and when, also after somebody else filed it', async () => {
+    const add = async (who: Person, body: string) => {
+      const upload = await uploaded(who, projectFiles(), 'who-added.md', text(body), 'text/markdown')
+      expect(await runIngest(upload.fileId)).toEqual(['ready'])
+      return upload.fileId
+    }
+    const read = async () => (await w.call(P.viewer, 'GET', file(id))).body as { file: { added: { by: string; at: string } }; versions: Array<{ version: number; uploadedAt: string }> }
+    const id = await add(P.editor, '# First')
+    expect((await read()).file.added.by).toBe(P.editor.userId)
+    expect(await add(P.admin, '# Second')).toBe(id)
+    const { file: second, versions } = await read()
+    expect(second).toMatchObject({ currentVersion: 2, createdBy: P.editor.userId, added: { by: P.admin.userId, at: versions.find((v) => v.version === 2)!.uploadedAt } })
+
+    const folder = (await w.call(P.owner, 'POST', `${org()}/spec-projects/${projectA}/knowledge-folders`, { name: 'Filed later' })).body.folder.id as string
+    expect((await w.call(P.owner, 'PATCH', file(id), { folderId: folder })).body.file).toMatchObject({ folderId: folder, added: second.added })
+    const listed = (await w.call(P.viewer, 'GET', `${projectFiles()}?folderId=${folder}`)).body.items as Array<{ added: unknown }>
+    expect(listed.map((f) => f.added)).toEqual([second.added])
+  })
+
   test('a 3 MB DOCX goes uploading → processing → ready; a phrase of its second section comes back first with its heading path', async () => {
     const bytes = fixture('requirements-3mb.docx')
     const upload = await uploaded(P.editor, projectFiles(), 'requirements-3mb.docx', bytes, DOCX)
@@ -435,7 +455,7 @@ describe('rename, move, delete and retry', () => {
 describe('images (KB-1)', () => {
   const PNG = 'image/png'
   const hitIds = async (q: string) => ((await search(P.viewer, q)).body.hits as Array<{ fileId: string }>).map((h) => h.fileId)
-  const readText = async (fileId: string) => ((await w.t.admin`select text from knowledge_chunks where file_id = ${fileId} order by ordinal`) as Array<{ text: string }>).map((r) => r.text).join('\n')
+  const readText = async (fileId: string) => ((await w.t.admin`select text from knowledge_chunks where file_id = ${fileId} order by ordinal`) as Array<{ text: string }>).map((r) => unbreakTags(r.text)).join('\n')
 
   test('a PNG screenshot with a description goes ready; its name and description are its searchable text; the list shows it', async () => {
     const bytes = fixture('checkout-screen.png')

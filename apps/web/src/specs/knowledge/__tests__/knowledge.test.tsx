@@ -262,6 +262,10 @@ describe('the parts of the page', () => {
     expect(text).toContain('rate-limits.pdf')
     expect(text).toContain('Ready')
     expect(text).toContain('3.0 MB · version 2 · Ann Editor')
+    // the day of the version, not of the last move to another folder
+    const filed = textOf(render(<FileRow {...rowProps({ file: file({ added: { by: null, at: '2026-03-02T09:00:00.000Z' }, updatedAt: '2026-11-20T09:00:00.000Z' }) })} />))
+    expect(filed).toContain('Mar 2, 2026')
+    expect(filed).not.toContain('Nov 20, 2026')
     expect(html).toContain('data-knowledge-delete=""')
     expect(html).not.toContain('data-knowledge-retry')
     expect(render(<FileRow {...rowProps({ confirmingDelete: true })} />)).toContain('Delete rate-limits.pdf and all its versions?')
@@ -588,13 +592,17 @@ describe('the parts of the page', () => {
 
     test('SRC-5: a file a connected source copied was added by the source, and not by a deleted person', () => {
       const names = new Map([['ann', 'Ann Editor'], ['nameless', '']])
-      const by = (createdBy: string | null, from: KnowledgeFileSource | null) => addedByWords({ createdBy, source: from }, names, en)
+      const by = (createdBy: string | null, from: KnowledgeFileSource | null) => addedByWords({ createdBy, source: from, documentId: null }, names, en)
       expect(by(null, source({ kind: 'sharepoint', name: 'Company site' }))).toBe('Company site')
       expect(by(null, source({ kind: 'api' }))).toBe('Deleted user')
       expect(by(null, null)).toBe('Deleted user')
       expect(by(null, undefined as never)).toBe('Deleted user')
       expect(by('ann', source({ kind: 'api' }))).toBe('Ann Editor')
       expect([by('gone', null), by('nameless', null)]).toEqual(['Someone', 'Someone'])
+      // whoever added the version it has now, and of a note of the editor who wrote it
+      const added = { by: 'ann', at: '2026-03-02T09:00:00.000Z' }
+      expect(addedByWords({ createdBy: 'gone', source: null, documentId: null, added }, names, en)).toBe('Ann Editor')
+      expect(addedByWords({ createdBy: 'gone', source: null, documentId: 'd1', added }, names, en)).toBe('Someone')
     })
 
     test('a file without a source says nothing, also with an answer of an API without the field', () => {

@@ -21,6 +21,7 @@ import { ApiError } from '../../http/errors.ts'
 import { AgentJobTargetGone, invalidTarget } from '../../specs/agent-jobs/document-kinds.ts'
 import { refuseOtherFields, saveReport } from '../../specs/agent-jobs/kinds/report.ts'
 import { registerAgentJobKind, type AgentJobKind, type AgentJobsEnv } from '../../specs/agent-jobs/service.ts'
+import { unbreakTags } from '../../text-search/breaks.ts'
 import { mayOnKnowledgeFile } from '../authz.ts'
 import { pictureWords } from '../convert/pictures.ts'
 import { checkedDescription, describePicturesAllowed, pictureFile, type PictureFile, type StoredPicture } from './store.ts'
@@ -51,7 +52,7 @@ async function textAround(tx: OrgTx, fileId: string): Promise<(number: number) =
     select text from knowledge_chunks where file_id = ${fileId} and org_id = ${tx.orgId} and position('[Picture ' in text) > 0 order by ordinal`
   return (number) => {
     const mark = pictureWords(number)
-    const text = chunks.find((c) => c.text.includes(mark))?.text ?? ''
+    const text = unbreakTags(chunks.find((c) => c.text.includes(mark))?.text ?? '')
     const at = text.indexOf(mark)
     return text.slice(Math.max(0, at - DESCRIBE_DRAWINGS_AROUND_CHARS), at + mark.length + DESCRIBE_DRAWINGS_AROUND_CHARS).toWellFormed()
   }

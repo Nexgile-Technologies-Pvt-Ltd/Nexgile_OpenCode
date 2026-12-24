@@ -352,6 +352,17 @@ describe('approvals in a file', () => {
     expect((await list(made.documentId)).proposed.map((v) => v.approvedBy)).toEqual(['Amélie O’Brien-Şahin', 'J. Moreau'])
   })
 
+  test('a name or a role with a point or a slash in it is read as it stands in the file', async () => {
+    const made = await newProject()
+    const fileId = await upload(made.projectId, 'Approvals.md', '# Approvals\n\n| What | Who | Day |\n| --- | --- | --- |\n| Finance/Legal | J.Moreau | 12 March 2023 |\n', 'text/markdown')
+    script = agentSays({ row: 'Finance/Legal | J.Moreau | 12 March 2023', approvedBy: 'J.Moreau', approvedOn: { written: '12 March 2023', day: '2023-03-12' }, meaning: 'Finance/Legal' })
+    const jobId = await read(made.documentId, fileId)
+    expect(requests.at(-1)!.prompt).toContain('| Finance/Legal | J.Moreau | 12 March 2023 |')
+    expect(requests.at(-1)!.prompt).not.toContain('\u001f')
+    expect(await jobOf(jobId)).toMatchObject({ status: 'succeeded', result: { counts: { proposals: 1, skipped: 0 } } })
+    expect((await list(made.documentId)).proposed.map(said)).toEqual([[null, null, null, 'J.Moreau', '2023-03-12', 'Finance/Legal']])
+  })
+
   test('with a phase that waits for its approval: a taken over one is not counted, and the phase stays closed', async () => {
     const made = await newProject()
     const phase = `${org()}/specs/${made.specId}/phases/requirements`

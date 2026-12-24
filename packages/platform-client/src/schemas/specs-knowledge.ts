@@ -623,6 +623,8 @@ export const KnowledgeFile = z.strictObject({
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
+  /** Who added the current version, and when; `by` as in `createdBy`. `updatedAt` also changes with the folder and when the file is read again. */
+  added: z.strictObject({ by: Id.nullable(), at: Timestamp }).optional(),
   /**
    * KB-3: a note's document in the Specs editor (`specs.knowledge.document`), where its text lives and is edited; null
    * for a file, and for a note written before KB-3 that nobody has opened since.

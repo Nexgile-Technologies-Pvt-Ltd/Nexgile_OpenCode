@@ -301,7 +301,8 @@ export function FileRow(p: FileRowProps) {
   const id = useId()
   const reason = reasonWords(p.file)
   const image = isImageFile(p.file)
-  const when = formatShortDateTime(p.file.updatedAt, p.locale) ?? ''
+  // when its version was added, as the list of versions says: a file that only went to another folder has no new date
+  const when = formatShortDateTime(p.file.documentId === null ? (p.file.added?.at ?? p.file.updatedAt) : p.file.updatedAt, p.locale) ?? ''
   // KB-1.3: the preview opens under the row; it is read again when the file gets a new version
   const [previewing, setPreviewing] = useState(false)
   // KB-3: a note written in the editor is read there, with its history
