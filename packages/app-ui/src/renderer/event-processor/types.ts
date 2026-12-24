@@ -707,6 +707,8 @@ export type Effect =
    */
   /** `member`: whose message box, where several people share the workspace; absent, that of whoever looks. */
   | { type: 'restore_input'; text: string; member?: string; replace?: boolean; replyTo?: import('@nexgile/shared/sessions/reply-to').MessageReplyRef }
+  /** A restored prompt is in the conversation again (Undo rewind): the box empties if it holds that prompt and nothing else. */
+  | { type: 'take_back_input'; text: string }
   /** The person pressed Stop: messages queued for after the turn go back into the box */
   | { type: 'stopped_by_user' }
   /** THR-12: the server put messages back (Undo rewind): read the session again. */

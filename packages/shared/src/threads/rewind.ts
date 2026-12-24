@@ -81,6 +81,8 @@ export interface RewindMessage {
   role: string
   timestamp: number
   hidden?: boolean
+  content?: string
+  sender?: string
 }
 
 /**

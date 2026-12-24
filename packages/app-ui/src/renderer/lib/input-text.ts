@@ -35,6 +35,15 @@ export function appendRestoredInput(existing: string | undefined, restored: stri
 }
 
 /**
+ * Whether a message box still holds a restored prompt as the restore left it: only then does
+ * undoing the restore empty it. A box the person wrote in keeps what it has.
+ */
+export function holdsOnlyRestored(draft: unknown, restored: string): boolean {
+  const text = coerceInputText(draft).trim()
+  return text !== '' && text === restored.trim()
+}
+
+/**
  * Whether text that comes back (a Stop, a restored checkpoint) goes into this person's message box:
  * always where one person uses the app, else only where they are the `member` it belongs to.
  */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { appendRestoredInput, coerceInputText, restoresIntoThisBox } from '../input-text'
+import { appendRestoredInput, coerceInputText, holdsOnlyRestored, restoresIntoThisBox } from '../input-text'
 
 describe('coerceInputText', () => {
   it('preserves plain strings', () => {
@@ -48,6 +48,18 @@ describe('appendRestoredInput', () => {
 
   it('coerces malformed (non-string) persisted draft values defensively', () => {
     expect(appendRestoredInput({ text: 'draft' } as unknown as string, 'msg')).toBe('draft\n\nmsg')
+  })
+})
+
+describe('holdsOnlyRestored', () => {
+  it('is true for the restored prompt alone, whatever the space around it', () => {
+    expect(holdsOnlyRestored('Now make it three\n', 'Now make it three')).toBe(true)
+  })
+
+  it('is false once the person wrote in it, and for an empty box', () => {
+    expect(holdsOnlyRestored('Now make it three, please', 'Now make it three')).toBe(false)
+    expect(holdsOnlyRestored('', 'Now make it three')).toBe(false)
+    expect(holdsOnlyRestored(undefined, '')).toBe(false)
   })
 })
 

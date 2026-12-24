@@ -232,7 +232,8 @@ describe('session checkpoints', () => {
     expect(managed.messages.map(m => m.content)).toEqual(before)
     expect(managed.sdkSessionId).toBe('sdk-1')
     expect(managed.branchContextStrategy).toBeUndefined()
-    expect(events.at(-1)).toMatchObject({ type: 'messages_restored', sessionId: managed.id })
+    // It names the prompt that is in the chat again, so the message box can let go of it
+    expect(events.at(-1)).toMatchObject({ type: 'messages_restored', sessionId: managed.id, prompt: 'write a.txt two' })
     expect((await sm.listSessionCheckpoints(managed.id)).map(c => c.messageId)).toEqual(userIds(managed))
     // Once undone there is nothing more to undo.
     expect(await sm.canUndoCheckpointRestore(managed.id)).toBe(false)

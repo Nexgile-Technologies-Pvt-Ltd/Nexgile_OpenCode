@@ -36,7 +36,7 @@ class FakeSessions {
   readonly texts = new Map<string, string[]>()
   /** Each message's turn note (what the model reads after it, not shown), in step with `texts` */
   readonly turnNotes = new Map<string, Array<string | undefined>>()
-  readonly restored: Array<{ sessionId: string; messageId: string; files?: boolean; keepUndo?: boolean }> = []
+  readonly restored: Array<{ sessionId: string; messageId: string; files?: boolean; keepUndo?: boolean; prompt?: false; by?: string }> = []
   /** What a `keepUndo` restore kept per session: the messages it cut and how many it left. */
   readonly undo = new Map<string, { removed: RewindMessage[]; kept: number }>()
   readonly dropped: string[] = []
@@ -63,7 +63,7 @@ class FakeSessions {
     cancelProcessing: async (sessionId: string) => { this.end(sessionId, 'interrupted') },
     isWaitingForPerson: () => false,
     listSessionCheckpoints: async (sessionId: string) => (this.messages.get(sessionId) ?? []).filter(m => m.role === 'user').map(m => ({ messageId: m.id, createdAt: m.timestamp, files: [], isLatest: false })),
-    restoreCheckpoint: async (sessionId: string, messageId: string, options?: { files?: boolean; keepUndo?: boolean }) => {
+    restoreCheckpoint: async (sessionId: string, messageId: string, options?: { files?: boolean; keepUndo?: boolean; prompt?: false; by?: string }) => {
       if (this.failRestore) throw new Error('the session is busy')
       const list = this.messages.get(sessionId) ?? []
       const index = list.findIndex(m => m.id === messageId)
@@ -269,6 +269,23 @@ describe('Rewind to here', () => {
     expect(sessions.turnNotes.get(th.sessionId!)!.at(-1)).toContain(conversationRewoundNote())
     sessions.end(th.sessionId!)
     await runner.settled()
+  })
+
+  it('gives the message back to the box of the person who rewound, never one the app wrote', async () => {
+    const { th, second } = await twoTurns()
+    const words = messagesOf(th).map(m => ({ ...m, content: 'Now make it three' }))
+    await runner.rewindThread('ws', project.id, th.id, second, 'conversation', words, 'member-a')
+    expect(sessions.restored.at(-1)).toEqual({ sessionId: th.sessionId!, messageId: second, files: false, keepUndo: true, by: 'member-a' })
+
+    await runner.undoRewind('ws', project.id, th.id)
+    const fromTheApp = messagesOf(th).map(m => ({ ...m, content: 'The person changed how your work is checked. Your "Done when" lines are now: …' }))
+    await runner.rewindThread('ws', project.id, th.id, second, 'conversation', fromTheApp, 'member-a')
+    expect(sessions.restored.at(-1)).toMatchObject({ messageId: second, prompt: false })
+
+    await runner.undoRewind('ws', project.id, th.id)
+    const fromTheCoordinator = messagesOf(th).map(m => ({ ...m, content: 'Look at the coupons too', sender: 'coordinator' }))
+    await runner.rewindThread('ws', project.id, th.id, second, 'conversation', fromTheCoordinator)
+    expect(sessions.restored.at(-1)).toMatchObject({ messageId: second, prompt: false })
   })
 
   it('a thread in the person\'s folder rewinds its conversation only', async () => {

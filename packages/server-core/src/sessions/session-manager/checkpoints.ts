@@ -588,7 +588,8 @@ export async function undoCheckpointRestore(this: SessionManager, sessionId: str
   await rm(restoreUndoPath(sessionPath), { force: true })
   this.persistSession(managed)
   await this.flushSession(managed.id)
-  this.sendEvent({ type: 'messages_restored', sessionId }, managed.workspace.id)
+  const prompt = record.removed[0]?.content
+  this.sendEvent({ type: 'messages_restored', sessionId, ...(prompt ? { prompt } : {}) }, managed.workspace.id)
   sessionLog.info(`Undid the checkpoint restore of session ${sessionId}: ${record.removed.length} messages back`)
   return { restoredMessageCount: record.removed.length }
 }

@@ -58,4 +58,9 @@ describe('messages_restored', () => {
     expect(result.effects).toEqual([{ type: 'refresh_session', sessionId: 'session-1' }])
     expect(result.state.streaming).toBeNull()
   })
+
+  it('takes the restored prompt out of the message box: it is in the chat again', () => {
+    const result = processEvent(makeState([{ id: 'u1', role: 'user', content: 'first', timestamp: 1 }]), { type: 'messages_restored', sessionId: 'session-1', prompt: 'second' })
+    expect(result.effects).toEqual([{ type: 'refresh_session', sessionId: 'session-1' }, { type: 'take_back_input', text: 'second' }])
+  })
 })

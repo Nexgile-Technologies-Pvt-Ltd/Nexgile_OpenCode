@@ -114,7 +114,7 @@ import {
   threadPrInstruction,
   type ThreadPrButton,
 } from '@nexgile/shared/threads/pull-requests'
-import { insightsReason } from '@nexgile/shared/threads/pane'
+import { insightsReason, isPersonsWords } from '@nexgile/shared/threads/pane'
 import { THREAD_MERGE_GRANT_MS, openPr } from '@nexgile/shared/threads/pr-watch'
 import {
   approvedBudget,
@@ -2833,7 +2833,7 @@ export class ThreadRunner {
    * coordinator are told. Refused, with nothing changed, while it works, waits on the person or is
    * resolved, for its first message, and for a message without the checkpoint the mode needs.
    */
-  async rewindThread(workspaceId: string, projectIdOrSlug: string, threadId: string, messageId: string, mode: ThreadRewindMode, messages: readonly RewindMessage[]): Promise<ThreadRecord> {
+  async rewindThread(workspaceId: string, projectIdOrSlug: string, threadId: string, messageId: string, mode: ThreadRewindMode, messages: readonly RewindMessage[], by?: string): Promise<ThreadRecord> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
     const thread = this.threadOf(project, threadId)
@@ -2862,7 +2862,10 @@ export class ThreadRunner {
       undo = await this.review.rewindWorktree({ top, threadId, point: point.commit, ...(thread.branch ? { branch: thread.branch } : {}), published: !!thread.pushed || !!thread.pr })
     }
     try {
-      await sessions.restoreCheckpoint(sessionId, messageId, { files: false, keepUndo: true })
+      // The message goes back into the box of whoever rewound, if it is a person's: what the app, the
+      // coordinator or GitHub told the thread is not theirs to send again.
+      const theirs = isPersonsWords({ role: message.role, content: message.content ?? '', sender: message.sender })
+      await sessions.restoreCheckpoint(sessionId, messageId, { files: false, keepUndo: true, ...(theirs ? {} : { prompt: false as const }), ...(by ? { by } : {}) })
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error)
       if (top && undo) {

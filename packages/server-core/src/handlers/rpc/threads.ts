@@ -425,11 +425,11 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     return threads.getThreadSteps(id, projectIdOrSlug, threadId)
   })
   // THR-12: only the person rewinds a thread (no tool reaches this).
-  server.handle(RPC_CHANNELS.threads.REWIND_THREAD, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, messageId: unknown, mode: unknown) => {
+  server.handle(RPC_CHANNELS.threads.REWIND_THREAD, async (ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, messageId: unknown, mode: unknown) => {
     const { id, threads } = service(workspaceId)
     if (typeof messageId !== 'string' || !messageId) throw new Error('No message named')
     if (mode !== 'files' && mode !== 'conversation') throw new Error('Files and conversation, or Conversation only')
-    return threads.rewindThread(id, projectIdOrSlug, threadId, messageId, mode)
+    return threads.rewindThread(id, projectIdOrSlug, threadId, messageId, mode, authorOf(ctx.principal)?.id)
   })
   // THR-12: Undo rewind, in the thread's pane until it runs again (only the person).
   server.handle(RPC_CHANNELS.threads.UNDO_REWIND, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string) => {

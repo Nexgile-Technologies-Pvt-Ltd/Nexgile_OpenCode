@@ -39,7 +39,7 @@ import { discardsWhenLeft } from './lib/empty-chat'
 import { createSettledSave, onPageLeaving, type SettledSave } from './lib/settled-save'
 import { stripMarkdown } from './utils/text'
 import { classifyTurnEnd } from './utils/notification-kind'
-import { appendRestoredInput, coerceInputText, restoresIntoThisBox } from './lib/input-text'
+import { appendRestoredInput, coerceInputText, holdsOnlyRestored, restoresIntoThisBox } from './lib/input-text'
 import { getSessionsToRefreshAfterStaleReconnect } from './lib/reconnect-recovery'
 import { usePendingInputs } from './hooks/usePendingInputs'
 import { formatSessionLoadFailure, shouldTreatSessionLoadFailureAsTransportFallback } from './lib/session-load'
@@ -1011,6 +1011,13 @@ export default function App() {
             } else if (effect.replyTo && !store.get(replyDraftsAtom)[sessionId]) {
               store.set(replyDraftsAtom, drafts => withReplyDraft(drafts, sessionId, effect.replyTo!))
             }
+            break
+          }
+          case 'take_back_input': {
+            // Undo rewind: the prompt is in the chat again, so it would be sent twice from the box
+            if (!holdsOnlyRestored(sessionDraftsRef.current.get(sessionId)?.text, effect.text)) break
+            restoreToInput(sessionId, '', true)
+            store.set(replyDraftsAtom, drafts => withReplyDraft(drafts, sessionId, null))
             break
           }
           case 'stopped_by_user': {

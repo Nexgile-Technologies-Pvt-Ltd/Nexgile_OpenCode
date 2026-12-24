@@ -130,6 +130,11 @@ function stepKind(message: StepMessage, first: boolean): ThreadStepKind | undefi
   }
 }
 
+/** Whether a message to a thread, other than its first, is the person's own words, as its pane shows it. */
+export function isPersonsWords(message: Pick<StepMessage, 'role' | 'content' | 'sender'>): boolean {
+  return message.role === 'user' && stepKind({ id: '', timestamp: 0, ...message }, false) === 'user'
+}
+
 /** A thread's steps from its session's messages: the latest `max`, each cut for the pane. */
 export function threadSteps(messages: readonly StepMessage[], max = THREAD_PANE_MAX_STEPS): { steps: ThreadStep[]; more: boolean } {
   const all: ThreadStep[] = []

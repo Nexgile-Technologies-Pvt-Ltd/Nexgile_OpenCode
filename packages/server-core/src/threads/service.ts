@@ -1005,11 +1005,11 @@ export class ThreadsService {
   }
 
   /** THR-12: **Rewind to here** (see `ThreadRunner.rewindThread`); a refusal names its reason (`threads.rewind.refused.<code>`). */
-  async rewindThread(workspaceId: string, projectIdOrSlug: string, threadId: string, messageId: string, mode: ThreadRewindMode): Promise<RewindResult> {
+  async rewindThread(workspaceId: string, projectIdOrSlug: string, threadId: string, messageId: string, mode: ThreadRewindMode, by?: string): Promise<RewindResult> {
     const { thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
     const messages = await this.sessionMessages(thread.sessionId)
     try {
-      return { ok: true, thread: await this.runner.rewindThread(workspaceId, projectIdOrSlug, threadId, messageId, mode, messages as unknown as RewindMessage[]) }
+      return { ok: true, thread: await this.runner.rewindThread(workspaceId, projectIdOrSlug, threadId, messageId, mode, messages as unknown as RewindMessage[], by) }
     } catch (error) {
       if (error instanceof RewindRefusal) return { ok: false, code: error.code, message: error.message }
       throw error

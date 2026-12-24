@@ -85,7 +85,7 @@ export function processEvent(
       return handleMessagesTruncated(state, event)
 
     case 'messages_restored':
-      return { state: { ...state, streaming: null }, effects: [{ type: 'refresh_session', sessionId: event.sessionId }] }
+      return { state: { ...state, streaming: null }, effects: [{ type: 'refresh_session', sessionId: event.sessionId }, ...(event.prompt ? [{ type: 'take_back_input' as const, text: event.prompt }] : [])] }
 
     case 'retry':
       return handleRetry(state, event)
