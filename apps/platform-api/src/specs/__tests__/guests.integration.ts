@@ -1036,7 +1036,14 @@ describe('comments, mentions, notifications', () => {
     expect(sent!.text).toContain('Lena Lead')
     expect(sent!.text).toContain(c.orgA.name)
     for (const t of ['Between us only', SECRET, 'Shop ', s.key]) expect({ t, inMail: `${sent!.subject}\n${sent!.text}`.includes(t) }).toEqual({ t, inMail: false })
-    for (let i = 0; i < 3; i++) await w.call(P.lead, 'POST', `${org()}/spec-projects/${s.projectId}/guest-invitations/${made.body.guest.id}/resend`).then(async (r) => expect(r.status).toBe(200)).then(mail)
+    const emailed = [made.body.emailed]
+    for (let i = 0; i < 3; i++) {
+      const resent = await w.call(P.lead, 'POST', `${org()}/spec-projects/${s.projectId}/guest-invitations/${made.body.guest.id}/resend`)
+      expect(resent.status).toBe(200)
+      emailed.push(resent.body.emailed)
+      await mail()
+    }
+    expect(emailed).toEqual([true, true, true, false]) // who invites is told to send the fourth link themselves
     const [{ n }] = (await w.t.admin`select count(*)::int as n from email_outbox where to_address = ${email} and status = 'sent'`) as [{ n: number }]
     expect(n).toBe(3)
     // who invited hears that they came

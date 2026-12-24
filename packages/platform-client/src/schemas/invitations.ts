@@ -31,6 +31,8 @@ export const InvitationWithLink = z.strictObject({
   invitation: Invitation,
   /** Give it to the invited person; it is shown once (only the token's hash is stored). */
   acceptUrl: z.string().max(2600),
+  /** Whether an email with the link goes out: not to an address that got three of them in a day, or whose mail came back. Absent from an older server. */
+  emailed: z.boolean().optional(),
 })
 
 export const InvitationsPage = Page(Invitation)

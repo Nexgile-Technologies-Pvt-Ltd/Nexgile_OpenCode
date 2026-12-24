@@ -83,7 +83,7 @@ type Dialog =
   | { kind: 'last-day'; member: Member }
   | { kind: 'leave' }
   | { kind: 'revoke'; invitation: InvitationSummary }
-  | { kind: 'link'; email: string; acceptUrl: string }
+  | { kind: 'link'; email: string; acceptUrl: string; emailed: boolean }
 
 export default function MembersPage() {
   const { t, i18n } = useTranslation()
@@ -309,8 +309,8 @@ export default function MembersPage() {
       className: 'col-span-full text-right',
       cell: i => (
         <div className="flex flex-wrap justify-end gap-2 max-lg:mt-2 max-lg:[&_button]:flex-1">
-          <ResendButton invitation={i} onResent={(acceptUrl) => {
-            setDialog({ kind: 'link', email: i.email, acceptUrl })
+          <ResendButton invitation={i} onResent={(acceptUrl, emailed) => {
+            setDialog({ kind: 'link', email: i.email, acceptUrl, emailed })
             void invitationList.refresh()
           }} onRefused={refused} />
           <SecondaryButton onClick={() => setDialog({ kind: 'revoke', invitation: i })} aria-label={t('web.settings.invitations.revokeOf', { email: i.email })}>
@@ -419,7 +419,7 @@ export default function MembersPage() {
       )}
 
       {dialog?.kind === 'invite' && <InviteDialog onClose={closeDialog} onInvited={() => void invitationList.refresh()} />}
-      {dialog?.kind === 'link' && <LinkDialog email={dialog.email} acceptUrl={dialog.acceptUrl} onClose={closeDialog} />}
+      {dialog?.kind === 'link' && <LinkDialog email={dialog.email} acceptUrl={dialog.acceptUrl} emailed={dialog.emailed} onClose={closeDialog} />}
       {dialog?.kind === 'leave' && <LeaveOrgDialog org={org} userId={userId} onClose={closeDialog} />}
       {dialog?.kind === 'pass-on' && (
         <PassOnDialog client={platform} orgId={org.orgId} project={null} from={dialog.member.userId} name={displayName(dialog.member)} mode="pass" onClose={() => setDialog(null)} onDone={left.refresh} />
@@ -498,7 +498,7 @@ export default function MembersPage() {
 }
 
 /** Resend: a new link (the old one stops working), shown in a dialog to copy. One request at a time. */
-function ResendButton({ invitation, onResent, onRefused }: { invitation: InvitationSummary; onResent(acceptUrl: string): void; onRefused(error: unknown): void }) {
+function ResendButton({ invitation, onResent, onRefused }: { invitation: InvitationSummary; onResent(acceptUrl: string, emailed: boolean): void; onRefused(error: unknown): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const [busy, setBusy] = useState(false)
@@ -513,7 +513,7 @@ function ResendButton({ invitation, onResent, onRefused }: { invitation: Invitat
         running.current = true
         setBusy(true)
         platform.call('orgs.invitations.resend', { params: { orgId: org.orgId, invitationId: invitation.id } })
-          .then(answer => onResent(answer.acceptUrl), onRefused)
+          .then(answer => onResent(answer.acceptUrl, answer.emailed !== false), onRefused)
           .finally(() => {
             running.current = false
             setBusy(false)
@@ -546,13 +546,13 @@ function InvitationLink({ acceptUrl }: { acceptUrl: string }) {
 }
 
 /** A resent invitation's new link. */
-function LinkDialog({ email, acceptUrl, onClose }: { email: string; acceptUrl: string; onClose(): void }) {
+function LinkDialog({ email, acceptUrl, emailed, onClose }: { email: string; acceptUrl: string; emailed: boolean; onClose(): void }) {
   const { t } = useTranslation()
   return (
     <SettingsDialog
       name="invitation-link"
       title={t('web.settings.invitations.resentTitle')}
-      description={<p>{t('web.settings.invitations.resent', { email })}</p>}
+      description={<p>{t(emailed ? 'web.settings.invitations.resent' : 'web.settings.invitations.resentWithoutEmail', { email })}</p>}
       onClose={onClose}
       onSubmit={onClose}
       wide
@@ -576,7 +576,7 @@ function InviteDialog({ onClose, onInvited }: { onClose(): void; onInvited(): vo
   const [busy, setBusy] = useState(false)
   const [held, setHeld] = useState(0)
   const [problem, setProblem] = useState<MembersProblem | null>(null)
-  const [sent, setSent] = useState<{ email: string; acceptUrl: string } | null>(null)
+  const [sent, setSent] = useState<{ email: string; acceptUrl: string; emailed: boolean } | null>(null)
   const emailRef = useRef<HTMLInputElement>(null)
 
   const holding = held > 0
@@ -607,7 +607,7 @@ function InviteDialog({ onClose, onInvited }: { onClose(): void; onInvited(): vo
       errors.show()
       emailRef.current?.focus()
     } else if (outcome.kind === 'invited') {
-      setSent({ email: outcome.invitation.email, acceptUrl: outcome.acceptUrl })
+      setSent({ email: outcome.invitation.email, acceptUrl: outcome.acceptUrl, emailed: outcome.emailed })
       onInvited()
     } else if (outcome.kind === 'failed') {
       setProblem(outcome.problem)
@@ -622,7 +622,7 @@ function InviteDialog({ onClose, onInvited }: { onClose(): void; onInvited(): vo
       <SettingsDialog
         name="invite"
         title={t('web.settings.members.inviteTitle', { org: org.name })}
-        description={<p>{t('web.settings.members.invited', { email: sent.email })}</p>}
+        description={<p>{t(sent.emailed ? 'web.settings.members.invited' : 'web.settings.members.invitedWithoutEmail', { email: sent.email })}</p>}
         onClose={onClose}
         onSubmit={onClose}
         wide

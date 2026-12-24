@@ -23,7 +23,7 @@ import { InvitationLinkField, InviteGuestDialog, type InviteFrom } from './Invit
 import { BLOCKED_KEYS, grantInSentence, grantsFor, guestName, guestsProblem, toConfirm, type GuestsProblem } from './model'
 
 type Loaded = { status: 'loading' } | { status: 'ready'; value: ProjectGuestsAnswer } | { status: 'error'; error: unknown }
-type Asked = { kind: 'invite' } | { kind: 'link'; email: string; acceptUrl: string } | { kind: 'revoke'; entry: GuestEntry } | { kind: 'end'; entry: GuestEntry; grantId: string; title: string } | { kind: 'sees'; person: { userId: string; name: string } }
+type Asked = { kind: 'invite' } | { kind: 'link'; email: string; acceptUrl: string; emailed: boolean } | { kind: 'revoke'; entry: GuestEntry } | { kind: 'end'; entry: GuestEntry; grantId: string; title: string } | { kind: 'sees'; person: { userId: string; name: string } }
 
 export interface ProjectGuestsProps {
   orgId: string
@@ -132,7 +132,7 @@ export function ProjectGuests({ orgId, projectId, from, client = platform }: Pro
           onResend={entry =>
             void run(async () => {
               const answer = await client.call('specs.guests.resend', { params: { orgId, projectId, invitationId: entry.id } })
-              if (answer.result === 'invited') setAsked({ kind: 'link', email: entry.email ?? '', acceptUrl: answer.acceptUrl })
+              if (answer.result === 'invited') setAsked({ kind: 'link', email: entry.email ?? '', acceptUrl: answer.acceptUrl, emailed: answer.emailed !== false })
               return null
             })
           }
@@ -144,7 +144,7 @@ export function ProjectGuests({ orgId, projectId, from, client = platform }: Pro
       {asked?.kind === 'invite' && value && <InviteGuestDialog orgId={orgId} projectId={projectId} from={from} allowedDomains={value.allowedDomains} client={client} onClose={close} onInvited={() => void load()} />}
       {asked?.kind === 'sees' && <SeesDialog client={client} orgId={orgId} projectId={projectId} person={asked.person} onClose={close} />}
       {asked?.kind === 'link' && (
-        <SettingsDialog name="guest-link" title={t('web.settings.invitations.resentTitle')} description={<p>{t('web.settings.invitations.resent', { email: asked.email })}</p>} wide onClose={close} onSubmit={close} actions={<SecondaryButton type="submit">{t('web.settings.members.done')}</SecondaryButton>}>
+        <SettingsDialog name="guest-link" title={t('web.settings.invitations.resentTitle')} description={<p>{t(asked.emailed ? 'web.settings.invitations.resent' : 'web.settings.invitations.resentWithoutEmail', { email: asked.email })}</p>} wide onClose={close} onSubmit={close} actions={<SecondaryButton type="submit">{t('web.settings.members.done')}</SecondaryButton>}>
           <InvitationLinkField acceptUrl={asked.acceptUrl} />
         </SettingsDialog>
       )}

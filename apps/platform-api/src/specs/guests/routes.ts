@@ -25,6 +25,7 @@ import { ODDITIES_FLAG } from '../open-points/oddities.ts'
 import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
 import { areasOn } from '../areas/reach.ts'
 import { getGuestDocument, listGuestDocuments, readGuestOrgs } from './documents.ts'
+import { invitationEmailGoesOut } from '../../notifications/email/invitation-limit.ts'
 import { countInvitation } from './invitation-quota.ts'
 import { guestAcceptUrl, sendInvitation } from './notices.ts'
 import { acceptInvitation, confirmGrants, endGrant, endGuests, findOpenInvitation, inviteGuest, lookupInvitation, resendInvitation, revokeInvitation, updateGrant, updateGuestSettings, type GuestsEnv, type Invited } from './service.ts'
@@ -52,7 +53,8 @@ export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
     ctx.responseHeaders.set('Cache-Control', 'no-store')
     if (made.result === 'invited') await sendInvitation(notices, tx, made)
     const guest = await guestEntry(tx, made.id, projectId, deps.now())
-    return made.result === 'added' ? { result: 'added', guest } : { result: 'invited', guest, acceptUrl: guestAcceptUrl(notices.publicUrl, made.token) }
+    if (made.result === 'added') return { result: 'added', guest }
+    return { result: 'invited', guest, acceptUrl: guestAcceptUrl(notices.publicUrl, made.token), emailed: guest.email !== null && (await invitationEmailGoesOut(deps.db, guest.email, deps.now())) }
   }
 
   const opened = async (token: string) => {

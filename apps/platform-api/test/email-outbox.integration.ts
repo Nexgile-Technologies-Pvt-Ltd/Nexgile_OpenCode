@@ -321,15 +321,29 @@ describe('invitations', () => {
     const email = uniqueEmail('popular', 'elsewhere.test')
     const created = await w.call(owner, 'POST', `/api/v1/orgs/${A()}/invitations`, { email, role: 'viewer' })
     expect((await run()).sent).toBe(1)
+    const emailed = [created.body.emailed]
     for (let i = 0; i < 3; i += 1) {
       minutes(5)
-      expect((await w.call(owner, 'POST', `/api/v1/orgs/${A()}/invitations/${created.body.invitation.id}/resend`)).status).toBe(200)
+      const resent = await w.call(owner, 'POST', `/api/v1/orgs/${A()}/invitations/${created.body.invitation.id}/resend`)
+      expect(resent.status).toBe(200)
+      emailed.push(resent.body.emailed)
       await run()
     }
+    // Whoever invites is told what the sender does: the fourth link has to reach the person another way.
+    expect(emailed).toEqual([true, true, true, false])
     const rows = await outbox()
     expect(rows.map((r) => r.status)).toEqual(['sent', 'sent', 'sent', 'cancelled'])
     expect(rows[3]!.last_error).toBe('daily_invitation_limit')
     expect(provider.to(email)).toHaveLength(3)
+  })
+
+  test('inviting an address whose mail came back says that no email goes out', async () => {
+    const email = uniqueEmail('bounced', 'elsewhere.test')
+    await w.t.admin`insert into email_suppressions (address_hash, reason) values (${addressHash(email)}, 'bounce')`
+    const created = await w.call(ctx.members.A.owner, 'POST', `/api/v1/orgs/${A()}/invitations`, { email, role: 'viewer' })
+    expect(created.status).toBe(201)
+    expect(created.body.emailed).toBe(false)
+    expect(await run()).toMatchObject({ sent: 0, suppressed: 1 })
   })
 })
 

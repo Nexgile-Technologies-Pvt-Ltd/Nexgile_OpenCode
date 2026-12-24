@@ -132,8 +132,8 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
     return (
       <SettingsDialog
         name="invite-guest"
-        title={t(result.result === 'invited' ? 'specs.guests.invite.sentTitle' : 'specs.guests.invite.addedTitle')}
-        description={<p>{t(result.result === 'invited' ? 'specs.guests.invite.sent' : 'specs.guests.invite.added', { email: email.trim() })}</p>}
+        title={t(result.result === 'invited' ? (result.emailed === false ? 'specs.guests.invite.madeTitle' : 'specs.guests.invite.sentTitle') : 'specs.guests.invite.addedTitle')}
+        description={<p>{t(result.result === 'invited' ? (result.emailed === false ? 'specs.guests.invite.made' : 'specs.guests.invite.sent') : 'specs.guests.invite.added', { email: email.trim() })}</p>}
         wide
         onClose={onClose}
         onSubmit={onClose}

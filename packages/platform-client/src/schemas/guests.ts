@@ -199,10 +199,10 @@ export const InviteGuestBody = z
   .refine((b) => !b.withArea || (b.documentIds !== undefined && b.role !== 'approver'), { path: ['withArea'], message: 'is for features, to read or to comment' })
 export type InviteGuestBody = z.infer<typeof InviteGuestBody>
 
-/** `added`: the person is a guest already and sees it now. `invited`: `acceptUrl` is the link the email carries too. */
+/** `added`: the person is a guest already and sees it now. `invited`: `acceptUrl` is the link; `emailed` as with a member's invitation. */
 export const InviteGuestResult = z.discriminatedUnion('result', [
   z.strictObject({ result: z.literal('added'), guest: GuestEntry }),
-  z.strictObject({ result: z.literal('invited'), guest: GuestEntry, acceptUrl: z.string().max(2048) }),
+  z.strictObject({ result: z.literal('invited'), guest: GuestEntry, acceptUrl: z.string().max(2048), emailed: z.boolean().optional() }),
 ])
 export type InviteGuestResult = z.infer<typeof InviteGuestResult>
 

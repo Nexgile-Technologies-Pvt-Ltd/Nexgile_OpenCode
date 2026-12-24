@@ -1559,6 +1559,9 @@
                     "acceptUrl": {
                       "type": "string",
                       "maxLength": 2600
+                    },
+                    "emailed": {
+                      "type": "boolean"
                     }
                   },
                   "required": [

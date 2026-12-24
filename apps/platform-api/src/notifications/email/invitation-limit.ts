@@ -1,0 +1,32 @@
+/**
+ * Invitation emails (PLT-12): an address gets at most {@link INVITATION_EMAILS_PER_DAY} a day, from all organisations
+ * together, and none once mail to it came back. The sender holds to it when an email's turn comes; whoever invites hears
+ * it at once, since the invitation itself is made and its link has to reach the person another way.
+ */
+import type { Db, Tx } from '@nexgile/db'
+import type { NotificationType } from '../catalogue.ts'
+import { suppressionOf } from './suppressions.ts'
+
+export const INVITATION_EMAILS_PER_DAY = 3
+const TEMPLATES = ['invitation.received', 'guest.invitation_received'] as const satisfies readonly NotificationType[]
+const DAY = 86_400_000
+
+/** The invitations by email, to become a member or a guest (SGN-2): both count together. */
+export const isInvitationEmail = (type: NotificationType): boolean => (TEMPLATES as readonly NotificationType[]).includes(type)
+
+/** The invitation emails an address got in the last day. */
+export async function invitationEmailsSent(tx: Tx, address: string, now: number): Promise<number> {
+  const [row] = await tx.named('email.invitation_count')<{ n: number }>`
+    select count(*)::int as n from email_outbox
+    where template in (${TEMPLATES[0]}, ${TEMPLATES[1]}) and to_address = ${address} and created_at > ${new Date(now - DAY)} and status = 'sent'`
+  return row?.n ?? 0
+}
+
+/** Whether the email of an invitation made now goes out. Not why: that is about the person invited, or other organisations. */
+export function invitationEmailGoesOut(db: Db, address: string, now: number): Promise<boolean> {
+  return db.system('email.send', async (tx) => {
+    const suppressed = await suppressionOf(tx, address)
+    if (suppressed === 'bounce' || suppressed === 'complaint') return false
+    return (await invitationEmailsSent(tx, address, now)) < INVITATION_EMAILS_PER_DAY
+  }, { name: 'email.invitation_goes_out' })
+}

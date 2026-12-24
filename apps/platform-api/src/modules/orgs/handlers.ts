@@ -50,6 +50,7 @@ import { cut } from '../identity/store.ts'
 import { requireRecentAuth } from '../identity/recent-auth.ts'
 import { sessionOf } from '../identity/sessions.ts'
 import { acceptUrl, invitationTokenHash } from './invitation-token.ts'
+import { invitationEmailGoesOut } from '../../notifications/email/invitation-limit.ts'
 import { notifyInvitation, notifyMemberJoined, notifyOrgDeletionScheduled } from '../../notifications/producers.ts'
 import { createOrgDeletionRequest } from '../../privacy/requests.ts'
 import { membershipEnd } from './ending.ts'
@@ -178,9 +179,10 @@ export function orgHandlers(
     }
   }
 
-  const withLink = (r: { invitation: InvitationRow; token: string }) => ({
+  const withLink = async (r: { invitation: InvitationRow; token: string }) => ({
     invitation: invitationJson(r.invitation, deps.now()),
     acceptUrl: acceptUrl(config.publicUrl, r.token),
+    emailed: await invitationEmailGoesOut(deps.db, r.invitation.email, deps.now()),
   })
 
   /** PLT-12: the invitation email, in the transaction that made the invitation (or its new token). */

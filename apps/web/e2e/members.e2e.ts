@@ -127,6 +127,16 @@ test('role change, remove, resend and revoke take effect on the server and in th
   const newLookup = await page.request.post('/api/v1/invitations/lookup', { headers: await csrf(page), data: { token: tokenOf(newLink) }, failOnStatusCode: false })
   expect(newLookup.status(), 'the new link works').toBe(200)
 
+  // Once the address got its emails of the day, the dialog says to send the link by hand
+  await page.route('**/invitations/*/resend', async (route) => {
+    const answer = await route.fetch()
+    await route.fulfill({ response: answer, json: { ...await answer.json(), emailed: false } })
+  })
+  await firstRow.getByRole('button', { name: en('web.settings.invitations.resendOf', { email: first.invitation.email }) }).click()
+  await expect(linkDialog).toContainText(en('web.settings.invitations.resentWithoutEmail', { email: first.invitation.email }))
+  await linkDialog.getByRole('button', { name: en('web.settings.members.done') }).click()
+  await page.unroute('**/invitations/*/resend')
+
   // Revoke the second
   const secondRow = invitationsTable(page).locator(`tr[data-row-key="${second.invitation.id}"]`)
   await secondRow.getByRole('button', { name: en('web.settings.invitations.revokeOf', { email: second.invitation.email }) }).click()

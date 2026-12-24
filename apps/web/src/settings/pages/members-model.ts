@@ -130,7 +130,7 @@ export function sortInvitations(items: readonly InvitationSummary[]): Invitation
 export type InviteOutcome =
   | { kind: 'invalid'; fault: EmailFault }
   | { kind: 'busy' }
-  | { kind: 'invited'; invitation: InvitationSummary; acceptUrl: string }
+  | { kind: 'invited'; invitation: InvitationSummary; acceptUrl: string; emailed: boolean }
   | { kind: 'failed'; problem: MembersProblem }
   /** A 401: the session signs the tab in again; the form shows nothing. */
   | { kind: 'handled' }
@@ -171,7 +171,7 @@ export class InviteForm {
     this.busy = true
     try {
       const answer = await this.deps.client.call('orgs.invitations.create', { params: { orgId: this.deps.orgId }, body: { email: values.email.trim(), role: values.role } })
-      return { kind: 'invited', invitation: answer.invitation, acceptUrl: answer.acceptUrl }
+      return { kind: 'invited', invitation: answer.invitation, acceptUrl: answer.acceptUrl, emailed: answer.emailed !== false }
     } catch (error) {
       if (isHandledBySession(error)) return { kind: 'handled' }
       const problem = membersProblem(error)

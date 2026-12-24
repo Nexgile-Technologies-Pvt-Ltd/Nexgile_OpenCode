@@ -208,6 +208,16 @@ describe('InviteForm', () => {
     expect(requests[0]!.headers['x-csrf-token']).toBe('csrf-token-1')
   })
 
+  test('an address that gets no more emails is invited all the same, and the dialog is told', async () => {
+    const answers = [{ emailed: false }, { emailed: true }, {}]
+    const { client } = inviteClient(() => ({ status: 201, body: { invitation: invitation(), acceptUrl: ACCEPT_URL, ...answers.shift() } }))
+    const form = new InviteForm({ client, orgId: IDS.acme })
+    const invite = () => form.submit({ email: 'new-0a1b2c3d@example.test', role: 'editor' })
+    expect(await invite()).toMatchObject({ kind: 'invited', acceptUrl: ACCEPT_URL, emailed: false })
+    expect(await invite()).toMatchObject({ kind: 'invited', emailed: true })
+    expect(await invite()).toMatchObject({ kind: 'invited', emailed: true }) // an older server does not say
+  })
+
   test('the email is sent trimmed', async () => {
     const { client, requests } = inviteClient(() => ({ status: 201, body: { invitation: invitation(), acceptUrl: ACCEPT_URL } }))
     await new InviteForm({ client, orgId: IDS.acme }).submit({ email: '  new-0a1b2c3d@example.test ', role: 'viewer' })

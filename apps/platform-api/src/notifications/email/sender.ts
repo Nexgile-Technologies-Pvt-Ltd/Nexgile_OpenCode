@@ -30,6 +30,7 @@ import { guestReceives } from '../guests.ts'
 import { partMayReceive } from '../parts.ts'
 import type { NotificationMetrics } from '../metrics.ts'
 import { channelEnabled, preferencesFor, uuidArray } from '../preferences.ts'
+import { INVITATION_EMAILS_PER_DAY, invitationEmailsSent, isInvitationEmail } from './invitation-limit.ts'
 import { EmailPermanentError, EmailTransientError, errorText, type EmailProvider } from './provider.ts'
 import { suppressionOf, suppressIn } from './suppressions.ts'
 import { TemplateLinkError } from './templates/html.ts'
@@ -40,7 +41,7 @@ import { emailTranslator, type EmailDetail, type RenderContext, type RenderedEma
 export const EMAIL_LIMITS = {
   perRecipientPerHour: 20,
   perOrgPerHour: 1000,
-  invitationsPerAddressPerDay: 3,
+  invitationsPerAddressPerDay: INVITATION_EMAILS_PER_DAY,
   maxAttempts: 8,
   /** How long a claimed row is this worker's before another may claim it again. */
   leaseMs: 60_000,
@@ -110,11 +111,7 @@ interface OrgInfo {
   detail: EmailDetail
 }
 
-/** The invitations by email, to become a member or a guest (SGN-2): one address gets a few a day of both together. */
-const INVITATIONS: ReadonlySet<NotificationType> = new Set(['invitation.received', 'guest.invitation_received'])
-
 const HOUR = 3_600_000
-const DAY = 86_400_000
 
 /** PLT-02's backoff after attempt `n` (1 for the first), or the provider's own wait. */
 export function retryDelayMs(attempt: number, retryAfterSeconds?: number): number {
@@ -226,7 +223,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         if (!decision.allow && !(await partMayReceive(tx, row.user_id, type, payload))) return { ok: false, status: 'cancelled', reason: 'no_access' }
       }
     }
-    if (INVITATIONS.has(type)) {
+    if (isInvitationEmail(type)) {
       const p = data as { invitationId?: string; acceptUrl?: string }
       const table = type === 'invitation.received' ? tx.fragment`invitations` : tx.fragment`guest_invitations`
       const [inv] = await tx.named('email.invitation')<{ open: boolean; token_hash: Uint8Array }>`
@@ -245,11 +242,8 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
   async function limitOf(row: OutboxRow, type: NotificationType, now: Date): Promise<{ cancel: string } | { later: Date; digest: boolean } | null> {
     const spec = notificationTypeSpec(type)
     return system('email.limits', async (tx) => {
-      if (INVITATIONS.has(type)) {
-        const [r] = await tx.named('email.invitation_count')<{ n: number }>`
-          select count(*)::int as n from email_outbox
-          where template in ('invitation.received', 'guest.invitation_received') and to_address = ${row.to_address} and created_at > ${new Date(now.getTime() - DAY)} and status = 'sent'`
-        if ((r?.n ?? 0) >= limits.invitationsPerAddressPerDay) return { cancel: 'daily_invitation_limit' }
+      if (isInvitationEmail(type)) {
+        if ((await invitationEmailsSent(tx, row.to_address, now.getTime())) >= limits.invitationsPerAddressPerDay) return { cancel: 'daily_invitation_limit' }
       }
       if (row.user_id && !spec.mandatory) {
         const [r] = await tx.named('email.recipient_count')<{ n: number; first: Date | null }>`
