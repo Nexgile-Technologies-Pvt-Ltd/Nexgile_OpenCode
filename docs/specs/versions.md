@@ -58,7 +58,7 @@ is named to nobody (AGT-2.4).
 ## Compare
 
 **Compare** shows two versions of a document, or a version and the current text, in two views of the same changes:
-**As the document** (removed blocks struck through, added blocks marked) and **Line by line** (removed lines on the
+**As the document** (removed blocks struck through, added blocks marked; of a list or a table only the lines that differ) and **Line by line** (removed lines on the
 left, added lines on the right, with their line numbers). Only the parts that changed are shown; **Previous change**
 and **Next change** move between them. Changes are marked with `-` and `+` and read out as "Removed" and "Added", not
 by colour alone. Above it, the number of lines added, removed and changed. From the newest version, when nobody has

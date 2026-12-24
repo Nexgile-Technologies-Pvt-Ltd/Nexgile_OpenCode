@@ -22,6 +22,32 @@ describe('the model', () => {
     ])
   })
 
+  test('marked blocks of a list: only the criterion that changed is marked, in its place among those that did not', () => {
+    const [first, last] = ['1. WHEN a shopper pays THEN it is booked', '3. WHILE it waits it is shown']
+    const [before, after] = ['2. IF the bank refuses it', '2. IF the bank refuses it, within 2 minutes']
+    const hunk = {
+      ...compare().hunks[0]!,
+      from: { startLine: 8, lineCount: 4, blocks: [`${first}\n${before}\n${last}\n`] },
+      to: { startLine: 9, lineCount: 4, blocks: [`${first}\n${after}\n${last}\n`] },
+      lines: [
+        { kind: 'same' as const, oldNo: 8, newNo: 9, text: first! },
+        { kind: 'removed' as const, oldNo: 9, text: before! },
+        { kind: 'added' as const, newNo: 10, text: after! },
+        { kind: 'same' as const, oldNo: 10, newNo: 11, text: last! },
+        { kind: 'same' as const, oldNo: 11, newNo: 12, text: '' },
+      ],
+    }
+    expect(markedBlocks(hunk)).toEqual([
+      { change: 'same', text: first!, line: 9 },
+      { change: 'removed', text: before!, line: 9 },
+      { change: 'added', text: after!, line: 10 },
+      { change: 'same', text: last!, line: 11 },
+    ])
+    const html = render(createElement(CompareBody, { compare: compare({ hunks: [hunk] }), onBack: noop }))
+    expect(html.match(/<del[^>]*>[^<]*/g)?.join('')).toEndWith(before!)
+    expect(textOf(html)).toContain(`${first} - Removed ${before} + Added ${after} ${last}`)
+  })
+
   test('side-by-side rows pair a removed line with the added one in its place', () => {
     const rows = hunkRows(compare().hunks[0]!)
     expect(rows[0]).toMatchObject({ kind: 'changed', left: { text: 'The shopper pays by card.' }, right: { text: 'The shopper pays by card or by bank transfer.' } })

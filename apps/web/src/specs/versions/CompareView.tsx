@@ -165,6 +165,14 @@ export function RenderedHunk({ hunk }: { hunk: VersionCompareHunk }) {
   return (
     <div className="flex flex-col gap-1">
       {markedBlocks(hunk).map((block, i) => {
+        if (block.change === 'same') {
+          return (
+            <div key={i} className="flex gap-1 px-1" data-compare-block="same">
+              <Gutter change="same" side="right" />
+              <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-label-sm">{block.text}</p>
+            </div>
+          )
+        }
         const Tag = block.change === 'removed' ? 'del' : 'ins'
         return (
           <div key={i} className={`flex gap-1 rounded px-1 ${block.change === 'removed' ? 'bg-destructive/10' : 'bg-accent/10'}`} data-compare-block={block.change}>
