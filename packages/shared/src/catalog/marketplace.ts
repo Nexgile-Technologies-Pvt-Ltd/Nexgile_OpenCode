@@ -73,13 +73,15 @@ export async function searchMcpMarketplace(
     for (const registry of registries) {
       if (registry.status.kind === 'marketplace' || registry.status.kind === 'live' || !registry.status.enabled) continue;
       const mcp = registry.entries.filter((e): e is McpCatalogEntry => e.kind === 'mcp');
-      if (mcp.length === 0 && !registry.status.error) continue;
+      // A file with no entry that can be read is as good as one that did not load
+      const error = registry.status.error ?? (registry.entries.length === 0 ? registry.status.skipped?.reasons.join('; ') : undefined);
+      if (mcp.length === 0 && !error) continue;
       sources.push({
         id: registry.status.id,
         name: registry.status.name,
         kind: registry.status.builtin ? 'curated' : 'registry',
-        state: registry.status.error && !registry.status.fromCache && registry.entries.length === 0 ? 'error' : 'ok',
-        ...(registry.status.error ? { error: registry.status.error } : {}),
+        state: error && !registry.status.fromCache && registry.entries.length === 0 ? 'error' : 'ok',
+        ...(error ? { error } : {}),
         ...(registry.status.fromCache ? { fromCache: true } : {}),
       });
       for (const entry of mcp) {

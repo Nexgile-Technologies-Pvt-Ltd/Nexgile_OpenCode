@@ -53,6 +53,7 @@ import type {
   MarketplacesView,
 } from '@nexgile/shared/catalog/types'
 import type { PluginInstallResult } from '@nexgile/shared/plugins/types'
+import { registryStatusText } from './registry-status-text'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -215,12 +216,7 @@ function RegistryRow({ registry, onChanged }: { registry: CatalogRegistryStatus;
   const origin = registry.builtin
     ? t('settings.directory.builtinRegistry')
     : registry.url ?? ''
-  // Live MCP registries (MCP-01) are searched in the MCP marketplace, not loaded whole
-  const status = registry.kind === 'live'
-    ? t('settings.directory.liveRegistry')
-    : registry.error
-      ? (registry.fromCache ? t('settings.directory.registryCached', { error: registry.error }) : t('settings.directory.registryError', { error: registry.error }))
-      : t('settings.directory.registryEntries', { count: registry.entryCount })
+  const status = registryStatusText(registry, t)
 
   return (
     <div className="flex items-center">

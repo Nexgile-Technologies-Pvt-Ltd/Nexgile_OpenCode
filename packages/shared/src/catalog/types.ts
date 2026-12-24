@@ -201,6 +201,8 @@ export interface CatalogRegistryStatus {
   entryCount: number;
   /** Last fetch error; entries then come from the cached copy if there is one */
   error?: string;
+  /** The file was read, but these entries of it are not in the directory; `reasons` has the first three */
+  skipped?: { count: number; reasons: string[] };
   fromCache?: boolean;
   fetchedAt?: number;
 }

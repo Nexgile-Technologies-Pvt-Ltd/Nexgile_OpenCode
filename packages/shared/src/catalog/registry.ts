@@ -352,7 +352,7 @@ async function loadRegistry(config: CatalogRegistryConfig, managed: boolean, con
       // The cache only helps offline
     }
     return {
-      status: { ...status, entryCount: document.entries.length, fetchedAt, error: errors.length > 0 ? `${errors.length} entries skipped: ${errors.slice(0, 3).join('; ')}` : undefined },
+      status: { ...status, entryCount: document.entries.length, fetchedAt, ...(errors.length > 0 ? { skipped: { count: errors.length, reasons: errors.slice(0, 3) } } : {}) },
       entries: document.entries,
     };
   } catch (e) {

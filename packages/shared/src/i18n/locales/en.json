@@ -5820,6 +5820,7 @@
   "settings.directory.registryError": "Could not load: {{error}}",
   "settings.directory.registryName": "Registry name",
   "settings.directory.registryNamePlaceholder": "Name",
+  "settings.directory.registrySkipped": "Skipped entries: {{count}} ({{reasons}})",
   "settings.directory.registryUrl": "Registry URL",
   "settings.directory.registryUrlPlaceholder": "https://example.com/registry.json",
   "settings.directory.remove": "Remove",

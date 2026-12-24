@@ -108,7 +108,10 @@ describe('registries (KR-120)', () => {
     registries = await loadCatalogRegistries({ configDir });
     const acme = registries.find(r => r.status.id === 'acme')!;
     expect(acme.entries.map(e => e.id)).toEqual(['standup', 'acme-docs', 'acme-status']);
-    expect(acme.status.error).toContain('1 entries skipped');
+    // Three of its four entries are there: it did load, and says which one is missing and why
+    expect(acme.status.error).toBeUndefined();
+    expect(acme.status.entryCount).toBe(3);
+    expect(acme.status.skipped).toEqual({ count: 1, reasons: [expect.any(String)] });
 
     setCatalogRegistryEnabled(BUILTIN_REGISTRY_ID, false, configDir);
     registries = await loadCatalogRegistries({ configDir });
