@@ -246,7 +246,8 @@ test('workstream files are uploaded to the workspace and listed; a 20 MB file is
   await chooseFiles(page, () => addFiles.click(), [{ name: 'second.md', mimeType: 'text/markdown', buffer: Buffer.from('# Second\n') }])
   await expect(toasts(page).filter({ hasText: 'Added 1 file' })).toBeVisible()
   await expect(library.getByText('second.md', { exact: true })).toBeVisible()
-  expect(added().filter(name => name.endsWith('/second.md'))).toHaveLength(1)
+  // The Library's copies are the only ones: each upload is gone once it was copied
+  await expect.poll(added).toEqual([])
   // Add folder… asks for a folder of the workspace, since the browser uploads files only
   writeFileSync(join(folder, 'notes.txt'), 'kept with the workstream\n')
   await library.getByRole('button', { name: /^Add folder/ }).click()

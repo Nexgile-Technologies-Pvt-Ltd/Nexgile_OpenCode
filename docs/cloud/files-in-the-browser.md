@@ -93,6 +93,9 @@ there the 11.7 MB limit stays.
 3. **Adding it to the workspace**: storage checks the size, type and hash; the runner then copies the file into the
    workspace's `.nexgile/uploads/` folder, checks the hash again, and the copy in storage is deleted.
 
+What a project's Library takes in is kept once: the Library copies the file, and the upload in `.nexgile/uploads/` is
+deleted. A file uploaded for a chat or for the editor stays there, since the chat refers to it by its path.
+
 **Cancel** stops the upload until the runner starts copying it; nothing is added to the workspace. The app also tells the
 platform, which deletes whatever reached storage and frees the upload's place at once, so it no longer counts toward the 4
 in flight. The same happens when an upload fails on the way (a refused or unanswered request, a stored copy that does not

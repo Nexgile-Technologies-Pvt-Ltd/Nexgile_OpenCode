@@ -133,6 +133,7 @@ export {
   restoreProjectLibraryVersion,
   fileDigest,
 } from './library.ts';
+export { WORKSPACE_UPLOADS_DIR } from './workspace-uploads.ts';
 export type {
   LibraryItem,
   LibraryItemKind,

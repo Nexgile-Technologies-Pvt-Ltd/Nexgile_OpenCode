@@ -50,6 +50,7 @@ import {
   libraryPickTooBigMessage,
   libraryTooManyFilesMessage,
 } from './library-limits.ts';
+import { isWorkspaceUpload, releaseWorkspaceUpload } from './workspace-uploads.ts';
 
 const MB = 1024 * 1024;
 
@@ -675,15 +676,30 @@ export interface AddLibraryFilesResult {
   failed: { name: string; reason: string }[];
 }
 
-/** **Add files…**: copies each picked file in under a free name, remembering its original. */
+/** What a file's entry remembers of its original. An upload has none: the original is on the person's own computer. */
+function originalOf(
+  workspaceRootPath: string,
+  file: { path: string; size: number; mtimeMs: number },
+): Pick<LibraryItem, 'source' | 'sourceSize' | 'sourceMtimeMs'> {
+  if (isWorkspaceUpload(workspaceRootPath, file.path)) return {};
+  return { source: file.path, sourceSize: file.size, sourceMtimeMs: file.mtimeMs };
+}
+
+/**
+ * **Add files…**: copies each picked file in under a free name, remembering its original. A file
+ * uploaded from the browser is given up once it is copied, unless `keepUploads` says that the
+ * caller may still fail and be asked again with the same files.
+ */
 export function addProjectLibraryFiles(
   workspaceRootPath: string,
   projectSlug: string,
   paths: readonly string[],
+  options: { keepUploads?: boolean } = {},
 ): AddLibraryFilesResult {
   const files = checkFilePick(paths);
   const { dir, library } = settled(workspaceRootPath, projectSlug);
   const addedIds: string[] = [];
+  const copied: string[] = [];
   const failed: { name: string; reason: string }[] = [];
   for (const file of files) {
     try {
@@ -691,15 +707,17 @@ export function addProjectLibraryFiles(
       copyFileSync(file.path, join(dir, name));
       const item: LibraryItem = {
         id: newId(), name, kind: 'file', origin: 'added',
-        source: file.path, sourceSize: file.size, sourceMtimeMs: file.mtimeMs, copiedAt: Date.now(),
+        ...originalOf(workspaceRootPath, file), copiedAt: Date.now(),
       };
       library.items.push(item);
       addedIds.push(item.id);
+      copied.push(file.path);
     } catch (error) {
       failed.push({ name: basename(file.path), reason: error instanceof Error ? error.message : String(error) });
     }
   }
   writeLibrary(workspaceRootPath, projectSlug, library);
+  if (!options.keepUploads) for (const path of copied) releaseWorkspaceUpload(workspaceRootPath, path);
   const entries = listProjectLibrary(workspaceRootPath, projectSlug);
   return { added: entries.filter((entry) => addedIds.includes(entry.id)), failed };
 }
@@ -825,7 +843,7 @@ export function replaceProjectLibraryItem(
     copyOver(source, copy);
     library.items[index] = {
       id: item.id, name: item.name, kind: 'file', origin: 'added',
-      source, sourceSize: stat.size, sourceMtimeMs: stat.mtimeMs, copiedAt: Date.now(),
+      ...originalOf(workspaceRootPath, { path: source, size: stat.size, mtimeMs: stat.mtimeMs }), copiedAt: Date.now(),
     };
   } else {
     let pick: FolderPick;
@@ -851,6 +869,7 @@ export function replaceProjectLibraryItem(
     notice = folderNotice(item.name, pick);
   }
   writeLibrary(workspaceRootPath, projectSlug, library);
+  if (item.kind === 'file') releaseWorkspaceUpload(workspaceRootPath, source);
   const entry = listProjectLibrary(workspaceRootPath, projectSlug).find((e) => e.id === id)!;
   return { entry, ...(notice ? { notice } : {}) };
 }

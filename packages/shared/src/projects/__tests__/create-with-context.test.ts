@@ -109,6 +109,22 @@ describe('createProjectWithContext', () => {
     expect(readFileSync(file, 'utf-8')).toBe('hello');
   });
 
+  it('gives up a file uploaded from the browser only when the project stands, so a failed creation can be tried again', () => {
+    const folder = join(workspaceRoot, '.nexgile', 'uploads', '3f1c9a52-7c1e-4d0b-9a55-0c6f2d9f4b11');
+    mkdirSync(folder, { recursive: true });
+    const upload = join(folder, 'brief.txt');
+    writeFileSync(upload, 'the brief');
+    const picked = { filename: 'brief.txt', sourcePath: upload };
+
+    expect(() => createProjectWithContext(workspaceRoot, { name: 'My app', assets: [picked, { filename: 'empty.txt' }] })).toThrow();
+    expect(readFileSync(upload, 'utf-8')).toBe('the brief');
+
+    const project = createProjectWithContext(workspaceRoot, { name: 'My app', assets: [picked] });
+    expect(readFileSync(join(getProjectAssetsPath(workspaceRoot, project.slug), 'brief.txt'), 'utf-8')).toBe('the brief');
+    expect(existsSync(folder)).toBe(false);
+    expect(listProjectLibrary(workspaceRoot, project.slug)[0]!.sourceGone).toBeUndefined();
+  });
+
   it('"Import from project": copies instructions, files and links, not memory or sessions, and leaves the source unchanged', () => {
     const source = makeSource();
     // Something session-like next to the project that must never travel along.

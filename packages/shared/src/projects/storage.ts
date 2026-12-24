@@ -43,6 +43,7 @@ import { isProjectIconId, newProjectIcon } from './icons.ts';
 import { newProjectColor } from './colors.ts';
 import type { MemoryMode } from '@nexgile/session-tools-core';
 import { addProjectLibraryFiles, copyProjectLibrary, listProjectLibraryFilesForPrompt } from './library.ts';
+import { releaseWorkspaceUpload } from './workspace-uploads.ts';
 import { assertProjectInstructionsLength, normalizeProjectGoal, normalizeProjectName } from './instructions.ts';
 import { assertValidCostLimit } from './usage.ts';
 import { normalizeProjectSessionDefaults } from './session-defaults.ts';
@@ -450,13 +451,15 @@ export function createProjectWithContext(
     // contents have no original and are stored as they are.
     const picked = (assets ?? []).filter((asset) => asset.sourcePath && asset.base64 === undefined && asset.text === undefined);
     if (picked.length > 0) {
-      const { failed } = addProjectLibraryFiles(workspaceRootPath, config.slug, picked.map((asset) => asset.sourcePath!));
+      const { failed } = addProjectLibraryFiles(workspaceRootPath, config.slug, picked.map((asset) => asset.sourcePath!), { keepUploads: true });
       if (failed.length > 0) throw new Error(`Could not copy ${failed[0]!.name}: ${failed[0]!.reason}`);
     }
     for (const asset of assets ?? []) {
       if (!picked.includes(asset)) uploadProjectAsset(workspaceRootPath, config.slug, asset);
     }
     for (const entry of contextUrls ?? []) addProjectContextUrl(workspaceRootPath, config.slug, entry);
+    // Only now: a creation that fails is tried again with the same files
+    for (const asset of picked) releaseWorkspaceUpload(workspaceRootPath, asset.sourcePath!);
   } catch (error) {
     deleteProject(workspaceRootPath, config.slug);
     throw error;

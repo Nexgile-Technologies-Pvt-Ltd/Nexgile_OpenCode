@@ -135,6 +135,12 @@ function runnerUploads(workspaceId: string): string[] {
   return out ? out.split('\n') : []
 }
 
+/** Every copy of a file of this name that the workspace keeps, wherever it is, as `sha256  path` lines. */
+function runnerCopies(workspaceId: string, name: string): string[] {
+  const out = inRunner(workspaceId, `find /data -name '${name}' -type f -exec sha256sum {} + 2>/dev/null | sort || true`)
+  return out ? out.split('\n') : []
+}
+
 // ---- the page -------------------------------------------------------------------------------------------------------
 
 const toasts = (page: Page) => page.locator('[data-sonner-toast]')
@@ -342,8 +348,10 @@ test.describe('large files through object storage (WEB-14)', () => {
     expect(texts.some(t => t.includes(en('web.files.upload.importing'))), 'adding shown').toBe(true)
     const percents = texts.map(t => Number(/Uploading… (\d+)%/.exec(t)?.[1] ?? NaN)).filter(n => !Number.isNaN(n))
     expect(percents, 'the upload percentage only goes up').toEqual([...percents].sort((a, b) => a - b))
-    const landed = runnerUploads(workspace.id).filter(line => line.endsWith('/dataset-90mb.bin'))
-    expect(landed, 'one copy under .nexgile/uploads/').toHaveLength(1)
+    // The Library's copy is the only one: the upload it was made from is gone again
+    const landed = runnerCopies(workspace.id, 'dataset-90mb.bin')
+    expect(landed, 'one copy in the workspace').toHaveLength(1)
+    expect(landed[0], 'it is the Library\'s').not.toContain('/.nexgile/uploads/')
     noteSha256('dataset-90mb.bin', 'picked', 'runner', f90.sha256, landed[0]!.split(/\s+/)[0]!)
     expect(landed[0]!.split(/\s+/)[0], 'the runner\'s copy has the source\'s SHA-256').toBe(f90.sha256)
     const first = transfers.creates.find(c => c.transferId)!
@@ -400,7 +408,7 @@ test.describe('large files through object storage (WEB-14)', () => {
     const f200 = randomFile('dataset-200mb.bin', 200 * MB)
     await pick(page, addFiles, [f200.path])
     await expect(panel.getByText('dataset-200mb.bin', { exact: true })).toBeVisible({ timeout: 240_000 })
-    const landed200 = runnerUploads(workspace.id).filter(line => line.endsWith('/dataset-200mb.bin'))
+    const landed200 = runnerCopies(workspace.id, 'dataset-200mb.bin')
     noteSha256('dataset-200mb.bin', 'picked', 'runner', f200.sha256, landed200[0]?.split(/\s+/)[0] ?? 'none')
     expect(landed200.map(line => line.split(/\s+/)[0])).toEqual([f200.sha256])
 
@@ -468,7 +476,7 @@ test.describe('large files through object storage (WEB-14)', () => {
     releaseImport()
     importHold = null
     await expect(panel.getByText('phases-60mb.bin', { exact: true })).toBeVisible({ timeout: 120_000 })
-    expect(runnerUploads(workspace.id).filter(line => line.endsWith('/phases-60mb.bin')).map(line => line.split(/\s+/)[0])).toEqual([file.sha256])
+    expect(runnerCopies(workspace.id, 'phases-60mb.bin').map(line => line.split(/\s+/)[0])).toEqual([file.sha256])
   })
 
   test('failures: busy with the wait, storage not available with Retry and the reference, a refused PUT tried once more; none holds a place', async ({ page, org, fakeGithub, fakeModel, consoleGuard }) => {

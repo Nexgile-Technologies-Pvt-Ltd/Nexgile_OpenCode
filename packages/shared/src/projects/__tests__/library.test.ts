@@ -3,7 +3,8 @@
  * named after the session, "original changed" with Replace, and the prompt manifest.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from 'fs';
+import { randomUUID } from 'crypto';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import {
@@ -178,6 +179,64 @@ describe('original changed, Replace', () => {
     expect(replaced.entry).toMatchObject({ name: 'gone.txt', source: other });
     expect(replaced.entry.sourceGone).toBeUndefined();
     expect(readFileSync(replaced.entry.absolutePath, 'utf-8')).toBe('other');
+  });
+});
+
+// The web app uploads a picked file into the workspace first. The Library's copy is the only one
+// anybody opens afterwards, so the upload must not take the file's size a second time for good.
+describe('a file uploaded from the browser', () => {
+  const uploaded = (name: string, content: string): string =>
+    write(join(workspaceRoot, '.nexgile', 'uploads', randomUUID(), name), content);
+
+  it('is kept once: in the Library, with no original to compare', () => {
+    const { slug } = createProject(workspaceRoot, { name: 'Acme' });
+    const a = uploaded('data.csv', 'a,b');
+    const b = uploaded('data.csv', 'c,d');
+    const { added, failed } = addProjectLibraryFiles(workspaceRoot, slug, [a, b]);
+    expect(failed).toEqual([]);
+    expect(added.map(e => readFileSync(e.absolutePath, 'utf-8')).sort()).toEqual(['a,b', 'c,d']);
+    expect(readdirSync(join(workspaceRoot, '.nexgile', 'uploads'))).toEqual([]);
+    for (const entry of listProjectLibrary(workspaceRoot, slug)) {
+      expect(entry.source).toBeUndefined();
+      expect(entry.sourceGone).toBeUndefined();
+      expect(entry.changed).toBeUndefined();
+    }
+  });
+
+  it('is given up when it replaces a file, too', () => {
+    const { slug } = createProject(workspaceRoot, { name: 'Acme' });
+    const [entry] = addProjectLibraryFiles(workspaceRoot, slug, [uploaded('spec.md', 'v1')]).added;
+    const next = uploaded('spec-2.md', 'v2');
+    const replaced = replaceProjectLibraryItem(workspaceRoot, slug, entry!.id, next);
+    expect(readFileSync(replaced.entry.absolutePath, 'utf-8')).toBe('v2');
+    expect(replaced.entry.sourceGone).toBeUndefined();
+    expect(existsSync(join(next, '..'))).toBe(false);
+  });
+
+  it('leaves every other file alone: an original outside, and what lies beside or below an upload', () => {
+    const { slug } = createProject(workspaceRoot, { name: 'Acme' });
+    const original = write(join(outside, 'mine.md'), 'mine');
+    const beside = write(join(workspaceRoot, '.nexgile', 'uploads', 'by-hand.md'), 'by hand');
+    const named = write(join(workspaceRoot, '.nexgile', 'uploads', 'my folder', 'kept.md'), 'kept');
+    const below = write(join(workspaceRoot, '.nexgile', 'uploads', randomUUID(), 'sub', 'deep.md'), 'deep');
+    addProjectLibraryFiles(workspaceRoot, slug, [original, beside, named, below]);
+    for (const path of [original, beside, named, below]) expect(existsSync(path), path).toBe(true);
+
+    const upload = uploaded('one.md', 'one');
+    const neighbour = write(join(upload, '..', 'two.md'), 'two');
+    addProjectLibraryFiles(workspaceRoot, slug, [upload]);
+    expect(existsSync(neighbour)).toBe(true);
+  });
+
+  it.skipIf(process.platform === 'win32')('is not deleted through a folder that is a link', () => {
+    const { slug } = createProject(workspaceRoot, { name: 'Acme' });
+    const elsewhere = write(join(outside, 'photos', 'cat.png'), 'cat');
+    const uploads = join(workspaceRoot, '.nexgile', 'uploads');
+    mkdirSync(uploads, { recursive: true });
+    const linked = join(uploads, randomUUID());
+    symlinkSync(join(outside, 'photos'), linked, 'dir');
+    addProjectLibraryFiles(workspaceRoot, slug, [join(linked, 'cat.png')]);
+    expect(existsSync(elsewhere)).toBe(true);
   });
 });
 

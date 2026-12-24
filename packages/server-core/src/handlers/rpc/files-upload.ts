@@ -9,16 +9,17 @@
  * extension included. Empty files, contents that decode to nothing and files over the limit are
  * refused before anything is written; a write that fails part way removes what it wrote.
  *
- * Uploads stay until the person deletes them or the workspace goes (PLT-07, OPS-07): chats and
- * projects refer to their files by path, so nothing sweeps them.
+ * Uploads stay until the person deletes them or the workspace goes (PLT-07, OPS-07): chats refer to
+ * their files by path, so nothing sweeps them. A project's Library copies the file and gives the
+ * upload up (`projects/workspace-uploads.ts`).
  */
 import { mkdir as fsMkdir, realpath as fsRealpath, rm as fsRm, writeFile as fsWriteFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { isAbsolute, join, relative, sep } from 'node:path'
-import { sanitizeAssetFilename } from '@nexgile/shared/projects'
+import { sanitizeAssetFilename, WORKSPACE_UPLOADS_DIR } from '@nexgile/shared/projects'
 
 /** The uploads folder, relative to the workspace root (RUN-10's `readUserAttachment` override reads only here). */
-export const WORKSPACE_UPLOADS_DIR = join('.nexgile', 'uploads')
+export { WORKSPACE_UPLOADS_DIR }
 
 /** The longest file name kept (its end, so the extension stays). */
 export const UPLOAD_NAME_MAX_CHARS = 120
