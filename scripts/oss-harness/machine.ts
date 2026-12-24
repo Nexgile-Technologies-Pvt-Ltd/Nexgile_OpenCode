@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { exec } from '../cloud-dev/exec.ts'
 import { stackPaths } from '../cloud-dev/paths.ts'
+import { livePidFiles } from '../cloud-dev/processes.ts'
 import { readPid, readState, spentUsd } from './recorder.ts'
 
 const { repoRoot: ROOT, dataDir: DATA_DIR } = stackPaths()
@@ -86,6 +87,24 @@ function stopRecorder(): void {
   rmSync(PID_FILE, { force: true })
 }
 
+/**
+ * What `up` does about the stack (#1128). `cloud:dev` refuses to start beside services that run, so a stack that runs and
+ * answers stays as it is, and one of which a part does not answer is stopped first; its data stays.
+ */
+export const stackStep = (stack: { running: number; answers: boolean }): 'leave' | 'start' | 'restart' =>
+  stack.running === 0 ? 'start' : stack.answers ? 'leave' : 'restart'
+
+async function ensureStack(): Promise<void> {
+  const running = (await livePidFiles(stackPaths())).length
+  const step = stackStep({ running, answers: running > 0 && quiet('bun', ['run', 'cloud:status']) })
+  if (step === 'leave') return say('the stack runs and answers: it stays as it is (bun run cloud:down first builds the web app again)')
+  if (step === 'restart') {
+    say('a part of the stack does not answer: stopping it and starting it again')
+    shown('bun', ['run', 'cloud:down'])
+  }
+  shown('bun', ['run', 'cloud:dev', '--detach', '--web=dist', '--gitlab=fake'], { NEXGILE_DEV_RUNNERS: 'provider' })
+}
+
 export async function up(): Promise<void> {
   if (!process.env.DEEPSEEK_API_KEY) throw new Error('DEEPSEEK_API_KEY is not in the environment: add it to the environment of the session, never to a file of the repository')
   const free = statfsSync(ROOT)
@@ -93,7 +112,7 @@ export async function up(): Promise<void> {
   if (freeGb < FREE_GB) say(`only ${Math.round(freeGb)} GB are free, and this needs about ${FREE_GB}: run "docker builder prune --force" or remove what you do not need`)
   await ensureDocker()
   ensureImage()
-  shown('bun', ['run', 'cloud:dev', '--detach', '--web=dist', '--gitlab=fake'], { NEXGILE_DEV_RUNNERS: 'provider' })
+  await ensureStack()
   startRecorder()
   say(`ready. Next: bun run oss:harness start <dev>`)
 }

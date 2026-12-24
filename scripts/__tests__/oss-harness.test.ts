@@ -7,6 +7,7 @@ import { ROUTES } from '../../packages/platform-client/src/routes.ts'
 import { SPEC_PROJECT_KEY_PATTERN } from '../../packages/platform-client/src/schemas/specs.ts'
 import { countLine, coverageByGroup, emptyCoverage, personChannels, personRoutes, readJson, troubleIn } from '../oss-harness/coverage.ts'
 import { FEATURE_GROUPS, groupOfChannel, groupOfRoute, OPERATOR_PAGES, pageFile, pagesFor } from '../oss-harness/features.ts'
+import { stackStep } from '../oss-harness/machine.ts'
 import { addUsage, MODELS, modelServer, newLines, upstreamBody, usageIn, type Spent } from '../oss-harness/recorder.ts'
 import { ASSIGNMENTS, assignmentOf, DEVS, projectKeys } from '../oss-harness/repositories.ts'
 import { allCoverage, readResults, recordPage, recordUnreachable, remaining, report, RESULTS_DIR, withCoverage, type Results } from '../oss-harness/results.ts'
@@ -216,6 +217,18 @@ describe('the recorder', () => {
       server.stop()
       void provider.stop(true)
     }
+  })
+})
+
+describe('the machine', () => {
+  // #1128: `up` ran `cloud:dev --detach` each time, which refuses to start beside services that run. A second `up`, for a
+  // runner image that had become old, ended with 1 and never reached the recorder.
+  it('leaves a stack that runs and answers, starts one that does not run, and starts one again of which a part does not answer', () => {
+    expect(stackStep({ running: 12, answers: true })).toBe('leave')
+    expect(stackStep({ running: 0, answers: false })).toBe('start')
+    expect(stackStep({ running: 11, answers: false })).toBe('restart')
+    // Nothing runs: what `cloud:status` says about containers alone does not keep the stack from starting
+    expect(stackStep({ running: 0, answers: true })).toBe('start')
   })
 })
 

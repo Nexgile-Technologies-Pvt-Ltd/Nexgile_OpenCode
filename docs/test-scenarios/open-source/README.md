@@ -51,8 +51,9 @@ Read what the product is told about a system's code in the checkout under `infra
   runner clones from the made-up GitHub and GitLab; the other three answer the platform only, so a workspace cannot open them here.
 - **The desktop app** runs without a screen: `bun run electron:build`, then `xvfb-run -a bun run test:e2e <file> --trace off`. For
   a test of your own with a real system, open its checkout as the project's folder ([the suite](../../../apps/electron/e2e/README.md)).
-- **Changed code:** `up` builds the runner image again when something it is made of changed, and starts what is not running. The API
-  starts itself again when a file is saved. The web app is served as it was built: `bun run cloud:down`, then `up`, builds it again.
+- **Changed code:** `up` builds the runner image again when something it is made of changed. A stack that runs and answers stays as it
+  is; one that does not run is started, and one of which a part does not answer is stopped and started again. The API starts itself
+  again when a file is saved. The web app is served as it was built: `bun run cloud:down`, then `up`, builds it again.
 - **Never staging.** `infra/dev/staging-db.env` and `bun run local:dev` without `--local-db` stay out of this: real people use that
   database.
 
