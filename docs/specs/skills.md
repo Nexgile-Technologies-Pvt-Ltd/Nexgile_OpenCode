@@ -708,6 +708,8 @@ before, unless the person edited the request. Escape closes the drawer and gives
   `specs.agent_questions` does not hide it.
 - **No copy:** a project whose copy was deleted gets the request without a skill; **Add built-in skill** on the
   Skills tab brings the copy back. A renamed copy is still found, by its source.
+- **How long:** a review reads the document, those around it and the code before it writes, so it may take up to 15
+  minutes and cost up to 5 USD, as a [workflow skill](ask-the-agent.md) may, while today's agent cost has room for that.
 - **The threads:** each finding is a comment thread on its passage with the **Agent** badge, labelled Ambiguity, Gap,
   Conflict or Duplicate; the team discusses and resolves it in the Comments tab, rating it on resolve (EDT-8).
 - Review requirements is also among the drawer's **suggested skills** on its documents (AGT-3.2's chips). On a design
