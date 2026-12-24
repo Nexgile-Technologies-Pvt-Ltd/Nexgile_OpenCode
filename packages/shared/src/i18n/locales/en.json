@@ -28501,7 +28501,7 @@
   "specs.versions.source.import": "an import",
   "specs.versions.source.other": "another change",
   "specs.versions.source.restore": "a restore",
-  "specs.versions.source.suggestions": "accepted suggestions",
+  "specs.versions.source.suggestions": "suggestions",
   "specs.versions.specRestore.at": "Restore to",
   "specs.versions.specRestore.confirm_one": "Restore {{count}} document",
   "specs.versions.specRestore.confirm_other": "Restore {{count}} documents",
