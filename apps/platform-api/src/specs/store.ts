@@ -300,12 +300,17 @@ async function memberRole(tx: OrgTx, projectId: string, userId: string): Promise
 
 /**
  * 409 `last_owner` when `userId` is the project's only owner (the project row is locked, so this is exact). The
- * deferred trigger checks the same again when the change is made (`checkOwnersNow`).
+ * deferred trigger checks the same again when the change is made (`checkOwnersNow`). An owner with the organisation's
+ * view-only role may only look at the project, so beside an owner who acts as one they do not count: nobody would be
+ * left to give the role to somebody else.
  */
 async function refuseLastOwner(tx: OrgTx, projectId: string, userId: string): Promise<void> {
-  const rows = await tx.named('specs.member.other_owners')<{ count: number }>`
-    select count(*)::int as count from spec_project_members where project_id = ${projectId} and role = 'owner' and user_id <> ${userId}`
-  if ((rows[0]?.count ?? 0) === 0) throw lastOwner()
+  const rows = await tx.named('specs.member.other_owners')<{ kept: boolean }>`
+    select exists (
+      select 1 from spec_project_members o join memberships om on om.org_id = o.org_id and om.user_id = o.user_id
+      where o.org_id = ${tx.orgId} and o.project_id = ${projectId} and o.role = 'owner' and o.user_id <> ${userId}
+        and (om.role <> 'viewer' or exists (select 1 from memberships m where m.org_id = o.org_id and m.user_id = ${userId} and m.role = 'viewer'))) as kept`
+  if (!rows[0]?.kept) throw lastOwner()
 }
 
 /** Run the deferred last-owner check now, so its refusal is a 409 and not a failed commit. */

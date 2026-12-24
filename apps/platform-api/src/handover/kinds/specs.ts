@@ -16,9 +16,10 @@ const inScope = (tx: OrgTx, column: Fragment, projectId: string | null): Fragmen
 
 const project: OwnedKind = (() => {
   const columns = (tx: OrgTx) => tx.fragment`p.id::text as id, p.id::text as "projectId", p.name as title, p.key as ref`
+  // the organisation's view-only role may only look at the project, also as its Owner: such an Owner does not look after it
   const otherOwner = (tx: OrgTx, userId: string | null) => tx.fragment`exists (
     select 1 from spec_project_members o join memberships m on m.org_id = o.org_id and m.user_id = o.user_id
-    where o.org_id = p.org_id and o.project_id = p.id and o.role = 'owner' and (${userId}::uuid is null or o.user_id <> ${userId}::uuid))`
+    where o.org_id = p.org_id and o.project_id = p.id and o.role = 'owner' and m.role <> 'viewer' and (${userId}::uuid is null or o.user_id <> ${userId}::uuid))`
   return {
     kind: 'project',
     covers: ['spec_project_members.user_id'],

@@ -4,7 +4,7 @@
  * once more inline, no browser dialog: new runs are skipped and queued or running ones canceled within a minute) and
  * resume them. While paused, every project's Automations pages show the banner, which links here.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { CirclePause, CirclePlay, Pause, Play, Zap } from 'lucide-react'
 import { SettingsCard } from '../../settings/components/SettingsCard'
 import { useTranslation } from 'react-i18next'
@@ -35,8 +35,18 @@ export interface OrgAutomationsViewProps {
 export function OrgAutomationsView(p: OrgAutomationsViewProps) {
   const { t, i18n } = useTranslation()
   const words = pauseWords(p.pause, i18n.language || 'en', t('specs.automations.person.deleted'))
+  // Each step takes the button that was pressed away: whoever works with the keyboard goes on at the next one
+  const panel = useRef<HTMLDivElement>(null)
+  const step = p.pause ? 'paused' : p.confirming ? 'confirming' : 'running'
+  const shown = useRef(step)
+  useEffect(() => {
+    // while it works the next button cannot take the focus yet
+    if (p.busy || shown.current === step) return
+    shown.current = step
+    if (document.activeElement === null || document.activeElement === document.body) panel.current?.querySelector<HTMLElement>('[data-org-automations-step]')?.focus()
+  }, [step, p.busy])
   return (
-    <div data-org-automations={p.pause ? 'paused' : 'running'}>
+    <div ref={panel} data-org-automations={p.pause ? 'paused' : 'running'}>
       <SettingsCard
         id="settings-automation-status"
         icon={Zap}
@@ -51,12 +61,12 @@ export function OrgAutomationsView(p: OrgAutomationsViewProps) {
           </span>
         }
         action={p.canPause && (p.pause ? (
-          <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" disabled={p.busy} onClick={p.onResume} data-org-automations-resume="">
+          <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" disabled={p.busy} onClick={p.onResume} data-org-automations-resume="" data-org-automations-step="">
             <Play className="size-4" aria-hidden="true" />
             {t('specs.automations.org.resume')}
           </PrimaryButton>
         ) : !p.confirming && (
-          <DangerButton className="min-h-9 gap-2 max-sm:w-full" disabled={p.busy} onClick={p.onAskPause} data-org-automations-pause="">
+          <DangerButton className="min-h-9 gap-2 max-sm:w-full" disabled={p.busy} onClick={p.onAskPause} data-org-automations-pause="" data-org-automations-step="">
             <Pause className="size-4" aria-hidden="true" />
             {t('specs.automations.org.pause')}
           </DangerButton>
@@ -77,13 +87,20 @@ export function OrgAutomationsView(p: OrgAutomationsViewProps) {
         )}
         {p.canPause && !p.pause && p.confirming && (
           <Notice tone="info">
-            <span className="flex flex-col gap-2" role="group" aria-label={t('specs.automations.org.confirm')}>
+            <span
+              className="flex flex-col gap-2"
+              role="group"
+              aria-label={t('specs.automations.org.confirm')}
+              onKeyDown={event => {
+                if (event.key === 'Escape' && !p.busy) p.onCancel()
+              }}
+            >
               <span>{t('specs.automations.org.confirm')}</span>
               <span className="flex flex-wrap gap-2">
                 <DangerButton disabled={p.busy} onClick={p.onPause} data-org-automations-pause-confirm="">
                   {t('specs.automations.org.pauseYes')}
                 </DangerButton>
-                <SecondaryButton disabled={p.busy} onClick={p.onCancel}>
+                <SecondaryButton disabled={p.busy} onClick={p.onCancel} data-org-automations-step="">
                   {t('common.cancel')}
                 </SecondaryButton>
               </span>

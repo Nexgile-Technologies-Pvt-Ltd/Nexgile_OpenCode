@@ -33172,6 +33172,8 @@
   "web.shell.connecting": "Connecting…",
   "web.shell.connectionFailed": "Could not connect",
   "web.shell.crash.description": "This page stopped because of an error. Reload to start it again.",
+  "web.shell.crash.notLoaded": "Check your connection, then reload.",
+  "web.shell.crash.notLoadedTitle": "This page could not be loaded",
   "web.shell.crash.reload": "Reload",
   "web.shell.crash.title": "Something went wrong",
   "web.shell.loading": "Loading…",

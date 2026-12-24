@@ -476,6 +476,18 @@ describe('passing on', () => {
     expect((await pass(kim, projectHand(own, kim.userId), { groups: [{ kind: 'project', to: P.pat.userId }] })).passed).toBe(1)
   })
 
+  test('a project whose other Owner may only view in the organisation still needs somebody', async () => {
+    const { kim, all } = await kimWithEverything()
+    const own = all.project![0]!
+    const reader = await newMember('vera', 'viewer')
+    const projects = async () => (await thingsOf(P.owner, kim.userId)).groups.find((g) => g.kind === 'project')?.count ?? 0
+    const before = await projects()
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, { userId: kim.userId, source: 'person' }, own, reader.userId, 'owner'), { userId: kim.userId })
+    expect(await projects()).toBe(before)
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, { userId: kim.userId, source: 'person' }, own, P.dana.userId, 'owner'), { userId: kim.userId })
+    expect(await projects()).toBe(before - 1)
+  })
+
   test('to nobody: what can be without somebody waits on the home page, the rest stays with them', async () => {
     const { kim, project, all } = await kimWithEverything()
     const done = await pass(P.owner, orgHand(kim.userId), { groups: everyKindTo(null) })

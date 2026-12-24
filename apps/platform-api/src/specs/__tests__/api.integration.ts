@@ -1963,6 +1963,22 @@ describe('the last owner', () => {
     expect((await api(P.owner, 'DELETE', `${org()}/spec-projects/${s.projectId}/members/${c.members.A.viewer.userId}`)).status).toBe(404)
   })
 
+  test('an owner who may only view in the organisation does not count: the owner who acts as one stays until another does', async () => {
+    const s = await scene()
+    const member = (userId: string) => `${org()}/spec-projects/${s.projectId}/members/${userId}`
+    expect((await api(P.owner, 'PUT', member(P.orgViewer.userId), { role: 'owner' })).status).toBe(200)
+    // before, this left a project that nobody could give an owner any more: the viewer's right to is the view-only role's
+    for (const [method, body] of [['PUT', { role: 'viewer' }], ['DELETE', undefined]] as const) {
+      const res = await api(P.owner, method, member(P.owner.userId), body)
+      expect({ status: res.status, code: res.body.error.code }).toEqual({ status: 409, code: 'last_owner' })
+    }
+    expect((await api(P.orgViewer, 'PUT', member(P.editor.userId), { role: 'owner' })).status).toBe(403)
+    // the viewer can go, and an owner who acts as one lets the first go
+    expect((await api(P.owner, 'PUT', member(P.orgViewer.userId), { role: 'viewer' })).status).toBe(200)
+    expect((await api(P.owner, 'PUT', member(P.editor.userId), { role: 'owner' })).status).toBe(200)
+    expect((await api(P.owner, 'DELETE', member(P.owner.userId))).status).toBe(204)
+  })
+
   test('two owners demoting each other at once leave exactly one owner; the other request answers 409 last_owner', async () => {
     const s = await scene()
     expect((await api(P.owner, 'PUT', `${org()}/spec-projects/${s.projectId}/members/${P.editor.userId}`, { role: 'owner' })).status).toBe(200)

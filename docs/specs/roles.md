@@ -9,7 +9,9 @@ web app's help link (SPC-16); the code it is copied from is `SPECS_MATRIX` in
 
 A project has five roles, highest first: **Owner**, **Admin**, **Editor**, **Commenter** and **Viewer**. The person
 who creates a project is its first owner, and a project always has at least one owner: removing or demoting the last
-one is refused (`last_owner`). Only an owner may make someone an owner or change an owner's role.
+one is refused (`last_owner`). An owner who has the organisation's view-only role does not count for this, because they
+may only look at the project. Only an owner may make someone an owner or change an owner's role. When a project's only
+owner may no more than look at it, or has left, an organisation owner or admin [passes it on](handover.md).
 
 Whoever leaves the organisation, or is removed from it, loses their roles on its projects, and somebody invited again
 later starts without them. A project whose only owner left keeps their name as its owner until **Pass on** gives it a new
