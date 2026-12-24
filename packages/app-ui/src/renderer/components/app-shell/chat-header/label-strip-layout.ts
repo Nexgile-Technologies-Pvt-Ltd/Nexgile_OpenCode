@@ -10,6 +10,9 @@ export const CHAT_HEADER_MAX_LABELS = 3
 /** Coding mode keeps the title row for the PR chip: one label chip, then "+N". */
 export const CHAT_HEADER_CODING_MAX_LABELS = 1
 
+/** The title row's gap (`gap-1.5`). */
+const TITLE_ROW_GAP = 6
+
 /** Share of the header's title row the chips may take, and its cap. */
 const BUDGET_SHARE = 0.45
 const BUDGET_MAX = 360
@@ -17,8 +20,17 @@ const BUDGET_MAX = 360
 const TITLE_RESERVE = 160
 
 /**
+ * Width that other items of the title row take: those that never shrink (`data-title-row-fixed`: the chat's project and
+ * its mode), and the Coding-mode PR chip with its padding.
+ */
+export function titleRowReserve(fixedWidths: readonly number[], prChip = 0): number {
+  return fixedWidths.reduce((sum, width) => sum + width + TITLE_ROW_GAP, prChip)
+}
+
+/**
  * Width the label strip may use in a title row of `rowWidth` px. `reserved` is taken by other items
- * in the row (the Coding-mode PR chip) before the share is computed, so they never squeeze the title.
+ * in the row (the project, the mode, the Coding-mode PR chip) before the share is computed, so they never squeeze the
+ * title.
  */
 export function labelStripBudget(rowWidth: number, reserved = 0): number {
   const available = Math.max(0, rowWidth - reserved)

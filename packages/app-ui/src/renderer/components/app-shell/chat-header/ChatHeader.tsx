@@ -267,6 +267,7 @@ export const ChatHeader = React.memo(function ChatHeader({
             type="button"
             onClick={() => navigate(routes.view.projects(project.config.slug))}
             title={t('chat.backToProject', { name: project.config.name })}
+            data-title-row-fixed
             className="titlebar-no-drag h-control max-w-40 shrink-0 truncate rounded-md px-1.5 text-label-lg text-tertiary hover:bg-fill-hover hover:text-foreground"
             data-testid="chat-header-project"
           >
@@ -305,6 +306,7 @@ export const ChatHeader = React.memo(function ChatHeader({
       {item && (
         <span
           className="shrink-0 rounded-sm bg-fill-hover px-1.5 py-0.5 text-label-sm text-tertiary whitespace-nowrap"
+          data-title-row-fixed
           data-chat-header-mode={normalizeSessionModeSlug(item.modeSlug)}
           title={t('modes.picker.label')}
         >
@@ -338,6 +340,7 @@ export const ChatHeader = React.memo(function ChatHeader({
           labels={labels}
           onLabelsChange={handleLabelsChange}
           rowEl={titleRowEl}
+          fixedItems={`${project?.config.name ?? ''} · ${modeNameForSlug(item.modeSlug)}`}
           maxLabels={codingMode ? CHAT_HEADER_CODING_MAX_LABELS : undefined}
           reserveEl={showPrChip ? prReserveEl : null}
         />

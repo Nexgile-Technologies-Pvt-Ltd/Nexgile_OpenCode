@@ -28,7 +28,7 @@ import { pendingLabelValueEditAtom, PENDING_LABEL_VALUE_EDIT_TTL_MS } from '@/at
 import type { SessionMeta } from '@/atoms/sessions'
 import { cn } from '@/lib/utils'
 import { LabelMenuItems } from '../SessionMenuParts'
-import { CHAT_HEADER_MAX_LABELS, headerLabelFitCount, labelStripBudget, visibleLabelIndexes } from './label-strip-layout'
+import { CHAT_HEADER_MAX_LABELS, headerLabelFitCount, labelStripBudget, titleRowReserve, visibleLabelIndexes } from './label-strip-layout'
 import { PR_CHIP_RESERVE_PAD } from './pr-watch/ChatHeaderPrChip'
 
 const NO_LABELS: string[] = []
@@ -42,13 +42,15 @@ interface ChatHeaderLabelsProps {
   onLabelsChange: (labels: string[]) => void
   /** The title row the strip sits in: its width sets the strip's budget (null until it mounts) */
   rowEl: HTMLElement | null
+  /** Names what stands in the row at a fixed width (the project, the mode): the strip measures again when it changes */
+  fixedItems?: string
   /** At most this many chips before "+N" (default {@link CHAT_HEADER_MAX_LABELS}) */
   maxLabels?: number
   /** The Coding-mode PR chip: its width is kept free of labels */
   reserveEl?: HTMLElement | null
 }
 
-export function ChatHeaderLabels({ item, labels, onLabelsChange, rowEl, maxLabels = CHAT_HEADER_MAX_LABELS, reserveEl }: ChatHeaderLabelsProps) {
+export function ChatHeaderLabels({ item, labels, onLabelsChange, rowEl, fixedItems, maxLabels = CHAT_HEADER_MAX_LABELS, reserveEl }: ChatHeaderLabelsProps) {
   const { panelId } = useAppShellContext()
   const sessionLabels = item.labels ?? NO_LABELS
   const flatLabels = React.useMemo(() => flattenLabels(labels), [labels])
@@ -76,10 +78,14 @@ export function ChatHeaderLabels({ item, labels, onLabelsChange, rowEl, maxLabel
     const probe = counterProbeRef.current
     if (!strip || !row || !probe) return
     const chips = Array.from(strip.querySelectorAll<HTMLElement>('[data-label-chip]'))
+    const fixed = Array.from(row.querySelectorAll<HTMLElement>('[data-title-row-fixed]'))
     const measure = () => {
       const widths = chips.map(chip => chip.getBoundingClientRect().width)
-      // The PR chip never shrinks, so reserving it can't feed back into the strip either.
-      const reserved = reserveEl ? reserveEl.getBoundingClientRect().width + PR_CHIP_RESERVE_PAD : 0
+      // Neither the PR chip nor the project and the mode shrink, so reserving them can't feed back into the strip.
+      const reserved = titleRowReserve(
+        fixed.map(el => el.getBoundingClientRect().width),
+        reserveEl ? reserveEl.getBoundingClientRect().width + PR_CHIP_RESERVE_PAD : 0,
+      )
       const budget = labelStripBudget(row.clientWidth, reserved)
       const next = headerLabelFitCount(widths, budget, probe.getBoundingClientRect().width, undefined, maxLabels)
       setFitCount(previous => (previous === next ? previous : next))
@@ -90,9 +96,10 @@ export function ChatHeaderLabels({ item, labels, onLabelsChange, rowEl, maxLabel
     observer.observe(row)
     chips.forEach(chip => observer.observe(chip))
     observer.observe(probe)
+    fixed.forEach(el => observer.observe(el))
     if (reserveEl) observer.observe(reserveEl)
     return () => observer.disconnect()
-  }, [resolved, rowEl, reserveEl, maxLabels])
+  }, [resolved, rowEl, fixedItems, reserveEl, maxLabels])
 
   // A valued label applied from the composer's # menu: open its editor once the label has arrived. Only the
   // header in the asking composer's panel answers: the same session can be open in two panels.

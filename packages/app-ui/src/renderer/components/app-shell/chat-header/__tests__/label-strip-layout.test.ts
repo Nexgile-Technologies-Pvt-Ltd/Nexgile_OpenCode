@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { headerLabelFitCount, labelStripBudget, visibleLabelIndexes } from '../label-strip-layout'
+import { headerLabelFitCount, labelStripBudget, titleRowReserve, visibleLabelIndexes } from '../label-strip-layout'
 
 describe('chat header label strip budget', () => {
   it('takes a capped share of the title row', () => {
@@ -15,6 +15,15 @@ describe('chat header label strip budget', () => {
     expect(labelStripBudget(500, 100)).toBe(180)
     expect(labelStripBudget(300, 100)).toBe(40)
     expect(labelStripBudget(200, 300)).toBe(0)
+  })
+  it('counts the project and the mode: beside an open editor a long task label left one letter of the title', () => {
+    const project = 65
+    const mode = 44
+    expect(titleRowReserve([])).toBe(0)
+    expect(titleRowReserve([project, mode], 30)).toBe(151)
+    const label = 140
+    expect(headerLabelFitCount([label], labelStripBudget(318, titleRowReserve([project, mode])), 24)).toBe(0)
+    expect(headerLabelFitCount([label], labelStripBudget(700, titleRowReserve([project, mode])), 24)).toBe(1)
   })
 })
 
