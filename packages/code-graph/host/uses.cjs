@@ -396,6 +396,8 @@ function reader({ graph, db }, view, hiddenFiles) {
     const written = thing.nodes.some(node => CASELESS.has(node.language)) ? writtenOut(own) : []
     for (let step = 1; step <= depth && (targets.size > 0 || step === 1); step++) {
       let links = graph.getIncomingEdgesTo([...targets.keys()]).filter(link => !NOT_A_USE.has(link.kind))
+      // Behind the interface that led here are other classes too: neither they nor who asks for them use this one
+      if (step > 1) links = links.filter(link => link.kind !== 'overrides')
       if (step === 1 && thing.first?.kind === 'dataset') links = opened(links)
       if (step === 1) links = links.filter(link => !protobuf.isAlike(link, thing.nodes))
       if (step === 1) links.push(...thing.refs, ...written, ...standFor(thing), ...messagesOf(thing), ...protobuf.linksTo(thing.nodes))
