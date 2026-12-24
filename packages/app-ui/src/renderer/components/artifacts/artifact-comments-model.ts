@@ -53,14 +53,19 @@ export function commentStatusLabel(row: Pick<CommentRow, 'status' | 'comment'>):
   }
 }
 
+/** The side of a pin with one digit, in pixels: it stands on its corner, up and to the right. */
+export const PIN_SIZE = 22
+
 /**
  * Where a pin goes in the content now drawn `viewWidth` wide: its box's top right corner, the x
- * scaled when the view is wider or narrower than when it was made. Null without a place.
+ * scaled when the view is wider or narrower than when it was made, and the whole pin inside the
+ * content (a heading of a phone's width ends at the edge). Null without a place.
  */
 export function pinPlace(at: (ArtifactCommentRect & { viewWidth: number }) | undefined, viewWidth: number): { left: number; top: number } | null {
   if (!at) return null
   const scale = viewWidth > 0 && at.viewWidth > 0 ? viewWidth / at.viewWidth : 1
-  return { left: Math.max(0, (at.x + at.width) * scale), top: Math.max(0, at.y) }
+  const right = viewWidth > 0 ? viewWidth - PIN_SIZE - 2 : Infinity
+  return { left: Math.max(0, Math.min((at.x + at.width) * scale, right)), top: Math.max(PIN_SIZE, at.y) }
 }
 
 /** A box from two points of a drag, in content pixels. */

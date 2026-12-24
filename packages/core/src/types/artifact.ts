@@ -22,6 +22,8 @@
  * validation live in @nexgile/shared/artifacts/store.
  */
 
+import type { MessageAuthor } from './message.ts';
+
 /** Every artifact type. A type decides the renderer, the guide and the exports. */
 export const ARTIFACT_TYPES = [
   'doc',
@@ -64,6 +66,8 @@ export interface ArtifactProvenance {
   mode?: string;
   place: ArtifactPlace;
   createdBy: ArtifactAuthor;
+  /** Which person made it, in a workspace that several people share (`createdBy: 'user'`). */
+  person?: MessageAuthor;
   /** The scheduled task or automation run, when `place` is 'scheduled' or 'automation'. */
   runId?: string;
 }
@@ -84,6 +88,8 @@ export interface ArtifactVersion {
   n: number;
   createdAt: string;
   author: ArtifactAuthor;
+  /** Which person wrote it, in a workspace that several people share (`author: 'user'`). */
+  person?: MessageAuthor;
   sessionId?: string;
   turnId?: string;
   /** One line on what changed ("Shorter intro"). */
@@ -397,6 +403,8 @@ export interface ArtifactComment {
   /** The version it was made on. */
   version: number;
   createdAt: string;
+  /** Who wrote it, in a workspace that several people share. */
+  person?: MessageAuthor;
   text: string;
   target: ArtifactCommentTarget;
   /** Where its pin goes: the box in the drawn content, and how wide the view was then. */

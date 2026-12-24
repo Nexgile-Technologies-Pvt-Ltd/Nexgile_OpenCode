@@ -258,6 +258,47 @@ test('ART-43: formulas, an edit saved as a version on blur, paste, fill down, ci
   expect(pageErrors).toEqual([])
 })
 
+test('a version saved while cells are typed keeps both, and cells typed last are kept when the window goes away (#1113)', async ({ launch }) => {
+  test.setTimeout(240_000)
+  const { window } = await launch()
+  await enterWithoutConnection(window)
+  const ws = await workspaceId(window)
+  const id = await seed(window, ws, 'Monthly budget', budget())
+  await openArtifact(window, id)
+  await expect(window.getByRole('grid', { name: 'Monthly budget' })).toBeVisible()
+  const typeInto = async (key: string, text: string) => {
+    await clickCell(window, key)
+    await window.keyboard.type(text)
+    await window.keyboard.press('Enter')
+    await expect(cell(window, key)).toHaveText(text)
+  }
+  /** The latest version's cells, as stored. */
+  const stored = () => window.evaluate(async ({ ws, id }) => {
+    const version = await (globalThis as unknown as { electronAPI: Api }).electronAPI.getArtifactVersion(ws, id)
+    if ('error' in version) throw new Error('unreadable')
+    return { n: version.version.n, cells: JSON.parse(version.content).sheets[0].cells as Record<string, { v?: unknown }> }
+  }, { ws, id })
+
+  // Typed and not saved yet (the grid still has the keyboard) when somebody else's version comes in
+  await typeInto('G2', 'mine')
+  const theirs = budget()
+  Object.assign(theirs.sheets[0]!.cells, { G3: { v: 'theirs' } })
+  await window.evaluate(async ({ ws, id, content }) => {
+    await (globalThis as unknown as { electronAPI: { updateArtifact(ws: string, id: string, input: unknown): Promise<unknown> } }).electronAPI.updateArtifact(ws, id, { base: 1, content })
+  }, { ws, id, content: JSON.stringify(theirs) })
+  await expect(cell(window, 'G3')).toHaveText('theirs')
+  await expect(cell(window, 'G2')).toHaveText('mine')
+  await window.getByTestId('artifact-name').click()
+  await expect(window.getByTestId('artifact-version-label')).toHaveText('v3 of 3', { timeout: 10_000 })
+  const both = await stored()
+  expect([both.cells.G2?.v, both.cells.G3?.v]).toEqual(['mine', 'theirs'])
+
+  // The window goes away right after a cell was typed
+  await typeInto('G4', 'last words')
+  await window.reload()
+  await expect.poll(async () => (await stored()).cells.G4?.v, { timeout: 60_000 }).toBe('last words')
+})
+
 test('ART-43: 5,000 rows × 20 columns scroll without long tasks over 50 ms', async ({ launch }) => {
   test.setTimeout(180_000)
   const { window, pageErrors } = await launch()

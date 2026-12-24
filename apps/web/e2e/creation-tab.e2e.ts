@@ -5,6 +5,8 @@
  * - Open in browser on a creation, in a running workspace, opens one new tab with no opener on that route, with the
  *   creation, its version picker and Export (a download); the tab opens one runner connection, keeps the creation's
  *   name as its title, and has no serious axe violation at 1280 and 390 px.
+ * - In a shared workspace a viewer is offered nothing that would be refused, everybody sees who wrote a version or a
+ *   comment, and two people's cells of one sheet both stay (#1113).
  * - The route of a workspace the person may not open (another organisation's, or an admin's `manage` row) is the
  *   not-found page, with no WebSocket and nothing of the workspace's name.
  *
@@ -90,6 +92,91 @@ test.describe('a creation in a tab of its own', () => {
       await expectNoSeriousViolations(tab)
     }
     await tab.close()
+  })
+
+  test('several people: a viewer reads, a version and a comment name their writer, and two people type in one sheet', async ({ page, browser, org, fakeGithub, fakeModel, addMember, signInAs }) => {
+    test.setTimeout(300_000)
+    const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
+    for (const [email, role] of [['member@acme.test', 'editor'], ['viewer@acme.test', 'viewer']] as const) {
+      const userId = await addMember(org, email, role)
+      await asOwner(org, client => client.call('workspaces.access.set', { params: { orgId: org.id, workspaceId: workspace.id, userId }, body: { role } }))
+    }
+    const id = await page.evaluate(async () => {
+      const api = (globalThis as unknown as { electronAPI: { getWindowWorkspace(): Promise<string | null>; createArtifact(ws: string, input: unknown): Promise<{ id: string }> } }).electronAPI
+      const content = JSON.stringify({ sheets: [{ name: 'Costs', cells: { A1: { v: 'Item' }, A2: { v: 'Rent' } } }] })
+      return (await api.createArtifact((await api.getWindowWorkspace())!, { type: 'sheet', name: 'Shared costs', description: 'A sheet of a shared workspace.', icon: 'table', content })).id
+    })
+    const address = `/o/${org.slug}/agents/w/${workspace.id}?route=artifacts/${id}`
+    const cell = (of: Page, key: string) => of.locator(`[data-sheet-grid] [data-cell="${key}"]`).first()
+    const openSheet = async (of: Page) => {
+      await expect(of.getByTestId('artifact-view')).toHaveAttribute('data-artifact-id', id, { timeout: 60_000 })
+      await expect(cell(of, 'A2')).toHaveText('Rent')
+    }
+    const typeInto = async (of: Page, key: string, text: string) => {
+      await cell(of, key).click()
+      await of.keyboard.type(text)
+      await of.keyboard.press('Enter')
+      await expect(cell(of, key)).toHaveText(text)
+    }
+    const contexts = [await browser.newContext(), await browser.newContext()]
+    try {
+      const [mia, victor] = await Promise.all(contexts.map(context => context.newPage())) as [Page, Page]
+      await signInAs(mia, 'member@acme.test', address)
+      await openSheet(mia)
+      await page.goto(address)
+      await openSheet(page)
+
+      // Both type at the same time; whoever is saved second keeps the other's cell
+      await typeInto(page, 'B2', 'Olivia')
+      await typeInto(mia, 'C2', 'Mia')
+      await mia.getByTestId('artifact-name').click()
+      await expect(cell(page, 'C2')).toHaveText('Mia', { timeout: 15_000 })
+      await expect(cell(page, 'B2')).toHaveText('Olivia')
+      await page.getByTestId('artifact-name').click()
+      await page.keyboard.press('Escape')
+      await expect(cell(mia, 'B2')).toHaveText('Olivia', { timeout: 15_000 })
+      await expect(cell(mia, 'C2')).toHaveText('Mia')
+
+      // Each version says who wrote it: the other person's name, "You" for one's own
+      await page.getByRole('tab', { name: en('artifacts.history.tab') }).click()
+      const authors = page.getByTestId('artifact-history-author')
+      await expect(authors).toHaveText([en('artifacts.history.byYou'), 'Mia Member', en('artifacts.history.byYou')])
+      await page.getByRole('tab', { name: en('artifacts.viewer.previewTab') }).click()
+
+      await mia.keyboard.press('Escape')
+      await mia.getByTestId('artifact-comments-toggle').click()
+      await cell(mia, 'A2').click()
+      await mia.getByTestId('artifact-comment-input').fill('Is this per month?')
+      await mia.getByTestId('artifact-comment-hold').click()
+
+      // A viewer reads all of it and is offered nothing they may not do
+      await signInAs(victor, 'viewer@acme.test', address)
+      await openSheet(victor)
+      await expect(victor.getByTestId('sheet-artifact')).toHaveAttribute('data-sheet-editable', 'false')
+      await expect(victor.getByTestId('artifact-edit')).toHaveCount(0)
+      await expect(victor.getByTestId('artifact-name')).toBeDisabled()
+      await victor.getByTestId('artifact-comments-options').click()
+      await victor.getByTestId('artifact-comments-show-all').click()
+      const row = victor.getByTestId('artifact-comment-row')
+      await expect(row).toContainText('Is this per month?')
+      await expect(row.getByTestId('artifact-comment-author')).toHaveText('Mia Member')
+      await expect(victor.getByTestId('artifact-comment-delete')).toHaveCount(0)
+      await expect(victor.getByTestId('artifact-watch')).toHaveCount(0)
+      // Pointing at the sheet picks nothing to comment on
+      await cell(victor, 'A1').click()
+      await expect(victor.getByTestId('artifact-comment-composer')).toHaveCount(0)
+      await expectNoSeriousViolations(victor)
+
+      await victor.goto(`/o/${org.slug}/agents/w/${workspace.id}?route=artifacts`)
+      await expect(victor.getByTestId('artifacts-gallery')).toContainText('Shared costs', { timeout: 60_000 })
+      await expect(victor.getByTestId('artifacts-make-new')).toHaveCount(0)
+      await victor.getByTestId('artifacts-gallery-item-menu').first().click()
+      await expect(victor.getByRole('menuitem', { name: en('artifacts.gallery.open') })).toBeVisible()
+      await expect(victor.getByRole('menuitem', { name: en('artifacts.viewer.delete') })).toHaveCount(0)
+      await expect(victor.getByRole('menuitem', { name: en('artifacts.viewer.rename') })).toHaveCount(0)
+    } finally {
+      await Promise.all(contexts.map(context => context.close()))
+    }
   })
 
   test('the route of a workspace the person may not open is the not-found page, with no WebSocket and no name', async ({ page, org, fakeGithub, addMember, signInAs, consoleGuard }) => {

@@ -79,6 +79,8 @@ import { openSharedArtifactsFromDialog } from './artifact-share'
 import { PLAIN_EXPORT_MENU_PARTS } from './artifact-export-ui'
 import type { ArtifactExportDestination } from '@nexgile/shared/artifacts/export-formats'
 import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
+import { useArtifactRights } from '@/hooks/useArtifactRights'
+import { useHostCapabilities } from '@/host'
 import { ARTIFACT_BETA_TYPES, isExportFormatAllowed } from '@nexgile/shared/artifacts/policy'
 import { artifactFileName, artifactTime } from './artifact-view-model'
 import { LiveArtifactGalleryCard } from './LiveArtifactGalleryCard'
@@ -222,7 +224,8 @@ export function ArtifactsGallery() {
   // ART-37: with artifacts off the gallery shows what exists, read-only, under a banner
   const policy = useArtifactsPolicy()
   // ART-41: shared artifact files dropped on the gallery open under Shared with you
-  const sharedDrop = useSharedArtifactDrop(policy.enabled ? activeWorkspaceId : null)
+  const { mayMake } = useArtifactRights()
+  const sharedDrop = useSharedArtifactDrop(mayMake ? activeWorkspaceId : null)
   const scrollRef = React.useRef<HTMLDivElement | null>(null)
 
   const counts = React.useMemo(() => tabCounts(artifacts), [artifacts])
@@ -260,6 +263,8 @@ export function ArtifactsGallery() {
     <GalleryItemMenu artifact={artifact} workspaceId={workspaceId} onOpen={open} onRename={setRenaming} onDelete={setDeleting} className={className} />
   )
 
+  // The creations of a cloud workspace are its people's: nobody's in particular
+  const inCloud = useHostCapabilities().kind === 'web'
   const narrowed = isNarrowed(state)
   const header = (
     <div className="flex shrink-0 flex-col gap-2 px-gutter pb-3" data-testid="artifacts-gallery-toolbar">
@@ -273,7 +278,7 @@ export function ArtifactsGallery() {
               data-testid={`artifacts-gallery-tab-${tab}`}
               count={counts[tab]}
             >
-              {t(`artifacts.gallery.tab.${tab}`)}
+              {t(tab === 'yours' && inCloud ? 'artifacts.gallery.tab.yoursCloud' : `artifacts.gallery.tab.${tab}`)}
             </Chip>
           ))}
         </div>
@@ -323,7 +328,7 @@ export function ArtifactsGallery() {
               data-testid="artifacts-gallery-view-list"
             />
           </div>
-          {policy.enabled && <NewArtifactMenu types={makeNewTypes} onStart={startNew} />}
+          {mayMake && <NewArtifactMenu types={makeNewTypes} onStart={startNew} />}
         </div>
       </div>
     </div>
@@ -339,7 +344,7 @@ export function ArtifactsGallery() {
   } else if (artifacts.length === 0) {
     body = (
       <EntityListEmptyScreen className="min-h-full" icon={<Layers />} title={t('artifacts.gallery.emptyTitle')} description={t('artifacts.home.empty')}>
-        {policy.enabled && <NewArtifactMenu types={makeNewTypes} onStart={startNew} label={t('artifacts.gallery.newArtifact')} />}
+        {mayMake && <NewArtifactMenu types={makeNewTypes} onStart={startNew} label={t('artifacts.gallery.newArtifact')} />}
       </EntityListEmptyScreen>
     )
   } else if (items.length === 0) {
@@ -427,7 +432,7 @@ export function ArtifactsGallery() {
         <h1 className="min-w-0 truncate text-label-lg font-semibold">{t('sidebar.artifacts')}</h1>
         <span className="text-label-sm tabular-nums text-tertiary" data-testid="artifacts-gallery-count">{items.length}</span>
         {/* ART-41: a .nexgile-artifact file someone sent (it can also be dropped here) */}
-        {activeWorkspaceId && policy.enabled && (
+        {activeWorkspaceId && mayMake && (
           <PanelHeaderButton
             variant="ghost"
             className="ml-auto h-7 gap-1.5 px-2 text-label-sm text-secondary"
@@ -445,7 +450,7 @@ export function ArtifactsGallery() {
           {t(policy.managed.includes('enabled') ? 'artifacts.gallery.offByOrganisation' : 'artifacts.gallery.offInSettings')}
         </div>
       )}
-      {loaded && policy.enabled && <MakeSomethingNewRow types={makeNewTypes} onPick={startNew} className="shrink-0 px-gutter pb-3" />}
+      {loaded && mayMake && <MakeSomethingNewRow types={makeNewTypes} onPick={startNew} className="shrink-0 px-gutter pb-3" />}
       {loaded && artifacts.length > 0 && header}
       {/* `contain: strict`: a new page of cards lays out inside the list, not the whole window */}
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden" style={{ contain: 'strict' }} data-testid="artifacts-gallery-scroll">
@@ -695,13 +700,15 @@ function GalleryItemMenu({ artifact, workspaceId, onOpen, onRename, onDelete, cl
       .catch(() => {})
   }
   const shownContent = partsContent?.version === artifact.currentVersion ? partsContent.content : null
-  const exporters = allowedArtifactExportersFor(artifact.type, policy, artifact.language, shownContent)
+  const { mayChange, mayExport, mayWrite } = useArtifactRights()
+  const exporters = mayExport ? allowedArtifactExportersFor(artifact.type, policy, artifact.language, shownContent) : []
   const extension = artifactDownloadExtension(artifact.type, artifact.language)
-  const canDownload = isExportFormatAllowed(policy, downloadedExtension(artifact.type, artifact.language))
+  // Where Download is an export, the workspace builds the file
+  const canDownload = isExportFormatAllowed(policy, downloadedExtension(artifact.type, artifact.language)) && (mayExport || !downloadExportFormat(artifact.type))
   // ART-41: Send a copy… and Publish to Claude, of the current version
   const shareMenu = useArtifactShareMenu(workspaceId, artifact, artifact.currentVersion)
   // ART-37: read-only while artifacts are off (or its type is not allowed): no rename or duplicate
-  const writable = policy.enabled && (policy.allowedTypes as string[]).includes(artifact.type)
+  const writable = mayWrite(artifact.type)
   const fail = (key: string) => (err: unknown) =>
     toast.error(t(key), { description: err instanceof Error ? err.message : String(err) })
 
@@ -768,15 +775,17 @@ function GalleryItemMenu({ artifact, workspaceId, onOpen, onRename, onDelete, cl
             <MessageSquare /> {t('artifacts.viewer.openInChat')}
           </DropdownMenuItem>
         )}
-        <DropdownMenuSeparator />
+        {(mayChange || canDownload || exporters.length > 0) && <DropdownMenuSeparator />}
         {writable && (
           <DropdownMenuItem onSelect={() => onRename(artifact)}>
             <Pencil /> {t('artifacts.viewer.rename')}
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem onSelect={() => void togglePin()}>
-          {artifact.pinned ? <PinOff /> : <Pin />} {artifact.pinned ? t('artifacts.viewer.unpin') : t('artifacts.viewer.pin')}
-        </DropdownMenuItem>
+        {mayChange && (
+          <DropdownMenuItem onSelect={() => void togglePin()}>
+            {artifact.pinned ? <PinOff /> : <Pin />} {artifact.pinned ? t('artifacts.viewer.unpin') : t('artifacts.viewer.pin')}
+          </DropdownMenuItem>
+        )}
         {writable && (
           <DropdownMenuItem onSelect={() => void duplicate()}>
             <Copy /> {t('artifacts.viewer.duplicate')}
@@ -799,10 +808,14 @@ function GalleryItemMenu({ artifact, workspaceId, onOpen, onRename, onDelete, cl
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={() => onDelete(artifact)}>
-          <Trash2 /> {t('artifacts.viewer.delete')}
-        </DropdownMenuItem>
+        {mayChange && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={() => onDelete(artifact)}>
+              <Trash2 /> {t('artifacts.viewer.delete')}
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

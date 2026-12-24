@@ -12,9 +12,10 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { parseWhiteboardContent, type WhiteboardContent } from '@nexgile/shared/artifact-types/whiteboard'
+import { mergeWhiteboardContents, parseWhiteboardContent } from '@nexgile/shared/artifact-types/whiteboard'
 import { ArtifactState } from '../ArtifactState'
 import { WhiteboardBoard } from '../whiteboard/WhiteboardBoard'
+import { useArtifactEdits } from './use-artifact-edits'
 import { registerArtifactRenderer, type ArtifactRendererProps } from '../renderer-registry'
 
 export interface WhiteboardRendererHost {
@@ -31,29 +32,10 @@ export function WhiteboardViewerRenderer({ artifact, content, theme, surface, is
   const parsed = React.useMemo(() => parseWhiteboardContent(content), [content])
   const editable = Boolean(onEdit) && isLatest && surface !== 'card'
 
-  // The person's board since the version shown; dropped when another version arrives while
-  // nothing is waiting to be saved (the saved one, or the agent's).
-  const [draft, setDraft] = React.useState<WhiteboardContent | null>(null)
-  const unsaved = React.useRef(false)
-  React.useEffect(() => {
-    if (!unsaved.current) setDraft(null)
-  }, [content])
+  const { shown, onChange, onSave } = useArtifactEdits(parsed.ok ? parsed.content : null, mergeWhiteboardContents, onEdit)
 
-  const onChange = React.useCallback((next: WhiteboardContent) => {
-    unsaved.current = true
-    setDraft(next)
-  }, [])
-
-  const onSaveVersion = React.useCallback(
-    (next: WhiteboardContent) => {
-      unsaved.current = false
-      void onEdit?.(JSON.stringify(next, null, 2))
-    },
-    [onEdit],
-  )
-
-  if (!parsed.ok) {
-    return <ArtifactState kind="invalid" theme={theme} error={parsed.error} source={content} />
+  if (!parsed.ok || !shown) {
+    return <ArtifactState kind="invalid" theme={theme} error={parsed.ok ? '' : parsed.error} source={content} />
   }
 
   const card = surface === 'card'
@@ -62,9 +44,9 @@ export function WhiteboardViewerRenderer({ artifact, content, theme, surface, is
   return (
     <div className={card ? 'p-2' : 'h-full p-2'} data-testid="whiteboard-artifact" data-whiteboard-editable={editable ? 'true' : 'false'}>
       <WhiteboardBoard
-        content={draft ?? parsed.content}
+        content={shown}
         onChange={editable ? onChange : undefined}
-        onSaveVersion={editable ? onSaveVersion : undefined}
+        onSaveVersion={editable ? onSave : undefined}
         label={name}
         title={name}
         theme={theme}

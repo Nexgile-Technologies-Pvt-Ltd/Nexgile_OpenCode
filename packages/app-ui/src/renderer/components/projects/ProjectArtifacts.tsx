@@ -23,6 +23,7 @@ import { LiveArtifactGalleryCard } from '@/components/artifacts/LiveArtifactGall
 import { ArtifactPanelContext, openArtifact } from '@/components/artifacts/artifact-open'
 import { MakeSomethingNewRow, makeNewTypesShown, useMakeNew } from '@/components/artifacts/MakeSomethingNew'
 import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
+import { useArtifactRights } from '@/hooks/useArtifactRights'
 import { useSharedArtifactDrop } from '@/components/artifacts/ArtifactShare'
 import { artifactTypeIcon, artifactTypeTint } from '@/components/artifacts/artifact-icons'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -131,14 +132,15 @@ export function ProjectArtifactsGrid({ workspaceId, project, threads, reloadKey,
   const makeNew = useMakeNew({ workspaceId, projectId: project, onOpenArtifact: open })
   // ART-37: no tiles while artifacts are off, and only the types the organisation allows
   const artifactsPolicy = useArtifactsPolicy()
+  const { mayMake } = useArtifactRights()
   // ART-41: a shared artifact file dropped here opens in this project
-  const sharedDrop = useSharedArtifactDrop(artifactsPolicy.enabled ? workspaceId : null, project)
+  const sharedDrop = useSharedArtifactDrop(mayMake ? workspaceId : null, project)
 
   if (!entries) return null
   return (
     <div className={cn('relative space-y-3', shown.length === 0 && 'flex min-h-full flex-col', className)} data-testid="project-artifacts" {...sharedDrop.handlers}>
       {sharedDrop.overlay}
-      {artifactsPolicy.enabled && <MakeSomethingNewRow types={makeNewTypesShown(new Set(artifactsPolicy.allowedTypes))} onPick={makeNew.open} />}
+      {mayMake && <MakeSomethingNewRow types={makeNewTypesShown(new Set(artifactsPolicy.allowedTypes))} onPick={makeNew.open} />}
       {makeNew.dialog}
       {entries.length > 0 && (threadOptions.length > 0 || filter !== 'all') && (
         <Select value={filter} onValueChange={setFilter}>

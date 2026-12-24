@@ -76,6 +76,8 @@ export interface ArtifactRendererVersion {
   n: number
   createdAt: number | string
   author: 'agent' | 'user'
+  /** The person who wrote it, in a workspace that several people share. */
+  person?: { id: string; name: string }
   digest: string
   sizeBytes: number
 }
@@ -101,10 +103,14 @@ export interface ArtifactRendererProps {
   /**
    * The person edits the content directly (ART-39, #272). Present only where editing is
    * allowed (the latest version, in the viewer or panel). The renderer sends the whole new
-   * content; the viewer writes it as a new version with the person as author.
+   * content; the viewer writes it as a new version with the person as author, and answers
+   * `stale` when a newer version was saved meanwhile and `failed` when it could not be written.
    */
-  onEdit?: (nextContent: string) => void | Promise<void>
+  onEdit?: (nextContent: string) => void | Promise<ArtifactEditOutcome | void>
 }
+
+/** What became of an edit handed to `onEdit`. */
+export type ArtifactEditOutcome = 'saved' | 'stale' | 'failed'
 
 export interface ArtifactRendererOptions {
   /** A short label for the type, shown in the "can't show this type" state and menus. */

@@ -18,6 +18,8 @@ import { capabilityState, type ArtifactCapability, type CapabilityDecision } fro
 import { isCapabilityAllowed } from '@nexgile/shared/artifacts/policy'
 import { artifactAiCallsToday } from '@nexgile/shared/artifacts/ai'
 import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
+import { useRoleAllows } from '@/host'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 const ICONS: Record<ArtifactCapability, React.ComponentType<{ className?: string }>> = {
   artifact: FileCheck2,
@@ -31,6 +33,8 @@ export function ArtifactPermissions({ workspaceId, artifact, declared }: { works
   const { t, i18n } = useTranslation()
   // ART-37: a capability the organisation (or Settings → Artifacts) turned off is shown so, with no answer to give
   const policy = useArtifactsPolicy()
+  // In a shared workspace its owner decides
+  const mayDecide = useRoleAllows(RPC_CHANNELS.artifacts.SET_CAPABILITY_GRANT)
   const [busy, setBusy] = React.useState<ArtifactCapability | null>(null)
 
   const decide = async (capability: ArtifactCapability, decision: CapabilityDecision) => {
@@ -71,7 +75,7 @@ export function ArtifactPermissions({ workspaceId, artifact, declared }: { works
                     : t(`artifacts.capabilities.state.${state}`)}
                 </span>
               </div>
-              {!turnedOff && <div className="flex shrink-0 items-center gap-1.5">
+              {!turnedOff && mayDecide && <div className="flex shrink-0 items-center gap-1.5">
                 {state !== 'denied' && (
                   <Button type="button" size="sm" variant="secondary" disabled={busy !== null} onClick={() => void decide(capability, 'deny')} data-testid="artifact-permission-deny">
                     {t('artifacts.capabilities.deny')}

@@ -16,6 +16,8 @@ import { cn } from '@/lib/utils'
 import { navigate, routes } from '@/lib/navigate'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { getSessionTitle } from '@/utils/session'
+import { useMemberId } from '@/host'
+import { otherAuthor } from '@/lib/message-author'
 import { historyRows } from './artifact-history-model'
 
 interface ArtifactHistoryProps {
@@ -38,6 +40,7 @@ export function ArtifactHistory({ artifact, versions, viewing, onOpen, onCompare
   const [active, setActive] = React.useState<number>(() => viewing)
   const activeN = rows.some(r => r.version.n === active) ? active : rows[0]?.version.n
   const buttons = React.useRef(new Map<number, HTMLButtonElement>())
+  const memberId = useMemberId()
 
   const move = (event: React.KeyboardEvent, index: number) => {
     let next = -1
@@ -70,7 +73,7 @@ export function ArtifactHistory({ artifact, versions, viewing, onOpen, onCompare
           const isActive = version.n === activeN
           const session = version.sessionId ? sessions.get(version.sessionId) : undefined
           const chat = session ? getSessionTitle(session) : null
-          const author = version.author === 'user' ? t('artifacts.history.byYou') : t('artifacts.history.byAgent')
+          const author = version.author === 'user' ? otherAuthor(version.person, memberId) ?? t('artifacts.history.byYou') : t('artifacts.history.byAgent')
           const check = version.check
           return (
             <li

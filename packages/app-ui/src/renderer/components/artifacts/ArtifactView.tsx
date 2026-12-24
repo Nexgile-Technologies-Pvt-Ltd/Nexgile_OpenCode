@@ -35,7 +35,7 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useOpenArtifactInChat } from './artifact-navigation'
 import { useTranslation } from 'react-i18next'
 import { ARTIFACT_DRAFT_INTERVAL_MS, type ArtifactConfig, type ArtifactVersion } from '@nexgile/core/types'
-import { useArtifactRenderer, artifactDownloadExtension, type ArtifactZoom } from '@nexgile/ui/artifacts/registry'
+import { useArtifactRenderer, artifactDownloadExtension, type ArtifactEditOutcome, type ArtifactZoom } from '@nexgile/ui/artifacts/registry'
 import { LoadingIndicator } from '@nexgile/ui'
 import { ArtifactExportGateProvider, useArtifactTheme } from '@nexgile/ui/artifacts'
 import { useAppShellContext } from '@/context/AppShellContext'
@@ -85,6 +85,9 @@ import { useArtifactShareMenu } from './useArtifactShareMenu'
 import { STYLED_EXPORT_MENU_PARTS, copyArtifactToClipboard } from './artifact-export-ui'
 import type { ArtifactExportDestination } from '@nexgile/shared/artifacts/export-formats'
 import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
+import { useArtifactRights } from '@/hooks/useArtifactRights'
+import { useMemberId } from '@/host'
+import { otherAuthor } from '@/lib/message-author'
 import { isExportFormatAllowed } from '@nexgile/shared/artifacts/policy'
 import { useArtifactChecksPanel } from './artifact-slots'
 import { ArtifactChecks } from './ArtifactChecks'
@@ -425,11 +428,11 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   }, [tab, declared.length])
 
   // The person's edit in the renderer (ART-39 rules): written as a version by the person, built on
-  // the version shown, so an edit made while another version was written is refused, not merged blind.
+  // the version shown, so an edit made while another version was written is refused, not written over it.
   const shownVersionN = shown?.version.n
   const shownDigest = shown?.version.digest
-  const editArtifact = React.useCallback(async (next: string) => {
-    if (!activeWorkspaceId || !config || shownVersionN === undefined || next === content) return
+  const editArtifact = React.useCallback(async (next: string): Promise<ArtifactEditOutcome> => {
+    if (!activeWorkspaceId || !config || shownVersionN === undefined || next === content) return 'saved'
     try {
       await window.electronAPI.updateArtifact(activeWorkspaceId, config.id, {
         base: shownVersionN,
@@ -439,15 +442,17 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
       })
       setChosen(null)
       setChangeStamp(n => n + 1)
+      return 'saved'
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       if (message.includes('stale_base')) {
-        toast.error(t('artifacts.viewer.editStale'))
+        // The newer version is read, and the renderer puts the edit into it (`useArtifactEdits`)
         setChosen(null)
         setChangeStamp(n => n + 1)
-      } else {
-        toast.error(t('artifacts.viewer.editFailed'), { description: message })
+        return 'stale'
       }
+      toast.error(t('artifacts.viewer.editFailed'), { description: message })
+      return 'failed'
     }
   }, [activeWorkspaceId, config, shownVersionN, shownDigest, content, t])
 
@@ -827,10 +832,15 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   const goToGallery = React.useCallback(() => navigate(routes.view.artifacts()), [navigate])
 
   // ART-37: the formats the policy offers, and read-only while artifacts are off (or the type is not allowed)
+  const memberId = useMemberId()
   const policy = useArtifactsPolicy()
-  const exporters = React.useMemo(() => (config ? allowedArtifactExportersFor(config.type, policy, config.language, content) : []), [config, policy, content])
-  const canDownload = config ? isExportFormatAllowed(policy, downloadedExtension(config.type, config.language)) : false
-  const writable = !!config && policy.enabled && (policy.allowedTypes as string[]).includes(config.type)
+  const { mayChange, mayExport, mayWrite } = useArtifactRights()
+  const exporters = React.useMemo(() => (config && mayExport ? allowedArtifactExportersFor(config.type, policy, config.language, content) : []), [config, policy, content, mayExport])
+  // Where Download is an export, the workspace builds the file
+  const canDownload = config ? isExportFormatAllowed(policy, downloadedExtension(config.type, config.language)) && (mayExport || !downloadExportFormat(config.type)) : false
+  const writable = !!config && mayWrite(config.type)
+  // A viewer of a shared workspace reads the comments others made; they make none
+  const showsComments = writable || (!mayChange && (config?.comments?.length ?? 0) > 0)
   const runExport = React.useCallback(async (id: string, destination: ArtifactExportDestination = 'download') => {
     if (!activeWorkspaceId || !config || !shown || content === null) return
     const exporter = exporters.find(e => e.id === id)
@@ -902,13 +912,14 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
 
   const TypeIcon = artifactTypeIcon(config.type)
   const updated = artifactTime(config.updatedAt)
+  const maker = otherAuthor(config.provenance?.person, memberId)
   const byline = [
     // An artifact opened from someone's copy (ART-41) was not made by the person or their agent
     config.shared
       ? (config.shared.from ? t('artifacts.viewer.sharedBy', { name: config.shared.from }) : t('artifacts.viewer.sharedWithYou'))
       : config.origin === 'imported'
         ? t('artifacts.viewer.imported')
-        : config.provenance?.createdBy === 'user' ? t('artifacts.viewer.byYou') : t('artifacts.viewer.byAgent'),
+        : config.provenance?.createdBy === 'user' ? (maker ? t('artifacts.viewer.byName', { name: maker }) : t('artifacts.viewer.byYou')) : t('artifacts.viewer.byAgent'),
     updated ? t('artifacts.viewer.updatedAgo', { age: formatShortAge(updated) }) : null,
   ].filter(Boolean).join(' · ')
 
@@ -1064,7 +1075,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
                   zoom={zoom}
                   surface={inPanel ? 'panel' : 'viewer'}
                   isLatest={shown.version.n === current}
-                  onEdit={shown.version.n === current ? editArtifact : undefined}
+                  onEdit={writable && shown.version.n === current ? editArtifact : undefined}
                 />
               )}
             </ArtifactViewActionsContext.Provider>
@@ -1083,6 +1094,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             besideSessionId={besideSessionId}
             focused={focusedComment}
             onFocus={(id) => (id ? focusComment(id) : setFocusedComment(null))}
+            readOnly={!mayChange}
           />
         ) : (
           <ArtifactAskToChange
@@ -1120,6 +1132,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           onFocus={focusComment}
           // The list closes by itself, leaving the pins (Show all comments brings it back)
           onClose={() => setCommentListOpen(false)}
+          readOnly={!mayChange}
         />
       )}
     </div>
@@ -1177,10 +1190,12 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           <StyledDropdownMenuSeparator />
         </>
       )}
-      <StyledDropdownMenuItem variant="destructive" onClick={() => setConfirmingDelete(true)}>
-        <Trash2 />
-        {t('artifacts.viewer.delete')}
-      </StyledDropdownMenuItem>
+      {mayChange && (
+        <StyledDropdownMenuItem variant="destructive" onClick={() => setConfirmingDelete(true)}>
+          <Trash2 />
+          {t('artifacts.viewer.delete')}
+        </StyledDropdownMenuItem>
+      )}
     </>
   )
 
@@ -1213,13 +1228,13 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             </>
           )}
           versions={{
-            choices: versionChoices(versionList, current, viewing, t),
+            choices: versionChoices(versionList, current, viewing, t, memberId),
             viewing,
             onPick: (n) => { setCompare(null); setTab('preview'); goToVersion(n) },
             disabled: editing,
           }}
           comments={{
-            available: writable,
+            available: showsComments,
             active: commentMode,
             count: openCommentCount(config, viewing),
             listOpen: commentListOpen,
@@ -1247,7 +1262,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           compare={{
             choices: compareChoices(versionList, viewing).map(n => {
               const version = versionList.find(v => v.n === n)
-              return { n, label: version ? versionCaption(version, current, t) : t('artifacts.browser.versionOption', { n }) }
+              return { n, label: version ? versionCaption(version, current, t, memberId) : t('artifacts.browser.versionOption', { n }) }
             }),
             onCompare: (n) => { setChosen(null); setCompare(comparePair(viewing, n)); setTab('history') },
           }}
@@ -1264,7 +1279,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             ...(canDownload ? { onDownload: () => void download() } : {}),
             ...(sessionId ? { onOpenInChat: openInChat } : {}),
             pinned: Boolean(config.pinned),
-            onTogglePin: () => void togglePin(),
+            ...(mayChange ? { onTogglePin: () => void togglePin() } : {}),
             onFullscreen: () => void enterFullscreen(),
           }}
           onReload={() => { setChangeStamp(n => n + 1); setReloadStamp(n => n + 1) }}
@@ -1321,7 +1336,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
 
         {inPanel ? (
           <div className="ml-auto flex shrink-0 items-center gap-0.5">
-            {writable && (
+            {showsComments && (
 <CommentSplit
                 active={commentMode}
                 count={openCommentCount(config, viewing)}
@@ -1408,7 +1423,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
               <span className={HEADER_VISUALLY_HIDE_BELOW['2xl']}>{t('artifacts.edit.edit')}</span>
             </button>
           )}
-          {writable && (
+          {showsComments && (
 <CommentSplit
               active={commentMode}
               count={openCommentCount(config, viewing)}
@@ -1447,21 +1462,25 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             {sessionId && (
               <IconButton icon={<MessageSquare />} aria-label={t('artifacts.viewer.openInChat')} tooltip onClick={openInChat} />
             )}
-            <IconButton
-              icon={config.pinned ? <PinOff /> : <Pin />}
-              aria-label={config.pinned ? t('artifacts.viewer.unpin') : t('artifacts.viewer.pin')}
-              aria-pressed={Boolean(config.pinned)}
-              tooltip
-              onClick={() => void togglePin()}
-            />
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <IconButton icon={<MoreHorizontal />} aria-label={t('common.more')} data-testid="artifact-more-actions" />
-              </DropdownMenuTrigger>
-              <StyledDropdownMenuContent align="end" onCloseAutoFocus={keepMenuFocus.onCloseAutoFocus}>
-                {moreMenuItems}
-              </StyledDropdownMenuContent>
-            </DropdownMenu>
+            {mayChange && (
+              <>
+                <IconButton
+                  icon={config.pinned ? <PinOff /> : <Pin />}
+                  aria-label={config.pinned ? t('artifacts.viewer.unpin') : t('artifacts.viewer.pin')}
+                  aria-pressed={Boolean(config.pinned)}
+                  tooltip
+                  onClick={() => void togglePin()}
+                />
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <IconButton icon={<MoreHorizontal />} aria-label={t('common.more')} data-testid="artifact-more-actions" />
+                  </DropdownMenuTrigger>
+                  <StyledDropdownMenuContent align="end" onCloseAutoFocus={keepMenuFocus.onCloseAutoFocus}>
+                    {moreMenuItems}
+                  </StyledDropdownMenuContent>
+                </DropdownMenu>
+              </>
+            )}
           </div>
           <PanelHeaderOverflowMenu
             showBelow="xl"
@@ -1471,12 +1490,12 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
               ...(canDownload ? [{ key: 'download', icon: <Download />, label: t('artifacts.viewer.download'), onSelect: () => void download() }] : []),
               { key: 'browser', icon: <Globe />, label: t('artifacts.browser.open'), onSelect: openInBrowser },
               ...(sessionId ? [{ key: 'chat', icon: <MessageSquare />, label: t('artifacts.viewer.openInChat'), onSelect: openInChat }] : []),
-              {
+              ...(mayChange ? [{
                 key: 'pin',
                 icon: config.pinned ? <PinOff /> : <Pin />,
                 label: config.pinned ? t('artifacts.viewer.unpin') : t('artifacts.viewer.pin'),
                 onSelect: () => void togglePin(),
-              },
+              }] : []),
             ]}
           >
             {(canDownload || exporters.length > 0) && (
@@ -1493,7 +1512,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
                 />
               </>
             )}
-            <StyledDropdownMenuSeparator />
+            {mayChange && <StyledDropdownMenuSeparator />}
             {moreMenuItems}
           </PanelHeaderOverflowMenu>
         </div>

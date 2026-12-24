@@ -86,7 +86,8 @@ export interface ArtifactBrowserToolbarProps {
     onDownload?: () => void
     onOpenInChat?: () => void
     pinned: boolean
-    onTogglePin: () => void
+    /** Not for a viewer of a shared workspace */
+    onTogglePin?: () => void
     onFullscreen: () => void
   }
   onReload: () => void
@@ -322,10 +323,12 @@ export function ArtifactBrowserToolbar(props: ArtifactBrowserToolbarProps) {
                   {t('artifacts.viewer.openInChat')}
                 </button>
               )}
-              <button type="button" aria-pressed={tools.pinned} onClick={choose(tools.onTogglePin)} className={menuRow}>
-                {tools.pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
-                {tools.pinned ? t('artifacts.viewer.unpin') : t('artifacts.viewer.pin')}
-              </button>
+              {tools.onTogglePin && (
+                <button type="button" aria-pressed={tools.pinned} onClick={choose(tools.onTogglePin)} className={menuRow}>
+                  {tools.pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
+                  {tools.pinned ? t('artifacts.viewer.unpin') : t('artifacts.viewer.pin')}
+                </button>
+              )}
               <button type="button" onClick={choose(tools.onFullscreen)} className={menuRow}>
                 <Maximize2 aria-hidden />
                 {t('artifacts.viewer.fullscreen')}

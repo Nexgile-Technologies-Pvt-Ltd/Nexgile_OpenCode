@@ -19,6 +19,8 @@ describe('comment mode model', () => {
   it('places a pin at the top right of its box, scaled to the width drawn now', () => {
     expect(pinPlace({ x: 100, y: 40, width: 50, height: 10, viewWidth: 800 }, 800)).toEqual({ left: 150, top: 40 })
     expect(pinPlace({ x: 100, y: 40, width: 50, height: 10, viewWidth: 800 }, 400)).toEqual({ left: 75, top: 40 })
+    // A part that ends at the edge, or begins at the top, keeps its whole pin in sight (#1113)
+    expect(pinPlace({ x: 0, y: 0, width: 400, height: 30, viewWidth: 400 }, 400)).toEqual({ left: 376, top: 22 })
     expect(pinPlace(undefined, 400)).toBeNull()
     expect(boxFrom({ x: 50, y: 10 }, { x: 20, y: 30 })).toEqual({ x: 20, y: 10, width: 30, height: 20 })
   })

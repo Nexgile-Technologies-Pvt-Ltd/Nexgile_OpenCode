@@ -10,6 +10,8 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, CheckCircle2, Loader2, ScanLine } from 'lucide-react'
 import type { ArtifactLintFinding, ArtifactRenderCheck, ArtifactRenderPicture, ArtifactVersion } from '@nexgile/core/types'
+import { useRoleAllows } from '@/host'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 /** A finding's area ("Themes") and what it says, split at its first colon. */
 export function splitFinding(text: string): { area: string | null; detail: string } {
@@ -122,7 +124,8 @@ function RunCheckButton({ workspaceId, artifactId, version }: { workspaceId: str
       setState('failed')
     }
   }, [workspaceId, artifactId, version])
-  if (!workspaceId || !artifactId) return null
+  const mayRun = useRoleAllows(RPC_CHANNELS.artifacts.RUN_CHECK)
+  if (!workspaceId || !artifactId || !mayRun) return null
   return (
     <div className="flex flex-col items-center gap-1">
       <button

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { lazyPart } from '@nexgile/ui/lazy-part'
 import { useTranslation } from 'react-i18next'
 import { useTheme } from '@/hooks/useTheme'
-import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
+import { useArtifactRights } from '@/hooks/useArtifactRights'
 import { useSetAtom, useStore, useAtomValue, useAtom } from 'jotai'
 import type { PermissionMode } from '@nexgile/shared/agent/modes'
 import type { Session, Workspace, SessionEvent, Message, FileAttachment, StoredAttachment, CredentialRequest, CredentialResponse, SetupNeeds, SessionStatus, NewChatActionParams, ContentBadge, LlmConnectionWithStatus, PermissionModeState, SendMessageOptions } from '../shared/types'
@@ -1990,7 +1990,7 @@ export default function App() {
     window.electronAPI.showInFolder(path).catch(() => {})
   }, [])
   // ART-37: with artifacts off there is no Save as artifact
-  const artifactsEnabled = useArtifactsPolicy().enabled
+  const artifactsEnabled = useArtifactRights().mayMake
   const saveOfficeAsArtifact = useMemo(() => windowWorkspaceId && artifactsEnabled
     ? async (path: string) => {
         const { config, dropped } = await window.electronAPI.importOfficeFileAsArtifact(windowWorkspaceId, path, focusedSessionId ?? undefined)

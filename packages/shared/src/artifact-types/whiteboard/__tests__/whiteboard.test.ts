@@ -7,6 +7,7 @@ import {
   createVersionDebouncer,
   describeWhiteboardForAgent,
   edgeRoute,
+  mergeWhiteboardContents,
   overlappingNodes,
   parseWhiteboardContent,
   routeMidpoint,
@@ -251,5 +252,18 @@ describe('the view a board opens with', () => {
     expect(view.x).toBeCloseTo(40 * WHITEBOARD_READABLE_SCALE, 5)
     // It fits down, so it is centred that way
     expect(view.y).toBeCloseTo((760 - 608 * WHITEBOARD_READABLE_SCALE) / 2 + 40 * WHITEBOARD_READABLE_SCALE, 5)
+  })
+})
+
+describe('two people on one board', () => {
+  const note = (id: string, text: string, extra: object = {}) => ({ id, kind: 'sticky' as const, x: 0, y: 0, w: 160, h: 120, text, ...extra })
+  const base = { nodes: [note('2', 'two'), note('1', 'one'), note('f', 'frame', { kind: 'frame' as const })], edges: [{ id: 'e', from: '1', to: '2' }] }
+
+  it('keeps the notes of both in the order they lie, and no edge or frame that points nowhere', () => {
+    const mine = { nodes: [note('2', 'two'), note('1', 'moved', { frame: 'f' }), note('f', 'frame', { kind: 'frame' as const }), note('m', 'mine')], edges: [...base.edges, { id: 'n', from: 'm', to: '2' }] }
+    const theirs = { nodes: [note('1', 'one'), note('t', 'theirs')], edges: [] }
+    const merged = mergeWhiteboardContents(base, mine, theirs)
+    expect(merged.nodes.map(node => [node.id, node.text, node.frame])).toEqual([['1', 'moved', undefined], ['t', 'theirs', undefined], ['m', 'mine', undefined]])
+    expect(merged.edges).toEqual([])
   })
 })

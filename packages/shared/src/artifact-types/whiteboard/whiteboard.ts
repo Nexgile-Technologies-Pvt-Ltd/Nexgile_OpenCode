@@ -11,6 +11,7 @@
  */
 
 import { z } from 'zod'
+import { mergeById, mergeValue } from '../merge-edits.ts'
 
 // ── Content ──────────────────────────────────────────────────────────────────
 
@@ -53,6 +54,23 @@ export interface WhiteboardContent {
 }
 
 export const WHITEBOARD_LIMITS = { nodes: 500, edges: 1_000, text: 2_000 } as const
+
+/** `mine`, made on `base`, put into `theirs`: by node and edge, so nobody's notes are lost. */
+export function mergeWhiteboardContents(base: WhiteboardContent, mine: WhiteboardContent, theirs: WhiteboardContent): WhiteboardContent {
+  const nodes = mergeById(base.nodes, mine.nodes, theirs.nodes)
+  const kept = new Set(nodes.map((node) => node.id))
+  const title = mergeValue(base.title, mine.title, theirs.title)
+  return {
+    ...(title !== undefined ? { title } : {}),
+    // A frame, or an edge's end, that the other side removed
+    nodes: nodes.map((node) => {
+      if (node.frame === undefined || kept.has(node.frame)) return node
+      const { frame: _gone, ...rest } = node
+      return rest
+    }),
+    edges: mergeById(base.edges, mine.edges, theirs.edges).filter((edge) => kept.has(edge.from) && kept.has(edge.to)),
+  }
+}
 
 /** Default sizes by kind, used when the agent leaves w/h out. */
 export const WHITEBOARD_DEFAULT_SIZE: Record<WhiteboardNodeKind, { w: number; h: number }> = {

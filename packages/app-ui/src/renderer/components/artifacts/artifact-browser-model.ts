@@ -7,6 +7,7 @@
  */
 
 import type { ArtifactVersion } from '@nexgile/core/types'
+import { otherAuthor } from '@/lib/message-author'
 
 /** Preview width: the page drawn at a phone's, a tablet's or a desktop's width, both, or the window's */
 export type PreviewWidth = 'mobile' | 'tablet' | 'desktop' | 'both' | 'fit'
@@ -47,8 +48,11 @@ export function bothScale(stageWidth: number): number {
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
+type CaptionedVersion = Pick<ArtifactVersion, 'n' | 'changeNote' | 'restoredFrom' | 'author' | 'person'>
+
 /** One version as a person reads it: "Version 3 · Adds a table · by you (latest)". */
-export function versionCaption(version: Pick<ArtifactVersion, 'n' | 'changeNote' | 'restoredFrom' | 'author'>, latest: number, t: Translate): string {
+export function versionCaption(version: CaptionedVersion, latest: number, t: Translate, memberId?: string): string {
+  const other = otherAuthor(version.person, memberId)
   const parts = [
     t('artifacts.browser.versionOption', { n: version.n }),
     // A restore's own note ("Restored version 1") says what "restored from version 1" says
@@ -56,7 +60,7 @@ export function versionCaption(version: Pick<ArtifactVersion, 'n' | 'changeNote'
     version.restoredFrom !== undefined
       ? t('artifacts.browser.restoredFrom', { n: version.restoredFrom })
       : version.author === 'user'
-        ? t('artifacts.browser.byYou')
+        ? other ? t('artifacts.browser.byName', { name: other }) : t('artifacts.browser.byYou')
         : undefined,
   ].filter((part): part is string => Boolean(part))
   const text = parts.join(' · ')
@@ -69,10 +73,11 @@ export function versionCaption(version: Pick<ArtifactVersion, 'n' | 'changeNote'
  * names the version shown.
  */
 export function versionChoices(
-  versions: readonly Pick<ArtifactVersion, 'n' | 'changeNote' | 'restoredFrom' | 'author' | 'unreadable'>[],
+  versions: readonly (CaptionedVersion & Pick<ArtifactVersion, 'unreadable'>)[],
   latest: number,
   viewing: number,
   t: Translate,
+  memberId?: string,
 ): { n: number; label: string; unreadable: boolean }[] {
   const byN = new Map(versions.map(v => [v.n, v]))
   const numbers = new Set<number>(versions.map(v => v.n))
@@ -84,7 +89,7 @@ export function versionChoices(
       const version = byN.get(n)
       return {
         n,
-        label: version ? versionCaption(version, latest, t) : versionCaption({ n, author: 'agent' }, latest, t),
+        label: version ? versionCaption(version, latest, t, memberId) : versionCaption({ n, author: 'agent' }, latest, t),
         unreadable: Boolean(version?.unreadable),
       }
     })

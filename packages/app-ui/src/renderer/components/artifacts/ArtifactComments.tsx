@@ -34,6 +34,8 @@ import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
 import { PAGE_PICK_MESSAGE, parsePagePick, parsePageRect, type PageRect } from '@nexgile/shared/artifacts/page-pick'
 import { getDismissibleLayerBridge } from '@/lib/dismissible-layer-bridge'
+import { useMemberId } from '@/host'
+import { otherAuthor } from '@/lib/message-author'
 import {
   DRAG_THRESHOLD,
   boxFrom,
@@ -71,9 +73,9 @@ function useSentToast() {
 }
 
 /** The person's initial in the comment teal, beside their words and in the comment card */
-function Avatar({ className }: { className?: string }) {
+function Avatar({ name, className }: { name?: string; className?: string }) {
   const { t } = useTranslation()
-  const initial = (t('artifacts.comments.you').trim().charAt(0) || '?').toUpperCase()
+  const initial = ([...(name ?? t('artifacts.comments.you')).trim()][0] ?? '?').toUpperCase()
   return (
     <span
       aria-hidden
@@ -335,7 +337,7 @@ function pickableAt(root: HTMLElement, target: EventTarget | null): Element | nu
  * there its pick script does the pointing (`{ mode: 'comment' }`); anything else is drawn here. The
  * card stands beside what was picked, which stays boxed until the card closes.
  */
-export function ArtifactCommentCapture({ workspaceId, artifact, version, contentRef, boundsRef, besideSessionId, focused, onFocus }: {
+export function ArtifactCommentCapture({ workspaceId, artifact, version, contentRef, boundsRef, besideSessionId, focused, onFocus, readOnly = false }: {
   workspaceId: string
   artifact: ArtifactConfig
   /** The version shown: comments are made on it. */
@@ -346,6 +348,8 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
   /** The comment whose pin (or row in All comments) was chosen: its card stands beside it */
   focused: string | null
   onFocus: (id: string | null) => void
+  /** A viewer of a shared workspace: the pins and their cards only, nothing is picked */
+  readOnly?: boolean
 }) {
   const { t } = useTranslation()
   const sentToast = useSentToast()
@@ -410,7 +414,7 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
 
   // ── A page or an app: its frame's pick script points ──
   React.useEffect(() => {
-    if (!inFrame) return
+    if (!inFrame || readOnly) return
     const root = contentRef.current
     tellFrames(root, { mode: 'comment' })
     const frameOf = (source: MessageEventSource | null) =>
@@ -464,11 +468,11 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
       window.removeEventListener('message', onMessage)
       tellFrames(root, { mode: 'off' })
     }
-  }, [inFrame, contentRef])
+  }, [inFrame, readOnly, contentRef])
 
   // ── Anything else: drawn here, so the pointer is read here, before the creation gets it ──
   React.useEffect(() => {
-    if (inFrame) return
+    if (inFrame || readOnly) return
     const root = contentRef.current
     if (!root) return
     let drag: { start: { x: number; y: number }; element: Element | null; moved: boolean } | null = null
@@ -536,7 +540,7 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
       window.removeEventListener('pointerup', onUp, true)
       for (const name of swallowed) root.removeEventListener(name, swallow, true)
     }
-  }, [inFrame, contentRef])
+  }, [inFrame, readOnly, contentRef])
 
   const submit = React.useCallback(async (send: 'now' | 'hold') => {
     if (!pick || !text.trim() || busy) return
@@ -624,6 +628,7 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
               onSend={() => void actions.send([focusedRow.comment.id])}
               onDelete={() => { void actions.remove(focusedRow.comment.id); onFocus(null) }}
               busy={actions.busy}
+              readOnly={readOnly}
               onClose={() => onFocus(null)}
             />
           </ul>
@@ -796,7 +801,7 @@ function useCommentActions(workspaceId: string, artifactId: string, besideSessio
  * All comments: a card over the content's top right, on every surface (the side panel, the page,
  * the browser view), as the Coding Agent's, so the creation never moves or shrinks for it.
  */
-export function ArtifactCommentsList({ workspaceId, artifact, shown, besideSessionId, focused, onFocus, onClose }: {
+export function ArtifactCommentsList({ workspaceId, artifact, shown, besideSessionId, focused, onFocus, onClose, readOnly = false }: {
   workspaceId: string
   artifact: ArtifactConfig
   shown: number
@@ -804,6 +809,8 @@ export function ArtifactCommentsList({ workspaceId, artifact, shown, besideSessi
   focused: string | null
   onFocus: (id: string) => void
   onClose: () => void
+  /** A viewer of a shared workspace: nothing to send, delete or watch */
+  readOnly?: boolean
 }) {
   const { t } = useTranslation()
   const allRows = commentRows(artifact, shown)
@@ -837,17 +844,19 @@ export function ArtifactCommentsList({ workspaceId, artifact, shown, besideSessi
     >
       <div className="flex shrink-0 items-center gap-0.5 pb-1.5 pl-[18px] pr-2.5 pt-3">
         <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-tight">{t('artifacts.comments.title')}</h2>
-        <button
-          type="button"
-          className={cn(GHOST, 'h-7 gap-1 px-2 text-[12px] [&_svg]:size-3.5', artifact.watched && 'text-accent hover:text-accent')}
-          aria-pressed={Boolean(artifact.watched)}
-          title={t('artifacts.watch.description')}
-          onClick={() => void watch()}
-          data-testid="artifact-watch"
-        >
-          {artifact.watched ? <Eye aria-hidden /> : <EyeOff aria-hidden />}
-          {artifact.watched ? t('artifacts.watch.watching') : t('artifacts.watch.watch')}
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            className={cn(GHOST, 'h-7 gap-1 px-2 text-[12px] [&_svg]:size-3.5', artifact.watched && 'text-accent hover:text-accent')}
+            aria-pressed={Boolean(artifact.watched)}
+            title={t('artifacts.watch.description')}
+            onClick={() => void watch()}
+            data-testid="artifact-watch"
+          >
+            {artifact.watched ? <Eye aria-hidden /> : <EyeOff aria-hidden />}
+            {artifact.watched ? t('artifacts.watch.watching') : t('artifacts.watch.watch')}
+          </button>
+        )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
@@ -873,8 +882,8 @@ export function ArtifactCommentsList({ workspaceId, artifact, shown, besideSessi
           <X aria-hidden />
         </button>
       </div>
-      <p className="shrink-0 px-[18px] pb-2.5 text-[12.5px] leading-[1.45] text-tertiary">{t('artifacts.comments.hint')}</p>
-      {held > 0 && (
+      {!readOnly && <p className="shrink-0 px-[18px] pb-2.5 text-[12.5px] leading-[1.45] text-tertiary">{t('artifacts.comments.hint')}</p>}
+      {held > 0 && !readOnly && (
         <div className="shrink-0 px-3.5 pb-1.5">
           <button
             type="button"
@@ -901,6 +910,7 @@ export function ArtifactCommentsList({ workspaceId, artifact, shown, besideSessi
             onSend={() => void send([row.comment.id])}
             onDelete={() => void remove(row.comment.id)}
             busy={busy}
+            readOnly={readOnly}
           />
         ))}
       </ol>
@@ -908,7 +918,7 @@ export function ArtifactCommentsList({ workspaceId, artifact, shown, besideSessi
   )
 }
 
-function CommentListRow({ row, shown, focused, onFocus, onSend, onDelete, busy, onClose }: {
+function CommentListRow({ row, shown, focused, onFocus, onSend, onDelete, busy, readOnly, onClose }: {
   row: CommentRow
   /** The version shown: a comment made on another one says which */
   shown: number
@@ -917,11 +927,14 @@ function CommentListRow({ row, shown, focused, onFocus, onSend, onDelete, busy, 
   onSend: () => void
   onDelete: () => void
   busy: boolean
+  /** No Send and no Delete */
+  readOnly: boolean
   /** In a pin's card: its ✕, and the words in full */
   onClose?: () => void
 }) {
   const { t } = useTranslation()
   const ago = useAgo()
+  const other = otherAuthor(row.comment.person, useMemberId())
   const status = commentStatusLabel(row)
   const dot = row.status === 'held' ? 'bg-foreground/45' : row.status === 'resolved' ? 'bg-success' : row.status === 'left-open' ? 'bg-info' : 'bg-accent-solid'
   return (
@@ -940,12 +953,12 @@ function CommentListRow({ row, shown, focused, onFocus, onSend, onDelete, busy, 
       data-status={row.status}
     >
       <div className="flex min-h-7 items-center gap-2">
-        <Avatar />
-        <span className="whitespace-nowrap text-[14px] font-semibold">{t('artifacts.comments.you')}</span>
+        <Avatar name={other} />
+        <span className="min-w-0 truncate text-[14px] font-semibold" title={other} data-testid="artifact-comment-author">{other ?? t('artifacts.comments.you')}</span>
         <span className="whitespace-nowrap text-[13px] text-tertiary">{ago(row.comment.createdAt)}</span>
         <span className="flex-1" />
         <span className={cn('flex items-center gap-0.5 transition-opacity', focused ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100')}>
-          {row.status === 'held' && (
+          {row.status === 'held' && !readOnly && (
             <button
               type="button"
               className={ICON}
@@ -958,16 +971,18 @@ function CommentListRow({ row, shown, focused, onFocus, onSend, onDelete, busy, 
               <Send aria-hidden />
             </button>
           )}
-          <button
-            type="button"
-            className={cn(ICON, 'hover:text-destructive')}
-            aria-label={t('artifacts.comments.delete', { n: row.number })}
-            title={t('artifacts.comments.delete', { n: row.number })}
-            onClick={(e) => { e.stopPropagation(); onDelete() }}
-            data-testid="artifact-comment-delete"
-          >
-            <Trash2 aria-hidden />
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              className={cn(ICON, 'hover:text-destructive')}
+              aria-label={t('artifacts.comments.delete', { n: row.number })}
+              title={t('artifacts.comments.delete', { n: row.number })}
+              onClick={(e) => { e.stopPropagation(); onDelete() }}
+              data-testid="artifact-comment-delete"
+            >
+              <Trash2 aria-hidden />
+            </button>
+          )}
           {onClose && (
             <button
               type="button"

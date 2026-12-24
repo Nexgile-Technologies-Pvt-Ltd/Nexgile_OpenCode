@@ -3,6 +3,7 @@ import {
   applySheetCellEdits,
   applySheetToolEdits,
   isSheetCellPath,
+  mergeSheetContents,
   cellFromInput,
   cellFromTyping,
   cellInputText,
@@ -274,5 +275,29 @@ describe('sheetFormulaErrors', () => {
     expect(text).toContain('Budget!B1 =Other!A1/A1 shows #DIV/0! (a division by an empty or zero cell)')
     expect(text).toContain('Budget!B2 =NOPE(1) shows #NAME? (a function the sheet does not know)')
     expect(text).toContain('Budget!B3 =Missing!A1 shows #REF! (a cell or sheet that is not there)')
+  })
+})
+
+describe('two people in one sheet', () => {
+  const base: SheetContent = { sheets: [{ name: 'Costs', cells: { A1: { v: 'Rent' }, B1: { v: 100 }, C1: { v: 1 } }, colWidths: { A: 80 } }, { name: 'Old', cells: { A1: { v: 'x' } } }] }
+
+  it('keeps the cells of both, and mine where both wrote', () => {
+    const mine: SheetContent = { sheets: [{ name: 'Costs', cells: { A1: { v: 'Rent' }, B1: { v: 120 }, D1: { f: 'B1*2' } }, colWidths: { A: 80, B: 200 } }, base.sheets[1]!] }
+    const theirs: SheetContent = { sheets: [{ name: 'Costs', cells: { A1: { v: 'Rent' }, B1: { v: 110 }, C1: { v: 1 }, E9: { v: 'new' } }, colWidths: { A: 90 } }, base.sheets[1]!] }
+    expect(mergeSheetContents(base, mine, theirs).sheets[0]).toEqual({
+      name: 'Costs',
+      // C1 was cleared by me, E9 written by them
+      cells: { A1: { v: 'Rent' }, B1: { v: 120 }, D1: { f: 'B1*2' }, E9: { v: 'new' } },
+      colWidths: { A: 90, B: 200 },
+    })
+  })
+
+  it('keeps the tabs that either side added, and one side\'s removal unless the other wrote in it', () => {
+    const added = (name: string) => ({ name, cells: { A1: { v: name } } })
+    const mine: SheetContent = { sheets: [base.sheets[0]!, added('Mine')] }
+    expect(mergeSheetContents(base, mine, { sheets: [...base.sheets, added('Theirs')] }).sheets.map(s => s.name)).toEqual(['Costs', 'Theirs', 'Mine'])
+    const wrote: SheetContent = { sheets: [base.sheets[0]!, { name: 'Old', cells: { A1: { v: 'y' } } }] }
+    expect(mergeSheetContents(base, mine, wrote).sheets.map(s => s.name)).toEqual(['Costs', 'Old', 'Mine'])
+    expect(mergeSheetContents(base, wrote, mine).sheets.map(s => s.name)).toEqual(['Costs', 'Mine', 'Old'])
   })
 })

@@ -10,6 +10,8 @@ import { maxAttachmentBytes, RPC_CHANNELS, runtimeMaxMessageBytes } from '@nexgi
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { pageConfigRelativePath } from '@nexgile/shared/pages'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
+import type { Principal } from '../../transport/types'
+import { authorOf } from '../message-author'
 import type {
   ArtifactConfig,
   ArtifactCreateRequest,
@@ -196,9 +198,10 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   }
 
   /** The person writing, from a chat when `sessionId` names one (its provenance is looked up, never taken from input). */
-  function userWriter(sessionId: string | undefined): ArtifactWriter {
+  function userWriter(principal: Principal | undefined, sessionId?: string): ArtifactWriter {
     const facts = sessionId ? deps.sessionManager.getArtifactSessionFacts(sessionId) : null
-    return facts ? { kind: 'user', facts } : { kind: 'user' }
+    const person = authorOf(principal)
+    return { kind: 'user', ...(facts ? { facts } : {}), ...(person ? { person } : {}) }
   }
 
   /**
@@ -322,26 +325,26 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
     return service.listVersions(workspaceOf(workspaceId), id)
   })
 
-  server.handle(RPC_CHANNELS.artifacts.CREATE, async (_ctx, workspaceId: string, input: ArtifactCreateRequest): Promise<ArtifactConfig> => {
+  server.handle(RPC_CHANNELS.artifacts.CREATE, async (ctx, workspaceId: string, input: ArtifactCreateRequest): Promise<ArtifactConfig> => {
     assertWritable(input?.type)
     const { sessionId, ...rest } = input
-    const written = await service.create(workspaceOf(workspaceId), rest, userWriter(sessionId))
+    const written = await service.create(workspaceOf(workspaceId), rest, userWriter(ctx.principal, sessionId))
     return written.config
   })
 
   server.handle(
     RPC_CHANNELS.artifacts.UPDATE,
-    async (_ctx, workspaceId: string, id: string, input: ArtifactUpdateRequest): Promise<{ config: ArtifactConfig; version: ArtifactVersion }> => {
+    async (ctx, workspaceId: string, id: string, input: ArtifactUpdateRequest): Promise<{ config: ArtifactConfig; version: ArtifactVersion }> => {
       await assertWritableArtifact(workspaceOf(workspaceId), id)
-      return service.update(workspaceOf(workspaceId), id, input, { kind: 'user' })
+      return service.update(workspaceOf(workspaceId), id, input, userWriter(ctx.principal))
     },
   )
 
   server.handle(
     RPC_CHANNELS.artifacts.RESTORE_VERSION,
-    async (_ctx, workspaceId: string, id: string, n: number, base?: number): Promise<ArtifactConfig> => {
+    async (ctx, workspaceId: string, id: string, n: number, base?: number): Promise<ArtifactConfig> => {
       await assertWritableArtifact(workspaceOf(workspaceId), id)
-      return service.restoreVersion(workspaceOf(workspaceId), id, n, { kind: 'user' }, base ?? undefined)
+      return service.restoreVersion(workspaceOf(workspaceId), id, n, userWriter(ctx.principal), base ?? undefined)
     },
   )
 
@@ -525,7 +528,8 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       if (!current) throw new Error('There is no such artifact.')
       assertWritable(current.type)
       const { send, ...input } = parsed.input
-      const added = await service.addComment(workspace, request.id, input)
+      const person = authorOf(ctx.principal)
+      const added = await service.addComment(workspace, request.id, { ...input, ...(person ? { person } : {}) })
       if (send !== 'now') return added
       const fromSessionId = typeof request.fromSessionId === 'string' ? request.fromSessionId : undefined
       const sent = await deliverComments(ctx.clientId, workspace, request.id, [added.comment], fromSessionId)
@@ -617,9 +621,9 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
     return service.pin(workspaceOf(workspaceId), id, pinned)
   })
 
-  server.handle(RPC_CHANNELS.artifacts.DUPLICATE, async (_ctx, workspaceId: string, id: string): Promise<ArtifactConfig> => {
+  server.handle(RPC_CHANNELS.artifacts.DUPLICATE, async (ctx, workspaceId: string, id: string): Promise<ArtifactConfig> => {
     await assertWritableArtifact(workspaceOf(workspaceId), id)
-    return service.duplicate(workspaceOf(workspaceId), id)
+    return service.duplicate(workspaceOf(workspaceId), id, authorOf(ctx.principal))
   })
 
   server.handle(RPC_CHANNELS.artifacts.DELETE, async (_ctx, workspaceId: string, id: string): Promise<void> => {
@@ -678,12 +682,12 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
 
   server.handle(
     RPC_CHANNELS.artifacts.IMPORT_OFFICE_FILE,
-    async (_ctx, workspaceId: string, path: string, sessionId?: string): Promise<{ config: ArtifactConfig; dropped: string[] }> => {
+    async (ctx, workspaceId: string, path: string, sessionId?: string): Promise<{ config: ArtifactConfig; dropped: string[] }> => {
       // Only a file the app may open (the folders the file preview reads), never any path the caller names.
       const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, workspaceId))
       const { dropped, ...input } = await officeFileToArtifactInput(safePath)
       assertWritable(input.type)
-      const written = await service.create(workspaceOf(workspaceId), { ...input, origin: 'imported' }, userWriter(sessionId ?? undefined))
+      const written = await service.create(workspaceOf(workspaceId), { ...input, origin: 'imported' }, userWriter(ctx.principal, sessionId ?? undefined))
       return { config: written.config, dropped }
     },
   )
@@ -704,7 +708,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   })
 
   /** Opens one shared artifact file's bytes into the workspace (in a project when one is named). */
-  async function openShared(workspaceId: string, bytes: Uint8Array, fileName: string, project?: string): Promise<ArtifactImportResult> {
+  async function openShared(principal: Principal | undefined, workspaceId: string, bytes: Uint8Array, fileName: string, project?: string): Promise<ArtifactImportResult> {
     // A project named by id or slug: its id goes on the artifact
     let projectId: string | undefined
     if (project) {
@@ -713,7 +717,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       projectId = (loadProjectById(root, project) ?? loadProject(root, project))?.config.id
       if (!projectId) throw new Error(`There is no project "${project}".`)
     }
-    const writer: ArtifactWriter = projectId ? { kind: 'user', facts: { sessionId: '', projectId } } : { kind: 'user' }
+    const writer: ArtifactWriter = { ...userWriter(principal), ...(projectId ? { facts: { sessionId: '', projectId } } : {}) }
     return importArtifactBundle(bytes, fileName, { workspace: workspaceOf(workspaceId), service, policy: getArtifactsPolicyState(), writer })
   }
 
@@ -733,17 +737,17 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   // ART-41: a shared artifact file opened (File → Open, the file opened from the system, or dropped on the gallery)
   server.handle(
     RPC_CHANNELS.artifacts.IMPORT_SHARED,
-    async (_ctx, workspaceId: string, source: { path?: string; base64?: string; fileName?: string }, options?: { projectId?: string }): Promise<ArtifactImportResult> => {
+    async (ctx, workspaceId: string, source: { path?: string; base64?: string; fileName?: string }, options?: { projectId?: string }): Promise<ArtifactImportResult> => {
       const projectId = typeof options?.projectId === 'string' && options.projectId ? options.projectId : undefined
       if (source && typeof source.path === 'string') {
-        return openShared(workspaceId, await readSharedFile(source.path), source.path, projectId)
+        return openShared(ctx.principal, workspaceId, await readSharedFile(source.path), source.path, projectId)
       }
       if (!source || typeof source.base64 !== 'string' || typeof source.fileName !== 'string') throw new Error('Name the shared artifact file to open.')
       // base64 is 4/3 of the bytes: refuse before decoding what could not be a bundle
       if (source.base64.length > Math.ceil(ARTIFACT_BUNDLE_LIMITS.maxFileBytes / 3) * 4 + 4) {
         throw new ArtifactShareError('unreadable', `This shared artifact is too large to open (the limit is ${ARTIFACT_BUNDLE_LIMITS.maxFileBytes / 1024 / 1024} MB).`)
       }
-      return openShared(workspaceId, new Uint8Array(Buffer.from(source.base64, 'base64')), source.fileName, projectId)
+      return openShared(ctx.principal, workspaceId, new Uint8Array(Buffer.from(source.base64, 'base64')), source.fileName, projectId)
     },
   )
 
@@ -759,7 +763,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       const opened: Array<{ file: string; result?: ArtifactImportResult; error?: string }> = []
       for (const path of picked.filePaths) {
         try {
-          opened.push({ file: path, result: await openShared(workspaceId, await readSharedFile(path), path) })
+          opened.push({ file: path, result: await openShared(ctx.principal, workspaceId, await readSharedFile(path), path) })
         } catch (error) {
           opened.push({ file: path, error: error instanceof Error ? error.message : String(error) })
         }
@@ -856,7 +860,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   // Save as artifact (ART-31). The answer's text and the turn come from the session, never from input.
   server.handle(
     RPC_CHANNELS.artifacts.SAVE_FROM_CHAT,
-    async (_ctx, workspaceId: string, input: ArtifactSaveFromChatRequest): Promise<ArtifactSaveFromChatResult> => {
+    async (ctx, workspaceId: string, input: ArtifactSaveFromChatRequest): Promise<ArtifactSaveFromChatResult> => {
       const session = await deps.sessionManager.getSession(input.sessionId)
       if (!session) throw new Error('That chat is not available.')
       const message = session.messages.find(m => m.id === input.messageId)
@@ -875,7 +879,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       assertWritable(type)
       const turnId = turnIdForMessage(session.messages, input.messageId)
       const facts = deps.sessionManager.getArtifactSessionFacts(input.sessionId) ?? { sessionId: input.sessionId }
-      const writer: ArtifactWriter = { kind: 'user', facts: { ...facts, ...(turnId ? { turnId } : {}) } }
+      const writer: ArtifactWriter = { ...userWriter(ctx.principal), facts: { ...facts, ...(turnId ? { turnId } : {}) } }
       const savedFrom = { sessionId: input.sessionId, messageId: input.messageId, ...(input.block ? { block: input.block } : {}) }
       return service.saveFromChat(workspaceOf(workspaceId), { savedFrom, type, name: input.name, content }, writer)
     },

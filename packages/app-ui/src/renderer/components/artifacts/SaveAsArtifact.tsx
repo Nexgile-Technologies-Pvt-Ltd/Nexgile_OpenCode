@@ -20,7 +20,7 @@ import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { answerDraft, blockDraft, isValidArtifactName, type SaveDraft } from './save-as-artifact-model'
 import { ArtifactPanelContext, openArtifact } from './artifact-open'
-import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
+import { useArtifactRights } from '@/hooks/useArtifactRights'
 
 export function SaveAsArtifactProvider({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation()
@@ -29,8 +29,8 @@ export function SaveAsArtifactProvider({ children }: { children: React.ReactNode
   const artifactsRef = React.useRef(artifacts)
   artifactsRef.current = artifacts
   const [draft, setDraft] = React.useState<SaveDraft | null>(null)
-  // ART-37: with artifacts off there is no Save as artifact
-  const { enabled } = useArtifactsPolicy()
+  // ART-37: with artifacts off there is no Save as artifact, nor for a viewer of a shared workspace
+  const { mayMake } = useArtifactRights()
 
   const value = React.useMemo<ChatSaveAsArtifact>(() => ({
     saveAnswer: target => setDraft(answerDraft(target, artifactsRef.current)),
@@ -42,7 +42,7 @@ export function SaveAsArtifactProvider({ children }: { children: React.ReactNode
   }), [t])
 
   return (
-    <ChatSaveAsArtifactContext.Provider value={activeWorkspaceId && enabled ? value : null}>
+    <ChatSaveAsArtifactContext.Provider value={activeWorkspaceId && mayMake ? value : null}>
       {children}
       {draft && activeWorkspaceId && (
         <SaveAsArtifactDialog workspaceId={activeWorkspaceId} draft={draft} onClose={() => setDraft(null)} />

@@ -44,6 +44,7 @@ import {
   type ArtifactVersionCheck,
   type ArtifactRenderCheck,
   type ArtifactVersionContent,
+  type MessageAuthor,
 } from '@nexgile/core/types';
 import {
   isArtifactId,
@@ -465,6 +466,8 @@ export interface CreateArtifactInput {
   importedFrom?: string;
   /** Who wrote version 1; the provenance's `createdBy` when left out. */
   author?: ArtifactAuthor;
+  /** The person who wrote it, in a shared workspace. */
+  person?: MessageAuthor;
   changeNote?: string;
   /** The chat answer or block it was saved from (Save as artifact, ART-31). */
   savedFrom?: ArtifactSavedFrom;
@@ -480,6 +483,8 @@ export interface UpdateArtifactInput {
   /** …old/new pairs applied to the base content. */
   edits?: readonly ArtifactTextEdit[];
   author: ArtifactAuthor;
+  /** The person who wrote it, in a shared workspace. */
+  person?: MessageAuthor;
   sessionId?: string;
   turnId?: string;
   changeNote?: string;
@@ -564,6 +569,7 @@ function makeVersion(n: number, content: string, fields: Omit<ArtifactVersion, '
     digest: sha256Of(content),
     sizeBytes: Buffer.byteLength(content, 'utf8'),
   };
+  if (fields.person) version.person = fields.person;
   if (fields.sessionId) version.sessionId = fields.sessionId;
   if (fields.turnId) version.turnId = fields.turnId;
   if (fields.changeNote) version.changeNote = fields.changeNote;
@@ -592,6 +598,7 @@ export async function createArtifact(
     const version = makeVersion(1, input.content, {
       createdAt: now,
       author,
+      person: input.person,
       sessionId: input.provenance.sessionId || undefined,
       turnId: input.provenance.turnId || undefined,
       changeNote: input.changeNote,
@@ -719,7 +726,7 @@ async function writeNextVersion(
   workspaceRootPath: string,
   config: ArtifactConfig,
   content: string,
-  fields: { author: ArtifactAuthor; sessionId?: string; turnId?: string; changeNote?: string; restoredFrom?: number; check?: ArtifactVersionCheck },
+  fields: { author: ArtifactAuthor; person?: MessageAuthor; sessionId?: string; turnId?: string; changeNote?: string; restoredFrom?: number; check?: ArtifactVersionCheck },
   options: StoreWriteOptions,
 ): Promise<ArtifactWriteResult> {
   const size = validateArtifactContentSize(content);
@@ -846,7 +853,7 @@ export async function updateArtifact(
       content = update.content as string;
     }
 
-    const fields = { author: update.author, sessionId: update.sessionId, turnId: update.turnId, changeNote: update.changeNote, ...(update.check ? { check: update.check } : {}) };
+    const fields = { author: update.author, person: update.person, sessionId: update.sessionId, turnId: update.turnId, changeNote: update.changeNote, ...(update.check ? { check: update.check } : {}) };
     if (update.fold) {
       const latest = await readVersionMeta(workspaceRootPath, id, config.currentVersion);
       if (foldsInto(config, latest, update) && !(await personEditsVersion(workspaceRootPath, id, latest.n))) {
@@ -866,7 +873,7 @@ export async function restoreArtifactVersion(
   workspaceRootPath: string,
   id: string,
   n: number,
-  fields: { author: ArtifactAuthor; sessionId?: string; turnId?: string; base?: number },
+  fields: { author: ArtifactAuthor; person?: MessageAuthor; sessionId?: string; turnId?: string; base?: number },
   options: StoreWriteOptions = {},
 ): Promise<ArtifactWriteResult & { restored: boolean }> {
   const folder = artifactPaths(workspaceRootPath, id).folder;
@@ -882,7 +889,7 @@ export async function restoreArtifactVersion(
       workspaceRootPath,
       config,
       chosen.content,
-      { author: fields.author, sessionId: fields.sessionId, turnId: fields.turnId, changeNote: `Restored version ${n}`, restoredFrom: n },
+      { author: fields.author, person: fields.person, sessionId: fields.sessionId, turnId: fields.turnId, changeNote: `Restored version ${n}`, restoredFrom: n },
       options,
     );
     return { ...written, restored: true };

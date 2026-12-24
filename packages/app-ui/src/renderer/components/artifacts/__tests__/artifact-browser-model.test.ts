@@ -57,6 +57,10 @@ describe('the browser view\'s versions', () => {
     expect(versionCaption({ n: 4, restoredFrom: 1, author: 'user' }, 4, t)).toBe('Version 4 · restored from version 1 (latest)')
     // The restore's own note is not said twice
     expect(versionCaption({ n: 4, restoredFrom: 1, changeNote: 'Restored version 1', author: 'user' }, 4, t)).toBe('Version 4 · restored from version 1 (latest)')
+    // In a shared workspace: the other person's name, "you" for one's own
+    const ana = { id: 'u-ana', name: 'Ana' }
+    expect(versionCaption({ n: 1, author: 'user', person: ana }, 2, t, 'u-ben')).toContain('artifacts.browser.byName')
+    expect(versionCaption({ n: 1, author: 'user', person: ana }, 2, t, 'u-ana')).not.toContain('byName')
     expect(versionCaption({ n: 1, changeNote: '   ', author: 'agent' }, 2, t)).toBe('Version 1')
   })
 

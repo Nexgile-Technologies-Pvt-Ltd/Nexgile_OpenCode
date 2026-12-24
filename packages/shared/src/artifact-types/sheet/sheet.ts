@@ -9,6 +9,7 @@
  */
 
 import { z } from 'zod'
+import { mergeEntries, mergeValue } from '../merge-edits.ts'
 import {
   computeWorkbook,
   dateToSerial,
@@ -442,6 +443,44 @@ export function addSheet(content: SheetContent): { content: SheetContent; index:
   let n = content.sheets.length + 1
   while (names.has(`sheet${n}`)) n++
   return { content: { sheets: [...content.sheets, { name: `Sheet${n}`, cells: {} }] }, index: content.sheets.length }
+}
+
+// ── Two people, or a person and the agent ────────────────────────────────────
+
+/** `mine`, made on `base`, put into `theirs`: cell by cell, so nobody's cells are lost. Tabs go by their names. */
+export function mergeSheetContents(base: SheetContent, mine: SheetContent, theirs: SheetContent): SheetContent {
+  const tabs = (content: SheetContent) => new Map(content.sheets.map((s) => [s.name.toLowerCase(), s]))
+  const baseTabs = tabs(base)
+  const mineTabs = tabs(mine)
+  const theirTabs = tabs(theirs)
+  const changed = (a: SheetTab | undefined, b: SheetTab) => JSON.stringify(a) !== JSON.stringify(b)
+  const sheets: SheetTab[] = []
+  for (const tab of theirs.sheets) {
+    const key = tab.name.toLowerCase()
+    const own = mineTabs.get(key)
+    const before = baseTabs.get(key)
+    // A tab that I removed goes, unless they wrote in it
+    if (!own) {
+      if (!before || changed(before, tab)) sheets.push(tab)
+      continue
+    }
+    const colWidths = mergeEntries(before?.colWidths ?? {}, own.colWidths ?? {}, tab.colWidths ?? {})
+    const frozen = mergeValue(before?.frozen, own.frozen, tab.frozen)
+    sheets.push({
+      name: tab.name,
+      cells: mergeEntries(before?.cells ?? {}, own.cells, tab.cells),
+      ...(Object.keys(colWidths).length > 0 ? { colWidths } : {}),
+      ...(frozen ? { frozen } : {}),
+    })
+  }
+  for (const tab of mine.sheets) {
+    const key = tab.name.toLowerCase()
+    if (theirTabs.has(key)) continue
+    // Mine alone: a new tab, or one that they removed while I wrote in it
+    const before = baseTabs.get(key)
+    if (!before || changed(before, tab)) sheets.push(tab)
+  }
+  return sheets.length > 0 ? { sheets } : mine
 }
 
 // ── CSV ──────────────────────────────────────────────────────────────────────

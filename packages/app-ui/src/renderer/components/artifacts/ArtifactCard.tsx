@@ -51,6 +51,7 @@ import { useArtifactShareMenu } from './useArtifactShareMenu'
 import { STYLED_EXPORT_MENU_PARTS, copyArtifactToClipboard } from './artifact-export-ui'
 import type { ArtifactExportDestination } from '@nexgile/shared/artifacts/export-formats'
 import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
+import { useArtifactRights } from '@/hooks/useArtifactRights'
 import { isExportFormatAllowed } from '@nexgile/shared/artifacts/policy'
 import { artifactFileName, cardLeftFindings } from './artifact-view-model'
 import { ArtifactPanelContext, openArtifact, openArtifactInBrowser, openArtifactPage } from './artifact-open'
@@ -262,9 +263,11 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
 
   // ART-37: the formats the policy offers; read-only while artifacts are off
   const policy = useArtifactsPolicy()
-  const exporters = allowedArtifactExportersFor(type, policy, config?.language, content)
-  const canDownload = isExportFormatAllowed(policy, downloadedExtension(type, config?.language))
-  const writable = policy.enabled && (policy.allowedTypes as string[]).includes(type)
+  const { mayChange, mayExport, mayWrite } = useArtifactRights()
+  const exporters = mayExport ? allowedArtifactExportersFor(type, policy, config?.language, content) : []
+  // Where Download is an export, the workspace builds the file
+  const canDownload = isExportFormatAllowed(policy, downloadedExtension(type, config?.language)) && (mayExport || !downloadExportFormat(type))
+  const writable = mayWrite(type)
   // ART-41: Send a copy… and Publish to Claude, of the version the card shows
   const shareMenu = useArtifactShareMenu(activeWorkspaceId, config, card.version)
   const runExport = React.useCallback(async (exporterId: string, destination: ArtifactExportDestination = 'download') => {
@@ -395,7 +398,7 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
                   {t('artifacts.viewer.rename')}
                 </StyledDropdownMenuItem>
                 {/* ART-30: pinned artifacts show first in the gallery and in the search palette */}
-                <StyledDropdownMenuItem disabled={!config} onClick={() => void togglePin()}>
+                <StyledDropdownMenuItem disabled={!config || !mayChange} onClick={() => void togglePin()}>
                   {config?.pinned ? <PinOff /> : <Pin />}
                   {config?.pinned ? t('artifacts.viewer.unpin') : t('artifacts.viewer.pin')}
                 </StyledDropdownMenuItem>

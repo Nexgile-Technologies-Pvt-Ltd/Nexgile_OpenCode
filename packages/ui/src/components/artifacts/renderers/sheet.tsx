@@ -2,8 +2,9 @@
  * Viewer registration for `sheet` artifacts (ART-43, #276): the editable grid (`SheetGrid`)
  * with formulas, drawn in the viewer from the version's JSON.
  *
- * The person's edits stay local while they work; when focus leaves the grid (debounced in the
- * grid) the whole sheet goes to `onEdit`, which the viewer writes as a version by the person.
+ * The person's edits stay local while they work; when focus leaves the grid, they pause or the page
+ * goes away (all in the grid), the whole sheet goes to `onEdit`, which the viewer writes as a version
+ * by the person. A version saved meanwhile is kept: `useArtifactEdits`.
  * Older versions, the chat card and a viewer without `onEdit` show the grid read-only.
  *
  * Saving files is the app's: `registerSheetRenderer(host)` takes how to save a CSV and how to
@@ -12,10 +13,11 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { csvFileName, parseSheetContent, sheetToCsv, type SheetContent } from '@nexgile/shared/artifact-types/sheet'
+import { csvFileName, mergeSheetContents, parseSheetContent, sheetToCsv } from '@nexgile/shared/artifact-types/sheet'
 import { ArtifactState } from '../ArtifactState'
 import { useArtifactExportGate } from '../export-gate'
 import { SheetGrid } from '../sheet/SheetGrid'
+import { useArtifactEdits } from './use-artifact-edits'
 import { registerArtifactRenderer, type ArtifactRendererProps } from '../renderer-registry'
 
 export interface SheetRendererHost {
@@ -35,32 +37,12 @@ export function SheetViewerRenderer({ workspaceId, artifact, version, content, t
   const parsed = React.useMemo(() => parseSheetContent(content), [content])
   const editable = Boolean(onEdit) && isLatest && surface !== 'card'
 
-  // The person's edits since the version shown; dropped when another version arrives while
-  // nothing is waiting to be saved (the saved one, or the agent's).
-  const [draft, setDraft] = React.useState<SheetContent | null>(null)
-  const unsaved = React.useRef(false)
-  React.useEffect(() => {
-    if (!unsaved.current) setDraft(null)
-  }, [content])
+  const { shown, onChange, onSave } = useArtifactEdits(parsed.ok ? parsed.content : null, mergeSheetContents, onEdit)
 
-  const onChange = React.useCallback((next: SheetContent) => {
-    unsaved.current = true
-    setDraft(next)
-  }, [])
-
-  const onCommit = React.useCallback(
-    (next: SheetContent) => {
-      unsaved.current = false
-      void onEdit?.(JSON.stringify(next, null, 2))
-    },
-    [onEdit],
-  )
-
-  if (!parsed.ok) {
-    return <ArtifactState kind="invalid" theme={theme} error={parsed.error} source={content} />
+  if (!parsed.ok || !shown) {
+    return <ArtifactState kind="invalid" theme={theme} error={parsed.ok ? '' : parsed.error} source={content} />
   }
 
-  const shown = draft ?? parsed.content
   const saveCsv = host.saveCsv
   const exportXlsx = host.exportXlsx
   // ART-36: the version's secret check runs before a file is saved; a refusal goes to the host's notice
@@ -73,7 +55,7 @@ export function SheetViewerRenderer({ workspaceId, artifact, version, content, t
         fill={surface !== 'card'}
         height={surface === 'card' ? 220 : undefined}
         onChange={editable ? onChange : undefined}
-        onCommit={editable ? onCommit : undefined}
+        onCommit={editable ? onSave : undefined}
         onExportCsv={
           saveCsv && surface !== 'card'
             ? (sheetIndex) => {

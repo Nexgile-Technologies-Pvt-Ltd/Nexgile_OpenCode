@@ -141,7 +141,7 @@ export function DocArtifactRenderer({ artifact, version, content, theme, surface
 
   const title = doc.title ?? artifact.name
   const date = docDate(version.createdAt, i18n.language)
-  const author = version.author === 'user' ? t('artifacts.doc.byYou') : t('artifacts.doc.byAgent')
+  const author = version.author === 'user' ? (version.person ? t('artifacts.doc.byName', { name: version.person.name }) : t('artifacts.doc.byYou')) : t('artifacts.doc.byAgent')
 
   return (
     <div

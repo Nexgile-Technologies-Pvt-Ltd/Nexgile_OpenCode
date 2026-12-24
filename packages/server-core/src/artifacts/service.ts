@@ -28,6 +28,7 @@ import type {
   ArtifactVersion,
   ArtifactVersionCheck,
   ArtifactVersionResult,
+  MessageAuthor,
 } from '@nexgile/core/types';
 import {
   ArtifactStoreError,
@@ -156,7 +157,14 @@ export interface ArtifactWorkspace {
 /** Who is writing: an agent in a session, or the person (optionally from a chat). */
 export type ArtifactWriter =
   | { kind: 'agent'; facts: ArtifactSessionFacts }
-  | { kind: 'user'; facts?: ArtifactSessionFacts };
+  | {
+      kind: 'user';
+      facts?: ArtifactSessionFacts;
+      /** Which person, in a workspace that several people share. */
+      person?: MessageAuthor;
+    };
+
+const personOf = (writer: ArtifactWriter): MessageAuthor | undefined => (writer.kind === 'user' ? writer.person : undefined);
 
 export type ArtifactChangeSink = (workspaceId: string, event: ArtifactChangedEvent) => void;
 
@@ -503,6 +511,7 @@ export class ArtifactService {
     const { provenance, owner } = writer.facts
       ? resolveArtifactProvenance(writer.facts, writer.kind)
       : userArtifactProvenance();
+    const person = personOf(writer);
     const storeInput: CreateArtifactInput = {
       type: input.type,
       name: input.name,
@@ -510,7 +519,7 @@ export class ArtifactService {
       icon: input.icon,
       ...(input.language ? { language: input.language } : {}),
       content: input.content,
-      provenance,
+      provenance: person ? { ...provenance, person } : provenance,
       owner,
       origin: input.origin ?? 'local',
       ...(input.importedFrom ? { importedFrom: input.importedFrom } : {}),
@@ -518,6 +527,7 @@ export class ArtifactService {
       ...(input.changeNote ? { changeNote: input.changeNote } : {}),
       ...(input.check ? { check: input.check } : {}),
       author: writer.kind,
+      ...(person ? { person } : {}),
     };
     const written = await createArtifact(workspace.rootPath, storeInput);
     if (built) await writeArtifactBuiltPage(workspace.rootPath, written.config.id, written.version.n, built.html);
@@ -594,6 +604,7 @@ export class ArtifactService {
       ...(input.content !== undefined ? { content: input.content } : {}),
       ...(input.edits !== undefined ? { edits: input.edits } : {}),
       author: writer.kind,
+      person: personOf(writer),
       sessionId: writer.facts?.sessionId || undefined,
       turnId: writer.facts?.turnId || undefined,
       changeNote: input.changeNote,
@@ -618,6 +629,7 @@ export class ArtifactService {
     assertArtifactId(id);
     const written = await restoreArtifactVersion(workspace.rootPath, id, n, {
       author: writer.kind,
+      person: personOf(writer),
       sessionId: writer.facts?.sessionId || undefined,
       turnId: writer.facts?.turnId || undefined,
       ...(base !== undefined ? { base } : {}),
@@ -728,6 +740,7 @@ export class ArtifactService {
       id: options.newId?.() ?? randomUUID(),
       version: input.version,
       createdAt: options.now?.() ?? new Date().toISOString(),
+      ...(input.person ? { person: input.person } : {}),
       text: input.text,
       target: input.target,
       ...(input.at ? { at: input.at } : {}),
@@ -853,10 +866,11 @@ export class ArtifactService {
   }
 
   /** A new artifact holding the current version's content, made by the person. */
-  async duplicate(workspace: ArtifactWorkspace, id: string): Promise<ArtifactConfig> {
+  async duplicate(workspace: ArtifactWorkspace, id: string, person?: MessageAuthor): Promise<ArtifactConfig> {
     assertArtifactId(id);
     const current = await readArtifactVersion(workspace.rootPath, id);
     const source = current.config;
+    const { person: _maker, ...provenance } = source.provenance;
     const written = await createArtifact(workspace.rootPath, {
       type: source.type,
       name: duplicateName(source.name),
@@ -864,11 +878,12 @@ export class ArtifactService {
       icon: source.icon,
       ...(source.language ? { language: source.language } : {}),
       content: current.content,
-      provenance: { ...source.provenance, createdBy: 'user' },
+      provenance: { ...provenance, createdBy: 'user', ...(person ? { person } : {}) },
       owner: { kind: 'user' },
       origin: source.origin,
       ...(source.importedFrom ? { importedFrom: source.importedFrom } : {}),
       author: 'user',
+      ...(person ? { person } : {}),
       changeNote: `Copy of "${source.name}" version ${current.version.n}`,
     });
     if (source.type === 'app') await this.copyBuiltPage(workspace, id, current.version.n, written.config.id, 1);

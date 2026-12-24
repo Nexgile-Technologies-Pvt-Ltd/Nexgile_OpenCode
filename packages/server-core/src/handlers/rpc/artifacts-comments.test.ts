@@ -6,6 +6,7 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import type { ArtifactCommentAdded, ArtifactCommentsSent } from '@nexgile/shared/artifacts/comments'
 import { artifactCommentsOf } from '@nexgile/shared/artifacts/comments'
+import type { ArtifactConfig, ArtifactVersion } from '@nexgile/core/types'
 import { buildArtifactToolCallbacks } from '../../artifacts/tool-callbacks'
 import type { RpcServer, HandlerFn, RequestContext } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -68,7 +69,9 @@ function harness(sessions: Set<string>) {
   const ctx: RequestContext = { clientId: 'c1', workspaceId: WORKSPACE_ID, webContentsId: 1 }
   const add = (request: unknown) => handlers.get(RPC_CHANNELS.artifacts.ADD_COMMENT)!(ctx, WORKSPACE_ID, request) as Promise<ArtifactCommentAdded>
   const sendAll = (id: string, ids?: string[], from?: string) => handlers.get(RPC_CHANNELS.artifacts.SEND_COMMENTS)!(ctx, WORKSPACE_ID, id, ids, from) as Promise<ArtifactCommentsSent>
-  return { add, sendAll, sent, created, names }
+  /** Any call, as a member of a workspace that several people share. */
+  const as = (principal: RequestContext['principal']) => <T>(channel: string, ...args: unknown[]) => handlers.get(channel)!({ ...ctx, principal }, WORKSPACE_ID, ...args) as Promise<T>
+  return { add, sendAll, sent, created, names, as }
 }
 
 
@@ -102,6 +105,36 @@ describe('artifact comments (ART-40)', () => {
   afterEach(() => {
     resetThreadsServiceForTests()
     rmSync(root, { recursive: true, force: true })
+  })
+
+  it('keeps which person wrote a comment and a version in a shared workspace, from the connection only', async () => {
+    const { as } = harness(new Set(['chat-1']))
+    const ana = as({ kind: 'person', sub: 'u-ana', name: 'Ana' } as RequestContext['principal'])
+    const ben = as({ kind: 'person', sub: 'u-ben', name: 'Ben' } as RequestContext['principal'])
+    const made = await ana<ArtifactConfig>(RPC_CHANNELS.artifacts.CREATE, { type: 'doc', name: 'Release notes', description: 'Notes.', icon: 'doc', content: DOC })
+    expect(made.provenance).toMatchObject({ createdBy: 'user', person: { id: 'u-ana', name: 'Ana' } })
+
+    // A name that the client gives itself is not taken
+    const claimed = { id: 'u-owner', name: 'The owner' }
+    const added = await ben<ArtifactCommentAdded>(RPC_CHANNELS.artifacts.ADD_COMMENT, { id: made.id, version: 1, text: 'Shorter', target: intro, send: 'hold', person: claimed })
+    expect(added.comment.person).toEqual({ id: 'u-ben', name: 'Ben' })
+
+    await ben(RPC_CHANNELS.artifacts.UPDATE, made.id, { base: 1, content: `${DOC}\nMore.\n`, person: claimed })
+    await ana(RPC_CHANNELS.artifacts.RESTORE_VERSION, made.id, 1)
+    const versions = await ana<ArtifactVersion[]>(RPC_CHANNELS.artifacts.LIST_VERSIONS, made.id)
+    expect(versions.map(v => [v.n, v.person?.name]).sort()).toEqual([[1, 'Ana'], [2, 'Ben'], [3, 'Ana']])
+
+    const copy = await ben<ArtifactConfig>(RPC_CHANNELS.artifacts.DUPLICATE, made.id)
+    expect(copy.provenance.person?.name).toBe('Ben')
+  })
+
+  it('names nobody on the desktop, where one person uses the app', async () => {
+    const { add, as } = harness(new Set())
+    const made = await as(undefined)<ArtifactConfig>(RPC_CHANNELS.artifacts.CREATE, { type: 'doc', name: 'Release notes', description: 'Notes.', icon: 'doc', content: DOC })
+    const added = await add({ id: made.id, version: 1, text: 'Shorter', target: intro, send: 'hold' })
+    expect(added.comment).not.toHaveProperty('person')
+    expect(made.provenance).not.toHaveProperty('person')
+    expect((await as(undefined)<ArtifactVersion[]>(RPC_CHANNELS.artifacts.LIST_VERSIONS, made.id))[0]).not.toHaveProperty('person')
   })
 
   it('holds two comments, sends them as one message to the chat that made it, and its next version resolves both', async () => {

@@ -58,6 +58,8 @@ const EXTRA_ROWS = 20
 const EXTRA_COLS = 4
 const MIN_COLS = 8
 const COMMIT_DEBOUNCE_MS = 400
+/** Edits are saved after this pause too, while the grid still has the keyboard: a closed tab loses little. */
+export const COMMIT_PAUSE_MS = 10_000
 /** The grid's changes Undo can take back. */
 const UNDO_LIMIT = 100
 
@@ -271,14 +273,43 @@ export function SheetGrid({
       emitted.current = null
     }
   }
+  // Saving: soon after the grid loses the keyboard, after a pause in the edits, and at once when the
+  // page is hidden or closed, or the grid goes away
+  const commitTo = React.useRef(onCommit)
+  commitTo.current = onCommit
+  const commitTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+  const commitNow = React.useCallback(() => {
+    if (commitTimer.current) clearTimeout(commitTimer.current)
+    commitTimer.current = null
+    if (!commitTo.current || !dirty.current) return
+    dirty.current = false
+    commitTo.current(latest.current)
+  }, [])
+  const scheduleCommit = React.useCallback((wait: number) => {
+    if (!commitTo.current || !dirty.current) return
+    if (commitTimer.current) clearTimeout(commitTimer.current)
+    commitTimer.current = setTimeout(commitNow, wait)
+  }, [commitNow])
+  React.useEffect(() => {
+    const onHide = () => { if (document.visibilityState === 'hidden') commitNow() }
+    document.addEventListener('visibilitychange', onHide)
+    window.addEventListener('pagehide', commitNow)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      window.removeEventListener('pagehide', commitNow)
+      commitNow()
+    }
+  }, [commitNow])
+
   const emit = React.useCallback(
     (next: SheetContent) => {
       if (!onChange) return
       dirty.current = true
       emitted.current = next
       onChange(next)
+      scheduleCommit(COMMIT_PAUSE_MS)
     },
-    [onChange],
+    [onChange, scheduleCommit],
   )
   const change = React.useCallback(
     (next: SheetContent) => {
@@ -302,30 +333,6 @@ export function SheetGrid({
     emit(next)
   }, [emit])
 
-  const commitTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
-  const scheduleCommit = React.useCallback(() => {
-    if (!onCommit || !dirty.current) return
-    if (commitTimer.current) clearTimeout(commitTimer.current)
-    commitTimer.current = setTimeout(() => {
-      commitTimer.current = null
-      if (!dirty.current) return
-      dirty.current = false
-      onCommit(latest.current)
-    }, COMMIT_DEBOUNCE_MS)
-  }, [onCommit])
-  React.useEffect(
-    () => () => {
-      if (commitTimer.current) {
-        clearTimeout(commitTimer.current)
-        commitTimer.current = null
-        if (dirty.current) {
-          dirty.current = false
-          onCommit?.(latest.current)
-        }
-      }
-    },
-    [onCommit],
-  )
 
   const select = React.useCallback((at: CellAddress, extend = false) => {
     const clamped = { row: Math.max(0, at.row), col: Math.max(0, at.col) }
@@ -462,7 +469,7 @@ export function SheetGrid({
 
   const onBlurWithin = (e: React.FocusEvent) => {
     if (rootRef.current && e.relatedTarget instanceof Node && rootRef.current.contains(e.relatedTarget)) return
-    scheduleCommit()
+    scheduleCommit(COMMIT_DEBOUNCE_MS)
   }
 
   // ── Mouse ─────────────────────────────────────────────────────────────────
