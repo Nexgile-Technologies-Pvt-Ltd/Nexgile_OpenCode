@@ -48,6 +48,7 @@ import { Switch } from '@/components/ui/switch'
 import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
 import { useTrustRefusal } from '@/hooks/useTrustRefusal'
 import type { GitHubCliCheck } from '@nexgile/shared/threads/types'
+import { useHostCapabilities } from '@/host'
 import { cn } from '@/lib/utils'
 import { useRegisterModal } from '@/context/ModalContext'
 import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
@@ -61,6 +62,9 @@ import {
   buildCreateProjectInput,
   createBlocker,
   githubCheckFolder,
+  githubCheckNeeded,
+  githubProblemKey,
+  githubReadyKey,
   emptyProjectDraft,
   fileBaseName,
   folderBaseName,
@@ -195,7 +199,8 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
     }
   }, [workspaceId])
 
-  const checkGh = threadsEnabled && wantsPullRequests(draft)
+  const inCloud = useHostCapabilities().kind === 'web'
+  const checkGh = threadsEnabled && wantsPullRequests(draft) && githubCheckNeeded(inCloud, folder, check, checkedPath)
   const ghFolder = githubCheckFolder(folder, check, checkedPath)
 
   // Check gh while pull requests are ticked: when the form opens, and in the folder once it is set.
@@ -432,8 +437,8 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
             {threadsEnabled && (
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div id="new-project-prs-label" className="text-label font-medium text-foreground">{t('newProject.threadsOpenPrs')}</div>
-                  <div className="mt-0.5 text-label-sm text-tertiary">{t('newProject.threadsOpenPrsHint')}</div>
+                  <div id="new-project-prs-label" className="text-label font-medium text-foreground">{t(inCloud ? 'newProject.threadsOpenPrsCloud' : 'newProject.threadsOpenPrs')}</div>
+                  <div className="mt-0.5 text-label-sm text-tertiary">{t(inCloud ? 'newProject.threadsOpenPrsCloudHint' : 'newProject.threadsOpenPrsHint')}</div>
                 </div>
                 <Switch
                   aria-labelledby="new-project-prs-label"
@@ -450,6 +455,7 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
                 check={checkedPath === folder ? check : null}
                 checking={checking}
                 gh={checkGh ? { check: ghCheck, checking: ghChecking } : null}
+                inCloud={inCloud}
                 onCheckAgain={() => {
                   if (folder) void runCheck(folder)
                   if (checkGh) void runGhCheck(ghFolder)
@@ -680,12 +686,14 @@ function BeforeYouStart({
   check,
   checking,
   gh,
+  inCloud,
   onCheckAgain,
 }: {
   folder: string
   check: ProjectFolderCheck | null
   checking: boolean
   gh: { check: GitHubCliCheck | null; checking: boolean } | null
+  inCloud: boolean
   onCheckAgain: () => void
 }) {
   const { t } = useTranslation()
@@ -713,18 +721,18 @@ function BeforeYouStart({
           {gh.checking || !gh.check ? (
             <div className="flex items-center gap-2 text-label-sm text-tertiary">
               <Loader2 className="size-3.5 animate-spin" aria-hidden />
-              {t('newProject.checkingGh')}
+              {t(inCloud ? 'newProject.checkingRequests' : 'newProject.checkingGh')}
             </div>
           ) : gh.check.ok ? (
             <div className="flex items-center gap-2 text-label-sm text-secondary" data-gh-state="ok">
               <CheckCircle2 className="size-3.5 shrink-0 text-success" aria-hidden />
-              {t('newProject.checkGhReady')}
+              {t(githubReadyKey(gh.check, inCloud))}
             </div>
           ) : (
             <div className="flex items-start gap-2 text-label-sm text-warning" data-gh-state={gh.check.problem}>
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
               <span className="min-w-0">
-                {t(`newProject.problem.${gh.check.problem ?? 'gh-error'}`)}
+                {t(githubProblemKey(gh.check, inCloud))}
                 {gh.check.detail && <span className="block break-words font-mono text-tertiary">{gh.check.detail}</span>}
               </span>
             </div>

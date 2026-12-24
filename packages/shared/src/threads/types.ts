@@ -24,6 +24,7 @@ import { THREAD_ISOLATIONS } from './settings.ts'
 import { projectModelChoiceSchema } from './project-settings.ts'
 import { THINKING_LEVEL_IDS } from '../agent/thinking-levels.ts'
 import { REPLY_QUOTE_MAX } from '../sessions/reply-to.ts'
+import type { RequestsBy } from './pull-requests.ts'
 
 /** The version of `threads.json`; a newer one is refused, never half-read or overwritten. */
 export const THREADS_STATE_VERSION = 1
@@ -1135,10 +1136,13 @@ export type GitHubCliProblem = 'gh-missing' | 'gh-signed-out' | 'gh-error'
 
 /**
  * Whether `gh` is installed and signed in, for a project whose threads open pull requests.
- * It names what to do and never blocks Create (as in the Coding Agent).
+ * It names what to do and never blocks Create (as in the Coding Agent). In a folder whose requests
+ * the app opens itself (GitLab, Azure DevOps and Bitbucket in the cloud), `gh` is not asked:
+ * `requests` names the host, or `none` for a read-only copy that nothing can be pushed to.
  */
 export interface GitHubCliCheck {
   ok: boolean
+  requests?: Exclude<RequestsBy, 'agent'>
   problem?: GitHubCliProblem
   /** What `gh` printed when it ran and failed (not translated); absent for a missing or signed-out `gh`. */
   detail?: string

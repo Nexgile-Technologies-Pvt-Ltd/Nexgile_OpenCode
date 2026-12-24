@@ -327,7 +327,8 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
   // ticked: is gh installed and signed in. Runs where the workspace lives, like the folder check.
   server.handle(RPC_CHANNELS.threads.CHECK_GITHUB_CLI, async (_ctx, _workspaceId: string, folder?: string) => {
     const { checkGitHubCli } = await import('../../threads/github-cli-check')
-    return checkGitHubCli(folder)
+    const { defaultThreadGitHost, requestsByOf } = await import('../../threads/git-host')
+    return checkGitHubCli(folder, undefined, cwd => requestsByOf(defaultThreadGitHost(), cwd))
   })
 
   // THR-03: the person writes to the project's coordinator. The message is recorded at once and

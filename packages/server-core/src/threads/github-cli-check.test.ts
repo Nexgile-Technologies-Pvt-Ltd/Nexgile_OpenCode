@@ -32,6 +32,21 @@ describe('checkGitHubCli', () => {
     })
   })
 
+  it("does not ask gh where the app opens the requests itself, such as in a GitLab repository of a cloud workspace (#1113)", async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'oss-1113-gh-'))
+    const asked: string[] = []
+    const gh = async (cwd: string) => { asked.push(cwd); return { missing: false, ok: false, output: 'You are not logged into any GitHub hosts.' } }
+    try {
+      expect(await checkGitHubCli(folder, gh, async () => 'gitlab')).toMatchObject({ ok: true, requests: 'gitlab' })
+      expect(await checkGitHubCli(folder, gh, async () => 'none')).toMatchObject({ ok: false, requests: 'none' })
+      expect(asked).toEqual([])
+      expect(await checkGitHubCli(folder, gh, async () => 'agent')).toMatchObject({ ok: false, problem: 'gh-signed-out' })
+      expect(asked).toEqual([folder])
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
+  })
+
   it('runs in the folder when it can be read, else in the home folder', async () => {
     const folder = mkdtempSync(join(tmpdir(), 'thr02-gh-'))
     try {

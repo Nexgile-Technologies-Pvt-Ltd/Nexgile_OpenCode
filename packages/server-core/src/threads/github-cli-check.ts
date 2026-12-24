@@ -6,6 +6,9 @@
  * `gh auth status` runs with an argument list and no shell, in the project's folder when it can be
  * read (so the folder's own `gh` settings count), else in the home folder. It is the only call that
  * leaves the computer, to the person's own GitHub.
+ *
+ * Where the app opens the requests itself (`requestsBy` names the host: the cloud runner's GitLab, Azure
+ * DevOps and Bitbucket), `gh` has no part in it and is not asked.
  */
 
 import { execFile } from 'node:child_process'
@@ -13,6 +16,7 @@ import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute } from 'node:path'
 import { expandPath } from '@nexgile/shared/utils'
+import type { RequestsBy } from '@nexgile/shared/threads/pull-requests'
 import type { GitHubCliCheck } from '@nexgile/shared/threads/types'
 
 const GH_TIMEOUT_MS = 10_000
@@ -73,8 +77,15 @@ export function ghWorkingFolder(folder: string | undefined | null, home: string 
 /** The person's words for "not signed in", which say what to do already: no second line. */
 const SIGNED_OUT_OUTPUT = /not logged in|gh auth login/i
 
-export async function checkGitHubCli(folder?: string | null, probe: GhProbe = probeGhAuthStatus): Promise<GitHubCliCheck> {
-  const result = await probe(ghWorkingFolder(folder))
+export async function checkGitHubCli(
+  folder?: string | null,
+  probe: GhProbe = probeGhAuthStatus,
+  requestsBy: (cwd: string) => Promise<RequestsBy> = async () => 'agent',
+): Promise<GitHubCliCheck> {
+  const cwd = ghWorkingFolder(folder)
+  const requests = folder?.trim() ? await requestsBy(cwd) : 'agent'
+  if (requests !== 'agent') return { ok: requests !== 'none', requests, checkedAt: Date.now() }
+  const result = await probe(cwd)
   const checkedAt = Date.now()
   if (result.ok) return { ok: true, checkedAt }
   if (result.missing) return { ok: false, problem: 'gh-missing', checkedAt }

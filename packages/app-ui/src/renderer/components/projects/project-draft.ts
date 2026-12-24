@@ -9,6 +9,7 @@
 import { searchItems } from '@nexgile/shared/search'
 import type { CreateProjectInput, ProjectFolderCheck } from '@nexgile/shared/projects/types'
 import { instructionsOverBy, normalizeProjectGoal } from '@nexgile/shared/projects/instructions'
+import type { GitHubCliCheck } from '@nexgile/shared/threads/types'
 
 /** Cowork's three choices behind New project. */
 export type NewProjectMode = 'scratch' | 'folder' | 'import'
@@ -109,6 +110,26 @@ export function createBlocker(draft: ProjectDraft, check: ProjectFolderCheck | n
  */
 export function githubCheckFolder(folder: string, check: ProjectFolderCheck | null, checkedPath: string | null): string {
   return check && checkedPath === folder && !check.readable ? '' : folder
+}
+
+/**
+ * Whether "Before you start" asks who opens the threads' pull requests. In the cloud that is the workspace's
+ * connection to the folder's repository, so there is nothing to ask before the folder is known to be one.
+ */
+export function githubCheckNeeded(inCloud: boolean, folder: string, check: ProjectFolderCheck | null, checkedPath: string | null): boolean {
+  return !inCloud || (!!folder && checkedPath === folder && !!check?.readable && check.isGitRepository)
+}
+
+/** "Before you start" when threads can open pull requests in the folder's repository. */
+export function githubReadyKey(check: Pick<GitHubCliCheck, 'requests'>, inCloud: boolean): string {
+  if (check.requests === 'gitlab') return 'newProject.checkMergeRequestsReady'
+  return check.requests || inCloud ? 'newProject.checkPullRequestsReady' : 'newProject.checkGhReady'
+}
+
+/** … and when they cannot: nobody signs in to `gh` in a cloud workspace, its connections do that. */
+export function githubProblemKey(check: Pick<GitHubCliCheck, 'problem' | 'requests'>, inCloud: boolean): string {
+  if (check.requests === 'none') return 'newProject.problem.read-only-copy'
+  return inCloud ? 'newProject.problem.no-pull-requests' : `newProject.problem.${check.problem ?? 'gh-error'}`
 }
 
 /** Whether the form's "Threads open pull requests on GitHub" is ticked (it starts ticked). */

@@ -10,6 +10,9 @@ import {
   emptyProjectDraft,
   folderBaseName,
   githubCheckFolder,
+  githubCheckNeeded,
+  githubProblemKey,
+  githubReadyKey,
   importCandidates,
   isDraftWorthKeeping,
   parseProjectDraft,
@@ -28,6 +31,30 @@ describe('githubCheckFolder', () => {
     expect(githubCheckFolder('/work/app', failed('/work/app'), '/work/app')).toBe('')
     // The answer was for the path typed before
     expect(githubCheckFolder('/work/app2', failed('/work/app'), '/work/app')).toBe('/work/app2')
+  })
+})
+
+describe('"Before you start" in the cloud (#1113)', () => {
+  const repository = (path: string): ProjectFolderCheck => ({ ...passed(path), isGitRepository: true })
+
+  it('asks about pull requests only once the folder is known to be a repository', () => {
+    expect(githubCheckNeeded(true, '', null, null)).toBe(false)
+    expect(githubCheckNeeded(true, '/w/app', null, null)).toBe(false)
+    expect(githubCheckNeeded(true, '/w/app', passed('/w/app'), '/w/app')).toBe(false)
+    expect(githubCheckNeeded(true, '/w/app', repository('/w/old'), '/w/old')).toBe(false)
+    expect(githubCheckNeeded(true, '/w/app', repository('/w/app'), '/w/app')).toBe(true)
+    // On the desktop the person's own gh is checked from the start
+    expect(githubCheckNeeded(false, '', null, null)).toBe(true)
+  })
+
+  it('names the kind of request, and sends nobody to "gh auth login"', () => {
+    expect(githubReadyKey({ requests: 'gitlab' }, true)).toBe('newProject.checkMergeRequestsReady')
+    expect(githubReadyKey({ requests: 'bitbucket' }, true)).toBe('newProject.checkPullRequestsReady')
+    expect(githubReadyKey({}, true)).toBe('newProject.checkPullRequestsReady')
+    expect(githubReadyKey({}, false)).toBe('newProject.checkGhReady')
+    expect(githubProblemKey({ problem: 'gh-signed-out' }, true)).toBe('newProject.problem.no-pull-requests')
+    expect(githubProblemKey({ requests: 'none' }, true)).toBe('newProject.problem.read-only-copy')
+    expect(githubProblemKey({ problem: 'gh-signed-out' }, false)).toBe('newProject.problem.gh-signed-out')
   })
 })
 
