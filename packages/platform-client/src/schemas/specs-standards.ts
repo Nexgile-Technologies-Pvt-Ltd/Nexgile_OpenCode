@@ -62,7 +62,7 @@ export const StandardDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 
 /** What was wrong with a file's rules when it was read. */
 export const StandardsFileProblem = z.strictObject({
-  code: z.enum(['no_rules', 'duplicate_number', 'too_many_rules', 'too_long', 'no_text']),
+  code: z.enum(['no_rules', 'duplicate_number', 'too_many_rules', 'too_long', 'heading_rules', 'no_text']),
   numbers: z.array(z.string().max(20)).max(20).optional(),
   count: z.number().int().min(0).optional(),
 })

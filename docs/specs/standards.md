@@ -18,7 +18,8 @@ Specs, **Standards** (every member reads the page; an Owner or Admin of the orga
    taken for chapters and are no rules. Everything else in the file is left out.
 2. **Mark a file as Standards**. Whoever marks it owns its rules until somebody else is named. An organisation has at
    most 10 such files with 200 rules each. The page says what was wrong with a file: no rule found, a number used twice
-   (the first counts), rules that were cut at 2,000 characters.
+   (the first counts), rules that were cut at 2,000 characters, and numbered headings with words of their own beside rules in
+   lists (the headings are chapters then, so a rule written as one is not used).
 3. For each rule, **Change** sets whether it is a **Must** or a **Should** (read from its words until somebody chooses:
    "should", "prefer", "recommended" and the like make it a Should), the **kinds of project** it is for, and an owner of
    its own.

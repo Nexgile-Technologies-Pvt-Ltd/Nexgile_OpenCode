@@ -47,7 +47,9 @@ export type StandardsProblem =
   | { code: 'no_rules' }
   | { code: 'duplicate_number'; numbers: string[] }
   | { code: 'too_many_rules'; count: number }
-  | { code: 'too_long'; numbers: string[] };
+  | { code: 'too_long'; numbers: string[] }
+  /** Numbered headings beside rules in lists: with words of their own and no rule under them, a person may mean them as rules. */
+  | { code: 'heading_rules'; numbers: string[] };
 
 export interface ParsedStandards {
   rules: ParsedStandardRule[];
@@ -101,6 +103,9 @@ export function parseStandards(markdown: string): ParsedStandards {
   let open: ParsedStandardRule | null = null;
   let openHeading: { rule: ParsedStandardRule; depth: number } | null = null;
   let blank = false;
+  /** The numbered heading the lines stand under: does it say something itself, and are there rules in it? */
+  let chapter: { number: string; words: boolean; rules: boolean } | null = null;
+  const chapters: NonNullable<typeof chapter>[] = [];
   for (const line of lines) {
     const mark: string | undefined = FENCE.exec(line)?.[1];
     if (mark && (fence === null || (mark[0] === fence[0] && mark.length >= fence.length))) fence = fence === null ? mark : null;
@@ -112,7 +117,10 @@ export function parseStandards(markdown: string): ParsedStandards {
       const depth = heading[1]!.length;
       const title = heading[2]!.replace(/\s+#+\s*$/, '').trim();
       const numbered = HEADING_RULE.exec(title);
+      if (chapter) chapters.push(chapter);
+      chapter = null;
       if (numbered) {
+        chapter = { number: numbered[1]!, words: false, rules: false };
         add(inHeadings, numbered[1]!, numbered[2]!.trim());
         openHeading = { rule: inHeadings[inHeadings.length - 1]!, depth };
       } else if (openHeading && depth <= openHeading.depth) openHeading = null;
@@ -121,6 +129,7 @@ export function parseStandards(markdown: string): ParsedStandards {
     }
     if (openHeading) openHeading.rule.text += `\n${line.trim()}`;
     const rule = code ? null : LIST_RULE.exec(line);
+    if (chapter && line.trim()) chapter[rule ? 'rules' : 'words'] = true;
     if (rule) {
       add(inList, rule[1]!, rule[2]!.trim());
       open = inList[inList.length - 1]!;
@@ -135,6 +144,8 @@ export function parseStandards(markdown: string): ParsedStandards {
     else open = null;
     blank = false;
   }
+
+  if (chapter) chapters.push(chapter);
 
   const found = inList.length > 0 ? inList : inHeadings;
   const problems: StandardsProblem[] = [];
@@ -157,6 +168,8 @@ export function parseStandards(markdown: string): ParsedStandards {
   if (rules.length === 0) problems.push({ code: 'no_rules' });
   if (twice.size > 0) problems.push({ code: 'duplicate_number', numbers: [...twice].slice(0, 20) });
   if (seen.size > STANDARDS_LIMITS.rulesPerFile) problems.push({ code: 'too_many_rules', count: seen.size });
+  const headings = inList.length > 0 ? chapters.filter((c) => c.words && !c.rules && !seen.has(c.number)).map((c) => c.number) : [];
+  if (headings.length > 0) problems.push({ code: 'heading_rules', numbers: [...new Set(headings)].slice(0, 20) });
   if (long.length > 0) problems.push({ code: 'too_long', numbers: long.slice(0, 20) });
   return { rules, problems };
 }

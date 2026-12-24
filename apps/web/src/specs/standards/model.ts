@@ -34,6 +34,7 @@ export const FILE_PROBLEM_KEYS: Readonly<Record<StandardsFileProblem['code'], st
   no_text: 'specs.standards.file.problem.noText',
   no_rules: 'specs.standards.file.problem.noRules',
   duplicate_number: 'specs.standards.file.problem.duplicateNumber',
+  heading_rules: 'specs.standards.file.problem.headingRules',
   too_many_rules: 'specs.standards.file.problem.tooManyRules',
   too_long: 'specs.standards.file.problem.tooLong',
 }

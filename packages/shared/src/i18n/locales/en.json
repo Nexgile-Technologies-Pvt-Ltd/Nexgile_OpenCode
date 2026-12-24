@@ -25346,6 +25346,7 @@
   "specs.standards.file.pick": "Knowledge file",
   "specs.standards.file.pickNone": "Choose a file",
   "specs.standards.file.problem.duplicateNumber": "These numbers are there more than once, and only the first of each is used: {{numbers}}.",
+  "specs.standards.file.problem.headingRules": "The headings with these numbers are not used as rules, because the file has rules in its lists: {{numbers}}. If they are rules, start the sentence of the rule with its number instead.",
   "specs.standards.file.problem.noRules": "No numbered rule was found. Start each rule with its number, such as \"3. Every service must…\".",
   "specs.standards.file.problem.noText": "This file has no text to read. Open it in Knowledge to see why.",
   "specs.standards.file.problem.tooLong": "These rules are too long and were cut: {{numbers}}.",

@@ -45,6 +45,9 @@ describe('parseStandards', () => {
   test('says what it left out: no rule, a number used twice, too many, too long', () => {
     expect(parseStandards('Be nice.')).toEqual({ rules: [], problems: [{ code: 'no_rules' }] });
     expect(parseStandards('1. A\n2. B\n\n# Next\n\n1. C').problems).toEqual([{ code: 'duplicate_number', numbers: ['1'] }]);
+    // a numbered heading beside rules in a list: it may be a rule, so it is not left out without a word; a chapter with rules or without words is none
+    expect(parseStandards('1. A\n\n## 6. Traces\n\nEvery request is traced.\n\n## 7 Data\n\nAbout data.\n\n2. B\n\n## 8. Empty\n').problems).toEqual([{ code: 'heading_rules', numbers: ['6'] }]);
+    expect(parseStandards('## 1. Chapter\n\nWords.\n').problems).toEqual([]);
     expect(parseStandards('1. A\n2. B\n\n# Next\n\n1. C').rules.map((r) => r.text)).toEqual(['A', 'B']);
     const many = parseStandards(Array.from({ length: STANDARDS_LIMITS.rulesPerFile + 5 }, (_, i) => `${i + 1}. Rule`).join('\n'));
     expect([many.rules.length, many.problems]).toEqual([200, [{ code: 'too_many_rules', count: 205 }]]);
