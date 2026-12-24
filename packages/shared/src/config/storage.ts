@@ -68,6 +68,7 @@ export {
   getCrashReportingDecidedAt,
   getCrashReportInstallId,
   setCrashReportingConsent,
+  getOwnSandboxAllowList,
   getSandboxSettings,
   setSandboxSettings,
   getKeepRunningInBackground,

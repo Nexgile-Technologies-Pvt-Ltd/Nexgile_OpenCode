@@ -7,7 +7,9 @@
  * these settings before each run, so changes apply to the next command.
  * In a cloud workspace only its owner may change them: everybody else sees them, turned off. There the sandbox is
  * always on and the network at most limited to the hosts the workspace may reach, so what the runner would not take
- * is not offered.
+ * is not offered. A list of the person's own can only narrow the workspace's there: under the field the form names
+ * what it left without effect, also when the page is opened later, and gives the workspace's list back
+ * (`sandbox-form.ts`, #1255).
  */
 
 import * as React from 'react'
@@ -24,7 +26,8 @@ import {
   SettingsToggle,
 } from '@/components/settings'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
-import type { SandboxSettings, SandboxStatus } from '../../shared/types'
+import type { SandboxSettings, SandboxSettingsPatch, SandboxSettingsView, SandboxStatus } from '../../shared/types'
+import { sandboxFormState } from './sandbox-form'
 
 type NetworkMode = SandboxSettings['network']
 
@@ -53,7 +56,7 @@ export function networkModes(inCloud: boolean): NetworkMode[] {
 
 export function SandboxSettingsSection() {
   const { t } = useTranslation()
-  const [settings, setSettings] = React.useState<SandboxSettings | null>(null)
+  const [settings, setSettings] = React.useState<SandboxSettingsView | null>(null)
   const [status, setStatus] = React.useState<SandboxStatus | null>(null)
   const [domainsText, setDomainsText] = React.useState('')
   const [checking, setChecking] = React.useState(false)
@@ -85,13 +88,16 @@ export function SandboxSettingsSection() {
     void refreshStatus().catch((error) => console.warn('[SandboxSettings] Failed to read status:', error))
   }, [available, refreshStatus])
 
-  const update = React.useCallback(async (patch: Partial<SandboxSettings>) => {
+  const update = React.useCallback(async (patch: SandboxSettingsPatch) => {
     const before = settings
-    setSettings(prev => prev ? { ...prev, ...patch } : prev)
+    const { allowedDomains: _list, ...shownAtOnce } = patch
+    setSettings(prev => prev ? { ...prev, ...shownAtOnce } : prev)
     try {
       const saved = await window.electronAPI.setSandboxSettings(patch)
       if (saved) {
         setSettings(saved)
+        // `null` dropped the person's own list: the field shows what commands get now
+        if (patch.allowedDomains === null) setDomainsText(saved.allowedDomains.join('\n'))
         if (patch.allowedDomains) {
           setDomainsText(saved.allowedDomains.join('\n'))
           const left = domainsNotAdded(patch.allowedDomains, saved.allowedDomains)
@@ -112,6 +118,7 @@ export function SandboxSettingsSection() {
 
   if (!settings) return null
 
+  const form = sandboxFormState(settings)
   const savedDomains = settings.allowedDomains.join('\n')
   const domainsDirty = domainsText.trim() !== savedDomains.trim()
   const statusText = !status ? '' : status.active
@@ -158,7 +165,19 @@ export function SandboxSettingsSection() {
               rows={6}
               inCard={false}
             />
-            <div className="flex justify-end">
+            {(form.notInEffect.length > 0 || form.noNetwork) && (
+              <p role="status" data-testid="sandbox-list-note" className="text-label-sm text-secondary [overflow-wrap:anywhere]">
+                {form.notInEffect.length > 0 && `${t('settings.sandbox.notInEffect', { hosts: form.notInEffect.join(', ') })} ${t('settings.sandbox.domainsNotAddedCloudDesc')}`}
+                {form.notInEffect.length > 0 && form.noNetwork && ' '}
+                {form.noNetwork && t('settings.sandbox.noNetworkLeft')}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              {form.canUseWorkspaceList && (
+                <Button variant="secondary" size="md" disabled={readOnly} onClick={() => { void update({ allowedDomains: null }) }}>
+                  {t('settings.sandbox.useWorkspaceList')}
+                </Button>
+              )}
               <Button
                 variant="primary"
                 size="md"

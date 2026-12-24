@@ -118,6 +118,20 @@ and the like); a file of your own goes into the working folder, or into `/tmp` u
   next starts.
 - **A server** you or the agent start is reached in the Browser panel ([browser and terminal](browser-and-terminal.md)).
 
+### What the agent's commands can reach
+
+The agent's commands run in a sandbox and reach only the hosts on the workspace's network list: the package registries,
+GitHub, the AI providers, and what an owner or admin added under the organisation's Settings > Network access. The
+workspace's owner sees that list in the workspace app under **Settings > App > Sandbox**, as **Allowed domains**.
+
+- **The sandbox is always on in the cloud.** Its three switches are shown but fixed, and the network is **Limited** or
+  **Blocked**; Open is not offered.
+- **A list of your own can only narrow the workspace's.** **Save** tells you which entries were not added, and under
+  the field the form keeps naming each host of yours that is not on the workspace's list, since it stays out of reach;
+  an organisation admin can allow it under Settings > Network access, and the workspace gets it when it next starts.
+  When no host of your list is allowed, the form says that commands reach no host at all.
+- **Use the workspace's list** drops your own list, and commands reach everything the workspace allows again.
+
 ## When the disk is full
 
 A workspace's disk has the size it was made with. Once it is 95% full, a notice above the app says so, and the workspace

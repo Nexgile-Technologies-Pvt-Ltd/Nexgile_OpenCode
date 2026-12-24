@@ -50,8 +50,8 @@ export type {
 // Auth types for onboarding
 import type { AuthState, SetupNeeds } from '@nexgile/shared/auth/types';
 import type { AuthType } from '@nexgile/shared/config/types';
-import type { SandboxSettings, SandboxStatus } from '@nexgile/shared/sandbox';
-export type { SandboxSettings, SandboxStatus };
+import type { SandboxSettings, SandboxSettingsPatch, SandboxSettingsView, SandboxStatus } from '@nexgile/shared/sandbox';
+export type { SandboxSettings, SandboxSettingsPatch, SandboxSettingsView, SandboxStatus };
 import type { NotificationKind, NotificationTypeSettings } from '@nexgile/shared/config/notification-types';
 
 /** A text file the renderer asks the main process to save where the user picks. */
@@ -1077,9 +1077,9 @@ export interface ElectronAPI {
   // How saved credentials are protected (issue #10)
   getCredentialStorageStatus(): Promise<CredentialStorageStatus | null>
   // Sandbox for agent commands and local MCP servers (issue #11); null where not supported
-  getSandboxSettings(): Promise<SandboxSettings | null>
-  /** Applies the given fields and returns the settings as they now stand. */
-  setSandboxSettings(patch: Partial<SandboxSettings>): Promise<SandboxSettings | null>
+  getSandboxSettings(): Promise<SandboxSettingsView | null>
+  /** Applies the given fields and returns the settings as they now stand. `allowedDomains: null` drops the person's own list. */
+  setSandboxSettings(patch: SandboxSettingsPatch): Promise<SandboxSettingsView | null>
   getSandboxStatus(options?: { recheck?: boolean }): Promise<SandboxStatus | null>
   // Background running (tray / menu bar, launch at login, schedules with the window closed)
   getBackgroundSettings(): Promise<BackgroundSettings>

@@ -117,7 +117,7 @@ bwrap('a forced development runner', () => {
     const settings = await conn.invoke<Record<string, unknown>>('sandbox:getSettings')
     expect(settings).toMatchObject({ enabled: true, requireSandbox: true, mcpServers: true, locked: true, lockedFields: ['enabled', 'requireSandbox', 'mcpServers'] })
     const refused = await conn.request('sandbox:setSettings', { enabled: false })
-    expect(refused.error?.message).toContain('The cloud always runs agent commands in the sandbox')
+    expect(refused.error?.message).toContain('The cloud always runs agent commands and local MCP servers in the sandbox')
     expect((await conn.invoke<Record<string, unknown>>('sandbox:getSettings')).enabled).toBe(true)
     const status = await conn.invoke<Record<string, unknown>>('sandbox:getStatus')
     expect(status).toMatchObject({ locked: true })

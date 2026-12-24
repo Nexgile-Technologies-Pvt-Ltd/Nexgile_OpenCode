@@ -106,7 +106,7 @@ describe('the sandbox channels in the cloud (forced mode)', () => {
     for (const patch of [{ enabled: false }, { requireSandbox: false }, { mcpServers: false }, { enabled: false, network: 'blocked' }]) {
       const result = await outcome(server.call(ch.SET_SETTINGS, ctx('owner'), patch))
       expect(result.error).toBeInstanceOf(SandboxSettingsLockedError)
-      expect(result.message).toContain('The cloud always runs agent commands in the sandbox')
+      expect(result.message).toContain('The cloud always runs agent commands and local MCP servers in the sandbox')
       expect(loadStoredConfig()!.sandbox).toBeUndefined()
     }
     // Sending a locked field at its forced value is no change
@@ -124,6 +124,33 @@ describe('the sandbox channels in the cloud (forced mode)', () => {
     // What the person chose is kept as chosen; only the reading is held within the limits
     expect(loadStoredConfig()!.sandbox).toEqual({ network: 'limited', allowedDomains: ['github.com', 'attacker.example'] })
     expect((await server.call(ch.GET_SETTINGS, ctx('viewer')) as Record<string, unknown>).allowedDomains).toEqual(['github.com'])
+  })
+
+  it('says what a list of the person\'s own left without effect, and gives the workspace\'s list back (#1255)', async () => {
+    // Nothing of their own stored: the workspace's list, and nothing to say
+    const none = await server.call(ch.GET_SETTINGS, ctx('viewer')) as Record<string, unknown>
+    expect(none.ownList).toBeUndefined()
+    expect(none.notInEffect).toBeUndefined()
+
+    // Hosts the workspace does not allow: the answer names each of them, and that the list is the person's
+    const partly = await server.call(ch.SET_SETTINGS, ctx('owner'), { allowedDomains: ['github.com', 'example.org', '*.example.org', 'registry.npmjs.org'] }) as Record<string, unknown>
+    expect(partly.allowedDomains).toEqual(['github.com', 'registry.npmjs.org'])
+    expect(partly).toMatchObject({ ownList: true, notInEffect: ['example.org', '*.example.org'], locked: true })
+
+    // None of them allowed: commands have no network, and the page is told why
+    const nothing = await server.call(ch.SET_SETTINGS, ctx('owner'), { allowedDomains: ['example.org', '*.example.org'] }) as Record<string, unknown>
+    expect(nothing).toMatchObject({ network: 'limited', allowedDomains: [], ownList: true, notInEffect: ['example.org', '*.example.org'] })
+    expect(await server.call(ch.GET_SETTINGS, ctx('viewer'))).toMatchObject({ allowedDomains: [], ownList: true, notInEffect: ['example.org', '*.example.org'] })
+
+    // The way back: null drops the person's list, the workspace's whole list returns and nothing else is lost
+    await server.call(ch.SET_SETTINGS, ctx('owner'), { network: 'blocked' })
+    const back = await server.call(ch.SET_SETTINGS, ctx('owner'), { network: 'limited', allowedDomains: null }) as Record<string, unknown>
+    expect(back.allowedDomains).toEqual(['github.com', '*.npmjs.org', 'pypi.org'])
+    expect(back.ownList).toBeUndefined()
+    expect(back.notInEffect).toBeUndefined()
+    expect(loadStoredConfig()!.sandbox).toEqual({ network: 'limited' })
+    // Only the owner
+    expect((await outcome(server.call(ch.SET_SETTINGS, ctx('editor'), { allowedDomains: null }))).code).toBe('FORBIDDEN_ROLE')
   })
 
   it('refuses a patch that is not an object', async () => {
@@ -165,5 +192,15 @@ describe('without the forced mode (the desktop, a development runner started wit
     expect(await server.call(ch.GET_SETTINGS, ctx('viewer'))).toEqual({ ...DEFAULT_SANDBOX_SETTINGS, locked: false, lockedFields: [] })
     expect(await server.call(ch.SET_SETTINGS, ctx('owner'), { enabled: true })).toEqual({ ...DEFAULT_SANDBOX_SETTINGS, enabled: true, locked: false, lockedFields: [] })
     expect(await server.call(ch.GET_STATUS, ctx('viewer'))).toMatchObject({ locked: false, lockedFields: [] })
+  })
+
+  it('null as the allow-list is the default list again, and no answer speaks of a list within a workspace\'s', async () => {
+    delete process.env[SANDBOX_REQUIRED_ENV]
+    setStoredSandbox(undefined)
+    const server = guardedServer()
+    const own = await server.call(ch.SET_SETTINGS, ctx('owner'), { allowedDomains: ['example.org'] }) as Record<string, unknown>
+    expect(own).toEqual({ ...DEFAULT_SANDBOX_SETTINGS, allowedDomains: ['example.org'], locked: false, lockedFields: [] })
+    const back = await server.call(ch.SET_SETTINGS, ctx('owner'), { allowedDomains: null }) as Record<string, unknown>
+    expect(back).toEqual({ ...DEFAULT_SANDBOX_SETTINGS, locked: false, lockedFields: [] })
   })
 })

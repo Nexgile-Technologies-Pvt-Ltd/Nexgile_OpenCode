@@ -21,6 +21,7 @@ import {
   isSandboxForced,
   lockedSandboxFieldsIn,
   normalizeSandboxSettings,
+  ownAllowListView,
   readSandboxSettings,
   resolveSandboxSettings,
   SandboxSettingsLockedError,
@@ -90,6 +91,25 @@ describe('applyForcedSandboxSettings', () => {
     expect(applyForcedSandboxSettings(once, env)).toEqual(once)
     const none = resolveSandboxSettings(undefined, env)
     expect(applyForcedSandboxSettings(none, env)).toEqual(none)
+  })
+})
+
+describe('ownAllowListView: what a list of the person\'s own left without effect (#1255)', () => {
+  const env = { ...FORCED, NEXGILE_EGRESS_ALLOWED_DOMAINS: 'github.com,*.npmjs.org,api.example.com' }
+
+  it('names the entries the workspace\'s list does not allow at all', () => {
+    expect(ownAllowListView({ allowedDomains: ['github.com', 'evil.test', '*.evil.test', 'registry.npmjs.org'] }, env)).toEqual({ own: true, notInEffect: ['evil.test', '*.evil.test'] })
+    // An entry that is wider or narrower than one of the workspace's is in effect, as far as both allow
+    expect(ownAllowListView({ allowedDomains: ['*.example.com', 'registry.npmjs.org'] }, env)).toEqual({ own: true, notInEffect: [] })
+    // What is not a host was dropped before, and is not named
+    expect(ownAllowListView({ allowedDomains: ['bad host', 'evil.test'] }, env)).toEqual({ own: true, notInEffect: ['evil.test'] })
+    expect(ownAllowListView({ allowedDomains: [] }, env)).toEqual({ own: true, notInEffect: [] })
+  })
+
+  it('has nothing to name without a list of the person\'s own, without forced mode, or without a workspace list', () => {
+    for (const stored of [undefined, null, {}, { network: 'open' }, { allowedDomains: 'github.com' }]) expect(ownAllowListView(stored, env)).toEqual({ own: false, notInEffect: [] })
+    expect(ownAllowListView({ allowedDomains: ['evil.test'] }, { NEXGILE_EGRESS_ALLOWED_DOMAINS: 'github.com' })).toEqual({ own: true, notInEffect: [] })
+    expect(ownAllowListView({ allowedDomains: ['evil.test'] }, FORCED)).toEqual({ own: true, notInEffect: [] })
   })
 })
 

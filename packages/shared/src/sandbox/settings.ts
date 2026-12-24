@@ -249,6 +249,37 @@ export function applyForcedSandboxSettings(settings: SandboxSettings, env: NodeJ
   return { ...settings, ...forced, network: settings.network === 'blocked' ? 'blocked' : 'limited', allowedDomains };
 }
 
+/**
+ * What the cloud adds to the settings it answers with (`sandbox:getSettings`, `sandbox:setSettings`): what is fixed
+ * there, and what became of an allow-list of the person's own. The desktop answers the plain settings.
+ */
+export interface SandboxSettingsView extends SandboxSettings {
+  /** True in the cloud: the sandbox cannot be turned off there. */
+  locked?: boolean;
+  /** The fields a change may not touch (empty when not locked). */
+  lockedFields?: string[];
+  /** True when the person stored an allow-list of their own; left out when commands get the workspace's whole list. */
+  ownList?: boolean;
+  /** With `ownList`: the entries of the person's list that the workspace's list does not allow, so they do nothing. */
+  notInEffect?: string[];
+}
+
+/** A change of the settings. `allowedDomains: null` drops the person's own list: the default list, in the cloud the workspace's. */
+export type SandboxSettingsPatch = Partial<Omit<SandboxSettings, 'allowedDomains'>> & { allowedDomains?: string[] | null };
+
+/**
+ * What forced mode makes of an allow-list the person stored: whether there is one (`own`), and which of its entries
+ * the workspace's list (`NEXGILE_EGRESS_ALLOWED_DOMAINS`) does not allow at all, so that the page can say what a
+ * Save left without effect instead of showing a shorter list without a word. Nothing is left out without forced mode
+ * or without a workspace list.
+ */
+export function ownAllowListView(stored: unknown, env: NodeJS.ProcessEnv = process.env): { own: boolean; notInEffect: string[] } {
+  const own = !!stored && typeof stored === 'object' && Array.isArray((stored as { allowedDomains?: unknown }).allowedDomains);
+  const limit = isSandboxForced(env) ? egressAllowListFromEnv(env) : null;
+  if (!own || !limit) return { own, notInEffect: [] };
+  return { own, notInEffect: normalizeSandboxSettings(stored).allowedDomains.filter(entry => intersectDomainPatterns([entry], limit).length === 0) };
+}
+
 /** The settings commands get: the stored value normalized, then forced mode applied. */
 export function resolveSandboxSettings(stored: unknown, env: NodeJS.ProcessEnv = process.env): SandboxSettings {
   const personList = !!stored && typeof stored === 'object' && Array.isArray((stored as { allowedDomains?: unknown }).allowedDomains);

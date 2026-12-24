@@ -9,8 +9,13 @@
  * `SandboxSettingsLockedError`'s message and nothing is stored; the network and the allow-list may change, and are
  * held within the workspace's list on read. A development runner started without the variable answers as the desktop
  * does, with `locked: false`.
+ *
+ * An allow-list of the person's own can only narrow the workspace's. So that the page does not show a shorter or
+ * an empty list without a word (#1255), an answer with such a list says `ownList: true` and names in `notInEffect`
+ * the entries the workspace's list does not allow; `allowedDomains: null` in a change drops the person's list, and
+ * commands get the workspace's whole list again.
  */
-import { getSandboxSettings, setSandboxSettings } from '@nexgile/shared/config/storage'
+import { getOwnSandboxAllowList, getSandboxSettings, setSandboxSettings } from '@nexgile/shared/config/storage'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getSandboxBackend, isSandboxForced, LOCKED_SANDBOX_FIELDS, resetSandboxBackendDetection, statusFor } from '@nexgile/shared/sandbox'
 import type { RpcServer } from '@nexgile/server-core/transport'
@@ -27,13 +32,20 @@ export function sandboxLockView(env: NodeJS.ProcessEnv = process.env): SandboxLo
   return { locked, lockedFields: locked ? [...LOCKED_SANDBOX_FIELDS] : [] }
 }
 
+/** What became of the person's own allow-list, for a locked answer; nothing when they stored none (or nothing is locked). */
+export function ownListView(env: NodeJS.ProcessEnv = process.env): { ownList?: true; notInEffect?: string[] } {
+  if (!isSandboxForced(env)) return {}
+  const { own, notInEffect } = getOwnSandboxAllowList()
+  return own ? { ownList: true, notInEffect } : {}
+}
+
 export function registerSandboxHandlers(server: RpcServer): void {
-  server.handle(RPC_CHANNELS.sandbox.GET_SETTINGS, () => ({ ...getSandboxSettings(), ...sandboxLockView() }))
+  server.handle(RPC_CHANNELS.sandbox.GET_SETTINGS, () => ({ ...getSandboxSettings(), ...sandboxLockView(), ...ownListView() }))
 
   server.handle(RPC_CHANNELS.sandbox.SET_SETTINGS, (_ctx, patch: unknown) => {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Invalid sandbox settings')
     // Refused for a locked field (SandboxSettingsLockedError), stored otherwise
-    return { ...setSandboxSettings(patch as Record<string, unknown>), ...sandboxLockView() }
+    return { ...setSandboxSettings(patch as Record<string, unknown>), ...sandboxLockView(), ...ownListView() }
   })
 
   server.handle(RPC_CHANNELS.sandbox.GET_STATUS, async (_ctx, options?: { recheck?: boolean }) => {
