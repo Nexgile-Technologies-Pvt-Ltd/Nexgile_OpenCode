@@ -110,6 +110,14 @@ export interface Api {
   id: string
 }
 
+/** What the real runner finds in the files of the services. */
+export async function readServices([, raw]: readonly unknown[]): Promise<ApiCallsAnswer> {
+  const { repository, names, servers, routes, fields } = raw as ApiCallsRequest
+  const files = SERVICES[repository] ?? {}
+  const found = await findApiCalls({ files: Object.keys(files), generated: [], read: async (path) => files[path] ?? null, isLate: () => false }, { names, servers, routes: [...routes] }, fields)
+  return { state: 'answered', commit: COMMIT, newer: false, ...found }
+}
+
 export async function apiWorld(prefix: string): Promise<ApiWorld> {
   const x = await contractsWorld(prefix)
   const { w, A, owner, editor } = x
@@ -120,12 +128,7 @@ export async function apiWorld(prefix: string): Promise<ApiWorld> {
   const runner = createFakeRunnerCalls()
   w.deps.runnerCalls = runner.deps as RunnerCalls
   runner.onCall('workspaces:get', () => [{ id: 'engine-ws', rootPath: '/data/config/workspaces/cloud' }])
-  runner.onCall('codebaseIndex:apiCalls', async ([, raw]): Promise<ApiCallsAnswer> => {
-    const { repository, names, servers, routes, fields } = raw as ApiCallsRequest
-    const files = SERVICES[repository] ?? {}
-    const found = await findApiCalls({ files: Object.keys(files), generated: [], read: async (path) => files[path] ?? null, isLate: () => false }, { names, servers, routes: [...routes] }, fields)
-    return { state: 'answered', commit: COMMIT, newer: false, ...found }
-  })
+  runner.onCall('codebaseIndex:apiCalls', readServices)
 
   const now = new Date()
   const installation = Bun.randomUUIDv7()

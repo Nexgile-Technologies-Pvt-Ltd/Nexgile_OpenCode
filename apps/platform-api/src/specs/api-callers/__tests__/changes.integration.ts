@@ -17,7 +17,7 @@ import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { closeSpecsContracts } from '../../contracts/runner.ts'
 import { purgeSpecs } from '../../jobs.ts'
 import { putMember } from '../../store.ts'
-import { apiWorld, csv, shopApi, touchedBy, type ApiWorld } from './world.ts'
+import { apiWorld, csv, readServices, shopApi, touchedBy, type ApiWorld } from './world.ts'
 
 setDefaultTimeout(60_000)
 
@@ -82,6 +82,19 @@ describe('a change and those it touches', () => {
     // a route that goes touches each of its callers
     const gone = await changed(shopApi().replace(/ {2}\/orders\/\{orderId\}:[\s\S]*?(?=components:)/, ''))
     expect(touchedBy((await a.compare(gone.id)).callers)!.map((c) => [c.reach.kind, c.inside, c.maybe])).toEqual([['route', 2, 0], ['route', 0, 0]])
+  })
+
+  test('a call that is only perhaps one of this API may break, and does not break for certain', async () => {
+    a.runner.onCall('codebaseIndex:apiCalls', async (args) => {
+      const answer = await readServices(args)
+      return answer.state === 'answered' ? { ...answer, calls: answer.calls.map((c) => ({ ...c, isSure: !c.file.endsWith('.java') })) } : answer
+    })
+    try {
+      const gone = await changed(shopApi().replace(/ {2}\/orders\/\{orderId\}:[\s\S]*?(?=components:)/, ''))
+      expect(touchedBy((await a.compare(gone.id)).callers)![0]).toMatchObject({ reach: { kind: 'route' }, inside: 1, maybe: 1, calls: ['yes shop/web', 'maybe shop/invoicing'] })
+    } finally {
+      a.runner.onCall('codebaseIndex:apiCalls', readServices)
+    }
   })
 
   test('adding an optional field is not reported as breaking', async () => {

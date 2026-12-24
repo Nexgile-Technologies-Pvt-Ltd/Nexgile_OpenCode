@@ -42,7 +42,8 @@ export function touchedBy(found: NonNullable<ComparedContract['found']>, known: 
     const reach = reachOf(change)
     const names = new Map((found.moreRoutes[change.id] ?? change.routes).map((r) => [routeKeyOf(r), r]))
     const touched: Touch[] = [...names.keys()].flatMap((key) =>
-      (calls.get(key) ?? []).map((call) => ({ call, is: isTouched(reach, reach.kind !== 'route' && call.fields.some((f) => sameName(f, reach.name))) })),
+      // a call that is only perhaps one of this API is only perhaps touched
+      (calls.get(key) ?? []).map((call) => ({ call, is: call.isSure ? isTouched(reach, reach.kind !== 'route' && call.fields.some((f) => sameName(f, reach.name))) : 'maybe' })),
     )
     touched.sort((a, b) => Number(a.is === 'maybe') - Number(b.is === 'maybe') || Number(b.call.isSure) - Number(a.call.isSure))
     // one line for a caller of several of the routes, as often as its busiest one calls

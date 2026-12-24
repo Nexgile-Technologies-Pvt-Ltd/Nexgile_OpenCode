@@ -86,6 +86,7 @@ file in the repository. Under each breaking change stands whom it touches:
 - A field that is gone, renamed or of another type breaks the calls whose code names it. Where the code does not say which fields it reads, it
   **may** break the call.
 - Something new that must be sent breaks the calls whose code does not send it.
+- A call that is only **perhaps** one of this API **may** break, whatever the change is.
 - Callers outside are touched as far as anybody knows: a log does not say which fields somebody reads.
 
 A new optional field breaks nobody, and is not listed ([what breaks a client](api-contracts.md#what-breaks-a-client)).
