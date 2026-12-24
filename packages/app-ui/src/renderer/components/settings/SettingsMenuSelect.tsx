@@ -4,6 +4,7 @@
  * Menu-style dropdown select with support for option descriptions.
  * Uses Radix Popover for collision detection and accessibility.
  * Includes search/filter when options exceed threshold.
+ * Keyboard: it opens on the chosen option; the arrow keys, Home and End go to another one, Enter takes it.
  */
 
 import { searchItems } from '@nexgile/shared/search'
@@ -44,8 +45,20 @@ export interface SettingsMenuSelectProps {
   searchable?: boolean
   /** Placeholder for search input */
   searchPlaceholder?: string
-  /** Accessible name for the trigger (defaults to the visible value) */
+  /** What is chosen here, read before the value (alone, the trigger says only the value) */
   'aria-label'?: string
+  /** The element that says what is chosen here (the row's label): read after the value */
+  'aria-describedby'?: string
+}
+
+/** Where the focus goes from option `index` (-1: from the search field) with a key; null: the key is not one of the list's. */
+export function nextOptionIndex(key: string, index: number, count: number): number | null {
+  if (count === 0) return null
+  if (key === 'ArrowDown') return Math.min(index + 1, count - 1)
+  if (key === 'ArrowUp') return Math.max(index - 1, 0)
+  if (key === 'Home') return 0
+  if (key === 'End') return count - 1
+  return null
 }
 
 /**
@@ -78,12 +91,14 @@ export function SettingsMenuSelect({
   searchable,
   searchPlaceholder,
   'aria-label': ariaLabel,
+  'aria-describedby': describedBy,
 }: SettingsMenuSelectProps) {
   const { t } = useTranslation()
   const effectiveSearchPlaceholder = searchPlaceholder ?? t("common.search")
   const [isOpen, setIsOpen] = React.useState(false)
   const [searchQuery, setSearchQuery] = React.useState('')
   const searchInputRef = React.useRef<HTMLInputElement>(null)
+  const listRef = React.useRef<HTMLDivElement>(null)
 
   const selectedOption = options.find((o) => o.value === value)
 
@@ -111,10 +126,27 @@ export function SettingsMenuSelect({
     if (!open) {
       onHover?.(null)
       setSearchQuery('')
-    } else if (showSearch) {
-      // Focus search input when opening
-      setTimeout(() => searchInputRef.current?.focus(), 0)
     }
+  }
+
+  const optionButtons = () => [...(listRef.current?.querySelectorAll('button') ?? [])]
+
+  // Opens on the search field, or on the chosen option: Enter there keeps it
+  const focusOnOpen = (event: Event) => {
+    event.preventDefault()
+    const target = showSearch ? searchInputRef.current : listRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? optionButtons()[0]
+    target?.focus()
+  }
+
+  const handleKeyDown = (event: React.KeyboardEvent) => {
+    const inSearch = event.target === searchInputRef.current
+    // Home and End move the caret there
+    if (inSearch && event.key !== 'ArrowDown') return
+    const buttons = optionButtons()
+    const next = nextOptionIndex(event.key, buttons.indexOf(event.target as HTMLButtonElement), buttons.length)
+    if (next === null) return
+    event.preventDefault()
+    buttons[next]?.focus()
   }
 
   return (
@@ -122,7 +154,8 @@ export function SettingsMenuSelect({
       <PopoverTrigger asChild disabled={disabled}>
         <button
           type="button"
-          aria-label={ariaLabel}
+          aria-label={ariaLabel ? `${ariaLabel}: ${selectedOption?.label ?? placeholder}` : undefined}
+          aria-describedby={describedBy}
           className={cn(menuSelectTriggerClass, className)}
         >
           <span className="truncate">{selectedOption?.label || placeholder}</span>
@@ -137,6 +170,8 @@ export function SettingsMenuSelect({
         className="p-1 z-floating-menu"
         style={{ width: menuWidth }}
         onMouseLeave={() => onHover?.(null)}
+        onOpenAutoFocus={focusOnOpen}
+        onKeyDown={handleKeyDown}
       >
         {showSearch && (
           <div className="relative mb-1">
@@ -152,7 +187,7 @@ export function SettingsMenuSelect({
             />
           </div>
         )}
-        <div className="max-h-64 space-y-px overflow-auto">
+        <div ref={listRef} className="max-h-64 space-y-px overflow-auto">
           {filteredOptions.length === 0 ? (
             <div className="px-2.5 py-3 text-center text-label text-tertiary">
               No results found
@@ -164,8 +199,10 @@ export function SettingsMenuSelect({
                 <button
                   key={option.value}
                   type="button"
+                  aria-pressed={isSelected}
                   onClick={() => handleSelect(option.value)}
                   onMouseEnter={() => onHover?.(option.value)}
+                  onFocus={() => onHover?.(option.value)}
                   className={cn(
                     'flex min-h-row-menu w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left -outline-offset-2',
                     'transition-colors duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant'
@@ -239,6 +276,7 @@ export function SettingsMenuSelectRow({
   searchable,
   searchPlaceholder,
 }: SettingsMenuSelectRowProps) {
+  const labelId = React.useId()
   return (
     <div
       data-layout="settings-row"
@@ -249,7 +287,7 @@ export function SettingsMenuSelectRow({
       )}
     >
       <div className="flex-1 min-w-0">
-        <div className={settingsUI.label}>{label}</div>
+        <div id={labelId} className={settingsUI.label}>{label}</div>
         {description && (
           <p className={cn(settingsUI.description, settingsUI.labelDescriptionGap)}>{description}</p>
         )}
@@ -265,6 +303,7 @@ export function SettingsMenuSelectRow({
           onHover={onHover}
           searchable={searchable}
           searchPlaceholder={searchPlaceholder}
+          aria-describedby={labelId}
         />
       </div>
     </div>

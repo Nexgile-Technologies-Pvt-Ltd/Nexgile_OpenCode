@@ -10,6 +10,7 @@ import * as React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { summariseServerError } from '@nexgile/shared/mcp-config/server-error'
 import { Spinner } from '@nexgile/ui'
 import {
   SettingsCard,
@@ -29,6 +30,20 @@ interface SourceTools {
   loading: boolean
   error?: string
   tools: McpToolWithPermission[]
+}
+
+/** Why a source's tools are not listed: a sentence, with the transport's own words under it. */
+function ToolsError({ error }: { error: string | undefined }) {
+  const { t } = useTranslation()
+  const summary = summariseServerError(error)
+  if (!summary) return <p className="px-4 py-3 text-label-sm text-tertiary">{t('mcpServers.serverError.unknown')}</p>
+  const known = summary.key !== 'unknown'
+  return (
+    <div className="space-y-1 px-4 py-3 text-label-sm text-tertiary wrap-anywhere">
+      {known && <p>{t(`mcpServers.serverError.${summary.key}`)}</p>}
+      <p className={known ? 'text-caption' : undefined}>{summary.detail}</p>
+    </div>
+  )
 }
 
 function SourceToolsCard({
@@ -67,7 +82,7 @@ function SourceToolsCard({
         {entry.loading ? (
           <div className="flex items-center justify-center py-6"><Spinner className="text-tertiary" /></div>
         ) : entry.error ? (
-          <p className="px-4 py-3 text-label-sm text-tertiary">{entry.error}</p>
+          <ToolsError error={entry.error} />
         ) : entry.tools.length === 0 ? (
           <p className="px-4 py-3 text-label-sm text-tertiary">{t('settings.permissions.connectorToolsNone')}</p>
         ) : (
@@ -141,7 +156,7 @@ export function ConnectorToolPermissions({ workspaceId }: { workspaceId: string 
   if (entries === null) return null
 
   return (
-    <div data-testid="connector-tool-permissions">
+    <div data-testid="connector-tool-permissions" className="space-y-6">
       <SettingsSection title={t('settings.permissions.connectorTools')} description={t('settings.permissions.connectorToolsDesc')}>
         {entries.length === 0 && (
           <SettingsCard className="px-6 py-6 text-center">
