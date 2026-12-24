@@ -52,6 +52,16 @@ function labelled(html: string): { unlabelled: string[]; dangling: string[] } {
 }
 
 describe('the item page', () => {
+  test("the phase is chosen among the project's phases, by name; a Viewer reads it", () => {
+    const phases = [{ id: 'ph-1', name: 'Build' }, { id: 'ph-2', name: 'Launch <b>x</b>' }]
+    const html = page({ item: workItem({ phaseId: 'ph-2' }), phases })
+    expect(html).toMatch(/<select[^>]*data-item-field="phase"/)
+    expect(html).toContain('<option value="ph-2" selected="">Launch &lt;b&gt;x&lt;/b&gt;</option>')
+    expect(textOf(html)).toContain('Build')
+    // not read yet, or a phase that somebody just added: it still says that there is one
+    expect(textOf(page({ item: workItem({ phaseId: 'ph-9' }), phases }))).toContain(en('specs.workItems.page.phaseSet'))
+  })
+
   test('shows every field with a label, the linked criterion text and the task line that sets the title', () => {
     const html = page({ tasksHref: '/o/acme-dev/specs/NEX/s/demo/tasks' })
     const text = textOf(html)

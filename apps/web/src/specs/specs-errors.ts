@@ -50,6 +50,8 @@ export const SPECS_CONFLICT_KEYS: Readonly<Record<string, string>> = {
   not_archived: 'specs.project.errors.notArchived',
   // the same for a deleted spec
   not_deleted: 'specs.deletedSpecs.notDeleted',
+  // SPC-11: phases of the roadmap
+  phase_name_taken: 'specs.views.phases.nameTaken',
 }
 
 /** Codes whose sentence needs a value: the page that calls them fills it in. */
@@ -107,6 +109,8 @@ export function specsProblem(error: unknown): SpecsProblem {
   if (code === 'network' || code === 'timeout') return { key: 'specs.project.errors.offline', retryable: true }
   const known = knownWords(code)
   if (known) return { key: known }
+  // refused as things are now, for a reason this page has no words of its own for: a try again alone does not help
+  if (code === 'conflict' || status === 409) return { key: 'specs.project.errors.conflict' }
   const requestId = requestIdOf(error)
   const retryable = status === undefined || status >= 500
   return requestId ? { key: 'specs.project.errors.unexpectedWithId', values: { requestId }, retryable } : { key: 'specs.project.errors.unexpected', retryable }

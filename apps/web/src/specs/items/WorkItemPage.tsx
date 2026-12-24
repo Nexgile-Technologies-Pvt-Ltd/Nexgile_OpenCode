@@ -36,7 +36,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { externalUrlHost, type SpecProjectDetail, type WorkItemComment, type WorkItemDetail, type WorkItemEvent, type WorkItemLink, type WorkItemStatus, type WorkItemStatusList, type WorkItemTicketField } from '@nexgile/platform-client'
+import { externalUrlHost, type SpecProjectDetail, type WorkItemComment, type WorkItemDetail, type WorkItemEvent, type WorkItemLink, type WorkItemPhase, type WorkItemStatus, type WorkItemStatusList, type WorkItemTicketField } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -75,7 +75,9 @@ import { forgetRecentHref, useRecordOpened } from '../home/recent'
 import { statusChange, statusChoices, statusLabel, statusValue } from './statuses'
 import { MakeTicket } from './MakeTicket'
 import { SetInJira, TicketNotice } from './ticket'
+import { TextSave } from '../components/TextSave'
 import { useProjectStatuses } from './use-statuses'
+import { usePhases } from '../views/use-phases'
 import {
   historyWords,
   shownEvents,
@@ -145,6 +147,8 @@ export interface WorkItemViewProps {
   requests?: ReactNode
   /** WI-4: the project's statuses (its own, or the built-in ones while it has none or until they are read). */
   statuses?: WorkItemStatusList | null
+  /** SPC-11: the project's phases in their order (none until they are read). */
+  phases?: readonly Pick<WorkItemPhase, 'id' | 'name'>[]
 }
 
 const field = 'h-8 w-full rounded-md border border-border bg-background px-2 text-label-sm disabled:opacity-70'
@@ -156,38 +160,6 @@ function Row({ id, name, children }: { id: string; name: string; children: React
       <label htmlFor={id} className={label}>{name}</label>
       <div className="min-w-0">{children}</div>
     </div>
-  )
-}
-
-/** A one-line text that saves when it is left or Enter is pressed, and goes back with Escape. */
-function TextSave({ id, value, disabled, onSave, ...rest }: { id: string; value: string; disabled: boolean; onSave(next: string): void; 'aria-describedby'?: string | undefined } & Record<`data-${string}`, string>) {
-  const [draft, setDraft] = useState(value)
-  // the text last sent: Enter and the blur that follows it (the field is disabled while saving) send it once
-  const sent = useRef<string | null>(null)
-  useEffect(() => {
-    setDraft(value)
-    sent.current = null
-  }, [value])
-  const commit = () => {
-    const next = draft.trim()
-    if (next === value.trim() || next === sent.current) return
-    sent.current = next
-    onSave(next)
-  }
-  return (
-    <input
-      id={id}
-      className={field}
-      value={draft}
-      disabled={disabled}
-      onChange={event => setDraft(event.target.value)}
-      onBlur={commit}
-      onKeyDown={event => {
-        if (event.key === 'Enter') commit()
-        if (event.key === 'Escape') setDraft(value)
-      }}
-      {...rest}
-    />
   )
 }
 
@@ -437,18 +409,22 @@ export function WorkItemView(props: WorkItemViewProps) {
           </select>
         </Row>
         <Row id={id('labels')} name={t('specs.workItems.field.labels')}>
-          <TextSave id={id('labels')} value={item.labels.map(l => l.name).join(', ')} disabled={!edit || saving || setInJira(item, 'labels')} onSave={value => props.onChange({ labels: parseLabels(value) })} data-item-field="labels" {...described('labels')} />
+          <TextSave id={id('labels')} className={field} value={item.labels.map(l => l.name).join(', ')} disabled={!edit || saving || setInJira(item, 'labels')} onSave={value => props.onChange({ labels: parseLabels(value) })} data-item-field="labels" {...described('labels')} />
           {inJira('labels')}
         </Row>
         <Row id={id('phase')} name={t('specs.workItems.field.phase')}>
-          <p id={id('phase')} className="text-label-sm text-foreground/70" data-item-phase={item.phaseId ?? ''}>{item.phaseId ? t('specs.workItems.page.phaseSet') : t('specs.workItems.page.none')}</p>
+          <select id={id('phase')} className={`${field} max-w-xs`} value={item.phaseId ?? ''} disabled={!edit || saving || setInJira(item, 'phase')} onChange={event => props.onChange({ phaseId: event.target.value || null })} data-item-field="phase" {...described('phase')}>
+            <option value="">{t('specs.views.groups.noPhase')}</option>
+            {item.phaseId && !props.phases?.some(p => p.id === item.phaseId) && <option value={item.phaseId}>{t('specs.workItems.page.phaseSet')}</option>}
+            {props.phases?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
           {inJira('phase')}
         </Row>
         <Row id={id('start')} name={t('specs.workItems.field.startDate')}>
-          <input id={id('start')} type="date" className={`${field} max-w-xs`} value={item.startDate ?? ''} disabled={!edit || saving} onChange={event => props.onChange({ startDate: event.target.value || null })} data-item-field="startDate" />
+          <TextSave id={id('start')} type="date" className={`${field} max-w-xs`} value={item.startDate ?? ''} disabled={!edit || saving} onSave={value => props.onChange({ startDate: value || null })} data-item-field="startDate" />
         </Row>
         <Row id={id('due')} name={t('specs.workItems.field.dueDate')}>
-          <input id={id('due')} type="date" className={`${field} max-w-xs`} value={item.dueDate ?? ''} disabled={!edit || saving || setInJira(item, 'dueDate')} onChange={event => props.onChange({ dueDate: event.target.value || null })} data-item-field="dueDate" {...described('dueDate')} />
+          <TextSave id={id('due')} type="date" className={`${field} max-w-xs`} value={item.dueDate ?? ''} disabled={!edit || saving || setInJira(item, 'dueDate')} onSave={value => props.onChange({ dueDate: value || null })} data-item-field="dueDate" {...described('dueDate')} />
           {inJira('dueDate')}
         </Row>
         <Row id={id('parent')} name={t('specs.workItems.field.parent')}>
@@ -725,6 +701,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   const [contextTick, setContextTick] = useState(0)
   // WI-4: the project's statuses (read again with everything else: a rename shows at once)
   const [statuses, reloadStatuses] = useProjectStatuses(client, org.orgId, project.id)
+  const [phases] = usePhases(client, org.orgId, project.id)
   const refreshAll = () => {
     reloadStatuses()
     void load()
@@ -895,6 +872,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
           orgSlug={org.slug}
           project={project}
           statuses={statuses}
+          phases={phases}
           item={item}
           events={events.items}
           comments={comments.items}

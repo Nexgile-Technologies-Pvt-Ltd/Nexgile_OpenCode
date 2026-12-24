@@ -68,6 +68,11 @@ describe('specsProblem', () => {
     expect(en('specs.project.errors.unavailable')).toBe('Specs are not available right now. Try again in a moment.')
   })
 
+  test('a refusal with a reason that no page has words for is never "Something went wrong"', () => {
+    expect(specsProblem(error(409, 'conflict', { details: { reason: 'phase_name_taken' } }))).toEqual({ key: 'specs.views.phases.nameTaken' })
+    expect(specsProblem(error(409, 'conflict', { details: { reason: 'a_new_reason' } }))).toEqual({ key: 'specs.project.errors.conflict' })
+  })
+
   test('conflicts: a spec name taken (with the suggested name), a repository already connected', () => {
     expect(specsProblem(error(409, 'conflict', { details: { reason: 'slug_taken', suggestedSlug: 'dark-mode-toggle-2' } }))).toEqual({ key: 'specs.project.errors.specNameTaken', field: 'name', suggestedSlug: 'dark-mode-toggle-2' })
     expect(specsProblem(error(409, 'conflict', { details: { reason: 'repository_connected' } }))).toEqual({ key: 'specs.project.errors.repositoryConnected' })

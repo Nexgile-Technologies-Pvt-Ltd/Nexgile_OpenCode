@@ -4,12 +4,13 @@
  * Each change is saved at once; the roadmap's bands and lanes follow (the change also comes as a `phase.changed` event
  * to everyone else on the page).
  */
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { WorkItemPhase } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
+import { TextSave } from '../components/TextSave'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import type { TableClient } from './model/table-store'
 
@@ -31,10 +32,8 @@ export function PhasesDialog(props: PhasesDialogProps) {
   const phases = [...props.phases].sort((a, b) => a.position - b.position)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
-  const [names, setNames] = useState<Record<string, string>>({})
   const [deleting, setDeleting] = useState<string | null>(null)
   const [draft, setDraft] = useState({ name: '', startDate: '', targetDate: '' })
-  useEffect(() => setNames({}), [props.phases])
 
   const run = async (call: () => Promise<unknown>): Promise<boolean> => {
     setBusy(true)
@@ -52,6 +51,12 @@ export function PhasesDialog(props: PhasesDialogProps) {
   }
   const update = (phaseId: string, body: { name?: string; position?: number; startDate?: string | null; targetDate?: string | null }) =>
     run(() => client.call('specs.phases.update', { params: { orgId, phaseId }, body }))
+  // a start after the target is not sent: the field keeps the day that was typed, and the words say what is wrong
+  const setDay = (p: WorkItemPhase, change: { startDate?: string | null; targetDate?: string | null }) => {
+    const { startDate, targetDate } = { ...p, ...change }
+    if (startDate && targetDate && startDate > targetDate) return setProblem({ key: 'specs.views.phases.datesOrder' })
+    void update(p.id, change)
+  }
   const field = 'rounded-md border border-border bg-background px-2 py-1 text-label-sm'
   const newDatesOk = (draft.startDate === '' || DATE.test(draft.startDate)) && (draft.targetDate === '' || DATE.test(draft.targetDate)) && (draft.startDate === '' || draft.targetDate === '' || draft.startDate <= draft.targetDate)
 
@@ -82,35 +87,18 @@ export function PhasesDialog(props: PhasesDialogProps) {
             <li key={p.id} className="flex flex-col gap-2 rounded-md border border-border p-2" data-phase-row={p.id}>
               <div className="flex flex-wrap items-center gap-2">
                 <label className="sr-only" htmlFor={`${id}-${p.id}-name`}>{t('specs.views.phases.name')}</label>
-                <input
-                  id={`${id}-${p.id}-name`}
-                  value={names[p.id] ?? p.name}
-                  onChange={(e) => setNames((n) => ({ ...n, [p.id]: e.target.value }))}
-                  onBlur={() => {
-                    const next = (names[p.id] ?? p.name).trim()
-                    if (next && next !== p.name) void update(p.id, { name: next })
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      ;(e.target as HTMLInputElement).blur()
-                    }
-                  }}
-                  disabled={busy}
-                  className={`${field} min-w-0 flex-1`}
-                  data-phase-name={p.id}
-                />
+                <TextSave id={`${id}-${p.id}-name`} className={`${field} min-w-0 flex-1`} value={p.name} disabled={busy} onSave={(name) => name && void update(p.id, { name })} data-phase-name={p.id} />
                 <span className="text-caption text-foreground/70">{t('specs.views.phases.items', { count: p.itemCount })}</span>
               </div>
               <div className="flex flex-wrap items-end gap-2">
-                <label className="flex flex-col gap-1 text-caption">
-                  {t('specs.views.phases.start')}
-                  <input type="date" value={p.startDate ?? ''} onChange={(e) => (e.target.value === '' || DATE.test(e.target.value)) && void update(p.id, { startDate: e.target.value || null })} disabled={busy} className={field} data-phase-start={p.id} />
-                </label>
-                <label className="flex flex-col gap-1 text-caption">
-                  {t('specs.views.phases.target')}
-                  <input type="date" value={p.targetDate ?? ''} onChange={(e) => (e.target.value === '' || DATE.test(e.target.value)) && void update(p.id, { targetDate: e.target.value || null })} disabled={busy} className={field} data-phase-target={p.id} />
-                </label>
+                <div className="flex flex-col gap-1 text-caption">
+                  <label htmlFor={`${id}-${p.id}-start`}>{t('specs.views.phases.start')}</label>
+                  <TextSave id={`${id}-${p.id}-start`} type="date" className={field} value={p.startDate ?? ''} disabled={busy} onSave={(day) => setDay(p, { startDate: day || null })} data-phase-start={p.id} />
+                </div>
+                <div className="flex flex-col gap-1 text-caption">
+                  <label htmlFor={`${id}-${p.id}-target`}>{t('specs.views.phases.target')}</label>
+                  <TextSave id={`${id}-${p.id}-target`} type="date" className={field} value={p.targetDate ?? ''} disabled={busy} onSave={(day) => setDay(p, { targetDate: day || null })} data-phase-target={p.id} />
+                </div>
                 <div className="ml-auto flex items-center gap-1">
                   <SecondaryButton onClick={() => void update(p.id, { position: i - 1 })} disabled={busy || i === 0} aria-label={t('specs.views.phases.upLabel', { name: p.name })} data-phase-up={p.id}>
                     {t('specs.views.phases.up')}
@@ -155,7 +143,7 @@ export function PhasesDialog(props: PhasesDialogProps) {
               <input type="date" value={draft.targetDate} onChange={(e) => setDraft((d) => ({ ...d, targetDate: e.target.value }))} disabled={busy} className={field} data-new-phase-target="" />
             </label>
           </div>
-          {!newDatesOk && <p className="text-caption text-destructive">{t('specs.views.roadmap.datesOrder')}</p>}
+          {!newDatesOk && <p className="text-caption text-destructive">{t('specs.views.phases.datesOrder')}</p>}
           <PrimaryButton type="submit" disabled={busy || !draft.name.trim() || !newDatesOk} className="self-start" data-new-phase-add="">
             {t('specs.views.phases.addButton')}
           </PrimaryButton>

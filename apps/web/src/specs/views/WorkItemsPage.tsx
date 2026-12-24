@@ -6,14 +6,15 @@
  * IMP-5: **Urgent fix** and the way to the project's urgent fixes, beside the views.
  * SGN-5: the way to the project's requests to and from other projects, there too.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { SpecProjectDetail, WorkItemPhase } from '@nexgile/platform-client'
+import { useEffect, useMemo, useState } from 'react'
+import type { SpecProjectDetail } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { useProjectStatuses } from '../items/use-statuses'
+import { usePhases } from './use-phases'
 import type { TableLookups } from './cells'
 import type { ViewKind } from './model/query-url'
 import type { ExportClient } from './ExportCsv'
@@ -53,19 +54,6 @@ export function useProjectPeople(client: SpecsClient, orgId: string, projectId: 
     }
   }, [client, orgId, projectId])
   return people
-}
-
-/** The project's phases in their order; `reload` reads them again (a phase changed). */
-export function usePhases(client: SpecsClient, orgId: string, projectId: string): [readonly WorkItemPhase[], () => void] {
-  const [phases, setPhases] = useState<readonly WorkItemPhase[]>([])
-  const reload = useCallback(() => {
-    void client.call('specs.phases.list', { params: { orgId, projectId } }).then(
-      (answer) => setPhases([...answer.items].sort((a, b) => a.position - b.position)),
-      () => {},
-    )
-  }, [client, orgId, projectId])
-  useEffect(reload, [reload])
-  return [phases, reload]
 }
 
 function ItemsController({ org, project, client, exportClient, kind }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; exportClient: ExportClient; kind: ViewKind }) {
