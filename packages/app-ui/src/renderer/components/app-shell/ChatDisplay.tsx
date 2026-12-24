@@ -217,7 +217,7 @@ interface ChatDisplayProps {
   /** Pending credential request for this session */
   pendingCredential?: CredentialRequest
   /** Callback to respond to credential request */
-  onRespondToCredential?: (sessionId: string, requestId: string, response: CredentialResponse) => void
+  onRespondToCredential?: (sessionId: string, requestId: string, response: CredentialResponse) => AnswerSent
   // Thinking level (session-level setting)
   /** Current thinking level ('off', 'think', 'max') */
   thinkingLevel?: ThinkingLevel
@@ -1547,7 +1547,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       )
     } else if (response.type === 'credential' && pendingCredential && onRespondToCredential) {
       const credResponse = response as CredentialResponse
-      onRespondToCredential(
+      return onRespondToCredential(
         pendingCredential.sessionId,
         pendingCredential.requestId,
         credResponse

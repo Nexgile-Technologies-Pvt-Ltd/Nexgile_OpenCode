@@ -799,14 +799,6 @@ export class SessionManager implements ISessionManager {
     return auth.completeAuthRequestsForSource.call(this, workspaceId, sourceSlug, result, boundRequests)
   }
 
-  handleCredentialInput(
-    sessionId: string,
-    requestId: string,
-    response: import('@nexgile/shared/protocol').CredentialResponse
-  ): Promise<void> {
-    return auth.handleCredentialInput.call(this, sessionId, requestId, response)
-  }
-
   getWorkspaces(): Workspace[] {
     return queries.listWorkspaces.call(this)
   }

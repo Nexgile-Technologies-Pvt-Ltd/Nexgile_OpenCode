@@ -1963,8 +1963,8 @@ export default function App() {
     )
   }, [removePermission, t])
 
-  const handleRespondToCredential = useCallback(async (sessionId: string, requestId: string, response: CredentialResponse) => {
-    await sendRequestAnswer(
+  const handleRespondToCredential = useCallback((sessionId: string, requestId: string, response: CredentialResponse) => {
+    return sendRequestAnswer(
       () => window.electronAPI.respondToCredential(sessionId, requestId, response),
       // Drop the answered request by its id, answered or failed (agent/session gone)
       () => setPendingCredentials(prev => withoutRequest(prev, sessionId, requestId)),

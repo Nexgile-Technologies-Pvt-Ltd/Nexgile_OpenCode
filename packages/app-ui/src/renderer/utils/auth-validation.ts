@@ -57,11 +57,11 @@ export function getPasswordLabel(
 
 /**
  * "Enter API key", "Enter bearer token": a label in the middle of a sentence. A word in capitals is an abbreviation and
- * stays as it is, unless the whole label is in capitals.
+ * stays as it is, unless the whole label is in capitals. So does the name of a header, "X-Api-Key".
  */
 export function getFieldPlaceholder(label: string): string {
-  const shouted = label === label.toUpperCase()
-  return `Enter ${shouted ? label.toLowerCase() : label.replace(/\b[A-Z][a-z]+/g, word => word.toLowerCase())}`
+  const shouted = label === label.toUpperCase() && !label.includes('-')
+  return `Enter ${shouted ? label.toLowerCase() : label.replace(/(?<![\w-])[A-Z][a-z]+(?![\w-])/g, word => word.toLowerCase())}`
 }
 
 /**

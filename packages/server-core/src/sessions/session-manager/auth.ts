@@ -139,9 +139,11 @@ export async function completeAuthRequest(this: SessionManager, sessionId: strin
   // What the agent is told
   const resultContent = this.formatAuthResultMessage(result)
 
-  // Clear pending auth state
-  managed.pendingAuthRequestId = undefined
-  managed.pendingAuthRequest = undefined
+  // Clear pending auth state. An older card that is answered now leaves the newer request open.
+  if (managed.pendingAuthRequestId === result.requestId) {
+    managed.pendingAuthRequestId = undefined
+    managed.pendingAuthRequest = undefined
+  }
 
   // Auto-enable the source in the session after successful auth
   if (result.success && result.sourceSlug) {
@@ -210,26 +212,40 @@ export function completeAuthRequestsForSource(
 }
 
 /**
+ * The key request that `requestId` names: the one the session holds in memory, or else the one on its card.
+ * A session holds its latest request only, and a restart forgets that too (a cloud workspace stops after some idle
+ * minutes, often while the person looks for the key). The card in the chat has everything the request had.
+ */
+async function openCredentialRequest(this: SessionManager, managed: ManagedSession, requestId: string): Promise<CredentialAuthRequest | undefined> {
+  const held = managed.pendingAuthRequest
+  if (held?.requestId === requestId) return held.type === 'credential' ? held : undefined
+  await this.ensureMessagesLoaded(managed)
+  const card = managed.messages.find(m => m.role === 'auth-request' && m.authRequestId === requestId)
+  if (card?.authRequestType !== 'credential' || card.authStatus !== 'pending' || !card.authSourceSlug || !card.authCredentialMode) return undefined
+  return {
+    type: 'credential',
+    requestId,
+    sessionId: managed.id,
+    sourceSlug: card.authSourceSlug,
+    sourceName: card.authSourceName ?? card.authSourceSlug,
+    mode: card.authCredentialMode,
+    headerName: card.authHeaderName,
+    headerNames: card.authHeaderNames,
+  }
+}
+
+/**
  * Handle credential input from the UI (for non-OAuth auth)
  * Called when user submits credentials via the inline form
  */
-export async function handleCredentialInput(
+async function handleCredentialInput(
   this: SessionManager,
-  sessionId: string,
-  requestId: string,
+  managed: ManagedSession,
+  request: CredentialAuthRequest,
   response: import('@nexgile/shared/protocol').CredentialResponse,
 ): Promise<void> {
-  const managed = this.sessions.get(sessionId)
-  if (!managed?.pendingAuthRequest) {
-    sessionLog.warn(`Cannot handle credential input - no pending auth request for session ${sessionId}`)
-    return
-  }
-
-  const request = managed.pendingAuthRequest as CredentialAuthRequest
-  if (request.requestId !== requestId) {
-    sessionLog.warn(`Credential request ID mismatch: expected ${request.requestId}, got ${requestId}`)
-    return
-  }
+  const sessionId = managed.id
+  const requestId = request.requestId
 
   if (response.cancelled) {
     await this.completeAuthRequest(sessionId, {
@@ -414,9 +430,10 @@ export function attemptAuthRetry(
 export async function respondToCredential(this: SessionManager, sessionId: string, requestId: string, response: import('@nexgile/shared/protocol').CredentialResponse): Promise<boolean> {
   // First, check if this is a new unified auth flow request
   const managed = this.sessions.get(sessionId)
-  if (managed?.pendingAuthRequest && managed.pendingAuthRequest.requestId === requestId) {
+  const request = managed && await openCredentialRequest.call(this, managed, requestId)
+  if (managed && request) {
     sessionLog.info(`Credential response (unified flow) for ${requestId}: cancelled=${response.cancelled}`)
-    await this.handleCredentialInput(sessionId, requestId, response)
+    await handleCredentialInput.call(this, managed, request, response)
     return true
   }
 

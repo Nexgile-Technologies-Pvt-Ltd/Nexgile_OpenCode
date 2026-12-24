@@ -353,6 +353,9 @@ describe('getFieldPlaceholder', () => {
     expect(getFieldPlaceholder('Bearer Token')).toBe('Enter bearer token')
     expect(getFieldPlaceholder('Username')).toBe('Enter username')
     expect(getPasswordPlaceholder('API Secret')).toBe('Enter API secret')
+    expect(getFieldPlaceholder('X-Api-Key')).toBe('Enter X-Api-Key')
+    expect(getFieldPlaceholder('DD-API-KEY')).toBe('Enter DD-API-KEY')
+    expect(getFieldPlaceholder('TOKEN')).toBe('Enter token')
   })
 })
 

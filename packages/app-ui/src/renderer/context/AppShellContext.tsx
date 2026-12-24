@@ -27,6 +27,7 @@ import type {
   TestAutomationResult,
 } from '../../shared/types'
 import type { SessionStatus as SessionStatusConfig } from '@/config/session-status-config'
+import type { AnswerSent } from '../lib/request-answer'
 import type { SessionOptions, SessionOptionUpdates } from '../hooks/useSessionOptions'
 import { defaultSessionOptions } from '../hooks/useSessionOptions'
 import { sessionAtomFamily } from '../atoms/sessions'
@@ -119,7 +120,7 @@ export interface AppShellContextType {
     sessionId: string,
     requestId: string,
     response: CredentialResponse
-  ) => void
+  ) => AnswerSent
 
   // File/URL handlers - these can open in tabs or external apps
   onOpenFile: FileOpenHandler

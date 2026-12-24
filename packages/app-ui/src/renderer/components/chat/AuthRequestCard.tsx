@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import { useRoleAllows, useSharedWorkspace } from '@/host'
 import { ContinueSignInLink, SharedSignInNotice } from '@/components/sources/SourceSignIn'
 import { authRequestSignInKey, runSignIn, useSignInRun } from '@/components/sources/sign-in-runs'
+import { useOneAnswer, type AnswerSent } from '@/lib/request-answer'
 import type { Message, CredentialResponse } from '../../../shared/types'
 import type { AuthRequestType } from '@nexgile/core/types'
 import { authOutcomeTitleKey, validateBasicAuthCredentials, getPasswordValue, getPasswordLabel, getPasswordPlaceholder, getFieldPlaceholder } from '@/utils/auth-validation'
@@ -81,7 +82,7 @@ function AuthOutcome({
 interface AuthRequestCardProps {
   message: Message
   /** Callback to respond to credential request */
-  onRespondToCredential?: (sessionId: string, requestId: string, response: CredentialResponse) => void
+  onRespondToCredential?: (sessionId: string, requestId: string, response: CredentialResponse) => AnswerSent
   /** Session ID for this auth request */
   sessionId: string
   /** Whether the card is interactive (last message, no user message after). Default true. */
@@ -107,7 +108,6 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const {
     authRequestId,
@@ -139,6 +139,10 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
     return initial
   })
 
+  // "Saving..." until the message says how it ended, or at once a form again when the key was not sent
+  const { answered: isSubmitting, respond } = useOneAnswer<CredentialResponse>(response =>
+    authRequestId && onRespondToCredential ? onRespondToCredential(sessionId, authRequestId, response) : false)
+
   const isBasicAuth = authCredentialMode === 'basic'
   const isMultiHeader = authCredentialMode === 'multi-header'
   const passwordRequired = authPasswordRequired ?? true  // default true for backward compatibility
@@ -151,36 +155,16 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
     : value.trim().length > 0
 
   const handleSubmit = useCallback(() => {
-    if (!isValid || !authRequestId || !onRespondToCredential) return
-
-    setIsSubmitting(true)
-
+    if (!isValid) return
     if (isBasicAuth) {
-      onRespondToCredential(sessionId, authRequestId, {
-        type: 'credential',
-        username: username.trim(),
-        password: getPasswordValue(password, passwordRequired),
-        cancelled: false
-      })
+      respond({ type: 'credential', username: username.trim(), password: getPasswordValue(password, passwordRequired), cancelled: false })
     } else if (isMultiHeader) {
-      // Trim all header values
-      const trimmedHeaders: Record<string, string> = {}
-      for (const [key, val] of Object.entries(headerValues)) {
-        trimmedHeaders[key] = val.trim()
-      }
-      onRespondToCredential(sessionId, authRequestId, {
-        type: 'credential',
-        headers: trimmedHeaders,
-        cancelled: false
-      })
+      const headers = Object.fromEntries(Object.entries(headerValues).map(([name, entered]) => [name, entered.trim()]))
+      respond({ type: 'credential', headers, cancelled: false })
     } else {
-      onRespondToCredential(sessionId, authRequestId, {
-        type: 'credential',
-        value: value.trim(),
-        cancelled: false
-      })
+      respond({ type: 'credential', value: value.trim(), cancelled: false })
     }
-  }, [isBasicAuth, isMultiHeader, username, password, value, headerValues, isValid, onRespondToCredential, sessionId, authRequestId, passwordRequired])
+  }, [isBasicAuth, isMultiHeader, username, password, value, headerValues, isValid, respond, passwordRequired])
 
   const handleCancel = useCallback(() => {
     if (!authRequestId || !onRespondToCredential) return
