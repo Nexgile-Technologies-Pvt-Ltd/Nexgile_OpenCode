@@ -103,7 +103,7 @@ import { KNOWLEDGE_WITHDRAWALS_FLAG } from './withdrawn-model'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { OpenAtSource } from './OpenAtSource'
 import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
-import { addedByWords, canRetry, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeDownloadPath, knowledgeProblem, readingWords, reasonWords, sizeWords, statusWords, stillReading, stillWorking, TONES, type KnowledgeScope, type StatusTone } from './model'
+import { addedByWords, canRetry, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeDownloadPath, knowledgeProblem, passageWords, readingWords, reasonWords, sizeWords, statusWords, stillReading, stillWorking, TONES, type KnowledgeScope, type StatusTone } from './model'
 import { isBeingWrittenDown, KNOWLEDGE_RECORDINGS_FLAG, RECORDINGS_ACCEPT, recordingStatus, recordingTypeOf, recordingUploadProblem, speakersProblem } from './recordings-model'
 import { RecordingsAgreedDialog } from './RecordingsAgreedDialog'
 import { SpeakersDialog } from './SpeakersDialog'
@@ -599,7 +599,7 @@ export function SearchHits({ hits, query, hrefOf }: { hits: readonly KnowledgeHi
               {h.headingPath.join(' › ')}
             </span>
           )}
-          <p className="whitespace-pre-line break-words text-label-sm" data-knowledge-hit-snippet="">{h.snippet}</p>
+          <p className="whitespace-pre-line break-words text-label-sm" data-knowledge-hit-snippet="">{passageWords(h)}</p>
           <ReadingNoteLine name={h.name} report={h.readingReport} />
           <HitSource hit={h} />
         </li>

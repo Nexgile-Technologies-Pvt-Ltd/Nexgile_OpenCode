@@ -18,7 +18,7 @@ import { ProjectFrame } from '../../components/ProjectFrame'
 import { en, project, render, textOf } from '../../__tests__/fixtures'
 import { orgSettingsRegistry } from '../../../settings/pages/index'
 import { DescriptionForm, FileRow, LeftOutFiles, NotChecked, PICK_KEYS, SearchHits, StatusBadge, type FileRowProps } from '../KnowledgePanel'
-import { addedByWords, canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeDownloadPath, knowledgeProblem, originalHref, reasonWords, sizeWords, statusWords, stillWorking } from '../model'
+import { addedByWords, canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeDownloadPath, knowledgeProblem, originalHref, passageWords, reasonWords, sizeWords, statusWords, stillWorking } from '../model'
 import { noteFileName } from '../KnowledgeNotePage'
 import { eventsProjectOf } from '../../editor/registries'
 import { KnowledgePreview, loadPreview, PREVIEW_TEXT_MAX_CHARS, PreviewBody, previewOffered, previewProblemOf, previewText } from '../KnowledgePreview'
@@ -127,6 +127,11 @@ describe('the rules and words', () => {
     for (const status of ['uploading', 'processing', 'held', 'ready', 'refused', 'failed'] as const) expect(en(statusWords(status).key)).not.toBe(statusWords(status).key)
     const refused = reasonWords(file({ status: 'refused', refused: { rule: 'aws-access-key', line: 12 } }))!
     expect(en(refused.key, refused.values)).toBe('Refused: line 12 looks like a secret (aws-access-key). Remove it and upload the file again.')
+    // nobody uploads a file that a sync copies: its original is changed
+    const source = { state: 'current', disconnected: false } as unknown as NonNullable<KnowledgeFile['source']>
+    const synced = reasonWords(file({ status: 'refused', refused: { rule: 'aws-access-key', line: 12 }, source }))!
+    expect(en(synced.key, synced.values)).toBe('Refused: line 12 looks like a secret (aws-access-key). Remove it in the original: the next sync reads the file again.')
+    expect(reasonWords(file({ status: 'refused', refused: { rule: 'aws-access-key', line: 12 }, source: { ...source, disconnected: true } }))).toEqual(refused)
     expect(en(reasonWords(file({ status: 'failed', failedReason: 'timeout' }))!.key)).toContain('took too long')
     expect(en(reasonWords(file({ status: 'failed', failedReason: 'too_large' }))!.key)).toContain('too much text')
     expect(en(reasonWords(file({ status: 'failed', failedReason: 'convert_error' }))!.key)).toContain('could not be converted')
@@ -363,6 +368,12 @@ describe('the parts of the page', () => {
     expect(textOf(html)).toContain('Organisation file')
     expect(html).not.toContain('<script>')
     expect(textOf(render(<SearchHits hits={[]} query="nothing" />))).toContain('Nothing matches “nothing”')
+  })
+
+  test('a hit shows the words of its passage, without the marks of Markdown; a plain text file is shown as it is', () => {
+    const snippet = '## Notice\n1\\. We tell the supplier **within one hour**.\nsnake\\_case, 2 \\* 3, `__init__`'
+    expect(passageWords({ name: 'contract.docx', snippet })).toBe('Notice\n1. We tell the supplier within one hour.\nsnake_case, 2 * 3, `__init__`')
+    expect(passageWords({ name: 'patterns.txt', snippet })).toBe(snippet)
   })
 
   test('SRC-6.3: the search names the sources that did not say who may open their files, and says nothing when all did', () => {

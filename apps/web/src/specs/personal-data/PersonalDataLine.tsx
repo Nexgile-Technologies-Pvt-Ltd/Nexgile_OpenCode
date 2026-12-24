@@ -8,6 +8,7 @@ import { ShieldAlert, ShieldCheck } from 'lucide-react'
 import type { KnowledgeFile, KnowledgePersonalDataState } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { isReadAgain } from '../knowledge/model'
 import { foundWords } from './model'
 
 const WORDS: Readonly<Record<KnowledgePersonalDataState, { manage: string; read: string }>> = {
@@ -19,7 +20,7 @@ const WORDS: Readonly<Record<KnowledgePersonalDataState, { manage: string; read:
 }
 
 export interface PersonalDataLineProps {
-  file: Pick<KnowledgeFile, 'name' | 'personalData'>
+  file: Pick<KnowledgeFile, 'name' | 'personalData'> & Partial<Pick<KnowledgeFile, 'source'>>
   canManage: boolean
   locale: string
   busy: boolean
@@ -31,6 +32,7 @@ export function PersonalDataLine({ file, canManage, locale, busy, onDecide }: Pe
   if (!file.personalData) return null
   const { state, found, deleteAt } = file.personalData
   const open = state === 'held' || state === 'listed'
+  const words = state === 'refused' && isReadAgain(file) ? 'specs.personalData.file.refusedAtSource' : WORDS[state][canManage ? 'manage' : 'read']
   const Icon = open || state === 'refused' ? ShieldAlert : ShieldCheck
   const Button = state === 'held' ? PrimaryButton : SecondaryButton
   return (
@@ -38,7 +40,7 @@ export function PersonalDataLine({ file, canManage, locale, busy, onDecide }: Pe
       <span className={`flex min-w-0 flex-1 basis-48 items-start gap-1.5 py-0.5 text-label-sm ${state === 'refused' ? 'text-destructive' : state === 'kept' || state === 'hidden' ? 'text-foreground/70' : ''}`}>
         <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${open ? 'text-info' : ''}`} />
         <span className="min-w-0 break-words" data-personal-data-words="">
-          {t(WORDS[state][canManage ? 'manage' : 'read'], { found: foundWords(t, found, locale), until: deleteAt ? formatDate(deleteAt, { locale }) : '' })}
+          {t(words, { found: foundWords(t, found, locale), until: deleteAt ? formatDate(deleteAt, { locale }) : '' })}
         </span>
       </span>
       {open && canManage && onDecide && (

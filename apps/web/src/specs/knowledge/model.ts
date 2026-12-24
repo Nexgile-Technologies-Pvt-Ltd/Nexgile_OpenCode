@@ -7,7 +7,7 @@
  * Who may change files mirrors SAG-02's `knowledge.manage` (the server decides every request): a project's Editors,
  * Admins and Owners for its files; the organisation's Owners and Admins for the organisation's own files.
  */
-import { isKnowledgeImageType, KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_EXTENSIONS, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_LOCKED_REASONS, knowledgePasswordAsked, knowledgeTypeOfName, type KnowledgeContentType, type KnowledgeFile, type OrgRole, type SpecsRole } from '@nexgile/platform-client'
+import { isKnowledgeImageType, KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_EXTENSIONS, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_LOCKED_REASONS, knowledgePasswordAsked, knowledgeTypeOfName, type KnowledgeContentType, type KnowledgeFile, type KnowledgeHit, type OrgRole, type SpecsRole } from '@nexgile/platform-client'
 import { numberFormat } from '../../format'
 import { codeOf, detailNumber, detailString, retryAfterOf } from '../../shell/errors'
 import { personalDataErrorKey } from '../personal-data/model'
@@ -90,14 +90,19 @@ export function readingWords(file: Pick<KnowledgeFile, 'contentType'> & Partial<
   return { key: file.contentType === 'application/pdf' ? 'specs.knowledge.status.readingPage' : 'specs.knowledge.status.readingPart', values: file.reading }
 }
 
+/** Whether a sync reads the file again once its original changed; else somebody uploads it again. */
+export const isReadAgain = (file: Partial<Pick<KnowledgeFile, 'source'>>): boolean => !!file.source && file.source.state !== 'withdrawn' && !file.source.disconnected
+
 /** Why a file was refused or failed (null for any other status, and for personal data: PersonalDataLine says it). The rule and line, never the matched value. */
-export function reasonWords(file: Pick<KnowledgeFile, 'status' | 'refused' | 'failedReason' | 'contentType'>): { key: string; values?: Record<string, string | number> } | null {
+export function reasonWords(file: Pick<KnowledgeFile, 'status' | 'refused' | 'failedReason' | 'contentType'> & Partial<Pick<KnowledgeFile, 'source'>>): { key: string; values?: Record<string, string | number> } | null {
   if (file.status === 'refused') {
     if (file.refused?.rule === 'personal_data') return null
     // SRC-15: nothing of it is kept here, and its row says its label
     if (file.refused?.rule === 'label') return { key: 'specs.knowledge.errors.refusedLabel' }
-    if (file.refused?.page) return { key: 'specs.knowledge.errors.refusedSecretPage', values: { rule: file.refused.rule, line: file.refused.line, page: file.refused.page } }
-    return file.refused ? { key: 'specs.knowledge.errors.refusedSecret', values: { rule: file.refused.rule, line: file.refused.line } } : { key: 'specs.knowledge.errors.refusedUnknown' }
+    const again = isReadAgain(file)
+    if (file.refused?.page) return { key: again ? 'specs.knowledge.errors.refusedSecretPageAtSource' : 'specs.knowledge.errors.refusedSecretPage', values: { rule: file.refused.rule, line: file.refused.line, page: file.refused.page } }
+    if (file.refused) return { key: again ? 'specs.knowledge.errors.refusedSecretAtSource' : 'specs.knowledge.errors.refusedSecret', values: { rule: file.refused.rule, line: file.refused.line } }
+    return { key: again ? 'specs.knowledge.errors.refusedUnknownAtSource' : 'specs.knowledge.errors.refusedUnknown' }
   }
   if (file.status !== 'failed') return null
   switch (file.failedReason) {
@@ -254,3 +259,15 @@ export function addedByWords(file: Pick<KnowledgeFile, 'createdBy' | 'source'>, 
   if (file.createdBy !== null) return names.get(file.createdBy) || t('specs.knowledge.someone')
   return file.source && file.source.kind !== 'api' ? file.source.name : t('specs.knowledge.deletedUser')
 }
+
+/**
+ * The words of a passage as people read them. Its text is Markdown, and a hit shows words, not `**` and `1\\.`; that of a plain
+ * text file or a table is as it stands in the file.
+ */
+export const passageWords = (hit: Pick<KnowledgeHit, 'name' | 'snippet'>): string =>
+  /\.(?:txt|csv|vtt|srt)$/i.test(hit.name)
+    ? hit.snippet
+    : hit.snippet
+        .replace(/^#{1,6}[ \t]+/gm, '')
+        .replace(/(?<![\\*])\*\*(?=\S)(.+?)(?<=[^\s\\])\*\*/g, '$1')
+        .replace(/\\([!-/:-@[-`{-~])/g, '$1')
