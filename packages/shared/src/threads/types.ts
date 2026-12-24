@@ -805,11 +805,13 @@ export type AttemptsCostBasis = z.infer<typeof attemptsCostBasisSchema>
 export const chatReactionSchema = z.object({
   emoji: nonEmpty.max(32),
   by: z.enum(['person', 'agent']),
+  /** Which person, where several share the workspace. */
+  person: z.object({ id: nonEmpty, name: nonEmpty }).optional().catch(undefined),
   at: z.number().finite(),
 })
 
-/** A message's reactions; a malformed list is dropped, never the line. */
-const chatReactions = z.array(chatReactionSchema).max(40).optional().catch(undefined)
+/** A message's reactions (20 different emoji, each from many people); a malformed list is dropped, never the line. */
+const chatReactions = z.array(chatReactionSchema).max(2000).optional().catch(undefined)
 
 const entry = <K extends string, S extends z.ZodRawShape>(kind: K, shape: S) =>
   z.object({ id: nonEmpty, at: isoTime, kind: z.literal(kind), ...shape })

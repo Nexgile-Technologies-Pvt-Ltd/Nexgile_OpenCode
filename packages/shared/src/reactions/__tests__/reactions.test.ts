@@ -5,13 +5,17 @@ import {
   buildAgentReactionPrompt,
   normalizeReactionEmoji,
   parseAgentReaction,
+  personGave,
   reactionsTurnNote,
   sanitizeReactions,
   setAgentReaction,
   summarizeReactions,
-  toggleReaction,
+  togglePersonReaction,
   wantsAgentReaction,
 } from '../index'
+
+const DORA = { id: 'user_dora', name: 'Dora Decker' }
+const EMIL = { id: 'user_emil', name: 'Emil Ek' }
 
 describe('normalizeReactionEmoji', () => {
   it('takes exactly one emoji, sequences and skin tones included', () => {
@@ -32,31 +36,50 @@ describe('normalizeReactionEmoji', () => {
   })
 })
 
-describe('toggleReaction', () => {
+describe('togglePersonReaction', () => {
   it('adds the person\'s emoji, then takes it back', () => {
-    const added = toggleReaction(undefined, '👍', 'person', 10)!
+    const added = togglePersonReaction(undefined, '👍', undefined, 10)!
     expect(added).toEqual({ reactions: [{ emoji: '👍', by: 'person', at: 10 }], added: true })
-    const removed = toggleReaction(added.reactions, '👍', 'person', 20)!
+    const removed = togglePersonReaction(added.reactions, '👍', undefined, 20)!
     expect(removed).toEqual({ reactions: [], added: false })
   })
 
   it('keeps the agent\'s same emoji when the person takes theirs back', () => {
     const list: MessageReaction[] = [{ emoji: '👍', by: 'agent', at: 1 }, { emoji: '👍', by: 'person', at: 2 }]
-    expect(toggleReaction(list, '👍', 'person', 3)!.reactions).toEqual([{ emoji: '👍', by: 'agent', at: 1 }])
+    expect(togglePersonReaction(list, '👍', undefined, 3)!.reactions).toEqual([{ emoji: '👍', by: 'agent', at: 1 }])
   })
 
   it('treats ❤ and ❤️ as the same emoji', () => {
-    const added = toggleReaction(undefined, '❤️', 'person', 1)!
-    expect(toggleReaction(added.reactions, '❤', 'person', 2)!.reactions).toEqual([])
+    const added = togglePersonReaction(undefined, '❤️', undefined, 1)!
+    expect(togglePersonReaction(added.reactions, '❤', undefined, 2)!.reactions).toEqual([])
   })
 
   it('refuses one different emoji too many, and anything not one emoji', () => {
     let list: MessageReaction[] = []
-    for (let i = 0; i < MAX_REACTIONS_PER_MESSAGE; i++) list = toggleReaction(list, String.fromCodePoint(0x1F600 + i), 'person', i)!.reactions
-    expect(toggleReaction(list, '🚀', 'person', 99)).toBeNull()
+    for (let i = 0; i < MAX_REACTIONS_PER_MESSAGE; i++) list = togglePersonReaction(list, String.fromCodePoint(0x1F600 + i), undefined, i)!.reactions
+    expect(togglePersonReaction(list, '🚀', undefined, 99)).toBeNull()
     // An emoji already there can still be added by the other side, or taken back
-    expect(toggleReaction(list, '😀', 'person', 99)!.added).toBe(false)
-    expect(toggleReaction([], 'hello', 'person', 1)).toBeNull()
+    expect(togglePersonReaction(list, '😀', undefined, 99)!.added).toBe(false)
+    expect(togglePersonReaction([], 'hello', undefined, 1)).toBeNull()
+  })
+
+  it('in a shared workspace adds each person\'s own, and takes back only theirs (#1261)', () => {
+    const one = togglePersonReaction(undefined, '🚀', DORA, 1)!
+    const two = togglePersonReaction(one.reactions, '🚀', EMIL, 2)!
+    expect(two).toEqual({ added: true, reactions: [{ emoji: '🚀', by: 'person', person: DORA, at: 1 }, { emoji: '🚀', by: 'person', person: EMIL, at: 2 }] })
+    expect(togglePersonReaction(two.reactions, '🚀', EMIL, 3)).toEqual({ added: false, reactions: one.reactions })
+  })
+
+  it('takes back a reaction from before names were kept', () => {
+    expect(togglePersonReaction([{ emoji: '👍', by: 'person', at: 1 }], '👍', EMIL, 2)).toEqual({ added: false, reactions: [] })
+  })
+})
+
+describe('personGave', () => {
+  it('is true only for the one who gave it, where several share the workspace', () => {
+    const list: MessageReaction[] = [{ emoji: '🚀', by: 'person', person: DORA, at: 1 }, { emoji: '👀', by: 'agent', at: 2 }]
+    expect([personGave(list, '🚀', DORA.id), personGave(list, '🚀', EMIL.id), personGave(list, '👀', DORA.id)]).toEqual([true, false, false])
+    expect(personGave([{ emoji: '🚀', by: 'person', at: 1 }], '🚀', undefined)).toBe(true)
   })
 })
 
@@ -81,10 +104,16 @@ describe('summarizeReactions', () => {
       { emoji: '🎉', by: 'agent', at: 1 },
       { emoji: '👍', by: 'agent', at: 3 },
     ])).toEqual([
-      { emoji: '🎉', count: 1, byPerson: false, byAgent: true },
-      { emoji: '👍', count: 2, byPerson: true, byAgent: true },
+      { emoji: '🎉', count: 1, byPerson: false, byAgent: true, others: [] },
+      { emoji: '👍', count: 2, byPerson: true, byAgent: true, others: [] },
     ])
     expect(summarizeReactions(undefined)).toEqual([])
+  })
+
+  it('names the other people who gave it, and calls it one\'s own only for the one who gave it (#1261)', () => {
+    const list: MessageReaction[] = [{ emoji: '🚀', by: 'person', person: DORA, at: 1 }, { emoji: '🚀', by: 'agent', at: 2 }]
+    expect(summarizeReactions(list, EMIL.id)).toEqual([{ emoji: '🚀', count: 2, byPerson: false, byAgent: true, others: ['Dora Decker'] }])
+    expect(summarizeReactions(list, DORA.id)).toEqual([{ emoji: '🚀', count: 2, byPerson: true, byAgent: true, others: [] }])
   })
 })
 
@@ -101,6 +130,8 @@ describe('sanitizeReactions', () => {
       'x',
     ])).toEqual([{ emoji: '👍', by: 'person', at: 1 }, { emoji: '❤️', by: 'agent', at: 4 }])
     expect(sanitizeReactions('nope')).toEqual([])
+    const shared = [{ emoji: '👍', by: 'person', person: DORA, at: 1 }, { emoji: '👍', by: 'person', person: EMIL, at: 2 }]
+    expect(sanitizeReactions([...shared, { ...shared[0], at: 3 }])).toEqual(shared as MessageReaction[])
   })
 })
 

@@ -13,7 +13,7 @@
  *   context for the agent.
  */
 
-import type { Message } from '@nexgile/core/types'
+import type { Message, MessageAuthor } from '@nexgile/core/types'
 import { getAgentReactionsEnabled } from '@nexgile/shared/config/storage'
 import {
   buildAgentReactionPrompt,
@@ -21,7 +21,7 @@ import {
   reactionRefusalText,
   reactionsTurnNote,
   setAgentReaction,
-  toggleReaction,
+  togglePersonReaction,
   wantsAgentReaction,
 } from '@nexgile/shared/reactions'
 import { isAttendedSession, type ManagedSession } from './managed-session'
@@ -44,11 +44,12 @@ function sendReactionsUpdated(this: SessionManager, managed: ManagedSession, mes
 }
 
 /**
- * The person adds `emoji` to a message, or takes it back when they already gave it. Throws (the
+ * The person adds `emoji` to a message, or takes it back when they already gave it (`person`: who
+ * it is, where several share the workspace; another's stays). Throws (the
  * window shows it) when the chat or message is gone, `emoji` is not one emoji, or the message
  * already carries the most different emoji it can.
  */
-export async function toggleMessageReaction(this: SessionManager, sessionId: string, messageId: string, emoji: string): Promise<void> {
+export async function toggleMessageReaction(this: SessionManager, sessionId: string, messageId: string, emoji: string, person?: MessageAuthor): Promise<void> {
   const managed = this.sessions.get(sessionId)
   if (!managed) {
     throw new Error('This chat no longer exists.')
@@ -62,7 +63,7 @@ export async function toggleMessageReaction(this: SessionManager, sessionId: str
   if (!message) {
     throw new Error('This message is no longer in the chat.')
   }
-  const result = toggleReaction(message.reactions, emoji, 'person', Date.now())
+  const result = togglePersonReaction(message.reactions, emoji, person, Date.now())
   if (!result) throw new Error(reactionRefusalText(message.reactions, emoji))
   message.reactions = result.reactions
   if (message.reactions.length === 0) delete message.reactions

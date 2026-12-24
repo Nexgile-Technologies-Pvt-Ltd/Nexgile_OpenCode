@@ -316,7 +316,7 @@ test('a folder request waits for the person, and the thread cannot read the fold
   expect(readAfterAllow).toContain('formatMoney')
   await expect(window.getByTestId('thread-folder-request')).toHaveCount(0)
   await expect(window.locator('[data-chat-kind="folder-answer"]')).toHaveAttribute('data-access', 'read')
-  await expect(window.locator('[data-chat-kind="folder-answer"]')).toContainText(`You allowed reading ${asShown(libFolder)}`)
+  await expect(window.locator('[data-chat-kind="folder-answer"]')).toContainText(`Reading allowed in ${asShown(libFolder)}`)
   await expect(window.getByTestId('thread-read-folder')).toHaveAttribute('data-folder', asShown(libFolder))
   await screenshot(window, 'thr13-3-folder-allowed')
   expect(pageErrors).toEqual([])

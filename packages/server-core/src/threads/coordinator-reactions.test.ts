@@ -185,6 +185,18 @@ describe('project chat reactions', () => {
     expect(c.toggleReaction('ws', project.slug, reply.id, '🎉')).not.toHaveProperty('reactions')
   })
 
+  it('keeps on disk who reacted, where several people share the workspace (#1261)', async () => {
+    const c = coordinator()
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const entry = c.postMessage('ws', project.slug, 'Please fix the checkout bug')
+    await c.idle('ws', project.id)
+    const dora = { id: 'user_dora', name: 'Dora Decker' }
+    const emil = { id: 'user_emil', name: 'Emil Ek' }
+    for (const person of [dora, emil, emil]) c.toggleReaction('ws', project.slug, entry.id, '🚀', person)
+    const stored = readProjectChat(root, project.slug).find(e => e.id === entry.id)
+    expect(stored?.kind === 'user_message' && stored.reactions?.filter(r => r.by === 'person')).toEqual([{ emoji: '🚀', by: 'person', person: dora, at: expect.any(Number) }])
+  })
+
   it('an edited message loses the coordinator\'s old reaction and gets one for its new words', async () => {
     sessions.reaction = '😊'
     const c = coordinator()

@@ -719,10 +719,10 @@ export function registerThreadsProjectSettingsHandlers(server: RpcServer): void 
     getThreadsService().coordinator.deleteMessage(workspace.id, projectIdOrSlug, entryId, by)
   })
   // Emoji reactions in the project chat: the person's own, added or taken back.
-  server.handle(RPC_CHANNELS.threads.TOGGLE_REACTION, async (_ctx, workspaceId: string, projectIdOrSlug: string, entryId: string, emoji: unknown) => {
+  server.handle(RPC_CHANNELS.threads.TOGGLE_REACTION, async (ctx, workspaceId: string, projectIdOrSlug: string, entryId: string, emoji: unknown) => {
     const workspace = workspaceOf(workspaceId)
     if (typeof emoji !== 'string') throw new Error('A reaction needs an emoji')
-    return getThreadsService().coordinator.toggleReaction(workspace.id, projectIdOrSlug, entryId, emoji)
+    return getThreadsService().coordinator.toggleReaction(workspace.id, projectIdOrSlug, entryId, emoji, authorOf(ctx.principal))
   })
   // THR-09: Retry on a coordinator turn that failed.
   server.handle(RPC_CHANNELS.threads.RETRY_COORDINATOR, async (_ctx, workspaceId: string, projectIdOrSlug: string) => {

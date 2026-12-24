@@ -351,12 +351,14 @@ export type MessageReactionAuthor = 'person' | 'agent';
 
 /**
  * One emoji reaction on a message (shown under it, like a messaging app). One per emoji and
- * author: the person toggles theirs; the agent may add one to the person's message.
+ * author: a person toggles their own; the agent may add one to the person's message.
  */
 export interface MessageReaction {
   /** One emoji (RGI sequence), skin tone included. */
   emoji: string;
   by: MessageReactionAuthor;
+  /** Which person, where several share the workspace (the cloud); absent on the desktop, and for the agent. */
+  person?: MessageAuthor;
   /** When it was added (ms). */
   at: number;
 }

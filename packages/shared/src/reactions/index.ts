@@ -10,12 +10,14 @@
  *   nothing here lists emoji or keywords.
  * - The person's reactions to the agent's messages reach the agent with their next message, as
  *   turn context (`reactionsTurnNote`), never as a turn of their own.
+ * - Where several people share a workspace each one has their own (`MessageReaction.person`): nobody
+ *   takes back another's, and each sees who gave which.
  *
  * Chats keep them on the message (`Message.reactions`); a Workstream chat keeps them as `reaction`
  * lines of its log (`threads/types.ts`). Pure and browser-safe.
  */
 
-import type { MessageReaction, MessageReactionAuthor } from '@nexgile/core/types'
+import type { MessageAuthor, MessageReaction } from '@nexgile/core/types'
 
 /** Most different emoji one message carries. */
 export const MAX_REACTIONS_PER_MESSAGE = 20
@@ -53,27 +55,42 @@ export interface ReactionToggle {
 }
 
 /**
- * Add `emoji` from `by`, or take it back when `by` already gave it. Null when it would be one
- * different emoji too many, or `emoji` is not one emoji.
+ * Whether the person with `memberId` gave this reaction. One without a name on it (the desktop, or
+ * from before the name was kept) is anybody's own, as a message without an author is.
  */
-export function toggleReaction(
+function gaveIt(reaction: MessageReaction, memberId: string | undefined): boolean {
+  return reaction.by === 'person' && (!reaction.person || reaction.person.id === memberId)
+}
+
+/** Whether this person already gave `emoji`. `memberId` is undefined on the desktop. */
+export function personGave(reactions: readonly MessageReaction[] | undefined, emoji: string, memberId: string | undefined): boolean {
+  return !!reactions?.some(r => r.emoji === emoji && gaveIt(r, memberId))
+}
+
+/**
+ * Add a person's `emoji`, or take it back when that person already gave it. Null when it would be
+ * one different emoji too many, or `emoji` is not one emoji.
+ *
+ * @param person - Who it is, where several people share the workspace; undefined on the desktop
+ */
+export function togglePersonReaction(
   reactions: readonly MessageReaction[] | undefined,
   rawEmoji: string,
-  by: MessageReactionAuthor,
+  person: MessageAuthor | undefined,
   now: number,
 ): ReactionToggle | null {
   const emoji = normalizeReactionEmoji(rawEmoji)
   if (!emoji) return null
   const list = reactions ?? []
-  if (list.some(r => r.emoji === emoji && r.by === by)) {
-    return { reactions: list.filter(r => !(r.emoji === emoji && r.by === by)), added: false }
+  if (personGave(list, emoji, person?.id)) {
+    return { reactions: list.filter(r => !(r.emoji === emoji && gaveIt(r, person?.id))), added: false }
   }
   const distinct = new Set(list.map(r => r.emoji))
   if (!distinct.has(emoji) && distinct.size >= MAX_REACTIONS_PER_MESSAGE) return null
-  return { reactions: [...list, { emoji, by, at: now }], added: true }
+  return { reactions: [...list, { emoji, by: 'person', ...(person ? { person } : {}), at: now }], added: true }
 }
 
-/** Why `toggleReaction` refused a person's emoji: not one emoji, or one different emoji too many. */
+/** Why `togglePersonReaction` refused a person's emoji: not one emoji, or one different emoji too many. */
 export function reactionRefusalText(reactions: readonly MessageReaction[] | undefined, rawEmoji: string): string {
   return normalizeReactionEmoji(rawEmoji)
     ? `A message takes at most ${MAX_REACTIONS_PER_MESSAGE} different emoji.`
@@ -102,23 +119,24 @@ export function setAgentReaction(
 export interface ReactionSummary {
   emoji: string
   count: number
+  /** The person who looks gave it. */
   byPerson: boolean
   byAgent: boolean
+  /** The names of the other people who gave it, in the order they did. */
+  others: string[]
 }
 
-/** The reactions grouped by emoji, in the order each emoji was first given. */
-export function summarizeReactions(reactions: readonly MessageReaction[] | undefined): ReactionSummary[] {
+/** The reactions as `memberId` sees them (undefined on the desktop), grouped by emoji, in the order each emoji was first given. */
+export function summarizeReactions(reactions: readonly MessageReaction[] | undefined, memberId?: string): ReactionSummary[] {
   const byEmoji = new Map<string, ReactionSummary & { first: number }>()
   for (const r of reactions ?? []) {
-    const entry = byEmoji.get(r.emoji)
-    if (entry) {
-      entry.count++
-      entry.byPerson ||= r.by === 'person'
-      entry.byAgent ||= r.by === 'agent'
-      entry.first = Math.min(entry.first, r.at)
-    } else {
-      byEmoji.set(r.emoji, { emoji: r.emoji, count: 1, byPerson: r.by === 'person', byAgent: r.by === 'agent', first: r.at })
-    }
+    const entry = byEmoji.get(r.emoji) ?? { emoji: r.emoji, count: 0, byPerson: false, byAgent: false, others: [], first: r.at }
+    entry.count++
+    if (r.by === 'agent') entry.byAgent = true
+    else if (gaveIt(r, memberId)) entry.byPerson = true
+    else entry.others.push(r.person!.name)
+    entry.first = Math.min(entry.first, r.at)
+    byEmoji.set(r.emoji, entry)
   }
   return [...byEmoji.values()]
     .sort((a, b) => a.first - b.first)
@@ -132,13 +150,15 @@ export function sanitizeReactions(raw: unknown): MessageReaction[] {
   const seen = new Set<string>()
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue
-    const { emoji, by, at } = item as Record<string, unknown>
+    const { emoji, by, person, at } = item as Record<string, unknown>
     const clean = normalizeReactionEmoji(emoji)
     if (!clean || (by !== 'person' && by !== 'agent') || typeof at !== 'number' || !Number.isFinite(at)) continue
-    const key = `${by}\u0000${clean}`
+    const { id, name } = (by === 'person' && person && typeof person === 'object' ? person : {}) as Record<string, unknown>
+    const author = typeof id === 'string' && id && typeof name === 'string' ? { id, name } : undefined
+    const key = `${by}\u0000${author?.id ?? ''}\u0000${clean}`
     if (seen.has(key)) continue
     seen.add(key)
-    out.push({ emoji: clean, by, at })
+    out.push({ emoji: clean, by, ...(author ? { person: author } : {}), at })
   }
   return out
 }

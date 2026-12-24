@@ -3,7 +3,7 @@
  * - `ReactButton`: the smiley-plus in a message's hover actions; it opens the quick reactions and
  *   the emoji picker.
  * - `ReactionBar`: the reactions given, one chip per emoji with its count. A click on a chip adds
- *   the person's own reaction, or takes it back. More are added from the message's React button.
+ *   the person's own reaction, or takes it back; it names everybody who gave it. More are added from the message's React button.
  */
 
 import * as React from 'react'
@@ -12,6 +12,7 @@ import { SmilePlus } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
 import type { MessageReaction } from '@nexgile/core/types'
 import { summarizeReactions } from '@nexgile/shared/reactions'
+import { useMemberId } from '@/host'
 import { cn } from '@/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { EmojiPicker, noteEmojiPicked, readRecentEmoji } from './EmojiPicker'
@@ -112,8 +113,9 @@ export interface ReactionBarProps {
 }
 
 export function ReactionBar({ reactions, onToggle, otherName, align = 'start', className }: ReactionBarProps) {
-  const { t } = useTranslation()
-  const summaries = React.useMemo(() => summarizeReactions(reactions), [reactions])
+  const { t, i18n } = useTranslation()
+  const memberId = useMemberId()
+  const summaries = React.useMemo(() => summarizeReactions(reactions, memberId), [reactions, memberId])
   if (summaries.length === 0) return null
 
   return (
@@ -124,11 +126,12 @@ export function ReactionBar({ reactions, onToggle, otherName, align = 'start', c
       className={cn('flex flex-wrap items-center gap-1', align === 'end' && 'justify-end', className)}
     >
       {summaries.map(summary => {
-        const who = summary.byPerson && summary.byAgent
-          ? t('reactions.by.youAndOther', { name: otherName, emoji: summary.emoji })
-          : summary.byPerson
-            ? t('reactions.by.you', { emoji: summary.emoji })
-            : t('reactions.by.other', { name: otherName, emoji: summary.emoji })
+        const names = [
+          ...(summary.byPerson ? [t('reactions.you')] : []),
+          ...summary.others,
+          ...(summary.byAgent ? [otherName] : []),
+        ]
+        const who = t('reactions.by', { names: new Intl.ListFormat(i18n.language || 'en', { type: 'conjunction' }).format(names), emoji: summary.emoji })
         return (
           <Tooltip key={summary.emoji}>
             <TooltipTrigger asChild>

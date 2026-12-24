@@ -405,11 +405,11 @@ export class ProjectCoordinator {
    * Returns the entry as it is now; throws (the window shows it) when the message is gone or takes
    * no reactions, `emoji` is not one emoji, or the message is full.
    */
-  toggleReaction(workspaceId: string, projectIdOrSlug: string, entryId: string, emoji: string): Extract<ProjectChatEntry, { kind: 'user_message' | 'coordinator_message' }> {
+  toggleReaction(workspaceId: string, projectIdOrSlug: string, entryId: string, emoji: string, person?: MessageAuthor): Extract<ProjectChatEntry, { kind: 'user_message' | 'coordinator_message' }> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
     const chat = readProjectChat(root, config.slug)
-    const result = toggleChatReaction(chat, entryId, emoji, Date.now())
+    const result = toggleChatReaction(chat, entryId, emoji, Date.now(), person)
     if (!result) {
       const target = chat.find(e => e.id === entryId)
       if (!target || !isReactableEntry(target)) throw new Error('This message is no longer in the chat, or takes no reactions.')

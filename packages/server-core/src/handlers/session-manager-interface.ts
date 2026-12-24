@@ -288,7 +288,7 @@ export interface ISessionManager {
   setSessionGoal?(sessionId: string, condition: string): void
   addMessageAnnotation(sessionId: string, messageId: string, annotation: AnnotationV1): void
   /** The person adds an emoji reaction to a message, or takes back one they gave */
-  toggleMessageReaction(sessionId: string, messageId: string, emoji: string): Promise<void>
+  toggleMessageReaction(sessionId: string, messageId: string, emoji: string, person?: import('@nexgile/core').MessageAuthor): Promise<void>
   removeMessageAnnotation(sessionId: string, messageId: string, annotationId: string): void
   /** Editor commands (MSH-09): `/btw`, `/context`, `/goal`, `/batch`, `/import`, `/migrate-to-skills` */
   runEditorCommand<K extends import('@nexgile/shared/protocol').EditorCommandRequest['kind']>(

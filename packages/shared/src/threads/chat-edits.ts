@@ -8,7 +8,7 @@
  *   an edit never turns a message into `/btw`.
  * - In a workspace that several people share, a message is its author's: nobody else edits it, and
  *   only the workspace's owner may also delete it.
- * - **Delete** leaves the message's place in the chat ("You deleted this message") with no words
+ * - **Delete** leaves the message's place in the chat ("This message was deleted") with no words
  *   or files (`deletedAt`). Nothing is rewound: threads started for it go on, their cards stay.
  * - **`/btw`** asks about the project in a side pane. The question is no chat entry and never
  *   reaches the coordinator or a thread; it is answered from the project as the coordinator's wake

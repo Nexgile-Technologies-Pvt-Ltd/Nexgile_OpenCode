@@ -125,7 +125,7 @@ describe('orderProjectChat (THR-03)', () => {
     expect(ids([msg('m1'), about('p9', 'thr_9')])).toEqual(['m1', 'p9'])
   })
 
-  // Live: a stopped reply, the message edited, and "You stopped the coordinator's reply" stood under the new answer
+  // Live: a stopped reply, the message edited, and "The coordinator's reply was stopped" stood under the new answer
   it('keeps a stopped or failed reply before the answer that came after it', () => {
     const cut = (id: string, event: 'coordinator_stopped' | 'coordinator_failed', replyTo?: string): ProjectChatEntry => ({ id, at, kind: 'event', event, ...(replyTo ? { replyTo } : {}) })
     expect(ids([msg('m1'), cut('s1', 'coordinator_stopped', 'm1'), answer('a1', 'm1')])).toEqual(['m1', 's1', 'a1'])

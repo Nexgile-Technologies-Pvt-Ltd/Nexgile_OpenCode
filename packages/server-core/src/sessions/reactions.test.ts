@@ -62,6 +62,14 @@ describe('the person\'s reactions', () => {
     expect(persisted()).toBe(2)
   })
 
+  it('keeps each person\'s own where several share the chat: one taking theirs back leaves the other\'s (#1261)', async () => {
+    const { manager, reply } = setup()
+    const dora = { id: 'user_dora', name: 'Dora Decker' }
+    const emil = { id: 'user_emil', name: 'Emil Ek' }
+    for (const person of [dora, emil, emil]) await toggleMessageReaction.call(manager as never, 's1', reply.id, '🚀', person)
+    expect(reply.reactions).toEqual([{ emoji: '🚀', by: 'person', person: dora, at: expect.any(Number) }])
+  })
+
   it('refuses, and saves nothing, when the chat is deleted while its messages load', async () => {
     const { manager, reply, events, persisted } = setup()
     manager.ensureMessagesLoaded = async () => { manager.sessions.delete('s1') }

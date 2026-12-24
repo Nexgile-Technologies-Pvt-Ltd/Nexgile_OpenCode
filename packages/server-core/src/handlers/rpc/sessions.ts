@@ -672,7 +672,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
       case 'updateAnnotation':
         return sessionManager.updateMessageAnnotation(sessionId, command.messageId, command.annotationId, command.patch)
       case 'toggleReaction':
-        return sessionManager.toggleMessageReaction(sessionId, command.messageId, command.emoji)
+        return sessionManager.toggleMessageReaction(sessionId, command.messageId, command.emoji, authorOf(ctx.principal))
       case 'listCheckpoints':
         return sessionManager.listSessionCheckpoints(sessionId)
       case 'previewCheckpointRestore':

@@ -181,7 +181,7 @@ test("replies to the coordinator's message, to part of it and to the person's ow
   await own.hover()
   await own.getByTestId('chat-message-delete').click()
   await window.getByTestId('chat-delete-confirm-yes').click()
-  await expect(own).toContainText('You deleted this message')
+  await expect(own).toContainText('This message was deleted')
   await expect(bar).toHaveCount(0)
 
   // Replies made before keep their quotes
@@ -224,7 +224,7 @@ test('a quote whose original was deleted stays, and a click on it says the origi
   await own.hover()
   await own.getByTestId('chat-message-delete').click()
   await window.getByTestId('chat-delete-confirm-yes').click()
-  await expect(own).toContainText('You deleted this message')
+  await expect(own).toContainText('This message was deleted')
   await sent.getByTestId('reply-quote').click()
   await expect(window.getByText('The message this replies to is no longer in this chat.')).toBeVisible()
 

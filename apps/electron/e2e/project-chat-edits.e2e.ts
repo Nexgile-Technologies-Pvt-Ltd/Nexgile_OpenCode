@@ -2,7 +2,7 @@
  * THR-09 (issue #150): in the project chat,
  *
  * - **Edit** resends the person's message to the coordinator, marked edited; an empty edit is refused.
- *   **Delete** asks first and leaves "You deleted this message."
+ *   **Delete** asks first and leaves "This message was deleted."
  * - `/btw` answers in a side pane and changes nothing (no chat entry, the coordinator never wakes).
  * - A coordinator silent for 5 minutes (shortened here) shows **Restart**, which hands what it was
  *   answering to a fresh coordinator chat.
@@ -162,7 +162,7 @@ test('Edit resends a message marked edited, an empty edit is refused, Delete ask
   await expect(message.getByTestId('chat-message-delete')).toBeFocused()
   await window.keyboard.press('Enter')
   await window.getByTestId('chat-delete-confirm-yes').click()
-  await expect(window.locator('[data-chat-kind="user"][data-deleted="true"]')).toHaveText('You deleted this message.')
+  await expect(window.locator('[data-chat-kind="user"][data-deleted="true"]')).toHaveText('This message was deleted.')
   await screenshot(window, 'thr09-4-deleted')
   expect(pageErrors).toEqual([])
 })

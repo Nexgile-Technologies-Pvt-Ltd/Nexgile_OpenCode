@@ -8,12 +8,14 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Copy } from 'lucide-react'
 import { ChatReplyContext, MarkdownLinkScope, ReplyButton, SelectionReply, Tooltip, TooltipContent, TooltipTrigger, useMarkdownDirectory, usePlatform, type FileOpenHandler } from '@nexgile/ui'
+import { personGave } from '@nexgile/shared/reactions'
 import { buildReplyRef } from '@nexgile/shared/sessions/reply-to'
 import type { ProjectChatEntry, ThreadRecord } from '@nexgile/shared/threads/types'
 import { Markdown } from '@/components/markdown'
 import { cn } from '@/lib/utils'
 import { ReactButton, ReactionBar } from '@/components/reactions/Reactions'
-import { personGave, useToggleChatReaction } from '@/components/reactions/use-session-reactions'
+import { useToggleChatReaction } from '@/components/reactions/use-session-reactions'
+import { useMemberId } from '@/host'
 import { ReportArtifacts } from '@/components/projects/ProjectArtifacts'
 import { openCoordinatorFile } from './coordinator-file-links'
 
@@ -30,7 +32,8 @@ export function CoordinatorChatMessage({ entry, threads, workspaceId, projectSlu
   const { t } = useTranslation()
   const toggle = useToggleChatReaction(workspaceId, projectSlug)
   const [copied, setCopied] = React.useState(false)
-  const add = (emoji: string) => (personGave(entry.reactions, emoji) ? undefined : toggle(entry.id, emoji))
+  const memberId = useMemberId()
+  const add = (emoji: string) => (personGave(entry.reactions, emoji, memberId) ? undefined : toggle(entry.id, emoji))
   // Reply to it, or to the words selected in it (the chat binds the context)
   const replier = React.useContext(ChatReplyContext)
   const canReply = !!replier && !!entry.text.trim()

@@ -2,6 +2,7 @@ import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { CheckCircle2, CircleAlert, ExternalLink, Info, Sparkles, TriangleAlert } from "lucide-react"
 import { ChatReplyContext, ReplyQuote, Spinner, Tooltip, TooltipContent, TooltipTrigger, UserMessageBubble, type FileOpenHandler } from "@nexgile/ui"
+import { personGave } from "@nexgile/shared/reactions"
 import { buildReplyRef } from "@nexgile/shared/sessions/reply-to"
 import { getModelById } from "@config/models"
 import { stripPiPrefixForDisplay } from "../input/model-picker-helpers"
@@ -14,7 +15,6 @@ import type { Message } from "../../../../shared/types"
 import { ErrorMessage } from "./ErrorMessage"
 import { RestoreCheckpointAction, useCheckpointEdit } from "./Checkpoints"
 import { ReactButton, ReactionBar } from "@/components/reactions/Reactions"
-import { personGave } from "@/components/reactions/use-session-reactions"
 
 /**
  * MessageBubble - Renders a single message based on its role
@@ -88,7 +88,7 @@ export function MessageBubble({
     // A message the server has not taken in yet has no id to react to
     const reactionTarget = onToggleReaction && !message.isPending ? (message.serverId ?? message.id) : undefined
     const addReaction = (emoji: string) =>
-      (reactionTarget && !personGave(message.reactions, emoji) ? onToggleReaction!(reactionTarget, emoji) : undefined)
+      (reactionTarget && !personGave(message.reactions, emoji, memberId) ? onToggleReaction!(reactionTarget, emoji) : undefined)
     const bubble = (
       <UserMessageBubble
         content={message.content}

@@ -4,8 +4,8 @@
  * message's line of `chat.jsonl` (`reactions`). Pure: safe to import anywhere.
  */
 
-import type { MessageReaction } from '@nexgile/core/types'
-import { setAgentReaction, toggleReaction } from '../reactions/index.ts'
+import type { MessageAuthor, MessageReaction } from '@nexgile/core/types'
+import { setAgentReaction, togglePersonReaction } from '../reactions/index.ts'
 import type { ProjectChatEntry } from './types.ts'
 
 type ReactableEntry = Extract<ProjectChatEntry, { kind: 'user_message' | 'coordinator_message' }>
@@ -22,17 +22,19 @@ function withReactions(entry: ReactableEntry, reactions: MessageReaction[]): Rea
 
 /**
  * The chat with the person's `emoji` added to entry `entryId`, or taken back. Null when the entry
- * is gone or takes no reactions, `emoji` is not one emoji, or the message is full.
+ * is gone or takes no reactions, `emoji` is not one emoji, or the message is full. `person` is who
+ * it is, where several people share the workspace.
  */
 export function toggleChatReaction(
   entries: readonly ProjectChatEntry[],
   entryId: string,
   emoji: string,
   now: number,
+  person?: MessageAuthor,
 ): { entries: ProjectChatEntry[]; entry: ReactableEntry } | null {
   const target = entries.find(e => e.id === entryId)
   if (!target || !isReactableEntry(target)) return null
-  const result = toggleReaction(target.reactions, emoji, 'person', now)
+  const result = togglePersonReaction(target.reactions, emoji, person, now)
   if (!result) return null
   const next = withReactions(target, result.reactions)
   return { entries: entries.map(e => (e.id === entryId ? next : e)), entry: next }

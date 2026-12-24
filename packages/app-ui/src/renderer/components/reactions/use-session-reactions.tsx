@@ -7,13 +7,10 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { MessageReaction } from '@nexgile/core/types'
+import { personGave } from '@nexgile/shared/reactions'
 import type { ResponseReactionsSlot } from '@nexgile/ui'
+import { useMemberId } from '@/host'
 import { ReactButton, ReactionBar } from './Reactions'
-
-/** Whether the person already gave `emoji` (a pick from the picker then changes nothing). */
-export function personGave(reactions: readonly MessageReaction[] | undefined, emoji: string): boolean {
-  return !!reactions?.some(r => r.by === 'person' && r.emoji === emoji)
-}
 
 /** Toggle the person's `emoji` on `messageId` in `sessionId`: true once saved; a failure is a toast and false. */
 export function useToggleSessionReaction(sessionId: string | undefined): (messageId: string, emoji: string) => Promise<boolean> {
@@ -33,14 +30,16 @@ export function useToggleSessionReaction(sessionId: string | undefined): (messag
 /** TurnCard's `renderReactions` for a chat: React in the reply's footer, the chips under it. */
 export function useResponseReactions(sessionId: string | undefined): ((messageId: string, reactions: MessageReaction[] | undefined) => ResponseReactionsSlot) | undefined {
   const { t } = useTranslation()
+  const memberId = useMemberId()
   const toggle = useToggleSessionReaction(sessionId)
   const render = React.useCallback((messageId: string, reactions: MessageReaction[] | undefined): ResponseReactionsSlot => {
-    const add = (emoji: string) => (personGave(reactions, emoji) ? undefined : toggle(messageId, emoji))
+    // A pick from the picker changes nothing when the person gave it already
+    const add = (emoji: string) => (personGave(reactions, emoji, memberId) ? undefined : toggle(messageId, emoji))
     return {
       button: <ReactButton onPick={add} />,
       bar: <ReactionBar reactions={reactions} onToggle={emoji => toggle(messageId, emoji)} otherName={t('reactions.agent')} />,
     }
-  }, [toggle, t])
+  }, [toggle, memberId, t])
   return sessionId ? render : undefined
 }
 

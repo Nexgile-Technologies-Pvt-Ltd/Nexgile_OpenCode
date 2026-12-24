@@ -6,7 +6,7 @@
  * - **Edit** opens the words in a box: Enter (or the send arrow) sends the edited message to the
  *   coordinator again, marked edited; Esc or **Cancel** leaves it as it was. An edit with no words
  *   and no file is refused: to remove a message, delete it.
- * - **Delete** asks first, then takes the message out of the chat ("You deleted this message").
+ * - **Delete** asks first, then takes the message out of the chat ("This message was deleted").
  *
  * Neither undoes anything: threads already started for the message go on, as the box says.
  *
@@ -20,13 +20,14 @@ import { useTranslation } from 'react-i18next'
 import { FileText, Terminal, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { ChatReplyContext, ReplyQuote, UserMessageAction, UserMessageBubble, type UserMessageEdit } from '@nexgile/ui'
+import { personGave } from '@nexgile/shared/reactions'
 import { buildReplyRef } from '@nexgile/shared/sessions/reply-to'
 import { Button } from '@/components/ui/button'
 import type { ProjectChatEntry } from '@nexgile/shared/threads/types'
 import { parseBtwQuestion } from '@nexgile/shared/threads/chat-edits'
 import { attachedFileName } from './attached-file-name'
 import { ReactButton, ReactionBar } from '@/components/reactions/Reactions'
-import { personGave, useToggleChatReaction } from '@/components/reactions/use-session-reactions'
+import { useToggleChatReaction } from '@/components/reactions/use-session-reactions'
 import { useMemberId, useWorkspaceAccessOrOwner } from '@/host'
 import { otherAuthor } from '@/lib/message-author'
 
@@ -53,11 +54,12 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
   const [busy, setBusy] = useState(false)
   // Emoji reactions: the person's own, and the coordinator's
   const toggleReaction = useToggleChatReaction(workspaceId, projectSlug)
-  const addReaction = (emoji: string) => (personGave(entry.reactions, emoji) ? undefined : toggleReaction(entry.id, emoji))
+  const memberId = useMemberId()
+  const addReaction = (emoji: string) => (personGave(entry.reactions, emoji, memberId) ? undefined : toggleReaction(entry.id, emoji))
   const replier = React.useContext(ChatReplyContext)
   // Someone else's message of a shared workspace: their name on it, and theirs to edit. The workspace's
   // owner may still take it out.
-  const other = otherAuthor(entry.author, useMemberId())
+  const other = otherAuthor(entry.author, memberId)
   const access = useWorkspaceAccessOrOwner()
 
   const keep = () => {

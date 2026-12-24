@@ -1099,8 +1099,8 @@ export class SessionManager implements ISessionManager {
   }
 
   /** The person adds an emoji reaction to a message, or takes back one they gave */
-  toggleMessageReaction(sessionId: string, messageId: string, emoji: string): Promise<void> {
-    return reactions.toggleMessageReaction.call(this, sessionId, messageId, emoji)
+  toggleMessageReaction(sessionId: string, messageId: string, emoji: string, person?: MessageAuthor): Promise<void> {
+    return reactions.toggleMessageReaction.call(this, sessionId, messageId, emoji, person)
   }
 
   /** The agent's emoji reaction to the person's message, picked by the utility model (never awaited by the turn) */
