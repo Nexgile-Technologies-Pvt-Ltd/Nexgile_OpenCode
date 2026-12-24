@@ -102,6 +102,29 @@ describe('Pi subprocess ending while a turn waits for it', () => {
 })
 
 describe('Pi subprocess ending in the middle of a turn', () => {
+  beforeAll(() => ensureConfigDir())
+
+  it('killed after it was ready, while the model answers: the turn says so and ends', async () => {
+    const agent = agentRunning(`
+      const say = message => process.stdout.write(JSON.stringify(message) + '\\n')
+      say({ type: 'ready', sessionId: null })
+      require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+        const { type, id } = JSON.parse(line)
+        if (id && type !== 'prompt') say({ type: type + '_result', id, enabled: true, updated: true })
+        if (type !== 'prompt') return
+        say({ type: 'event', event: { type: 'agent_start' } })
+        setTimeout(() => process.kill(process.pid, 'SIGKILL'), 50)
+      })
+    `)
+    const events: { type: string; error?: { title: string } }[] = []
+    try {
+      for await (const event of agent.chat('Say ok')) events.push(event as never)
+    } finally {
+      agent.destroy()
+    }
+    expect(events.filter(event => event.type === 'typed_error').map(event => event.error?.title)).toEqual(['The agent stopped'])
+  }, 10_000)
+
   const ended = (code: number | null, signal: string | null, stderr = '') => {
     const agent = agentRunning('')
     const events: { type: string; error?: { title: string; message: string; details?: string[]; canRetry: boolean } }[] = []

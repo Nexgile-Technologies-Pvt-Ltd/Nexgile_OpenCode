@@ -66,6 +66,9 @@ export function handleLine(this: PiAgent, line: string): void {
         this.config.onSdkSessionIdUpdate?.(this.piSessionId!);
       }
       this.subprocessReadyResolve?.();
+      // Nobody waits for the start any more: from here on the end of the process ends the turn that goes on
+      this.subprocessReadyResolve = null;
+      this.subprocessReadyReject = null;
       break;
 
     case 'event':
