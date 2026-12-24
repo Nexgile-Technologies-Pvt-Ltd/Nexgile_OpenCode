@@ -56,7 +56,7 @@ const hostWords = (provider: FunctionsProvider, connection: ConnectionFunctionsP
 
 export interface ConnectionFunctionsProps {
   provider: FunctionsProvider
-  connection: Pick<GitConnection, 'host' | 'scopes' | 'canPush' | 'webhook' | 'credentialState' | 'relay'>
+  connection: Pick<GitConnection, 'host' | 'scopes' | 'canPush' | 'webhook' | 'credentialState' | 'relay'> & Partial<Pick<GitConnection, 'signIn'>>
 }
 
 export function ConnectionFunctions({ provider, connection }: ConnectionFunctionsProps) {

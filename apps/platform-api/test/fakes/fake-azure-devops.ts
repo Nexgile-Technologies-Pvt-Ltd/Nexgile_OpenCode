@@ -165,7 +165,8 @@ function scopesFor(request: SourceRequest, area: string | undefined, resource: s
   if (area === 'wit') return reads ? /^vso\.work(?:_write|_full)?$/ : /^vso\.work_(?:write|full)$/
   if (area === 'hooks') return /^vso\.(?:work|code|build)/
   if (area === 'projects') return /^vso\.(?:project|code|profile)/
-  return reads ? /^vso\./ : /^vso\.code_write$/
+  if (area === 'git') return reads ? /^vso\.code/ : /^vso\.code_write$/
+  return /^vso\./
 }
 
 export function createFakeAzureDevOps(options: { now?: () => number; tenantName?: string } = {}): FakeAzureDevOps {

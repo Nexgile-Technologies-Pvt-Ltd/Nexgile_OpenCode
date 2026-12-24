@@ -124,6 +124,9 @@ In Azure DevOps, open **User settings**, **Personal access tokens**, **New Token
 ends, and the scope **Code (Read)**, or **Code (Read & write)** when Nexgile is to push. Copy it and enter it in Nexgile
 with the same day.
 
+Azure DevOps tells Nexgile what the person may do, not which scope their token has. So the connection says "Can read, and
+push if the token has the scope Code (Read & write)" when the person may push.
+
 ## What works
 
 - Nexgile lists the repositories of the chosen projects with their branches, and you can add them to a project in Specs.

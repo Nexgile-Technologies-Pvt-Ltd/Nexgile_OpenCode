@@ -51,7 +51,7 @@ import { AzureDevOpsDialog } from './AzureDevOpsDialog'
 import { BitbucketDialog } from './BitbucketDialog'
 import { ConnectionCredential } from './ConnectionCredential'
 import { ConnectionFunctions } from './ConnectionFunctions'
-import { firstReading, gitControls, gitProblem, installationTypeKey, installReturnOf, removedLinkKey, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from './git-model'
+import { firstReading, gitControls, gitProblem, installationTypeKey, installReturnOf, pushesByScope, removedLinkKey, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from './git-model'
 import { GitLabDialog } from './GitLabDialog'
 import { AddRepositoriesDialog, GitServerDialog } from './GitServerDialog'
 import type { HostConnected } from './HostConnectionDialog'
@@ -510,7 +510,7 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onRefreshed,
           <ProblemNotice problem={problem} />
           {inst.connection && relay && <RelayedConnection connection={{ ...inst.connection, relay }} isOn={relaysOn} now={Date.now()} />}
           {inst.connection && host && host !== 'relay' && (
-            <ConnectionCredential connection={inst.connection} kind={t(host === 'azure_devops' ? METHOD_KEYS[inst.connection.signIn].label : 'web.settings.git.bitbucket.token')} now={Date.now()} />
+            <ConnectionCredential connection={inst.connection} kind={t(host === 'azure_devops' ? METHOD_KEYS[inst.connection.signIn].label : 'web.settings.git.bitbucket.token')} now={Date.now()} scoped={host === 'azure_devops' && pushesByScope(inst.connection)} />
           )}
           {inst.connection && inst.provider !== 'github' && <ConnectionFunctions provider={inst.provider} connection={inst.connection} />}
           {inst.connection?.limitReached && <p className="text-label-sm text-foreground/70" data-connection-full="">{t('web.settings.git.full', { number: formatNumber(GIT_CONNECTION_REPOSITORIES_MAX) })}</p>}

@@ -13,8 +13,8 @@ import { connectionState } from './host-connection-model'
 /** What the last check found, which comes in words, as a sentence of its own. */
 export const asSentence = (found: string) => `${found.charAt(0).toUpperCase()}${found.slice(1)}${/[.!?]$/.test(found) ? '' : '.'}`
 
-/** `kind`: what it signs in with, in words. */
-export function ConnectionCredential({ connection, kind, now }: { connection: GitConnection; kind: string; now: number }) {
+/** `kind`: what it signs in with, in words. `scoped`: it pushes only if its token has the scope for it, which the host does not tell. */
+export function ConnectionCredential({ connection, kind, now, scoped = false }: { connection: GitConnection; kind: string; now: number; scoped?: boolean }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const state = connectionState(connection, now)
@@ -28,7 +28,7 @@ export function ConnectionCredential({ connection, kind, now }: { connection: Gi
       <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-label-sm sm:grid-cols-3">
         <Fact label={t('web.settings.connections.credentialLabel')}>{ends ? t('web.settings.connections.credentialEnds', { kind, date: ends }) : kind}</Fact>
         <Fact label={t('web.settings.connections.lastCheck')}>{formatShortDateTime(connection.validatedAt, locale)}</Fact>
-        <Fact label={t('web.settings.git.credential.rights')}>{t(connection.canPush ? 'web.settings.git.credential.canPush' : 'web.settings.git.credential.readsOnly')}</Fact>
+        <Fact label={t('web.settings.git.credential.rights')}>{t(!connection.canPush ? 'web.settings.git.credential.readsOnly' : scoped ? 'web.settings.git.azure.pushesWithScope' : 'web.settings.git.credential.canPush')}</Fact>
       </dl>
     </section>
   )

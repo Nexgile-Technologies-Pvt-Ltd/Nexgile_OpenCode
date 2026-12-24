@@ -178,6 +178,12 @@ export function gitlabFunctions(connection: Pick<GitConnection, 'scopes' | 'webh
   })
 }
 
+/**
+ * Whether the right to push is the person's, and their personal token needs a scope besides, which Azure DevOps tells nobody:
+ * the first push would say it.
+ */
+export const pushesByScope = (connection: Pick<GitConnection, 'canPush'> & Partial<Pick<GitConnection, 'signIn'>>): boolean => connection.canPush && connection.signIn === 'token'
+
 /** RPO-3.3: the same of an Azure DevOps connection, which has rights instead of scopes: whether it may push, and the service hooks. */
 const AZURE_FUNCTIONS: ReadonlyArray<{ key: string; push?: true; webhook?: 'needed' | 'faster' }> = [
   { key: 'web.settings.git.functions.clone' },
@@ -188,13 +194,14 @@ const AZURE_FUNCTIONS: ReadonlyArray<{ key: string; push?: true; webhook?: 'need
   { key: 'web.settings.git.azure.functions.drift', push: true, webhook: 'needed' },
 ]
 
-export function azureFunctions(connection: Pick<GitConnection, 'canPush' | 'webhook' | 'credentialState'>): ConnectionFunction[] {
+export function azureFunctions(connection: Pick<GitConnection, 'canPush' | 'webhook' | 'credentialState'> & Partial<Pick<GitConnection, 'signIn'>>): ConnectionFunction[] {
   return AZURE_FUNCTIONS.map(({ key, push, webhook }) => {
     if (connection.credentialState !== 'valid') return { key, state: 'token' }
     const right = push === true && !connection.canPush
     const hook = webhook === 'needed' && !connection.webhook
     if (right) return { key, state: hook ? 'both' : 'scope' }
     if (hook) return { key, state: 'webhook' }
+    if (push && pushesByScope(connection)) return { key, state: 'works', needs: 'web.settings.git.azure.functions.worksWithScope' }
     return { key, state: webhook === 'faster' && !connection.webhook ? 'later' : 'works' }
   })
 }

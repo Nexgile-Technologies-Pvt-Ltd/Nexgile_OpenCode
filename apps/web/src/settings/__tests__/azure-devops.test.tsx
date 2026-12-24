@@ -17,7 +17,7 @@ import { HookValues } from '../pages/HostHooksDialog'
 import { azureForm, azureProblemKey, azureProblems, azureRefusal, connectBody, FIELD_LABELS, METHOD_KEYS, organisationName, SIGN_IN_METHODS, signInOf, withoutSignIn, type AzureForm } from '../pages/azure-devops-model'
 import { ConnectionCredential } from '../pages/ConnectionCredential'
 import { ConnectionFunctions } from '../pages/ConnectionFunctions'
-import { azureFunctions } from '../pages/git-model'
+import { azureFunctions, pushesByScope } from '../pages/git-model'
 import { connectionState } from '../pages/host-connection-model'
 
 const REPO = resolve(import.meta.dir, '../../../../..')
@@ -143,7 +143,7 @@ describe('a refusal', () => {
 describe('the card', () => {
   const at = (days: number) => new Date(NOW.getTime() + days * 86_400_000).toISOString()
   const connection: GitConnection = { baseUrl: 'https://dev.azure.com/contoso', host: 'dev.azure.com', label: 'contoso', scopes: [], canPush: true, signIn: 'certificate', tenant: 'contoso.onmicrosoft.com', clientId: CLIENT, credentialState: 'valid', tokenExpiresAt: at(300), validatedAt: at(-1), lastError: null, webhook: false }
-  const shown = (change: Partial<GitConnection>) => render(createElement(ConnectionCredential, { connection: { ...connection, ...change }, kind: en(METHOD_KEYS[change.signIn ?? connection.signIn].label), now: NOW.getTime() }))
+  const shown = (change: Partial<GitConnection>) => render(createElement(ConnectionCredential, { connection: { ...connection, ...change }, kind: en(METHOD_KEYS[change.signIn ?? connection.signIn].label), now: NOW.getTime(), scoped: pushesByScope({ ...connection, ...change }) }))
 
   test('says what counts first', () => {
     const state = (change: Partial<GitConnection>) => connectionState({ ...connection, ...change }, NOW.getTime())
@@ -164,6 +164,10 @@ describe('the card', () => {
     expect(html).toContain(en('web.settings.git.credential.canPush'))
     expect(html).not.toContain('border-destructive')
     expect(shown({ signIn: 'token', canPush: false, tokenExpiresAt: null })).toContain(en('web.settings.git.credential.readsOnly'))
+    // Azure DevOps tells what the person may, never what their token was given
+    const scoped = shown({ signIn: 'token' })
+    expect(scoped).toContain('Can read, and push if the token has the scope Code (Read &amp; write)')
+    expect(scoped).not.toContain(en('web.settings.git.credential.canPush'))
   })
 
   test('why it no longer works, as text', () => {
@@ -185,6 +189,10 @@ describe('RPO-3.3: what works with a connection', () => {
     expect(states({ webhook: false })).toEqual({ clone: 'works', push: 'works', code: 'works', pushes: 'later', export: 'works', drift: 'webhook' })
     expect(states({ canPush: false })).toEqual({ clone: 'works', push: 'scope', code: 'works', pushes: 'works', export: 'scope', drift: 'scope' })
     expect(states({ canPush: false, webhook: false })).toEqual({ clone: 'works', push: 'scope', code: 'works', pushes: 'later', export: 'scope', drift: 'both' })
+    // the right is the person's; whether their token has the scope to push is what Azure DevOps tells nobody
+    const needs = (signIn: 'token' | 'certificate', canPush = true) => azureFunctions({ canPush, webhook: true, credentialState: 'valid', signIn }).flatMap((f) => (f.needs ? [`${f.key.split('.').at(-1)}: ${f.needs.split('.').at(-1)}`] : []))
+    expect(needs('token')).toEqual(['push: worksWithScope', 'export: worksWithScope', 'drift: worksWithScope'])
+    expect([needs('certificate'), needs('token', false)]).toEqual([[], []])
     for (const credentialState of ['invalid', 'expired'] as const) expect(new Set(Object.values(states({ credentialState })))).toEqual(new Set(['token']))
   })
 
