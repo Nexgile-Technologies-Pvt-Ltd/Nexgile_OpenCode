@@ -291,5 +291,48 @@ describeChromium('the network\'s second look and each chat\'s proxy user (RUN-17
         await proxied.shutdown()
       }
     })
+
+    // Playwright keeps the proxy's login as the page's own, and gave it to every server that asked for one
+    // (#1267, patches/playwright-core@1.63.0.patch: only the proxy's own question gets it)
+    test('a website that asks for a sign-in never gets the proxy\'s login', async () => {
+      const given: Array<string | null> = []
+      const site = Bun.serve({
+        hostname: '127.0.0.1',
+        port: 0,
+        fetch: (req) => {
+          given.push(req.headers.get('authorization'))
+          return new Response('<title>Sign in first</title>', {
+            status: 401,
+            headers: { 'content-type': 'text/html', 'www-authenticate': 'Basic realm="Shop"' },
+          })
+        },
+      })
+      const network = proxiedNetwork({
+        server: `http://${proxy.address}`,
+        username: 'chromium',
+        password: PASSWORD,
+        check: () => ({ allowed: true }),
+        describe: () => 'recording proxy (tests)',
+        contextUser: sessionId => `s-${sessionId}`,
+      })
+      const proxied = new HeadlessBrowserPaneManager({ configDir, network, launch, sweep: false, sitePolicy })
+      try {
+        users.length = 0
+        const id = await proxied.createForSessionAsync('asked')
+        // The first page signs in to the proxy: from the next one on, a question can only be the website's
+        expect(await proxied.navigate(id, `${devOrigin}/`)).toMatchObject({ title: 'Dev app' })
+        expect(await proxied.navigate(id, `http://127.0.0.1:${site.port}/`)).toMatchObject({ title: 'Sign in first' })
+        expect(users.some(entry => entry.user === 's-asked')).toBe(true)
+        expect(given.length).toBeGreaterThan(0)
+        expect(given.filter(value => value !== null)).toEqual([])
+        // One that a person writes into the address is the website's, and it alone reaches it
+        given.length = 0
+        await proxied.navigate(id, `http://anna:let-me-in@127.0.0.1:${site.port}/orders`)
+        expect(new Set(given.filter(value => value !== null))).toEqual(new Set([`Basic ${btoa('anna:let-me-in')}`]))
+      } finally {
+        await proxied.shutdown()
+        await site.stop(true)
+      }
+    })
   })
 })

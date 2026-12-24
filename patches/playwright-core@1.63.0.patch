@@ -1,0 +1,39 @@
+diff --git a/lib/coreBundle.js b/lib/coreBundle.js
+index 8ed8bb5de1b12c7c050191123b22a119298826bb..16fd671f16bbf9522816a0a6b743cedef16d5ccd 100644
+--- a/lib/coreBundle.js
++++ b/lib/coreBundle.js
+@@ -36166,8 +36166,11 @@ var init_crNetworkManager = __esm({
+       }
+       _onAuthRequired(sessionInfo, event) {
+         let response2 = "Default";
+-        const credentials = findMatchingHttpCredentials(this._credentials || void 0, event.request.url);
+-        if (this._attemptedAuthentications.has(event.requestId)) {
++        // Nexgile: only the proxy's own question gets the proxy's login. A website's question is answered as if the
++        // context had none ("CancelAuth": the page of the refusal is shown, no window that nobody sees).
++        const fromProxy = event.authChallenge.source === "Proxy";
++        const credentials = findMatchingHttpCredentials(this._credentials || void 0, event.request.url, fromProxy);
++        if (this._attemptedAuthentications.has(event.requestId) || !credentials && this._credentials?.some((c) => c.forProxy)) {
+           response2 = "CancelAuth";
+         } else if (credentials) {
+           response2 = "ProvideCredentials";
+@@ -51454,9 +51457,9 @@ function validateBrowserContextOptions(options, browserOptions) {
+     options.proxy = normalizeProxySettings(options.proxy);
+   verifyGeolocation(options.geolocation);
+ }
+-function findMatchingHttpCredentials(credentials, url3) {
++function findMatchingHttpCredentials(credentials, url3, fromProxy = false) {
+   const origin = new URL(url3).origin.toLowerCase();
+-  return credentials?.find((c) => !c.origin || c.origin.toLowerCase() === origin);
++  return credentials?.find((c) => (fromProxy || !c.forProxy) && (!c.origin || c.origin.toLowerCase() === origin));
+ }
+ function verifyGeolocation(geolocation) {
+   if (!geolocation)
+@@ -51855,7 +51858,7 @@ if (navigator.serviceWorker) navigator.serviceWorker.register = async () => { co
+           return;
+         const { username, password } = proxy;
+         if (username)
+-          this._options.httpCredentials = [{ username, password: password || "" }];
++          this._options.httpCredentials = [{ username, password: password || "", forProxy: true }, ...this._options.httpCredentials || []];
+       }
+       async addInitScript(progress2, source12) {
+         return await progress2.race(this._internalAddInitScript(source12));
