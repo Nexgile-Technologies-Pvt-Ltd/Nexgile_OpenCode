@@ -303,7 +303,7 @@ test('SSK-4 corner cases: a coding agent\'s name and a key are refused; other sc
   // a key in the text: refused, and the key is not in the answer
   await editor.page.locator(`[data-skill="${withKey}"] [data-publish-skill]`).click()
   await publishDialog.locator('[data-publish-skill-confirm]').click()
-  await expect(publishDialog).toContainText(en('specs.skills.errors.publishSecret'))
+  await expect(publishDialog).toContainText(en('specs.skills.errors.publishSecretLine', { line: 17 }))
   await expect(publishDialog).not.toContainText(AWS_KEY)
   await editor.page.keyboard.press('Escape')
   expect(await libraryNames()).toEqual([])
