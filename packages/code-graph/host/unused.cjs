@@ -7,6 +7,7 @@
  *
  * Code can be called by a name that stands in a table, a file of settings or a string. Such a name is no link of the graph,
  * so every file of the repository is looked through: what is named anywhere else, comments left out, is not claimed (`named`).
+ * In C and C++, the code itself is looked through as well (`C_FILES`).
  * What only unused code uses is unused too (`only_unused`). A trigger, a table and a paragraph of a program are never claimed:
  * the database runs the one, others may fill the other, and a paragraph is also run from the one above it.
  *
@@ -69,8 +70,22 @@ const DECLARED = /^\s*(?:export\s+(?:default\s+)?)?(?:async\s+)?function\b/
 /** Languages whose libraries for JSON, forms, templates and databases read and fill an object by `getLogo`, `isLogo` and `setLogo`. */
 const BY_FIELD = new Set(['java', 'groovy', 'php'])
 const ACCESSOR = /^(?:get|set|is)([A-Z0-9_].*)$/
+/**
+ * The languages of C. A name that stands in a macro (`MESSAGE_DEF(PAGING, paging_t)`), in a table of functions or as the type of
+ * a field is no link of the graph, and the file that uses it need not include the one that declares it.
+ */
+const C_FILES = new Set(['c', 'h', 'cc', 'hh', 'cpp', 'hpp', 'cxx', 'hxx', 'ipp', 'inl', 'm', 'mm'])
+const C_LANGUAGES = new Set(['c', 'cpp', 'objc'])
+/** What a program of C++ calls without writing its name: `~Session`, `operator=`. And what has no name: `<anonymous>`. */
+const C_UNWRITTEN = /^(?:~|operator(?![\w$])|<)/
+const C_HEADER = /\.(?:h|hh|hpp|hxx|ipp|inl)$/
+/** Words after which a name is used, though they look like the type of what is declared. */
+const C_STATEMENT = /^\s*(?:return|else|case|goto|new|delete|throw|co_return|co_await|co_yield)\b/
 /** Words that start what comes after them. */
 const RUNS = /\b(?:call|exec|execute|begin|perform|run|submit|start)\s+(?:["\w$#]+\.)*"?$/i
+
+/** A method of Go with a capital: a library may call it through an interface of its own, such as `ServeRADIUS`. */
+const isOpenInGo = node => node.language === 'go' && node.kind === 'method' && /^\p{Lu}/u.test(node.name)
 
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 const lower = text => text.toLowerCase()
@@ -231,10 +246,17 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
       return fieldsOf.get(id).has(name) || fieldsOf.get(id).has(`is${name}`)
     })
   }
+  /** In C the values of an enum are used by their own names, whatever the enum is called. */
+  const namesOf = node => {
+    if (node.kind !== 'enum' || !C_LANGUAGES.has(node.language)) return [node.name]
+    const parts = graph.getNodesByIds(graph.getOutgoingEdgesFrom([node.id], ['contains']).map(link => link.target))
+    return [node.name, ...[...parts.values()].filter(part => part.kind === 'enum_member').map(part => part.name)]
+  }
+  const isUnwritten = node => C_LANGUAGES.has(node.language) && C_UNWRITTEN.test(node.name)
   const claimed = [
     ...files.map(file => ({ file: file.filePath, names: file.symbols.map(symbol => symbol.name), node: null, why: 'file_alone' })),
-    ...report.entries.filter(({ node }) => seen(node) && !isOurs(node) && !isTest(node.filePath) && !alone.has(node.filePath) && node.kind !== 'import' && !isValue(node) && !isAccessor(node) && !hasOtherBuild(node))
-      .map(({ node, reason }) => ({ file: node.filePath, names: [node.name], node, why: reason ? 'never_sent' : node.isExported ? 'open_unused' : 'nothing_uses' })),
+    ...report.entries.filter(({ node }) => seen(node) && !isOurs(node) && !isTest(node.filePath) && !alone.has(node.filePath) && node.kind !== 'import' && !isUnwritten(node) && !isValue(node) && !isAccessor(node) && !hasOtherBuild(node))
+      .map(({ node, reason }) => ({ file: node.filePath, names: namesOf(node), node, why: reason ? 'never_sent' : node.isExported || isOpenInGo(node) ? 'open_unused' : 'nothing_uses' })),
   ]
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -290,6 +312,13 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
       if (isTelling(token) || /(?:\.|::|#|->)$/.test(before)) one.at = known ? { file, line } : { file: null, line: null }
     }
   }
+  /** In C the name alone is a use, wherever its code has it, but for the lines that declare it. */
+  const lookForInC = (token, from, line, file, at) => {
+    for (const one of exact.get(token) ?? []) {
+      if (one.at || !C_FILES.has(extensionOf(one.file)) || (one.file === file && (one.node === null || (one.node.startLine <= at && at <= one.node.endLine)))) continue
+      if (!declaresInC(line.slice(0, from), line.slice(from + token.length), C_HEADER.test(file))) one.at = { file, line: at }
+    }
+  }
   /** `tsx src/extract.ts` in a script, `filename: 'worker.ts'` in the settings of a build. */
   const lookForFiles = (line, file, at, known) => {
     for (const [written] of line.matchAll(PATH_LIKE)) {
@@ -315,6 +344,7 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
   const lookThroughPiece = ({ text, first }, file, extension, known) => {
     const isOpen = OPEN_FILES.has(extension)
     const isData = DATA.has(extension) || !known
+    const isC = !isData && C_FILES.has(extension)
     // `//` begins a line of a job, and a comment elsewhere
     const all = extension === 'jcl' || extension === 'proc' ? text.split('\n').map(line => (line.startsWith('//*') ? '' : line)) : isData || extension === 'csv' || extension === 'txt' ? text.split('\n') : withoutComments(text, extension)
     all.forEach((line, index) => {
@@ -323,6 +353,7 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
       for (const [word, from] of wordsOf(line)) {
         lookFor(word, line.slice(Math.max(0, from - 80), from), file, at, isOpen, known)
         if (isData && exact.has(word)) lookForExact(word, line.slice(Math.max(0, from - 2), from), file, at, known)
+        if (isC && exact.has(word)) lookForInC(word, from, line, file, at)
       }
       if (fileNames.size > 0) lookForFiles(line, file, at, known)
       if (isData) return
@@ -458,6 +489,20 @@ function namesFile(written, base, file, from) {
   const parts = withoutEnding(written).split('/').filter(part => part !== '' && part !== '.' && part !== '..')
   if (parts.length > 1) return `/${target}`.endsWith(`/${parts.join('/')}`)
   return isTelling(parts[0] ?? '') || path.posix.dirname(from) === path.posix.dirname(file)
+}
+
+/**
+ * Whether a line of C declares the name between `before` and `after` instead of using it: `int start(void);` in a header or at the
+ * beginning of a line, `typedef uint32_t id_t;`, `} id_t;` and `struct id;`.
+ */
+function declaresInC(before, after, isHeader) {
+  if (/^\s*(?:\[[^\]]*\]\s*)?;/.test(after)) return /\btypedef\b/.test(before) || /^\s*\}[\s*]*$/.test(before) || /\b(?:struct|class|union|enum)\s+$/.test(before)
+  if (!/^\s*\(/.test(after) || C_STATEMENT.test(before)) return false
+  const isIndented = /^\s/.test(before)
+  if (isIndented && !isHeader) return false
+  // `std::map<int, bool> found(`: what stands before the name is a type, and no sum, call or list
+  if (/[^\w\s:*&~[\]]/.test(before.replace(/<[^<>]*>/g, '').replace(/<[^<>]*>/g, ''))) return false
+  return isIndented ? /\w[\s*&]+$|>[\s*&]*$/.test(before) : true
 }
 
 /** Files of the folder that the graph does not have: lists of data and jobs that no parser reads. */

@@ -247,3 +247,142 @@ public class BrandController {
     expect(answer.found.map(one => [one.name, one.what])).toEqual([['getTable', 'method'], ['getOldestName', 'method'], ['forgetNames', 'method']])
   }, 60_000)
 })
+
+describe.if(hasNode)('a program in C, whose macros and tables name what they use', () => {
+  const radio = join(temp, 'radio')
+  const SYSTEM: Record<string, string> = {
+    // the list of messages does not include the file that declares them: whoever includes the list does
+    'include/messages_types.h': `#pragma once
+typedef struct paging_req_s {
+  int id;
+} paging_req_t;
+
+typedef struct old_req_s {
+  int id;
+} old_req_t;
+`,
+    // of the one enum a value is used, and of the other nothing
+    'include/elements.h': `#pragma once
+enum paging_elements { PAGING_CAUSE = 1, PAGING_AREA = 2 };
+
+enum old_elements { OLD_CAUSE = 1, OLD_AREA = 2 };
+`,
+    'src/session.hpp': `#pragma once
+class Session {
+ public:
+  Session();
+  ~Session();
+  Session& operator=(const Session&) = delete;
+  void open();
+};
+`,
+    'src/session.cpp': `#include "session.hpp"
+#include "../include/elements.h"
+
+Session::Session() {}
+Session::~Session() {}
+void Session::open() {
+  int element = PAGING_AREA;
+  (void)element;
+}
+extern "C" int open_session() {
+  Session session;
+  session.open();
+  return 0;
+}
+`,
+    'include/messages_def.h': 'MESSAGE_DEF(PAGING_REQ, paging_req_t, paging_req)\n',
+    'src/answers.h': `#pragma once
+int answer_paging(int id);
+int answer_detach(int id);
+int forgotten_answer(int id);
+/* forgotten_answer(1) was the first one */
+`,
+    'src/answers.c': `#include "answers.h"
+
+int answer_paging(int id) {
+  return id + 1;
+}
+
+int answer_detach(int id) {
+  return id + 2;
+}
+
+int forgotten_answer(int id) {
+  return id + 3;
+}
+`,
+    'src/main.c': `#include "../include/messages_types.h"
+
+extern int answer_paging(int);
+int run(int id);
+int open_session(void);
+
+#define ON(name, handler) register_answer(#name, (void*)handler)
+
+int register_answer(const char* name, void* handler);
+
+int main(void) {
+  ON(paging, answer_paging);
+  return run(1) + open_session();
+}
+`,
+    'src/table.c': `typedef int (*answer_t)(int);
+
+static answer_t answers[] = {
+    (answer_t)&answer_detach,
+};
+
+int run(int id) { return answers[0](id); }
+`,
+  }
+
+  it('claims what stands nowhere but where it is declared, and says where the others are named', async () => {
+    for (const [file, text] of Object.entries(SYSTEM)) {
+      mkdirSync(dirname(join(radio, file)), { recursive: true })
+      writeFileSync(join(radio, file), text)
+    }
+    const radioStore = join(temp, 'radio-store')
+    expect(build({ root: radio, store: radioStore }).last.type).toBe('done')
+    const answer = JSON.parse((await ask(radioStore, radio, [['unused', {}]]))[0]!) as UnusedCode
+    expect(answer.found.map(one => one.name)).toEqual(['old_elements', 'old_req_t', 'forgotten_answer'])
+    expect(answer.named.map(one => [one.name, one.at])).toEqual([
+      ['paging_elements', { file: 'src/session.cpp', line: 7 }],
+      ['paging_req_t', { file: 'include/messages_def.h', line: 1 }],
+      ['answer_paging', { file: 'src/main.c', line: 12 }],
+      ['session.cpp', { file: 'src/main.c', line: 13 }],
+    ])
+  }, 60_000)
+})
+
+describe.if(hasNode)('a method of Go that a library can call', () => {
+  const server = join(temp, 'server')
+
+  it('is not said to be used by nothing', async () => {
+    mkdirSync(server, { recursive: true })
+    writeFileSync(join(server, 'go.mod'), 'module example.test/server\n\ngo 1.23\n')
+    writeFileSync(join(server, 'main.go'), `package main
+
+import "github.com/jessevdk/go-flags"
+
+type views []string
+
+func (v *views) UnmarshalFlag(value string) error { *v = append(*v, value); return nil }
+
+func (v *views) forget() { *v = nil }
+
+type options struct {
+	Views views `+'`long:"views"`'+`
+}
+
+func main() {
+	var read options
+	_, _ = flags.Parse(&read)
+}
+`)
+    const serverStore = join(temp, 'server-store')
+    expect(build({ root: server, store: serverStore }).last.type).toBe('done')
+    const answer = JSON.parse((await ask(serverStore, server, [['unused', {}]]))[0]!) as UnusedCode
+    expect(answer.found.map(one => [one.name, one.why])).toEqual([['UnmarshalFlag', 'open_unused'], ['forget', 'nothing_uses']])
+  }, 60_000)
+})

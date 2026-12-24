@@ -39,6 +39,11 @@ A piece of code is listed with the reason:
 string. Before anything is listed, every file of the repository is searched for the name. What is named anywhere else stands under
 **Named somewhere, so not claimed**, with the place, and stays in a run. Comments and texts for people do not count. A name that is put
 together while the code runs, or that is only in the data of the real database, cannot be found: import a list from production.
+In C and C++ the code itself counts as well, because a macro or a table of functions can use a name (`ON_MESSAGE(paging, answer_paging)`)
+and the file that does need not include the one that declares it. A line that only declares the name does not count.
+
+A method of a Go type that begins with a capital is listed with **Other code may use it, but nothing here does**: a library can call
+it through an interface of its own.
 
 A Go file that only some builds have (`scanner_darwin.go`, or one that begins with `//go:build`) is not listed either, since another
 build uses it.
