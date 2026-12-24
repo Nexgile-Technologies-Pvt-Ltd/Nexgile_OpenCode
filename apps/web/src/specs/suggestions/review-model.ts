@@ -13,7 +13,7 @@ import type { Translate } from '../editor/nodes/SpecTaskItemView'
 import { documentPath } from '../agent/chat/answer-changes'
 import type { ChatPlace } from '../agent/chat/answer'
 import { driftFilterOf } from '../drift/model'
-import { authorOf, chatFilterOf, driftCheckName, matches, ofAgentChat, ofDriftCheck, sourceBadge, type FilterOptions, type PanelFilter } from './panel-model'
+import { authorOf, chatFilterOf, driftCheckName, matches, ofAgentChat, ofDriftCheck, shortChange, sourceBadge, type FilterOptions, type PanelFilter } from './panel-model'
 
 /** The filters the panel and the bar share, per document: the panel's two and the address's two. */
 export interface ReviewFilters extends PanelFilter {
@@ -107,15 +107,11 @@ export function reviewAuthor(record: Pick<Suggestion, 'source' | 'sourceRef' | '
 /** Texts longer than this are cut when said aloud. */
 export const SPOKEN_CHARS = 120
 
-function spoken(text: string): string {
-  const flat = text.replace(/\s+/g, ' ').trim()
-  const chars = Array.from(flat)
-  return chars.length <= SPOKEN_CHARS ? flat : `${chars.slice(0, SPOKEN_CHARS).join('')}…`
-}
+const onOneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
 /** "Suggestion 2 of 9, by Spec agent, replaces “15 minutes” with “30 minutes”." (or inserts, or deletes) */
 export function describeForReview(record: Pick<Suggestion, 'kind' | 'beforeText' | 'afterText' | 'source' | 'sourceRef' | 'authorName'>, index: number, total: number, t: Translate): string {
-  const values = { index: index + 1, total, name: reviewAuthor(record, t), before: spoken(record.beforeText), after: spoken(record.afterText) }
+  const values = { index: index + 1, total, name: reviewAuthor(record, t), ...shortChange(onOneLine(record.beforeText), onOneLine(record.afterText), SPOKEN_CHARS) }
   if (record.kind === 'insert' || (record.beforeText === '' && record.afterText !== '')) return t('specs.suggestions.review.describeInsert', values)
   if (record.kind === 'delete' || record.afterText === '') return t('specs.suggestions.review.describeDelete', values)
   return t('specs.suggestions.review.describeReplace', values)

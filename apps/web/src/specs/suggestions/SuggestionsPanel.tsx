@@ -59,6 +59,7 @@ import {
   noteOf,
   ofAgentChat,
   ofDriftCheck,
+  shortChange,
   shortText,
   sourceBadge,
   SOURCE_BADGE_KEYS,
@@ -155,18 +156,19 @@ function Badge({ record, chatHref }: { record: Pick<Suggestion, 'source' | 'sour
 
 function Texts({ record }: { record: Suggestion }) {
   const { t } = useTranslation()
+  const words = shortChange(record.beforeText, record.afterText)
   return (
     <span className="flex min-w-0 flex-col gap-0.5 text-left text-label-sm">
       {record.beforeText !== '' && (
         <span className="min-w-0 break-words">
           <span className="sr-only">{t('specs.suggestions.panel.before')} </span>
-          <del className="text-foreground/70 line-through decoration-2" data-suggestion-before="">{shortText(record.beforeText)}</del>
+          <del className="text-foreground/70 line-through decoration-2" data-suggestion-before="">{words.before}</del>
         </span>
       )}
       {record.afterText !== '' && (
         <span className="min-w-0 break-words">
           <span className="sr-only">{t('specs.suggestions.panel.after')} </span>
-          <ins className="underline decoration-2 underline-offset-2" data-suggestion-after="">{shortText(record.afterText)}</ins>
+          <ins className="underline decoration-2 underline-offset-2" data-suggestion-after="">{words.after}</ins>
         </span>
       )}
       {record.beforeText === '' && record.afterText === '' && <span className="text-foreground/70">{t('specs.suggestions.panel.noText')}</span>}

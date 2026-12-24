@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Suggestion } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { authorOf, bulkBody, bulkLabel, bulkOutcome, changedIds, chatFilterOf, chatLinkOf, decidedWords, driftCheckName, filterOptions, idsBulkBody, inDocumentOrder, keptFilter, matches, noteOf, NO_FILTER, ofAgentChat, ofDriftCheck, shortText, sourceBadge, type PanelFilter } from '../panel-model'
+import { authorOf, bulkBody, bulkLabel, bulkOutcome, changedIds, chatFilterOf, chatLinkOf, decidedWords, driftCheckName, filterOptions, idsBulkBody, inDocumentOrder, keptFilter, matches, noteOf, NO_FILTER, ofAgentChat, ofDriftCheck, shortChange, shortText, sourceBadge, type PanelFilter } from '../panel-model'
 import { SuggestionsPanelView, withMarks, type SuggestionsPanelViewProps } from '../SuggestionsPanel'
 
 const BEN = '01a2273d-97a2-7000-9e62-0000000000b1'
@@ -138,6 +138,23 @@ describe('the pending list', () => {
     expect(shortText('x'.repeat(300))).toBe(`${'x'.repeat(280)}…`)
     expect(shortText('😀'.repeat(281))).toBe(`${'😀'.repeat(280)}…`)
     expect(textOf(render(<SuggestionsPanelView {...props({ pending: [record(9, { truncated: true })] })} />))).toContain(en('specs.suggestions.panel.truncated'))
+  })
+
+  test('#1121: shows where two long texts begin to differ, not twice the words they share', () => {
+    const table = Array.from({ length: 60 }, (_, i) => `row ${i} keeps its words`).join(' ')
+    const change = shortChange(`${table} and ends here`, `${table} and names the amendment service 🕰️`)
+    expect(change.before).toEndWith('59 keeps its words and ends here')
+    expect(change.after).toEndWith('59 keeps its words and names the amendment service 🕰️')
+    for (const words of Object.values(change)) {
+      expect(words).toStartWith('…')
+      expect(Array.from(words).length).toBeLessThan(110)
+    }
+    // short texts, a new text and a removed one are shown from their start
+    expect(shortChange('The mail is sent once.', 'The mail is sent twice.')).toEqual({ before: 'The mail is sent once.', after: 'The mail is sent twice.' })
+    expect(shortChange('', table)).toEqual({ before: '', after: shortText(table) })
+    expect(shortChange(table, '')).toEqual({ before: shortText(table), after: '' })
+    // no space before the difference: nothing is lost
+    expect(shortChange('x'.repeat(400), `${'x'.repeat(400)}y`)).toEqual({ before: `…${'x'.repeat(60)}`, after: `…${'x'.repeat(60)}y` })
   })
 
   test('HTML and instructions in a suggestion, its note or a program name are shown as text, never as markup (C11)', () => {

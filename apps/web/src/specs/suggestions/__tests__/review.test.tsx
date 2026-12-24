@@ -145,6 +145,9 @@ describe('what the bar says aloud (AC4)', () => {
     expect(Array.from(after).length).toBe(SPOKEN_CHARS + 1)
     expect(after.endsWith('…')).toBe(true)
     expect(after.includes('\uFFFD')).toBe(false)
+    // #1121: two long texts that begin alike are told apart: what they share stays out, but for the last words of it
+    const alike = 'the same words '.repeat(20)
+    expect(describeForReview(record(1, { beforeText: `${alike}end here`, afterText: `${alike}go on` }), 0, 1, t)).toMatch(/replaces “…[^”]{10,60}end here” with “…[^”]{10,60}go on”\.$/u)
   })
 })
 

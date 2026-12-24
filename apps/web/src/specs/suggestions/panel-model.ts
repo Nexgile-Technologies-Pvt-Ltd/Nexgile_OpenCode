@@ -213,3 +213,25 @@ export function shortText(text: string, max = SHOWN_CHARS): string {
   const chars = Array.from(text)
   return chars.length <= max ? text : `${chars.slice(0, max).join('')}…`
 }
+
+/** The characters both texts of a change share that stay before its first difference, when their start is left out. */
+const CONTEXT_CHARS = 60
+
+/**
+ * What a change takes away and puts in, as the list shows them. Two long texts that begin alike (a table whose last row
+ * changes) would be cut to the same words: their common start is left out, but for the words before the difference.
+ */
+export function shortChange(before: string, after: string, max = SHOWN_CHARS): { before: string; after: string } {
+  const [a, b] = [Array.from(before), Array.from(after)]
+  let start = 0
+  if (a.length > max || b.length > max) {
+    let same = 0
+    while (same < a.length && same < b.length && a[same] === b[same]) same += 1
+    start = Math.max(0, same - CONTEXT_CHARS)
+    // from the start of a word on, where one begins before the difference
+    const word = start === 0 ? -1 : a.slice(start, same).findIndex(char => /\s/u.test(char))
+    if (word !== -1) start += word + 1
+  }
+  const cut = (chars: string[]) => (start === 0 ? '' : '…') + shortText(chars.slice(start).join(''), max)
+  return { before: before === '' ? '' : cut(a), after: after === '' ? '' : cut(b) }
+}
