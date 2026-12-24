@@ -359,6 +359,7 @@ test.describe('signing a source in from the browser (WEB-16)', () => {
       const link = panel.getByTestId('source-sign-in-continue')
       await expect(link).toBeVisible({ timeout: 30_000 })
       await expect(panel.getByTestId('source-sign-in-blocked')).toContainText(en('web.sourceOAuth.popupBlocked'))
+      await expect(panel.getByTestId('source-sign-in-waiting')).toHaveCount(0) // no window opened to finish in
       await expect(link).toHaveText(en('web.sourceOAuth.continue'))
       await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
       await expect(link).toHaveAttribute('target', '_blank')

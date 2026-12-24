@@ -168,6 +168,7 @@ export function SourceSignInPanel({ source }: { source: LoadedSource }) {
 
   if (!shared || !mayStart || !isOAuthSource(source.config)) return null
   const running = state?.kind === 'running'
+  const blocked = running && !!signInLinkHref(state.link)
 
   return (
     <Info_Section title={t('web.sourceOAuth.title')} description={t('web.sourceOAuth.description')}>
@@ -194,7 +195,7 @@ export function SourceSignInPanel({ source }: { source: LoadedSource }) {
             </Button>
           )}
         </div>
-        {running && <p className="text-label text-secondary" role="status" data-testid="source-sign-in-waiting">{t('web.sourceOAuth.waiting')}</p>}
+        {running && !blocked && <p className="text-label text-secondary" role="status" data-testid="source-sign-in-waiting">{t('web.sourceOAuth.waiting')}</p>}
         {state?.kind === 'running' && <ContinueSignInLink url={state.link} />}
         {state?.kind === 'failed' && <p className="text-label text-destructive" role="alert" data-testid="source-sign-in-error">{state.error}</p>}
         {signOut === 'failed' && <p className="text-label text-destructive" role="alert" data-testid="source-sign-out-error">{t('web.sourceOAuth.signOutFailed')}</p>}

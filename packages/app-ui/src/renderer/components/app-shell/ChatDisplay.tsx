@@ -101,6 +101,7 @@ import { SkillProposalCard } from "./chat-display/SkillProposalCard"
 import { MemoizedMessageBubble } from "./chat-display/MessageBubble"
 import { useResponseReactions, useToggleSessionReaction } from "@/components/reactions/use-session-reactions"
 import { ProcessingIndicator, turnProgress } from "./chat-display/ProcessingIndicator"
+import { EndFollow } from "./chat-display/end-follow"
 import { ScrollOnMount } from "./chat-display/ScrollOnMount"
 import { TurnFrame } from "./chat-display/TurnFrame"
 import { RevertTurnAction, useSessionCheckpoints } from "./chat-display/Checkpoints"
@@ -417,8 +418,12 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // Reverse pagination: show last N turns initially, load more on scroll up
   const TURNS_PER_PAGE = 20
   const [visibleTurnCount, setVisibleTurnCount] = React.useState(TURNS_PER_PAGE)
-  // Sticky-bottom: When true, auto-scroll on content changes. Toggled by user scroll behavior.
-  const isStickToBottomRef = React.useRef(true)
+  // Sticky-bottom: while it follows, auto-scroll on content changes. Toggled by the person's scrolling.
+  const endFollow = React.useRef(new EndFollow()).current
+  const smoothScrollToEnd = React.useCallback(() => {
+    if (scrollViewportRef.current) endFollow.startMove(scrollViewportRef.current)
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [endFollow])
   // Mirror isFocusedPanel into a ref so the ResizeObserver closure reads the latest value
   const isFocusedPanelRef = React.useRef(isFocusedPanel)
   isFocusedPanelRef.current = isFocusedPanel
@@ -1228,10 +1233,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const handleScroll = React.useCallback(() => {
     const viewport = scrollViewportRef.current
     if (!viewport) return
-    const { scrollTop, scrollHeight, clientHeight } = viewport
-    const distanceFromBottom = scrollHeight - scrollTop - clientHeight
-    // 20px threshold for "at bottom" detection
-    isStickToBottomRef.current = distanceFromBottom < 20
+    const { scrollTop } = viewport
+    endFollow.scrolled(viewport)
 
     // Load more turns when scrolling near top (within 100px)
     if (scrollTop < 100) {
@@ -1273,7 +1276,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
 
     // On session switch: reset UI state (scroll handled by ScrollOnMount)
     if (isSessionSwitch) {
-      isStickToBottomRef.current = true
+      endFollow.follows = true
       setVisibleTurnCount(TURNS_PER_PAGE)
     }
 
@@ -1291,14 +1294,15 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       }
 
       // Focused panel: respect sticky-bottom preference
-      if (!isStickToBottomRef.current) return
+      if (!endFollow.follows) return
 
       // Clear pending scroll and wait for layout to settle
       if (debounceTimer) clearTimeout(debounceTimer)
       debounceTimer = setTimeout(() => {
         // A chat that was just opened stood at its end before a card in it had its picture: no motion, but the end again
         const justOpened = Date.now() < skipSmoothScrollUntilRef.current
-        messagesEndRef.current?.scrollIntoView({ behavior: justOpened ? 'instant' : 'smooth' })
+        if (justOpened) messagesEndRef.current?.scrollIntoView({ behavior: 'instant' })
+        else smoothScrollToEnd()
       }, 200)
     })
 
@@ -1312,7 +1316,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     // `scrollTop` then, which would leave the end of the chat hidden, so a chat at its end goes on standing there.
     const viewportObserver = new ResizeObserver(() => {
       if (totalTurnCountRef.current === 0) return
-      if (isFocusedPanelRef.current && !isStickToBottomRef.current) return
+      if (isFocusedPanelRef.current && !endFollow.follows) return
       viewport.scrollTop = viewport.scrollHeight
     })
     viewportObserver.observe(viewport)
@@ -1351,12 +1355,11 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     if (lastMessageRole !== 'user') return
 
     // Sending a message should always re-stick to bottom.
-    isStickToBottomRef.current = true
+    endFollow.follows = true
 
     requestAnimationFrame(() => {
-      messagesEndRef.current?.scrollIntoView({
-        behavior: isFocusedPanelRef.current ? 'smooth' : 'instant',
-      })
+      if (isFocusedPanelRef.current) smoothScrollToEnd()
+      else messagesEndRef.current?.scrollIntoView({ behavior: 'instant' })
     })
   }, [session?.id, messageCount, lastMessageId, lastMessageRole])
 
@@ -1373,7 +1376,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     const normalizedMessage = normalizeFollowUpsMarkdown(messageWithFollowUps)
 
     // Force stick-to-bottom when user sends a message
-    isStickToBottomRef.current = true
+    endFollow.follows = true
     onSendMessage(normalizedMessage, attachments, skillSlugs)
 
     // Persist sent marker on follow-up annotations so TurnCard can distinguish
@@ -1409,7 +1412,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     // Immediately scroll to bottom after sending - use requestAnimationFrame
     // to ensure the DOM has updated with the new message
     requestAnimationFrame(() => {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+      smoothScrollToEnd()
     })
   }
 
@@ -1471,7 +1474,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // Per-frame scroll compensation during input height animation
   // Only compensate when user is "stuck to bottom" - otherwise let them control their scroll position
   const handleAnimatedHeightChange = React.useCallback((delta: number) => {
-    if (!isStickToBottomRef.current) return
+    if (!endFollow.follows) return
     const viewport = scrollViewportRef.current
     if (!viewport) return
     // Adjust scroll to maintain position relative to content
