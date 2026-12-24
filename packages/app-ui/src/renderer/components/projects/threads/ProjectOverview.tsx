@@ -125,6 +125,13 @@ const FILTER_LABEL_KEYS: Record<ThreadFilter, string> = {
   errors: 'threads.overview.filters.errors',
   snoozed: 'threads.overview.filters.snoozed',
 }
+/** What the panel says when a filter leaves no thread. */
+const FILTER_EMPTY_KEYS: Record<Exclude<ThreadFilter, 'all'>, string> = {
+  unread: 'threads.overview.filters.emptyUnread',
+  needs_you: 'threads.overview.filters.emptyNeedsYou',
+  errors: 'threads.overview.filters.emptyErrors',
+  snoozed: 'threads.overview.filters.emptySnoozed',
+}
 const COLOR_NAME_KEYS: Record<ThreadColor, string> = {
   red: 'threads.overview.color.red',
   orange: 'threads.overview.color.orange',
@@ -392,6 +399,19 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
           </div>
         </div>
       )}
+      {/* A filter stays on once its menu is closed: without this line a queued thread just seems to be gone */}
+      {filter !== 'all' && !nothing && (
+        <div className="flex min-h-9 shrink-0 items-center gap-2 border-b border-separator py-1 pr-2 pl-4 text-label-sm text-secondary" data-testid="threads-panel-filter">
+          <span className="min-w-0 flex-1 truncate" role="status">
+            {threads.some(thread => matchesFilter(thread, filter, now))
+              ? t('threads.overview.filters.showing', { filter: t(FILTER_LABEL_KEYS[filter]) })
+              : t(FILTER_EMPTY_KEYS[filter])}
+          </span>
+          <Button size="sm" variant="ghost" onClick={() => setFilter('all')} data-testid="threads-panel-filter-clear">
+            {t('threads.overview.filters.showAll')}
+          </Button>
+        </div>
+      )}
       <div className="relative min-h-0 flex-1 space-y-5 overflow-y-auto px-3 py-4" data-testid="project-overview">
         {nothing ? (
           <div className="pane-empty min-h-full gap-3 px-2 py-4 text-label text-tertiary" data-testid="project-overview-empty">
@@ -407,7 +427,7 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
         ) : (
           <>
             <DeliveredFiles workspaceId={workspaceId} projectSlug={projectSlug} reloadKey={threads.map(thread => thread.lastReport?.at ?? '').join('|')} folded={!!folded.files} onToggle={() => setFolded(prev => ({ ...prev, files: !prev.files }))} />
-            {section('waiting', t('projectWorkspace.waitingOnYou'), waiting.length, waiting.length > 0 ? rows(waiting) : (
+            {(filter === 'all' || waiting.length > 0) && section('waiting', t('projectWorkspace.waitingOnYou'), waiting.length, waiting.length > 0 ? rows(waiting) : (
               <div className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-label text-tertiary" data-testid="threads-panel-waiting-empty">
                 {t('projectWorkspace.waitingEmpty')}
               </div>

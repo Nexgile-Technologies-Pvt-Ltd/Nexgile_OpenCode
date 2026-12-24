@@ -29732,6 +29732,8 @@
   "threads.overview.filters.errors": "Errors",
   "threads.overview.filters.label": "Show threads",
   "threads.overview.filters.needsYou": "Needs you",
+  "threads.overview.filters.showAll": "Show all threads",
+  "threads.overview.filters.showing": "Showing: {{filter}}",
   "threads.overview.filters.snoozed": "Snoozed",
   "threads.overview.filters.unread": "Unread",
   "threads.overview.markAllRead": "Mark all as read",
