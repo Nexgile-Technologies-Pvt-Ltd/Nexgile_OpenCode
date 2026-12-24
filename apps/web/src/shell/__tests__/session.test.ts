@@ -7,7 +7,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError } from '@nexgile/platform-client'
-import { homePathFor, REAUTH_NOTICE_MS, REFRESH_AFTER_MS, SESSION_ENDED_MESSAGE, SessionStore, SIGNED_OUT_MESSAGE, type ShellSession } from '../session'
+import { ERROR_RETRY_MAX_MS, ERROR_RETRY_MS, homePathFor, REAUTH_NOTICE_MS, REFRESH_AFTER_MS, SESSION_ENDED_MESSAGE, SessionStore, SIGNED_OUT_MESSAGE, type ShellSession } from '../session'
 
 const USER = { id: '00000000-0000-4000-8000-000000000001', email: 'owner@acme.test', emailVerified: true, displayName: 'Owner' }
 const ACME = { orgId: '00000000-0000-4000-8000-0000000000a1', slug: 'acme-dev', name: 'Acme Dev', role: 'owner' as const }
@@ -42,6 +42,7 @@ function harness(pagePath?: () => string) {
   let finishClearing: () => void = () => {}
   let listener: ((event: { data: unknown }) => void) | null = null
   let clock = 1_000_000
+  let hidden = false
   let store: SessionStore
   const client = {
     async call(id: string, input: unknown) {
@@ -64,6 +65,8 @@ function harness(pagePath?: () => string) {
       assigned.push(url)
     },
     setTimeout: (fn, ms) => void timers.push({ fn, ms }),
+    random: () => 0,
+    hidden: () => hidden,
     clearBrowserData: () => {
       clearings++
       events.push('clear started')
@@ -92,6 +95,9 @@ function harness(pagePath?: () => string) {
         onCall?.()
         throw error
       })
+    },
+    hide(value: boolean) {
+      hidden = value
     },
     tick(ms: number) {
       clock += ms
@@ -125,6 +131,48 @@ describe('loading the session', () => {
     expect(h.store.snapshot().state).toBe('signed-out')
     expect(h.posted).toEqual([])
     expect(h.csrf).toEqual([null])
+  })
+
+  test('the tab asks again by itself while the error screen shows, less and less often, and opens the page when the platform answers (#1111)', async () => {
+    const h = harness()
+    const shown: string[] = []
+    h.store.subscribe(() => shown.push(h.store.snapshot().state))
+    for (let i = 0; i < 6; i++) h.fail(new TypeError('Failed to fetch'))
+    await h.store.ensureLoaded()
+    const first = h.store.snapshot().error
+    for (let i = 0; i < 5; i++) {
+      h.timers[i]!.fn()
+      await Bun.sleep(0)
+    }
+    expect(h.timers.map(timer => timer.ms)).toEqual([ERROR_RETRY_MS, 10_000, 20_000, 40_000, ERROR_RETRY_MAX_MS, ERROR_RETRY_MAX_MS])
+    expect(h.meCalls()).toBe(6)
+    // The screen stayed as it was
+    expect(shown).toEqual(['loading', 'error'])
+    expect(h.store.snapshot().error).toBe(first)
+
+    h.answer(me())
+    h.timers[5]!.fn()
+    await Bun.sleep(0)
+    expect(h.store.snapshot().state).toBe('signed-in')
+    expect(shown).toEqual(['loading', 'error', 'signed-in'])
+    // Nothing is left that asks again
+    for (const timer of h.timers) timer.fn()
+    expect(h.meCalls()).toBe(7)
+  })
+
+  test('a hidden tab does not ask again until it is looked at; a session that ended meanwhile goes to sign in', async () => {
+    const h = harness()
+    h.fail(new TypeError('Failed to fetch'))
+    await h.store.ensureLoaded()
+    h.hide(true)
+    h.timers[0]!.fn()
+    expect(h.meCalls()).toBe(1)
+    h.hide(false)
+    h.fail(unauthenticated(), () => h.store.unauthorized(null))
+    h.store.onVisible()
+    await Bun.sleep(0)
+    expect(h.meCalls()).toBe(2)
+    expect(h.store.snapshot().state).toBe('signed-out')
   })
 
   test('a 503 or a network failure at load is state error, never signed-out; Retry signs in without a new sign-in', async () => {

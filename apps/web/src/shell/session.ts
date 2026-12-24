@@ -20,7 +20,10 @@
  *   state `legal`: signed in, and every page that needs the session shows the acceptance screen
  *   (`legal/AcceptScreen.tsx`) until the person accepts, which reads the session again.
  * - Any other failure of the first `me.get` is state `error` (the error screen with Retry, never the
- *   sign-in page); a failed refresh of a signed-in tab keeps what it had.
+ *   sign-in page); a failed refresh of a signed-in tab keeps what it had. The tab asks again by itself
+ *   while that screen shows (after `ERROR_RETRY_MS`, then twice as long each time, at most
+ *   `ERROR_RETRY_MAX_MS`; at once when it becomes visible or the network is back), and the screen stays
+ *   as it is until an answer comes: a page opened during a restart of the service opens after it.
  * - Every way a signed-in tab's session ends (its own sign-out, another tab's, a 401) removes the
  *   workspace data the browser holds (`clearWorkspaceDataFromBrowser`, WEB-10 step 11); a sign-out
  *   waits for it before it leaves the page.
@@ -62,6 +65,9 @@ export const SESSION_ENDED_MESSAGE = { type: 'signed-out', ended: true } as cons
 
 /** A refresh on `visibilitychange` happens when the last answer is older than this. */
 export const REFRESH_AFTER_MS = 5 * 60_000
+/** State `error`: the tab asks again after this long, then twice as long each time, up to the maximum. */
+export const ERROR_RETRY_MS = 5_000
+export const ERROR_RETRY_MAX_MS = 60_000
 /** How long the reauth notice shows before the tab goes to sign in. */
 export const REAUTH_NOTICE_MS = 1_500
 
@@ -78,6 +84,10 @@ export interface SessionStoreDeps {
   /** `location.assign` (tests record it). */
   assign?: (url: string) => void
   setTimeout?: (fn: () => void, ms: number) => unknown
+  /** The tab is in the background: it does not ask again until it is looked at. */
+  hidden?: () => boolean
+  /** 0 to 1, so tabs that lost the service together do not all ask again together (default: `Math.random`). */
+  random?: () => number
   /** Logs a refresh that failed while signed in (kept, not shown). */
   warn?: (message: string, error: unknown) => void
   /** Removes the workspace data this browser holds when a session ends (default: WEB-10's). */
@@ -92,6 +102,8 @@ export class SessionStore {
   private loadedAt = 0
   private sequence = 0
   private first: Promise<void> | null = null
+  /** Failures in a row that show the error screen. */
+  private failures = 0
   /** The last clearing of browser data, which a sign-out waits for. */
   private clearing: Promise<unknown> = Promise.resolve()
   private readonly now: () => number
@@ -127,21 +139,26 @@ export class SessionStore {
   }
 
   /** `me.get` now; only the latest call's answer is kept. */
-  readonly refresh = async (): Promise<void> => {
-    const mine = ++this.sequence
+  readonly refresh = (): Promise<void> => {
     if (this.snap.state === 'idle' || this.snap.state === 'error') this.set({ state: 'loading' })
+    return this.load()
+  }
+
+  private async load(): Promise<void> {
+    const mine = ++this.sequence
     try {
       const me = await this.deps.client.call('me.get', {})
       if (mine !== this.sequence) return
       this.deps.client.setCsrfToken(me.csrfToken)
       this.loadedAt = this.now()
+      this.failures = 0
       this.set({ state: 'signed-in', session: { user: me.user, memberships: me.memberships, currentOrgId: me.currentOrgId }, ...(this.snap.reauth ? { reauth: this.snap.reauth } : {}) })
     } catch (error) {
       if (mine !== this.sequence) return
       const code = (error as { code?: unknown } | null)?.code
       // A 401 was handled by `unauthorized` (signed out); a reauth notice keeps the page as it is
       if (code === 'unauthenticated' || code === 'reauth_required') {
-        if (this.snap.state === 'loading') this.set({ state: 'signed-out' })
+        if (this.snap.state === 'loading' || this.snap.state === 'error') this.set({ state: 'signed-out' })
         return
       }
       if (code === 'legal_not_accepted') {
@@ -152,12 +169,28 @@ export class SessionStore {
         this.deps.warn?.('[session] GET /api/v1/me failed; keeping the signed-in state', error)
         return
       }
-      this.set({ state: 'error', error })
+      // An attempt of the tab's own leaves the screen as it is: nothing is announced again
+      if (this.snap.state !== 'error') this.set({ state: 'error', error })
+      this.askAgainLater()
     }
   }
 
-  /** `visibilitychange` to visible: a refresh when the last answer is older than 5 minutes. */
+  private askAgainLater(): void {
+    const after = this.sequence
+    const wait = Math.min(ERROR_RETRY_MAX_MS, ERROR_RETRY_MS * 2 ** this.failures++)
+    this.later(() => {
+      if (this.sequence === after && !(this.deps.hidden?.() ?? false)) this.askAgain()
+    }, wait * (1 + (this.deps.random ?? Math.random)() / 2))
+  }
+
+  /** While the error screen shows: `me.get` once more, without a change of the screen. */
+  readonly askAgain = (): void => {
+    if (this.snap.state === 'error') void this.load()
+  }
+
+  /** `visibilitychange` to visible: a refresh when the last answer is older than 5 minutes, or when there was none. */
   onVisible(): void {
+    this.askAgain()
     if (this.snap.state !== 'signed-in') return
     if (this.now() - this.loadedAt > REFRESH_AFTER_MS) void this.refresh()
   }
@@ -281,6 +314,7 @@ export const sessionStore = new SessionStore({
   client: platform,
   channel: typeof window === 'undefined' ? null : openChannel(),
   warn: (message, error) => console.warn(message, error),
+  hidden: () => document.visibilityState === 'hidden',
 })
 setUnauthorizedHandler(sessionStore.unauthorized)
 // PLT-18: a 403 sso_required signs the tab in through the organisation's identity provider
@@ -293,6 +327,7 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') sessionStore.onVisible()
   })
+  window.addEventListener('online', sessionStore.askAgain)
 }
 
 export interface UseSession {
