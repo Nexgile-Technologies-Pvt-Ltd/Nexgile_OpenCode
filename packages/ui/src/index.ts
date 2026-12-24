@@ -106,6 +106,7 @@ export {
   MemoizedMarkdown,
   MarkdownFileScope,
   MarkdownLinkScope,
+  useMarkdownDirectory,
   useMarkdownLinks,
   resolveMarkdownFilePath,
   CodeBlock,

@@ -481,7 +481,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
       return <ProjectChatMessage entry={entry} workspaceId={workspaceId} projectSlug={projectSlug} threadsStarted={startedFor.get(entry.id) ?? 0} />
     case 'coordinator_message':
       // Its words and artifacts, its reactions, and React and Copy on hover
-      return <CoordinatorChatMessage entry={entry} workspaceId={workspaceId} projectSlug={projectSlug} />
+      return <CoordinatorChatMessage entry={entry} threads={threads} workspaceId={workspaceId} projectSlug={projectSlug} />
     case 'thread_card':
       return (
         <li

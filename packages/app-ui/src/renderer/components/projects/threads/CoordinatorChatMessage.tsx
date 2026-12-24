@@ -7,21 +7,23 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Copy } from 'lucide-react'
-import { ChatReplyContext, ReplyButton, SelectionReply, Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
+import { ChatReplyContext, MarkdownLinkScope, ReplyButton, SelectionReply, Tooltip, TooltipContent, TooltipTrigger, useMarkdownDirectory, usePlatform, type FileOpenHandler } from '@nexgile/ui'
 import { buildReplyRef } from '@nexgile/shared/sessions/reply-to'
-import type { ProjectChatEntry } from '@nexgile/shared/threads/types'
+import type { ProjectChatEntry, ThreadRecord } from '@nexgile/shared/threads/types'
 import { Markdown } from '@/components/markdown'
 import { cn } from '@/lib/utils'
 import { ReactButton, ReactionBar } from '@/components/reactions/Reactions'
 import { personGave, useToggleChatReaction } from '@/components/reactions/use-session-reactions'
 import { ReportArtifacts } from '@/components/projects/ProjectArtifacts'
+import { openCoordinatorFile } from './coordinator-file-links'
 
 type CoordinatorEntry = Extract<ProjectChatEntry, { kind: 'coordinator_message' }>
 
 const ACTION_BUTTON = 'motion-press inline-grid size-control-sm flex-none place-items-center rounded-sm text-secondary hover:bg-fill-hover hover:text-foreground [&_svg]:size-3.5'
 
-export function CoordinatorChatMessage({ entry, workspaceId, projectSlug }: {
+export function CoordinatorChatMessage({ entry, threads, workspaceId, projectSlug }: {
   entry: CoordinatorEntry
+  threads: ReadonlyMap<string, ThreadRecord>
   workspaceId: string
   projectSlug: string
 }) {
@@ -36,7 +38,19 @@ export function CoordinatorChatMessage({ entry, workspaceId, projectSlug }: {
     const ref = buildReplyRef({ messageId: entry.id, role: 'assistant', content: entry.text, ...(selection ? { selection } : {}) })
     if (ref) replier?.reply(ref)
   }
-  const words = <Markdown mode="minimal" lineBreaks>{entry.text}</Markdown>
+  // A file it names is often in the worktree of the thread it speaks of, not in the project's folder
+  const folder = useMarkdownDirectory()
+  const { onOpenFile } = usePlatform()
+  const latestThreads = React.useRef(threads)
+  latestThreads.current = threads
+  const openFile = React.useMemo<FileOpenHandler | undefined>(() => onOpenFile && ((path, click) => openCoordinatorFile({
+    words: entry.text,
+    folder,
+    threads: latestThreads.current.values(),
+    isThere: place => window.electronAPI.statFile(place).then(() => true),
+    open: onOpenFile,
+  })(path, click)), [entry.text, folder, onOpenFile])
+  const words = <MarkdownLinkScope onFileClick={openFile}><Markdown mode="minimal" lineBreaks>{entry.text}</Markdown></MarkdownLinkScope>
 
   React.useEffect(() => {
     if (!copied) return
