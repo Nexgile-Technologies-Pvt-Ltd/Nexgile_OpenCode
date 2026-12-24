@@ -69,6 +69,26 @@ describe('the item page', () => {
     expect(own).not.toContain('tasks.md')
   })
 
+  test('an Admin or Owner may delete an item that is no line of tasks.md; an Editor may not', () => {
+    const plain = workItem({ specId: null, taskRef: null })
+    const onDelete = noop
+    expect(page({ item: plain, onDelete })).toContain('data-item-delete=""')
+    expect(page({ item: workItem({ status: 'canceled' }), onDelete })).toContain('data-item-delete=""')
+    // its line would only get a new item
+    expect(page({ item: workItem(), onDelete })).not.toContain('data-item-delete')
+    expect(page({ item: plain, onDelete, project: project({ myRole: 'editor', allowed: ALLOWED.editor }) })).not.toContain('data-item-delete')
+  })
+
+  test('a reached limit is named with its number', () => {
+    const said = (limit: string) => workItemProblem(new PlatformApiError({ status: 422, code: 'limit_reached', message: 'no', details: { limit, max: 1 } } as never))
+    const words = (limit: string) => { const p = said(limit); return en(p.key, p.values) }
+    expect(words('dependencies_per_item')).toBe('An item can wait for at most 50 others.')
+    expect(words('external_links_per_item')).toBe('An item can have at most 20 web addresses.')
+    expect(words('links_per_item')).toBe('An item can have at most 50 links.')
+    expect(words('labels_per_project')).toContain('500')
+    expect(said('constructor').key).toBe('specs.workItems.errors.limitReached')
+  })
+
   test('shows every field with a label, the linked criterion text and the task line that sets the title', () => {
     const html = page({ tasksHref: '/o/acme-dev/specs/NEX/s/demo/tasks' })
     const text = textOf(html)

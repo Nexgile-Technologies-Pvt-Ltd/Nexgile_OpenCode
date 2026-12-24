@@ -699,6 +699,28 @@ describe('limits', () => {
     const page = await api(P.viewer, 'GET', `${org()}/spec-projects/${p.id}/work-items?limit=100&q=19999`)
     expect(page.body.items.map((i: { key: string }) => i.key)).toEqual([`${p.key}-19999`])
   })
+
+  test('500 labels a project: the 501st is 422 while all are used, and a label that nothing has any more makes room', async () => {
+    const p = await aProject()
+    const named = (i: number) => `l-${i}`
+    const made = []
+    for (let i = 0; i < 500; i += 20) {
+      const res = await create(P.editor, p.id, { title: `Labelled ${i}`, labels: Array.from({ length: 20 }, (_, j) => named(i + j)) })
+      expect(res.status).toBe(201)
+      made.push(res.body)
+    }
+    const over = await create(P.editor, p.id, { title: 'One more', labels: ['new'] })
+    expect(over.status).toBe(422)
+    expect(over.body.error).toMatchObject({ code: 'limit_reached', details: { limit: 'labels_per_project', max: 500 } })
+    // the first item gives up two of its labels; one of them is asked for again together with a new one
+    expect((await api(P.editor, 'PATCH', item(made[0].key), { version: made[0].version, labels: Array.from({ length: 18 }, (_, j) => named(j)) })).status).toBe(200)
+    const fits = await create(P.editor, p.id, { title: 'One more', labels: ['new', named(19)] })
+    expect(fits.status).toBe(201)
+    expect(fits.body.labels.map((l: { name: string }) => l.name).toSorted()).toEqual(['l-19', 'new'])
+    const names = (await w.t.admin`select name from work_item_labels where project_id = ${p.id}`).map((r: { name: string }) => r.name)
+    expect(names).toHaveLength(500)
+    expect(names).not.toContain('l-18')
+  })
 })
 
 // ---- M2: items and live tasks.md documents ----

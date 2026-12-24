@@ -249,8 +249,19 @@ async function labelsNamed(tx: OrgTx, c: WorkItemsContext, actor: { userId: stri
   const byName = new Map(existing.map((r) => [r.lname, r.id]))
   const missing = names.filter((n) => !byName.has(n.toLowerCase()))
   if (missing.length > 0) {
-    const [{ n }] = (await tx.named('specs.work_items.label_count')<{ n: number }>`select count(*)::int as n from work_item_labels where org_id = ${tx.orgId} and project_id = ${projectId}`) as [{ n: number }]
+    const count = async () => (await tx.named('specs.work_items.label_count')<{ n: number }>`select count(*)::int as n from work_item_labels where org_id = ${tx.orgId} and project_id = ${projectId}`)[0]!.n
     const max = limitsOf(c).labelsPerProject
+    let n = await count()
+    if (n + missing.length > max) {
+      // no page deletes a label: those that nothing has any more make room (the lock above keeps others from using one now)
+      await tx.named('specs.work_items.labels_unused')`
+        delete from work_item_labels l
+         where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and not (l.id = any(${`{${[...byName.values()].join(',')}}`}::uuid[]))
+           and not exists (select 1 from work_item_label_links k where k.org_id = l.org_id and k.label_id = l.id)
+           and not exists (select 1 from test_case_labels k where k.org_id = l.org_id and k.label_id = l.id)
+           and not exists (select 1 from feedback_theme_labels k where k.org_id = l.org_id and k.label_id = l.id)`
+      n = await count()
+    }
     if (n + missing.length > max) throw limitReached(c, 'labels_per_project', max)
     let i = n
     for (const name of missing) {

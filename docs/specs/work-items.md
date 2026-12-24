@@ -163,19 +163,25 @@ with `invalid_input` when it proposes one.
 ## The Work items tab
 
 The project's **Work items** tab (`/o/<organisation>/specs/<project key>/items`) lists the items with their key,
-title, status and assignee in key order, with filters for status and assignee (Anyone, Me or Unassigned).
-The list updates by itself when items change. SPC-11 replaces it with table, board and roadmap views.
+title, status, assignee and more as a table, a board or a roadmap, with filters, groups and saved views
+([work-item-views.md](work-item-views.md)). The list updates by itself when items change.
 
 The item page (`/o/<organisation>/specs/<project key>/items/<key>`) shows every field, sub-tasks, Waits for and Blocks,
 the description, the linked criteria, links, the discussion and the history. Viewers and Commenters read it;
 Commenters, Editors, Admins and Owners comment; Editors, Admins and Owners change it; Admins and Owners delete an item
-that has no links. If someone else changed the item since you opened it, your change is not saved and the page offers
+that has no links (below). If someone else changed the item since you opened it, your change is not saved and the page offers
 **Reload and apply my change again**.
 
 **Done while it still waits for something.** Setting an item to Done by hand, while an item it waits for is not Done or
 Canceled or a request to another project is open, asks first and says what is open: **Mark as Done anyway** saves it,
 **Cancel** leaves the status as it was. The table, My work, the board and a bulk edit ask the same. A merged pull request,
 a ticket in Jira, a ticked box in `tasks.md` and an accepted proposal of an agent set Done without asking.
+
+**Delete item** (Admins and Owners) asks first, then removes the item for good with its description, comments, files and
+history; its sub-tasks stay, without a parent, and its number is never used again. An item with linked pull requests,
+threads or web addresses is not deleted: **Unlink** them first (restore a canceled item for that). While a task line in
+`tasks.md` is the item's, or its status is set in a tracker, the page does not offer it: cancel the item first, which
+takes the line out. To keep a record, cancel the item and leave it.
 
 **Link a web address** (WI-7) links the item to something outside Nexgile: a Jira ticket being migrated, a support
 case, a design file. The address must start with `https://` and may not hold a user name or password (`http:` and
@@ -291,3 +297,6 @@ characters and description sections of at most 16 KB; 120 changes a minute per p
 API token acting for that person shares ([limits.md](../cloud/limits.md)). Removing a person from the project unassigns their open items there; a person
 who leaves the organisation stays shown as "Former member" until someone changes the assignee, or **Pass on** gives all
 their open items to somebody ([handover.md](handover.md)).
+
+A label that no item, test case or feedback theme has any more does not count for long: once a project has 500, a new one takes
+the place of the unused ones.

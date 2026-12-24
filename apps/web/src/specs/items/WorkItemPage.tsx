@@ -39,11 +39,13 @@ import { useTranslation } from 'react-i18next'
 import { externalUrlHost, type SpecProjectDetail, type WorkItemComment, type WorkItemDetail, type WorkItemEvent, type WorkItemLink, type WorkItemPhase, type WorkItemStatus, type WorkItemStatusList, type WorkItemTicketField } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { useFlag } from '../../shell/flags'
 import { CommentMarkdown } from '../comments/markdown'
@@ -126,6 +128,8 @@ export interface WorkItemViewProps {
   onReloadAndApply(): void
   onCancel(children: boolean): void
   onRestore(): void
+  /** Asks before the item is deleted for good; without it nothing offers to. */
+  onDelete?: () => void
   /** `done` of this and of the next ones: it is stored, so what was typed may go (it stays when it was refused). */
   onAddDependency(key: string, done: () => void): void
   onRemoveDependency(key: string): void
@@ -449,6 +453,8 @@ export function WorkItemView(props: WorkItemViewProps) {
           {rights.edit && !canceled && !statusInJira && <SecondaryButton onClick={() => props.onCancel(false)} disabled={saving} data-item-cancel="">{t('specs.workItems.page.cancelItem')}</SecondaryButton>}
           {rights.edit && canceled && !statusInJira && <PrimaryButton onClick={props.onRestore} disabled={saving} data-item-restore="">{t('specs.workItems.page.restore')}</PrimaryButton>}
           {rights.edit && !canceled && item.detachedAt && <PrimaryButton onClick={props.onRestore} disabled={saving} data-item-put-back="">{t('specs.workItems.page.putBack')}</PrimaryButton>}
+          {/* a line of tasks.md whose item is gone would get a new one: cancel it first, which takes the line out */}
+          {rights.remove && !owned && !statusInJira && props.onDelete && <SecondaryButton onClick={props.onDelete} disabled={saving} data-item-delete="">{t('specs.workItems.page.deleteItem')}</SecondaryButton>}
         </div>
       </section>
 
@@ -743,6 +749,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
 
   const item = state.item
   const { confirm: confirmDone, dialog: doneDialog } = useConfirmDone()
+  const [deleting, setDeleting] = useState(false)
   /** A change of fields; Done is asked first while something the item waits for is open. */
   const change = async (now: WorkItemDetail, fields: ItemChange) => {
     const toDone = fields.status === 'done' || (!!fields.statusId && !!statuses?.items.some(s => s.id === fields.statusId && s.category === 'done'))
@@ -864,6 +871,23 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
         />
       )}
       {doneDialog}
+      {item && deleting && (
+        <ConfirmDialog
+          name="delete-item"
+          danger
+          title={t('specs.workItems.deleteItem.title', { key: item.key })}
+          description={t('specs.workItems.deleteItem.body')}
+          confirmLabel={t('specs.workItems.page.deleteItem')}
+          busyLabel={t('specs.workItems.deleteItem.busy')}
+          describe={workItemProblem}
+          onConfirm={async () => {
+            await client.call('specs.workItems.delete', { params })
+            if (recentScope) forgetRecentHref(recentScope, workItemPath(org.slug, project.key, item.key))
+            navigateShell(workItemsPath(org.slug, project.key))
+          }}
+          onClose={() => setDeleting(false)}
+        />
+      )}
       {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.workItems.page.loading')} />}
       {state.status === 'error' && <SpecsProblemNotice problem={workItemProblem(state.error)} onRetry={() => void load()} />}
       {item && (
@@ -917,6 +941,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
           }}
           onCancel={children => void run(() => client.call('specs.workItems.cancel', { params, body: { version: item.version, ...(children ? { children: true } : {}) } }))}
           onRestore={() => void run(() => client.call('specs.workItems.restore', { params, body: { version: item.version } }))}
+          onDelete={() => setDeleting(true)}
           onAddDependency={(key, done) => void run(async () => {
             const changed = await client.call('specs.workItems.addDependency', { params, body: { waitsFor: key } })
             done()

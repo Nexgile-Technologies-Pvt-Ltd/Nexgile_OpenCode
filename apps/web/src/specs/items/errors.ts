@@ -37,6 +37,14 @@ const FIELD_WORDS: Readonly<Record<string, SpecsProblem>> = {
   labelsRemove: LABELS,
 }
 
+/** 422 `limit_reached`: which limit it is (`details.limit`), with its number. */
+const LIMIT_WORDS: Readonly<Record<string, SpecsProblem>> = {
+  dependencies_per_item: { key: 'specs.workItems.errors.limitDependencies', values: { max: WORK_ITEM_LIMITS.dependenciesPerItem } },
+  links_per_item: { key: 'specs.workItems.errors.limitLinks', values: { max: WORK_ITEM_LIMITS.linksPerItem } },
+  external_links_per_item: { key: 'specs.workItems.errors.limitExternalLinks', values: { max: WORK_ITEM_LIMITS.externalLinksPerItem } },
+  labels_per_project: { key: 'specs.workItems.errors.limitLabels', values: { max: WORK_ITEM_LIMITS.labelsPerProject } },
+}
+
 export interface WorkItemProblem extends SpecsProblem {
   /** 409 `version_conflict`: the page offers "Reload and apply my change again". */
   conflict?: boolean
@@ -66,7 +74,10 @@ export function workItemProblem(error: unknown): WorkItemProblem {
     const children = detailArray(error, 'children')
     return { key: 'specs.workItems.errors.hasChildren', values: { keys: children.join(', ') }, children }
   }
-  if (code === 'limit_reached') return { key: 'specs.workItems.errors.limitReached' }
+  if (code === 'limit_reached') {
+    const limit = detailString(error, 'limit')
+    return limit && Object.hasOwn(LIMIT_WORDS, limit) ? LIMIT_WORDS[limit]! : { key: 'specs.workItems.errors.limitReached' }
+  }
   if (code === 'validation_failed') {
     const field = invalidPaths(error).flatMap((path) => path.split('.')).find((part) => Object.hasOwn(FIELD_WORDS, part))
     if (field) return FIELD_WORDS[field]!
