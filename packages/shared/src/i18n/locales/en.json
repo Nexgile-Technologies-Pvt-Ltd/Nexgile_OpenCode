@@ -1974,6 +1974,7 @@
   "cloud.browser.stalled": "The workspace's browser is not sending pictures.",
   "cloud.browser.switchedOff": "The browser is turned off for now.",
   "cloud.browser.takeOverFirst": "Take over to use the page here. The agent waits until you press Done or Skip.",
+  "cloud.browser.testAccountSecret": "Kept in this workspace as {{detail}}, not on your computer",
   "cloud.browser.tooManyWatchers": "Too many people are watching this browser.",
   "cloud.browser.viewOnly": "View only",
   "cloud.browser.viewOnlyHint": "You can watch this browser. An editor or the workspace's owner can take it over.",

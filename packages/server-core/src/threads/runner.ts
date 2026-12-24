@@ -55,7 +55,7 @@ import { builtinSkillsDir } from '@nexgile/shared/skills'
 import { getSessionPath as sessionFolderOf } from '@nexgile/shared/sessions'
 import type { SendMessageOptions } from '@nexgile/shared/protocol'
 import { replyPreviewText } from '@nexgile/shared/sessions/reply-to'
-import { setThreadApprovals, setThreadBranches, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks, setThreadReviewRequest } from '@nexgile/shared/agent'
+import { LONG_SIDE_REQUEST_MAX_TOKENS, setThreadApprovals, setThreadBranches, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks, setThreadReviewRequest } from '@nexgile/shared/agent'
 import type { ThreadApprovalGrant } from '@nexgile/shared/agent/core/thread-approval-rules'
 import type { ThreadReviewRequest } from '@nexgile/shared/agent'
 import { conversationRewoundNote, REWIND_MAX_POINTS, RewindRefusal, rewindRefusalNow, rewindPointsByMessage, rewindsFiles, type RewindMessage } from '@nexgile/shared/threads/rewind'
@@ -3618,7 +3618,7 @@ export class ThreadRunner {
     if (own) return own
     const ask = this.host.sessions.askSessionModel
     if (!ask) return undefined
-    return ({ systemPrompt, prompt, signal }) => ask.call(this.host.sessions, sessionId, { systemPrompt, prompt, signal, timeoutMs: CHECK_TIMEOUT_MS, purpose: 'thread-check' })
+    return ({ systemPrompt, prompt, signal }) => ask.call(this.host.sessions, sessionId, { systemPrompt, prompt, signal, timeoutMs: CHECK_TIMEOUT_MS, maxTokens: LONG_SIDE_REQUEST_MAX_TOKENS, purpose: 'thread-check' })
   }
 
   /**

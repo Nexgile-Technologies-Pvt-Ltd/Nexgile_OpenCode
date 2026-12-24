@@ -91,7 +91,7 @@ function queryOptions({ signal, timeoutMs }: { signal?: AbortSignal; timeoutMs?:
 export async function askSessionModel(
   this: SessionManager,
   sessionId: string,
-  request: { systemPrompt: string; prompt: string; signal?: AbortSignal; purpose?: string; timeoutMs?: number },
+  request: { systemPrompt: string; prompt: string; signal?: AbortSignal; purpose?: string; timeoutMs?: number; maxTokens?: number },
 ): Promise<string> {
   const managed = this.sessions.get(sessionId)
   if (!managed) throw new Error('Session not found')
@@ -103,7 +103,7 @@ export async function askSessionModel(
       systemPrompt: request.systemPrompt,
       prompt: request.prompt,
       fast: getHookModel() !== 'session',
-      maxTokens: SIDE_REQUEST_MAX_TOKENS,
+      maxTokens: request.maxTokens ?? SIDE_REQUEST_MAX_TOKENS,
       workspaceRootPath: managed.workspace.rootPath,
       ...(request.signal ? { signal: request.signal } : {}),
       ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}),
@@ -114,7 +114,7 @@ export async function askSessionModel(
   try {
     const model = getHookModel() === 'session' ? managed.model : undefined
     const result = await mini.agent.queryLlm(
-      { prompt: request.prompt, systemPrompt: request.systemPrompt, ...(model ? { model } : {}), maxTokens: SIDE_REQUEST_MAX_TOKENS },
+      { prompt: request.prompt, systemPrompt: request.systemPrompt, ...(model ? { model } : {}), maxTokens: request.maxTokens ?? SIDE_REQUEST_MAX_TOKENS },
       queryOptions(request),
     )
     return result.text

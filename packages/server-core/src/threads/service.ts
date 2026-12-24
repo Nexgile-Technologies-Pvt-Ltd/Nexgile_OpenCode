@@ -12,6 +12,7 @@
 
 import { RewindRefusal, rewindOptions, rewindRefusalNow, type RewindMessage, type RewindResult } from '@nexgile/shared/threads/rewind'
 import type { ThreadRewindMode } from '@nexgile/shared/threads/types'
+import { LONG_SIDE_REQUEST_MAX_TOKENS } from '@nexgile/shared/agent'
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 
 /** THR-14: the largest recording a report card plays as its thumbnail. */
@@ -19,7 +20,7 @@ export const RECORDING_PREVIEW_MAX_BYTES = 20 * 1024 * 1024
 /** HND-02: how long a work item thread's start waits for its worktree, to answer with its branch. */
 export const WORK_ITEM_BRANCH_WAIT_MS = 10_000
 /** The longest **What went wrong?** waits for the model; its channel waits longer (`SLOW_CHANNEL_TIMEOUTS_MS`). */
-export const INSIGHTS_TIMEOUT_MS = 180_000
+export const INSIGHTS_TIMEOUT_MS = 300_000
 import { resolve as resolvePath, sep } from 'node:path'
 import { isFolderTrusted } from '@nexgile/shared/config'
 import { loadProject, loadProjectById, loadWorkspaceProjects, updateProject } from '@nexgile/shared/projects'
@@ -1217,8 +1218,9 @@ export class ThreadsService {
         systemPrompt: INSIGHTS_SYSTEM,
         prompt: insightsQuestion({ thread, steps, instructions }),
         signal: controller.signal,
-        // A model that thinks first needs more than a plain request's two minutes for a long thread
+        // A model that thinks first needs more than a plain request's two minutes and 8,192 tokens for a long thread
         timeoutMs: INSIGHTS_TIMEOUT_MS,
+        maxTokens: LONG_SIDE_REQUEST_MAX_TOKENS,
         purpose: 'thread-insights',
       })
     } finally {

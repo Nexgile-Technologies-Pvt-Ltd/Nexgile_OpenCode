@@ -1647,8 +1647,8 @@ export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
   [RPC_CHANNELS.export.PRINT_HTML_TO_PDF]: 120_000,
   // The first `#codebase` of a large folder waits until its index is built: half a minute for 20,000 files
   [RPC_CHANNELS.chatContext.RESOLVE]: 120_000,
-  // What went wrong? reads a whole thread with the model, for at most 3 minutes (`runInsights`)
-  [RPC_CHANNELS.threads.RUN_INSIGHTS]: 190_000,
+  // What went wrong? reads a whole thread with the model, for at most 5 minutes (`runInsights`)
+  [RPC_CHANNELS.threads.RUN_INSIGHTS]: 310_000,
   // A thread's worktree checked out, snapshotted or removed: seconds in most repositories, minutes in a very large one
   [RPC_CHANNELS.threads.MOVE_CHAT_TO_THREAD]: 330_000,
   [RPC_CHANNELS.threads.MOVE_BACK_TO_FOLDER]: 330_000,

@@ -8,12 +8,13 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import * as React from 'react'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
+import type { BrowserProjectFileInfo } from '@nexgile/shared/config/browser-project-file'
 import type { BrowserSignInInfo } from '@nexgile/shared/protocol'
 import { installAppHost, resetAppHostForTests } from '../../../host'
 import { createConsoleLogger } from '../../../host/console'
 import { createTestHost } from '../../../host/test'
 import type { HostKind } from '../../../host/types'
-import { BrowserSavedSignInsSection } from '../../../pages/settings/BrowserProjectSettings'
+import { BrowserSavedSignInsSection, BrowserTestAccountsSection } from '../../../pages/settings/BrowserProjectSettings'
 import { BrowserSignInBar } from '../BrowserSignInBar'
 
 // As host-consumers.test.tsx: the renderer of the React build another file may have loaded first
@@ -50,6 +51,8 @@ const OFFER: BrowserSignInInfo = { environment: 'staging', kind: 'staging', sess
 const REPLACE: BrowserSignInInfo = { ...OFFER, saved: { savedAt: 1_000, expiresAt: 1_000 + 30 * DAY } }
 const SAVED: BrowserSignInInfo = { ...REPLACE, offer: false }
 const noAction = async () => {}
+const ACCOUNT = { name: 'admin', fields: [{ field: 'password', fillName: 'STAGING_ADMIN_PASSWORD', ref: 'secret:staging/admin', source: 'secret' }] }
+const FILE = { exists: true, state: 'trusted', errors: [], warnings: [], sites: [], block: [], groups: [], commands: [], environments: [{ name: 'staging', kind: 'staging', sites: [], accounts: [ACCOUNT], siteSignIn: false }] } as unknown as BrowserProjectFileInfo
 const project = { workspaceId: 'w1', info: null, error: null, reload: async () => {}, run: async () => {} }
 
 beforeEach(() => resetAppHostForTests())
@@ -80,6 +83,10 @@ describe('where a kept sign-in lives, as the sign-in bar and Settings say it', (
     const settings = render(<BrowserSavedSignInsSection project={project} />)
     expect(settings).toContain('cloud.browser.signInsDescription')
     expect(settings).not.toContain('settings.browser.signIns.description')
+
+    const accounts = render(<BrowserTestAccountsSection project={{ ...project, info: FILE }} />)
+    expect(accounts).toContain('cloud.browser.testAccountSecret')
+    expect(accounts).not.toContain('settings.browser.testAccounts.source.secret')
   })
 
   for (const kind of ['desktop', 'test'] as const) {
@@ -92,6 +99,7 @@ describe('where a kept sign-in lives, as the sign-in bar and Settings say it', (
       expect(render(<BrowserSignInBar signIn={SAVED} onAction={noAction} />)).toContain('title="browser.signIn.forgetHint"')
       const settings = render(<BrowserSavedSignInsSection project={project} />)
       expect(settings).toContain('settings.browser.signIns.description')
+      expect(render(<BrowserTestAccountsSection project={{ ...project, info: FILE }} />)).toContain('settings.browser.testAccounts.source.secret')
       expect(settings).not.toContain('cloud.browser.')
     })
   }

@@ -210,6 +210,8 @@ function SecretControls({ secretKey, saved, onChanged }: { secretKey: string; sa
 /** Settings > Browser > Test accounts. */
 export function BrowserTestAccountsSection({ project }: { project: ProjectFile }) {
   const { t } = useTranslation()
+  // The web app's values are the workspace's; only the desktop app has a system keychain
+  const inWorkspace = useHostCapabilities().kind === 'web'
   const { info } = project
   const accounts = useMemo(() => info?.environments.flatMap(environment => environment.accounts.map(account => ({ environment, account }))) ?? [], [info])
   const secretKeys = useMemo(() => accounts.flatMap(({ account }) => account.fields.filter(f => f.source === 'secret').map(f => f.ref.slice('secret:'.length))), [accounts])
@@ -249,7 +251,7 @@ export function BrowserTestAccountsSection({ project }: { project: ProjectFile }
                   <SettingsRow
                     key={field.field}
                     label={`${t(`settings.browser.testAccounts.field.${field.field}`)} · ${t('settings.browser.testAccounts.fillNameHint')}: ${field.fillName}`}
-                    description={t(`settings.browser.testAccounts.source.${field.source}`, { detail })}
+                    description={inWorkspace && field.source === 'secret' ? t('cloud.browser.testAccountSecret', { detail }) : t(`settings.browser.testAccounts.source.${field.source}`, { detail })}
                   >
                     {field.source === 'secret' && (
                       <SecretControls secretKey={detail} saved={saved.includes(detail)} onChanged={() => { void loadSaved() }} />

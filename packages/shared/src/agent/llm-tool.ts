@@ -59,6 +59,13 @@ export interface LLMQueryRequest {
 export const SIDE_REQUEST_MAX_TOKENS = 8_192;
 
 /**
+ * The output limit of a side request that reads a whole thread or its changes (What went wrong?, Verify threads, Second
+ * opinion). DeepSeek spent all 8,192 tokens on thinking about one long thread, and its answer came back empty (cloud
+ * test, 24 Dec). A model that may write less gets its own limit.
+ */
+export const LONG_SIDE_REQUEST_MAX_TOKENS = 32_768;
+
+/**
  * Host-side options of one queryLlm call. They are callbacks and signals, so they never travel
  * inside the (serializable) LLMQueryRequest.
  */

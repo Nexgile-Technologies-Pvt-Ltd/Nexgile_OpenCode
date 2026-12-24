@@ -277,7 +277,7 @@ export interface ISessionManager {
   /** Whether computer use can work on this machine (Settings > App > Computer use). */
   getComputerUseStatus(): Promise<{ supported: boolean; reason: string | null }>
   /** THR-06: one plain request on the session's connection (the prompt-hook model), for a check of its work. */
-  askSessionModel?(sessionId: string, request: { systemPrompt: string; prompt: string; signal?: AbortSignal; purpose?: string; timeoutMs?: number }): Promise<string>
+  askSessionModel?(sessionId: string, request: { systemPrompt: string; prompt: string; signal?: AbortSignal; purpose?: string; timeoutMs?: number; maxTokens?: number }): Promise<string>
   /** ART-76: an artifact page's `ai.complete` on the person's model connection; null with none set up. */
   askArtifactModel?(request: { workspaceRootPath: string; sessionId?: string; systemPrompt: string; prompt: string; maxTokens: number; signal?: AbortSignal }): Promise<{ text: string; inputTokens?: number; outputTokens?: number } | null>
   /**

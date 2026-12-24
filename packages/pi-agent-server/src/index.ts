@@ -1403,10 +1403,13 @@ async function queryLlm(
           };
         }
 
-        // Capture API errors from message_end (e.g. auth failures, model errors).
+        // Capture API errors from message_end (e.g. auth failures, model errors), and a model that thought until its limit
         if (msg.stopReason === 'error' && msg.errorMessage) {
           lastError = msg.errorMessage;
           debugLog(`[queryLlm] API error in message_end: ${msg.errorMessage}`);
+        } else if (msg.stopReason === 'length') {
+          lastError = NO_ANSWER_WITHIN_LIMIT;
+          debugLog('[queryLlm] The model reached its output limit');
         }
 
         if (typeof msg.content === 'string') {
@@ -1450,6 +1453,9 @@ async function queryLlm(
   }, runQueryWithModel);
   return { ...result, ...usage };
 }
+
+/** A side request whose model wrote nothing before its output limit: a model that thinks first, on a long question. */
+const NO_ANSWER_WITHIN_LIMIT = 'The model reached its output limit before it answered: it used all of it on thinking. Try again, or use another model.';
 
 function runEphemeralLlmQuery(
   id: string,

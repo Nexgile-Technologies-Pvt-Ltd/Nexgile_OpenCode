@@ -1545,7 +1545,7 @@ export class SessionManager implements ISessionManager {
   }
 
   /** THR-06: one plain request on the session's connection (the prompt-hook model), for a check of its work. */
-  askSessionModel(sessionId: string, request: { systemPrompt: string; prompt: string; signal?: AbortSignal; purpose?: string; timeoutMs?: number }): Promise<string> {
+  askSessionModel(sessionId: string, request: { systemPrompt: string; prompt: string; signal?: AbortSignal; purpose?: string; timeoutMs?: number; maxTokens?: number }): Promise<string> {
     return miniCompletion.askSessionModel.call(this, sessionId, request)
   }
 

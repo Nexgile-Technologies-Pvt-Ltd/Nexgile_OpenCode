@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { SIDE_REQUEST_MAX_TOKENS } from '@nexgile/shared/agent'
 import { createProject } from '@nexgile/shared/projects'
 import { newThreadsId, readProjectChat, readThreadsIndex, updateThreads, updateThreadsIndex, type ThreadRecord } from '@nexgile/shared/threads'
 import { isSnoozed } from '@nexgile/shared/threads/overview'
@@ -167,7 +168,7 @@ describe('the thread pane and What went wrong? (THR-07)', () => {
     { id: 'm1', role: 'user', content: 'You are a thread…', timestamp: 1 },
     { id: 'm2', role: 'tool', content: '', toolName: 'Bash', toolResult: `npm ERR! missing script: test${'.'.repeat(5000)}`, isError: true, timestamp: 2 },
   ]
-  const asked: Array<{ sessionId: string; systemPrompt: string; prompt: string; timeoutMs?: number }> = []
+  const asked: Array<{ sessionId: string; systemPrompt: string; prompt: string; timeoutMs?: number; maxTokens?: number }> = []
   let answer = ''
   const thinking: Array<[string, string]> = []
   const withModel = () => new ThreadsService({
@@ -175,7 +176,7 @@ describe('the thread pane and What went wrong? (THR-07)', () => {
     onChanged: () => { changes++ },
     sessions: {
       getSession: async (id: string) => (id === 's1' ? { messages } : null),
-      askSessionModel: async (sessionId: string, request: { systemPrompt: string; prompt: string; timeoutMs?: number }) => {
+      askSessionModel: async (sessionId: string, request: { systemPrompt: string; prompt: string; timeoutMs?: number; maxTokens?: number }) => {
         asked.push({ sessionId, ...request })
         return answer
       },
@@ -206,8 +207,9 @@ describe('the thread pane and What went wrong? (THR-07)', () => {
     asked.length = 0
     const after = await withModel().runInsights('ws', project.id, thread.id)
     expect(asked[0]?.sessionId).toBe('s1')
-    // The model call may take as long as the whole request, not a plain request's two minutes
+    // The model call may take as long as the whole request, and think for longer than a plain request's
     expect(asked[0]?.timeoutMs).toBe(INSIGHTS_TIMEOUT_MS)
+    expect(asked[0]?.maxTokens).toBeGreaterThan(SIDE_REQUEST_MAX_TOKENS)
     expect(asked[0]?.prompt).toContain('## Its report: failed')
     expect(asked[0]?.prompt).toContain('2. error (Bash): Bash npm ERR! missing script: test')
     expect(after.insights?.instructions?.replace).toBe('Run the tests with pnpm test.')
