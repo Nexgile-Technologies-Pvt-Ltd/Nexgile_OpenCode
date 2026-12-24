@@ -372,6 +372,8 @@ function OfficeDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'offi
     return () => { stale = true }
   }, [filePath])
 
+  // The file was moved or deleted since the chat named it: it is not damaged, and there is nothing to open elsewhere
+  const gone = state.status === 'error' && /\bENOENT\b/.test(state.message)
   const ext = deliverableExtension(filePath)
   const badge = ext === 'xlsx'
     ? { icon: FileSpreadsheet, label: 'Excel', variant: 'green' as const }
@@ -415,13 +417,16 @@ function OfficeDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'offi
       ) : state.status === 'error' ? (
         <div className="flex flex-col items-center gap-2 px-6 py-16 text-center" data-testid="deliverable-office-error">
           <AlertTriangle className="size-6 text-tertiary" aria-hidden />
-          <span className="text-label font-medium text-foreground">{t('deliverables.cannotPreviewTitle')}</span>
-          <span className="max-w-md text-label-sm text-tertiary">
-            {state.code === 'too_large' ? t('deliverables.cannotPreviewTooLarge') : t('deliverables.cannotPreviewDescription')}
+          <span className="text-label font-medium text-foreground">{t(gone ? 'preview.fileMissing.title' : 'deliverables.cannotPreviewTitle')}</span>
+          <span className="max-w-md break-words text-label-sm text-tertiary">
+            {gone ? t('preview.fileMissing.at', { path: filePath })
+              : state.code === 'too_large' ? t('deliverables.cannotPreviewTooLarge') : t('deliverables.cannotPreviewDescription')}
           </span>
-          <div className="mt-2">
-            <OpenOutsideButton filePath={filePath} onOpenExternal={onOpenExternal} testId="deliverable-open-external" />
-          </div>
+          {!gone && (
+            <div className="mt-2">
+              <OpenOutsideButton filePath={filePath} onOpenExternal={onOpenExternal} testId="deliverable-open-external" />
+            </div>
+          )}
         </div>
       ) : (
         <div className="px-6 pb-6">

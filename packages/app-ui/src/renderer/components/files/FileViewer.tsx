@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { FileText } from 'lucide-react'
 import { Spinner } from '@nexgile/ui'
+import { fileErrorText } from '@/lib/file-error'
 
 interface FileViewerProps {
   path: string | null
@@ -28,7 +29,7 @@ export function FileViewer({ path }: FileViewerProps) {
         const fileContent = await window.electronAPI.readFile(path)
         setContent(fileContent)
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load file')
+        setError(fileErrorText(t, err, path))
         setContent('')
       } finally {
         setIsLoading(false)

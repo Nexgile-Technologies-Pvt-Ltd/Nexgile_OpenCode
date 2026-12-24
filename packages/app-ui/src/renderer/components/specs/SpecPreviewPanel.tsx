@@ -8,6 +8,7 @@ import { encodeSpecCheckpointReply, specCheckpointChoiceOf, type SpecCheckpointC
 import { AnnotatableMarkdownDocument } from '../../../../../../packages/ui/src/components/overlay/AnnotatableMarkdownDocument'
 import { pendingUserQuestionsAtom, removePendingUserQuestionAtom } from '@/atoms/user-questions'
 import { MarkdownPreviewFileActions } from '@/components/markdown-review/MarkdownReview'
+import { fileErrorText } from '@/lib/file-error'
 
 export const OPEN_SPEC_PREVIEW = 'nexgile:open-spec-preview'
 
@@ -81,7 +82,7 @@ export function SpecPreviewPanel({ sessionId, filePath, onClose, onOpenFile, onO
         const text = await window.electronAPI.readFile(filePath)
         if (!disposed) { setContent(text); setReadRequest(checkpoint?.requestId); setReadError('') }
       } catch (cause) {
-        if (!disposed) setReadError(cause instanceof Error ? cause.message : String(cause))
+        if (!disposed) setReadError(fileErrorText(t, cause, filePath))
       } finally {
         if (!disposed) timer = setTimeout(read, 1000)
       }

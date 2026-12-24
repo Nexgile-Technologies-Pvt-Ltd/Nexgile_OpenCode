@@ -79,6 +79,7 @@ test('global Markdown preview: side dock, repeated comments, same-file edits, Un
   const project = join(profile.home, 'project')
   mkdirSync(project, { recursive: true })
   const specPath = join(project, 'spec.md')
+  const gonePath = join(project, 'gone.md')
   writeFileSync(specPath, SPEC)
   let releaseFirstEdit: (() => void) | undefined
   let editCount = 0
@@ -97,6 +98,7 @@ test('global Markdown preview: side dock, repeated comments, same-file edits, Un
         }) }
       }
       if (prompt.includes('SHOW-SPEC')) return { content: `The spec is at [spec.md](${process.platform === 'win32' ? specPath : pathToFileURL(specPath).href}).` }
+      if (prompt.includes('SHOW-GONE')) return { content: `It is at [gone.md](${process.platform === 'win32' ? gonePath : pathToFileURL(gonePath).href}).` }
       return undefined
     },
   })
@@ -176,6 +178,12 @@ test('global Markdown preview: side dock, repeated comments, same-file edits, Un
   expect(llm.requests.filter(request => lastUserText(request.body).startsWith('<plan_preview_edit>')).every(request => !request.body.tools?.length)).toBe(true)
   expect(consoleErrors).toEqual([])
   expect(failedRequests).toEqual([])
+  // A document that is not there any more is said in words, not as Node's own error
+  await window.setViewportSize({ width: 1280, height: 800 })
+  await dock.getByRole('button', { name: 'Close', exact: true }).click()
+  await sendMessage(window, 'SHOW-GONE please')
+  await window.getByRole('link', { name: 'gone.md', exact: true }).first().click()
+  await expect(dock.getByRole('alert')).toHaveText(`There is no file at ${gonePath}. It may have been moved, renamed or deleted.`)
   expect(pageErrors).toEqual([])
 })
 

@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { useTranslation } from 'react-i18next'
 import { useAtomValue } from 'jotai'
 import { ChevronDown, Copy, Download, FileCode2, Pencil, RefreshCw } from 'lucide-react'
 import type { AnnotationV1 } from '@nexgile/core'
@@ -10,6 +11,7 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { reviewCommentStore } from '@/lib/markdown-review'
 import { cn } from '@/lib/utils'
 import { openFileInWorkbench } from '@/atoms/workbench'
+import { fileErrorText } from '@/lib/file-error'
 
 export type MarkdownReviewSendTarget = 'current' | 'new'
 export interface MarkdownReviewProps {
@@ -32,9 +34,10 @@ export function MarkdownPreviewFileActions({ filePath, content, onRefresh, onEdi
   disabled?: boolean
   onError: (message: string) => void
 }) {
+  const { t } = useTranslation()
   const [copied, setCopied] = React.useState(false)
   const run = async (action: () => Promise<unknown>) => {
-    try { await action() } catch (error) { onError(error instanceof Error ? error.message : String(error)) }
+    try { await action() } catch (error) { onError(fileErrorText(t, error, filePath)) }
   }
   React.useEffect(() => {
     if (!copied) return
@@ -108,6 +111,7 @@ export function MarkdownReview({ filePath, content, sessionId, onOpenUrl, onOpen
   const [sourceEdit, setSourceEdit] = React.useState<{ before: string; draft: string } | null>(null)
   const [saving, setSaving] = React.useState(false)
   const [manualRevision, setManualRevision] = React.useState(0)
+  const { t } = useTranslation()
   const [fileError, setFileError] = React.useState('')
   const [fileNotice, setFileNotice] = React.useState('')
   const [editBusy, setEditBusy] = React.useState(false)
@@ -177,7 +181,7 @@ export function MarkdownReview({ filePath, content, sessionId, onOpenUrl, onOpen
       setSourceEdit(null)
       setManualRevision(value => value + 1)
       setFileNotice('Saved to the same Markdown file.')
-    } catch (error) { setFileError(error instanceof Error ? error.message : String(error)) }
+    } catch (error) { setFileError(fileErrorText(t, error, filePath)) }
     finally { setSaving(false) }
   }
   const comments = annotations.filter(annotation => getAnnotationNoteText(annotation)).map(annotation => ({

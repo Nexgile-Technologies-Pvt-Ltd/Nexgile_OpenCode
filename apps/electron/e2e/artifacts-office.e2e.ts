@@ -12,7 +12,7 @@
  * - Save as artifact on the .docx makes a doc with its headings.
  * - The damaged file shows the designed error with Open in system app.
  */
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ElectronApplication, Page } from '@playwright/test'
@@ -162,6 +162,14 @@ test('ART-44: Office files a turn wrote get cards, preview in the app and save a
   await error.getByRole('button', { name: 'Open in system app' }).click()
   await expect.poll(() => app.evaluate(() => (globalThis as { __opened?: string[] }).__opened ?? [])).toContainEqual(expect.stringContaining('broken.pptx'))
   await window.screenshot({ path: test.info().outputPath('art44-broken.png') })
+  await window.keyboard.press('Escape')
+
+  // One that is not there any more is not damaged, and there is nothing to open elsewhere
+  rmSync(pptx)
+  await window.getByRole('link', { name: 'deck.pptx' }).click()
+  await window.getByRole('menuitem', { name: 'Preview here' }).click()
+  await expect(error).toContainText(`There is no file at ${pptx}.`)
+  await expect(error.getByRole('button')).toHaveCount(0)
 
   expect(pageErrors).toEqual([])
 })

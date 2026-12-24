@@ -12,6 +12,7 @@ import { MessageSquareText, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { PreviewOverlay } from '@nexgile/ui'
 import { MarkdownReview, type MarkdownReviewSendTarget } from './MarkdownReview'
+import { fileErrorText } from '@/lib/file-error'
 
 const RELOAD_INTERVAL_MS = 1000
 
@@ -55,7 +56,7 @@ export function MarkdownReviewOverlay({
           setContent(prev => (prev === text ? prev : text))
         })
         .catch(err => {
-          if (!cancelled) setError(err instanceof Error ? err.message : String(err))
+          if (!cancelled) setError(fileErrorText(t, err, filePath))
         })
     }
     read()
