@@ -20,8 +20,10 @@ all as read**, or **Open inbox**. In a workspace the same bell is in the workspa
 The inbox (`/inbox`) lists your notifications newest first, grouped by day:
 
 - **All** or **Unread**, and with more than one organisation, the organisation (the one you are in, or all of them).
-- Each item has its title (a link when it leads to a page), what it is about, who caused it and when. **Mark as read**
-  and **Archive** (archived items leave the list) are on each item; **Mark all as read** marks the organisation shown.
+- Each item has its title (a link when it leads to a page), what it is about (the thread, a spec with its file and
+  project such as `ALP · gift-cards · tasks.md`, or the key of an item such as `ALP-3`), who caused it and when.
+  **Mark as read** and **Archive** (archived items leave the list) are on each item; **Mark all as read** marks the
+  organisation shown.
 - **Load more** shows the next 25.
 - A notification about something whose page is not in the web app yet shows without a link.
 

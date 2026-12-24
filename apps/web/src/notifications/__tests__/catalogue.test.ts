@@ -90,6 +90,10 @@ describe('referenceOf', () => {
   test('the document of a spec; nothing where the payload names none', () => {
     expect(referenceOf({ projectKey: 'PAY', specSlug: 'refund-reasons', documentKind: 'design', fileName: 'design.md' })).toBe('PAY · refund-reasons · design.md')
     expect(referenceOf({ projectKey: 'PAY', specSlug: 'refund-reasons' })).toBe('PAY · refund-reasons')
+    // #1138: the items about a phase and a comment carry the kind of the document, not its file's name
+    expect(referenceOf({ projectKey: 'PAY', specSlug: 'refund-reasons', documentKind: 'requirements' })).toBe('PAY · refund-reasons · requirements.md')
+    expect(referenceOf({ projectKey: 'PAY', specSlug: 'refund-reasons', documentKind: 'tasks', stepName: 'Security' })).toBe('PAY · refund-reasons · tasks.md · Security')
+    expect(referenceOf({ projectKey: 'PAY', specSlug: null, documentKind: 'knowledge' })).toBeNull()
     for (const payload of [null, 'x', {}, { projectKey: 'PAY' }, { itemKey: 7 }]) expect(referenceOf(payload)).toBeNull()
   })
 })

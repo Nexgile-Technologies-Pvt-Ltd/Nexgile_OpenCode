@@ -92,7 +92,10 @@ export function referenceOf(payload: unknown): string | null {
     const key = textOf(record, field)
     if (key) return project && !key.startsWith(`${project}-`) ? `${project} · ${key}` : key
   }
-  const place = [textOf(record, 'specSlug'), textOf(record, 'fileName')].filter(Boolean)
+  // The document as the emails name it (`tasks.md`), and the approval step; a knowledge note is no file of a spec (#1138)
+  const kind = textOf(record, 'documentKind')
+  const file = textOf(record, 'fileName') ?? (kind && kind !== 'knowledge' ? `${kind}.md` : null)
+  const place = [textOf(record, 'specSlug'), file, textOf(record, 'stepName')].filter(Boolean)
   return place.length > 0 ? [project, ...place].filter(Boolean).join(' · ') : null
 }
 
