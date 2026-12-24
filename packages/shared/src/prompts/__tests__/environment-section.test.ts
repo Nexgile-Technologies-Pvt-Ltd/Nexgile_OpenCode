@@ -55,6 +55,17 @@ describe('## Environment', () => {
     for (const other of ['Git Bash', 'PowerShell', 'BSD']) expect(section).not.toContain(other)
   })
 
+  it('says what a cloud workspace has, which hosts it reaches and who adds one, and says none of it elsewhere', () => {
+    const linux = { platform: 'linux', release: '6.8.0', sandboxEnabled: true } as const
+    const section = environmentPromptSection(facts({ ...linux, cloudHosts: ['registry.npmjs.org', 'github.com'] }))
+    expect(section).toContain('no `sudo` and no `apt-get`')
+    expect(section).toContain('Commands reach only these hosts: registry.npmjs.org, github.com. Every other')
+    expect(section).toContain('Settings > Network access')
+    const many = environmentPromptSection(facts({ ...linux, cloudHosts: Array.from({ length: 63 }, (_, i) => `h${i}.example`) }))
+    expect(many).toContain('h59.example and 3 more.')
+    expect(environmentPromptSection(facts(linux))).not.toContain('cloud workspace')
+  })
+
   it("names Windows by its product name, and Windows 11 as 11 though its registry name says 10", () => {
     const server = environmentPromptSection(facts({ version: 'Windows Server 2025 Standard Evaluation' }))
     expect(server).toContain('- Operating system: Windows Server 2025 Standard Evaluation (10.0.26100, x64).')

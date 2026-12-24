@@ -2048,7 +2048,7 @@ and `fatal`, which are never dropped. Each dropped line counts in `runner_log_li
 The named events: `runner.start`, `runner.config_warning`, `runner.handshake`, `runner.ready_changed`,
 `runner.jwks_fetch`, `runner.shutdown_step`, `runner.platform_call`, `runner.platform_request`,
 `runner.platform_skipped`, `runner.credential`, `runner.tool_env`, `runner.events_outbox`, `runner.upgrade_refused`,
-`runner.uv_cache`, `runner.override_unused`, `runner.trash`, `runner.engine_workspace`, `runner.process_limits`,
+`runner.uv_cache`, `runner.tool_folder` (a tool folder of the home folder could not be made), `runner.override_unused`, `runner.trash`, `runner.engine_workspace`, `runner.process_limits`,
 `runner.sandbox_bridge`, `runner.disk`, `rpc.refused` and `rpc.path_refused`; RUN-04 adds `runner.register` (`ok`, `failed`, `refused`,
 `refreshed`, `refresh_failed`), `runner.heartbeat`, `volume.claim` (`first_start`, `ok`, `other_workspace`, `no_identity`,
 `unreadable_identity`, `in_use`, `lease_taken_over`, `lease_lost`, `lease_refresh_failed`), `volume.lease_wait` (`holder`,

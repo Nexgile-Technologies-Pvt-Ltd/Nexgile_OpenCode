@@ -4,7 +4,8 @@
  * - The organisation's extra allowed hosts are typed one per line; each line is checked against PLT-04's `EgressHost`
  *   (an exact lower-case host name, or `*.` and one), with its own words for the usual mistakes: a scheme or a path,
  *   an IP address, a wildcard that is not `*.` at the front, more than 253 characters, a second copy, past 200.
- * - Presets add the sign-in and API hosts of the built-in Google, Microsoft and Slack sources.
+ * - Presets add the sign-in and API hosts of the built-in Google, Microsoft and Slack sources, and the hosts that projects
+ *   in a language download it and its packages from, where the starting list does not have them.
  * - The hosts every workspace reaches anyway: RUN-09's starting list and RUN-11's AI provider hosts (a test keeps
  *   them equal to the runner's own lists).
  * - Who may change the list: `org.update` (owners and admins); the server decides again (403 otherwise).
@@ -38,7 +39,7 @@ export const BUILT_IN_START_HOSTS: readonly string[] = [
 export const BUILT_IN_HOSTS: readonly string[] = [...new Set([...BUILT_IN_START_HOSTS, ...providerHostsFile.hosts])]
 
 export interface NetworkPreset {
-  id: 'google' | 'microsoft' | 'slack'
+  id: 'google' | 'microsoft' | 'slack' | 'java' | 'dotnet' | 'go' | 'rust' | 'php' | 'ruby' | 'conda'
   labelKey: string
   hosts: readonly string[]
 }
@@ -51,6 +52,25 @@ export const NETWORK_PRESETS: readonly NetworkPreset[] = [
   { id: 'google', labelKey: 'web.settings.network.presetGoogle', hosts: PROVIDER_SIGN_IN_HOSTS.google },
   { id: 'microsoft', labelKey: 'web.settings.network.presetMicrosoft', hosts: PROVIDER_SIGN_IN_HOSTS.microsoft },
   { id: 'slack', labelKey: 'web.settings.network.presetSlack', hosts: PROVIDER_SIGN_IN_HOSTS.slack },
+]
+
+/**
+ * What builds of a language ask for beside GitHub's releases, each host found by a real download: the language itself,
+ * its build tools and its packages, with the hosts they redirect to (`plugins.gradle.org` to its artifacts' host, Go's
+ * module proxy to Google's storage for a large module).
+ */
+export const BUILD_PRESETS: readonly NetworkPreset[] = [
+  {
+    id: 'java',
+    labelKey: 'web.settings.network.presetJava',
+    hosts: ['repo.maven.apache.org', 'repo1.maven.org', 'plugins.gradle.org', 'plugins-artifacts.gradle.org', 'services.gradle.org', 'api.adoptium.net', 'api.foojay.io'],
+  },
+  { id: 'dotnet', labelKey: 'web.settings.network.presetDotnet', hosts: ['api.nuget.org', 'dot.net', 'builds.dotnet.microsoft.com'] },
+  { id: 'go', labelKey: 'web.settings.network.presetGo', hosts: ['go.dev', 'dl.google.com', 'storage.googleapis.com'] },
+  { id: 'rust', labelKey: 'web.settings.network.presetRust', hosts: ['sh.rustup.rs', 'static.rust-lang.org'] },
+  { id: 'php', labelKey: 'web.settings.network.presetPhp', hosts: ['repo.packagist.org', 'packagist.org', 'getcomposer.org'] },
+  { id: 'ruby', labelKey: 'web.settings.network.presetRuby', hosts: ['rubygems.org', 'index.rubygems.org'] },
+  { id: 'conda', labelKey: 'web.settings.network.presetConda', hosts: ['conda.anaconda.org'] },
 ]
 
 export type HostFault = 'scheme' | 'address' | 'wildcard' | 'tooLong' | 'invalid' | 'duplicate' | 'tooMany'

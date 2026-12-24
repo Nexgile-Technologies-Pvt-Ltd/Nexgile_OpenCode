@@ -6,7 +6,7 @@ import { describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { buildSandboxPlan, buildSeatbeltProfile, claudeSdkSupportOnLinux, seatbeltPaths, toWslPath, type SandboxPlanInput } from '../backends.ts'
+import { buildSandboxPlan, buildSeatbeltProfile, claudeSdkSupportOnLinux, javaProxyOptions, seatbeltPaths, toWslPath, type SandboxPlanInput } from '../backends.ts'
 import { DEFAULT_SANDBOX_SETTINGS, isHostAllowed, normalizeDomainPattern, normalizeSandboxSettings } from '../settings.ts'
 import { inboundFolderName, statusFor, sensitivePaths } from '../session-sandbox.ts'
 import { planClaudeSdkSandbox } from '../claude-sdk.ts'
@@ -100,6 +100,8 @@ describe('Linux (bubblewrap)', () => {
     const dashdash = plan.args.lastIndexOf('--')
     expect(plan.args.slice(dashdash + 1)).toEqual(['/opt/app/bun', '--no-env-file', '--config=/dev/null', '/tmp/.nexgile-sandbox/bridge.cjs', '/tmp/.nexgile-sandbox/egress.sock', '3128', 'bash', '-c', 'echo hi'])
     expect(plan.env.HTTPS_PROXY).toBe('http://127.0.0.1:3128')
+    // Java reads no such variable: Gradle and Maven get the same way out as options of every JVM
+    expect(plan.env.JAVA_TOOL_OPTIONS).toContain('-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=3128')
     expect(plan.env.NO_PROXY).toBe('localhost,127.0.0.1,::1')
   })
 
@@ -315,5 +317,14 @@ describe('Claude Agent SDK Bash', () => {
   it('Settings explains when Claude sessions have no Bash tool', () => {
     const status = statusFor(on, { ...linux, claudeSdk: { supported: false, reason: 'needs socat' } })
     expect(status).toMatchObject({ active: true, reason: 'needs socat' })
+  })
+})
+
+describe('javaProxyOptions', () => {
+  it("names the proxy for both schemes, not for this computer, and keeps the command's own options last", () => {
+    const options = javaProxyOptions('http://127.0.0.1:40123', '-Xmx1g -Dhttps.proxyPort=8080').split(' ')
+    expect(options.slice(0, 5)).toEqual(['-Dhttp.proxyHost=127.0.0.1', '-Dhttp.proxyPort=40123', '-Dhttps.proxyHost=127.0.0.1', '-Dhttps.proxyPort=40123', '-Dhttp.nonProxyHosts=localhost|127.*|[::1]'])
+    expect(options.slice(-2)).toEqual(['-Xmx1g', '-Dhttps.proxyPort=8080'])
+    expect(javaProxyOptions('http://127.0.0.1:3128')).toEndWith('useSystemProperties=true')
   })
 })

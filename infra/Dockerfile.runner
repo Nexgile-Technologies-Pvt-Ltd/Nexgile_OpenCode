@@ -147,7 +147,9 @@ ARG NODE_SHA256_ARM64=2babb9eb5264860d540849f4b064a6fbdebcdc323657d9d382ce23d313
 # Then the system tools: Git, ripgrep (the engine's search falls back to rg on PATH), fd (Debian's
 # fdfind: Pi's Find tool takes it from PATH, and would download it from GitHub otherwise), bubblewrap and socat
 # (RUN-09's sandbox), tini (PID 1: forwards SIGTERM, reaps agent subprocesses), curl (HEALTHCHECK), xz-utils
-# (Node.js's tarball below), vim (an editor in the workspace's terminal, RUN-07), nftables (on Fly.io the Machine's
+# (Node.js's tarball below), vim (an editor in the workspace's terminal, RUN-07), then what projects are built with (a C
+# and C++ compiler and make, which Rust, cgo, Python and Node.js packages need too) and the small tools their scripts
+# call, since nobody can install a Debian package in a workspace, nftables (on Fly.io the Machine's
 # root init loads the runner's or the gateway's firewall with it before it drops to uid 10001, ADR 0015; the runner
 # itself has no capability to use it); then the GitHub CLI and uv, each checked against its SHA-256 before it is
 # installed.
@@ -163,6 +165,7 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     apt-get update; \
     DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends; \
     apt-get install -y --no-install-recommends ca-certificates git ripgrep fd-find bubblewrap socat tini curl xz-utils vim nftables; \
+    apt-get install -y --no-install-recommends make gcc g++ libc6-dev less procps jq zip unzip bzip2; \
     curl -fsSL --retry 3 -o /tmp/gh.deb "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${arch}.deb"; \
     echo "${gh_sha}  /tmp/gh.deb" | sha256sum -c -; \
     apt-get install -y --no-install-recommends /tmp/gh.deb; \
@@ -179,10 +182,10 @@ RUN --mount=type=secret,id=extra_ca,required=false \
 # (apps/cloud-runner/src/terminal/pty-host.mjs). The official tarball, checked against the release's signed
 # SHASUMS256.txt (README, "Node.js"), in /opt/node, with `node` linked into /usr/local/bin, which is on PATH before
 # the base image's Bun shim (/usr/local/bun-node-fallback-bin/node). RUN-13 runs the TypeScript language server and
-# the programs it debugs on it too, and Playwright's installer below runs on it. Its C headers (include/, 65 MB) go:
-# they are for building native add-ons, and the image has no compiler. So do the npm, npx and corepack it ships: only
-# `node` is on PATH and nothing runs them, and npm's own dependencies (cross-spawn 7.0.6, CVE-2026-137199) failed the
-# image scan of OPS-03 on their own.
+# the programs it debugs on it too, and Playwright's installer below runs on it. Its C headers stay for projects that
+# build native add-ons (npm_config_nodedir in infra/runner/etc/commands.sh), but for OpenSSL's of other platforms (55
+# of 65 MB). The npm, npx and corepack it ships go: npm's own dependencies (cross-spawn 7.0.6, CVE-2026-137199) failed
+# the image scan of OPS-03 on their own; infra/runner/bin/npm fetches them at their first use.
 RUN --mount=type=secret,id=extra_ca,required=false \
     set -eu; \
     if [ -s /run/secrets/extra_ca ]; then export CURL_CA_BUNDLE=/run/secrets/extra_ca; fi; \
@@ -195,7 +198,8 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     echo "${node_sha}  /tmp/node.tar.xz" | sha256sum -c -; \
     mkdir /opt/node; \
     tar -xJf /tmp/node.tar.xz -C /opt/node --strip-components=1 --no-same-owner; \
-    rm -rf /opt/node/include /opt/node/lib/node_modules/npm /opt/node/lib/node_modules/corepack \
+    find /opt/node/include/node/openssl/archs -mindepth 1 -maxdepth 1 ! -name "linux-$(uname -m)" -exec rm -rf {} +; \
+    rm -rf /opt/node/lib/node_modules/npm /opt/node/lib/node_modules/corepack \
       /opt/node/bin/npm /opt/node/bin/npx /opt/node/bin/corepack; \
     test "$(ls /opt/node/lib/node_modules | wc -l)" = 0; \
     ln -s /opt/node/bin/node /usr/local/bin/node; \
@@ -277,6 +281,17 @@ RUN --mount=type=bind,source=infra/notices/debian-packages.sh,target=/tmp/debian
 # rules, which name no host (the runner writes the host's part into $HOME/.gitconfig at start).
 COPY --chmod=0755 infra/runner/bin/git-credential-nexgile infra/runner/bin/gh /opt/nexgile/bin/
 COPY --chmod=0644 infra/runner/gitconfig /etc/gitconfig
+# What building a project needs besides the compiler above: npm, npx, yarn and pnpm, which Bun fetches at their first use
+# (infra/runner/bin/npm says why the image has none), Python under its usual names, and the PATH of a command's bash.
+COPY --chmod=0755 infra/runner/bin/npm /opt/nexgile/libexec/npm
+COPY --chmod=0644 infra/runner/etc/commands.sh /opt/nexgile/etc/commands.sh
+RUN set -eu; \
+    for name in npm npx yarn yarnpkg pnpm pnpx; do ln -s /opt/nexgile/libexec/npm "/usr/local/bin/$name"; done; \
+    python="$(uv python find "${PYTHON_VERSION}")"; \
+    for name in python python3 "python${PYTHON_VERSION}"; do ln -s "$python" "/usr/local/bin/$name"; done; \
+    test "$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')" = "${PYTHON_VERSION}"; \
+    ln -s /opt/nexgile/etc/commands.sh /etc/profile.d/nexgile.sh; \
+    test "$(env -i HOME=/data/home bash -lc 'command -v gh; echo ":$PATH:" | grep -c ":/data/home/.local/bin:"' | tr '\n' ' ')" = "/opt/nexgile/bin/gh 1 "
 
 # Every import in the code the runner loads (its entry, the network interceptor, the Pi agent server's bundle)
 # resolves from the production install, so a runtime import that only a devDependency provides fails the

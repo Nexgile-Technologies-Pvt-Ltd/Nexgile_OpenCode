@@ -138,6 +138,8 @@ export interface SessionSandboxOptions {
 export const SANDBOX_EXTRA_HIDDEN_ENV = 'NEXGILE_SANDBOX_EXTRA_HIDDEN';
 /** Path list of paths to bind writable into every session sandbox of this process tree. */
 export const SANDBOX_EXTRA_BINDS_ENV = 'NEXGILE_SANDBOX_EXTRA_BINDS';
+/** The file every bash of a sandboxed command reads first (`BASH_ENV`); the cloud runner sets it, and no process outside a sandbox gets it. */
+export const SANDBOX_BASH_ENV_ENV = 'NEXGILE_SANDBOX_BASH_ENV';
 
 /** The process cap every bubblewrap of this process tree starts under (`SessionSandboxOptions.nproc`). */
 export const SANDBOX_NPROC_ENV = 'NEXGILE_SANDBOX_NPROC';
@@ -468,6 +470,8 @@ export class SessionSandbox {
       ...(this.options.interactive ? { interactive: true } : {}),
       ...(inbound ? { inbound: { dir: inbound.dir } } : {}),
     });
+    const bashEnv = process.env[SANDBOX_BASH_ENV_ENV];
+    if (bashEnv) plan.env.BASH_ENV = bashEnv;
     const inboundSocket = inbound ? { inboundSocket: inbound.socket } : {};
     const nproc = backend.kind === 'bwrap' ? (this.options.nproc ? this.options.nproc() : sandboxNprocFromEnv()) : undefined;
     if (nproc !== undefined) {

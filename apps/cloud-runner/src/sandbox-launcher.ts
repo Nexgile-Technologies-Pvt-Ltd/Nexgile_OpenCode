@@ -25,7 +25,7 @@ import { existsSync } from 'node:fs'
 // Paths inside the Linux sandbox (bubblewrap): POSIX on every OS the tests run on (DSK-06)
 import { posix } from 'node:path'
 import { shellArgv, type CommandLauncher, type LaunchPurpose, type LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
-import { SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SandboxUnavailableError, SessionSandbox, type SandboxSettings } from '@nexgile/shared/sandbox'
+import { SANDBOX_BASH_ENV_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SandboxUnavailableError, SessionSandbox, type SandboxSettings } from '@nexgile/shared/sandbox'
 
 export interface RunnerSandboxPaths {
   dataDir: string
@@ -36,6 +36,10 @@ export interface RunnerSandboxPaths {
   gitCredentialSocket?: string
   /** The runner's own token files, wherever they are (RUN-01). */
   tokenFiles?: string[]
+  /** The folders of the home folder a command may write (tool-folders.ts); none for the runner's own Git. */
+  toolFolders?: readonly string[]
+  /** The file every bash of a command reads first (the image's `commands.sh`: PATH). */
+  bashEnvFile?: string
 }
 
 /**
@@ -67,7 +71,8 @@ export function runnerHiddenPaths(paths: RunnerSandboxPaths): string[] {
 export function sandboxEnv(paths: RunnerSandboxPaths): Record<string, string> {
   return {
     [SANDBOX_EXTRA_HIDDEN_ENV]: runnerHiddenPaths(paths).join(':'),
-    [SANDBOX_EXTRA_BINDS_ENV]: paths.gitCredentialSocket ?? '',
+    [SANDBOX_EXTRA_BINDS_ENV]: [paths.gitCredentialSocket, ...(paths.toolFolders ?? [])].filter(Boolean).join(':'),
+    ...(paths.bashEnvFile ? { [SANDBOX_BASH_ENV_ENV]: paths.bashEnvFile } : {}),
   }
 }
 
@@ -151,7 +156,8 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
         homeDir: opts.paths.homeDir,
         configDir: opts.paths.configDir,
         extraHiddenPaths: () => hidden,
-        extraBinds: () => (opts.paths.gitCredentialSocket && existsSync(opts.paths.gitCredentialSocket) ? [{ path: opts.paths.gitCredentialSocket, writable: true }] : []),
+        // Paths that do not exist are left out by the sandbox
+        extraBinds: () => [opts.paths.gitCredentialSocket, ...(opts.paths.toolFolders ?? [])].flatMap(path => (path ? [{ path, writable: true }] : [])),
         ...(interactive ? { interactive: true } : {}),
       })
       sandboxes.set(key, sandbox)

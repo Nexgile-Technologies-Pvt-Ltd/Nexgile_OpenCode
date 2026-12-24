@@ -39,6 +39,8 @@ export interface EnvironmentFacts {
   sandboxEnabled: boolean;
   /** Windows on Automatic: the bash found (terminal/windows-bash.ts); unset reads as Git Bash */
   windowsBash?: WindowsBash;
+  /** A cloud workspace: the hosts its commands reach (Settings > Network access adds to them). */
+  cloudHosts?: readonly string[];
 }
 
 /**
@@ -90,6 +92,25 @@ function automaticShellLines(facts: EnvironmentFacts): string[] {
   ];
 }
 
+/** More hosts than this are counted, not named: an organisation may list 200. */
+const NAMED_HOSTS = 60;
+
+/**
+ * What a cloud workspace has and reaches. Without these lines an agent asked to run a Java project's tests spent 80
+ * commands on finding out that there is no root, no JDK and no way to Maven's repository, and was about to take the
+ * packages from an unknown person's copy. In step with infra/Dockerfile.runner, `TOOL_FOLDERS` (apps/cloud-runner) and
+ * infra/runner/etc/commands.sh.
+ */
+function cloudWorkspaceLines(hosts: readonly string[]): string[] {
+  const named = hosts.slice(0, NAMED_HOSTS).join(', ');
+  const more = hosts.length > NAMED_HOSTS ? ` and ${hosts.length - NAMED_HOSTS} more` : '';
+  return [
+    '- This is a cloud workspace: a Linux container without root, so there is no `sudo` and no `apt-get`. The code and what package managers and installers keep in their usual folders of the home folder (`~/.local`, `~/.cache`, `~/.cargo`, `~/.gradle`, `~/.m2`, `~/go` and others) stay; the rest of the home folder is read-only. `/tmp` is small, uses the memory, and is emptied.',
+    '- Installed: Node.js 22 with npm, npx, yarn and pnpm, Bun, Python 3.12 with uv, gcc, g++, make, git, gh, curl, jq, zip, unzip, ripgrep. Not installed: Docker, Java, Go, Rust, .NET, PHP, Ruby. When the task needs one of these, install it in the home folder and link its programs into `~/.local/bin`, which is on the PATH.',
+    `- Commands reach only these hosts: ${named}${more}. Every other address is refused (403 from the proxy). Do not search for a way around that, such as a mirror or someone's copy of the packages: tell the user which hosts the task needs, and that an owner or admin of the organisation adds them in Settings > Network access, after which the workspace has to be stopped and started.`,
+  ];
+}
+
 /** The section, with a leading and trailing newline like the other optional sections. */
 export function environmentPromptSection(facts: EnvironmentFacts): string {
   const lines = [osLine(facts)];
@@ -101,6 +122,7 @@ export function environmentPromptSection(facts: EnvironmentFacts): string {
   if (facts.sandboxEnabled && facts.platform === 'win32') {
     lines.push('- The command sandbox is on: where it can start, commands run in Linux inside WSL2 instead, where `C:\\` is `/mnt/c/`.');
   }
+  if (facts.cloudHosts) lines.push(...cloudWorkspaceLines(facts.cloudHosts));
   const shell = facts.profile ? `\n\n${shellProfileNote(facts.profile)}` : '';
   return `\n## Environment\n\n${lines.join('\n')}${shell}\n`;
 }

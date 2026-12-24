@@ -1,0 +1,16 @@
+#!/bin/sh
+# npm, npx, yarn and pnpm in a workspace (this file under each name). The image carries none of them: npm's own
+# dependencies failed the image scan, and nobody would update them on their own. Bun fetches the one that is asked for
+# once, from the npm registry every workspace reaches, and keeps it in ~/.bun; it then runs on the image's Node.js.
+# yarn and pnpm go through corepack, which takes the version the project's package.json names (packageManager), here from
+# the npm registry too, since a workspace does not reach yarn's own.
+name="$(basename "$0")"
+case "$name" in
+  npm | npx) package=npm@11 ;;
+  yarn | yarnpkg | pnpm | pnpx)
+    package=corepack@0
+    export COREPACK_NPM_REGISTRY="${COREPACK_NPM_REGISTRY:-https://registry.npmjs.org}" COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+    ;;
+  *) echo "$name: not a package manager of this workspace" >&2; exit 127 ;;
+esac
+exec bunx --silent --package "$package" "$name" "$@"

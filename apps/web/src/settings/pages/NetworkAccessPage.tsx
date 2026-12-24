@@ -29,6 +29,7 @@ import {
   hostFault,
   hostsOf,
   hostsText,
+  BUILD_PRESETS,
   NETWORK_PRESETS,
   networkControls,
   presetListed,
@@ -89,6 +90,11 @@ function HostsReadOnly({ hosts }: { hosts: string[] }) {
     </div>
   )
 }
+
+const PRESET_GROUPS = [
+  { id: 'presets-sources', labelKey: 'web.settings.network.presetsLabel', presets: NETWORK_PRESETS },
+  { id: 'presets-build', labelKey: 'web.settings.network.presetsBuild', presets: BUILD_PRESETS },
+] as const
 
 /** The editable list: one host per line, the presets, each wrong line's words, and Save. */
 function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[]): void }) {
@@ -177,26 +183,30 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
             className="relative block min-h-32 w-full resize-y rounded-t-lg border border-border bg-background px-4 py-3 font-mono text-label-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-accent aria-invalid:border-destructive"
             data-network-hosts=""
           />
-          <div className="flex flex-col gap-2 rounded-b-lg border border-t-0 border-border bg-sunken p-3 @min-[27rem]:flex-row @min-[27rem]:items-center @min-[27rem]:gap-3 @min-[27rem]:px-4" role="group" aria-labelledby={`${id}-presets`}>
-            <span className="text-label-sm font-medium" id={`${id}-presets`}>{t('web.settings.network.presetsLabel')}</span>
-            <div className="flex flex-wrap gap-2 @max-[18rem]:flex-col">
-              {NETWORK_PRESETS.map(preset => {
-                const listed = presetListed(text, preset)
-                return (
-                  <SecondaryButton
-                    key={preset.id}
-                    className="gap-1.5 !px-2 !text-label-sm disabled:border-accent/25 disabled:bg-accent-tint disabled:!text-accent disabled:!opacity-100 @min-[27rem]:!px-3 @max-[27rem]:flex-auto"
-                    disabled={listed}
-                    onClick={() => { setText(current => addPreset(current, preset)); setJustSaved(false) }}
-                    title={preset.hosts.join(', ')}
-                    data-network-preset={preset.id}
-                  >
-                    {listed ? <Check aria-hidden="true" className="size-3.5" /> : <Plus aria-hidden="true" className="size-3.5" />}
-                    {t(preset.labelKey)}
-                  </SecondaryButton>
-                )
-              })}
-            </div>
+          <div className="flex flex-col gap-3 rounded-b-lg border border-t-0 border-border bg-sunken p-3 @min-[27rem]:px-4">
+            {PRESET_GROUPS.map(group => (
+              <div key={group.id} className="flex flex-col gap-2 @min-[27rem]:flex-row @min-[27rem]:items-baseline @min-[27rem]:gap-3" role="group" aria-labelledby={`${id}-${group.id}`}>
+                <span className="text-label-sm font-medium @min-[27rem]:w-28 @min-[27rem]:shrink-0" id={`${id}-${group.id}`}>{t(group.labelKey)}</span>
+                <div className="flex flex-wrap gap-2 @max-[18rem]:flex-col">
+                  {group.presets.map(preset => {
+                    const listed = presetListed(text, preset)
+                    return (
+                      <SecondaryButton
+                        key={preset.id}
+                        className="gap-1.5 !px-2 !text-label-sm disabled:border-accent/25 disabled:bg-accent-tint disabled:!text-accent disabled:!opacity-100 @min-[27rem]:!px-3 @max-[27rem]:flex-auto"
+                        disabled={listed}
+                        onClick={() => { setText(current => addPreset(current, preset)); setJustSaved(false) }}
+                        title={preset.hosts.join(', ')}
+                        data-network-preset={preset.id}
+                      >
+                        {listed ? <Check aria-hidden="true" className="size-3.5" /> : <Plus aria-hidden="true" className="size-3.5" />}
+                        {t(preset.labelKey)}
+                      </SecondaryButton>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
         {(blocked || serverFaults.length > 0 || listRefused) && (

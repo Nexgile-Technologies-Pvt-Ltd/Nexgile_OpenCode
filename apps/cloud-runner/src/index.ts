@@ -31,7 +31,7 @@
  * Run it from apps/cloud-runner (`bun run dev` or `bun run start`): Bun reads `bunfig.toml` only from
  * the working folder, so the root one's network-interceptor preload does not patch the runner itself.
  */
-import { accessSync, constants, mkdirSync, readFileSync } from 'node:fs'
+import { accessSync, constants, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { IncomingMessage } from 'node:http'
 import { EXIT_CONFIG, loadRunnerConfigOrExit, REPO_ROOT, type RunnerConfig } from './config.ts'
@@ -751,6 +751,7 @@ if (sandboxForced) {
     { getSandboxBackend },
     { cloudDenyList, setCloudDenyList, setCloudPathGuardObserver },
     { getExtraCommandEnv },
+    { makeToolFolders, toolFolders, COMMANDS_BASH_ENV },
   ] = await Promise.all([
     import('./sandbox-launcher.ts'),
     import('@nexgile/shared/sandbox/command-launcher'),
@@ -758,7 +759,9 @@ if (sandboxForced) {
     import('@nexgile/shared/sandbox'),
     import('@nexgile/shared/agent/cloud-path-guard'),
     import('@nexgile/shared/agent/extra-env'),
+    import('./tool-folders.ts'),
   ])
+  makeToolFolders(cfg.homeDir, (folder, error) => logEvent('runner.tool_folder', { result: 'error', folder, reason: error instanceof Error ? error.message : String(error) }, 'warn'))
   const tokenFiles = [cfg.credentialFile, cfg.devTokenFile, cfg.devDataKeyFile].filter((p): p is string => !!p)
   const paths = {
     dataDir: cfg.dataDir,
@@ -768,6 +771,8 @@ if (sandboxForced) {
     // RUN-03 sets it when GitHub access starts (a runner with a platform)
     ...(process.env.NEXGILE_GIT_CREDENTIAL_SOCKET ? { gitCredentialSocket: process.env.NEXGILE_GIT_CREDENTIAL_SOCKET } : {}),
     tokenFiles,
+    toolFolders: toolFolders(cfg.homeDir),
+    ...(existsSync(COMMANDS_BASH_ENV) ? { bashEnvFile: COMMANDS_BASH_ENV } : {}),
   }
   // The session sandboxes of this process tree (the Pi subprocess's too) hide and bind the same
   Object.assign(process.env, sandboxEnv(paths))

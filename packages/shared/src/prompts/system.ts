@@ -27,6 +27,7 @@ import type { AgentProfile } from '@nexgile/session-tools-core';
 import { getAgentPromptSection } from '../agents/prompt.ts';
 import type { TerminalProfile } from '../terminal/profiles.ts';
 import { environmentPromptSection } from './environment-section.ts';
+import { isSandboxForced } from '../sandbox/settings.ts';
 import { detectWindowsBash } from '../terminal/windows-bash.ts';
 import {
   escapePromptXmlAttr,
@@ -610,6 +611,7 @@ export function getSystemPrompt(
     version: os.version(),
     profile: shellProfile ?? null,
     sandboxEnabled: getSandboxSettings().enabled,
+    ...(isSandboxForced() ? { cloudHosts: getSandboxSettings().allowedDomains } : {}),
     // The bash Pi finds on Windows (Git Bash, WSL's or none); a chosen profile names its own shell
     ...(process.platform === 'win32' && !shellProfile ? { windowsBash: detectWindowsBash(getGitBashPath()) } : {}),
   });

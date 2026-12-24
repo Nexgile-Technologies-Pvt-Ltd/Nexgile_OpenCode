@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { SandboxUnavailableError, detectSandboxBackend } from '@nexgile/shared/sandbox'
 import type { LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { commandEnv, createSandboxLauncher, runnerHiddenPaths, sandboxEnv, type LaunchOutcome } from '../sandbox-launcher.ts'
+import { COMMANDS_BASH_ENV, makeToolFolders, toolFolders } from '../tool-folders.ts'
 
 const dropped = new Set(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN'])
 const rules = { dropped, workspaceSecrets: () => ({ NPM_TOKEN: 'npm-secret', STRIPE_KEY: 'sk_test_x', ANTHROPIC_API_KEY: 'never-from-secrets', NEXGILE_RUNNER_X: 'never' }) }
@@ -38,6 +39,17 @@ describe('commandEnv', () => {
     })
   })
 
+  it('lets commands write the tool folders of the home folder, not the home folder, and names the file their bash reads first', () => {
+    const paths = { dataDir: '/data', configDir: '/data/config', homeDir: '/data/home', workspaceRoot: '/data/workspace', gitCredentialSocket: '/run/nexgile/git-credentials.sock', toolFolders: toolFolders('/data/home'), bashEnvFile: COMMANDS_BASH_ENV }
+    const env = sandboxEnv(paths)
+    const binds = env.NEXGILE_SANDBOX_EXTRA_BINDS!.split(':')
+    expect(binds).toContain('/run/nexgile/git-credentials.sock')
+    for (const folder of ['.npm', '.gradle', '.m2', '.cargo', 'go', '.local/bin']) expect(binds).toContain(`/data/home/${folder}`)
+    // What a program of the runner reads outside a sandbox stays out of a command's reach
+    for (const kept of ['', '/.config', '/.local', '/.local/lib', '/.claude', '/.nexgile', '/.ssh', '/.pi', '/.terminal']) expect(binds).not.toContain(`/data/home${kept}`)
+    expect(env.NEXGILE_SANDBOX_BASH_ENV).toBe('/opt/nexgile/etc/commands.sh')
+  })
+
   it('leaves out token files inside a hidden folder, so the folder looks empty in the sandbox (break-out check 17)', () => {
     const paths = { dataDir: '/data', configDir: '/data/config', homeDir: '/data/home', workspaceRoot: '/data/workspace', tokenFiles: ['/run/nexgile-bootstrap/runner-credential', '/run/nexgile-bootstrap/dev-token', '/run/nexgile-dev/token', '/run/nexgile-bootstrapped', '/srv/dev-token'] }
     const hidden = runnerHiddenPaths(paths)
@@ -45,6 +57,25 @@ describe('commandEnv', () => {
     expect(hidden).toContain('/run/nexgile-bootstrap')
     expect(hidden).toContain('/run/nexgile-bootstrapped')
     expect(hidden).toContain('/srv/dev-token')
+  })
+})
+
+describe('makeToolFolders', () => {
+  it('makes what is missing, keeps what is there, and goes on after one that cannot be made', () => {
+    const home = mkdtempSync('/tmp/nx-tool-folders-')
+    try {
+      writeFileSync(join(home, '.gradle'), 'a file in its place')
+      mkdirSync(join(home, '.m2'))
+      writeFileSync(join(home, '.m2', 'kept'), 'x')
+      const failed: string[] = []
+      makeToolFolders(home, folder => failed.push(folder))
+      makeToolFolders(home, () => {})
+      expect(failed).toEqual([join(home, '.gradle')])
+      expect(existsSync(join(home, '.m2', 'kept'))).toBe(true)
+      expect(toolFolders(home).every(folder => existsSync(folder))).toBe(true)
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
   })
 })
 

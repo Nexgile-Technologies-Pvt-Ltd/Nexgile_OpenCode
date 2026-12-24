@@ -16,6 +16,7 @@ import {
   checkHostLines,
   hostFault,
   hostsOf,
+  BUILD_PRESETS,
   NETWORK_PRESETS,
   networkControls,
   presetListed,
@@ -106,6 +107,19 @@ describe('presets for the built-in sources', () => {
     expect(addPreset('api.example.com\nwww.googleapis.com\n\n', google)).toBe('api.example.com\nwww.googleapis.com\naccounts.google.com\noauth2.googleapis.com')
     expect(presetListed('slack.com', NETWORK_PRESETS[2]!)).toBe(true)
     expect(addPreset('slack.com', NETWORK_PRESETS[2]!)).toBe('slack.com')
+  })
+})
+
+describe('presets to build code', () => {
+  test('name hosts that can be listed and that no workspace reaches without them', () => {
+    expect(BUILD_PRESETS.map(preset => preset.id)).toEqual(['java', 'dotnet', 'go', 'rust', 'php', 'ruby', 'conda'])
+    for (const preset of BUILD_PRESETS) {
+      for (const host of preset.hosts) {
+        expect(hostFault(host)).toBeUndefined()
+        expect(BUILT_IN_HOSTS).not.toContain(host)
+      }
+      expect(checkHostLines(addPreset('', preset)).filter(entry => entry.fault)).toEqual([])
+    }
   })
 })
 

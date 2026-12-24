@@ -124,7 +124,23 @@ const PROXY_VARS = [
   'GLOBAL_AGENT_HTTP_PROXY', 'GLOBAL_AGENT_HTTPS_PROXY',
 ];
 
-export function proxyEnv(url: string): Record<string, string> {
+/**
+ * Java reads none of the variables below, so Gradle, Maven and every Java program found no way out of a sandbox. These
+ * options are read by each JVM at its start; the last one makes Maven's own HTTP client use them. What the command had
+ * already is kept, and wins where it names the same option (the last one counts).
+ */
+export function javaProxyOptions(url: string, inherited = ''): string {
+  const { hostname, port } = new URL(url);
+  return [
+    ...['http', 'https'].flatMap(scheme => [`-D${scheme}.proxyHost=${hostname}`, `-D${scheme}.proxyPort=${port}`]),
+    '-Dhttp.nonProxyHosts=localhost|127.*|[::1]',
+    '-Daether.transport.http.useSystemProperties=true',
+    '-Daether.connector.http.useSystemProperties=true',
+    inherited,
+  ].filter(Boolean).join(' ');
+}
+
+export function proxyEnv(url: string, inherited: Readonly<Record<string, string | undefined>> = process.env): Record<string, string> {
   const noProxy = 'localhost,127.0.0.1,::1';
   return {
     HTTP_PROXY: url, HTTPS_PROXY: url, http_proxy: url, https_proxy: url,
@@ -134,6 +150,7 @@ export function proxyEnv(url: string): Record<string, string> {
     NO_PROXY: noProxy, no_proxy: noProxy,
     // Node 24+ fetch and https follow HTTP(S)_PROXY with this set
     NODE_USE_ENV_PROXY: '1',
+    JAVA_TOOL_OPTIONS: javaProxyOptions(url, inherited.JAVA_TOOL_OPTIONS),
     // Lets tools and the agent see that they are sandboxed
     NEXGILE_SANDBOX_NETWORK: 'limited',
   };
