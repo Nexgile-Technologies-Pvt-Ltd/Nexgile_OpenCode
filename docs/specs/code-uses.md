@@ -38,8 +38,13 @@ it, also when another program calls it. `REPRO` of `IDCAMS`, the sort and the us
 program the `DISP` counts.
 
 A class that stands for a table uses it, although no SQL names the table: `[Table("orders")]` of C#, `@Table(name = "orders")` of
-Java and Kotlin, `@Entity('orders')` of TypeScript, `__tablename__` and `db_table` of Python. The code that works with the class
-follows as a use through it.
+Java and Kotlin, `@TableName("orders")` of MyBatis-Plus, `@Entity('orders')` of TypeScript, `__tablename__` and `db_table` of
+Python. The code that works with the class follows as a use through it.
+
+A Java system with **MyBatis** or iBATIS keeps its SQL in XML files, or in annotations such as `@Select("…")`. Each statement is
+listed as code that changes or reads the table, at the line that names it, and the Java that runs the statement follows as a use
+through it. A fragment (`<include>`) counts for the statement that includes it, for a column too, and so does every branch of
+an `<if>`. A table's name that is only known when the program runs (`order_${year}`) is not found.
 
 What a **Protobuf** file declares is used through the code that is made of it, in each language another. Type the name of a
 message, an enumeration, one of its values (`net.Subscription.State.ACTIVE`), a service or a routine, or the path of the file:
@@ -92,8 +97,8 @@ large repository takes longer; the page says how many files are read.
 
 ## What it does not find
 
-- SQL that a program puts together while it runs, and SQL inside a string of a TypeScript, Java or C# program. So of a table
-  without uses the page says that none were found, not that there are none.
+- SQL that a program puts together while it runs, and SQL inside a string of a TypeScript, Java or C# program, except in the
+  annotations of MyBatis. So of a table without uses the page says that none were found, not that there are none.
 - A class whose table only its name or a configuration in code says (`ToTable("orders")`).
 - A word inside a text, such as the name of a header or of an event, and a file of settings, such as `things.conf`.
   [Ask the agent](ask-the-agent.md) for those: it searches the text of the files.

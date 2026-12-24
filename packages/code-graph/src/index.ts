@@ -20,11 +20,13 @@ export const ENGINE: {
   sha256: string
   bytes: number
 } = engine
+/** Raised whenever the helper adds other links to a graph than before (`host/mappers.cjs`): they come with a build. */
+const LINKS_VERSION = 1
 /**
  * Which graphs this engine can update. The engine raises its extraction version whenever a new one reads code
  * differently, and migrates the database's schema by itself, so an engine update without that keeps every graph.
  */
-export const ENGINE_ID = `nxgraph-${engine.extractionVersion}`
+export const ENGINE_ID = `nxgraph-${engine.extractionVersion}.${LINKS_VERSION}`
 
 /** The lowest Node.js with `node:sqlite`, and the first the engine does not run on. */
 export const MIN_NODE = { major: 22, minor: 5 } as const

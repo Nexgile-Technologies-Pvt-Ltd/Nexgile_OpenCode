@@ -119,6 +119,14 @@ the calls from one COBOL, PL/I or RPG program to another of the same language (C
 extension is read as what its first 40 lines say it is. A call into another language, such as COBOL that calls RPG, has no
 link; assembler, CL and the maps of screens are not in the graph. SQL inside a string of a TypeScript program has none.
 
+**MyBatis.** The engine has the statements of a mapper file (`OrderMapper.xml`) and which Java method runs which, but does not look into
+their SQL. `host/mappers.cjs` does, at the end of each build, with the engine's own scanner of SQL: it writes `reads` and `writes` links
+into the graph, from the statement, or from the method of an interface that has the SQL in `@Select`, `@Insert`, `@Update` or
+`@Delete`, to the table. So the agent's tools and every question below have them. It puts a statement together as MyBatis does it
+(`<include>`, `<where>`, `<set>`, `<trim>`, `<foreach>`) and leaves out names with `${…}` in them, except where only the
+schema is one. All these links are made anew with each build. `LINKS_VERSION` in `src/index.ts` is raised when it finds other
+links than before: every graph is then built again once.
+
 ### Endings the engine does not know
 
 The engine reads files by their ending. The build tells it more of them (`endings` of the request, `graphEndings()` of the

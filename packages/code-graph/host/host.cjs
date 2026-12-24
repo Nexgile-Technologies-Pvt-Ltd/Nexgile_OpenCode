@@ -36,6 +36,7 @@ const { randomBytes } = require('node:crypto')
 const { Worker, isMainThread, workerData } = require('node:worker_threads')
 const { flagsOf } = require('./flags.cjs')
 const { jobsOf } = require('./jobs.cjs')
+const { linkMappers } = require('./mappers.cjs')
 const { reachOf } = require('./reach.cjs')
 const { settingsOf } = require('./settings.cjs')
 const { unusedOf } = require('./unused.cjs')
@@ -247,6 +248,7 @@ async function build(request) {
     const stats = graph.getStats()
     graph.close()
     graph = null
+    const links = changed ? addLinks(database, root, folder) : stats.edgeCount
 
     const base = {
       engineId,
@@ -254,7 +256,7 @@ async function build(request) {
       commit,
       files: stats.fileCount,
       symbols: stats.nodeCount,
-      links: stats.edgeCount,
+      links,
       checkedAt: Date.now(),
     }
     if (!changed) {
@@ -298,6 +300,23 @@ function tellEndings(folder, endings) {
       told.set(root, tab === undefined || salesforce ? rest : { ...rest, '.tab': tab })
     }
     return { ...told.get(root), ...own(root) }
+  }
+}
+
+/** Adds what the engine has no links for (`mappers.cjs`) and answers how many links the graph has then. */
+function addLinks(file, root, folder) {
+  const { DatabaseSync } = require('node:sqlite')
+  const part = name => require(path.join(folder, 'dist', 'extraction', name))
+  const db = new DatabaseSync(file)
+  try {
+    linkMappers(db, root, {
+      maskSql: part('languages/sql.js').maskSql,
+      scanSqlBatchStatement: part('cobol-sql.js').scanSqlBatchStatement,
+      stripXmlComments: part('mybatis-extractor.js').MyBatisExtractor.stripXmlComments,
+    })
+    return Number(db.prepare('SELECT count(*) AS links FROM edges').get().links)
+  } finally {
+    db.close()
   }
 }
 

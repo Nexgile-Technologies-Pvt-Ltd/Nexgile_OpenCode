@@ -16,9 +16,9 @@
  * The engine knows a table's columns but not who uses one. For a column the answer is the table's, narrowed to the code
  * whose own lines hold the column's name (`column`, with `without` for how many hold it not): found by name, not by link.
  *
- * A class that stands for a table (`[Table("orders")]`, `@Table(name = "orders")`, `@Entity('orders')`, `__tablename__ =
- * "orders"`) uses it, and what uses the class does through it. The engine keeps that a class has such a mark and on which
- * line, not what it says: the line is read.
+ * A class that stands for a table (`[Table("orders")]`, `@Table(name = "orders")`, `@TableName("orders")`,
+ * `@Entity('orders')`, `__tablename__ = "orders"`) uses it, and what uses the class does through it. The engine keeps
+ * that a class has such a mark and on which line, not what it says: the line is read.
  *
  * A topic or a queue that messages go through is a thing too. It is in no file, so it is answered without one.
  *
@@ -63,7 +63,7 @@ const MAX_READ_FILES = 2_000
 const MAX_READ_BYTES = 4 * 1024 * 1024
 const MAX_READ_MS = 2_000
 /** Marks and names that say which table a class stands for, and how many of them are read. */
-const TABLE_MARKS = ['TableAttribute', 'Table', 'Entity']
+const TABLE_MARKS = ['TableAttribute', 'Table', 'TableName', 'Entity']
 const TABLE_LIBRARIES = ['django', 'sqlalchemy', 'sqlmodel', 'flask_sqlalchemy']
 const MAX_MARKS = 5_000
 /** How many lines a mark may go over. */
@@ -109,9 +109,9 @@ function tableOfMark(text, language) {
   const quoted = String.raw`["'\u0060]([^"'\u0060\n]{1,200})["'\u0060]`
   const said = (pattern, from = text) => new RegExp(pattern, 's').exec(from)?.[1] ?? null
   if (language === 'python') return named(said(String.raw`^\s*(?:__tablename__|db_table)\s*(?::[^=\n]*)?=\s*` + quoted))
-  const inside = said(String.raw`^[\s\[@\w.:]*?\b(?:Table|TableAttribute|Entity)\s*\((.*?)\)`)
+  const inside = said(String.raw`^[\s\[@\w.:]*?\b(?:Table|TableAttribute|TableName|Entity)\s*\((.*?)\)`)
   if (inside === null) return null
-  const name = said(String.raw`^\s*` + quoted, inside) ?? said(String.raw`\bname\s*[:=]\s*` + quoted, inside)
+  const name = said(String.raw`^\s*` + quoted, inside) ?? said(String.raw`\b(?:name|value)\s*[:=]\s*` + quoted, inside)
   return named(name, said(String.raw`\b[sS]chema\s*[:=]\s*` + quoted, inside))
 
   function named(name, schema = null) {
@@ -444,16 +444,35 @@ function reader({ graph, db }, view, hiddenFiles) {
     const word = new RegExp(`(?<![\\w$#@])${escaped}(?![\\w$#@])`, 'i')
     // In COBOL a hyphen is a letter: WS-SALARY is not SALARY
     const cobolWord = new RegExp(`(?<![\\w$#@-])${escaped}(?![\\w$#@-])`, 'i')
+    /** The fragments of SQL that a statement of MyBatis includes, over all steps: its text is theirs too. */
+    const included = node => {
+      const all = new Set()
+      for (let level = [node.id]; level.length > 0 && all.size < MAX_WRITTEN;) {
+        level = graph.getOutgoingEdgesFrom(level, ['references']).map(link => link.target).filter(id => !all.has(id))
+        for (const id of level) all.add(id)
+      }
+      return nodesOf(all).filter(one => seen(one) && one.language === 'xml' && one.signature === '<sql>')
+    }
+    const ownLine = (node, near) => {
+      const lines = linesOf(node.filePath)
+      if (!lines) return null
+      const from = node.kind === 'file' ? 0 : node.startLine - 1
+      const to = Math.min(lines.length, node.kind === 'file' ? lines.length : Math.max(node.endLine, node.startLine))
+      const test = node.language === 'cobol' ? cobolWord : word
+      const first = (start, end) => { for (let at = start; at < end; at++) if (test.test(lines[at])) return at + 1; return null }
+      return first(Math.max(from, near - 1), to) ?? first(from, Math.min(near - 1, to))
+    }
     return {
-      /** The line of `node` that names it: the first at or after `near`, else the first of all; null for none. */
+      /** The line of `node` that names it: the first at or after `near`, else the first of all, else one it includes; null for none. */
       line(node, near) {
-        const lines = linesOf(node.filePath)
-        if (!lines) return null
-        const from = node.kind === 'file' ? 0 : node.startLine - 1
-        const to = Math.min(lines.length, node.kind === 'file' ? lines.length : Math.max(node.endLine, node.startLine))
-        const test = node.language === 'cobol' ? cobolWord : word
-        const first = (start, end) => { for (let at = start; at < end; at++) if (test.test(lines[at])) return at + 1; return null }
-        return first(Math.max(from, near - 1), to) ?? first(from, Math.min(near - 1, to))
+        const own = ownLine(node, near)
+        if (own !== null || node.language !== 'xml' || node.kind !== 'method') return own
+        for (const fragment of included(node)) {
+          const line = ownLine(fragment, fragment.startLine)
+          // The line of another file would be read as one of this file
+          if (line !== null) return fragment.filePath === node.filePath ? line : node.startLine
+        }
+        return null
       },
       get cut() { return cut },
     }
