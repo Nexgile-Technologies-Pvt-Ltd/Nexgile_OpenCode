@@ -45,6 +45,7 @@ import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { TypedTextTrans } from '@/components/ui/typed-text-trans'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { SettingsPage, SettingsSection } from '@/components/settings'
@@ -600,7 +601,7 @@ export default function ModesSettingsPage() {
           <p className="m-0 mb-2 text-label-sm text-secondary">{t('prompts.customInstructions.description', { modeName: current.name })}</p>
           <CommitField multiline rows={10} value={current.customInstructions ?? ''} onCommit={value => saveField('customInstructions', value)} testId={`${slug}-custom-instructions-textarea`} ariaLabel={t('prompts.customInstructions.title')} />
           <p className="m-0 mt-1.5 text-caption text-tertiary" data-testid="mode-rules-hint">
-            <Trans
+            <TypedTextTrans
               i18nKey="prompts.customInstructions.loadFromFile"
               values={{ mode: current.name, slug }}
               components={{
