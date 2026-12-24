@@ -258,7 +258,7 @@ export function resolveSandboxSettings(stored: unknown, env: NodeJS.ProcessEnv =
 export class SandboxSettingsLockedError extends Error {
   readonly fields: string[];
   constructor(fields: string[]) {
-    super(`The cloud always runs agent commands in the sandbox, so ${fields.join(', ')} cannot be changed here.`);
+    super('The cloud always runs agent commands and local MCP servers in the sandbox: this cannot be changed here.');
     this.name = 'SandboxSettingsLockedError';
     this.fields = fields;
   }

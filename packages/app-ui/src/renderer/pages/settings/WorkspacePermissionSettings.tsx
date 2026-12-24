@@ -40,7 +40,7 @@ export function WorkspacePermissionSettings({ workspaceId }: { workspaceId: stri
       setSettings(previous => previous ? { ...previous, [key]: value } : previous)
       window.dispatchEvent(new CustomEvent(WORKSPACE_SETTINGS_CHANGED_EVENT, { detail: { workspaceId } }))
     } catch (error) {
-      toast.error(t('settings.workspace.failedToSave', { setting: key }), {
+      toast.error(t('settings.workspace.failedToSave', { setting: t(key === 'permissionMode' ? 'settings.permissions.newChatDefaultMode' : 'settings.workspace.modeCycling') }), {
         description: error instanceof Error ? error.message : String(error),
       })
     } finally {

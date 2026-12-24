@@ -5,7 +5,9 @@
  * network policy (blocked / limited / open) and the allow-list, and shows
  * whether a sandbox is actually available on this computer. Commands read
  * these settings before each run, so changes apply to the next command.
- * In a cloud workspace only its owner may change them: everybody else sees them, turned off.
+ * In a cloud workspace only its owner may change them: everybody else sees them, turned off. There the sandbox is
+ * always on and the network at most limited to the hosts the workspace may reach, so what the runner would not take
+ * is not offered.
  */
 
 import * as React from 'react'
@@ -33,6 +35,22 @@ function backendName(backend: SandboxStatus['backend']): string {
   return ''
 }
 
+/** The host of an entry as a person types it: an address counts as its host. */
+function hostOf(entry: string): string {
+  return entry.toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/[/:?#].*$/, '')
+}
+
+/** The entries that were typed and are not among the saved ones: no host name, or a host the workspace may not reach. */
+export function domainsNotAdded(typed: readonly string[], saved: readonly string[]): string[] {
+  const kept = new Set(saved.map(domain => domain.toLowerCase()))
+  return [...new Set(typed)].filter(entry => !kept.has(entry.toLowerCase()) && !kept.has(hostOf(entry)))
+}
+
+/** What the network of agent commands can be set to: the runner keeps a cloud workspace at most limited. */
+export function networkModes(inCloud: boolean): NetworkMode[] {
+  return inCloud ? ['blocked', 'limited'] : ['blocked', 'limited', 'open']
+}
+
 export function SandboxSettingsSection() {
   const { t } = useTranslation()
   const [settings, setSettings] = React.useState<SandboxSettings | null>(null)
@@ -54,6 +72,8 @@ export function SandboxSettingsSection() {
   const { isMethodAvailable, kind } = useHostCapabilities()
   const available = isMethodAvailable('getSandboxSettings')
   const readOnly = !useRoleAllows(RPC_CHANNELS.sandbox.SET_SETTINGS)
+  const inCloud = kind === 'web'
+  const alwaysOn = readOnly || inCloud
 
   React.useEffect(() => {
     if (!available || typeof window.electronAPI?.getSandboxSettings !== 'function') return
@@ -72,7 +92,15 @@ export function SandboxSettingsSection() {
       const saved = await window.electronAPI.setSandboxSettings(patch)
       if (saved) {
         setSettings(saved)
-        if (patch.allowedDomains) setDomainsText(saved.allowedDomains.join('\n'))
+        if (patch.allowedDomains) {
+          setDomainsText(saved.allowedDomains.join('\n'))
+          const left = domainsNotAdded(patch.allowedDomains, saved.allowedDomains)
+          if (left.length > 0) {
+            toast.warning(t('settings.sandbox.domainsNotAdded', { count: left.length, hosts: left.slice(0, 5).join(', ') }), {
+              description: t(inCloud ? 'settings.sandbox.domainsNotAddedCloudDesc' : 'settings.sandbox.domainsNotAddedDesc'),
+            })
+          }
+        }
       }
       await refreshStatus()
     } catch (error) {
@@ -80,7 +108,7 @@ export function SandboxSettingsSection() {
       setSettings(before)
       toast.error(t('settings.sandbox.saveFailed'), { description: error instanceof Error ? error.message : String(error) })
     }
-  }, [refreshStatus, settings, t])
+  }, [inCloud, refreshStatus, settings, t])
 
   if (!settings) return null
 
@@ -93,13 +121,13 @@ export function SandboxSettingsSection() {
       : t('settings.sandbox.statusOff')
 
   return (
-    <SettingsSection title={t('settings.sandbox.title')} description={t(kind === 'web' ? 'settings.sandbox.descriptionCloud' : 'settings.sandbox.description')}>
+    <SettingsSection title={t('settings.sandbox.title')} description={t(inCloud ? 'settings.sandbox.descriptionCloud' : 'settings.sandbox.description')}>
       <SettingsCard>
         <SettingsToggle
           label={t('settings.sandbox.enabled')}
           description={t('settings.sandbox.enabledDesc')}
           checked={settings.enabled}
-          disabled={readOnly}
+          disabled={alwaysOn}
           onCheckedChange={(enabled) => { void update({ enabled }) }}
         />
         <SettingsRow label={t('settings.sandbox.status')} description={status?.reason}>
@@ -116,11 +144,7 @@ export function SandboxSettingsSection() {
           <SettingsSegmentedControl<NetworkMode>
             value={settings.network}
             onValueChange={(network) => { void update({ network }) }}
-            options={[
-              { value: 'blocked', label: t('settings.sandbox.network.blocked'), disabled: readOnly },
-              { value: 'limited', label: t('settings.sandbox.network.limited'), disabled: readOnly },
-              { value: 'open', label: t('settings.sandbox.network.open'), disabled: readOnly },
-            ]}
+            options={networkModes(inCloud).map(value => ({ value, label: t(`settings.sandbox.network.${value}`), disabled: readOnly }))}
           />
         </SettingsRow>
         {settings.network === 'limited' && (
@@ -153,14 +177,14 @@ export function SandboxSettingsSection() {
           label={t('settings.sandbox.mcpServers')}
           description={t('settings.sandbox.mcpServersDesc')}
           checked={settings.mcpServers}
-          disabled={readOnly}
+          disabled={alwaysOn}
           onCheckedChange={(mcpServers) => { void update({ mcpServers }) }}
         />
         <SettingsToggle
           label={t('settings.sandbox.requireSandbox')}
           description={t('settings.sandbox.requireSandboxDesc')}
           checked={settings.requireSandbox}
-          disabled={readOnly}
+          disabled={alwaysOn}
           onCheckedChange={(requireSandbox) => { void update({ requireSandbox }) }}
         />
       </SettingsCard>

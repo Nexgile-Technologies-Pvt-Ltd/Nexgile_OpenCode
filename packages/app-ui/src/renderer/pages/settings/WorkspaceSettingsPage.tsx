@@ -47,6 +47,16 @@ export const meta: DetailsPageMeta = {
 // Main Component
 // ============================================
 
+/** The settings this page saves, by the words the person reads there. */
+const SETTING_LABELS: Partial<Record<keyof WorkspaceSettings, string>> = {
+  name: 'common.name',
+  workingDirectory: 'settings.workspace.defaultWorkingDir',
+  codingMode: 'settings.workspace.codingModeDefault',
+  workflowsEnabled: 'settings.workspace.useWorkflows',
+  localMcpEnabled: 'settings.workspace.localMcpServers',
+  enabledSourceSlugs: 'settings.workspace.defaultSources',
+}
+
 export default function WorkspaceSettingsPage() {
   const { t } = useTranslation()
 
@@ -167,7 +177,8 @@ export default function WorkspaceSettingsPage() {
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Unknown error'
         console.error(`Failed to save ${String(key)}:`, error)
-        toast.error(t("settings.workspace.failedToSave", { setting: String(key) }), {
+        const label = SETTING_LABELS[key]
+        toast.error(t("settings.workspace.failedToSave", { setting: label ? t(label) : String(key) }), {
           description: message,
         })
         return false

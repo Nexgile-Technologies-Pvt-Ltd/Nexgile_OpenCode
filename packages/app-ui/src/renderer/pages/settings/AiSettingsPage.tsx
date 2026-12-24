@@ -823,7 +823,7 @@ function ChatStartersSection({ workspaceId, onSettingsChange }: ChatStartersSect
       return true
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Unknown error'
-      toast.error(t("toast.failedToSaveSetting", { setting: 'chat starters' }), { description: msg })
+      toast.error(t("toast.failedToSaveSetting", { setting: t('settings.ai.chatStarters.title') }), { description: msg })
       return false
     } finally {
       setSaving(false)

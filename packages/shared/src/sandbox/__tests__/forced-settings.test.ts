@@ -123,7 +123,7 @@ describe('lockedSandboxFieldsIn', () => {
     expect(lockedSandboxFieldsIn({ enabled: true, requireSandbox: true, mcpServers: true }, FORCED)).toEqual([])
     expect(lockedSandboxFieldsIn({ network: 'open', allowedDomains: ['x.com'] }, FORCED)).toEqual([])
     const error = new SandboxSettingsLockedError(['enabled', 'mcpServers'])
-    expect(error.message).toBe('The cloud always runs agent commands in the sandbox, so enabled, mcpServers cannot be changed here.')
+    expect(error.message).toBe('The cloud always runs agent commands and local MCP servers in the sandbox: this cannot be changed here.')
     expect(error.fields).toEqual(['enabled', 'mcpServers'])
   })
 })
