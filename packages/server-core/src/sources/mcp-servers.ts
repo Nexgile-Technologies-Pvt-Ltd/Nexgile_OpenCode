@@ -80,6 +80,8 @@ export interface McpServersServiceOptions {
   onChanged?: (workspaceRootPath: string) => void
   /** Sessions must pick up a changed source list (the switch, Delete, Enable MCP Servers). */
   reloadSessions?: (workspaceRootPath: string | null) => Promise<void>
+  /** How long Start and Refresh wait for a server before they answer (tests shorten it). */
+  answerWithinMs?: number
 }
 
 const key = (root: string, slug: string) => `${root}\u0000${slug}`
@@ -143,6 +145,9 @@ function editableFileOf(source: LoadedSource): { path: string; name: string; pro
   return null
 }
 
+/** A server may take a minute to start or to fail, and a request of the app ends after 30 seconds. */
+const ANSWER_WITHIN_MS = 15_000
+
 export class McpServersService {
   private readonly log: Logger
   private readonly onChanged: (workspaceRootPath: string) => void
@@ -155,11 +160,13 @@ export class McpServersService {
   private readonly ownPools = new Map<string, McpClientPool>()
   private previousObserver: McpPoolObserver | null = null
   private installed = false
+  private readonly answerWithinMs: number
 
   constructor(options: McpServersServiceOptions = {}) {
     this.log = options.log ?? createScopedLogger(CONSOLE_LOGGER, 'mcp-servers')
     this.onChanged = options.onChanged ?? (() => {})
     this.reloadSessions = options.reloadSessions ?? (async () => {})
+    this.answerWithinMs = options.answerWithinMs ?? ANSWER_WITHIN_MS
   }
 
   /** Start watching every MCP pool of this process. */
@@ -451,14 +458,26 @@ export class McpServersService {
 
   /**
    * Refresh MCP Servers: read the mcp.json files again and restart every server that is running
-   * or failed. Servers that only have cached tools stay idle: they start on first use.
+   * or failed. Servers that only have cached tools stay idle: they start on first use. A server
+   * that takes long goes on starting, and its row says how that ends.
    */
   async refresh(workspaceRootPath: string, projectRoot: string): Promise<void> {
     syncMcpJsonSources(workspaceRootPath)
     const view = this.list(workspaceRootPath, projectRoot)
     const restart = view.servers.filter(s => s.status === 'connected' || s.status === 'disconnected')
-    await Promise.all(restart.map(s => this.start(workspaceRootPath, s.slug)))
+    await this.answerSoon(Promise.all(restart.map(s => this.start(workspaceRootPath, s.slug))), [])
     this.onChanged(workspaceRootPath)
+  }
+
+  /** Start for the row's button: its failure, or `ok` while a slow server still starts ("Connecting" in its row). */
+  startForRow(workspaceRootPath: string, slug: string): Promise<McpServerActionResult> {
+    return this.answerSoon(this.start(workspaceRootPath, slug), { ok: true })
+  }
+
+  private answerSoon<T>(work: Promise<T>, meanwhile: T): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const soon = new Promise<T>(resolve => { timer = setTimeout(() => resolve(meanwhile), this.answerWithinMs) })
+    return Promise.race([work, soon]).finally(() => clearTimeout(timer))
   }
 
   /** Enable MCP Servers: off stops the page's servers and drops every MCP server from sessions. */

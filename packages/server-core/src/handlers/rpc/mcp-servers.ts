@@ -120,7 +120,7 @@ export function registerMcpServersHandlers(server: RpcServer, deps: HandlerDeps)
 
   server.handle(RPC_CHANNELS.mcpConfig.SERVER_START, async (_ctx, workspaceId: string, slug: string): Promise<McpServerActionResult> => {
     const workspace = requireWorkspace(workspaceId)
-    return svc.start(workspace.rootPath, requireSlug(slug))
+    return svc.startForRow(workspace.rootPath, requireSlug(slug))
   })
 
   server.handle(RPC_CHANNELS.mcpConfig.SERVER_SET_ENABLED, async (_ctx, workspaceId: string, slug: string, enabled: boolean): Promise<McpServerActionResult> => {

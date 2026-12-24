@@ -233,6 +233,29 @@ describe('McpServersService', () => {
     expect(rowOf('docs').status).toBe('connected')
     expect(rowOf('idle').status).toBe('cached')
   }, 30_000)
+
+  it('Refresh and Start answer while a slow server still starts; its row says how that ended (#1113)', async () => {
+    const quick = new McpServersService({ answerWithinMs: 50 })
+    quick.install()
+    try {
+      // Says nothing for a moment, then ends: as a server that never answers, in less time
+      writeWorkspaceMcp({ slow: { command: 'node', args: ['-e', 'setTimeout(() => process.exit(1), 700)'] } })
+      const row = () => quick.list(workspace, tmp).servers.find(s => s.slug === 'slow')!
+      const settled = async () => { while (row().status === 'connecting') await Bun.sleep(20) }
+
+      expect(await quick.startForRow(workspace, 'slow')).toEqual({ ok: true })
+      expect(row().status).toBe('connecting')
+      await settled()
+      expect(row()).toMatchObject({ status: 'disconnected', error: expect.any(String) })
+
+      await quick.refresh(workspace, tmp)
+      expect(row().status).toBe('connecting')
+      await settled()
+      expect(row().status).toBe('disconnected')
+    } finally {
+      await quick.dispose()
+    }
+  }, 30_000)
 })
 
 describe('McpServersService server detail (MCP-05)', () => {
