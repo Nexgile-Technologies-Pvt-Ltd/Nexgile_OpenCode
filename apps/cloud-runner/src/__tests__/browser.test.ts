@@ -304,7 +304,7 @@ describe('the browser proxy and the gateway', () => {
     await until(() => network.network.upstreamRefusal!('blocked.test') !== null)
     const kept = network.network.upstreamRefusal!('BLOCKED.test')!
     expect(kept).toMatchObject({ allowed: false, reason: 'not_allowed' })
-    if (!kept.allowed) expect(kept.message).toBe('blocked.test is not on this workspace\'s allow-list, so the network gateway refused it (403 not_allowed). Ask the workspace owner to add it, or open a site that is on the list.')
+    if (!kept.allowed) expect(kept.message).toBe('blocked.test is not on this workspace\'s allow-list, so the network gateway refused it (403 not_allowed). Ask an organisation admin to allow it in Settings > Network access, or open a site that is on the list.')
     expect(network.network.upstreamRefusal!('shop.test')).toBeNull()
     expect(metrics.snapshot().refused).toEqual({ not_allowed: 1 })
     const line = lines.find(l => l.includes(' runner.browser_refused '))!

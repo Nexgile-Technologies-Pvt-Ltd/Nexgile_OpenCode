@@ -247,7 +247,9 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
       // Not `expect(…).rejects`: while Bun 1.4.4 waits on it, Playwright's calls to Chromium (the first navigation
       // opens the page) answer only about once a second, and the test runs out of time
       const failed = await manager.navigate(id, `http://127.0.0.1:${closed}/`).then(() => null, (error: Error) => error)
-      expect(failed?.message).toMatch(/ERR_CONNECTION_REFUSED/)
+      expect(failed?.message).toBe(`127.0.0.1:${closed} refused the connection: nothing answers at this address now (net::ERR_CONNECTION_REFUSED).`)
+      // The address bar keeps the address that was tried, not chrome-error://chromewebdata/
+      expect(manager.getInstance(id)?.currentUrl).toBe(`http://127.0.0.1:${closed}/`)
       expect(await manager.navigate(id, `${origin}/second`)).toEqual({ url: `${origin}/second`, title: 'Second' })
     }
     manager.destroyForSession('chat-error-page')

@@ -217,7 +217,7 @@ describe.skipIf(!probe.available)('the runner\'s browser host on Chromium (RUN-0
 
   step('a page the gateway refuses fails in the gateway\'s words, by plain HTTP and by CONNECT', async () => {
     const id = await host.manager.createForSessionAsync('chat-1')
-    const words = 'blocked.test is not on this workspace\'s allow-list, so the network gateway refused it (403 not_allowed). Ask the workspace owner to add it, or open a site that is on the list.'
+    const words = 'blocked.test is not on this workspace\'s allow-list, so the network gateway refused it (403 not_allowed). Ask an organisation admin to allow it in Settings > Network access, or open a site that is on the list.'
     await expect(host.manager.navigate(id, 'http://blocked.test/')).rejects.toThrow(words)
     await expect(host.manager.navigate(id, 'https://blocked.test/')).rejects.toThrow(words)
     expect(gateway.seen).toContainEqual({ method: 'CONNECT', target: 'blocked.test:443' })

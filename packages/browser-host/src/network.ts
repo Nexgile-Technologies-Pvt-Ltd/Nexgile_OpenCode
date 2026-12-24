@@ -174,7 +174,7 @@ export function gatewayRefusal(host: string, reason: string | null, status: numb
   switch (reason) {
     case 'not_allowed':
     case 'unauthorized':
-      return { allowed: false, reason: 'not_allowed', message: `${host} is not on this workspace's allow-list, so ${by} refused it (${status} ${reason}). Ask the workspace owner to add it, or open a site that is on the list.` }
+      return { allowed: false, reason: 'not_allowed', message: `${host} is not on this workspace's allow-list, so ${by} refused it (${status} ${reason}). Ask an organisation admin to allow it in Settings > Network access, or open a site that is on the list.` }
     case 'port':
       return { allowed: false, reason: 'port', message: `${host} is on the allow-list on other ports only: ${by} refused this port (${status} port).` }
     case 'private_address':

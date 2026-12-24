@@ -51,6 +51,7 @@ import {
   visibleCrop,
 } from '@nexgile/server-core/browser/page-picker'
 import type { SitePolicyDecision } from '@nexgile/shared/config/browser-site-policy'
+import { loadFailure } from '@nexgile/shared/utils/load-failure'
 import { typedHostAddress, typedSearchAddress } from '@nexgile/shared/utils/typed-address'
 import {
   getWorkspaceAllowedDirs,
@@ -341,31 +342,6 @@ function watchForErrorPage(page: import('playwright-core').Page): { settled: () 
     },
     dispose: () => { page.off('framenavigated', onCommit) },
   }
-}
-
-/** The network errors a person can do something about, in words. */
-const LOAD_ERRORS: ReadonlyArray<readonly [RegExp, (host: string) => string]> = [
-  [/^ERR_NAME_NOT_RESOLVED$/, host => `There is no site at ${host}: the name was not found`],
-  [/^ERR_CONNECTION_REFUSED$/, host => `${host} refused the connection: nothing answers at this address now`],
-  [/^ERR_(?:CONNECTION_)?TIMED_OUT$/, host => `${host} did not answer in time`],
-  [/^ERR_(?:CERT|SSL)_/, host => `${host} has no certificate that this browser trusts, so its page was not opened`],
-]
-
-/**
- * What a failed load says, to the person at the address bar and to the agent: Playwright's own text names its method and
- * its call log. The network error's name stays at the end. Null when the message names none.
- */
-export function loadErrorWords(message: string, url: string): string | null {
-  const code = /net::(ERR_[A-Z0-9_]+)/.exec(message)?.[1]
-  if (!code) return null
-  let host = url
-  try {
-    host = new URL(url).host || url
-  } catch {
-    // Named as it was given
-  }
-  const words = LOAD_ERRORS.find(([error]) => error.test(code))?.[1](host) ?? `${host} could not be opened`
-  return `${words} (net::${code}).`
 }
 
 function originOf(url: string): string {
@@ -1691,7 +1667,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       ownerSessionId: instance.ownerType === 'manual' ? null : instance.ownerSessionId,
       isVisible: false,
       title: instance.title,
-      currentUrl: instance.url,
+      currentUrl: instance.live?.failedAddress ?? instance.url,
     }
   }
 
@@ -2732,7 +2708,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
           const upstream = this.gatewaySaid(normalized)
           if (upstream) throw new Error(upstream)
         }
-        const words = loadErrorWords(message, normalized)
+        const words = loadFailure(normalized, message)
         if (words) throw new Error(words)
         throw error
       } finally {

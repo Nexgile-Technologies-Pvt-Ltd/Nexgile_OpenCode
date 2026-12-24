@@ -83,7 +83,7 @@ describe('the proxied network (RUN-06, the runner\'s modes)', () => {
 
 describe('the gateway\'s refusals in the agent\'s words (RUN-06)', () => {
   test('each reason names the host and what refused it, never a path', () => {
-    expect(gatewayRefusal('example.org', 'not_allowed', 403)).toEqual({ allowed: false, reason: 'not_allowed', message: 'example.org is not on this workspace\'s allow-list, so the network gateway refused it (403 not_allowed). Ask the workspace owner to add it, or open a site that is on the list.' })
+    expect(gatewayRefusal('example.org', 'not_allowed', 403)).toEqual({ allowed: false, reason: 'not_allowed', message: 'example.org is not on this workspace\'s allow-list, so the network gateway refused it (403 not_allowed). Ask an organisation admin to allow it in Settings > Network access, or open a site that is on the list.' })
     expect(gatewayRefusal('example.org', 'unauthorized', 407)).toMatchObject({ reason: 'not_allowed' })
     expect(gatewayRefusal('example.com', 'port', 403)).toMatchObject({ message: 'example.com is on the allow-list on other ports only: the network gateway refused this port (403 port).' })
     for (const reason of ['private_address', 'metadata']) {

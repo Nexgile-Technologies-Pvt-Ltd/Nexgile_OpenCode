@@ -73,6 +73,8 @@ mouse, keys and pastes back to the page when the browser is yours to use.
 
 ## Addresses inside the workspace
 
+When a page does not load, a message says why, and the address you tried stays in the address box.
+
 A dev server in the workspace listens on the runner, for example on `http://localhost:3000`. Clicking that address, in
 the terminal, in a chat or on a thread app's Open, opens it in the chat's Browser panel, where the runner's browser
 reaches the sandbox that runs the server. Where the runner has no Browser panel, a notice says the address is inside the

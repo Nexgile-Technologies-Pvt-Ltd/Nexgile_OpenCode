@@ -775,6 +775,14 @@ describe('BrowserPaneManager', () => {
     expect(instance.pageView.webContents.loadURL).toHaveBeenCalledWith('https://example.com')
   })
 
+  it('navigate opens this machine without https, and says in words why a page did not load', async () => {
+    manager.createInstance('nav-local')
+    const contents = (manager as any).instances.get('nav-local').pageView.webContents
+    contents.loadURL.mockImplementationOnce(async () => { throw new Error("ERR_CONNECTION_REFUSED (-102) loading 'http://localhost:3000/'") })
+    await expect(manager.navigate('nav-local', 'localhost:3000')).rejects.toThrow('localhost:3000 refused the connection: nothing answers at this address now')
+    expect(contents.loadURL).toHaveBeenCalledWith('http://localhost:3000')
+  })
+
   it('navigate treats plain text as search query', async () => {
     manager.createInstance('nav-2')
     await manager.navigate('nav-2', 'craft agents browser tools')
