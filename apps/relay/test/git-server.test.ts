@@ -235,6 +235,16 @@ describe('the repositories of the file', () => {
     expect(new Set(got.repositories.map((r) => r.externalId)).size).toBe(2)
   })
 
+  test('the lines that nothing was found for are named, whatever the letters; one of a group is found with any repository of it', async () => {
+    const lines = (...paths: string[]) => paths.map((path) => ({ path, push: false }))
+    answer = (path) => (path.startsWith('/api/v4/projects/Plant%2FControl') ? json({ id: 7, path_with_namespace: 'plant/control', visibility: 'private' }) : path.startsWith('/api/v4/user') ? json({ username: 'relay' }) : path.startsWith('/api/v4/groups/') ? json([]) : new Response('', { status: 404 }))
+    const gitlab = of({ kind: 'gitlab', repositories: lines('Plant/Control', 'plant/gone', 'tools/*') })
+    expect(gitlab.notFound((await gitlab.repositories(never)).repositories)).toEqual(['plant/gone', 'tools/*'])
+    answer = (path) => (path.startsWith('/team/app.git/') ? new Response('0000', { headers: { 'content-type': 'application/x-git-upload-pack-advertisement' } }) : new Response('', { status: 404 }))
+    const plain = of({ kind: 'generic', repositories: lines('team/app.git', 'team/gone') })
+    expect(plain.notFound((await plain.repositories(never)).repositories)).toEqual(['team/gone'])
+  })
+
   test('more than a list may have', async () => {
     answer = (path) => {
       if (path === '/api/v4/user') return json({ username: 'relay-bot' })

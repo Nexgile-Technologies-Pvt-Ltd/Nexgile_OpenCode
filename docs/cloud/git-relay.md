@@ -113,7 +113,8 @@ nexgile-relay check
 ```
 
 It says for each server whether it answers and takes the token, how many of the repositories in the file it has, and how many of them can be
-pushed to. Then start the relay again:
+pushed to. It names each line that it found nothing for, because of a mistake in the name or because the token does not reach it. Then
+start the relay again:
 `Restart-Service NexgileRelay` on Windows, `systemctl restart nexgile-relay` on Linux, `docker restart nexgile-relay` for the container.
 
 ## 4. Connect it in Nexgile

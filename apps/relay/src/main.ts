@@ -161,6 +161,11 @@ async function check({ config, sources, git, server }: Opened): Promise<number> 
     const push = repositories.filter((r) => r.push).length
     if (repositories.length === 0) wrong++
     say(repositories.length === 0 ? `Git server ${ref} (${one.name}): answers, and NONE of the repositories in the file is there.` : `Git server ${ref} (${one.name}): ${more ? 'more than ' : ''}${repositories.length} ${repositories.length === 1 ? 'repository' : 'repositories'}, ${push} of them can be pushed to.`)
+    // the server does not say which it is
+    const missing = more || repositories.length === 0 ? [] : found!.notFound(repositories)
+    if (missing.length === 0) continue
+    if (missing.some((path) => !path.endsWith('/*'))) wrong++
+    say(`Git server ${ref} (${one.name}): NOTHING FOUND for ${missing.join(', ')}. The name may have a mistake, or this account may not see it.`)
   }
   // without its directory a source is read, and nobody is told who may open its files
   for (const [name, { address }] of Object.entries(config.directories)) {

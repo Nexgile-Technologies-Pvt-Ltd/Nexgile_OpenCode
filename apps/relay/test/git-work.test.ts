@@ -66,6 +66,7 @@ function work(): GitWork {
     told: { ref: 'plant', name: 'Git of the plant', kind: 'gitlab', address: 'https://git.example.test', webhooks: false, list: 'a'.repeat(16) },
     check: async () => null,
     lists: () => true,
+    notFound: () => [],
     repositories: async () => ({ repositories: [], more: false, account: 'relay-bot' }),
     request: async (order: GitOrder, body: Uint8Array | Blob | null, signal: AbortSignal) => {
       given.push(body instanceof Blob ? await body.bytes() : body)

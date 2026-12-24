@@ -39,6 +39,8 @@ export interface GitServer {
   readonly told: Omit<RelayGitHost, 'problem'>
   check(signal: AbortSignal): Promise<GitProblem | null>
   repositories(signal: AbortSignal): Promise<RelayRepositories>
+  /** The lines of the file that none of `found` belongs to: a name with a mistake, a group with nothing in it, or what this account may not see. */
+  notFound(found: readonly RelayRepository[]): string[]
   /** `body`: what is sent along, whole; it was read to the end before the server is called. */
   request(order: GitOrder, body: Uint8Array | Blob | null, signal: AbortSignal): Promise<GitAnswer>
   /** Whether what happened in this repository is passed on. */
@@ -234,6 +236,8 @@ export function gitServer(config: GitServerConfig, network: Network, now: () => 
     return { repositories: kind === 'bitbucket' ? await withBranches(told, signal) : told, more: all.length > max, account: account?.slice(0, 200) ?? null }
   }
 
+  const notFound = (found: readonly RelayRepository[]): string[] => rules.filter((rule) => !found.some((r) => (kind === 'generic' ? r.clonePath === clonePathOf(kind, rule.path) : ruleOf(kind, [rule], r.fullName)))).map((rule) => rule.path)
+
   async function check(signal: AbortSignal): Promise<GitProblem | null> {
     try {
       if (kind === 'generic') {
@@ -317,7 +321,7 @@ export function gitServer(config: GitServerConfig, network: Network, now: () => 
   }
 
   const list = createHash('sha256').update(JSON.stringify([kind, base, ...rules.map((r) => `${r.path} ${r.push}`).sort()])).digest('hex').slice(0, 16)
-  return { ref, told: { ref, name, kind, address: base, webhooks: config.webhook !== undefined, list }, check, repositories, request, lists: (repository) => isListed(repository) !== null }
+  return { ref, told: { ref, name, kind, address: base, webhooks: config.webhook !== undefined, list }, check, repositories, notFound, request, lists: (repository) => isListed(repository) !== null }
 }
 
 /** Does something for each, a few at a time; the first failure ends it. */
