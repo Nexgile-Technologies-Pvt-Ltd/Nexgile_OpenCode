@@ -32150,7 +32150,7 @@
   "web.settings.ai.allowWorkspaceConnectionsHint": "Off: workspace owners can no longer add connections of their own, so new chats use the organisation's shared connections. Connections a workspace already has keep working.",
   "web.settings.ai.allowWorkspaceConnectionsHint_personalSpace": "Off: workspaces can no longer have connections of their own, so new chats use your personal space's shared connections. Connections a workspace already has keep working.",
   "web.settings.ai.allowedMcpServers": "Allowed MCP servers",
-  "web.settings.ai.allowedMcpServersHint": "One entry a line: a server's name, url: and its address (url:https://mcp.example.com/*), or command: and its command line (command:npx *). * matches any characters. Workspaces start only matching servers.",
+  "web.settings.ai.allowedMcpServersHint": "One entry a line: a server's name, url: and its address (url:https://mcp.example.com/*), or command: and its command line (command:npx *). * matches any characters. Workspaces start only matching servers. The agent in Specs reads Specs whatever this list says.",
   "web.settings.ai.allowedModels": "Allowed models",
   "web.settings.ai.allowedModelsHint": "One model id a line. * matches any characters, for example gpt-6* or claude-*. Model pickers list only matching models, and a chat with any other model is refused.",
   "web.settings.ai.api": "API",

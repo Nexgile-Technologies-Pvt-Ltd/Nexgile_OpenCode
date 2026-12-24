@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { setManagedSettingsProvider } from '../runtime.ts';
+import { isProductMcpServer, setProductMcpServer } from '../own-servers.ts';
 import type { ManagedSettings } from '../types.ts';
 import { getAllowedConnectionModel, getMiniModel, getUtilityModel } from '../../config/llm-connections.ts';
 import { resolveAutoModelTiers, routeTurnModel } from '../../agent/model-router.ts';
@@ -127,6 +128,38 @@ describe('MCP sources', () => {
     expect(result.errors).toEqual([
       { sourceSlug: 'blocked', error: expect.stringContaining('does not allow the MCP server') },
     ]);
+  });
+
+  it("builds the product's own source whatever the allow-list says, while it has its folder, its name and its address (#1298)", async () => {
+    managed = { allowedMcpServers: ['url:https://allowed.example.com/*'] };
+    const PLATFORM = 'http://platform.internal:4100/mcp';
+    const http = (url: string) => ({ transport: 'http', url, authType: 'none' }) as FolderSourceConfig['mcp'];
+    const build = async (source: LoadedSource) => (await new SourceServerBuilder().buildAll([{ source }]));
+    setProductMcpServer('/tmp/', 'specs-chat-0554eeb16255', PLATFORM);
+    try {
+      // the Specs source of an Ask the agent chat, as the platform made it
+      const own = await build(mcpSource('specs-chat-0554eeb16255', http(PLATFORM)));
+      expect(Object.keys(own.mcpServers)).toEqual(['specs-chat-0554eeb16255']);
+      expect(own.errors).toEqual([]);
+      // the same folder with another address is a source like every other one
+      const otherAddress = await build(mcpSource('specs-chat-0554eeb16255', http('https://blocked.example.com/mcp')));
+      expect(otherAddress.mcpServers).toEqual({});
+      expect(otherAddress.errors).toEqual([{ sourceSlug: 'specs-chat-0554eeb16255', error: expect.stringContaining('does not allow the MCP server') }]);
+      // so is a source that only has such a name, or the platform's address under another name
+      const otherName = await build(mcpSource('specs-chat-ffffffffffff', http(PLATFORM)));
+      expect(otherName.mcpServers).toEqual({});
+      // and one of that name in another workspace
+      const elsewhere = await build({ ...mcpSource('specs-chat-0554eeb16255', http(PLATFORM)), workspaceRootPath: '/elsewhere' });
+      expect(elsewhere.mcpServers).toEqual({});
+      // a local server is never the product's own
+      expect(isProductMcpServer('/tmp', 'specs-chat-0554eeb16255', undefined)).toBe(false);
+    } finally {
+      setProductMcpServer('/tmp', 'specs-chat-0554eeb16255', null);
+    }
+    // taken back with the source: a folder of that name left behind is matched against the list
+    const after = await build(mcpSource('specs-chat-0554eeb16255', http(PLATFORM)));
+    expect(after.mcpServers).toEqual({});
+    expect(after.errors).toHaveLength(1);
   });
 
   it('builds every MCP server without an allow-list', async () => {

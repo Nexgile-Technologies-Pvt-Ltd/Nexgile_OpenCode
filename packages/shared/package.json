@@ -427,7 +427,8 @@
     "./managed-settings": "./src/managed-settings/index.ts",
     "./managed-settings/types": "./src/managed-settings/types.ts",
     "./managed-settings/match": "./src/managed-settings/match.ts",
-    "./managed-settings/runtime": "./src/managed-settings/runtime.ts"
+    "./managed-settings/runtime": "./src/managed-settings/runtime.ts",
+    "./managed-settings/own-servers": "./src/managed-settings/own-servers.ts"
   },
   "dependencies": {
     "@nexgile/core": "workspace:*",

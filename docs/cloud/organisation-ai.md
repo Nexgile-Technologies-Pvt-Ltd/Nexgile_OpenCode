@@ -74,6 +74,13 @@ their next call. When it was the policy's default connection, the default is cle
 The first three reach a workspace as its managed settings (Settings > Enterprise), the way an organisation's policies
 reach a desktop computer. A list given twice keeps one of each entry.
 
+**The list of MCP servers is about the servers people add.** The agent in Specs (**Ask the agent**, and the agent jobs
+that draft and check documents) reads the project through a connection to Specs that the platform makes for each answer.
+It is part of the product, not a server somebody added, and it works whatever the list says: an organisation that allows
+only its own servers still gets answers that rest on its documents, and security findings still reach its contacts. Only
+that connection is left out of the match, while it has the address the platform gave it; a source that a person adds in
+a workspace, also one to Nexgile Specs itself, needs an entry (`packages/shared/src/managed-settings/own-servers.ts`).
+
 ## Two admins at once
 
 Every connection and the policy carry a `version`. A change sends the version the page read (`expectedVersion`; 0 for a

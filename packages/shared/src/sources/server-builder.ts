@@ -13,6 +13,7 @@
 
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { mcpServerNotAllowedMessage } from '../managed-settings/match.ts';
+import { isProductMcpServer } from '../managed-settings/own-servers.ts';
 import { mcpSourceIdentity } from './managed-mcp.ts';
 import type { LoadedSource, ApiConfig } from './types.ts';
 import { isMultiHeaderCredential, type ApiCredential } from './credential-manager.ts';
@@ -350,8 +351,10 @@ export class SourceServerBuilder {
 
       try {
         if (source.config.type === 'mcp') {
-          // Managed settings (issue #79): an MCP server the organization does not allow is not built.
-          const notAllowed = mcpServerNotAllowedMessage(getRuntimeManagedSettings(), mcpSourceIdentity(source));
+          // Managed settings (issue #79): an MCP server the organization does not allow is not built. The list is about
+          // the servers people add: the product's own Specs source of a chat or a job is not matched against it (#1298).
+          const itsOwn = source.config.mcp?.transport !== 'stdio' && isProductMcpServer(source.workspaceRootPath, source.config.slug, source.config.mcp?.url);
+          const notAllowed = itsOwn ? null : mcpServerNotAllowedMessage(getRuntimeManagedSettings(), mcpSourceIdentity(source));
           if (notAllowed) {
             errors.push({ sourceSlug: source.config.slug, error: notAllowed });
             continue;

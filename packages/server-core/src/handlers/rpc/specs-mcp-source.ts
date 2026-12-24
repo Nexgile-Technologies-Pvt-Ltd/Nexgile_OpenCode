@@ -4,6 +4,9 @@
  * of the person who asked.
  *
  * - `probeSpecsMcp`: an MCP `initialize` on the address with the token; any 2xx answer within the time is reachable.
+ * - The organisation's list of allowed MCP servers (`allowedMcpServers`) is not about this source: while it has the
+ *   address it was made with, the engine builds it whatever the list says (`setProductMcpServer`, #1298). Without
+ *   that the Specs agent of an organisation that manages the list answered without any Specs tool.
  * - `makeSpecsMcpSource`: the source folder (`type: 'mcp'`, HTTP, `authType: 'bearer'`), a `permissions.json` whose
  *   `allowedMcpPatterns` are the caller's (the app scopes them to `mcp__<slug>__`): a chat's
  *   `SPEC_AGENT_CHAT_TOOL_PATTERNS` (the read tools and AGT-2's suggestions-only writes), a job's
@@ -19,6 +22,7 @@ import { existsSync, readdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { deleteSource, getSourceCredentialManager, getSourcePath, loadSource, saveSourceConfig } from '@nexgile/shared/sources'
 import type { FolderSourceConfig } from '@nexgile/shared/sources'
+import { setProductMcpServer } from '@nexgile/shared/managed-settings/own-servers'
 
 /** How long the MCP check may take. */
 export const SPECS_MCP_PROBE_MS = 5_000
@@ -51,6 +55,8 @@ const errName = (err: unknown) => (err instanceof Error ? err.name : 'error')
 
 /** The source's credential and folder. `tag` starts the log line of a credential that could not be removed. */
 export async function removeSpecsMcpSource(root: string, slug: string, log: SpecsMcpSourceLog, tag: string): Promise<void> {
+  // first: a folder of this name that outlives the removal is a source like every other one
+  setProductMcpServer(root, slug, null)
   const source = loadSource(root, slug)
   if (source) {
     try {
@@ -109,6 +115,8 @@ export async function makeSpecsMcpSource(
   const permissions = { allowedMcpPatterns: [...look.patterns], ...(look.blocked?.length ? { blockedTools: [...look.blocked] } : {}) }
   writeFileSync(join(getSourcePath(root, slug), 'permissions.json'), `${JSON.stringify(permissions, null, 2)}\n`)
   await saveSpecsMcpToken(root, slug, mcp.token)
+  // #1298: the organisation's list of allowed MCP servers is about the servers people add, not about this one
+  setProductMcpServer(root, slug, mcp.url)
 }
 
 /**
