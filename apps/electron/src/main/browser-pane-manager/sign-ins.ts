@@ -104,19 +104,19 @@ function day(at: number): string {
 }
 
 /**
- * The text `type` or `fill` sends: a test account's value when the agent typed its name, the text
- * itself otherwise. Errors never carry a value.
+ * The text `type` or `fill` sends: a test account's value when the agent typed its name (`account`), the
+ * text itself otherwise. Errors never carry a value.
  */
-export async function resolveTypedText(this: BrowserPaneManager, instance: BrowserInstance, text: string): Promise<string> {
+export async function resolveTypedText(this: BrowserPaneManager, instance: BrowserInstance, text: string): Promise<{ text: string; account?: string }> {
   const project = projectOf(this, instance)
-  if (!project) return text
+  if (!project) return { text }
   const state = stateOf(instance)
   const typed = await resolveTyped({ project, text, pageUrl: pageUrlOf(instance), generated: state.generated, registry: filledValues })
   const target = typed.target
-  if (!target) return text
+  if (!target) return { text }
   if (target.field === 'password') state.attempt = true
   mainLog.info(`[browser-pane] typed test account ${target.name} id=${instance.id}`)
-  return typed.text
+  return { text: typed.text, account: target.name }
 }
 
 /** Cookies and site storage restored for the browser session, from the saved sign-in. */

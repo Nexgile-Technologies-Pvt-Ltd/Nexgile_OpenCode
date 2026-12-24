@@ -540,6 +540,19 @@ describe('createBrowserTools', () => {
       expect(result.content[0].text).toContain('Active element after: input "email"')
     })
 
+    // The result repeated the name with its length, and the agent reported that the name had been typed literally
+    it('says that a test account\'s value was typed in place of its name', async () => {
+      mockFns.evaluate = fakePageEvaluate(fakeInput('text', { name: 'user' }))
+      mockFns.fill = async () => ({ account: 'LOCAL_MIA_USERNAME' })
+      mockFns.type = async () => ({ account: 'LOCAL_MIA_USERNAME' })
+      const filled = (await executeTool(tools, 'browser_tool', { command: 'fill @e3 LOCAL_MIA_USERNAME' })).content[0].text
+      expect(filled).toContain('Filled element @e3 with the value of LOCAL_MIA_USERNAME')
+      expect(filled).not.toContain('characters')
+      expect((await executeTool(tools, 'browser_tool', { command: 'type LOCAL_MIA_USERNAME' })).content[0].text).toContain('Typed the value of LOCAL_MIA_USERNAME into focused element')
+      mockFns.evaluate = fakePageEvaluate(fakeInput('password'))
+      expect((await executeTool(tools, 'browser_tool', { command: 'fill @e4 LOCAL_MIA_PASSWORD' })).content[0].text).toContain('Filled password field @e4 (the value of LOCAL_MIA_USERNAME)')
+    })
+
     const passwordFields: Array<[string, Record<string, unknown>, Record<string, string>?]> = [
       ['a password input', fakeInput('password')],
       ['a text input with password autocomplete', fakeInput('text', { autocomplete: 'current-password' })],

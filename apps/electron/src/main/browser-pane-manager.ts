@@ -21,7 +21,7 @@ import type {
   BrowserEmptyStateLaunchResult,
   BrowserInstanceInfo,
 } from '@nexgile/app-ui/shared/types'
-import type { IBrowserPanelHost, BrowserInstanceSnapshot, BrowserClickResult } from '@nexgile/server-core/handlers'
+import type { IBrowserPanelHost, BrowserInstanceSnapshot, BrowserClickResult, BrowserTypeResult } from '@nexgile/server-core/handlers'
 import type { BrowserCapabilityRequest, ScreenshotResultWire } from '@nexgile/server-core/transport'
 import {
   VITE_DEV_SERVER_URL,
@@ -605,7 +605,7 @@ export class BrowserPaneManager implements IBrowserPanelHost<BrowserWindow> {
   // -- Test accounts and saved sign-ins (BRW-12) -------------------------------
 
   /** What `type`/`fill` sends: a test account's value when the agent typed its name. */
-  resolveTypedText(instance: BrowserInstance, text: string): Promise<string> {
+  resolveTypedText(instance: BrowserInstance, text: string): Promise<{ text: string; account?: string }> {
     return signIns.resolveTypedText.call(this, instance, text)
   }
 
@@ -712,7 +712,7 @@ export class BrowserPaneManager implements IBrowserPanelHost<BrowserWindow> {
     return inputModule.drag.call(this, id, x1, y1, x2, y2)
   }
 
-  typeText(id: string, text: string): Promise<void> {
+  typeText(id: string, text: string): Promise<BrowserTypeResult> {
     return inputModule.typeText.call(this, id, text)
   }
 
@@ -734,7 +734,7 @@ export class BrowserPaneManager implements IBrowserPanelHost<BrowserWindow> {
     return inputModule.clickElement.call(this, id, ref, options)
   }
 
-  fillElement(id: string, ref: string, value: string): Promise<void> {
+  fillElement(id: string, ref: string, value: string): Promise<BrowserTypeResult> {
     return inputModule.fillElement.call(this, id, ref, value)
   }
 

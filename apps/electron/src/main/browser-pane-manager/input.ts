@@ -5,7 +5,7 @@
  * `this: BrowserPaneManager` are the bodies of BrowserPaneManager methods; the class delegates to them.
  */
 
-import type { BrowserClickResult } from '@nexgile/server-core/handlers'
+import type { BrowserClickResult, BrowserTypeResult } from '@nexgile/server-core/handlers'
 import { DEFAULT_WAIT_TIMEOUT_MS } from './constants'
 import type { BrowserPaneManager } from '../browser-pane-manager'
 import type { BrowserInstance } from './types'
@@ -92,17 +92,19 @@ export async function drag(this: BrowserPaneManager, id: string, x1: number, y1:
   }
 }
 
-export async function typeText(this: BrowserPaneManager, id: string, text: string): Promise<void> {
+export async function typeText(this: BrowserPaneManager, id: string, text: string): Promise<BrowserTypeResult> {
   const instance = this.requireAliveInstance(id)
 
   try {
     // A test account's name (BRW-12) types its value; the agent never sees it
-    await instance.cdp.typeText(await this.resolveTypedText(instance, text))
+    const { text: typed, account } = await this.resolveTypedText(instance, text)
+    await instance.cdp.typeText(typed)
     instance.lastAction = {
       tool: 'browser_type',
       status: 'succeeded',
       timestamp: Date.now(),
     }
+    return account ? { account } : {}
   } catch (error) {
     instance.lastAction = {
       tool: 'browser_type',
@@ -177,12 +179,13 @@ export async function clickElement(
   }
 }
 
-export async function fillElement(this: BrowserPaneManager, id: string, ref: string, value: string): Promise<void> {
+export async function fillElement(this: BrowserPaneManager, id: string, ref: string, value: string): Promise<BrowserTypeResult> {
   const instance = this.requireAliveInstance(id)
 
   try {
     await showTarget(this, instance, ref, false)
-    const geometry = await instance.cdp.fillElement(ref, await this.resolveTypedText(instance, value))
+    const { text, account } = await this.resolveTypedText(instance, value)
+    const geometry = await instance.cdp.fillElement(ref, text)
     instance.lastAction = {
       tool: 'browser_fill',
       ref,
@@ -190,6 +193,7 @@ export async function fillElement(this: BrowserPaneManager, id: string, ref: str
       geometry,
       timestamp: Date.now(),
     }
+    return account ? { account } : {}
   } catch (error) {
     instance.lastAction = {
       tool: 'browser_fill',

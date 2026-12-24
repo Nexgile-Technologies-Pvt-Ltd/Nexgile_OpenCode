@@ -64,6 +64,7 @@ import {
   type IBrowserLiveViewHost,
   type IBrowserPanelHost,
   type BrowserClickResult,
+  type BrowserTypeResult,
   type BrowserConsoleEntry,
   type BrowserConsoleOptions,
   type BrowserDownloadEntry,
@@ -2855,18 +2856,20 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     await this.withPage(id, (live, instance) => this.recordAction(instance, 'browser_drag', undefined, () => live.cdp.drag(x1, y1, x2, y2)))
   }
 
-  async fillElement(id: string, ref: string, value: string): Promise<void> {
-    await this.withPage(id, (live, instance) => this.recordAction(instance, 'browser_fill', ref, async () => {
+  async fillElement(id: string, ref: string, value: string): Promise<BrowserTypeResult> {
+    const { account } = await this.withPage(id, (live, instance) => this.recordAction(instance, 'browser_fill', ref, async () => {
       const typed = await this.typedText(instance, live, value)
       const { isPassword: _isPassword, ...geometry } = await this.typing(typed, () => live.cdp.fillElement(ref, typed.text))
-      return geometry
-    }, geometry => geometry))
+      return { geometry, account: typed.target?.name }
+    }, filled => filled.geometry))
+    return account ? { account } : {}
   }
 
-  async typeText(id: string, text: string): Promise<void> {
-    await this.withPage(id, (live, instance) => this.recordAction(instance, 'browser_type', undefined, async () => {
+  async typeText(id: string, text: string): Promise<BrowserTypeResult> {
+    return await this.withPage(id, (live, instance) => this.recordAction(instance, 'browser_type', undefined, async () => {
       const typed = await this.typedText(instance, live, text)
       await this.typing(typed, () => live.cdp.typeText(typed.text))
+      return typed.target ? { account: typed.target.name } : {}
     }))
   }
 

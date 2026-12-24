@@ -158,6 +158,11 @@ export interface BrowserLifecycleActionResult {
   reason?: string
 }
 
+/** What `fill` and `type` answer: the test account whose value was typed, when the text was its name (BRW-12). */
+export interface BrowserTypeResult {
+  account?: string
+}
+
 export interface BrowserPaneFns {
   openPanel: (options?: { background?: boolean }) => Promise<{ instanceId: string }>;
   /** `notes`: what the agent should know about the page it opens (BRW-12: test accounts, a restored sign-in). */
@@ -166,8 +171,8 @@ export interface BrowserPaneFns {
   click: (ref: string, options?: { waitFor?: 'none' | 'navigation' | 'network-idle'; timeoutMs?: number }) => Promise<BrowserClickResult | void>;
   clickAt: (x: number, y: number) => Promise<void>;
   drag: (x1: number, y1: number, x2: number, y2: number) => Promise<void>;
-  fill: (ref: string, value: string) => Promise<void>;
-  type: (text: string) => Promise<void>;
+  fill: (ref: string, value: string) => Promise<BrowserTypeResult | void>;
+  type: (text: string) => Promise<BrowserTypeResult | void>;
   select: (ref: string, value: string) => Promise<void>;
   setClipboard: (text: string) => Promise<void>;
   getClipboard: () => Promise<string>;

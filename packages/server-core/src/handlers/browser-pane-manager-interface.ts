@@ -31,6 +31,11 @@ export interface BrowserClickResult {
   popup?: string
 }
 
+/** The test account whose value `fill` or `type` typed, when the text was its name (BRW-12). */
+export interface BrowserTypeResult {
+  account?: string
+}
+
 export interface BrowserScreenshotOptions {
   mode?: 'raw' | 'agent'
   refs?: string[]
@@ -334,8 +339,9 @@ export interface IBrowserPaneManager {
   clickElement(id: string, ref: string, options?: { waitFor?: 'none' | 'navigation' | 'network-idle'; timeoutMs?: number }): Promise<BrowserClickResult | void>
   clickAtCoordinates(id: string, x: number, y: number): Promise<void>
   drag(id: string, x1: number, y1: number, x2: number, y2: number): Promise<void>
-  fillElement(id: string, ref: string, value: string): Promise<void>
-  typeText(id: string, text: string): Promise<void>
+  /** Older remote hosts resolve to undefined. */
+  fillElement(id: string, ref: string, value: string): Promise<BrowserTypeResult | void>
+  typeText(id: string, text: string): Promise<BrowserTypeResult | void>
   selectOption(id: string, ref: string, value: string): Promise<void>
   setClipboard(id: string, text: string): Promise<void>
   getClipboard(id: string): Promise<string>

@@ -103,6 +103,9 @@ export const PASSWORD_FILL_MARKER = 'Filled password field';
  */
 export const PASSWORD_TEXT_MARKER = 'Entered text into a password field';
 
+/** How a result names what was typed for a test account's name: never the value, and not its length. */
+const valueOfAccount = (account: string) => `the value of ${account}`;
+
 export function getBrowserToolHelp(): string {
   return [
     'browser_tool command help',
@@ -1881,16 +1884,19 @@ async function executeSingleCommand(args: {
     if (!ref || value === undefined) throw new Error('fill requires ref and value. Example: fill @e5 hello world');
 
     const before = await getPageMetrics(fns);
-    await fns.fill(ref, value);
+    const account = (await fns.fill(ref, value))?.account;
     const after = await getPageMetrics(fns);
 
     // fill focuses its target, so the focused field afterwards is the one filled. Echo the
     // value only when that field is known not to be a password, so secrets stay out of transcripts.
+    // A test account's name is said to have been replaced: read as typed, it was reported as a failure.
     const summary = after?.activeElementIsPassword
-      ? [`${PASSWORD_FILL_MARKER} ${ref} (${value.length} characters)`]
-      : after
-        ? [`Filled element ${ref} with "${value}"`, `Value length: ${value.length} characters`]
-        : [`Filled element ${ref} (${value.length} characters)`];
+      ? [`${PASSWORD_FILL_MARKER} ${ref} (${account ? valueOfAccount(account) : `${value.length} characters`})`]
+      : account
+        ? [`Filled element ${ref} with ${valueOfAccount(account)}`]
+        : after
+          ? [`Filled element ${ref} with "${value}"`, `Value length: ${value.length} characters`]
+          : [`Filled element ${ref} (${value.length} characters)`];
 
     return {
       output: [
@@ -1907,14 +1913,16 @@ async function executeSingleCommand(args: {
     if (!text) throw new Error('type requires text. Example: type Hello World');
 
     const before = await getPageMetrics(fns);
-    await fns.type(text);
+    const account = (await fns.type(text))?.account;
     const after = await getPageMetrics(fns);
 
     return {
       output: [
         after?.activeElementIsPassword
-          ? `${PASSWORD_TEXT_MARKER} (${text.length} characters)`
-          : `Typed ${text.length} characters into focused element`,
+          ? `${PASSWORD_TEXT_MARKER} (${account ? valueOfAccount(account) : `${text.length} characters`})`
+          : account
+            ? `Typed ${valueOfAccount(account)} into focused element`
+            : `Typed ${text.length} characters into focused element`,
         `Active element before: ${describeActive(before)}`,
         `Active element after: ${describeActive(after)}`,
       ].join('\n'),

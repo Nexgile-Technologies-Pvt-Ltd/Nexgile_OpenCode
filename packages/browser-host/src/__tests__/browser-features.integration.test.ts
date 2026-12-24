@@ -279,7 +279,7 @@ describeChromium('test accounts and saved sign-ins on Chromium (RUN-18)', () => 
     expect(opened.notes?.[0]).toStartWith('Test accounts of this project (.nexgile/browser.json).')
     expect(opened.notes?.[0]).toContain('STAGING_ADMIN_PASSWORD')
     const refs = await refsOf(id)
-    await manager.fillElement(id, refs.email, 'STAGING_ADMIN_EMAIL')
+    expect(await manager.fillElement(id, refs.email, 'STAGING_ADMIN_EMAIL')).toEqual({ account: 'STAGING_ADMIN_EMAIL' })
     await manager.fillElement(id, refs.password, 'secret:staging-admin')
     expect(await manager.evaluate(id, `document.getElementById('email').value`)).toBe(EMAIL)
     // The page has the value; what the agent is given back does not
