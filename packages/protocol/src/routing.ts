@@ -25,6 +25,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.trust.ADD,
   RPC_CHANNELS.trust.REMOVE,
   RPC_CHANNELS.trust.CHECK,
+  RPC_CHANNELS.trust.REFUSAL,
   RPC_CHANNELS.trust.CHANGED,
 
   // background — tray icon, launch at login, background schedules (local OS)

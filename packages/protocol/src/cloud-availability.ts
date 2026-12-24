@@ -455,11 +455,12 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'permissions:removeRule': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Permission defaults for every member.' },
   'permissions:workspaceChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
-  // trust (5): Repository trust (RUN-05).
+  // trust (6): Repository trust (RUN-05).
   'trust:list': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop: the trusted checkouts.' },
   'trust:add': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Only a connected repository\'s checkout, recorded with who and at which commit, as cloud-workspace:trust-repository (runner override).' },
   'trust:remove': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Only a connected repository\'s checkout; its projects\' threads pause, as cloud-workspace:untrust-repository (runner override).' },
   'trust:check': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop.' },
+  'trust:refusal': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'RUN-05: only a connected repository can be trusted; any other folder answers why not.' },
   'trust:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
   // skills (31): Skills: content for editors, settings and installs for owners.

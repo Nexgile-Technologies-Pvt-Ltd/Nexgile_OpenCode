@@ -353,6 +353,7 @@ export const CHANNEL_MAP = {
   addTrustedFolder: invoke(RPC_CHANNELS.trust.ADD),
   removeTrustedFolder: invoke(RPC_CHANNELS.trust.REMOVE),
   isFolderTrusted: invoke(RPC_CHANNELS.trust.CHECK),
+  getTrustRefusal: invoke(RPC_CHANNELS.trust.REFUSAL),
   onTrustChanged: listener(RPC_CHANNELS.trust.CHANGED),
 
   // Session content search

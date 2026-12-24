@@ -114,6 +114,16 @@ export class TrustService {
     return listTrustedFolders().some(f => normalizeFolderPath(f.path) === real)
   }
 
+  /** Why `path` cannot be trusted, in the words `trust` would refuse it with; null when the owner may trust it. */
+  refusal(path: unknown): string | null {
+    try {
+      this.resolveCheckout(path)
+      return null
+    } catch (error) {
+      return error instanceof Error ? error.message : REFUSED_PATH
+    }
+  }
+
   /** The connected checkout `path` names exactly, on disk, not a link; else a refusal. */
   resolveCheckout(path: unknown): Resolved {
     const clean = cleanPath(path)

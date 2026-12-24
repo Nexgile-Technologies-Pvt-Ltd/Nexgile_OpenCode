@@ -291,6 +291,7 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
   trust: [
     { channel: 'trust:list', args: none },
     { channel: 'trust:check', args: fx => [fx.repo] },
+    { channel: 'trust:refusal', args: fx => [fx.repo] },
   ],
   // RUN-15: a person's HTML printed to PDF on the runner's sealed pages
   export: [

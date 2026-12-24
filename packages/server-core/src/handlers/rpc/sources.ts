@@ -29,6 +29,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.trust.ADD,
   RPC_CHANNELS.trust.REMOVE,
   RPC_CHANNELS.trust.CHECK,
+  RPC_CHANNELS.trust.REFUSAL,
 ] as const
 
 export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -357,6 +358,8 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
     const { isFolderTrusted } = await import('@nexgile/shared/config')
     return isFolderTrusted(path)
   })
+  // On the person's own computer any folder can be trusted; the cloud runner answers for its own (its trust overrides)
+  server.handle(RPC_CHANNELS.trust.REFUSAL, async () => null)
 
   // Workspace permission preset (issue #13, KR-129)
   server.handle(RPC_CHANNELS.permissions.SET_PRESET, async (_ctx, workspaceId: string, preset: 'strict' | 'balanced' | 'trusted' | null) => {

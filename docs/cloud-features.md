@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-947 channels.
+948 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 744 | 0 |
+| Served by runner | 745 | 0 |
 | Served by web host | 49 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 147 | |
@@ -658,7 +658,7 @@ Works in the cloud:
 
 ### trust
 
-5 channels: 5 work.
+6 channels: 6 work.
 
 Works in the cloud:
 
@@ -668,6 +668,7 @@ Works in the cloud:
 | `trust:add` | Served by runner | owner and up | Only a connected repository's checkout, recorded with who and at which commit, as cloud-workspace:trust-repository (runner override). |
 | `trust:remove` | Served by runner | owner and up | Only a connected repository's checkout; its projects' threads pause, as cloud-workspace:untrust-repository (runner override). |
 | `trust:check` | Served by runner | viewer and up | As on the desktop. |
+| `trust:refusal` | Served by runner | viewer and up | RUN-05: only a connected repository can be trusted; any other folder answers why not. |
 | `trust:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### skills
