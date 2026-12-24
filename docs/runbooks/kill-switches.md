@@ -164,7 +164,8 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   `seconds`, `fetched_kb`), or their answers are wrong.
 - **Command**: `bun run admin flags kill cloud.code_history …`, or `--deny-org <slug>` for one organisation.
 - **What people see**: the agent no longer has the `code_history` tool; a call in a chat that is running answers that it is
-  turned off. Asked why code is as it is, the agent says that it cannot look that up.
+  turned off. Asked why code is as it is, the agent reads `git log` itself, which
+  takes longer and knows less well when lines moved.
 - **What keeps working**: everything else. Nothing is stored for the tool, so nothing is deleted.
 - **Back on**: `bun run admin flags set cloud.code_history --enabled true …`; at once.
 
