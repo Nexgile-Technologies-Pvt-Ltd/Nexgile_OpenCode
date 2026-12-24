@@ -110,7 +110,8 @@ Of the home folder, only the folders of such tools can be written (`~/.local`, `
 and the like); a file of your own goes into the working folder, or into `/tmp` until the workspace stops.
 
 - **Python**: `pip install` works in a virtual environment and outside one, where it writes to `~/.local`. An old project
-  that asks for `distutils` needs `pip install setuptools`, since Python 3.12 no longer has it.
+  that asks for `distutils` needs `pip install setuptools`, since Python 3.12 no longer has it. For another version of
+  Python, `uv python install 3.11` puts it in the workspace, and `uv venv --python 3.11` uses it.
 - **Java, .NET, Go, Rust, PHP, Ruby**: ask the agent to install the version your project needs. An owner or admin first
   allows the download hosts, a button for each language under Settings > Network access; a workspace gets them when it
   next starts.
