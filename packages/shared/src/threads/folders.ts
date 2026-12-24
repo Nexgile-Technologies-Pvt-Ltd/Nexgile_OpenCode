@@ -268,6 +268,7 @@ export function threadReposText(repos: ReadonlyArray<{ folder: string; worktree:
     '## Your other repositories',
     'This task spans several repositories. Besides your own worktree you have a worktree and branch in each of these:',
     ...repos.map(r => `- ${r.folder}: work in ${r.worktree}, on the branch \`${r.branch}\` (made from \`${r.base}\`)`),
+    '',
     'Edit each by its worktree\'s full path, and commit in each on its branch. Open one pull request in each repository you changed, and in each one\'s body link the others; the app adds the links too. Say in your report which pull request should merge first and why (what the others depend on).',
   ].join('\n')
 }

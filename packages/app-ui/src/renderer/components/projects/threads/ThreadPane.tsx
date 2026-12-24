@@ -404,7 +404,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threadsConnection
               </button>
             )}
             {view === 'review' ? (
-              <ThreadChanges workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} onClose={() => setView('chat')} />
+              <ThreadChanges key={thread.id} workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} onClose={() => setView('chat')} />
             ) : view === 'insights' ? (
               <ThreadInsightsPanel workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} runNow={runInsights} />
             ) : view === 'steps' ? (

@@ -133,7 +133,7 @@ describe('Done when (THR-06)', () => {
     expect(saved.doneWhen).toEqual(['npm test passes', 'GET /health returns 200'])
     const after = readThreadsIndex(root, project.slug).threads[0]!
     expect(after.verification).toBeUndefined()
-    expect(after.pendingNotes).toEqual(['The person changed how your work is checked. Your "Done when" lines are now:\n- npm test passes\n- GET /health returns 200\nYour report answers each of them.'])
+    expect(after.pendingNotes).toEqual(['The person changed how your work is checked. Your "Done when" lines are now:\n- npm test passes\n- GET /health returns 200\n\nYour report answers each of them.'])
     expect(changes).toBe(1)
 
     // The same lines again change nothing; none at all tells it they were removed.

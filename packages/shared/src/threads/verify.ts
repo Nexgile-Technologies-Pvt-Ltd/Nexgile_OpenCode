@@ -153,7 +153,7 @@ export function notVerifiedCheckNote(note: string | undefined): string {
 /** What the thread is told when the person changes its lines (model-facing). */
 export function doneWhenChangedNote(lines: readonly string[]): string {
   return lines.length > 0
-    ? ['The person changed how your work is checked. Your "Done when" lines are now:', ...lines.map(line => `- ${line}`), 'Your report answers each of them.'].join('\n')
+    ? ['The person changed how your work is checked. Your "Done when" lines are now:', ...lines.map(line => `- ${line}`), '', 'Your report answers each of them.'].join('\n')
     : 'The person removed your "Done when" lines: no line checks your work now.'
 }
 

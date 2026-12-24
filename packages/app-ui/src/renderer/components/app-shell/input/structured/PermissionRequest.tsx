@@ -123,7 +123,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
           title={title}
         />
         <DecisionDetails>
-          <p className="text-label text-secondary">
+          <p className="break-words text-label text-secondary">
             <span className="font-medium text-foreground">{t('chat.permissionTool')}</span>{' '}
             <span className="font-mono text-mono-ui text-foreground">{request.toolName}</span>
             <br />

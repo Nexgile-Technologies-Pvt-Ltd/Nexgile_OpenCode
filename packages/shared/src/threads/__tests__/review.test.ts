@@ -86,13 +86,13 @@ describe('what is offered', () => {
 describe('reviewCommentsMessage', () => {
   it('quotes each comment\'s file and line', () => {
     const one = reviewCommentsMessage([{ path: 'app.ts', line: 3, side: 'new', quote: 'export const a = 2\n', text: ' Use a constant. ' }])
-    expect(one).toBe('A comment on your changes:\n\napp.ts:3\n> export const a = 2\nUse a constant.')
+    expect(one).toBe('A comment on your changes:\n\napp.ts:3\n> export const a = 2\n\nUse a constant.')
     const two = reviewCommentsMessage([
       { path: 'a.ts', line: 1, side: 'new', quote: 'x', text: 'one' },
       { path: 'b.ts', line: 7, side: 'old', quote: 'y', text: 'two' },
     ])
     expect(two.startsWith('2 comments on your changes:')).toBe(true)
-    expect(two).toContain('b.ts, removed line 7\n> y\ntwo')
+    expect(two).toContain('b.ts, removed line 7\n> y\n\ntwo')
   })
 })
 

@@ -11,8 +11,9 @@
  * - **Refresh changes** reads them again; they are also read again at the end of each turn.
  * - A comment on a line (its comment button, or Tab to a file's lines, arrows, Enter) is sent now
  *   (**Send**, Ctrl+Enter) or kept (**Add to review**) and sent with the others
- *   (**Send all comments**), as the person's message, file and line quoted. Comments not sent are
- *   forgotten when the window reloads.
+ *   (**Send all comments**, which stays in sight below the lines), as the person's message, file and
+ *   line quoted. Kept comments stay with their thread while the review is closed; they are forgotten
+ *   when the window reloads.
  *
  * The pane only reads: nothing in it changes a file.
  */
@@ -36,15 +37,9 @@ import {
   type ThreadChangesShow,
 } from '@nexgile/shared/threads/review'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
+import { keepComments, keptComments, type KeptComment } from './kept-comments'
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
-
-interface KeptComment {
-  id: string
-  comment: ReviewComment
-  /** Why it could not go yet. */
-  error?: string
-}
 
 const lineKey = (path: string, row: Pick<ReviewRow, 'oldNo' | 'newNo' | 'kind'>) => `${path}\u0000${row.kind === 'removed' ? `o${row.oldNo}` : `n${row.newNo}`}`
 
@@ -68,7 +63,8 @@ export function ThreadChanges({ workspaceId, projectSlug, thread, onClose }: {
   const [changes, setChanges] = useState<Changes | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const [kept, setKept] = useState<KeptComment[]>([])
+  const [kept, setKept] = useState<KeptComment[]>(() => keptComments(workspaceId, projectSlug, thread.id))
+  useEffect(() => keepComments(workspaceId, projectSlug, thread.id, kept), [workspaceId, projectSlug, thread.id, kept])
   const [sendingAll, setSendingAll] = useState(false)
 
   const load = useCallback(async () => {
@@ -181,11 +177,6 @@ export function ThreadChanges({ workspaceId, projectSlug, thread, onClose }: {
           </span>
         )}
         <div className="ml-auto flex items-center gap-1">
-          {kept.length > 0 && (
-            <Button size="sm" variant="secondary" onClick={() => void sendAll()} disabled={sendingAll} data-testid="review-send-all">
-              {t('threads.review.sendAll', { count: kept.length })}
-            </Button>
-          )}
           <Button size="sm" variant="ghost" onClick={() => void load()} disabled={loading} aria-label={t('threads.review.refresh')} title={t('threads.review.refresh')} data-testid="review-refresh">
             <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
           </Button>
@@ -224,6 +215,14 @@ export function ThreadChanges({ workspaceId, projectSlug, thread, onClose }: {
           ))}
           {changes?.more && <li className="px-3 text-label-sm text-tertiary">{t('threads.review.more')}</li>}
         </ul>
+      )}
+      {kept.length > 0 && (
+        // In sight wherever the person is in the lines: at the top it was out of view after the first file
+        <div className="pointer-events-none sticky bottom-2 z-[1] flex justify-end px-3">
+          <Button size="sm" className="pointer-events-auto shadow-elev-1" onClick={() => void sendAll()} disabled={sendingAll} data-testid="review-send-all">
+            {t('threads.review.sendAll', { count: kept.length })}
+          </Button>
+        </div>
       )}
     </div>
   )
@@ -295,7 +294,8 @@ function ReviewFile({ file, kept, onSend, onKeep, onDrop }: {
                   <button
                     type="button"
                     tabIndex={-1}
-                    className="mr-1 shrink-0 rounded px-1 text-tertiary opacity-0 hover:bg-fill-hover group-hover:opacity-100"
+                    // On the line that was tapped or moved to as well: a finger does not hover, and a long line runs below the button
+                    className={`mr-1 shrink-0 rounded bg-background px-1 text-tertiary hover:text-foreground ${lineIndex === active ? '' : 'opacity-0 group-hover:opacity-100'}`}
                     onClick={(event) => { event.stopPropagation(); setActive(lineIndex); setOpen(key) }}
                     aria-label={t('threads.review.commentOn', { line: row.kind === 'removed' ? row.oldNo : row.newNo })}
                     data-testid="review-comment-line"

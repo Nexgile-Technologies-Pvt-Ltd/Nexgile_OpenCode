@@ -135,7 +135,8 @@ export function reviewCommentsMessage(comments: readonly ReviewComment[]): strin
   const parts = comments.map((c) => {
     const quote = c.quote.replace(/\r?\n$/, '').slice(0, QUOTE_MAX)
     const where = c.side === 'old' ? `${c.path}, removed line ${c.line}` : `${c.path}:${c.line}`
-    return `${where}\n> ${quote}\n${c.text.trim()}`
+    // The blank line ends the quote: without it Markdown reads the comment as part of the quoted line
+    return `${where}\n> ${quote}\n\n${c.text.trim()}`
   })
   const head = comments.length === 1 ? 'A comment on your changes:' : `${comments.length} comments on your changes:`
   return [head, ...parts].join('\n\n')
