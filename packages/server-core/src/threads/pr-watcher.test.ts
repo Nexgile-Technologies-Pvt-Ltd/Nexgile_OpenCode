@@ -275,6 +275,34 @@ describe('watching a thread\'s pull request', () => {
     await runner.settled()
     expect(get(other.id).resolvedAt).toBeUndefined()
     expect(news()).toEqual(['merged', 'closed'])
+    // Said once, however often it is read
+    nowMs += 60 * 60_000
+    await watcher.tick()
+    await watcher.poll('ws', projectId, other.id)
+    expect(news()).toEqual(['merged', 'closed'])
+  })
+
+  it('resolves the thread that merged its PR itself: its own report read it merged before the watcher did', async () => {
+    const th = threadWithPr()
+    await watcher.poll('ws', projectId, th.id)
+    expect(news()).toEqual(['ready'])
+    // Merge it: the thread ran gh pr merge, and its report's lookup saved the PR as merged
+    github.view.state = 'MERGED'
+    updateThreads(root, slug, threads => { threads.find(t => t.id === th.id)!.pr!.state = 'merged' })
+    nowMs += 3 * 60_000
+    await watcher.tick()
+    await runner.settled()
+    expect(get(th.id)).toMatchObject({ resolvedBy: 'coordinator', pr: { state: 'merged' } })
+    expect(news()).toEqual(['ready', 'merged'])
+
+    // One opened and merged within a single turn is known as merged only: read when it is found
+    const quick = threadWithPr({ state: 'merged' })
+    await watcher.tick()
+    expect(get(quick.id).resolvedAt).toBeUndefined()
+    await watcher.poll('ws', projectId, quick.id)
+    await runner.settled()
+    expect(get(quick.id).resolvedAt).toBeDefined()
+    expect(news()).toEqual(['ready', 'merged', 'merged'])
   })
 })
 

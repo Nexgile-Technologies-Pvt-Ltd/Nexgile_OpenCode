@@ -44,6 +44,7 @@ import {
   failedChecks,
   isPrDue,
   prMergeWaitsFor,
+  threadPrTargets,
   watchedPrTargets,
   type BaseFailures,
   type ThreadPrTarget,
@@ -235,8 +236,9 @@ export class ThreadPrWatcher {
     const file = this.readWatch(project)
     const now = this.host.now?.() ?? new Date()
     let dirty = false
-    // A PR no longer watched (merged, closed, resolved, another PR) is forgotten.
-    const live = new Map(threads.flatMap(thread => watchedPrTargets(thread).map(target => [target.key, target.pr.number] as const)))
+    // A PR no longer watched (its thread is resolved or has another PR) is forgotten.
+    const targetsOf = (thread: ThreadRecord) => thread.resolvedAt ? [] : threadPrTargets(thread)
+    const live = new Map(threads.flatMap(thread => targetsOf(thread).map(target => [target.key, target.pr.number] as const)))
     for (const key of Object.keys(file.threads)) {
       if (live.get(key) !== file.threads[key]!.number) {
         delete file.threads[key]
@@ -247,8 +249,12 @@ export class ThreadPrWatcher {
     const every = minutes > 0 ? projectPrPollMinutes(config, minutes) : minutes
     for (const thread of threads) {
       if (only !== undefined && thread.id !== only) continue
-      for (const target of watchedPrTargets(thread)) {
+      const open = new Set(watchedPrTargets(thread).map(target => target.key))
+      for (const target of targetsOf(thread)) {
         const entry = file.threads[target.key]
+        // One the thread's own report read as merged or closed first (it merged it itself, on Merge it):
+        // its end is still to be said here, once, and a merged one still resolves the thread.
+        if (!open.has(target.key) && (entry ? entry.ended : only === undefined)) continue
         if (only === undefined && !force && !isPrDue(entry, now.getTime(), every)) continue
         // Read again: a PR read just before may have resolved it or changed what its others wait for.
         const fresh = readThreadsIndex(root, config.slug).threads.find(th => th.id === thread.id)
@@ -309,8 +315,10 @@ export class ThreadPrWatcher {
         } else {
           say('closed')
         }
-        return entry
+        return { ...entry, ended: true }
       }
+      // Open again on its host: its next end is news
+      delete entry.ended
       const saved = this.save(workspaceId, project, thread.id, target, summary) ?? thread
 
       // Failing checks and review comments, each told once; with watching off, marked as told.

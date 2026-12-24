@@ -8,6 +8,7 @@ import { finishedWithNothingLeft } from '../auto-resolve.ts'
 import { threadState } from '../state.ts'
 import { buildCoordinatorWake, threadReportEventText } from '../wake.ts'
 import {
+  DONE_WHEN_EARLIER,
   DONE_WHEN_UNANSWERED,
   NO_CHANGE_CHECK_NOTE,
   NO_REPORT_CHECK_NOTE,
@@ -53,6 +54,26 @@ describe('withUnansweredLines (#344)', () => {
 
   it('answers every line, not met, for a report that names none', () => {
     expect(withUnansweredLines(LINES, []).map(d => d.met)).toEqual([false, false, false])
+  })
+
+  it('keeps a line met that the thread\'s report before this one says is met, and says so', () => {
+    const met = (how: string) => LINES.map((line, index) => ({ line, met: index !== 1, how }))
+    const before = thread({ doneWhen: LINES, lastReport: { at: AT, report: report({ doneWhen: met('ran it') }) } })
+    // It ran again to merge its pull request, and reports only that.
+    const merged = [{ line: 'Pull request #1 is merged', met: true, how: 'gh pr merge' }]
+    const answered = withUnansweredLines(LINES, merged, before)
+    expect(answered).toEqual([
+      ...merged,
+      { line: LINES[0]!, met: true, how: `${DONE_WHEN_EARLIER}: ran it` },
+      { line: LINES[1]!, met: false, how: DONE_WHEN_UNANSWERED },
+      { line: LINES[2]!, met: true, how: `${DONE_WHEN_EARLIER}: ran it` },
+    ])
+    // Said once, however many turns pass.
+    const again = withUnansweredLines(LINES, [], { ...before, lastReport: { at: AT, report: report({ doneWhen: answered }) } })
+    expect(again[0]).toEqual({ line: LINES[0]!, met: true, how: `${DONE_WHEN_EARLIER}: ran it` })
+    // This report's own answer wins, and nothing is kept once Verify threads sent the work back.
+    expect(withUnansweredLines(LINES, [{ line: LINES[0]!, met: false, how: 'broke it' }], before)[0]!.met).toBe(false)
+    expect(withUnansweredLines(LINES, merged, { ...before, verification: { state: 'failed', rounds: 1, at: AT } }).slice(1).map(d => d.met)).toEqual([false, false, false])
   })
 })
 

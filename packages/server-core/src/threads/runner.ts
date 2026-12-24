@@ -114,7 +114,7 @@ import {
   type ThreadPrButton,
 } from '@nexgile/shared/threads/pull-requests'
 import { insightsReason } from '@nexgile/shared/threads/pane'
-import { THREAD_MERGE_GRANT_MS } from '@nexgile/shared/threads/pr-watch'
+import { THREAD_MERGE_GRANT_MS, openPr } from '@nexgile/shared/threads/pr-watch'
 import {
   approvedBudget,
   budgetReached,
@@ -247,7 +247,7 @@ export interface ThreadRunnerHost {
   setupEnv?(workspaceId: string, project: LoadedProject): Promise<Record<string, string>>
   /** THR-15: the Git host of a thread's pull request (default: `gh` on the PATH, or the host's own: RUN-19's `setThreadGitHost`). */
   github?: ThreadGitHost
-  /** THR-16: a thread has a pull request new to it: the PR watcher reads it soon. */
+  /** THR-16: a thread has a pull request new to it, or one that was open is merged or closed now: the PR watcher reads it at once. */
   prFound?(workspaceId: string, project: LoadedProject, threadId: string): void
   /**
    * THR-10: something the coordinator is told about a thread: a `thread_message` it wrote to the
@@ -2408,6 +2408,7 @@ export class ThreadRunner {
         const found = await this.github.prForBranch(cwd, repo.branch)
         if (found) {
           const isNew = repo.pr?.number !== found.number
+          const ended = !isNew && openPr(repo.pr!) && !openPr(found)
           this.patch(project, thread.id, th => {
             th.repos = th.repos?.map(r => r.worktree === repo.worktree ? { ...r, pr: { ...found, title: found.title ?? r.pr?.title ?? th.title }, pushed: true } : r)
           })
@@ -2415,6 +2416,7 @@ export class ThreadRunner {
             appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'pr_card', threadId: thread.id, number: found.number, url: found.url, repo: repo.folder })
             this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} has pull request #${found.number} in ${repo.folder}`)
           }
+          if (ended) this.host.prFound?.(workspaceId, project, thread.id)
         } else {
           const pushed = await this.github.branchOnRemote(cwd, repo.branch)
           if (pushed !== (repo.pushed ?? false)) {
@@ -2510,9 +2512,11 @@ export class ThreadRunner {
   private adoptPr(workspaceId: string, project: LoadedProject, threadId: string, found: ThreadPr, by?: 'person'): ThreadRecord | undefined {
     const { workspaceRootPath: root, config } = project
     let isNew = false
+    let ended = false
     let changesRequested = false
     const saved = this.patch(project, threadId, th => {
       isNew = th.pr?.number !== found.number
+      ended = !isNew && openPr(th.pr!) && !openPr(found)
       // THR-07: a review that now asks for changes (it did not before) is trouble worth a look.
       changesRequested = found.review === 'changes_requested' && (isNew || th.pr?.review !== 'changes_requested')
       // THR-16: the person's switches on the PR card stay while it is the same PR.
@@ -2534,8 +2538,9 @@ export class ThreadRunner {
         ...(by ? { by } : {}),
       })
       this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} has pull request #${found.number}`)
-      this.host.prFound?.(workspaceId, project, threadId)
     }
+    // Saved as merged here, it would never be read as open and then merged: the watcher says it and resolves the thread
+    if (isNew || ended) this.host.prFound?.(workspaceId, project, threadId)
     this.host.changed(workspaceId, config.id)
     return saved
   }
@@ -3066,9 +3071,10 @@ export class ThreadRunner {
         return
       }
     }
-    // #344: its own report answers each of its "Done when" lines; one it left out is on it, not met.
+    // #344: its own report answers each of its "Done when" lines; one it left out is on it, not met
+    // unless its report before this one said it is.
     const report = live.report && !stoppedByPerson
-      ? { ...live.report, doneWhen: withUnansweredLines(thread.doneWhen, live.report.doneWhen) }
+      ? { ...live.report, doneWhen: withUnansweredLines(thread.doneWhen, live.report.doneWhen, thread) }
       : fallbackReport(thread, evt, stoppedByPerson)
     live.report = undefined
     live.stopping = undefined
@@ -3114,13 +3120,15 @@ export class ThreadRunner {
 
   /**
    * #344: a Finished report flagged `no_change` when the thread edits files and its worktree holds no change since its
-   * base; not that of a scheduled task's run.
+   * base; not that of a scheduled task's run, nor of a thread with a pull request.
    */
   private async flagNoChange(project: LoadedProject, thread: ThreadRecord, report: ThreadReport): Promise<ThreadReport> {
     const mode = getModeBySlug(threadModeSlug(thread.mode))
     if (!mode || !modeGroupNames(mode).has('edit') || !this.workBaseOf(thread)) return report
     // A scheduled run often has only something to say (a count, an audit with nothing to fix): no change is no surprise
     if (thread.scheduled) return report
+    // Its change is in its pull request: once that is merged, its base holds it and nothing differs any more
+    if (thread.pr || thread.repos?.some(repo => repo.pr)) return report
     if (!(await this.changedNothing(project, thread))) return report
     this.host.log?.info(`[threads] ${project.config.slug}: thread ${thread.id} reported finished with no change in its worktree: flagged`)
     return withAppCheck(report, { kind: 'no_change', note: NO_CHANGE_CHECK_NOTE })

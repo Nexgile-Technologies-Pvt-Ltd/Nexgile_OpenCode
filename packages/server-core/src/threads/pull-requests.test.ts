@@ -19,6 +19,7 @@ import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex
 import { threadState } from '@nexgile/shared/threads/state'
 import { READ_ONLY_COPY_REASON, threadPrButtons, type RequestsBy } from '@nexgile/shared/threads/pull-requests'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
+import { threadLineMet } from '@nexgile/shared/threads/verify'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { checksOf, ThreadGitHub, threadPrOf, type CommandRunner } from './github'
@@ -107,6 +108,8 @@ let root: string
 let github: FakeGitHub
 let sessions: FakeSessions
 let runner: ThreadRunner
+/** The threads the PR watcher was told to read. */
+let toWatch: string[]
 
 beforeEach(() => {
   dir = realpathSync(mkdtempSync(join(tmpdir(), 'thr15-')))
@@ -129,6 +132,7 @@ beforeEach(() => {
   sh(repo, ['remote', 'set-head', 'origin', 'main'])
 
   root = join(dir, 'workspace')
+  toWatch = []
   github = new FakeGitHub()
   sessions = new FakeSessions()
   runner = new ThreadRunner(
@@ -139,6 +143,7 @@ beforeEach(() => {
       isFolderTrusted: () => true,
       worktrees: new ThreadWorktrees({ base: join(dir, 'home', 'worktrees'), hooksBase: join(dir, 'home', 'thread-hooks') }),
       github: new ThreadGitHub(github.run),
+      prFound: (_ws, _project, threadId) => { toWatch.push(threadId) },
     },
     (_ws, idOrSlug) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!,
   )
@@ -159,8 +164,8 @@ afterEach(async () => {
   }
 })
 
-const add = (slug: string, title: string): ThreadRecord => {
-  const th: ThreadRecord = { id: newThreadsId('thr'), title, task: `Do ${title}`, createdAt: new Date().toISOString(), folder: repo, isolation: 'worktree', waitsFor: [], doneWhen: [], labels: [] }
+const add = (slug: string, title: string, over: Partial<ThreadRecord> = {}): ThreadRecord => {
+  const th: ThreadRecord = { id: newThreadsId('thr'), title, task: `Do ${title}`, createdAt: new Date().toISOString(), folder: repo, isolation: 'worktree', waitsFor: [], doneWhen: [], labels: [], ...over }
   updateThreads(root, slug, threads => { threads.push(th) })
   appendProjectChatEntry(root, slug, { id: newThreadsId('msg'), at: th.createdAt, kind: 'thread_card', threadId: th.id, title })
   return th
@@ -263,6 +268,42 @@ describe('the PR card', () => {
     await runner.refreshPr('ws', project.id, th.id)
     await runner.refreshPr('ws', project.id, th.id)
     expect(offers()).toEqual([expect.objectContaining({ threadId: th.id, reason: 'changes_requested' })])
+  })
+
+  it('stays done after it merged its pull request: its lines stay met, and no "changed no file"', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Fix logout', { doneWhen: ['app.ts exports 2', 'A pull request is open'] })
+    await runner.schedule('ws', project.id)
+    const started = get(project.slug, th.id)
+    commitAndPush(started)
+    github.open(started.branch!)
+    await getThreadReportCallbacks('s1')!.report({
+      outcome: 'finished', summary: 'Opened PR #1.', did: '',
+      done_when: [{ line: 'app.ts exports 2', met: true, how: 'read it' }, { line: 'A pull request is open', met: true, how: '#1' }],
+    })
+    sessions.end('s1', 'Opened PR #1.')
+    await runner.settled()
+    expect(get(project.slug, th.id).pr?.number).toBe(1)
+
+    // The person presses Merge it: the base holds the change now, and the report speaks of the merge only
+    await runner.prAction('ws', project.id, th.id, 'merge_it')
+    sh(repo, ['merge', '-q', '--ff-only', started.branch!])
+    sh(repo, ['push', '-q', 'origin', 'main'])
+    sh(repo, ['fetch', '-q', 'origin'])
+    github.prs[0]!.state = 'MERGED'
+    await getThreadReportCallbacks('s1')!.report({
+      outcome: 'finished', summary: 'Merged PR #1.', did: '',
+      done_when: [{ line: 'Pull request #1 is merged', met: true, how: 'gh pr merge 1' }],
+    })
+    sessions.end('s1', 'Merged PR #1.')
+    await runner.settled()
+    const rec = get(project.slug, th.id)
+    // The watcher is told at once (first of the new PR, then of its end): it says so and resolves the thread
+    expect(toWatch).toEqual([th.id, th.id])
+    expect(rec.lastReport?.report.summary).toBe('Merged PR #1.')
+    expect(rec.lastReport?.report.appChecks).toBeUndefined()
+    expect(rec.lastReport?.report.doneWhen.map(line => line.met)).toEqual([true, true, true])
+    expect(rec.doneWhen.map((_, index) => threadLineMet(rec, index))).toEqual([true, true])
   })
 
   it('offers Create PR for a pushed branch with no PR, and opens it with the last report as the body', async () => {

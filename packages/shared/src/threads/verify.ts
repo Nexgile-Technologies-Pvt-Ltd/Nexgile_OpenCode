@@ -83,15 +83,20 @@ export function reportedDoneWhen<T extends { line: string }>(lines: readonly str
 }
 
 /**
- * Whether the thread's last report says its line at `index` is met (undefined: it does not say).
- * Once its lines changed after that report, a line is matched only by its words, never by its
- * place: a line changed in place ("the last 5" made "the last 10") is not met by the old answer.
+ * What the thread's last report says of its line at `index` (undefined: it does not say). Once its
+ * lines changed after that report, a line is matched only by its words, never by its place: a line
+ * changed in place ("the last 5" made "the last 10") is not met by the old answer.
  */
-export function threadLineMet(thread: Pick<ThreadRecord, 'doneWhen' | 'lastReport' | 'doneWhenSetAt'>, index: number): boolean | undefined {
+function threadLineAnswer(thread: Pick<ThreadRecord, 'doneWhen' | 'lastReport' | 'doneWhenSetAt'>, index: number): ThreadReport['doneWhen'][number] | undefined {
   const report = thread.lastReport
   if (!report) return undefined
   const byPlace = !thread.doneWhenSetAt || thread.doneWhenSetAt <= report.at
-  return reportedDoneWhen(thread.doneWhen, index, report.report.doneWhen ?? [], byPlace)?.met
+  return reportedDoneWhen(thread.doneWhen, index, report.report.doneWhen ?? [], byPlace)
+}
+
+/** Whether the thread's last report says its line at `index` is met (undefined: it does not say). */
+export function threadLineMet(thread: Pick<ThreadRecord, 'doneWhen' | 'lastReport' | 'doneWhenSetAt'>, index: number): boolean | undefined {
+  return threadLineAnswer(thread, index)?.met
 }
 
 /** Its last report says every one of its "Done when" lines is met (false with no lines or no report). */
@@ -104,13 +109,28 @@ export function lastReportMetEveryLine(thread: Pick<ThreadRecord, 'doneWhen' | '
 /** How a "Done when" line its report never answered reads on that report. */
 export const DONE_WHEN_UNANSWERED = 'Not answered in its report.'
 
+/** How a line starts that its report leaves out and the thread's report before says is met. */
+export const DONE_WHEN_EARLIER = 'Met in an earlier report'
+
 /**
  * #344: a report's "Done when" with each of the thread's lines it does not answer added, not met,
  * so a line the report leaves out is never taken as met and its "Done when n/m" counts every line.
+ * A thread that ran again for something else (merging its pull request, a question) often reports
+ * only that: a line its report before (`earlier`) says is met stays met, and says where that is from.
  */
-export function withUnansweredLines(lines: readonly string[], reported: ThreadReport['doneWhen']): ThreadReport['doneWhen'] {
-  const missing = lines.filter((line, index) => line.trim() && !reportedDoneWhen(lines, index, reported))
-  return [...reported, ...missing.map(line => ({ line: line.trim(), met: false, how: DONE_WHEN_UNANSWERED }))]
+export function withUnansweredLines(
+  lines: readonly string[],
+  reported: ThreadReport['doneWhen'],
+  earlier?: Pick<ThreadRecord, 'doneWhen' | 'lastReport' | 'doneWhenSetAt' | 'verification'>,
+): ThreadReport['doneWhen'] {
+  const missing = lines.flatMap((line, index) => {
+    if (!line.trim() || reportedDoneWhen(lines, index, reported)) return []
+    const before = earlier && earlier.verification?.state !== 'failed' ? threadLineAnswer(earlier, index) : undefined
+    if (!before?.met) return [{ line: line.trim(), met: false, how: DONE_WHEN_UNANSWERED }]
+    const how = before.how.trim()
+    return [{ line: line.trim(), met: true, how: how.startsWith(DONE_WHEN_EARLIER) ? how : [DONE_WHEN_EARLIER, how].filter(Boolean).join(': ') }]
+  })
+  return [...reported, ...missing]
 }
 
 /** A report with what the app found added (one check of each kind: the newest). */

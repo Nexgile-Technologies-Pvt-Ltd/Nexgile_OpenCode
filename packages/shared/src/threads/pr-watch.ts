@@ -453,6 +453,8 @@ export interface PrWatchEntry {
   changedAt?: string
   /** When Merge when ready repaired a conflict or a branch behind its base, for the daily bound. */
   repairs?: string[]
+  /** It was read merged or closed, and that was said: it is not read again. */
+  ended?: true
 }
 
 /** Whether a PR is due: `minutes` after its last read, or every 10 once it has been quiet for an hour. */
@@ -490,7 +492,8 @@ export function threadPrTargets(thread: Pick<ThreadRecord, 'id' | 'pr' | 'repos'
   return targets
 }
 
-const openPr = (pr: ThreadPr) => pr.state === 'open' || pr.state === 'draft'
+/** Still open on its host (a draft too): neither merged nor closed. */
+export const openPr = (pr: ThreadPr) => pr.state === 'open' || pr.state === 'draft'
 
 /** THR-16: the pull requests of a thread the watcher reads: every open (or draft) one, while it is not resolved. */
 export function watchedPrTargets(thread: ThreadRecord): ThreadPrTarget[] {
