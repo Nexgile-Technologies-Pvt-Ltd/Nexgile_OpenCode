@@ -17,7 +17,7 @@ import { platform } from '../../shell/platform'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { designDocPath, projectDocPath, specPath } from '../paths'
+import { ownDocPath, specPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { DocumentReleaseField } from './DocumentReleaseField'
 import { checkSentence, CODE_OF_TODAY, LINK_KIND_KEYS, linkCodeOf, missingText, notConnected, opensAsLink, releaseGone, shortSha, type LinkCode } from './links-model'
@@ -165,7 +165,7 @@ export function backlinkPath(orgSlug: string | null, key: string | null, b: Pick
   if (!orgSlug || !key) return null
   if (b.specSlug) return specPath(orgSlug, key, b.specSlug, b.kind === 'requirements' || b.kind === 'design' || b.kind === 'tasks' || b.kind === 'bugfix' ? b.kind : null)
   if (!b.name) return null
-  return b.kind === 'system_design' ? designDocPath(orgSlug, key, b.name) : projectDocPath(orgSlug, key, b.name)
+  return ownDocPath(orgSlug, key, { kind: b.kind, name: b.name })
 }
 
 export function BacklinksPanel({ ctx, client = platform }: { ctx: SpecDocumentContext; client?: Pick<SpecsClient, 'call'> }) {

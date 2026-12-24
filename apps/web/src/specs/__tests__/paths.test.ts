@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { aiTestSetPath, aiTestSetsPath, askPath, automationPath, automationRunPath, automationsPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, featurePath, featuresPath, feedbackItemPath, feedbackPath, goalsPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, mergePath, lostProgramPath, lostProgramsPath, measurementsPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, parityPath, placeHref, placesPath, platformUpgradePath, platformUpgradesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, testBugPath, testBugsPath, testCasePath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath } from '../paths'
+import { aiTestSetPath, aiTestSetsPath, askPath, automationPath, automationRunPath, automationsPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, featurePath, featuresPath, feedbackItemPath, feedbackPath, goalsPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, mergePath, lostProgramPath, lostProgramsPath, measurementsPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, ownDocPath, parityPath, placeHref, placesPath, platformUpgradePath, platformUpgradesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, testBugPath, testBugsPath, testCasePath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -249,6 +249,12 @@ describe('paths', () => {
     expect(workItemsPath('acme-dev', 'NEX', 'roadmap')).toBe('/o/acme-dev/specs/NEX/items/roadmap')
     expect(projectDocPath('acme-dev', 'NEX', 'tech')).toBe('/o/acme-dev/specs/NEX/product/tech')
     expect(productPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/product')
+    // #1284: every kind of a project's own documents has a page that the app knows
+    for (const kind of ['product', 'steering', 'system_design', 'feature', 'skill']) {
+      const page = matchSpecsRoute(ownDocPath('acme-dev', 'NEX', { kind, name: 'returns' }).replace('/o/acme-dev/specs/', ''))
+      expect(page).toMatchObject({ page: { system_design: 'designDoc', feature: 'feature', skill: 'skill' }[kind] ?? 'projectDoc', name: 'returns' })
+    }
+    expect(ownDocPath('acme-dev', 'NEX', { kind: 'feature', name: 'returns' }, 'th_1')).toBe('/o/acme-dev/specs/NEX/features/returns?thread=th_1')
     expect(standardsPath('acme-dev')).toBe('/o/acme-dev/specs/standards')
     expect(orgKnowledgePath('acme-dev')).toBe('/o/acme-dev/settings/knowledge')
     expect(skillsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/skills')

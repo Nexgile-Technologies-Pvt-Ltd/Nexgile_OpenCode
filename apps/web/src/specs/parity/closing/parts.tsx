@@ -8,7 +8,7 @@ import { formatNumber } from '../../../format'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../components/parts'
 import { SPECS_PANEL } from '../../components/SpecsScreen'
-import { designDocPath, featurePath, isDocumentKind, projectDocPath, specPath, workItemPath } from '../../paths'
+import { isDocumentKind, ownDocPath, specPath, workItemPath } from '../../paths'
 import { useVersionTimes } from '../../versions/parts'
 import { byKind, DATE_KIND_KEYS, DATE_STATE_KEYS, dateStateOf, DETAIL_KEYS, inOrder, KIND_KEYS, mayConfirm, mayConfirmDate, POINT_STATE_KEYS, ROLE_KEYS, stateOf, type DateState, type PointState } from './model'
 
@@ -72,7 +72,7 @@ export function ClosedNote({ closed, name, open, readOnly }: { closed: NonNullab
 function sourceHref(orgSlug: string, { projectKey, kind, specSlug, name }: ClosingSource): string | null {
   if (specSlug) return specPath(orgSlug, projectKey, specSlug, isDocumentKind(kind) ? kind : null)
   if (!name) return null
-  return kind === 'feature' ? featurePath(orgSlug, projectKey, name) : kind === 'system_design' ? designDocPath(orgSlug, projectKey, name) : projectDocPath(orgSlug, projectKey, name)
+  return ownDocPath(orgSlug, projectKey, { kind, name })
 }
 
 export function Sources({ sources, orgSlug }: { sources: readonly ClosingSource[]; orgSlug: string }) {

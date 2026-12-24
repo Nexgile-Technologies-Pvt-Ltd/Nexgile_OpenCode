@@ -19,7 +19,7 @@ import type { AgentChatCitation } from '@nexgile/platform-client'
 import { codeReferencesAsCitations } from '@nexgile/spec-model/code-reference'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { emphasisOf, parseCommentInline, type CommentInline } from '../../comments/markdown'
-import { knowledgeFilePath, projectDocPath, specPartPath, workItemPath } from '../../paths'
+import { knowledgeFilePath, ownDocPath, specPartPath, workItemPath } from '../../paths'
 
 export type AnswerInline = CommentInline | { type: 'citation'; index: number }
 
@@ -253,7 +253,7 @@ export function citationHref(c: AgentChatCitation, place: ChatPlace | null): str
   const hash = c.blockId ? `#${encodeURIComponent(c.blockId)}` : ''
   const ofSpec = c.specSlug ? specPartPath(place.orgSlug, place.projectKey, c.specSlug, { kind: c.documentKind, documentId: c.documentId }) : null
   if (ofSpec) return `${ofSpec}${hash}`
-  if (c.documentName) return `${projectDocPath(place.orgSlug, place.projectKey, c.documentName)}${hash}`
+  if (c.documentName) return `${ownDocPath(place.orgSlug, place.projectKey, { kind: c.documentKind, name: c.documentName })}${hash}`
   return null
 }
 

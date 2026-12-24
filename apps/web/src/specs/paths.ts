@@ -859,6 +859,13 @@ export function projectDocPath(orgSlug: string, key: string, name: string): stri
   return `${projectPath(orgSlug, key)}/product/${enc(name)}`
 }
 
+/** A document of the project itself, of any kind: each kind has a page of its own. With a comment thread open when given (SPC-05's `?thread=`). */
+export function ownDocPath(orgSlug: string, key: string, doc: { kind: string; name: string }, threadId?: string | null): string {
+  const page = doc.kind === 'system_design' ? designDocPath : doc.kind === 'feature' ? featurePath : doc.kind === 'skill' ? skillPath : projectDocPath
+  const base = page(orgSlug, key, doc.name)
+  return threadId ? threadHref(base, threadId) : base
+}
+
 /** The project's timeline of versions (SPC-06), narrowed to a document when given. */
 export function projectHistoryPath(orgSlug: string, key: string, documentId?: string | null): string {
   return `${projectPath(orgSlug, key)}/history${documentId ? `?documentId=${enc(documentId)}` : ''}`

@@ -10,6 +10,8 @@
  *   with a comment's thread open; without a usable document id, the spec;
  * - suggestion, review and phase types (SPC-04, SPC-07), and any other type naming a spec: the document
  *   `/o/<slug>/specs/<KEY>/s/<specSlug>/<kind>`, or the spec without a document kind;
+ * - the same types for a document of the project itself (a feature, a design, a product or steering document, a skill): its page by its
+ *   name (`docName`), `/o/<slug>/specs/<KEY>/features/<name>?thread=<id>`; the project's home without a usable name;
  * - work item types (SPC-10): `/o/<slug>/specs/<KEY>/items/<itemKey>`;
  * - test case types (TST-1, `specs.test_case.*`): `/o/<slug>/specs/<KEY>/tests/cases/<n>` from the payload's `caseKey`
  *   (`TC-<n>`), or the project's test cases;
@@ -65,7 +67,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, documentFilePath, expertInterviewPath, featurePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, openPointPath, openPointsPath, knowledgePath, myWorkPath, newCodePath, orgKnowledgePath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath, sourceQuestionsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, sourcesToCheckPath, releaseFixesPath } from './paths'
+import { automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, documentFilePath, expertInterviewPath, featurePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, openPointPath, openPointsPath, knowledgePath, myWorkPath, newCodePath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath, sourceQuestionsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, sourcesToCheckPath, releaseFixesPath } from './paths'
 import { memberQuestionsPath } from '../guest/paths'
 import { settingsPath } from '../settings/registry'
 import { DEPUTIES_PAGE } from './deputies/model'
@@ -200,10 +202,14 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     return recoveryPath(org.slug, key, runId && isDocumentId(runId) ? runId.toLowerCase() : undefined)
   }
   const specSlug = payloadString(item, 'specSlug')
-  if (!specSlug || !isSpecSlug(specSlug)) return home
   const kind = payloadString(item, 'documentKind')
   const thread = item.type.startsWith('specs.comment.') ? payloadString(item, 'threadId') : null
   const threadId = thread && THREAD_ID.test(thread) ? thread : null
+  if (!specSlug || !isSpecSlug(specSlug)) {
+    // a document of the project itself: a feature, a design, a product or steering document, a skill
+    const name = payloadString(item, 'docName')
+    return kind && name && isProjectDocName(name) ? ownDocPath(org.slug, key, { kind, name }, threadId) : home
+  }
   // DSI-1: a spec has up to ten contracts, so one is opened by its document's id
   if (kind === 'contract') {
     const documentId = payloadString(item, 'documentId')

@@ -179,6 +179,7 @@ describe('the chips', () => {
     const doc = { target: 'document' as const, documentId: DOC_ID }
     expect(mentionPath(mention({ ...doc, documentKind: 'steering', documentName: 'rules', heading: 'session-timeout' }), 'acme', 'NEX')).toBe('/o/acme/specs/NEX/product/rules#session-timeout')
     expect(mentionPath(mention({ ...doc, documentKind: 'system_design', documentName: 'billing' }), 'acme', 'NEX')).toBe('/o/acme/specs/NEX/design/billing')
+    expect(mentionPath(mention({ ...doc, documentKind: 'feature', documentName: 'returns' }), 'acme', 'NEX')).toBe('/o/acme/specs/NEX/features/returns')
     expect(mentionPath(mention({ ...doc, documentKind: 'design', specSlug: 'checkout' }), 'acme', 'NEX')).toBe('/o/acme/specs/NEX/s/checkout/design')
     expect(mentionPath(mention({ target: 'document', documentId: null }), 'acme', 'NEX')).toBeNull()
   })

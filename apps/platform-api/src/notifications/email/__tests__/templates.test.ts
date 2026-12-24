@@ -471,6 +471,19 @@ describe('organisation detail', () => {
       expect(project.text).not.toContain('steering.md')
     }
   })
+
+  test('#1284: a comment on a document of the project itself opens its own page with the thread', () => {
+    const { documentId: _, ...rest } = SAMPLE_PAYLOADS['specs.comment.mentioned']
+    const data = { ...rest, documentId: _, specSlug: null }
+    const text = (documentKind: string, docName?: string) => renderEmail('specs.comment.mentioned', { ...data, documentKind, ...(docName ? { docName } : {}) }, ctxRecording().ctx).text
+    const home = `${SAMPLE_PUBLIC_URL}/o/acme/specs/NEX`
+    expect(text('feature', 'returns')).toContain(`${home}/features/returns?thread=${data.threadId}`)
+    expect(text('system_design', 'returns')).toContain(`${home}/design/returns?thread=`)
+    expect(text('skill', 'returns')).toContain(`${home}/skills/returns?thread=`)
+    for (const kind of ['product', 'steering']) expect(text(kind, 'returns')).toContain(`${home}/product/returns?thread=`)
+    // a payload from before names no document
+    expect(text('feature')).toMatch(new RegExp(`${home}\\s`))
+  })
 })
 
 describe('payloads', () => {

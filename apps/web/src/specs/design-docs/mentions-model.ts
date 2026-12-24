@@ -9,7 +9,7 @@ import { plainHeading } from '@nexgile/spec-model/plain-heading'
 import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
 import { itemMentionHref, mentionLinkText, parseItemMention, type ItemMentionKind } from '@nexgile/spec-editor/mentions'
 import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
-import { designComponentPath, designDocPath, feedbackItemPath, knowledgePath, projectDocPath, specPartPath, specPath, themePath, workItemPath } from '../paths'
+import { designComponentPath, feedbackItemPath, knowledgePath, ownDocPath, specPartPath, specPath, themePath, workItemPath } from '../paths'
 import { BLOCK_KIND_KEYS, relativeLink } from './links-model'
 
 /** The i18n key of each item kind's name (the picker's groups, the chip's name for screen readers). */
@@ -61,7 +61,7 @@ export function mentionPath(m: DocumentMention, orgSlug: string, projectKey: str
     const hash = m.heading ? `#${encodeURIComponent(m.heading)}` : ''
     if (m.specSlug) return `${specPartPath(orgSlug, projectKey, m.specSlug, { kind: m.documentKind, documentId: m.documentId }) ?? specPath(orgSlug, projectKey, m.specSlug)}${hash}`
     if (!m.documentName) return null
-    return `${m.documentKind === 'system_design' ? designDocPath(orgSlug, projectKey, m.documentName) : projectDocPath(orgSlug, projectKey, m.documentName)}${hash}`
+    return `${ownDocPath(orgSlug, projectKey, { kind: m.documentKind, name: m.documentName })}${hash}`
   }
   const item = parseItemMention(m.href)
   if (!item || !m.ref) return null

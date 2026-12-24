@@ -7,7 +7,7 @@
  * query.
  */
 import type { AgentChatTurnChange } from '@nexgile/platform-client'
-import { designDocPath, featurePath, isDocumentKind, knowledgeNotePath, projectDocPath, skillPath, specPartPath } from '../../paths'
+import { isDocumentKind, knowledgeNotePath, ownDocPath, specPartPath } from '../../paths'
 import type { ChatPlace } from './answer'
 
 type T = (key: string, values?: Record<string, unknown>) => string
@@ -24,12 +24,7 @@ export function documentPath(change: Pick<AgentChatTurnChange, 'documentId' | 's
   if (change.kind === 'contract' || isDocumentKind(change.kind)) {
     return change.specSlug ? specPartPath(place.orgSlug, place.projectKey, change.specSlug, change) : null
   }
-  if (!change.name) return null
-  if (change.kind === 'system_design') return designDocPath(place.orgSlug, place.projectKey, change.name)
-  if (change.kind === 'skill') return skillPath(place.orgSlug, place.projectKey, change.name)
-  // GRN-1.2: a feature document (DOC-1) is in the Features tab, not the Product area
-  if (change.kind === 'feature') return featurePath(place.orgSlug, place.projectKey, change.name)
-  return projectDocPath(place.orgSlug, place.projectKey, change.name)
+  return change.name ? ownDocPath(place.orgSlug, place.projectKey, { kind: change.kind, name: change.name }) : null
 }
 
 /** Where a document of the list leads: its suggestions of this chat, else the answer's first comment thread there. */

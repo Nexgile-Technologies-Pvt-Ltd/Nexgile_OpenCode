@@ -54,19 +54,23 @@ export function threadPath(ctx: RenderContext, workspaceId: string, projectSlug:
 /**
  * A spec document's page, `/o/<slug>/specs/<KEY>/s/<spec>/<kind>` (WEB-15's link for `specs.*` types, SPC-16 step 9);
  * an API contract's page, `/o/<slug>/specs/<KEY>/s/<spec>/contract/<documentId>` (DSI-1); a knowledge note's page,
- * `/o/<slug>/specs/knowledge/<documentId>` (KB-3); the project's page for another document without a spec (steering). For
- * a guest (SGN-2), the document on their own page.
+ * `/o/<slug>/specs/knowledge/<documentId>` (KB-3); a document of the project itself by its name, such as
+ * `/o/<slug>/specs/<KEY>/features/<name>`, or the project's page without one. For a guest (SGN-2), the document on their own page.
  */
-export function specsDocumentPath(ctx: RenderContext, data: { projectKey: string; specSlug: string | null; documentKind: string; documentId?: string }): string {
+type DocumentPlace = { projectKey: string; specSlug: string | null; documentKind: string; documentId?: string; docName?: string | undefined }
+/** The pages of a project's own documents; every other kind is on the Product page. */
+const OWN_DOC_PAGES: Readonly<Record<string, string>> = { system_design: 'design', feature: 'features', skill: 'skills' }
+export function specsDocumentPath(ctx: RenderContext, data: DocumentPlace): string {
   if (ctx.guest) return guestPath(ctx, data.documentId)
   if (data.documentKind === 'knowledge' && data.documentId) return `${orgPath(ctx)}/specs/knowledge/${enc(data.documentId)}`
   const project = `${orgPath(ctx)}/specs/${enc(data.projectKey)}`
   if (data.documentKind === 'contract' && data.specSlug && data.documentId) return `${project}/s/${enc(data.specSlug)}/contract/${enc(data.documentId)}`
-  return data.specSlug ? `${project}/s/${enc(data.specSlug)}/${enc(data.documentKind)}` : project
+  if (data.specSlug) return `${project}/s/${enc(data.specSlug)}/${enc(data.documentKind)}`
+  return data.docName ? `${project}/${OWN_DOC_PAGES[data.documentKind] ?? 'product'}/${enc(data.docName)}` : project
 }
 
-/** Whether a document's link can open one comment thread: a spec's document, or a knowledge note (KB-3). */
-const threadLinkable = (data: { specSlug: string | null; documentKind: string; documentId?: string }) => data.specSlug !== null || (data.documentKind === 'knowledge' && Boolean(data.documentId))
+/** Whether a document's link can open one comment thread: that of a document with a page of its own, or a knowledge note (KB-3). */
+const threadLinkable = (data: DocumentPlace) => data.specSlug !== null || data.docName !== undefined || (data.documentKind === 'knowledge' && Boolean(data.documentId))
 
 /** The subject of a thread type: with the thread's title, or without it (no title, or `minimal` detail). */
 function threadSubject(type: ThreadType, data: NotificationPayload<ThreadType>, ctx: RenderContext): Msg {

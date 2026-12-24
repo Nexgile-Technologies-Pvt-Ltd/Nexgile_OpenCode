@@ -152,6 +152,7 @@ describe('citations', () => {
   test('a doc chip leads to the document at the heading; a project document by its name; a kb chip to the text of the file', () => {
     expect(citationHref(doc(), place)).toBe('/o/acme/specs/AGT/s/sign-in/requirements#requirement-1-two-steps')
     expect(citationHref(doc({ specId: null, specName: null, specSlug: null, documentKind: 'product', documentName: 'product', title: 'Product' }), place)).toBe('/o/acme/specs/AGT/product/product#requirement-1-two-steps')
+    expect(citationHref(doc({ specId: null, specName: null, specSlug: null, documentKind: 'feature', documentName: 'returns', title: 'Returns' }), place)).toBe('/o/acme/specs/AGT/features/returns#requirement-1-two-steps')
     expect(citationHref(doc({ specSlug: null, documentName: null }), place)).toBeNull()
     expect(citationHref(doc(), null)).toBeNull()
     expect(citationHref(kb, place)).toBe(`/o/acme/specs/AGT/knowledge/${FILE}`)

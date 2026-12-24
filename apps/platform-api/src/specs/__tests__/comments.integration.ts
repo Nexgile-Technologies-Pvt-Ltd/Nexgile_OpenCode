@@ -17,6 +17,7 @@ import { startServers, WebSocketRouteRegistry, type RunningServers } from '../..
 import { startCollab, type CollabService } from '../collab/index.ts'
 import { commentsEnv, createThread, EDIT_WINDOW_MS, editComment, startComments, type CommentActor, type CommentsEnv } from '../comments.ts'
 import { commentsPart } from '../comments-export.ts'
+import { createProjectDoc } from '../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 
 setDefaultTimeout(30_000)
@@ -258,6 +259,16 @@ describe('threads on a live document', () => {
     const audit = (await w.t.admin`select action from audit_events where action like 'specs.comment.%' and details->>'thread_id' = ${thread.id} order by id`) as Array<{ action: string }>
     expect(audit.map((a) => a.action)).toEqual(['specs.comment.thread_created', 'specs.comment.replied'])
     expect(JSON.stringify(rows)).not.toContain('configurable')
+  })
+
+  test('#1284: a notice about a comment on a feature names the document, so that its link can open it', async () => {
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    const made = await w.t.db.withOrg(A, (tx) => createProjectDoc(tx, sctx, actor, projectId, { kind: 'feature', name: 'returns', title: 'Returns' }), actor)
+    const thread = await newThread(P.editor, { id: made.id, kind: 'feature' }, kept(`Who decides, ${commentMention(P.owner.userId, 'Owner')}?`))
+    expect(thread.status).toBe(201)
+    expect((await noticesOf(thread.body.id)).map((n) => n.payload)).toEqual([
+      { projectKey: 'CMT', specSlug: null, documentKind: 'feature', documentId: made.id, docName: 'returns', threadId: thread.body.id, actorName: expect.any(String) },
+    ])
   })
 
   test('the anchor keeps covering the same words through 50 random edits around and inside it, and the thread is never orphaned (AC2)', async () => {

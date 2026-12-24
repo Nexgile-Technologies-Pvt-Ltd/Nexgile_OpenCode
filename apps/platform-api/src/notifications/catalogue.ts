@@ -67,7 +67,7 @@ export const ThreadNotificationPayload = z.strictObject({
 
 /**
  * Where a `specs.*` notification leads (SPC-16 step 9 builds the link from these): the project's key, the spec's slug
- * (null for a project's steering document), the document's kind and id, and an API contract's file name.
+ * (null for a document of the project itself), the document's kind and id, and an API contract's file name.
  */
 export const SpecsDocumentPayload = z.strictObject({
   projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
@@ -76,6 +76,8 @@ export const SpecsDocumentPayload = z.strictObject({
   documentId: Id,
   /** The file name of an API contract (DSI-1), which its kind alone does not give; absent for every other document. */
   fileName: z.string().max(100).optional(),
+  /** The name of a document of the project itself (a feature, a design, a product or steering document, a skill), which is in its address. */
+  docName: z.string().max(100).optional(),
 })
 /** Why the recipient hears of a request (SGN-8): they stand in for this person (null: whose name is not known). Absent: it is theirs. */
 const StandsInFor = { standsInFor: Display.nullable().optional() }

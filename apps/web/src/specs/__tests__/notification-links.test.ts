@@ -30,6 +30,15 @@ describe('specsNotificationLink', () => {
     expect(link(type, FULL)).toBe('/o/acme-dev/specs/NEX/s/dark-mode-toggle/requirements')
   })
 
+  test('#1284: a document of the project itself opens on its own page, a comment with its thread', () => {
+    const doc = { ...FULL, specSlug: null, docName: 'returns' }
+    expect(link('specs.comment.mentioned', { ...doc, documentKind: 'feature' })).toBe('/o/acme-dev/specs/NEX/features/returns?thread=c0ffee-1')
+    expect(link('specs.comment.replied', { ...doc, documentKind: 'system_design' })).toBe('/o/acme-dev/specs/NEX/design/returns?thread=c0ffee-1')
+    expect(link('specs.suggestion.decided', { ...doc, documentKind: 'steering' })).toBe('/o/acme-dev/specs/NEX/product/returns')
+    expect(link('specs.comment.mentioned', { ...doc, documentKind: 'skill', threadId: '../x' })).toBe('/o/acme-dev/specs/NEX/skills/returns')
+    for (const docName of ['../x', '', null]) expect(link('specs.comment.mentioned', { ...doc, documentKind: 'feature', docName })).toBe('/o/acme-dev/specs/NEX')
+  })
+
   test.each(ITEM_TYPES)('%s opens the work item', (type) => {
     expect(link(type, FULL)).toBe('/o/acme-dev/specs/NEX/items/NEX-12')
   })

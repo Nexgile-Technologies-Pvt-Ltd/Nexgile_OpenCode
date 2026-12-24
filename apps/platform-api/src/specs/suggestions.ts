@@ -100,6 +100,7 @@ import { specsResolver } from './authz.ts'
 import { resolveAnsweredThread } from './comments.ts'
 import { applyServerChange, readLiveDocument, ServerChangeStoredError, type ServerChangeMutate, type ServerChangeSource } from './collab/index.ts'
 import { onDocumentMaterialized, offDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
+import { documentLink, type DocumentLink } from './document-link.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
 import { carryTo } from './restricted/carry.ts'
 import { insertSources, placeSources, recordSourcesAdded, textWithAccepted, type CheckedSource, type InsertedSource, type SuggestedSources } from './requirement-sources.ts'
@@ -296,22 +297,6 @@ async function readDocument(tx: OrgTx, documentId: string): Promise<DocumentInfo
     where d.id = ${documentId} and d.org_id = ${tx.orgId}`
   const row = rows[0]
   return row && !row.deleted ? row : null
-}
-
-/** What a notification names a document by (its link is built from these; SPC-16 step 9). */
-interface DocumentLink {
-  projectKey: string
-  specSlug: string | null
-  documentKind: SpecDocumentKind
-  documentId: string
-}
-
-async function documentLink(tx: OrgTx, documentId: string): Promise<DocumentLink | null> {
-  const rows = await tx.named('specs.suggestions.document_link')<DocumentLink>`
-    select p.key as "projectKey", s.slug as "specSlug", d.kind as "documentKind", d.id as "documentId"
-    from spec_documents d join spec_projects p on p.id = d.project_id and p.org_id = d.org_id left join specs s on s.id = d.spec_id
-    where d.id = ${documentId} and d.org_id = ${tx.orgId}`
-  return rows[0] ?? null
 }
 
 // ── the service ─────────────────────────────────────────────────────────────

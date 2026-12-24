@@ -25,7 +25,7 @@ import {
 import { limitsOfRule } from '@nexgile/spec-model/hold-behavior'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { howKey, NO_GRAPH_KEYS, whatWord } from '../code-uses/model'
-import { designDocPath, featurePath, isDocumentKind, openPointPath, projectDocPath, projectPath, specContractPath, specPath, testCasePath, workItemPath } from '../paths'
+import { isDocumentKind, openPointPath, ownDocPath, projectPath, specContractPath, specPath, testCasePath, workItemPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -208,8 +208,7 @@ export function entryHref(target: ImpactTarget | null, orgSlug: string): string 
   if (kind === 'spec') return spec === null ? null : specPath(orgSlug, key, spec)
   if (spec !== null) return documentKind === 'contract' ? specContractPath(orgSlug, key, spec, target.id) : specPath(orgSlug, key, spec, documentKind !== null && isDocumentKind(documentKind) ? documentKind : null)
   if (name === null) return null
-  if (documentKind === 'feature') return featurePath(orgSlug, key, name)
-  return documentKind === 'system_design' ? designDocPath(orgSlug, key, name) : projectDocPath(orgSlug, key, name)
+  return ownDocPath(orgSlug, key, { kind: documentKind ?? 'product', name })
 }
 
 // ── the starting points ─────────────────────────────────────────────────────

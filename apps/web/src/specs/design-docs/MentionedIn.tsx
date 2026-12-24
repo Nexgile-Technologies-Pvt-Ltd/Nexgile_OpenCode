@@ -9,7 +9,7 @@ import type { Backlink } from '@nexgile/platform-client'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { designDocPath, projectDocPath, specPath } from '../paths'
+import { ownDocPath, specPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { LINKS_REBUILD_MS, useProjectEventsOf } from './links-store'
 
@@ -19,7 +19,7 @@ export type MentionedInKind = 'work_item' | 'knowledge' | 'feedback' | 'theme' |
 export function mentionerPath(b: Backlink, orgSlug: string, projectKey: string): string | null {
   if (b.specSlug) return specPath(orgSlug, projectKey, b.specSlug, b.kind as Parameters<typeof specPath>[3])
   if (!b.name) return null
-  return b.kind === 'system_design' ? designDocPath(orgSlug, projectKey, b.name) : projectDocPath(orgSlug, projectKey, b.name)
+  return ownDocPath(orgSlug, projectKey, { kind: b.kind, name: b.name })
 }
 
 export function MentionedInList({ items, orgSlug, projectKey, kind }: { items: readonly Backlink[]; orgSlug: string; projectKey: string; kind: MentionedInKind }) {
