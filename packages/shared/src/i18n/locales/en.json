@@ -29771,6 +29771,7 @@
   "threads.overview.snooze.untilTime": "Snoozed until {{time}}",
   "threads.overview.unread": "Unread",
   "threads.overview.view.library": "Library",
+  "threads.overview.view.mergeRequests": "Merge requests",
   "threads.overview.view.pullRequests": "Pull requests",
   "threads.overview.view.threads": "Threads",
   "threads.pane.back": "Back to the workstream chat",

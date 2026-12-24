@@ -9,7 +9,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProjectThreadsState } from '@nexgile/shared/threads/types'
-import { threadPrStatusKeys } from '@nexgile/shared/threads/pull-requests'
+import { requestNumber, threadPrStatusKeys } from '@nexgile/shared/threads/pull-requests'
 import { pullRequestRows } from '@nexgile/shared/threads/pr-watch'
 import { ThreadPrBadgeView, ThreadPrButtons, threadPrAction } from './ThreadPrControls'
 import { useOpenThreadPane } from './useOpenThreadPane'
@@ -32,7 +32,7 @@ export function ProjectPullRequests({ workspaceId, projectSlug, state }: { works
           data-pr-state={pr.state}
         >
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="font-medium tabular-nums">#{pr.number}</span>
+            <span className="font-medium tabular-nums">{requestNumber(pr.url, pr.number)}</span>
             <span className="min-w-0 truncate">{pr.title ?? thread.title}</span>
             <ThreadPrBadgeView pr={pr} />
           </div>

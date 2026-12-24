@@ -23,6 +23,7 @@
  * window runs it) nothing typed here is sent.
  */
 
+import { formatMessageTime } from '@nexgile/ui'
 import { ThreadArtifacts } from '@/components/projects/ProjectArtifacts'
 import { DeliveredFiles } from '@/components/deliverables/DeliveredFiles'
 import * as React from 'react'
@@ -563,7 +564,7 @@ export function StepItem({ step, workspaceId, projectSlug, threadId, children }:
     <li className={`rounded-md px-3 py-1.5 text-label ${step.kind === 'user' ? 'bg-fill-hover' : ''}`} data-step-kind={step.kind}>
       <div className="flex items-baseline gap-2 text-label-sm text-tertiary">
         <span className="font-medium">{t(STEP_KIND_KEYS[step.kind])}{step.tool ? ` · ${step.tool}` : ''}</span>
-        <time dateTime={new Date(step.at).toISOString()}>{new Date(step.at).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' })}</time>
+        <time dateTime={new Date(step.at).toISOString()}>{formatMessageTime(step.at)}</time>
       </div>
       <div className={`whitespace-pre-wrap break-words ${tone} ${step.kind === 'tool' ? 'font-mono text-label-sm' : ''}`} data-testid="thread-step-text">
         {shown && full !== null ? full : step.text}{cut && !shown ? '…' : ''}

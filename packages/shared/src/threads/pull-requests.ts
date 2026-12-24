@@ -318,7 +318,18 @@ export function requestHostOf(url: string): RequestHost | undefined {
 /** A request in the words of its host: "merge request !12" on GitLab, "pull request !12" on Azure DevOps, else "pull request #12". */
 export function requestName(url: string, number: number): string {
   const host = requestHostOf(url)
-  return host ? `${HOST_WORDS[host].request} ${HOST_WORDS[host].sign}${number}` : `pull request #${number}`
+  return `${host ? HOST_WORDS[host].request : 'pull request'} ${requestNumber(url, number)}`
+}
+
+/** The number as its host writes it: "!12" on GitLab and Azure DevOps, else "#12". */
+export function requestNumber(url: string, number: number): string {
+  const host = requestHostOf(url)
+  return `${host ? HOST_WORDS[host].sign : '#'}${number}`
+}
+
+/** The heading over a list of requests: "Merge requests" when GitLab has all of them. */
+export function requestListKey(urls: readonly string[]): 'threads.overview.view.mergeRequests' | 'threads.overview.view.pullRequests' {
+  return urls.length > 0 && urls.every(isMergeRequestUrl) ? 'threads.overview.view.mergeRequests' : 'threads.overview.view.pullRequests'
 }
 
 /** The host's own name, for a button that opens a request there. */

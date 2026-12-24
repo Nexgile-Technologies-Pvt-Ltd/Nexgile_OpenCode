@@ -92,6 +92,7 @@ import { cn } from '@/lib/utils'
 import { fromLocalInputValue, toLocalInputValue } from '@/components/projects/schedule-view'
 import type { ProjectLibraryEntry } from '@nexgile/shared/projects'
 import { THREAD_COLORS, type ProjectThreadsState, type ThreadColor, type ThreadMarksPatch, type ThreadRecord } from '@nexgile/shared/threads/types'
+import { requestListKey } from '@nexgile/shared/threads/pull-requests'
 import { threadState, type ThreadState } from '@nexgile/shared/threads/state'
 import {
   THREAD_FILTERS,
@@ -263,7 +264,8 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
     .slice()
     .sort(sort === 'name' ? (a, b) => a.name.localeCompare(b.name) : (a, b) => b.at - a.at)
   const unread = unreadIds(threads, filter, now)
-  const hasPullRequests = threads.some(thread => !!thread.pr)
+  const requestUrls = threads.flatMap(thread => thread.pr ? [thread.pr.url] : [])
+  const hasPullRequests = requestUrls.length > 0
 
   const setMarks = async (thread: ThreadRecord, patch: ThreadMarksPatch): Promise<boolean> => {
     try {
@@ -436,7 +438,7 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
             {working.length > 0 && section('working', t('threads.state.working'), working.length, rows(working))}
             {queued.length > 0 && section('queued', t('threads.state.queued'), queued.length, rows(queued))}
             {idle.length > 0 && section('idle', t('projectWorkspace.idle'), idle.length, rows(idle))}
-            {hasPullRequests && section('pull_requests', t('threads.overview.view.pullRequests'), threads.filter(thread => !!thread.pr).length, (
+            {hasPullRequests && section('pull_requests', t(requestListKey(requestUrls)), requestUrls.length, (
               <ProjectPullRequests workspaceId={workspaceId} projectSlug={projectSlug} state={state} />
             ))}
             {section('chats', t('projectWorkspace.chats'), shownChats.length, shownChats.length > 0 ? (

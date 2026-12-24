@@ -22,7 +22,9 @@ import {
   threadPrStatusKeys,
   threadPullRequestRules,
   requestHostOf,
+  requestListKey,
   requestName,
+  requestNumber,
 } from '../pull-requests.ts'
 import { buildThreadFirstMessage } from '../thread-prompt.ts'
 import type { ThreadPr } from '../types.ts'
@@ -284,6 +286,9 @@ describe('RUN-19: merge requests the app opens and merges (GitLab on the cloud r
     for (const url of [PR.replace('https:', 'http:'), 'https://dev.azure.com/contoso/Shop%2F..%2Fx/_git/web/pullrequest/1', 'https://dev.azure.com/contoso/%E0%A4%A/_git/web/pullrequest/1', 'https://dev.azure.com/contoso/Shop/_git/web/pullrequest/0']) expect({ url, is: isPrAddress(url) }).toEqual({ url, is: false })
     expect([requestHostOf(PR), requestHostOf(MR), requestHostOf('https://github.com/acme/shop/pull/7')]).toEqual(['azure_devops', 'gitlab', undefined])
     expect([requestName(PR, 12), requestName(MR, 12), requestName('https://github.com/acme/shop/pull/7', 7)]).toEqual(['pull request !12', 'merge request !12', 'pull request #7'])
+    // The list of a workstream's requests writes the number and its heading in the host's words too
+    expect([requestNumber(PR, 12), requestNumber(MR, 12), requestNumber('https://github.com/acme/shop/pull/7', 7)]).toEqual(['!12', '!12', '#7'])
+    expect([requestListKey([MR, MR]), requestListKey([MR, PR]), requestListKey([PR])]).toEqual(['threads.overview.view.mergeRequests', 'threads.overview.view.pullRequests', 'threads.overview.view.pullRequests'])
   })
 
   it('RPO-3.3: the rules, the reminder and the buttons for Azure DevOps say pull request, and never GitLab, gh or a pipeline', () => {
