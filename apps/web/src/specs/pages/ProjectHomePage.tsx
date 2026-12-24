@@ -339,7 +339,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         <ContinueView entries={recents} now={Date.now()} locale={i18n.language || 'en'} />
       </div>
       <RuleCountsView rules={home.status === 'ready' ? home.home.rules : null} place={place} />
-      <SourceCountsView sources={home.status === 'ready' ? home.home.sources : null} place={place} />
+      <SourceCountsView sources={home.status === 'ready' ? home.home.sources : null} place={place} mayOpen={!part} />
       <LeftBehindBlock
         client={client}
         orgId={org.orgId}

@@ -246,8 +246,14 @@ export function ruleComplete(rule: RuleDraft): boolean {
 
 export const remindersOk = (draft: PolicyDraft) => draft.remindAfterDays === null || (Number.isInteger(draft.remindAfterDays) && draft.remindAfterDays >= 1 && draft.remindAfterDays <= APPROVAL_LIMITS.reminderDaysMax)
 
+/** The rules that something is missing in: a step without a name or without anybody, or a number that is none. */
+export function unfinishedScopes(draft: PolicyDraft): RuleScope[] {
+  const rules = [[null, draft.rule], ...Object.entries(draft.phases)] as Array<[RuleScope, RuleDraft | undefined]>
+  return rules.filter(([, rule]) => rule && !ruleComplete(rule)).map(([scope]) => scope)
+}
+
 export function draftComplete(draft: PolicyDraft): boolean {
-  return remindersOk(draft) && (draft.signature === null || meaningsFault(draft.signature) === null) && [draft.rule, ...Object.values(draft.phases)].every((rule) => !rule || ruleComplete(rule))
+  return remindersOk(draft) && (draft.signature === null || meaningsFault(draft.signature) === null) && unfinishedScopes(draft).length === 0
 }
 
 export interface ShortRule {

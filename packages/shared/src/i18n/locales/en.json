@@ -32402,7 +32402,7 @@
   "web.settings.git.relay.stillInFile": "The relay's file still names it. Your IT can take it out there.",
   "web.settings.git.relay.toConnections": "Open Connections",
   "web.settings.git.remove": "Remove",
-  "web.settings.git.removeDescription": "Workspaces lose access to this account's repositories: they can no longer clone, pull or push them. Workspaces and their files stay. Projects in Specs lose these repositories too, and keep their documents.",
+  "web.settings.git.removeDescription": "Workspaces lose access to this account's repositories: they can no longer clone, pull or push them. Workspaces and their files stay. Specs loses these repositories too, and keeps its documents.",
   "web.settings.git.removeKeepsApp": "The Nexgile GitHub App stays installed on GitHub until an owner of the account uninstalls it there. The next step shows where.",
   "web.settings.git.removeOf": "Remove {{account}}",
   "web.settings.git.removeTitle": "Remove {{account}} from this organisation?",

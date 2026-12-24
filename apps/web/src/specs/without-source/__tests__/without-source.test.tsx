@@ -73,7 +73,7 @@ describe('the page', () => {
 })
 
 describe('the project’s home', () => {
-  const home = (sources: { requirements: number; withSource: number } | null) => render(createElement(SourceCountsView, { sources, place: { orgSlug: 'acme-dev', projectKey: 'NEX' } }))
+  const home = (sources: { requirements: number; withSource: number } | null, mayOpen?: boolean) => render(createElement(SourceCountsView, { sources, place: { orgSlug: 'acme-dev', projectKey: 'NEX' }, mayOpen }))
   test('the number, and a link to the rest while there is one', () => {
     const markup = home({ requirements: 210, withSource: 184 })
     expect(textOf(markup)).toContain('184 of 210 requirements have a source.')
@@ -82,5 +82,10 @@ describe('the project’s home', () => {
     expect(home({ requirements: 2, withSource: 2 })).not.toContain('href=')
     expect(home(null)).toBe('')
     expect(home({ requirements: 0, withSource: 0 })).toBe('')
+  })
+  test('a guest reads the number without a link: the page behind it is not theirs', () => {
+    const markup = home({ requirements: 210, withSource: 184 }, false)
+    expect(textOf(markup)).toContain('184 of 210 requirements have a source.')
+    expect(markup).not.toContain('href=')
   })
 })

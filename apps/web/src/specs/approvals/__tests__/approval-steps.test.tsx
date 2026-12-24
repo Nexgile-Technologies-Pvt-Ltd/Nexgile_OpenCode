@@ -212,6 +212,18 @@ describe('the fields of a policy', () => {
   const fields = (policy: ApprovalPolicy, extra: Partial<PolicyFieldsProps> = {}) =>
     render(<PolicyFields draft={draftOf(policy)} onChange={() => undefined} candidates={people} phases={['requirements', 'design', 'tasks']} short={shortOf(draftOf(policy), people)} stepsAllowed peopleHint="Editors can be named." {...extra} />)
 
+  test('a rule that is not on the page and lacks something is named: it keeps Save off', () => {
+    const nameless = { ...draftOf(POLICY), phases: { design: { approverRoles: [], approvers: [], required: 1, steps: [{ id: 'step-1', name: '', together: false, approverRoles: [], approvers: [], required: 1 }] } } }
+    const html = render(<PolicyFields draft={nameless} onChange={() => undefined} candidates={people} phases={['requirements', 'design', 'tasks']} short={[]} stepsAllowed peopleHint="" />)
+    expect(textOf(html)).toContain('Something is missing in the settings of design.md.')
+    expect(textOf(fields(POLICY))).not.toContain('Something is missing')
+  })
+
+  test('the line for what is wrong with a name is there before it says anything, so that no button moves under the pointer', () => {
+    const html = fields({ ...POLICY, steps: [step('Legal', 1)] })
+    expect(html).toMatch(/<p id="[^"]+-name-fault" class="[^"]*min-h-5[^"]*"><\/p>/)
+  })
+
   test('one list: the roles, the people, the number and the offer of steps', () => {
     const html = fields(DEFAULT_APPROVAL_POLICY, { short: [] })
     expect(html).toContain('data-policy-use-steps')

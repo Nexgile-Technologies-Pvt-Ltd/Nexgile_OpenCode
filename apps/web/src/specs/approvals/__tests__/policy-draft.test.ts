@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { ApprovalPolicy, DEFAULT_APPROVAL_POLICY, UpdateApprovalPolicyBody, type ApprovalStep } from '@nexgile/platform-client'
-import { draftComplete, draftOf, freshStepId, moveStep, policyChanges, policyOfDraft, removeStep, shortOf, stepFaults, stepIdsOf, turnsOf, type PolicyCandidate, type PolicyDraft, type StepDraft } from '../policy-draft'
+import { draftComplete, draftOf, freshStepId, moveStep, policyChanges, policyOfDraft, removeStep, shortOf, stepFaults, stepIdsOf, turnsOf, unfinishedScopes, type PolicyCandidate, type PolicyDraft, type StepDraft } from '../policy-draft'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
 const [ANN, BEN, CAT] = [id(1), id(2), id(3)]
@@ -124,6 +124,12 @@ describe('what is said before a policy is saved', () => {
     expect(draftComplete(edited(three(), (s) => [{ ...s[0]!, name: '' }]))).toBe(false)
     expect(draftComplete({ ...draftOf(three()), remindAfterDays: 31 })).toBe(false)
     expect(draftComplete({ ...draftOf(three()), remindAfterDays: Number.NaN })).toBe(false)
+    // the page shows the rule of one phase or of all: it says which other rule keeps Save off
+    const whole = draftOf(three())
+    const nameless = { ...whole.rule, steps: [{ ...whole.rule.steps![0]!, name: '' }] }
+    expect(unfinishedScopes(whole)).toEqual([])
+    expect(unfinishedScopes({ ...whole, rule: nameless, phases: { design: whole.rule } })).toEqual([null])
+    expect(unfinishedScopes({ ...whole, phases: { design: nameless, tasks: whole.rule } })).toEqual(['design'])
   })
 
   test('a step with fewer people than approvals, people that two steps need, and none of it when one person may count twice', () => {

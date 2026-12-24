@@ -233,8 +233,12 @@ export function RuleCountsView({ rules, place }: { rules: ProjectHome['rules']; 
   )
 }
 
-/** TRC-7: how many of the project's requirements say where they come from, with the way to those that do not; nothing without requirements. */
-export function SourceCountsView({ sources, place }: { sources: ProjectHome['sources']; place: HomePlace }) {
+/**
+ * TRC-7: how many of the project's requirements say where they come from, with the way to those that do not; nothing without
+ * requirements. `mayOpen` is false for a guest and for somebody with a role on a part of the project: that page is not theirs
+ * (`areas/places.ts`), so they read the number without a link to it.
+ */
+export function SourceCountsView({ sources, place, mayOpen = true }: { sources: ProjectHome['sources']; place: HomePlace; mayOpen?: boolean }) {
   const { t } = useTranslation()
   const id = useId()
   if (!sources || sources.requirements === 0) return null
@@ -243,7 +247,7 @@ export function SourceCountsView({ sources, place }: { sources: ProjectHome['sou
     <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} data-home-sources={`${sources.withSource}/${sources.requirements}`}>
       <BlockHeading id={id}>{t('specs.project.sources.title')}</BlockHeading>
       <p className="min-w-0 break-words text-label-sm">{t('specs.sources.without.counts', { count: sources.requirements, withSource: sources.withSource })}</p>
-      {missing > 0 && (
+      {missing > 0 && mayOpen && (
         <p className="text-label-sm">
           <ShellLink href={requirementsWithoutSourcePath(place.orgSlug, place.projectKey)} className="font-medium text-accent underline underline-offset-2" data-home-sources-link="">{t('specs.project.sources.open', { count: missing })}</ShellLink>
         </p>

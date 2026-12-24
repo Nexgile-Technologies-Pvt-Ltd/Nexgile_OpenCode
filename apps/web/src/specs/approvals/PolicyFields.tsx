@@ -17,7 +17,7 @@ import { ROLE_KEYS } from '../components/parts'
 import { folded } from '../org-people'
 import { SignaturePolicyFields } from '../signatures/SignatureFields'
 import { nameOf } from './model'
-import { draftHasSteps, freshStepId, moveStep, remindersOk, removeStep, stepFaults, turnsOf, type PolicyCandidate, type PolicyDraft, type RuleDraft, type RuleScope, type ShortRule, type StepDraft, type StepFault } from './policy-draft'
+import { draftHasSteps, freshStepId, moveStep, remindersOk, removeStep, stepFaults, turnsOf, unfinishedScopes, type PolicyCandidate, type PolicyDraft, type RuleDraft, type RuleScope, type ShortRule, type StepDraft, type StepFault } from './policy-draft'
 
 const FIELD = 'h-9 rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const SMALL_BUTTON = 'h-8 px-2.5 text-label-sm'
@@ -78,6 +78,8 @@ export function PolicyFields({ draft, onChange, candidates, phases, short, steps
   const rule = scope === null ? draft.rule : draft.phases[scope]
   const file = scope === null ? '' : SPEC_DOC_FILE_NAMES[scope]
   const byPhase = stepsAllowed || Object.keys(draft.phases).length > 0
+  // a rule that is not on the page keeps Save off, so the page says which
+  const unfinished = unfinishedScopes(draft).filter((s) => s !== scope)
 
   const setRule = (next: RuleDraft) => onChange(scope === null ? { ...draft, rule: next } : { ...draft, phases: { ...draft.phases, [scope]: next } })
   const setOwn = (own: boolean) => {
@@ -129,6 +131,15 @@ export function PolicyFields({ draft, onChange, candidates, phases, short, steps
           peopleHint={peopleHint}
         />
       )}
+      <div role="status" className="empty:hidden" data-policy-unfinished={unfinished.length}>
+        {unfinished.length > 0 && (
+          <ul className="flex flex-col gap-1 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive">
+            {unfinished.map((s) => (
+              <li key={s ?? ''}>{t('specs.approvals.policy.unfinished', { scope: s === null ? t('specs.approvals.policy.scopeAll') : SPEC_DOC_FILE_NAMES[s] })}</li>
+            ))}
+          </ul>
+        )}
+      </div>
       <div role="status" className="empty:hidden" data-policy-short={short.length}>
         {short.length > 0 && (
           <ul className="flex flex-col gap-1 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive">
@@ -374,7 +385,8 @@ function StepFields({ step, index, turn, last, faults, label, candidates, busy, 
             )}
           </div>
         </div>
-        {nameFault && <p id={`${id}-name-fault`} className="text-label-sm text-destructive" data-step-fault={nameFault}>{t(FAULT_KEYS[nameFault], { max: APPROVAL_LIMITS.stepNameChars })}</p>}
+        {/* The line is there without a fault too: the field says "empty" when the pointer goes down on a button below, and a button that moved then would miss the click */}
+        <p id={`${id}-name-fault`} className="-my-1 min-h-5 text-label-sm text-destructive" data-step-fault={nameFault}>{nameFault && t(FAULT_KEYS[nameFault], { max: APPROVAL_LIMITS.stepNameChars })}</p>
         {index > 0 && (
           <Check checked={step.together} disabled={busy} onChange={(together) => onChange({ together })} data-step-together="">
             {t('specs.approvals.policy.steps.together')}
