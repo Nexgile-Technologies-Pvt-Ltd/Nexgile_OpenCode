@@ -52,10 +52,11 @@ export const FIRST_READING_MS = 2 * 60_000
 
 /**
  * Whether the repositories of a connection are still being read: PLT-05 reads them in the background after the App was
- * installed or a host connected, so the list is empty at first, which is not the same as "no repositories".
+ * installed or a host connected, so the list is empty at first, which is not the same as "no repositories". The repositories
+ * of another Git server are read while it is connected: its list is empty when the last one was taken out.
  */
-export function firstReading(connectedAt: string, repositories: number, now: number): boolean {
-  return repositories === 0 && now - Date.parse(connectedAt) < FIRST_READING_MS
+export function firstReading(connection: Pick<GitInstallation, 'createdAt' | 'provider'>, repositories: number, now: number): boolean {
+  return repositories === 0 && connection.provider !== 'generic' && now - Date.parse(connection.createdAt) < FIRST_READING_MS
 }
 
 export interface GitControls {

@@ -347,7 +347,7 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onRefreshed,
     if (typing.current) clearTimeout(typing.current)
   }, [])
   const [now, setNow] = useState(() => Date.now())
-  const reading = !inst.suspended && repositories.status === 'ready' && firstReading(inst.createdAt, repositories.items.length, now)
+  const reading = !inst.suspended && repositories.status === 'ready' && firstReading(inst, repositories.items.length, now)
   useEffect(() => {
     if (!reading) return
     const timer = setInterval(() => {
@@ -501,7 +501,7 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onRefreshed,
                 : t('web.settings.git.suspendedFixText')}
             </p>
           )}
-          {wait.left > 0 && <p role="status" className="text-label-sm text-foreground/70" data-sync-wait="">{t('web.settings.git.syncWait', { seconds: wait.left })}</p>}
+          {wait.left > 0 && <p role="status" className="text-label-sm text-foreground/70" data-sync-wait="">{t('web.settings.git.syncWait', { count: Math.ceil(wait.left / 60) })}</p>}
           {syncNotice && wait.left === 0 && <p role="status" className="text-label-sm text-foreground/70">{t('web.settings.git.syncQueued', { host: t(hostNameKey(inst.provider)) })}</p>}
           <ProblemNotice problem={problem} />
           {inst.connection && relay && <RelayedConnection connection={{ ...inst.connection, relay }} isOn={relaysOn} now={Date.now()} />}
@@ -531,6 +531,7 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onRefreshed,
             ) : (
               <ListEmpty icon={BookOpen} title={t('web.settings.git.noRepositories')}>
                 {canManage && inst.provider === 'github' && !inst.suspended && t('web.settings.git.noRepositoriesHint')}
+                {canManage && inst.provider === 'generic' && !relay && t('web.settings.git.server.noRepositoriesHint')}
               </ListEmpty>
             )}
             onLoadMore={() => void shownList.loadMore()}
@@ -545,7 +546,7 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onRefreshed,
           onClose={() => setAdding(false)}
           onSaved={({ repositories: count, warnings }) => {
             setAdding(false)
-            setChanged({ key: 'web.settings.git.server.added', count, readOnly: warnings.includes('cannot_push') })
+            setChanged({ key: count === 0 ? 'web.settings.git.server.addedNone' : 'web.settings.git.server.added', count, readOnly: warnings.includes('cannot_push') })
             void list.refresh()
           }}
         />

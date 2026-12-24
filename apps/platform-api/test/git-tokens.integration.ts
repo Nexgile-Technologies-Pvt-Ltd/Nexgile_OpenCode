@@ -421,6 +421,19 @@ describe('generic connections', () => {
     expect((await w.t.admin`select full_name, default_branch from repositories where installation_id = ${id} and removed_at is null order by 1`).map((r: Record<string, unknown>) => ({ ...r }))).toEqual([{ full_name: 'team/app', default_branch: 'next' }, { full_name: 'team/lib', default_branch: 'main' }])
   })
 
+  test('to a connection that works: a repository that its user may not see is named, and one that is there already is no new one', async () => {
+    const s = await setup()
+    const g = aGenericServer(s)
+    g.server.addRepository('team/secret.git', { branches: { main: '2'.repeat(40) }, head: 'main' })
+    const [app, secret] = ['https://git.test/team/app.git', 'https://git.test/team/secret.git']
+    const id = (await create(s, genericBody(g, [app!]))).body.installation.id as string
+    const add = (url: string) => call(s, s.admin, 'POST', connections(s, `/${id}/repositories`), { cloneUrls: [url] }, { 'Idempotency-Key': crypto.randomUUID() })
+    expect((await add(secret!)).body.error.details).toEqual([{ path: 'cloneUrls', message: `no repository at ${secret} for this user`, reason: 'repository_unknown', url: secret }])
+    const again = await add(app!)
+    expect([again.status, again.body.repositories]).toEqual([201, []])
+    expect((await repoList(s)).map((x) => x.fullName)).toEqual(['team/app'])
+  })
+
   test('more repositories and one less: added after a probe, removed with the hook queued; GitLab connections refuse both', async () => {
     const s = await setup()
     const g = aGenericServer(s)

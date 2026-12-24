@@ -22,6 +22,7 @@ import { directoryOf, type Directory } from './directory.ts'
 import { FileIndex } from './files/index-store.ts'
 import { listReader } from './files/permissions.ts'
 import { filesSource } from './files/source.ts'
+import { failureOf } from './git/failure.ts'
 import { gitServer } from './git/server.ts'
 import { listenForWebhooks } from './git/webhooks.ts'
 import { GitWork, type GitWorkServer } from './git/work.ts'
@@ -157,7 +158,13 @@ async function check({ config, sources, git, server }: Opened): Promise<number> 
       say(`Git server ${ref} (${one.name}): NOT USED, ${found ? (GIT_ADVICE[problem] ?? ADVICE[problem] ?? problem) : notListed(one.address)}.`)
       continue
     }
-    const { repositories, more } = await found!.repositories(AbortSignal.timeout(110_000)).catch(() => ({ repositories: [], more: false }))
+    const list = await found!.repositories(AbortSignal.timeout(110_000)).catch((err: unknown) => failureOf(err)?.word ?? 'unreachable')
+    if (typeof list === 'string') {
+      wrong++
+      say(`Git server ${ref} (${one.name}): answers, and its repositories could NOT be read, ${ADVICE[list] ?? list}.`)
+      continue
+    }
+    const { repositories, more } = list
     const push = repositories.filter((r) => r.push).length
     if (repositories.length === 0) wrong++
     say(repositories.length === 0 ? `Git server ${ref} (${one.name}): answers, and NONE of the repositories in the file is there.` : `Git server ${ref} (${one.name}): ${more ? 'more than ' : ''}${repositories.length} ${repositories.length === 1 ? 'repository' : 'repositories'}, ${push} of them can be pushed to.`)

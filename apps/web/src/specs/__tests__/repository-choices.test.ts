@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { keptOpenWithoutRow, repositoryChoices, searchFinding } from '../components/RepositoryPicker'
 
-const repo = (id: string, fullName: string, host = 'github.com', canPush = true) => ({ id, fullName, host, canPush })
+const repo = (id: string, fullName: string, host = 'github.com', canPush = true, provider: 'github' | 'gitlab' | 'generic' = 'github') => ({ id, provider, fullName, host, canPush })
 const offered = (repositories: ReturnType<typeof repo>[], connected: string[] = []) => repositoryChoices(repositories, new Set(connected)).map(r => [r.id, r.name])
 
 describe('repositoryChoices', () => {
@@ -16,6 +16,13 @@ describe('repositoryChoices', () => {
 
   test('a repository that several connections list is offered once, by the connection that may push', () => {
     expect(offered([repo('1', 'shop/web', 'bitbucket.org', false), repo('2', 'shop/web', 'bitbucket.org'), repo('3', 'shop/web', 'bitbucket.org')])).toEqual([['2', 'shop/web']])
+  })
+
+  test('a connection that Specs can read goes before one to a Git server that lists nothing itself', () => {
+    const server = repo('1', 'shop/web', 'git.contoso.test', true, 'generic')
+    const gitlab = repo('2', 'shop/web', 'git.contoso.test', false, 'gitlab')
+    for (const both of [[server, gitlab], [gitlab, server]]) expect(offered(both)).toEqual([['2', 'shop/web']])
+    expect(offered([server])).toEqual([['1', 'shop/web']])
   })
 
   test('one that the project has is not offered, through another connection neither', () => {

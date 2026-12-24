@@ -184,7 +184,7 @@ test('Refresh list queues a sync (202); a 429 shows the wait and keeps the butto
     body: JSON.stringify({ error: { code: 'rate_limited', message: 'Too many requests', requestId: 'req_e2e_429', details: { retryAfterSeconds: 240 } } }),
   }))
   await refresh.click()
-  await expect(section.locator('[data-sync-wait]')).toHaveText(/in 2(40|39|38) s/)
+  await expect(section.locator('[data-sync-wait]')).toHaveText(/in 4 minutes\.$/)
   await expect(refresh).toBeDisabled()
   await expectNoSeriousViolations(page)
 

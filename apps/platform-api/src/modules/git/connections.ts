@@ -246,7 +246,7 @@ function genericRepo(cloneUrl: string, path: string, probe: RepositoryProbe, ins
 /** A wrong password is not tried at each of 50 repositories: a server may lock the account. */
 const REFUSALS_MAX = 3
 
-export async function probeAll(urls: readonly string[], base: NormalisedBase, credentials: { username: string; token: string }, rules: FetchRules, opts: { thoseThatAnswer?: boolean } = {}): Promise<Array<{ cloneUrl: string; path: string; probe: RepositoryProbe }>> {
+export async function probeAll(urls: readonly string[], base: NormalisedBase, credentials: { username: string; token: string }, rules: FetchRules, opts: { thoseThatAnswer?: boolean; signInWorks?: boolean } = {}): Promise<Array<{ cloneUrl: string; path: string; probe: RepositoryProbe }>> {
   if (urls.length === 0) throw new ConnectionInputError('cloneUrls', 'give at least one clone URL', 'no_clone_urls')
   if (urls.length > CLONE_URLS_MAX) throw new ConnectionInputError('cloneUrls', `at most ${CLONE_URLS_MAX} clone URLs at once`, 'too_many_clone_urls')
   const out: Array<{ cloneUrl: string; path: string; probe: RepositoryProbe }> = []
@@ -275,7 +275,7 @@ export async function probeAll(urls: readonly string[], base: NormalisedBase, cr
       return hostProblem(err)
     }
   }
-  if (refused.length > 0 && out.length === 0) throw new ConnectionInputError('token', `the server refused the credentials for ${refused[0]}`, 'token_refused')
+  if (refused.length > 0 && out.length === 0 && !opts.signInWorks) throw new ConnectionInputError('token', `the server refused the credentials for ${refused[0]}`, 'token_refused')
   if (refused.length > 0 && !opts.thoseThatAnswer) throw new ConnectionInputError('cloneUrls', `no repository at ${refused[0]} for this user`, 'clone_url_not_found', refused[0])
   return out
 }
@@ -710,7 +710,7 @@ export async function addRepositories(deps: GitTokenDeps, caller: Caller, instal
   const base = { baseUrl: credential.baseUrl, host: credential.host }
   let probes: Checked['generic']
   try {
-    probes = await probeAll(cloneUrls, base, { username: credential.username, token: token! }, rulesOf(deps))
+    probes = await probeAll(cloneUrls, base, { username: credential.username, token: token! }, rulesOf(deps), { signInWorks: true })
   } catch (err) {
     if (err instanceof ConnectionInputError || err instanceof HostUnavailableError) {
       const e = err instanceof HostUnavailableError ? new ConnectionInputError('baseUrl', unavailable(err), err.reason) : err
@@ -735,7 +735,9 @@ export async function addRepositories(deps: GitTokenDeps, caller: Caller, instal
     caller.orgId,
     async (tx) => {
       const checked = { generic: probes } as Checked
-      const repositoryIds = await storeRepositories(tx, installationId, 'generic', checked, base, at, warnings)
+      const before = new Set((await tx.named('git_tokens.live_ids')<{ id: string }>`select id from repositories where installation_id = ${installationId} and removed_at is null`).map((r) => r.id))
+      // one that the connection has already is read again, and is no new one
+      const repositoryIds = (await storeRepositories(tx, installationId, 'generic', checked, base, at, warnings)).filter((id) => !before.has(id))
       await deps.auditSink.record(
         { action: 'git.connection.repositories_changed', orgId: tx.orgId, actor: { type: 'user', id: caller.userId }, target: { type: 'git_installation', id: installationId }, outcome: 'success', details: { added: repositoryIds.length, removed: 0 }, ip: caller.ip, requestId: caller.requestId },
         tx,

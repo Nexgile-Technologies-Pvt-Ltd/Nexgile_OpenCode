@@ -53,19 +53,20 @@ export function rootFault(value: string): string | null {
   return SpecRepositoryRoot.safeParse(value.trim()).success ? null : 'specs.project.repositories.folderInvalid'
 }
 
+const worth = (r: Pick<Repository, 'provider' | 'canPush'>) => (r.provider === 'generic' ? 0 : 2) + (r.canPush ? 1 : 0)
 const placeOf = (r: Pick<Repository, 'host' | 'fullName'>) => `${r.host}/${r.fullName}`.toLowerCase()
 
 /**
  * What can be connected: each repository once, though several connections of the organisation list it (one for the
- * workspace, one for the repository), and none that the project has through another connection. Of several, the one
- * that may push. `name` says the host too where two hosts have a repository of this name.
+ * workspace, one for the repository), and none that the project has through another connection. Of several, one that
+ * Specs can read before one of a Git server without an interface for it, then one that may push. `name` says the host too where two hosts have a repository of this name.
  */
-export function repositoryChoices<R extends Pick<Repository, 'id' | 'host' | 'fullName' | 'canPush'>>(repositories: readonly R[], connected: ReadonlySet<string>): (R & { name: string })[] {
+export function repositoryChoices<R extends Pick<Repository, 'id' | 'provider' | 'host' | 'fullName' | 'canPush'>>(repositories: readonly R[], connected: ReadonlySet<string>): (R & { name: string })[] {
   const taken = new Set(repositories.filter(r => connected.has(r.id)).map(placeOf))
   const byPlace = new Map<string, R>()
   for (const r of repositories) {
     const before = byPlace.get(placeOf(r))
-    if (!taken.has(placeOf(r)) && (!before || (r.canPush && !before.canPush))) byPlace.set(placeOf(r), r)
+    if (!taken.has(placeOf(r)) && (!before || worth(r) > worth(before))) byPlace.set(placeOf(r), r)
   }
   const hosts = new Map<string, number>()
   for (const r of byPlace.values()) hosts.set(r.fullName.toLowerCase(), (hosts.get(r.fullName.toLowerCase()) ?? 0) + 1)

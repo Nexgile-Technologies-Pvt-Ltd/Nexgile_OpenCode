@@ -20,11 +20,14 @@ function apiError(status: number, code: string, details?: unknown, extra: { retr
 
 test('an empty list is "still being read" for two minutes after the connection, then "no repositories"', () => {
   const at = '2026-12-24T07:13:00.000Z'
+  const github = { createdAt: at, provider: 'github' } as const
   const now = Date.parse(at)
-  expect(firstReading(at, 0, now)).toBe(true)
-  expect(firstReading(at, 0, now + FIRST_READING_MS - 1)).toBe(true)
-  expect(firstReading(at, 0, now + FIRST_READING_MS)).toBe(false)
-  expect(firstReading(at, 3, now)).toBe(false)
+  expect(firstReading(github, 0, now)).toBe(true)
+  expect(firstReading(github, 0, now + FIRST_READING_MS - 1)).toBe(true)
+  expect(firstReading(github, 0, now + FIRST_READING_MS)).toBe(false)
+  expect(firstReading(github, 3, now)).toBe(false)
+  // another Git server lists nothing itself: its list is empty because the last repository was taken out
+  expect(firstReading({ createdAt: at, provider: 'generic' }, 0, now)).toBe(false)
 })
 
 describe('installReturnOf', () => {

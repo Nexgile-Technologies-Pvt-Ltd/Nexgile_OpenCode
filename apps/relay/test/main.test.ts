@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { createRunnerCa } from '../../platform-api/src/modules/runners/providers/runner-ca.ts'
 import { parseConfig } from '../src/config.ts'
 import { codeFrom } from '../src/main.ts'
 import { VERSION } from '../src/version.ts'
@@ -84,6 +85,36 @@ describe('its commands', () => {
     // the host alone is not enough when the address has a port of its own
     const [, withPort] = await said(['check', '--config', file({ hosts: ['wiki.example.test'], sources: [{ ...WIKI, address: 'https://wiki.example.test:8443' }] })])
     expect(withPort).toContain('NOT READ, "wiki.example.test:8443" is not in "hosts" of the file')
+  })
+
+  test('check says of a Git server which lines of the file are of no repository, and why its list cannot be read', async () => {
+    const { certPem, keyPem } = createRunnerCa({ commonName: 'localhost', ca: false, keyUsage: null })
+    writeFileSync(join(folder, 'ca.pem'), certPem)
+    const git = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      tls: { cert: certPem, key: keyPem },
+      fetch(req) {
+        const { pathname } = new URL(req.url)
+        if (pathname.startsWith('/ops/')) return new Response(`001e# service=git-upload-pack\n000000a0${'1'.repeat(40)} HEAD\0symref=HEAD:refs/heads/main\n`, { headers: { 'content-type': 'application/x-git-upload-pack-advertisement' } })
+        if (pathname === '/api/v4/user') return Response.json({ username: 'relay-bot' })
+        return new Response('', { status: pathname.startsWith('/api/') ? 502 : 401 })
+      },
+    })
+    try {
+      const host = `localhost:${git.port}`
+      const server = { address: `https://${host}`, token: 'hunter2-hunter2' }
+      const [code, text] = await said(['check', '--config', file({ hosts: [host], certificates: 'ca.pem', git: [
+        { ...server, ref: 'scripts', name: 'Scripts', kind: 'generic', repositories: [{ path: 'ops/Scripts.git', push: true }, { path: 'opps/scripts.git' }] },
+        { ...server, ref: 'plant', name: 'GitLab of the plant', kind: 'gitlab', repositories: [{ path: 'controls/*' }] },
+      ] })])
+      expect(code).toBe(1)
+      expect(text).toContain('Git server scripts (Scripts): 1 repository, 1 of them can be pushed to.\nGit server scripts (Scripts): NOTHING FOUND for opps/scripts.git.')
+      expect(text).toContain('Git server plant (GitLab of the plant): answers, and its repositories could NOT be read, its host does not answer')
+      expect(text).not.toContain('hunter2')
+    } finally {
+      await git.stop(true)
+    }
   })
 
   test('check names a directory that is not listed, for without it nobody is told who may open files', async () => {
