@@ -6,9 +6,11 @@
  * environment (`scripts/cloud-dev/services.ts`).
  *
  * It holds the group `acme`, its subgroup `acme/platform` and the project `acme/platform/api` (id 101), a real
- * repository kept in `<data>/fake-gitlab/git/` between starts (merge requests, pipelines and notes are not kept), and
+ * repository kept in `<data>/fake-gitlab/git/` between starts, and
  * a group access token with `api`, `read_repository` and `write_repository`, made on the first start and kept in
- * `<data>/fake-gitlab/token` (mode 600). The token is never printed: connect it with
+ * `<data>/fake-gitlab/token` (mode 600). What is added while it runs (projects, tokens, webhooks, merge requests) is
+ * kept in `state.json` there. `commands.ts` has the pages that change it by hand or from a test (`/_dev`) and the
+ * webhooks it sends. The token is never printed: connect it with
  * `POST /api/v1/orgs/:orgId/git/connections` `{ "provider": "gitlab", "baseUrl": "https://localhost:4111", "token": … }`.
  *
  * Usage: bun infra/dev/fake-gitlab/server.ts [--port 4111] [--data-dir infra/.data]
@@ -19,6 +21,7 @@ import { join, resolve } from 'node:path'
 import { createFakeGitLab, type FakeGitLab } from '../../../apps/platform-api/test/fakes/fake-gitlab.ts'
 import { ensureTlsCert } from '../fake-github/tls.ts'
 import { refuseOutsideDevelopment } from '../guard.ts'
+import { gitLabControls } from './commands.ts'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 
@@ -53,13 +56,15 @@ export function startDevGitLab(o: { port: number; dataDir: string }): DevGitLab 
   const tls = ensureTlsCert(join(dir, 'tls'))
   if ('error' in tls) throw new Error(`the fake GitLab serves HTTPS only and needs a certificate: ${tls.error}`)
   mkdirSync(join(dir, 'git'), { recursive: true })
-  const gitlab = createFakeGitLab({ port: o.port, baseUrl: (port) => `https://localhost:${port}`, tls, gitRoot: join(dir, 'git') })
+  const controls = gitLabControls(() => gitlab, dir)
+  const gitlab: FakeGitLab = createFakeGitLab({ port: o.port, baseUrl: (port) => `https://localhost:${port}`, tls, gitRoot: join(dir, 'git'), front: controls.front, changed: controls.changed })
   gitlab.addGroup({ id: 10, fullPath: 'acme' })
   gitlab.addGroup({ id: 11, fullPath: 'acme/platform', parentId: 10 })
   gitlab.addProject({ id: DEV_GITLAB_PROJECT.id, path: 'api', groupId: 11, defaultBranch: 'main' })
   gitlab.seedRepository(DEV_GITLAB_PROJECT.id, { 'README.md': '# api\n\nThe local stack\'s GitLab project (RUN-19).\n' })
   const { token, file } = devGitLabToken(dir)
   gitlab.addToken(token, { kind: 'group', targetId: 10, scopes: ['api', 'read_repository', 'write_repository'] })
+  controls.start()
   return { gitlab, baseUrl: gitlab.baseUrl, tokenFile: file, certFile: tls.certFile }
 }
 
@@ -71,7 +76,7 @@ if (import.meta.main) {
   const dataDir = resolve(flag('data-dir') ?? join(REPO_ROOT, 'infra', '.data'))
   const dev = startDevGitLab({ port, dataDir })
   console.log(`[fake-gitlab] API and Git on ${dev.baseUrl} (certificate ${dev.certFile})`)
-  console.log(`[fake-gitlab] project ${DEV_GITLAB_PROJECT.fullPath}; its group token (api, read_repository, write_repository) is in ${dev.tokenFile}`)
+  console.log(`[fake-gitlab] project ${DEV_GITLAB_PROJECT.fullPath}; its group token (api, read_repository, write_repository) is in ${dev.tokenFile}; the commands: ${dev.baseUrl}/_dev`)
   const stop = () => { dev.gitlab.stop(); process.exit(0) }
   // The root @types/node and bun-types disagree on process.on's overloads.
   const signals = process as unknown as { on(event: 'SIGTERM' | 'SIGINT', listener: () => void): void }

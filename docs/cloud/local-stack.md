@@ -698,8 +698,9 @@ fixtures).
   first start in `infra/.data/fake-gitlab/tls/` (for `localhost` and `127.0.0.1`); without `openssl` the
   service stops at once and says so.
 - The group `acme`, its subgroup `acme/platform` and the project **`acme/platform/api`** (id 101), a real
-  repository kept in `infra/.data/fake-gitlab/git/` between starts. Merge requests, pipelines and notes live
-  in memory and are gone after a restart.
+  repository kept in `infra/.data/fake-gitlab/git/` between starts. What is added while it runs (projects,
+  tokens, webhooks, merge requests with their pipelines and comments) is kept beside it in `state.json`.
+- `https://localhost:4111/_dev` lists what is in it and the commands that change it, below.
 - A group access token with `api`, `read_repository` and `write_repository`, made on the first start and
   kept in `infra/.data/fake-gitlab/token` (mode 600). It is never printed, and the stack's log filter
   replaces it with `[redacted]` in the fake's output.
@@ -721,6 +722,24 @@ file rather than pasting it anywhere else:
 
 ```bash
 curl -s -X POST http://127.0.0.1:4100/api/v1/orgs/<orgId>/git/connections -H 'content-type: application/json' -b <session cookie> --data "{\"provider\":\"gitlab\",\"baseUrl\":\"https://localhost:4111\",\"token\":\"$(cat infra/.data/fake-gitlab/token)\",\"label\":\"Fake GitLab\"}"
+```
+
+What a person or another system does in GitLab is done with its commands. A webhook is sent for what really
+changed, also by a `git push` or through the API, to an address of this machine only:
+
+```bash
+gitlab() { curl -s --cacert infra/.data/fake-gitlab/tls/cert.pem "https://localhost:4111/_dev/$1" "${@:2}"; }
+gitlab ''                                                          # what is there, and every command
+gitlab project -d '{"project":"acme/platform/tickets"}'            # another project; "rename", "archived", "remove"
+gitlab token -d '{"token":"glpat-made-up-second-token","group":"acme","scopes":["read_api","read_repository"],"expiresAt":"2027-01-31"}'
+# The address and the secret are those that Webhook shows for the connection
+gitlab webhook -d '{"of":"acme","url":"http://localhost:5180/api/v1/webhooks/gitlab/<id>","secret":"<secret>"}'
+gitlab commit -d '{"project":"acme/platform/api","branch":"feature/a","files":{"src/a.ts":"one\n"}}'
+gitlab merge_request -d '{"project":"acme/platform/api","source":"feature/a","title":"A"}'
+gitlab pipeline -d '{"project":"acme/platform/api","iid":1,"status":"failed"}'
+gitlab approval -d '{"project":"acme/platform/api","iid":1,"required":1}'   # then "by":"ana"
+gitlab note -d '{"project":"acme/platform/api","iid":1,"body":"Why?","path":"src/a.ts","line":1}'
+gitlab fail -d '{"status":503,"times":3}'                          # the next three answers of its API
 ```
 
 The web e2e `apps/web/e2e/gitlab-task.e2e.ts` runs only when the fake answers (`--gitlab=fake`).

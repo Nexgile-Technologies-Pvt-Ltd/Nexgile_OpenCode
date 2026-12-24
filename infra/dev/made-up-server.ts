@@ -33,6 +33,22 @@ export const failCommand = (server: () => SourceServer): Commands['fail'] => ({
   },
 })
 
+/** What `GET /_dev` and `POST /_dev/<command>` answer; null for another path. */
+export function answerDev(made: { holds(): object; commands: Commands; done?(): void }, method: string, pathname: string, body: string): { status: number; body: object } | null {
+  if (pathname !== '/_dev' && !pathname.startsWith('/_dev/')) return null
+  if (pathname === '/_dev' && method === 'GET') return { status: 200, body: { ...made.holds(), commands: Object.fromEntries(Object.entries(made.commands).map(([name, c]) => [`POST /_dev/${name}`, c.takes])) } }
+  const command = made.commands[/^\/_dev\/(\w+)$/.exec(pathname)?.[1] ?? '']
+  if (!command) return { status: 404, body: { error: 'not here: GET /_dev lists the commands' } }
+  if (method !== 'POST') return { status: 405, body: { error: `POST ${pathname} takes ${command.takes}` } }
+  try {
+    const answer = (command.run(JSON.parse(body || '{}') as Input) as object | undefined) ?? { ok: true }
+    made.done?.()
+    return { status: 200, body: answer }
+  } catch (error) {
+    return { status: 400, body: { error: (error as Error).message, takes: command.takes } }
+  }
+}
+
 /** The server under its own name. `holds`: what `GET /_dev` says is in it; `done` runs after each command. */
 export function ownPages(made: { server(): SourceServer; holds(): object; commands: Commands; done?(): void }): SourceFake {
   const json = (status: number, body: object) => ({ status, body })
@@ -43,18 +59,8 @@ export function ownPages(made: { server(): SourceServer; holds(): object; comman
     handle(request) {
       const { pathname } = request.url
       if (pathname === '/healthz') return json(200, { ok: true })
-      if (pathname === '/_dev' && request.method === 'GET') return json(200, { ...made.holds(), commands: Object.fromEntries(Object.entries(made.commands).map(([name, c]) => [`POST /_dev/${name}`, c.takes])) })
       if (pathname === '/_dev/requests' && request.method === 'GET') return json(200, { requests: made.server().requests, last: made.server().seen.filter(s => !mine(s.host)).slice(-200) })
-      const command = made.commands[/^\/_dev\/(\w+)$/.exec(pathname)?.[1] ?? '']
-      if (!command) return json(404, { error: 'not here: GET /_dev lists the commands' })
-      if (request.method !== 'POST') return json(405, { error: `POST ${pathname} takes ${command.takes}` })
-      try {
-        const answer = (command.run(JSON.parse(Buffer.from(request.body).toString() || '{}') as Input) as object | undefined) ?? { ok: true }
-        made.done?.()
-        return json(200, answer)
-      } catch (error) {
-        return json(400, { error: (error as Error).message, takes: command.takes })
-      }
+      return answerDev(made, request.method, pathname, Buffer.from(request.body).toString()) ?? json(404, { error: 'not here: GET /_dev lists the commands' })
     },
   }
 }

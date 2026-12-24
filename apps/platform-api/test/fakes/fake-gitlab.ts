@@ -201,6 +201,9 @@ export interface FakeGitLab {
   revoke(token: string): void
   addGroup(g: { id: number; fullPath: string; parentId?: number | null }): void
   addProject(p: Partial<FakeGitLabProject> & { id: number; path: string }): FakeGitLabProject
+  /** What it holds, by id; a project taken out is gone for every token. */
+  readonly projects: Map<number, FakeGitLabProject>
+  readonly groups: ReadonlyMap<number, { id: number; fullPath: string; parentId: number | null }>
   /** SCP-9: whether people may make projects in a group on the page `/projects/new` (they may, unless a test refuses it). */
   refuseCreation(groupId: number, refused: boolean): void
   /** `count` projects `<group path>/p-0001`… in a group, newest activity first by id. */
@@ -289,6 +292,10 @@ export interface FakeGitLabOptions {
   tls?: { certFile: string; keyFile: string }
   /** RUN-19: where seeded repositories live, kept by stop() and reused by the next start; a temporary folder by default. */
   gitRoot?: string
+  /** The local stack's own pages on the same port (`/_dev`): an answer, or null for GitLab's. */
+  front?: (req: Request) => Promise<Response | null> | Response | null
+  /** After every request that may have changed something. */
+  changed?: () => void
 }
 
 export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
@@ -1256,7 +1263,11 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     port: opts.port ?? 0,
     hostname: '127.0.0.1',
     idleTimeout: 60,
-    fetch: answer,
+    fetch: async (req) => {
+      const response = (await opts.front?.(req)) ?? (await answer(req))
+      if (req.method !== 'GET' && req.method !== 'HEAD') opts.changed?.()
+      return response
+    },
     ...(opts.tls ? { tls: { cert: Bun.file(opts.tls.certFile), key: Bun.file(opts.tls.keyFile) } } : {}),
   })
   if (typeof opts.baseUrl === 'function') setBase(opts.baseUrl(server.port!))
@@ -1268,6 +1279,8 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     },
     requests,
     writes,
+    projects,
+    groups,
     seedRepository(projectId, files = { 'README.md': '# A fake GitLab project\n' }) {
       const p = projects.get(projectId)
       if (!p) throw new Error(`fake GitLab: no project ${projectId}`)
