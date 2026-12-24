@@ -20,6 +20,7 @@
  * it.
  */
 import { isMap, parseDocument } from 'yaml';
+import { plainLetters } from './plain-letters.ts';
 import { isProjectDocName, MAX_PROJECT_DOC_BYTES } from './project-docs.ts';
 import { FRONT_MATTER_MAX_ALIAS_COUNT, bodyOfMarkdown, frontMatterOfMarkdown, frontMatterProblem, type FrontMatterProblem } from './steering/front-matter-rules.ts';
 import { parseSteeringContent, yamlString } from './steering/front-matter.ts';
@@ -126,10 +127,7 @@ export function skillNameOfPath(path: string, root: string = SKILLS_ROOT): strin
  */
 export function skillNameFrom(text: string): string | null {
   const base = text.replace(/\.(md|markdown|txt)$/i, '');
-  const name = base
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
+  const name = plainLetters(base)
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+/, '')
     .slice(0, 64)

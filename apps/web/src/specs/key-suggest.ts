@@ -5,15 +5,14 @@
  * else with 422 `invalid_key` and a key in use with 409 `key_taken`.
  */
 import { SPEC_PROJECT_KEY_PATTERN } from '@nexgile/platform-client'
+import { plainLetters } from '@nexgile/spec-model/plain-letters'
 
 export const KEY_MIN = 2
 export const KEY_MAX = 6
 
 /** The name's words in A–Z and 0–9: accents dropped (É → E), anything else separates words. */
 function words(name: string): string[] {
-  return name
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
+  return plainLetters(name)
     .toUpperCase()
     .split(/[^A-Z0-9]+/)
     .filter(Boolean)

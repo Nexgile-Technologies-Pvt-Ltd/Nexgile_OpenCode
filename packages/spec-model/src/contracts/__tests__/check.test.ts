@@ -235,6 +235,7 @@ describe('names and paths', () => {
   it('are file names of one folder', () => {
     for (const name of ['orders.openapi.yaml', 'a.yml', 'Orders_v2.json', '1.yaml']) expect(isContractName(name)).toBe(true);
     for (const name of ['', '.yaml', '-a.yaml', 'a', 'a.txt', 'a/b.yaml', '..yaml', 'a..yaml', 'a b.yaml', 'é.yaml', `${'a'.repeat(96)}.yaml`, 'a.yaml\n']) expect(isContractName(name)).toBe(false);
+    expect(contractNameFor('Größen', 'openapi')).toBe('grossen.openapi.yaml');
     expect(contractNameFor('Orders API (Füllung)', 'openapi')).toBe('orders-api-fullung.openapi.yaml');
     expect(contractNameFor('Events', 'asyncapi', 'json')).toBe('events.asyncapi.json');
     expect(contractNameFor('注文', 'openapi')).toBe('');

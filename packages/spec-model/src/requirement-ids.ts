@@ -14,6 +14,7 @@
  * LNG-3: the IDs are the same in every language; only the word before a number changes (`### Anforderung 3: …`).
  */
 import { DEFAULT_SPEC_LANGUAGE, EARS_LANGUAGES, labelled, type SpecLanguage } from './ears-languages.ts';
+import { plainLetters } from './plain-letters.ts';
 
 /** How a project's new requirements documents name requirements: `Requirement 3` or `REQ-<PREFIX>-003`. */
 export const REQUIREMENT_ID_STYLES = ['numbered', 'stable'] as const;
@@ -166,11 +167,7 @@ const VOWELS = new Set(['A', 'E', 'I', 'O', 'U']);
  * LNG-3: the words left out are those of `language` (`Zahlung und Rechnung` → `ZR`).
  */
 export function idPrefixFromName(name: string, language: SpecLanguage = 'en'): string {
-  const words = name
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/œ/gi, 'oe')
-    .replace(/æ/gi, 'ae')
+  const words = plainLetters(name)
     .toUpperCase()
     .split(/[^A-Z0-9]+/)
     .map((w) => w.replace(/^\d+/, ''))

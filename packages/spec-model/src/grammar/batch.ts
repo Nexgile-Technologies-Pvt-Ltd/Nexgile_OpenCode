@@ -10,6 +10,7 @@
 
 import { notACommand } from "./command-line.ts"
 import { normalizeModeSlug } from "../mode-slugs.ts"
+import { plainLetters } from "../plain-letters.ts"
 import { formatSpecWaves } from "./spec/format.ts"
 
 export const BATCH_MAX_TASKS = 30
@@ -858,11 +859,7 @@ export function batchTopologicalOrder(tasks: Pick<BatchPlanTask, "id" | "depends
 
 /** A git-safe slug for branch and folder names. */
 export function batchSlug(text: string, max = 40): string {
-	const slug = text
-		.toLowerCase()
-		.normalize("NFKD")
-		// Drop the accents NFKD split off, so "é" becomes "e" rather than "-".
-		.replace(/[̀-ͯ]/g, "")
+	const slug = plainLetters(text)
 		.replace(/[^a-z0-9]+/g, "-")
 		.replace(/^-+|-+$/g, "")
 	// Cut at a word boundary when one is reasonably close, not mid-word.

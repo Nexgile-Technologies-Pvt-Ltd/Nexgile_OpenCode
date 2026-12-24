@@ -9,6 +9,7 @@ describe('slugFromName', () => {
     ['  Acme   Dev  ', 'acme-dev'],
     ['ACME', 'acme'],
     ['Café Crème', 'cafe-creme'],
+    ['Straßen Øst', 'strassen-ost'],
     ['R&D / Ops!', 'rd-ops'],
     ['a_b c', 'a-b-c'],
     ['--Acme--', 'acme'],

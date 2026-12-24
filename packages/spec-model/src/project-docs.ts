@@ -11,6 +11,7 @@ import { MAX_STEERING_FILE_BYTES } from './steering/front-matter.ts';
 import type { SteeringInclusion } from './steering/types.ts';
 import { renderTemplate } from './template-render.ts';
 import type { SpecLanguage } from './ears-languages.ts';
+import { plainLetters } from './plain-letters.ts';
 import { TRANSLATED_DESIGN_TEMPLATES } from './project-doc-texts.ts';
 
 /** The kinds of product and steering document (system design documents, SPC-09, are below). */
@@ -27,10 +28,7 @@ export function isProjectDocName(value: string): boolean {
 
 /** A project document's name made from its title: lower-case letters, digits and dashes (null when nothing is left, as for a title in another script). */
 export function projectDocNameOf(title: string): string | null {
-  const name = title
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
+  const name = plainLetters(title)
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 64)

@@ -2,6 +2,7 @@
  * Spec folder names (moved from packages/shared/src/specs/storage.ts for SPC-01, so platform-api names a spec as the
  * desktop app does without importing a module that uses the file system).
  */
+import { plainLetters } from './plain-letters.ts';
 
 /** Longest spec folder name that createSpec produces. */
 export const MAX_SPEC_NAME_LENGTH = 64;
@@ -12,10 +13,7 @@ export const MAX_SPEC_NAME_LENGTH = 64;
  * usable is left.
  */
 export function slugifySpecName(name: string): string {
-  return name
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
+  return plainLetters(name)
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, MAX_SPEC_NAME_LENGTH)

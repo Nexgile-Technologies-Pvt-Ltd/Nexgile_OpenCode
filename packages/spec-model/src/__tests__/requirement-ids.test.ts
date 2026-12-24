@@ -127,6 +127,9 @@ describe('GRN-9 IDs: parse, format and the next free one', () => {
     expect(idPrefixFromName('Password reset')).toBe('PR');
     expect(idPrefixFromName('The sign-up of a user')).toBe('SUU');
     expect(idPrefixFromName('Éxport to CSV')).toBe('EC');
+    // one word, not "GRO" and "E"
+    expect(idPrefixFromName('Größe prüfen')).toBe('GP');
+    expect(idPrefixFromName('Straßenname')).toBe('STR');
     expect(idPrefixFromName('登录')).toBe('SPEC');
     expect(idPrefixFromName('🚀 launch')).toBe('LNC');
     expect(idPrefixFromName('')).toBe('SPEC');

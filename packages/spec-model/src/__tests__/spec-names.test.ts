@@ -11,6 +11,8 @@ describe('slugifySpecName', () => {
     ['Dark mode toggle!', 'dark-mode-toggle'],
     ['  Login   Flow ', 'login-flow'],
     ['Crème brûlée', 'creme-brulee'],
+    ['Größe prüfen', 'grosse-prufen'],
+    ['Łódź Øresund', 'lodz-oresund'],
     ['ＦＵＬＬ width', 'full-width'],
     ['--a--b--', 'a-b'],
     ['!!!', ''],

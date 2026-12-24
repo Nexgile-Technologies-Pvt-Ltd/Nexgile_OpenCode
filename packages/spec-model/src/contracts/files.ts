@@ -6,6 +6,7 @@
  *
  * Pure: no Node imports, no `@nexgile/*` imports (see `package-boundary.test.ts`).
  */
+import { plainLetters } from '../plain-letters.ts';
 
 /** The most contracts one spec holds. */
 export const MAX_CONTRACTS_PER_SPEC = 10;
@@ -33,10 +34,7 @@ export function contractLanguage(name: string): ContractLanguage {
 
 /** `Orders API` and `openapi` give `orders-api.openapi.yaml`; an empty string when the title has no letter or digit. */
 export function contractNameFor(title: string, format: ContractFormat, language: ContractLanguage = 'yaml'): string {
-  const stem = title
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
+  const stem = plainLetters(title)
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 60)

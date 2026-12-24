@@ -110,6 +110,7 @@ describe('names, titles and paths', () => {
     ['Write API errors.md', 'write-api-errors'],
     ['triage_feedback.TXT', 'triage-feedback'],
     ['  Café crème  .md', 'cafe-creme'],
+    ['Maße der Räume.md', 'masse-der-raume'],
     ['2026 Plan.markdown', '2026-plan'],
     [`${'long-'.repeat(20)}.md`, 'long-'.repeat(13).slice(0, 64).replace(/-+$/, '')],
   ])('%s is named %s', (file, name) => {

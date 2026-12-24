@@ -9,6 +9,7 @@ import { keyAfterKeyInput, keyAfterNameChange, keyFault, normaliseKeyInput, sugg
 describe('suggestProjectKey', () => {
   test('the first letters of the words, upper case: "Nexgile Checkout" gives NC', () => {
     expect(suggestProjectKey('Nexgile Checkout')).toBe('NC')
+    expect(suggestProjectKey('Größe Øresund')).toBe('GO')
     expect(suggestProjectKey('  nexgile   checkout  ')).toBe('NC')
     expect(suggestProjectKey('Customer self-service portal')).toBe('CSSP')
   })
