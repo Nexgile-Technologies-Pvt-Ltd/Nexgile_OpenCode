@@ -54,7 +54,7 @@ in the code the runner loads resolves from the production install
 | Node.js | 22.23.5, `node-v22.23.5-linux-{x64,arm64}.tar.xz` | `NODE_VERSION`, `NODE_SHA256_{AMD64,ARM64}` | see "Node.js"; the build runs `sha256sum -c`, `node --version` and `apps/cloud-runner/scripts/pty-check.mjs` |
 | npm, npx, yarn, pnpm | npm 11; yarn and pnpm through corepack, in the version a project names | `infra/runner/bin/npm` | not in the image: Bun fetches each at its first use; see "Building projects" |
 | Claude Code | 2.1.354, from `@anthropic-ai/claude-agent-sdk` 0.3.354 | `bun.lock` | the smoke test runs `claude --version` |
-| Debian packages | git 2.47.3, ripgrep 14.1.1, fd 10.2.0, bubblewrap 0.12.0, socat 1.8.0.3, tini 0.19.0, vim 9.1 (the terminal's editor, RUN-07), and to build projects gcc and g++ 14.2.0, make, jq, less, ps, zip, unzip and bzip2 | Debian 13's archive at build time | apt's signed archive; the smoke test prints each version |
+| Debian packages | git 2.47.3, ripgrep 14.1.1, fd 10.2.0, bubblewrap 0.12.0, socat 1.8.0.3, tini 0.19.0, vim 9.1 (the terminal's editor, RUN-07), and to build projects gcc and g++ 14.2.0, make, jq, less, ps, zip, unzip, bzip2 and ICU 76 (for .NET) | Debian 13's archive at build time | apt's signed archive; the smoke test prints each version |
 
 ### GitHub CLI
 
@@ -94,7 +94,8 @@ What the image carries for a project's own build, and what it leaves to the work
 - **`node` without a warning at every start** (`infra/runner/bin/node`, for commands only): Node.js 22 calls the setting
   that takes it through the workspace's proxy experimental each time it starts.
 - **No Java, Go, Rust, .NET, PHP or Ruby.** Each unpacks into the home folder's tool folders
-  (`apps/cloud-runner/src/tool-folders.ts`) without an administrator, in the version the project wants.
+  (`apps/cloud-runner/src/tool-folders.ts`) without an administrator, in the version the project wants. ICU, a
+  library that every .NET program looks for when it starts, is in the image, since it only comes as a Debian package.
 - **`/opt/nexgile/etc/commands.sh`**, which every bash of the agent's commands and of a terminal reads: the workspace's
   helpers first on `PATH`, the tool folders' `bin` last.
 

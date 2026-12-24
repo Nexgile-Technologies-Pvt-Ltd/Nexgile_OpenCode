@@ -149,7 +149,8 @@ ARG NODE_SHA256_ARM64=2babb9eb5264860d540849f4b064a6fbdebcdc323657d9d382ce23d313
 # (RUN-09's sandbox), tini (PID 1: forwards SIGTERM, reaps agent subprocesses), curl (HEALTHCHECK), xz-utils
 # (Node.js's tarball below), vim (an editor in the workspace's terminal, RUN-07), then what projects are built with (a C
 # and C++ compiler and make, which Rust, cgo, Python and Node.js packages need too) and the small tools their scripts
-# call, since nobody can install a Debian package in a workspace, nftables (on Fly.io the Machine's
+# call, since nobody can install a Debian package in a workspace, ICU (every .NET program ends at its start without
+# it), nftables (on Fly.io the Machine's
 # root init loads the runner's or the gateway's firewall with it before it drops to uid 10001, ADR 0015; the runner
 # itself has no capability to use it); then the GitHub CLI and uv, each checked against its SHA-256 before it is
 # installed.
@@ -165,7 +166,7 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     apt-get update; \
     DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends; \
     apt-get install -y --no-install-recommends ca-certificates git ripgrep fd-find bubblewrap socat tini curl xz-utils vim nftables; \
-    apt-get install -y --no-install-recommends make gcc g++ libc6-dev less procps jq zip unzip bzip2; \
+    apt-get install -y --no-install-recommends make gcc g++ libc6-dev less procps jq zip unzip bzip2 libicu76; \
     curl -fsSL --retry 3 -o /tmp/gh.deb "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${arch}.deb"; \
     echo "${gh_sha}  /tmp/gh.deb" | sha256sum -c -; \
     apt-get install -y --no-install-recommends /tmp/gh.deb; \

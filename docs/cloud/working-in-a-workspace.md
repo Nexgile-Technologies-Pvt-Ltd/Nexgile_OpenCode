@@ -20,7 +20,7 @@ several people share a workspace, and what stays in the desktop app.
 | Where | What |
 |---|---|
 | **The workspace's runner** (a container in the cloud) | The repositories' checkouts and every file the agents write; chats, the project chat and its coordinator, threads and their worktrees and branches; the Tasks board and its runs; scheduled tasks; source control (commit, push); the AI connection's key; pull request watching. |
-| **GitHub** | What the agents push: branches and pull requests. They stay there when the workspace is deleted. |
+| **Your Git host** (GitHub, GitLab and [the others](git-hosts.md)) | What the agents push: branches and pull requests. They stay there when the workspace is deleted. |
 | **Your browser tab** | Only the screens. It keeps nothing of the work: your colour theme, links, downloads, notifications and copy and paste are the tab's. |
 
 The screens are the desktop app's own: chats (send, stop, permission prompts, plans, the model menu), the project chat
@@ -38,6 +38,9 @@ it find the repositories by themselves:
   more than one has some.
 
 To let the agent work in one repository only, choose it with the folder button under the message box.
+
+The folder above the repositories is trusted once each repository in it is; until then a command there asks first. A
+repository that could not be checked out does not count, since nothing of it is there.
 
 ## Opening a workspace
 
@@ -103,6 +106,8 @@ If sending is turned off for a while (an operator's switch), a message says so a
 The agent's commands and your terminal have the same programs. Ready to use are Node.js 22 with `npm`, `npx`, `yarn` and
 `pnpm`, Bun, Python 3.12 with `pip` and `uv`, a C and C++ compiler with `make`, Git and `gh`. Nothing else needs an
 administrator: what you or the agent install goes into the workspace's home folder and is there again after a stop.
+Of the home folder, only the folders of such tools can be written (`~/.local`, `~/.cache`, `~/.m2`, `~/.cargo`, `~/.dotnet`
+and the like); a file of your own goes into the working folder, or into `/tmp` until the workspace stops.
 
 - **Python**: `pip install` works in a virtual environment and outside one, where it writes to `~/.local`. An old project
   that asks for `distutils` needs `pip install setuptools`, since Python 3.12 no longer has it.
@@ -132,7 +137,8 @@ the message as it is.
 Open the same workspace in as many tabs as you like, on one computer or several. Every tab can send; each shows what the
 others send within a moment, in the project chat and in each thread. There is no "read-only" tab.
 
-Other people added to the workspace work in it the same way, each with their own role:
+Its owner adds people under the organisation's **Settings > Workspaces**, with **Who can open it** in the workspace's row.
+They work in it the same way, each with their own role:
 
 - **Owner** and **editors** use everything: chats, threads, tasks, source control and settings.
 - **Viewers** read everything (see below).

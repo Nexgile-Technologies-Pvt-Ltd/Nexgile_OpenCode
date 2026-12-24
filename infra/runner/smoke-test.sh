@@ -226,6 +226,7 @@ tool_ok pip "pip --version" "(python 3.12)"
 quiet_node="$(exsh 'HOME=/data/home NODE_USE_ENV_PROXY=1 BASH_ENV=/opt/nexgile/etc/commands.sh bash -c "node -p 40+2"' 2>&1)"
 if [ "$quiet_node" = 42 ]; then pass "a command's Node.js starts without a warning"; else fail "a command's node -p 40+2 answered: $quiet_node"; fi
 if [ "$(exsh 'cd /tmp && echo "int main(){return 0;}" > smoke.c && cp smoke.c smoke.cc && gcc -o smoke-c smoke.c && g++ -o smoke-cc smoke.cc && ./smoke-c && ./smoke-cc && echo built' 2>&1)" = built ]; then pass "gcc and g++ build a program that runs"; else fail "gcc or g++ could not build a program"; fi
+if [ "$(exsh 'ldconfig -p | grep -c "libicuuc\.so\.[0-9]"' 2>&1)" -ge 1 ] 2> /dev/null; then pass "ICU is there for .NET programs"; else fail "no ICU library: every .NET program ends at its start"; fi
 tool_ok npm "HOME=/tmp npm --version" "11."
 build_path="$(exsh 'HOME=/data/home BASH_ENV=/opt/nexgile/etc/commands.sh bash -c "command -v gh; echo \"\$PATH\"" 2>&1' | tr '\n' ' ')"
 if [[ "$build_path" == "/opt/nexgile/bin/gh "*":/data/home/.cargo/bin"* ]]; then pass "a command's bash has the workspace's helpers first and the home folder's tools last"; else fail "PATH of a command's bash: $build_path"; fi
