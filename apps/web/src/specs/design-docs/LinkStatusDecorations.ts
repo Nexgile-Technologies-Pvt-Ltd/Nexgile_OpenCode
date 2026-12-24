@@ -16,7 +16,7 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { isSafeHref, N, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { CODE_REFERENCE_PATTERN } from '@nexgile/spec-model/code-reference'
 import type { DocumentLink } from '@nexgile/platform-client'
-import { CODE_OF_TODAY, linkBadge, MODULES_AND_FILES, type LinkBadge, type LinkCode } from './links-model'
+import { CODE_OF_TODAY, linkBadge, missingText, MODULES_AND_FILES, type LinkBadge, type LinkCode } from './links-model'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -92,11 +92,10 @@ function badgeElement(badge: Exclude<LinkBadge, null>, code: LinkCode, t: Transl
     el.setAttribute('aria-label', found)
     el.title = found
   } else {
-    const sha = badge.kind === 'notOnMain' ? badge.sha : ''
     if (badge.kind === 'newFile') el.textContent = t('specs.designDocs.status.newFile')
     else if (badge.kind === 'notConnected') el.textContent = t('specs.designDocs.status.notConnected')
     else if (badge.kind === 'releaseNotFound') el.textContent = t('specs.designDocs.status.releaseNotFound')
-    else el.textContent = code.release ? t('specs.designDocs.status.notInRelease', { release: code.release.name, sha }) : t('specs.designDocs.status.notOnMain', { sha })
+    else el.textContent = missingText(t, badge.sha, badge.lines ?? false, code)
   }
   return el
 }
@@ -112,7 +111,7 @@ export function linkDecorations(doc: ProseMirrorNode, kind: SpecDocumentKind, li
     if (!badge) continue
     decos.push(Decoration.inline(range.from, range.to, { class: `spec-link spec-link-${badge.kind}`, 'data-link-status': link.status }))
     // the words are drawn once for a key: they name the commit and the release
-    const key = ['link', badge.kind, badge.kind === 'notOnMain' ? badge.sha : '', code.release?.name ?? ''].join('-')
+    const key = ['link', badge.kind, badge.kind === 'notOnMain' ? `${badge.sha}${badge.lines ? '-lines' : ''}` : '', code.release?.name ?? ''].join('-')
     // beside its link, outside the link's own element: what is typed after the link goes after the badge too
     decos.push(Decoration.widget(range.to, () => badgeElement(badge, code, t), { side: -1, marks: [], key, ignoreSelection: true }))
   }

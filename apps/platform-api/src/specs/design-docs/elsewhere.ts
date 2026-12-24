@@ -26,7 +26,7 @@ import path from 'node:path'
 import type { OrgTx } from '@nexgile/db'
 import { ELSEWHERE_LIMITS, type LinksElsewhere, type MissingHere, type SpecsRepositoryProvider } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
-import { repositoryReference } from '@nexgile/spec-model/code-reference'
+import { codeReferenceTarget, repositoryReference } from '@nexgile/spec-model/code-reference'
 import { SpecsForbidden, SpecsNotFound, type SpecsCheck } from '../authz.ts'
 import type { ConnectedRepository } from '../repo-sync/store.ts'
 import { DEFAULT_STEERING_ROOT } from '../store.ts'
@@ -72,7 +72,8 @@ export function elsewhereRewriter(documentPath: string, found: ReadonlyMap<strin
     },
     reference({ whole, target }) {
       const link = at(whole, target.trim())
-      return link ? { text: repositoryReference(link.where.kind, link.where.repository, link.target), path: link.target } : null
+      const lines = link?.where.kind === 'file' ? codeReferenceTarget(target).anchor : ''
+      return link ? { text: repositoryReference(link.where.kind, link.where.repository, link.target, lines), path: link.target } : null
     },
   }
 }

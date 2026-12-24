@@ -28,7 +28,7 @@ import { designBlockNameKey, designBlocksOfMarkdown, parseDesignBlock } from '..
 import { caseThemeSource, checkCaseDraft, type CaseDraftInput, type CaseDraftNumber } from '../theme-case.ts';
 import { criteriaCoverage, DRAFT_TEST_CASES_SOURCE, draftedCaseProblems, type DraftedTestCase } from './draft-test-cases.ts';
 import { RUN_TESTS_EVIDENCE_NAME, RUN_TESTS_SCENARIO, RUN_TESTS_SOURCE, testResultCommentProblems } from './run-tests.ts';
-import { CODE_REFERENCE_PATTERN, repositoryReferenceOf } from '../code-reference.ts';
+import { CODE_REFERENCE_PATTERN, codeReferenceTarget, repositoryReferenceOf } from '../code-reference.ts';
 import { lintEarsRequirements, parseRequirementsMd } from '../ears.ts';
 import { phaseOrderProblems, phaseOrderProblemText } from '../phase-order.ts';
 import { STARTER_PROJECT_DOCS } from '../project-docs.ts';
@@ -2605,8 +2605,8 @@ const isFeature = (p: Record<string, unknown>, name: string) => slugOf(name) !==
 
 /** RPO-1: where a reference points, as a run's file list holds it: `<owner>/<name>//<path>` without its lines, or the path. */
 function referencePlace(target: string): string {
-  const named = repositoryReferenceOf(target.trim());
-  return named ? `${named.repository}//${named.path}` : target.trim();
+  const { repository, path } = codeReferenceTarget(target);
+  return repository ? `${repository}//${path}` : path;
 }
 
 /** Whether `path` is a file of `files`, or a folder holding one. */

@@ -110,10 +110,10 @@ export function shortSha(sha: string | null): string {
 /**
  * What a link shows next to it in the editor: `ok` a file mark; `missing` "New file" inside a feature design's
  * "Modules and Files" section (a file the design adds), else "Not on main at <commit>" ("Not in <release> at <commit>" in
- * a document about a release); "Not connected to this project" for a link into a repository the project does not connect;
+ * a document about a release), and for a link to lines "File or lines not on main", as the file can be there and shorter; "Not connected to this project" for a link into a repository the project does not connect;
  * "Release not found" while the release's code is gone; nothing for the rest.
  */
-export type LinkBadge = { kind: 'ok' } | { kind: 'newFile' } | { kind: 'notConnected' } | { kind: 'releaseNotFound' } | { kind: 'notOnMain'; sha: string } | null
+export type LinkBadge = { kind: 'ok' } | { kind: 'newFile' } | { kind: 'notConnected' } | { kind: 'releaseNotFound' } | { kind: 'notOnMain'; sha: string; lines?: true } | null
 
 /** RPO-10: which code a document's links are checked against, and where the release's code is gone. */
 export interface LinkCode {
@@ -144,13 +144,19 @@ export function notConnected(link: Pick<DocumentLink, 'repository' | 'status'>):
   return link.repository !== undefined && link.repository.id === null && link.status === 'unchecked'
 }
 
-export function linkBadge(link: Pick<DocumentLink, 'kind' | 'status' | 'checkedCommitSha' | 'repository'>, inModulesAndFiles: boolean, code: LinkCode = CODE_OF_TODAY): LinkBadge {
+/** The words of a missing link: a link to lines may miss the lines alone. */
+export function missingText(t: (key: string, values?: Record<string, unknown>) => string, sha: string, lines: boolean, code: LinkCode): string {
+  if (code.release) return t(lines ? 'specs.designDocs.status.linesNotInRelease' : 'specs.designDocs.status.notInRelease', { release: code.release.name, sha })
+  return t(lines ? 'specs.designDocs.status.linesNotOnMain' : 'specs.designDocs.status.notOnMain', { sha })
+}
+
+export function linkBadge(link: Pick<DocumentLink, 'kind' | 'status' | 'checkedCommitSha' | 'repository'> & Partial<Pick<DocumentLink, 'lineFrom'>>, inModulesAndFiles: boolean, code: LinkCode = CODE_OF_TODAY): LinkBadge {
   if (link.kind !== 'code') return null
   if (notConnected(link)) return { kind: 'notConnected' }
   if (link.status !== 'outside_repo' && releaseGone(link, code)) return { kind: 'releaseNotFound' }
   if (link.status === 'ok') return { kind: 'ok' }
   if (link.status !== 'missing') return null
-  return inModulesAndFiles ? { kind: 'newFile' } : { kind: 'notOnMain', sha: shortSha(link.checkedCommitSha) }
+  return inModulesAndFiles ? { kind: 'newFile' } : { kind: 'notOnMain', sha: shortSha(link.checkedCommitSha), ...(link.lineFrom ? { lines: true as const } : {}) }
 }
 
 /** The heading of the low-level design that lists the files a design adds or changes. */

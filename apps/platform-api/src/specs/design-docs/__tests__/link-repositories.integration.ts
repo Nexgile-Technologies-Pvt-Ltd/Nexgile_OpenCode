@@ -529,6 +529,19 @@ describe('links stored before the migration', () => {
     await runChecks()
     expect((await links(id)).items[0]!.status).toBe('ok')
   })
+
+  test('a line anchor of a reference without a repository was stored in the path: the next revision reads its lines', async () => {
+    const m = await aProject(['web', 'api'])
+    const text = '# Old\n\n#[[file:src/web.ts#L1]]\n'
+    const id = await aDesign(m.projectId, text)
+    expect((await links(id)).items[0]).toMatchObject({ targetPath: 'src/web.ts', lineFrom: 1 })
+    // as the release before stored it
+    await w.t.admin`update spec_document_links set target_path = 'src/web.ts#L1', line_from = null, status = 'missing' where document_id = ${id}`
+    await write(id, `${text}\nAnother word.\n`)
+    expect((await links(id)).items[0]).toMatchObject({ targetPath: 'src/web.ts', lineFrom: 1, status: 'unchecked' })
+    await runChecks()
+    expect((await links(id)).items[0]!.status).toBe('ok')
+  })
 })
 
 describe('a push to the second repository', () => {

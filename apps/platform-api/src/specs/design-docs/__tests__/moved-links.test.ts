@@ -186,6 +186,11 @@ describe('rewriteMovedLinks', () => {
     expect(out.moves.map((m) => [...m].sort())).toEqual([[], [], ['src/billing/invoice.ts'], ['src/billing/invoice.ts'], [], ['src/billing/invoice.ts'], ['src/billing', 'src/billing/invoice.ts'], []])
   })
 
+  test('a reference keeps its line anchor', () => {
+    const at = (path: string) => `The totals are in #[[file:${path}#L10-L20]].\n`
+    expect(rewriteMovedLinks(at('src/billing/invoice_v1.ts'), 'system_design', DOC, new Map([['src/billing/invoice_v1.ts', 'src/billing/invoice_v2.ts']])).markdown).toBe(at('src/billing/invoice_v2.ts'))
+  })
+
   test('a document with nothing moved comes back unchanged; the plan has one suggestion per changed block', () => {
     expect(rewriteMovedLinks(markdown, 'system_design', DOC, new Map()).markdown).toBe(markdown)
     const out = rewriteMovedLinks(markdown, 'system_design', DOC, moved)

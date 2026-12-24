@@ -18,12 +18,13 @@
  *   no repository call is ever made for it;
  * - a path that is another document's file is a `document` link (`ok`: the document is here), any other a `code` link
  *   (`unchecked` until SPC-09's link check reads the repository);
+ * - a reference may carry a line anchor too, `#[[file:src/a.ts#L10-L20]]`;
  * - RPO-1: a reference can name the repository its path is in, `#[[file:owner/name//src/a.ts#L10-L20]]`
- *   (`@nexgile/spec-model/code-reference`). Its path starts at that repository's root and may carry a line anchor.
+ *   (`@nexgile/spec-model/code-reference`). Its path starts at that repository's root.
  *   Every other link points into the document's own repository (link-repository.ts).
  */
 import { DESIGN_DOC_LIMITS, DESIGN_EXPORT_PATH_CHARS, type DocumentLinkKind, type DocumentLinkStatus } from '@nexgile/platform-client'
-import { CODE_REFERENCE_PATTERN, linesOf, repositoryReferenceOf } from '@nexgile/spec-model/code-reference'
+import { CODE_REFERENCE_PATTERN, codeReferenceTarget, linesOf } from '@nexgile/spec-model/code-reference'
 import { kindIsSource, N, parseSpecMarkdown, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { parseInline } from '@nexgile/spec-editor/inline'
 import { isTableDelimiterRow } from '@nexgile/spec-editor/lines'
@@ -179,12 +180,13 @@ export function resolveLink(link: FoundLink, documentPath: string, documents: Re
   let lineTo: number | null = null
   let repository: string | undefined
   if (link.referencePath !== null) {
-    const named = repositoryReferenceOf(link.referencePath)
-    repository = named?.repository
-    const p = named ? named.path : link.referencePath
+    const target = codeReferenceTarget(link.referencePath)
+    repository = target.repository ?? undefined
+    const p = target.path
     if (p.startsWith('/') || p.startsWith('~') || /^[A-Za-z]:[\\/]/.test(p) || p.includes('\\')) return outside(href, repository)
     segments = normalize([], p.split('/'))
-    if (named) ({ lineFrom, lineTo } = named)
+    lineFrom = target.lineFrom
+    lineTo = target.lineTo
   } else {
     if (SCHEME.test(href) || href.startsWith('//')) return { href, kind: 'external', targetPath: null, targetDocumentId: null, lineFrom: null, lineTo: null, status: 'unchecked' }
     const hash = href.indexOf('#')

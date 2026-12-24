@@ -1,6 +1,6 @@
 /** RPO-1: the references that name a repository, `#[[file:owner/name//path#L10-L20]]`, and what is still a plain path. */
 import { describe, expect, test } from 'bun:test';
-import { CODE_REFERENCE_PATTERN, codeReferencesAsCitations, isRepositoryName, repositoryReference, repositoryReferenceOf } from '../code-reference.ts';
+import { CODE_REFERENCE_PATTERN, codeReferencesAsCitations, codeReferenceTarget, isRepositoryName, repositoryReference, repositoryReferenceOf } from '../code-reference.ts';
 
 const LONG = `${'g'.repeat(255)}/${'n'.repeat(256)}`;
 
@@ -67,6 +67,12 @@ describe('two slashes at the wrong place, or none: a path of the document\'s own
     '',
   ];
   for (const p of paths) test(p.length > 80 ? `${p.length} characters` : JSON.stringify(p), () => expect(repositoryReferenceOf(p)).toBeNull());
+});
+
+test('where any reference points: its repository, or none for the document\'s own, its path and its lines', () => {
+  expect(codeReferenceTarget('acme/api//src/a.ts#L10-L20')).toEqual({ repository: 'acme/api', path: 'src/a.ts', anchor: '#L10-L20', lineFrom: 10, lineTo: 20 });
+  expect(codeReferenceTarget(' src/a.ts#L20-L10 ')).toEqual({ repository: null, path: 'src/a.ts', anchor: '#L20-L10', lineFrom: 10, lineTo: 20 });
+  expect(codeReferenceTarget('docs/a.md#usage')).toEqual({ repository: null, path: 'docs/a.md#usage', anchor: '', lineFrom: null, lineTo: null });
 });
 
 test('a repository name has two parts or more', () => {

@@ -20,24 +20,24 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { designDocPath, projectDocPath, specPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { DocumentReleaseField } from './DocumentReleaseField'
-import { checkSentence, CODE_OF_TODAY, LINK_KIND_KEYS, linkCodeOf, notConnected, opensAsLink, releaseGone, shortSha, type LinkCode } from './links-model'
+import { checkSentence, CODE_OF_TODAY, LINK_KIND_KEYS, linkCodeOf, missingText, notConnected, opensAsLink, releaseGone, shortSha, type LinkCode } from './links-model'
 import { followCheck, LINKS_REBUILD_MS, loadLinks, useDocumentLinks, useProjectEventsOf } from './links-store'
 
 const STATUS_KEYS: Record<DocumentLinkStatus, string> = {
   ok: 'specs.designDocs.status.found',
-  missing: 'specs.designDocs.status.missing',
+  missing: 'specs.designDocs.status.notOnMain',
   outside_repo: 'specs.designDocs.status.outsideRepo',
   unchecked: 'specs.designDocs.status.unchecked',
 }
 
 /** What a link's row says: a code link's status, after the repository it names (RPO-1); what another link points at. */
-export function linkStatusText(t: (key: string, values?: Record<string, unknown>) => string, link: Pick<DocumentLink, 'kind' | 'status' | 'checkedCommitSha' | 'repository'>, code: LinkCode = CODE_OF_TODAY): string {
+export function linkStatusText(t: (key: string, values?: Record<string, unknown>) => string, link: Pick<DocumentLink, 'kind' | 'status' | 'checkedCommitSha' | 'repository'> & Partial<Pick<DocumentLink, 'lineFrom'>>, code: LinkCode = CODE_OF_TODAY): string {
   if (link.kind !== 'code') return t(LINK_KIND_KEYS[link.kind])
   const sha = shortSha(link.checkedCommitSha)
   let status = t(STATUS_KEYS[link.status], { sha })
   if (notConnected(link)) status = t('specs.designDocs.status.notConnected')
   else if (link.status !== 'outside_repo' && releaseGone(link, code)) status = t('specs.designDocs.status.releaseNotFound')
-  else if (link.status === 'missing' && code.release) status = t('specs.designDocs.status.notInRelease', { release: code.release.name, sha })
+  else if (link.status === 'missing') status = missingText(t, sha, Boolean(link.lineFrom), code)
   return link.repository ? t('specs.designDocs.status.inRepository', { repository: link.repository.name, status }) : status
 }
 

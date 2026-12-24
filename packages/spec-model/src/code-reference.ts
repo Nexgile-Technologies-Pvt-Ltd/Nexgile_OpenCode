@@ -8,8 +8,7 @@
  * Two slashes separate the repository from the path. A normal path never holds two slashes, so a reference without
  * them keeps its meaning: a path of the document's own repository. The repository is written as its host names it
  * (`owner/name` on GitHub, the full project path on GitLab), at least two parts, in any letter case. A line anchor
- * (`#L10`, `#L10-L20`) is read only in this form: a link into the document's own repository has the relative link
- * `[text](../../src/a.ts#L10)` for it, and one into another repository has nothing else.
+ * (`#L10`, `#L10-L20`) at the end is read in both forms, as in a relative link (`[text](../../src/a.ts#L10)`).
  *
  * The service (`apps/platform-api/src/specs/design-docs/links.ts`), the web app's editor and the desktop app
  * (`packages/shared/src/steering/file-references.ts`) read the form here, so the three agree. Pure.
@@ -48,6 +47,11 @@ export interface RepositoryReference {
   lineTo: number | null;
 }
 
+/** Where a reference points (`codeReferenceTarget`): `repository` is null for the document's own. */
+export interface CodeReferenceTarget extends Omit<RepositoryReference, 'repository'> {
+  repository: string | null;
+}
+
 const LINE_ANCHOR = /#L(\d{1,9})(?:-L(\d{1,9}))?$/;
 
 /** GitHub's line anchor as two lines, the smaller first; null when a line is 0. */
@@ -68,10 +72,19 @@ export function repositoryReferenceOf(target: string): RepositoryReference | nul
   if (at <= 0) return null;
   const repository = text.slice(0, at);
   if (!isRepositoryName(repository)) return null;
-  const rest = text.slice(at + 2);
-  const anchor = LINE_ANCHOR.exec(rest);
+  return { repository, ...pathAndLines(text.slice(at + 2)) };
+}
+
+/** A path and the line anchor at its end. */
+function pathAndLines(written: string): Omit<RepositoryReference, 'repository'> {
+  const anchor = LINE_ANCHOR.exec(written);
   const lines = anchor ? linesOf(anchor[1]!, anchor[2]) : null;
-  return { repository, path: anchor ? rest.slice(0, anchor.index) : rest, anchor: anchor?.[0] ?? '', lineFrom: lines?.lineFrom ?? null, lineTo: lines?.lineTo ?? null };
+  return { path: anchor ? written.slice(0, anchor.index) : written, anchor: anchor?.[0] ?? '', lineFrom: lines?.lineFrom ?? null, lineTo: lines?.lineTo ?? null };
+}
+
+/** The repository (null for the document's own), path and lines of any reference's target (what stands after `file:` or `folder:`). */
+export function codeReferenceTarget(target: string): CodeReferenceTarget {
+  return repositoryReferenceOf(target) ?? { repository: null, ...pathAndLines(target.trim()) };
 }
 
 /** The reference to `path` of `repository`, as the editor and the service write it. */

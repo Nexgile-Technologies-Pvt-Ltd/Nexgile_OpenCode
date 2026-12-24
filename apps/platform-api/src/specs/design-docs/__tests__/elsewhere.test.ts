@@ -23,6 +23,7 @@ describe('links looked up in the other repositories', () => {
   test('a reference names the repository, and nothing else of the text changes', () => {
     expect(one('See #[[file:src/orders.ts]] **now**.')).toBe('See #[[file:acme/api//src/orders.ts]] **now**.')
     expect(one('See #[[folder:src/orders]] and #[[folder:src/orders/]].')).toBe('See #[[folder:acme/api//src/orders]] and #[[folder:acme/api//src/orders]].')
+    expect(one('See #[[file:src/orders.ts#L3-L9]].')).toBe('See #[[file:acme/api//src/orders.ts#L3-L9]].')
     expect(one('Nested #[[file:app/[id]/page_a_.tsx]].')).toBe('Nested #[[file:group/sub/web//app/[id]/page_a_.tsx]].')
   })
 

@@ -28,6 +28,17 @@ describe('steering #[[file:]] and #[[folder:]] references (KR-101)', () => {
     expect(references).toEqual([{ kind: 'file', target: 'api/openapi.yaml', path: join(root, 'api/openapi.yaml'), found: true }]);
   });
 
+  it('a line anchor points into the file, whose whole text is added', () => {
+    const root = project();
+    write(root, 'src/a.ts', 'one\ntwo\n');
+    const { content, references } = expandSteeringReferences('See #[[file:src/a.ts#L2]] and #[[file:src/b.ts#L1-L2]].', { projectRoot: root });
+    expect(content).toBe('See <referenced_file path="src/a.ts">\none\ntwo\n</referenced_file> and [file not found: src/b.ts#L1-L2].');
+    expect(references.map(r => [r.target, r.path, r.found])).toEqual([
+      ['src/a.ts#L2', join(root, 'src/a.ts'), true],
+      ['src/b.ts#L1-L2', join(root, 'src/b.ts'), false],
+    ]);
+  });
+
   it('replaces a folder reference with its file list and file texts, skipping node_modules and binaries', () => {
     const root = project();
     write(root, 'src/components/Button.tsx', 'export const Button = 1');

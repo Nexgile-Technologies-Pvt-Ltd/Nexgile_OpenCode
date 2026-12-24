@@ -149,6 +149,9 @@ describe('what is said of a link', () => {
     expect(linkStatusText(t, gone)).toBe('acme/gone: Not connected to this project')
     // a link without a repository as before
     expect(linkStatusText(t, link({ status: 'missing' }))).toBe('Not on main at abc1234')
+    // the file can be there with fewer lines than the link says
+    expect(linkStatusText(t, link({ status: 'missing', lineFrom: 500 }))).toBe('File or lines not on main at abc1234')
+    expect(linkBadge(link({ status: 'missing', lineFrom: 500 }), false)).toEqual({ kind: 'notOnMain', sha: 'abc1234', lines: true })
     expect(linkStatusText(t, link({ kind: 'external', href: 'https://example.com' }))).toBe(t('specs.designDocs.kind.external'))
   })
 

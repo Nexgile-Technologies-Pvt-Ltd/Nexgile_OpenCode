@@ -44,7 +44,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { COMMENT_LIMITS, SUGGESTION_LIMITS, type CommentAnchorInput, type SuggestionSourceRef } from '@nexgile/platform-client'
 import { N, parseSpecMarkdown, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { isTableDelimiterRow } from '@nexgile/spec-editor/lines'
-import { repositoryReference, repositoryReferenceOf } from '@nexgile/spec-model/code-reference'
+import { codeReferenceTarget, repositoryReference } from '@nexgile/spec-model/code-reference'
 import { ApiError } from '../../http/errors.ts'
 import type { CommitComparison } from '../../modules/git/github/client.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -249,8 +249,8 @@ function movedRewriter(documentPath: string, moved: ReadonlyMap<string, string>,
       const from = pathIn(scope, { href: whole, referencePath: target.trim() }, documentPath)
       const to = from ? moved.get(from) : undefined
       if (!from || !to) return null
-      const named = repositoryReferenceOf(target)
-      return { text: named ? repositoryReference(kind, named.repository, to, named.anchor) : `#[[${kind}:${to}]]`, path: from }
+      const { repository, anchor } = codeReferenceTarget(target)
+      return { text: repository ? repositoryReference(kind, repository, to, anchor) : `#[[${kind}:${to}${anchor}]]`, path: from }
     },
   }
 }

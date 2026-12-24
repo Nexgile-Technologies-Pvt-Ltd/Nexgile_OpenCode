@@ -170,12 +170,19 @@ describe('RPO-1: a reference that names a repository', () => {
     expect(resolveLink(ref('acme/api//'), BILLING, none)).toBeNull()
   })
 
-  test('without a repository nothing changed: no repository in the answer, no line anchor in a reference, two slashes in a path are one', () => {
+  test('without a repository nothing changed: no repository in the answer, two slashes in a path are one', () => {
     const plain = resolveLink(ref('src/a.ts'), BILLING, none)!
     expect(Object.keys(plain)).not.toContain('repository')
     expect(resolveLink(ref('src//a.ts'), BILLING, none)).toMatchObject({ targetPath: 'src/a.ts' })
-    expect(resolveLink(ref('src/a.ts#L10'), BILLING, none)).toMatchObject({ targetPath: 'src/a.ts#L10', lineFrom: null })
     expect(Object.keys(resolveLink(link('../../acme/api//src/a.ts'), BILLING, none)!)).not.toContain('repository')
+  })
+
+  test('a line anchor is read without a repository too: the lines of that file, not a file with that name', () => {
+    expect(resolveLink(ref('src/a.ts#L10'), BILLING, none)).toMatchObject({ targetPath: 'src/a.ts', lineFrom: 10, lineTo: null })
+    expect(resolveLink(ref('src/a.ts#L20-L10'), BILLING, none)).toMatchObject({ targetPath: 'src/a.ts', lineFrom: 10, lineTo: 20 })
+    expect(resolveLink(ref('docs/c#.md'), BILLING, none)).toMatchObject({ targetPath: 'docs/c#.md', lineFrom: null })
+    expect(resolveLink(ref('docs/a.md#usage'), BILLING, none)).toMatchObject({ targetPath: 'docs/a.md#usage', lineFrom: null })
+    expect(resolveLink(ref('docs/billing.md#L3'), BILLING, new Map([['docs/billing.md', 'doc-own']]))).toMatchObject({ kind: 'document', targetDocumentId: 'doc-own', lineFrom: 3 })
   })
 
   test("a document's file is the target only in the repository the link names", () => {

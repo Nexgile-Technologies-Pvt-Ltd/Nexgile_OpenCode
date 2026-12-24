@@ -10,8 +10,10 @@
  * When the steering file is added to the agent's context, each reference is
  * replaced by the referenced content: a file's text, or a folder's file list
  * followed by the text of its files (within limits). Paths are relative to the
- * project root; absolute paths and `~/` also work. References are expanded one
- * level deep (a referenced file's own references stay as written).
+ * project root; absolute paths and `~/` also work. A line anchor
+ * (`#[[file:src/orders.ts#L10-L20]]`) points at lines of the file; its whole text
+ * is added. References are expanded one level deep (a referenced file's own
+ * references stay as written).
  *
  * RPO-1: a code link of a document can name another repository
  * (`#[[file:acme/api//src/orders.ts#L10-L20]]`, `@nexgile/spec-model/code-reference`).
@@ -25,7 +27,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
 import { homedir } from 'os';
 import { isAbsolute, join, relative, resolve } from 'path';
-import { CODE_REFERENCE_PATTERN, repositoryReferenceOf } from '@nexgile/spec-model/code-reference';
+import { CODE_REFERENCE_PATTERN, codeReferenceTarget } from '@nexgile/spec-model/code-reference';
 import type { SteeringFileReference } from './types.ts';
 
 /** Matches `#[[file:path]]` and `#[[folder:path]]`: the form the platform's documents are read with too. */
@@ -108,9 +110,9 @@ export function findSteeringReferences(content: string, projectRoot: string, isI
  * the path with its lines as written.
  */
 function locate(kind: 'file' | 'folder', target: string, projectRoot: string): { ref: SteeringReference; inRepository?: string } {
-  const named = repositoryReferenceOf(target);
-  if (!named) {
-    const path = resolveReferencePath(target, projectRoot);
+  const named = codeReferenceTarget(target);
+  if (named.repository === null) {
+    const path = resolveReferencePath(named.path, projectRoot);
     return { ref: { kind, target, path, found: kindExists(kind, path) } };
   }
   for (const path of [resolve(projectRoot, named.repository, `./${named.path}`), ...(isCheckoutOf(projectRoot, named.repository) ? [resolve(projectRoot, `./${named.path}`)] : [])]) {

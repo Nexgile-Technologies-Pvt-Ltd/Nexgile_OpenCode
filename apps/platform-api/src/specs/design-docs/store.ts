@@ -24,7 +24,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { DESIGN_DOC_LIMITS, type Backlink, type DesignDocumentSummary, type DocumentLink, type DocumentLinkCounts, type SpecsRepositoryProvider, type LinkCheckState, type RepositoryLinkCheck } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
-import { repositoryReferenceOf } from '@nexgile/spec-model/code-reference'
+import { codeReferenceTarget } from '@nexgile/spec-model/code-reference'
 import { CONTRACT_FOLDER } from '@nexgile/spec-model/contracts/files'
 import { decisionFieldsOf, type DesignScope } from '@nexgile/spec-model/project-docs'
 import { DEFAULT_STEERING_ROOT } from '../store.ts'
@@ -143,8 +143,12 @@ export async function rebuildDocumentLinks(tx: OrgTx, documentId: string, opts: 
            submodule_repository_id as "submoduleRepositoryId", submodule_path as "submodulePath"
     from spec_document_links where org_id = ${tx.orgId} and document_id = ${documentId} order by position`
   const storable = found.filter((l) => mayStore(l.href, l.referencePath))
-  // a link that names a repository was stored as a path alone by the release before RPO-1: it is resolved again
-  const same = (l: FoundLink, stored: StoredLink) => l.href === stored.href && (l.referencePath === null || (repositoryReferenceOf(l.referencePath)?.repository ?? null) === stored.repository)
+  // earlier releases stored a reference's repository (RPO-1), or its line anchor, as a part of its path: it is resolved again
+  const same = (l: FoundLink, stored: StoredLink) => {
+    if (l.href !== stored.href || l.referencePath === null) return l.href === stored.href
+    const { repository, anchor } = codeReferenceTarget(l.referencePath)
+    return repository === stored.repository && !(anchor !== '' && stored.targetPath?.endsWith(anchor))
+  }
   if (!opts.force && storable.length === existing.length && storable.every((l, i) => same(l, existing[i]!))) {
     return { changed: false, links: existing.length, codeLinks: existing.filter((l) => l.kind === 'code' && l.targetPath !== null).length }
   }

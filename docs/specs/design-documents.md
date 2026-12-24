@@ -220,8 +220,8 @@ what each document points at:
   `[invoice.ts](../../src/billing/invoice.ts)` is read from the document's own file in the repository (its export path,
   or its spec's folder), or from the repository root when it starts with `/`; a steering reference such as
   `#[[file:src/billing/invoice.ts]]` or `#[[folder:src/billing]]` is a path from the repository root, as the desktop
-  reads it. A line anchor (`#L10` or `#L10-L20`) of a Markdown link is kept with it; a steering reference takes one
-  only when it names its repository (below).
+  reads it. A line anchor (`#L10` or `#L10-L20`) at the end of either is kept with the link:
+  `#[[file:src/billing/invoice.ts#L10-L20]]`.
 - **Code links into another repository** (RPO-1): when the project is connected to several repositories, a reference
   names the one its path is in, with two slashes between the repository's full name and the path:
   `#[[file:acme/api//src/orders.ts]]`, `#[[folder:acme/platform/mobile//lib/pay]]` (a GitLab project's whole path), or
@@ -262,8 +262,8 @@ GitLab. The service reads the branch's file list (once per repository and commit
 500 code links a status:
 
 - **`ok`**: the file or folder is on the branch, and a line anchor is within the file's lines.
-- **`missing`**: it is not ("Not on main at `<commit>`"), the anchor is past the file's last line, or an anchor points
-  at a folder.
+- **`missing`**: it is not ("Not on main at `<commit>`"; with a line anchor "File or lines not on main at `<commit>`"),
+  the anchor is past the file's last line, or an anchor points at a folder.
 - **`unchecked`**: not checked yet; the file list stopped early (over 300,000 files and folders) and does not list it; the
   anchor is on a file over 4 MB, or on one that is no text (its lines are not counted); the link is past the 500th; it names a repository that
   is not connected to this project; or it points into a submodule that is not read ([below](#links-into-submodules)).
