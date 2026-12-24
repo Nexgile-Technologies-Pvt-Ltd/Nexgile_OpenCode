@@ -29,4 +29,35 @@ describe('startInstall', () => {
     await expect(startInstall(client, IDS.acme, u => went.push(u))).rejects.toMatchObject({ status: 403, code: 'forbidden' })
     expect(went).toEqual([])
   })
+
+  describe('with the App installed already', () => {
+    const installed = 'https://github.com/settings/installations'
+    const start = async (answer: ReturnType<typeof errorAnswer> | { status: number; body: unknown }, installedUrl: string | null) => {
+      const { fetch } = fakeFetch(() => answer)
+      const client = createWebPlatformClient({ onUnauthorized: () => {}, fetch })
+      client.setCsrfToken('csrf-token-1')
+      const went: string[] = []
+      const error = await startInstall(client, IDS.acme, u => went.push(u), installedUrl).then(() => null, (e: unknown) => e)
+      return { went, error }
+    }
+    const noApp = errorAnswer(503, 'unavailable', { reason: 'github_app_not_configured' })
+
+    test('a service without the App: this tab goes to the installations on GitHub', async () => {
+      expect(await start(noApp, installed)).toEqual({ went: [installed], error: null })
+    })
+
+    test('a service with the App: its own URL still wins', async () => {
+      const url = 'https://github.com/apps/nexgile-dev/installations/new?state=s1'
+      expect(await start({ status: 200, body: { url } }, installed)).toEqual({ went: [url], error: null })
+    })
+
+    test('any other failure, and no App installed yet, are still errors', async () => {
+      const other = await start(errorAnswer(503, 'unavailable'), installed)
+      expect(other.went).toEqual([])
+      expect(other.error).toMatchObject({ status: 503 })
+      const none = await start(noApp, null)
+      expect(none.went).toEqual([])
+      expect(none.error).toMatchObject({ status: 503, reason: 'github_app_not_configured' })
+    })
+  })
 })

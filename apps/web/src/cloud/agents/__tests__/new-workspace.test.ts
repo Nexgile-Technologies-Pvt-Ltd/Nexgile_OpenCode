@@ -392,6 +392,20 @@ describe('RepositoryBrowser', () => {
     expect(b.getSnapshot().items.map(r => r.fullName)).toEqual(['acct/a'])
   })
 
+  test('a repository\'s page is known while the list is read again and when a search finds none, until another installation is shown', async () => {
+    const { b } = browser((_call, index) => (index === 0 ? page(['a']) : page([])))
+    expect(b.repositoryUrl()).toBeUndefined()
+    await b.selectInstallation(IDS.created)
+    const url = b.getSnapshot().items[0]!.htmlUrl
+    expect(b.repositoryUrl()).toBe(url)
+    const again = b.reload()
+    expect([b.getSnapshot().items, b.repositoryUrl()]).toEqual([[], url])
+    await again
+    expect([b.getSnapshot().items, b.repositoryUrl()]).toEqual([[], url])
+    await b.selectInstallation(IDS.acme)
+    expect(b.repositoryUrl()).toBeUndefined()
+  })
+
   test('the search waits 300 ms after the last keystroke, then sends one query', async () => {
     const { b, calls, timers } = browser(() => page(['hello-world']))
     await b.selectInstallation(IDS.created)

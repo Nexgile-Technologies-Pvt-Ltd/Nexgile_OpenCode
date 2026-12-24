@@ -321,6 +321,7 @@ export class RepositoryBrowser {
   private timer: unknown = null
   /** Until when an empty first page is read again (the installation's `createdAt` + FIRST_SYNC_WAIT_MS). */
   private syncWaitUntil = 0
+  private seenUrl: string | undefined
   private readonly setTimer: (fn: () => void, ms: number) => unknown
   private readonly clearTimer: (handle: unknown) => void
 
@@ -330,6 +331,9 @@ export class RepositoryBrowser {
   }
 
   readonly getSnapshot = (): BrowserSnapshot => this.snapshot
+
+  /** The page of one of the installation's repositories at its host, also while the list is read again or a search finds none. */
+  readonly repositoryUrl = (): string | undefined => this.seenUrl
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -344,6 +348,7 @@ export class RepositoryBrowser {
     if (installationId === this.snapshot.installationId && this.snapshot.status !== 'idle') return Promise.resolve()
     const made = createdAt ? Date.parse(createdAt) : Number.NaN
     this.syncWaitUntil = Number.isFinite(made) ? made + FIRST_SYNC_WAIT_MS : 0
+    this.seenUrl = undefined
     this.set({ installationId, waitingForSync: false })
     return this.reload()
   }
@@ -398,6 +403,7 @@ export class RepositoryBrowser {
       )
       if (generation !== this.generation) return
       this.cursor = answer.nextCursor
+      this.seenUrl = answer.items[0]?.htmlUrl ?? this.seenUrl
       const known = new Set(append ? this.snapshot.items.map(r => r.id) : [])
       const fresh = offered(answer.items).filter(r => !known.has(r.id))
       const waitingForSync = !append && !query && answer.items.length === 0 && (this.deps.now ?? Date.now)() < this.syncWaitUntil

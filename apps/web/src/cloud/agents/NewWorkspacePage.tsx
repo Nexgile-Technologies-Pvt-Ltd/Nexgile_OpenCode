@@ -25,6 +25,7 @@ import { createIdempotencyKey, WORKSPACE_REPOSITORIES_MAX, type GitInstallation,
 import { browserPage } from '../../host/page'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton, TextField } from '../../pages/page-parts'
+import { suspendedFixUrl } from '../../settings/pages/git-model'
 import { nameProps } from '../../shell/display'
 import { hostNameKey } from '../../shell/git-host-name'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -38,7 +39,7 @@ import { agentsPath, canCreateWorkspace, canInstallApp, gitSettingsPath, workspa
 import { ProblemNotice } from './ProblemNotice'
 import { CopyLinkButton } from './CopyLinkButton'
 import { RequestError } from '../../notifications/RequestError'
-import { InstallButton } from './InstallButton'
+import { InstallButton, isAppNotConfigured } from './InstallButton'
 import { UploadedCodeChoice, uploadAsRepository, useWorkspaceUploads } from './UploadedCodeChoice'
 import {
   accountHosts,
@@ -401,6 +402,8 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
       setSyncNote({ key: 'cloud.newWorkspace.refresh.queued', values: { host: t(hostNameKey(installations?.find(i => i.id === current)?.provider)) } })
       await browser.reload()
     } catch (error) {
+      // no App on this service, so nobody to ask GitHub: the list as the database has it now
+      if (isAppNotConfigured(error)) return void (await browser.reload())
       const found = agentsProblem(error)
       if (!found.silent) setSyncNote(found)
     }
@@ -465,7 +468,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
                     {mayInstall && (
                       <div className="flex flex-wrap items-start gap-2">
                         {changedOnGitHub(currentInstallation) ? (
-                          <InstallButton orgId={org.orgId} client={client} label={t('cloud.github.changeRepositories')} className={ACTION_SIZE} secondary />
+                          <InstallButton orgId={org.orgId} client={client} label={t('cloud.github.changeRepositories')} className={ACTION_SIZE} secondary installedUrl={() => (currentInstallation ? suspendedFixUrl(currentInstallation, browser.repositoryUrl()) : null)} />
                         ) : (
                           <a href={gitSettingsPath(org.slug)} className={`${SECONDARY_BUTTON_CLASS} ${ACTION_SIZE}`} data-manage-connections="">{t('cloud.newWorkspace.installations.manage')}</a>
                         )}
