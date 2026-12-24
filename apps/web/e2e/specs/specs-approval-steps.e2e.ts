@@ -150,7 +150,7 @@ test('SGN-1.2: Legal, Security and Business set up with the keyboard; each appro
   await tabTo(owner, security.locator('[data-policy-required]'))
   await owner.keyboard.press('ArrowUp')
   await expect(security.locator('[data-policy-required]')).toHaveValue('2')
-  await expect(settings.locator('[data-policy-short]')).toContainText(en('specs.approvals.policy.short.step_one', { step: 'Security', required: 2, count: 1 }))
+  await expect(settings.locator('[data-policy-short]')).toContainText(en('specs.approvals.policy.short.step', { step: 'Security', required: 2, people: 1 }))
   await expect(settings.locator('[data-approval-policy-save]')).toBeDisabled()
   await expectNoSeriousViolations(owner)
   await owner.keyboard.press('ArrowDown')
