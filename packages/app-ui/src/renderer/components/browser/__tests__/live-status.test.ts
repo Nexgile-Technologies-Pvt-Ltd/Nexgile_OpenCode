@@ -48,6 +48,18 @@ describe('input', () => {
     expect(livePanelState({ ...base, ownerType: 'manual' }, { sub: ana.sub, role: 'editor', mayInput: false }).interactive).toBe(false)
   })
 
+  test('the page is laid out for the panel of the person who may use it: after Take over, and at once in a tab they opened', () => {
+    const editor = { sub: ana.sub, role: 'editor' as const, mayInput: true }
+    const manual = { ...base, ownerType: 'manual' as const, boundSessionId: null, ownerSessionId: null }
+    expect(livePanelState(manual, editor).fitted).toBe(true)
+    expect(livePanelState(taken('user', ana), editor).fitted).toBe(true)
+    // Watched only: the agent's page, another member's, one the runner refuses, and everything a viewer sees
+    expect(livePanelState(base, editor).fitted).toBe(false)
+    expect(livePanelState(taken('user', ben), editor).fitted).toBe(false)
+    expect(livePanelState(manual, editor, true).fitted).toBe(false)
+    expect(livePanelState(manual, { sub: ana.sub, role: 'viewer', mayInput: false }).fitted).toBe(false)
+  })
+
   test('no browser: nothing', () => {
     expect(livePanelState(undefined, { sub: ana.sub, role: 'owner', mayInput: true })).toEqual({ interactive: false, holding: false, fitted: false, withheld: false, otherHolder: null, lines: [] })
   })

@@ -385,6 +385,10 @@ async function devServerLinkOpensInBrowserPanel(
     const listed = await runnerCall(page, { orgId: org.id, workspaceId: workspace.id }, 'browser-pane:list')
     return listed.kind === 'result' ? (listed.result as Array<{ url: string; title: string }>).map(i => `${i.url} ${i.title}`) : []
   }, { timeout: 60_000, message: 'the runner\'s browser shows the dev server\'s page' }).toContainEqual(expect.stringMatching(/^http:\/\/localhost:3000\/? dev-server-ok$/))
+  // The person opened this tab, so it is laid out for their panel without Take over (#1160)
+  const live = (await page.locator('[data-browser-live-view]').boundingBox())!
+  await expect.poll(() => requests.filter(r => r.channel === 'browser-pane:set-view-size').at(-1)?.args[1], { timeout: 15_000, message: 'the page is laid out for the panel' })
+    .toEqual({ width: Math.round(live.width), height: Math.round(live.height) })
   await shot(page, `${options.shots}-page-in-browser-panel`)
 }
 
