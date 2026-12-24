@@ -18,6 +18,7 @@ import { gatewayAllowList } from '../../providers/endpoint-check.ts'
 import { CHECK_EGRESS_BAD_ARGS, checkEgress, parseCheckedHost } from '../check-egress.ts'
 import { defaultDirectCallback, DIRECT_CALLBACK_ENV, hostedCallbackUrl, SOURCE_OAUTH_CALLBACK_ENV } from '../hosted-callback.ts'
 import { listedSources, listSourcesHandler } from '../list-sources.ts'
+import { cloudSourcePlace } from '../cloud-place.ts'
 import { insideCloudWorkspace, localFolderSourceOverride, ONLY_WORKSPACE_FOLDERS } from '../local-folder-guard.ts'
 
 const HOSTED = 'https://app.nexgile.example/api/v1/oauth/source-callback'
@@ -173,5 +174,18 @@ describe('sources:create: a local folder only inside the workspace', () => {
     expect(await handler(ctx, 'ws', mcp)).toEqual({ slug: 'created' })
     expect(calls).toEqual([['ws', inside], ['ws', mcp]])
     expect(ONLY_WORKSPACE_FOLDERS).toBe('Only folders in this cloud workspace can be used')
+  })
+})
+
+describe('a source that the agent adds by its files (#1184)', () => {
+  it('may be a folder of the workspace, and a host that the gateway lets through', async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'oss-place-')))
+    made.push(root)
+    mkdirSync(join(root, 'repo'))
+    symlinkSync('/etc', join(root, 'link'))
+    const place = cloudSourcePlace(() => root, () => [parseAllowEntry('api.github.com') as AllowEntry])
+    expect(await place.refusesFolder!(join(root, 'repo'))).toBeNull()
+    for (const path of ['/etc', homedir(), join(root, 'link'), join(root, '..'), 'repo', '']) expect([path, await place.refusesFolder!(path)]).toEqual([path, ONLY_WORKSPACE_FOLDERS])
+    expect(['api.github.com', 'API.github.com:443', 'api.harbour-bank.example', '10.0.0.1', '[::1]:443'].map(host => place.refusesHost!(host))).toEqual([false, false, true, true, true])
   })
 })

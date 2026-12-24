@@ -616,7 +616,8 @@ export interface SessionToolContext {
    * Only available in backends that run alongside SessionManager (Claude in-process, Pi subprocess).
    * Codex and other backends leave this undefined — callers should degrade gracefully (restart required).
    *
-   * `availability` is always `'next-turn'` when activation succeeds: both Claude (sets
+   * `availability` is `'immediate'` for a folder source, which brings no tools, and `'next-turn'`
+   * for every other when activation succeeds: both Claude (sets
    * each turn's MCP servers at turn start) and Pi (subprocess reloads proxy tools on the
    * next `handlePrompt`) need a new turn before new tools are callable. The backend
    * handles this via the existing source_activated + auto_retry machinery — the current
@@ -626,8 +627,17 @@ export interface SessionToolContext {
   activateSourceInSession?(sourceSlug: string): Promise<{
     ok: boolean;
     reason?: string;
-    availability?: 'next-turn';
+    availability?: 'immediate' | 'next-turn';
   }>;
+
+  /**
+   * Why this host does not take a folder source at `path` (a cloud workspace takes its own folders only), in words;
+   * null when it does. Absent where every folder may be used.
+   */
+  refusesSourceFolder?(path: string): Promise<string | null>;
+
+  /** Whether the network this host's sources go out through refuses `host` (`name` or `name:port`). Absent where none does. */
+  refusesSourceHost?(host: string): boolean;
 
   // ============================================================
   // Session Paths (for transform_data / render_template)

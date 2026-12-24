@@ -14,13 +14,14 @@ import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { SourceSignInRecordRequest } from '@nexgile/platform-client/internal'
 import { getWorkspaceByNameOrId, getWorkspaces } from '@nexgile/shared/config'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
-import { getSourceCredentialManager, loadWorkspaceSources } from '@nexgile/shared/sources'
+import { getSourceCredentialManager, loadWorkspaceSources, setSourcePlace } from '@nexgile/shared/sources'
 import type { ChannelOverride } from '../channel-guard.ts'
 import { gatewayAllowList } from '../providers/endpoint-check.ts'
 import { checkEgress } from './check-egress.ts'
 import { completeHostedHandler } from './complete-hosted.ts'
 import { hostedCallbackUrl } from './hosted-callback.ts'
 import { listSourcesHandler } from './list-sources.ts'
+import { cloudSourcePlace } from './cloud-place.ts'
 import { localFolderSourceOverride } from './local-folder-guard.ts'
 import { oauthStartOverride, SignInStarters } from './oauth-start-guard.ts'
 
@@ -53,7 +54,9 @@ export function sourceOverrides(deps: HandlerDeps, options: SourceChannelOptions
   }
 }
 
-export function registerSourceHandlers(server: RpcServer, deps: HandlerDeps, options: Pick<SourceChannelOptions, 'starters'>): void {
+export function registerSourceHandlers(server: RpcServer, deps: HandlerDeps, options: Pick<SourceChannelOptions, 'starters' | 'workspaceRoot'>): void {
+  // The agent adds sources too, by their files: `source_test` refuses what the screens refuse
+  setSourcePlace(cloudSourcePlace(() => options.workspaceRoot))
   const credManager = getSourceCredentialManager()
   server.handle(RPC_CHANNELS.oauth.COMPLETE_HOSTED, completeHostedHandler({
     flowStore: deps.oauthFlowStore,

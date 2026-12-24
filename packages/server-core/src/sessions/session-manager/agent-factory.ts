@@ -95,6 +95,7 @@ import { noteBrowserTextOnly } from './browser-text-only'
 import { runSpecCheckpoint } from './spec-checkpoint'
 import { checkAttemptCompletion, completeTopLevelTask } from './attempt-completion'
 import { windowsVisibleTo } from './browser-window-scope'
+import { sourceIsOn, toolsAvailable } from './source-activation'
 
 /**
  * Get or create agent for a session (lazy loading)
@@ -1846,6 +1847,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
             reason: 'Activation failed — source may be unusable (disabled/unauthenticated) or server build failed. Check session logs.',
           }
         }
+        // A folder brings no tools, so nothing waits for the next turn
+        if (toolsAvailable(getSourcesBySlugs(managed.workspace.rootPath, [sourceSlug])[0]) === 'immediate') return { ok: true, availability: 'immediate' as const }
         // Both backends show new tools from the next turn on: Claude sets each turn's
         // MCP servers on its keep-alive query at turn start (a per-turn query gets them
         // at creation); Pi picks up new proxy tool defs on the next handlePrompt
@@ -1929,7 +1932,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       }
 
       // Check if our target source was built successfully
-      const sourceBuilt = sourceSlug in mcpServers || sourceSlug in apiServers
+      const sourceBuilt = sourceIsOn(source, { mcpServers, apiServers })
       if (!sourceBuilt) {
         sessionLog.warn(`Source ${sourceSlug} failed to build`)
         // Only remove if WE added it (not if it was already there)

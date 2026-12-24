@@ -182,7 +182,9 @@ export async function handleSourceTest(
     if (ctx.activateSourceInSession) {
       try {
         const result = await ctx.activateSourceInSession(sourceSlug);
-        if (result.ok) {
+        if (result.ok && result.availability === 'immediate') {
+          lines.push('✓ Source is on in this session');
+        } else if (result.ok) {
           // Activation succeeded — the backend will abort this turn after the
           // tool result lands, and the renderer auto-resends the original user
           // message with a "[{slug} activated]" suffix. From the model's POV,
@@ -400,6 +402,15 @@ async function testConnection(
   let hasError = false;
   let error: string | undefined;
 
+  // The probe of a host the network refuses only says "cannot reach": say what is in the way, and who can change it
+  const refusedHost = refusedSourceHost(ctx, source);
+  if (refusedHost) {
+    const message = `The organisation's network does not allow ${refusedHost}`;
+    lines.push(`✗ ${message}`);
+    lines.push('  Tell the user: an organisation admin can allow it in Settings > Network access. The workspace gets the change when it starts again.');
+    return { lines, success: false, hasError: true, error: message };
+  }
+
   if (source.type === 'api') {
     const result = await testApiConnection(ctx, source, sourceSlug);
     lines.push(...result.lines);
@@ -413,7 +424,7 @@ async function testConnection(
     hasError = result.hasError;
     error = result.error;
   } else if (source.type === 'local') {
-    const result = testLocalConnection(ctx, source);
+    const result = await testLocalConnection(ctx, source);
     lines.push(...result.lines);
     success = result.success;
     hasError = result.hasError;
@@ -424,6 +435,18 @@ async function testConnection(
   }
 
   return { lines, success, hasError, error };
+}
+
+/** The host of an API or a remote MCP server that this host's network refuses, or null. */
+function refusedSourceHost(ctx: SessionToolContext, source: SourceConfig): string | null {
+  const address = source.type === 'api' ? source.api?.baseUrl : source.type === 'mcp' && source.mcp?.transport !== 'stdio' ? source.mcp?.url : undefined;
+  if (!address || !ctx.refusesSourceHost) return null;
+  try {
+    const { host } = new URL(address);
+    return host && ctx.refusesSourceHost(host) ? host : null;
+  } catch {
+    return null; // not an address: the test below says so
+  }
 }
 
 async function testApiConnection(
@@ -912,10 +935,10 @@ async function testMcpConnection(
   return { lines, success, hasError, error };
 }
 
-function testLocalConnection(
+async function testLocalConnection(
   ctx: SessionToolContext,
   source: SourceConfig
-): { lines: string[]; success: boolean; hasError: boolean; error?: string } {
+): Promise<{ lines: string[]; success: boolean; hasError: boolean; error?: string }> {
   const lines: string[] = [];
   let success = false;
   let hasError = false;
@@ -926,6 +949,12 @@ function testLocalConnection(
     error = 'No local path configured';
     lines.push('✗ No local path configured');
     return { lines, success, hasError, error };
+  }
+
+  const refusal = await ctx.refusesSourceFolder?.(source.local.path);
+  if (refusal) {
+    lines.push(`✗ ${refusal}: ${source.local.path}`);
+    return { lines, success: false, hasError: true, error: refusal };
   }
 
   if (ctx.fs.exists(source.local.path)) {

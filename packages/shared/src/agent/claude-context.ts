@@ -55,6 +55,7 @@ import {
 import type { FolderSourceConfig, LoadedSource as SharedLoadedSource } from '../sources/types.ts';
 import { getSourceCredentialManager } from '../sources/index.ts';
 import { expandSourceMcpEnv } from '../sources/mcp-env.ts';
+import { sourcePlace } from '../sources/place.ts';
 import {
   inferGoogleServiceFromUrl,
   inferSlackServiceFromUrl,
@@ -253,6 +254,10 @@ export function createClaudeContext(options: ClaudeContextOptions): SessionToolC
     saveSourceConfig: (source: SourceConfig) => {
       saveSourceConfigImpl(workspacePath, source as unknown as FolderSourceConfig);
     },
+
+    // What this host lets a source reach (a cloud runner sets it)
+    refusesSourceFolder: async (path: string) => (await sourcePlace().refusesFolder?.(path)) ?? null,
+    refusesSourceHost: (host: string) => sourcePlace().refusesHost?.(host) ?? false,
 
     // Service inference
     inferGoogleService: (url?: string): GoogleService | undefined => {

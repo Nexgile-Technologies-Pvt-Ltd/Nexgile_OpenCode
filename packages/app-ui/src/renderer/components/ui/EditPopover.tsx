@@ -296,7 +296,7 @@ const EDIT_CONFIGS: Record<EditContextKey, (location: string) => EditConfig> = {
         'Follow the patterns in ~/.nexgile-opencode/docs/sources.md. ' +
         'After creating the source, call source_test with the source slug to verify the configuration.',
     },
-    example: 'Connect to my Craft space',
+    example: 'Connect to our Linear workspace',
     overridePlaceholder: 'What would you like to connect?',
     displayLabelKey: 'editPopover.label.addSource',
     exampleKey: 'editPopover.example.addSource',
@@ -770,9 +770,7 @@ export function EditPopover({
     ? COMPACT_PLACEHOLDER_KEYS.map(key => t(key))
     : (() => {
         const basePlaceholder = overridePlaceholder ?? t("editPopover.describePlaceholder")
-        return example
-          ? `${basePlaceholder.replace(/\.{3}$/, '')}, e.g., "${example}"`
-          : basePlaceholder
+        return example ? t('editPopover.withExample', { text: basePlaceholder.replace(/\.{3}$/, '.'), example }) : basePlaceholder
       })()
 
   // Support both controlled and uncontrolled modes:

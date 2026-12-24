@@ -119,3 +119,6 @@ export type {
   TokenRefreshResult,
   RefreshManagerOptions,
 } from './token-refresh-manager.ts';
+
+// What this host lets a source reach
+export { setSourcePlace, sourcePlace, type SourcePlace } from './place.ts';

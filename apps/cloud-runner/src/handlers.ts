@@ -125,7 +125,7 @@ export function registerRunnerHandlers(
   registerRunnerOwnHandlers(guarded)
   // WEB-16: oauth:completeHosted (platform-api's source-oauth service only), cloud-workspace:check-egress and
   // cloud-workspace:list-sources
-  registerSourceHandlers(guarded, deps, { starters })
+  registerSourceHandlers(guarded, deps, { starters, workspaceRoot: options.workspaceRoot ?? null })
   // RUN-18: Settings > Browser (settings, project file, test accounts, saved sign-ins) and the site lists' save,
   // with the limits and audit events of `browserSettingsOverrides`
   registerRunnerBrowserSettingsHandlers(guarded, {

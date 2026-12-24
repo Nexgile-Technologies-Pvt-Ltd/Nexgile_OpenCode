@@ -26,6 +26,8 @@ interface CtxOverrides {
   credentialManager?: SessionToolContext['credentialManager'];
   expandMcpEnv?: SessionToolContext['expandMcpEnv'];
   addMcpSecrets?: SessionToolContext['addMcpSecrets'];
+  refusesSourceFolder?: SessionToolContext['refusesSourceFolder'];
+  refusesSourceHost?: SessionToolContext['refusesSourceHost'];
 }
 
 function createCtx(workspacePath: string, overrides: CtxOverrides = {}): SessionToolContext {
@@ -73,6 +75,8 @@ function createCtx(workspacePath: string, overrides: CtxOverrides = {}): Session
     activateSourceInSession: overrides.activateSourceInSession,
     expandMcpEnv: overrides.expandMcpEnv,
     addMcpSecrets: overrides.addMcpSecrets,
+    refusesSourceFolder: overrides.refusesSourceFolder,
+    refusesSourceHost: overrides.refusesSourceHost,
   } as unknown as SessionToolContext;
   // Expose saved for assertions (test-only — not on real ctx).
   (ctx as unknown as { _saved: typeof saved })._saved = saved;
@@ -264,6 +268,53 @@ describe('source_test auto-enable', () => {
       readFileSync(join(tempDir, 'sources', 'craft-kb', 'config.json'), 'utf-8')
     ) as SourceConfig;
     expect(persisted.enabled).toBe(true);
+  });
+
+  it('a folder is on at once: it brings no tools to wait for (#1184)', async () => {
+    writeSource(tempDir, 'settlement-files', { type: 'local', mcp: undefined, local: { path: tempDir } } as Partial<SourceConfig>);
+
+    const ctx = createCtx(tempDir, { activateSourceInSession: async () => ({ ok: true, availability: 'immediate' }) });
+    const result = await handleSourceTest(ctx, { sourceSlug: 'settlement-files' });
+    const text = result.content[0]?.text ?? '';
+
+    expect(text).toContain('Source is on in this session');
+    expect(text).not.toContain('auto-restart');
+    expect(text).toContain('Validation passed**');
+  });
+
+  it('a folder that this host does not take is refused, and stays off (#1184)', async () => {
+    writeSource(tempDir, 'host-settings', { type: 'local', mcp: undefined, local: { path: '/etc' } } as Partial<SourceConfig>);
+    let activated = false;
+
+    const ctx = createCtx(tempDir, {
+      refusesSourceFolder: async path => (path === '/etc' ? 'Only folders in this cloud workspace can be used' : null),
+      activateSourceInSession: async () => { activated = true; return { ok: true, availability: 'immediate' }; },
+    });
+    const result = await handleSourceTest(ctx, { sourceSlug: 'host-settings' });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('✗ Only folders in this cloud workspace can be used: /etc');
+    expect(activated).toBe(false);
+  });
+
+  it('a host that the network refuses is named, with who can allow it, and is not asked (#1184)', async () => {
+    writeSource(tempDir, 'bank', { type: 'api', mcp: undefined, api: { baseUrl: 'https://api.harbour-bank.example/v1/', authType: 'bearer' } } as Partial<SourceConfig>);
+    writeSource(tempDir, 'mcp', { mcp: { transport: 'http', url: 'https://mcp.harbour-bank.example:8443/mcp' } } as Partial<SourceConfig>);
+    const asked: string[] = [];
+    let probed = false;
+
+    const ctx = createCtx(tempDir, {
+      refusesSourceHost: host => { asked.push(host); return true; },
+      validateMcpConnection: async () => { probed = true; return { success: true }; },
+    });
+    for (const [slug, host] of [['bank', 'api.harbour-bank.example'], ['mcp', 'mcp.harbour-bank.example:8443']] as const) {
+      const text = (await handleSourceTest(ctx, { sourceSlug: slug })).content[0]?.text ?? '';
+      expect(text).toContain(`does not allow ${host}`);
+      expect(text).toContain('Settings > Network access');
+      expect(text).not.toContain('Check if the URL is correct');
+    }
+    expect(asked).toEqual(['api.harbour-bank.example', 'mcp.harbour-bank.example:8443']);
+    expect(probed).toBe(false);
   });
 
   it('successful activation reports a single auto-restart message (backend-agnostic)', async () => {

@@ -121,7 +121,8 @@ their changes next to yours, says so, and saves nothing until you press it again
   index (`pypi.org`, `registry.npmjs.org`) is on every workspace's list. An MCP server on your own computer is not offered
   in the cloud; the desktop app keeps it.
 - A folder source must be a folder inside the cloud workspace; any other path is refused with "Only folders in this
-  cloud workspace can be used".
+  cloud workspace can be used". A source that the agent adds (**Add Source**) is tested by the same rules: a folder
+  outside the workspace fails, and a host that the organisation's network refuses is named, with who can allow it.
 
 ## A workspace's sources, for automations
 
