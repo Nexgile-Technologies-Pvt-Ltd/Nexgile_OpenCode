@@ -33,8 +33,9 @@ credential check. The same text gives the same findings in both.
   opens [Choose quality targets](quality-targets.md) with that topic, for people who may edit the document. Which criteria
   have an Active test case is read when the document has a quality target, and again when a test case changes; until it is
   known nothing is said about any target.
-- The credential warnings come from the API's checks route, read at most every 30 s while the document is open, and
-  are listed (not underlined: they are about the stored text).
+- The credential warnings come from the API's checks route and are listed (not underlined: they are about the stored
+  text). It is read when the document opens and at most every 30 s while its text changes, each time some seconds after
+  a change, since the stored text follows it; the last change is always read, without another one.
 
 ## Insert EARS criterion
 

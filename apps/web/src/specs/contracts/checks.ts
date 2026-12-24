@@ -11,6 +11,7 @@ import { contractNotChecked } from '@nexgile/spec-model/contracts/findings'
 import { contractPath } from '@nexgile/spec-model/contracts/files'
 import { checkDecorationsKey, checkRange, clearCheckMarks, setCheckMarks, type CheckMark } from '../checks/CheckDecorations'
 import { CHECKS_DEBOUNCE_MS, CHECKS_REFRESH_MS, findingText, type ChecksEditor } from '../checks/runner'
+import { createServerRead } from '../checks/server-read'
 import { checksStore, type ShownFinding } from '../checks/store'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
 import { revealRange } from '../editor/reveal'
@@ -53,31 +54,26 @@ export function startContractChecks(editor: ChecksEditor, target: ContractTarget
   let round = 0
   let took = 0
   let others: Array<readonly [string, string]> = []
-  let serverAt = Number.NEGATIVE_INFINITY
-  let serverLoading = false
 
   checksStore.update(id, { kind: 'contract' })
 
   const shown = (findings: readonly SpecCheckFinding[], prefix: string, underlined: boolean): ShownFinding[] =>
     findings.map((finding, index) => ({ ...finding, id: `${prefix}${index}`, text: findingText(finding, t), underlined }))
 
-  const loadServer = () => {
-    if (!api || serverLoading || now() - serverAt < CHECKS_REFRESH_MS) return
-    serverAt = now()
-    serverLoading = true
-    api.call('specs.checks.get', { params: { orgId: target.orgId, specId: target.specId } }).then(
+  const loadServer = async () => {
+    if (!api) return
+    await api.call('specs.checks.get', { params: { orgId: target.orgId, specId: target.specId } }).then(
       (result) => {
-        serverLoading = false
         if (stopped) return
         const secrets = result.findings.filter((f) => f.source === 'secret' && f.file === 'contract' && f.document === target.name)
         checksStore.update(id, { server: { status: 'ready', findings: shown(secrets, 'server-', false) } })
       },
       () => {
-        serverLoading = false
         if (!stopped) checksStore.update(id, { server: { status: 'unavailable', findings: checksStore.get(id).server.findings } })
       },
     )
   }
+  const server = createServerRead({ read: loadServer, refreshMs: CHECKS_REFRESH_MS, now })
 
   const show = (findings: readonly SpecCheckFinding[], omitted: number, doc: ProseMirrorNode) => {
     const settled = settledText(doc)
@@ -123,7 +119,7 @@ export function startContractChecks(editor: ChecksEditor, target: ContractTarget
       deps.report(error)
       return
     }
-    loadServer()
+    server.ran(text)
   }
 
   const schedule = () => {
@@ -134,7 +130,7 @@ export function startContractChecks(editor: ChecksEditor, target: ContractTarget
 
   const detach = checksStore.attach(id, {
     retry: () => {
-      serverAt = Number.NEGATIVE_INFINITY
+      server.forget()
       library.forget()
       checksStore.update(id, { status: 'running', failure: null })
       if (timer !== null) clearTimeout(timer)
@@ -163,6 +159,7 @@ export function startContractChecks(editor: ChecksEditor, target: ContractTarget
   return () => {
     stopped = true
     if (timer !== null) clearTimeout(timer)
+    server.stop()
     editor.off('update', schedule)
     detach()
     if (!editor.isDestroyed && checkDecorationsKey.getState(editor.state)) editor.view.dispatch(clearCheckMarks(editor.state.tr))

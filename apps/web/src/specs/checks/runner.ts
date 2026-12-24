@@ -53,6 +53,7 @@ import { followNotNow } from '../scope/document-scope'
 import { followCoverage } from '../sources/coverage'
 import { followProjectVariants } from '../variants/project-variants'
 import { onProjectEvent } from '../versions/store'
+import { createServerRead } from './server-read'
 import { checksStore, type ShownFinding } from './store'
 import { ChecksFailed, type ChecksClient } from './worker-client'
 
@@ -90,6 +91,8 @@ export interface SpecChecksDeps {
   now?: () => number
   debounceMs?: number
   refreshMs?: number
+  /** How long the stored text may follow the last change (`STORED_AFTER_MS`). */
+  storedAfterMs?: number
   /** The anchor of a range for a suggestion (`collabAnchor` in the page; tests pass their own). */
   anchor?: typeof collabAnchor
   /** SCP-5: whether quality targets are on in the organisation. */
@@ -136,8 +139,6 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
   let othersAt = Number.NEGATIVE_INFINITY
   let othersLoading: Promise<void> | null = null
   let terms: { list: readonly Term[]; key: string } = { list: [], key: '[]' }
-  let serverAt = Number.NEGATIVE_INFINITY
-  let serverLoading = false
   /** SCP-5: the criteria with an Active test case; undefined until they are read. */
   let tested: readonly string[] | undefined
   let testedAt = Number.NEGATIVE_INFINITY
@@ -235,28 +236,25 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     return tested ? { tested } : {}
   }
 
-  const loadServer = () => {
-    if (!api || target.part || serverLoading || now() - serverAt < refreshMs) return
-    serverAt = now()
-    serverLoading = true
+  const loadServer = async () => {
+    if (!api || target.part) return
     checksStore.update(target.documentId, { server: { ...checksStore.get(target.documentId).server, status: checksStore.get(target.documentId).server.status === 'ready' ? 'ready' : 'loading' } })
     const call = target.specId
       ? api.call('specs.checks.get', { params: { orgId: target.orgId, specId: target.specId } })
       : api.call('specs.document.checks', { params: { orgId: target.orgId, documentId: target.documentId } })
-    call.then(
+    await call.then(
       (result) => {
-        serverLoading = false
         if (stopped) return
         const secrets = result.findings.filter((f) => f.source === 'secret')
         checksStore.update(target.documentId, { server: { status: 'ready', findings: shown(secrets, t, 'server-', () => false) } })
       },
       () => {
-        serverLoading = false
         if (stopped) return
         checksStore.update(target.documentId, { server: { status: 'unavailable', findings: checksStore.get(target.documentId).server.findings } })
       },
     )
   }
+  const server = createServerRead({ read: loadServer, refreshMs, storedAfterMs: deps.storedAfterMs, now })
 
   // TST-1.3: the criteria's places, for their test counts, on an editor that shows them
   const withCriteria = (tr: Transaction, anchors: readonly CriterionAnchor[] | null, doc: ProseMirrorNode | null): Transaction => {
@@ -322,7 +320,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
       language: result.languages?.find((l) => l.file === target.kind) ?? null,
       durationMs: Math.round(now() - started),
     })
-    loadServer()
+    server.ran(serialized.markdown)
   }
 
   const coverage = api ? followCoverage(api, target, () => schedule()) : null
@@ -386,7 +384,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     retry: () => {
       client.restart()
       othersAt = Number.NEGATIVE_INFINITY
-      serverAt = Number.NEGATIVE_INFINITY
+      server.forget()
       checksStore.update(target.documentId, { status: 'running', failure: null })
       if (timer !== null) clearTimeout(timer)
       void run()
@@ -409,6 +407,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
   return () => {
     stopped = true
     if (timer !== null) clearTimeout(timer)
+    server.stop()
     editor.off('update', onUpdate)
     stopEvents?.()
     coverage?.stop()

@@ -508,6 +508,27 @@ describe('the checks of the open document', () => {
     expect(checkDecorationsKey.getState(editor.state)!.decorations.find().length).toBeGreaterThan(0)
   })
 
+  // #1121: nothing was read after the last change until somebody typed again, so a key pasted last was never warned about
+  test('a key pasted as the last thing is warned about without another change', async () => {
+    const editor = standIn(DOC)
+    const secret = { code: 'SPEC_SECRET', source: 'secret', severity: 'warning', file: 'requirements', line: 1, message: 'An API token', messageKey: undefined }
+    const typed = () => editor.state.doc.textContent.includes('made-up key')
+    const api = {
+      call: async (route: string) => {
+        if (route === 'specs.document.checks') return { documents: [], findings: typed() ? [secret] : [] }
+        throw Object.assign(new Error(route), { status: 404, code: 'not_found' })
+      },
+    } as never
+    const client = createChecksClient({ createWorker: fakeWorker().create })
+    stop = startSpecChecks(editor as never, { orgId: 'o', specId: null, documentId: DOCUMENT_ID, kind: 'requirements' }, { client, api, t, report: () => {}, debounceMs: 5, refreshMs: 80, storedAfterMs: 20 })
+    const server = () => checksStore.get(DOCUMENT_ID).server
+    await until(() => server().status === 'ready')
+    expect(server().findings).toEqual([])
+    editor.view.dispatch(editor.state.tr.insertText('made-up key ', 2))
+    await until(() => server().findings.length > 0)
+    expect(server().findings.map((f) => f.code)).toEqual(['SPEC_SECRET'])
+  })
+
   describe('TRC-7: a source for every requirement', () => {
     const TEXT = ['# Requirements Document', '', '## Requirements', '', '### Requirement 1: Pay', '', '#### Acceptance Criteria', '', '1. WHEN a buyer pays THE SYSTEM SHALL send a receipt.', '', '### Requirement 2: Refund', '', '#### Acceptance Criteria', '', '1. WHEN a buyer asks THE SYSTEM SHALL pay it back.', ''].join('\n')
     const found = () => checksStore.get(DOCUMENT_ID).findings.filter((f) => f.source === 'sources')
