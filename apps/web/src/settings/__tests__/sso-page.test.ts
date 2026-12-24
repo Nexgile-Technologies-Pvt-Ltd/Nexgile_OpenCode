@@ -27,6 +27,7 @@ import {
   testOutcomeFromQuery,
   testStartProblem,
   testSucceededKey,
+  withoutTestReturn,
 } from '../pages/sso-model'
 
 const keys = en as Record<string, string>
@@ -86,6 +87,13 @@ describe('testOutcomeFromQuery', () => {
 
   test('no test, or another value, is null', () => {
     for (const search of ['', '?tab=providers', '?test=', '?test=maybe']) expect(testOutcomeFromQuery(search)).toBeNull()
+  })
+
+  test('is said once: the address loses it, and keeps what else it says', () => {
+    const page = 'https://app.nexgile.example/o/acme/settings/sso'
+    expect(withoutTestReturn(`${page}?test=succeeded`)).toBe('/o/acme/settings/sso')
+    expect(withoutTestReturn(`${page}?tab=x&test=failed&reason=expired#domains`)).toBe('/o/acme/settings/sso?tab=x#domains')
+    expect(withoutTestReturn(`${page}?tab=x`)).toBeNull()
   })
 
   test('every sign-in error and SAML check has words, and so does unknown', () => {

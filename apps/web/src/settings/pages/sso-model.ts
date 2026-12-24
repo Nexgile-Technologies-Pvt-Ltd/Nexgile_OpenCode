@@ -53,6 +53,14 @@ export function testOutcomeFromQuery(search: string): TestOutcome | null {
   return { outcome: 'failed', reason: TEST_FAILURE_REASONS.has(reason) ? reason : 'unknown' }
 }
 
+/** The address without the test's result (other parameters and the fragment stay), or null if it has none. */
+export function withoutTestReturn(href: string): string | null {
+  const url = new URL(href)
+  if (!url.searchParams.has('test')) return null
+  for (const name of ['test', 'reason']) url.searchParams.delete(name)
+  return `${url.pathname}${url.search}${url.hash}`
+}
+
 /** The reasons a test can fail with: the sign-in error codes, the SAML checks and a configuration changed meanwhile. */
 export const TEST_FAILURE_REASONS: ReadonlySet<string> = new Set<string>([
   ...SIGN_IN_ERRORS,

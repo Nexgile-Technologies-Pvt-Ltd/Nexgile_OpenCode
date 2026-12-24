@@ -44,6 +44,7 @@ import {
   testFailureKey,
   testOutcomeFromQuery,
   testSucceededKey,
+  withoutTestReturn,
   type DraftField,
   type ProviderAction,
   type ProviderDraft,
@@ -91,6 +92,12 @@ export default function SsoPage() {
   })
   const loadProblem = loaded.state.status === 'error' ? ssoProblem(loaded.state.error) : null
   const [outcome] = useState(() => testOutcomeFromQuery(window.location.search))
+
+  // Said once: a reload, or a new sign-in that a change asks for, does not repeat the result of a test long ago
+  useEffect(() => {
+    const clean = withoutTestReturn(window.location.href)
+    if (clean) window.history.replaceState(window.history.state, '', clean)
+  }, [])
 
   return (
     <SettingsColumn>
