@@ -529,7 +529,7 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
                       className="flex h-6 min-w-0 flex-1 items-center gap-1 pl-1.5 text-left -outline-offset-2"
                     >
                       {open ? <ChevronDown className="size-3.5 shrink-0 text-secondary" aria-hidden /> : <ChevronRight className="size-3.5 shrink-0 text-secondary" aria-hidden />}
-                      <span className="shrink-0 truncate text-foreground">{name}</span>
+                      <span className="max-w-[calc(100%-4rem)] shrink-0 truncate text-foreground">{name}</span>
                       {folder && <span className="min-w-0 truncate text-[11px] text-secondary">{folder}</span>}
                       <span className="ml-auto shrink-0 rounded-full bg-fill-hover px-1.5 text-[10px] tabular-nums text-secondary">{file.matches.length}</span>
                     </button>
