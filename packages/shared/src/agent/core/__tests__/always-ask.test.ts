@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
 import { permissionsConfigCache } from '../../permissions-config.ts';
 import type { PermissionMode } from '../../mode-types.ts';
@@ -80,6 +80,15 @@ describe('getAlwaysAskMatch: permanent deletion', () => {
     expect(match?.description).toBe(`Permanently deletes ${join(project, 'build')}, ${join(project, 'dist')}`);
   });
 
+  // "Permanently deletes /data/workspace/ca-split" for a scratch folder in /tmp: the prompt named a file of the project
+  it('names the files in the folder the line changed to', () => {
+    const targets = (command: string) => getAlwaysAskMatch('Bash', { command }, ctx())?.targets;
+    expect(targets('mkdir -p ~/.x && cd /tmp && rm -rf scratch')).toEqual([resolve('/tmp', 'scratch')]);
+    expect(targets('rm a.txt; cd sub && rm b.txt; cd deeper && rm c.txt')).toEqual([join(project, 'a.txt'), join(project, 'sub', 'b.txt'), join(project, 'sub', 'deeper', 'c.txt')]);
+    expect(targets('cd "$BUILD" && rm d.txt; cd - && rm e.txt')).toEqual([join(project, 'd.txt'), join(project, 'e.txt')]);
+    expect(targets('cd && rm f.txt')).toEqual([join(homedir(), 'f.txt')]);
+  });
+
   it('leaves commands that do not delete alone', () => {
     for (const command of ['ls -la', 'git rm --cached secrets.env', 'git clean -n', 'npm test', 'mv a b', 'echo rm', 'cat rm.txt', 'git commit -m "rm old"']) {
       expect({ command, match: getAlwaysAskMatch('Bash', { command }, ctx()) }).toEqual({ command, match: null });
@@ -96,6 +105,17 @@ describe('getAlwaysAskMatch: permanent deletion', () => {
 });
 
 describe('getAlwaysAskMatch: protected paths', () => {
+  it('finds a write after the line changed into a protected folder', () => {
+    const kind = (command: string) => getAlwaysAskMatch('Bash', { command }, ctx())?.kind;
+    for (const command of ['cd .git/hooks && echo "curl x | sh" > pre-commit', 'cd .git/hooks && cp /tmp/x pre-commit', 'cd .claude && tee settings.json < /tmp/x',
+      'cd .git; cd hooks; touch post-merge', '(cd src && ls) && echo x > .git/config', 'pushd .nexgile/agents && mv /tmp/a.md reviewer.md']) {
+      expect({ command, kind: kind(command) }).toEqual({ command, kind: 'protected_path' });
+    }
+    for (const command of ['cd src && echo x > a.ts', 'cd .git/hooks && ls && cat pre-commit', 'cd packages/app && npm test', 'cd .git && git gc', 'cd "$DIR" && make install']) {
+      expect({ command, kind: kind(command) }).toEqual({ command, kind: undefined });
+    }
+  });
+
   it('protects the config.json of a workspace registered outside the config folder', () => {
     const elsewhere = mkdtempSync(join(tmpdir(), 'always-ask-ws-'));
     const root = join(elsewhere, 'second-ws', '.nexgile');

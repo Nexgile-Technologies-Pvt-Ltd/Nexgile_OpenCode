@@ -207,27 +207,46 @@ function deletionInCommand(cmd: ShellCommand, targets: string[]): boolean {
   return false;
 }
 
-function protectedWriteInCommand(cmd: ShellCommand, ctx: AlwaysAskContext, found: Array<{ path: string; reason: string }>): void {
-  for (const redirect of cmd.redirects) {
-    if (!redirect.op.includes('>') || /^\d+$/.test(redirect.target)) continue;
-    const abs = shellWordToAbsolute(redirect.target, ctx);
+/**
+ * The protected paths a command writes. `folders` are the ones a relative path may start from: where the line runs, and
+ * each folder it changed to before this command. A `cd` may run inside a subshell, so every reading counts.
+ */
+function protectedWriteInCommand(cmd: ShellCommand, ctx: AlwaysAskContext, folders: readonly string[], found: Array<{ path: string; reason: string }>): void {
+  const check = (word: string, folder: string) => {
+    const abs = shellWordToAbsolute(word, { ...ctx, workingDirectory: folder });
     const reason = abs ? protectedPathReason(abs, ctx) : null;
     if (abs && reason) found.push({ path: abs, reason });
+  };
+  for (const redirect of cmd.redirects) {
+    if (!redirect.op.includes('>') || /^\d+$/.test(redirect.target)) continue;
+    for (const folder of folders) check(redirect.target, folder);
   }
   const { argv } = unwrapCommand(cmd.argv);
   if (argv.length === 0) return;
   const name = commandBaseName(argv[0]!);
   if (READ_ONLY_COMMANDS.has(name) && !(name === 'find' && argv.some(a => a === '-delete' || a === '-exec'))) return;
+  if (FOLDER_CHANGES.has(name)) return;
   // `git` writes .git itself as part of normal work; only an explicit .git path argument counts.
   for (const word of argv.slice(1)) {
-    const abs = shellWordToAbsolute(word.startsWith('of=') ? word.slice(3) : word, ctx);
-    const reason = abs ? protectedPathReason(abs, ctx) : null;
-    if (abs && reason && /[\\/.]/.test(word)) found.push({ path: abs, reason });
+    for (const [index, folder] of folders.entries()) {
+      // A bare word (`cp hook pre-commit`) is a file name only where the line went into a folder for it
+      if (/[\\/.]/.test(word) || (index > 0 && name !== 'git')) check(word.startsWith('of=') ? word.slice(3) : word, folder);
+    }
   }
 }
 
 /** Shell builtins that change the folder the rest of a line runs in. */
 const FOLDER_CHANGES = new Set(['cd', 'pushd', 'popd', 'chdir', 'set-location', 'sl']);
+
+/** The folder a `cd`-like command moves to from `folder`; null for any other command and for one that cannot be followed (`cd $X`, `cd -`, `popd`). */
+function changedFolder(cmd: ShellCommand, folder: string): string | null {
+  const { argv } = unwrapCommand(cmd.argv);
+  const name = argv.length ? commandBaseName(argv[0]!) : '';
+  if (!FOLDER_CHANGES.has(name) || name === 'popd') return null;
+  const to = argv.slice(1).find(a => !a.startsWith('-'));
+  if (!to) return argv.includes('-') || name === 'pushd' ? null : homedir();
+  return /[$`]/.test(to.replace(/^\$HOME(?=\/|$)/, '')) ? null : shellWordToAbsolute(to, { workingDirectory: folder });
+}
 
 /**
  * The files a shell line deletes, as written (#347), for a caller that decides some deletions
@@ -287,13 +306,19 @@ export function getAlwaysAskMatch(toolName: string, input: Record<string, unknow
       const command = typeof input.command === 'string' ? input.command : '';
       if (!command.trim()) return null;
       const commands = collectShellCommands(command);
-      const deleted: string[] = [];
+      // Where the line runs, then each folder it changes to: `cd /tmp && rm -rf old` deletes /tmp/old, not the
+      // project's `old`, and `cd .git/hooks && cp x pre-commit` writes a hook
+      const start = ctx.workingDirectory ?? ctx.workspaceRootPath ?? process.cwd();
+      const targets: string[] = [];
       let deletes = false;
+      let folder = start;
       for (const cmd of commands) {
-        if (deletionInCommand(cmd, deleted)) deletes = true;
+        const words: string[] = [];
+        if (deletionInCommand(cmd, words)) deletes = true;
+        targets.push(...words.map(word => shellWordToAbsolute(word, { ...ctx, workingDirectory: folder }) ?? word));
+        folder = changedFolder(cmd, folder) ?? folder;
       }
       if (deletes) {
-        const targets = deleted.map(t => shellWordToAbsolute(t, ctx) ?? t);
         return {
           kind: 'deletion',
           description: targets.length > 0 ? `Permanently deletes ${describeTargets(targets)}` : 'Permanently deletes files',
@@ -301,7 +326,12 @@ export function getAlwaysAskMatch(toolName: string, input: Record<string, unknow
         };
       }
       const writes: Array<{ path: string; reason: string }> = [];
-      for (const cmd of commands) protectedWriteInCommand(cmd, ctx, writes);
+      const folders = [start];
+      for (const cmd of commands) {
+        protectedWriteInCommand(cmd, ctx, folders, writes);
+        const next = changedFolder(cmd, folders[folders.length - 1]!);
+        if (next && !folders.includes(next)) folders.push(next);
+      }
       if (writes.length > 0) {
         return {
           kind: 'protected_path',
