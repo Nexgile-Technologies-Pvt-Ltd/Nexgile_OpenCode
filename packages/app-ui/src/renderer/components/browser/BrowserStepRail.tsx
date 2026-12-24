@@ -64,7 +64,7 @@ export function BrowserStepRail({ steps, onOpenArtifact, onClose }: BrowserStepR
     <aside
       data-browser-steps=""
       aria-label={t('browser.steps.title')}
-      className="flex w-[260px] shrink-0 flex-col border-l border-subtle bg-background text-[13px]"
+      className="flex w-[260px] shrink-0 flex-col border-l border-subtle bg-background text-[13px] @max-[559px]/browserdock:h-2/5 @max-[559px]/browserdock:w-full @max-[559px]/browserdock:border-l-0 @max-[559px]/browserdock:border-t"
     >
       <div className="flex h-9 shrink-0 items-center gap-1 border-b border-subtle pl-3 pr-1">
         <span className="flex min-w-0 flex-1 items-center gap-1.5 font-medium text-foreground">

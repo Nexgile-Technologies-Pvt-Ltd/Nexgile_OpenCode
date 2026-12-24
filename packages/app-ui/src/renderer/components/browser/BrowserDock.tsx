@@ -828,7 +828,7 @@ export function BrowserDock(props: BrowserDockProps) {
     <div
       data-browser-panel=""
       className={cn(
-        'relative flex h-full min-w-0 flex-col border-l border-subtle bg-background',
+        '@container/browserdock relative flex h-full min-w-0 flex-col border-l border-subtle bg-background',
         dock.expanded
           ? 'flex-1'
           // Beside the transcript: half the row, or the width its edge was dragged to, the chat keeping
@@ -849,7 +849,7 @@ export function BrowserDock(props: BrowserDockProps) {
       )}
       <PageInsetContext.Provider value={pageInset}>
       <div data-browser-tab-row className="flex min-h-11 shrink-0 flex-wrap items-center gap-1 border-b border-subtle px-2 py-1.5">
-        <div ref={tabListRef} role="tablist" aria-label={t('browser.panelName')} className="flex min-w-0 flex-[1_1_120px] items-center" style={{ maxWidth: dock.tabs.length * 200 }}>
+        <div ref={tabListRef} role="tablist" aria-label={t('browser.panelName')} className="flex min-w-0 flex-[1_1_120px] items-center @max-[559px]/browserdock:basis-[calc(100%-44px)]" style={{ maxWidth: dock.tabs.length * 200 }}>
           {dock.tabs.map(id => {
             const active = id === dock.active
             const favicon = infos[id]?.favicon
@@ -1124,7 +1124,8 @@ export function BrowserDock(props: BrowserDockProps) {
         />
       )}
 
-      <div className="flex min-h-0 flex-1">
+      {/* In a narrow panel the steps go under the page, which would keep 100px beside them */}
+      <div className="flex min-h-0 flex-1 @max-[559px]/browserdock:flex-col">
         {/* The active tab's address bar and page (native views placed here; in the web app the live view,
             WEB-08); Annotate's picture over it */}
         <div className={cn('relative min-h-0 min-w-0 flex-1', stream && 'flex flex-col')}>

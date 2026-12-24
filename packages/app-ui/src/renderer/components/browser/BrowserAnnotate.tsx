@@ -166,8 +166,9 @@ export function AnnotateBar({ items, active, full, stale, sending, onNote, onRem
         if (event.key === 'Escape') { event.preventDefault(); onCancel() }
       }}
     >
-      <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1 font-medium text-foreground">{t('browser.annotate.title')}</div>
+      {/* The panel can be 360 px wide: the buttons then go on a second line, none is cut off */}
+      <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+        <div className="mr-auto shrink-0 font-medium text-foreground">{t('browser.annotate.title')}</div>
         <button
           type="button"
           disabled={full}

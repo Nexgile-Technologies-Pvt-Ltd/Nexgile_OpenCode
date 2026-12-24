@@ -137,7 +137,7 @@ function DialogTitle({
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-label-lg font-semibold", className)}
+      className={cn("text-label-lg font-semibold wrap-anywhere", className)}
       {...props}
     />
   )
@@ -150,7 +150,7 @@ function DialogDescription({
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn("text-label/5 text-secondary", className)}
+      className={cn("text-label/5 text-secondary wrap-anywhere", className)}
       {...props}
     />
   )

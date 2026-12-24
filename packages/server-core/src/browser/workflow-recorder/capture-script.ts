@@ -151,6 +151,7 @@ export function buildCaptureScript(signal: string): string {
     if (enterDown && event.detail === 0) return
     const start = origin(event)
     if (!start || !start.closest) return
+    if (start === document.body || start === document.documentElement) return // an empty spot of the page
     let el = start.closest(CLICKABLE)
     if (el && el.tagName === 'LABEL' && el.control) return // the click reaches the control itself
     if (el && el.tagName === 'LABEL') el = null

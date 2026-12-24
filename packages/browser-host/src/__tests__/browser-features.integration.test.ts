@@ -663,6 +663,8 @@ describeChromium('test accounts and saved sign-ins on Chromium (RUN-18)', () => 
       { kind: 'mouse', action: 'down', x, y },
       { kind: 'mouse', action: 'up', x, y },
     ]
+    // A click on an empty spot of the page is no step: there is nothing the agent or the test could find again
+    expect(await manager.panelInput(id, click(await manager.evaluate(id, '[innerWidth - 5, innerHeight - 5]') as [number, number]), memberA)).toEqual({ accepted: true, applied: 3 })
     expect(await manager.panelInput(id, click(await centre('#title')), memberA)).toEqual({ accepted: true, applied: 3 })
     expect(await manager.panelInput(id, { kind: 'text', text: 'Buy milk' }, memberA)).toEqual({ accepted: true, applied: 1 })
     expect(await manager.panelInput(id, click(await centre('#create')), memberA)).toEqual({ accepted: true, applied: 3 })
