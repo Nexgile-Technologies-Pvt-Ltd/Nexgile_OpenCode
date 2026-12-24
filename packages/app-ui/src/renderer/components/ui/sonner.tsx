@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react"
+import { createPortal } from "react-dom"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react"
 import { Spinner } from "@nexgile/ui"
@@ -97,6 +98,9 @@ function useDialogToastBottom(): number | null {
  * pane — clear of the sidebar and of the composer — and top-center in compact; with a dialog open,
  * centered on the dialog (`useDialogToastBottom`); at most 3 visible; 5s by default. Status reads from the leading icon on the floating material. Materials
  * and motion live in index.css ([data-sonner-toast]).
+ *
+ * They are drawn in the page's body, next to the dialogs. In the web app `#root` is a layer of its own
+ * (it follows the visible viewport), so a toast inside it is under every dialog, whatever its z-index.
  */
 const Toaster = ({ ...props }: ToasterProps) => {
   const { resolvedMode } = useTheme()
@@ -104,7 +108,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
   const dialogBottom = useDialogToastBottom()
   const overDialog = !compact && dialogBottom !== null
 
-  return (
+  return createPortal(
     <Sonner
       theme={resolvedMode as ToasterProps["theme"]}
       position={compact ? "top-center" : overDialog ? "bottom-center" : "bottom-left"}
@@ -133,7 +137,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
         } as React.CSSProperties
       }
       {...props}
-    />
+    />,
+    document.body,
   )
 }
 

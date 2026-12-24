@@ -224,7 +224,33 @@ test.describe('the person added in Settings opens the workspace', () => {
       const input = editor.getByTestId('project-chat-input')
       await input.fill(text)
       await input.press('Enter')
-      await expect(editor.locator('[data-chat-kind="user"]').filter({ hasText: text })).toHaveCount(1, { timeout: 30_000 })
+      const message = (of: Page) => of.locator('[data-chat-kind="user"]').filter({ hasText: text })
+      await expect(message(editor)).toHaveCount(1, { timeout: 30_000 })
+      // Their own message has no name; for the owner it carries theirs, and only the owner may also delete it
+      await expect(message(editor).getByTestId('user-message-author')).toHaveCount(0)
+      const owner = await page.context().newPage()
+      await owner.goto(workspaceAddress(org, workspace.id, route))
+      await expect(message(owner).getByTestId('user-message-author')).toHaveText('Eddie Editor', { timeout: 120_000 })
+      await message(owner).hover()
+      await expect(message(owner).getByRole('button', { name: en('chat.userMessage.editLabel') })).toHaveCount(0)
+      await expect(message(owner).getByRole('button', { name: en('threads.chat.deleteLabelOther', { name: 'Eddie Editor' }) })).toBeVisible()
+      await owner.close()
+
+      // What is set for the whole workspace is the owner's: the editor's Settings say so, keep the sandbox off limits,
+      // and a refusal is readable above the Settings window
+      await editor.getByRole('button', { name: en('sidebar.settings'), exact: true }).click()
+      const window = editor.getByRole('dialog', { name: en('sidebar.settings') })
+      await expect(window.getByTestId('settings-owner-only')).toBeVisible()
+      await expect(window.getByRole('switch', { name: new RegExp(en('settings.sandbox.enabled')) })).toBeDisabled()
+      await window.getByRole('button', { name: en('settings.input.title'), exact: true }).click()
+      await window.getByRole('switch', { name: new RegExp(en('settings.input.spellCheck')) }).click()
+      const refused = editor.locator('[data-sonner-toast]').filter({ hasText: en('cloud.workspace.ownerOnlyRefused') }).first()
+      await expect(refused).toBeVisible()
+      await expect.poll(() => refused.evaluate(toast => {
+        const box = toast.getBoundingClientRect()
+        return toast.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+      })).toBe(true)
+      await window.getByRole('button', { name: en('common.close'), exact: true }).click()
 
       // Viewer, in the owner's Settings: the gateway ends the editor's connection for the role, the page comes back read only
       await entry(page, editorId).getByLabel(en('web.settings.workspaces.roleOf', { name: 'Eddie Editor' })).selectOption('viewer')

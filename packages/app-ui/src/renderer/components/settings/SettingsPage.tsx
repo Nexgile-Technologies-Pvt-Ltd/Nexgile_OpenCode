@@ -11,6 +11,7 @@ import * as React from 'react'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
+import { OwnerOnlyNote } from './OwnerOnlySettings'
 
 /** Centred detail column: 680px max, 28px sides (16px in a compact panel). In the Settings modal it
  *  takes the pane's full width (`settings-detail-column`, index.css). */
@@ -51,6 +52,7 @@ export function SettingsPageTitle({
       {description && (
         <p className="mt-1 text-label leading-5 text-secondary">{description}</p>
       )}
+      <OwnerOnlyNote />
     </div>
   )
 }

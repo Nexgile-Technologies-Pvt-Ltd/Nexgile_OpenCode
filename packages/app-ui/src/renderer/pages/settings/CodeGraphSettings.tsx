@@ -6,12 +6,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { useHostCapabilities } from '@/host'
+import { useHostCapabilities, useRoleAllows } from '@/host'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { SettingsCard, SettingsSection, SettingsToggle } from '@/components/settings'
 
 export function CodeGraphSettings() {
   const { t } = useTranslation()
   const [settings, setSettings] = useState<{ available: boolean; enabled: boolean } | null>(null)
+  const readOnly = !useRoleAllows(RPC_CHANNELS.tools.SET_CODE_GRAPH_ENABLED)
   const offered = useHostCapabilities().isMethodAvailable('getCodeGraphSettings')
 
   useEffect(() => {
@@ -43,6 +45,7 @@ export function CodeGraphSettings() {
           label={t("settings.codeGraph.enabled")}
           description={t("settings.codeGraph.enabledDesc")}
           checked={settings.enabled}
+          disabled={readOnly}
           onCheckedChange={handleChange}
         />
       </SettingsCard>

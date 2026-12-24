@@ -66,19 +66,23 @@ export default function InputSettingsPage() {
 
   const handleAutoCapitalisationChange = useCallback(async (enabled: boolean) => {
     try { await window.electronAPI.setAutoCapitalisation(enabled) }
-    catch (error) { toast.error(String(error)) }
+    catch (error) { toast.error(error instanceof Error ? error.message : String(error)) }
   }, [])
 
   const handleSpellCheckChange = useCallback(async (enabled: boolean) => {
     try { await window.electronAPI.setSpellCheck(enabled) }
-    catch (error) { toast.error(String(error)) }
+    catch (error) { toast.error(error instanceof Error ? error.message : String(error)) }
   }, [])
 
   const handlePromptSuggestionsChange = useCallback(async (enabled: boolean) => {
     setPromptSuggestions(enabled)
     // Turned off: the guesses already showing go too
     if (!enabled) setPromptSuggestionState({})
-    await window.electronAPI.setPromptSuggestions(enabled)
+    try { await window.electronAPI.setPromptSuggestions(enabled) }
+    catch (error) {
+      setPromptSuggestions(!enabled)
+      toast.error(error instanceof Error ? error.message : String(error))
+    }
   }, [setPromptSuggestionState])
 
   const handleAgentReactionsChange = useCallback(async (enabled: boolean) => {
@@ -86,14 +90,14 @@ export default function InputSettingsPage() {
     try { await window.electronAPI.setAgentReactions(enabled) }
     catch (error) {
       setAgentReactions(!enabled)
-      toast.error(String(error))
+      toast.error(error instanceof Error ? error.message : String(error))
     }
   }, [])
 
   const handleSendMessageKeyChange = useCallback(async (value: string) => {
     const key = value as 'enter' | 'cmd-enter'
     try { await window.electronAPI.setSendMessageKey(key) }
-    catch (error) { toast.error(String(error)) }
+    catch (error) { toast.error(error instanceof Error ? error.message : String(error)) }
   }, [])
 
   return (

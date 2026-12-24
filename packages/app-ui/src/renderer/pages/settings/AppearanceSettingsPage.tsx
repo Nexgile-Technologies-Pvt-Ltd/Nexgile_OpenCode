@@ -5,6 +5,7 @@
  * workspace-specific theme overrides, and CLI tool icon mappings.
  */
 
+import { toast } from 'sonner'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
@@ -219,7 +220,12 @@ export default function AppearanceSettingsPage() {
   }, [])
   const handleRichToolDescriptionsChange = useCallback(async (checked: boolean) => {
     setRichToolDescriptions(checked)
-    await window.electronAPI?.setRichToolDescriptions?.(checked)
+    try {
+      await window.electronAPI?.setRichToolDescriptions?.(checked)
+    } catch (error) {
+      setRichToolDescriptions(!checked)
+      toast.error(error instanceof Error ? error.message : String(error))
+    }
   }, [])
 
   // "Background session finished" chip toggle (renderer-only appearance pref,

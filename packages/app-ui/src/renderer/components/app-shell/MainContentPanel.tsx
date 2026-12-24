@@ -48,6 +48,7 @@ import type { SessionStatusId } from '@/config/session-status-config'
 import ChatPage from '@/pages/ChatPage'
 import SourceInfoPage from '@/pages/SourceInfoPage'
 import { getSettingsPageComponent } from '@/pages/settings/settings-pages'
+import { SettingsPageScope } from '@/components/settings/OwnerOnlySettings'
 import { shownSettingsPage, UnavailableSettingsPageNotice } from '@/components/settings/UnavailableSettingsPage'
 import { useHostCapabilities } from '@/host'
 import { PageView } from '../pages/PageView'
@@ -280,7 +281,9 @@ export function MainContentPanel({
     const SettingsPageComponent = getSettingsPageComponent(subpage)
     return wrapWithStoplight(
       <Panel variant="grow" className={className}>
-        <SettingsPageComponent />
+        <SettingsPageScope page={subpage}>
+          <SettingsPageComponent />
+        </SettingsPageScope>
         {subpage !== requested && <UnavailableSettingsPageNotice requested={requested} />}
       </Panel>
     )

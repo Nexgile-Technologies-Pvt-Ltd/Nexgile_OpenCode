@@ -406,7 +406,7 @@ describe('large files through storage (WEB-14)', () => {
 
 /** WEB-05 step 5: a viewer's change is refused by the gateway (or the runner's guard) with FORBIDDEN_ROLE. */
 describe('a call refused for the workspace role', () => {
-  const refusal = (code: string) => Object.assign(new Error('Your workspace role cannot use this channel (it needs editor).'), { code })
+  const refusal = (code: string, needs: 'editor' | 'owner' = 'editor') => Object.assign(new Error(`Your workspace role cannot use this channel (it needs ${needs}).`), { code })
 
   test('shows the view-only toast, one at a time, and still rejects so the screen keeps its own handling', async () => {
     const page = new FakePage()
@@ -418,6 +418,15 @@ describe('a call refused for the workspace role', () => {
     for (const toast of page.toasts) {
       expect(toast).toMatchObject({ id: VIEW_ONLY_TOAST_ID, kind: 'error', message: 'You can only view this workspace, so that change was not made.' })
     }
+  })
+
+  test('says whose a setting is where only the owner may change it, and the screen gets the same words', async () => {
+    const page = new FakePage()
+    const { api, client } = setupHost({ kind: 'cloud-runner', page })
+    client.invoke = (() => Promise.reject(refusal('FORBIDDEN_ROLE', 'owner'))) as typeof client.invoke
+    const message = 'Only the workspace\'s owner can change this, so that change was not made.'
+    await expect(api.setSandboxSettings({ network: 'open' })).rejects.toMatchObject({ code: 'FORBIDDEN_ROLE', message })
+    expect(page.toasts).toMatchObject([{ id: VIEW_ONLY_TOAST_ID, kind: 'error', message }])
   })
 
   test('a chat that opens tells a viewer nothing: its screens\' own commands and reads show no toast, a change does', async () => {

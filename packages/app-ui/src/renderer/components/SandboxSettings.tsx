@@ -5,12 +5,14 @@
  * network policy (blocked / limited / open) and the allow-list, and shows
  * whether a sandbox is actually available on this computer. Commands read
  * these settings before each run, so changes apply to the next command.
+ * In a cloud workspace only its owner may change them: everybody else sees them, turned off.
  */
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
-import { useHostCapabilities } from '@/host'
+import { toast } from 'sonner'
+import { useHostCapabilities, useRoleAllows } from '@/host'
 import {
   SettingsCard,
   SettingsRow,
@@ -19,6 +21,7 @@ import {
   SettingsTextarea,
   SettingsToggle,
 } from '@/components/settings'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { SandboxSettings, SandboxStatus } from '../../shared/types'
 
 type NetworkMode = SandboxSettings['network']
@@ -49,6 +52,7 @@ export function SandboxSettingsSection() {
 
   // The sandbox for agent commands is the computer's (the cloud runner isolates commands itself, WEB-02)
   const available = useHostCapabilities().isMethodAvailable('getSandboxSettings')
+  const readOnly = !useRoleAllows(RPC_CHANNELS.sandbox.SET_SETTINGS)
 
   React.useEffect(() => {
     if (!available || typeof window.electronAPI?.getSandboxSettings !== 'function') return
@@ -61,14 +65,21 @@ export function SandboxSettingsSection() {
   }, [available, refreshStatus])
 
   const update = React.useCallback(async (patch: Partial<SandboxSettings>) => {
+    const before = settings
     setSettings(prev => prev ? { ...prev, ...patch } : prev)
-    const saved = await window.electronAPI.setSandboxSettings(patch)
-    if (saved) {
-      setSettings(saved)
-      if (patch.allowedDomains) setDomainsText(saved.allowedDomains.join('\n'))
+    try {
+      const saved = await window.electronAPI.setSandboxSettings(patch)
+      if (saved) {
+        setSettings(saved)
+        if (patch.allowedDomains) setDomainsText(saved.allowedDomains.join('\n'))
+      }
+      await refreshStatus()
+    } catch (error) {
+      // Never show a network policy that is not the one commands run under
+      setSettings(before)
+      toast.error(t('settings.sandbox.saveFailed'), { description: error instanceof Error ? error.message : String(error) })
     }
-    await refreshStatus()
-  }, [refreshStatus])
+  }, [refreshStatus, settings, t])
 
   if (!settings) return null
 
@@ -87,6 +98,7 @@ export function SandboxSettingsSection() {
           label={t('settings.sandbox.enabled')}
           description={t('settings.sandbox.enabledDesc')}
           checked={settings.enabled}
+          disabled={readOnly}
           onCheckedChange={(enabled) => { void update({ enabled }) }}
         />
         <SettingsRow label={t('settings.sandbox.status')} description={status?.reason}>
@@ -104,9 +116,9 @@ export function SandboxSettingsSection() {
             value={settings.network}
             onValueChange={(network) => { void update({ network }) }}
             options={[
-              { value: 'blocked', label: t('settings.sandbox.network.blocked') },
-              { value: 'limited', label: t('settings.sandbox.network.limited') },
-              { value: 'open', label: t('settings.sandbox.network.open') },
+              { value: 'blocked', label: t('settings.sandbox.network.blocked'), disabled: readOnly },
+              { value: 'limited', label: t('settings.sandbox.network.limited'), disabled: readOnly },
+              { value: 'open', label: t('settings.sandbox.network.open'), disabled: readOnly },
             ]}
           />
         </SettingsRow>
@@ -116,6 +128,7 @@ export function SandboxSettingsSection() {
               label={t('settings.sandbox.allowedDomains')}
               description={t('settings.sandbox.allowedDomainsDesc')}
               value={domainsText}
+              disabled={readOnly}
               onChange={setDomainsText}
               rows={6}
               inCard={false}
@@ -124,7 +137,7 @@ export function SandboxSettingsSection() {
               <Button
                 variant="primary"
                 size="md"
-                disabled={!domainsDirty}
+                disabled={readOnly || !domainsDirty}
                 onClick={() => {
                   const allowedDomains = domainsText.split(/[\s,]+/).map(d => d.trim()).filter(Boolean)
                   void update({ allowedDomains })
@@ -139,12 +152,14 @@ export function SandboxSettingsSection() {
           label={t('settings.sandbox.mcpServers')}
           description={t('settings.sandbox.mcpServersDesc')}
           checked={settings.mcpServers}
+          disabled={readOnly}
           onCheckedChange={(mcpServers) => { void update({ mcpServers }) }}
         />
         <SettingsToggle
           label={t('settings.sandbox.requireSandbox')}
           description={t('settings.sandbox.requireSandboxDesc')}
           checked={settings.requireSandbox}
+          disabled={readOnly}
           onCheckedChange={(requireSandbox) => { void update({ requireSandbox }) }}
         />
       </SettingsCard>

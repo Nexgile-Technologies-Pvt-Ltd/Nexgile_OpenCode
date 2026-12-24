@@ -17,6 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { getSettingsPageComponent } from '@/pages/settings/settings-pages'
 import { useSettingsMenuItems } from '@/host/settings-pages'
 import { useHostCapabilities } from '@/host'
+import { SettingsPageScope } from './OwnerOnlySettings'
 import { shownSettingsPage, UnavailableSettingsPageNotice } from './UnavailableSettingsPage'
 import { SETTINGS_ICONS } from '@/components/icons/SettingsIcons'
 import { getSettingsChildPages, getSettingsNavigatorPage, type SettingsSubpage } from '../../../shared/settings-registry'
@@ -145,7 +146,9 @@ function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPa
 
       {/* The page (its own header row and scrolling column) */}
       <div data-settings-modal="" className="@container/panel relative min-w-0 flex-1">
-        <PageComponent key={`${page}:${visit}`} />
+        <SettingsPageScope page={shown}>
+          <PageComponent key={`${page}:${visit}`} />
+        </SettingsPageScope>
         {shown !== page && <UnavailableSettingsPageNotice requested={page} onShowApp={() => onPageChange('app')} />}
       </div>
     </div>
