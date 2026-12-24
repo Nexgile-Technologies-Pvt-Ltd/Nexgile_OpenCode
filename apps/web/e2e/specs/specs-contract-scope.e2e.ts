@@ -258,6 +258,8 @@ test('a contract for named people: others see only that a requirement has a sour
   await make.locator('[data-demand-list-kind]').selectOption('contract')
   await make.locator('[data-list-people-choice="named"]').check()
   await make.locator('[data-person-input]').fill('eddie')
+  // the names are read once the field is there
+  await expect(make.locator('[data-person-option]')).toHaveCount(1)
   await page.keyboard.press('Enter')
   await expect(make.locator('[data-list-person]')).toHaveCount(2)
   await expect(make).toBeVisible()
