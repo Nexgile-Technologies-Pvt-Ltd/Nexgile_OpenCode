@@ -402,6 +402,8 @@ export interface ThreadReviewRequest {
   task: string;
   /** What the person wrote to the thread before its chat started (its record's `personSaid`). */
   personSaid?: readonly string[];
+  /** How the project's threads land their work, as the person set it (`landingForReviewer`) */
+  landing?: string;
 }
 
 const threadReviewRequests = new Map<string, ThreadReviewRequest>();

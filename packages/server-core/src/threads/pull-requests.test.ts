@@ -9,7 +9,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
-import { getThreadReportCallbacks, forgetThreadSessions } from '@nexgile/shared/agent'
+import { getThreadReportCallbacks, getThreadReviewRequest, forgetThreadSessions } from '@nexgile/shared/agent'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -196,6 +196,20 @@ describe('how threads land their work', () => {
     const second = sessions.sent.get('s2')![0]!
     expect(second).toContain('"Push the branch, no pull request"')
     expect(second.trim().split('\n').at(-1)).toContain('Push the branch, no pull request')
+  })
+
+  it("tells auto mode's reviewer the same, for the thread's own branch: it blocked the push as one nobody asked for", async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const first = add(project.slug, 'Fix login')
+    await runner.schedule('ws', project.id)
+    expect(getThreadReviewRequest('s1')?.landing).toBe(`a thread pushes its own branch \`${get(project.slug, first.id).branch}\` and opens a pull request from it into \`main\``)
+
+    // A run without a pull request has no landing, so nothing is said of one.
+    const without = add(project.slug, 'Try it')
+    updateThreads(root, project.slug, threads => { threads.find(t => t.id === without.id)!.noPullRequest = true })
+    await runner.schedule('ws', project.id)
+    expect(getThreadReviewRequest('s2')).toMatchObject({ task: expect.any(String) })
+    expect(getThreadReviewRequest('s2')?.landing).toBeUndefined()
   })
 })
 

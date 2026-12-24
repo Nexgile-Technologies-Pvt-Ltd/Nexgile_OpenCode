@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AutoModeHost } from '@nexgile/shared/agent'
+import { setThreadReviewRequest, type AutoModeHost } from '@nexgile/shared/agent'
 import { autoModeHistory, buildAutoModeHost, gitRemotesOf, remoteWithoutCredentials } from './auto-mode-host'
 import { askSessionModel } from './mini-completion'
 import { buildReviewInput, renderUserTurns } from '../../../../shared/src/agent/auto-mode/transcript.ts'
@@ -109,6 +109,20 @@ describe('the git remotes the reviewer is shown', () => {
       expect(input).not.toContain('ghs_never_shown')
     } finally {
       rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+/** A thread is told to push its own branch; the reviewer blocked that push as something nobody asked for. */
+describe('how the threads of a project land their work', () => {
+  it("is among the facts of a thread's chat, and of no other", () => {
+    const facts = () => buildAutoModeHost({ id: 'lands', messages: [] } as never).facts()
+    expect(facts().landing).toBeUndefined()
+    setThreadReviewRequest('lands', { task: 'Fix login', landing: 'a thread pushes its own branch `nexgile/thread-1/fix-login`' })
+    try {
+      expect(facts().landing).toBe('a thread pushes its own branch `nexgile/thread-1/fix-login`')
+    } finally {
+      setThreadReviewRequest('lands', undefined)
     }
   })
 })

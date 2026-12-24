@@ -38,7 +38,7 @@ export interface AutoModeHost {
   /** One request to the reviewer model. */
   ask(systemPrompt: string, prompt: string, signal: AbortSignal): Promise<string>;
   /** Facts the person controls: the OS and shell, whether commands are sandboxed, notes on trusted infrastructure. */
-  facts(): { os: string; shell?: string; sandboxed: boolean; remotes?: string[]; environmentNotes?: string };
+  facts(): { os: string; shell?: string; sandboxed: boolean; remotes?: string[]; environmentNotes?: string; landing?: string };
   /** How long one review may take (ms); the default is the reviewer's own. */
   timeoutMs?(): number | undefined;
   log?(line: string): void;

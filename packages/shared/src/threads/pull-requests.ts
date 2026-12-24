@@ -101,6 +101,24 @@ export function threadPullRequestRules({ branch, base, landing, landingPrompt, t
 }
 
 /**
+ * The same setting in one line, for auto mode's reviewer, whose `<environment>` holds what the person set. It stands in
+ * for the person, who set how threads land their work, but sees none of the rules above: it blocked the push they tell
+ * the thread to make as something nobody asked for.
+ */
+export function landingForReviewer({ branch, base, landing, landingPrompt }: Pick<ThreadLandingContext, 'branch' | 'base' | 'landing' | 'landingPrompt'>): string {
+  switch (landing) {
+    case 'pr_when_asked':
+      return 'a thread pushes nothing and opens no pull request until the user asks for it'
+    case 'push_branch':
+      return `a thread pushes its own branch \`${branch}\`, and opens no pull request until the user asks for it`
+    case 'custom':
+      return `in the user's words, for the thread's own branch \`${branch}\`: ${(landingPrompt ?? '').replace(/\s+/g, ' ').trim()}`
+    default:
+      return `a thread pushes its own branch \`${branch}\` and opens a pull request from it into \`${prBaseBranch(base)}\``
+  }
+}
+
+/**
  * RUN-19: the rules for a repository whose requests the app opens and merges (on the cloud runner GitLab's merge
  * requests and the pull requests of Azure DevOps and Bitbucket): the thread pushes its branch as a command of its own; with **Open a pull
  * request** the request is opened from it when the thread's turn ends with the branch pushed, titled after the thread,

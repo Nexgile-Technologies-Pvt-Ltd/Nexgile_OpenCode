@@ -133,6 +133,7 @@ export function buildAutoModeHost(managed: ManagedSession): AutoModeHost {
     ask: (systemPrompt, prompt, signal) => askReviewer(managed, systemPrompt, prompt, signal),
     facts: () => {
       const notes = getAutoModeSettings().environmentNotes.slice(0, 2_000)
+      const landing = getThreadReviewRequest(managed.id)?.landing
       remotes ??= gitRemotesOf(managed.workingDirectory)
       return {
         os: process.platform,
@@ -140,6 +141,7 @@ export function buildAutoModeHost(managed: ManagedSession): AutoModeHost {
         sandboxed: false,
         ...(remotes.length > 0 ? { remotes } : {}),
         ...(notes.trim() ? { environmentNotes: notes } : {}),
+        ...(landing ? { landing } : {}),
       }
     },
     timeoutMs: () => getAutoModeSettings().timeoutMs,

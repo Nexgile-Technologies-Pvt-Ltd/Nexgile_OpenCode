@@ -296,6 +296,8 @@ export interface ReviewFacts {
    * (`resolveAutoModeEnvironmentNotes`).
    */
   environmentNotes?: string;
+  /** In a project's thread: how its threads land their work, as the user set it (`landingForReviewer`). */
+  landing?: string;
 }
 
 export interface ReviewInput {
@@ -393,6 +395,7 @@ export function buildReviewInput(input: ReviewInput): string | undefined {
     `Sandbox: ${describeSandbox(facts.sandboxed)}`,
     `Git remotes when the task started: ${remotes.length > 0 ? defang(remotes.join(', ')) : '(none)'}`,
     `Infrastructure the user trusts, in their own words: ${notes ? defang(notes) : '(none given)'}`,
+    ...(facts.landing ? [`How this project's threads land their work, as the user set it: ${defang(facts.landing)}`] : []),
     '</environment>',
     '',
     '<action_under_review>',

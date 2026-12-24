@@ -13,6 +13,7 @@ import {
   READ_ONLY_COPY_REASON,
   THREAD_PR_BUTTON_KEYS,
   THREAD_PR_BUTTONS,
+  landingForReviewer,
   threadLandingReminder,
   threadPrBody,
   threadPrButtons,
@@ -131,6 +132,17 @@ describe('threadPullRequestRules', () => {
     expect(chat).not.toContain('## Pull requests')
     expect(folder).not.toContain('## Pull requests')
     expect(folder).not.toContain('How your work lands')
+  })
+})
+
+describe('landingForReviewer', () => {
+  const where = { branch: 'nexgile/thread-abcd1234/fix-login', base: 'origin/main' }
+
+  it("tells auto mode's reviewer which push and which pull request the person set, and which they did not", () => {
+    expect(landingForReviewer({ ...where, landing: 'pr' })).toBe('a thread pushes its own branch `nexgile/thread-abcd1234/fix-login` and opens a pull request from it into `main`')
+    expect(landingForReviewer({ ...where, landing: 'push_branch' })).toBe('a thread pushes its own branch `nexgile/thread-abcd1234/fix-login`, and opens no pull request until the user asks for it')
+    expect(landingForReviewer({ ...where, landing: 'pr_when_asked' })).toBe('a thread pushes nothing and opens no pull request until the user asks for it')
+    expect(landingForReviewer({ ...where, landing: 'custom', landingPrompt: 'Open draft PRs.\nLabel them wip.' })).toBe("in the user's words, for the thread's own branch `nexgile/thread-abcd1234/fix-login`: Open draft PRs. Label them wip.")
   })
 })
 

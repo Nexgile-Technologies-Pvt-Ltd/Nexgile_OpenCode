@@ -106,6 +106,7 @@ import {
   isPrAddress,
   requestName,
   prBaseBranch,
+  landingForReviewer,
   projectLanding,
   THREAD_PR_INSTRUCTIONS,
   threadPrBody,
@@ -1986,7 +1987,7 @@ export class ThreadRunner {
     const current = readThreadsIndex(project.workspaceRootPath, config.slug).threads.find(t => t.id === thread.id) ?? thread
     setThreadApprovals(sessionId, threadApprovalGrant(config, current, folder))
     // #341: auto mode's reviewer judges its calls against the person's request, which its hidden brief carries.
-    setThreadReviewRequest(sessionId, this.reviewRequestOf(project, thread))
+    setThreadReviewRequest(sessionId, this.reviewRequestOf(project, thread, current))
     this.host.setSessionTools?.(sessionId, config.tools ?? null)
     if (projectThreadSettings(config).keepAwake) this.setAwake(sessionId, true)
     this.setCallbacks(sessionId, live, thread)
@@ -1997,9 +1998,10 @@ export class ThreadRunner {
   /**
    * #341: what a thread was started for, as auto mode's reviewer reads it: the person's message it
    * was started for (from the project chat, or passed on by another thread), its task in the
-   * coordinator's words, and what the person added before its chat started.
+   * coordinator's words, what the person added before its chat started, and how the person set
+   * that threads land their work (not for an attempt or a run without a pull request).
    */
-  private reviewRequestOf(project: LoadedProject, thread: ThreadRecord): ThreadReviewRequest {
+  private reviewRequestOf(project: LoadedProject, thread: ThreadRecord, current: ThreadRecord): ThreadReviewRequest {
     const { workspaceRootPath: root, config } = project
     let person: string | undefined
     try {
@@ -2013,6 +2015,9 @@ export class ThreadRunner {
       task: thread.task,
       ...(person ? { person } : {}),
       ...(thread.personSaid?.length ? { personSaid: thread.personSaid.map(said => said.text) } : {}),
+      ...(current.branch && current.base && !thread.attempt && !thread.noPullRequest
+        ? { landing: landingForReviewer({ ...projectLanding(config), branch: current.branch, base: current.base }) }
+        : {}),
     }
   }
 
