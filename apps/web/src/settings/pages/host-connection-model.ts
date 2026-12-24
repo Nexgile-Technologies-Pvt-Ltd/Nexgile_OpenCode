@@ -1,5 +1,5 @@
 /**
- * What the Git settings page's connections to Azure DevOps (RPO-3) and Bitbucket (RPO-4) have in common, without React:
+ * What the Git settings page's connections to Azure DevOps (RPO-3), Bitbucket (RPO-4), GitLab and other Git servers (PLT-06) have in common, without React:
  * the words for a refusal, under the field it is about, and what a connection's card says first.
  */
 import type { GitConnection } from '@nexgile/platform-client'
@@ -12,7 +12,7 @@ export interface HostRefusal<K extends string> extends SettingsProblem {
   fieldProblems?: FieldProblems<K>
 }
 
-/** The words for a reason of the server's (`AZURE_DEVOPS_PROBLEMS`, `BITBUCKET_PROBLEMS`); an unknown one is worded in general. */
+/** The words for a reason of the server's (`AZURE_DEVOPS_PROBLEMS`, `BITBUCKET_PROBLEMS`, `GIT_HOST_PROBLEMS`); an unknown one is worded in general. */
 export const problemKeyOf = (words: Readonly<Record<string, string>>, reason: string | null): string => (reason && Object.hasOwn(words, reason) ? words[reason]! : 'web.settings.connections.problem.other')
 
 /** Nothing the person typed is wrong: a word about it does not belong under a field. */
@@ -23,11 +23,12 @@ export function hostRefusal<K extends string>(error: unknown, words: Readonly<Re
   const details = (error as { details?: unknown } | null)?.details
   if (codeOf(error) === 'validation_failed' && Array.isArray(details)) {
     const fieldProblems: FieldProblems<K> = {}
-    for (const issue of details as Array<{ path?: unknown; reason?: unknown }>) {
+    for (const issue of details as Array<{ path?: unknown; reason?: unknown; url?: unknown }>) {
       const reason = typeof issue?.reason === 'string' ? issue.reason : null
       if (reason && NOT_THE_FORM.has(reason)) return { key: problemKeyOf(words, reason) }
       const field = typeof issue?.path === 'string' ? fieldOf(issue.path.replace(/^body\./, '')) : null
-      if (field) fieldProblems[field] ??= { key: reason ? problemKeyOf(words, reason) : 'web.settings.connections.form.refused' }
+      // of several repositories, the refused one
+      if (field) fieldProblems[field] ??= { key: reason ? problemKeyOf(words, reason) : 'web.settings.connections.form.refused', ...(typeof issue.url === 'string' ? { values: { url: issue.url } } : {}) }
     }
     if (Object.keys(fieldProblems).length > 0) return { key: 'web.settings.invalid', fieldProblems }
   }

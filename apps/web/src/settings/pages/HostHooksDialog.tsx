@@ -1,6 +1,6 @@
 /**
- * The events that a Git host sends for a connection, for owners and admins: Azure DevOps' service hooks (RPO-3.3, #972) and
- * Bitbucket's webhooks (RPO-4, #973), which Bitbucket Cloud and a Data Center server have on pages of their own. Nexgile makes a password or a secret, and the dialog shows it once with the address and
+ * The events that a Git host sends for a connection, for owners and admins: Azure DevOps' service hooks (RPO-3.3, #972),
+ * GitLab's webhooks (PLT-06) and Bitbucket's (RPO-4, #973), which Bitbucket Cloud and a Data Center server have on pages of their own. Nexgile makes a password or a secret, and the dialog shows it once with the address and
  * what to do at the host: Nexgile has no right there to make the hooks itself. A new one takes the place of the old one at
  * once, which the dialog says before it makes one. It lives only in this dialog's state.
  */
@@ -19,6 +19,7 @@ import { useCountdown } from '../components/use-countdown'
 import { reportSettingsProblem } from '../settings-crash'
 import type { SettingsProblem } from '../settings-errors'
 import { gitProblem } from './git-model'
+import { GitLabSigningToken } from './GitLabSigningToken'
 
 /** What `git.connections.webhook` answers; only Azure DevOps has a user name. */
 export interface HooksAnswer {
@@ -27,17 +28,18 @@ export interface HooksAnswer {
   secretToken?: string
 }
 
-export type HooksHost = 'azure_devops' | 'bitbucket' | 'bitbucket_server'
+export type HooksHost = 'gitlab' | 'azure_devops' | 'bitbucket' | 'bitbucket_server'
 
 /** The host whose words the hooks of a connection have; null for one that has none here. */
 export function hooksHostOf({ provider, connection }: Pick<GitInstallation, 'provider' | 'connection'>): HooksHost | null {
   // a relay takes the webhooks of its server inside the network (RPO-9)
   if (connection?.relay) return null
   if (provider === 'bitbucket') return connection && connection.host !== 'bitbucket.org' ? 'bitbucket_server' : 'bitbucket'
-  return provider === 'azure_devops' ? provider : null
+  return provider === 'azure_devops' || provider === 'gitlab' ? provider : null
 }
 
-const BITBUCKET = {
+/** Of the hosts whose webhook has a secret. */
+const WITH_SECRET = {
   title: 'web.settings.git.bitbucket.hooks.title',
   open: 'web.settings.git.bitbucket.hooks.open',
   help: 'web.settings.git.bitbucket.hooks.help',
@@ -50,6 +52,14 @@ const BITBUCKET = {
 
 /** The words, by the names that each host has for its hooks, their fields and their events. */
 const HOSTS = {
+  gitlab: {
+    ...WITH_SECRET,
+    help: 'web.settings.git.gitlab.hooks.help',
+    who: 'web.settings.git.gitlab.hooks.who',
+    secret: 'web.settings.git.gitlab.hooks.secret',
+    steps: ['web.settings.git.gitlab.hooks.stepOpen', 'web.settings.git.gitlab.hooks.stepFields', 'web.settings.git.gitlab.hooks.stepEvents', 'web.settings.git.gitlab.hooks.stepSave'],
+    guide: 'connect-gitlab',
+  },
   azure_devops: {
     title: 'web.settings.git.azure.hooks.title',
     open: 'web.settings.git.azure.hooks.open',
@@ -64,13 +74,13 @@ const HOSTS = {
     guide: 'connect-azure-devops',
   },
   bitbucket: {
-    ...BITBUCKET,
+    ...WITH_SECRET,
     who: 'web.settings.git.bitbucket.hooks.who',
     steps: ['web.settings.git.bitbucket.hooks.stepOpen', 'web.settings.git.bitbucket.hooks.stepFields', 'web.settings.git.bitbucket.hooks.stepEvents', 'web.settings.git.bitbucket.hooks.stepRepositories'],
     guide: 'connect-bitbucket',
   },
   bitbucket_server: {
-    ...BITBUCKET,
+    ...WITH_SECRET,
     who: 'web.settings.git.bitbucket.hooks.whoServer',
     steps: ['web.settings.git.bitbucket.hooks.stepOpenServer', 'web.settings.git.bitbucket.hooks.stepFields', 'web.settings.git.bitbucket.hooks.stepEventsServer', 'web.settings.git.bitbucket.hooks.stepSaveServer'],
     guide: 'connect-bitbucket-server',
@@ -133,7 +143,12 @@ export function HostHooksDialog({ host, installation, onMade, onClose }: { host:
           )}
     >
       {made
-        ? <HookValues host={host} made={made} />
+        ? (
+            <>
+              <HookValues host={host} made={made} />
+              {host === 'gitlab' && <GitLabSigningToken installationId={installation.id} />}
+            </>
+          )
         : (
             <>
               {had && <Notice tone="info"><span data-hooks-again="">{t(words.again)}</span></Notice>}

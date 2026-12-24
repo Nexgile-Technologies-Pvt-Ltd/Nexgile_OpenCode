@@ -14,7 +14,8 @@
  * POST   /api/v1/webhooks/bitbucket/:installationId                                       webhooks.bitbucket (Bitbucket calls it)
  *
  * A connection is validated before anything is stored: a refused token, a missing scope or a host that may not be
- * called answers 400 `validation_failed` with the path (`baseUrl`, `token`, `username`, `cloneUrls`) and a message. The
+ * called answers 400 `validation_failed` with the path (`baseUrl`, `token`, `username`, `cloneUrls`), a message and a
+ * `reason`, for GitLab and other Git servers one of `GIT_HOST_PROBLEMS`. The
  * token is never in an answer. Removal is `git.installations.detach`; the list is `repositories.list`.
  *
  * Azure DevOps: `baseUrl` is the organisation (`https://dev.azure.com/<organisation>`, its older
@@ -93,6 +94,32 @@ export const BITBUCKET_PROBLEMS = [
   'unreachable',
 ] as const
 export type BitbucketProblem = (typeof BITBUCKET_PROBLEMS)[number]
+
+/** Why a GitLab or another Git server could not be connected. An open list, as the ones above. A refusal of one of several repositories has its address as `url`. */
+export const GIT_HOST_PROBLEMS = [
+  // the address
+  'address_invalid',
+  'address_unknown',
+  'redirect',
+  'not_gitlab',
+  // the token
+  'token_refused',
+  'scope_missing',
+  'personal_token',
+  'no_project',
+  // a new token for a connection of another project or group
+  'other_target',
+  'username_missing',
+  // a repository of a server that lists none itself
+  'repository_invalid',
+  'repository_unknown',
+  'not_git',
+  // the network
+  'address_blocked',
+  'too_many_requests',
+  'unreachable',
+] as const
+export type GitHostProblem = (typeof GIT_HOST_PROBLEMS)[number]
 
 /**
  * What an Azure DevOps connection signs in with. A service principal of the customer's Microsoft Entra tenant, by its

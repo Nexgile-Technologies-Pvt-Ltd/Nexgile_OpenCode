@@ -38,7 +38,7 @@ Choose the role **Developer**. **Reporter** is enough when Nexgile is only to re
 | `read_repository` | To clone the projects. Nothing works without it. |
 | `read_api` | To list the projects and to read files, branches and merge requests. Not needed with `api`. |
 | `write_repository` | So that workspaces push branches |
-| `api` | To open merge requests, for exports and from workspaces, and to write the result of a drift check. GitLab has no smaller scope for it. |
+| The whole `api` | To open merge requests, for exports and from workspaces, and to write the result of a drift check. GitLab has no smaller scope for it. |
 
 For everything, choose `api`, `read_repository` and `write_repository`. To only read, choose `read_api` and `read_repository`.
 
@@ -103,7 +103,7 @@ one in every webhook.
 
 The card of the connection lists what works with its token, and what each other thing needs.
 
-## What Nexgile says when it does not work
+## What the check does
 
 When a connection is made, when its token is replaced, and once a day, Nexgile asks GitLab about the token and reads the list of the
 projects. Nothing is written. Nexgile says the first thing that is missing:
@@ -146,3 +146,12 @@ need Nexgile. Delete the webhook as well: GitLab goes on sending events until yo
 
 In Nexgile, an Owner or Admin can remove the connection under **Settings**, **Git**. That deletes the token there. Revoke it in
 GitLab as well.
+
+## For your firewall and your logs
+
+- The Nexgile service, and the workspaces that have a project of your GitLab, call it with HTTPS at the address you entered: `/api/v4/`
+  for the list of the projects, merge requests and files, and the address of each project for Git.
+- With the webhook, GitLab calls Nexgile, at the address that Nexgile showed for it. Your server must be able to reach this address
+  with HTTPS. Nothing else in GitLab calls Nexgile.
+- The requests of the service carry the `User-Agent` `nexgile-platform`. Those of a workspace carry `nexgile-runner`, or `git/` with
+  its version when they come from Git.

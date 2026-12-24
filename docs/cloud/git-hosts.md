@@ -33,6 +33,9 @@ repositories, sync), `gitlab.ts` (GitLab's REST API), `smart-http.ts` (Git's `in
 
 ## Creating a GitLab token
 
+What the customer's administrator does is in [gitlab.md](gitlab.md), which the app also shows at `/guides/connect-gitlab`. An owner or
+admin connects it under **Settings → Git → Connect GitLab**. Here is what the platform asks for.
+
 Use a **project access token** (one project) or a **group access token** (a group and its subgroups), never a
 personal access token: a connection refuses a token whose user is not a bot, because a person's token reaches
 everything that person can see and leaves with them.
@@ -46,7 +49,7 @@ everything that person can see and leaves with them.
    "This GitLab token cannot open merge requests (needs the api scope)." Drift checks on merge requests need **`api`**
    too, for their commit status and note ([docs/specs/drift-checks.md](../specs/drift-checks.md#on-gitlab-merge-requests)).
 4. Create the token and copy it (GitLab shows it once).
-5. In Nexgile, an owner or admin connects it: `POST /api/v1/orgs/:orgId/git/connections` with
+5. In Nexgile, an owner or admin opens **Settings → Git → Connect GitLab**. It sends `POST /api/v1/orgs/:orgId/git/connections` with
    `{ "provider": "gitlab", "baseUrl": "https://gitlab.com", "token": "<token>", "label": "GitLab" }`. For a
    self-managed GitLab, `baseUrl` is the address people open in the browser, with its sub-path if GitLab is installed
    under one (`https://example.com/gitlab`).
@@ -67,7 +70,8 @@ warning `cannot_push`, and the repositories say `canPush: false`.
 ## Connecting a generic Git server
 
 Any server with Git smart HTTP and HTTP Basic authentication works: create a token (or an application password) for
-a user that can read the repositories, then
+a user that can read the repositories, then choose **Settings → Git → Connect another Git server**
+([git-server.md](git-server.md), in the app at `/guides/connect-git-server`), which sends
 
 ```
 POST /api/v1/orgs/:orgId/git/connections
@@ -280,8 +284,9 @@ route also has the person's 30 a minute ([limits.md](limits.md)).
 ## What is checked before anything is stored
 
 Everything that calls the host runs before the transaction that stores the result; a refusal stores nothing and
-answers 400 `validation_failed` with `details: [{ path, message }]`, `path` being `baseUrl`, `token`, `username`,
-`label` or `cloneUrls`. The token is never in an answer, message or log line.
+answers 400 `validation_failed` with `details: [{ path, message, reason }]`, `path` being `baseUrl`, `token`, `username`,
+`label` or `cloneUrls`, and `reason` one of `GIT_HOST_PROBLEMS`
+(`packages/platform-client/src/schemas/git-connections.ts`), which the dialogs put into words. A refused clone URL has itself as `url`. The token is never in an answer, message or log line.
 
 - `baseUrl`: at most 2048 characters, `https:` only, no user name or password, query or fragment; the host is
   lower-cased (at most 253 characters with its port) and a trailing slash dropped. `token`: 8 to 512 printable
@@ -297,7 +302,7 @@ answers 400 `validation_failed` with `details: [{ path, message }]`, `path` bein
   which path worked (`validation_path` `self` or `fallback`).
 - Generic: every clone URL as above; the first one refused names its URL.
 - A host that does not answer within 10 s: `host did not answer within 10 s` on `baseUrl`. A host answering 5xx:
-  `host answered with a server error`. A redirect is never followed: `host answered with a redirect; give the final URL`.
+  `host answered with a server error`; 429: `host asks to slow down`. A redirect is never followed: `host answered with a redirect; give the final URL`.
 
 ## Private hosts and the network rules
 
@@ -508,8 +513,9 @@ GitLab can tell Nexgile about pushes and merge requests at once ([without it](#p
 every tier; group webhooks need Premium or Ultimate. GitLab must be able to reach platform-api's public URL
 (gitlab.com cannot reach `localhost`).
 
-1. An owner or admin sets it up: `POST /api/v1/orgs/:orgId/git/connections/:installationId/webhook`.
-   - Preferred (GitLab 19.0 and later): create the webhook in GitLab first, copy the **signing token** it shows
+1. An owner or admin sets it up with **Settings → Git → Webhook** at the connection:
+   `POST /api/v1/orgs/:orgId/git/connections/:installationId/webhook`.
+   - Preferred (GitLab 19.0 and later): copy the **signing token** that GitLab makes in the form of the webhook
      (`whsec_…`) and send `{ "signingToken": "whsec_…" }`. Nexgile stores the key encrypted with the organisation's
      data key and answers `{ "url" }`.
    - Older GitLab: send `{}`. Nexgile makes a secret token and answers `{ "url", "secretToken" }`, the only time it is

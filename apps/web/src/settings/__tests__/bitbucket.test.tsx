@@ -191,7 +191,7 @@ describe('what works with a token', () => {
 
   test('for a server: the steps have the names of its own form, and the guide is the one for servers', () => {
     const connection = { host: 'bitbucket.example.com' } as GitConnection
-    expect([hooksHostOf({ provider: 'bitbucket', connection }), hooksHostOf({ provider: 'bitbucket', connection: { ...connection, host: 'bitbucket.org' } }), hooksHostOf({ provider: 'azure_devops', connection }), hooksHostOf({ provider: 'gitlab', connection })]).toEqual(['bitbucket_server', 'bitbucket', 'azure_devops', null])
+    expect([hooksHostOf({ provider: 'bitbucket', connection }), hooksHostOf({ provider: 'bitbucket', connection: { ...connection, host: 'bitbucket.org' } }), hooksHostOf({ provider: 'azure_devops', connection })]).toEqual(['bitbucket_server', 'bitbucket', 'azure_devops'])
     expect(hooksWords('bitbucket_server')).toMatchObject({ open: 'web.settings.git.bitbucket.hooks.open', title: 'web.settings.git.bitbucket.hooks.title' })
     const html = render(createElement(HookValues, { host: 'bitbucket_server', made: { url: 'https://nexgile.example.test/api/v1/webhooks/bitbucket/1', secretToken: 'made-up-secret' } }))
     for (const text of ['select Create webhook', 'Source branch updated', 'href="/guides/connect-bitbucket-server"']) expect(html).toContain(text)

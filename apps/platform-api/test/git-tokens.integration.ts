@@ -10,7 +10,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
-import { ROUTES } from '@nexgile/platform-client'
+import { ROUTES, type GitHostProblem } from '@nexgile/platform-client'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { testConfig, type PlatformConfig } from '../src/config.ts'
 import { JobRegistry } from '../src/jobs/registry.ts'
@@ -182,7 +182,7 @@ describe('GitLab connections', () => {
     const r = await create(s, gitlabBody(token))
     expect(r.status).toBe(400)
     expect(r.body.error.code).toBe('validation_failed')
-    expect(r.body.error.details).toEqual([{ path: 'token', message: 'missing scope read_api' }])
+    expect(r.body.error.details).toEqual([{ path: 'token', message: 'missing scope read_api', reason: 'scope_missing' }])
     expect(r.text).not.toContain(token)
     expect(await rows(s)).toEqual({ installations: 0, credentials: 0, repositories: 0 })
     const [refused] = await audits(s, 'git.connection.validation_failed')
@@ -190,14 +190,14 @@ describe('GitLab connections', () => {
     // a token without read_repository is refused too
     const second = aProject(s, ['read_api'], { id: 4999 })
     const r2 = await create(s, gitlabBody(second.token))
-    expect(r2.body.error.details).toEqual([{ path: 'token', message: 'missing scope read_repository' }])
+    expect(r2.body.error.details).toEqual([{ path: 'token', message: 'missing scope read_repository', reason: 'scope_missing' }])
     expect(await rows(s)).toEqual({ installations: 0, credentials: 0, repositories: 0 })
   })
 
   test('a personal access token, a revoked token and an unknown one: 400 naming token', async () => {
     const s = await setup()
     const personal = aProject(s, ['read_api', 'read_repository'], { bot: false })
-    expect((await create(s, gitlabBody(personal.token))).body.error.details).toEqual([{ path: 'token', message: 'use a project or group access token, not a personal access token' }])
+    expect((await create(s, gitlabBody(personal.token))).body.error.details).toEqual([{ path: 'token', message: 'use a project or group access token, not a personal access token', reason: 'personal_token' }])
     const revoked = aProject(s, ['read_api', 'read_repository'], { id: 4998 })
     s.gitlab.revoke(revoked.token)
     expect((await create(s, gitlabBody(revoked.token))).body.error.details[0].path).toBe('token')
@@ -221,7 +221,7 @@ describe('GitLab connections', () => {
     expect((await audits(s, 'git.connection.created')).map((a) => a.details.validation_path)).toEqual(['fallback', 'fallback'])
     // without read_api the API refuses /user: missing read_api
     const noApi = aProject(s, ['read_repository'], { id: 4996 })
-    expect((await create(s, gitlabBody(noApi.token))).body.error.details).toEqual([{ path: 'token', message: 'missing scope read_api' }])
+    expect((await create(s, gitlabBody(noApi.token))).body.error.details).toEqual([{ path: 'token', message: 'missing scope read_api', reason: 'scope_missing' }])
   })
 
   test('a GitLab under a sub-path keeps the path in baseUrl and the URLs', async () => {
@@ -271,21 +271,22 @@ describe('the network rules', () => {
     fakes.push(moved)
     moved.set({ redirectTo: 'https://169.254.169.254/latest/meta-data/' })
     s.net.route('moved.test', { addresses: PUBLIC, port: moved.port })
-    const cases: Array<[string, RegExp]> = [
-      ['https://127.0.0.1', /loopback/],
-      ['https://169.254.169.254', /link-local/],
-      ['https://[::ffff:127.0.0.1]', /loopback/],
-      ['http://gitlab.example.com', /https/],
-      ['https://user:pw@gitlab.example.com', /user name or password/],
-      ['https://internal.test', /private/],
-      ['https://moved.test', /redirect/],
-      ['https://nowhere.test', /does not resolve/],
+    const cases: Array<[string, RegExp, GitHostProblem]> = [
+      ['https://127.0.0.1', /loopback/, 'address_blocked'],
+      ['https://169.254.169.254', /link-local/, 'address_blocked'],
+      ['https://[::ffff:127.0.0.1]', /loopback/, 'address_blocked'],
+      ['http://gitlab.example.com', /https/, 'address_invalid'],
+      ['https://user:pw@gitlab.example.com', /user name or password/, 'address_invalid'],
+      ['https://internal.test', /private/, 'address_blocked'],
+      ['https://moved.test', /redirect/, 'redirect'],
+      ['https://nowhere.test', /does not resolve/, 'address_unknown'],
     ]
-    for (const [baseUrl, message] of cases) {
+    for (const [baseUrl, message, reason] of cases) {
       const r = await create(s, gitlabBody(token, { baseUrl }))
       expect(r.status, baseUrl).toBe(400)
       expect(r.body.error.details[0].path, baseUrl).toBe('baseUrl')
       expect(r.body.error.details[0].message, baseUrl).toMatch(message)
+      expect(r.body.error.details[0].reason, baseUrl).toBe(reason)
     }
     expect(await rows(s)).toEqual({ installations: 0, credentials: 0, repositories: 0 })
     // the address check happens before any connection: only the redirecting host was called
@@ -318,7 +319,7 @@ describe('the network rules', () => {
     const r = await create(s, gitlabBody(token))
     const ms = performance.now() - started
     expect(r.status).toBe(400)
-    expect(r.body.error.details).toEqual([{ path: 'baseUrl', message: 'host did not answer within 10 s' }])
+    expect(r.body.error.details).toEqual([{ path: 'baseUrl', message: 'host did not answer within 10 s', reason: 'unreachable' }])
     expect(ms).toBeGreaterThan(9_500)
     expect(ms).toBeLessThan(11_000)
     expect(await rows(s)).toEqual({ installations: 0, credentials: 0, repositories: 0 })
@@ -330,8 +331,24 @@ describe('the network rules', () => {
     const { token } = aProject(s)
     s.gitlab.set({ failWith: 502 })
     const r = await create(s, gitlabBody(token))
-    expect(r.body.error.details).toEqual([{ path: 'baseUrl', message: 'host answered with a server error' }])
+    expect(r.body.error.details).toEqual([{ path: 'baseUrl', message: 'host answered with a server error', reason: 'unreachable' }])
     expect(s.metrics.render()).toContain('git_token_validations_total{provider="gitlab",result="unreachable"} 1')
+  })
+
+  test('a GitLab that asks to slow down: 400 with the reason, not a token or an address that is wrong', async () => {
+    const s = await setup()
+    const { token } = aProject(s)
+    s.gitlab.set({ failWith: 429 })
+    const r = await create(s, gitlabBody(token))
+    expect(r.body.error.details).toEqual([{ path: 'baseUrl', message: 'host asks to slow down', reason: 'too_many_requests' }])
+    expect(await rows(s)).toEqual({ installations: 0, credentials: 0, repositories: 0 })
+  })
+
+  test('the address of a group in place of the server: 400 naming the address, not the token as one of a person', async () => {
+    const s = await setup()
+    const { token } = aProject(s)
+    const r = await create(s, gitlabBody(token, { baseUrl: 'https://gitlab.test/acme' }))
+    expect(r.body.error.details).toEqual([{ path: 'baseUrl', message: 'host does not answer like a GitLab API (404)', reason: 'not_gitlab' }])
   })
 })
 
@@ -358,13 +375,13 @@ describe('generic connections', () => {
     const g = aGenericServer(s)
     const wrong = await create(s, genericBody({ user: g.user, token: newToken('gitea-') }, ['https://git.test/team/app.git']))
     expect(wrong.status).toBe(400)
-    expect(wrong.body.error.details).toEqual([{ path: 'token', message: 'the server refused the credentials for https://git.test/team/app.git' }])
+    expect(wrong.body.error.details).toEqual([{ path: 'token', message: 'the server refused the credentials for https://git.test/team/app.git', reason: 'token_refused' }])
     expect(await rows(s)).toEqual({ installations: 0, credentials: 0, repositories: 0 })
     const missing = await create(s, genericBody(g, ['https://git.test/team/nothing.git']))
-    expect(missing.body.error.details).toEqual([{ path: 'cloneUrls', message: 'no repository at https://git.test/team/nothing.git' }])
+    expect(missing.body.error.details).toEqual([{ path: 'cloneUrls', message: 'no repository at https://git.test/team/nothing.git', reason: 'repository_unknown', url: 'https://git.test/team/nothing.git' }])
     const otherHost = await create(s, genericBody(g, ['https://elsewhere.test/team/app.git']))
-    expect(otherHost.body.error.details).toEqual([{ path: 'cloneUrls', message: 'https://elsewhere.test/team/app.git must be on git.test' }])
-    expect((await create(s, genericBody(g, ['https://git.test/team/app.git'], { username: undefined }))).body.error.details).toEqual([{ path: 'username', message: 'a generic connection needs the user name of its token' }])
+    expect(otherHost.body.error.details).toEqual([{ path: 'cloneUrls', message: 'https://elsewhere.test/team/app.git must be on git.test', reason: 'repository_invalid', url: 'https://elsewhere.test/team/app.git' }])
+    expect((await create(s, genericBody(g, ['https://git.test/team/app.git'], { username: undefined }))).body.error.details).toEqual([{ path: 'username', message: 'a generic connection needs the user name of its token', reason: 'username_missing' }])
     expect(await rows(s)).toEqual({ installations: 0, credentials: 0, repositories: 0 })
 
     const r = await create(s, genericBody(g, ['https://git.test/team/app.git', 'https://git.test/team/lib', 'https://git.test/team/empty.git', 'https://git.test/team/app.git/']))
@@ -444,7 +461,7 @@ describe('rotation', () => {
     // a token of another project is not this connection's
     const other = aProject(s, undefined, { id: projectId + 1 })
     const elsewhere = await call(s, s.admin, 'PUT', connections(s, `/${id}/token`), { token: other.token })
-    expect(elsewhere.body.error.details).toEqual([{ path: 'token', message: "the new token reaches another project than this connection's" }])
+    expect(elsewhere.body.error.details).toEqual([{ path: 'token', message: "the new token reaches another project than this connection's", reason: 'other_target' }])
     expect(await stored()).toBe(token)
 
     const next = newToken()

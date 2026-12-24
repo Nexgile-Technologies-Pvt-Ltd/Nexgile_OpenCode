@@ -42,7 +42,10 @@ Such a server cannot tell Nexgile which repositories it has. An Owner or Admin a
 connection, and takes one out with **Take out** in its row. Workspaces that have a repository lose it when it is taken out. On your
 server nothing changes.
 
-## What Nexgile says when it does not work
+## What the check does
+
+When a connection is made, when repositories are added, when its token is replaced, and once a day, Nexgile asks for the branches of
+each repository as `git clone` does. Nothing is written. Nexgile says what is missing:
 
 | What Nexgile says | What to do |
 | --- | --- |
@@ -61,8 +64,8 @@ use until the new one can read every repository of the connection.
 
 ## What Nexgile keeps, and for how long
 
-- **The user name and the token**, the token encrypted with a key of your organisation. The app never shows it again; the service
-  uses it only to sign in. Both are deleted when the connection is removed.
+- **The user name and the token.** Encrypted with a key of your organisation, the token is never shown again; the service uses it only
+  to sign in. Both are deleted when the connection is removed.
 - **The list of the repositories**: their addresses, and the default branch.
 - **The repositories that a workspace has open**, on its own disk, until the workspace is deleted.
 - Backups hold what was deleted for 35 days more.
@@ -73,3 +76,9 @@ Everybody in your organisation in Nexgile sees the list of the repositories.
 
 Take the token back on your server, or turn the user off. Nexgile and its workspaces can then read nothing more. This does not need
 Nexgile. An Owner or Admin can remove the connection in Nexgile under **Settings**, **Git**. That deletes the token there.
+
+## For your firewall and your logs
+
+- The Nexgile service, and the workspaces that have a repository of your server, call it with HTTPS at the address of each repository.
+  Nothing on your server calls Nexgile.
+- The requests of the service carry the `User-Agent` `nexgile-platform`. Those of a workspace carry `git/` with its version.

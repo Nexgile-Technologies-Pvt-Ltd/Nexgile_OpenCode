@@ -1,7 +1,7 @@
 /**
  * The guides for a customer's administrators (SRC-2, #896): `docs/specs/connect-sharepoint.md`,
  * `connect-google-drive.md` and `connect-notion.md` (SRC-12), `connect-confluence.md`, `connect-jira.md` (JSY-1.1), `connect-azure-boards.md` (JSY-4), `connect-figma.md` (DSI-5), `connect-relay.md` (SRC-10), `connect-slack.md` and `connect-teams.md` (SRC-13) and
- * `docs/cloud/azure-devops.md` (RPO-3.1), `bitbucket.md` and `bitbucket-server.md` (RPO-4), `git-relay.md` (RPO-9), and for the people who run an API gateway `export-api-logs.md` (IMP-4), which the app shows at `/guides/<name>` without signing in, so that a person can send the address to their IT.
+ * `docs/cloud/azure-devops.md` (RPO-3.1), `bitbucket.md` and `bitbucket-server.md` (RPO-4), `gitlab.md` and `git-server.md` (PLT-06), `git-relay.md` (RPO-9), and for the people who run an API gateway `export-api-logs.md` (IMP-4), which the app shows at `/guides/<name>` without signing in, so that a person can send the address to their IT.
  * One text for the documentation and the app: the build reads the files (build/guides.ts).
  *
  * A guide starts with its title (`# …`) and is written in the Markdown of `../legal/markdown.ts`, with code blocks.
@@ -24,6 +24,8 @@ export const GUIDE_FILES = {
   'connect-azure-devops': 'docs/cloud/azure-devops.md',
   'connect-bitbucket': 'docs/cloud/bitbucket.md',
   'connect-bitbucket-server': 'docs/cloud/bitbucket-server.md',
+  'connect-gitlab': 'docs/cloud/gitlab.md',
+  'connect-git-server': 'docs/cloud/git-server.md',
   'connect-git-relay': 'docs/cloud/git-relay.md',
   'api-logs': 'docs/specs/export-api-logs.md',
 } as const

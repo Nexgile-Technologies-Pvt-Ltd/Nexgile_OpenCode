@@ -8,7 +8,8 @@
  * RPO-3: while `cloud.azure_devops` is on, they also connect an Azure DevOps organisation and replace what it signs in with
  * (`AzureDevOpsDialog.tsx`), and get the password for its service hooks (`HostHooksDialog.tsx`, RPO-3.3). RPO-4: while
  * `cloud.bitbucket` is on, the same of a workspace, a project or a repository of Bitbucket (`BitbucketDialog.tsx`) and of its
- * webhook. RPO-9: while `cloud.git_relay` is on, a Git server inside the company's network, which a relay there reaches
+ * webhook. GitLab (`GitLabDialog.tsx`) and any other server with Git over HTTPS (`GitServerDialog.tsx`), whose repositories a
+ * person adds and removes one by one, have no switch (PLT-06). RPO-9: while `cloud.git_relay` is on, a Git server inside the company's network, which a relay there reaches
  * (`RelayGitDialog.tsx`); its card says how that relay does (`RelayedConnection.tsx`), and is read again while the page is open.
  *
  * PLT-05's install callback lands here: `?installed=1` shows a banner with "Create a workspace", `?error=<code>` the
@@ -16,7 +17,7 @@
  * taken out of the address, so a reload does not say it again. This page replaces WEB-04's install return page.
  */
 import { useEffect, useRef, useState } from 'react'
-import { BookOpen, Cable, GitBranch, Globe, KeyRound, LockKeyhole, RefreshCw, Unplug, Webhook } from 'lucide-react'
+import { BookOpen, Cable, GitBranch, Globe, KeyRound, LockKeyhole, Plus, RefreshCw, Unplug, Webhook, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
 import type { GitInstallation, Repository } from '@nexgile/platform-client'
@@ -31,6 +32,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { hasRoute } from '../../account/AccountLayout'
 import { ConfirmByTyping } from '../components/ConfirmByTyping'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { PersonAccessPanel } from '../PersonAccessPanel'
 import { RepositoryTemplatesPanel } from '../RepositoryTemplatesPanel'
 import { ProblemNotice } from '../components/ProblemNotice'
@@ -50,6 +52,8 @@ import { BitbucketDialog } from './BitbucketDialog'
 import { ConnectionCredential } from './ConnectionCredential'
 import { ConnectionFunctions } from './ConnectionFunctions'
 import { firstReading, gitControls, gitProblem, installationTypeKey, installReturnOf, removedLinkKey, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from './git-model'
+import { GitLabDialog } from './GitLabDialog'
+import { AddRepositoriesDialog, GitServerDialog } from './GitServerDialog'
 import type { HostConnected } from './HostConnectionDialog'
 import { HostHooksDialog, hooksHostOf, hooksWords, type HooksHost } from './HostHooksDialog'
 import { RelayedConnection } from './RelayedConnection'
@@ -62,14 +66,16 @@ const RELAYED_REREAD_MS = 30_000
 
 /** The hosts that are connected in a dialog of this page, each while its switch is on: the words of what it says of them. */
 const HOSTS = {
+  gitlab: { Dialog: GitLabDialog, words: { connect: 'web.settings.git.gitlab.connect', connected: 'web.settings.git.bitbucket.connected', replaced: 'web.settings.git.bitbucket.replaced', limitReached: 'web.settings.git.gitlab.limitReached', cannotPush: 'web.settings.git.gitlab.cannotPush' } },
   azure_devops: { Dialog: AzureDevOpsDialog, words: { connect: 'web.settings.git.azure.connect', connected: 'web.settings.git.azure.connected', replaced: 'web.settings.git.azure.replaced', limitReached: 'web.settings.git.azure.limitReached', cannotPush: 'web.settings.git.azure.cannotPush' } },
   bitbucket: { Dialog: BitbucketDialog, words: { connect: 'web.settings.git.bitbucket.connect', connected: 'web.settings.git.bitbucket.connected', replaced: 'web.settings.git.bitbucket.replaced', limitReached: 'web.settings.git.bitbucket.limitReached', cannotPush: 'web.settings.git.bitbucket.cannotPush' } },
+  generic: { Dialog: GitServerDialog, words: { connect: 'web.settings.git.server.connect', connected: 'web.settings.git.bitbucket.connected', replaced: 'web.settings.git.bitbucket.replaced', limitReached: 'web.settings.git.gitlab.limitReached', cannotPush: 'web.settings.git.server.cannotPush' } },
   relay: { Dialog: RelayGitDialog, words: { connect: 'web.settings.git.relay.connect', connected: 'web.settings.git.relay.connected', replaced: 'web.settings.git.relay.replaced', limitReached: 'web.settings.git.relay.limitReached', cannotPush: 'web.settings.git.relay.cannotPush' } },
 } as const
 type DialogHost = keyof typeof HOSTS
 const DIALOG_HOSTS = Object.keys(HOSTS) as DialogHost[]
-/** The host whose dialog a connection was made in; null for one of another page or of the API. */
-const dialogHostOf = ({ provider, connection }: GitInstallation): DialogHost | null => (connection?.relay ? 'relay' : provider === 'azure_devops' || provider === 'bitbucket' ? provider : null)
+/** The host whose dialog a connection was made in; null for GitHub, whose App is installed there. */
+const dialogHostOf = ({ provider, connection }: GitInstallation): DialogHost | null => (connection?.relay ? 'relay' : provider === 'github' ? null : provider)
 
 interface Removed {
   account: string
@@ -92,7 +98,7 @@ export default function GitPage() {
   const [removed, setRemoved] = useState<Removed | null>(null)
   useFlag('cloud.git_relay', org.orgId)
   // behind a rollout flag (RPO-9): offered only once the platform answered that it is on
-  const on: Record<DialogHost, boolean> = { azure_devops: useFlag('cloud.azure_devops', org.orgId), bitbucket: useFlag('cloud.bitbucket', org.orgId), relay: flagsStore.isSetOn(org.orgId, 'cloud.git_relay') }
+  const on: Record<DialogHost, boolean> = { gitlab: true, generic: true, azure_devops: useFlag('cloud.azure_devops', org.orgId), bitbucket: useFlag('cloud.bitbucket', org.orgId), relay: flagsStore.isSetOn(org.orgId, 'cloud.git_relay') }
   const offered = DIALOG_HOSTS.filter(host => on[host])
   const [connecting, setConnecting] = useState<{ host: DialogHost; replacing?: GitInstallation } | null>(null)
   const [saved, setSaved] = useState<(HostConnected & { host: DialogHost; replaced: boolean }) | null>(null)
@@ -305,6 +311,9 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onReplace, o
   )
   const [syncing, setSyncing] = useState(false)
   const [syncNotice, setSyncNotice] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [taking, setTaking] = useState<Repository | null>(null)
+  const [changed, setChanged] = useState<{ key: string; count: number; name?: string; readOnly?: boolean } | null>(null)
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
   const wait = useCountdown()
   const reread = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -349,7 +358,8 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onReplace, o
   // the cards of these hosts say it themselves, with what to do
   const host = dialogHostOf(inst)
   const relay = inst.connection?.relay
-  const credential = inst.connection && !host && inst.connection.credentialState !== 'valid' ? inst.connection.credentialState : null
+  // such a server cannot say which repositories it has: a person adds and takes away each one
+  const isListed = host === 'generic' && canManage
 
   const columns: Column<Repository>[] = [
     {
@@ -359,8 +369,8 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onReplace, o
         <div className="flex min-w-0 flex-col">
           <span className="break-all font-mono font-medium" data-repository={r.fullName} {...nameProps(r.fullName, 120)} />
           {r.archived && <span className="text-foreground/60">{t('web.settings.git.archived')}</span>}
-          {/* RPO-9: the relay's file says it of each repository */}
-          {relay && !r.canPush && !r.archived && <span className="text-foreground/60" data-repository-read-only="">{t('web.settings.git.relay.readOnly')}</span>}
+          {/* RPO-9: the relay's file says it of each repository, and another Git server answers it for each */}
+          {(relay || host === 'generic') && !r.canPush && !r.archived && <span className="text-foreground/60" data-repository-read-only="">{t('web.settings.git.relay.readOnly')}</span>}
         </div>
       ),
     },
@@ -387,6 +397,18 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onReplace, o
       ),
     },
     { key: 'pushed', header: t('web.settings.git.columnPushed'), wideOnly: true, cell: r => (r.pushedAt ? formatDate(r.pushedAt, locale) ?? '' : '') },
+    ...(isListed
+      ? [{
+          key: 'remove',
+          header: <span className="sr-only">{t('web.settings.git.server.removeRepository')}</span>,
+          cell: (r: Repository) => (
+            <SecondaryButton className="gap-2" onClick={() => setTaking(r)} aria-label={t('web.settings.git.server.removeRepositoryOf', { name: r.fullName })} data-remove-repository={r.fullName}>
+              <X aria-hidden="true" className="size-4" />
+              <span className="max-md:sr-only">{t('web.settings.git.server.removeRepository')}</span>
+            </SecondaryButton>
+          ),
+        }]
+      : []),
   ]
 
   return (
@@ -415,6 +437,12 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onReplace, o
               <RefreshCw aria-hidden="true" className={`size-4 ${syncing ? 'motion-safe:animate-spin' : ''}`} />
               {syncing ? t('web.settings.git.syncing') : t('web.settings.git.sync')}
             </SecondaryButton>
+            {isListed && inst.connection?.credentialState === 'valid' && (
+              <SecondaryButton className="gap-2" onClick={() => setAdding(true)} aria-label={t('web.settings.git.server.addTitle', { name: inst.accountLogin })} data-add-repositories="">
+                <Plus aria-hidden="true" className="size-4" />
+                {t('web.settings.git.server.add')}
+              </SecondaryButton>
+            )}
             {onReplace && (
               <SecondaryButton className="gap-2" onClick={onReplace} aria-label={t(relay ? 'web.settings.git.relay.changeOf' : 'web.settings.connections.credentialTitle', { name: inst.accountLogin })} data-replace-sign-in="">
                 {relay ? <Cable aria-hidden="true" className="size-4" /> : <KeyRound aria-hidden="true" className="size-4" />}
@@ -444,9 +472,6 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onReplace, o
                 : t('web.settings.git.suspendedFixText')}
             </p>
           )}
-          {credential && (
-            <p className="text-label-sm text-destructive">{t(credential === 'expired' ? 'web.settings.git.credentialExpired' : 'web.settings.git.credentialInvalid')}</p>
-          )}
           {wait.left > 0 && <p role="status" className="text-label-sm text-foreground/70" data-sync-wait="">{t('web.settings.git.syncWait', { seconds: wait.left })}</p>}
           {syncNotice && wait.left === 0 && <p role="status" className="text-label-sm text-foreground/70">{t('web.settings.git.syncQueued', { host: t(hostNameKey(inst.provider)) })}</p>}
           <ProblemNotice problem={problem} />
@@ -455,6 +480,7 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onReplace, o
             <ConnectionCredential connection={inst.connection} kind={t(host === 'azure_devops' ? METHOD_KEYS[inst.connection.signIn].label : 'web.settings.git.bitbucket.token')} now={Date.now()} />
           )}
           {inst.connection && inst.provider !== 'github' && <ConnectionFunctions provider={inst.provider} connection={inst.connection} />}
+          {changed && <p role="status" className="text-label-sm text-foreground/70" data-repositories-changed="">{t(changed.key, { count: changed.count, number: formatNumber(changed.count), name: changed.name })}{changed.readOnly && <> {t('web.settings.git.server.cannotPush')}</>}</p>}
           <SettingsTable
             className="[&_thead]:bg-sunken [&_td]:py-3 [&_tbody_tr:hover]:bg-fill-hover"
             filter={{
@@ -481,6 +507,36 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onReplace, o
           />
         </div>
       </SettingsCard>
+
+      {adding && (
+        <AddRepositoriesDialog
+          installation={inst}
+          onClose={() => setAdding(false)}
+          onSaved={({ repositories: count, warnings }) => {
+            setAdding(false)
+            setChanged({ key: 'web.settings.git.server.added', count, readOnly: warnings.includes('cannot_push') })
+            void list.refresh()
+          }}
+        />
+      )}
+      {taking && (
+        <ConfirmDialog
+          name="git-server-remove-repository"
+          title={t('web.settings.git.server.removeRepositoryTitle', { name: taking.fullName })}
+          description={<p>{t('web.settings.git.server.removeRepositoryHelp')}</p>}
+          confirmLabel={t('web.settings.git.server.removeRepository')}
+          busyLabel={t('web.settings.git.removing')}
+          danger
+          describe={gitProblem}
+          onClose={() => setTaking(null)}
+          onConfirm={async () => {
+            await platform.call('git.connections.repositories.remove', { params: { orgId: org.orgId, installationId: inst.id, repositoryId: taking.id } })
+            setTaking(null)
+            setChanged({ key: 'web.settings.git.server.repositoryRemoved', count: 1, name: taking.fullName })
+            void list.refresh()
+          }}
+        />
+      )}
     </div>
   )
 }

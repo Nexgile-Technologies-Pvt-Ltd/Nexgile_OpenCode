@@ -6,7 +6,7 @@
  * GitLab is told by its address and lists the projects of the token itself. Another Git server lists nothing, so a person
  * enters the address each repository is cloned from; the server's own address is what these have in common.
  */
-import type { AddRepositoriesBody, CreateConnectionBody, RotateTokenBody } from '@nexgile/platform-client'
+import type { CreateConnectionBody, RotateTokenBody } from '@nexgile/platform-client'
 import type { FieldProblems } from '../components/use-checked-form'
 import { secretProblem } from './connection-model'
 import { hostRefusal, problemKeyOf, type HostRefusal } from './host-connection-model'
@@ -138,7 +138,7 @@ export interface RepositoriesForm {
   repositories: string
 }
 export const REPOSITORIES_LABELS = { repositories: GIT_SERVER_LABELS.repositories } as const
-export const addRepositoriesBody = (form: RepositoriesForm): AddRepositoriesBody => ({ cloneUrls: cloneUrlsOf(form.repositories) })
+export const addRepositoriesBody = (form: RepositoriesForm): { cloneUrls: string[] } => ({ cloneUrls: cloneUrlsOf(form.repositories) })
 
 /** Without what must not stay in memory once it was sent or the dialog closed. */
 export const withoutToken = <F extends { token: string }>(form: F): F => ({ ...form, token: '' })

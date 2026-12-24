@@ -21,7 +21,7 @@
  */
 import { createHash } from 'node:crypto'
 import type { Db, OrgTx } from '@nexgile/db'
-import type { AzureDevOpsSignIn, RelayGitHost } from '@nexgile/platform-client'
+import type { AzureDevOpsSignIn, GitHostProblem, RelayGitHost } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -180,9 +180,34 @@ export function rulesOf(deps: GitTokenDeps, at?: { orgId: string; credential: Pi
   return { ...deps.fetchRules, allowAddresses: deps.config.gitHosts.allowPrivateAddresses }
 }
 
-/** 400 `validation_failed` with the input's path and message; for Azure DevOps and Bitbucket also the problem as a word (`AZURE_DEVOPS_PROBLEMS`, `BITBUCKET_PROBLEMS`). */
+/** The word of `GIT_HOST_PROBLEMS` for why a GitLab or another Git server was refused; the log and the audit row have the finer one. */
+const HOST_PROBLEMS: Readonly<Record<string, GitHostProblem>> = {
+  base_url_invalid: 'address_invalid',
+  address_blocked: 'address_blocked',
+  dns_failed: 'address_unknown',
+  redirect: 'redirect',
+  not_gitlab: 'not_gitlab',
+  token_refused: 'token_refused',
+  token_inactive: 'token_refused',
+  missing_scope: 'scope_missing',
+  personal_token: 'personal_token',
+  no_project: 'no_project',
+  other_target: 'other_target',
+  no_username: 'username_missing',
+  clone_url_invalid: 'repository_invalid',
+  clone_url_not_found: 'repository_unknown',
+  not_smart_http: 'not_git',
+  timeout: 'unreachable',
+  network: 'unreachable',
+  too_large: 'unreachable',
+  http_429: 'too_many_requests',
+}
+const hostProblemOf = (reason: string): GitHostProblem | undefined => HOST_PROBLEMS[reason] ?? (reason.startsWith('http_') ? 'unreachable' : undefined)
+
+/** 400 `validation_failed` with the input's path and message, and the problem as a word (`AZURE_DEVOPS_PROBLEMS`, `BITBUCKET_PROBLEMS`, `GIT_HOST_PROBLEMS`); of several repositories also the `url` of the refused one. */
 export function inputRefused(err: ConnectionInputError, provider?: TokenProvider): ApiError {
-  return new ApiError('validation_failed', 'The connection could not be validated.', { details: [{ path: err.path, message: err.message, ...(provider === 'azure_devops' || provider === 'bitbucket' ? { reason: err.reason } : {}) }] })
+  const reason = provider === 'azure_devops' || provider === 'bitbucket' ? err.reason : hostProblemOf(err.reason)
+  return new ApiError('validation_failed', 'The connection could not be validated.', { details: [{ path: err.path, message: err.message, ...(reason ? { reason } : {}), ...(err.path === 'cloneUrls' && err.detail ? { url: err.detail } : {}) }] })
 }
 
 export function gitlabRepo(p: GitLabProject, installationId: string, base: NormalisedBase): GitHubRepoInput | null {
@@ -225,7 +250,7 @@ export async function probeAll(urls: readonly string[], base: NormalisedBase, cr
   const seen = new Set<string>()
   for (const raw of urls) {
     const n = normaliseCloneUrl(raw, base)
-    if ('problem' in n) throw new ConnectionInputError('cloneUrls', `${raw.slice(0, 200)} ${n.problem}`, 'clone_url_invalid')
+    if ('problem' in n) throw new ConnectionInputError('cloneUrls', `${raw.slice(0, 200)} ${n.problem}`, 'clone_url_invalid', raw.slice(0, 200))
     if (seen.has(n.cloneUrl)) continue
     seen.add(n.cloneUrl)
     try {
@@ -233,15 +258,17 @@ export async function probeAll(urls: readonly string[], base: NormalisedBase, cr
     } catch (err) {
       if (err instanceof SmartHttpError) {
         if (err.reason === 'unauthorized') throw new ConnectionInputError('token', `the server refused the credentials for ${n.cloneUrl}`, 'token_refused')
-        if (err.reason === 'not_found') throw new ConnectionInputError('cloneUrls', `no repository at ${n.cloneUrl}`, 'clone_url_not_found')
-        if (err.status !== undefined && err.status >= 500) throw new HostUnavailableError(`the server answered ${err.status}`, `http_${err.status}`)
-        throw new ConnectionInputError('cloneUrls', `${n.cloneUrl} does not answer Git smart HTTP`, 'not_smart_http')
+        if (err.reason === 'not_found') throw new ConnectionInputError('cloneUrls', `no repository at ${n.cloneUrl}`, 'clone_url_not_found', n.cloneUrl)
+        if (err.status !== undefined && (err.status >= 500 || err.status === 429)) throw new HostUnavailableError(`the server answered ${err.status}`, `http_${err.status}`)
+        throw new ConnectionInputError('cloneUrls', `${n.cloneUrl} does not answer Git smart HTTP`, 'not_smart_http', n.cloneUrl)
       }
       return hostProblem(err)
     }
   }
   return out
 }
+
+const unavailable = (err: HostUnavailableError): string => (err.reason === 'http_429' ? 'host asks to slow down' : 'host answered with a server error')
 
 /** What a validation of a connection's token found, without storing anything. */
 interface Checked {
@@ -328,7 +355,7 @@ async function check(deps: GitTokenDeps, provider: Exclude<TokenProvider, 'azure
     return { base, username, scopes: canPush ? ['read_repository', 'write_repository'] : ['read_repository'], canPush, tokenExpiresAt: null, kind: 'server', namespace: base.host, targetId: null, validationPath: 'smart_http', generic: probes, secretText: token }
   } catch (err) {
     deps.onValidation?.(provider, err instanceof HostUnavailableError ? 'unreachable' : 'invalid')
-    if (err instanceof HostUnavailableError) throw new ConnectionInputError('baseUrl', 'host answered with a server error', err.reason)
+    if (err instanceof HostUnavailableError) throw new ConnectionInputError('baseUrl', unavailable(err), err.reason)
     if (err instanceof SafeFetchError) return hostProblem(err)
     throw err
   }
@@ -674,7 +701,7 @@ export async function addRepositories(deps: GitTokenDeps, caller: Caller, instal
     probes = await probeAll(cloneUrls, base, { username: credential.username, token: token! }, rulesOf(deps))
   } catch (err) {
     if (err instanceof ConnectionInputError || err instanceof HostUnavailableError) {
-      const e = err instanceof HostUnavailableError ? new ConnectionInputError('baseUrl', 'host answered with a server error', err.reason) : err
+      const e = err instanceof HostUnavailableError ? new ConnectionInputError('baseUrl', unavailable(err), err.reason) : err
       await auditRefusal(deps, caller, 'generic', credential.host, e.reason, 'add_repositories', installationId, e.detail)
       throw inputRefused(e)
     }

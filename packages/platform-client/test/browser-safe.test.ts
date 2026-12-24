@@ -1063,6 +1063,9 @@
  * two pages tell a member without a name from somebody who left, adds 44 bytes minified and 7 gzip (1,013,737 and
  * 239,294 on Linux before it; 1,013,781 and 239,301 with it), past 990 KB by 21 bytes. The budget is now 992 KB
  * minified; 234 KB gzip stays.
+ *
+ * PLT-06 (2026-12-24, #1134): the reasons why a GitLab or another Git server was refused, which the dialogs of the Git page put
+ * into words, add 418 bytes minified and 69 gzip. The budget of 992 KB minified stays.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

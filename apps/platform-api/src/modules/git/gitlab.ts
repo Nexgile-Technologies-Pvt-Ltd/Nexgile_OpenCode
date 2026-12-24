@@ -32,14 +32,14 @@ export class ConnectionInputError extends Error {
     message: string,
     /** For the audit row and the log (`git.connection.validation_failed`). */
     readonly reason: string,
-    /** The refused range of an `address_blocked` refusal (`loopback`, `private`, …), for `git_ssrf_refused`. */
+    /** The refused range of an `address_blocked` refusal (`loopback`, `private`, …), for `git_ssrf_refused`; the refused one of several clone URLs. */
     readonly detail?: string,
   ) {
     super(message)
   }
 }
 
-/** The host is down or answered 5xx: the token is not proven bad (the daily job keeps the state). */
+/** The host is down, answered 5xx or asks to slow down: the token is not proven bad (the daily job keeps the state). */
 export class HostUnavailableError extends Error {
   override readonly name = 'HostUnavailableError'
   constructor(
@@ -100,6 +100,7 @@ interface Answer {
 
 async function get(baseUrl: string, path: string, token: string, rules: FetchRules): Promise<Answer> {
   const res = await safeFetch(`${baseUrl}/api/v4${path}`, { ...rules, method: 'GET', headers: { 'private-token': token, accept: 'application/json', 'user-agent': 'nexgile-platform' } })
+  if (res.status === 429) throw new HostUnavailableError('GitLab asks to slow down', 'http_429')
   if (res.status >= 500) throw new HostUnavailableError(`GitLab answered ${res.status}`, `http_${res.status}`)
   let json: unknown = null
   const insufficientScope = res.status === 403 && /insufficient_scope/.test(`${res.headers.get('www-authenticate') ?? ''} ${res.text().slice(0, 2000)}`)
@@ -168,8 +169,10 @@ export async function validateGitLabToken(baseUrl: string, token: string, rules:
   if (user.insufficientScope) throw new ConnectionInputError('token', 'missing scope read_api', 'missing_scope')
   if (refused(user.status)) throw new ConnectionInputError('token', path === 'fallback' ? 'missing scope read_api' : 'the token was refused', path === 'fallback' ? 'missing_scope' : 'token_refused')
   const u = obj(user.json)
+  // Every GitLab says who a token is. A group's or a project's page in place of the server's address has no API below it: 404
+  if (user.status !== 200 || typeof u.username !== 'string') throw new ConnectionInputError('baseUrl', `host does not answer like a GitLab API (${user.status})`, 'not_gitlab')
   if (u.bot !== true) throw new ConnectionInputError('token', 'use a project or group access token, not a personal access token', 'personal_token')
-  const botUsername = typeof u.username === 'string' ? u.username.slice(0, 255) : 'bot'
+  const botUsername = u.username.slice(0, 255)
 
   const groups = await get(baseUrl, `/groups?min_access_level=10&per_page=${PER_PAGE}&all_available=false`, token, rules)
   const groupList = Array.isArray(groups.json) ? groups.json.map(obj).filter((g) => typeof g.id === 'number' && typeof g.full_path === 'string') : []
@@ -238,7 +241,6 @@ export async function listGitLabProjects(
 export async function getGitLabProject(baseUrl: string, token: string, path: string, rules: FetchRules): Promise<GitLabProject | null> {
   const a = await get(baseUrl, `/projects/${encodeURIComponent(path)}`, token, rules)
   if (a.status === 401) throw new ConnectionInputError('token', 'the token was refused', 'token_refused')
-  if (a.status === 429) throw new HostUnavailableError('GitLab asks to slow down', 'http_429')
   // a 403 for one path is a project the token may not read, not a refused token
   return a.status < 300 ? projectOf(a.json) : null
 }

@@ -119,7 +119,7 @@ test.describe('GitLab and other Git servers @gitlab', () => {
 
     // GitLab signs: the secret from before is not taken any more
     const signing = newGitlabSigningToken()
-    const typed = hooks.getByLabel(git('gitlab.hooks.signing.label'))
+    const typed = hooks.getByLabel(git('gitlab.hooks.signing.label'), { exact: true })
     await typed.fill(secret)
     await typed.press('Enter')
     await expect(hooks.locator('[data-signing-token]')).toContainText(git('gitlab.hooks.signing.invalid'))
