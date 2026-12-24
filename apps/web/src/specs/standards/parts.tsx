@@ -5,7 +5,8 @@ import type { StandardException, StandardRuleRef } from '@nexgile/platform-clien
 import { SecondaryButton } from '../../pages/page-parts'
 import { formatDate } from '../../settings/format'
 import { nameProps } from '../../shell/display'
-import { EXCEPTION_STATE_KEYS, LEVEL_KEYS, ownerWords } from './model'
+import { ShellLink } from '../components/parts'
+import { designHref, EXCEPTION_STATE_KEYS, LEVEL_KEYS, ownerWords } from './model'
 
 export const BADGE = 'inline-flex w-fit shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm'
 
@@ -37,6 +38,7 @@ export function useDay(): (day: string) => string {
 }
 
 export interface ExceptionCardProps {
+  orgSlug: string
   exception: StandardException
   busy: boolean
   /** The page names the project of each (the organisation's page). */
@@ -45,19 +47,22 @@ export interface ExceptionCardProps {
   onWithdraw(exception: StandardException): void
 }
 
-export function ExceptionCard({ exception: e, busy, showProject = false, onDecide, onWithdraw }: ExceptionCardProps) {
+export function ExceptionCard({ orgSlug, exception: e, busy, showProject = false, onDecide, onWithdraw }: ExceptionCardProps) {
   const { t } = useTranslation()
   const day = useDay()
   const person = (p: StandardException['requestedBy']) => p?.displayName ?? t('specs.members.unnamed')
   // who decides about a request rejects it: taking it back beside that would say the same twice
   const decides = e.mayDecide && e.state === 'requested'
   const about = e.document ? e.document.title : t('specs.standards.exception.everyDesign')
+  const aboutWords = showProject ? t('specs.standards.exception.aboutIn', { about, project: e.project.name }) : about
+  // who decides reads the design first
+  const href = e.document && designHref(orgSlug, e.project.key, e.document)
   return (
     <li className="flex min-w-0 flex-col gap-2 p-3 sm:p-4" data-standard-exception={e.id} data-exception-state={e.state}>
       <RuleLine rule={e.rule} />
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-label-sm">
         <span className={`${BADGE} ${e.state === 'approved' ? 'border-success/40 text-success' : e.state === 'requested' ? 'border-info/50 bg-info-tint' : 'border-border bg-foreground/[0.04]'}`}>{t(EXCEPTION_STATE_KEYS[e.state])}</span>
-        <span className="min-w-0 wrap-anywhere">{showProject ? t('specs.standards.exception.aboutIn', { about, project: e.project.name }) : about}</span>
+        {href ? <ShellLink href={href} className="min-w-0 underline underline-offset-2 wrap-anywhere" data-exception-design="">{aboutWords}</ShellLink> : <span className="min-w-0 wrap-anywhere">{aboutWords}</span>}
         <span className={e.endsSoon ? 'font-semibold' : ''} data-exception-until={e.until}>{t(e.state === 'ended' ? 'specs.standards.exception.ended' : 'specs.standards.exception.until', { day: day(e.until) })}</span>
       </div>
       <p className="text-label-sm wrap-anywhere" dir="auto">{e.reason}</p>

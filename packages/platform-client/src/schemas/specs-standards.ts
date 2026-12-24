@@ -153,7 +153,7 @@ export const StandardException = z.strictObject({
   rule: StandardRuleRef,
   project: z.strictObject({ id: Id, key: z.string().max(6), name: z.string().max(120) }),
   /** Null: every design of the project. */
-  document: z.strictObject({ id: Id, title: z.string().max(300) }).nullable(),
+  document: z.strictObject({ id: Id, title: z.string().max(300), kind: z.enum(['design', 'system_design']), name: z.string().max(64).nullable(), specSlug: z.string().max(200).nullable() }).nullable(),
   reason: z.string().max(STANDARDS_API_LIMITS.reasonChars),
   /** The last day it counts. */
   until: StandardDay,

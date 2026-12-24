@@ -39,7 +39,7 @@ export function ProjectStandardsView(p: ProjectStandardsViewProps) {
   const changed = p.kinds.length !== value.kinds.length || p.kinds.some((k) => !value.kinds.includes(k))
   const cards = (items: readonly StandardException[]) => (
     <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border bg-raised">
-      {items.map((e) => <ExceptionCard key={e.id} exception={e} busy={p.busy} onDecide={p.onDecide} onWithdraw={p.onWithdraw} />)}
+      {items.map((e) => <ExceptionCard key={e.id} orgSlug={p.orgSlug} exception={e} busy={p.busy} onDecide={p.onDecide} onWithdraw={p.onWithdraw} />)}
     </ul>
   )
   return (

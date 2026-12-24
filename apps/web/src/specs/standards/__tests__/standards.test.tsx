@@ -253,7 +253,7 @@ describe("a project's Standards settings", () => {
       value({
         exceptions: [
           exception(),
-          exception({ id: id(301), state: 'approved', decidedBy: OLIVIA, decidedAt: T0, note: 'Only for this release.', mayWithdraw: true, document: { id: id(700), title: 'Checkout design' } }),
+          exception({ id: id(301), state: 'approved', decidedBy: OLIVIA, decidedAt: T0, note: 'Only for this release.', mayWithdraw: true, document: { id: id(700), title: 'Checkout design', kind: 'design', name: null, specSlug: 'checkout' } }),
           exception({ id: id(302), state: 'rejected', decidedBy: null, decidedAt: T0 }),
           exception({ id: id(303), state: 'ended', until: '2026-12-01', decidedBy: OLIVIA, decidedAt: T0 }),
         ],
@@ -263,6 +263,8 @@ describe("a project's Standards settings", () => {
     expect(words).toContain('Waits for Olivia Owner.')
     expect(words).toContain('Approved by Olivia Owner.')
     expect(words).toContain('Only for this release.')
+    // the design an exception is for is a press away, for the one who decides about it too
+    expect(html).toMatch(/<a[^>]*href="\/o\/acme-dev\/specs\/NEX\/s\/checkout\/design\?panel=standards"[^>]*>Checkout design</)
     expect(html).toContain('data-exceptions-over="2"')
     expect(words).toContain('Ended on Dec 1, 2026')
     expect(html.match(/data-exception-withdraw/g)).toHaveLength(1)

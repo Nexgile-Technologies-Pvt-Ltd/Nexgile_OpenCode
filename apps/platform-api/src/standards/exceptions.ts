@@ -37,6 +37,9 @@ export interface ExceptionRow extends RuleColumns {
   projectName: string
   documentId: string | null
   documentTitle: string | null
+  documentKind: 'design' | 'system_design' | null
+  documentName: string | null
+  specSlug: string | null
   reason: string
   until: string
   state: StandardException['state']
@@ -52,6 +55,7 @@ export interface ExceptionRow extends RuleColumns {
 
 const EXCEPTION_COLUMNS = (tx: OrgTx) => tx.fragment`
   ${RULE_COLUMNS(tx)}, e.id, e.project_id as "projectId", p.key as "projectKey", p.name as "projectName", e.document_id as "documentId", ${DESIGN_TITLE(tx)} as "documentTitle",
+  d.kind as "documentKind", d.name as "documentName", ds.slug as "specSlug",
   e.reason, to_char(e.until, 'YYYY-MM-DD') as until, e.state, e.requested_by as "requestedBy", rq.display_name as "requestedByName", e.requested_at as "requestedAt",
   e.decided_by as "decidedBy", dc.display_name as "decidedByName", e.decided_at as "decidedAt", e.note, e.version`
 
@@ -86,7 +90,7 @@ export function exceptionJson(r: ExceptionRow, reader: Reader): StandardExceptio
     id: r.id,
     rule: ruleRef(r),
     project: { id: r.projectId, key: r.projectKey, name: r.projectName },
-    document: r.documentId ? { id: r.documentId, title: r.documentTitle ?? '' } : null,
+    document: r.documentId ? { id: r.documentId, title: r.documentTitle ?? '', kind: r.documentKind ?? 'design', name: r.documentName, specSlug: r.specSlug } : null,
     reason: r.reason,
     until: r.until,
     state,

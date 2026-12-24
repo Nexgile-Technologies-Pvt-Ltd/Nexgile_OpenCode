@@ -779,7 +779,7 @@ describe('exceptions', () => {
     const second = await w.t.db.withOrg(A, (tx) => createSpec(tx, sctx, { userId: P.owner.userId, source: 'person' }, p.id, { name: 'Returns', type: 'feature', description: '' }), { userId: P.owner.userId })
     const design2 = second.documents.find((d) => d.kind === 'design')
     const e = await ask(p, rule, { documentId: p.design })
-    expect(e.document).toEqual({ id: p.design, title: `Checkout ${p.key}: Design` })
+    expect(e.document).toEqual({ id: p.design, title: `Checkout ${p.key}: Design`, kind: 'design', name: null, specSlug: p.slug })
     expect(await refusal(P.editor, 'POST', `${org()}/spec-projects/${p.id}/standard-exceptions`, { ruleId: rule, documentId: p.design, reason: 'Again', until: day(3) })).toEqual([409, 'conflict', 'already_requested'])
     await decide(P.architect, e)
     if (design2) {

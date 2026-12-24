@@ -11,7 +11,14 @@ import {
 } from '@nexgile/platform-client'
 import { codeOf, detailString, invalidFields, reasonOf } from '../../shell/errors'
 import { agentProblem } from '../agent/model'
+import { designDocPath, specPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+
+/** The page of a design, open at its Standards tab; null for a document that has no page of its own. */
+export function designHref(orgSlug: string, projectKey: string, design: { kind: 'design' | 'system_design'; name: string | null; specSlug: string | null }): string | null {
+  const path = design.kind === 'design' && design.specSlug ? specPath(orgSlug, projectKey, design.specSlug, 'design') : design.name ? designDocPath(orgSlug, projectKey, design.name) : null
+  return path && `${path}?panel=standards`
+}
 
 export const LEVEL_KEYS = { must: 'specs.standards.level.must', should: 'specs.standards.level.should' } as const
 

@@ -21,9 +21,9 @@ import type { PeopleLoad } from '../components/PersonPicker'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
 import { loadOrgPeople } from '../org-people'
-import { designDocPath, orgKnowledgePath, specPath } from '../paths'
+import { orgKnowledgePath } from '../paths'
 import { DecideExceptionDialog, WithdrawExceptionDialog } from './exception-dialogs'
-import { FILE_PROBLEM_KEYS, ownerWords, standardsProblem, type StandardsProblem } from './model'
+import { designHref, FILE_PROBLEM_KEYS, ownerWords, standardsProblem, type StandardsProblem } from './model'
 import { BADGE, ExceptionCard, RuleLine } from './parts'
 import { AddStandardsDialog, OwnerDialog, RuleDialog } from './rule-dialogs'
 import { StandardsSettingsForm } from './StandardsSettingsForm'
@@ -106,7 +106,7 @@ function OverviewSections(p: StandardsViewProps & { overview: StandardsOverview 
       <section aria-labelledby={`standards-${name}`} className={SECTION} data-standards-overview={name}>
         <h2 id={`standards-${name}`} className="text-lg font-semibold tracking-tight">{t(name === 'requests' ? 'specs.standards.overview.requests' : 'specs.standards.overview.ending')}</h2>
         <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
-          {overview[name].map((e) => <ExceptionCard key={e.id} exception={e} showProject busy={p.busy} onDecide={p.onDecide} onWithdraw={p.onWithdraw} />)}
+          {overview[name].map((e) => <ExceptionCard key={e.id} orgSlug={orgSlug} exception={e} showProject busy={p.busy} onDecide={p.onDecide} onWithdraw={p.onWithdraw} />)}
         </ul>
       </section>
     )
@@ -135,11 +135,11 @@ function OverviewSections(p: StandardsViewProps & { overview: StandardsOverview 
           {overview.again.length > 0 && (
             <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
               {overview.again.map((d) => {
-                const href = d.document.kind === 'design' && d.specSlug ? specPath(orgSlug, d.project.key, d.specSlug, 'design') : d.document.name ? designDocPath(orgSlug, d.project.key, d.document.name) : null
+                const href = designHref(orgSlug, d.project.key, { ...d.document, specSlug: d.specSlug })
                 return (
                   <li key={d.document.id} className="flex min-w-0 flex-col gap-1 p-3 text-label-sm" data-standards-again={d.document.id}>
                     <span className="min-w-0 wrap-anywhere">
-                      {href ? <ShellLink href={`${href}?panel=standards`} className="font-medium underline-offset-2 hover:underline">{d.document.title}</ShellLink> : <span className="font-medium">{d.document.title}</span>} · {d.project.name}
+                      {href ? <ShellLink href={href} className="font-medium underline-offset-2 hover:underline">{d.document.title}</ShellLink> : <span className="font-medium">{d.document.title}</span>} · {d.project.name}
                     </span>
                     <span className="text-foreground/70">{t(d.running ? 'specs.standards.overview.checkingNow' : 'specs.standards.overview.changedRules', { count: d.rules.length, numbers: d.rules.map((r) => r.number).join(', ') })}</span>
                   </li>
