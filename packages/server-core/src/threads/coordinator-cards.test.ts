@@ -172,6 +172,27 @@ describe('Suggested threads (Start threads = Propose first)', () => {
   })
 })
 
+describe('A budget the person gave', () => {
+  it('goes with a suggested and a planned thread, and one that is no amount is refused', async () => {
+    const project = newProject()
+    let refused = ''
+    sessions.script = async (tools) => {
+      await tools.proposeThreads!({ operation: 'post', threads: [{ key: '1', title: 'One', task: 'x', budget: '$0.50' }, { key: '2', title: 'Two', task: 'y' }] })
+      await tools.planThreads!({ operation: 'post', threads: [{ key: 'a', title: 'Planned', task: 'z', budget: 2 }] })
+      await tools.proposeThreads!({ operation: 'post', threads: [{ key: '1', title: 'Three', task: 'x', budget: 'a lot' }] }).catch((e: Error) => { refused = e.message })
+      return 'Here they are.'
+    }
+    coordinator.postMessage('ws', project.slug, 'Suggest them; One may cost 50 cents and Planned 2 dollars')
+    await coordinator.idle('ws', project.id)
+    expect(refused).toContain('A budget is an amount in USD')
+
+    coordinator.cardAction('ws', project.slug, ofKind(project.slug, 'suggested_threads')[0]!.id, { action: 'start_all' })
+    const plan = ofKind(project.slug, 'plan_card')[0]!
+    coordinator.cardAction('ws', project.slug, plan.id, { action: 'start_plan', threads: plan.threads })
+    expect(threadsOf(project.slug).map(t => [t.title, t.budget?.usd])).toEqual([['One', 0.5], ['Two', undefined], ['Planned', 2]])
+  })
+})
+
 describe('A plan for a big ask', () => {
   const five = [
     { key: 'api', title: 'API', task: 'Add the endpoints', done_when: ['GET /items returns 200'] },

@@ -1240,6 +1240,8 @@ export interface CardThreadToolInput {
   waits_for?: string[];
   done_when?: string[];
   mode?: string;
+  /** Its budget in USD, when the person gave one ("$5" or 5). */
+  budget?: number | string;
 }
 
 /** THR-08: what `propose_threads` is asked: post a Suggested threads card, or start its rows the person named in words. */

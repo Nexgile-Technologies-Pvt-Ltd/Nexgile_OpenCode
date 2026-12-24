@@ -49,6 +49,7 @@ import {
 } from '@nexgile/shared/threads/cards'
 import { setupItemSummary, setupStatus } from '@nexgile/shared/threads/setup'
 import type { PlannedThread, ThreadRecord } from '@nexgile/shared/threads/types'
+import { usd } from '@nexgile/shared/threads/waits'
 import { TextWithCode } from './TextWithCode'
 
 interface CardProps<C> {
@@ -97,6 +98,13 @@ function CardFrame({ kind, icon, title, children, testId }: { kind: string; icon
   )
 }
 
+/** The budget the person gave a thread that did not start yet. */
+function BudgetLine({ thread }: { thread: PlannedThread }) {
+  const { t } = useTranslation()
+  if (!thread.budgetUsd) return null
+  return <div className="text-label-sm text-tertiary" data-testid="card-thread-budget">{t('threads.cards.budget', { budget: usd(thread.budgetUsd) })}</div>
+}
+
 /** **Suggested threads**: each row starts with its arrow; Start all; Dismiss. */
 export function SuggestedThreadsCardView({ card, decisions, onAction }: CardProps<SuggestedThreadsCard>) {
   const { t } = useTranslation()
@@ -113,6 +121,7 @@ export function SuggestedThreadsCardView({ card, decisions, onAction }: CardProp
               <div className="min-w-0 flex-1">
                 <div className="font-medium">{thread.title}</div>
                 <div className="line-clamp-3 whitespace-pre-wrap text-label-sm text-secondary"><TextWithCode text={thread.task} /></div>
+                <BudgetLine thread={thread} />
               </div>
               {started ? (
                 <Info_Badge color="success" dot>{t('threads.cards.suggested.started')}</Info_Badge>
@@ -218,6 +227,7 @@ export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>)
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <div className="font-medium">{thread.title}</div>
                   <div className="line-clamp-3 whitespace-pre-wrap text-label-sm text-secondary"><TextWithCode text={thread.task} /></div>
+                  <BudgetLine thread={thread} />
                   {waits.length > 0 && (
                     <div className="text-label-sm text-secondary" data-testid="plan-waits-for">{t('threads.cards.plan.waitsFor', { titles: waits.map(w => `“${w}”`).join(', ') })}</div>
                   )}

@@ -269,6 +269,14 @@ const ASK_CHECK_MS = 150
 /** And now and then while the turn runs, for a prompt that came later. */
 const ASK_SWEEP_MS = 5_000
 
+/** A budget as the coordinator wrote it ("$5" or 5); none when it wrote none. */
+function budgetField(value: unknown): { budgetUsd?: number } {
+  if (value === undefined || value === null || value === '') return {}
+  const budgetUsd = parseBudget(value)
+  if (budgetUsd === undefined) throw new Error(`A budget is an amount in USD of at least $0.0001 and at most ${MAX_BUDGET_USD}, such as "$5"`)
+  return { budgetUsd }
+}
+
 /** A folder this process can list. */
 function readableFolder(path: string): boolean {
   try {
@@ -1335,10 +1343,7 @@ export class ProjectCoordinator {
     // THR-10: its waits are checked: at most 10, threads of this project, no loop, and not from the
     // project folder on a thread with a branch of its own.
     const waitsFor = [...new Set((fields.waitsFor ?? []).map(id => String(id).trim()).filter(Boolean))]
-    const budget = fields.budgetUsd === undefined || fields.budgetUsd === null || fields.budgetUsd === '' ? undefined : parseBudget(fields.budgetUsd)
-    if (fields.budgetUsd !== undefined && fields.budgetUsd !== null && fields.budgetUsd !== '' && budget === undefined) {
-      throw new Error(`A budget is an amount in USD of at least $0.0001 and at most ${MAX_BUDGET_USD}, such as "$5"`)
-    }
+    const budget = budgetField(fields.budgetUsd).budgetUsd
     const at = new Date().toISOString()
     const folder = config.workingDirectory?.trim() ?? ''
     // THR-13: the repositories it works in (git repositories in the project's folder).
@@ -1623,6 +1628,7 @@ export class ProjectCoordinator {
 
   private cardThreads(input: readonly CardThreadToolInput[] | undefined, plan: boolean): PlannedThread[] {
     const threads = (input ?? []).map((th): PlannedThread => ({
+      ...budgetField(th.budget),
       key: String(th.key ?? '').trim(),
       title: String(th.title ?? '').replace(/\s+/g, ' ').trim().slice(0, THREADS_TITLE_MAX),
       task: String(th.task ?? '').trim(),

@@ -707,6 +707,7 @@ const CardThreadSchema = z.object({
   waits_for: z.array(z.string()).max(10).optional().describe('plan_threads only: keys of threads on the same card it waits for'),
   done_when: z.array(z.string().min(1).max(200)).max(10).optional().describe('How its result is checked, one short line each, only from the person\'s words'),
   mode: z.string().optional().describe('The mode it runs in. Absent: code. "chat" answers or explores without changing any file.'),
+  budget: z.union([z.number(), z.string()]).optional().describe('Its budget in USD, only when the person gave one ("$5" or 5): at it, it stops and asks the person to approve more'),
 });
 
 export const ProposeThreadsSchema = z.object({

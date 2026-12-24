@@ -727,6 +727,8 @@ export const plannedThreadSchema = z.object({
   waitsFor: z.array(nonEmpty).optional(),
   doneWhen: z.array(nonEmpty).optional(),
   mode: z.string().optional(),
+  /** Its budget in USD, when the person gave one. */
+  budgetUsd: z.number().positive().optional(),
 })
 export type PlannedThread = z.infer<typeof plannedThreadSchema>
 
