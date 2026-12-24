@@ -77,6 +77,7 @@ import { getDuplicateAnthropicConnectionSlugs } from './anthropic-connection-ide
 import { hostRoleAllows, peekAppHost, useDevEndpointHosts, useProviderHost, useWorkspaceAccess } from '@/host'
 import { connectionCloudProblem, connectionNameTooLong, isOrgManagedConnection, TOO_LONG_KEY, useCloudProviderPolicy } from '@/components/apisetup/cloud-setup'
 import { aiSettingsControls, connectionRowActions, hasAnyAction, type ConnectionRowActions } from './ai-settings-roles'
+import { compatibleLabel } from './compatible-label'
 
 /** Checks with an outcome after which a feature that changed nothing is pointed out. */
 const DECISION_NO_CHANGE_MIN_CHECKS = 30
@@ -313,9 +314,7 @@ export function ConnectionRow({ connection, isLastConnection, onRenameClick, onD
         break
       }
       case 'pi_compat':
-        parts.push(connection.baseUrl?.toLowerCase().includes('manifest.build')
-          ? 'Manifest'
-          : 'Nexgile Code Backend Compatible')
+        parts.push(compatibleLabel(connection, t))
         break
       default: parts.push(provider || 'Unknown')
     }
@@ -1889,7 +1888,7 @@ export default function AiSettingsPage() {
               label: conn.name,
               description: conn.providerType === 'anthropic' ? 'Anthropic API' :
                            conn.providerType === 'pi' ? 'Nexgile Code Backend' :
-                           conn.providerType === 'pi_compat' ? (conn.baseUrl?.toLowerCase().includes('manifest.build') ? 'Manifest' : 'Nexgile Code Backend Compatible') :
+                           conn.providerType === 'pi_compat' ? compatibleLabel(conn, t) :
                            conn.providerType || 'Unknown',
             }))}
           />

@@ -455,6 +455,8 @@ export async function fetchBackendModels(args: {
 export async function validateStoredBackendConnection(args: {
   slug: string;
   hostRuntime: BackendHostRuntimeContext;
+  /** How long the provider may take to answer (default 20 s). */
+  timeoutMs?: number;
 }): Promise<StoredConnectionValidationResult> {
   try {
     const connection = getLlmConnection(args.slug);
@@ -481,17 +483,33 @@ export async function validateStoredBackendConnection(args: {
       resolvedPaths,
     });
 
-    if (!driver.validateStoredConnection) {
-      return { success: true };
+    if (driver.validateStoredConnection) {
+      return await driver.validateStoredConnection({
+        slug: args.slug,
+        connection,
+        credentialManager,
+        hostRuntime: args.hostRuntime,
+        resolvedPaths,
+      });
     }
 
-    return driver.validateStoredConnection({
-      slug: args.slug,
+    // A sign-in (ChatGPT, Copilot) got its token from the provider itself a moment ago, or fails its next chat with a
+    // sign-in error; a request would use up the person's own quota.
+    if (connection.authType === 'oauth') return { success: true };
+
+    // Every other saved connection is really asked: a key nobody checked must never read "Connection valid"
+    const apiKey = (await credentialManager.getLlmApiKey(args.slug)) ?? '';
+    const result = await askConnection({
+      provider,
       connection,
-      credentialManager,
+      authType: connection.authType,
+      apiKey,
+      model: resolveModelForProvider(provider, undefined, connection),
+      baseUrl: connection.baseUrl,
       hostRuntime: args.hostRuntime,
-      resolvedPaths,
+      timeoutMs: args.timeoutMs,
     });
+    return result.success ? result : { ...result, unparsed: true };
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     return { success: false, error: parseValidationError(msg) };
@@ -738,108 +756,19 @@ export async function testBackendConnection(args: {
       ...(args.connection?.providerOptions ? { providerOptions: args.connection.providerOptions } : {}),
       ...(args.baseUrl?.trim() ? { baseUrl: args.baseUrl.trim() } : {}),
     } as LlmConnection;
-    // The Anthropic provider's custom base URL and Authorization header (PRV-02)
-    const anthropicOptions = args.connection?.providerOptions?.anthropic;
-    const testBaseUrl = args.baseUrl?.trim() || anthropicOptions?.baseUrl;
 
     // In the cloud runner the agent gets a key proxy token for the key under test (RUN-20): the broker
     // knows the unsaved connection by its slug while the test runs
-    return await withTemporaryConnection(syntheticConnection, async () => {
-      const context: ResolvedBackendContext = {
-        connection: syntheticConnection,
-        provider: args.provider,
-        authType,
-        resolvedModel: testModel,
-        capabilities: BACKEND_CAPABILITIES[args.provider],
-      };
-
-      // A local server that isn't running: say so at once, naming the address
-      const unreachable = await probeLocalEndpoint(testBaseUrl);
-      if (unreachable) return { success: false, error: unreachable };
-
-      const { driver, resolvedPaths } = resolveDriverRuntime(args.provider, args.hostRuntime);
-      if (driver.testConnection) {
-        const driverResult = await driver.testConnection({
-          provider: args.provider,
-          apiKey: trimmedKey,
-          model: testModel,
-          baseUrl: args.baseUrl,
-          connection: args.connection,
-          hostRuntime: args.hostRuntime,
-          resolvedPaths,
-          timeoutMs: args.timeoutMs ?? 20000,
-        });
-        // null = driver declined to handle; fall through to generic subprocess test
-        if (driverResult !== null) return driverResult;
-      }
-
-      // Only the key under test: an endpoint or token another session left in process.env
-      // would decide the result otherwise.
-      const claudeTestEnv: Record<string, string> | undefined = args.provider === 'anthropic'
-        ? {
-          ...(anthropicOptions?.useAuthToken
-            ? { ANTHROPIC_AUTH_TOKEN: trimmedKey, ANTHROPIC_API_KEY: '' }
-            : { ANTHROPIC_API_KEY: trimmedKey }),
-          ...(testBaseUrl ? { ANTHROPIC_BASE_URL: testBaseUrl } : {}),
-        }
-        : undefined;
-      const releaseKeyGrant = claudeTestEnv ? await proxyOneOffClaudeEnv(claudeTestEnv, 'connection-test', tempSlug) : () => {};
-
-      const cwd = homedir();
-      let agent: ReturnType<typeof createBackendFromResolvedContext>;
-      try {
-        agent = createBackendFromResolvedContext({
-          context,
-          coreConfig: {
-            workspace: { id: '__test', name: 'Connection Test', slug: '__test', rootPath: cwd, createdAt: 0 },
-            session: { id: `test-${now}`, workspaceRootPath: cwd, createdAt: 0, lastUsedAt: 0 },
-            isHeadless: true,
-            miniModel: testModel,
-            connectionEnv: claudeTestEnv,
-          },
-          hostRuntime: args.hostRuntime,
-          providerOptions: { piAuthProvider: args.connection?.piAuthProvider },
-        });
-      } catch (error) {
-        releaseKeyGrant();
-        throw error;
-      }
-
-      const readAgentStderr = (): string => {
-        const maybe = agent as unknown as { getRecentStderr?: () => string };
-        return typeof maybe.getRecentStderr === 'function' ? maybe.getRecentStderr() : '';
-      };
-      const withStderrContext = (message: string): string => {
-        const stderr = readAgentStderr();
-        if (!stderr) return `${message} (subprocess produced no stderr output)`;
-        return `${message}\n--- subprocess stderr (last ~8KB) ---\n${stderr}`;
-      };
-
-      try {
-        const timeoutMs = args.timeoutMs ?? 20000;
-        const text = await Promise.race([
-          agent.runMiniCompletion('Say ok'),
-          new Promise<never>((_, reject) =>
-            setTimeout(
-              () => reject(new Error(withStderrContext(`Connection test timed out after ${timeoutMs}ms`))),
-              timeoutMs
-            )
-          ),
-        ]);
-
-        return text
-          ? { success: true }
-          : { success: false, error: 'No response from provider. Check your API key.' };
-      } catch (error) {
-        const base = error instanceof Error ? error.message : String(error);
-        // Avoid double-appending if the timeout branch already included stderr context.
-        const enriched = base.includes('subprocess stderr') ? base : withStderrContext(base);
-        return { success: false, error: enriched };
-      } finally {
-        agent.destroy();
-        releaseKeyGrant();
-      }
-    });
+    return await withTemporaryConnection(syntheticConnection, () => askConnection({
+      provider: args.provider,
+      connection: syntheticConnection,
+      authType,
+      apiKey: trimmedKey,
+      model: testModel,
+      baseUrl: args.baseUrl,
+      hostRuntime: args.hostRuntime,
+      timeoutMs: args.timeoutMs,
+    }));
   } catch (error) {
     return {
       success: false,
@@ -847,6 +776,119 @@ export async function testBackendConnection(args: {
     };
   } finally {
     await cm.deleteLlmApiKey(tempSlug).catch(() => {});
+  }
+}
+
+/**
+ * Asks a connection for one word and answers with what went wrong, in the provider's own words. The setup form's test
+ * runs it on a throwaway connection holding the key that was typed; a saved connection is asked as it is stored.
+ */
+async function askConnection(args: {
+  provider: AgentProvider;
+  connection: LlmConnection;
+  authType: LlmAuthType;
+  apiKey: string;
+  model: string;
+  baseUrl?: string;
+  hostRuntime: BackendHostRuntimeContext;
+  timeoutMs?: number;
+}): Promise<{ success: boolean; error?: string }> {
+  const context: ResolvedBackendContext = {
+    connection: args.connection,
+    provider: args.provider,
+    authType: args.authType,
+    resolvedModel: args.model,
+    capabilities: BACKEND_CAPABILITIES[args.provider],
+  };
+  // The Anthropic provider's custom base URL and Authorization header (PRV-02)
+  const anthropicOptions = args.connection.providerOptions?.anthropic;
+  const testBaseUrl = args.baseUrl?.trim() || anthropicOptions?.baseUrl;
+
+  // A local server that isn't running: say so at once, naming the address
+  const unreachable = await probeLocalEndpoint(testBaseUrl);
+  if (unreachable) return { success: false, error: unreachable };
+
+  const { driver, resolvedPaths } = resolveDriverRuntime(args.provider, args.hostRuntime);
+  if (driver.testConnection) {
+    const driverResult = await driver.testConnection({
+      provider: args.provider,
+      apiKey: args.apiKey,
+      model: args.model,
+      baseUrl: args.baseUrl,
+      connection: args.connection,
+      hostRuntime: args.hostRuntime,
+      resolvedPaths,
+      timeoutMs: args.timeoutMs ?? 20000,
+    });
+    // null = driver declined to handle; fall through to generic subprocess test
+    if (driverResult !== null) return driverResult;
+  }
+
+  // Only the key under test: an endpoint or token another session left in process.env
+  // would decide the result otherwise.
+  const claudeTestEnv: Record<string, string> | undefined = args.provider === 'anthropic'
+    ? {
+      ...(anthropicOptions?.useAuthToken
+        ? { ANTHROPIC_AUTH_TOKEN: args.apiKey, ANTHROPIC_API_KEY: '' }
+        : { ANTHROPIC_API_KEY: args.apiKey }),
+      ...(testBaseUrl ? { ANTHROPIC_BASE_URL: testBaseUrl } : {}),
+    }
+    : undefined;
+  const releaseKeyGrant = claudeTestEnv ? await proxyOneOffClaudeEnv(claudeTestEnv, 'connection-test', args.connection.slug) : () => {};
+
+  const cwd = homedir();
+  let agent: ReturnType<typeof createBackendFromResolvedContext>;
+  try {
+    agent = createBackendFromResolvedContext({
+      context,
+      coreConfig: {
+        workspace: { id: '__test', name: 'Connection Test', slug: '__test', rootPath: cwd, createdAt: 0 },
+        session: { id: `test-${Date.now()}`, workspaceRootPath: cwd, createdAt: 0, lastUsedAt: 0 },
+        isHeadless: true,
+        miniModel: args.model,
+        connectionEnv: claudeTestEnv,
+      },
+      hostRuntime: args.hostRuntime,
+      providerOptions: { piAuthProvider: args.connection?.piAuthProvider },
+    });
+  } catch (error) {
+    releaseKeyGrant();
+    throw error;
+  }
+
+  const readAgentStderr = (): string => {
+    const maybe = agent as unknown as { getRecentStderr?: () => string };
+    return typeof maybe.getRecentStderr === 'function' ? maybe.getRecentStderr() : '';
+  };
+  const withStderrContext = (message: string): string => {
+    const stderr = readAgentStderr();
+    if (!stderr) return `${message} (subprocess produced no stderr output)`;
+    return `${message}\n--- subprocess stderr (last ~8KB) ---\n${stderr}`;
+  };
+
+  try {
+    const timeoutMs = args.timeoutMs ?? 20000;
+    const text = await Promise.race([
+      agent.runMiniCompletion('Say ok'),
+      new Promise<never>((_, reject) =>
+        setTimeout(
+          () => reject(new Error(withStderrContext(`Connection test timed out after ${timeoutMs}ms`))),
+          timeoutMs
+        )
+      ),
+    ]);
+
+    return text
+      ? { success: true }
+      : { success: false, error: 'No response from provider. Check your API key.' };
+  } catch (error) {
+    const base = error instanceof Error ? error.message : String(error);
+    // Avoid double-appending if the timeout branch already included stderr context.
+    const enriched = base.includes('subprocess stderr') ? base : withStderrContext(base);
+    return { success: false, error: enriched };
+  } finally {
+    agent.destroy();
+    releaseKeyGrant();
   }
 }
 

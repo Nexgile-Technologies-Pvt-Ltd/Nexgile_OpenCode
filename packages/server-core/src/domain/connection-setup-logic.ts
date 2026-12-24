@@ -45,8 +45,15 @@ export function parseTestConnectionError(msg: string): string {
   if (lower.includes('403')) {
     return 'API key does not have permission to access this resource'
   }
+  if (lower.includes('402') || lower.includes('insufficient balance') || lower.includes('insufficient_quota') || lower.includes('billing')) {
+    return 'The provider asks for payment. Check the credit or the payment method of your account there.'
+  }
+  if (/\b50[0234]\b/.test(lower) || lower.includes('overloaded')) {
+    return 'The provider has a problem right now. Try again in a few minutes.'
+  }
 
-  return msg.slice(0, 300)
+  // What the agent's own process wrote is for the log, not for the person
+  return msg.split('\n--- subprocess stderr')[0]!.replace(' (subprocess produced no stderr output)', '').slice(0, 300)
 }
 
 /**

@@ -243,7 +243,10 @@ export function ComposerModelMenu({
         {showAuto && (
           <AutoModelItem selected={active && isAutoModel(currentModel)} onSelect={() => onModelChange(AUTO_MODEL_ID, slug)} />
         )}
-        <div role="group" aria-label={t('common.model')} className="min-h-row-menu overflow-y-auto overscroll-contain">
+        {models.length === 0 && allowedModels.restricted && (
+          <p className={cn(ITEM_DESCRIPTION, 'px-2 py-1.5')} data-testid="model-menu-none-allowed">{t('chat.modelPicker.noneAllowed')}</p>
+        )}
+        <div role="group" aria-label={t('common.model')} className={cn('overflow-y-auto overscroll-contain', models.length > 0 && 'min-h-row-menu')}>
           {models.map(model => {
             const id = typeof model === 'string' ? model : model.id
             const showVision = connection && isCompatProvider(connection.providerType)

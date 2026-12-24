@@ -32,7 +32,8 @@ import type { SessionConfig as Session } from '../../../sessions/storage.ts';
 import { ClaudeAgent } from '../../claude-agent.ts';
 import { PiAgent } from '../../pi-agent.ts';
 import { isValidProviderAuthCombination } from '../../../config/llm-connections.ts';
-import { ensureConfigDir } from '../../../config/storage.ts';
+import { addLlmConnection, deleteLlmConnection, ensureConfigDir, loadStoredConfig, saveConfig } from '../../../config/storage.ts';
+import { getCredentialManager } from '../../../credentials/index.ts';
 
 // ClaudeAgent reads config-defaults.json, which the test run's throwaway config folder needs first
 ensureConfigDir();
@@ -327,6 +328,48 @@ describe('phase4 backend abstraction APIs', () => {
 
     expect(result.success).toBe(false);
     expect(result.error).toBe('Connection not found');
+  });
+
+  it('validateStoredBackendConnection asks the provider with the saved key: a refused one is never "valid" (#1151)', async () => {
+    const keys: string[] = [];
+    let answer = 401;
+    const provider = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      fetch: (request) => {
+        keys.push(request.headers.get('x-api-key') ?? '');
+        return answer === 200
+          ? Response.json({ id: 'm', type: 'message', role: 'assistant', content: [{ type: 'text', text: 'ok' }], model: 'm', stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } })
+          : Response.json({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }, { status: answer });
+      },
+    });
+    const slug = 'stored-key-check';
+    if (!loadStoredConfig()) saveConfig({ workspaces: [], activeWorkspaceId: null, activeSessionId: null } as never);
+    addLlmConnection({
+      slug,
+      name: 'Stored key',
+      providerType: 'pi',
+      piAuthProvider: 'anthropic',
+      authType: 'api_key',
+      defaultModel: 'pi/claude-sonnet-4-6',
+      providerOptions: { anthropic: { baseUrl: `http://127.0.0.1:${provider.port}` } },
+      createdAt: Date.now(),
+    } as LlmConnection);
+    await getCredentialManager().setLlmApiKey(slug, 'the-saved-key');
+    const validate = () => validateStoredBackendConnection({ slug, hostRuntime: { appRootPath: process.cwd(), isPackaged: false } });
+    try {
+      const refused = await validate();
+      expect(refused.success).toBe(false);
+      expect(refused.unparsed).toBe(true);
+      expect(refused.error).toContain('401');
+      answer = 200;
+      expect(await validate()).toEqual({ success: true });
+      expect(new Set(keys)).toEqual(new Set(['the-saved-key']));
+    } finally {
+      await getCredentialManager().deleteLlmApiKey(slug);
+      deleteLlmConnection(slug);
+      provider.stop(true);
+    }
   });
 
   it('testBackendConnection keeps required model argument and validates key presence', async () => {

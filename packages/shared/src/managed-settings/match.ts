@@ -111,7 +111,8 @@ export function modelNotAllowedMessage(settings: Pick<ManagedSettings, 'allowedM
   if (isModelAllowed(settings, modelId)) return null;
   const allowed = settings.allowedModels ?? [];
   const list = allowed.length > 0 ? `Allowed models: ${allowed.join(', ')}.` : 'It does not allow any model.';
-  return `Your organization does not allow the model "${modelId ?? '(none)'}" (managed settings). ${list} Pick an allowed model for this chat.`;
+  const name = modelId?.trim().replace(/^pi\//i, '') || '(none)';
+  return `Your organization does not allow the model "${name}" (managed settings). ${list} Pick an allowed model for this chat.`;
 }
 
 /** The error for an MCP server the organization does not allow, or null when it may run. */

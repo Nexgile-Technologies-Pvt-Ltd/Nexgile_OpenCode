@@ -73,6 +73,8 @@ export interface DriverFetchModelsArgs extends DriverHostRuntimeArgs {
 export interface StoredConnectionValidationResult {
   success: boolean;
   error?: string;
+  /** `error` is what the provider or the agent said, not yet put into plain words. */
+  unparsed?: boolean;
   shouldRefreshModels?: boolean;
 }
 

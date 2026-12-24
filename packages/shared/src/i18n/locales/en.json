@@ -1456,6 +1456,7 @@
   "chat.modelPicker.context1MName": "{{model}} · 1M",
   "chat.modelPicker.contextSection": "Context",
   "chat.modelPicker.modelsSection": "Models",
+  "chat.modelPicker.noneAllowed": "The managed settings allow none of this provider's models.",
   "chat.modelPicker.openAiSettings": "Open AI settings",
   "chat.modelPicker.otherEngine": "Starts in a new chat: this chat runs on another engine",
   "chat.modelPicker.otherProviders": "Other providers",

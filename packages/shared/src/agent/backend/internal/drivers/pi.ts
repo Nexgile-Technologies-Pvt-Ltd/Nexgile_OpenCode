@@ -300,5 +300,4 @@ export const piDriver: ProviderDriver = {
     }
     return testAnthropicCompatible(args.apiKey, baseUrl, bareModel, args.timeoutMs, anthropicOptions?.useAuthToken === true);
   },
-  validateStoredConnection: async () => ({ success: true }),
 };

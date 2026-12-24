@@ -172,6 +172,16 @@ describe('validateSetupTestInput', () => {
 // ============================================================
 
 describe('parseTestConnectionError', () => {
+  it('says who has the problem when the provider wants money or is down (#1151)', () => {
+    expect(parseTestConnectionError('402 {"error":{"message":"Insufficient Balance"}}')).toContain('asks for payment')
+    expect(parseTestConnectionError('503 Service Unavailable')).toContain('has a problem right now')
+  })
+
+  it('leaves the output of the agent process out of the words', () => {
+    expect(parseTestConnectionError('Something odd\n--- subprocess stderr (last ~8KB) ---\nat file.js:1')).toBe('Something odd')
+    expect(parseTestConnectionError('Something odd (subprocess produced no stderr output)')).toBe('Something odd')
+  })
+
   it('maps ECONNREFUSED to friendly message', () => {
     const result = parseTestConnectionError('connect ECONNREFUSED 127.0.0.1:8080')
     expect(result).toContain('Cannot connect to API server')

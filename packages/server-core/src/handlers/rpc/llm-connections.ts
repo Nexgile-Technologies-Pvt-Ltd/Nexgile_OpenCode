@@ -797,10 +797,13 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       const result = await validateStoredBackendConnection({
         slug,
         hostRuntime: buildBackendHostRuntimeContext(deps.platform),
+        timeoutMs: SETUP_CONNECTION_TEST_TIMEOUT_MS,
       })
 
       if (!result.success) {
-        return { success: false, error: result.error }
+        if (!result.unparsed) return { success: false, error: result.error }
+        deps.platform.logger?.info(`[LLM_CONNECTION_TEST] ${slug} failed: ${(result.error || '').slice(0, 1000)}`)
+        return { success: false, error: parseTestConnectionError(result.error || 'Unknown error') }
       }
 
       touchLlmConnection(slug)

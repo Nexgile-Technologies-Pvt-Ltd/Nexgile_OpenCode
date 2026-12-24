@@ -1598,7 +1598,7 @@ export function getAllChannelValues(): string[] {
  */
 export const USER_DIALOG_TIMEOUT_MS = 60 * 60_000
 
-/** How long the onboarding/edit-form connection test (settings:testLlmConnectionSetup) waits for the provider */
+/** How long a connection test waits for the provider: the onboarding/edit form's (settings:testLlmConnectionSetup) and a saved connection's */
 export const SETUP_CONNECTION_TEST_TIMEOUT_MS = 45_000
 
 /**
@@ -1630,6 +1630,7 @@ export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
   // The request must outlast the test itself, so the test's own error reaches onboarding rather
   // than a bare request timeout (QA 2026-11-10 item 13).
   [RPC_CHANNELS.settings.TEST_LLM_CONNECTION_SETUP]: SETUP_CONNECTION_TEST_TIMEOUT_MS + 30_000,
+  [RPC_CHANNELS.llmConnections.TEST]: SETUP_CONNECTION_TEST_TIMEOUT_MS + 30_000,
   [RPC_CHANNELS.file.IMPORT_TRANSFER]: FILE_TRANSFER_TIMEOUT_MS,
   [RPC_CHANNELS.file.EXPORT_TRANSFER]: FILE_TRANSFER_TIMEOUT_MS,
   [RPC_CHANNELS.sourceControl.FETCH]: 190_000,

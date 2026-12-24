@@ -442,6 +442,8 @@ export function getModelById(modelId: string): ModelDefinition | undefined {
  */
 export function getModelDisplayName(modelId: string): string {
   if (modelId === AUTO_MODEL_ID) return 'Auto';
+  // `pi/` names the engine that runs the model, not the model
+  if (modelId.startsWith('pi/')) return getModelDisplayName(modelId.slice('pi/'.length));
   const model = getModelById(modelId);
   if (model) return model.name;
   // Fallback: normalize deprecated/Bedrock-native IDs, then strip prefix and date suffix

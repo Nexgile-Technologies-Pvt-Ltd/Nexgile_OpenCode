@@ -3,6 +3,7 @@ import {
   filterAllowedModels,
   isMcpServerAllowed,
   isModelAllowed,
+  modelNotAllowedMessage,
   macosPolicyPaths,
   parseManagedSettings,
   parseRegExport,
@@ -104,6 +105,11 @@ describe('parseManagedSettings', () => {
 });
 
 describe('allow-list matching', () => {
+  it('names a refused model as the pickers do, without the engine in front', () => {
+    expect(modelNotAllowedMessage({ allowedModels: ['reserve-*'] }, 'pi/gpt-4.1')).toContain('the model "gpt-4.1"');
+    expect(modelNotAllowedMessage({ allowedModels: ['reserve-*'] }, null)).toContain('the model "(none)"');
+  });
+
   it('matches model globs without regard to case, with and without the pi/ prefix', () => {
     const s = { allowedModels: ['claude-sonnet-*', 'DeepSeek-Chat'] };
     expect(isModelAllowed(s, 'claude-sonnet-4-5')).toBe(true);

@@ -379,6 +379,11 @@ describe('normalizeBedrockModelId', () => {
 // ============================================================
 
 describe('Bedrock-native model display', () => {
+  it('getModelDisplayName names the model, not the engine that runs it', () => {
+    expect(getModelDisplayName('pi/claude-sonnet-4-6')).toBe('Sonnet 4.6')
+    expect(getModelDisplayName('pi/gpt-4.1')).toBe('Gpt 4.1')
+  })
+
   it('getModelDisplayName resolves US inference profile IDs', () => {
     expect(getModelDisplayName('us.anthropic.claude-opus-4-8')).toBe('Opus 4.8')
     expect(getModelDisplayName('us.anthropic.claude-sonnet-4-6')).toBe('Sonnet 4.6')

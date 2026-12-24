@@ -237,6 +237,8 @@ test.describe('the organisation\'s AI page (WEB-17)', () => {
 
     const row = tableRow(page, 'Acme OpenAI')
     await expect(row.locator('[data-ai-connection-key]')).toHaveText(`••••${key.slice(-4)}`)
+    // At the usual 1280 px the name keeps its words whole beside the other columns (#1114)
+    expect((await row.locator('[data-ai-connection-name]').boundingBox())!.width).toBeGreaterThanOrEqual(140)
     await expect(row.locator('[data-ai-connection-key]')).toHaveAttribute('aria-label', en('web.settings.ai.keyEndingIn', { last4: key.slice(-4) }))
     await expect(row.locator('[data-ai-last-error]:visible')).toHaveText(en('web.settings.ai.lastErrorNone'))
     await expect(row.locator('[data-ai-connection-scope]')).toHaveText(en('web.settings.ai.allWorkspaces'))

@@ -114,7 +114,8 @@ export default function AiSettingsOrgPage() {
         key: 'name',
         header: t('web.settings.ai.columnName'),
         cell: c => (
-          <div className="flex min-w-0 flex-col gap-0.5">
+          // Wide enough for a usual name: "anywhere" lets the full table squeeze it to a few letters
+          <div className="flex min-w-0 flex-col gap-0.5 xl:min-w-36">
             <span className="[overflow-wrap:anywhere] font-semibold" data-ai-connection-name="">{c.name}</span>
             <span className="break-all font-mono text-tertiary">{workspaceSlugOf(c.slug)}</span>
           </div>
