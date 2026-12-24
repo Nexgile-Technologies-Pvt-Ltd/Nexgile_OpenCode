@@ -3,11 +3,14 @@ import { withMarketplaceSecrets } from '@nexgile/shared/mcp-config/marketplace'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { isSignInError } from '@nexgile/shared/mcp-config/server-error'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
-import { expandSourceMcpEnv, loadWorkspaceSources } from '@nexgile/shared/sources'
+import { expandSourceMcpEnv, getSourceCredentialManager, loadWorkspaceSources, TokenRefreshManager, type LoadedSource } from '@nexgile/shared/sources'
 import { safeJsonParse } from '@nexgile/shared/utils/files'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
+
+/** What the source's page looks for: it then offers the sign-in instead of an error. */
+const SOURCE_NEEDS_SIGN_IN = 'Source requires authentication'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.sources.GET,
@@ -171,6 +174,8 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
     if (!workspace) return { success: false, error: 'Workspace not found' }
 
     let envMessage = ''
+    // The source whose own sign-in the request carries, once it does
+    let signedInSource: LoadedSource | null = null
     try {
       const sources = await loadWorkspaceSources(workspace.rootPath)
       const source = sources.find(s => s.config.slug === sourceSlug)
@@ -183,7 +188,7 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
       }
 
       if (source.config.connectionStatus === 'needs_auth') {
-        return { success: false, error: 'Source requires authentication' }
+        return { success: false, error: SOURCE_NEEDS_SIGN_IN }
       }
       if (source.config.connectionStatus === 'failed') {
         return { success: false, error: source.config.connectionError || 'Connection failed' }
@@ -219,12 +224,11 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
 
         let accessToken: string | undefined
         if (source.config.mcp.authType === 'oauth' || source.config.mcp.authType === 'bearer') {
-          const credentialManager = getCredentialManager()
-          const credentialId = source.config.mcp.authType === 'oauth'
-            ? { type: 'source_oauth' as const, workspaceId: source.workspaceId, sourceId: sourceSlug }
-            : { type: 'source_bearer' as const, workspaceId: source.workspaceId, sourceId: sourceSlug }
-          const credential = await credentialManager.get(credentialId)
-          accessToken = credential?.value
+          // Renewed first when it ran out, as before a message in a chat
+          const token = await new TokenRefreshManager(getSourceCredentialManager(), { log: message => log.debug(message) }).ensureFreshToken(source)
+          if (!token.token) return { success: false, error: SOURCE_NEEDS_SIGN_IN }
+          accessToken = token.token
+          signedInSource = source
         }
 
         log.info(`Fetching MCP tools from ${mcp.url}`)
@@ -271,6 +275,11 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
       const errorMessage = error instanceof Error ? error.message : 'Failed to fetch tools'
       if (errorMessage.includes('404')) {
         return { success: false, error: withEnv('MCP server endpoint not found. The server may be offline or the URL may be incorrect.') }
+      }
+      // The server does not take this sign-in any more: the source needs a new one, and its page and the chats say so
+      if (signedInSource && isSignInError(errorMessage)) {
+        getSourceCredentialManager().markSourceNeedsReauth(signedInSource, 'The server refused the sign-in')
+        return { success: false, error: SOURCE_NEEDS_SIGN_IN }
       }
       // A refused token often comes with the server's words alone: {"error":"invalid_token"}, without its 401
       if (isSignInError(errorMessage) || errorMessage.includes('403')) {
