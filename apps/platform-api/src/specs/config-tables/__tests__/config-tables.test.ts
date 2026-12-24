@@ -209,6 +209,8 @@ describe('tables that the code makes look like settings', () => {
     expect(many?.state === 'answered' && [many.items.length, many.items[0]!.columns.length, many.items[0]!.name.length]).toEqual([50, 100, 500])
     for (const raw of [null, 'x', {}, { state: 'answered' }, { state: 'dreaming' }]) expect(candidatesAnswer(raw, source)).toBeNull()
     expect(candidatesAnswer({ state: 'building', phase: 'parsing', current: 3, total: 9 }, source)).toEqual({ state: 'building', current: 3, total: 9 })
+    // Past the reading it counts the links of the code, which are no files
+    expect(candidatesAnswer({ state: 'building', phase: 'resolving', current: 3, total: 900 }, source)).toEqual({ state: 'building', current: 0, total: 0 })
     expect(candidatesAnswer({ state: 'failed', code: 'off' }, source)).toEqual({ state: 'no_graph', reason: 'off' })
     expect(candidatesAnswer({ state: 'error', code: 'timeout' }, source)).toEqual({ state: 'unavailable', reason: 'timeout' })
   })

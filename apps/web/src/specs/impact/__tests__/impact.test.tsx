@@ -168,7 +168,7 @@ describe('the tab', () => {
     expect(buttons(old)).toContain('Look again')
     const asleep = tab(value({ missing: [{ reason: 'asleep', repository: 'acme/pay' }, { reason: 'asleep', repository: 'acme/hr' }, { reason: 'too_large', repository: 'acme/big' }] }))
     expect(textOf(asleep)).toContain("acme/pay, acme/hr : The agent's machine is asleep")
-    expect(textOf(asleep)).toContain('acme/big : This repository has no code graph, because it is too large for one.')
+    expect(textOf(asleep)).toContain('acme/big : This repository has no code graph, because it is too large for the agent\'s machine.')
     expect(buttons(asleep)).toContain('Start the agent and look again')
     expect(buttons(tab(value({ missing: [{ reason: 'too_large', repository: 'acme/big' }] })))).not.toContain('Start the agent and look again')
   })

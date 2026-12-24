@@ -192,7 +192,8 @@ An update that finds nothing changed takes 2 to 4 seconds up to 1,341 files. Bel
 `nxgraph_impact` names no flows there.
 
 A workspace of the smallest size therefore gets no graph for a large repository: the agent works there as it did before,
-and the build ends within its limits instead of slowing the workspace down. Building large graphs on a machine made for it
+and the build ends within its limits instead of slowing the workspace down. The agent of a project has the smallest size at
+first; an owner or admin of the organisation chooses a larger one under **Settings**, **Workspaces**, **Specs agent**. Building large graphs on a machine made for it
 and handing them to the workspaces is the next step for such repositories; the store's format (one database file and a
 manifest) allows it.
 

@@ -19,7 +19,7 @@ for checking or asks for a review, as before.
 ## Who an owner is here
 
 The file has names such as `@acme/billing`, `@octocat` or an address. The page of a recovery run, and **Settings → Repositories →
-Code owners** of the project, list them with the people of the project they stand for:
+Code owners** of the project (for its owners and admins), list them with the people of the project they stand for:
 
 | | |
 | --- | --- |

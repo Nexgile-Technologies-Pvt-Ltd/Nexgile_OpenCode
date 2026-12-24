@@ -38,6 +38,14 @@ const listOf = <S extends z.ZodType>(entry: S, max: number) =>
 /** What the answer about a change's reach (IMP-1, `impact/answer.ts`) checks in the same way. */
 export { count as countOfAnswer, file as fileOfAnswer, listOf, name as nameOfAnswer, text as textOfAnswer, Thing as ThingOfAnswer, Use as UseOfAnswer }
 
+/** The graph is being made. `phase` says what is counted: a runner of before did not send it with every answer. */
+export const GraphBuilding = z.object({ state: z.literal('building'), phase: z.string().optional().catch(undefined), current: count, total: count })
+
+/** How many files are read. Past the reading, the counts are of links in the code and not of files, so none are told. */
+export function filesRead({ phase, current, total }: z.output<typeof GraphBuilding>): { state: 'building'; current: number; total: number } {
+  return phase === undefined || phase === 'parsing' ? { state: 'building', current, total } : { state: 'building', current: 0, total: 0 }
+}
+
 const RunnerAnswer = z.discriminatedUnion('state', [
   z.object({
     state: z.literal('answered'),
@@ -54,7 +62,7 @@ const RunnerAnswer = z.discriminatedUnion('state', [
     inTests: count,
     more: z.boolean(),
   }),
-  z.object({ state: z.literal('building'), current: count, total: count }),
+  GraphBuilding,
   z.object({ state: z.literal('failed'), code: z.enum(CODE_USES_NO_GRAPH).catch('engine_error') }),
   z.object({ state: z.literal('error'), code: z.enum(['timeout', 'engine_error']).catch('engine_error') }),
 ])
@@ -70,7 +78,7 @@ export function codeUsesAnswer(raw: unknown, source: UsesSource): CodeUsesAnswer
   const read = RunnerAnswer.safeParse(raw)
   if (!read.success) return null
   const a = read.data
-  if (a.state === 'building') return { state: 'building', current: a.current, total: a.total }
+  if (a.state === 'building') return filesRead(a)
   if (a.state === 'failed') return { state: 'no_graph', reason: a.code }
   if (a.state === 'error') return { state: 'unavailable', reason: a.code === 'timeout' ? 'timeout' : 'no_answer' }
   const { commit } = a.graph

@@ -9,7 +9,7 @@ import { z } from 'zod'
 import { callCodeIndex } from '../../code-index/env.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { RunnerCallError } from '../../modules/runners/call-runner.ts'
-import { countOfAnswer as count, fileOfAnswer as file, listOf, nameOfAnswer as name, textOfAnswer } from '../code-uses/answer.ts'
+import { countOfAnswer as count, fileOfAnswer as file, filesRead, GraphBuilding, listOf, nameOfAnswer as name, textOfAnswer } from '../code-uses/answer.ts'
 import { machineOf, notAnswered, onDemandFor, type ConnectedCode, type NotAnswered } from '../code-uses/machine.ts'
 
 const L = UNUSED_CODE_LIMITS
@@ -37,7 +37,7 @@ const RunnerAnswer = z.discriminatedUnion('state', [
     files: count,
     cut: z.boolean(),
   }),
-  z.object({ state: z.literal('building'), current: count, total: count }),
+  GraphBuilding,
   z.object({ state: z.literal('failed'), code: z.enum(CODE_USES_NO_GRAPH).catch('engine_error') }),
   z.object({ state: z.literal('error'), code: z.enum(['timeout', 'engine_error']).catch('engine_error') }),
 ])
@@ -63,7 +63,7 @@ export function lookAnswer(raw: unknown): LookAnswer | NotAnswered | null {
   const read = RunnerAnswer.safeParse(raw)
   if (!read.success) return null
   const a = read.data
-  if (a.state === 'building') return { state: 'building', current: a.current, total: a.total }
+  if (a.state === 'building') return filesRead(a)
   if (a.state === 'failed') return { state: 'no_graph', reason: a.code }
   if (a.state === 'error') return { state: 'unavailable', reason: a.code === 'timeout' ? 'timeout' : 'no_answer' }
   const { graph, ...rest } = a

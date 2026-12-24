@@ -9,7 +9,7 @@
 import { CODE_USES_NO_GRAPH, CONFIG_CANDIDATE_REASONS, CONFIG_TABLE_LIMITS, type ConfigTableCandidate, type ConfigTableCandidates } from '@nexgile/platform-client'
 import { headingKind } from '@nexgile/shared/personal-data'
 import { z } from 'zod'
-import { countOfAnswer as count, fileOfAnswer as file, listOf, nameOfAnswer as name, textOfAnswer as text } from '../code-uses/answer.ts'
+import { countOfAnswer as count, fileOfAnswer as file, filesRead, GraphBuilding, listOf, nameOfAnswer as name, textOfAnswer as text } from '../code-uses/answer.ts'
 import { foldName } from './file.ts'
 import { namesSecret } from './privacy.ts'
 
@@ -33,7 +33,7 @@ const RunnerAnswer = z.discriminatedUnion('state', [
     candidates: listOf(Candidate, L.candidates),
     more: count,
   }),
-  z.object({ state: z.literal('building'), current: count, total: count }),
+  GraphBuilding,
   z.object({ state: z.literal('failed'), code: z.enum(CODE_USES_NO_GRAPH).catch('engine_error') }),
   z.object({ state: z.literal('error'), code: z.enum(['timeout', 'engine_error']).catch('engine_error') }),
 ])
@@ -63,7 +63,7 @@ export function candidatesAnswer(raw: unknown, source: CandidatesSource): Config
   const read = RunnerAnswer.safeParse(raw)
   if (!read.success) return null
   const a = read.data
-  if (a.state === 'building') return { state: 'building', current: a.current, total: a.total }
+  if (a.state === 'building') return filesRead(a)
   if (a.state === 'failed') return { state: 'no_graph', reason: a.code }
   if (a.state === 'error') return { state: 'unavailable', reason: a.code === 'timeout' ? 'timeout' : 'no_answer' }
   const { commit } = a.graph

@@ -14,7 +14,7 @@ import { z } from 'zod'
 import { callCodeIndex } from '../../code-index/env.ts'
 import { RunnerCallError } from '../../modules/runners/call-runner.ts'
 import { codeUrl } from '../agent-chat/citations.ts'
-import { countOfAnswer as count, fileOfAnswer as file, listOf, nameOfAnswer as name } from '../code-uses/answer.ts'
+import { countOfAnswer as count, fileOfAnswer as file, filesRead, GraphBuilding, listOf, nameOfAnswer as name } from '../code-uses/answer.ts'
 import { machineOf, notAnswered, onDemandFor, type ConnectedCode } from '../code-uses/machine.ts'
 import type { CandidatesDeps } from './ask.ts'
 
@@ -44,7 +44,7 @@ const RunnerAnswer = z.discriminatedUnion('state', [
     found: listOf(z.object({ name: z.string().max(CODE_JOBS_LIMITS.nameChars), file, line: count }), CODE_JOBS_LIMITS.names),
     cut: z.boolean(),
   }),
-  z.object({ state: z.literal('building'), current: count, total: count }),
+  GraphBuilding,
   z.object({ state: z.literal('failed'), code: z.enum(CODE_USES_NO_GRAPH).catch('engine_error') }),
   z.object({ state: z.literal('error'), code: z.enum(['timeout', 'engine_error']).catch('engine_error') }),
 ])
@@ -77,7 +77,7 @@ export function jobsAnswer(raw: unknown, jobs: readonly PlannedJob[], asked: Ret
   const read = RunnerAnswer.safeParse(raw)
   if (!read.success) return null
   const a = read.data
-  if (a.state === 'building') return { state: 'building', current: a.current, total: a.total }
+  if (a.state === 'building') return filesRead(a)
   if (a.state === 'failed') return { state: 'no_graph', reason: a.code }
   if (a.state === 'error') return { state: 'unavailable', reason: a.code === 'timeout' ? 'timeout' : 'no_answer' }
   const comparison = compareWithCode(jobs, { jobs: a.jobs, found: a.found })
