@@ -355,6 +355,21 @@ describe('a pull request naming a linked item', () => {
     expect(runsOf(REPO.alpha, headOf(REPO.alpha, n)).length).toBe(1)
   })
 
+  test('an item that a person unlinked is not compared, though the pull request names it', async () => {
+    const n = await open(REPO.alpha, 'NEX-1 Tidy the lock', { head: 'nex-1-tidy-lock', body: 'Fixes NEX-2 too.' })
+    await deliver()
+    const compared = () => log.lines.map((l) => JSON.parse(l) as { event?: string; pr_number?: number; items?: number }).filter((l) => l.event === 'drift.check_queued' && l.pr_number === n).map((l) => l.items)
+    expect(compared()).toEqual([2])
+    const item = (await w.t.admin`select id from work_items where project_id = ${project.nex} and number = 2`) as Array<{ id: string }>
+    await w.t.admin`delete from work_item_links where item_id = ${item[0]!.id} and kind = 'pull_request' and ref->>'number' = ${String(n)}`
+    await w.t.admin`
+      insert into work_item_links (id, org_id, project_id, item_id, kind, ref, origin, created_by, unlinked_at)
+      values (${Bun.randomUUIDv7()}, ${A}, ${project.nex}, ${item[0]!.id}, 'pull_request', ${{ repo: REPO.alpha, number: n, url: `${gh.webUrl}/${REPO.alpha}/pull/${n}` }}::jsonb, 'mention', null, now())`
+    await dev(REPO.alpha, `/${n}/push`, { files: { 'src/lock.ts': 'export const tidy = true\n' } })
+    await deliver()
+    expect(compared()).toEqual([2, 1])
+  })
+
   test('A11 (recorded): a public repository is stored as public', async () => {
     const n = await open(REPO.beta, 'OPS-1 Rotate the logs', { head: 'ops-1-rotate' })
     await deliver()

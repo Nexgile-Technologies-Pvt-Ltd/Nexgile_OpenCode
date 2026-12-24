@@ -10,7 +10,7 @@
  * - the App is not configured, the repository is removed, or no live project is connected to it;
  * - the pull request is closed, a draft, or its head moved on (a newer delivery checks the newer commit);
  * - no work item of a connected project is linked to it (SPC-10's links, or SPC-12's mentions in its title, body
- *   and head branch: SPC-12 may not have linked them yet);
+ *   and head branch: SPC-12 may not have linked them yet; one that a person unlinked does not count);
  * - the project's `drift_checks` setting is `off`;
  * - it comes from a fork and the project's `drift_fork_prs` is off.
  *
@@ -302,19 +302,22 @@ async function decide(env: DriftEnv, orgId: string, input: PullRequestJobPayload
         if (prData.fork && (repo.provider !== 'github' || !settings.forkPullRequests)) return 'fork'
         return completeUrgent(env, tx, { input, projectId: urgent.projectId, settings, pr: prData, reason: urgent.reason, repositoryPrivate })
       }
-      const linked = await tx.named('drift.pr_linked_items')<{ id: string; projectId: string; key: string }>`
-        select w.id, w.project_id as "projectId", p.key || '-' || w.number as key
+      const links = await tx.named('drift.pr_linked_items')<{ id: string; projectId: string; key: string; unlinked: boolean }>`
+        select w.id, w.project_id as "projectId", p.key || '-' || w.number as key, l.unlinked_at is not null as unlinked
         from work_item_links l
           join work_items w on w.id = l.item_id and w.org_id = l.org_id
           join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
           left join specs s on s.id = w.spec_id and s.org_id = w.org_id
-        where l.org_id = ${tx.orgId} and l.kind = 'pull_request' and l.unlinked_at is null
+        where l.org_id = ${tx.orgId} and l.kind = 'pull_request'
           and lower(l.ref->>'repo') = lower(${repo.fullName}) and l.ref->>'number' = ${String(input.prNumber)}
           and l.project_id = any(${uuidArray(projectIds)}::uuid[]) and s.deleted_at is null
         order by p.key, w.number`
       const mentioned = (await mentionedItems(tx, mentionedKeys({ title: prData.title, body: prData.body, headRef: prData.headRef }), projects)).items
       const items = new Map<string, { id: string; projectId: string; key: string }>()
-      for (const i of [...linked, ...mentioned]) if (!items.has(i.id)) items.set(i.id, i)
+      for (const { id, projectId, key, unlinked } of links) if (!unlinked) items.set(id, { id, projectId, key })
+      // a person took the link away: the item's key in the text does not bring it back, here as on the item's page
+      const taken = new Set(links.filter((l) => l.unlinked).map((l) => l.id))
+      for (const i of mentioned) if (!items.has(i.id) && !taken.has(i.id)) items.set(i.id, i)
       const projectId = chooseProject(projectIds, [...items.values()])
       if (!projectId) return 'no_linked_items'
       const settings = await readDriftSettings(tx, projectId)
