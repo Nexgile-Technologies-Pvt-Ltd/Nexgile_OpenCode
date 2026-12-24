@@ -51,6 +51,7 @@ commit touched, and it ends where the lines were cut from another file.
 - **Changed.** A line goes with the one most like it in the version before. Where at least half of the words are others,
   the lines "came in", with what they took the place of.
 - **Merges.** The search follows the side the lines came from. A merge that changed them itself is listed.
+  Merges that only joined other work are passed by: a repository of many people has thousands of them.
 - **Put back.** Lines that a commit deleted with their file and a later one brought back go on before the deletion.
 - **Not committed.** Lines are counted as the file has them in the checkout; new lines have no history yet.
 

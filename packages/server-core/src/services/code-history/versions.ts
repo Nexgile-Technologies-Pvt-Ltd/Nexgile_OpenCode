@@ -132,9 +132,12 @@ export class Versions {
     return held.state === 'text' ? held.version : held.state
   }
 
-  /** The commits that changed `file`, from `commit` back, the newest first. */
+  /**
+   * The commits that changed `file`, from `commit` back, the newest first. Merges that only joined other work are left out
+   * (`--simplify-merges`): in a repository of many people there are thousands of them, and they took up the whole count.
+   */
   async commitsOf(commit: string, file: string): Promise<Map<string, FileCommit>> {
-    const out = await this.text(['log', '--format=%x01%H %P', '--parents', '--raw', '--no-abbrev', '--no-renames', '--diff-merges=separate', '--topo-order', '-z', `--max-count=${CODE_HISTORY_LIMITS.versions}`, commit, '--', file])
+    const out = await this.text(['log', '--format=%x01%H %P', '--parents', '--raw', '--no-abbrev', '--no-renames', '--diff-merges=separate', '--simplify-merges', '--topo-order', '-z', `--max-count=${CODE_HISTORY_LIMITS.versions}`, commit, '--', file])
     const commits = new Map<string, FileCommit>()
     /** Those whose content Git says: of a merge that has the file as all its parents have it, it says nothing. */
     const said = new Set<FileCommit>()

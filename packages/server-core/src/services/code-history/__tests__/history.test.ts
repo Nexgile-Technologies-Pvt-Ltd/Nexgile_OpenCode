@@ -108,6 +108,45 @@ describe('codeHistory', () => {
     expect(texts(await found(FILE, 2))).toEqual(['Pay within 37 days', 'Add terms'])
   })
 
+  /** Commits on top of `main`, written in one go: thousands of them take a second. */
+  const pour = (commands: string[]) => {
+    const run = spawnSync('git', ['fast-import', '--quiet', '--force'], { cwd: repo.path, input: `${commands.join('\n')}\n`, encoding: 'utf8' })
+    if (run.status !== 0) throw new Error(run.stderr)
+    repo.git('reset', '-q', '--hard', 'main')
+  }
+  const written = (ref: string, mark: number, text: string, lines: string[]) => [
+    `commit refs/heads/${ref}`, `mark :${mark}`, `committer Paula Person <paula@acme.test> ${1_600_000_000 + mark * 60} +0000`, `data ${Buffer.byteLength(text)}`, text, ...lines,
+  ]
+
+  it('finds a change that lies behind thousands of merges of other work', async () => {
+    repo.commit('Add terms', { [FILE]: terms(30) })
+    repo.commit('Pay within 37 days', { [FILE]: terms(37) })
+    const commands: string[] = []
+    let tip = repo.git('rev-parse', 'HEAD')
+    for (let n = 1; n <= 3_200; n += 2) {
+      const inline = [`M 100644 inline docs/${n % 50}.md`, 'data 5', String(10_000 + n)]
+      commands.push(...written('side', n, 'Docs', [`from ${tip}`, ...inline]), ...written('main', n + 1, 'Merge docs', [`from ${tip}`, `merge :${n}`, ...inline]))
+      tip = `:${n + 1}`
+    }
+    pour(commands)
+    // the file changes after them too: the search has to go past all the merges
+    repo.commit('A note', { [FILE]: `${terms(37)}// a note\n` })
+    expect(await found(FILE, 2)).toMatchObject({ end: 'first', changes: [{ message: 'Pay within 37 days' }, { message: 'Add terms' }] })
+  }, 60_000)
+
+  it('says that it stopped, and not that a commit brought the lines, when the file has more versions than it looks at', async () => {
+    repo.commit('Add terms', { [FILE]: terms(37) })
+    const commands: string[] = []
+    let tip = repo.git('rev-parse', 'HEAD')
+    for (let n = 1; n <= 1_600; n++) {
+      const text = `${terms(37)}// ${n}\n`
+      commands.push(...written('main', n, `Version ${n}`, [`from ${tip}`, `M 100644 inline ${FILE}`, `data ${Buffer.byteLength(text)}`, text]))
+      tip = `:${n}`
+    }
+    pour(commands)
+    expect(await found(FILE, 2)).toMatchObject({ end: 'size', total: 0 })
+  }, 60_000)
+
   it('names a merge that itself changed the lines', async () => {
     repo.commit('Add terms', { [FILE]: terms(30) })
     repo.git('checkout', '-q', '-b', 'change')

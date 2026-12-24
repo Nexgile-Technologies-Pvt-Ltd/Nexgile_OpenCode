@@ -176,6 +176,8 @@ async function walk(versions: Versions, start: Walk): Promise<CodeHistoryEnd> {
       seen.add(`${at.commit}:${file}`)
       if (seen.size > CODE_HISTORY_LIMITS.versions) return 'size'
       const parents: FileCommit[] = at.parents.flatMap(parent => commits.get(parent) ?? [])
+      // The list ends at a number of versions: what a commit past its end had is not known, and nothing may be said of it
+      if (parents.length < at.parents.length && commits.size >= CODE_HISTORY_LIMITS.versions) return 'size'
       const after = { file, ...range, version }
       const steps = []
       for (const parent of parents) {
