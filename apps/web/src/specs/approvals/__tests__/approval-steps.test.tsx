@@ -78,7 +78,7 @@ describe('the workflow bar with steps', () => {
     expect(textOf(waiting)).toContain('Your turn comes after Legal, Privacy.')
     expect(actionsIn(waiting)).toEqual([])
     const open = bar(view({ mayApprove: true, maySendBack: true, steps: [status('Legal', 'done'), status('Security', 'open', { mine: true, mayApprove: true })] }))
-    expect(actionsIn(open)).toEqual(['approve: Approve requirements.md', 'sendBack: Send requirements.md back'])
+    expect(actionsIn(open)).toEqual(['approve: Approve requirements.md', 'sendBack: Send back requirements.md'])
     expect(open).not.toContain('data-step-waits')
     // they approved in Legal; Business, where they are named too, is not their turn to come
     const counted = bar(view({ approvedByMe: true, steps: [status('Legal', 'done', { mine: true }), status('Security', 'open', { order: 2 }), status('Business', 'waiting', { order: 3, mine: true })] }))
@@ -96,7 +96,7 @@ describe('the workflow bar with steps', () => {
     const value = view({ mayApprove: true, progress: { count: 0, required: 4 }, approvals: [approval(1, { outdated: true })], steps: [status('Legal', 'open', { mine: true, mayApprove: true }), status('Security', 'waiting')] })
     const mine = bar(value, LENA)
     expect(textOf(mine)).toContain('Approved an earlier text: Lena Legal. The text changed since your approval.')
-    expect(actionsIn(mine)).toEqual(['approve: Approve requirements.md again'])
+    expect(actionsIn(mine)).toEqual(['approve: Approve again requirements.md'])
     expect(stepsOf(value, WORDS, LENA)[0]!.myOutdated).toEqual({ versionId: id(201) })
     const other = bar(value, SAM)
     expect(textOf(other)).toContain('Approved an earlier text: Lena Legal')
@@ -205,6 +205,29 @@ describe('a review that was asked for', () => {
     expect(words([approval(1)])).toBe('In review: asked Sam Safe')
     expect(words([approval(1, { outdated: true })])).toBe('In review: asked Lena Legal, Sam Safe')
     expect(words([approval(1), approval(2, { userId: SUE, displayName: 'Sue Security', standingInFor: { userId: SAM, displayName: 'Sam Safe' } })])).toBe('Waiting for approval')
+  })
+})
+
+describe('an approved phase', () => {
+  const words = (approvals: SpecPhaseApproval[]) => {
+    const { key, values } = stepWords(stepsOf(view({ state: 'approved', approvedAt: AT, approvals }), WORDS)[0]!, (iso) => iso.slice(0, 10))
+    return en(key, values)
+  }
+
+  test('names who approved in several steps once, and each deleted account', () => {
+    const business = { id: 'business', name: 'Business' }
+    const sam = approval(3, { userId: SAM, displayName: 'Sam Safe', step: { id: 'security', name: 'Security' } })
+    expect(words([approval(1), approval(2, { step: business }), sam])).toBe('Approved by Lena Legal, Sam Safe on 2026-12-02')
+    expect(words([approval(1), approval(2, { step: business, standingInFor: { userId: SUE, displayName: 'Sue Security' } })])).toBe('Approved by Lena Legal, Lena Legal for Sue Security on 2026-12-02')
+    expect(words([approval(1, { userId: null, displayName: null }), approval(2, { userId: null, displayName: null })])).toBe('Approved by Someone, Someone on 2026-12-02')
+  })
+})
+
+describe('the buttons of a phase', () => {
+  // WCAG 2.5.3: somebody who speaks to the computer says what the button shows
+  test('are called what they show, and the file', () => {
+    for (const action of ['approve', 'approveAgain', 'finish', 'reopen', 'requestReview', 'sendBack', 'skip', 'withdraw'])
+      expect(en(`specs.approvals.actions.${action}File`, { file: 'design.md' })).toStartWith(en(`specs.approvals.actions.${action}`, {}))
   })
 })
 

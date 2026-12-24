@@ -89,6 +89,17 @@ export function approverName(person: { displayName: string | null; guest?: { dom
   return person.guest ? words.guest(name, person.guest.domain) : name
 }
 
+/** The names of the people behind approvals, in their order. Who approved in several steps (a policy may allow it) is named once. */
+function approverNames(approvals: SpecPhaseStatus['approvals'], words: NameWords): string[] {
+  const seen = new Set<string>()
+  return approvals.flatMap((a) => {
+    const key = a.userId && `${a.userId} ${a.standingInFor?.userId ?? ''}`
+    if (key && seen.has(key)) return []
+    if (key) seen.add(key)
+    return [approverName(a, words)]
+  })
+}
+
 function stepState(status: SpecPhaseStatus): StepState {
   if (status.state === 'approved') return 'approved'
   if (status.state === 'waiting') return 'waiting'
@@ -137,7 +148,7 @@ export function stepsOf(approvals: SpecApprovals, words: NameWords, userId?: str
       documentId: status.documentId,
       count: status.progress?.count ?? status.approvals.filter((a) => status.state !== 'current' || !a.outdated).length,
       required: status.progress?.required ?? ruleOfPhase(approvals.policy, status.phase).required,
-      names: status.approvals.map((a) => approverName(a, words)),
+      names: approverNames(status.approvals, words),
       approvedAt: status.approvedAt,
       reviewers,
       actions: actionsOf(status, approvals),
@@ -155,7 +166,7 @@ export function stepsOf(approvals: SpecApprovals, words: NameWords, userId?: str
       approvedForMe: status.approvedForMe ? nameOf(status.approvedForMe.displayName, words.someone) : null,
       outdatedNames: outdated.map((a) => approverName(a, words)),
       myOutdated: mine ? { versionId: mine.versionId } : null,
-      earlierNames: status.state === 'current' ? status.approvals.filter((a) => a.earlierText).map((a) => approverName(a, words)) : [],
+      earlierNames: status.state === 'current' ? approverNames(status.approvals.filter((a) => a.earlierText), words) : [],
       sentBack: status.state === 'current' ? lastSentBack(approvals, status.phase, words) : null,
     }
   })
