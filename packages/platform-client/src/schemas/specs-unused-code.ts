@@ -228,7 +228,7 @@ export const UnusedCode = z.strictObject({
   counts: z.strictObject({ probably_unused: count, candidate: count, not_seen: count, used: count, kept: count }),
   /** What a run leaves out: files in which everything is probably unused, and their lines. */
   leftOut: z.strictObject({ files: count, lines: count }),
-  /** Something is probably unused by a period that is short. */
+  /** A run leaves something out by a period that is short. */
   short: z.boolean(),
   /** One page of the view, by folder. */
   items: z.array(UnusedCodeItem).max(L.page),

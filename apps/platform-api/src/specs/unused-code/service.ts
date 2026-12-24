@@ -100,7 +100,7 @@ export async function page(tx: OrgTx, projectId: string, repo: (ConnectedCode & 
     lists: lists.map((l) => listJson(l, known ? (known.look.said[l.id]?.matched ?? 0) : null)),
     counts,
     leftOut: { files: left.length, lines: left.reduce((n, f) => n + f.lines, 0) },
-    short: (known?.all ?? []).some((of) => of.class === 'probably_unused' && !of.isKept && of.notSeen!.short),
+    short: (known?.all ?? []).some((of) => of.leftOut && of.notSeen!.short),
     items: found.slice(query.offset, query.offset + L.page).map((of): UnusedCodeItem => {
       const { thing } = of
       const kept = put.get(keptId(thing))

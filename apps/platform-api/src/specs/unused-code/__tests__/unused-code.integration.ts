@@ -113,6 +113,15 @@ describe('lists of what production called', () => {
     expect(await page()).toMatchObject({ short: true, items: [{ name: 'OLDPROG', notSeen: { from: day(-30), to: day(-1), short: true } }] })
   })
 
+  test('a short period of what a run reads all the same says nothing of what is left out', async () => {
+    await looked()
+    await imported(PROGRAMS)
+    await imported(ROUTES, { kind: 'routes', name: 'Gateway', from: day(-30), to: day(-1) })
+    const answer = await page()
+    expect(answer).toMatchObject({ short: false, leftOut: { files: 1 } })
+    expect(answer.items).toContainEqual(expect.objectContaining({ name: 'POST /reports/old', leftOut: false, notSeen: { from: day(-30), to: day(-1), short: true } }))
+  })
+
   test('addresses, routines and coverage, each for its own sort of code', async () => {
     await looked()
     await imported(ROUTES, { kind: 'routes', name: 'Gateway' })
