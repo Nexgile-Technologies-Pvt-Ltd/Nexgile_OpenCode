@@ -8997,6 +8997,7 @@
   "specs.apiCallers.import.holds": "{{routes}} with {{callers}} would be imported.",
   "specs.apiCallers.import.imported": "{{routes}} with {{callers}} are imported.",
   "specs.apiCallers.import.importing": "Importing…",
+  "specs.apiCallers.import.leftOutHint": "Check the columns of the route, the caller and the last call. A day is written such as 2026-12-23, 23.12.2026 or 23/Dec/2026.",
   "specs.apiCallers.import.leftOut_one": "{{rows}} row is left out: it has no route, no caller or no day that can be read.",
   "specs.apiCallers.import.leftOut_other": "{{rows}} rows are left out: they have no route, no caller or no day that can be read.",
   "specs.apiCallers.import.lookAgain": "Read the file again",

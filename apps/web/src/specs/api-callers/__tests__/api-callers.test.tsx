@@ -318,6 +318,15 @@ describe('the import of a log', () => {
     expect(textOf(html)).toContain('8 of 10 rows')
     expect(html).not.toContain('<img')
     expect(render(<LogPreview answer={read({ counts: { ...read().counts, matched: 0 } })} isCurrent={false} />)).toContain('data-api-log-nothing')
+
+    // rows without a day that can be read are not said to be for other routes
+    const unread = render(<LogPreview answer={read({ unmatched: [], counts: { ...read().counts, rows: 4, matched: 0, unmatched: 0, leftOut: 4 } })} isCurrent />)
+    expect(unread).toContain('data-api-log-left-out="4"')
+    expect(unread).toContain('4 rows are left out: they have no route, no caller or no day that can be read.')
+    expect(unread).not.toContain('No row is for a route of the API contract')
+    const both = render(<LogPreview answer={read({ counts: { ...read().counts, rows: 4, matched: 0, unmatched: 3, leftOut: 1 } })} isCurrent />)
+    expect(both).toContain('No row is for a route of the API contract')
+    expect(both).toContain('data-api-log-left-out="1"')
   })
 
   test('a file that went away says so, and one that is there is sent with the type of its name', async () => {

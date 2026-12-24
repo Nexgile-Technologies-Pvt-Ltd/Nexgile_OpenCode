@@ -322,13 +322,25 @@ function LogCounts({ answer }: { answer: ApiLogImport }) {
   )
 }
 
+/** Why nothing would be imported: rows that cannot be read say nothing about their routes. */
+function NothingMatched({ counts }: { counts: ApiLogImport['counts'] }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex min-w-0 flex-col gap-1 text-label-sm text-destructive" data-api-log-nothing="">
+      {counts.leftOut < counts.rows && <p>{t('specs.apiCallers.import.nothingMatched')}</p>}
+      {counts.leftOut > 0 && <p data-api-log-left-out={counts.leftOut}>{t('specs.apiCallers.import.leftOut', { count: counts.leftOut, rows: formatNumber(counts.leftOut) })}</p>}
+      {counts.leftOut > 0 && <p>{t('specs.apiCallers.import.leftOutHint')}</p>}
+    </div>
+  )
+}
+
 /** What an import would do, and routes of the file that the API does not have. */
 export function LogPreview({ answer, isCurrent }: { answer: ApiLogImport; isCurrent: boolean }) {
   const { t } = useTranslation()
   const id = useId()
   return (
     <div role="status" className={`flex min-w-0 flex-col gap-3 rounded-md border border-border bg-sunken p-3 ${isCurrent ? '' : 'opacity-60'}`} aria-busy={!isCurrent} data-api-log-preview={isCurrent ? 'current' : 'old'}>
-      {answer.counts.matched === 0 ? <p className="text-label-sm text-destructive" data-api-log-nothing="">{t('specs.apiCallers.import.nothingMatched')}</p> : <LogCounts answer={answer} />}
+      {answer.counts.matched > 0 ? <LogCounts answer={answer} /> : <NothingMatched counts={answer.counts} />}
       {answer.unmatched.length > 0 && (
         <div className="flex min-w-0 flex-col gap-1 text-label-sm">
           <p id={`${id}-h`} className="font-medium">{t('specs.apiCallers.import.unmatched')}</p>
