@@ -5,7 +5,7 @@
  * XML, and normalizes whitespace for session title generation.
  */
 import { describe, it, expect } from 'bun:test'
-import { sanitizeForTitle } from '@nexgile/server-core/domain'
+import { sanitizeForTitle, withBadgeLabels } from '@nexgile/server-core/domain'
 
 // ============================================================================
 // sanitizeForTitle — bracket mention stripping
@@ -165,69 +165,35 @@ describe('sanitizeForTitle', () => {
   })
 
   describe('badge label substitution (title generation flow)', () => {
-    // In the real code, badge substitution happens BEFORE sanitizeForTitle:
-    // 1. Replace badge.rawText with badge.label
-    // 2. Then sanitize remaining mentions
+    const title = (message: string, badges: { rawText?: string; label?: string }[]) => sanitizeForTitle(withBadgeLabels(message, badges))
 
     it('substitutes badge label before sanitization', () => {
-      let title = '[skill:workspace:commit] fix the tests'
-      const badges = [{ rawText: '[skill:workspace:commit]', label: 'Commit' }]
-
-      // Step 1: badge substitution (as done in sessions.ts)
-      for (const badge of badges) {
-        if (badge.rawText && badge.label) {
-          title = title.replace(badge.rawText, badge.label)
-        }
-      }
-
-      // Step 2: sanitize remaining mentions
-      const result = sanitizeForTitle(title)
-      expect(result).toBe('Commit fix the tests')
+      expect(title('[skill:workspace:commit] fix the tests', [{ rawText: '[skill:workspace:commit]', label: 'Commit' }])).toBe('Commit fix the tests')
     })
 
     it('substitutes multiple badges', () => {
-      let title = '[skill:ws:commit] and [source:github] review'
       const badges = [
         { rawText: '[skill:ws:commit]', label: 'Commit' },
         { rawText: '[source:github]', label: 'GitHub' },
       ]
-
-      for (const badge of badges) {
-        if (badge.rawText && badge.label) {
-          title = title.replace(badge.rawText, badge.label)
-        }
-      }
-
-      const result = sanitizeForTitle(title)
-      expect(result).toBe('Commit and GitHub review')
+      expect(title('[skill:ws:commit] and [source:github], review', badges)).toBe('Commit and GitHub, review')
     })
 
     it('strips unmatched mentions after badge substitution', () => {
-      let title = '[skill:ws:commit] [file:/path/to/file.ts] fix this'
-      const badges = [{ rawText: '[skill:ws:commit]', label: 'Commit' }]
-
-      for (const badge of badges) {
-        if (badge.rawText && badge.label) {
-          title = title.replace(badge.rawText, badge.label)
-        }
-      }
-
-      const result = sanitizeForTitle(title)
-      expect(result).toBe('Commit fix this')
+      expect(title('[skill:ws:commit] [file:/path/to/file.ts] fix this', [{ rawText: '[skill:ws:commit]', label: 'Commit' }])).toBe('Commit fix this')
     })
 
     it('handles badge with no rawText gracefully', () => {
-      let title = '[skill:commit] hello'
-      const badges = [{ rawText: '', label: 'Commit' }]
+      expect(title('[skill:commit] hello', [{ rawText: '', label: 'Commit' }])).toBe('hello')
+    })
 
-      for (const badge of badges) {
-        if (badge.rawText && badge.label) {
-          title = title.replace(badge.rawText, badge.label)
-        }
-      }
+    it('puts a space between a label and a word that follows at once', () => {
+      const request = '<edit_request>\n<label>Add Source</label>\n</edit_request>\n\n'
+      expect(title(`${request}Add our Linear workspace`, [{ rawText: request, label: 'Add Source' }])).toBe('Add Source Add our Linear workspace')
+    })
 
-      const result = sanitizeForTitle(title)
-      expect(result).toBe('hello')
+    it('takes a label with a dollar sign as it is', () => {
+      expect(title('[source:rates] today', [{ rawText: '[source:rates]', label: "US$& rates $'" }])).toBe("US$& rates $' today")
     })
   })
 })

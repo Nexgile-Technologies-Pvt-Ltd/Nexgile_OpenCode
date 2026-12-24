@@ -20,3 +20,16 @@ export function sanitizeForTitle(content: string): string {
     .replace(/\s+/g, ' ')        // Collapse whitespace
     .trim()
 }
+
+/**
+ * The message with each badge as the words the person saw in its place (`[skill:ws:commit]` as "Commit"). A label that
+ * would run into the next word gets a space: the request block of an "Add Source" chat has none after it.
+ */
+export function withBadgeLabels(message: string, badges: readonly { rawText?: string; label?: string }[] = []): string {
+  let text = message
+  for (const { rawText, label } of badges) {
+    if (!rawText || !label) continue
+    text = text.replace(rawText, (raw: string, at: number, whole: string) => `${label}${/^[\p{L}\p{N}]/u.test(whole.slice(at + raw.length)) ? ' ' : ''}`)
+  }
+  return text
+}

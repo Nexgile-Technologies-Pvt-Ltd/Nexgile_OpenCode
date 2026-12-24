@@ -30,7 +30,7 @@ import { listLabels } from '@nexgile/shared/labels/storage'
 import { getAgentSwitchNotice } from '@nexgile/shared/agents/prompt'
 import { currentSessionBrowserContext, getSessionModeSwitchNotice } from '@nexgile/shared/modes/session-prompt'
 import { filterAttachmentsForModelInput } from '../runtime-config'
-import { sanitizeForTitle } from '@nexgile/server-core/domain'
+import { sanitizeForTitle, withBadgeLabels } from '@nexgile/server-core/domain'
 import { sessionLog, sessionRuntimeHooks } from './runtime'
 import { buildServersFromSources, refreshExpiredCredentials, sourcesForSession } from './source-servers'
 import type { AgentInstance, ManagedSession } from './managed-session'
@@ -490,14 +490,7 @@ export async function sendAdmittedMessage(
       managed.titleDeferred = false
       // Replace bracket mentions with their display labels (e.g. [skill:ws:commit] -> "Commit")
       // so titles show human-readable names instead of raw IDs
-      let titleSource = message
-      if (options?.badges) {
-        for (const badge of options.badges) {
-          if (badge.rawText && badge.label) {
-            titleSource = titleSource.replace(badge.rawText, badge.label)
-          }
-        }
-      }
+      const titleSource = withBadgeLabels(message, options?.badges)
       // Sanitize: strip any remaining bracket mentions, XML blocks, tags
       const sanitized = sanitizeForTitle(titleSource)
       const initialTitle = sanitized.slice(0, 50) + (sanitized.length > 50 ? '…' : '')

@@ -67,7 +67,7 @@ their next call. When it was the policy's default connection, the default is cle
 |---|---|---|
 | Allowed models | not managed, or up to 100 globs (`*` any characters) of up to 200 characters; empty: none | the model pickers list only matching models; the engine refuses others |
 | Allowed MCP servers | not managed, or up to 100 globs on the server's name, `url:` or `command:`; empty: none | the engine starts only matching servers |
-| Default permissions | not managed, or one of the engine's permission levels (`safe`, `ask`, `accept-edits`, `guarded`, `allow-all`) | new sessions start with them |
+| Default permissions | not managed, or one of the engine's permission levels (`safe`, `ask`, `accept-edits`, `guarded`, `allow-all`) | new sessions start with them; a person may choose another level in a chat, and the small chats behind **Add Source** and the other **Add** and **Edit** buttons of the settings start with Bypass permissions, as they are there to make that one change |
 | Members may add their own AI connections | yes (default) or no | with no, nobody adds a connection in a workspace (set up, save of a new one, duplicate: "Your organisation only allows its shared AI connections."); the workspace's existing ones stay and can still be changed or deleted |
 | Default shared connection | none, or a shared connection's slug | a workspace whose default is unset, gone or a shared connection uses it; a workspace's own default stays |
 

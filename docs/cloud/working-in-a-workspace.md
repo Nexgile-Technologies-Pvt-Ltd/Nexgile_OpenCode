@@ -110,7 +110,9 @@ owner can trust it.
 The page's address can name a screen of the app with `?route=`: for example
 `/o/<organisation>/agents/w/<workspace>?route=projects/project/<project>` opens that project, and `?route=board` the
 Tasks board. Notifications open the project or thread they are about this way. The address follows you as you move in
-the app, so a copied address opens the same screen for someone else who may open the workspace.
+the app, so a copied address opens the same screen for someone else who may open the workspace. Settings open above the
+screen you were on, so the address keeps naming that screen; to send somebody to a page of the settings, write it yourself,
+for example `?route=settings/ai`.
 
 ## What is only in the desktop app
 
