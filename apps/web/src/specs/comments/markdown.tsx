@@ -25,6 +25,8 @@ export type CommentBlock = { type: 'paragraph'; content: CommentInline[] } | { t
 
 // a link's target may hold one level of parentheses (`javascript:alert(1)` is read whole, then refused)
 const INLINE = /@\[([^\]\n]{1,200})\]\(user:([0-9a-f-]{36})\)|!\[([^\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\[([^\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|\*([^*\n]+)\*|\\([!-/:-@[-`{-~])/g
+/** The words of a link that are bold, italic or code as a whole: `[**the rules**](…)`. */
+const WHOLE_STYLED = /^(\*\*|\*|`)([^*`]+)\1$/
 
 /** A bold or italic part, with the code, links and italics inside it. */
 export function emphasisOf(type: 'strong' | 'em', text: string): Extract<CommentInline, { type: 'strong' | 'em' }> {
@@ -50,7 +52,7 @@ export function parseCommentInline(text: string): CommentInline[] {
     if (m.index! > at) push(text.slice(at, m.index))
     if (m[1] !== undefined) out.push({ type: 'mention', name: m[1], userId: m[2]! })
     else if (m[3] !== undefined) out.push({ type: 'image', alt: m[3] })
-    else if (m[5] !== undefined) out.push({ type: 'link', text: m[5], href: isSafeHref(m[6]!) && m[6] !== '' ? m[6]! : null })
+    else if (m[5] !== undefined) out.push({ type: 'link', text: m[5].replace(WHOLE_STYLED, '$2'), href: isSafeHref(m[6]!) && m[6] !== '' ? m[6]! : null })
     else if (m[7] !== undefined) out.push(emphasisOf('strong', m[7]))
     else if (m[8] !== undefined) out.push({ type: 'code', text: m[8] })
     else if (m[9] !== undefined) out.push(emphasisOf('em', m[9]))

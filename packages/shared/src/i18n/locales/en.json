@@ -18552,6 +18552,7 @@
   "specs.openPoints.errors.codeUnchanged": "The code of this rule has not changed yet, so the document keeps the words of today.",
   "specs.openPoints.errors.decided": "Somebody else has settled this point meanwhile. The page shows it as it is now.",
   "specs.openPoints.errors.exists": "The project has an open point about the same passages.",
+  "specs.openPoints.errors.existsAssumption": "The project already has an assumption about the same question: {{key}}.",
   "specs.openPoints.errors.existsNamed": "The project already has a point about the same passages: {{key}}.",
   "specs.openPoints.errors.existsRule": "There is already a point about this rule: {{key}}. Its code has not changed since.",
   "specs.openPoints.errors.invalid": "Something in the form is not right. Check what you wrote.",

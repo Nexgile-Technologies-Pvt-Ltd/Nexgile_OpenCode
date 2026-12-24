@@ -68,6 +68,12 @@ describe('comment bodies are safe Markdown', () => {
     expect(textOf(image)).toBe('diagram')
   })
 
+  test('the marks around the words of a link are not shown as signs', () => {
+    expect(parseCommentInline('[**the rules**](https://x.test/r)')).toEqual([{ type: 'link', text: 'the rules', href: 'https://x.test/r' }])
+    expect(parseCommentInline('[`LIMIT`](https://x.test/r)')).toEqual([{ type: 'link', text: 'LIMIT', href: 'https://x.test/r' }])
+    // signs inside the words stay
+    expect(parseCommentInline('[2 * 3](https://x.test/r)')).toEqual([{ type: 'link', text: '2 * 3', href: 'https://x.test/r' }])
+  })
   test('mentions show as names; bold, italic, code, lists, code blocks and line breaks', () => {
     const markup = body(`Hi @[Ben Ortiz](user:${BEN}), **must** be *soon* with \`code\`\nnext line\n\n- one\n- two\n\n1. first\n\n\`\`\`\n<b>raw</b>\n\`\`\``)
     expect(markup).toContain(`data-comment-mention="${BEN}"`)

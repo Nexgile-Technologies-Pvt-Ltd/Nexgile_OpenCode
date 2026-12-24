@@ -13,6 +13,7 @@ import { ASSUMPTION_KEYS, assumptionOf, toCheck } from '../../sources/model'
 import { KeepQuestionsView, questionTitles, type KeepQuestionsViewProps } from '../KeepQuestions'
 import { ASSUMPTION_FIELDS, ASSUMPTION_LABELS, checkPoint, emptyPoint, isSound, KIND_CHOICE_KEYS, pointBody, pointRights, statesOf } from '../model'
 import { PointView, type PointViewProps } from '../OpenPointPage'
+import { PointProblemNotice } from '../parts'
 import { jobWords, RestsView, type RestsViewProps } from '../RestsOnIt'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -75,6 +76,14 @@ describe('the form', () => {
     expect(CreateOpenPointBody.safeParse(body).success).toBe(true)
     const long = checkPoint({ ...values, assumed: '😀'.repeat(OPEN_POINT_LIMITS.assumptionChars), ifWrong: '😀'.repeat(OPEN_POINT_LIMITS.assumptionChars + 1) }, NOW)
     expect([long.assumed, long.ifWrong?.key]).toEqual([undefined, 'specs.sources.add.tooLong'])
+  })
+
+  test('the same question twice: the one that is there is named by its question, two sources by their passages', () => {
+    const problem = { key: 'specs.openPoints.errors.exists', exists: 4 } as never
+    const said = (about?: 'assumption') => textOf(render(<PointProblemNotice {...(about ? { about } : {})} problem={problem} at={AT} onAddAnyway={noop} />))
+    expect(said('assumption')).toContain('The project already has an assumption about the same question: OP-4.')
+    expect(said('assumption')).not.toContain('passages')
+    expect(said()).toContain('The project already has a point about the same passages: OP-4.')
   })
 
   test('every word of the form is there; the tabs of one kind leave out the states it never has', () => {

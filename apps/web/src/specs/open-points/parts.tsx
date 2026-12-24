@@ -168,7 +168,7 @@ export function useLinkWords() {
 }
 
 /** What a point that is there already is about, when it is not about the same passages. */
-const EXISTS_KEYS = { rule: 'specs.openPoints.errors.existsRule', oddity: 'specs.oddities.errors.exists' } as const
+const EXISTS_KEYS = { assumption: 'specs.openPoints.errors.existsAssumption', rule: 'specs.openPoints.errors.existsRule', oddity: 'specs.oddities.errors.exists' } as const
 
 /** A refusal; someone's change meanwhile, and the point that is there already with a way to it. */
 export function PointProblemNotice({ problem, at, onAddAnyway, busy = false, about }: { problem: PointProblem | null; about?: keyof typeof EXISTS_KEYS; at: Pick<Place, 'orgSlug' | 'projectKey'>; onAddAnyway?: () => void; busy?: boolean }) {
