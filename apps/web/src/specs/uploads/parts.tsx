@@ -135,6 +135,12 @@ function UploadDialog({ first, name, onClose, onSend }: { first: boolean; name?:
   )
 }
 
+/** How much of the file (0 to 100) has arrived, in words. */
+export function SendingLine({ file, percent }: { file: string; percent: number }) {
+  const { t } = useTranslation()
+  return <p role="status" className="text-label-sm wrap-anywhere" data-upload-progress={percent}>{t(percent < 100 ? 'specs.uploads.progress.sending' : 'specs.uploads.progress.finishing', { file, percent: formatPercent(percent) })}</p>
+}
+
 /**
  * The button that asks for a file and sends it: new code of the project, or the next version of an upload. One at a time;
  * the person can stop it, and leaving the page stops it, which the browser asks about first.
@@ -200,7 +206,7 @@ export function UploadCode({ to, item, client, label, name, primary = false, wai
     <div className="flex min-w-0 flex-col items-start gap-2" data-upload-code="">
       {progress ? (
         <div className="flex w-full min-w-0 max-w-xl flex-col gap-2">
-          <p role="status" className="text-label-sm wrap-anywhere" data-upload-progress={progress.percent}>{t(progress.percent < 100 ? 'specs.uploads.progress.sending' : 'specs.uploads.progress.finishing', { file: progress.file, percent: formatPercent(progress.percent / 100) })}</p>
+          <SendingLine {...progress} />
           <div className="flex min-w-0 items-center gap-3">
             <progress max={100} value={progress.percent} aria-label={t('specs.uploads.progress.label', { file: progress.file })} className="h-2 min-w-0 flex-1 accent-accent-solid" />
             <SecondaryButton onClick={() => {

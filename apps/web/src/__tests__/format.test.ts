@@ -148,7 +148,7 @@ describe('formatBytes', () => {
     for (const size of sizes) {
       const [number, unit] = desktopFormatBytes(size).split(' ')
       // The same number, grouped as the language groups it ("1,023")
-      expect(formatBytes(size, { locale: 'en' }).replaceAll(',', ''), `${size} bytes`).toBe(`${number} ${unitOf[unit!]}`)
+      expect(formatBytes(size, { locale: 'en' }).replaceAll(',', ''), `${size} bytes`).toBe(`${number} ${unit === 'B' && size !== 1 ? 'bytes' : unitOf[unit!]}`)
     }
   })
 

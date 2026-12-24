@@ -27,7 +27,7 @@ import {
   uploadsOf,
   versionOfTag,
 } from '../model'
-import { PendingCode, UploadFacts } from '../parts'
+import { PendingCode, SendingLine, UploadFacts } from '../parts'
 import { PART_RETRIES_MS, uploadCode, UploadPickError } from '../upload'
 
 const words = enWords as Record<string, string>
@@ -192,6 +192,11 @@ describe('sending it', () => {
 })
 
 describe('words', () => {
+  test('how much has arrived, as the percentage it is', () => {
+    expect(render(<SendingLine file="shop.zip" percent={42} />)).toContain('42%')
+    expect(render(<SendingLine file="shop.zip" percent={100} />)).toContain('shop.zip is uploaded')
+  })
+
   test('every failure an archive can have, every reason a file is left out and every refusal has its own sentence', () => {
     const ofExports = ['not_an_export', 'newer_version', 'damaged', 'too_many_objects', 'archive_files', 'other_database', 'upload_rejected']
     const keys = [...CODE_IMPORT_FAILURES.filter((f) => !ofExports.includes(f)).map((f) => failureWords(f).key), ...CODE_LEFT_OUT_REASONS.map((r) => LEFT_OUT_KEYS[r]), ...Object.values(UPLOAD_PICK_KEYS)]

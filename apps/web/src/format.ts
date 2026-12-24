@@ -172,14 +172,14 @@ export function formatMoney(amountMinor: number, currency: string, options: Pick
 const BYTE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte'] as const
 
 /**
- * A size in the person's language: "512 byte", "1.5 kB", "3.0 MB", "1.2 GB". The same 1,024 steps and digits as the
+ * A size in the person's language: "512 bytes", "1.5 kB", "3.0 MB", "1.2 GB". The same 1,024 steps and digits as the
  * desktop's `formatBytes` (`packages/shared/src/utils/binary-detection.ts`, which the web app cannot import: it reads
  * `fs`), so a size reads the same in both; only the unit's name comes from `Intl`.
  */
 export function formatBytes(bytes: number, options: Pick<FormatOptions, 'locale'> = {}): string {
   const i = bytes > 0 ? Math.min(BYTE_UNITS.length - 1, Math.max(0, Math.floor(Math.log(bytes) / Math.log(1024)))) : 0
   const digits = i > 0 ? 1 : 0
-  return numberFormat(options.locale ?? activeLanguage(), { style: 'unit', unit: BYTE_UNITS[i], unitDisplay: 'short', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(bytes / 1024 ** i)
+  return numberFormat(options.locale ?? activeLanguage(), { style: 'unit', unit: BYTE_UNITS[i], unitDisplay: i > 0 ? 'short' : 'long', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(bytes / 1024 ** i)
 }
 
 /** Names joined as the person's language joins a list: "Acme, Globex and Initech" (`disjunction`: "… or Initech"). */
