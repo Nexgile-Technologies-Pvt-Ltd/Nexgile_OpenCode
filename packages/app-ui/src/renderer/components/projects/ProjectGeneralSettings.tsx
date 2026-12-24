@@ -55,6 +55,8 @@ export function ProjectGeneralSettings({ workspaceId, project }: { workspaceId: 
     const before = shown.current
     const saved = savedFields(patch)
     shown.current = saved
+    // An emptied name keeps the one it had: the field says so, instead of staying blank under "saved"
+    setEdit(prev => prev.name.trim() ? prev : { ...prev, name: saved.name })
     setSaving(true)
     try {
       await window.electronAPI.updateProject(workspaceId, project.config.slug, patch)
