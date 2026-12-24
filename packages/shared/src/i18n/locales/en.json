@@ -1842,6 +1842,7 @@
   "chatContext.failed": "Couldn't add {{token}}: {{error}}",
   "chatContext.folder": "a folder and its files",
   "chatContext.gitDiff": "uncommitted git changes",
+  "chatContext.notAdded": "{{token}} not added",
   "chatContext.repository": "overview of the repository",
   "chatContext.url": "a web page",
   "chatInput.placeholder.describeTask": "Describe a task or ask a question",

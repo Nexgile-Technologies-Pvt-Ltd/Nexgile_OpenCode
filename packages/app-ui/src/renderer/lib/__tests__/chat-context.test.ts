@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import { setupI18n } from '@nexgile/shared/i18n'
 import {
   addPendingContext,
   buildMessageWithContext,
@@ -12,6 +13,8 @@ import {
   withoutIgnoredFiles,
   type ChatContextItem,
 } from '../chat-context'
+
+setupI18n()
 
 const item = (over: Partial<ChatContextItem> = {}): ChatContextItem => ({
   id: 'i1', provider: 'code', label: 'a.ts:2-3', body: 'const x = 1', attrs: { file: '/w/a.ts', lines: '2-3', language: 'typescript' }, ...over,
@@ -45,7 +48,9 @@ describe('chat context', () => {
     addPendingContext('s1', item({ id: 'pending2', label: 'b.ts:1' }))
     removePendingContext('s1', 'pending2')
     const result = await expandChatContext('s1', 'use #testa and #testb')
-    expect(result.badges.map(b => b.label)).toEqual(['a.ts:2-3', 'A'])
+    expect(result.badges.map(b => b.label)).toEqual(['a.ts:2-3', 'A', '#testb not added'])
+    // The model is told, or it answers about something else it finds
+    expect(result.message).toContain('#testb is not part of this message: there was nothing to add.')
     expect(result.empty).toEqual(['testb'])
     expect(getPendingContexts('s1')).toEqual([])
     offA()
@@ -96,7 +101,8 @@ describe('chat context', () => {
       })
       const result = await expandChatContext('s2', 'read #testurl a.dev and #testurl bad.dev, plus #testurl')
       expect(seen).toEqual(['a.dev', 'bad.dev'])
-      expect(result.badges.map(b => b.label)).toEqual(['a.dev'])
+      expect(result.badges.map(b => b.label)).toEqual(['a.dev', '#testurl not added', '#testurl bad.dev not added'])
+      expect(result.message).toContain('#testurl bad.dev is not part of this message: answered 404.')
       expect(result.failed).toEqual([{ token: '#testurl bad.dev', error: 'answered 404' }])
       expect(result.empty).toEqual(['testurl'])
       offUrl()
@@ -116,7 +122,7 @@ describe('chat context', () => {
       })
       expect(asked).toEqual([['/w/secret/key.txt', '/w/src/app.ts']])
       expect(result.items.map(i => i.id)).toEqual(['c', 't'])
-      expect(result.failed).toEqual([{ token: '#current', error: 'key.txt is excluded by .nexgileignore (pattern secret/**), so it was not added. Files the agent ignore files exclude are never sent to the model.' }])
+      expect(result.failed).toEqual([{ token: '#current', error: 'key.txt is excluded by .nexgileignore (pattern secret/**), so it was not added. Files the agent ignore files exclude are never sent to the model.', forModel: 'the agent ignore files exclude that file' }])
     })
 
     it('drops file items when the check fails (a file that was not checked is not sent)', async () => {
@@ -128,8 +134,10 @@ describe('chat context', () => {
     it('expandChatContext leaves an excluded pending selection out of the message', async () => {
       addPendingContext('s-ignore', secret)
       const result = await expandChatContext('s-ignore', 'What is this?', async ({ paths }) => paths.map(() => ({ source: '.nexgileignore', pattern: 'secret/**' })))
-      expect(result.message).toBe('What is this?')
-      expect(result.message).not.toContain('QA-SECRET')
+      expect(result.message).toStartWith('What is this?\n\n<context provider="current" missing="true">')
+      expect(result.message).toContain('#current is not part of this message: the agent ignore files exclude that file.')
+      // Neither what is in the file, nor its name, nor the rule that hides it
+      for (const hidden of ['QA-SECRET', 'key.txt', 'secret']) expect(result.message).not.toContain(hidden)
       expect(result.failed).toHaveLength(1)
     })
   })

@@ -15,6 +15,7 @@
 
 import { useSyncExternalStore } from 'react'
 import type { ContentBadge } from '@nexgile/core/types'
+import { i18n } from '@nexgile/shared/i18n'
 import { formatIgnoredContextMessage, type ChatContextIgnoredFile } from '@nexgile/shared/protocol'
 
 /** Asks the main process which files the agent ignore files exclude; null where it cannot be asked. */
@@ -35,7 +36,7 @@ export async function withoutIgnoredFiles(
   sessionId: string,
   items: ChatContextItem[],
   checker: ContextFileChecker | null = defaultFileChecker(),
-): Promise<{ items: ChatContextItem[]; failed: { token: string; error: string }[] }> {
+): Promise<{ items: ChatContextItem[]; failed: ChatContextFailure[] }> {
   const fileItems = items.filter(item => typeof item.attrs?.file === 'string' && item.attrs.file)
   if (fileItems.length === 0 || !checker) return { items, failed: [] }
   const paths = [...new Set(fileItems.map(item => item.attrs!.file!))]
@@ -46,7 +47,7 @@ export async function withoutIgnoredFiles(
   } catch (error) {
     checkError = error instanceof Error ? error.message : String(error)
   }
-  const failed: { token: string; error: string }[] = []
+  const failed: ChatContextFailure[] = []
   const kept = items.filter(item => {
     const file = item.attrs?.file
     if (!file) return true
@@ -57,6 +58,8 @@ export async function withoutIgnoredFiles(
       error: match
         ? formatIgnoredContextMessage(item.label, match)
         : `the agent ignore files could not be checked (${checkError ?? 'no answer'}), so it was not added`,
+      // The file's name and the rule that hides it are the person's to know
+      ...(match ? { forModel: 'the agent ignore files exclude that file' } : {}),
     })
     return false
   })
@@ -73,6 +76,14 @@ export interface ChatContextItem {
   body: string
   /** Extra attributes on the `<context>` tag (file path, line range, language…) */
   attrs?: Record<string, string>
+}
+
+/** A `#token` that could not be added, with why. */
+export interface ChatContextFailure {
+  token: string
+  error: string
+  /** What the model is told of it, when that is less than `error` */
+  forModel?: string
 }
 
 /** What a provider gets when it resolves one `#token` use. */
@@ -306,17 +317,18 @@ export function buildMessageWithContext(message: string, items: ChatContextItem[
  * Everything a session's next message should carry: its pending items plus whatever its
  * `#tokens` resolve to. Tokens whose provider has nothing to give are reported in `empty`
  * (e.g. `#code` with no selection, `#url` with no link) and tokens that failed in `failed`
- * with the reason, so the caller can tell the user.
+ * with the reason, so the caller can tell the user. The message says so too: a model that is
+ * not told answers about another file it finds, and the transcript shows what went out without it.
  */
 export async function expandChatContext(sessionId: string, message: string, fileChecker?: ContextFileChecker | null): Promise<{
   message: string
   badges: ContentBadge[]
   empty: string[]
-  failed: { token: string; error: string }[]
+  failed: ChatContextFailure[]
 }> {
   const items = takePendingContexts(sessionId)
   const empty: string[] = []
-  const failed: { token: string; error: string }[] = []
+  const failed: ChatContextFailure[] = []
   const uses = findContextTokenUses(message)
   // Resolve in parallel (git, network and disk lookups), keep message order.
   const results = await Promise.all(uses.map(async (use) => {
@@ -336,7 +348,21 @@ export async function expandChatContext(sessionId: string, message: string, file
   }
   const checked = await withoutIgnoredFiles(sessionId, items, fileChecker === undefined ? defaultFileChecker() : fileChecker)
   failed.push(...checked.failed)
-  return { ...buildMessageWithContext(message, checked.items), empty, failed }
+  const missing = [
+    ...empty.map(id => notAdded(`#${id}`, 'there was nothing to add')),
+    ...failed.map(failure => notAdded(failure.token, failure.forModel ?? failure.error)),
+  ]
+  return { ...buildMessageWithContext(message, [...checked.items, ...missing]), empty, failed }
+}
+
+function notAdded(token: string, reason: string): ChatContextItem {
+  return {
+    id: newContextItemId(),
+    provider: token.slice(1).split(/\s/)[0]!,
+    label: i18n.t('chatContext.notAdded', { token }),
+    body: `${token} is not part of this message: ${reason}. Do not take something else for it: say that it is missing if the answer needs it.`,
+    attrs: { missing: 'true' },
+  }
 }
 
 let idCounter = 0
