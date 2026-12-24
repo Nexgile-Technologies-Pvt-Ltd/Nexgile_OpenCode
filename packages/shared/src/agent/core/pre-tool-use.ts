@@ -1588,6 +1588,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     plansFolderPath,
     dataFolderPath,
     allowedWritePaths: permissionsConfigCache.getMergedConfig(permissionsContext).allowedWritePaths ?? [],
+    readableFolders: folderAccess?.read,
   });
   if (scope && !permissionManager.isCommandWhitelisted(folderScopeRememberKey(scope))) {
     if (effectivePermissionMode === 'safe' && !planAsks) {

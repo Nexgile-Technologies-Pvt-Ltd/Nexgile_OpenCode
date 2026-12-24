@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { FolderCheck, FolderGit2, FolderLock, FolderX } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { mayChangeFolder } from '@nexgile/shared/threads/folders'
 import type { ProjectChatEntry, ThreadRecord } from '@nexgile/shared/threads/types'
 
 /** The request waiting on the person, with its three answers. */
@@ -104,7 +105,7 @@ export function ThreadFolderGrants({ thread }: { thread: ThreadRecord }) {
   )
 }
 
-/** The other repositories it works in (a worktree and branch in each) and the folders it may read. */
+/** The other repositories it works in (a worktree and branch in each) and the folders it may read or change. */
 export function ThreadFoldersLine({ thread }: { thread: ThreadRecord }) {
   const { t } = useTranslation()
   const repos = thread.repos ?? []
@@ -121,7 +122,7 @@ export function ThreadFoldersLine({ thread }: { thread: ThreadRecord }) {
       {reads.map(folder => (
         <span key={folder} className="flex min-w-0 items-center gap-1 text-label-sm text-tertiary" data-testid="thread-read-folder" data-folder={folder}>
           <FolderCheck className="size-3 shrink-0" aria-hidden="true" />
-          <span className="truncate">{t('threads.folders.canRead', { folder })}</span>
+          <span className="truncate">{t(mayChangeFolder(thread, folder) ? 'threads.folders.canChange' : 'threads.folders.canRead', { folder })}</span>
         </span>
       ))}
     </div>

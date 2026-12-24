@@ -19,7 +19,7 @@ import { getThreadBranches, getThreadFolderAccess, getThreadReportCallbacks } fr
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
-import { normalFolder, threadFolderRefusal } from '@nexgile/shared/threads/folders'
+import { mayChangeFolder, normalFolder, threadFolderRefusal } from '@nexgile/shared/threads/folders'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
@@ -81,6 +81,8 @@ class FakeGitHub {
 class FakeSessions {
   readonly created: Array<CreateSessionOptions & { id: string }> = []
   readonly sent = new Map<string, string[]>()
+  /** Each session's extra folders. */
+  readonly extra = new Map<string, string[]>()
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
   readonly api = {
     createSession: async (_ws: string, options?: CreateSessionOptions) => {
@@ -96,6 +98,8 @@ class FakeSessions {
     onSessionActivity: () => () => {},
     cancelProcessing: async () => {},
     isWaitingForPerson: () => false,
+    getSessionSnapshot: (sessionId: string) => ({ id: sessionId, additionalDirectories: this.extra.get(sessionId) }),
+    setSessionAdditionalDirectories: (sessionId: string, dirs: string[]) => { this.extra.set(sessionId, dirs); return dirs },
   } as unknown as ThreadRunnerSessions
   end(sessionId: string, finalText = 'Done.') {
     for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason: 'complete', finalText })
@@ -363,6 +367,27 @@ describe('a thread that asks for another folder', () => {
     expect(denied.folderGrants?.map(g => g.access)).toEqual(['change', 'denied'])
     expect(getThreadFolderAccess(sessionId)!.closed).toEqual([normalFolder(join(dir, 'notes'))])
     expect(sessions.last(sessionId)).toContain(`The person did not allow ${normalFolder(join(dir, 'notes'))}`)
+  })
+
+  /** The card said "Changes allowed in …", and the thread's first edit there asked the person again. */
+  it('Allow changes in a folder that is no repository makes it one of the session\'s folders; Allow reading does not', async () => {
+    const { project, thread, callbacks } = await startOne()
+    const sessionId = thread.sessionId!
+    const notes = join(dir, 'notes')
+    const answer = async (access: 'read' | 'change', given: 'read' | 'change') => {
+      await callbacks.requestFolder!({ path: notes, reason: 'The minutes go there.', access })
+      sessions.end(sessionId)
+      await runner.answerFolderRequest('ws', project.id, thread.id, get(project.slug, thread.id).folderRequest!.id, given)
+      return get(project.slug, thread.id)
+    }
+    expect(mayChangeFolder(await answer('change', 'read'), notes)).toBe(false)
+    expect(sessions.extra.get(sessionId)).toBeUndefined()
+
+    const changed = await answer('change', 'change')
+    expect(sessions.extra.get(sessionId)).toEqual([normalFolder(notes)])
+    expect(changed.repos ?? []).toEqual([])
+    expect(mayChangeFolder(changed, notes)).toBe(true)
+    expect(sessions.last(sessionId)).toContain(`The person allowed changes in ${normalFolder(notes)}. You may read, search and edit files there`)
   })
 
   it('refuses a folder it works in, one around its own, and one that is not there', async () => {

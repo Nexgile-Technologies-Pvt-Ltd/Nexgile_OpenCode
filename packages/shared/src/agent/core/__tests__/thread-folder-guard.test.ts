@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
 import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts';
@@ -72,6 +72,16 @@ describe('a thread reads only its own folders and those it was given', () => {
     setThreadFolderAccess(THREAD, { own: [project], read: [lib], closed: [], always: [configDir] });
     expect(runPreToolUseChecks(ctx(THREAD, 'Read', { file_path: join(lib, 'index.ts') })).type).not.toBe('block');
     expect(getThreadFolderAccess(THREAD)?.read).toEqual([lib]);
+  });
+
+  /** The folder check of every session asked once more for what the person had allowed the thread, in their home folder. */
+  it('does not ask again for a read in a folder it was allowed to read, and asks for a write there', () => {
+    const notes = join(homedir(), 'folder-guard-notes');
+    setThreadFolderAccess(THREAD, { own: [project], read: [notes], closed: [], always: [configDir] });
+    const type = (tool: string, input: Record<string, unknown>) => runPreToolUseChecks(ctx(THREAD, tool, input)).type;
+    expect(type('Read', { file_path: join(notes, 'plan.md') })).not.toBe('prompt');
+    expect(type('Read', { file_path: join(notes, 'plan.md') })).not.toBe('block');
+    expect(type('Write', { file_path: join(notes, 'plan.md'), content: 'x' })).toBe('prompt');
   });
 
   it('reads in its own folder, by full or relative path, and never outside without asking', () => {

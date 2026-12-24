@@ -29782,6 +29782,7 @@
   "threads.folders.askChange": "Asks to change {{path}}",
   "threads.folders.askRead": "Asks to read {{path}}",
   "threads.folders.branch": "Branch {{branch}}",
+  "threads.folders.canChange": "Can change {{folder}}",
   "threads.folders.canRead": "Can read {{folder}}",
   "threads.folders.changeHintGit": "It gets a worktree and branch of its own in this repository, with its own pull request.",
   "threads.folders.deny": "Deny",

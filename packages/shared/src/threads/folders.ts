@@ -10,7 +10,8 @@
  *   waits on the person (Needs you). Before **Allow**, the thread may not read, list or search that
  *   folder (`threadFolderRefusal`), nor anything outside its own folders and those it was given.
  *   **Allow reading** adds it to `readFolders`; **Allow changes** gives a worktree and branch in
- *   that repository (a git repository, to a thread in a worktree), as for several repositories;
+ *   that repository (a git repository, to a thread in a worktree), as for several repositories,
+ *   and otherwise makes the folder itself one of the thread's session's folders;
  *   **Deny** gives nothing. Only the person answers.
  *
  * Browser-safe: paths are handled as strings (POSIX and Windows separators).
@@ -106,6 +107,12 @@ export function threadRepositories(paths: readonly string[], projectFolder: stri
   if (others.length === 0) return { repoFolders: [] }
   if (isRepo(top)) return { repoFolders: others }
   return { folder: others[0], repoFolders: others.slice(1) }
+}
+
+/** Whether the person last allowed changes in this folder itself, not in a worktree of its repository. */
+export function mayChangeFolder(thread: Pick<ThreadRecord, 'folderGrants'>, folder: string): boolean {
+  const last = (thread.folderGrants ?? []).filter(grant => normalFolder(grant.path) === normalFolder(folder)).at(-1)
+  return last?.access === 'change' && !last.worktree
 }
 
 /**
@@ -210,7 +217,7 @@ export function folderAnswerText(request: Pick<ThreadFolderRequest, 'path'>, ans
     ].join('\n\n')
   }
   if (answer === 'change') {
-    return `The person allowed changes in ${request.path}. You may read, list and search files there, and edit them; each edit and command there may still ask, as outside your own folder. Carry on with your task.`
+    return `The person allowed changes in ${request.path}. You may read, search and edit files there by their full path and run commands there, as in your own folder. It is the folder itself, not a copy: change only what your task needs. Carry on with your task.`
   }
   return `The person did not allow ${request.path}. Carry on without it, and say in your report what you could not reach.`
 }

@@ -180,7 +180,7 @@ import {
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
-> & Partial<Pick<ISessionManager, 'lockSessionMode' | 'releaseSessionAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal'>>
+> & Partial<Pick<ISessionManager, 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
 /** ART-49: what an Ask to change adds to the person's message to a thread. */
@@ -3484,8 +3484,8 @@ export class ThreadRunner {
    * The person's answer to a thread's folder request (only the person answers: this is reached
    * from the project page alone). **Allow reading** lets it read the folder; **Allow changes**
    * gives a thread in a worktree a worktree and branch of its own in that repository (another
-   * folder may be read, and edited as any folder outside its own); **Deny** gives nothing. The
-   * thread is told and goes on.
+   * folder is worked in itself: it becomes one of its session's folders, so its edits and commands
+   * there ask no more than in its own); **Deny** gives nothing. The thread is told and goes on.
    */
   async answerFolderRequest(workspaceId: string, projectIdOrSlug: string, threadId: string, requestId: string, answer: FolderAnswer): Promise<ThreadRecord> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
@@ -3517,6 +3517,7 @@ export class ThreadRunner {
     appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'folder_answer', threadId, folder: request.path, detail: access })
     this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} ${access === 'denied' ? 'was denied' : `may ${access}`} ${request.path}`)
     if (saved.sessionId) this.fenceFolders(saved.sessionId, project, saved)
+    if (saved.sessionId && answer === 'change' && !repo) this.openToChanges(saved.sessionId, config.slug, threadId, request.path)
     this.host.changed(workspaceId, config.id)
     if (saved.sessionId) {
       const text = folderAnswerText(request, answer, given)
@@ -3532,6 +3533,20 @@ export class ThreadRunner {
       }
     }
     return this.threadOf(project, threadId)
+  }
+
+  /**
+   * Makes a folder the person allowed changes in one of the session's folders, as Add folder does: the folder check,
+   * the sandbox and auto mode take it from there. Without it the first edit asked once more, as outside every folder.
+   */
+  private openToChanges(sessionId: string, slug: string, threadId: string, folder: string): void {
+    const { sessions } = this.host
+    try {
+      const now = sessions.getSessionSnapshot?.(sessionId)?.additionalDirectories ?? []
+      sessions.setSessionAdditionalDirectories?.(sessionId, [...now, folder])
+    } catch (error) {
+      this.host.log?.warn(`[threads] ${slug}: could not add ${folder} to thread ${threadId}: ${error instanceof Error ? error.message : String(error)}`)
+    }
   }
 
   // ─── Limits, Pause and moved chats (THR-24) ───────────────────────────────

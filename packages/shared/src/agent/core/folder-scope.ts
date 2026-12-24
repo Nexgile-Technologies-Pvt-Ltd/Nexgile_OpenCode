@@ -52,6 +52,8 @@ export interface FolderScopeContext {
   dataFolderPath?: string;
   /** `allowedWritePaths` from permissions.json (globs): writes there are in scope. */
   allowedWritePaths?: string[];
+  /** Folders the person allowed this session to read (a thread's **Allow reading**): reads there are in scope. */
+  readableFolders?: readonly string[];
 }
 
 export interface FolderScopeViolation {
@@ -190,6 +192,7 @@ export function isInFolderScope(absPath: string, access: ScopeAccess, ctx: Folde
   // refused wcag-audit's SKILL.md, so the agent worked without the skill (found in the app)
   const builtinSkills = builtinSkillsDir();
   const readable = [
+    ...(ctx.readableFolders ?? []),
     resolve(homedir(), '.agents', 'skills'),
     resolve(homedir(), DEFAULT_CONFIG_DIR_NAME, 'docs'),
     ...(builtinSkills ? [builtinSkills] : []),
