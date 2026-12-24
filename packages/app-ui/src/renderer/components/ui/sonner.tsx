@@ -4,6 +4,7 @@ import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react"
 import { Spinner } from "@nexgile/ui"
 import { useTheme } from "@/context/ThemeContext"
+import { ROOM_UNDER_DIALOG, TOAST_BOTTOM, TOAST_INSET, toastBottomOver } from "@/lib/toast-place"
 
 /** Compact layout (≤ 767px): toasts move to the top because the composer owns the bottom. */
 const COMPACT_QUERY = "(max-width: 767px)"
@@ -42,17 +43,22 @@ export function useToastAnchor(left: number | null, paneWidth: number | null = n
   }, [left, paneWidth])
 }
 
-/** Room a toast needs under an open dialog (its height and the gaps around it), in px. */
-const ROOM_UNDER_DIALOG = 88
+/** The px of a length on the document's root, or `fallback` where the shell published none. */
+function rootLength(name: string, fallback: number): number {
+  const value = Number.parseFloat(document.documentElement.style.getPropertyValue(name))
+  return Number.isFinite(value) ? value : fallback
+}
 
 /**
  * With a dialog open (Settings, a confirmation, New project…) the content card's corner is under
  * the dialog's overlay, and a toast there sat across the dialog's edge. Toasts then center on the
  * dialog (dialogs are centered in the window): under it when there is room, else just inside its
- * lower edge. Returns the toasts' distance from the window's bottom, or null with no dialog open.
+ * lower edge. Returns the toasts' distance from the window's bottom, over the dialog (null with no dialog open) and in
+ * the content card's corner (`toastBottomOver`).
  */
-function useDialogToastBottom(): number | null {
+function useToastBottom(): { dialog: number | null; card: number } {
   const [bottom, setBottom] = useState<number | null>(null)
+  const [card, setCard] = useState(TOAST_BOTTOM)
   useEffect(() => {
     let frame = 0
     let watched: Element | null = null
@@ -68,6 +74,12 @@ function useDialogToastBottom(): number | null {
       }
       if (!dialog) {
         setBottom(null)
+        // Measured only while there is a toast to place: an answer that streams in changes the page on every frame
+        if (document.querySelector('[data-sonner-toast]')) setCard(toastBottomOver(
+          [...document.querySelectorAll('[data-message-box]')].map(box => box.getBoundingClientRect()),
+          { left: rootLength(ANCHOR_LEFT_VAR, 0) + TOAST_INSET, width: Math.min(356, rootLength(ANCHOR_WIDTH_VAR, 376) - 20) },
+          window.innerHeight,
+        ))
         return
       }
       const below = window.innerHeight - dialog.getBoundingClientRect().bottom
@@ -90,13 +102,13 @@ function useDialogToastBottom(): number | null {
       document.removeEventListener("animationend", schedule, true)
     }
   }, [])
-  return bottom
+  return { dialog: bottom, card }
 }
 
 /**
  * Toasts (design spec D10, §7.10): bottom-left of the content card on desktop, inside its first
- * pane — clear of the sidebar and of the composer — and top-center in compact; with a dialog open,
- * centered on the dialog (`useDialogToastBottom`); at most 3 visible; 5s by default. Status reads from the leading icon on the floating material. Materials
+ * pane — clear of the sidebar and of the message box — and top-center in compact; with a dialog open,
+ * centered on the dialog (`useToastBottom`); at most 3 visible; 5s by default. Status reads from the leading icon on the floating material. Materials
  * and motion live in index.css ([data-sonner-toast]).
  *
  * They are drawn in the page's body, next to the dialogs. In the web app `#root` is a layer of its own
@@ -105,7 +117,7 @@ function useDialogToastBottom(): number | null {
 const Toaster = ({ ...props }: ToasterProps) => {
   const { resolvedMode } = useTheme()
   const compact = useSyncExternalStore(subscribeCompact, getCompact, () => false)
-  const dialogBottom = useDialogToastBottom()
+  const { dialog: dialogBottom, card: cardBottom } = useToastBottom()
   const overDialog = !compact && dialogBottom !== null
 
   return createPortal(
@@ -113,7 +125,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       theme={resolvedMode as ToasterProps["theme"]}
       position={compact ? "top-center" : overDialog ? "bottom-center" : "bottom-left"}
       // 10px inside the card's bottom-left corner (the card ends 6px above the window edge); over a dialog, centered on it
-      offset={compact ? undefined : overDialog ? { bottom: dialogBottom } : { left: `calc(var(${ANCHOR_LEFT_VAR}, 0px) + 10px)`, bottom: 16 }}
+      offset={compact ? undefined : overDialog ? { bottom: dialogBottom } : { left: `calc(var(${ANCHOR_LEFT_VAR}, 0px) + ${TOAST_INSET}px)`, bottom: cardBottom }}
       swipeDirections={compact ? ["top"] : overDialog ? ["bottom"] : ["left"]}
       visibleToasts={3}
       duration={5000}

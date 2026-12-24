@@ -37,7 +37,7 @@ export function ComposerCard({ leading, trailing, children, toolbarStart, toolba
 }) {
   return (
     <div className={className}>
-      <div className={cn(COMPOSER_CARD, active && COMPOSER_LIFT)}>
+      <div className={cn(COMPOSER_CARD, active && COMPOSER_LIFT)} data-message-box="">
         {leading && <div className={COMPOSER_CARD_EDGE}>{leading}</div>}
         {/* Without "+", the words start where the chat's would (14px in) */}
         <div className={cn('min-w-0 flex-1 overflow-hidden rounded-r-2xl', !leading && 'pl-0.5', trailing && '[&>textarea]:pr-16')}>{children}</div>

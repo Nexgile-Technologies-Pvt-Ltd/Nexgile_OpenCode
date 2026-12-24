@@ -24,9 +24,10 @@ export function ImageSupportWarningBanner({
 }: ImageSupportWarningBannerProps) {
   const { t } = useTranslation()
   return (
-    <div className="mx-1.5 mt-1.5 flex items-center gap-2 rounded-lg bg-info-tint px-3 py-2 text-label-sm text-secondary">
+    <div className="mx-1.5 mt-1.5 flex flex-wrap items-center gap-x-2 rounded-lg bg-info-tint px-3 py-2 text-label-sm text-secondary">
       <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-info" />
-      <span className="flex-1 min-w-0">
+      {/* In a narrow message box the button goes to a line of its own, not the words into a column of one word each */}
+      <span className="min-w-[min(100%,14rem)] flex-1">
         {t('chat.imageWarning.title', { modelName })}
       </span>
       <button

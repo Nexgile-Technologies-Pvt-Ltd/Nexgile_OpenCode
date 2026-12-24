@@ -29881,6 +29881,8 @@
   "toast.attachmentEmptyDescription": "There is nothing in the file that could be sent.",
   "toast.attachmentTooLarge": "“{{name}}” is too large to send",
   "toast.attachmentTooLargeDescription": "It is {{size}}. Files can be up to {{limit}} here.",
+  "toast.attachmentUnreadable": "“{{name}}” could not be read, so it was not added",
+  "toast.attachmentUnreadableDescription": "It may have been moved, renamed or deleted since you chose it, or it is a folder. Choose it again.",
   "toast.attachmentsTooLarge": "Attachments are too large to send together",
   "toast.attachmentsTooLargeDescription": "They add up to {{size}}; one message can carry up to {{limit}}. Remove some, or send them in separate messages.",
   "toast.cannotRemoveActiveWorkspace": "Cannot remove the active workspace",

@@ -78,6 +78,7 @@ import { coerceInputText } from '@/lib/input-text'
 import { applySmartTypography } from '@/lib/smart-typography'
 import { AttachmentPreview } from '../AttachmentPreview'
 import { ImageSupportWarningBanner } from './ImageSupportWarningBanner'
+import { takeFile } from './take-file'
 import { FolderTrustBanner } from './FolderTrustBanner'
 import { useTrustFolder } from '@/hooks/useTrustFolder'
 import { HookReviewBanner } from './HookReviewBanner'
@@ -854,20 +855,7 @@ export function FreeFormInput({
       })
 
       for (let i = 0; i < files.length; i++) {
-        const file = files[i]!
-        if (refuseUnsendableAttachment({ name: fileNames[i]!, size: file.size, type: file.type.startsWith('image/') ? 'image' : undefined })) {
-          setLoadingCount(prev => prev - 1)
-          continue
-        }
-        try {
-          const attachment = await readFileAsAttachment(file, fileNames[i])
-          if (attachment) {
-            setAttachments(prev => [...prev, attachment])
-          }
-        } catch (error) {
-          console.error('[FreeFormInput] Failed to process pasted file:', error)
-        }
-        setLoadingCount(prev => prev - 1)
+        await processFileAttachment(files[i]!, fileNames[i])
       }
 
       // Focus the input after adding attachments
@@ -1163,18 +1151,12 @@ export function FreeFormInput({
 
   // Shared helper: read a File, add as attachment, decrement loading count
   const processFileAttachment = async (file: File, overrideName?: string) => {
-    if (refuseUnsendableAttachment({ name: overrideName || file.name, size: file.size, type: file.type.startsWith('image/') ? 'image' : undefined })) {
-      setLoadingCount(prev => prev - 1)
-      return
-    }
-    try {
-      const attachment = await readFileAsAttachment(file, overrideName)
-      if (attachment) {
-        setAttachments(prev => [...prev, attachment])
-      }
-    } catch (error) {
-      console.error('[FreeFormInput] Failed to read file:', error)
-    }
+    await takeFile(file, overrideName || file.name, {
+      refuse: refuseUnsendableAttachment,
+      read: readFileAsAttachment,
+      add: attachment => setAttachments(prev => [...prev, attachment]),
+      unreadable: name => toast.error(t('toast.attachmentUnreadable', { name }), { description: t('toast.attachmentUnreadableDescription') }),
+    })
     setLoadingCount(prev => prev - 1)
   }
 
@@ -2219,6 +2201,7 @@ export function FreeFormInput({
           className={detachedToolbar
             ? cn(COMPOSER_CARD, isFocusedPanel && COMPOSER_LIFT)
             : 'contents'}
+          data-message-box={detachedToolbar ? '' : undefined}
         >
         {detachedToolbar && <div className={COMPOSER_CARD_EDGE}>{attachButton}</div>}
         {/* The desktop scroller spans through the action column to the card edge. */}
