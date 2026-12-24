@@ -350,7 +350,7 @@ describe('New skill', () => {
     const check = (over: Partial<{ title: string; name: string; description: string }>) => checkNewSkill({ title: 'Write API errors', name: 'write-api-errors', description: '', ...over }).map((f) => `${f.field}:${f.key}`)
     expect(check({})).toEqual([])
     expect(check({ title: '  ' })).toEqual(['title:specs.productDocs.new.titleRequired'])
-    expect(check({ title: 'x'.repeat(201) })).toEqual(['title:specs.productDocs.new.titleRule'])
+    expect(check({ title: 'x'.repeat(201) })).toEqual(['title:specs.productDocs.new.titleTooLong'])
     expect(check({ title: 'two\nlines' })).toEqual(['title:specs.productDocs.new.titleRule'])
     expect(check({ name: '' })).toEqual(['name:specs.productDocs.new.nameRequired'])
     for (const bad of ['Write', '../x', '-x', 'x.md', 'a/b', 'a'.repeat(65), 'two words']) expect(check({ name: bad })).toEqual(['name:specs.productDocs.new.nameRule'])

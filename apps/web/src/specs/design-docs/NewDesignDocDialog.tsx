@@ -36,14 +36,15 @@ export const TEMPLATE_SCOPES = ['overview', 'service', 'module', 'decision'] as 
 
 type Field = 'name' | 'title' | 'exportPath' | 'scope'
 
-export function checkNewDesignDoc(values: NewDesignDocValues): Array<{ field: Field; key: string }> {
-  const faults: Array<{ field: Field; key: string }> = []
+export function checkNewDesignDoc(values: NewDesignDocValues): Array<{ field: Field; key: string; values?: Record<string, number> }> {
+  const faults: ReturnType<typeof checkNewDesignDoc> = []
   if (values.scope === 'category' && !values.categoryId) faults.push({ field: 'scope', key: 'specs.designDocs.new.categoryRequired' })
   if (!values.name) faults.push({ field: 'name', key: 'specs.productDocs.new.nameRequired' })
   else if (!PROJECT_DOC_NAME_PATTERN.test(values.name)) faults.push({ field: 'name', key: 'specs.productDocs.new.nameRule' })
   const title = values.title.trim()
   if (!title) faults.push({ field: 'title', key: 'specs.productDocs.new.titleRequired' })
-  else if (title.length > TITLE_MAX || /[\u0000-\u001f\u007f]/.test(title)) faults.push({ field: 'title', key: 'specs.productDocs.new.titleRule' })
+  else if (title.length > TITLE_MAX) faults.push({ field: 'title', key: 'specs.productDocs.new.titleTooLong', values: { max: TITLE_MAX } })
+  else if (/[\u0000-\u001f\u007f]/.test(title)) faults.push({ field: 'title', key: 'specs.productDocs.new.titleRule' })
   const path = values.exportPath.trim()
   if (path && !path.endsWith('.md')) faults.push({ field: 'exportPath', key: 'specs.designDocs.new.pathRule' })
   return faults
@@ -127,8 +128,8 @@ export function NewDesignDocDialog({ orgId, projectId, client, onClose, onCreate
   )
   const faults = touched ? checkNewDesignDoc(values) : []
   const errorOf = (field: Field) => {
-    const f = faults.find(x => x.field === field) ?? (refused?.field === field ? refused : undefined)
-    return f ? t(f.key) : null
+    const f: ReturnType<typeof checkNewDesignDoc>[number] | undefined = faults.find(x => x.field === field) ?? (refused?.field === field ? refused : undefined)
+    return f ? t(f.key, f.values) : null
   }
   const steeringRoot = repositories.find(r => r.id === values.repositoryId)?.steeringRoot ?? null
 

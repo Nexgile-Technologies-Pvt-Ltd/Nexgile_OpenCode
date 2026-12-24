@@ -74,14 +74,15 @@ export interface NewSkillValues {
 export type NewSkillField = 'title' | 'name' | 'description'
 
 /** What the New skill form lacks, field by field. */
-export function checkNewSkill(values: Pick<NewSkillValues, 'title' | 'name' | 'description'>): Array<{ field: NewSkillField; key: string }> {
-  const faults: Array<{ field: NewSkillField; key: string }> = []
+export function checkNewSkill(values: Pick<NewSkillValues, 'title' | 'name' | 'description'>): Array<{ field: NewSkillField; key: string; values?: Record<string, number> }> {
+  const faults: ReturnType<typeof checkNewSkill> = []
   const title = values.title.trim()
   if (!title) faults.push({ field: 'title', key: 'specs.productDocs.new.titleRequired' })
-  else if (title.length > TITLE_MAX || /[\u0000-\u001f\u007f]/.test(title)) faults.push({ field: 'title', key: 'specs.productDocs.new.titleRule' })
+  else if (title.length > TITLE_MAX) faults.push({ field: 'title', key: 'specs.productDocs.new.titleTooLong', values: { max: TITLE_MAX } })
+  else if (/[\u0000-\u001f\u007f]/.test(title)) faults.push({ field: 'title', key: 'specs.productDocs.new.titleRule' })
   if (!values.name) faults.push({ field: 'name', key: 'specs.productDocs.new.nameRequired' })
   else if (!PROJECT_DOC_NAME_PATTERN.test(values.name)) faults.push({ field: 'name', key: 'specs.productDocs.new.nameRule' })
-  if ([...values.description.trim()].length > SKILL_DESCRIPTION_MAX_CHARS) faults.push({ field: 'description', key: 'specs.skills.new.descriptionTooLong' })
+  if ([...values.description.trim()].length > SKILL_DESCRIPTION_MAX_CHARS) faults.push({ field: 'description', key: 'specs.skills.new.descriptionTooLong', values: { max: SKILL_DESCRIPTION_MAX_CHARS } })
   return faults
 }
 

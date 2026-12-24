@@ -386,7 +386,7 @@ export function RenameSkillDialog({ orgId, client, skill, onClose, onRenamed }: 
   const faults = touched ? checkNewSkill({ title, name, description: '' }) : []
   const titleFault = faults.find((f) => f.field === 'title')
   const nameFault = faults.find((f) => f.field === 'name')
-  const titleError = titleFault ? t(titleFault.key) : null
+  const titleError = titleFault ? t(titleFault.key, titleFault.values) : null
   const nameError = nameFault ? t(nameFault.key) : problem?.field === 'name' ? t(problem.key, problem.values) : null
   const formProblem = problem && problem.field !== 'name' ? problem : null
 

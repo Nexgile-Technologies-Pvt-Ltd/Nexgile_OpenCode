@@ -245,6 +245,9 @@ describe('design categories', () => {
     expect(newDesignDocBody(values({ scope: 'category', categoryId: CAT }))).toMatchObject({ kind: 'system_design', scope: 'category', categoryId: CAT })
     expect(newDesignDocBody(values({ scope: 'decision', categoryId: CAT }))).not.toHaveProperty('categoryId')
     expect(checkNewDesignDoc(values({ scope: 'decision' }))).toEqual([])
+    // a title that is too long says so, not that it needs one line
+    expect(checkNewDesignDoc(values({ title: 'x'.repeat(201) }))).toEqual([{ field: 'title', key: 'specs.productDocs.new.titleTooLong', values: { max: 200 } }])
+    expect(checkNewDesignDoc(values({ title: 'two\nlines' }))).toEqual([{ field: 'title', key: 'specs.productDocs.new.titleRule' }])
   })
 
   test('a refusal of the service is said under its field: the path that no export may write, a file of another document, a name that is taken', () => {
