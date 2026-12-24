@@ -2135,6 +2135,9 @@ export class ThreadRunner {
     if (thread.movedToFolderAt) throw new Error('This thread moved back to your folder as a chat. Write to it there.')
     let words = text.trim()
     if (!words) throw new Error('A message needs words.')
+    // THR-24: a paused project starts nothing, also not by the person's own words: they go back into the box, as in the
+    // project chat. One that has not started takes them: they wait in its task.
+    if (thread.sessionId) this.assertTakesWords(project)
     if (/^\/compact$/i.test(words)) {
       await this.compactChat(workspaceId, project, thread)
       return 'resumed'
@@ -3533,6 +3536,12 @@ export class ThreadRunner {
    */
   private isPaused(project: LoadedProject): boolean {
     return this.pausedFlag(project) || !!project.config.archivedAt
+  }
+
+  /** Refuses the person's words for a thread of a paused or archived project, with the project chat's own reason. */
+  assertTakesWords(project: LoadedProject): void {
+    if (this.pausedFlag(project)) throw new Error(`"${project.config.name}" is paused. Resume it to send messages.`)
+    if (project.config.archivedAt) throw new Error(`"${project.config.name}" is archived. Unarchive it to send messages.`)
   }
 
   /** Whether the project is paused (Threads: Pause) itself. */

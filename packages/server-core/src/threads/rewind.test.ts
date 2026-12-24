@@ -576,6 +576,12 @@ describe('Restore and Edit in the chat of a thread', () => {
     await expect(service.editChat('ws', th.sessionId!, brief.id, 'Make it nine')).rejects.toThrow('This message started the thread')
     expect(get(th.id).rewound).toBeUndefined()
 
+    // Paused, it would not get the edited words: nothing is taken back either
+    await runner.pause('ws', project.id)
+    await expect(service.editChat('ws', th.sessionId!, second, 'Now make it four')).rejects.toThrow('is paused. Resume it to send messages.')
+    expect(get(th.id).rewound).toBeUndefined()
+    await runner.resume('ws', project.id)
+
     expect(await service.editChat('ws', th.sessionId!, second, 'Now make it four')).toEqual({ written: [], deleted: [], skipped: [], failed: [] })
     // The answer comes before the words are sent, which waits for git
     for (let tries = 0; sessions.texts.get(th.sessionId!)?.at(-1) !== 'Now make it four' && tries < 200; tries++) await new Promise(resolve => setTimeout(resolve, 25))

@@ -284,6 +284,15 @@ describe('Pause and Resume', () => {
     expect(record(project.slug, idle.id).pendingNotes).toEqual(['Use the new API'])
     expect(sessions.sentTo('idle-session')).toEqual([])
 
+    // The person's own words start no thread either: they go back into its box. One that has not started keeps them in its task
+    await expect(service.runner.sendFromPerson('ws', project.id, idle.id, 'Add Saturday')).rejects.toThrow('"Shop" is paused. Resume it to send messages.')
+    await expect(service.runner.sendFromPerson('ws', project.id, idle.id, '/compact')).rejects.toThrow('"Shop" is paused. Resume it to send messages.')
+    expect(threadState(record(project.slug, idle.id))).toBe('finished')
+    expect(record(project.slug, idle.id).personSaid).toBeUndefined()
+    expect(sessions.sentTo('idle-session')).toEqual([])
+    expect(await service.runner.sendFromPerson('ws', project.id, second.id, 'With tests')).toBe('added')
+    expect(threadState(record(project.slug, second.id))).toBe('queued')
+
     await service.resumeProject('ws', project.id)
     expect(service.getProjectState('ws', project.id).pausedAt).toBeUndefined()
     // Sent once its turn's start is noted (THR-11), a moment later.

@@ -1108,6 +1108,8 @@ export class ThreadsService {
     if (!chat) return undefined
     const words = text.trim()
     if (!words) throw new Error('Write the message to send')
+    // Before anything is taken back: a paused or archived project's thread would not get the edited words
+    this.runner.assertTakesWords(this.project(workspaceId, chat.slug))
     const original = chat.messages.find(m => m.id === messageId) as Message | undefined
     assertPersonsPrompt(original)
     // Files are not sent to a thread: a message from before the chat became one keeps its own through the chat
