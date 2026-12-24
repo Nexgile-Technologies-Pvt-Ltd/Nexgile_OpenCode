@@ -150,7 +150,8 @@ test("a tender of 300 demands: read, 100 changed at once and taken back, and the
 
   await page.locator('[data-demands-rules-read]').click()
   await dialog(page, 'read-demands').getByRole('button', { name: en('specs.demands.rules.confirm') }).click()
-  await expect(said(page)).toContainText('300', { timeout: 60_000 })
+  await expect(said(page)).toHaveText(en('specs.demands.progress.rulesDone'), { timeout: 60_000 })
+  await expect(page.locator('[data-demands-waiting="300"]')).toBeVisible()
   await page.locator('[data-demands-waiting] a').click()
   await expect(page.locator('[data-demand-total="300"]')).toBeVisible()
   await page.locator('[data-demand-tick-all]').check()
@@ -174,8 +175,9 @@ test("a tender of 300 demands: read, 100 changed at once and taken back, and the
   await page.locator('[data-bulk-apply]').click()
   await expect(said(page)).toContainText(en('specs.demands.bulk.needReason_other', { count: MANY }))
   await expect(page.locator('[data-demands-undo]')).toHaveCount(0)
-  await page.locator('[data-demand-tick-all]').check()
-  await page.locator('[data-bulk-field="state"]').selectOption('refused')
+  // the ticks and the choice stay: only the reason is left to write
+  await expect(page.locator(`[data-demand-ticked="${MANY}"]`)).toBeVisible()
+  await expect(page.locator('[data-bulk-field="state"]')).toHaveValue('refused')
   await page.locator('[data-bulk-field="reason"]').fill('Not part of our offer.')
   await page.locator('[data-bulk-apply]').click()
   await expect(said(page)).toHaveText(en('specs.demands.bulk.done_other', { count: MANY }))

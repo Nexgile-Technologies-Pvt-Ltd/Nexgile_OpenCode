@@ -362,6 +362,12 @@ export function skippedBy(skipped: ChangeDemandsResult['skipped']): Partial<Reco
   return out
 }
 
+/** The demands a change left out only because they need a reason: they stay ticked, so that the reason is all that is left to write. */
+export const withoutReason = (skipped: ChangeDemandsResult['skipped']): string[] => skipped.filter((s) => s.why === 'needs_reason').map((s) => s.demandId)
+
+/** Why a list to choose from is empty: what was found is chosen already, the words find nothing, or there is nothing at all. */
+export const whyEmpty = (query: string, found: number): 'taken' | 'nothing' | 'none' => (found > 0 ? 'taken' : query.trim() ? 'nothing' : 'none')
+
 // ---- sections ----
 
 /** Places that look like a demand and that nobody named: the ones a person should look at. */

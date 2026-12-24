@@ -22,7 +22,7 @@ import { ChoiceList, useChoices } from '../sources/SourceTarget'
 import type { Choices } from '../sources/choices'
 import { useVersionTimes } from '../versions/parts'
 import { CLAUSE_FIELDS, ClauseFacts, clauseFormOf, ClauseFields, clauseSays, DeliveryState, firstFault, type ClauseForm } from './clause'
-import { CHANGE_KEYS, characters, demandsProblem, KIND_KEYS, needsReason, NOTE_KEYS, REASON_KEYS, stateKey, statesOf, type DemandKind } from './model'
+import { CHANGE_KEYS, characters, demandsProblem, KIND_KEYS, needsReason, NOTE_KEYS, REASON_KEYS, stateKey, statesOf, whyEmpty, type DemandKind } from './model'
 import { describedBy, FIELD, KindBadge, Labelled, Quote, RequirementName, SELECT, StateBadge, type DemandsClient } from './parts'
 
 export interface Person {
@@ -488,7 +488,7 @@ function RequirementPicker({ client, orgId, projectId, taken, busy, onPick }: { 
         listLabel={t('specs.demands.requirement.list')}
         query={query}
         state={{ ...state, items: state.items.filter((i) => !taken.has(i.id)) }}
-        empty={t(query.trim() ? 'specs.sources.add.nothing' : 'specs.demands.requirement.empty')}
+        empty={t({ taken: 'specs.demands.requirement.noMore', nothing: 'specs.sources.add.nothing', none: 'specs.demands.requirement.empty' }[whyEmpty(query, state.items.length)])}
         fault={null}
         onQuery={setQuery}
         onChoose={(chosen) => {

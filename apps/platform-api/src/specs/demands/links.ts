@@ -20,6 +20,7 @@ import {
   type FoundRequirementList,
 } from '@nexgile/platform-client'
 import { exactAnchorId, findQuote, isAmbiguousAnchor, kindOfAnchorId, resolveSourceAnchor, sourceAnchorsOf, writtenAnchorId, type SourceAnchor } from '@nexgile/spec-model'
+import { hasPlaceholder } from '@nexgile/spec-model/placeholders'
 import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { loadControls } from '../controls/chain.ts'
@@ -61,7 +62,11 @@ const placeJson = (d: RequirementDocument, a: SourceAnchor): FoundRequirement =>
 /** Documents one search reads: the newest of those that have its words. */
 const SEARCHED_DOCUMENTS = 200
 
-/** The requirements of a project with all of the words in their text, their ID or the title of their document; the ones of the document changed last come first. */
+/**
+ * The requirements of a project with all of the words in their text, their ID or the title of their document; the ones
+ * of the document changed last come first. One of a template that nobody filled in ("WHEN <trigger> THEN …") answers no
+ * demand and is left out.
+ */
 export async function searchRequirements(tx: OrgTx, projectId: string, q: string): Promise<FoundRequirementList> {
   const words = [...new Set(q.toLowerCase().split(/\s+/).filter(Boolean))].slice(0, 10)
   const like = (word: string) => `%${word.replace(/[\\%_]/g, '\\$&')}%`
@@ -75,7 +80,7 @@ export async function searchRequirements(tx: OrgTx, projectId: string, q: string
     const title = d.title.toLowerCase()
     for (const a of requirementsOf(d.markdown, d.kind)) {
       const own = `${a.id}\n${a.text}`.toLowerCase()
-      if (!words.every((w) => own.includes(w) || title.includes(w))) continue
+      if (!words.every((w) => own.includes(w) || title.includes(w)) || hasPlaceholder(a.text)) continue
       if (items.length === max) return { items, isMore: true }
       items.push(placeJson(d, a))
     }

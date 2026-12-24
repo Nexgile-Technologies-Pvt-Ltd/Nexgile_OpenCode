@@ -5,6 +5,7 @@ import { DEMAND_LIMITS } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ChoiceList, useChoices } from '../sources/SourceTarget'
 import { fileChoices } from '../sources/choices'
+import { whyEmpty } from './model'
 import type { DemandsClient } from './parts'
 
 export interface ChosenFile {
@@ -52,7 +53,7 @@ export function FilePicker({ client, orgId, projectId, files, limit, busy, fault
           listLabel={t('specs.sources.add.fileList')}
           query={query}
           state={left}
-          empty={query.trim() ? t('specs.sources.add.nothing') : files.length > 0 ? t('specs.demands.files.noMore') : t('specs.sources.add.noFiles')}
+          empty={t({ taken: 'specs.demands.files.noMore', nothing: 'specs.sources.add.nothing', none: 'specs.sources.add.noFiles' }[whyEmpty(query, state.items.length)])}
           fault={fault}
           onQuery={setQuery}
           onChoose={(id) => {

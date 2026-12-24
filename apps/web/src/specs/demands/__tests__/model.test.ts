@@ -11,7 +11,7 @@ import { DEMAND_SKILL_SOURCE } from '../ask-agent'
 import { clauseFaults, clauseFormOf, firstFault } from '../clause'
 import { answerBody, followed } from '../DemandDialog'
 import {
-  CHANGE_KEYS, changeBatches, columnName, DELIVERY_FILTERS, DELIVERY_KEYS, demandQuery, demandsHref, demandsProblem, fileNameOf, FILL_KEYS, fillBody, fillFault, fillFormOf, hasFilters, isOverdue, KIND_KEYS, LIST_KIND_KEYS, MARK_KEYS, needsReason, NO_FILTERS, NOTE_KEYS, OUTSIDE_VIEWS, outsideHref, PENDING_KEYS, placeOf, placeSearch, REASON_KEYS, saysMore, SCOPE_TYPE_KEYS, SEARCH_CHARS, sectionsShown, skippedBy, STATE_KEYS, stateKey, statesOf, todayOf, undoBatches, unnamedPlaces, writtenOver,
+  CHANGE_KEYS, changeBatches, columnName, DELIVERY_FILTERS, DELIVERY_KEYS, demandQuery, demandsHref, demandsProblem, fileNameOf, FILL_KEYS, fillBody, fillFault, fillFormOf, hasFilters, isOverdue, KIND_KEYS, LIST_KIND_KEYS, MARK_KEYS, needsReason, NO_FILTERS, NOTE_KEYS, OUTSIDE_VIEWS, outsideHref, PENDING_KEYS, placeOf, placeSearch, REASON_KEYS, saysMore, SCOPE_TYPE_KEYS, SEARCH_CHARS, sectionsShown, skippedBy, STATE_KEYS, stateKey, statesOf, todayOf, undoBatches, unnamedPlaces, whyEmpty, withoutReason, writtenOver,
   type DemandFilters,
 } from '../model'
 import { demandName } from '../parts'
@@ -175,6 +175,15 @@ describe('many at once', () => {
   test('what was left out is counted by its reason', () => {
     expect(skippedBy([{ demandId: id(1), why: 'stale' }, { demandId: id(2), why: 'needs_reason' }, { demandId: id(3), why: 'stale' }])).toEqual({ stale: 2, needs_reason: 1 })
   })
+
+  test('the demands that only need a reason stay ticked, the others do not', () => {
+    expect(withoutReason([{ demandId: id(1), why: 'stale' }, { demandId: id(2), why: 'needs_reason' }, { demandId: id(3), why: 'not_listed' }, { demandId: id(4), why: 'needs_reason' }])).toEqual([id(2), id(4)])
+  })
+})
+
+test('a list to choose from says "nothing found" only when nothing was found', () => {
+  // "contract" found one file, and that one is chosen
+  expect([whyEmpty('contract', 1), whyEmpty('', 2), whyEmpty('contract', 0), whyEmpty(' ', 0)]).toEqual(['taken', 'taken', 'nothing', 'none'])
 })
 
 test('sections: those nobody read, and those with places nobody named', () => {

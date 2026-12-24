@@ -158,6 +158,14 @@ describe('a requirement that answers a demand', () => {
     expect((await w.call(P.viewer, 'GET', `${base(projectId)}/demand-requirements?q=${'x'.repeat(201)}`)).status).toBe(400)
   })
 
+  test('is never one of the template that nobody filled in', async () => {
+    const projectId = await aProject()
+    const template = '### Requirement 2: <requirement title>\n\n#### Acceptance Criteria\n\n1. WHILE <state> THE <system> SHALL <response>\n'
+    await aSpec(projectId, `${requirements(['WHEN <trigger> THEN THE <system> SHALL <response>', CRITERIA.keep])}\n${template}`)
+    const found = FoundRequirementList.parse((await w.call(P.viewer, 'GET', `${base(projectId)}/demand-requirements`)).body)
+    expect(found.items.map((r) => r.anchor)).toEqual(['1', '1.2'])
+  })
+
   test('a demand with a requirement is met without a reason, and open again without it', async () => {
     const projectId = await aProject()
     const spec = await aSpec(projectId)

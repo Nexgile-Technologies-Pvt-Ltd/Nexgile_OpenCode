@@ -33,7 +33,7 @@ import { ExportDialog } from './ExportDialog'
 import { AddDemandDialog, ChangeListDialog, DeleteListDialog, NewEditionDialog } from './ListDialogs'
 import { ListBadges, ListProgress } from './ListOverview'
 import { ListPeopleDialog, PeopleNames, type ListPerson } from './ListPeople'
-import { changeBatches, controlQuery, demandQuery, demandsProblem, hasFilters, isControlView, placeOf, placeSearch, skippedBy, undoBatches, unread, viewsOf, type BulkChange, type DemandFilters, type DemandsProblem, type ListView, type RowsView } from './model'
+import { changeBatches, controlQuery, demandQuery, demandsProblem, hasFilters, isControlView, placeOf, placeSearch, skippedBy, withoutReason, undoBatches, unread, viewsOf, type BulkChange, type DemandFilters, type DemandsProblem, type ListView, type RowsView } from './model'
 import type { DemandsClient } from './parts'
 import { SectionsView } from './SectionsView'
 import { WaitingRow } from './WaitingRow'
@@ -222,9 +222,9 @@ export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimi
       else next.delete(demand)
       return next
     })
-  const after = (next: Said) => {
+  const after = (next: Said, stillTicked: readonly string[] = []) => {
     setSaid(next)
-    setTicked(new Set())
+    setTicked(new Set(stillTicked))
     void reload()
     refresh()
     // the buttons that were pressed may be gone with what they were about
@@ -258,7 +258,7 @@ export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimi
           why.stale ? t('specs.demands.bulk.stale', { count: why.stale }) : null,
           why.not_listed ? t('specs.demands.bulk.notListed', { count: why.not_listed }) : null,
         ]
-        after({ words: words.filter(Boolean).join(' '), undo: isUndo || changed.length === 0 ? null : changed })
+        after({ words: words.filter(Boolean).join(' '), undo: isUndo || changed.length === 0 ? null : changed }, isUndo ? [] : withoutReason(skipped))
       }
       if (failed) throw failed.error
     })
@@ -290,12 +290,10 @@ export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimi
   }, [])
   /** Every section nobody read, by the rules: up to 200 in one request, until none is left. */
   async function readByRules(): Promise<void> {
-    let found = 0
     setReading({ left: unread(list) })
     try {
       for (;;) {
         const answer = await client.call('specs.demandSections.read', { params, body: { sectionIds: null, take: 'places' } })
-        found += answer.found
         if (!isHere.current) return
         setReading({ left: answer.left })
         if (answer.left === 0 || answer.sections === 0) break
@@ -304,7 +302,8 @@ export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimi
       if (isHere.current) setReading(null)
     }
     setDialog(null)
-    after({ words: t('specs.demands.progress.rulesDone', { count: found }), undo: null })
+    // how many wait is said above the list: in a new version most of what was found is the same as before and waits for nobody
+    after({ words: t('specs.demands.progress.rulesDone'), undo: null })
   }
 
   // the agent looks for requirements and reads files in a project
