@@ -170,6 +170,9 @@ activity it shows these things.
   This list is kept in your browser only, never on the server: another browser or computer starts with an empty one. A
   thing whose page answers that it no longer exists leaves the list.
 
+**Recent activity**, below the specs, says who did what, newest first. Entries that follow each other and say the same
+are one line with their number.
+
 The home is read again when something changes in the project, when you come back to the tab, and every minute.
 
 ## Start with the agent

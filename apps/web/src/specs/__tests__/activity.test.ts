@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { SpecActivityEntry } from '@nexgile/platform-client'
-import { activityWords, type ActivityLookup } from '../components/ActivityList'
+import { activityRows, activityWords, type ActivityLookup } from '../components/ActivityList'
 import { en } from './fixtures'
 
 const ALICE = '00000000-0000-4000-8000-0000000000e1'
@@ -40,6 +40,21 @@ describe('activityWords', () => {
     // a key that is no key is not shown, and a rule linked to a test case needs none
     expect(words('work_item.created', { item: '<b>' })).toBe('Alice made a change')
     expect(words('test_case.rule_linked')).toBe('Alice linked a test case to a rule')
+  })
+
+  test('a suggestion names the spec of its document; entries that follow each other and say the same are one row with their number', () => {
+    const accepted = (id: string, over: Partial<SpecActivityEntry> = {}) => entry({ id, verb: 'specs.suggestion.accepted', objectType: 'spec_suggestion', objectId: id, ...over })
+    expect(say(accepted('1', { specId: SPEC }))).toBe('Alice accepted a suggested change in Dark mode toggle')
+    expect(say(accepted('1', { specId: SPEC, verb: 'specs.suggestion.created' }))).toBe('Alice suggested a change to Dark mode toggle')
+    expect(say(accepted('1', { specId: '00000000-0000-4000-8000-0000000000e7' }))).toBe('Alice accepted a suggested change in a spec')
+    expect(say(accepted('1'))).toBe('Alice accepted a suggested change')
+    const rows = activityRows([accepted('9', { specId: SPEC }), accepted('8', { specId: SPEC }), accepted('7', { specId: SPEC }), accepted('6', { specId: SPEC, actorUserId: BOB }), accepted('5', { specId: SPEC }), accepted('4')], lookup, (key, values) => en(key, values))
+    expect(rows.map(row => [row.entry.id, en(row.words.key, row.words.values), row.count])).toEqual([
+      ['9', 'Alice accepted a suggested change in Dark mode toggle', 3],
+      ['6', 'Bob accepted a suggested change in Dark mode toggle', 1],
+      ['5', 'Alice accepted a suggested change in Dark mode toggle', 1],
+      ['4', 'Alice accepted a suggested change', 1],
+    ])
   })
 
   test('SGN-2: somebody in no list of the project (a guest, a person who left) reads by the name in the entry; a guest as one', () => {

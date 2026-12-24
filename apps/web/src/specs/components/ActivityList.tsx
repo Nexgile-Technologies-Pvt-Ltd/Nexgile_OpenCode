@@ -514,6 +514,14 @@ const PROJECT_DOC_KEYS: Readonly<Record<string, string>> = {
   skill: 'specs.project.activity.aSkill',
 }
 
+/** A suggestion on a document of a spec: the sentence that names the spec. */
+const IN_SPEC_KEYS: Readonly<Record<string, string>> = {
+  'specs.suggestion.created': 'specs.project.activity.suggestionCreatedInSpec',
+  'specs.suggestion.accepted': 'specs.project.activity.suggestionAcceptedInSpec',
+  'specs.suggestion.rejected': 'specs.project.activity.suggestionRejectedInSpec',
+  'specs.suggestion.withdrawn': 'specs.project.activity.suggestionWithdrawnInSpec',
+}
+
 const SOURCE_KEYS: Readonly<Record<string, string>> = {
   agent: 'specs.project.activity.byAgent',
   automation: 'specs.project.activity.byAutomation',
@@ -605,8 +613,32 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   }
   // a product, steering or design document, a skill or a feature: it is of no spec
   if (entry.verb === 'specs.document.changed' && !entry.specId) return { key: 'specs.project.activity.projectDocChanged', values }
+  const inSpec = IN_SPEC_KEYS[entry.verb]
+  if (inSpec && entry.specId) return { key: inSpec, values: { ...values, spec: shortName(lookup.spec(entry.specId) || t('specs.project.activity.aSpec')) } }
   if (entry.verb === 'specs.document_file.made' && entry.data.format === 'pdf') return { key: 'specs.project.activity.documentPdfMade', values }
   return { key, values }
+}
+
+export interface ActivityRow {
+  /** The newest entry of the row. */
+  entry: SpecActivityEntry
+  words: ActivityWords
+  /** How many entries that follow each other say the same. */
+  count: number
+}
+
+/** The rows of the list: entries that follow each other and say the same are one row with their number. */
+export function activityRows(entries: readonly SpecActivityEntry[], lookup: ActivityLookup, t: (key: string, values?: Record<string, string>) => string): ActivityRow[] {
+  const rows: ActivityRow[] = []
+  let last = ''
+  for (const entry of entries) {
+    const words = activityWords(entry, lookup, t)
+    const sentence = t(words.key, words.values)
+    if (rows.length > 0 && sentence === last) rows[rows.length - 1]!.count += 1
+    else rows.push({ entry, words, count: 1 })
+    last = sentence
+  }
+  return rows
 }
 
 export function ActivityList({ snapshot, lookup, now, onLoadMore, onRetry }: { snapshot: PagedListSnapshot<SpecActivityEntry>; lookup: ActivityLookup; now: number; onLoadMore(): void; onRetry(): void }) {
@@ -630,15 +662,17 @@ export function ActivityList({ snapshot, lookup, now, onLoadMore, onRetry }: { s
       )}
       {snapshot.status === 'ready' && snapshot.items.length > 0 && (
         <ol role="list" className="py-1">
-          {snapshot.items.map((entry) => {
-            const words = activityWords(entry, lookup, (key, values) => t(key, values))
+          {activityRows(snapshot.items, lookup, (key, values) => t(key, values)).map(({ entry, words, count }) => {
             return (
               <li key={entry.id} className="group grid grid-cols-[0.75rem_minmax(0,1fr)] gap-3 px-4 sm:px-5" data-activity-verb={entry.verb}>
                 <span aria-hidden="true" className="relative flex justify-center before:absolute before:inset-y-0 before:w-px before:bg-border group-first:before:top-6 group-last:before:bottom-auto group-last:before:h-6 group-only:before:hidden">
                   <span className="relative mt-5 size-2 rounded-full bg-accent" />
                 </span>
                 <div className="flex min-w-0 flex-col gap-0.5 py-3 text-label-sm sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-                  <span className="min-w-0 break-words">{t(words.key, words.values)}</span>
+                  <span className="min-w-0 break-words">
+                    {t(words.key, words.values)}
+                    {count > 1 && <span className="text-muted-foreground tabular-nums">{' · '}{t('specs.project.activity.times', { count })}</span>}
+                  </span>
                   <time dateTime={entry.at} className="text-muted-foreground tabular-nums sm:shrink-0">
                     {relativeTime(entry.at, now, i18n.language || 'en') ?? ''}
                   </time>
