@@ -290,8 +290,11 @@ export interface JobsOfCode {
     /** By name, each at the first line of the job that says so, at most 500 of each. */
     reads: Array<{ file: string; line: number }>
     writes: Array<{ file: string; line: number }>
-    /** The programs of its steps, at most 100. `file` null: the code has none of this name. A procedure that is not there is `proc:NAME`. */
-    programs: Array<{ name: string; file: string | null; line: number }>
+    /**
+     * The programs of its steps, at most 100. `file` null: the code has none of this name, and no file of source code that is called like
+     * it; `listed` false: the graph does not have this file. A procedure that is not there is `proc:NAME`.
+     */
+    programs: Array<{ name: string; file: string | null; line: number; listed?: false }>
   }>
   /** The program or script of each name that was asked for and is there. `listed` false: the graph does not have this file. */
   found: Array<{ name: string; file: string; line: number; listed: boolean }>

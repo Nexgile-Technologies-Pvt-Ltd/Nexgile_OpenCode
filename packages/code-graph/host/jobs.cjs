@@ -8,6 +8,9 @@
  * and otherwise the DISP of the card (`data-files.cjs`). Files of one job alone (`&&TEMP`) and names that are only known when it runs
  * (`&HLQ..PAY`) are left out.
  *
+ * A step's program that the graph has no routine of may have its source here all the same: `smf84fmt.c` is what makes `SMF84FMT`, and
+ * assembler is not in the graph. So a file of source code that is called like the program counts as its source.
+ *
  * The names of the request are what a scheduler runs: `found` says where the code has a program or a script of that name.
  * Not every script is in the graph (`.ksh`, `.bat`, files without an extension), so the folder is looked through for the
  * names that are left, within bounds (`cut`); `listed` is false for these, which the asker has to look at once more.
@@ -36,6 +39,8 @@ const MAX_MS = 3_000
 const NOT_LOOKED_AT = new Set(['.git', '.hg', '.svn', 'node_modules', '.venv', '__pycache__'])
 /** Files that hold no program, whatever they are called. */
 const NO_PROGRAM = new Set(['md', 'mdx', 'txt', 'csv', 'tsv', 'json', 'yaml', 'yml', 'xml', 'log', 'lock', 'cpy', 'png', 'jpg', 'svg', 'pdf', 'docx', 'xlsx', 'html', 'css'])
+/** What the source of a mainframe's program is written in; '' is a member without an ending. A header, an object deck and another JCL are none. */
+const SOURCE = new Set(['', 'c', 'cpp', 'cxx', 'cc', 'asm', 's', 'hlasm', 'mlc', 'bal', 'cbl', 'cob', 'cobol', 'pli', 'pl1', 'plx', 'rex', 'rexx', 'rx', 'exec', 'clist', 'clst', 'sas', 'ezt', 'nsp', 'nat', 'java', 'py', 'sh', 'pl', 'for', 'f', 'f77', 'f90', 'rpg', 'rpgle', 'sqlrpgle', 'pas', 'go'])
 const SQL = new Set(['sql', 'plsql', 'tsql'])
 
 const lower = text => text.toLowerCase()
@@ -143,6 +148,18 @@ function jobsOf(entry, view, args) {
   // ---------------------------------------------------------------------------------------------------------------
   // The programs and scripts of the names
 
+  /** The programs of the jobs that the graph has no routine of, by their names. */
+  const unknown = new Map()
+  for (const program of jobs.flatMap(job => job.programs)) if (program.file === null) unknown.set(lower(program.name), [...(unknown.get(lower(program.name)) ?? []), program])
+  /** Gives them the files that are called like them: the first that is no test. */
+  const sourcesIn = (files, more) => {
+    const named = files.filter(file => unknown.has(lower(memberOf(file))) && SOURCE.has(extensionOf(file))).map(file => ({ file, line: 1 }))
+    for (const { file } of named.sort(inOrder)) {
+      for (const program of unknown.get(lower(memberOf(file))) ?? []) Object.assign(program, { file }, more)
+      unknown.delete(lower(memberOf(file)))
+    }
+  }
+
   /** Each name with the last part of its path, and the folders before it: `jobs/load.sh`, `C:\batch\load.cmd`. */
   const wanted = new Map(names.map(name => {
     const parts = lower(name.trim()).split(/[\\/]/).filter(part => part !== '' && part !== '.')
@@ -173,6 +190,10 @@ function jobsOf(entry, view, args) {
 
   const shown = graph.getFiles().map(file => file.path).filter(file => !hiddenFiles.has(file))
   const inGraph = lookIn(shown, true)
+  const sources = graph.getFiles().filter(file => file.language !== 'jcl').map(file => file.path)
+  sourcesIn(sources.filter(file => !hiddenFiles.has(file)))
+  // of a program in a hidden file nothing is said, also not that there is none
+  sourcesIn(sources.filter(file => hiddenFiles.has(file)), { hidden: true })
   const byName = db.prepare("SELECT kind, language, file_path AS file, start_line AS line FROM nodes WHERE lower(name) = lower(?) AND language <> 'jcl' AND kind IN ('module', 'class', 'function', 'method') LIMIT 200")
   for (const name of names) {
     // a function that happens to have a job's name is not what the scheduler starts, a routine of the database may be
@@ -181,7 +202,7 @@ function jobsOf(entry, view, args) {
     if (place) found.set(name, place)
   }
   const isJob = new Set(jobs.flatMap(job => [lower(job.name), lower(memberOf(job.file))]))
-  if (names.some(name => !found.has(name) && !isJob.has(wanted.get(name).base))) {
+  if (unknown.size > 0 || names.some(name => !found.has(name) && !isJob.has(wanted.get(name).base))) {
     const known = new Set(graph.getFiles().map(file => file.path))
     const others = []
     const until = Date.now() + MAX_MS
@@ -200,11 +221,13 @@ function jobsOf(entry, view, args) {
       }
     }
     const inFolder = lookIn(others, false)
+    sourcesIn(others, { listed: false })
     for (const name of names) {
       const place = found.has(name) ? null : inFolder(name)
       if (place) found.set(name, place)
     }
   }
+  for (const job of jobs) job.programs = job.programs.filter(program => !program.hidden)
   return { jobs, found: names.flatMap(name => (found.has(name) ? [{ name, ...found.get(name) }] : [])), cut }
 }
 

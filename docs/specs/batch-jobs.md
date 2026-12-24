@@ -103,7 +103,7 @@ source is here, and otherwise the `DISP` of the DD card ([code-uses.md](code-use
 | --- | --- |
 | **Waits that do not fit the files** | a job reads what another one writes, and nothing makes it wait; two jobs change one file, and nothing says which one goes first; or a job reads a file and runs before the one that writes it |
 | **Jobs that are not in the code** | the repository has no JCL, script or program of what they run |
-| **Programs that are not in the code** | a job runs them, and nobody has their source here. Programs of the system, such as `SORT` and `IDCAMS`, are not named |
+| **Programs that are not in the code** | a job runs them, and nobody has their source here: neither a program of this name nor a file of source code that is called like it (`smf84fmt.c` for `SMF84FMT`, `timer.asm` for `TIMER`). Programs of the system, such as `SORT` and `IDCAMS`, are not named |
 | **Jobs that are not in the plan** | the code has them, and this plan does not start them |
 | **Files that no job writes** | a job waits for a file that comes from outside, or whose name is another one |
 

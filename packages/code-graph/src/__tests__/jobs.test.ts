@@ -43,6 +43,15 @@ const OTHER: Record<string, string> = {
   'secret/HIDDEN.jcl': jcl('//HIDDEN   JOB (A)', '//S1       EXEC PGM=SECRETP', '//I        DD DSN=PROD.SECRET,DISP=SHR'),
   'secret/HIDEPROG.cbl': '       IDENTIFICATION DIVISION.\n       PROGRAM-ID. HIDEPROG.\n       PROCEDURE DIVISION.\n       A-PARA.\n           STOP RUN.\n',
   'jobs/USEHID.jcl': jcl('//USEHID   JOB (A)', '//S1       EXEC PGM=HIDEPROG'),
+  // the source of a program in a language of which the graph has no program of that name, or that it does not read
+  'jobs/COMPILED.jcl': jcl('//COMPILED JOB (A)', '//S1       EXEC PGM=FMTC', '//S2       EXEC PGM=TIMERASM', '//S3       EXEC PGM=DECK', '//S4       EXEC PGM=HIDEC'),
+  'c/fmtc.h': '#define LINES 60\n',
+  'c/fmtc.c': 'int main(void) {\n  return 0;\n}\n',
+  'test/fmtc.c': 'int main(void) {\n  return 1;\n}\n',
+  'asm/timerasm.asm': 'TIMERASM CSECT\n         BR    14\n         END\n',
+  'obj/deck.obj': 'made up\n',
+  'docs/deck.md': '# Deck\n',
+  'secret/hidec.c': 'int main(void) {\n  return 2;\n}\n',
   'cobol/PAYCALC.cbl': '       IDENTIFICATION DIVISION.\n       PROGRAM-ID. PAYCALC.\n       PROCEDURE DIVISION.\n       A-PARA.\n           STOP RUN.\n',
   'scripts/load.sh': '#!/bin/sh\npython3 load.py\n',
   'other/load.sh': '#!/bin/sh\necho other\n',
@@ -106,6 +115,7 @@ describe.skipIf(!hasNode)('the batch jobs of a repository', () => {
     const { jobs } = await ofView('other', {})
     // those of tests come last
     expect(jobs.map(job => `${job.name} ${job.file}:${job.line}`)).toEqual([
+      'COMPILED jobs/COMPILED.jcl:1',
       'NOCARD jobs/NOCARD.jcl:1', 'PAYINL jobs/PAYINL.jcl:1', 'FIRST jobs/TWO.jcl:1', 'SECOND jobs/TWO.jcl:4', 'USEHID jobs/USEHID.jcl:1', 'HIDDEN secret/HIDDEN.jcl:1', 'PAYINL test/jobs/PAYINL.jcl:1',
     ])
     expect(jobs.find(job => job.name === 'SECOND')!.reads).toEqual([{ file: 'PROD.B', line: 6 }])
@@ -145,14 +155,24 @@ describe.skipIf(!hasNode)('the batch jobs of a repository', () => {
     expect(cut).toBe(false)
   })
 
+  it('takes a file of source code that is called like a program for its source, and no header, object deck or text', async () => {
+    const { jobs } = await ofView('other', {})
+    expect(jobs.find(job => job.name === 'COMPILED')!.programs.slice(0, 3)).toEqual([
+      { name: 'FMTC', file: 'c/fmtc.c', line: 2 },
+      { name: 'TIMERASM', file: 'asm/timerasm.asm', line: 3, listed: false },
+      { name: 'DECK', file: null, line: 4 },
+    ])
+  })
+
   it('says nothing of hidden files, also not that a program is missing', async () => {
     const files = JSON.parse((await ask(`${view('other')}-store`, view('other'), [['files', {}]]))[0]!) as string[]
     const hidden = files.flatMap((file, at) => (file.startsWith('secret/') ? [at] : []))
-    expect(hidden).toHaveLength(2)
+    expect(hidden).toHaveLength(3)
     const answer = await ofView('other', { names: ['HIDEPROG', 'HIDDEN', 'PAYCALC'], hidden })
     expect(JSON.stringify(answer)).not.toContain('secret/')
     expect(JSON.stringify(answer)).not.toContain('PROD.SECRET')
     expect(answer.jobs.find(job => job.name === 'USEHID')!.programs).toEqual([])
+    expect(answer.jobs.find(job => job.name === 'COMPILED')!.programs.map(program => program.name)).toEqual(['FMTC', 'TIMERASM', 'DECK'])
     expect(answer.found.map(one => one.name)).toEqual(['PAYCALC'])
   })
 
