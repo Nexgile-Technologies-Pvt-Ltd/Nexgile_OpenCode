@@ -94,14 +94,15 @@ export function AutomationMenu({
         </MenuItem>
       )}
 
-      <Separator />
-
       {/* Delete */}
       {onDelete && (
-        <MenuItem onClick={onDelete} variant="destructive">
-          <Trash2 className="h-3.5 w-3.5" />
-          <span className="flex-1">{t('automations.menuDelete')}</span>
-        </MenuItem>
+        <>
+          <Separator />
+          <MenuItem onClick={onDelete} variant="destructive">
+            <Trash2 className="h-3.5 w-3.5" />
+            <span className="flex-1">{t('automations.menuDelete')}</span>
+          </MenuItem>
+        </>
       )}
     </>
   )

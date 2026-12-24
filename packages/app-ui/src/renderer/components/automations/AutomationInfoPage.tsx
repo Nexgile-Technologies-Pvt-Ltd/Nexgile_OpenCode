@@ -81,7 +81,7 @@ export function AutomationInfoPage({
     <Info_Page className={className}>
       {/* The name lives in the hero; the header carries the actions menu (same items as before) */}
       <Info_Page.Header
-        actions={
+        actions={(onToggleEnabled || onTest || onDuplicate || onDelete) && (
           <Info_HeaderMenu>
             <AutomationMenu
               automationId={automation.id}
@@ -93,7 +93,7 @@ export function AutomationInfoPage({
               onDelete={onDelete}
             />
           </Info_HeaderMenu>
-        }
+        )}
       />
 
       <Info_Page.Content>

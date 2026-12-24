@@ -166,6 +166,12 @@ describe('slash menu sections (E8-6, MSH-18)', () => {
     expect(items('steering', sections).map(c => c.id)).toEqual(['steering:api-style'])
   })
 
+  it('/schedule only for whoever may make scheduled tasks', () => {
+    const offered = (maySchedule?: boolean) => items('commands', buildSlashSections(input({ maySchedule }), t)).map(c => c.id)
+    expect(offered()).toContain('schedule')
+    expect(offered(false)).not.toContain('schedule')
+  })
+
   it('offers /computer-use only where the host has a desktop: not in a cloud workspace', () => {
     const offered = (computerUse?: boolean) => items('commands', buildSlashSections(input({ computerUse }), t)).map(c => c.id)
     expect(offered()).toContain('prompt:computer-use')

@@ -1,7 +1,7 @@
 import { useInputSettings } from '@/hooks/useInputSettings'
 import * as React from 'react'
 import { workflowsEnabledAtom } from '@/atoms/workflows'
-import { hostOffersMethod } from '@/host'
+import { hostOffersMethod, useRoleAllows } from '@/host'
 import { useTranslation } from "react-i18next"
 import { toast } from 'sonner'
 import { checkAttachmentSizes, DEFAULT_MAX_MESSAGE_BYTES, formatAttachmentBytes, type AttachmentSizeInput, type AttachmentSizeProblem } from '@nexgile/shared/protocol'
@@ -1368,6 +1368,7 @@ export function FreeFormInput({
   // ↑ / ↓ message history (as in Claude Code): where the box is in the chat's sent messages
   const promptHistoryRef = React.useRef<PromptHistoryState>(NOT_BROWSING)
   React.useEffect(() => { promptHistoryRef.current = NOT_BROWSING }, [sessionId])
+  const maySchedule = useRoleAllows('automations:createSchedule')
   const [scheduleDraft, setScheduleDraft] = React.useState<ScheduleDraft | null>(null)
   const [scheduleProject, setScheduleProject] = React.useState<{ id: string; name: string } | undefined>(undefined)
 
@@ -1391,6 +1392,10 @@ export function FreeFormInput({
     // the conversation; inside a project the task belongs to it. Nothing is sent to the agent.
     const scheduleCommand = attachments.length === 0 && workspaceId ? parseSlashCommandText(text.trim()) : null
     if (scheduleCommand && scheduleCommand.name.toLowerCase() === 'schedule') {
+      if (!maySchedule) {
+        toast.error(t('cloud.schedules.ownerOnly'))
+        return false
+      }
       const meta = sessionId ? jotaiStore.get(sessionMetaMapAtom).get(sessionId) : undefined
       const session = sessionId ? jotaiStore.get(sessionAtomFamily(sessionId)) : null
       const userMessages = (session?.messages ?? []).filter(m => m.role === 'user').map(m => m.content)
@@ -1489,7 +1494,7 @@ export function FreeFormInput({
     })
 
     return true
-  }, [input, attachments, followUpItems, disabled, disableSend, onInputChange, onAttachmentsChange, onSubmit, skills, sources, optimisticSourceSlugs, onSourcesChange, onWorkingDirectoryChange, showAttachmentSizeProblem, onAgentChange, customAgentList, workspaceId, sessionId, jotaiStore, dispatchEditorCommand, mcpPrompts, setPromptSuggestionState, t])
+  }, [input, attachments, followUpItems, disabled, disableSend, onInputChange, onAttachmentsChange, onSubmit, skills, sources, optimisticSourceSlugs, onSourcesChange, onWorkingDirectoryChange, showAttachmentSizeProblem, onAgentChange, customAgentList, workspaceId, sessionId, jotaiStore, dispatchEditorCommand, mcpPrompts, setPromptSuggestionState, maySchedule, t])
 
   // Run an MCP prompt with the arguments its dialog asked for (MCP-08): the host gets its messages
   const runMcpPromptWithArguments = React.useCallback((values: Record<string, string>) => {

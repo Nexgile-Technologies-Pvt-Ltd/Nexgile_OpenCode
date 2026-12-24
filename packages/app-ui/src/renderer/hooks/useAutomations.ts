@@ -13,6 +13,8 @@ import { useState, useCallback, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSetAtom } from 'jotai'
 import { toast } from 'sonner'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { useRoleAllows } from '@/host'
 import { automationsAtom, automationLoadIssuesAtom } from '@/atoms/automations'
 import { parseAutomationsConfig, getUnattachedLoadIssues, type AutomationListItem, type TestResult, type ExecutionEntry } from '@/components/automations/types'
 
@@ -29,13 +31,14 @@ export interface UseAutomationsResult {
   automationPendingDelete: string | null
   pendingDeleteAutomation: AutomationListItem | undefined
   setAutomationPendingDelete: (id: string | null) => void
-  handleTestAutomation: (automationId: string) => void
-  handleToggleAutomation: (automationId: string) => void
-  handleDuplicateAutomation: (automationId: string) => void
-  handleDeleteAutomation: (automationId: string) => void
+  // Undefined where this person's role in a shared workspace does not allow it: the control is then not shown
+  handleTestAutomation?: (automationId: string) => void
+  handleToggleAutomation?: (automationId: string) => void
+  handleDuplicateAutomation?: (automationId: string) => void
+  handleDeleteAutomation?: (automationId: string) => void
   confirmDeleteAutomation: () => void
   getAutomationHistory: (automationId: string) => Promise<ExecutionEntry[]>
-  handleReplayAutomation: (automationId: string, event: string) => void
+  handleReplayAutomation?: (automationId: string, event: string) => void
 }
 
 export function useAutomations(
@@ -211,18 +214,24 @@ export function useAutomations(
       })
   }, [activeWorkspaceId])
 
+  const mayTest = useRoleAllows(RPC_CHANNELS.automations.TEST)
+  const mayToggle = useRoleAllows(RPC_CHANNELS.automations.SET_ENABLED)
+  const mayDuplicate = useRoleAllows(RPC_CHANNELS.automations.DUPLICATE)
+  const mayDelete = useRoleAllows(RPC_CHANNELS.automations.DELETE)
+  const mayReplay = useRoleAllows(RPC_CHANNELS.automations.REPLAY)
+
   return {
     automations,
     automationTestResults,
     automationPendingDelete,
     pendingDeleteAutomation,
     setAutomationPendingDelete,
-    handleTestAutomation,
-    handleToggleAutomation,
-    handleDuplicateAutomation,
-    handleDeleteAutomation,
+    handleTestAutomation: mayTest ? handleTestAutomation : undefined,
+    handleToggleAutomation: mayToggle ? handleToggleAutomation : undefined,
+    handleDuplicateAutomation: mayDuplicate ? handleDuplicateAutomation : undefined,
+    handleDeleteAutomation: mayDelete ? handleDeleteAutomation : undefined,
     confirmDeleteAutomation,
     getAutomationHistory,
-    handleReplayAutomation,
+    handleReplayAutomation: mayReplay ? handleReplayAutomation : undefined,
   }
 }

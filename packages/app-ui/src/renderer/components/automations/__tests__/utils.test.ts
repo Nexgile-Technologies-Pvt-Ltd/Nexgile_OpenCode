@@ -30,6 +30,20 @@ describe('describeCron names the days of a schedule', () => {
   })
 })
 
+// "*/5 9-17 * * 1-5" was described as "Every 5 minutes"
+describe('describeCron leaves nothing out', () => {
+  it('names the days of a schedule that repeats within the day', () => {
+    expect(describeCron('*/5 * * * *')).toBe('Every 5 minutes')
+    expect(describeCron('*/5 * * * 1-5')).toBe('Every 5 minutes on weekdays')
+    expect(describeCron('* * * * 0,6')).toBe('Every minute on weekends')
+    expect(describeCron('5 * * * 1')).toBe('Every hour at :05 on Mondays')
+  })
+
+  it('shows a schedule it has no words for as it is', () => {
+    for (const cron of ['*/5 9-17 * * 1-5', '0 9,14 * * *', '0-30 9 * * *', '61 9 * * *', '0 25 * * *', '0 9 1 1 *', '5 * 1 * *', '0 9 1 * 1']) expect(describeCron(cron)).toBe(cron)
+  })
+})
+
 // The form refused `0 9 * * MON`, which runs, and took "Daily at 09:99" and February 31
 describe('cronProblem', () => {
   it('finds nothing wrong with what the scheduler runs', () => {

@@ -53,10 +53,10 @@ interface AutomationItemProps {
   onClick: () => void
   onToggleSelect?: () => void
   onRangeSelect?: () => void
-  onDelete: () => void
-  onToggleEnabled: () => void
-  onTest: () => void
-  onDuplicate: () => void
+  onDelete?: () => void
+  onToggleEnabled?: () => void
+  onTest?: () => void
+  onDuplicate?: () => void
   onSendToWorkspace?: () => void
 }
 
@@ -133,7 +133,7 @@ function AutomationItem({
           </Tooltip>
         ) : undefined
       }
-      menuContent={
+      menuContent={(onDelete || onToggleEnabled || onTest || onDuplicate || onSendToWorkspace) && (
         <AutomationMenu
           automationId={automation.id}
           automationName={automation.name}
@@ -144,8 +144,8 @@ function AutomationItem({
           onDelete={onDelete}
           onSendToWorkspace={onSendToWorkspace}
         />
-      }
-      contextMenuContent={isMultiSelectActive && isInMultiSelect ? <BatchAutomationMenu /> : undefined}
+      )}
+      contextMenuContent={isMultiSelectActive && isInMultiSelect && onToggleEnabled && onDelete ? <BatchAutomationMenu /> : undefined}
     />
   )
 }
@@ -346,10 +346,10 @@ export function AutomationsListPanel({
                   onClick={() => handleItemClick(automation.id, index)}
                   onToggleSelect={() => handleToggleSelect(automation.id, index)}
                   onRangeSelect={() => handleRangeSelect(index)}
-                  onDelete={() => onDeleteAutomation?.(automation.id)}
-                  onToggleEnabled={() => onToggleAutomation?.(automation.id)}
-                  onTest={() => onTestAutomation?.(automation.id)}
-                  onDuplicate={() => onDuplicateAutomation?.(automation.id)}
+                  onDelete={onDeleteAutomation && (() => onDeleteAutomation(automation.id))}
+                  onToggleEnabled={onToggleAutomation && (() => onToggleAutomation(automation.id))}
+                  onTest={onTestAutomation && (() => onTestAutomation(automation.id))}
+                  onDuplicate={onDuplicateAutomation && (() => onDuplicateAutomation(automation.id))}
                   onSendToWorkspace={hasOtherWorkspaces ? () => {
                     setSendResourceId(automation.id)
                     setSendResourceLabel(automation.name)

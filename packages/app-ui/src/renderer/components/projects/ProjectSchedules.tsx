@@ -17,7 +17,8 @@
 
 import * as React from 'react'
 import { localTimeZone } from '@nexgile/shared/utils/time-zone'
-import { useHostCapabilities } from '@/host'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { useHostCapabilities, useRoleAllows } from '@/host'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue } from 'jotai'
 import { CalendarClock, ChevronDown, ChevronRight, History, LayoutTemplate, Link2, Pencil, Play, Plus, Trash2 } from 'lucide-react'
@@ -192,6 +193,9 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName, p
   const automations = useAtomValue(automationsAtom)
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
   const { onToggleAutomation, onDeleteAutomation } = useAppShellContext()
+  // A shared cloud workspace: its owner makes and changes scheduled tasks, an editor runs one now, a viewer reads
+  const mayChange = useRoleAllows(RPC_CHANNELS.automations.UPDATE_SCHEDULE)
+  const mayRun = useRoleAllows(RPC_CHANNELS.automations.RUN_SCHEDULE_NOW)
   const [form, setForm] = React.useState<FormState | null>(null)
   const [history, setHistory] = React.useState<Record<string, ScheduleRun[]>>({})
   const [openHistory, setOpenHistory] = React.useState<string | null>(null)
@@ -273,8 +277,8 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName, p
         title={t('projectSchedules.title')}
         className={schedules.length === 0 ? 'flex min-h-full flex-col [&>div:last-child]:flex [&>div:last-child]:flex-1 [&>div:last-child]:flex-col' : undefined}
         hideTitle={inPanel}
-        description={threadsEnabled ? t('projectSchedules.hintThreads') : t('projectSchedules.hint')}
-        actions={
+        description={[threadsEnabled ? t('projectSchedules.hintThreads') : t('projectSchedules.hint'), mayChange ? '' : t('cloud.schedules.ownerOnly')].filter(Boolean).join(' ')}
+        actions={mayChange && (
           <div className="flex flex-wrap gap-2">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -299,7 +303,7 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName, p
               {t('projectSchedules.newButton')}
             </Button>
           </div>
-        }
+        )}
       >
         {schedules.length === 0 ? (
           <div className="pane-empty px-3.5 py-6 text-label text-tertiary">{t('projectSchedules.empty')}</div>
@@ -316,11 +320,11 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName, p
                 threadOf={threadOf}
                 onOpenThread={openThread}
                 onToggleHistory={() => setOpenHistory(prev => (prev === schedule.id ? null : schedule.id))}
-                onRunNow={() => void runNow(schedule)}
+                onRunNow={mayRun ? () => void runNow(schedule) : undefined}
                 onCopyWakeLink={projectSlug && threadsEnabled && canCopyWakeLink ? () => void copyWakeLink(schedule) : undefined}
-                onEdit={() => setForm({ mode: 'edit', task: schedule })}
-                onToggle={() => onToggleAutomation?.(schedule.id)}
-                onDelete={() => onDeleteAutomation?.(schedule.id)}
+                onEdit={mayChange ? () => setForm({ mode: 'edit', task: schedule }) : undefined}
+                onToggle={onToggleAutomation && (() => onToggleAutomation(schedule.id))}
+                onDelete={onDeleteAutomation && (() => onDeleteAutomation(schedule.id))}
               />
             ))}
           </ul>
@@ -362,11 +366,11 @@ function ScheduleRow({
   threadOf: (threadId: string) => RunThread | undefined
   onOpenThread?: (threadId: string) => void
   onToggleHistory: () => void
-  onRunNow: () => void
+  onRunNow?: () => void
   onCopyWakeLink?: () => void
-  onEdit: () => void
-  onToggle: () => void
-  onDelete: () => void
+  onEdit?: () => void
+  onToggle?: () => void
+  onDelete?: () => void
 }) {
   const { t } = useTranslation()
   const formatDateTime = useDateTimeFormat()
@@ -415,10 +419,12 @@ function ScheduleRow({
           </div>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2">
-        <Button size="sm" variant="ghost" onClick={onRunNow} disabled={running} aria-label={t('projectSchedules.runNowLabel', { name: task.name })}>
-          <Play className="size-3.5" />
-          {t('projectSchedules.runNow')}
-        </Button>
+        {onRunNow && (
+          <Button size="sm" variant="ghost" onClick={onRunNow} disabled={running} aria-label={t('projectSchedules.runNowLabel', { name: task.name })}>
+            <Play className="size-3.5" />
+            {t('projectSchedules.runNow')}
+          </Button>
+        )}
         {onCopyWakeLink && (
           <IconButton
             size="sm"
@@ -436,25 +442,31 @@ function ScheduleRow({
           icon={<History className="size-3.5" />}
           onClick={onToggleHistory}
         />
-        <IconButton
-          size="sm"
-          aria-label={t('projectSchedules.editLabel', { name: task.name })}
-          tooltip
-          icon={<Pencil className="size-3.5" />}
-          onClick={onEdit}
-        />
-        <Switch
-          aria-label={t('projectSchedules.enabledLabel', { name: task.name })}
-          checked={task.enabled}
-          onCheckedChange={onToggle}
-        />
-        <IconButton
-          size="sm"
-          aria-label={t('projectSchedules.deleteLabel', { name: task.name })}
-          icon={<Trash2 className="size-3.5" />}
-          onClick={onDelete}
-          className="text-destructive hover:bg-destructive-tint hover:text-destructive"
-        />
+        {onEdit && (
+          <IconButton
+            size="sm"
+            aria-label={t('projectSchedules.editLabel', { name: task.name })}
+            tooltip
+            icon={<Pencil className="size-3.5" />}
+            onClick={onEdit}
+          />
+        )}
+        {onToggle && (
+          <Switch
+            aria-label={t('projectSchedules.enabledLabel', { name: task.name })}
+            checked={task.enabled}
+            onCheckedChange={onToggle}
+          />
+        )}
+        {onDelete && (
+          <IconButton
+            size="sm"
+            aria-label={t('projectSchedules.deleteLabel', { name: task.name })}
+            icon={<Trash2 className="size-3.5" />}
+            onClick={onDelete}
+            className="text-destructive hover:bg-destructive-tint hover:text-destructive"
+          />
+        )}
         </div>
       </div>
       {historyOpen && (

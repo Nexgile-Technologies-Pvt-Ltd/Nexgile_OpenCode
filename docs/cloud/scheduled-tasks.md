@@ -6,6 +6,12 @@ says which clock they follow, what happens while the runner is stopped, and what
 is in [apps/cloud-runner/README.md](../../apps/cloud-runner/README.md), "Idle, wake and durable work" (RUN-08); the
 platform's in [workspaces-and-runners.md](workspaces-and-runners.md), "Idle stop and scheduled wakes" (PLT-07).
 
+## Who can do what
+
+In a workspace that several people use, only its **owner** makes, changes, switches and deletes a scheduled task, and
+only the owner is offered `/schedule`. An **editor** can press **Run now**. A **viewer** reads the tasks, their next run
+and their history.
+
 ## The workspace's time zone
 
 Every cloud workspace has a time zone, an IANA name such as `Europe/Berlin` or `Asia/Kolkata`. PLT-07 keeps it in

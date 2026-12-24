@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next"
 import { Command as CommandPrimitive } from 'cmdk'
 import { ArrowRightLeft, Bot, Brain, CalendarClock, Check, Download, FilePlus2, FileSearch, FileText, Gauge, Layers, MessageCircleQuestion, Minimize2, MousePointerClick, Puzzle, Shapes, ShieldCheck, Sparkles, SquareSlash, Target, WandSparkles, Workflow } from 'lucide-react'
 import { matchModesForSlash } from '@nexgile/shared/modes'
-import { useHostCapabilities } from '@/host'
+import { useHostCapabilities, useRoleAllows } from '@/host'
 import { cn } from '@/lib/utils'
 import { fuzzyMatch } from '@/lib/fuzzy-match'
 import {
@@ -747,6 +747,8 @@ export interface SlashSectionsInput {
   mcpPrompts?: McpPromptGroup[]
   /** Offer `/computer-use`: only a host with a desktop can run it (default true) */
   computerUse?: boolean
+  /** Whether this person may make scheduled tasks: in a shared cloud workspace only its owner */
+  maySchedule?: boolean
 }
 
 const EDITOR_COMMAND_ICONS: Record<EditorCommandId, React.ComponentType<{ className?: string }>> = {
@@ -882,7 +884,7 @@ const TRAILING_EDITOR_COMMANDS: readonly string[] = ['memory']
  * out. Exported for tests.
  */
 export function buildSlashSections(
-  { sessionModes = [], workflowsEnabled, agents, invocations, steering: allSteering, editorCommands = false, mcpPrompts = [], computerUse = true }: SlashSectionsInput,
+  { sessionModes = [], workflowsEnabled, agents, invocations, steering: allSteering, editorCommands = false, mcpPrompts = [], computerUse = true, maySchedule = true }: SlashSectionsInput,
   t: (key: string, options?: Record<string, unknown>) => string,
 ): SlashSection[] {
   const result: SlashSection[] = []
@@ -938,7 +940,7 @@ export function buildSlashSections(
       ...custom.used,
       ...invocations.filter(item => item.kind === 'skill' && !item.folder).map(item => invocationItem(item, <Sparkles className={MENU_ICON_SIZE} />, 'skill')),
       ...invocations.filter(item => item.kind === 'command').map(item => invocationItem(item, <Puzzle className={MENU_ICON_SIZE} />, 'command')),
-      scheduleCommand,
+      ...(maySchedule ? [scheduleCommand] : []),
       ...(workflowsEnabled ? [workflowRunCommand] : []),
       // `/memory` last, so it never moves a row a bare `/` and the arrow keys reached
       ...editorNamed(TRAILING_EDITOR_COMMANDS),
@@ -1058,11 +1060,12 @@ export function useInlineSlashCommand({
   const unmatchedSlashRef = React.useRef(false)
 
   const computerUse = useHostCapabilities().isMethodAvailable('getComputerUseSettings')
+  const maySchedule = useRoleAllows('automations:createSchedule')
 
   // Build sections from commands and modes
   const sections = React.useMemo(
-    () => buildSlashSections({ sessionModes, workflowsEnabled, agents, invocations, steering, editorCommands, mcpPrompts, computerUse }, t),
-    [sessionModes, workflowsEnabled, agents, invocations, steering, editorCommands, mcpPrompts, computerUse, t],
+    () => buildSlashSections({ sessionModes, workflowsEnabled, agents, invocations, steering, editorCommands, mcpPrompts, computerUse, maySchedule }, t),
+    [sessionModes, workflowsEnabled, agents, invocations, steering, editorCommands, mcpPrompts, computerUse, maySchedule, t],
   )
 
   const handleInputChange = React.useCallback((value: string, cursorPosition: number) => {

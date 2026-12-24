@@ -59,30 +59,34 @@ export function weekdayNames(dow: string): string | null {
 }
 
 /**
- * Describe a cron expression in human-readable form.
+ * Describe a cron expression in human-readable form. A schedule it has no words for is shown as it is: "Every 5 minutes"
+ * for every fifth minute of the hours 9 to 17 on weekdays left out that nights and weekends are free.
  */
 export function describeCron(cron: string): string {
   const parts = cron.trim().split(/\s+/)
   if (parts.length !== 5) return 'Invalid schedule'
 
-  const [minute, hour, dom, month, dow] = parts
+  const [minute, hour, dom, month, dow] = parts as [string, string, string, string, string]
+  const whole = parts.join(' ')
+  const plain = (value: string, max: number) => /^\d{1,2}$/.test(value) && Number(value) <= max
+  const days = dow === '1-5' ? 'Weekdays' : dow === '0,6' || dow === '6,0' ? 'Weekends' : weekdayNames(dow)
 
-  if (cron.trim() === '* * * * *') return 'Every minute'
-  if (minute.startsWith('*/')) return `Every ${minute.slice(2)} minutes`
-  if (hour === '*' && minute !== '*') return `Every hour at :${minute.padStart(2, '0')}`
-  if (dom === '*' && month === '*') {
-    const time = `${hour.padStart(2, '0')}:${minute.padStart(2, '0')}`
+  if (hour === '*') {
+    const often = minute === '*' || minute === '*/1' ? 'Every minute'
+      : /^\*\/\d+$/.test(minute) ? `Every ${minute.slice(2)} minutes`
+      : plain(minute, 59) ? `Every hour at :${minute.padStart(2, '0')}`
+      : null
+    if (!often || dom !== '*' || month !== '*') return whole
+    if (dow === '*') return often
+    return days ? `${often} on ${days === 'Weekdays' || days === 'Weekends' ? days.toLowerCase() : days}` : whole
+  }
+  if (!plain(minute, 59) || !plain(hour, 23) || month !== '*') return whole
+  const time = `${hour.padStart(2, '0')}:${minute.padStart(2, '0')}`
+  if (dom === '*') {
     if (dow === '*') return `Daily at ${time}`
-    if (dow === '1-5') return `Weekdays at ${time}`
-    if (dow === '0,6') return `Weekends at ${time}`
-    const days = weekdayNames(dow)
     return days ? `${days} at ${time}` : `At ${time} (weekday: ${dow})`
   }
-  if (month === '*' && dow === '*') {
-    const time = `${hour.padStart(2, '0')}:${minute.padStart(2, '0')}`
-    return `Monthly on day ${dom} at ${time}`
-  }
-  return cron
+  return plain(dom, 31) && dow === '*' ? `Monthly on day ${dom} at ${time}` : whole
 }
 
 /**
