@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@nexgile/ui"
 import { CraftAgentsSymbol } from "@/components/icons/CraftAgentsSymbol"
 import { StepFormLayout } from "./primitives"
+import { HOST_HEIGHT, HOST_TOP } from "@/components/app-shell/TitleBar"
 
 interface ReauthScreenProps {
   onLogin: () => Promise<void>
@@ -35,12 +36,12 @@ export function ReauthScreen({ onLogin, onReset }: ReauthScreenProps) {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-navigator">
-      {/* Draggable title bar region for transparent window (macOS) */}
-      <div className="titlebar-drag-region fixed top-0 left-0 right-0 h-[50px] z-titlebar" />
+    <div className="overflow-y-auto bg-navigator" style={{ height: HOST_HEIGHT }}>
+      {/* Draggable title bar region for transparent window (macOS); below a band that a host shows above the app */}
+      <div className="titlebar-drag-region fixed left-0 right-0 h-[50px] z-titlebar" style={{ top: HOST_TOP }} />
 
       {/* Main content */}
-      <main className="flex flex-1 items-center justify-center p-8">
+      <main className="flex min-h-full items-center justify-center p-8">
         <StepFormLayout
           iconElement={
             <div className="flex size-16 items-center justify-center rounded-full bg-info-tint">

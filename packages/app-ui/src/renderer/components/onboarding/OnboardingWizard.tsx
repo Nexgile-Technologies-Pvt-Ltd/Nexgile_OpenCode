@@ -11,6 +11,7 @@ import type { ApiKeySubmitData } from "../apisetup"
 import type { CustomEndpointApi, CustomEndpointConfig } from '@config/llm-connections'
 import type { FoundryConnectionConfig, VertexConnectionConfig } from '@config/provider-catalog'
 import { StepLayoutInlineContext } from "./primitives"
+import { HOST_HEIGHT, HOST_TOP } from '@/components/app-shell/TitleBar'
 
 export type OnboardingStep =
   | 'welcome'
@@ -235,12 +236,12 @@ export function OnboardingWizard({
       className={cn(
         // The navigator canvas; each step is a paper card on it (StepFormLayout)
         "bg-navigator overflow-y-auto",
-        !className?.includes('h-full') && "h-dvh",
         className
       )}
+      style={className?.includes('h-full') ? undefined : { height: HOST_HEIGHT }}
     >
-      {/* Draggable title bar region for transparent window (macOS) */}
-      <div className="titlebar-drag-region fixed top-0 left-0 right-0 h-[50px] z-titlebar" />
+      {/* Draggable title bar region for transparent window (macOS); below a band that a host shows above the app */}
+      <div className="titlebar-drag-region fixed left-0 right-0 h-[50px] z-titlebar" style={{ top: HOST_TOP }} />
 
       {/* Main content — min-h-full + flex center means: center when content fits,
           natural flow + scroll when content is taller than the viewport (mobile). */}

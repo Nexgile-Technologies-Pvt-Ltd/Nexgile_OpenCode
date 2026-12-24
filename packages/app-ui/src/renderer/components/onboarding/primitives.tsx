@@ -197,7 +197,7 @@ export function StepFormLayout({
       grow && !fillHeight && "h-full max-h-[680px]",
       fillHeight && "h-full",
       // The window less the onboarding page's padding (OnboardingWizard: p-4 sm:p-8)
-      fitWindow && "min-h-0 max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-4rem)]",
+      fitWindow && "min-h-0 max-h-[calc(100dvh-var(--host-top-inset,0px)-2rem)] sm:max-h-[calc(100dvh-var(--host-top-inset,0px)-4rem)]",
       className
     )}>
       {iconElement && (

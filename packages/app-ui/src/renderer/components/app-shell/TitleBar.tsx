@@ -49,6 +49,8 @@ const TITLE_BAR_CONTROLS_Z = 'calc(var(--z-panel) + 1)'
  * View only banner and time zone notice), which the host sets as --host-top-inset on that box. TopBar's top.
  */
 export const HOST_TOP = 'var(--host-top-inset, 0px)'
+/** The height of a screen that fills the app's box: the window's, less the host's band above it. */
+export const HOST_HEIGHT = `calc(100dvh - ${HOST_TOP})`
 /**
  * The header row's top: under the connection banner while it shows (TransportConnectionBanner sets
  * --shell-banner-height), which pushes the panels down. Without it the controls floated over the banner's
