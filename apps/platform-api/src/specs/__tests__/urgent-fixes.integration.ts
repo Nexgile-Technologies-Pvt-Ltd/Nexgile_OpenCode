@@ -452,6 +452,27 @@ describe('a person records an urgent fix', () => {
     expect(checkOf(number)).toMatchObject({ id: check.id, output: { title: `Urgent, spec owed by ${plainDate(later)}` } })
   })
 
+  test('a number that no pull request has: it says so, the address can be corrected, and trying again reads it once it is there', async () => {
+    const project = await aProject({ repositories: [repoId.alpha] })
+    const real = await open('Really there')
+    await settle()
+    const missing = real + 7_000
+    const fix = await recorded(project.id, { text: 'A slip of the keyboard', pullRequestUrl: url(missing) })
+    await settle()
+    const unread = await get(fix.id)
+    expect(unread).toMatchObject({ pullRequest: { number: missing, state: null }, draft: { state: 'failed', reason: 'pull_request_gone' } })
+    expect(unread.allowed).toContain('draft')
+    // somebody asks again: still nothing there
+    expect((await post(fix.id, 'draft', { version: 1 })).body.draft).toBeNull()
+    await settle()
+    expect((await get(fix.id)).draft).toMatchObject({ state: 'failed', reason: 'pull_request_gone' })
+    // the right address starts over
+    const moved = await change(fix.id, { version: 1, pullRequestUrl: url(real) })
+    expect(moved.body).toMatchObject({ pullRequest: { number: real, state: null }, draft: null })
+    await settle()
+    expect(await get(fix.id)).toMatchObject({ pullRequest: { number: real, state: 'open' }, draft: null })
+  })
+
   test('an address that is no pull request, a repository of another project, a pull request recorded before, a long line', async () => {
     const project = await aProject({ repositories: [repoId.alpha] })
     const number = await open('Twice')

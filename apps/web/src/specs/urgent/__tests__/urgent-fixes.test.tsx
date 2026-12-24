@@ -8,7 +8,7 @@ import { PlatformApiError, UrgentFix, type UrgentFixDraftState } from '@nexgile/
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { changesOf, valuesOf } from '../EditUrgentFix'
 import { EMPTY_FINISH, FinishView, finishBody, type FinishValues } from '../FinishForm'
-import { dayWords, draftPartOf, filterOf, filterSearch, ownerChoices, pullRequestLabel, quarterWords, reasonWords, recentQuarters, stateOf, suggestedFeatures, urgentFixProblem, waitsFor } from '../model'
+import { pullRequestFixed, dayWords, draftPartOf, filterOf, filterSearch, ownerChoices, pullRequestLabel, quarterWords, reasonWords, recentQuarters, stateOf, suggestedFeatures, urgentFixProblem, waitsFor } from '../model'
 import { RecordForm, type RecordFormProps } from '../RecordUrgentFix'
 import { ClosedSection, DraftSection, FactsPanel } from '../UrgentFixPage'
 import { UrgentFixesView, type UrgentFixesViewProps } from '../UrgentFixesPage'
@@ -102,6 +102,13 @@ describe('the words and rules', () => {
       fix(),
     ].map(draftPartOf)
     expect(parts).toEqual(['no_pull_request', 'reading', 'not_merged', 'not_taken', 'merged', 'writing', 'writing', 'failed', 'ready'])
+  })
+
+  test('the pull request stays as it is once the agent read it; one that could not be read can be corrected', () => {
+    expect(pullRequestFixed(fix())).toBe(true)
+    expect(pullRequestFixed(fix({ draft: null }))).toBe(false)
+    expect(pullRequestFixed(fix({ pullRequest: { ...fix().pullRequest!, state: null }, draft: draftState({ state: 'failed', reason: 'pull_request_gone' }) }))).toBe(false)
+    expect(pullRequestFixed(fix({ draft: draftState({ state: 'failed', reason: 'cost_limit' }) }))).toBe(true)
   })
 
   test("why there is no draft: each of the server's codes has a sentence, an agent job's code its own, an unknown one shows itself", () => {

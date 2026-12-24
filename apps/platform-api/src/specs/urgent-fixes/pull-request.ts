@@ -132,7 +132,11 @@ export async function readUrgentPullRequest(env: UrgentFixesEnv, orgId: string, 
   )
   if (!repo || repo.removed || !repo.installationId) return 'not_connected'
   const pr = await readPullRequest(env.host, orgId, { id: repo.id, installationId: repo.installationId, fullName: repo.fullName, provider: repo.provider }, read.prNumber)
-  if (typeof pr === 'string') return pr
+  if (typeof pr === 'string') {
+    await env.db.withOrg(orgId, (tx) => pullRequestUnread(tx, repo.id, read.prNumber, pr, new Date(env.now())), { name: 'specs.urgent_fixes.pull_request_unread' })
+    env.logger.info('The pull request of an urgent fix cannot be read', { event: 'specs.urgent_fix.pull_request_unread', org_id: orgId, repository_id: repo.id, pr_number: read.prNumber, reason: pr })
+    return pr
+  }
   const author = await personOfAccount(env, pr.author, repo.provider)
 
   const outcome = await env.db.withOrg(orgId, (tx) => applyPullRequest(env, tx, repo, pr, author), { name: 'specs.urgent_fixes.pull_request' })
@@ -143,6 +147,16 @@ export async function readUrgentPullRequest(env: UrgentFixesEnv, orgId: string, 
   return outcome
 }
 
+/**
+ * A pull request that was never read, such as one with a number that does not exist: its urgent fixes say why where the
+ * draft stands, so that somebody corrects the address or tries again. One that was read before keeps what is known.
+ */
+async function pullRequestUnread(tx: OrgTx, repositoryId: string, number: number, reason: HostRefusal, at: Date): Promise<void> {
+  await tx.named('specs.urgent_fixes.pull_request_unread')`
+    update urgent_fixes set draft_state = 'failed', draft_reason = ${reason}, draft_at = ${at}, updated_at = ${at}
+    where org_id = ${tx.orgId} and repository_id = ${repositoryId} and pr_number = ${number} and state = 'open' and pr_state is null and (draft_state is null or draft_state = 'failed')`
+}
+
 async function applyPullRequest(env: UrgentFixesEnv, tx: OrgTx, repo: RepositoryRow, pr: HostPullRequest, author: string | null): Promise<ReadOutcome> {
   const projects = await projectsOfRepository(tx, repo.id)
   // always in key order, so two reads of one repository never wait for each other
@@ -150,6 +164,8 @@ async function applyPullRequest(env: UrgentFixesEnv, tx: OrgTx, repo: Repository
   const at = new Date(env.now())
   const known = await tx.named('specs.urgent_fixes.pull_request_state')<{ id: string; state: string; draftState: string | null; changed: boolean }>`
     update urgent_fixes f set pr_state = ${pr.state}, merged_at = ${pr.mergedAt}::timestamptz, pr_author = ${pr.author?.login.slice(0, 200) ?? null},
+      draft_state = case when before.pr_state is null and f.draft_state = 'failed' then null else f.draft_state end,
+      draft_reason = case when before.pr_state is null and f.draft_state = 'failed' then null else f.draft_reason end,
       updated_at = case when f.pr_state is distinct from ${pr.state} then ${at}::timestamptz else f.updated_at end
     from urgent_fixes before
     where f.org_id = ${tx.orgId} and f.repository_id = ${repo.id} and f.pr_number = ${pr.number} and before.id = f.id
@@ -200,10 +216,11 @@ export async function refreshUrgentFixes(env: UrgentFixesEnv): Promise<{ reads: 
   const due = await env.db.system(
     'specs.urgent_fixes',
     (tx) => tx.named('specs.urgent_fixes.refresh_due')<DueRead>`
-      select f.org_id as "orgId", f.id as "fixId", f.repository_id as "repositoryId", f.pr_number as "prNumber", f.draft_state as "draftState"
+      select f.org_id as "orgId", f.id as "fixId", f.repository_id as "repositoryId", f.pr_number as "prNumber", case when f.pr_state is null then null else f.draft_state end as "draftState"
       from urgent_fixes f join spec_projects p on p.org_id = f.org_id and p.id = f.project_id
       where f.state = 'open' and p.archived_at is null and f.repository_id is not null and f.pr_number is not null
         and ((f.draft_state is null and f.pr_state is distinct from 'closed')
+          or (f.draft_state = 'failed' and f.pr_state is null)
           or (f.draft_state = 'failed' and f.draft_reason in ('cost_limit', 'jobs_limit', 'turned_off') and f.draft_at < ${dayAgo}))
       order by f.updated_at, f.id limit ${REFRESH_BATCH}`,
     { name: 'specs.urgent_fixes.refresh_due' },

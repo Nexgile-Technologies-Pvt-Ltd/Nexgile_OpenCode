@@ -21,7 +21,7 @@ import { queueDraft } from './draft.ts'
 import { exportFileName, exportQuarter } from './export.ts'
 import { enqueueRead } from './queue.ts'
 import { closeUrgentFix, recordUrgentFix, reopenUrgentFix, updateSettings, updateUrgentFix, urgentFixWrites, type UrgentFixWrites } from './service.ts'
-import { countFixes, dayOf, fixesOf, fixJson, isBlocked, lockFix, mayDraft, projectOfFix, readFix, readSettings, summaryJson, type UrgentFixRow } from './store.ts'
+import { countFixes, dayOf, fixesOf, fixJson, isBlocked, lockFix, mayDraft, neverRead, projectOfFix, readFix, readSettings, summaryJson, type UrgentFixRow } from './store.ts'
 
 const fixResource = (i: { params: { orgId: string; fixId: string } }) => ({ type: 'spec_urgent_fix', id: i.params.fixId, orgId: i.params.orgId })
 
@@ -31,8 +31,8 @@ export function registerUrgentFixResolver(registry: ResourceGrantRegistry = defa
 }
 
 /** Reads the pull request at its host after the change; an open one's drift check then says what holds now. */
-async function readAgain(tx: OrgTx, row: Pick<UrgentFixRow, 'id' | 'repositoryId' | 'prNumber' | 'version'>): Promise<void> {
-  if (row.repositoryId && row.prNumber !== null) await enqueueRead(tx, { repositoryId: row.repositoryId, prNumber: row.prNumber, recheck: true }, `${row.id}:${row.version}`)
+async function readAgain(tx: OrgTx, row: Pick<UrgentFixRow, 'id' | 'repositoryId' | 'prNumber' | 'version'>, once = String(row.version)): Promise<void> {
+  if (row.repositoryId && row.prNumber !== null) await enqueueRead(tx, { repositoryId: row.repositoryId, prNumber: row.prNumber, recheck: true }, `${row.id}:${once}`)
 }
 
 export function urgentFixHandlers(deps: AppDeps): Handlers<typeof SPECS_URGENT_FIX_ROUTES> {
@@ -171,6 +171,11 @@ export function urgentFixHandlers(deps: AppDeps): Handlers<typeof SPECS_URGENT_F
         const row = await lockFix(tx, params.fixId)
         if (row.version !== body.version) throw new ApiError('version_conflict', undefined, { details: { version: row.version } })
         if (row.state !== 'open') throw new ApiError('conflict', 'This urgent fix is closed: open it again first.', { details: { reason: 'closed' } })
+        if (neverRead(row)) {
+          await tx.named('specs.urgent_fixes.read_again')`update urgent_fixes set draft_state = null, draft_reason = null, draft_at = null where org_id = ${tx.orgId} and id = ${params.fixId}`
+          await readAgain(tx, row, String(deps.now()))
+          return answer(ctx, params.fixId)
+        }
         if (row.prState !== 'merged') throw new ApiError('conflict', 'The agent writes the draft once the pull request is merged.', { details: { reason: 'not_merged' } })
         if (!mayDraft(row)) {
           const pending = row.suggestionsPending > 0

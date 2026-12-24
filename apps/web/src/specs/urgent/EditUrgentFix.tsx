@@ -8,7 +8,7 @@ import { URGENT_FIX_LIMITS, type UpdateUrgentFixBody, type UrgentFix } from '@ne
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
-import { urgentFixProblem, type OwnerChoice, type UrgentFixProblem } from './model'
+import { pullRequestFixed, urgentFixProblem, type OwnerChoice, type UrgentFixProblem } from './model'
 import { FIELD, Labelled, TEXT_AREA } from './parts'
 
 export interface EditValues {
@@ -91,8 +91,8 @@ export function EditUrgentFixDialog({ fix, owners, today, onSave, onClose }: { f
         maxLength={URGENT_FIX_LIMITS.urlChars}
         autoComplete="off"
         spellCheck={false}
-        disabled={fix.draft !== null}
-        hint={fix.draft !== null ? t('specs.urgentFixes.edit.pullRequestFixed') : undefined}
+        disabled={pullRequestFixed(fix)}
+        hint={pullRequestFixed(fix) ? t('specs.urgentFixes.edit.pullRequestFixed') : undefined}
         onChange={event => set({ pullRequestUrl: event.target.value })}
         data-urgent-pr=""
       />

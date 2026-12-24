@@ -28252,7 +28252,7 @@
   "specs.urgentFixes.reason.jobsLimit": "The daily limit of agent jobs was reached.",
   "specs.urgentFixes.reason.noPerson": "Nobody who may suggest changes here stands behind this fix. Change who writes the spec.",
   "specs.urgentFixes.reason.other": "It stopped with the code {{code}}.",
-  "specs.urgentFixes.reason.pullRequestGone": "The pull request is gone.",
+  "specs.urgentFixes.reason.pullRequestGone": "The repository has no pull request with this number. It was deleted, or the address is wrong.",
   "specs.urgentFixes.reason.repositoryGone": "The repository is no longer connected.",
   "specs.urgentFixes.reason.turnedOff": "Urgent fixes were turned off at that time.",
   "specs.urgentFixes.record.description": "One line is enough. You can write the rest once it is quiet again.",

@@ -139,8 +139,9 @@ A label on GitHub or GitLab needs no role in Nexgile: whoever may put it on a pu
 
 - **The label did nothing.** Is the repository connected to the project, and is it the label of the settings? Does the
   GitHub App still have access, or the GitLab connection? Nexgile looks at pull requests when their webhook arrives.
-- **There is no draft.** The page says why. After "The pull request is gone" or "Nexgile can no longer read the
-  repository", check the connection and press **Try again**.
+- **There is no draft.** The page says why. After "The repository has no pull request with this number", correct the address
+  with **Change**, or press **Try again** when it is right. After "Nexgile can no longer read the repository", check the
+  connection and press **Try again**.
 - **It can't be finished.** The page names the feature documents whose suggestions wait.
 
 The kill switch `specs.urgent_fixes` hides the pages and buttons and stops the label, the drafts and the reminders. What

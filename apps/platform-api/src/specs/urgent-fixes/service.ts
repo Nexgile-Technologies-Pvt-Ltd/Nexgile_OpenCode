@@ -34,7 +34,7 @@ import type { SpecsChangeActor } from '../store.ts'
 import { readItem, type WorkItemRow } from '../work-items/records.ts'
 import { addLink, createWorkItem, setByTicket, updateWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
 import { mayOwn, projectActionsOf } from './access.ts'
-import { countFixes, dayOf, isBlocked, lockFix, lockProjectFixes, readSettings, reportOf, urgentFixSettingsOf, type PullRequestState, type UrgentFixRow } from './store.ts'
+import { countFixes, dayOf, isBlocked, lockFix, lockProjectFixes, neverRead, readSettings, reportOf, urgentFixSettingsOf, type PullRequestState, type UrgentFixRow } from './store.ts'
 
 /** The label of the work item an urgent fix makes. */
 export const URGENT_LABEL = 'urgent'
@@ -236,7 +236,7 @@ export async function updateUrgentFix(tx: OrgTx, w: UrgentFixWrites, actor: Spec
     pr = body.pullRequestUrl === null ? null : await pullRequestOf(tx, row.projectId, body.pullRequestUrl)
     if ((pr?.repo.id ?? null) === row.repositoryId && (pr?.number ?? null) === row.prNumber) pr = undefined
     else {
-      if (row.draftState !== null) throw new ApiError('conflict', 'The agent already read the pull request of this urgent fix.', { details: { reason: 'draft_made' } })
+      if (row.draftState !== null && !neverRead(row)) throw new ApiError('conflict', 'The agent already read the pull request of this urgent fix.', { details: { reason: 'draft_made' } })
       if (pr) await refuseRecorded(tx, row.projectId, pr.repo.id, pr.number)
       fields.push('pull_request')
     }
@@ -253,6 +253,7 @@ export async function updateUrgentFix(tx: OrgTx, w: UrgentFixWrites, actor: Spec
       pr_url = case when ${movePr} then ${pr ? pullRequestUrl(pr.repo, pr.number).slice(0, 1000) : null}::text else pr_url end,
       pr_state = case when ${movePr} then null else pr_state end, pr_author = case when ${movePr} then null else pr_author end,
       merged_at = case when ${movePr} then null else merged_at end,
+      draft_state = case when ${movePr} then null else draft_state end, draft_reason = case when ${movePr} then null else draft_reason end, draft_at = case when ${movePr} then null else draft_at end,
       version = version + 1, updated_at = ${new Date(w.now())}
     where org_id = ${tx.orgId} and id = ${fixId}`
   if (pr && row.workItemId) await linkPullRequest(tx, { ...w.items, notifier: undefined }, actor, row.workItemId, pr)

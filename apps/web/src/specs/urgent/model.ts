@@ -76,6 +76,9 @@ export function draftPartOf(fix: Pick<UrgentFix, 'draft' | 'pullRequest'>): Draf
   return fix.pullRequest.state === 'merged' ? 'merged' : 'not_merged'
 }
 
+/** Whether the pull request can no longer be another one: the agent read it. One that could not be read can be corrected. */
+export const pullRequestFixed = (fix: Pick<UrgentFix, 'draft' | 'pullRequest'>): boolean => fix.draft !== null && fix.pullRequest?.state !== null
+
 export const DRAFT_PART_KEYS: Readonly<Record<Exclude<DraftPart, 'failed' | 'ready'>, string>> = {
   no_pull_request: 'specs.urgentFixes.draft.noPullRequest',
   reading: 'specs.urgentFixes.draft.reading',
