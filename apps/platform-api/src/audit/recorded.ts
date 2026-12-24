@@ -47,13 +47,15 @@ export async function recentCount(tx: OrgTx, action: AuditAction, seconds: numbe
 
 /**
  * True when a coding agent worked on the project: a successful `mcp.tool_called` row whose `details.projectId` is it
- * (ACC-4's checklist step). `action` and `outcome` are written in the text, not bound, so that the planner takes 0127's
- * partial index.
+ * (ACC-4's checklist step). The calls of the product's own agent (`INTERNAL_AGENT_CLIENT_ID`: Ask the agent, drafting)
+ * are such rows too and do not count: nobody connected anything for them. `action`, `outcome` and the client are written
+ * in the text, not bound, so that the planner takes 0349's partial index.
  */
 export async function codingAgentWorkedOn(tx: OrgTx, projectId: string): Promise<boolean> {
   const [row] = await tx.named('audit.coding_agent_worked_on')<{ worked: boolean }>`
     select exists (
       select 1 from audit_events
-      where org_id = ${tx.orgId} and action = 'mcp.tool_called' and outcome = 'success' and details ->> 'projectId' = ${projectId}::text) as worked`
+      where org_id = ${tx.orgId} and action = 'mcp.tool_called' and outcome = 'success' and (details ->> 'clientId') is distinct from 'nexgile-specs-agent'
+        and details ->> 'projectId' = ${projectId}::text) as worked`
   return row?.worked === true
 }

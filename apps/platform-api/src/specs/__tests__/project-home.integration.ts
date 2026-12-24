@@ -13,6 +13,7 @@ import { PROJECT_CHECKLIST_STEPS, PROJECT_HOME_LIMITS, ProjectHome } from '@nexg
 import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
 import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
+import { INTERNAL_AGENT_CLIENT_ID } from '../../modules/oauth/internal-agent-client.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { seedLargeProject } from '../work-items/seed-large.ts'
@@ -401,7 +402,7 @@ describe('checklist', () => {
     return link
   }
   /** One `mcp.tool_called` event as mcp/audit.ts writes it, through the audit sink (its catalogue check included). */
-  async function mcpCall(orgId: string, projectId: string | null, outcome: 'success' | 'denied' | 'failure', who: Person = P.editor) {
+  async function mcpCall(orgId: string, projectId: string | null, outcome: 'success' | 'denied' | 'failure', who: Person = P.editor, clientId = 'api_token') {
     await w.deps.auditSink.record({
       action: 'mcp.tool_called',
       orgId,
@@ -411,7 +412,7 @@ describe('checklist', () => {
         tool: 'get_work_item',
         code: outcome === 'success' ? 'ok' : outcome === 'denied' ? 'forbidden' : 'internal',
         durationMs: 12,
-        clientId: 'api_token',
+        clientId,
         clientName: 'Claude Code',
         clientVersion: null,
         grantId: null,
@@ -541,6 +542,8 @@ describe('checklist', () => {
     await mcpCall(A, p.id, 'failure')
     await mcpCall(A, other.id, 'success')
     await mcpCall(A, null, 'success')
+    // the product's own agent (Ask the agent, drafting) calls the same tools: nobody connected anything for it
+    await mcpCall(A, p.id, 'success', P.editor, INTERNAL_AGENT_CLIENT_ID)
     await mcpCall(c.orgB.id, p.id, 'success', P.outsider)
     expect(await stepsOf(p.id)).toEqual(OPEN)
     await mcpCall(A, p.id, 'success', P.mia)
@@ -580,6 +583,12 @@ describe('time', () => {
       select gen_random_uuid(), ${A}, now() - make_interval(secs => g), 'user', ${P.mia.userId}, 'mcp.tool_called', 'success',
         jsonb_build_object('tool', 'get_work_item', 'code', 'ok', 'durationMs', 5, 'clientId', 'api_token', 'clientName', 'Load', 'clientVersion', null, 'grantId', null, 'projectId', ${elsewhere}::text)
       from generate_series(1, 100000) g`
+    // and 20,000 calls of the product's own agent on this one, which do not count
+    await w.t.admin`
+      insert into audit_events (id, org_id, occurred_at, actor_type, actor_id, action, outcome, details)
+      select gen_random_uuid(), ${A}, now() - make_interval(secs => g), 'user', ${P.mia.userId}, 'mcp.tool_called', 'success',
+        jsonb_build_object('tool', 'read_document', 'code', 'ok', 'durationMs', 5, 'clientId', 'nexgile-specs-agent', 'clientName', 'nexgile-code', 'clientVersion', null, 'grantId', null, 'projectId', ${projectId}::text)
+      from generate_series(1, 20000) g`
     await w.t.admin`analyze`
     const counted = await one<{ specs: number; documents: number; items: number }>(w.t.admin`
       select (select count(*)::int from specs where project_id = ${projectId}) as specs,
@@ -603,12 +612,13 @@ describe('time', () => {
       { step: 'work_items', done: true },
       { step: 'coding_agent', done: false },
     ])
-    // the coding-agent test is one probe of 0127's partial index, not a walk of the organisation's MCP calls
+    // the coding-agent test is one probe of 0349's partial index, not a walk of the organisation's MCP calls
     const plan = await one<{ 'QUERY PLAN': Array<{ Plan: unknown; 'Execution Time': number }> }>(w.t.admin`
       explain (analyze, format json) select exists (
         select 1 from audit_events
-        where org_id = ${A} and action = 'mcp.tool_called' and outcome = 'success' and details ->> 'projectId' = ${projectId}::text) as found`)
-    expect(JSON.stringify(plan['QUERY PLAN'][0]!.Plan)).toContain('audit_events_mcp_project_idx')
+        where org_id = ${A} and action = 'mcp.tool_called' and outcome = 'success' and (details ->> 'clientId') is distinct from 'nexgile-specs-agent'
+          and details ->> 'projectId' = ${projectId}::text) as found`)
+    expect(JSON.stringify(plan['QUERY PLAN'][0]!.Plan)).toContain('audit_events_mcp_coding_agent_idx')
     const agentMs = plan['QUERY PLAN'][0]!['Execution Time']
     const times: number[] = []
     for (let i = 0; i < 40; i++) {

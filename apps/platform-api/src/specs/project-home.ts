@@ -36,7 +36,7 @@
  * - `checklist` (ACC-4, people with `spec.create`; empty for others): the five getting-started steps, each from the
  *   project's state now, in one query of `exists` tests: `knowledge` (a project knowledge file or note processing or
  *   ready, or a new version uploading over one), `repository` (one connected), `work_items` (one exists), `coding_agent`
- *   (a successful `mcp.tool_called` audit event whose project is this one, from 0127's partial index) and
+ *   (a successful `mcp.tool_called` audit event of another client than the product's own agent, whose project is this one, from 0349's partial index) and
  *   `first_feature` (a live spec's requirements or bug report approved, or GRN-1's Get started run at `done`); when
  *   neither holds, of the 20 newest live specs one whose requirements or bug report hold no template placeholder and a
  *   line of their own beyond the starter text (built-in, with the project's writing standard, or the project's
