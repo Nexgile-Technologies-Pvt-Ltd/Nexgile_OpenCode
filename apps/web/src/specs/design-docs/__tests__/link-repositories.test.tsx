@@ -13,7 +13,7 @@ import { i18n, render } from '../../__tests__/fixtures'
 import { codePlace, codeStatusKey } from '../../features/connected-model'
 import { insertLink, insertReference, LinkPickerDialog, pickerRepositories, RepositoryChoice } from '../CodeLinkPicker'
 import { linkRanges, linkStatusKey, linkStatusPlugin } from '../LinkStatusDecorations'
-import { linkStatusText } from '../LinksPanel'
+import { isOwnPage, linkStatusText } from '../LinksPanel'
 import { checkSentence, CODE_OF_TODAY, linkBadge, notConnected } from '../links-model'
 import { elsewhereLines, MissingHereNote } from '../MissingHereNote'
 
@@ -153,6 +153,9 @@ describe('what is said of a link', () => {
     expect(linkStatusText(t, link({ status: 'missing', lineFrom: 500 }))).toBe('File or lines not on main at abc1234')
     expect(linkBadge(link({ status: 'missing', lineFrom: 500 }), false)).toEqual({ kind: 'notOnMain', sha: 'abc1234', lines: true })
     expect(linkStatusText(t, link({ kind: 'external', href: 'https://example.com' }))).toBe(t('specs.designDocs.kind.external'))
+    // a mention of a component or a work item is an address of this app, not an outside one
+    expect(isOwnPage(link({ kind: 'external', href: 'https://app.test/o/acme/specs/NEX/design/components/Billing' }), 'https://app.test')).toBe(true)
+    expect(isOwnPage(link({ kind: 'external', href: 'https://app.test.evil.example/o/acme' }), 'https://app.test')).toBe(false)
   })
 
   test('the Connected tab: the place as the document writes it, and the reason', () => {

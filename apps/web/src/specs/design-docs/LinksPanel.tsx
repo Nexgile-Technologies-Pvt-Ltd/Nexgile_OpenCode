@@ -46,6 +46,11 @@ function checkText(t: (key: string, values?: Record<string, unknown>) => string,
   return t(sentence.key, { ...sentence.values, ...(sentence.hostKey ? { host: t(sentence.hostKey) } : {}) })
 }
 
+/** A link to a page of this app itself, such as the mention of a component or a work item: not an outside address. */
+export function isOwnPage(link: Pick<DocumentLink, 'kind' | 'href'>, origin: string = globalThis.location?.origin ?? ''): boolean {
+  return link.kind === 'external' && origin !== '' && link.href.startsWith(`${origin}/`)
+}
+
 /** A link's address: a new-tab link for a safe outside address, text for everything else. */
 export function LinkAddress({ link }: { link: Pick<DocumentLink, 'kind' | 'href'> }) {
   if (link.kind === 'external' && opensAsLink(link.href)) {
@@ -65,7 +70,8 @@ export function LinkAddress({ link }: { link: Pick<DocumentLink, 'kind' | 'href'
 export function LinksPanel({ ctx, client = platform }: { ctx: SpecDocumentContext; client?: Pick<SpecsClient, 'call'> }) {
   const { t } = useTranslation()
   const view = useDocumentLinks(ctx.orgId, ctx.projectId, ctx.documentId, client)
-  const [asking, setAsking] = useState(false)
+  // the last try there was when Check again was pressed; null while nothing is asked for
+  const [askedAfter, setAskedAfter] = useState<{ attemptedAt: string | null } | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const list = view.list
   if (!list) {
@@ -80,8 +86,10 @@ export function LinksPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
   const sentence = checkSentence(list.check, about.release)
   const when = list.check.checkedAt ? formatDateTime(list.check.checkedAt) : null
 
+  // the answer can reach the page with the project's events before the next look for it
+  const asking = askedAfter !== null && !(list.check.attemptedAt && list.check.attemptedAt > (askedAfter.attemptedAt ?? ''))
   const checkAgain = async () => {
-    setAsking(true)
+    setAskedAfter({ attemptedAt: list.check.attemptedAt })
     setProblem(null)
     try {
       await client.call('specs.designDocs.check', { params: { orgId: ctx.orgId, documentId: ctx.documentId } }, { idempotencyKey: createIdempotencyKey() })
@@ -89,7 +97,7 @@ export function LinksPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
     } catch (error) {
       setProblem(specsProblem(error).key)
     } finally {
-      setAsking(false)
+      setAskedAfter(null)
     }
   }
 
@@ -134,7 +142,7 @@ export function LinksPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
                 <>
                   <LinkAddress link={link} />
                   <span className="text-label-sm text-foreground/70">
-                    {linkStatusText(t, link, about)}
+                    {isOwnPage(link) ? t('specs.designDocs.kind.ownPage') : linkStatusText(t, link, about)}
                   </span>
                 </>
               )}

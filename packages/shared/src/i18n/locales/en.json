@@ -13724,6 +13724,7 @@
   "specs.designDocs.integration.whenWrong": "When it answers wrongly",
   "specs.designDocs.kind.document": "A document in Specs",
   "specs.designDocs.kind.external": "An outside address (the service never opens it)",
+  "specs.designDocs.kind.ownPage": "A page of this app",
   "specs.designDocs.links.loading": "Loading links…",
   "specs.designDocs.links.none": "This document has no links.",
   "specs.designDocs.links.title": "Links",
