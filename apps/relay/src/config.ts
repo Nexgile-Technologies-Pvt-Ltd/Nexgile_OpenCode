@@ -29,7 +29,9 @@ const isWeb = (value: string): boolean => {
 }
 const Address = z.string().max(500).refine(isWeb, 'is not an address that begins with https:// (or http://), without a name or password in it')
 const Name = z.string().min(1).max(RELAY_LIMITS.nameChars)
-const common = { ref: RelaySourceRef, name: Name }
+const SHORT_WORD = 'is not a short word of small letters, digits and "-", such as handbook or plant-files'
+const Ref = z.string().refine((v) => RelaySourceRef.safeParse(v).success, SHORT_WORD)
+const common = { ref: Ref, name: Name }
 
 const ConfluenceSource = z.strictObject({ ...common, kind: z.literal('confluence'), address: Address, /** The key of the space. */ space: z.string().min(1).max(255), /** A personal access token. */ token: Secret })
 const SharePointSource = z.strictObject({
@@ -122,7 +124,7 @@ const ConfigFile = z
     git: z.array(GitServerConfig).max(RELAY_LIMITS.gitHosts).default([]),
     /** RPO-9: where the webhooks of these servers are taken. Without it the relay opens no port. */
     webhooks: WebhooksConfig.optional(),
-    directories: z.record(z.string().regex(/^[a-z0-9-]{1,40}$/), DirectoryConfig).default({}),
+    directories: z.record(z.string(), DirectoryConfig).default({}),
     /** Whether Nexgile gets the addresses of pages, so that people can open the original from there. They hold the names of your servers. */
     links: z.boolean().default(false),
     /** Certificates to trust besides the well-known ones, as a PEM file: your own certificate authority. */
@@ -132,6 +134,7 @@ const ConfigFile = z
   })
   .superRefine((file, ctx) => {
     const seen = new Set<string>()
+    for (const name of Object.keys(file.directories)) if (!/^[a-z0-9-]{1,40}$/.test(name)) ctx.addIssue({ code: 'custom', path: ['directories', name], message: SHORT_WORD })
     file.sources.forEach((source, i) => {
       const say = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: ['sources', i, path], message })
       if (seen.has(source.ref)) say('ref', 'is the ref of another source')
