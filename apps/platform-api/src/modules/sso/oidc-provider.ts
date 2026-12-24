@@ -169,7 +169,9 @@ export class OrgOidcProvider implements IdentityProvider {
       )
     } catch (err) {
       if (err instanceof OidcError && err.status !== undefined && err.status >= 400 && err.status < 500) {
-        throw new IdentityRejectedError(err.code === 'invalid_grant' ? 'token_invalid' : 'provider_error', 'The identity provider refused the code', err.code)
+        // `invalid_client`: a wrong client id or secret, which the words of `token_invalid` tell the owner to check
+        const ours = err.code === 'invalid_grant' || err.code === 'invalid_client' || err.code === 'unauthorized_client'
+        throw new IdentityRejectedError(ours ? 'token_invalid' : 'provider_error', 'The identity provider refused the code', err.code)
       }
       throw new ProviderUnavailableError(`The identity provider's token endpoint failed: ${providerFailure(err)}`, { cause: err })
     }

@@ -25,6 +25,7 @@ import {
   testFailureKey,
   testOutcomeFromQuery,
   testStartProblem,
+  testSucceededKey,
 } from '../pages/sso-model'
 
 const keys = en as Record<string, string>
@@ -133,8 +134,17 @@ describe('ssoProblem', () => {
     expect(ssoProblem(apiError(403, 'sso_required', { signInUrl: '/api/v1/auth/sso/acme' }))).toMatchObject({ silent: true })
   })
 
+  test('a refused domain says what a domain is', () => {
+    expect(ssoProblem(apiError(400, 'validation_failed', [{ path: 'body.domain', message: 'is wrong' }]))).toMatchObject({ key: 'web.sso.domains.refused' })
+  })
+
+  test('a test that worked offers to turn the provider on only where the page has that button', () => {
+    expect(testSucceededKey(providerActions(provider('tested'), false))).toBe('web.sso.testSucceeded')
+    expect([providerActions(provider('active'), false), providerActions(provider('tested'), true)].map(testSucceededKey)).toEqual(['web.sso.testSucceededOnly', 'web.sso.testSucceededOnly'])
+  })
+
   test('every key the page names is in en.json', () => {
-    for (const key of [...Object.values(SSO_CONFLICT_KEYS), ...Object.values(DOMAIN_STATE_KEYS), ...Object.values(PROVIDER_STATE_KEYS), 'web.sso.planNeeded', 'cloud.errors.domainTaken', 'cloud.errors.domainNotAllowed', 'cloud.errors.ssoRequired']) {
+    for (const key of [...Object.values(SSO_CONFLICT_KEYS), 'web.sso.domains.refused', 'web.sso.testSucceeded', 'web.sso.testSucceededOnly', ...Object.values(DOMAIN_STATE_KEYS), ...Object.values(PROVIDER_STATE_KEYS), 'web.sso.planNeeded', 'cloud.errors.domainTaken', 'cloud.errors.domainNotAllowed', 'cloud.errors.ssoRequired']) {
       expect(keys[key]).toBeString()
     }
   })

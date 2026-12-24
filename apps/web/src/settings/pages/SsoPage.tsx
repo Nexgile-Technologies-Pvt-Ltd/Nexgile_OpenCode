@@ -41,6 +41,7 @@ import {
   testStartProblem,
   testFailureKey,
   testOutcomeFromQuery,
+  testSucceededKey,
   type DraftField,
   type ProviderAction,
   type ProviderDraft,
@@ -91,7 +92,7 @@ export default function SsoPage() {
   return (
     <SettingsColumn>
       <SettingsPageHeading title={t('web.sso.title')}>{t('web.sso.description')}</SettingsPageHeading>
-      {outcome?.outcome === 'succeeded' && <Notice tone="info">{t('web.sso.testSucceeded')}</Notice>}
+      {outcome?.outcome === 'succeeded' && <Notice tone="info">{t('web.sso.testSucceededOnly')}</Notice>}
       {outcome?.outcome === 'failed' && <Notice>{t(testFailureKey(outcome.reason))}</Notice>}
       {loaded.state.status === 'loading' && <SettingsLoading />}
       {loadProblem?.key === 'web.sso.planNeeded' ? (
@@ -340,7 +341,7 @@ function ProviderRow({ provider, otherActive, onChange }: { provider: SsoProvide
       )}
       {provider.lastTest && (
         <Notice tone={provider.lastTest.outcome === 'succeeded' ? 'info' : 'error'}>
-          {provider.lastTest.outcome === 'succeeded' ? t('web.sso.testSucceeded') : t(testFailureKey(provider.lastTest.reason ?? 'unknown'))}
+          {provider.lastTest.outcome === 'succeeded' ? t(testSucceededKey(actions)) : t(testFailureKey(provider.lastTest.reason ?? 'unknown'))}
         </Notice>
       )}
       {provider.lastTest && Object.keys(provider.lastTest.attributes).length > 0 && (

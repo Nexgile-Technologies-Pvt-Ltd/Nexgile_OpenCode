@@ -81,6 +81,11 @@ export const SSO_CONFLICT_KEYS: Readonly<Record<string, string>> = {
   no_verified_domain: 'web.sso.conflict.no_verified_domain',
 }
 
+/** The words of a test that worked: with "You can now turn this provider on" only where the page has that button. */
+export function testSucceededKey(actions: readonly ProviderAction[]): string {
+  return actions.includes('activate') ? 'web.sso.testSucceeded' : 'web.sso.testSucceededOnly'
+}
+
 /** The words for a refused call of the page: PLT-18's own codes and reasons first, then the settings pages' rules. */
 export function ssoProblem(error: unknown): SettingsProblem {
   const code = codeOf(error)
@@ -92,6 +97,7 @@ export function ssoProblem(error: unknown): SettingsProblem {
   }
   if (code === 'quota_exceeded') return { key: 'web.sso.planNeeded', usageLink: true }
   const problem = settingsProblem(error)
+  if (problem.fields?.includes('domain')) return { ...problem, key: 'web.sso.domains.refused' }
   // What the server refused has a name: the owner reads which value it was and what it has to be
   const field = problem.fields?.find(name => name === 'oidcIssuer' || name.startsWith('saml'))
   if (field === 'oidcIssuer') return { ...problem, key: 'web.sso.providers.refused.issuer' }

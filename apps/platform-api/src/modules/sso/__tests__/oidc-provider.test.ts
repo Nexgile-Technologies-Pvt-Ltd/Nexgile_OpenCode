@@ -88,11 +88,11 @@ describe('a sign-in through an organisation provider (development and test: a lo
     expect(local.tokenRequests.at(-1)?.get('client_secret')).toBeNull()
   })
 
-  test('a wrong client secret: the provider refuses the code (provider_error), nothing about the secret in the error', async () => {
+  test('a wrong client secret: the provider refuses the code (token_invalid, whose words name the client ID and secret), nothing about the secret in the error', async () => {
     const p = provider(local, { clientSecret: 'wrong-secret' })
     const err = await failure((await signIn(p, 'dev@acme.test')).identity())
     expect(err).toBeInstanceOf(IdentityRejectedError)
-    expect((err as IdentityRejectedError).reason).toBe('provider_error')
+    expect((err as IdentityRejectedError).reason).toBe('token_invalid')
     expect((err as IdentityRejectedError).providerCode).toBe('invalid_client')
     expect(String((err as Error).message)).not.toContain('wrong-secret')
   })
