@@ -5,7 +5,7 @@
 The product tested with [cortexproject/cortex](https://github.com/cortexproject/cortex) at `75d4776aaea2` (Go), which replaces
 [ganglia/monitor-core](https://github.com/ganglia/monitor-core) (C, Python). How it is done: [README](../README.md).
 
-41 pages pass, 35 were repaired, 0 are blocked, 98 are not checked yet.
+48 pages pass, 35 were repaired, 0 are blocked, 91 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
@@ -13,14 +13,14 @@ The product tested with [cortexproject/cortex](https://github.com/cortexproject/
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 16 of 18 |
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 38 of 40 | 293 of 313 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings (in depth) | 13 of 13 | 59 of 60 | 6 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 0 of 14 | 67 of 140 | 1 of 10 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 3 of 14 | 89 of 140 | 1 of 10 |
 | The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 0 of 10 | 30 of 124 | 58 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 0 of 11 | 29 of 96 | 0 of 0 |
-| Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 13 of 17 | 131 of 178 | 0 of 0 |
+| Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 172 of 178 | 0 of 0 |
 | From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 27 of 110 | 6 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 2 of 110 | 0 of 0 |
-| Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 8 of 86 | 0 of 0 |
+| Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 9 of 86 | 0 of 0 |
 | Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 25 of 72 | 0 of 0 |
 | The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 44 of 122 |
 
@@ -94,6 +94,14 @@ The product tested with [cortexproject/cortex](https://github.com/cortexproject/
 | [specs/removed-files](../../../../docs/specs/removed-files.md) | pass | A deleted contract with its quotes and its words in the text, code files that went away, files gone at their source by three different rules, 60 of 80 gone at once waits for a decision, the list of removed files under Settings; as owner, admin, editor and viewer |
 | [specs/second-look](../../../../docs/specs/second-look.md) | fixed (`51e8bead2`) | Second look at ingester-series-limits (0.32 USD) found the rule that was wrong and 20 that were missing; both lists, the words of both sides. Repaired: "Both say the same" hid a contradiction; a weakness in the code is reported to the security contacts (f7565c9d7) |
 
+## Writing specs together: documents, designs, contracts, templates, versions, files
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/comments](../../../../docs/specs/comments.md) | pass | Thread by a commenter with a mention, key refused, files on a reply (png kept, a program named png, svg and a private key refused), edit, resolve, reopen, link opened by a viewer, words removed and brought back, Word file of a customer with a comment and two tracked changes |
+| [specs/suggestions](../../../../docs/specs/suggestions.md) | pass | Commenter suggests and takes back, review bar with the keys, two editors decide at once, accept all, next document, nested in an agent's suggestion |
+| [specs/versions](../../../../docs/specs/versions.md) | pass | Named, compared, downloaded, restored with the others in the document, spec restored to a minute, sources of an old version, history of the project; viewer reads only |
+
 ## Knowledge: files, document systems, sources, feedback, designs in Figma, old specs
 
 | Page | Result | What was checked |
@@ -102,12 +110,16 @@ The product tested with [cortexproject/cortex](https://github.com/cortexproject/
 | [specs/knowledge-sources](../../../../docs/specs/knowledge-sources.md) | fixed (`09f6f3f19`) | Both scripts of the guide and every answer of its table, connected folders with their own readers and labels, forwarded mails; the guide named the wrong place for a personal token and a file left out on purpose was said to have failed (both repaired) |
 | [specs/sources](../../../../docs/specs/sources.md) | fixed (`de96edd32`) | Every kind of source added and refused, a file, a frame and code that changed, two people confirming at once, a question to the file's owner whose answer becomes a source, days of a passage, requirements without a source; the agent kept one criterion with its reason and changed another; a comment showed the raw address of a mention (repaired) |
 | [specs/share-a-source](../../../../docs/specs/share-a-source.md) | pass | Asked for by a project's Admin, shared by the owner, found by a viewer of the project, taken back (nobody finds it and the work item's link says so), shared again |
+| [specs/old-specs](../../../../docs/specs/old-specs.md) | pass | Four old specs against today's documents: two differences became open points, six statements only in the old specs, each looked for in the code (the two found ones and the four others compared with the code: right), near-copy, empty file refused, wrong amounts, marked as replaced; seen by a viewer without buttons |
+| [specs/missing-topics](../../../../docs/specs/missing-topics.md) | pass | Kinds of system chosen, the agent's check of 23 topics in 16 documents (4 covered, 8 partly, 11 missing, each with the words it looked for), not relevant and back, an open point, an own topic of the organisation added, changed and deleted, the notice in the Approve dialog; viewer reads only |
+| [specs/past-versions](../../../../docs/specs/past-versions.md) | pass | A signature table read by the agent (a day that can be two days left open, an impossible day dropped, a version from the future not proposed), corrected, discarded, taken over; versions of a connected file without names; by hand with every mistake; a table of eight rows with five wrong ones, read twice; the proof cannot be deleted; seen by viewer and editor without buttons |
 | [specs/figma-frames](../../../../docs/specs/figma-frames.md) | pass | Frame changed, confirmed, renamed and moved (nothing), deleted in Figma, only ready frames, picture shown and downloaded, file taken off the project and added again |
 | [specs/feedback](../../../../docs/specs/feedback.md) | fixed (`4d516b953`) | Public form as a stranger on a phone, signed out, sign-in only, new link; inbox, bulk, two people at once, files with a key or a false type, links, quotes, themes, the agent's grouping with a stale proposal, triage, merging and a work item, a business case decided four times, compared and answered after the release; text in a feedback item that gives orders was not obeyed; the case in the new spec ran two fields together (repaired) |
 | [specs/connect-confluence](../../../../docs/specs/connect-confluence.md) | pass | Two connections (cloud and data centre), a space with its own readers (Igor and Anna see 6 of 7 pages, the others none), the closed page explained, data centre only as text |
 | [specs/connect-figma](../../../../docs/specs/connect-figma.md) | pass | Wrong token refused, connected, file outside the account refused, asked again by hand, rights of owner, admin, editor and viewer |
 | [specs/connect-google-drive](../../../../docs/specs/connect-google-drive.md) | pass | A service account of Google, a shared drive with its own readers (Olga sees 2 of 3), a file that cannot be downloaded named with its reason |
 | [specs/connect-notion](../../../../docs/specs/connect-notion.md) | pass | Connected with a wrong token first; no permissions are copied and the page says so before, named people see it, others do not |
+| [specs/connect-relay](../../../../docs/specs/connect-relay.md) | pass | The program's check with four wrong files, a file share counted and copied for one person with folders left out, a file changed and one deleted, the relay stopped and started (its orders were done afterwards), paused and resumed, renamed; Git through the relay in part 2. Windows permissions and SharePoint Server need a Windows domain, which this machine has not: covered by the relay's own tests |
 | [specs/connect-sharepoint](../../../../docs/specs/connect-sharepoint.md) | pass | Connected with a wrong secret, tenant and site first; a library with a folder left out, for everyone and with its own readers, sign-in replaced, gone files, deletion of the copies kept |
 | [specs/connect-slack](../../../../docs/specs/connect-slack.md) | pass | Channel threads saved for a project, only people of the channel read the copy, changed and deleted messages change it, a wrong signing secret gives 401 and an audit entry and Replace sign-in repairs it |
 | [specs/connect-teams](../../../../docs/specs/connect-teams.md) | pass | Team threads saved from a message, only people of the channel read the copy, wrong secrets and tenants refused in words |
@@ -157,6 +169,12 @@ The product tested with [cortexproject/cortex](https://github.com/cortexproject/
 | `shell:openFile` | The web app answers Open itself with a download of the file; used from the editor and from chats. |
 | `shell:openUrl` | The web app opens the link in a new browser tab itself; used from chats and from the Browser panel's menu. |
 | `shell:showInFolder` | The web app answers it itself with the file's path and the buttons Copy path and Download. |
+| `specs.codeRules.noteSeen` | The note shows only for a repository that was indexed before the release that began to leave out folders of generated code: a new organisation has none |
+| `specs.knowledge.document` | Only a note written before the release that gave notes a document of their own calls it: a new organisation has none. The refusal for a file (409) was checked |
+| `specs.knowledge.recording.delete` | Recordings need the image with the speech models, which the local stack does not run (flag specs.knowledge_recordings is off); covered by the platform tests |
+| `specs.knowledge.recording.download` | Recordings need the image with the speech models, which the local stack does not run (flag specs.knowledge_recordings is off); covered by the platform tests |
+| `specs.knowledge.speakers.list` | Recordings need the image with the speech models, which the local stack does not run (flag specs.knowledge_recordings is off); covered by the platform tests |
+| `specs.knowledge.speakers.name` | Recordings need the image with the speech models, which the local stack does not run (flag specs.knowledge_recordings is off); covered by the platform tests |
 | `window:getMode` | The web app answers it itself: there is one window, the browser tab. |
 | `window:getWorkspace` | The web app answers it itself: the workspace is the one in the page's address. |
 | `workspaces.rpc` | The WebSocket of an open workspace: it carried every chat, terminal and file of this test, but a socket upgrade is not written as a request line, so the count stays 0. |
