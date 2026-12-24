@@ -29,6 +29,7 @@ import { preprocessLinks } from './linkify'
 import { describeFileLinkClick, resolveMarkdownLinkTarget, type FileOpenHandler } from './link-target'
 import remarkCollapsibleSections from './remarkCollapsibleSections'
 import remarkHeadingIds from './remarkHeadingIds'
+import remarkPlaceholderTags from './remarkPlaceholderTags'
 import remarkSpecTaskMarkers, { SPEC_TASK_TAG_ATTRIBUTE, SPEC_TASK_TAG_ELEMENT } from './remarkSpecTaskMarkers'
 import { SpecTaskTag, isSpecTaskTagKind } from './SpecTaskTag'
 import { CollapsibleSection } from './CollapsibleSection'
@@ -732,7 +733,7 @@ export function Markdown({
         remarkMath,
         MARKDOWN_MATH_OPTIONS
       ]
-      const plugins: PluggableList = [remarkGfm, remarkSpecTaskMarkers, mathPlugin]
+      const plugins: PluggableList = [remarkGfm, remarkSpecTaskMarkers, mathPlugin, remarkPlaceholderTags]
       if (headingIdPrefix !== undefined) plugins.push([remarkHeadingIds, { prefix: headingIdPrefix }])
       if (collapsible) plugins.push(remarkCollapsibleSections)
       return plugins
