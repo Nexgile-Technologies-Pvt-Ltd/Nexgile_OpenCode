@@ -55,7 +55,11 @@ describe('what was found', () => {
     // the rule whose code nobody read is not counted as one that was not found
     expect(foundAgain(pairs)).toEqual({ found: 2, of: 3 })
     // and one that the second look wrote as two rules is one rule of the document
-    expect(foundAgain([...pairs, same({ n: 6, second: second({ text: 'The reason of a refund is kept.' }) })])).toEqual({ found: 2, of: 3 })
+    const split = [...pairs, same({ n: 6, second: second({ text: 'The reason of a refund is kept.' }) })]
+    expect(foundAgain(split)).toEqual({ found: 2, of: 3 })
+    // so it stands there once: only the document's words are shown, and twice the same sentence tells nobody anything
+    expect(groupsOf(split).at(-1)).toMatchObject({ group: 'same', pairs: [{ n: 3 }] })
+    expect(textOf(view(done(split))).split('A refund needs a reason.')).toHaveLength(2)
     expect(textOf(html)).toContain(en('specs.secondLook.found.again_other', { found: '2', number: '3' }))
     expect(textOf(html)).toContain(en('specs.secondLook.readBy', { name: 'Eddie Editor', date: 'Dec 20, 2026' }).split(' on ')[0]!)
   })

@@ -22,9 +22,14 @@ export function groupOf(pair: Pick<SecondLookPair, 'first' | 'second' | 'differe
   return pair.difference === null ? 'same' : 'different'
 }
 
+/**
+ * The rules by what a person has to look at. Of two that say the same only the document's words are shown, so one that the
+ * second look wrote as two rules stands there once.
+ */
 export function groupsOf(pairs: readonly SecondLookPair[]): Array<{ group: Group; pairs: SecondLookPair[] }> {
   return GROUPS.flatMap((group) => {
-    const own = pairs.filter((p) => groupOf(p) === group)
+    const all = pairs.filter((p) => groupOf(p) === group)
+    const own = group === 'same' ? all.filter((p, i) => all.findIndex((o) => o.first!.ruleId === p.first!.ruleId) === i) : all
     return own.length > 0 ? [{ group, pairs: own }] : []
   })
 }
