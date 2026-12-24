@@ -24,6 +24,7 @@ With `TZ` set, everything that reads the local time on the runner uses the works
 A task made in the browser, in the **Scheduled tasks** panel or with `/schedule`, has the zone of the browser it was made in.
 Whoever changes it later, from whatever zone, leaves its zone as it is, and the panel names the zone beside the schedule
 where it is not the reader's own: "Every day at 09:00 (Asia/Kolkata)". **Next** is always in the reader's time.
+The coordinator's answer after it makes a task names the task's zone as well, with the next run in it.
 
 A runner started with a `TZ` its runtime does not know exits with code 78 and the message
 `TZ must be an IANA time zone name such as Europe/Berlin or Asia/Kolkata`, before anything starts. Without `TZ` the

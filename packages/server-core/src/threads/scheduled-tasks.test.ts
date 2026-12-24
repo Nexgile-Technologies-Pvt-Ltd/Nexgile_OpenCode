@@ -27,7 +27,7 @@ import type { ScheduleTaskToolResult } from '@nexgile/session-tools-core'
 import { SessionManager, type SessionCompletionEvent } from '../sessions/SessionManager'
 import { setSessionRuntimeHooks, sessionRuntimeHooks } from '../sessions/session-manager/runtime'
 import { ProjectCoordinator, type CoordinatorSessions } from './coordinator'
-import { nextRunOf, runScheduleTool } from './schedule-tool'
+import { localTimeZone, nextRunOf, runScheduleTool, scheduleTaskRow } from './schedule-tool'
 import { ThreadsService } from './service'
 import { reportFromTool } from './runner'
 
@@ -119,11 +119,13 @@ describe('schedule_task from the project chat (THR-20)', () => {
     expect(task).toMatchObject({ name: 'Dependency audit', cron: '0 9 * * 1-5', projectId: project.id, actions: [{ type: 'prompt', prompt: 'Check the dependency audit and list what to update first.' }] })
     expect(task!.timezone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone)
     expect(task!.enabled).toBeUndefined()
-    expect(result!.task).toMatchObject({ id: task!.id, schedule: 'Every weekday at 09:00', state: 'on' })
+    const zone = String(task!.timezone)
+    expect(result!.task).toMatchObject({ id: task!.id, schedule: `Every weekday at 09:00 (${zone})`, state: 'on' })
     const next = nextRunOf(task!)!
     expect([1, 2, 3, 4, 5]).toContain(new Date(next).getDay())
     expect(new Date(next).getHours()).toBe(9)
-    expect(result!.message).toContain('Every weekday at 09:00. Next run: ')
+    expect(result!.message).toContain(`Every weekday at 09:00 (${zone}). Next run: `)
+    expect(result!.task!.nextRun).toEndWith(`, 09:00 (${zone})`)
     // The coordinator tells the person.
     expect(readProjectChat(root, project.slug).at(-1)).toMatchObject({ kind: 'coordinator_message', text: expect.stringContaining('Every weekday at 09:00') })
   })
@@ -135,6 +137,7 @@ describe('schedule_task from the project chat (THR-20)', () => {
     const create = () => runScheduleTool(root, project.id, { action: 'create', name: 'Nightly test run', instructions: 'Run the tests.', schedule: 'daily', time: '02:00' })
     const first = await create()
     const second = await create()
+    const zone = localTimeZone()!
     expect(first.task!.name).toBe('Nightly test run')
     expect(second.task!.name).toBe('Nightly test run (2)')
 
@@ -143,9 +146,9 @@ describe('schedule_task from the project chat (THR-20)', () => {
 
     // update changes only what it is given; the id, project and the rest stay.
     const updated = await runScheduleTool(root, project.id, { action: 'update', task_id: first.task!.id, schedule: 'weekly', day: 'friday', time: '17:30' })
-    expect(updated.task).toMatchObject({ id: first.task!.id, name: 'Nightly test run', schedule: 'Every Friday at 17:30', instructions: 'Run the tests.' })
+    expect(updated.task).toMatchObject({ id: first.task!.id, name: 'Nightly test run', schedule: `Every Friday at 17:30 (${zone})`, instructions: 'Run the tests.' })
     const renamed = await runScheduleTool(root, project.id, { action: 'update', task_id: first.task!.id, instructions: 'Run every test.' })
-    expect(renamed.task).toMatchObject({ schedule: 'Every Friday at 17:30', instructions: 'Run every test.' })
+    expect(renamed.task).toMatchObject({ schedule: `Every Friday at 17:30 (${zone})`, instructions: 'Run every test.' })
 
     expect((await runScheduleTool(root, project.id, { action: 'pause', task_id: first.task!.id })).task).toMatchObject({ state: 'off', nextRun: 'none (it is off)' })
     expect(automations().automations!.SchedulerTick!.find(m => m.id === first.task!.id)!.enabled).toBe(false)
@@ -154,6 +157,12 @@ describe('schedule_task from the project chat (THR-20)', () => {
 
     expect((await runScheduleTool(root, project.id, { action: 'delete', task_id: second.task!.id })).message).toContain('The threads it started stay')
     expect(automations().automations!.SchedulerTick!.map(m => m.projectId)).toEqual([other.id, project.id])
+  })
+
+  it('tells the times of a task of another zone in that zone', () => {
+    const now = Date.parse('2026-12-24T09:00:00Z')
+    const task = { id: 't', name: 'Audit', cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' }
+    expect(scheduleTaskRow(task, now)).toMatchObject({ schedule: 'Every weekday at 09:00 (Asia/Kolkata)', nextRun: 'Fri 25 Dec 2026, 09:00 (Asia/Kolkata)' })
   })
 
   it('refuses what it cannot do, with the reason', async () => {

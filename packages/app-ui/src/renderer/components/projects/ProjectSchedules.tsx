@@ -395,7 +395,8 @@ function ScheduleRow({
           >
             {task.name}
           </button>
-          <div className="truncate text-label-sm text-secondary">
+          {/* The next run is what a person looks for: with a zone's name before it, the line needs a second one */}
+          <div className="text-label-sm text-secondary [overflow-wrap:anywhere]">
             {when} · <span className={cn(!task.enabled && 'text-tertiary')}>{nextText}</span>
           </div>
           {(task.githubTrigger || task.runMode === 'inside_thread') && (
@@ -406,7 +407,7 @@ function ScheduleRow({
               ].filter(Boolean).join(' · ')}
             </div>
           )}
-          <div className="truncate text-label-sm text-tertiary">
+          <div className="text-label-sm text-tertiary [overflow-wrap:anywhere]">
             {last
               ? t('projectSchedules.lastRun', { when: formatDateTime(last.ts), result: resultText(runResult(last, isSessionWorking, threadOf), t) })
               : t('projectSchedules.neverRun')}

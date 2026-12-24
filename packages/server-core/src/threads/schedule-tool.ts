@@ -64,12 +64,14 @@ export function nextRunOf(task: Matcher, now: number = Date.now()): number | nul
 export function scheduleTaskRow(task: Matcher, now: number = Date.now()): ScheduleTaskToolRow {
   const on = task.enabled !== false
   const next = nextRunOf(task, now)
+  // Its own zone, which the person who asks may not be in
+  const zone = typeof task.timezone === 'string' ? task.timezone : localTimeZone()
   return {
     id: String(task.id ?? ''),
     name: typeof task.name === 'string' ? task.name : '',
-    schedule: scheduleInEnglish(typeof task.cron === 'string' ? task.cron : undefined, typeof task.runAt === 'string' ? task.runAt : undefined),
+    schedule: scheduleInEnglish(typeof task.cron === 'string' ? task.cron : undefined, typeof task.runAt === 'string' ? task.runAt : undefined, zone),
     state: on ? 'on' : 'off',
-    nextRun: next !== null ? plainDateTime(next) : on ? 'none (its time has passed)' : 'none (it is off)',
+    nextRun: next !== null ? `${plainDateTime(next, zone)}${zone ? ` (${zone})` : ''}` : on ? 'none (its time has passed)' : 'none (it is off)',
     instructions: promptOf(task),
   }
 }

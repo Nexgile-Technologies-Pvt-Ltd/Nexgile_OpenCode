@@ -68,6 +68,14 @@ describe('a schedule in words (THR-20)', () => {
     expect(scheduleInEnglish(undefined, new Date(2026, 10, 12, 8, 30).toISOString())).toBe('Once, on Thu 12 Nov 2026, 08:30')
     expect(scheduleInEnglish('0 0 1 1 *')).toBe('On the schedule "0 0 1 1 *"')
   })
+
+  it('names the zone of a time of day, and tells a date in it', () => {
+    expect(scheduleInEnglish('0 9 * * 1-5', undefined, 'Asia/Kolkata')).toBe('Every weekday at 09:00 (Asia/Kolkata)')
+    expect(scheduleInEnglish(undefined, '2026-12-24T20:45:00Z', 'Asia/Kolkata')).toBe('Once, on Fri 25 Dec 2026, 02:15 (Asia/Kolkata)')
+    expect(scheduleInEnglish(undefined, '2026-12-25T05:00:00Z', 'America/New_York')).toBe('Once, on Fri 25 Dec 2026, 00:00 (America/New_York)')
+    // The same in every zone
+    expect(scheduleInEnglish('*/15 * * * *', undefined, 'Asia/Kolkata')).toBe('Every 15 minutes')
+  })
 })
 
 describe("a run's thread (THR-20)", () => {

@@ -124,19 +124,40 @@ export function scheduleToolTiming(input: ScheduleToolTiming, now: number = Date
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
-/** A local time in plain words for the coordinator: "Mon 16 Nov 2026, 09:00". */
-export function plainDateTime(ms: number): string {
-  const d = new Date(ms)
+/** A time in plain words for the coordinator, in `timeZone` or on this machine's clock: "Mon 16 Nov 2026, 09:00". */
+export function plainDateTime(ms: number, timeZone?: string): string {
+  const d = timeZone ? wallClock(ms, timeZone) : new Date(ms)
   const pad = (n: number) => String(n).padStart(2, '0')
   const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]
   return `${DAY_NAMES[d.getDay()]!.slice(0, 3)} ${d.getDate()} ${month} ${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
+/** A date whose local fields are what a clock in `timeZone` shows at `ms`; a name that is no zone is passed over. */
+function wallClock(ms: number, timeZone: string): Date {
+  let parts: Intl.DateTimeFormatPart[]
+  try {
+    parts = new Intl.DateTimeFormat('en-US', {
+      timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric',
+    }).formatToParts(ms)
+  } catch {
+    return new Date(ms)
+  }
+  const at = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find(part => part.type === type)?.value)
+  return new Date(at('year'), at('month') - 1, at('day'), at('hour'), at('minute'))
+}
+
 /**
  * A schedule in English words, as the Scheduled tasks tab says it (its own words come from the
- * locale files): for the coordinator's tool results, which it repeats to the person.
+ * locale files): for the coordinator's tool results, which it repeats to the person. With `timeZone`
+ * a time of day names it: people of one workspace can be in different ones.
  */
-export function scheduleInEnglish(cron: string | undefined, runAt?: string): string {
+export function scheduleInEnglish(cron: string | undefined, runAt?: string, timeZone?: string): string {
+  const words = scheduleWords(cron, runAt, timeZone)
+  const { kind } = describeSchedule(cron, runAt)
+  return timeZone && kind !== 'everyMinute' && kind !== 'everyMinutes' && kind !== 'hourly' ? `${words} (${timeZone})` : words
+}
+
+function scheduleWords(cron: string | undefined, runAt?: string, timeZone?: string): string {
   const desc = describeSchedule(cron, runAt)
   switch (desc.kind) {
     case 'everyMinute': return 'Every minute'
@@ -146,7 +167,7 @@ export function scheduleInEnglish(cron: string | undefined, runAt?: string): str
     case 'weekdays': return `Every weekday at ${desc.time}`
     case 'weekly': return `Every ${desc.days.map(d => DAY_NAMES[d]).join(', ')} at ${desc.time}`
     case 'monthly': return `Every month on day ${desc.day} at ${desc.time}`
-    case 'once': return `Once, on ${plainDateTime(desc.at)}`
+    case 'once': return `Once, on ${plainDateTime(desc.at, timeZone)}`
     case 'custom': return `On the schedule "${desc.cron}"`
   }
 }
