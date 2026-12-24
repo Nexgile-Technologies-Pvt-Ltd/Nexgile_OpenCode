@@ -105,9 +105,15 @@ test.describe('links and questions of the workspace app', () => {
     await question.getByRole('button', { name: en('common.cancel') }).click()
     await expect(question).toHaveCount(0)
     await expect(rows).toHaveCount(2)
+    // Deleted while its form is open: the form goes with it
+    await rows.last().getByRole('button', { name: en('common.more') }).click()
+    await page.getByRole('menuitem', { name: en('common.edit'), exact: true }).click()
+    const replaceKey = page.getByRole('button', { name: en('cloud.ai.replaceKey') })
+    await expect(replaceKey).toBeVisible()
     await pickDelete(rows.last())
     await question.getByRole('button', { name: en('common.delete'), exact: true }).click()
     await expect(rows).toHaveCount(1)
+    await expect(replaceKey).toHaveCount(0)
 
     // The address of a settings page (#1198): one window over the chats. Closing it leaves them, and Back does not open it again
     await page.goto(`${new URL(page.url()).pathname}?route=settings%2Fai`)

@@ -1135,6 +1135,15 @@ export default function AiSettingsPage() {
     existingSlugs,
   })
 
+  // The connection in the form was deleted, here or by somebody else: nothing is left to edit
+  const editedConnectionGone = !!editingConnectionSlug && existingSlugs.size > 0 && !existingSlugs.has(editingConnectionSlug)
+  const resetApiSetup = apiSetupOnboarding.reset
+  useEffect(() => {
+    if (!editedConnectionGone) return
+    closeApiSetup()
+    resetApiSetup()
+  }, [editedConnectionGone, closeApiSetup, resetApiSetup])
+
   const handleApiSetupFinish = useCallback(() => {
     const before = slugsBeforeAddRef.current
     slugsBeforeAddRef.current = null

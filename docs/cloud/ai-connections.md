@@ -92,11 +92,13 @@ while the address cannot work, saying why:
 | Enter an https:// address without a user name, password, query or fragment. | Remove the `user:password@`, `?…` or `#…` part. |
 | This address is too long. Use at most 2,048 characters. | Use the provider's shorter base URL. |
 
-Three more come from the runner when you press **Finish**, since only the runner knows the organisation's rules:
+Five more come from the runner when you press **Finish**, since only the runner knows the organisation's rules:
 
 | The runner says | What to do |
 |---|---|
 | Ask an organisation admin to allow *host* in Settings > Network access. | The address is fine, but the workspace's network does not allow that host yet. |
+| The cloud reaches ports 80 and 443 only. Use an address without another port. | No setting opens another port: give the server an address on port 443. |
+| The cloud reaches host names only, not IP addresses. Use the name of the server. | Give the server a name in DNS and use it. |
 | The workspace's network rules do not allow this address. … | The cloud's network refused the request on the way out; an organisation admin can allow the host. |
 | Your organization does not allow the model "*name*" (managed settings). Allowed models: … | Enter an allowed model first, or ask an organisation admin to change **Allowed models** ([organisation-ai.md](organisation-ai.md)). |
 
@@ -125,7 +127,7 @@ in the open form only; it is not written to the browser's storage meanwhile.
 
 In **Settings > AI Provider**, the connection's **···** menu > **Delete** (owner only) asks once, then deletes the connection and
 its key from the workspace. When a profile made with **Add Profile** uses the same key, the key stays with that profile,
-and the question says so. The only connection can't be deleted: add another one first. The audit log records
+and the question says so. Chats and tasks that used the connection go on with the default one. The only connection can't be deleted: add another one first. The audit log records
 `llm_connection.deleted`. To change a key without removing the connection, use **Edit** > **Replace key**. Removing a
 connection stops the workspace using the key; the key itself keeps working wherever else you use it, so revoke it at
 the provider too if you no longer want it.
