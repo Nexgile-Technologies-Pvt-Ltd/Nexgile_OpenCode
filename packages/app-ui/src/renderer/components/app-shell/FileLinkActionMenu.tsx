@@ -30,7 +30,7 @@ export interface FileLinkActionMenuProps {
   /** Open the file with its default handler (the browser for .html/.htm) */
   onOpenExternal: (path: string) => void
   /** Open the in-app preview */
-  onPreview: (path: string) => void
+  onPreview: (path: string, options?: { line?: number }) => void
   /** Show the file in the system file manager */
   onReveal: (path: string) => void
 }
@@ -54,7 +54,7 @@ export function FileLinkActionMenu({ menu, onClose, onOpenExternal, onPreview, o
 
   if (!shown) return null
 
-  const { path, anchor } = shown
+  const { path, anchor, line } = shown
   const header = fileLinkMenuHeader(path)
   const browser = opensInBrowser(path)
   const canPreview = previewsHere(path)
@@ -105,7 +105,7 @@ export function FileLinkActionMenu({ menu, onClose, onOpenExternal, onPreview, o
             className="text-accent"
             onSelect={() => {
               previewOpenedRef.current = true
-              onPreview(path)
+              onPreview(path, line ? { line } : undefined)
             }}
           >
             <Eye className="text-accent" />

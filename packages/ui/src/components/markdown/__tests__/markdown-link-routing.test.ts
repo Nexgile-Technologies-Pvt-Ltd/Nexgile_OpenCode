@@ -46,6 +46,28 @@ describe('resolveMarkdownLinkTarget', () => {
     })
   })
 
+  it('opens the file an answer points into, at its line (#1114)', () => {
+    expect(resolveMarkdownLinkTarget('human_resources/hr_create.sql#L63')).toEqual({ kind: 'file', path: 'human_resources/hr_create.sql', line: 63 })
+    expect(resolveMarkdownLinkTarget('src/a.ts#L10-L20')).toEqual({ kind: 'file', path: 'src/a.ts', line: 10 })
+    expect(resolveMarkdownLinkTarget('src/a.ts#L10C3-L20C1')).toEqual({ kind: 'file', path: 'src/a.ts', line: 10 })
+    expect(resolveMarkdownLinkTarget('src/a.ts:42')).toEqual({ kind: 'file', path: 'src/a.ts', line: 42 })
+    expect(resolveMarkdownLinkTarget('src/a.ts:42:7')).toEqual({ kind: 'file', path: 'src/a.ts', line: 42 })
+    expect(resolveMarkdownLinkTarget('/data/my%20app/a.ts#L5')).toEqual({ kind: 'file', path: '/data/my app/a.ts', line: 5 })
+    expect(resolveMarkdownLinkTarget('C:%5Cproj%5Ca.ts:7')).toEqual({ kind: 'file', path: 'C:\\proj\\a.ts', line: 7 })
+  })
+
+  it('takes a file of any type for a file, and a web address without its scheme for one', () => {
+    for (const path of ['Notes.app/Contents/Info.plist', 'src/main/Registry.scala', 'db/late_fees.pkb', 'build.gradle', 'infra/Dockerfile']) {
+      expect(resolveMarkdownLinkTarget(path)).toEqual({ kind: 'file', path })
+    }
+    for (const url of ['www.example.com/a', 'example.com', 'docs.example.org/guide.html']) {
+      expect(resolveMarkdownLinkTarget(url)).toEqual({ kind: 'url', url: `https://${url}` })
+    }
+    for (const url of ['localhost:3000', '#section', 'mailto:a@b.test', 'https://a.test/x.ts#L5']) {
+      expect(classifyMarkdownLinkTarget(url)).toBe('url')
+    }
+  })
+
   it('resolves unix file URLs as file targets', () => {
     expect(resolveMarkdownLinkTarget('file:///Users/tester/report.xlsx')).toEqual({
       kind: 'file',

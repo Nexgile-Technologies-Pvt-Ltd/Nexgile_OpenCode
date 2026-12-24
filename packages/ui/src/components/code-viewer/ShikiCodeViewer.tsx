@@ -23,6 +23,8 @@ export interface ShikiCodeViewerProps {
   filePath?: string
   /** Starting line number (default: 1) */
   startLine?: number
+  /** The line to scroll to and mark, counted as `startLine` counts */
+  focusLine?: number
   /** Theme mode */
   theme?: 'light' | 'dark'
   /** Shiki theme name (e.g., 'github-dark', 'dracula'). Defaults to github-dark/github-light based on theme mode */
@@ -67,6 +69,7 @@ export function ShikiCodeViewer({
   language,
   filePath,
   startLine = 1,
+  focusLine,
   theme = 'light',
   shikiTheme,
   onReady,
@@ -75,6 +78,12 @@ export function ShikiCodeViewer({
   const [highlighted, setHighlighted] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const hasCalledReady = useRef(false)
+  const focusedLine = useRef<HTMLDivElement>(null)
+
+  // The line a link points at, in the middle of the view once the code is there
+  useEffect(() => {
+    if (focusLine) focusedLine.current?.scrollIntoView({ block: 'center' })
+  }, [focusLine, code, isLoading])
 
   // Resolve language from props or file path
   const resolvedLang = useMemo(() => {
@@ -152,15 +161,20 @@ export function ShikiCodeViewer({
             minWidth: '60px',
           }}
         >
-          {lines.map((_, index) => (
-            <div
-              key={index}
-              className="font-mono text-[13px] leading-[1.6] px-2"
-              style={{ color: lineNumberColor }}
-            >
-              {startLine + index}
-            </div>
-          ))}
+          {lines.map((_, index) => {
+            const focused = startLine + index === focusLine
+            return (
+              <div
+                key={index}
+                ref={focused ? focusedLine : undefined}
+                aria-current={focused ? 'location' : undefined}
+                className={cn('font-mono text-[13px] leading-[1.6] px-2', focused && 'rounded-sm bg-accent/15 font-semibold text-accent')}
+                style={focused ? undefined : { color: lineNumberColor }}
+              >
+                {startLine + index}
+              </div>
+            )
+          })}
         </div>
 
         {/* Code content */}

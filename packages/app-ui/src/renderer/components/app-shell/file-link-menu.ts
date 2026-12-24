@@ -9,6 +9,8 @@ import { classifyDeliverable, classifyFile, type FileLinkClick } from '@nexgile/
 export interface FileLinkMenuState {
   path: string
   anchor: FileLinkClick['anchor']
+  /** The line the link points at, for the preview. */
+  line?: number
 }
 
 export type FileOpenRoute =

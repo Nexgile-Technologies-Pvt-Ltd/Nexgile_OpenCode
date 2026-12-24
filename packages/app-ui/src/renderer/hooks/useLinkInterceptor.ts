@@ -44,6 +44,8 @@ interface CodePreview {
   filePath: string
   content: string | null
   language: string
+  /** The line the link pointed at, shown in the middle of the view */
+  line?: number
   error?: string
   /** WEB-09: the web host did not read the file because one answer cannot carry it */
   tooLarge?: FileTooLargeDetail | null
@@ -71,6 +73,8 @@ interface TextPreview {
   type: 'text'
   filePath: string
   content: string | null
+  /** The line the link pointed at, shown in the middle of the view */
+  line?: number
   error?: string
   /** WEB-09: the web host did not read the file because one answer cannot carry it */
   tooLarge?: FileTooLargeDetail | null
@@ -134,6 +138,8 @@ export interface OpenFileOptions {
    * previewed in the app (ART-02 #235). Chat and code links leave it out and open as before.
    */
   intent?: 'deliverable'
+  /** The line a link points at; code and plain text open there */
+  line?: number
 }
 
 interface LinkInterceptorResult {
@@ -237,7 +243,7 @@ export function useLinkInterceptor(options: LinkInterceptorOptions): LinkInterce
     try {
       const content = await optionsRef.current.readFile(path)
       const state = buildInitialTextState(type, path)
-      setPreviewState({ ...state, content } as FilePreviewState)
+      setPreviewState({ ...state, content, ...(options?.line ? { line: options.line } : {}) } as FilePreviewState)
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : 'Failed to read file'
       const state = buildInitialTextState(type, path)
@@ -259,11 +265,11 @@ export function useLinkInterceptor(options: LinkInterceptorOptions): LinkInterce
   const handleOpenFile = useCallback((path: string, click?: FileLinkClick): void | Promise<void> => {
     const route = routeFileOpen(click, optionsRef.current.fileLinkMenu)
     if (route.kind === 'menu') {
-      setFileLinkMenu({ path, anchor: route.anchor })
+      setFileLinkMenu({ path, anchor: route.anchor, ...(click?.line ? { line: click.line } : {}) })
     } else if (route.kind === 'external') {
       optionsRef.current.openFileExternal(path)
     } else {
-      return previewFile(path)
+      return previewFile(path, click?.line ? { line: click.line } : undefined)
     }
   }, [previewFile]) // Stable: previewFile is
 

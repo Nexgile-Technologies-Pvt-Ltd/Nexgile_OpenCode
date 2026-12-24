@@ -2660,6 +2660,7 @@ function FilePreviewRenderer({
           filePath={state.filePath}
           content={state.content ?? ''}
           language={state.type === 'code' ? state.language : 'plaintext'}
+          focusLine={state.line}
           mode="read"
           theme={theme}
           error={state.error}

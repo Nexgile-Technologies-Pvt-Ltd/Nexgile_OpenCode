@@ -28,6 +28,8 @@ export interface CodePreviewOverlayProps {
   mode?: 'read' | 'write'
   /** Starting line number (default: 1) */
   startLine?: number
+  /** The line to show and mark, counted as `startLine` counts */
+  focusLine?: number
   /** Total lines in original file (for display) */
   totalLines?: number
   /** Number of lines shown */
@@ -52,6 +54,7 @@ export function CodePreviewOverlay({
   language,
   mode = 'read',
   startLine = 1,
+  focusLine,
   totalLines,
   numLines,
   theme = 'light',
@@ -107,6 +110,7 @@ export function CodePreviewOverlay({
             filePath={filePath}
             language={language}
             startLine={startLine}
+            focusLine={focusLine}
             theme={theme}
           />
         </div>
