@@ -5,6 +5,7 @@ import { UserMessageAction, type UserMessageEdit } from "@nexgile/ui"
 import { toast } from "sonner"
 import type { CheckpointRestorePreview, CheckpointRestoreOutcome, SessionCheckpoint } from "@nexgile/shared/protocol"
 import { Button } from "@/components/ui/button"
+import { FilePath } from "@/components/ui/file-path"
 import {
   Dialog,
   DialogContent,
@@ -130,7 +131,7 @@ function CheckpointRestoreDialog({ open, onOpenChange, sessionId, messageId, tit
             <ul aria-label={t("chat.checkpoint.filesThatChange")} className="max-h-60 space-y-1 overflow-y-auto">
               {preview.changes.map(change => (
                 <li key={change.path} className="flex min-w-0 items-baseline justify-between gap-3 text-label">
-                  <span className="min-w-0 truncate font-mono text-caption" title={change.path}>{change.displayPath}</span>
+                  <FilePath path={change.displayPath} title={change.path} className="font-mono text-caption" />
                   <span className={cn("shrink-0 text-label-sm", change.action === "delete" ? "text-destructive" : "text-secondary")}>
                     {actionLabel(change.action)}
                   </span>

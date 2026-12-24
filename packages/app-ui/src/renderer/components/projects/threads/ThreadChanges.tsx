@@ -21,6 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, MessageSquarePlus, RefreshCw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { FilePath } from '@/components/ui/file-path'
 import { Textarea } from '@/components/ui/textarea'
 import { SettingsMenuSelect } from '@/components/settings'
 import {
@@ -254,7 +255,7 @@ function ReviewFile({ file, kept, onSend, onKeep, onDrop }: {
   return (
     <li className="rounded-md inset-ring inset-ring-border" data-review-file={file.path} data-status={file.status}>
       <div className="flex items-center gap-2 border-b border-border/50 px-3 py-1.5 text-label">
-        <span className="min-w-0 flex-1 truncate font-mono text-label-sm" title={file.path}>{file.path}</span>
+        <FilePath path={file.path} className="flex-1 font-mono text-label-sm" />
         <span className="text-label-sm text-tertiary">{t(`threads.review.status.${file.status}`)}</span>
         <span className="tabular-nums text-label-sm text-success">+{file.added}</span>
         <span className="tabular-nums text-label-sm text-destructive">−{file.removed}</span>
