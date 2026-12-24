@@ -44,6 +44,7 @@ const { reachOf } = require('./reach.cjs')
 const { settingsOf } = require('./settings.cjs')
 const { unusedOf } = require('./unused.cjs')
 const { isTest, usesOf } = require('./uses.cjs')
+const { leaveOutWrittenByTools } = require('./written-by-tools.cjs')
 
 const ENGINE = '@nexgile-technologies-pvt-ltd/nxgraph'
 const BUILD_FOLDER = '.nxgraph-nexgile'
@@ -193,6 +194,8 @@ async function build(request) {
   findPackageSources(folder)
   const unsafe = unsafeRoot(root)
   if (unsafe) throw fail('unsafe_folder', `Not a project folder: ${unsafe}`)
+  // minified libraries and bundles: not the repository's own code, and the engine takes minutes for each (#1281)
+  leaveOutWrittenByTools(folder, root, [BUILD_FOLDER])
   fs.mkdirSync(store, { recursive: true })
   const work = path.join(root, BUILD_FOLDER)
   const database = path.join(work, DATABASE)

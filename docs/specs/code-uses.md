@@ -119,6 +119,8 @@ large repository takes longer; the page says how many files are read.
 - A data file that a job names only in its control statements (`DELETE`, `DEFINE CLUSTER`, `OUTDATASET`), a name that is made up while a
   program runs, and a `SELECT` or an `OPEN` that stands in a copy member. `ACCTDAT` of the online programs and the data set behind it are
   two names: what joins them stands in the definitions of CICS, which are not in the graph.
+- What a minified library or a bundle in the repository does (`d3.v6.min.js`, a script of one very long line): the graph
+  does not read such files ([code-graph.md](../cloud/code-graph.md#processes-and-limits)).
 - Files the agent does not read: those named in `.nexgileignore`, and files that hold secrets. Nothing is followed through
   them either, and the page does not name them.
 

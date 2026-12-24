@@ -198,6 +198,12 @@ as a process of its own, on Node.js 22.5 or later (the desktop uses its own Elec
   database with a rename, so a build that is killed changes nothing.
 - **`serve`**: answers questions from finished graphs, opened read-only, and ends after some minutes without one.
 
+**Minified libraries and bundles are not read** (#1281): a script or a style whose name, or whose folder's name, says so
+(`d3.v6.min.js`, `xlsx.core.min.0.19.3.js`, `mermaid.esm.min/chunk-1.mjs`), and one with a line of more than 20,000
+characters. A tool wrote them, they say nothing about who calls what, and the engine takes minutes for each: the graph of a
+system of 1,935 files with a dozen of them was not finished after 17 minutes and takes 2 minutes without them
+(`host/written-by-tools.cjs`). The code index leaves the same files out as generated.
+
 Neither gets the app's keys: the helper's environment has only what a program needs to run. In the cloud the helper also
 runs in the runner's sandbox (bubblewrap), as every command does: no network, its own processes only, the runner's files
 hidden, and only the copy it reads and the graph's folder writable. Where the sandbox cannot start, no graph is built.
