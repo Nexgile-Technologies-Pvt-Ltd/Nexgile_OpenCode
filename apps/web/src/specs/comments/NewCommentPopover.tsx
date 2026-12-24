@@ -6,7 +6,7 @@
  */
 import { useTranslation } from 'react-i18next'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
-import { CommentComposer } from './MentionPicker'
+import { CommentComposer, type SendAgain } from './MentionPicker'
 import { draftKey, type DraftStore, type MentionCandidate } from './model'
 import type { NewThreadDraft } from './store'
 
@@ -21,6 +21,7 @@ export interface NewCommentPopoverProps {
   onPost(body: string): Promise<boolean>
   onCancel(): void
   onRetry(): void
+  sendAgain?: SendAgain
 }
 
 export function NewCommentPopover(props: NewCommentPopoverProps) {
@@ -60,6 +61,7 @@ export function NewCommentPopover(props: NewCommentPopoverProps) {
         autoFocus
         onSend={props.onPost}
         onCancel={props.onCancel}
+        sendAgain={props.sendAgain}
       />
     </section>
   )

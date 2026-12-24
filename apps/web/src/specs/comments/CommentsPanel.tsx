@@ -172,7 +172,7 @@ export interface CommentsPanelDeps {
   drafts?: DraftStore
 }
 
-type Run = <T>(action: () => Promise<T>, problemOf?: (error: unknown) => { key: string; values?: Record<string, string | number> }) => Promise<T | null>
+type Run = <T>(action: () => Promise<T>, problemOf?: (error: unknown) => { key: string; values?: Record<string, string | number> }, retry?: () => void) => Promise<T | null>
 
 export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: CommentsPanelDeps }) {
   const { client } = deps
@@ -230,13 +230,13 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   }, [selected?.id, selected?.unread])
 
   const run: Run = useCallback(
-    async (action, problemOf = (err) => ({ key: commentErrorKey(err) })) => {
+    async (action, problemOf = (err) => ({ key: commentErrorKey(err) }), retry) => {
       setBusy(true)
       setError(null)
       try {
         return await action()
       } catch (err) {
-        if (alive.current) setError({ ...problemOf(err), retry: () => void run(action, problemOf) })
+        if (alive.current) setError({ ...problemOf(err), retry: retry ?? (() => void run(action, problemOf)) })
         return null
       } finally {
         if (alive.current) setBusy(false)
@@ -244,6 +244,18 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
     },
     [],
   )
+
+  // Retry of words that did not go through is the box's own sending: it sends what stands in it now, and empties it after,
+  // so that the same words are not posted twice
+  const sendAgain = useRef<(() => void) | null>(null)
+  const write = <T,>(action: () => Promise<T>) => run(action, undefined, () => (sendAgain.current ? sendAgain.current() : setError(null)))
+  // the same words to the same place have the same key until they went through: a post whose answer was lost is not made again
+  const lastPost = useRef<{ of: string; key: string } | null>(null)
+  const postKey = (...of: unknown[]) => {
+    const words = JSON.stringify(of)
+    if (lastPost.current?.of !== words) lastPost.current = { of: words, key: crypto.randomUUID() }
+    return { idempotencyKey: lastPost.current.key }
+  }
 
   const withComment = (thread: SpecCommentThread, comment: SpecComment): SpecCommentThread => ({ ...thread, comments: thread.comments.map((c) => (c.id === comment.id ? comment : c)) })
 
@@ -300,15 +312,16 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         mac: isMac,
         onReply: async (body, reopen, files) => {
           if (!(await named())) return false
-          const next = await run(() => client.call('specs.comments.reply', { params: { ...params, threadId: selected.id }, body: { body, ...(reopen ? { reopen: true } : {}) } }, { idempotencyKey: crypto.randomUUID() }))
+          const next = await write(() => client.call('specs.comments.reply', { params: { ...params, threadId: selected.id }, body: { body, ...(reopen ? { reopen: true } : {}) } }, postKey(selected.id, reopen, body)))
           if (!next) return false
+          lastPost.current = null
           store.upsert(next)
           const commentId = files.length > 0 ? ownLastComment(next, userId) : null
           if (commentId) await attachFiles(next.id, commentId, files)
           return true
         },
         onEdit: async (commentId, body) => {
-          const comment = await run(() => client.call('specs.comments.edit', { params: { ...params, commentId }, body: { body } }))
+          const comment = await write(() => client.call('specs.comments.edit', { params: { ...params, commentId }, body: { body } }))
           if (comment) store.upsert(withComment(store.get(selected.id) ?? selected, comment))
           return comment !== null
         },
@@ -337,13 +350,15 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
           store.select(null)
         },
         onRetry: () => error?.retry(),
+        sendAgain,
       }
     : null
 
   const post = async (d: NewThreadDraft, body: string) => {
     if (!(await named())) return false
-    const made = await run(() => client.call('specs.comments.createThread', { params: { ...params, documentId: ctx.documentId }, body: { anchor: d.anchor, body } }, { idempotencyKey: crypto.randomUUID() }))
+    const made = await write(() => client.call('specs.comments.createThread', { params: { ...params, documentId: ctx.documentId }, body: { anchor: d.anchor, body } }, postKey(ctx.documentId, d.anchor, body)))
     if (!made) return false
+    lastPost.current = null
     store.upsert(made)
     store.startNewThread(null)
     store.select(made.id)
@@ -376,6 +391,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
                 store.startNewThread(null)
               },
               onRetry: () => error?.retry(),
+              sendAgain,
             }
           : null
       }

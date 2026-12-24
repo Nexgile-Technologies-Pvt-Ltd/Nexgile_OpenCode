@@ -22,7 +22,7 @@ import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { askedWords, reasonWords } from '../source-questions/model'
 import { AttachPicker, CommentAttachmentList } from './CommentAttachments'
 import { CommentMarkdown } from './markdown'
-import { CommentComposer } from './MentionPicker'
+import { CommentComposer, type SendAgain } from './MentionPicker'
 import { commentAuthor, commentBadge, draftKey, type DraftStore, type MentionCandidate } from './model'
 
 export interface ThreadViewProps {
@@ -66,6 +66,7 @@ export interface ThreadViewProps {
   onShowSource?: ((anchor: string) => void) | undefined
   onClose(): void
   onRetry(): void
+  sendAgain?: SendAgain
 }
 
 function When({ at, now }: { at: string; now: number }) {
@@ -160,6 +161,7 @@ function CommentItem({ comment, props, editing, onEditing }: { comment: SpecComm
             return ok
           }}
           onCancel={() => onEditing(false)}
+          sendAgain={props.sendAgain}
         />
       ) : (
         <>
@@ -338,6 +340,7 @@ export function ThreadView(props: ThreadViewProps) {
               if (ok) setFiles([])
               return ok
             }}
+            sendAgain={props.sendAgain}
           />
           {props.canAttach !== false && <AttachPicker files={files} disabled={props.busy} onChange={setFiles} />}
           {resolved && canStatus && (

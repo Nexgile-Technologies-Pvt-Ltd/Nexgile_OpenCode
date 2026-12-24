@@ -13,6 +13,8 @@
  *   view; a body with a `javascript:` link, an HTML `img` with `onerror` and a `<script>` shows as text and opens no
  *   dialog; a Viewer reads the thread with no reply box and no Resolve. A member who loses access opens the link and
  *   gets the not-found page, and the inbox item names the document only through its link.
+ * - #1121: words that did not go through are sent with Retry as they stand in the box, which is empty after; a comment or
+ *   a reply whose answer was lost on the way back is there once.
  */
 import type { Page } from '@playwright/test'
 import type { NotificationItem, SpecCommentThread } from '@nexgile/platform-client'
@@ -271,4 +273,50 @@ test('AC9, AC12, AC5: Copy link opens the thread for another member; unsafe Mark
   await editor.goto(copied)
   await expect(editor.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible({ timeout: 15_000 })
   await expect(editor.locator('[data-comment-thread-view]')).toHaveCount(0)
+})
+
+test('#1121: Retry sends what stands in the box and empties it; a comment or reply whose answer was lost is there once', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [COMMENTER]: 'commenter' })
+  const { page, consoleGuard } = team.people[COMMENTER]!
+  consoleGuard.allow('net::ERR_CONNECTION_RESET')
+  await openDocument(page, team, target, 'requirements')
+  /** The next comment or reply does not get its answer, nor do the two tries the client makes itself; the server has it when `reached`. */
+  let lost = 0
+  let reaches = false
+  await page.route(/\/comment-threads/, async (route) => {
+    if (route.request().method() !== 'POST' || lost === 0) return route.fallback()
+    lost -= 1
+    if (reaches) await route.fetch()
+    await route.abort('connectionreset')
+  })
+  const loseNext = (reached: boolean) => { lost = 3; reaches = reached }
+  const bodies = async () => (await threads(team, documentId)).map(thread => thread.comments.map(c => c.body))
+
+  // a new comment: stored, and its answer lost
+  await selectText(page, WORDS)
+  await page.keyboard.press('Control+Alt+KeyM')
+  const form = page.locator('[data-new-comment]')
+  await form.locator('[data-comment-input]').fill('Is 15 minutes long enough?')
+  loseNext(true)
+  await form.locator('[data-comment-send]').click()
+  await form.locator('[data-comment-retry]').click()
+  const view = threadView(page)
+  await expect(view.locator('[data-comment-id]')).toHaveCount(1)
+  await expect(form).toHaveCount(0)
+  expect(await bodies()).toEqual([['Is 15 minutes long enough?']])
+
+  // a reply that never got there, its words changed before Retry
+  const reply = view.locator('[data-comment-input]').last()
+  await reply.fill('I think so')
+  loseNext(false)
+  await view.locator('[data-comment-send]').last().click()
+  await expect(view.locator('[data-comment-error]')).toBeVisible()
+  await expect(reply).toHaveValue('I think so')
+  await reply.fill('I think so.')
+  await view.locator('[data-comment-retry]').click()
+  await expect(view.locator('[data-comment-id]')).toHaveCount(2)
+  await expect(reply).toHaveValue('')
+  await expect(view.locator('[data-comment-error]')).toHaveCount(0)
+  expect(await bodies()).toEqual([['Is 15 minutes long enough?', 'I think so.']])
 })

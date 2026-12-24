@@ -4,7 +4,7 @@
  * one of the organisation's own knowledge notes) whose name has a word starting with what follows the `@`. Arrow keys move in it, Enter or Tab picks (the body gets `@[Name](user:<id>)`), Escape closes
  * it. Ctrl+Enter (Cmd+Enter on macOS) sends. Personal data in the text is said under it before it is sent (DSI-6). The draft is kept per thread in `sessionStorage` until it is sent.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { COMMENT_LIMITS, type PlatformClient } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -121,7 +121,12 @@ export interface CommentComposerProps {
   onSend(body: string): Promise<boolean>
   onCancel?: () => void
   autoFocus?: boolean
+  /** The box puts its own sending here when it sends, for Retry: what stands in it then goes, and it is emptied after. */
+  sendAgain?: SendAgain
 }
+
+/** Sends again from the box that sent last; null when none did, or it is gone. */
+export type SendAgain = MutableRefObject<(() => void) | null>
 
 export function CommentComposer(props: CommentComposerProps) {
   const { t } = useTranslation()
@@ -169,14 +174,27 @@ export function CommentComposer(props: CommentComposerProps) {
     [caret, query, text, update],
   )
 
+  const { sendAgain } = props
+  const latest = useRef<() => void>(() => undefined)
+  const again = useCallback(() => latest.current(), [])
   const send = useCallback(async () => {
     if (props.busy || text.trim() === '' || left < 0) return
+    if (sendAgain) sendAgain.current = again
     const sent = await props.onSend(text.trim())
     if (sent) {
       drafts.set(draftKey, '')
       setText('')
     }
-  }, [draftKey, drafts, left, props, text])
+  }, [again, draftKey, drafts, left, props, sendAgain, text])
+  useEffect(() => {
+    latest.current = () => void send()
+  }, [send])
+  useEffect(
+    () => () => {
+      if (sendAgain?.current === again) sendAgain.current = null
+    },
+    [again, sendAgain],
+  )
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (open && candidates.length > 0) {
