@@ -32724,6 +32724,7 @@
   "web.settings.connections.relay.waits": "Not paired yet",
   "web.settings.connections.remove": "Remove",
   "web.settings.connections.removeConfirm": "Remove connection",
+  "web.settings.connections.removeCounting": "Looking what came through this connection…",
   "web.settings.connections.removeDeleteHint": "With all versions. This takes a few minutes and cannot be undone. The originals stay where they are.",
   "web.settings.connections.removeDelete_one": "Delete {{count}} file",
   "web.settings.connections.removeDelete_other": "Delete {{count}} files",

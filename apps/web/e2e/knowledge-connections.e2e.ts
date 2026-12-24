@@ -276,19 +276,19 @@ test.describe('at 320 px', () => {
 })
 
 /** Files of a source that reads through the connection, as the connectors make them. */
-async function filesThrough(connectionId: string, projectId: string, orgId: string, count: number): Promise<void> {
-  const values = JSON.stringify({ connectionId, projectId, orgId, count, source: randomUUID() })
+async function filesThrough(connectionId: string, projectId: string, orgId: string, count: number, name = 'Chapter'): Promise<void> {
+  const values = JSON.stringify({ connectionId, projectId, orgId, count, name, source: randomUUID() })
   await platformScript(['-e', `
     const v = ${values}
     const sql = new Bun.SQL(process.env.DATABASE_SYSTEM_URL || process.env.DATABASE_URL, { max: 1 })
     await sql.begin(async (tx) => {
       await tx\`select set_config('app.current_org_id', \${v.orgId}, true)\`
-      await tx\`insert into knowledge_sources (id, org_id, project_id, kind, name, connection_id, readers_rule) values (\${v.source}, \${v.orgId}, \${v.projectId}, 'sharepoint', 'Documents', \${v.connectionId}, 'everyone')\`
+      await tx\`insert into knowledge_sources (id, org_id, project_id, kind, name, connection_id, readers_rule) values (\${v.source}, \${v.orgId}, \${v.projectId}, 'sharepoint', \${'Documents ' + v.name}, \${v.connectionId}, 'everyone')\`
       for (let i = 1; i <= v.count; i++) {
         const file = crypto.randomUUID()
         const object = crypto.randomUUID()
         await tx\`insert into objects (id, org_id, class, bucket, key, owner_ref, file_name, content_type, size_bytes, sha256, state, ready_at) values (\${object}, \${v.orgId}, 'knowledge', 'objects', \${'orgs/' + v.orgId + '/knowledge/' + object}, \${'knowledge:' + file}, 'm.md', 'text/markdown', 1, decode(repeat('00', 32), 'hex'), 'ready', now())\`
-        await tx\`insert into knowledge_files (id, org_id, project_id, name, kind, status, source_id, external_id) values (\${file}, \${v.orgId}, \${v.projectId}, \${'Chapter ' + i + '.md'}, 'file', 'ready', \${v.source}, \${'x-' + i})\`
+        await tx\`insert into knowledge_files (id, org_id, project_id, name, kind, status, source_id, external_id) values (\${file}, \${v.orgId}, \${v.projectId}, \${v.name + ' ' + i + '.md'}, 'file', 'ready', \${v.source}, \${'x-' + i})\`
         await tx\`insert into knowledge_versions (org_id, file_id, version, object_id, content_type, size_bytes, sha256) values (\${v.orgId}, \${file}, 1, \${object}, 'text/markdown', 1, \${'0'.repeat(64)})\`
       }
     })
@@ -312,20 +312,22 @@ test('files name the connection they came through; removing it asks what happens
 
   await openPage(page, org)
   await expect(card(page, 'Company SharePoint')).toContainText(words('files_other', { count: 3 }))
+  // more files came while the page was open: the question counts them too
+  await filesThrough(connection.id, project.id, org.id, 2, 'Annex')
   await action(page, 'Company SharePoint', 'remove').click()
   const remove = dialog(page, 'remove-connection')
-  await expect(remove).toContainText(words('removeQuestion_other', { count: 3 }))
+  await expect(remove).toContainText(words('removeQuestion_other', { count: 5 }))
   // nothing is picked for the person, and nothing can be removed before they did
   await expect(remove.getByRole('radio', { checked: true })).toHaveCount(0)
   await expect(remove.locator('[data-connection-remove]')).toBeDisabled()
   await expectNoSeriousViolations(page)
   await remove.getByRole('radio', { name: words('removeKeep') }).check()
   await remove.locator('[data-connection-remove]').click()
-  await expect(page.getByText(words('removedKept_other', { name: 'Company SharePoint', count: 3 }))).toBeVisible()
+  await expect(page.getByText(words('removedKept_other', { name: 'Company SharePoint', count: 5 }))).toBeVisible()
   await expect(card(page, 'Company SharePoint')).toHaveCount(0)
 
   await openKnowledge()
-  await expect(page.locator('[data-knowledge-source-disconnected]')).toHaveText(Array.from({ length: 3 }, () => en('specs.knowledge.source.disconnected')))
+  await expect(page.locator('[data-knowledge-source-disconnected]')).toHaveText(Array.from({ length: 5 }, () => en('specs.knowledge.source.disconnected')))
   await expect(page.locator('[data-knowledge-source-connection]')).toHaveCount(0)
 })
 

@@ -174,6 +174,9 @@ const label = (text: string) => text.replace(/\s+/g, ' ').trim().replace(/(?<!\\
 const linkTo = (text: string, address: string) => (isWeb(address) ? `[${label(text) || address}](${address.replace(/[\s()<>]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`)})` : text)
 /** A signed address that stands in a text all the same, without its signature: it changes with every answer. */
 const SIGNATURE = /(https?:\/\/[^\s?#()<>"\]]+)\?[^\s()<>"\]]*X-Amz-[^\s()<>"\]]*/gi
+/** Notion writes the words in its tags as HTML ("R&amp;D"). In the text they stand as people wrote them, or nobody finds them. */
+const SIGNS: Readonly<Record<string, string>> = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&amp;': '&' }
+const asWritten = (text: string) => text.replace(/&(?:lt|gt|quot|amp);/g, (sign) => SIGNS[sign]!)
 const block = (text: string) => (text.trim() === '' ? '' : `\n\n${text.trimEnd().replace(/^(?:[ \t]*\n)+/, '')}\n\n`)
 
 export interface NotionText {
@@ -338,5 +341,5 @@ export function notionMarkdown(source: string, titles: ReadonlyMap<string, strin
 
   const written = textIn(parse(source.replace(/\r\n?/g, '\n').replaceAll(CODE, '').replaceAll(END, ''), code))
   const lines = written.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
-  return { markdown: withCode(lines.replace(SIGNATURE, '$1')), links, unnamed: [...new Set(unnamed)] }
+  return { markdown: withCode(asWritten(lines.replace(SIGNATURE, '$1'))), links, unnamed: [...new Set(unnamed)] }
 }

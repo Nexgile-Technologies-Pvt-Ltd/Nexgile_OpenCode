@@ -109,7 +109,7 @@ describe('links and words', () => {
       { kind: 'database', id: ID.replace('b', '1'), title: 'Orders', url: `https://app.notion.com/p/${HEX.replace('b', '1')}` },
       { kind: 'folder', id: ID.replace('b', '2'), title: 'Old', url: `https://app.notion.com/p/F-${HEX.replace('b', '2')}` },
     ])
-    expect(found.markdown).toStartWith(`Page: [Refunds &amp; \\[returns\\]](https://app.notion.com/p/Refunds-${HEX})`)
+    expect(found.markdown).toStartWith(`Page: [Refunds & \\[returns\\]](https://app.notion.com/p/Refunds-${HEX})`)
     expect(found.markdown).toContain('Table: [Orders](')
   })
   test('one in code or without an address is no link', () => {

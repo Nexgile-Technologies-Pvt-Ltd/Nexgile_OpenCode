@@ -22,6 +22,7 @@ import { platform } from '../../shell/platform'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsDialog } from '../components/SettingsDialog'
 import { useCheckedForm } from '../components/use-checked-form'
+import { useLoaded } from '../components/use-loaded'
 import { reportSettingsProblem } from '../settings-crash'
 import {
   connectionProblem,
@@ -246,24 +247,27 @@ export function CredentialDialog({ connection, onSaved, onClose }: { connection:
   )
 }
 
-export function RemoveConnectionDialog({ connection, onRemoved, onClose }: { connection: KnowledgeConnection; onRemoved(copies: 'keep' | 'delete'): void; onClose(): void }) {
+export function RemoveConnectionDialog({ connection, onRemoved, onClose }: { connection: KnowledgeConnection; onRemoved(copies: 'keep' | 'delete', files: number): void; onClose(): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const none = connection.fileCount === 0
   const gitServers = gitServersOf(connection)
-  const [copies, setCopies] = useState<'keep' | 'delete' | null>(none ? 'keep' : null)
+  // The list may be from before the last copying, and a number that is too low would keep the question from being asked
+  const { state } = useLoaded(connection.id, async () => (await platform.call('specs.knowledgeConnections.get', { params: { orgId: org.orgId, connectionId: connection.id } })).connection.fileCount)
+  const files = state.status === 'ready' ? state.data : state.status === 'error' ? connection.fileCount : null
+  const [picked, setPicked] = useState<'keep' | 'delete' | null>(null)
+  const copies = files === 0 ? 'keep' : files === null ? null : picked
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ConnectionProblem | null>(null)
   const running = useRef(false)
 
   async function remove() {
-    if (running.current || !copies) return
+    if (running.current || !copies || files === null) return
     running.current = true
     setBusy(true)
     setProblem(null)
     try {
       await platform.call('specs.knowledgeConnections.delete', { params: { orgId: org.orgId, connectionId: connection.id }, query: { copies } })
-      onRemoved(copies)
+      onRemoved(copies, files)
     } catch (error) {
       const found = connectionProblem(error)
       report(error, found)
@@ -297,7 +301,9 @@ export function RemoveConnectionDialog({ connection, onRemoved, onClose }: { con
         </>
       }
     >
-      <CopiesQuestion kind={connection.kind} files={connection.fileCount} value={copies} busy={busy} onPick={setCopies} />
+      {files === null
+        ? <p className="text-label-sm" role="status" data-copies-counting="">{t('web.settings.connections.removeCounting')}</p>
+        : <CopiesQuestion kind={connection.kind} files={files} value={copies} busy={busy} onPick={setPicked} />}
       <ProblemNotice problem={problem} />
     </SettingsDialog>
   )

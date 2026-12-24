@@ -268,12 +268,12 @@ export default function ConnectionsPage() {
         <RemoveConnectionDialog
           connection={dialog.connection}
           onClose={close}
-          onRemoved={(copies) => {
+          onRemoved={(copies, files) => {
             const { connection } = dialog
             close()
             list.update(items => items.filter(c => c.id !== connection.id))
             setRemovals(n => n + 1)
-            setNotice(t(connection.fileCount === 0 ? 'web.settings.connections.removed' : FAMILY_KEYS[familyOf(connection.kind)][copies === 'keep' ? 'removedKept' : 'removedDeleted'], { name: connection.name, count: connection.fileCount, number: formatNumber(connection.fileCount) }))
+            setNotice(t(files === 0 ? 'web.settings.connections.removed' : FAMILY_KEYS[familyOf(connection.kind)][copies === 'keep' ? 'removedKept' : 'removedDeleted'], { name: connection.name, count: files, number: formatNumber(files) }))
           }}
         />
       )}
