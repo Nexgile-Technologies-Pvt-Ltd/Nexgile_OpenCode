@@ -202,7 +202,8 @@ test('beside a long organisation name the switcher still shows the role of each 
   await page.reload()
   await page.getByRole('button', { name: `Organisation: ${name}, Owner` }).click()
   const menu = page.getByRole('menu')
-  await expect(menu.getByRole('menuitemradio', { name: /and Operations/ })).toBeVisible()
+  // The first forty characters of the name, over two lines, tell it from another that begins the same
+  await expect(menu.locator(`[data-org-slug="${org.slug}"]`)).toContainText('Northwind Release Engineering and Opera')
   const cutOff = await menu.evaluate(el => {
     const end = el.getBoundingClientRect().right
     return [...el.querySelectorAll('[role=menuitemradio] > span')].filter(cell => cell.getBoundingClientRect().right > end).map(cell => cell.textContent)

@@ -51,7 +51,7 @@ function SpaceMenuItem({ space, label, detail }: { space: Membership; label: str
       <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-md bg-sunken text-muted-foreground group-data-[state=checked]/space:bg-background group-data-[state=checked]/space:text-accent">
         <Icon className="size-4" />
       </span>
-      <span className="min-w-0 flex-1 truncate font-medium" title={label}>{shortName(label, 40)}</span>
+      <span className="line-clamp-2 min-w-0 flex-1 font-medium wrap-anywhere" title={label}>{shortName(label, 40)}</span>
       <span className="max-w-[45%] truncate rounded-md bg-background px-1.5 py-0.5 text-caption font-medium text-muted-foreground" title={detail}>{detail}</span>
       <DropdownMenuPrimitive.ItemIndicator aria-hidden="true" className="absolute end-2.5 text-accent">
         <Check className="size-4" />
