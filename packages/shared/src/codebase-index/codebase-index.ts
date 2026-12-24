@@ -1025,6 +1025,8 @@ export class CodebaseIndex {
     let needsFullCheck = this.rules === null
     let changed = false
     const large: WalkedFile[] = []
+    const gone = new Set<string>()
+    const there: Array<[rel: string, info: import('node:fs').Stats]> = []
     for (const raw of new Set(relPaths)) {
       const rel = raw.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
       if (!rel) {
@@ -1041,32 +1043,33 @@ export class CodebaseIndex {
       if (rel === '.git' || rel.startsWith('.git/')) continue
       // A full check reads the whole tree: the other changes of the batch are in it
       if (needsFullCheck) continue
-      const rules = this.rules!
-
-      let info: import('node:fs').Stats | null = null
       try {
-        info = await stat(join(this.root, rel))
+        there.push([rel, await stat(join(this.root, rel))])
       } catch {
-        info = null
-      }
-
-      if (!info) {
         // Deleted: a file, or a folder with files under it
-        if (rules.isSign(rel, this.tracked)) needsFullCheck = true
-        const prefix = `${rel}/`
+        gone.add(rel)
         // what had no room may have some now
-        if (this.past.size > 0) needsFullCheck = true
-        for (const key of [...this.files.keys()]) {
-          if (key !== rel && !key.startsWith(prefix)) continue
+        if (this.past.size > 0 || this.rules!.isSign(rel, this.tracked)) needsFullCheck = true
+      }
+    }
+    if (gone.size > 0) {
+      const place = areaFinder([...gone])
+      const isGone = (rel: string) => place(rel) < gone.size
+      this.watcher?.removeDirs(isGone)
+      // One look at the files for all of them: a commit can take away tens of thousands. The full check does it by itself
+      if (!needsFullCheck) {
+        for (const key of this.files.keys()) {
+          if (!isGone(key)) continue
           this.removeFile(key)
           changed = true
-          if (rules.isSign(key, this.tracked)) needsFullCheck = true
+          if (this.rules!.isSign(key, this.tracked)) needsFullCheck = true
         }
-        for (const key of [...this.found.keys()]) if (key === rel || key.startsWith(prefix)) this.found.delete(key)
-        this.watcher?.removeDir(rel)
-        continue
+        for (const key of this.found.keys()) if (isGone(key)) this.found.delete(key)
       }
-
+    }
+    for (const [rel, info] of there) {
+      if (needsFullCheck) break
+      const rules = this.rules!
       if (info.isDirectory()) {
         // A folder appeared (or was renamed in): its files can change what the folders around them are
         if (!(await this.ignores?.isIgnored(rel, true)) && !rules.leavesOutFolder(rel)) needsFullCheck = true

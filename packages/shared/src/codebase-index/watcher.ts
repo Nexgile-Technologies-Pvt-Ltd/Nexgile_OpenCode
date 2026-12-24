@@ -96,14 +96,13 @@ export class TreeWatcher {
     }
   }
 
-  /** Stops watching a removed folder and everything under it. */
-  removeDir(dirRel: string): void {
+  /** Stops watching the folders that are gone. */
+  removeDirs(isGone: (dirRel: string) => boolean): void {
     if (this.usesRecursiveWatcher) return
     for (const [dir, watcher] of this.dirWatchers) {
-      if (dir === dirRel || dir.startsWith(`${dirRel}/`)) {
-        watcher.close()
-        this.dirWatchers.delete(dir)
-      }
+      if (!isGone(dir)) continue
+      watcher.close()
+      this.dirWatchers.delete(dir)
     }
   }
 

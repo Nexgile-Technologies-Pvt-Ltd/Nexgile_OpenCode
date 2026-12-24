@@ -165,6 +165,29 @@ describe('CodebaseIndex', () => {
     expect(index.status().fileCount).toBe(5)
   })
 
+  it('takes away what a commit deleted with one look at its files, however many paths are reported', async () => {
+    const old = Array.from({ length: 120 }, (_, i) => `old/m${i % 4}/rule${i}.ts`)
+    for (const path of old) write(path, `export function ${path.slice(7, -3)}() {}\n`)
+    write('older/kept.ts', 'export function keptOfOlder() {}\n')
+    const index = open()
+    await index.ensureReady()
+    const before = index.status().fileCount
+    const files = index['files']
+    const keys = files.keys.bind(files)
+    let looks = 0
+    files.keys = () => (looks++, keys())
+
+    rmSync(join(root, 'old'), { recursive: true })
+    write('src/mail/welcome.js', 'export function sendGoodbyeEmail(user) { return mailer.send(user) }\n')
+    // as a watcher reports it: each file and each folder, in any order
+    await index.applyChanges([...old.slice(60), 'old/m1', 'old/m0', 'src/mail/welcome.js', 'old/m2', 'old/m3', ...old.slice(0, 60), 'old'])
+    expect(index.status().fileCount).toBe(before - old.length)
+    expect(looks).toBeLessThanOrEqual(1)
+    expect((await index.search('rule7')).hits).toEqual([])
+    expect((await index.search('keptOfOlder')).hits[0]?.path).toBe('older/kept.ts')
+    expect((await index.search('sendGoodbyeEmail')).hits[0]?.path).toBe('src/mail/welcome.js')
+  })
+
   it('gives the line of each symbol of a passage, which begins before them', async () => {
     write('src/night.py', 'import logging\n\n\nLOG = logging.getLogger(__name__)\n\n\nclass NightFilter(object):\n    def matches(self):\n        return True\n')
     const index = open()
