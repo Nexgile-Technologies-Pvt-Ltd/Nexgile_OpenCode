@@ -24,6 +24,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Spinner, usePlatform } from '@nexgile/ui'
+import { openSettingsFile } from '@/lib/settings-file'
 import { useRegisterModal } from '@/context/ModalContext'
 import { cn } from '@/lib/utils'
 import { useRoleAllows } from '@/host'
@@ -270,7 +271,7 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
           <div role="alert" className="flex flex-wrap items-center gap-2 text-label text-destructive">
             <span className="min-w-0 flex-1">{error}</span>
             {configPath && (
-              <Button variant="ghost" size="sm" onClick={() => openInEditor?.(configPath)}>
+              <Button variant="ghost" size="sm" onClick={() => openSettingsFile(configPath, openInEditor)}>
                 {t('mcpMarketplace.install.openConfiguration')}
               </Button>
             )}

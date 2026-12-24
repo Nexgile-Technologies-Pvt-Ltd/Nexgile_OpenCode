@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useRegisterModal } from '@/context/ModalContext'
 import { usePlatform } from '@nexgile/ui'
+import { openSettingsFile } from '@/lib/settings-file'
 
 /** Valid agent id (the `/id` command); mirrors the server's check. */
 export function isValidCustomAgentId(id: string): boolean {
@@ -86,7 +87,7 @@ export function NewCustomAgentDialog({
       onOpenChange(false)
       toast.success(t('agents.new.created', { id: effectiveId }), {
         description: filePath,
-        action: { label: t('agents.new.openFile'), onClick: () => openAgentFile?.(filePath) },
+        action: { label: t('agents.new.openFile'), onClick: () => openSettingsFile(filePath, openAgentFile) },
       })
       onCreated(effectiveId, filePath)
     } catch (err) {

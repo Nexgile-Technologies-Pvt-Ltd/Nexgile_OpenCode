@@ -3,6 +3,8 @@
  * app's editor, because the platform's opener would download a copy (seen on 24 Dec 2026: "Edit Folder Modes" seemed to
  * do nothing). The Settings dialog closes there, or the file would open behind it.
  */
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { WORKBENCH_UPDATE_EVENT } from '@/atoms/workbench'
 import { createInitialWorkbenchState, type WorkbenchState } from '@/components/workbench/workbench-state'
@@ -50,5 +52,18 @@ describe('openSettingsFile', () => {
     expect(opened).toEqual([FILE])
     expect(editorHas(FILE)).toBe(false)
     expect(settingsClosed).toBe(0)
+  })
+
+  it('is what every screen that writes such a file opens it with', () => {
+    const renderer = join(import.meta.dir, '../..')
+    const screens = [
+      // The global ignore file is offered only where the person's own editor can open it
+      ...readdirSync(join(renderer, 'pages/settings')).filter(file => file.endsWith('.tsx') && file !== 'AgentIgnoreSettings.tsx').map(file => `pages/settings/${file}`),
+      'components/mcp/McpMarketplaceInstallDialog.tsx',
+      'components/app-shell/input/NewCustomAgentDialog.tsx',
+    ]
+    // The opener is handed on to openSettingsFile, and never called by the screen itself
+    const direct = screens.filter(file => /\b(\w*[oO]pen\w*(File|Editor|Externally|External))\?\.\(/.test(readFileSync(join(renderer, file), 'utf8')))
+    expect(direct).toEqual([])
   })
 })

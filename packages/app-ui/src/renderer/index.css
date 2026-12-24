@@ -416,12 +416,15 @@ html.dark[data-scenic] .fullscreen-overlay-background {
   color: var(--info-text);
 }
 
-/* Single-line title with ellipsis */
+/* The title wraps up to 4 lines, then truncates: most notices are a title alone, and what to do next stands at its end */
 [data-sonner-toast] [data-title] {
   font-weight: 500 !important;
-  white-space: nowrap !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+  display: -webkit-box !important;
+  -webkit-box-orient: vertical !important;
+  -webkit-line-clamp: 4 !important;
   overflow: hidden !important;
-  text-overflow: ellipsis !important;
   min-width: 0 !important;
   line-height: var(--lh-label) !important;
 }
