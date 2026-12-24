@@ -256,11 +256,13 @@ describe('the picker dialog', () => {
 describe('Mentioned in', () => {
   const b = (over: Partial<Backlink>): Backlink => ({ documentId: DOC_ID, kind: 'requirements', title: 'Requirements', name: null, specId: null, specSlug: 'checkout', specTitle: 'Checkout', links: [], ...over })
   test('each document a link to its page; none says how to mention', () => {
-    const html = render(<MentionedInList items={[b({}), b({ documentId: FILE, kind: 'steering', name: 'rules', title: 'House rules', specSlug: null, specTitle: null })]} orgSlug="acme" projectKey="NEX" />)
+    const html = render(<MentionedInList items={[b({}), b({ documentId: FILE, kind: 'steering', name: 'rules', title: 'House rules', specSlug: null, specTitle: null })]} orgSlug="acme" projectKey="NEX" kind="work_item" />)
     expect(html).toContain('href="/o/acme/specs/NEX/s/checkout/requirements"')
     expect(html).toContain('href="/o/acme/specs/NEX/product/rules"')
     expect(textOf(html)).toContain('Requirements (Checkout)')
-    expect(textOf(render(<MentionedInList items={[]} orgSlug="acme" projectKey="NEX" />))).toContain('No document mentions this yet')
+    expect(textOf(render(<MentionedInList items={[]} orgSlug="acme" projectKey="NEX" kind="work_item" />))).toContain('No document mentions this yet. Type @ in')
+    // the @ picker offers no components: # does
+    expect(textOf(render(<MentionedInList items={[]} orgSlug="acme" projectKey="NEX" kind="component" />))).toContain('No document mentions this yet. Type # and the name')
     expect(mentionerPath(b({ specSlug: null, name: null }), 'acme', 'NEX')).toBeNull()
     expect(N.link).toBe('link')
   })

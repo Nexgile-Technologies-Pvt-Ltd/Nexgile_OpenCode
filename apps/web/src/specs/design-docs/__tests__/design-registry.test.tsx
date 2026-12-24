@@ -22,7 +22,7 @@ import { INTEGRATION_LABEL_KEYS, INTEGRATION_QUESTION_KEYS, addressOf, integrati
 import { BLOCK_ERROR_KEYS } from '../links-model'
 import { componentTriggerPlugin, insertMention, MentionPickerDialog, typedComponentName } from '../MentionPicker'
 import { chipOfTarget, chipText, mentionLink, mentionPath, startsComponentMention, statusKey } from '../mentions-model'
-import { checkNewDesignDoc, newDesignDocBody, type NewDesignDocValues } from '../NewDesignDocDialog'
+import { checkNewDesignDoc, newDesignDocBody, refusedField, type NewDesignDocValues } from '../NewDesignDocDialog'
 import { namesOutside } from '../registry-store'
 
 const ORIGIN = 'https://app.example.test'
@@ -245,6 +245,15 @@ describe('design categories', () => {
     expect(newDesignDocBody(values({ scope: 'category', categoryId: CAT }))).toMatchObject({ kind: 'system_design', scope: 'category', categoryId: CAT })
     expect(newDesignDocBody(values({ scope: 'decision', categoryId: CAT }))).not.toHaveProperty('categoryId')
     expect(checkNewDesignDoc(values({ scope: 'decision' }))).toEqual([])
+  })
+
+  test('a refusal of the service is said under its field: the path that no export may write, a file of another document, a name that is taken', () => {
+    const own = values({ exportPath: '.github/x.md' })
+    expect(refusedField({ code: 'path_not_allowed' }, own)).toEqual({ field: 'exportPath', key: 'specs.designDocs.errors.pathNotAllowed' })
+    expect(refusedField({ code: 'export_path_taken' }, own)).toEqual({ field: 'exportPath', key: 'specs.designDocs.errors.exportPathTaken' })
+    // nobody chose a path: the name is what is taken
+    expect(refusedField({ code: 'export_path_taken' }, values({}))).toEqual({ field: 'name', key: 'specs.designDocs.errors.nameTaken' })
+    expect(refusedField({ code: 'unavailable' }, own)).toBeNull()
   })
 })
 

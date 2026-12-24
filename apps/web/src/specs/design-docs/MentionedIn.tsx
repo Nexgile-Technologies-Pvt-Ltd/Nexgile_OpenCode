@@ -22,9 +22,9 @@ export function mentionerPath(b: Backlink, orgSlug: string, projectKey: string):
   return b.kind === 'system_design' ? designDocPath(orgSlug, projectKey, b.name) : projectDocPath(orgSlug, projectKey, b.name)
 }
 
-export function MentionedInList({ items, orgSlug, projectKey }: { items: readonly Backlink[]; orgSlug: string; projectKey: string }) {
+export function MentionedInList({ items, orgSlug, projectKey, kind }: { items: readonly Backlink[]; orgSlug: string; projectKey: string; kind: MentionedInKind }) {
   const { t } = useTranslation()
-  if (items.length === 0) return <p className="text-label-sm text-foreground/70" data-mentioned-in-none="">{t('specs.mentions.mentionedIn.none')}</p>
+  if (items.length === 0) return <p className="text-label-sm text-foreground/70" data-mentioned-in-none="">{t(kind === 'component' ? 'specs.mentions.mentionedIn.noneOfComponent' : 'specs.mentions.mentionedIn.none')}</p>
   return (
     <ul className="flex flex-col gap-1" data-mentioned-in-list="">
       {items.map(b => {
@@ -72,7 +72,7 @@ export function MentionedIn({ orgId, projectId, orgSlug, projectKey, kind, itemR
       </h3>
       {state.status === 'loading' && <p className="text-label-sm text-foreground/70" aria-busy="true">{t('specs.mentions.mentionedIn.loading')}</p>}
       {state.status === 'error' && <p className="text-label-sm" role="alert">{t(specsProblem(state.error).key)}</p>}
-      {state.status === 'ready' && <MentionedInList items={state.items} orgSlug={orgSlug} projectKey={projectKey} />}
+      {state.status === 'ready' && <MentionedInList items={state.items} orgSlug={orgSlug} projectKey={projectKey} kind={kind} />}
     </section>
   )
 }

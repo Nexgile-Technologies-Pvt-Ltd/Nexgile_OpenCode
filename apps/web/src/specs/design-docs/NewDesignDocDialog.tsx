@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { PROJECT_DOC_NAME_PATTERN, type CreateProjectDocBody, type DesignCategory, type DesignScopeName, type ProjectDocumentSummary, type SpecProjectRepository } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { codeOf } from '../../shell/errors'
 import { SpecsProblemNotice } from '../components/parts'
 import { hostedRepositories } from '../database/model'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -48,6 +49,18 @@ export function checkNewDesignDoc(values: NewDesignDocValues): Array<{ field: Fi
   return faults
 }
 
+/**
+ * What the service refused, under the field it is about. Without an export path of one's own the file is the name's: a
+ * file that is taken is then a name that is taken.
+ */
+export function refusedField(error: unknown, values: Pick<NewDesignDocValues, 'exportPath'>): { field: Field; key: string } | null {
+  const code = codeOf(error)
+  if (code === 'path_not_allowed') return { field: 'exportPath', key: 'specs.designDocs.errors.pathNotAllowed' }
+  if (code === 'name_taken') return { field: 'name', key: 'specs.designDocs.errors.nameTaken' }
+  if (code !== 'export_path_taken') return null
+  return values.exportPath.trim() ? { field: 'exportPath', key: 'specs.designDocs.errors.exportPathTaken' } : { field: 'name', key: 'specs.designDocs.errors.nameTaken' }
+}
+
 export function newDesignDocBody(values: NewDesignDocValues): CreateProjectDocBody {
   const path = values.exportPath.trim()
   return {
@@ -83,6 +96,8 @@ export function NewDesignDocDialog({ orgId, projectId, client, onClose, onCreate
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  /** What the service said about one field, until the person changes the form. */
+  const [refused, setRefused] = useState<{ field: Field; key: string } | null>(null)
   const open = useRef(true)
   useEffect(() => {
     open.current = true
@@ -112,7 +127,7 @@ export function NewDesignDocDialog({ orgId, projectId, client, onClose, onCreate
   )
   const faults = touched ? checkNewDesignDoc(values) : []
   const errorOf = (field: Field) => {
-    const f = faults.find(x => x.field === field)
+    const f = faults.find(x => x.field === field) ?? (refused?.field === field ? refused : undefined)
     return f ? t(f.key) : null
   }
   const steeringRoot = repositories.find(r => r.id === values.repositoryId)?.steeringRoot ?? null
@@ -124,11 +139,16 @@ export function NewDesignDocDialog({ orgId, projectId, client, onClose, onCreate
     if (checkNewDesignDoc(values).length > 0) return
     setBusy(true)
     setProblem(null)
+    setRefused(null)
     const outcome = await submitter.submit(newDesignDocBody(values))
     if (!open.current) return
     setBusy(false)
     if (outcome.kind === 'done') onCreated(outcome.value)
-    else if (outcome.kind === 'failed') setProblem(specsProblem(outcome.error))
+    else if (outcome.kind === 'failed') {
+      const about = refusedField(outcome.error, values)
+      setRefused(about)
+      if (!about) setProblem(specsProblem(outcome.error))
+    }
   }
 
   const input = 'h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -143,7 +163,10 @@ export function NewDesignDocDialog({ orgId, projectId, client, onClose, onCreate
           disabled={busy}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-${name}-error` : hint ? `${id}-${name}-hint` : undefined}
-          onChange={event => setValues({ ...values, [name]: event.target.value })}
+          onChange={event => {
+            setRefused(null)
+            setValues({ ...values, [name]: event.target.value })
+          }}
           className={input}
           data-new-design-doc-field={name}
           {...extra}
