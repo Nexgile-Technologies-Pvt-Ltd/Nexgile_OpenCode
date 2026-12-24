@@ -15626,6 +15626,7 @@
   "specs.impact.hold.testsChange_one": "This spec changes the rule, so this test has to change with it:",
   "specs.impact.hold.testsChange_other": "This spec changes the rule, so these tests have to change with it:",
   "specs.impact.hold.testsChange_zero": "This spec changes the rule, so its tests get new values with the change.",
+  "specs.impact.hold.testsMissing": "The work item is done, but none of its tests names this rule. Write the rule's id in the name of the test that holds it.",
   "specs.impact.hold.testsStay_one": "This spec does not change the rule, so this test has to stay as it is:",
   "specs.impact.hold.testsStay_other": "This spec does not change the rule, so these tests have to stay as they are:",
   "specs.impact.hold.testsStay_zero": "This spec does not change the rule, so its tests have to stay as they are.",

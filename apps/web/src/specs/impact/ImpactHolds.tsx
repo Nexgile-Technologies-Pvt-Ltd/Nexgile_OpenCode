@@ -152,15 +152,17 @@ export function ImpactHolds({ report, orgSlug, onHold, byHandOn }: ImpactHoldsPr
             {held.map((entry) => {
               const { item, status, testCase, tests } = entry.hold
               const changes = entry.how === 'changes'
+              // the item is finished, and no test that its pull request brought names this rule
+              const missing = status === 'done' && tests.length === 0 && testCase === null
               return (
-                <li key={entry.key} className={RULE} data-impact-held-rule={entry.key} data-impact-held-changes={changes ? '' : undefined}>
+                <li key={entry.key} className={RULE} data-impact-held-rule={entry.key} data-impact-held-changes={changes ? '' : undefined} data-impact-held-missing={missing ? '' : undefined}>
                   <p><RuleName entry={entry} /></p>
                   <p className="flex min-w-0 flex-wrap gap-x-2 gap-y-0.5">
                     <span>{itemLink(item)} <span className="text-foreground/70">{t(STATUS_KEYS[status])}</span></span>
                     {testCase !== null && <ShellLink href={testCasePath(orgSlug, projectOfItem(item), testCase)} className="font-mono underline underline-offset-2">{testCaseKey(testCase)}</ShellLink>}
                   </p>
                   <p className="text-foreground/70 wrap-anywhere">
-                    {t(changes ? 'specs.impact.hold.testsChange' : 'specs.impact.hold.testsStay', { count: tests.length })}
+                    {missing ? t('specs.impact.hold.testsMissing') : t(changes ? 'specs.impact.hold.testsChange' : 'specs.impact.hold.testsStay', { count: tests.length })}
                     {tests.length > 0 && <> <bdi className="font-mono" data-impact-held-tests="">{tests.join(', ')}</bdi></>}
                   </p>
                 </li>

@@ -274,6 +274,16 @@ describe('IMP-2: rules without a test', () => {
     expect(html.match(/data-impact-held-changes/g)).toHaveLength(1)
   })
 
+  test('a finished item that has no test named after the rule says so, and does not claim that its tests have to stay', () => {
+    const none = rule({ how: 'evidence', what: 'REQ-SHOP-006', hold: held({ status: 'done' }) })
+    const open = rule({ how: 'evidence', what: 'REQ-SHOP-007', hold: held({ status: 'ready' }) })
+    const byHand = rule({ how: 'evidence', what: 'REQ-SHOP-008', hold: held({ status: 'done', testCase: 7 }) })
+    const html = section([none, open, byHand])
+    expect(html.match(/data-impact-held-missing/g)).toHaveLength(1)
+    expect(textOf(html).match(/none of its tests names this rule/g)).toHaveLength(1)
+    expect(textOf(html).match(/its tests have to stay as they are/g)).toHaveLength(2)
+  })
+
   test('is on the tab of the newest report, and not in the report of an approval', () => {
     const value = (over: Partial<SpecImpact> = {}) => impact({ report: report({ rules: { entries: [rule()] } }), ...over })
     expect(tab(value())).toContain('data-impact-without-test="1"')

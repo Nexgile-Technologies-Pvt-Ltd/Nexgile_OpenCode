@@ -81,7 +81,8 @@ The check of a later pull request compares its files with those tests:
   which test in them. Keep the tests of a rule in a file of their own when you can.
 
 On the Impact tab, **Rules held as they are today** lists each held rule with its item, the item's status, its tests, and
-whether these have to change with the spec or have to stay as they are. A new pull request for the item brings the list up to date.
+whether these have to change with the spec or have to stay as they are. When the item is done and none of its tests names a
+rule, the list says so at that rule. A new pull request for the item brings the list up to date.
 
 ## Who may do what
 
