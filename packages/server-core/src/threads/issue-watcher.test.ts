@@ -141,4 +141,12 @@ describe('new issues start threads (THR-21)', () => {
     expect(calls[0]!.at(-1)).toContain('/issues?state=open&')
     expect(calls[0]!.at(-1)).toContain('since=2026-12-24T09:00:00Z&')
   })
+
+  it('says in words that the repository is not on GitHub or has no issues', async () => {
+    const failing = (stderr: string) => issueReader(async () => ({ code: 1, stdout: '', stderr }))(folder, ON)
+    await expect(failing('gh: Not Found (HTTP 404)')).rejects.toThrow('GitHub has no repository for this folder')
+    await expect(failing('none of the git remotes configured for this repository point to a known GitHub host')).rejects.toThrow('GitHub has no repository for this folder')
+    await expect(failing('gh: Issues are disabled for this repo (HTTP 410)')).rejects.toThrow('Issues are switched off')
+    await expect(failing('gh: Bad credentials (HTTP 401)')).rejects.toThrow('Bad credentials')
+  })
 })

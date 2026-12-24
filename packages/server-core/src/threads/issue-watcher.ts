@@ -69,12 +69,23 @@ export interface IssueWatcherHost {
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
+/** What `gh` says when GitHub answers that there are no issues to read, in words for the settings page. */
+function readProblem(message: string): string {
+  if (/HTTP 410/.test(message)) return 'Issues are switched off in this folder\'s repository.'
+  if (/HTTP 404|known GitHub host|no git remotes/i.test(message)) return 'GitHub has no repository for this folder, or it may not be read from here.'
+  return message
+}
+
 /** The read, with the `gh` the person signed in. */
 export function issueReader(run: CommandRunner = runCommand, binary = 'gh'): IssueReader {
   return async (cwd, since) => {
     // GitHub reads and dates to the whole second
     const from = `${new Date(since).toISOString().slice(0, 19)}Z`
-    return parseIssues(await ghApi(run, binary, cwd, `repos/{owner}/{repo}/issues?state=open&sort=created&direction=desc&since=${from}&per_page=${ISSUES_PAGE}`))
+    try {
+      return parseIssues(await ghApi(run, binary, cwd, `repos/{owner}/{repo}/issues?state=open&sort=created&direction=desc&since=${from}&per_page=${ISSUES_PAGE}`))
+    } catch (error) {
+      throw new Error(readProblem(errorText(error)))
+    }
   }
 }
 
