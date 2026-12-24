@@ -170,6 +170,12 @@
       "checked": "Terminal, several shells, a server of the terminal opened by the agent and by hand, files given to a page, copy link, pick, issues, environment with test account, kept sign-in used and forgotten, as owner, editor and viewer; three defects repaired",
       "commit": "4ef6feb3b",
       "at": "2026-12-24T15:29:43.341Z"
+    },
+    "cloud/scheduled-tasks": {
+      "outcome": "fixed",
+      "checked": "Form with wrong day, 29 February, past and empty time, double press, Plan and Auto; time zones of browser and workspace; a stopped workspace woke on time; edit, run now, history, one thread continued, GitHub event trigger; coordinator as owner makes a task, as editor is refused; viewer reads only; the switch cloud.tasks.start held runs and was counted missed",
+      "commit": "38ba784c5",
+      "at": "2026-12-24T15:56:33.230Z"
     }
   },
   "unreachable": {},
@@ -527,6 +533,7 @@
       "automations:getLastExecuted",
       "automations:runScheduleNow",
       "automations:setEnabled",
+      "automations:updateSchedule",
       "browser-pane:answer-page-card",
       "browser-pane:cancel-pick",
       "browser-pane:capture-for-annotate",
@@ -559,6 +566,7 @@
       "browser-settings:get-project-file",
       "browser-settings:get-saved-secrets",
       "browser-settings:list-sign-ins",
+      "browser-settings:revoke-project-file",
       "browser-settings:set",
       "browser-settings:set-secret",
       "browser-workflow:save",
@@ -610,14 +618,9 @@
       "hooks:list",
       "hooks:openFile",
       "input:getAgentReactions",
-      "input:getAutoCapitalisation",
       "input:getPromptSuggestions",
-      "input:getSendMessageKey",
-      "input:getSpellCheck",
       "input:setAgentReactions",
-      "input:setAutoCapitalisation",
       "input:setPromptSuggestions",
-      "input:setSpellCheck",
       "labels:list",
       "logo:getUrl",
       "lsp:didChange",
@@ -759,6 +762,7 @@
       "workbench:writeTextFile",
       "workspace:getPermissions",
       "workspace:readImage",
+      "workspace:writeImage",
       "workspaceSettings:get",
       "workspaceSettings:update",
       "workspaces:get"
