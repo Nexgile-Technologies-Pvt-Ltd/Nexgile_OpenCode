@@ -11,8 +11,9 @@
  *   indexed all day. Where a graph follows commits (the cloud), the host says when there is a new one (`request` with
  *   `commit`). A file that changed since is still answered correctly: the engine compares each file it shows.
  * - **Failures** are remembered beside the graph, also over a restart: a repository too large for the machine is not
- *   tried again until the machine can give a quarter more memory or a week has passed, any other failure waits longer
- *   each time (10 minutes, doubled, a day at most).
+ *   tried again until the machine can give a quarter more memory or a week has passed. One with too many files is tried
+ *   as soon as the machine has memory for that many: it may have been busy, as it is when it starts. Any other failure
+ *   waits longer each time (10 minutes, doubled, a day at most).
  * - **Logs** say what a build did, never a path, a question or code (`log`; the host adds the repository's name).
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs'
@@ -104,6 +105,8 @@ interface FailureRecord {
   attempts: number
   /** The memory limit of the build that failed. */
   maxRssMb: number
+  /** With `too_large`: how many files the repository has. */
+  files?: number
 }
 
 interface Waiter {
@@ -268,7 +271,8 @@ export class CodeGraphs {
     if (failure.engineId !== ENGINE_ID) return 0
     if (SIZE_FAILURES.has(failure.code)) {
       const limits = this.options.limits()
-      return limits && limits.maxRssMb >= failure.maxRssMb * 1.25 ? 0 : failure.at + 7 * DAY
+      const fits = limits && (failure.files ? limits.maxFiles >= failure.files : limits.maxRssMb >= failure.maxRssMb * 1.25)
+      return fits ? 0 : failure.at + 7 * DAY
     }
     return failure.at + Math.min(DAY, FIRST_RETRY_MS * 2 ** Math.max(0, failure.attempts - 1))
   }
@@ -423,7 +427,7 @@ export class CodeGraphs {
     graph.progress = { phase: 'starting', current: 0, total: 0 }
     const startedAt = this.now()
     const limits = this.options.limits()
-    let outcome: BuildOutcome | { ok: false; code: 'no_memory' | 'disk_full' | 'interrupted'; detail: string }
+    let outcome: BuildOutcome | { ok: false; code: 'no_memory' | 'disk_full' | 'interrupted'; detail: string; files?: number }
     if (!limits) outcome = { ok: false, code: 'no_memory', detail: '' }
     else if (!this.hasSpace(graph, published)) outcome = { ok: false, code: 'disk_full', detail: '' }
     else {
@@ -468,11 +472,11 @@ export class CodeGraphs {
         bytes: done.manifest.bytes, seconds: Math.round(done.durationMs / 100) / 10, peak_rss_mb: done.peakRssMb,
       }, 'info')
     } else if (outcome.code !== 'cancelled') {
-      graph.failure = { engineId: ENGINE_ID, code: outcome.code, at: this.now(), attempts: (graph.failure?.attempts ?? 0) + 1, maxRssMb: limits?.maxRssMb ?? 0 }
+      graph.failure = { engineId: ENGINE_ID, code: outcome.code, at: this.now(), attempts: (graph.failure?.attempts ?? 0) + 1, maxRssMb: limits?.maxRssMb ?? 0, ...(outcome.files ? { files: outcome.files } : {}) }
       writeFailure(graph.store, graph.failure)
       this.options.log?.('code_graph.build', {
         ...(root.label ? { repository: root.label } : {}),
-        mode: published ? 'update' : 'full', result: 'failed', code: outcome.code, seconds: Math.round(graph.lastDurationMs / 100) / 10, max_rss_mb: limits?.maxRssMb ?? 0,
+        mode: published ? 'update' : 'full', result: 'failed', code: outcome.code, seconds: Math.round(graph.lastDurationMs / 100) / 10, max_rss_mb: limits?.maxRssMb ?? 0, ...(outcome.files ? { files: outcome.files } : {}),
       }, 'warn')
     }
     if (graph.removed) this.deleteStores([basename(graph.store)])

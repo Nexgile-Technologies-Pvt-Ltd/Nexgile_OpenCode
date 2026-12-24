@@ -126,7 +126,10 @@ describe.skipIf(!hasNode)('the helper process', () => {
   })
 
   it('refuses a repository with too many files before it reads them, and cleans up', () => {
-    expect(build({ root, store: join(dir, 'other'), maxFiles: 3 }).last).toEqual({ type: 'failed', code: 'too_large' })
+    const { last } = build({ root, store: join(dir, 'other'), maxFiles: 3 })
+    expect(last).toEqual({ type: 'failed', code: 'too_large', files: expect.any(Number) })
+    // how many there are, for a machine that has memory for them later
+    expect((last as { files: number }).files).toBeGreaterThan(3)
     expect(readGraphManifest(join(dir, 'other'))).toBeNull()
     expect(existsSync(join(root, WORK_FOLDER))).toBe(false)
   }, 60_000)

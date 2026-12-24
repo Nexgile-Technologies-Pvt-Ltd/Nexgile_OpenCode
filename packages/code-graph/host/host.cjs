@@ -237,7 +237,7 @@ async function build(request) {
       graph = await NxGraph.init(root)
       send({ type: 'started', mode: 'full' })
       let result = await graph.indexAll({ onProgress: progress, signal: stop.signal })
-      if (maxFiles > 0 && files > maxFiles) throw fail('too_large', `${files} files, the limit is ${maxFiles}`)
+      if (maxFiles > 0 && files > maxFiles) throw Object.assign(fail('too_large', `${files} files, the limit is ${maxFiles}`), { files })
       if (stop.signal.aborted) {
         // Stopped as soon as the files were counted: from the start again, with one worker
         graph.close()
@@ -651,7 +651,7 @@ if (!isMainThread && workerData && workerData.watch === true) {
 } else if (isMainThread) {
   main().catch(error => {
     process.stderr.write(`${error && error.stack ? error.stack : error}\n`)
-    send({ type: 'failed', code: failureCode(error) })
+    send({ type: 'failed', code: failureCode(error), ...(error && typeof error.files === 'number' ? { files: error.files } : {}) })
     process.exit(1)
   })
 }

@@ -59,7 +59,7 @@ function keepTail(child: ChildProcess): () => string {
 }
 
 export type BuildDone = Extract<BuildMessage, { type: 'done' }>
-export type BuildOutcome = { ok: true; done: BuildDone } | { ok: false; code: BuildFailure | 'cancelled' | 'not_started'; detail: string }
+export type BuildOutcome = { ok: true; done: BuildDone } | { ok: false; code: BuildFailure | 'cancelled' | 'not_started'; detail: string; files?: number }
 
 export interface BuildHandle {
   result: Promise<BuildOutcome>
@@ -98,7 +98,7 @@ export function runBuild(options: HelperOptions, request: BuildRequest, heapMb: 
         clearTimeout(deadline)
         if (last?.type === 'done') return resolve({ ok: true, done: last })
         if (cancelled) return resolve({ ok: false, code: 'cancelled', detail: '' })
-        if (last?.type === 'failed') return resolve({ ok: false, code: last.code, detail: tail() })
+        if (last?.type === 'failed') return resolve({ ok: false, code: last.code, detail: tail(), ...(last.files ? { files: last.files } : {}) })
         // Ended without a word: Linux's out-of-memory killer (SIGKILL, 137) or V8 at its heap limit (SIGABRT; 134 on Windows)
         const memory = signal === 'SIGKILL' || signal === 'SIGABRT' || code === 137 || code === 134 || /heap out of memory|allocation failed/i.test(tail())
         resolve({ ok: false, code: memory ? 'memory' : 'engine_error', detail: `ended with ${signal ?? `code ${code}`}\n${tail()}` })

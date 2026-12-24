@@ -146,6 +146,24 @@ describe.skipIf(!found.ok)('CodeGraphs', () => {
     expect(builds(path)).toHaveLength(3)
   })
 
+  it('tries a repository with too many files as soon as the machine has memory for that many: it was busy when it started', async () => {
+    const path = project('many', { code: 'too_large', files: 2_267 })
+    memoryMb = 1124
+    expect(buildLimits(1124, 2)!.maxFiles).toBeLessThan(2_267)
+    expect(await graphs.ask({ path }, path, 'nxgraph_explore', { query: 'x' })).toEqual({ state: 'failed', code: 'too_large' })
+    expect(logs.at(-1)).toMatchObject({ event: 'code_graph.build', fields: { result: 'failed', code: 'too_large', files: 2_267 } })
+    await graphs.dispose()
+    // Also after a restart, and not before there is enough
+    graphs = make()
+    memoryMb = 1129
+    expect(await graphs.ask({ path }, path, 'nxgraph_explore', { query: 'x' })).toEqual({ state: 'failed', code: 'too_large' })
+    expect(builds(path)).toHaveLength(1)
+    rmSync(join(path, 'plan.json'))
+    memoryMb = 1186
+    expect(await graphs.ask({ path }, path, 'nxgraph_explore', { query: 'x' })).toMatchObject({ state: 'answered' })
+    expect(builds(path)).toHaveLength(2)
+  })
+
   it('takes a process that aborted, as V8 does at its heap limit, for one that ran out of memory', async () => {
     const path = project('aborted', { abort: true })
     expect(await graphs.ask({ path }, path, 'nxgraph_explore', { query: 'x' })).toEqual({ state: 'failed', code: 'memory' })

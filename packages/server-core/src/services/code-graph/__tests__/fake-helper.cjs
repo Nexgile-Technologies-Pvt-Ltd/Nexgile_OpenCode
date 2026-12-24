@@ -19,7 +19,7 @@ if (mode === 'build') {
   else if (plan.kill) process.kill(process.pid, 'SIGKILL')
   else if (plan.abort) process.abort()
   else if (plan.code) {
-    send({ type: 'failed', code: plan.code })
+    send({ type: 'failed', code: plan.code, ...(plan.files ? { files: plan.files } : {}) })
     process.exit(1)
   } else {
     setTimeout(() => {

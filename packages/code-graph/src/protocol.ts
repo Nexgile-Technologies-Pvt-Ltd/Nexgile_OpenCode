@@ -76,7 +76,8 @@ export type BuildMessage =
   | { type: 'started'; mode: 'full' | 'update' }
   | { type: 'progress'; phase: string; current: number; total: number }
   | { type: 'done'; mode: 'full' | 'update'; changed: boolean; manifest: GraphManifest; durationMs: number; peakRssMb: number }
-  | { type: 'failed'; code: BuildFailure }
+  /** `files`: how many the repository has, with `too_large`. */
+  | { type: 'failed'; code: BuildFailure; files?: number }
 
 /** One question for `host.cjs serve`, on its stdin. */
 export interface AskRequest {

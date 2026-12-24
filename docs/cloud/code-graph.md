@@ -224,7 +224,8 @@ hidden, and only the copy it reads and the graph's folder writable. Where the sa
 | Disk | 1 GB must stay free, plus 2.5 times the graph | the same |
 
 A build that failed is tried again after 10 minutes, then after twice as long each time, a day at most. One that ran out
-of memory waits for a week, or for a quarter more memory. The graph people read stays as it was.
+of memory waits for a week, or for a quarter more memory. One with too many files is tried again as soon as the machine has memory for
+that many: a machine that has just started has less to give. The graph people read stays as it was.
 
 ### Memory and time
 
