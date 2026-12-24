@@ -436,6 +436,9 @@ export function approvalProblem(error: unknown): ApprovalProblem {
   if (code && Object.hasOwn(APPROVAL_CODE_KEYS, code)) {
     const problem: ApprovalProblem = { key: APPROVAL_CODE_KEYS[code]!, ...(code === 'signature_required' ? { signature: true as const } : {}) }
     if (code === 'rehearsal_missing' && reason && Object.hasOwn(REHEARSAL_MISSING_KEYS, reason)) return { key: REHEARSAL_MISSING_KEYS[reason as keyof typeof REHEARSAL_MISSING_KEYS] }
+    // SGN-8: the approval is another person's, whom the actor stands in for, or who stands in for the actor
+    const whose = code === 'already_approved' ? detailString(error, 'name') : undefined
+    if (whose !== undefined) return { key: detailsOf(error).forYou === true ? 'specs.approvals.errors.alreadyApprovedForYou' : 'specs.approvals.errors.alreadyApprovedByThem', values: { name: whose } }
     if (code === 'impact_not_looked_at' && reason === 'no_report') return { key: 'specs.approvals.errors.impactNone' }
     const count = detailNumber(error, 'count')
     if (count !== undefined) problem.values = { count }

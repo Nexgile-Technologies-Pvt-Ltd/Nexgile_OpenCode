@@ -246,6 +246,10 @@ describe('the Approve dialog', () => {
     expect(approvalProblem({ status: 409, code: 'not_current_phase', details: { currentPhase: 'design' } })).toEqual({ key: 'specs.approvals.errors.notCurrentPhase', values: { file: 'design.md' } })
     expect(approvalProblem({ status: 409, code: 'step_not_open', details: { waitingFor: ['Legal', 'Security'], step: 'Business' } })).toEqual({ key: 'specs.approvals.errors.stepNotOpen', values: { waitingFor: 'Legal, Security' } })
     expect(approvalProblem({ status: 409, code: 'step_not_open', details: { waitingFor: [] } })).toEqual({ key: 'specs.approvals.errors.stepNotOpenAny' })
+    // SGN-8: whose approval has the turn, when it is not the actor's own
+    expect(approvalProblem({ status: 409, code: 'already_approved', details: { approvalId: 'x' } })).toEqual({ key: 'specs.approvals.errors.alreadyApproved' })
+    expect(approvalProblem({ status: 409, code: 'already_approved', details: { approvalId: 'x', standsInFor: true, name: 'Lena' } })).toEqual({ key: 'specs.approvals.errors.alreadyApprovedByThem', values: { name: 'Lena' } })
+    expect(approvalProblem({ status: 409, code: 'already_approved', details: { approvalId: 'x', forYou: true, name: 'Max' } })).toEqual({ key: 'specs.approvals.errors.alreadyApprovedForYou', values: { name: 'Max' } })
     expect(approvalProblem({ status: 409, code: 'phase_approved' }).key).toBe('specs.approvals.errors.phaseApproved')
     expect(approvalProblem({ status: 403, code: 'forbidden' })).toMatchObject({ key: 'specs.project.errors.forbidden', notAllowed: true })
     expect(approvalProblem({ status: 429, code: 'rate_limited', retryAfterSeconds: 120 })).toMatchObject({ key: 'specs.project.errors.rateLimited', retryable: true })

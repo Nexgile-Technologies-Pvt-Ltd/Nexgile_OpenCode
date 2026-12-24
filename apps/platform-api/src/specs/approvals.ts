@@ -592,10 +592,10 @@ function takenTurn(now: Standing, acting: Acting, stepId: string | undefined): A
 /** 409 `already_approved`, saying whose approval stands when it is not the actor's own. */
 function alreadyApproved(taken: ApprovalRow, acting: Acting): ApiError {
   const name = (who: string | null | undefined) => who?.slice(0, 200) ?? 'Somebody'
-  if (taken.forUserId === acting.userId) return new ApiError('already_approved', `${name(taken.displayName)} approved this phase for you. Withdraw that approval to give your own.`, { details: { approvalId: taken.id, forYou: true } })
+  if (taken.forUserId === acting.userId) return new ApiError('already_approved', `${name(taken.displayName)} approved this phase for you. Withdraw that approval to give your own.`, { details: { approvalId: taken.id, forYou: true, name: name(taken.displayName) } })
   if (taken.userId === acting.userId) return new ApiError('already_approved', undefined, { details: { approvalId: taken.id } })
   const person = acting.standsInFor.find((p) => isApprovalOf(taken, p.userId))
-  return new ApiError('already_approved', `${name(person?.displayName)}, for whom you stand in, has an approval of this phase already.`, { details: { approvalId: taken.id, standsInFor: true } })
+  return new ApiError('already_approved', `${name(person?.displayName)}, for whom you stand in, has an approval of this phase already.`, { details: { approvalId: taken.id, standsInFor: true, name: name(person?.displayName) } })
 }
 
 /** 409 `not_current_phase` unless `phase` is the spec's current phase (the message of `SpecGateError`). */
