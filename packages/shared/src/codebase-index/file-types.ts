@@ -103,7 +103,8 @@ export const FILE_TYPES: readonly FileType[] = [
   { language: 'Windows batch', group: 'source', extensions: ['bat', 'cmd'], index: true },
   { language: 'Pascal and Delphi', group: 'source', extensions: ['pas', 'dpr', 'dpk', 'lpr', 'pp', 'dfm', 'fmx', 'lfm', 'xfm'], index: false, graph: 'pascal' },
   // Mainframes and IBM i (mainframe-code.ts). A member of a library has no ending: its content says what it is. So it does
-  // of the endings that others use too: `.prc` can be JCL, `.inc` PL/I, `.mac` anybody's, and `.dds` a picture
+  // of the endings that others use too: `.prc` can be JCL, `.inc` PL/I, `.mac` anybody's, `.dds` a picture, and `.s` the
+  // assembler of any machine
   { language: 'COBOL', group: 'source', extensions: ['cbl', 'cob', 'cobol', 'cpy'], index: true, graph: 'cobol' },
   { language: 'JCL', group: 'source', extensions: ['jcl'], index: true, graph: 'jcl' },
   { language: 'PL/I', group: 'source', extensions: ['pli', 'pl1'], index: true, graph: 'pli' },

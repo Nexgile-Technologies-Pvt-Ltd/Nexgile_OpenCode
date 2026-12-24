@@ -397,7 +397,8 @@ names have fixed places:
   `unknown_type`. platform-api knows only names, so the runner reports the members it took (`members`, `namesOnly`), and the
   coverage counts the same files. The code graph's engine takes the same members (a test compares the two).
 - **Endings that others use too.** `.prc` can be a procedure of Oracle or of JCL, `.inc` a part of PHP or of PL/I, `.mac` a macro
-  of an assembler or of another program, and `.dds` a picture: the text decides.
+  of an assembler or of another program, `.dds` a picture, and `.s` the assembler of a mainframe or of any other machine:
+  the text decides. The assembler of another machine stays `unknown_type`.
 - **Assembler is found, not understood.** Its names are in the index, and no code graph reads it. The index dialog, the coverage
   and the agent's tools say so.
 - **EBCDIC** is read as [above](#character-sets) for every other file, once the project named the code page. A member in EBCDIC

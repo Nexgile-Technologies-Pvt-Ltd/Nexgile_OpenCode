@@ -59,12 +59,12 @@ describe('what the first lines of a member say it is', () => {
   })
 
   test('the content is asked where the name says nothing', () => {
-    expect(['PAY001', 'lib/PAY@01', 'dds/LOANSCR.DDS'].map(canBeMember)).toEqual([true, true, true])
+    expect(['PAY001', 'lib/PAY@01', 'dds/LOANSCR.DDS', 'uss/ceeuopt.s'].map(canBeMember)).toEqual([true, true, true, true])
     expect(['Makefile', 'LICENSE', 'src/README', 'a.txt', '.gitignore', 'BANK.PROD.COBOL', 'lib/', ''].map(canBeMember)).toEqual(Array(8).fill(false))
     expect(hasSymbolRules('lib/PAY001')).toBe(true)
   })
 
-  test('four endings are other languages’ too', () => {
+  test('five endings are other languages’ too', () => {
     expect(languageIn('proclib/STMTPROC.prc', linesOf('proclib/STMTPROC.prc'))).toBe('JCL')
     expect(languageIn('db/raise.prc', code('CREATE OR REPLACE PROCEDURE raise(p NUMBER) IS\nBEGIN\n  NULL;\nEND;\n/'))).toBe('PL/SQL')
     expect(languageIn('pli/MOVEMENT.inc', linesOf('pli/MOVEMENT.inc'))).toBe('PL/I')
@@ -73,6 +73,10 @@ describe('what the first lines of a member say it is', () => {
     expect(isMainframeFile('tools/build.mac', ['macroScript Build category:"Tools"', '(', '  print "a"', ')'])).toBe(false)
     expect(languageByContent('dds/LOANSCR.dds', linesOf('dds/LOANSCR.dds'))).toBe('DDS')
     expect(languageByContent('img/wood.dds', ['DDS |\u0000\u0000\u0000', '\ufffd\ufffd'])).toBeUndefined()
+    expect(languageByContent('uss/opts.s', code('\n* The options\nOPTS     CSECT\nOPTS     AMODE ANY\n         END'))).toBe('Assembler')
+    // the head of a long program is its description
+    expect(languageByContent('uss/fmt.S', ['* START OF SPECIFICATIONS  *****  00010000', '*  READS THE LOG           *****  00020000', ''])).toBe('Assembler')
+    for (const other of ['# the start\n\t.globl main\nmain:\n\tret', '\t.text\n\t.p2align 4\nstart:\n\tmov x0, #0', '/* arm */\n.global _start', '']) expect(languageByContent('boot.s', other.split('\n'))).toBeUndefined()
   })
 })
 

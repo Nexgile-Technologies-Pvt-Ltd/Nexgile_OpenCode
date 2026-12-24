@@ -6,7 +6,7 @@
  *   content, decides, and reports the members to platform-api (`ContentReason` `member`, repository-rules.ts). What the
  *   code graph takes for COBOL, JCL or PL/I is the same here (`nxgraph`'s mainframe-members.ts); the index also knows
  *   copybooks, assembler and maps by their first lines, which the graph finds by other ways or does not read.
- * - Four endings are other languages' too: `.prc`, `.inc`, `.mac` and `.dds` (`languageIn`).
+ * - Five endings are other languages' too: `.prc`, `.inc`, `.mac`, `.dds` and `.s` (`languageIn`).
  * - Sources are cards of 80 columns: what stands in the first six and the last eight of them is no code, and none of the
  *   words of a file (`wordColumns`).
  *
@@ -36,13 +36,16 @@ const endingOf = (relPath: string): string => {
   return dot > 0 ? name.slice(dot + 1) : ''
 }
 
+const MEMBER_ENDINGS: ReadonlySet<string> = new Set(['dds', 's'])
+
 /**
  * Whether only its content can say that the file at `relPath` is mainframe code: it has no ending and no name that says
- * what it is (`PAY001`; no `Makefile`), or that of DDS, which DirectX's pictures have too.
+ * what it is (`PAY001`; no `Makefile`), or one of two endings that others use more: that of DDS, which DirectX's pictures
+ * have too, and `.s`, the assembler of every machine.
  */
 export function canBeMember(relPath: string): boolean {
   const name = nameOf(relPath)
-  return name.includes('.') ? endingOf(name) === 'dds' : name !== '' && fileTypeOf(name, '') === undefined
+  return name.includes('.') ? MEMBER_ENDINGS.has(endingOf(name)) : name !== '' && fileTypeOf(name, '') === undefined
 }
 
 // ── which language ──────────────────────────────────────────────────────────
@@ -103,12 +106,22 @@ function isPliInclude(lines: readonly string[]): boolean {
 const isAssemblerMacro = (lines: readonly string[]): boolean =>
   startsWithMacro(lines.slice(0, INCLUDE_HEAD_LINES)) || lines.slice(0, INCLUDE_HEAD_LINES).some(line => ASSEMBLER_HEAD_RE.test(line))
 
+/**
+ * Whether a `.s` file is assembler of a mainframe, as Unix System Services name it, and not of another machine. Its
+ * comments are cards with an asterisk in the first column, and a program can begin with hundreds of them.
+ */
+function isMainframeAssembler(lines: readonly string[]): boolean {
+  const head = lines.slice(0, MEMBER_HEAD_LINES).filter(line => line.trim() !== '')
+  return isAssemblerMacro(lines) || (head.length > 0 && head.every(line => /^\.?\*/.test(line)))
+}
+
 /** The languages of this file, by the ending for which the content decides; undefined when it is none of them. */
 const BY_CONTENT: Record<string, (lines: readonly string[]) => MemberLanguage | undefined> = {
   prc: lines => (memberLanguageOf(lines) === 'JCL' ? 'JCL' : undefined),
   inc: lines => (isPliInclude(lines) ? 'PL/I' : undefined),
   mac: lines => (isAssemblerMacro(lines) ? 'Assembler' : undefined),
   dds: lines => (isDds(lines) ? 'DDS' : undefined),
+  s: lines => (isMainframeAssembler(lines) ? 'Assembler' : undefined),
 }
 
 /** What a file is whose ending does not say it, or says another language; undefined for every other file. */
