@@ -130,6 +130,7 @@ import { applyCustomModelInfo, createRequestRateLimiter } from './model-settings
 import { readContextUsage, deferContextUsage } from './context-usage.ts';
 import { waitForCompaction, MANUAL_COMPACT_WAIT_MS, PROMPT_COMPACT_WAIT_MS } from './compaction-wait.ts';
 import { dropSteers, WaitingSteers } from './steer-queue.ts';
+import { pieceOnly, type ForwardedMessageUpdate } from './message-update.ts';
 import type { PiCompactResult, PiContextUsagePayload, PiIgnoreResultFilter, PiLargeResultGateRequest, PiLargeResultGateResponse } from '../../shared/src/agent/backend/pi/protocol.ts';
 import { applyIgnoreResultFilter } from './ignore-result-filter.ts';
 import { createLargeResultGateClient } from './large-result-gate.ts';
@@ -265,7 +266,7 @@ type EnrichedToolExecutionStartEvent = Extract<AgentSessionEvent, { type: 'tool_
   toolMetadata?: ToolExecutionMetadata;
 };
 
-type OutboundAgentEvent = (AgentSessionEvent | EnrichedToolExecutionStartEvent | { type: 'context_usage' } | ProviderWaitEvent) & PiContextUsagePayload;
+type OutboundAgentEvent = (AgentSessionEvent | ForwardedMessageUpdate | EnrichedToolExecutionStartEvent | { type: 'context_usage' } | ProviderWaitEvent) & PiContextUsagePayload;
 
 /** Messages to main process (stdout) */
 interface OutboundReady { type: 'ready'; sessionId: string | null; callbackPort: number }
@@ -1659,7 +1660,7 @@ function handleSessionEvent(event: AgentSessionEvent): void {
   }
 
   // Forward all events to main process
-  send({ type: 'event', event: forwardedEvent });
+  send({ type: 'event', event: event.type === 'message_update' ? pieceOnly(event) : forwardedEvent });
 }
 
 // ============================================================
