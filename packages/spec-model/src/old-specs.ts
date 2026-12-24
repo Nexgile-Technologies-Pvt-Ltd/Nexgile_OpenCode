@@ -74,7 +74,7 @@ export function buildOldSpecsPrompt(input: OldSpecsInput): string {
     repository
       ? '4. For each statement that only an old spec has, look for it once in the code: your working folder is a checkout of the repository. `found` when the code does what the statement says, with the lines that decide it; `not_found` when it does not, or when you found nothing about it. Look in the code for nothing else: it does not decide who is right.'
       : '4. There is no code to look at in this project: leave `code` out for what only an old spec says.',
-    '5. Say of each old spec whether any document of today speaks of what it is about (`covered`).',
+    '5. Say of each old spec whether a document of today says anything about at least one of its statements, the same or otherwise (`covered`). When every statement of it is one that only the old spec has, it is not covered, also where a document speaks of the same subject.',
     '',
     ...toolsSection(tools, false),
     '',

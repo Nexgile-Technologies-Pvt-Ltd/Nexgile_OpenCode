@@ -31,6 +31,8 @@ describe('the prompt', () => {
     // nothing is said of copies and parts where there are none
     for (const part of ['near-copy', 'long file', 'more: list_spec_documents', 'near_copy_of']) expect(prompt).not.toContain(part);
     expect(prompt).toContain('never more right');
+    // "Covered by no document" is about what the file says, not about its subject
+    expect(prompt).toContain('When every statement of it is one that only the old spec has, it is not covered');
     expect(prompt).toContain('do not change or write anything');
   });
 

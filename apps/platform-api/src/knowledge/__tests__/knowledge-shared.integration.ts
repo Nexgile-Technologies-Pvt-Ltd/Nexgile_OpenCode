@@ -94,7 +94,7 @@ async function convert(): Promise<void> {
 const doc = (id: string, name = `${id}.md`, text = `# ${id}\n\nThe ${id} rule of the kingfisher.`) => ({ id, name, text })
 
 /** A source of the organisation's own files with these originals copied and converted; their ids by their ids there. */
-async function library(docs: ReturnType<typeof doc>[], opts: Parameters<typeof connected>[0] = {}): Promise<{ id: string; file: Record<string, string> }> {
+async function library(docs: Array<ReturnType<typeof doc> & { folders?: string[] }>, opts: Parameters<typeof connected>[0] = {}): Promise<{ id: string; file: Record<string, string> }> {
   const id = await connected({ projectId: null, ...opts })
   await sync(id, { deps: depsWith([new MemoryConnector(opts.kind).put(...docs)]) })
   await convert()
