@@ -35,8 +35,9 @@ stopped, the page starts it. The start-up view shows its steps: start the worksp
 trust them (the first time, so that threads may run commands there). Then the app opens on the project of the
 workspace's first repository, unless the address names another screen (see [Links to a screen](#links-to-a-screen)).
 
-A new workspace has no AI connection yet: the app opens on its setup, as the desktop app does on a first start. Once a
-connection is added, every chat, thread and task of the workspace uses it.
+Where the organisation shares an AI connection ([Organisation AI](organisation-ai.md)), a new workspace uses it from the
+start. Otherwise it has none yet: the app opens on its setup, as the desktop app does on a first start. Once a connection
+is added, every chat, thread and task of the workspace uses it.
 
 A workspace you cannot open (you were not added to it, your access was taken away, it belongs to another organisation,
 or it was deleted) shows "not found".

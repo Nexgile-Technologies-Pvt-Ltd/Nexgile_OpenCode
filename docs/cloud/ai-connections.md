@@ -31,8 +31,9 @@ workspace renames, edits, duplicates or removes it ("This connection is managed 
 
 ## The first connection
 
-A new workspace has no AI connection. The first time its owner opens it, the app opens on **Choose your provider**, as
-the desktop app does on a first start. **Skip for now** goes on to the workspace without one; the message box then
+A new workspace of an organisation that shares a connection ([organisation-ai.md](organisation-ai.md)) uses that one
+from the start. Any other has no AI connection: the first time its owner opens it, the app opens on **Choose your
+provider**, as the desktop app does on a first start. **Skip for now** goes on to the workspace without one; the message box then
 says "This workspace has no AI connection yet. Add one to start a chat.", with a link to **Settings > AI Provider**. An editor or
 viewer who opens a workspace without a connection sees why they cannot add one and **Continue to the workspace**; their
 message box says to ask the workspace's owner.

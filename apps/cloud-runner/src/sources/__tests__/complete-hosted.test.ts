@@ -6,6 +6,8 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { completeOAuthFlow } from '@nexgile/server-core/handlers/rpc/oauth'
 import type { HandlerFn, Principal, RequestContext } from '@nexgile/server-core/transport'
 import { createPendingFlow, OAuthFlowStore } from '@nexgile/shared/auth'
@@ -40,6 +42,15 @@ beforeAll(() => {
 afterAll(() => {
   stop()
   restoreLog()
+})
+
+describe('the words of a declined sign-in', () => {
+  it('are those of the page the provider sends the person to; another refusal keeps the provider\'s code', () => {
+    const en = JSON.parse(readFileSync(join(import.meta.dir, '../../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
+    expect(deniedMessage('access_denied')).toBe(en['web.sourceOAuth.done.denied'])
+    expect(deniedMessage(undefined)).toBe(en['web.sourceOAuth.done.denied'])
+    expect(deniedMessage('temporarily_unavailable')).toBe('The sign-in was refused (temporarily_unavailable).')
+  })
 })
 
 describe('oauth:completeHosted (WEB-16)', () => {

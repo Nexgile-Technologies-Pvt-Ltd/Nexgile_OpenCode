@@ -35,8 +35,15 @@ export interface CompleteHostedOptions {
   complete: (request: { code: string; state: string; workspaceId: string }) => Promise<{ success: boolean; error?: string }>
 }
 
+/** `web.sourceOAuth.done.denied` (packages/shared/src/i18n/locales/en.json), the words of `/oauth/done`. */
+const DECLINED = "The sign-in was declined on the provider's page. Sign in again and approve to connect the source."
+
+/**
+ * What the screen that waits says. Declining is the person's own answer, so it has the words of `/oauth/done`: the tab
+ * hears of it from that page or from here, whichever is first. Another refusal keeps the provider's code.
+ */
 export function deniedMessage(providerError: string | undefined): string {
-  return providerError ? `The sign-in was refused (${providerError}).` : 'The sign-in was refused.'
+  return !providerError || providerError === 'access_denied' ? DECLINED : `The sign-in was refused (${providerError}).`
 }
 
 export function completeHostedHandler(options: CompleteHostedOptions): HandlerFn {
