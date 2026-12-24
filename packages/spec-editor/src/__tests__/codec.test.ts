@@ -99,6 +99,14 @@ describe('the measured cases (SPC-15 "What exists today")', () => {
     expect(meta).toContainEqual(['Requirements', '1.1, 2.3'])
   })
 
+  it('a line like metadata makes a task list only where it is indented, as under a task', () => {
+    const types = (markdown: string) => (parseSpecMarkdown(markdown, 'feature').doc.content ?? []).map((block) => block.type)
+    // a rule that is gone from the code (RUL-7) leaves such a line in the list of the rules
+    expect(types('- One.\n\n* Two.\n\n* _Removed: The class is gone._\n')).toEqual([N.bulletList, N.bulletList])
+    expect(types('- _Note: only in May._\n')).toEqual([N.bulletList])
+    expect(types('- One\n  - _Requirements: 1.1_\n')).toEqual([N.specTaskList])
+  })
+
   it('keeps [-] and [~] as task states', () => {
     const { doc } = parseSpecMarkdown(plan.markdown, 'tasks')
     const states = Object.fromEntries(nodesOf(doc, N.specTaskItem).map((node) => [node.attrs?.id, node.attrs?.state]))

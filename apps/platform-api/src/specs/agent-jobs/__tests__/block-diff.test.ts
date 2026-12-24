@@ -59,6 +59,7 @@ describe('lists that stand next to each other', () => {
     ['bullets with another marker', '# Fees\n\n## Requirements\n\n- REQ-FEE-001: One.\n', ['* REQ-FEE-002: Two.\n', '* REQ-FEE-003: At most 64 characters.\n'], '* REQ-FEE-003: At most 64', '* REQ-FEE-003: At most 128'],
     ['numbers', '# Fees\n\n#### Acceptance Criteria\n\n1. WHEN one THEN THE shop SHALL stop\n', ['2. WHEN 64 come THEN THE shop SHALL stop\n', '3. WHEN three THEN THE shop SHALL stop\n'], '2. WHEN 64', '2. WHEN 128'],
     ['tasks', '# Implementation Plan: Fees\n\n- [ ] 1. One\n', ['- [ ] 2. At most 64\n', '- [ ] 3. Three\n'], '2. At most 64', '2. At most 128'],
+    ['rules, one of which is gone from the code', '# Fees\n\n## Requirements\n\n- REQ-FEE-001: One.\n', ['* REQ-FEE-002: Two.\n', '* _Removed: The class is gone._\n', '* REQ-FEE-004: At most 64 characters.\n'], '* REQ-FEE-004: At most 64', '* REQ-FEE-004: At most 128'],
     ['lists of two kinds', '# Fees\n\n- One\n', ['1. At most 64\n', '2. Two\n'], '1. At most 64', '1. At most 128'],
   ] as const)('a change of one of the %s that were accepted one by one has its place', (what, start, blocks, before, after) => {
     const kind: SpecDocumentKind = what === 'tasks' ? 'tasks' : 'requirements'

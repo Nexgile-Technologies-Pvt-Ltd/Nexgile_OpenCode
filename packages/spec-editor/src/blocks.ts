@@ -3,9 +3,10 @@
  * top-level list and each task-list line carrying its source (`nodes.ts` SOURCE_ATTRS).
  *
  * The structure follows CommonMark where the spec documents need it, with two choices of its own:
- * - A list that holds a task line or a `_Key: value_` line is a task list (`specTaskList`) of flat
+ * - A list that holds a task line or an indented `_Key: value_` line is a task list (`specTaskList`) of flat
  *   lines read the way both `tasks.md` readers read them: a task's children are the lines indented
- *   under it, blank lines and fences are transparent, a heading or an unindented paragraph ends it.
+ *   under it, blank lines and fences are transparent, a heading or an unindented paragraph ends it. So an
+ *   item at the margin that looks like metadata (`- _Removed: why_`) is an item like the others: no task has it.
  * - What it does not model (HTML blocks, definitions, indented code, lists or quotes nested deeper than
  *   {@link MAX_NESTING}, and tables other than a top-level GFM table) is a `rawBlock`: its text, kept as written.
  * - A top-level GFM table is a table node (`specTable`, EDT-4, `tables.ts`).
@@ -365,10 +366,6 @@ function startsTaskList(text: string): boolean {
   return taskLine(text) !== undefined || (indentOf(text) >= 1 && metaLine(text) !== undefined)
 }
 
-function isTaskListLine(text: string): boolean {
-  return taskLine(text) !== undefined || metaLine(text) !== undefined
-}
-
 /**
  * The line after a list that starts at `i`, read the way the tasks.md readers read a task's lines:
  * indented lines and marker lines continue it, blank lines and fences inside it are transparent,
@@ -404,7 +401,7 @@ function listSpanEnd(lines: readonly string[], i: number): number {
   return last + 1
 }
 
-/** Whether the span holds a task line or a `_Key: value_` line outside fences. */
+/** Whether the span holds a line outside fences that makes it a task list (`startsTaskList`). */
 function spanHasTaskLines(lines: readonly string[], i: number, end: number): boolean {
   let fence: string | undefined
   for (let j = i; j < end; j++) {
@@ -418,7 +415,7 @@ function spanHasTaskLines(lines: readonly string[], i: number, end: number): boo
       fence = open[2]
       continue
     }
-    if (isTaskListLine(text)) return true
+    if (startsTaskList(text)) return true
   }
   return false
 }
