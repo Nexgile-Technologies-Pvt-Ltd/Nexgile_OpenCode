@@ -118,6 +118,14 @@ describe('## Environment', () => {
     expect(environmentPromptSection(facts({ platform: 'darwin', release: '24.1.0', profile: zsh }))).toContain('BSD versions')
   })
 
+  it('says that a command started with & ends with its call where the sandbox stops it, and what to use', () => {
+    const line = /what `&`, `nohup` or `setsid` starts is stopped .* `dev_server`/
+    expect(environmentPromptSection(facts({ platform: 'linux', release: '6.8.0', sandboxEnabled: true }))).toMatch(line)
+    expect(environmentPromptSection(facts({ sandboxEnabled: true }))).toMatch(line)
+    expect(environmentPromptSection(facts({ platform: 'linux', release: '6.8.0', sandboxEnabled: false }))).not.toMatch(line)
+    expect(environmentPromptSection(facts({ platform: 'darwin', release: '24.1.0', sandboxEnabled: true }))).not.toMatch(line)
+  })
+
   it('says commands run in WSL2 only on Windows with the sandbox on', () => {
     expect(environmentPromptSection(facts({ sandboxEnabled: true }))).toContain('inside WSL2 instead, where `C:\\` is `/mnt/c/`')
     expect(environmentPromptSection(facts({ sandboxEnabled: false }))).not.toContain('WSL2')

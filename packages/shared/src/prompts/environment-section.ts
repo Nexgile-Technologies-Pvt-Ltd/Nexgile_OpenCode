@@ -129,6 +129,11 @@ export function environmentPromptSection(facts: EnvironmentFacts): string {
   if (facts.sandboxEnabled && facts.platform === 'win32') {
     lines.push('- The command sandbox is on: where it can start, commands run in Linux inside WSL2 instead, where `C:\\` is `/mnt/c/`.');
   }
+  // bubblewrap (`--unshare-pid --die-with-parent`): asked for a loop in the background, an agent started it with
+  // `nohup … &`, said "started", and it was gone. macOS's sandbox leaves such a process running.
+  if (facts.sandboxEnabled && facts.platform !== 'darwin') {
+    lines.push('- A command\'s processes end with it: what `&`, `nohup` or `setsid` starts is stopped as soon as the Bash/bash call returns. Start what has to go on with `dev_server`, also a job that ends by itself.');
+  }
   if (facts.cloudHosts) lines.push(...cloudWorkspaceLines(facts.cloudHosts, facts.cloudFolders));
   const shell = facts.profile ? `\n\n${shellProfileNote(facts.profile)}` : '';
   return `\n## Environment\n\n${lines.join('\n')}${shell}\n`;
