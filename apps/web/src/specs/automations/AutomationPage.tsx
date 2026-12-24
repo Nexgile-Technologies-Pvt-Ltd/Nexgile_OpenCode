@@ -23,6 +23,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AUTOMATION_RUN_STATUSES, createIdempotencyKey, type Automation, type AutomationRun, type AutomationRunStatus, type AutomationsPause, type ReleaseBranch, type SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import { formatRelative } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -103,7 +104,7 @@ export function AutomationControls(p: AutomationControlsProps) {
         <span className="text-label-sm" data-automation-run-as="">
           {a.runAs ? t('specs.automations.detail.runAs', { person: a.runAs.name ?? deleted }) : t('specs.automations.runAs.nobody')}
         </span>
-        {a.nextRunAt && a.state === 'active' && <span className="text-label-sm text-foreground/70" data-automation-next="">{t('specs.automations.list.nextRun', { when: relativeTime(a.nextRunAt, p.now, locale) ?? a.nextRunAt })}</span>}
+        {a.nextRunAt && a.state === 'active' && <span className="text-label-sm text-foreground/70" data-automation-next="">{t('specs.automations.list.nextRun', { when: formatRelative(a.nextRunAt, p.now, { locale }) })}</span>}
       </div>
       {a.pendingRunAs && (
         <Notice tone="info">

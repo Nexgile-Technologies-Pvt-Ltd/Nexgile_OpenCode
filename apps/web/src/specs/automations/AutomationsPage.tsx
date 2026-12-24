@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type Automation, type AutomationsPause, type SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import { formatRelative } from '../../format'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -69,7 +70,7 @@ function Row({ a, orgSlug, projectKey, repositories, now, locale }: { a: Automat
         ) : (
           <span data-automation-last-run="">{t('specs.automations.list.never')}</span>
         )}
-        {a.nextRunAt && a.state === 'active' && <span data-automation-next="">{t('specs.automations.list.nextRun', { when: relativeTime(a.nextRunAt, now, locale) ?? a.nextRunAt })}</span>}
+        {a.nextRunAt && a.state === 'active' && <span data-automation-next="">{t('specs.automations.list.nextRun', { when: formatRelative(a.nextRunAt, now, { locale }) })}</span>}
       </p>
     </li>
   )

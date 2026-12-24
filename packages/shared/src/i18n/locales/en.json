@@ -24720,7 +24720,7 @@
   "specs.skillsLibrary.empty": "No skill has been published to {{org}}'s Skills Library yet. Publish one from a skill's page in the desktop app or in a cloud workspace.",
   "specs.skillsLibrary.emptyDeprecated": "No skill is deprecated.",
   "specs.skillsLibrary.emptySearch": "No skill matches \"{{query}}\".",
-  "specs.skillsLibrary.emptySpecsAgent": "No Specs agent skill has been published yet. Editors publish one from a spec project's Skills tab.",
+  "specs.skillsLibrary.emptySpecsAgent": "There is no active Specs agent skill. Editors publish one from a spec project's Skills tab.",
   "specs.skillsLibrary.empty_personalSpace": "No skill has been published to your personal space's Skills Library yet. Publish one from a skill's page in the desktop app or in a cloud workspace.",
   "specs.skillsLibrary.errors.bundleInvalid": "The skill cannot be published: a file or folder in it breaks a Skills Library rule. The message says which rule and which file.",
   "specs.skillsLibrary.errors.bundleTooLarge": "The skill's folder is larger than 10 MB, the most one skill can be. Remove large files and publish again.",

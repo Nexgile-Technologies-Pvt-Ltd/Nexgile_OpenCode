@@ -40,6 +40,8 @@ import {
   AutomationTriggers,
   DEFAULT_AUTOMATION_RESTRICTIONS,
   RECOMMENDED_FIRST_RUN_MAX_DOCUMENTS,
+  AGENT_JOB_ERRORS,
+  type AgentJobErrorCode,
   SecretRef,
   webhookHostNotAllowed,
   WebhookUrl,
@@ -324,6 +326,14 @@ const WORK_ERROR_KEYS: Readonly<Record<string, string>> = {
   refused: 'specs.automations.runErrors.refused',
   // the project's agent has no AI connection it can use (ACC-2's readiness)
   agent_not_ready: 'specs.agent.errors.agentNotReady',
+  // the job was refused, as a person's own request would be
+  job_running: 'specs.agent.errors.jobRunning',
+  phase_gate: 'specs.agent.errors.phaseGate',
+  phase_approved: 'specs.agent.errors.phaseApproved',
+  document_too_large: 'specs.agent.errors.documentTooLarge',
+  no_repository: 'specs.agent.errors.noRepository',
+  'specs.agent.daily_cost': 'specs.agent.errors.dailyCost',
+  'specs.agent_jobs.daily': 'specs.agent.errors.jobsDaily',
 }
 
 const STATE_KEYS = {
@@ -513,14 +523,18 @@ const AGENT_ANSWER_ERROR_KEYS: Readonly<Record<string, string>> = {
 /** Whether a run is an `agent_prompt` run's chat (its `threadRef` names the answer). */
 const isAgentChatRun = (run: { threadRef?: AutomationRun['threadRef'] }): boolean => typeof run.threadRef?.agentChatMessageId === 'string'
 
+/** Whether a run started an agent job, whose codes are SAG-01's. */
+const isAgentJobRun = (run: { agentJobId?: AutomationRun['agentJobId'] }): boolean => typeof run.agentJobId === 'string'
+
 /** Why a run ended as it did (null for one that succeeded or is going). */
-export function runReasonWords(run: Pick<AutomationRun, 'status' | 'skippedReason' | 'errorCode' | 'webhookStatus'> & { threadRef?: AutomationRun['threadRef'] }): Words | null {
+export function runReasonWords(run: Pick<AutomationRun, 'status' | 'skippedReason' | 'errorCode' | 'webhookStatus'> & { threadRef?: AutomationRun['threadRef']; agentJobId?: AutomationRun['agentJobId'] }): Words | null {
   if (run.status === 'skipped') return run.skippedReason ? { key: SKIP_REASON_KEYS[run.skippedReason] } : null
   if (run.status !== 'failed' && run.status !== 'canceled') return null
   const code = run.errorCode
   if (!code) return null
   if (code === 'webhook_rejected' && run.webhookStatus !== null) return { key: 'specs.automations.runErrors.webhookRejectedStatus', values: { status: run.webhookStatus } }
   if (isAgentChatRun(run) && Object.hasOwn(AGENT_ANSWER_ERROR_KEYS, code)) return { key: AGENT_ANSWER_ERROR_KEYS[code]! }
+  if (isAgentJobRun(run) && code !== 'feature_disabled' && Object.hasOwn(AGENT_JOB_ERRORS, code)) return { key: AGENT_JOB_ERRORS[code as AgentJobErrorCode] }
   if (Object.hasOwn(RUN_ERROR_KEYS, code)) return { key: RUN_ERROR_KEYS[code as keyof typeof RUN_ERROR_KEYS] }
   if (Object.hasOwn(WORK_ERROR_KEYS, code)) return { key: WORK_ERROR_KEYS[code]! }
   // a cost or quota refusal keeps its limit key as the code (`specs.agent.daily_cost`)

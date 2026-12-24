@@ -200,7 +200,10 @@ describe('state, status and reasons', () => {
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'webhook_unreachable' })))).toBe('The endpoint could not be reached in time.')
     expect(words(runReasonWords(run({ status: 'canceled', errorCode: 'org_paused' })))).toContain('paused')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'budget_reached' })))).toContain('cost limit')
-    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'specs.agent.daily_cost' })))).toBe('Failed (specs.agent.daily_cost).')
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'specs.agent.daily_cost' })))).toContain("reached today's cost limit")
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'job_running' })))).toBe('The agent is already working on this document. Wait for that job to finish or cancel it.')
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'phase_approved' })))).toContain('Reopen it')
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'something_new' })))).toBe('Failed (something_new).')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: SCRIPT })))).toBe(`Failed (${SCRIPT}).`)
   })
 
@@ -213,6 +216,9 @@ describe('state, status and reasons', () => {
     expect(words(runReasonWords(run({ status: 'canceled', errorCode: 'org_paused', threadRef: chat })))).toContain('paused')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'turn_failed', threadRef: { cloudRunId: chat.agentChatId } })))).toBe('The cloud task failed.')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'timeout' })))).toBe('Failed (timeout).')
+    const job = chat.agentChatId
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'timeout', agentJobId: job })))).toBe('The agent took too long and was stopped. No changes were suggested.')
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'no_verdict', agentJobId: job })))).toContain('held no verdict')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'agent_not_ready' })))).toContain('The agent has no AI connection to work with.')
   })
 
@@ -335,7 +341,7 @@ describe('the draft and the body it sends', () => {
       // a turn of the agent, a cloud task and a webhook need nothing more
       expect(bodyOf({ ...base, triggerType, actionType: 'agent_prompt', agentInstructions: 'Triage it.' }).ok).toBe(true)
       expect(bodyOf({ ...base, triggerType, actionType: 'cloud_task', prompt: 'Write the test.' }).ok).toBe(true)
-      expect(bodyOf({ ...base, triggerType, actionType: 'webhook', url: 'https://hooks.example.com/t' }).ok).toBe(true)
+      expect(bodyOf({ ...base, triggerType, actionType: 'webhook', url: 'https://hooks.example.com/t', webhookAllowedHosts: 'hooks.example.com' }).ok).toBe(true)
     }
     // another trigger still takes the trigger's spec and document
     expect(bodyOf({ ...base, triggerType: 'document_edited' }).ok).toBe(true)
@@ -516,6 +522,7 @@ describe('the list', () => {
     const manageableEmpty = list({ items: [], canManage: true })
     expect(textOf(manageableEmpty)).toContain(en('specs.automations.empty'))
     expect(manageableEmpty).toContain('data-automation-new')
+    expect(textOf(list({ items: [automation({ nextRunAt: new Date(NOW + 9 * 3_600_000 + 10 * 60_000).toISOString() })] }))).toContain('Next run in 9 hours')
     expect(textOf(list({ items: [automation({ pendingRunAs: { userId: BOB, name: 'Bob Admin' } })] }))).toContain('Waiting for Bob Admin to take over')
     expect(textOf(list({ items: [automation({ runAs: null })] }))).toContain('Runs as nobody')
   })
@@ -560,6 +567,11 @@ describe('the controls and the run history', () => {
     expect(controls({ canManage: false })).not.toContain('data-automation-run-now')
   })
 
+  test('the next run is said as a time to come, not as now', () => {
+    const a = automation({ nextRunAt: new Date(NOW + 9 * 3_600_000 + 10 * 60_000).toISOString() })
+    expect(textOf(controls({ automation: a }))).toContain('Next run in 9 hours')
+  })
+
   test('Take over shows only for the person asked; the others see who is asked', () => {
     const pending = automation({ pendingRunAs: { userId: BOB, name: 'Bob Admin' } })
     expect(controls({ automation: pending, canTakeOver: true })).toContain('data-automation-take-over=""')
@@ -573,13 +585,13 @@ describe('the controls and the run history', () => {
       const a = automation({ pendingRunAs: { userId: BOB, name: 'Bob Admin' }, ...change })
       return [textOf(controls({ automation: a, canTakeOver: true })), textOf(controls({ automation: a, canTakeOver: false }))]
     }
-    const [you, other] = asked({ runAs: { userId: ANN, name: 'Ann Editor' } })
+    const [you, other] = asked({ runAs: { userId: ANN, name: 'Ann Editor', acceptedAt: T0 } })
     expect(you).toContain('Until you press Take over, it runs as Ann Editor.')
     expect(other).toContain('Until then it runs as Ann Editor.')
-    const [yourLimits, theirLimits] = asked({ runAs: { userId: BOB, name: 'Bob Admin' } })
+    const [yourLimits, theirLimits] = asked({ runAs: { userId: BOB, name: 'Bob Admin', acceptedAt: T0 } })
     expect(yourLimits).toContain('its runs keep the limits you agreed to.')
     expect(theirLimits).toContain('Until Bob Admin presses Take over, its runs keep the limits they agreed to.')
-    for (const change of [{ runAs: null }, { runAs: { userId: ANN, name: 'Ann Editor' }, state: 'paused' as const, pausedReason: 'run_as_no_access' as const }]) {
+    for (const change of [{ runAs: null }, { runAs: { userId: ANN, name: 'Ann Editor', acceptedAt: T0 }, state: 'paused' as const, pausedReason: 'run_as_no_access' as const }]) {
       const [youPaused, otherPaused] = asked(change)
       expect(youPaused).toContain('It does not run until you press Take over.')
       expect(otherPaused).toContain('Until then it does not run.')
