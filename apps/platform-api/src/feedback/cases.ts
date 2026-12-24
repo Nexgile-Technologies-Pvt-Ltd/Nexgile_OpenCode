@@ -402,16 +402,19 @@ export async function markCaseShipped(tx: OrgTx, themeId: string, status: ThemeS
 
 /** A person's text as paragraphs of a document: its lines stay, its own headings do not become the document's. */
 const paragraph = (text: string) => text.replace(/^(\s{0,3})#{1,6}\s+/gm, '$1').trim()
+/** A text that another sentence follows: with a full stop where its writer left it out. */
+const ended = (text: string) => (/[\p{L}\p{N})\]"'%”’]$/u.test(text) ? `${text}.` : text)
+const SIZE_WORDS = { S: 'Small (S)', M: 'Medium (M)', L: 'Large (L)' } as const
 const basisWords = (n: { basis: 'given' | 'guess'; from: string | null }) => (n.basis === 'guess' ? 'a guess' : n.from ? `given by ${n.from}` : 'given')
 
 /** What the first document of a spec made from a theme with a `yes` starts with: the theme's description and the case. */
 export function caseIntroduction(theme: { number: number; description: string | null }, c: ThemeCaseDetail): string {
-  const cost = c.cost ? ('size' in c.cost ? c.cost.size : `${c.cost.amount} ${c.cost.unit} (${basisWords(c.cost)})`) : null
+  const cost = c.cost ? ('size' in c.cost ? SIZE_WORDS[c.cost.size] : `${c.cost.amount} ${c.cost.unit} (${basisWords(c.cost)})`) : null
   const people = c.people ? `${c.people.amount} (${basisWords(c.people)})` : null
   const amount = c.valueAmount ? `${c.valueAmount.amount} ${c.valueAmount.unit} (${basisWords(c.valueAmount)})` : null
   const line = (label: string, ...parts: Array<string | null>) => {
     const said = parts.filter((p): p is string => Boolean(p))
-    return said.length > 0 ? `**${label}:** ${said.join(' ')}` : null
+    return said.length > 0 ? `**${label}:** ${said.map((p, i) => (i < said.length - 1 ? ended(p) : p)).join(' ')}` : null
   }
   return [
     theme.description ? paragraph(theme.description) : null,

@@ -533,7 +533,7 @@ describe('a spec from a case', () => {
     const made = await call(P.editor, 'POST', `${org()}/themes/${theme.id}/specs`, {})
     ok(made, 201)
     const doc = await introduction(made.body.spec.id)
-    for (const words of ['From the support team.', `This is the business case of feedback theme ${theme.key}, decided on ${dayOf(w.clock.now)}.`, 'Not a heading', 'How many: 1200 (given by FB-1).', 'Expected: 40.5 hours a month (a guess).', '**Rough cost:** M', '**If we do nothing:** Support answers']) {
+    for (const words of ['From the support team.', `This is the business case of feedback theme ${theme.key}, decided on ${dayOf(w.clock.now)}.`, 'Not a heading', 'How many: 1200 (given by FB-1).', 'Expected: 40.5 hours a month (a guess).', '**Rough cost:** Medium (M)', '**If we do nothing:** Support answers']) {
       expect(doc.markdown).toContain(words)
     }
     expect(doc.markdown).not.toContain('# Not a heading')

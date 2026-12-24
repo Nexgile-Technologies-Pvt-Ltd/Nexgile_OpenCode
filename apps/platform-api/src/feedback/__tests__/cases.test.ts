@@ -55,10 +55,14 @@ describe('a spec from a yes', () => {
       c({ problem: '## Waiting\nPeople wait.', people: { amount: 40, basis: 'given', from: 'FB-1' }, valueAmount: value(12, 'hours a month'), measure: 'A stopwatch', valueMeasurable: true, cost: { size: 'M' } }),
     )
     expect(text).not.toMatch(/^#/m)
-    for (const words of ['Exports\nThey are slow.', 'feedback theme THM-3, decided on 2026-12-22.', '**Problem:** Waiting\nPeople wait.', '**Who has it:** How many: 40 (given by FB-1).', '**Value:** Expected: 12 hours a month (a guess).', '**Rough cost:** M']) expect(text).toContain(words)
+    for (const words of ['Exports\nThey are slow.', 'feedback theme THM-3, decided on 2026-12-22.', '**Problem:** Waiting\nPeople wait.', '**Who has it:** How many: 40 (given by FB-1).', '**Value:** Expected: 12 hours a month (a guess).', '**Rough cost:** Medium (M)']) expect(text).toContain(words)
     expect(text).not.toContain('Risks')
     expect(text).not.toContain('not measurable')
     expect(caseIntroduction({ number: 3, description: null }, c())).toContain('Value not measurable yet.')
+    // two fields in one paragraph are two sentences, whether or not the writer ended the first
+    const together = (audience: string) => caseIntroduction({ number: 3, description: null }, c({ audience, people: { amount: 2, basis: 'guess', from: null } }))
+    expect(together('Tenants near their limit')).toContain('**Who has it:** Tenants near their limit. How many: 2 (a guess).')
+    expect(together('Tenants near their limit!')).toContain('**Who has it:** Tenants near their limit! How many: 2 (a guess).')
   })
 
   test('its source is one statement, cut at the most characters without breaking one', () => {
