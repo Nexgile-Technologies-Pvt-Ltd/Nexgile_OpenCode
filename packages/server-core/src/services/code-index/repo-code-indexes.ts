@@ -80,6 +80,8 @@ export interface CodeIndexRoot {
   ownClone?: boolean
   /** RPO-11: the submodules of the checkout, for the status. */
   submodules?: readonly Submodule[]
+  /** The newest fetch of the clone failed: its default branch may not have what was pushed since. */
+  behind?: boolean
   /** RPO-10: the commit to index instead of the default branch's head; the files of `path` are at it. */
   pinned?: string
   /** With `pinned`: the folder of the repository's own index, which this one starts from. */
@@ -775,7 +777,9 @@ export class RepoCodeIndexes {
       if (mode !== 'none' || repo.leftOut === undefined) repo.leftOut = await this.countLeftOut(root, index, target)
       repo.commit = target
       repo.rules = rules
-      delete repo.lastError
+      // The clone's own head says nothing of a push that could not be fetched: the index is as good as that clone is
+      if (!job.commit && root.behind) repo.lastError = { code: 'fetch_failed', message: CODE_INDEX_ERROR_MESSAGES.fetch_failed, at: this.now() }
+      else delete repo.lastError
       try { this.opts.onIndexed?.(root, target) } catch { /* what follows the index never fails it */ }
       this.opts.log?.('code_index.refresh', {
         repository: repo.name,

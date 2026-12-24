@@ -180,6 +180,15 @@ describe.skipIf(!UNIX_SOCKETS)('Checkouts', () => {
     expect(again.repositories[0]!.state).toBe('ready')
     expect(lines.filter(l => l.includes('"action":"fetch"') && l.includes('"result":"ok"'))).toHaveLength(1)
     expect(lines.join('\n')).not.toContain(access.token)
+    // A fetch that fails keeps the clone, which may be behind from then on, until one works again
+    const git = (...args: string[]) => Bun.spawnSync(['git', '-C', path, ...args])
+    expect(checkouts.connected()[0]!.behind).toBeUndefined()
+    git('remote', 'set-url', 'origin', join(root, 'nowhere.git'))
+    expect((await checkouts.sync()).repositories[0]).toMatchObject({ state: 'ready', error: { code: expect.any(String) } })
+    expect(checkouts.connected()[0]!.behind).toBe(true)
+    git('remote', 'set-url', 'origin', `${fake.webUrl}/acme-dev/hello-world.git`)
+    await checkouts.sync()
+    expect(checkouts.connected()[0]!.behind).toBeUndefined()
     // A repository the token does not cover: GitHub says not found.
     checkouts.setRepositories([repo('acme-dev/hello-world', root), repo('acme-dev/specs-demo', root)], '2')
     const both = await checkouts.sync()

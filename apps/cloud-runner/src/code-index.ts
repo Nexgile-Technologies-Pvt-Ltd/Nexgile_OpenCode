@@ -79,6 +79,8 @@ export interface IndexedCheckout {
   reading?: boolean
   /** RPO-11: its submodules, with what became of each. */
   submodules?: readonly Submodule[]
+  /** Its newest fetch failed. */
+  behind?: boolean
 }
 
 /** `${workspaceRoot}/.index/<owner>__<repo>`. */
@@ -101,6 +103,7 @@ export function codeIndexRootsOf(
     mountPath: c.path,
     ...(c.reading ? { ownClone: true } : {}),
     ...(c.submodules ? { submodules: c.submodules } : {}),
+    ...(c.behind ? { behind: true } : {}),
     codeRules: {
       choices: c.codeFolders ?? [],
       ...(rulesOff ? { off: true } : {}),

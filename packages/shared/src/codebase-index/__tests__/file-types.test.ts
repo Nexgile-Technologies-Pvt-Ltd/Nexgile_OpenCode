@@ -30,7 +30,7 @@ describe('FILE_TYPES', () => {
 
   test('the endings the build tells the engine are new to it, in a language it reads', () => {
     const told = graphEndings()
-    expect(told).toMatchObject({ '.pkg': 'plsql', '.typ': 'plsql', '.vw': 'plsql', '.tsql': 'plsql' })
+    expect(told).toMatchObject({ '.rpginc': 'rpg', '.pkg': 'plsql', '.typ': 'plsql', '.vw': 'plsql', '.tsql': 'plsql' })
     const languages = new Set(Object.values(EXTENSION_MAP))
     for (const [ending, language] of Object.entries(told)) {
       expect(ending in EXTENSION_MAP).toBe(false)
@@ -43,6 +43,9 @@ describe('FILE_TYPES', () => {
     expect(fileTypeOf('cmakelists.txt', 'txt')?.language).toBe('CMake')
     expect(fileTypeOf('notes.txt', 'txt')?.language).toBe('Text')
     expect(fileTypeOf('payroll.cbl', 'cbl')).toMatchObject({ language: 'COBOL', index: true, graph: 'cobol' })
+    // sitemule/noxDB keeps its include files and the exports of its service program under these endings
+    expect(fileTypeOf('ifsio.rpginc', 'rpginc')).toMatchObject({ language: 'RPG', index: true, graph: 'rpg' })
+    expect(fileTypeOf('jsonxml.binder', 'binder')).toMatchObject({ language: 'IBM i binder language', index: true })
     expect(fileTypeOf('payroll.pas', 'pas')).toMatchObject({ language: 'Pascal and Delphi', index: false, graph: 'pascal' })
     expect(fileTypeOf('a.xyz', 'xyz')).toBeUndefined()
     expect(fileTypeOf('a', '')).toBeUndefined()

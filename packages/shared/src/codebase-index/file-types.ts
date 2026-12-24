@@ -101,7 +101,10 @@ export const FILE_TYPES: readonly FileType[] = [
   { language: 'JCL', group: 'source', extensions: ['jcl'], index: true, graph: 'jcl' },
   { language: 'PL/I', group: 'source', extensions: ['pli', 'pl1'], index: true, graph: 'pli' },
   { language: 'RPG', group: 'source', extensions: ['rpg', 'rpgle', 'sqlrpgle', 'rpgleinc'], index: true, graph: 'rpg' },
+  { language: 'RPG', group: 'source', extensions: ['rpginc'], index: true, graph: 'rpg', graphTold: true },
   { language: 'IBM i CL', group: 'source', extensions: ['clle', 'clp'], index: true },
+  // What a service program offers to others: the names of its procedures, and nothing else
+  { language: 'IBM i binder language', group: 'source', extensions: ['bnd', 'binder'], index: true },
   { language: 'Assembler', group: 'source', extensions: ['asm', 'hlasm', 'mac'], index: true, namesOnly: true },
   { language: 'BMS', group: 'source', extensions: ['bms'], index: true },
   { language: 'Include file', group: 'source', extensions: ['inc'], index: true, graph: 'php' },

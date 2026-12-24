@@ -54,8 +54,8 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
 - What was set up on the screens of a platform and exported (DBR-9): ServiceNow (`.xml`), Power Platform (a solution, `.zip`)
   and the contents of SAP's tables (`.tabu.json`). How they are read: [below](#exports-of-platforms-in-words).
 - Mainframes and IBM i (CIX-6): COBOL (`.cbl`, `.cob`, `.cobol`, `.cpy`), JCL (`.jcl`, and `.prc` when it holds a procedure of
-  jobs), PL/I (`.pli`, `.pl1`, and `.inc` when it holds PL/I), RPG (`.rpg`, `.rpgle`, `.sqlrpgle`, `.rpgleinc`), CL (`.clle`,
-  `.clp`), assembler (`.asm`, `.hlasm`, `.mac`), the maps of CICS screens (`.bms`), IBM i's file descriptions (`.dds`), and
+  jobs), PL/I (`.pli`, `.pl1`, and `.inc` when it holds PL/I), RPG (`.rpg`, `.rpgle`, `.sqlrpgle`, `.rpgleinc`,
+  `.rpginc`), CL (`.clle`, `.clp`), the exports of a service program (`.bnd`, `.binder`), assembler (`.asm`, `.hlasm`, `.mac`), the maps of CICS screens (`.bms`), IBM i's file descriptions (`.dds`), and
   members of a library that have no extension. How they are read: [below](#mainframes-and-ibm-i).
 
 ### What is left out
@@ -552,7 +552,8 @@ in a polite live region, read again every 10 seconds while something changes and
 | `error` | The last update failed: the default branch could not be fetched (one fixed reason per error code) |
 | `idle` / `unknown` | Waiting to be indexed / No status yet: the workspace says here what it has indexed once it runs |
 
-A failure beside a usable index adds "The previous index still answers.", and an index without all files lists the
+A failure beside a usable index adds "The previous index still answers." It stays until the workspace can fetch the branch again, so an
+index that lacks the newest pushes never reads as ready. An index without all files lists the
 folders that come first with their files, such as "systems/claims: 12,000 files, all indexed", or says that those nearest
 the root are indexed. Under the line, "412 files are not indexed:" lists what was left out by reason and extension or
 folder, such as "300 .xyz (unknown type)": the six largest, then **Show more reasons** (CIX-1). The runner's own message is never shown. **Rebuild index** (per repository) is offered to the
