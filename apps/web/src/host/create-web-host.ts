@@ -48,6 +48,7 @@ import { crashConsentMethods } from './methods/crash-consent'
 import { dialogMethods } from './methods/dialogs'
 import { editCommandMethods } from './methods/edit-commands'
 import { editorSettingsMethods } from './methods/editor-settings'
+import { inputSettingsMethods } from './methods/input-settings'
 import { focusMethods } from './methods/focus'
 import { frameThemeMethods } from './methods/frame-theme'
 import { keybindingMethods } from './methods/keybindings'
@@ -397,6 +398,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     focusMethods,
     systemThemeMethods,
     colorThemeMethods(),
+    inputSettingsMethods(),
     frameThemeMethods,
     dialogMethods(),
     () => ({ openFileDialog: openFileDialogMethod(capabilityDeps, refuseViewerPick) }),

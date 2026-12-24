@@ -184,8 +184,8 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
   toolIcons: [{ channel: 'toolIcons:getMappings', args: none }],
   logo: [{ channel: 'logo:getUrl', args: () => ['https://github.com'] }],
   input: [
-    { channel: 'input:getSpellCheck', args: none },
-    { channel: 'input:setSpellCheck', args: () => [false] },
+    { channel: 'input:getPromptSuggestions', args: none },
+    { channel: 'input:setPromptSuggestions', args: () => [false] },
   ],
   appearance: [
     { channel: 'appearance:getRichToolDescriptions', args: none },

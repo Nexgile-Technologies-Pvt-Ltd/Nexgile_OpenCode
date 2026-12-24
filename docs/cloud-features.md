@@ -19,8 +19,8 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 745 | 0 |
-| Served by web host | 49 | 0 |
+| Served by runner | 738 | 0 |
+| Served by web host | 56 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 147 | |
 
@@ -1016,13 +1016,13 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `input:settingsChanged` | Served by runner | sent to clients | As on the desktop. |
-| `input:getAutoCapitalisation` | Served by runner | viewer and up | As on the desktop. |
-| `input:setAutoCapitalisation` | Served by runner | owner and up | As on the desktop. |
-| `input:getSendMessageKey` | Served by runner | viewer and up | As on the desktop. |
-| `input:setSendMessageKey` | Served by runner | owner and up | As on the desktop. |
-| `input:getSpellCheck` | Served by runner | viewer and up | As on the desktop. |
-| `input:setSpellCheck` | Served by runner | owner and up | As on the desktop. |
+| `input:settingsChanged` | Served by web host | sent to clients | Kept per browser by the web app: how a person types is not the workspace's. |
+| `input:getAutoCapitalisation` | Served by web host | any signed-in member | Kept per browser by the web app: how a person types is not the workspace's. |
+| `input:setAutoCapitalisation` | Served by web host | any signed-in member | Kept per browser by the web app: how a person types is not the workspace's. |
+| `input:getSendMessageKey` | Served by web host | any signed-in member | Kept per browser by the web app: how a person types is not the workspace's. |
+| `input:setSendMessageKey` | Served by web host | any signed-in member | Kept per browser by the web app: how a person types is not the workspace's. |
+| `input:getSpellCheck` | Served by web host | any signed-in member | Kept per browser by the web app: how a person types is not the workspace's. |
+| `input:setSpellCheck` | Served by web host | any signed-in member | Kept per browser by the web app: how a person types is not the workspace's. |
 | `input:getPromptSuggestions` | Served by runner | viewer and up | As on the desktop. |
 | `input:setPromptSuggestions` | Served by runner | owner and up | As on the desktop. |
 | `input:getAgentReactions` | Served by runner | viewer and up | As on the desktop. |
