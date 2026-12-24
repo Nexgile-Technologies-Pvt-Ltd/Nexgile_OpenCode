@@ -81,6 +81,14 @@ export interface ReturnedChange extends ReturnedPerson {
   row: boolean
   /** Whether `text` is longer than `RETURNED_LIMITS.textChars` and holds its beginning only, with `…`. */
   cut: boolean
+  /** It changes text that another person's tracked change adds. */
+  inside: ReturnedInside | null
+}
+
+/** The person whose text is changed, and what stands before and after the change in it. */
+export interface ReturnedInside extends ReturnedPerson {
+  before: string
+  after: string
 }
 
 export type ReturnedItem = ReturnedComment | ReturnedChange
@@ -103,6 +111,15 @@ export interface ReturnedFile {
 
 interface Change extends ReturnedPerson {
   kind: 'insert' | 'delete'
+  /** The other person who took out what this one adds. */
+  takenOut?: ReturnedPerson
+}
+interface Piece {
+  text: string
+  alt?: string
+  change: Change | null
+  /** Before the block's own text, beside a tick box or a number of ours. */
+  aside?: true
 }
 type Token =
   | { type: 'text'; text: string; alt?: string; change: Change | null }
@@ -115,7 +132,7 @@ interface Block {
   markId: string | null
   /** Whether the paragraph holds the block's own words, so that its fingerprint says something. */
   shown: boolean
-  pieces: { text: string; alt?: string; change: Change | null }[]
+  pieces: Piece[]
   /** Its own text's length so far. */
   length: number
   /** The table row it is in. */
@@ -245,8 +262,7 @@ class Reader {
       if (isWord(el, 'r')) this.run(el, change, into, boxes)
       else if (Object.hasOwn(CHANGES, name) && isWord(el, name)) {
         const own: Change = { kind: CHANGES[name]!, ...personOf(el) }
-        // text that one change adds and another takes out is not in the document, and will not be
-        this.tokens(el, change === null ? own : change === 'nothing' || change.kind !== own.kind ? 'nothing' : change, into, boxes)
+        this.tokens(el, change === null || change === 'nothing' ? (change ?? own) : within(change, own), into, boxes)
       } else if (name === 'bookmarkStart') {
         const mark = placeOfBookmark(attribute(el, 'name'))
         if (mark) into.push({ type: 'mark', id: attribute(el, 'id'), mark: { document: mark.document, place: mark.place, fingerprint: mark.fingerprint }, shown: mark.shown })
@@ -301,7 +317,7 @@ class Reader {
       } else if (token.type === 'markEnd') closing.add(token.id)
       else if (token.type === 'comment') this.note(token, this.blocks.indexOf(block))
       else if (token.change || i > before) {
-        block.pieces.push({ text: token.text, ...(token.alt === undefined ? {} : { alt: token.alt }), change: token.change })
+        block.pieces.push({ text: token.text, ...(token.alt === undefined ? {} : { alt: token.alt }), change: token.change, ...(i < before ? { aside: true } : {}) })
         if (token.change?.kind !== 'insert') block.length += token.text.length
       }
     }
@@ -391,7 +407,7 @@ class Reader {
     let previous = -1
     for (const [index, block] of this.blocks.entries()) {
       if (block.contents) continue
-      const added = block.pieces.filter((p) => p.change?.kind === 'insert')
+      const added = block.pieces.filter((p) => p.change?.kind === 'insert' && !p.change.takenOut)
       if (!block.mark && block.length === 0) {
         // a new paragraph, or a new cell
         const text = textOf(added)
@@ -404,7 +420,7 @@ class Reader {
           const next = previous >= 0 && this.blocks[previous]!.mark ? -1 : this.blocks.findIndex((b, i) => i > index && b.mark !== null)
           const beside = next >= 0 ? next : previous
           const at = next >= 0 || beside < 0 ? 0 : this.blocks[beside]!.length
-          const change: ReturnedChange = { kind: 'insert', author: by.author, at: by.at, span: beside < 0 ? null : { block: beside, from: at, endBlock: beside, to: at }, words: '', text: text.trim(), paragraph: next >= 0 ? 'before' : 'after', row: block.row !== null && !this.blocks.some((b) => b.row === block.row && (b.mark !== null || b.length > 0)), cut: false }
+          const change: ReturnedChange = { kind: 'insert', author: by.author, at: by.at, span: beside < 0 ? null : { block: beside, from: at, endBlock: beside, to: at }, words: '', text: text.trim(), paragraph: next >= 0 ? 'before' : 'after', row: block.row !== null && !this.blocks.some((b) => b.row === block.row && (b.mark !== null || b.length > 0)), cut: false, inside: null }
           out.push(change)
           last = { change, block }
         }
@@ -439,17 +455,46 @@ class Reader {
   }
 }
 
+/** A change inside another one: text that one person adds and the same one takes out was never there. */
+const within = (outer: Change, own: Change): Change | 'nothing' =>
+  outer.kind === own.kind ? outer : outer.kind === 'insert' && !samePerson(outer, own) ? { ...outer, takenOut: { author: own.author, at: own.at } } : 'nothing'
+
+/** Characters of the text on each side of a change in another one's text. */
+const AROUND_INSIDE = 60
+
+/**
+ * Whose added text the pieces `from` to `end` of one person change: that of somebody else on both sides of them, or on
+ * one side where the block has nothing else, or what they take out of it.
+ */
+function insideOf(block: Block, from: number, end: number, by: ReturnedPerson): ReturnedInside | null {
+  const pieces = block.pieces.slice(from, end)
+  if (pieces.some((p) => p.change?.kind === 'delete')) return null
+  const addedBy = (piece: Piece | undefined) => (piece?.change?.kind === 'insert' && !samePerson(piece.change, by) ? piece.change : null)
+  const [before, after] = [addedBy(block.pieces[from - 1]), addedBy(block.pieces[end])]
+  const host = pieces.find((p) => p.change?.takenOut)?.change ?? (before && after && samePerson(before, after) ? before : block.length === 0 ? (before ?? after) : null)
+  if (!host) return null
+  // the text as it is with the other one's changes, and without everybody else's
+  const there = ({ change }: Piece) => change === null || (change.kind === 'insert') === samePerson(change, host)
+  const around = (some: readonly Piece[]) => textOf(some.filter((p) => !p.aside && there(p)), true)
+  return { author: host.author, at: host.at, before: around(block.pieces.slice(0, from)).slice(-AROUND_INSIDE), after: around(block.pieces.slice(end)).slice(0, AROUND_INSIDE) }
+}
+
 /** The changes inside one block: what one person did without a gap is one. */
 function changesOf(block: Block, index: number): ReturnedChange[] {
   const out: ReturnedChange[] = []
   let now: ReturnedChange | null = null
   let at = 0
-  const finish = () => {
+  let first = 0
+  const finish = (end: number) => {
     if (now) {
+      now.inside = insideOf(block, first, end, now)
+      // what else they take out with the block's own text is of no matter: it is not in it
+      now.words = block.pieces.slice(first, end).filter((p) => p.change?.kind === 'delete' || (now!.inside && p.change?.takenOut)).map((p) => p.alt ?? p.text).join('')
       const { text, words, span } = now
       now.kind = !text ? 'delete' : words ? 'replace' : 'insert'
       // a paragraph added before or after the block's own text
-      if (now.kind === 'insert' && text.trim() && span!.from === 0 && text.endsWith('\n') && block.length > 0) now.paragraph = 'before'
+      if (now.inside) now.paragraph = null
+      else if (now.kind === 'insert' && text.trim() && span!.from === 0 && text.endsWith('\n') && block.length > 0) now.paragraph = 'before'
       else if (now.kind === 'insert' && text.trim() && span!.from === block.length && text.startsWith('\n')) now.paragraph = 'after'
       else if (now.kind === 'delete' && span!.from === 0 && span!.to === block.length && block.end?.kind === 'delete') now.paragraph = 'whole'
       if (now.paragraph === 'before' || now.paragraph === 'after') now.text = text.trim().replace(/\n+/g, '\n\n')
@@ -457,18 +502,21 @@ function changesOf(block: Block, index: number): ReturnedChange[] {
     }
     now = null
   }
-  for (const piece of block.pieces) {
-    if (!piece.change) finish()
+  for (const [i, piece] of block.pieces.entries()) {
+    const by = piece.change?.takenOut ?? piece.change
+    if (!piece.change || !by) finish(i)
     else {
-      if (now && !samePerson(now, piece.change)) finish()
-      now ??= { kind: 'insert', author: piece.change.author, at: piece.change.at, span: { block: index, from: at, endBlock: index, to: at }, words: '', text: '', paragraph: null, row: false, cut: false }
-      if (piece.change.kind === 'insert') now.text += piece.alt ?? piece.text
-      else now.words += piece.alt ?? piece.text
+      if (now && !samePerson(now, by)) finish(i)
+      if (!now) {
+        first = i
+        now = { kind: 'insert', author: by.author, at: by.at, span: { block: index, from: at, endBlock: index, to: at }, words: '', text: '', paragraph: null, row: false, cut: false, inside: null }
+      }
+      if (piece.change.kind === 'insert' && !piece.change.takenOut) now.text += piece.alt ?? piece.text
     }
     if (piece.change?.kind !== 'insert') at += piece.text.length
     if (now) (now as ReturnedChange).span!.to = at
   }
-  finish()
+  finish(block.pieces.length)
   return out
 }
 

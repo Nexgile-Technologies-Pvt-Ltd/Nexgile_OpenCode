@@ -9,7 +9,7 @@
  *   (`source_ref.wordKey`), also once it was answered, decided or deleted. The document's own comments and suggestions,
  *   which a file made with them has too, are known by their author and time.
  * - Nothing is lost. An item whose text is gone is added to the whole document with the words it was on, and a change that
- *   no suggestion can hold is written down as a comment.
+ *   no suggestion can hold is written down as a comment, such as one in the text that another suggestion adds.
  * - Names in the file are texts. What is added is written by the person who brings it, "from <name> in Word", and a mention
  *   in the file mentions nobody.
  */
@@ -29,10 +29,11 @@ import {
   type ReturnedItemInput,
   type SuggestionSourceRef,
 } from '@nexgile/platform-client'
+import { NAMED_PASSWORD, namedPasswordLines } from '@nexgile/shared/artifacts/secret-check'
 import { commentAuthor } from '@nexgile/shared/specs/comment-author'
 import { placedTexts, type PlacedText } from '@nexgile/spec-editor'
 import { inMakerFolder, MakerFailed, runMaker, type RunMakerOptions } from '../../doc-files/run-maker.ts'
-import type { ReturnedAnswer as FileEntry, ReturnedChange, ReturnedFile, ReturnedItem as FileItem } from '../../doc-files/word-returned.ts'
+import type { ReturnedAnswer as FileEntry, ReturnedChange, ReturnedFile, ReturnedInside, ReturnedItem as FileItem, ReturnedPerson } from '../../doc-files/word-returned.ts'
 import { ApiError } from '../../http/errors.ts'
 import { documentActions } from '../authz.ts'
 import { readLiveDocument } from '../collab/service.ts'
@@ -89,7 +90,8 @@ class Known {
   /** Keys of what was brought back before, with the thread of a comment. */
   private readonly keys = new Map<string, string | null>()
   private readonly comments = new Map<string, KnownComment[]>()
-  private readonly changes = new Set<string>()
+  /** The suggestions by their minute and author, and whether one of them is still open. */
+  private readonly changes = new Map<string, boolean>()
 
   static async read(tx: OrgTx, documentId: string, t: Translate): Promise<Known> {
     interface Row {
@@ -111,12 +113,13 @@ class Known {
       theirs.push({ threadId: r.threadId, at: r.createdAt, text: squash(r.body.replace(COMMENT_MENTION, '@$1')) })
       known.comments.set(author(r), theirs)
     }
-    const suggestions = await tx.named('specs.returned_files.suggestions')<Row>`
-      select s.author_user_id as "authorUserId", u.display_name as "authorName", s.source, s.source_ref as "sourceRef", s.created_at as "createdAt"
+    const suggestions = await tx.named('specs.returned_files.suggestions')<Row & { open: boolean }>`
+      select s.status = 'pending' as open, s.author_user_id as "authorUserId", u.display_name as "authorName", s.source, s.source_ref as "sourceRef", s.created_at as "createdAt"
       from spec_suggestions s left join users u on u.id = s.author_user_id where s.org_id = ${tx.orgId} and s.document_id = ${documentId}`
     for (const r of suggestions) {
       if (r.sourceRef?.wordKey) known.keys.set(r.sourceRef.wordKey, null)
-      known.changes.add(`${minute(r.createdAt)} ${author(r)}`)
+      const says = `${minute(r.createdAt)} ${author(r)}`
+      known.changes.set(says, r.open || known.changes.get(says) === true)
     }
     return known
   }
@@ -139,7 +142,22 @@ class Known {
     return at < 0 ? null : theirs.splice(at, 1)[0]!.threadId
   }
 
-  hasChange = (change: ReturnedChange, key: string): boolean => this.keys.has(key) || (change.at !== null && this.changes.has(`${minute(change.at)} ${change.author}`))
+  hasChange = (change: ReturnedChange, key: string): boolean => this.keys.has(key) || this.suggestion(change) !== null
+
+  /** What became of the suggestion that a person of the file made: null when the document has none. */
+  suggestion(by: ReturnedPerson): 'open' | 'decided' | null {
+    const open = by.at === null ? undefined : this.changes.get(`${minute(by.at)} ${by.author}`)
+    return open === undefined ? null : open ? 'open' : 'decided'
+  }
+
+  /**
+   * A change in the text that somebody else added. Where that is no suggestion of the document, both came in Word: what the
+   * second one took out again was never in the document.
+   */
+  settled(item: FileItem): FileItem[] {
+    if (item.kind === 'comment' || !item.inside || this.suggestion(item.inside)) return [item]
+    return item.text === '' ? [] : [{ ...item, kind: 'insert', words: '', inside: null }]
+  }
 }
 
 // ── reading a file ──────────────────────────────────────────────────────────
@@ -247,8 +265,8 @@ async function documentAnswer(
     const { places, index } = placesIn(live, file, of.index)
     const keys = new Keys()
     let already = 0
-    const drafts = of.items.flatMap((item): Draft[] => {
-      const placed = places.place(item, file.blocks)
+    const drafts = of.items.flatMap((item) => known.settled(item)).flatMap((item): Draft[] => {
+      const placed = item.kind !== 'comment' && item.inside ? (places.accepted(item) ?? inSuggestion(item.inside, known)) : places.place(item, file.blocks)
       const made = item.kind === 'comment' ? commentDrafts(item, placed, keys, known) : changeDraft(item, placed, keys, known, of.maySuggest)
       already += (item.kind === 'comment' ? 1 + item.answers.length : 1) - made.reduce((n, d) => n + 1 + d.item.answers.length, 0)
       return made
@@ -301,6 +319,9 @@ function commentDrafts(item: Extract<FileItem, { kind: 'comment' }>, placed: Pla
   return [{ item: { ...rest, ...first, kind: 'comment', words: item.words.slice(0, RETURNED_FILE_LIMITS.wordsChars), answers: answers.slice(0, COMMENT_LIMITS.commentsPerThread - 1), threadId: null }, range: quotable(placed.range), now: placed.block?.text ?? null }]
 }
 
+/** A change in the text of a suggestion of ours that was not accepted. */
+const inSuggestion = (by: ReturnedPerson, known: Known): Placed => ({ place: known.suggestion(by) === 'open' ? 'found' : 'gone', range: null, words: false, block: null })
+
 function changeDraft(change: ReturnedChange, placed: Placed, keys: Keys, known: Known, maySuggest: boolean): Draft[] {
   const key = keys.of(change.kind, change, change.words)
   if (known.hasChange(change, key)) return []
@@ -320,11 +341,17 @@ function changeDraft(change: ReturnedChange, placed: Placed, keys: Keys, known: 
   const { kind, author, at, text, paragraph } = change
   return [
     {
-      item: { key, kind, author, at, text, words: change.words.slice(0, RETURNED_FILE_LIMITS.wordsChars), answers: [], paragraph, threadId: null, place: placed.place, resolved: false, as: suggestion ? 'suggestion' : 'comment' },
+      item: { key, kind, author, at, text, words: change.words.slice(0, RETURNED_FILE_LIMITS.wordsChars), answers: [], paragraph, threadId: null, place: placed.place, resolved: false, as: suggestion ? 'suggestion' : 'comment', ...(change.inside && !block ? { inSuggestion: around(change.inside, change.words || text) } : {}) },
       range: suggestion && !change.paragraph ? placed.range : change.paragraph ? textRange(block) : (quotable(placed.range) ?? textRange(block)),
       now: block?.text ?? null,
     },
   ]
+}
+
+/** What a change in another one's text is in, as it was. */
+const around = ({ before, after }: ReturnedInside, words: string): string => {
+  const room = RETURNED_FILE_LIMITS.wordsChars - before.length - after.length - 1
+  return `${before}${words.length > room ? `${words.slice(0, room)}…` : words}${after}`.trim()
 }
 
 // ── adding what a person confirmed ──────────────────────────────────────────
@@ -410,6 +437,8 @@ async function addComment(env: ReturnedEnv, orgId: string, actor: SpecsChangeAct
   const entries = [{ ...item, text: bodyOf(item, env.t) }, ...item.answers].map((entry) => {
     const text = entry.text.replace(COMMENT_MENTION, '@$1').trim()
     checkBody(env.comments, text, ids)
+    // somebody else wrote it: a line such as "Password: …" is more than an example here
+    if (namedPasswordLines(text.split('\n')).length > 0) throw new ApiError('secret_in_comment', undefined, { details: { rule: NAMED_PASSWORD.id } })
     return { author: writtenIn(actor, entry), key: entry.key, bodies: pieces(text, COMMENT_LIMITS.bodyChars) }
   })
   let written = 0
@@ -445,6 +474,11 @@ async function threadIn(tx: OrgTx, documentId: string, threadId: string | null):
 const commentAnchor = ({ anchor }: ReturnedItemInput): CommentAnchor => (anchor?.quote ? ({ type: 'range', start: anchor.start, end: anchor.end, quote: anchor.quote } as CommentAnchor) : { type: 'document' })
 
 function bodyOf(item: ReturnedItemInput, t: Translate): string {
+  if (!item.inSuggestion) return said(item, t)
+  return `${said(item, t)}\n${t('specs.docFiles.returned.comment.inSuggestion', { text: squash(item.inSuggestion) })}`
+}
+
+function said(item: ReturnedItemInput, t: Translate): string {
   const words = squash(item.words)
   switch (item.kind) {
     case 'insert':

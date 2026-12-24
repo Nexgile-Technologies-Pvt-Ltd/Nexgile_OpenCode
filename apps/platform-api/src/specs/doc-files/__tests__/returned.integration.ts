@@ -6,7 +6,8 @@
  * - Reading writes nothing. What is added is written by the person who brings it, with the name the file gives as a text.
  * - The same file twice, a later copy of it, two calls at once, and the comments the file had from us: nothing twice.
  * - A deleted paragraph, a changed one, a much older version, another document, one that nobody may see: said first.
- * - Changes become suggestions, also whole paragraphs; what no suggestion holds becomes a comment.
+ * - Changes become suggestions, also whole paragraphs; what no suggestion holds becomes a comment, such as a change in what
+ *   an open suggestion adds.
  * - Rights, refused files, a credential, limits, the kill switch, and no text or name in a log line or an audit entry.
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
@@ -257,6 +258,35 @@ describe('a file that came back', () => {
     expect(await added(other.id, document!.items)).toMatchObject([{ outcome: 'failed', failure: 'refused' }])
   })
 
+  test('a change in what a suggestion of ours adds is a comment while that is open, and a suggestion once it is accepted', async () => {
+    const sent = async () => {
+      const doc = await newDocument(await checkout())
+      const made = await w.call(P.owner, 'POST', `${org()}/documents/${doc.id}/suggestions`, { kind: 'replace', anchor: { quote: { exact: '30 seconds' } }, text: '10 seconds by day, or 20 at night' })
+      const file = (await editorOf(doc.id, ['suggestions'])).replace('10 seconds', '15 seconds').save()
+      return { doc, file, decide: (how: 'accept' | 'reject') => w.call(P.owner, 'POST', `${org()}/suggestions/${(made.body as Suggestion).id}/${how}`, {}) }
+    }
+    const open = await sent()
+    const [found] = (await read(open.doc.id, open.file)).documents
+    expect(found!.items).toMatchObject([{ kind: 'replace', words: '10 seconds', text: '15 seconds', place: 'found', as: 'comment', anchor: null }])
+    expect(found!.items[0]!.inSuggestion).toContain('10 seconds by day, or 20 at night')
+    expect(await added(open.doc.id, found!.items)).toMatchObject([{ outcome: 'added', suggestionId: null }])
+    const [thread] = await threads(open.doc.id)
+    expect(thread!.comments[0]!.body).toMatch(/replace “10 seconds” with “15 seconds”\nIt is in the text that a suggestion adds: “.*10 seconds by day, or 20 at night/)
+    expect(await suggestions(open.doc.id)).toHaveLength(1)
+
+    const accepted = await sent()
+    expect((await accepted.decide('accept')).status).toBe(200)
+    const [after] = (await read(accepted.doc.id, accepted.file)).documents
+    expect(after!.items).toMatchObject([{ words: '10 seconds', text: '15 seconds', place: 'found', as: 'suggestion' }])
+    expect(after!.items[0]!.inSuggestion).toBeUndefined()
+    await added(accepted.doc.id, after!.items)
+    expect((await suggestions(accepted.doc.id)).filter((s) => s.status === 'pending').map((s) => [s.kind, s.beforeText, s.afterText])).toEqual([['replace', '10 seconds', '15 seconds']])
+
+    const rejected = await sent()
+    expect((await rejected.decide('reject')).status).toBe(200)
+    expect((await read(rejected.doc.id, rejected.file)).documents[0]!.items).toMatchObject([{ words: '10 seconds', place: 'gone', as: 'comment', anchor: null }])
+  })
+
   test('of an older version says so, and what is gone or changed is not lost', async () => {
     const markdown = await checkout()
     const doc = await newDocument(markdown)
@@ -371,13 +401,14 @@ describe('who may, and what is refused', () => {
   test('an item with a credential fails alone, and a long comment is split', async () => {
     const doc = await newDocument(await checkout())
     const long = Array.from({ length: 1500 }, (_, i) => `word${i}`).join(' ')
-    const file = (await editorOf(doc.id)).comment('the tax', `Use ${['ghp', 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8'].join('_')}`).comment('14 days', long).comment('1 EUR', 'ok').save()
+    const file = (await editorOf(doc.id)).comment('the tax', `Use ${['ghp', 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8'].join('_')}`).comment('14 days', long).comment('1 EUR', `The test shop:\nPassword: ${['Kx7', 'tr9pQ2zLm'].join('-')}`).comment('2,500 EUR', 'Password: required').save()
     const { items } = (await read(doc.id, file)).documents[0]!
     const out = await added(doc.id, items)
-    expect(out.map((o) => [o.outcome, o.failure])).toEqual([
-      ['added', null],
-      ['failed', 'secret'],
-      ['added', null],
+    expect(out.map((o, i) => [items[i]!.words, o.outcome, o.failure])).toEqual([
+      ['14 days', 'added', null],
+      ['the tax', 'failed', 'secret'],
+      ['1 EUR', 'failed', 'secret'],
+      ['2,500 EUR', 'added', null],
     ])
     const all = await threads(doc.id)
     const parts = all.find((t) => t.comments.length > 1)!.comments

@@ -427,7 +427,7 @@ function spotOf(edit: NonNullable<Edit['change']>, places: Places, live: readonl
     const text = texts[block]?.text
     if (text === undefined || from < 0 || to > text.length) return null
     const blocks: ReturnedBlock[] = [{ mark: marks[block]!, after: null, text }]
-    const placed = places.place({ ...change, author: '', at: null, span: { block: 0, from, endBlock: 0, to }, words: '', text: '', row: false, cut: false }, blocks)
+    const placed = places.place({ ...change, author: '', at: null, span: { block: 0, from, endBlock: 0, to }, words: '', text: '', row: false, cut: false, inside: null }, blocks)
     const whole = textRange(placed.block)
     if (!placed.block || placed.place === 'gone' || !placed.words || !whole) return null
     return { place: placed.place, block: placed.block, index: live.indexOf(placed.block), range: placed.range ?? whole, whole }

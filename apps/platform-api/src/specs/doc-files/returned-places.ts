@@ -13,7 +13,7 @@
  */
 import type { PlacedText } from '@nexgile/spec-editor'
 import { alignBlocks, LIKE, likeness, type Counterpart } from '../../doc-files/align.ts'
-import type { ReturnedBlock, ReturnedFile, ReturnedItem, ReturnedMark, ReturnedSpan } from '../../doc-files/word-returned.ts'
+import type { ReturnedBlock, ReturnedChange, ReturnedFile, ReturnedItem, ReturnedMark, ReturnedSpan } from '../../doc-files/word-returned.ts'
 
 export type ReturnedPlace = 'found' | 'unsure' | 'gone'
 
@@ -145,6 +145,22 @@ export class Places {
     if (!at) return { place: 'unsure', range: rangeOf(live, 0, live.text.length), words: false, block: live }
     // an insertion's place has no words of its own
     return { place, range: at.from === at.to ? { from: live.positions[at.from]!, to: live.positions[at.from]! } : rangeOf(live, at.from, at.to), words: true, block: live }
+  }
+
+  /** A change in what a suggestion added, once that was accepted: the same text between the same words. Null for one that is not in the text. */
+  accepted(change: ReturnedChange): Placed | null {
+    if (!change.inside) return null
+    const [before, after] = [change.inside.before.slice(-AROUND), change.inside.after.slice(0, AROUND)]
+    const whole = before + change.words + after
+    const hits = this.live.flatMap((live) => {
+      const at = live.textual && (whole.length >= LONG_WORDS || live.text === whole) ? live.text.indexOf(whole) : -1
+      return at < 0 ? [] : [{ live, from: at + before.length, again: live.text.includes(whole, at + 1) }]
+    })
+    const hit = hits.length === 1 && !hits[0]!.again ? hits[0]! : null
+    if (!hit) return null
+    const { live, from } = hit
+    const to = from + change.words.length
+    return { place: 'found', range: to === from ? { from: live.positions[from]!, to: live.positions[from]! } : rangeOf(live, from, to), words: true, block: live }
   }
 
   /** Words whose block is gone, or that stand in the contents: where they are the only ones like it in the document. */

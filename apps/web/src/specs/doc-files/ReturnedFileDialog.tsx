@@ -56,6 +56,7 @@ function placeSentence(item: ReturnedItem, t: Translate): string | null {
   if (item.kind === 'answer') return t('specs.docFiles.returned.place.answer')
   const change = item.kind !== 'comment'
   const as = change && item.as === 'comment' ? ` ${t('specs.docFiles.returned.place.asComment')}` : ''
+  if (item.inSuggestion && item.place !== 'gone') return t('specs.docFiles.returned.place.inSuggestion', { text: shown(item.inSuggestion) })
   if (item.place === 'gone' && (item.words || change)) return t('specs.docFiles.returned.place.gone')
   if (!item.anchor) return t('specs.docFiles.returned.place.whole')
   if (item.place === 'unsure') return `${t(item.now ? 'specs.docFiles.returned.place.unsureNow' : 'specs.docFiles.returned.place.unsure', { text: shown(item.now ?? '') })}${as}`

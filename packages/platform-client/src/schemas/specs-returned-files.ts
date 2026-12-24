@@ -79,6 +79,8 @@ const Item = {
   as: z.enum(['comment', 'suggestion']),
   /** null: on the whole document. */
   anchor: Anchor.nullable(),
+  /** The text around a change in what a suggestion adds that is still open: no suggestion can change another one. */
+  inSuggestion: z.string().max(RETURNED_FILE_LIMITS.wordsChars).optional(),
 }
 
 export const ReturnedItem = z.strictObject({

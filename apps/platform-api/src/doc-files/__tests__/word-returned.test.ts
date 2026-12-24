@@ -110,6 +110,17 @@ describe('tracked changes', () => {
     expect(brief(edited((w) => w.remove('bold and').remove(' plain'), formatted))).toEqual([['delete', 'bold and plain', '', null, 'One ']])
   })
 
+  test('in the text that somebody else added say whose it is, and what stands around them', () => {
+    const anna = { author: 'Anna', at: '2026-12-20T10:00:00Z' }
+    const annas = (edit: (w: WordEditor) => unknown) => changes(edited((w) => edit(w.insert('the tax', ' of the country, or of 2 countries,', anna)))).filter((c) => c.author !== 'Anna')
+    expect(annas((w) => w.replace('2 countries', 'both'))).toMatchObject([{ kind: 'replace', words: '2 countries', text: 'both', inside: { ...anna, at: '2026-12-20T10:00:00.000Z', before: expect.stringMatching(/the tax of the country, or of $/), after: expect.stringMatching(/^,/) } }])
+    expect(annas((w) => w.remove(', or of 2 countries'))).toMatchObject([{ kind: 'delete', words: ', or of 2 countries', text: '', inside: { author: 'Anna' } }])
+    expect(annas((w) => w.insert('of the country', ' of the buyer'))).toMatchObject([{ kind: 'insert', words: '', text: ' of the buyer', inside: { author: 'Anna' } }])
+    // beside it, or over more than it, it is a change of the document's own text
+    expect(annas((w) => w.insert('2 countries,', ' always'))).toMatchObject([{ kind: 'insert', text: ' always', inside: null }])
+    expect(annas((w) => w.remove('the tax of the country, or of 2 countries,'))).toMatchObject([{ kind: 'delete', words: 'the tax', inside: null }])
+  })
+
   test('new and deleted paragraphs', () => {
     const file = edited((w) => w.addParagraphs('names the limit.', ['A shop can set lower limits.', 'It says so.']).removeParagraph('Orders placed before'))
     expect(brief(file)).toEqual([

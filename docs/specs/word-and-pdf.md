@@ -99,6 +99,7 @@ Nothing is written yet. First comes a list:
 | An answer to a comment that was in the file already | An answer in that thread |
 | Text added, deleted or replaced with **Track changes** on | A suggestion of the same change, to accept or reject as any other |
 | A tracked change that no suggestion can hold: in code, in a diagram, a row of a table | A comment that says what was changed |
+| A tracked change in text that a suggestion of yours adds | A suggestion once yours is accepted. While yours is open, a comment on the whole document that says what was changed and in which text, because a suggestion cannot change another one |
 
 Each one has the author and the date the file gives, the words it is on, and one of three places:
 

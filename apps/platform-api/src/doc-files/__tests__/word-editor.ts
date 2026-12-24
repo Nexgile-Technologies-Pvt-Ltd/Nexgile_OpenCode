@@ -88,7 +88,7 @@ export class WordEditor {
   /** Types `text` after `words`. */
   insert(words: string, text: string, by: By = {}): this {
     const last = this.find(words).runs.at(-1)!
-    this.after(last, this.change('ins', [this.runLike(last, text)], by))
+    this.added(last, this.change('ins', [this.runLike(last, text)], by))
     return this
   }
 
@@ -100,7 +100,7 @@ export class WordEditor {
   replace(words: string, text: string, by: By = {}): this {
     const { runs } = this.find(words)
     const struck = this.strike(runs, by)
-    this.after(struck, this.change('ins', [this.runLike(runs[0]!, text)], by))
+    this.added(struck, this.change('ins', [this.runLike(runs[0]!, text)], by))
     return this
   }
 
@@ -195,6 +195,16 @@ export class WordEditor {
 
   private after(node: XmlNode, added: XmlNode): void {
     node.parentNode!.insertBefore(added, node.nextSibling)
+  }
+
+  /** Puts an addition after `node`; Word cuts the addition of somebody else in two for it. */
+  private added(node: XmlElement, addition: XmlElement): void {
+    const other = node.parentNode as XmlElement
+    if (other.localName !== 'ins') return this.after(node, addition)
+    const rest = this.change('ins', [], { author: other.getAttribute('w:author')!, at: other.getAttribute('w:date')! })
+    while (node.nextSibling) rest.appendChild(node.nextSibling)
+    this.after(other, rest)
+    this.after(other, addition)
   }
 
   private runLike(run: XmlElement, text: string): XmlElement {
