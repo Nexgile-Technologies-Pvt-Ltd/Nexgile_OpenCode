@@ -1870,6 +1870,8 @@ desktop:
    the terminal list and every time the router asks. Whatever the shell started ends with it (the sandbox's PID
    namespace goes, so `setsid nohup … & disown` too), so the port closes. A process in the shell could answer on
    that socket itself instead of the bridge; it would only get what this workspace's browser sends to `localhost`.
+   The agent's `dev_server` tool lists its own servers only and says so (`separateNetworks`): `ss` and `curl` in Bash
+   show none of them, so the browser tool is where it looks before it says that nothing listens on a port.
 8. **Recorded tests.** `run_journeys` runs Playwright Test in the chat's sandbox, whose own `localhost` has nothing, so it
    asks the launcher for the dev servers (`LaunchRequest.devServers`): that sandbox's egress proxy gets
    `commandDevServerRoute`, and the rerun's config sends `localhost` to the proxy too. A server the test starts itself is

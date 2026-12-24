@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { runDevServerTool, parseDevServerRequest, isReadOnlyDevServerInput, devServerStartCommand } from '../tool.ts'
+import { SEPARATE_NETWORKS_NOTE, runDevServerTool, parseDevServerRequest, isReadOnlyDevServerInput, devServerStartCommand } from '../tool.ts'
 import { bindDevServerHost, devServerName, isDevServerToolName, sameDevServerCommand, type DevServerFns, type DevServerInfo } from '../types.ts'
 
 function server(overrides: Partial<DevServerInfo> = {}): DevServerInfo {
@@ -82,6 +82,8 @@ describe('dev server names and matching', () => {
     await fns.output('id', { maxLines: 5 })
     await fns.stop('id')
     expect(seen).toEqual([['start', 's9', { command: 'x' }], ['list', 's9'], ['output', 's9', 'id', { maxLines: 5 }], ['stop', 's9', 'id']])
+    expect(fns.separateNetworks).toBeUndefined()
+    expect(bindDevServerHost({ ...host, separateNetworks: () => true }, 's9').separateNetworks!()).toBe(true)
   })
 })
 
@@ -135,6 +137,22 @@ describe('runDevServerTool', () => {
     expect(result.text).toContain('sandboxed')
     const empty = await runDevServerTool({ input: { action: 'list' }, fns: fakeFns([]).fns })
     expect(empty.text).toBe('No dev servers in this session.')
+  })
+
+  it('where every command has a network of its own, says so before the agent takes a server of the terminal for not running', async () => {
+    // Seen with StackStorm/st2 (#1116): the user's server ran in the terminal, `ss` in Bash showed nothing, the agent
+    // said "nothing was listening" and started a second one on the same port
+    const { fns } = fakeFns([])
+    const separate = { ...fns, separateNetworks: () => true }
+    const none = await runDevServerTool({ input: { action: 'list' }, fns: separate })
+    expect(none.text).toBe(`No dev servers in this session.\n\n${SEPARATE_NETWORKS_NOTE}`)
+    expect(none.text).toContain('nor one that the user started in the terminal')
+    expect((await runDevServerTool({ input: { action: 'list' }, fns: { ...fakeFns([server()]).fns, separateNetworks: () => true } })).text).toEndWith(SEPARATE_NETWORKS_NOTE)
+    expect((await runDevServerTool({ input: { action: 'start', command: 'npm run dev' }, fns: separate })).text).toEndWith(SEPARATE_NETWORKS_NOTE)
+    // On the desktop, and in a runner without a sandbox, the commands and the servers share the machine's network
+    for (const shared of [fns, { ...fns, separateNetworks: () => false }]) {
+      expect((await runDevServerTool({ input: { action: 'list' }, fns: shared })).text).toBe('No dev servers in this session.')
+    }
   })
 
   it('reads output by id, by command, or of the only running server', async () => {

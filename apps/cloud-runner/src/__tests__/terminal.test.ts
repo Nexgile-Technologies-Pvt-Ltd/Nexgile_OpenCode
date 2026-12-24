@@ -309,6 +309,8 @@ describe('dev servers through the launcher', () => {
     expect(launched[0]!.interactive).toBeUndefined()
     expect(pty.ptys[0]!.args).toEqual(['--nproc=100', 'bwrap', '--die-with-parent', '--', BASH, '-c', 'bun --version && sleep 600'])
     expect(pty.ptys[0]!.options.env).toMatchObject({ NEXGILE_SANDBOX: 'bwrap', WORKSPACE_SECRET: 's3cret', NEXGILE_SESSION_ID: 's1' })
+    // Its tool tells the agent that a command in Bash does not see the ports of servers and terminals
+    expect(terminals.devServers.separateNetworks!()).toBe(true)
     // The same command again reuses its terminal
     const again = await terminals.devServers.start('s1', { command: 'bun --version && sleep 600' })
     expect(again.reused).toBe(true)

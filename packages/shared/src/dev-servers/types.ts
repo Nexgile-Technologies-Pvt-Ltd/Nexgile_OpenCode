@@ -87,6 +87,12 @@ export interface DevServerHost {
   list(sessionId: string): Promise<DevServerInfo[]>;
   output(sessionId: string, id: string, options?: { maxLines?: number }): Promise<DevServerOutput | null>;
   stop(sessionId: string, id: string): Promise<DevServerInfo | null>;
+  /**
+   * The cloud runner: every command, dev server and terminal has a network of its own, so a command of the agent sees
+   * nobody's port. The tool then says so, or the agent takes a server that the person started in the terminal for not
+   * running. Asked at each call, because the sandbox is set up after the host.
+   */
+  separateNetworks?(): boolean;
 }
 
 /** One session's dev servers (what the `dev_server` tool calls). */
@@ -95,6 +101,7 @@ export interface DevServerFns {
   list(): Promise<DevServerInfo[]>;
   output(id: string, options?: { maxLines?: number }): Promise<DevServerOutput | null>;
   stop(id: string): Promise<DevServerInfo | null>;
+  separateNetworks?(): boolean;
 }
 
 export function bindDevServerHost(host: DevServerHost, sessionId: string): DevServerFns {
@@ -103,6 +110,7 @@ export function bindDevServerHost(host: DevServerHost, sessionId: string): DevSe
     list: () => host.list(sessionId),
     output: (id, options) => host.output(sessionId, id, options),
     stop: id => host.stop(sessionId, id),
+    ...(host.separateNetworks ? { separateNetworks: () => host.separateNetworks!() } : {}),
   };
 }
 

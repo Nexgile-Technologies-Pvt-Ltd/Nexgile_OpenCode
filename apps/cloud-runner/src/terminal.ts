@@ -483,6 +483,8 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
       if (tracked.get(id)?.running) ending.set(id, 'stopped')
       return devHost.stop(sessionId, id)
     },
+    // In the launcher's sandbox each command has a network of its own; without one (a developer's machine) they share it
+    separateNetworks: () => launcher() !== null,
   }
 
   const applySwitch = async (): Promise<number> => {

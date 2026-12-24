@@ -72,6 +72,9 @@ function pick(servers: DevServerInfo[], request: DevServerToolRequest): DevServe
   return running.length === 1 ? running[0] : undefined;
 }
 
+/** What an agent whose commands have a network of their own must know before it says that nothing listens on a port. */
+export const SEPARATE_NETWORKS_NOTE = 'Your Bash commands have a network of their own: ss, lsof and curl there reach neither these servers nor one that the user started in the terminal (it is not in this list). The browser tool, run_journeys and the user\'s Browser panel reach both at http://localhost:<port>: open the address in the browser tool to see whether something answers, before you say that nothing listens or start a second server.';
+
 export interface DevServerToolOutput {
   text: string;
   isError: boolean;
@@ -91,6 +94,7 @@ export async function runDevServerTool(options: {
     return { text: error instanceof Error ? error.message : String(error), isError: true };
   }
   const fns = options.fns;
+  const note = fns.separateNetworks?.() ? `\n\n${SEPARATE_NETWORKS_NOTE}` : '';
   const lines = Math.min(MAX_LINES, Math.max(1, request.lines ?? DEFAULT_LINES));
 
   try {
@@ -105,14 +109,14 @@ export async function runDevServerTool(options: {
         const state = server.running ? '' : `\nIt has already exited (code ${server.exitCode ?? 'unknown'}).`;
         const output = result.output ? `\n\nOutput so far:\n${fence(result.output.text)}` : '';
         return {
-          text: `${head}${state}${output}\n\nUse action "output" with id "${server.id}" to check it later and "stop" to end it.`,
+          text: `${head}${state}${output}\n\nUse action "output" with id "${server.id}" to check it later and "stop" to end it.${note}`,
           isError: false,
         };
       }
       case 'list': {
         const servers = await fns.list();
-        if (servers.length === 0) return { text: 'No dev servers in this session.', isError: false };
-        return { text: `Dev servers in this session:\n${servers.map(describe).join('\n')}`, isError: false };
+        if (servers.length === 0) return { text: `No dev servers in this session.${note}`, isError: false };
+        return { text: `Dev servers in this session:\n${servers.map(describe).join('\n')}${note}`, isError: false };
       }
       case 'output': {
         const servers = await fns.list();
