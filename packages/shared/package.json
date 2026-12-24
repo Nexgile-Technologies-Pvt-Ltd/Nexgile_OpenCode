@@ -300,6 +300,7 @@
     "./skills/library-publish-types": "./src/skills/library-publish-types.ts",
     "./skills/library-install-types": "./src/skills/library-install-types.ts",
     "./automations": "./src/automations/index.ts",
+    "./automations/cron-next": "./src/automations/cron-next.ts",
     "./automations/resolve-config-path": "./src/automations/resolve-config-path.ts",
     "./automations/project-schedules": "./src/automations/project-schedules.ts",
     "./automations/project-archive": "./src/automations/project-archive.ts",

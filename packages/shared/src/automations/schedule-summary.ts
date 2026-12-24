@@ -5,7 +5,7 @@
  * background while the window is closed.
  */
 
-import { Cron } from 'croner';
+import { nextCronTime } from './cron-next.ts';
 import type { AutomationsConfig } from './types.ts';
 
 export interface ScheduleSummary {
@@ -18,7 +18,7 @@ export interface ScheduleSummary {
 /** Next time a 5-field cron expression fires strictly after `from`, or null when it never does or is invalid. */
 export function nextCronRun(cronExpr: string, timezone?: string, from: Date = new Date()): Date | null {
   try {
-    return new Cron(cronExpr, timezone ? { timezone } : {}).nextRun(from);
+    return nextCronTime(cronExpr, timezone, from);
   } catch {
     return null;
   }

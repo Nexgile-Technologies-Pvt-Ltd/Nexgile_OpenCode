@@ -94,4 +94,27 @@ describe('cron-matcher', () => {
     jest.useFakeTimers(); jest.setSystemTime(new Date(2026, 1, 10, 10, 13, 0));
     expect(matchesCron('*/5 * * * *')).toBe(false);
   });
+
+  /** How often a schedule fires in a night, asked every minute as the scheduler does. */
+  const firings = (cron: string, timezone: string, from: string, hours: number): string[] => {
+    jest.useFakeTimers();
+    const fired: string[] = [];
+    for (let minute = 0; minute < hours * 60; minute++) {
+      const at = new Date(Date.parse(from) + minute * 60_000);
+      jest.setSystemTime(at);
+      if (matchesCron(cron, timezone)) fired.push(at.toISOString().slice(11, 16));
+    }
+    return fired;
+  };
+
+  it('runs a task of the hour that is missing when the clocks go forward', () => {
+    // Berlin, 28 March 2027: 02:30 does not exist, and is 03:30, 01:30 UTC
+    expect(firings('30 2 * * *', 'Europe/Berlin', '2027-03-27T23:00:00Z', 5)).toEqual(['01:30']);
+  });
+
+  it('runs a task of the hour that comes twice when the clocks go back once, and a quarter-hourly one all through', () => {
+    // Berlin, 31 October 2027: 02:00 to 03:00 is from 00:00 to 01:00 UTC and again to 02:00
+    expect(firings('30 2 * * *', 'Europe/Berlin', '2027-10-30T23:00:00Z', 5)).toEqual(['00:30']);
+    expect(firings('*/15 * * * *', 'Europe/Berlin', '2027-10-30T23:00:00Z', 4)).toHaveLength(16);
+  });
 });

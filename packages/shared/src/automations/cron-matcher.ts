@@ -5,14 +5,15 @@
  * Used by SchedulerTick automations to trigger at specific intervals.
  */
 
-import { Cron } from 'croner';
+import { nextCronTime } from './cron-next.ts';
 import { createLogger } from '../utils/debug.ts';
 
 const log = createLogger('cron-matcher');
 
 /**
  * Check if a cron expression matches the current time.
- * Uses croner's nextRun to determine if the current minute matches the cron pattern.
+ * Asks `nextCronTime`, which also gives the next runs people are shown: what is announced is what runs, on the days the
+ * clock changes too.
  *
  * @param cronExpr - Cron expression in 5-field format (minute hour day-of-month month day-of-week)
  * @param timezone - Optional IANA timezone (e.g., "Europe/Budapest", "America/New_York")
@@ -24,8 +25,6 @@ const log = createLogger('cron-matcher');
  */
 export function matchesCron(cronExpr: string, timezone?: string): boolean {
   try {
-    const options = timezone ? { timezone } : {};
-    const job = new Cron(cronExpr, options);
     const now = new Date();
 
     // Get start of current minute (floored to :00 seconds)
@@ -34,7 +33,7 @@ export function matchesCron(cronExpr: string, timezone?: string): boolean {
 
     // Check from 1 second before the start of this minute
     const checkFrom = new Date(startOfMinute.getTime() - 1000);
-    const nextRun = job.nextRun(checkFrom);
+    const nextRun = nextCronTime(cronExpr, timezone, checkFrom);
 
     log.debug(`[matchesCron] cron=${cronExpr}, tz=${timezone || 'default'}`);
     log.debug(`[matchesCron] now=${now.toISOString()}, startOfMinute=${startOfMinute.toISOString()}`);

@@ -4,7 +4,7 @@
  * remembered.
  */
 import { describe, expect, test } from 'bun:test'
-import { Cron } from 'croner'
+import { nextCronTime } from '@nexgile/shared/automations/cron-next'
 import { isTimezone, NEXT_RUN_MEMO_SIZE, nextRunTime, scheduleProblem } from '../rules.ts'
 
 const schedule = (cron: string, timezone = 'UTC') => ({ type: 'schedule' as const, cron, timezone })
@@ -72,6 +72,13 @@ describe('nextRunTime: schedules', () => {
     expect(next('0 9 * * *', 'America/New_York', '2026-11-01T00:00:00Z')).toBe('2026-11-01T14:00:00.000Z')
   })
 
+  test('Berlin, clocks back (31 October 2027): a time asked for in the repeated hour is ahead, not in the hour that has passed', () => {
+    // 01:05 UTC is 02:05 for the second time. A next run that had passed would be due at once, at every tick of that hour.
+    expect(next('30 2 * * *', 'Europe/Berlin', '2027-10-31T01:05:00Z')).toBe('2027-11-01T01:30:00.000Z')
+    expect(next('*/15 * * * *', 'Europe/Berlin', '2027-10-31T00:45:00Z')).toBe('2027-10-31T01:00:00.000Z')
+    expect(next('*/15 * * * *', 'Europe/Berlin', '2027-10-31T01:05:00Z')).toBe('2027-10-31T01:15:00.000Z')
+  })
+
   test('London, clocks forward (29 March 2026): 09:00 BST is 08:00 UTC', () => {
     expect(next('0 9 * * *', 'Europe/London', '2026-03-29T00:00:00Z')).toBe('2026-03-29T08:00:00.000Z')
     expect(next('0 9 * * *', 'Europe/London', '2026-03-27T10:00:00Z')).toBe('2026-03-28T09:00:00.000Z')
@@ -87,7 +94,7 @@ describe('nextRunTime: schedules', () => {
     expect(next('0 9 * * *', 'Mars/Olympus', '2026-12-04T10:00:00Z')).toBeNull()
   })
 
-  test("the remembered answer is croner's for every moment of a minute, also on a boundary and across daylight saving", () => {
+  test("the remembered answer is the reckoned one for every moment of a minute, also on a boundary and across daylight saving", () => {
     const crons = ['* * * * *', '0 9 * * 1-5', '30 2 * * *', '*/15 * * * *', '0 0 1 * *', '59 23 * * 0']
     const zones = ['UTC', 'Asia/Kolkata', 'America/New_York', 'Europe/London', 'Australia/Lord_Howe']
     // a minute before a fire time, the fire time itself, and the spring-forward and fall-back nights in New York
@@ -98,7 +105,7 @@ describe('nextRunTime: schedules', () => {
         for (const minute of minutes) {
           for (const offsetMs of [0, 1, 999, 1_000, 29_500, 59_000, 59_999]) {
             const after = new Date(new Date(minute).getTime() + offsetMs)
-            const want = new Cron(cron, { timezone, paused: true }).nextRun(after)?.toISOString() ?? null
+            const want = nextCronTime(cron, timezone, after)?.toISOString() ?? null
             expect([cron, timezone, after.toISOString(), nextRunTime(schedule(cron, timezone), after)?.toISOString() ?? null]).toEqual([cron, timezone, after.toISOString(), want])
             checked++
           }

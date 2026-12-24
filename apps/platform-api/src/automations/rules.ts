@@ -26,6 +26,7 @@ import {
   type RiskySetting,
 } from '@nexgile/platform-client'
 import { Cron } from 'croner'
+import { nextCronTime } from '@nexgile/shared/automations/cron-next'
 import { roleAllowsSpecs, type SpecsRole } from '../specs/authz.ts'
 import { effectiveAgentTools } from './agent-prompt.ts'
 
@@ -208,10 +209,11 @@ const nextRunMemo = new Map<string, number | null>()
 
 /**
  * When a schedule or once trigger fires next after `after` (null: never again, or another trigger type). A schedule
- * uses croner with its timezone; a once trigger fires at `runAt` if that is still ahead. Pure.
+ * uses its cron and timezone, also on the days the clock changes (`nextCronTime`); a once trigger fires at `runAt` if
+ * that is still ahead. Pure.
  *
- * croner builds an `Intl.DateTimeFormat` for each timezone step, which was most of the scheduler's work when many
- * automations came due at once (scripts/automations-load.ts). A 5-field cron fires on whole minutes, so its next time
+ * Reading a cron in a timezone was most of the scheduler's work when many automations came due at once
+ * (scripts/automations-load.ts). A 5-field cron fires on whole minutes, so its next time
  * after any moment of a minute is its next time after that minute's start: the answer is remembered per cron,
  * timezone and minute, and automations that share a schedule (every weekday at 09:00 in one timezone) share it.
  */
@@ -227,7 +229,7 @@ export function nextRunTime(trigger: AutomationTrigger, after: Date): Date | nul
   let next = nextRunMemo.get(key)
   if (next === undefined) {
     try {
-      next = new Cron(trigger.cron, { timezone: trigger.timezone, paused: true }).nextRun(new Date(from))?.getTime() ?? null
+      next = nextCronTime(trigger.cron, trigger.timezone, new Date(from))?.getTime() ?? null
     } catch {
       next = null
     }

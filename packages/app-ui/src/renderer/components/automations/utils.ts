@@ -6,6 +6,7 @@
  */
 
 import { Cron } from 'croner'
+import { nextCronTime } from '@nexgile/shared/automations/cron-next'
 
 /**
  * Format a timestamp as a compact relative time string (e.g. "3m", "2h", "5d").
@@ -90,15 +91,16 @@ export function describeCron(cron: string): string {
 }
 
 /**
- * Compute the next N run times for a cron expression using croner.
+ * Compute the next N run times for a cron expression, as the scheduler does.
  * Pass the automation's IANA timezone: the scheduler evaluates the cron in that zone
  * (`matchesCron` in @nexgile/shared/automations), so a 9:00 New York job must not be
  * computed as 9:00 in the viewer's zone. Omitted = the system zone, like the scheduler.
  */
 export function computeNextRuns(cron: string, count: number = 3, timezone?: string): Date[] {
   try {
-    const job = new Cron(cron, timezone ? { timezone } : {})
-    return job.nextRuns(count)
+    const runs: Date[] = []
+    for (let next = nextCronTime(cron, timezone, new Date()); next && runs.length < count; next = nextCronTime(cron, timezone, next)) runs.push(next)
+    return runs
   } catch {
     return []
   }

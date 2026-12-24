@@ -45,6 +45,16 @@ the zone, so the agent does not take it for the member's own, and a task made wi
 each person should have their own zone (for the prompt and for tasks they make) is an open question for the
 repository owner; until it is decided, the workspace's zone is used.
 
+## The nights the clock changes
+
+- **Clocks go forward.** A task in the hour that does not exist runs as much later as the clock jumped: 02:30 runs at
+  03:30 that night.
+- **Clocks go back.** A task in the hour that comes twice runs once, the first time. A task that runs every hour, every
+  15 minutes or every minute goes on through both.
+
+The times in the form and in the panel, the workspace's wake and the runs come from the same rule (`nextCronTime`), and
+so do the schedules of the organisation's automations.
+
 ## While the runner is stopped
 
 PLT-07 stops a runner that has been idle for the workspace's `idle_stop_minutes` and wakes it at `nextWakeAt`, so a
