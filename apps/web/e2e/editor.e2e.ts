@@ -1,0 +1,104 @@
+/**
+ * The editor beside a chat of a cloud workspace, on the local stack with runner containers
+ * (`NEXGILE_DEV_RUNNERS=provider`; the tests skip without them):
+ *
+ * - the editor's panel ends at the window's edge and starts where the chat ends (#1161);
+ * - in a long file the bar at its right shows the scroll thumb on the editor's own background, and the lines kept in
+ *   view at the top cover the line beneath them (#1161);
+ * - a change saved with Ctrl+S is in the runner's file, every character of it, and Source Control's diff of it has
+ *   the file's path in its title from the first slash to the last letter (#1162).
+ */
+import type { Page } from '@playwright/test'
+import { expect, test } from './support/fixtures.ts'
+import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
+import { en } from './support/session-checks.ts'
+import { createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
+
+const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
+
+/** A module long enough to scroll, whose functions Monaco keeps in view at the top. */
+const LONG_FILE = Array.from({ length: 120 }, (_, i) => [
+  `export function refund${i}(amount: number): number {`,
+  ...Array.from({ length: 48 }, (_, line) => `  amount += ${line}`),
+  '  return amount',
+  '}',
+  '',
+].join('\n')).join('\n')
+
+test.describe('the editor in the web app', () => {
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+  test.afterEach(async ({ org }) => {
+    await deleteWorkspaces(org)
+  })
+
+  test('a long file: the panel ends at the window\'s edge, the bar and the kept lines are readable, and a change is saved as typed', async ({ page, org, fakeGithub, fakeModel }) => {
+    test.setTimeout(240_000)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel }, { files: { 'src/refunds.ts': LONG_FILE } })
+    await page.getByTestId('project-threads-button').click()
+    await page.getByTestId('threads-panel-new-chat').click()
+    await expect(page.getByRole('button', { name: en('shortcuts.sendMessage') })).toBeVisible()
+
+    await page.getByRole('button', { name: en('workbench.toggle') }).click()
+    const editor = page.getByRole('complementary', { name: en('workbench.title'), exact: true })
+    await expect(editor).toBeVisible()
+    const chat = page.locator('[data-panel-role="content"]').last()
+    await expect.poll(async () => {
+      const box = (await editor.boundingBox())!
+      return Math.round(box.x + box.width)
+    }, { message: 'the editor ends at the window\'s edge' }).toBe(1440)
+    const [editorBox, chatBox] = [(await editor.boundingBox())!, (await chat.boundingBox())!]
+    expect(Math.round(chatBox.x + chatBox.width), 'the editor covers nothing of the chat').toBeLessThanOrEqual(Math.round(editorBox.x))
+
+    await page.keyboard.press('Control+p')
+    const quickOpen = page.getByRole('dialog', { name: en('shortcuts.action.quickOpen') })
+    await quickOpen.getByRole('combobox').fill('refunds.ts')
+    await expect(quickOpen.getByRole('option', { name: /refunds\.ts/ }).first()).toBeVisible()
+    await page.keyboard.press('Enter')
+    await expect(editor.locator('.view-line').first()).toBeVisible({ timeout: 30_000 })
+
+    // The middle of a function: its first line stays in view, on a background of its own
+    await page.keyboard.press('Control+p')
+    await quickOpen.getByRole('combobox').fill(':3000')
+    await page.keyboard.press('Enter')
+    const kept = editor.locator('.sticky-widget')
+    await expect(kept).toContainText('refund')
+    const alphaOf = (color: string) => (/^rgba\(.*,\s*([\d.]+)\)$/.exec(color) ? Number(/([\d.]+)\)$/.exec(color)![1]) : 1)
+    expect(alphaOf(await kept.evaluate(el => getComputedStyle(el).backgroundColor)), 'the kept lines cover the line beneath').toBe(1)
+    // Where the bar has no mark it is clear: the scroll thumb behind it can be seen
+    const clear = await editor.locator('canvas.decorationsOverviewRuler').evaluate((canvas: HTMLCanvasElement) => {
+      const { data } = canvas.getContext('2d')!.getImageData(Math.floor(canvas.width / 2), 0, 1, canvas.height)
+      let count = 0
+      for (let i = 3; i < data.length; i += 4) if (data[i]! < 255) count++
+      return count / canvas.height
+    })
+    expect(clear, 'the bar at the right is not painted over').toBeGreaterThan(0.9)
+    await shot(page, 'long-file')
+
+    await page.keyboard.press('Control+End')
+    await page.keyboard.type('// R\u00fcckgabe \u{1f4b3} "why"')
+    await page.keyboard.press('Control+s')
+    await expect.poll(async () => {
+      const path = await editor.getByTestId('workbench-code-editor').getAttribute('data-path')
+      const read = await runnerCall(page, { orgId: org.id, workspaceId: workspace.id }, 'workbench:readTextFile', [path])
+      return read.kind === 'result' ? JSON.stringify(read.result) : read.kind
+    }, { timeout: 15_000, message: 'the runner\'s file has the change' }).toContain(JSON.stringify('// R\u00fcckgabe \u{1f4b3} "why"').slice(1, -1))
+
+    // The diff of the change: the path's first slash is drawn before its folders, not after the file's name
+    await page.getByRole('button', { name: en('sourceControl.title'), exact: true }).click()
+    await page.getByRole('button', { name: /^refunds\.ts/ }).click()
+    const title = page.locator('diffs-container [data-title]')
+    await expect(title).toHaveText(/^\/.*\/src\/refunds\.ts$/)
+    const [first, last] = await title.evaluate((el) => {
+      const text = [...el.childNodes].find(node => node.nodeType === Node.TEXT_NODE) as Text
+      return [0, text.data.length - 1].map((at) => {
+        const range = document.createRange()
+        range.setStart(text, at)
+        range.setEnd(text, at + 1)
+        return range.getBoundingClientRect().left
+      })
+    })
+    expect(first, 'the first slash is left of the last letter').toBeLessThan(last!)
+    await shot(page, 'diff-title')
+  })
+})

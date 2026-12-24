@@ -13,6 +13,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { FileDiff, type FileDiffProps } from '@pierre/diffs/react'
 import { parsePatchFiles, DIFFS_TAG_NAME, registerCustomTheme, resolveTheme, type FileDiffMetadata } from '@pierre/diffs'
 import { cn } from '../../lib/utils'
+import { diffHeaderCss } from './diff-header-css'
 import { LANGUAGE_MAP } from './language-map'
 
 // Register the diffs-container custom element if not already registered
@@ -116,10 +117,8 @@ export function UnifiedDiffViewer({
   // to craft-dark/craft-light which have transparent bg for CSS variable theming
   const resolvedThemeName = shikiTheme || (theme === 'dark' ? 'craft-dark' : 'craft-light')
 
-  // When onFileHeaderClick is provided, inject CSS to make the header look clickable
-  const unsafeCSS = onFileHeaderClick
-    ? '[data-diffs-header] { cursor: pointer; } [data-diffs-header]:hover [data-title] { text-decoration: underline; }'
-    : undefined
+  // With onFileHeaderClick the header looks clickable
+  const unsafeCSS = diffHeaderCss(!!onFileHeaderClick)
 
   const options: FileDiffProps<undefined>['options'] = useMemo(() => ({
     theme: resolvedThemeName,
