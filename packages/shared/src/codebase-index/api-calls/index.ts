@@ -7,10 +7,11 @@
  */
 import { fileTypeOf } from '../file-types.ts'
 import { fileExtension } from '../symbols.ts'
+import { isTestPath } from '../worth-documenting.ts'
 import { fileWord, importsOf, isGeneratedClient, Lines, operationKey, SourceFile, type FileFacts, type FoundCall, type RepositoryNames } from './calls.ts'
 import { definitionKey, expressionsOf, resolve, type Definition } from './expressions.ts'
 import { addressOf, Routes, type ApiDescription } from './routes.ts'
-import { Settings, settingsFormat, settingsOf } from './settings.ts'
+import { Settings, settingsFormat, settingsOf, type Setting } from './settings.ts'
 
 export type { CallKind, FoundCall } from './calls.ts'
 export type { ApiDescription, ApiRoute } from './routes.ts'
@@ -97,6 +98,8 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
   const routes = new Routes(api)
   const operations = operationsOf(api)
   const settings = new Settings()
+  /** With those of the tests: an address in `src/test/resources` says nothing of the program. */
+  const inTests = new Settings()
   const definitions = new Map<string, Definition[]>()
   const byWord = new Map<string, string[]>()
   let defined = 0
@@ -127,7 +130,9 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
     const text = await source.read(path)
     if (text === null) continue
     if (isSettings) {
-      settings.add(settingsOf(path, text))
+      const read = settingsOf(path, text)
+      inTests.add(read)
+      if (!isTestPath(path)) settings.add(read)
       if (!isCode(path)) continue
     }
     code.push(path)
@@ -142,18 +147,20 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
   }
 
   const names = repositoryNames(settings, definitions)
+  const namesInTests: RepositoryNames = { ...names, settings: inTests }
   // an address that a setting holds whole is called where its key is read
-  const whole = settings.all().filter(s => {
+  const holdsRoute = (s: Setting): boolean => {
     const address = addressOf(s.value.replace(/\$\{[^{}]*\}/g, '\u0000'), { isConfigured: true })
     return address !== null && routes.match(address, null).length > 0
-  })
+  }
+  const whole = settings.all().filter(holdsRoute)
   // the same for a constant of another file
   const constants = [...definitions.values()].flat().filter(d => {
     const got = resolve(d.pieces, { settings, definitionOf: () => null })
     const address = addressOf(got.text, { isConfigured: got.through.length > 0 })
     return address !== null && routes.match(address, null).length > 0
   })
-  const named = alternatives([...whole.flatMap(s => spellings(s.key)), ...constants.map(d => d.name)].filter(w => w.length > 3))
+  const named = alternatives([...inTests.all().filter(holdsRoute).flatMap(s => spellings(s.key)), ...constants.map(d => d.name)].filter(w => w.length > 3))
   const hits: Array<{ call: FoundCall; constant: string | null }> = []
   const usedConstants = new Set<string>()
   const usedSettings = new Set<string>()
@@ -163,7 +170,7 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
     const text = await source.read(path)
     if (text === null || (!candidates.has(path) && !named!.test(text))) continue
     const file = new SourceFile(path, text)
-    const { calls: direct, used } = file.calls(routes, names, words => hasRoute?.test(words) === true || named?.test(words) === true)
+    const { calls: direct, used } = file.calls(routes, isTestPath(path) ? namesInTests : names, words => hasRoute?.test(words) === true || named?.test(words) === true)
     for (const u of used) usedConstants.add(u)
     const lines = new Set(direct.map(({ call: c }) => `${c.route}:${c.line}`))
     const calls = [...direct, ...file.clientCalls(operations, key => generated.has(key), routes).filter(c => !lines.has(`${c.route}:${c.line}`)).map(call => ({ call, constant: null }))]

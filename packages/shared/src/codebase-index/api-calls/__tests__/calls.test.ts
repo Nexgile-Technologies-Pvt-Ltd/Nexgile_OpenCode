@@ -100,6 +100,17 @@ describe('an address that is put together', () => {
     expect(got.calls[0]!.through).toEqual({ key: 'ORDERS_URL', file: null, line: null })
   })
 
+  test('a setting of the tests completes the address of a test, and no call of the program', async () => {
+    const files = {
+      'src/main/java/shop/Doc.java': 'class Doc {\n  String start() { return read(Fields.BASE); }\n}',
+      'src/test/java/shop/DocTest.java': 'class DocTest {\n  void t() { rest.getForObject(env.getProperty("orders.url") + "/42", Order.class); }\n}',
+      'src/test/resources/example.json': '{\n  "base": "https://api.shop.test/v2/orders/42"\n}',
+      'src/test/resources/application.properties': 'orders.url=https://api.shop.test/v2/orders\n',
+    }
+    const got = await inFiles(files)
+    expect(got.calls.map(c => [label(ORDERS, c.route), c.file, c.isTest])).toEqual([['GET /orders/{orderId}', 'src/test/java/shop/DocTest.java', true]])
+  })
+
   test('a setting named after another service does not make a call sure', async () => {
     expect(await callsIn('a.ts', 'fetch(`${process.env.BILLING_URL}/orders/${id}`)', SETTINGS)).toEqual(['GET /orders/{orderId} configured? :1'])
   })
