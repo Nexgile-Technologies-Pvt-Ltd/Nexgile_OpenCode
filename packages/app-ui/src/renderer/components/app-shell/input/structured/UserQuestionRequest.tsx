@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowRightLeft, FileText, ListChecks, MessageCircleQuestion, ShieldAlert, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useOneAnswer, type AnswerSent } from '@/lib/request-answer'
 import { cn } from '@/lib/utils'
 import type { UserQuestionAnswer, UserQuestionRequest as UserQuestionRequestData } from '@nexgile/shared/protocol'
 import { encodeSpecCheckpointReply, specCheckpointChoiceOf, type SpecCheckpointCard, type SpecCheckpointCounts } from '@nexgile/shared/specs/checkpoint'
@@ -28,18 +29,14 @@ import { DECISION_ACTION, DecisionActions, DecisionBody, DecisionCard, DecisionD
 
 interface UserQuestionRequestProps {
   request: UserQuestionRequestData
-  onResponse: (answer: UserQuestionAnswer) => void
+  /** Answers false when the answer was not sent: the card then takes one again */
+  onResponse: (answer: UserQuestionAnswer) => AnswerSent
   /** When true, the composer slot (InputContainer) draws the card material and ring */
   unstyled?: boolean
 }
 
 export function UserQuestionRequest({ request, onResponse, unstyled = false }: UserQuestionRequestProps) {
-  const [answered, setAnswered] = React.useState(false)
-  const respond = React.useCallback((answer: UserQuestionAnswer) => {
-    if (answered) return
-    setAnswered(true)
-    onResponse(answer)
-  }, [answered, onResponse])
+  const { answered, respond } = useOneAnswer(onResponse)
 
   return request.kind === 'followup'
     ? <FollowupQuestion request={request} respond={respond} answered={answered} unstyled={unstyled} />

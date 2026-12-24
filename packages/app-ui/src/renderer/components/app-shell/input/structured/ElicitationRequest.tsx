@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next'
 import { ExternalLink, Eye, EyeOff, MessageSquareText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useOneAnswer, type AnswerSent } from '@/lib/request-answer'
 import { cn } from '@/lib/utils'
 import {
   elicitationContentOf,
@@ -32,7 +33,8 @@ import { DECISION_ACTION, DecisionActions, DecisionBody, DecisionCard, DecisionD
 
 interface ElicitationRequestProps {
   request: McpElicitationRequest
-  onResponse: (answer: McpElicitationAnswer) => void
+  /** Answers false when the answer was not sent: the form then takes one again */
+  onResponse: (answer: McpElicitationAnswer) => AnswerSent
   /** When true, the composer slot (InputContainer) draws the card material and ring */
   unstyled?: boolean
 }
@@ -46,13 +48,7 @@ export function ElicitationRequest({ request, onResponse, unstyled = false }: El
   const [values, setValues] = React.useState<Record<string, ElicitationFormValue>>(() => initialFormValues(fields))
   const [touched, setTouched] = React.useState<Record<string, boolean>>({})
   const [tried, setTried] = React.useState(false)
-  const [answered, setAnswered] = React.useState(false)
-
-  const respond = React.useCallback((answer: McpElicitationAnswer) => {
-    if (answered) return
-    setAnswered(true)
-    onResponse(answer)
-  }, [answered, onResponse])
+  const { answered, respond } = useOneAnswer(onResponse)
 
   const problemText = (problem: ElicitationFieldProblem) => t(`mcp.elicitation.invalid.${problem.key}`, problem.values ?? {})
   const result = elicitationContentOf(fields, values)

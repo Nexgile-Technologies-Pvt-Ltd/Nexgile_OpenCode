@@ -1290,6 +1290,7 @@
   "chat.alwaysAskProtectedPath": "Protected path",
   "chat.alwaysAskTip": "Permanently deleting files asks at every permission level; writing to a protected path asks in Manual and Edit automatically. Neither is ever remembered.",
   "chat.annotationPlaceholder": "Add comments the agent should consider in the next turn…",
+  "chat.answerNotSent": "Your answer was not sent. The request is still here: send your answer again.",
   "chat.attach": "Attach",
   "chat.attachFiles": "Attach Files",
   "chat.attachFilesTooltip": "Attach files",

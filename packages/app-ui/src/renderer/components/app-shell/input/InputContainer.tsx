@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { motion, AnimatePresence, useMotionValue, useMotionValueEvent, animate } from 'motion/react'
 import { DURATION, EASE, prefersReducedMotion } from '@nexgile/ui/motion'
+import type { AnswerSent } from '@/lib/request-answer'
 import { cn } from '@/lib/utils'
 import { FreeFormInput, type FreeFormInputProps } from './FreeFormInput'
 import { StructuredInput } from './StructuredInput'
@@ -19,7 +20,7 @@ interface InputContainerProps extends Omit<FreeFormInputProps, 'inputRef' | 'max
   /** Structured input state - when present, shows structured UI instead of freeform */
   structuredInput?: StructuredInputState
   /** Callback when user responds to structured input */
-  onStructuredResponse?: (response: StructuredResponse) => void
+  onStructuredResponse?: (response: StructuredResponse) => AnswerSent
   /** External ref for the input (for focus control) */
   textareaRef?: React.RefObject<RichTextInputHandle>
   /** Per-frame callback during height animation (for scroll sync) */
@@ -213,9 +214,7 @@ export function InputContainer({
     }
   }, [targetHeight, shouldAnimateHeight, heightMotionValue])
 
-  const handleStructuredResponse = (response: StructuredResponse) => {
-    onStructuredResponse?.(response)
-  }
+  const handleStructuredResponse = (response: StructuredResponse) => onStructuredResponse?.(response)
 
   // Render the current content (measuring div only for structured, freeform uses callback)
   const renderContent = (forMeasuring: boolean) => {
