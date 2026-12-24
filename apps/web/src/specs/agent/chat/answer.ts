@@ -48,8 +48,12 @@ export type AnswerBlock =
 
 /** A marker as the prompt asks for it (`[doc:…]`, `[kb:…]`, `[code:…]`, `[item:…]`, `[file:…]`, `[web:…]`), with the space before it. */
 const MARKER = /[ \t]*\[(?:doc|kb|code|item|file|web):[^\]\n]{1,600}\]/g
+/** Markers alone in backticks or bold, as a model writes some of them: the marks go with them, or they would stand there for nothing. */
+const MARKED_MARKER = /[ \t]*(`{1,2}|\*{1,3})(?:[ \t]*\[(?:doc|kb|code|item|file|web):[^\]\n]{1,600}\][,;]?)+[ \t]*\1/g
 /** The start of a marker at the very end of streaming text (the rest has not arrived yet). */
 const PARTIAL_MARKER = /\[(?:d(?:o(?:c)?)?|k(?:b)?|c(?:o(?:d(?:e)?)?)?|i(?:t(?:e(?:m)?)?)?|f(?:i(?:l(?:e)?)?)?|w(?:e(?:b)?)?)?(?::[^\]\n]{0,600})?$/
+/** Backticks or bold opened for a marker that is still arriving (the marker itself is gone by then). */
+const PARTIAL_MARKS = /(^|[ \t])(?:`{1,2}|\*{1,3})$/
 /** The same for a document's link (`#[[file:…`). */
 const PARTIAL_REFERENCE = /[ \t]*#\[(?:\[(?:[^\]\n]{0,600}\]?)?)?$/
 /** Placeholders for citations inside the text while it is read (never typed by anyone: a NUL). */
@@ -65,7 +69,13 @@ export function visibleAnswerText(text: string, streaming: boolean): string {
   const fence = out.search(/(^|\n)\s{0,3}```json\b/)
   if (fence !== -1) out = out.slice(0, fence)
   // a marker goes with the space before it, so "asked [doc:…]." reads "asked."
-  return codeReferencesAsCitations(out).replace(PARTIAL_REFERENCE, '').replace(MARKER, '').replace(PARTIAL_MARKER, '').replace(/[ \t]+\n/g, '\n')
+  return codeReferencesAsCitations(out)
+    .replace(PARTIAL_REFERENCE, '')
+    .replace(MARKED_MARKER, '')
+    .replace(MARKER, '')
+    .replace(PARTIAL_MARKER, '')
+    .replace(PARTIAL_MARKS, '$1')
+    .replace(/[ \t]+\n/g, '\n')
 }
 
 const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/

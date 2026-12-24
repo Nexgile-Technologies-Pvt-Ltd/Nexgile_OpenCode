@@ -245,6 +245,11 @@ describe('a streaming answer', () => {
     // an attached file and a web page, and a link as a document writes it
     expect(visibleAnswerText('As [file:x.pdf] and [web:https://a.example/b] say [web:https', true)).toBe('As and say ')
     expect(visibleAnswerText('Read #[[file:acme/api//a.ts]] in #[[folder:acme/api//src]], then #[[file:acme/ap', true)).toBe('Read in `acme/api/src`, then')
+    // a marker in backticks or bold goes with its marks, also while it arrives; the code before it keeps its own
+    expect(visibleAnswerText('It calls `POST /purge` `[code:acme/api/a.ts:3]`, then `Run` **[doc:x#a]**.', true)).toBe('It calls `POST /purge`, then `Run`.')
+    expect(visibleAnswerText('It calls `POST /purge` `[code:acme/api', true)).toBe('It calls `POST /purge` ')
+    expect(visibleAnswerText('It calls `POST /purge` `', true)).toBe('It calls `POST /purge` ')
+    expect(visibleAnswerText('It calls `Run`', true)).toBe('It calls `Run`')
     expect(visibleAnswerText('Done.\n\n```json\n{"proposals": [', true)).toBe('Done.')
     expect(visibleAnswerText(`Kept [doc:${DOC}#a]`, false)).toBe(`Kept [doc:${DOC}#a]`)
   })

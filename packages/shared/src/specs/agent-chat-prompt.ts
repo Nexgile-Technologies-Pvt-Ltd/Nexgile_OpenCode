@@ -238,10 +238,17 @@ export function parseAgentChatCitations(text: string): ParsedAgentChatCitation[]
   return out;
 }
 
-/** `text` without the markers named (and the one space before each), so no dropped citation leaves its id behind. */
+/** Markers alone in backticks or bold, as a model writes some of them: the marks and what is between them. */
+const MARKED = /[ \t]?(`{1,2}|\*{1,3})((?:[ \t]*\[(?:doc|kb|code|item|file|web):[^\]\n]{1,500}\][,;]?)+[ \t]*)\1/g;
+
+/**
+ * `text` without the markers named (and the one space before each), so no dropped citation leaves its id behind, nor
+ * the backticks or bold that held nothing else.
+ */
 export function removeAgentChatMarkers(text: string, markers: ReadonlySet<string>): string {
   if (markers.size === 0) return text;
-  return text.replace(/([ \t]?)((?<!#\[)\[(?:doc|kb|code|item|file|web):[^\]\n]{1,500}\])/g, (whole: string, _space: string, marker: string) => (markers.has(marker) ? '' : whole));
+  const unmarked = text.replace(MARKED, (whole: string, _marks: string, inside: string) => ([...inside.matchAll(MARKER)].every((m) => markers.has(m[0])) ? '' : whole));
+  return unmarked.replace(/([ \t]?)((?<!#\[)\[(?:doc|kb|code|item|file|web):[^\]\n]{1,500}\])/g, (whole: string, _space: string, marker: string) => (markers.has(marker) ? '' : whole));
 }
 
 /** Where markers stood, one or several in a row, in brackets or not; a line that held nothing else goes with them. */

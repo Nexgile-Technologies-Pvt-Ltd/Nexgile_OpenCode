@@ -234,6 +234,13 @@ describe('removeAgentChatMarkers', () => {
     expect(removeAgentChatMarkers(`A ${drop}. B ${keep}. C${drop}`, new Set([drop]))).toBe(`A. B ${keep}. C`);
     expect(removeAgentChatMarkers('unchanged [doc:x]', new Set())).toBe('unchanged [doc:x]');
   });
+  it('takes the backticks and the bold away with a marker that was alone in them', () => {
+    const keep = `[doc:${DOC}]`;
+    const all = new Set(['[item:OP-1]', '[item:OP-2]']);
+    expect(removeAgentChatMarkers('It asks "May it be any value?" `[item:OP-1]`; the call is `Run` **[item:OP-1], [item:OP-2]**.', all)).toBe('It asks "May it be any value?"; the call is `Run`.');
+    // one that stays keeps the marks, and so do words in bold
+    expect(removeAgentChatMarkers(`As \`[item:OP-1] ${keep}\` says. **Not ready [item:OP-2]**`, all)).toBe(`As \` ${keep}\` says. **Not ready**`);
+  });
 });
 
 describe('withoutAnswerMarkers', () => {
