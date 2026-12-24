@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Sparkles } from 'lucide-react'
 import { Spinner } from '@nexgile/ui'
+import { TextWithCode } from '@/components/projects/threads/TextWithCode'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -105,7 +106,7 @@ export function SkillProposalCard({ message, sessionId }: SkillProposalCardProps
       <div className="flex items-start gap-1.5">
         <Sparkles aria-hidden className="mt-0.5 size-3.5 shrink-0 text-tertiary" />
         <p className="min-w-0 text-copy text-foreground break-words" data-testid="skill-proposal-line">
-          {t('skillProposal.line', { name: card.name, description: card.description })}
+          <TextWithCode text={t('skillProposal.line', { name: card.name, description: card.description })} />
         </p>
       </div>
       {card.kind === 'update' && (
