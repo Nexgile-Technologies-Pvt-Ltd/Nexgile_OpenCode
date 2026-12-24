@@ -1,0 +1,73 @@
+/**
+ * A refusal at the end of a dialog that scrolls comes into view (components/notices-in-view.ts), in Chromium: found with
+ * "Add an oddity", where "The project already has an entry like this" stood below the fold and the press seemed to do nothing.
+ *
+ * Needs Chromium (`npx playwright install chromium`); without it the tests are skipped with that reason.
+ */
+import { afterAll, describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Browser, Page } from '@playwright/test'
+
+const HELPER = new Bun.Transpiler({ loader: 'ts' }).transformSync(readFileSync(join(import.meta.dir, '../components/notices-in-view.ts'), 'utf8')).replace(/^export /gm, '')
+
+const PAGE = `<!doctype html><html><body><dialog><form onsubmit="event.preventDefault(); window.answer()">
+  <div id="body" style="height: 200px; overflow-y: auto"><input id="title"><div style="height: 900px"></div><input id="place"><div id="end"></div></div>
+  <button id="add">Add</button></form></dialog><script>${HELPER}
+  document.querySelector('dialog').showModal()
+  window.answer = () => {}
+  window.say = () => document.getElementById('end').insertAdjacentHTML('beforeend', '<div><p role="alert">The project already has an entry like this: OP-2.</p></div>')
+  window.stop = keepNoticesInView(document.getElementById('body'))
+</script></body></html>`
+
+async function launch(): Promise<Browser | string> {
+  if (process.platform === 'win32') return "Playwright's Chromium launch never connects under Bun on Windows"
+  try {
+    const { chromium } = await import('@playwright/test')
+    return await chromium.launch()
+  } catch (error) {
+    return error instanceof Error ? error.message.split('\n')[0]! : String(error)
+  }
+}
+
+const browser = await launch()
+if (typeof browser === 'string') console.warn(`[notices-in-view.browser.test] skipped: Chromium is not installed (${browser})`)
+
+afterAll(async () => {
+  if (typeof browser !== 'string') await Promise.race([browser.close().catch(() => {}), Bun.sleep(15_000)])
+})
+
+describe.skipIf(typeof browser === 'string')('a refusal at the end of a long dialog', () => {
+  /** Whether the notice can be seen after `work`. */
+  async function seenAfter(work: (page: Page) => Promise<unknown>): Promise<boolean> {
+    const page = await (browser as Browser).newPage()
+    try {
+      await page.setContent(PAGE)
+      await work(page)
+      await page.waitForTimeout(200)
+      return await page.evaluate(() => {
+        const notice = document.querySelector('[role="alert"]')!.getBoundingClientRect()
+        const body = document.getElementById('body')!.getBoundingClientRect()
+        return notice.top >= body.top && notice.bottom <= body.bottom
+      })
+    } finally {
+      await page.close()
+    }
+  }
+  const answers = (page: Page, code: string) => page.evaluate(`window.answer = () => setTimeout(() => { ${code} }, 50)`)
+
+  test('is seen after the button was pressed, and after Enter in a field', async () => {
+    expect(await seenAfter(async (page) => (await answers(page, 'window.say()'), page.click('#add')))).toBe(true)
+    expect(await seenAfter(async (page) => (await answers(page, 'window.say()'), page.press('#title', 'Enter')))).toBe(true)
+  }, 60_000)
+
+  test('leaves the field alone that is wrong and has the focus', async () => {
+    const wrong = `window.say(); const field = document.getElementById('title'); field.setAttribute('aria-invalid', 'true'); requestAnimationFrame(() => field.focus())`
+    expect(await seenAfter(async (page) => (await answers(page, wrong), page.click('#add')))).toBe(false)
+  }, 60_000)
+
+  test('does not move what somebody types in, nor a dialog that is closed', async () => {
+    expect(await seenAfter(async (page) => (await page.click('#add'), await page.fill('#title', 'Coupon'), page.evaluate(`window.say()`)))).toBe(false)
+    expect(await seenAfter(async (page) => (await page.evaluate(`window.stop()`), await answers(page, 'window.say()'), page.click('#add')))).toBe(false)
+  }, 60_000)
+})

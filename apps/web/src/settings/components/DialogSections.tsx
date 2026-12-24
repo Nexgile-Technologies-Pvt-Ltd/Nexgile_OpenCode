@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { keepNoticesInView } from './notices-in-view'
 
 export const DIALOG_SURFACE = 'm-auto w-[calc(100vw-2rem)] rounded-lg border border-border bg-background p-0 text-foreground shadow-modal-small backdrop:bg-scrim'
 export const DIALOG_SCROLL_LAYOUT = 'flex max-h-[calc(100dvh-3rem-2px)] min-w-0 flex-col'
@@ -23,12 +24,15 @@ export function showDialog(dialog: HTMLDialogElement | null) {
 }
 
 export function DialogSections({ titleId, title, children, actions }: { titleId: string; title: ReactNode; children: ReactNode; actions: ReactNode }) {
+  const body = useRef<HTMLDivElement>(null)
+  useEffect(() => (body.current ? keepNoticesInView(body.current) : undefined), [])
   return (
     <>
       <h2 id={titleId} className="shrink-0 border-b border-border px-4 py-3.5 text-label-lg font-semibold wrap-anywhere sm:px-6 sm:py-4" data-dialog-header="">
         {title}
       </h2>
       <div
+        ref={body}
         role="region"
         aria-labelledby={titleId}
         tabIndex={0}
