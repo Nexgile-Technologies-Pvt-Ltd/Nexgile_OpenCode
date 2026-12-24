@@ -1472,7 +1472,10 @@ is refused. The answer is the comment's `id` and `url`. Errors: `not_found`, `am
 Write. Proposes a change to a spec `document`; a person accepts or rejects it in the editor, and the document does not
 change until then. Input: `kind` (`insert`, `delete` or `replace`), `quote` (`exact`, the text to change or after which
 to insert, up to 2,000 characters, with `prefix` and `suffix` of up to 64 when it occurs more than once), `text` (the
-new text, up to 20,000 characters, for insert and replace), `note` (why), `requestId`. KB-4: instead of `quote`,
+new text, up to 20,000 characters, for insert and replace), `note` (why), `requestId`. A `text` that begins with a line break and a list item, a heading or, after an empty line, a
+paragraph becomes lines of its own after the block that holds the quote: a further criterion goes after the last item of
+its list and needs a number that the list does not have (`invalid_input` names the next free one). A `replace` of a whole paragraph
+or heading may have several blocks; one of a list item stays one line. KB-4: instead of `quote`,
 `at: "end"` with `kind: "insert"` adds `text` as whole blocks after the document's last block (new paragraphs, list
 items or sections: an entry appended to a note's log); it needs a text that makes at least one block, and one the
 document's kind allows (`invalid_input` otherwise). RPO-1: a `text` whose code links name a repository the project does

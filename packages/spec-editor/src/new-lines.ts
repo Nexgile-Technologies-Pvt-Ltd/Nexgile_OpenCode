@@ -1,0 +1,105 @@
+/**
+ * Where a text goes that a program suggests at a quote (`suggest_spec_change`) and that has lines of its own: a further
+ * criterion, a heading with its text, a list in place of a line of guidance. Written into the quoted text it would stand
+ * inside that line, and an accepted criterion would be no criterion (`proposeSuggestion`: a line break there is a soft
+ * one), so it is suggested as whole blocks beside the quoted one (`proposeBlockSuggestion`).
+ *
+ * A list is one block, and its items cannot be suggested one by one: a new item goes after the last one, with a number
+ * the list does not have yet, since the ID of a criterion or a task never changes.
+ */
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { atxHeading, FENCE_OPEN, indentOf, isBlank, isQuoteLine, listMarker, taskLine } from './lines.ts'
+import { N } from './nodes.ts'
+
+export type NewLinesPlace =
+  /** As whole blocks: those between `from` and `to` go, `markdown` is added at `to`. */
+  | { from: number; to: number; markdown: string }
+  /** It belongs into the quoted text as it is: it has no lines of its own, or the quote is in code or a table. */
+  | 'inline'
+  /** Its first line is indented under a list item, which has no place of its own. */
+  | { refused: 'under_item' }
+  /** The list has an item of this number; `next` is free. */
+  | { refused: 'number_taken'; number: number; next: number }
+  /** A replacement adds lines, and the quote is only a part of its block. */
+  | { refused: 'part_replaced' }
+
+const LISTS: readonly string[] = [N.specTaskList, N.bulletList, N.orderedList]
+const TEXTS: readonly string[] = [N.paragraph, N.heading]
+
+const startsBlock = (line: string): boolean => listMarker(line) !== undefined || atxHeading(line) !== undefined || isQuoteLine(line) || FENCE_OPEN.test(line) || line.startsWith('|')
+
+/** The lines of `text` from the first one with words, and whether they begin a block of their own after a line break. */
+function newLinesOf(text: string): { markdown: string; first: string } | null {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n')
+  if (!isBlank(lines[0]!)) return null
+  const at = lines.findIndex((line) => !isBlank(line))
+  if (at === -1) return null
+  // one line break before plain words is a soft one, as in the Markdown
+  if (at < 2 && !startsBlock(lines[at]!)) return null
+  return { markdown: `${lines.slice(at).join('\n').trimEnd()}\n`, first: lines[at]! }
+}
+
+/** Whether a replacement has a further line that begins a block. */
+const hasMoreBlocks = (text: string): boolean => {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n')
+  return lines.some((line, i) => i > 0 && !isBlank(line) && (startsBlock(line) || isBlank(lines[i - 1]!)))
+}
+
+/** Whether the text of a change has lines of its own, wherever it goes: only then is `newLinesPlace` worth asking. */
+export const hasNewLines = (kind: 'insert' | 'replace', text: string): boolean => (kind === 'insert' ? newLinesOf(text) !== null : hasMoreBlocks(text))
+
+const isPendingInsert = (node: ProseMirrorNode) => typeof node.attrs.suggestion === 'string' && node.attrs.suggestion.startsWith('insert:')
+
+/** The numbers of a list's items (`4.`) and tasks (`- [ ] 4. …`), without what is nested. */
+function numbersOf(list: ProseMirrorNode): number[] {
+  const out: number[] = []
+  list.forEach((item, _offset, index) => {
+    if (list.type.name === N.orderedList) out.push(Number(list.attrs.start ?? 1) + index)
+    else if (item.attrs.indent) return
+    else if (item.type.name === N.specTaskItem) out.push(Number.parseInt(String(item.attrs.id ?? ''), 10))
+    else if (/^\d/.test(String(item.attrs.marker ?? ''))) out.push(Number.parseInt(String(item.attrs.marker), 10))
+  })
+  return out.filter(Number.isInteger)
+}
+
+const numberOf = (line: string): number | null => {
+  const marker = listMarker(line)
+  if (marker?.ordered) return marker.start
+  const id = taskLine(line)?.id
+  return id && /^\d+$/.test(id) ? Number(id) : null
+}
+
+/** Where the text of an insert or a replacement goes whose quote was found at `from`..`to`. */
+export function newLinesPlace(doc: ProseMirrorNode, input: { kind: 'insert' | 'replace'; from: number; to: number; text: string }): NewLinesPlace {
+  const $to = doc.resolve(input.to)
+  if ($to.depth === 0 || $to.parent.type.spec.code) return 'inline'
+  const index = $to.index(0)
+  const block = doc.child(index)
+  const isList = LISTS.includes(block.type.name)
+  if (!isList && !TEXTS.includes(block.type.name)) return 'inline'
+  const start = $to.before(1)
+
+  if (input.kind === 'replace') {
+    // a quote of several lines is replaced by what the program wrote for all of them
+    if (!hasMoreBlocks(input.text) || doc.resolve(input.from).parent !== $to.parent || doc.textBetween(input.from, input.to, '\n', '\n').includes('\n')) return 'inline'
+    if (isList || input.from !== start + 1 || input.to !== start + block.nodeSize - 1) return { refused: 'part_replaced' }
+    // the words of a heading, quoted without its marks, stay a heading
+    const marks = block.type.name === N.heading && !input.text.split('\n').some((line) => atxHeading(line) !== undefined) ? `${'#'.repeat(Number(block.attrs.level ?? 1))} ` : ''
+    return { from: start, to: start + block.nodeSize, markdown: `${marks}${input.text.trim()}\n` }
+  }
+
+  const lines = newLinesOf(input.text)
+  if (!lines) return 'inline'
+  if (isList && indentOf(lines.first) >= 2) return { refused: 'under_item' }
+  // after what others suggested here already, so that two new criteria keep their order
+  let next = index + 1
+  let to = start + block.nodeSize
+  while (next < doc.childCount && isPendingInsert(doc.child(next))) to += doc.child(next++).nodeSize
+  const number = numberOf(lines.first)
+  if (number !== null) {
+    const taken: number[] = []
+    for (let i = index; i <= next && i < doc.childCount; i++) if (LISTS.includes(doc.child(i).type.name)) taken.push(...numbersOf(doc.child(i)))
+    if (taken.includes(number)) return { refused: 'number_taken', number, next: Math.max(...taken) + 1 }
+  }
+  return { from: to, to, markdown: lines.markdown }
+}

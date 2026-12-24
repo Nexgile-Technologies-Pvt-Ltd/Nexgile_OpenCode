@@ -76,6 +76,7 @@ export {
   type FrontMatterState,
 } from './front-matter.ts'
 export { isSafeHref, isSafeImageSrc } from './links.ts'
+export { hasNewLines, newLinesPlace, type NewLinesPlace } from './new-lines.ts'
 export { EMBED_MARKER, embedLine, isEmbedHref, parseEmbedLine, type EmbedAttrs } from './embeds.ts'
 export { isTableAlign, TABLE_ALIGNS, type TableAlign } from './tables.ts'
 export {

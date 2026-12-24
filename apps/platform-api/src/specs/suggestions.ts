@@ -66,6 +66,8 @@ import {
 } from '@nexgile/platform-client'
 import {
   decideSuggestion as decideMarks,
+  hasNewLines,
+  newLinesPlace,
   parseSpecMarkdown,
   proposeBlockSuggestion,
   proposeSuggestion,
@@ -74,6 +76,7 @@ import {
   suggestionsIn,
   SuggestionTargetError,
   type CollabDocAdapter,
+  type NewLinesPlace,
   type SpecAnchor,
   type SpecDocumentKind,
   type SpecQuote,
@@ -812,6 +815,48 @@ export async function createWrittenSuggestion(
   }
   const written = made as unknown as WrittenMarks
   return storeCreated(env, actor, orgId, doc, { id, ...written, kind: written.s.kind, ...(input.note !== undefined ? { note: input.note } : {}), ...(input.answersThreadId !== undefined ? { answersThreadId: input.answersThreadId } : {}) })
+}
+
+/** Thrown out of the change when the text belongs into the quoted line as it is. */
+class StaysInline extends Error {}
+
+/**
+ * A program's text with lines of its own at a quote (#1240): a further criterion, a heading with its text. It becomes
+ * whole blocks beside the quoted one (`newLinesPlace`), where `makeSuggestion` would write it into the quoted line.
+ * Answers the record, why it has no place, or `inline` when it is a text for `makeSuggestion`; nothing is written then.
+ */
+export async function suggestNewLines(
+  env: SuggestionsEnv,
+  actor: SuggestionActor,
+  orgId: string,
+  documentId: string,
+  input: { kind: 'insert' | 'replace'; quote: { exact: string; prefix?: string | undefined; suffix?: string | undefined }; text: string; note?: string; answersThreadId?: string | undefined; sources?: SuggestedSources | undefined; check?: AcceptedTextCheck | undefined },
+): Promise<MadeSuggestion | { skipped: BlockSuggestionSkip } | Extract<NewLinesPlace, { refused: string }> | 'inline'> {
+  const { kind, quote, text, ...rest } = input
+  checkCreateInput({ kind, anchor: { quote }, text })
+  if (!hasNewLines(kind, text)) return 'inline'
+  let refused: Extract<NewLinesPlace, { refused: string }> | null = null
+  try {
+    return await createWrittenSuggestion(env, actor, orgId, documentId, {
+      ...rest,
+      write: (live, adapter, documentKind) => {
+        const place = newLinesPlace(adapter.read(live, documentKind), { kind, ...resolveInputAnchor(adapter, live, documentKind, { quote }), text })
+        if (place === 'inline') throw new StaysInline()
+        if ('refused' in place) {
+          refused = place
+          throw new StaysInline()
+        }
+        return (tr, id) => {
+          const blocks = (parseSpecMarkdown(place.markdown, documentKind).doc.content ?? []).map((json) => tr.doc.type.schema.nodeFromJSON(json))
+          proposeBlockSuggestion(tr, { id, from: place.from, to: place.to, blocks })
+          return true
+        }
+      },
+    })
+  } catch (err) {
+    if (err instanceof StaysInline) return refused ?? 'inline'
+    throw err
+  }
 }
 
 /** A writer's suggestion: the marks are the editor's; this stores the record (idempotent per person). */

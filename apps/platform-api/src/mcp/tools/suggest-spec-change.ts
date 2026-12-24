@@ -24,6 +24,9 @@
  * written (`source_refused` with where the words stand); it is stored as a source is. On a feature document an id that
  * another rule had, and a text that leaves out the id of a rule that stays, answer `invalid_input` (rule-ids.ts).
  * RUL-2: `states` says which of the rules it concluded, with the reason, on a feature document (`namedConclusions`).
+ * #1240: an insert that begins on a new line with a list item, a heading or, after an empty line, anything is suggested as
+ * whole blocks after the quoted one, and a whole paragraph is replaced by several; elsewhere a text stays in its line. A
+ * number that the list has already answers `invalid_input` with the next free one.
  * RPO-1: text whose code links name a repository the project does not connect answers `invalid_input` with the
  * connected names, before anything is written.
  */
@@ -33,7 +36,7 @@ import { documentByteLimit } from '@nexgile/spec-editor'
 import { skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { unconnectedNamesIn, unconnectedSentence } from '../../specs/design-docs/proposal-links.ts'
 import type { SuggestedSources } from '../../specs/requirement-sources.ts'
-import { suggestionJson, createBlockSuggestion, makeSuggestion, type BlockSuggestionSkip } from '../../specs/suggestions.ts'
+import { suggestionJson, createBlockSuggestion, makeSuggestion, suggestNewLines, type BlockSuggestionSkip } from '../../specs/suggestions.ts'
 import { checkTurnWrite, withTurnWrite } from '../agent-turn.ts'
 import { checkTurnRules } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -86,6 +89,7 @@ export const suggestSpecChangeTool = defineSpecsTool(
     const ids = await suggestedRuleIds(deps, ctx, found.org.id, found.hit, input.text)
     const make = <T>(run: () => Promise<T>) =>
       refusingRuleIds(deps, found.org.id, found.hit.projectId, ids, () => withTurnWrite(deps, ctx, write, () => refusingSources(kept, () => answeringThread(answers, run))))
+    let ownLines = false
     const made =
       input.quote === undefined
         ? await make(() => appendAtEnd(deps, ctx, found.org.id, found.hit.id, input.text ?? '', input.note, answers, sources, ids))
@@ -95,8 +99,14 @@ export const suggestSpecChangeTool = defineSpecsTool(
             // AGT-2: a quote copied with its Markdown marks is looked for without them too (quote-forms.ts); a
             // replacement goes to the quote's level, an inserted text stays as written
             const forms = quoteForms(quote, input.kind === 'replace' ? input.text : undefined)
-            return firstFoundForm(forms.length > 0 ? forms : [{ quote }], (form) =>
-              makeSuggestion(
+            return firstFoundForm(forms.length > 0 ? forms : [{ quote }], async (form) => {
+              // #1240: a text with lines of its own (a further criterion) goes beside the quoted block, not into it
+              const asLines = input.kind === 'delete' || input.text === undefined ? 'inline' : await newLinesAt(deps, ctx, found.org.id, found.hit.id, { ...input, kind: input.kind, text: input.text }, form.quote, sources, ids)
+              if (asLines !== 'inline') {
+                ownLines = true
+                return asLines
+              }
+              return makeSuggestion(
                 suggestionsEnvOf(deps),
                 changeActorOf(ctx),
                 found.org.id,
@@ -111,12 +121,12 @@ export const suggestSpecChangeTool = defineSpecsTool(
                 sources,
                 undefined,
                 ids?.check,
-              ),
-            )
+              )
+            })
           })
     const s = suggestionJson(made.row)
     const url = `${documentUrl(deps, found.org.slug, where.projectKey, where.specSlug, found.hit.kind, found.hit.id, where.name)}?suggestion=${s.id}`
-    const what = input.quote === undefined ? 'an addition at the end' : `a change (${input.kind})`
+    const what = input.quote === undefined ? 'an addition at the end' : ownLines && input.kind === 'insert' ? 'new lines after the quoted passage' : `a change (${input.kind})`
     const resolves = s.answersThreadId ? `; accepting it resolves the comment thread ${s.answersThreadId}` : ''
     const said = [
       sources ? sourcesNote(made.sources, kept) : '',
@@ -148,6 +158,41 @@ export const suggestSpecChangeTool = defineSpecsTool(
     },
   },
 )
+
+const NO_PLACE = {
+  under_item: () =>
+    'a line indented under a list item cannot be added on its own: it would become part of the line of the item. Write it into the item with kind replace, or add an item of its own.',
+  number_taken: (p: { number: number; next: number }) =>
+    `the list has an item ${p.number} already, or one waits in another suggestion, and an item keeps its number. Number the new one ${p.next}: it goes after the last item.`,
+  part_replaced: () =>
+    'a replacement stays inside the quoted line, so its further lines would become part of that line. Replace the line alone, and add the new lines with kind insert in a call of their own.',
+}
+
+/** A change with lines of its own (`suggestNewLines`), or `inline` when it is not one. */
+async function newLinesAt(
+  deps: Parameters<typeof suggestionsEnvOf>[0],
+  ctx: Parameters<typeof changeActorOf>[0],
+  orgId: string,
+  documentId: string,
+  input: { kind: 'insert' | 'replace'; text: string; note: string; answersThread?: string | undefined },
+  quote: { exact: string; prefix?: string; suffix?: string },
+  sources: SuggestedSources | undefined,
+  ids: SuggestedRuleIds | null | undefined,
+) {
+  const out = await suggestNewLines(suggestionsEnvOf(deps), changeActorOf(ctx), orgId, documentId, {
+    kind: input.kind,
+    quote,
+    text: input.text,
+    note: input.note,
+    ...(input.answersThread !== undefined ? { answersThreadId: input.answersThread } : {}),
+    ...(sources ? { sources } : {}),
+    ...(ids ? { check: ids.check } : {}),
+  })
+  if (out === 'inline') return out
+  if ('refused' in out) throw new McpToolFailure('invalid_input', `text: ${out.refused === 'number_taken' ? NO_PLACE.number_taken(out) : NO_PLACE[out.refused]()} Nothing was suggested.`)
+  if ('skipped' in out) throw new McpToolFailure('invalid_input', out.skipped === 'misfit' || out.skipped === 'empty' || out.skipped === 'changed' ? SKIPPED[out.skipped] : 'New lines cannot be added at this passage. Nothing was suggested.')
+  return out
+}
 
 const SKIPPED: Record<BlockSuggestionSkip, string> = {
   changed: 'The document changed while the suggestion was written; read it again and retry.',

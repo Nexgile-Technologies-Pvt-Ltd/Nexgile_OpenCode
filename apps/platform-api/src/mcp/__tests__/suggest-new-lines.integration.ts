@@ -1,0 +1,77 @@
+/**
+ * #1240 against PostgreSQL: `suggest_spec_change` with a text that has lines of its own beside a quote, with a real turn.
+ * Once a person accepts it, a further criterion is a criterion of its own, and never words inside the one before it.
+ * Run by `bun run test:platform` with TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { parseRequirementsMd } from '@nexgile/spec-model/ears'
+import * as world from '../../specs/config-tables/__tests__/tables-world.ts'
+import { call, clear, closeWorld, good, newDoc, openWorld, orgPath, P, refusal, textOf, turnOf, type Doc, type ToolResult, type Turn } from '../../specs/config-tables/__tests__/tables-world.ts'
+import { startSuggestions, suggestionsEnv } from '../../specs/suggestions.ts'
+
+setDefaultTimeout(60_000)
+let stop: (() => void) | undefined
+beforeAll(async () => {
+  await openWorld('newlines')
+  stop = startSuggestions(suggestionsEnv(world.w.deps))
+}, 120_000)
+afterAll(async () => {
+  stop?.()
+  await closeWorld()
+}, 60_000)
+beforeEach(clear)
+
+async function writer(): Promise<Turn> {
+  const turn = await turnOf(P.editor)
+  const rules = await turn.call('read_skill', { project: 'SHO', skill: 'requirements-writing-rules' })
+  if (rules.isError) throw new Error(textOf(rules))
+  return turn
+}
+const LAST = 'WHEN case 3 is open THE SYSTEM SHALL close it within 14 days.'
+const suggest = (turn: Turn, doc: Doc, text: string, over: Record<string, unknown> = {}) => turn.call('suggest_spec_change', { document: doc.id, kind: 'insert', quote: { exact: LAST }, text, note: 'One more case', ...over })
+const accept = (r: ToolResult) => call(P.editor, 'POST', orgPath(`/suggestions/${r.structuredContent!.suggestion.id}/accept`))
+const markdownOf = async (doc: Doc) => ((await world.w.t.admin`select markdown from spec_documents where id = ${doc.id}`) as Array<{ markdown: string }>)[0]!.markdown
+const criteriaOf = async (doc: Doc) => parseRequirementsMd(await markdownOf(doc)).requirements[0]!.criteria.map((c) => c.id)
+
+describe('a text with lines of its own', () => {
+  test('a criterion after a quoted one is a criterion of its own once it is accepted', async () => {
+    const doc = await newDoc(3)
+    const made = await suggest(await writer(), doc, '\n\n4. WHEN a case is closed THE SYSTEM SHALL keep it for ever.\n\n   _Quality target: Keeping times_')
+    expect(textOf(made)).toContain('Suggested new lines after the quoted passage')
+    expect(await criteriaOf(doc)).toEqual(['1.1', '1.2', '1.3'])
+    good(await accept(made))
+    expect(await criteriaOf(doc)).toEqual(['1.1', '1.2', '1.3', '1.4'])
+    expect(await markdownOf(doc)).toContain(`3. ${LAST}\n\n4. WHEN a case is closed THE SYSTEM SHALL keep it for ever.\n\n   _Quality target: Keeping times_`)
+  })
+
+  test('a number that the list has is refused with the next free one, also when it only waits', async () => {
+    const doc = await newDoc(3)
+    const turn = await writer()
+    const taken = await suggest(turn, doc, '\n3. WHEN x THE SYSTEM SHALL y')
+    expect([refusal(taken), textOf(taken)]).toEqual(['invalid_input', expect.stringContaining('Number the new one 4')])
+    expect((await suggest(turn, doc, '\n4. WHEN x THE SYSTEM SHALL y')).isError).toBeFalsy()
+    const waiting = await suggest(turn, doc, '\n4. WHEN v THE SYSTEM SHALL w')
+    expect([refusal(waiting), textOf(waiting)]).toEqual(['invalid_input', expect.stringContaining('Number the new one 5')])
+  })
+
+  test('what has no place of its own is refused, and says how else', async () => {
+    const doc = await newDoc(3)
+    const turn = await writer()
+    const under = await suggest(turn, doc, '\n   - and tell the owner')
+    expect([refusal(under), textOf(under)]).toEqual(['invalid_input', expect.stringContaining('indented under a list item')])
+    const two = await suggest(turn, doc, 'WHEN case 3 is open THE SYSTEM SHALL close it within 7 days.\n4. WHEN x THE SYSTEM SHALL y', { kind: 'replace' })
+    expect([refusal(two), textOf(two)]).toEqual(['invalid_input', expect.stringContaining('a replacement stays inside the quoted line')])
+    expect((await world.w.t.admin`select id from spec_suggestions where document_id = ${doc.id}`).length).toBe(0)
+  })
+
+  test('words that go on in the quoted line stay in it, and a passage that is not there is refused as before', async () => {
+    const doc = await newDoc(3)
+    const turn = await writer()
+    const words = await suggest(turn, doc, ' It tells the owner.')
+    expect(textOf(words)).toContain('Suggested a change (insert)')
+    good(await accept(words))
+    expect(await markdownOf(doc)).toContain(`${LAST} It tells the owner.`)
+    expect(refusal(await suggest(turn, doc, '\n4. WHEN x THE SYSTEM SHALL y', { quote: { exact: 'not there' } }))).toBe('anchor_not_found')
+    expect(refusal(await suggest(turn, doc, '\n4. WHEN x THE SYSTEM SHALL y', { quote: { exact: 'is open THE SYSTEM SHALL close it' } }))).toBe('anchor_ambiguous')
+  })
+})

@@ -1586,8 +1586,8 @@ function readHasEvidence(v: { states?: z.infer<typeof NamedRuleStates>; evidence
 
 /**
  * KB-4: `at: 'end'` adds the text as new blocks (paragraphs, list items, headings) after the document's last block,
- * without a quote: an insert at a quote stays inside the quoted text's block (a line break there is a soft one), so an
- * entry appended to a log is written this way.
+ * without a quote. An insert at a quote stays inside the quoted text's block, unless it begins on a new line with a block
+ * of its own (#1240): then it goes after that block.
  */
 const SuggestSpecChangeInput = z
   .strictObject({
@@ -1605,8 +1605,8 @@ const SuggestSpecChangeInput = z
     at: z
       .literal('end')
       .optional()
-      .describe('end, with kind insert and no quote: text is Markdown added as new paragraphs, list items or sections after the last block of the document'),
-    text: z.string().max(SPECS_MCP_LIMITS.suggestionTextChars).optional().describe('The new text (insert and replace)'),
+      .describe('end, with kind insert and no quote: text is Markdown added as new blocks after the last one'),
+    text: z.string().max(SPECS_MCP_LIMITS.suggestionTextChars).optional().describe('The new text (insert and replace); one that begins with a line break adds lines, such as a further criterion'),
     note: Note.describe('Why the change is needed'),
     answersThread: Id.optional().describe(
       'The id of an open comment thread on this document (list_document_comments) that this change answers, such as a drift comment it fixes: when a person accepts the suggestion, the thread is resolved with a note naming it',

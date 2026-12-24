@@ -20746,7 +20746,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "at": {
           "const": "end",
-          "description": "end, with kind insert and no quote: text is Markdown added as new paragraphs, list items or sections after the last block of the document",
+          "description": "end, with kind insert and no quote: text is Markdown added as new blocks after the last one",
           "type": "string",
         },
         "document": {
@@ -20998,7 +20998,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "array",
         },
         "text": {
-          "description": "The new text (insert and replace)",
+          "description": "The new text (insert and replace); one that begins with a line break adds lines, such as a further criterion",
           "maxLength": 20000,
           "type": "string",
         },
