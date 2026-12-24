@@ -7,8 +7,9 @@ import { describe, expect, test } from 'bun:test'
 import { parseSpecMarkdown, serializeSpecDoc, specSchema } from '@nexgile/spec-editor'
 import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
 import { newFeatureMarkdown } from '@nexgile/spec-model/features'
-import { EditorState, TextSelection } from '@tiptap/pm/state'
-import { atEndOfHint, typeOverHint } from '../hints'
+import { Slice } from '@tiptap/pm/model'
+import { EditorState, TextSelection, type Plugin, type Transaction } from '@tiptap/pm/state'
+import { atEndOfHint, SpecHints, typeOverHint } from '../hints'
 
 const schema = specSchema('feature')
 const stateOf = (markdown: string): EditorState => EditorState.create({ schema, doc: schema.nodeFromJSON(parseSpecMarkdown(markdown, 'feature').doc) })
@@ -64,5 +65,45 @@ describe('what is written in place of a hint', () => {
     expect(typeOverHint(state, note.to, note.to, 'x')).toBeNull()
     const asked = state.apply(state.tr.setSelection(TextSelection.create(state.doc, note.from)).setStoredMarks([schema.marks.italic!.create()]))
     expect(typeOverHint(asked, note.from, note.from, 'x')).toBeNull()
+  })
+
+  /** The plugin's handlers with a view that has a state and no page. */
+  const handlers = () => (SpecHints.config.addProseMirrorPlugins!.call({ editor: { isEditable: true } } as never) as Plugin[])[0]!.props as unknown as {
+    transformPastedText(text: string, plain: boolean, view: unknown): string
+    transformPasted(slice: Slice, view: unknown, plain: boolean): Slice
+    handleDOMEvents: { compositionstart(view: unknown): boolean }
+  }
+
+  test('a paste that was read as text is plain over a hint, once; one with formats keeps them', () => {
+    const state = stateOf('## Overview\n\n_Who uses it._\n\nThis is _his own_ text.\n')
+    const hint = placeOf(state, 'Who uses it.')
+    const view = { state: select(state, hint.from, hint.to) }
+    // As ProseMirror reads text without HTML: in the format of the place it goes to. It says `plain` only with Shift.
+    const inItalics = new Slice(state.schema.nodes.paragraph!.create(null, schema.text('All year.', [schema.marks.italic!.create()])).content, 0, 0)
+    const marksOf = (slice: Slice) => slice.content.firstChild!.marks.map(mark => mark.type.name)
+    const { transformPasted, transformPastedText } = handlers()
+    expect(transformPastedText('All year.', false, view)).toBe('All year.')
+    expect(marksOf(transformPasted(inItalics, view, false))).toEqual([])
+    // The next one came with HTML.
+    expect(marksOf(transformPasted(inItalics, view, false))).toEqual(['italic'])
+    // Not over a hint: the text keeps the format of its place.
+    const own = placeOf(state, 'This is')
+    transformPastedText('All year.', false, view)
+    expect(marksOf(transformPasted(inItalics, { state: select(state, own.from, own.to) }, false))).toEqual(['italic'])
+  })
+
+  test('before an input method composes over a hint, the hint is gone and no format is left for the text', () => {
+    let state = stateOf('## Overview\n\n_Who uses it._\n\n_Guests_ book.\n')
+    const view = { get state() { return state }, dispatch: (tr: Transaction) => void (state = state.apply(tr)) }
+    const { from, to } = placeOf(state, 'Who uses it.')
+    state = select(state, from, to)
+    expect(handlers().handleDOMEvents.compositionstart(view)).toBe(false)
+    expect(state.storedMarks).toEqual([])
+    expect(serializeSpecDoc(state.apply(state.tr.insertText('東京')).doc)).toContain('\n東京\n')
+    // Text that is not all in italics is left to the editor.
+    const own = placeOf(state, 'Guests')
+    state = select(state, own.from, own.to)
+    handlers().handleDOMEvents.compositionstart(view)
+    expect([state.storedMarks, state.doc.textContent.includes('Guests book.')]).toEqual([null, true])
   })
 })

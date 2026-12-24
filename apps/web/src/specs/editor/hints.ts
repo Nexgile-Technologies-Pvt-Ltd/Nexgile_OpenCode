@@ -59,6 +59,9 @@ export const SpecHints = Extension.create({
   name: 'specHints',
   addProseMirrorPlugins() {
     const editor = this.editor
+    // Whether ProseMirror read the paste that comes next as text (it says so of a paste with Shift alone, not of a
+    // clipboard without HTML): the text then has the format of the place it goes to.
+    let readAsText = false
     return [
       new Plugin({
         key: new PluginKey('specHints'),
@@ -69,15 +72,24 @@ export const SpecHints = Extension.create({
             if (tr) view.dispatch(tr)
             return tr !== null
           },
+          transformPastedText(text) {
+            readAsText = true
+            return text
+          },
           transformPasted(slice, view, plain) {
             const { from, to } = view.state.selection
-            return plain && replacesHint(view.state, from, to) ? withoutItalics(slice) : slice
+            const asText = plain || readAsText
+            readAsText = false
+            return asText && replacesHint(view.state, from, to) ? withoutItalics(slice) : slice
           },
           handleDOMEvents: {
             compositionstart(view) {
-              const { from, to, empty } = view.state.selection
-              // what is composed is written into the page, beside whatever stands there: the hint goes first
-              if (editor.isEditable && !empty && !isSuggesting(view.state) && replacesHint(view.state, from, to)) view.dispatch(view.state.tr.deleteSelection())
+              const { state } = view
+              const { from, to, empty } = state.selection
+              if (!editor.isEditable || isSuggesting(state) || state.storedMarks || !replacesHint(state, from, to)) return false
+              // What is composed is written into the page in the format the browser last had there. So the hint goes first,
+              // and "no format" is stored, for which ProseMirror gives the caret a place of its own outside the italics.
+              view.dispatch((empty ? state.tr : state.tr.deleteSelection()).setStoredMarks([]))
               return false
             },
           },
