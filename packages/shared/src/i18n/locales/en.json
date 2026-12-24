@@ -6206,6 +6206,7 @@
   "settings.output.copied_other": "Copied {{count}} lines",
   "settings.output.copy": "Copy",
   "settings.output.description": "Logs from MCP servers and hooks. Export them as a debug zip for a bug report.",
+  "settings.output.description_cloudWorkspace": "Logs from MCP servers and hooks. Copy them for a bug report.",
   "settings.output.emptyHooks": "No hook runs yet. Each automation and hook run is logged here.",
   "settings.output.emptyMcp": "No MCP server logs yet. Lines appear here when a session connects an MCP server.",
   "settings.output.exportFailed": "Could not export logs",

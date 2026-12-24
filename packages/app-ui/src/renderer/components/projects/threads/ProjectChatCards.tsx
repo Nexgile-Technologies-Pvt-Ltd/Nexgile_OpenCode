@@ -461,7 +461,7 @@ export function SetupCardView({ card, decisions, onAction }: CardProps<SetupCard
                 </div>
                 {item.thread && <div className="text-label-sm text-secondary line-clamp-3 whitespace-pre-wrap"><TextWithCode text={item.thread.task} /></div>}
                 {item.schedule && <div className="text-label-sm text-secondary">{item.schedule.name}</div>}
-                {summary && <div className={cn('text-label-sm text-secondary break-all', (item.command || item.lines) && 'font-mono')}>{summary}</div>}
+                {summary && <div className={cn('text-label-sm text-secondary', item.command || item.lines ? 'font-mono break-all' : 'break-words')}>{summary}</div>}
                 {item.kind === 'setup_command' && <div className="text-label-sm text-tertiary">{t('threads.cards.setup.setupNote')}</div>}
                 {item.kind === 'run_command' && <div className="text-label-sm text-tertiary">{t('threads.cards.setup.runNote')}</div>}
                 {item.kind === 'worktree_include' && item.folder && <div className="text-label-sm text-tertiary">{t('threads.cards.setup.includeIn', { folder: item.folder })}</div>}

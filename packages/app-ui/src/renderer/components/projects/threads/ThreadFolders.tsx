@@ -34,7 +34,7 @@ export function ThreadFolderRequest({ thread, workspaceId, projectSlug }: { thre
       <div className="flex min-w-0 items-start gap-1.5">
         <FolderLock className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <div className="break-all font-medium">{t(request.access === 'change' ? 'threads.folders.askChange' : 'threads.folders.askRead', { path: request.path })}</div>
+          <div className="break-words font-medium">{t(request.access === 'change' ? 'threads.folders.askChange' : 'threads.folders.askRead', { path: request.path })}</div>
           {request.reason && <div className="whitespace-pre-wrap text-secondary" data-testid="thread-folder-request-reason">{request.reason}</div>}
           <div className="text-label-sm text-tertiary" data-testid="thread-folder-request-facts">
             {t(request.inProject ? 'threads.folders.inProject' : 'threads.folders.notInProject')}
@@ -136,7 +136,7 @@ export function FolderAnswerLine({ entry }: { entry: Extract<ProjectChatEntry, {
   return (
     <li className="ml-4 flex min-w-0 items-center gap-1.5 px-1 py-0.5 text-label-sm text-secondary" data-chat-kind="folder-answer" data-thread-id={entry.threadId} data-access={access}>
       <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-      <span className="break-all">{t(`threads.folders.answered.${access}`, { folder: entry.folder ?? '' })}</span>
+      <span className="break-words">{t(`threads.folders.answered.${access}`, { folder: entry.folder ?? '' })}</span>
     </li>
   )
 }
