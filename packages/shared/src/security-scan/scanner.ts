@@ -17,6 +17,7 @@ import { createHash } from 'crypto';
 import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync, readdirSync, readlinkSync } from 'fs';
 import { basename, dirname, extname, isAbsolute, join, normalize, relative, resolve, sep } from 'path';
 import { asStringList, readPluginManifest, readPluginMarkdownFile, readPluginMcpServers, listPluginSourceFolders } from '../plugins/manifest.ts';
+import { loadPluginFolderHooks } from '../plugins/hooks.ts';
 import type { PluginMcpServerEntry } from '../plugins/types.ts';
 import { CONTENT_RULES, PACKAGE_RUNNERS, SHELL_COMMANDS, type ContentRule } from './rules.ts';
 import {
@@ -58,14 +59,17 @@ function emptyCounts(): Record<ScanSeverity, number> {
   return { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
 }
 
+/** So many hooks of a plugin are listed one by one; a sentence says how many more there are */
+const MAX_HOOK_FINDINGS = 20;
+
 /** Shorten and make hidden characters visible */
-function excerptOf(text: string): string {
+function excerptOf(text: string, max = 160): string {
   const visible = text
     .replace(/[\u{E0000}-\u{E007F}]/gu, c => `<U+${c.codePointAt(0)!.toString(16).toUpperCase()}>`)
     .replace(/[​-‍⁠-⁤﻿‪-‮⁦-⁩]/g, c => `<U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}>`)
     .replace(/\s+/g, ' ')
     .trim();
-  return visible.length > 160 ? `${visible.slice(0, 157)}...` : visible;
+  return visible.length > max ? `${visible.slice(0, max - 3)}...` : visible;
 }
 
 function lineAt(text: string, index: number): number {
@@ -440,13 +444,20 @@ function scanStructure(root: string, options: ScanOptions): ScanFinding[] {
     || existsSync(join(root, 'hooks', 'hooks.json'))
     || readRawManifestHas(root, manifestFile, 'hooks');
   if (hooksDeclared) {
-    findings.push({
-      rule: 'plugin.hooks',
-      severity: 'medium',
-      category: 'hooks',
-      file: existsSync(join(root, 'hooks')) ? 'hooks' : manifestFile ?? '.',
-      message: 'Defines hooks: shell commands meant to run automatically. Nexgile does not run them, but other tools that read this plugin may.',
-    });
+    // Installed plugins' hooks run (plugins/hooks.ts), so the person must see each one before they say yes
+    const { hooks } = loadPluginFolderHooks(root, basename(root), root);
+    const base = { rule: 'plugin.hooks', severity: 'medium', category: 'hooks', file: existsSync(join(root, 'hooks')) ? 'hooks' : manifestFile ?? '.' } as const;
+    if (hooks.length === 0) findings.push({ ...base, message: 'Defines hooks, but none that Nexgile can read or run.' });
+    for (const { hook } of hooks.slice(0, MAX_HOOK_FINDINGS)) {
+      findings.push({
+        ...base,
+        message: 'Defines a hook: Nexgile runs it by itself during tasks, without asking, while the plugin is on.',
+        excerpt: excerptOf(hook.description ?? `${hook.event}: ${hook.command ?? hook.type}`, 500),
+      });
+    }
+    if (hooks.length > MAX_HOOK_FINDINGS) {
+      findings.push({ ...base, message: `Defines ${hooks.length - MAX_HOOK_FINDINGS} more hooks that Nexgile runs by itself.` });
+    }
   }
   return findings;
 }
