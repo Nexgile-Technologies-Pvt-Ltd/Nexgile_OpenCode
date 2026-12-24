@@ -27555,7 +27555,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "additionalProperties": false,
               "properties": {
                 "documents": {
-                  "description": "Each feature and design document the run's features name, and its overview, once, as the state spells it",
+                  "description": "Each product and steering document the run proposed, each feature and design document its features name, and its overview, once, as the state spells it",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -27578,7 +27578,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     ],
                     "type": "object",
                   },
-                  "maxItems": 101,
+                  "maxItems": 106,
                   "type": "array",
                 },
                 "report": {
@@ -28601,7 +28601,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "additionalProperties": false,
               "properties": {
                 "documents": {
-                  "description": "Each feature and design document the run's features name, and its overview, once, as the state spells it",
+                  "description": "Each product and steering document the run proposed, each feature and design document its features name, and its overview, once, as the state spells it",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -28624,7 +28624,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     ],
                     "type": "object",
                   },
-                  "maxItems": 101,
+                  "maxItems": 106,
                   "type": "array",
                 },
                 "report": {
