@@ -33,7 +33,8 @@ import { permissionsConfigCache, type PermissionsContext } from '../permissions-
 import { evaluateApiEndpointPolicy } from '../source-policy.ts';
 import { expandToolPaths, runPreToolUseChecks, type PreToolUseCheckResult, type PreToolUseInput } from './pre-tool-use.ts';
 import { protectedPathReason } from './always-ask.ts';
-import { isAutoModePaused, reviewWithAutoMode, type AutoModeHost } from './auto-mode-review.ts';
+import { isAutoModePaused, reviewWithAutoMode, sendsBackForLength, type AutoModeHost } from './auto-mode-review.ts';
+import { AUTO_MODE_ACTION_MAX_CHARS } from '../auto-mode/index.ts';
 import { destructiveGit, installsSoftware } from '../auto-mode/never-auto.ts';
 import { ownBranchPushCommands, type ThreadOwnBranches } from '../../threads/approvals.ts';
 import { isComputerUseToolName } from '../../computer-use/types.ts';
@@ -430,6 +431,15 @@ export async function applyGuardedModeCheck(
   if (getPermissionModeDiagnostics(ctx.sessionId).permissionMode !== 'guarded') return runPreToolUseChecks(ctx);
 
   if (review.outcome === 'allow') return result;
+  // Like the chained push above: the agent can say it another way at once, a person may be hours away
+  if (review.outcome === 'no_verdict' && review.tooLarge && call.promptType === 'bash' && sendsBackForLength(ctx.sessionId, call.command)) {
+    ctx.onDebug?.(`Auto mode: ${ctx.toolName} sent back (too large to check automatically)`);
+    return {
+      type: 'block',
+      reason: `Nothing of this command ran: it is ${call.command.length} characters long, and auto mode checks at most ${AUTO_MODE_ACTION_MAX_CHARS}. `
+        + 'Change or write files with the Edit and Write tools instead of a script in the command, and run the rest as commands of their own. When it cannot be said shorter, send the same command again: the user is asked to approve it then.',
+    };
+  }
   if (review.outcome === 'no_verdict') return leave('unchecked', `${RISK_LABELS.unchecked}: ${review.why}`);
   return {
     type: 'block',

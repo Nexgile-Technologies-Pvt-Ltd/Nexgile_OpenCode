@@ -156,6 +156,23 @@ describe('applyGuardedModeCheck (Auto: Claude Code auto mode, Cowork Automatical
     expect(await applyGuardedModeCheck(allow, buildCtx(), guardOf(reviewerOf(() => Promise.reject(new Error('offline')))))).toMatchObject({ type: 'prompt', autoModeRisk: 'unchecked' });
   });
 
+  // Found in #1122: in a cloud run DeepSeek changed four files with one script of 19,000 characters, and the run waited for a person
+  it('sends a command too long for the check back once, with another way to do it; the same again is for the person', async () => {
+    const asked: string[] = [];
+    const guard = guardOf(reviewerOf(ALLOW, asked));
+    const long = (n: number) => ctx('Bash', { command: `python3 - <<'PY'\n${`print(${n})\n`.repeat(2_000)}PY` });
+    const first = await applyGuardedModeCheck(allow, long(1), guard);
+    expect(first.type).toBe('block');
+    expect(first.type === 'block' && first.reason).toMatch(/^Nothing of this command ran: it is \d+ characters long, and auto mode checks at most 8000\. .*Edit and Write tools/);
+    expect(await applyGuardedModeCheck(allow, long(1), guard)).toMatchObject({ type: 'prompt', promptType: 'bash', autoModeRisk: 'unchecked' });
+    // no end of new ones, and it never counts as a block of the reviewer's
+    for (let n = 2; n <= 10; n++) expect((await applyGuardedModeCheck(allow, long(n), guard)).type).toBe('block');
+    expect((await applyGuardedModeCheck(allow, long(11), guard)).type).toBe('prompt');
+    expect([asked, isAutoModePaused(SESSION)]).toEqual([[], false]);
+    // a long file outside the project is no command to say another way
+    expect((await applyGuardedModeCheck(allow, ctx('Write', { file_path: '/repo/.git/config', content: 'x\n'.repeat(5_000) }), guard)).type).toBe('prompt');
+  });
+
   it('refuses instead of asking when nobody is watching (automations, task runs)', async () => {
     expect((await applyGuardedModeCheck(allow, buildCtx(), guardOf(null, false))).type).toBe('block');
   });

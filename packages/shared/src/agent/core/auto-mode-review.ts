@@ -48,7 +48,8 @@ export interface AutoModeHost {
 export type AutoModeReview =
   | { outcome: 'allow'; verdict: AutoModeVerdict }
   | { outcome: 'block'; verdict: AutoModeVerdict; paused: boolean }
-  | { outcome: 'no_verdict'; why: string };
+  /** `tooLarge`: the call is longer than a review reads, so no reviewer was asked. */
+  | { outcome: 'no_verdict'; why: string; tooLarge?: true };
 
 // One controller per chat: its block counts and its pause
 const controllers = new Map<string, AutoModeController>();
@@ -72,8 +73,25 @@ export function resumeAutoMode(sessionId: string): void {
   controllers.get(sessionId)?.resume();
 }
 
+/** How many commands of one chat are sent back for their length before the person is asked each time. */
+const SENT_BACK_MAX = 10;
+const sentBack = new Map<string, Set<string>>();
+
+/**
+ * Whether a command too long for a review goes back to the agent instead of to the person: once for each command, so an agent
+ * that cannot say it shorter sends it again and the person decides. Nobody reads 19,000 characters before they press Approve,
+ * and in a cloud run nobody is there to press it.
+ */
+export function sendsBackForLength(sessionId: string, command: string): boolean {
+  const before = sentBack.get(sessionId) ?? new Set<string>();
+  if (before.has(command) || before.size >= SENT_BACK_MAX) return false;
+  sentBack.set(sessionId, before.add(command));
+  return true;
+}
+
 export function forgetAutoMode(sessionId: string): void {
   controllers.delete(sessionId);
+  sentBack.delete(sessionId);
 }
 
 function describeCall(call: GuardedModeCall, input: Record<string, unknown>): { tool: string; description: string; command?: string; change?: { removed: string; added: string } } {
@@ -119,7 +137,7 @@ export async function reviewWithAutoMode(
       action: describeCall(call, input),
       facts: host.facts(),
     });
-    if (reviewInput === undefined) return { outcome: 'no_verdict', why: 'too large to check automatically' };
+    if (reviewInput === undefined) return { outcome: 'no_verdict', why: 'too large to check automatically', tooLarge: true };
     const started = Date.now();
     const result = await classifyWithModel(
       (system, prompt, abort) => host.ask(system, prompt, abort),
