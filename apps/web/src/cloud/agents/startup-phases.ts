@@ -22,6 +22,7 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { CloudRepositoryStatus, CloudWorkspaceStatus, TrustSummary } from '@nexgile/shared/protocol'
 import type { Workspace, WorkspaceState } from '@nexgile/platform-client'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
+import { shownState } from './state-labels'
 import type { AgentsClient } from './workspaces-store'
 
 export const STARTUP_POLL_MS = 2_000
@@ -96,7 +97,7 @@ const PLATFORM_OF: Record<WorkspaceState, PlatformPhase> = {
 
 export function platformPhaseOf(ws: Pick<Workspace, 'state' | 'desiredState'>): PlatformPhase {
   if (ws.desiredState === 'deleted') return 'gone'
-  return PLATFORM_OF[ws.state] ?? 'starting'
+  return PLATFORM_OF[shownState(ws)] ?? 'starting'
 }
 
 /** A checkout still waiting for trust: ready, not trusted. */
@@ -184,6 +185,16 @@ export class WorkspaceStartup {
   /** Reads the workspace now, then every 2 s until it is running, stopped, failed or gone. */
   start(): Promise<void> {
     return this.poll()
+  }
+
+  /**
+   * The workspace as the page's connector read it: opening a stopped workspace starts it, after this view read it as
+   * stopped and stopped reading.
+   */
+  seen(workspace: Workspace): void {
+    if (this.disposed || workspace.id !== this.deps.workspaceId) return
+    this.applyWorkspace(workspace)
+    this.plan()
   }
 
   /** WEB-05's runner connection, once open (null when it closes). */
@@ -290,6 +301,9 @@ export class WorkspaceStartup {
   }
 
   private applyWorkspace(workspace: Workspace): void {
+    // An answer that was on its way while a newer one came
+    const shown = this.snapshot.workspace
+    if (shown && Date.parse(workspace.stateChangedAt) < Date.parse(shown.stateChangedAt)) return
     this.deps.onWorkspace?.(workspace)
     const platform = platformPhaseOf(workspace)
     this.set({ workspace, platform })

@@ -175,6 +175,25 @@ describe('platform phase', () => {
     expect(model.getSnapshot().platform).toBe('running')
   })
 
+  test('opening a stopped workspace starts it: what the page hears of it shows, and polling resumes', async () => {
+    const at = (state: WorkspaceState, seconds: number) => inState(state, { stateChangedAt: new Date(Date.UTC(2026, 11, 24, 8, 0, seconds)).toISOString() })
+    const { model, timers, p } = startup([at('stopped', 0), at('starting', 1), at('running', 9)])
+    await model.start()
+    expect(model.getSnapshot().platform).toBe('stopped')
+    expect(timers.planned()).toEqual([])
+    model.seen(at('starting', 1))
+    expect(model.getSnapshot().platform).toBe('starting')
+    // the answer to Stop or an older read that comes late does not take it back
+    model.seen(at('stopped', 0))
+    expect(model.getSnapshot().platform).toBe('starting')
+    await timers.advance(STARTUP_POLL_MS * 2)
+    expect(model.getSnapshot().platform).toBe('running')
+    expect(p.calls.map(c => c.id)).toEqual(['workspaces.get', 'workspaces.get', 'workspaces.get'])
+    // another workspace's answer is not this view's
+    model.seen({ ...at('failed', 20), id: IDS.acme })
+    expect(model.getSnapshot().platform).toBe('running')
+  })
+
   test('stopped offers Start; deleting, deleted or desired deleted is gone', () => {
     expect(platformPhaseOf({ state: 'stopped', desiredState: 'stopped' })).toBe('stopped')
     expect(platformPhaseOf({ state: 'stopping', desiredState: 'stopped' })).toBe('starting')

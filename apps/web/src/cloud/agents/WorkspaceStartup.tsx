@@ -11,6 +11,7 @@
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, FolderGit2, GitFork, LoaderCircle, Power, ShieldCheck } from 'lucide-react'
+import type { Workspace } from '@nexgile/platform-client'
 import type { CloudRepositoryStatus, TrustSummary } from '@nexgile/shared/protocol'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
@@ -47,6 +48,8 @@ export interface WorkspaceStartupProps {
    * refusals show, until the person presses Start or Try again here.
    */
   startProblem?: AgentsProblem | null
+  /** The workspace as the page's connector last read it: opening a stopped one starts it. */
+  seen?: Workspace | null
   client?: AgentsClient
   crash?: StartupBreadcrumbs
   /** For tests: the clock of the elapsed time. */
@@ -230,7 +233,7 @@ function RepositoryRow({ repo, syncing, onSync }: { repo: CloudRepositoryStatus;
   )
 }
 
-export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, onOpen, onReady, onRunning, goesBack = false, startProblem = null, client = platformClient, crash = webCrashReporter, now = Date.now }: WorkspaceStartupProps) {
+export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, onOpen, onReady, onRunning, goesBack = false, startProblem = null, seen = null, client = platformClient, crash = webCrashReporter, now = Date.now }: WorkspaceStartupProps) {
   const { t } = useTranslation()
   const id = useId()
   const [model] = useState(() => new StartupModel({ client, orgId, workspaceId, now, crash, onWorkspace: ws => workspacesStoreFor(orgId).upsert(ws) }))
@@ -247,6 +250,10 @@ export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, o
     void model.start()
     return () => model.dispose()
   }, [model])
+
+  useEffect(() => {
+    if (seen) model.seen(seen)
+  }, [model, seen])
 
   useEffect(() => {
     void model.attachRunner(runner)

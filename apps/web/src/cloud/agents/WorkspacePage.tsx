@@ -414,7 +414,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
               {t('cloud.workspace.startup.allWorkspaces')}
             </a>
             {disabled && <Notice>{t('web.flags.disabled')}</Notice>}
-            <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} workspaceId={workspaceId} runner={startupRunner} onOpen={openApp} onReady={backTo ? goBack : openApp} goesBack={backTo !== null} startProblem={atCapacity ? CAPACITY_PROBLEM : null} />
+            <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} workspaceId={workspaceId} runner={startupRunner} onOpen={openApp} onReady={backTo ? goBack : openApp} goesBack={backTo !== null} startProblem={atCapacity ? CAPACITY_PROBLEM : null} seen={workspace} />
           </div>
         )}
       </ShellFrame>
