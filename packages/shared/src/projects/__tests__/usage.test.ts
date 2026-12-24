@@ -11,6 +11,7 @@ import {
   costLimitProblem,
   costLimitRefusal,
   formatUsd,
+  hasNoPrice,
   isCostLimitReached,
   summarizeProjectUsage,
   usageDay,
@@ -81,6 +82,21 @@ describe('summarizeProjectUsage', () => {
     // Newest day first.
     expect(summary.byDay.map(r => [r.key, +r.costUsd.toFixed(2)])).toEqual([[usageDay(day2), 0.4], [usageDay(day1), 0.1]])
     expect(summary.limitUsd).toBe(1)
+  })
+
+  it('names what a model without a known price used, which no limit stops', () => {
+    const summary = summarizeProjectUsage({
+      sessions: [{ id: 's1', name: 'Draft', costUsd: 0, outputTokens: 30 }, { id: 's2', name: 'Review', costUsd: 0.2, outputTokens: 20 }, { id: 's3', name: 'Idle', costUsd: 0, outputTokens: 0 }],
+      records: [
+        record({ sessionId: 's1', model: 'our-own-model', inputTokens: 90_000, outputTokens: 30 }),
+        record({ sessionId: 's2', model: 'opus', costUsd: 0.2, inputTokens: 500, outputTokens: 20 }),
+      ],
+      limitUsd: 25,
+    })
+    expect(summary.byModel.filter(hasNoPrice).map(r => r.key)).toEqual(['our-own-model'])
+    // The session is listed with what it used, not left out as if it had used nothing
+    expect(summary.bySession.map(r => [r.label, hasNoPrice(r)])).toEqual([['Review', false], ['Draft', true]])
+    expect(summary.reached).toBe(false)
   })
 
   it('reaches the limit once the spend is at or over it', () => {

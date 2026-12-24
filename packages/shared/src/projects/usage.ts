@@ -70,7 +70,7 @@ export interface ProjectUsageSummary {
   turns: number
   /** The earliest ledger record (ms), when there is one. */
   since?: number
-  /** Sessions with any spend, the most expensive first. */
+  /** Sessions that used a model, the most expensive first. */
   bySession: ProjectUsageRow[]
   /** Ledger spend per model, the most expensive first. */
   byModel: ProjectUsageRow[]
@@ -129,6 +129,16 @@ function addTo(rows: Map<string, ProjectUsageRow>, key: string, r: ProjectUsageR
   rows.set(key, row)
 }
 
+const usedTokens = (row: { inputTokens: number; outputTokens: number } | undefined): boolean => !!row && row.inputTokens + row.outputTokens > 0
+
+/**
+ * Whether what was used has no known price: tokens, and a cost of nothing. A model at an address of one's own (an
+ * OpenAI-compatible one, a gateway) is in no price list. "$0.00" would read as free, and no cost limit can stop it.
+ */
+export function hasNoPrice(row: { costUsd: number; inputTokens: number; outputTokens: number }): boolean {
+  return row.costUsd === 0 && usedTokens(row)
+}
+
 /** The Usage section's numbers, from the project's sessions and its ledger. */
 export function summarizeProjectUsage(input: {
   sessions: readonly ProjectUsageSession[]
@@ -158,7 +168,7 @@ export function summarizeProjectUsage(input: {
   }
 
   const bySession: ProjectUsageRow[] = sessions
-    .filter(s => s.costUsd > 0)
+    .filter(s => s.costUsd > 0 || usedTokens(ledgerBySession.get(s.id)))
     .map(s => {
       const ledger = ledgerBySession.get(s.id)
       return {

@@ -20,6 +20,7 @@ import type { LoadedProject } from '@nexgile/shared/projects/types'
 import {
   PROJECT_COST_LIMIT_MAX_USD,
   costLimitProblem,
+  hasNoPrice,
   type ProjectUsageRow,
   type ProjectUsageSummary,
 } from '@nexgile/shared/projects/usage'
@@ -107,6 +108,7 @@ export function ProjectUsageSection({ workspaceId, project }: ProjectUsageSectio
   }, [workspaceId, project.config.slug, load, t, usd])
 
   const reached = usage?.reached ?? false
+  const unpriced = (usage?.byModel ?? []).filter(row => row.key && hasNoPrice(row)).map(row => row.key)
 
   return (
     <Info_Section
@@ -179,6 +181,11 @@ export function ProjectUsageSection({ workspaceId, project }: ProjectUsageSectio
               {usage.turns > 0 && (
                 <div className="text-label-sm text-tertiary tabular-nums">
                   {t('projectUsage.tokens', { count: usage.turns, in: count(usage.inputTokens), out: count(usage.outputTokens) })}
+                </div>
+              )}
+              {unpriced.length > 0 && (
+                <div className="text-label-sm text-tertiary" data-testid="project-usage-unpriced">
+                  {t('projectUsage.unpriced', { models: unpriced.join(', ') })}
                 </div>
               )}
               {usage.notBrokenDownUsd > 0 && (
@@ -268,7 +275,7 @@ function Breakdown({
           {shown.map(row => (
             <tr key={row.key || '-'}>
               <td className="truncate py-1.5 pr-3 text-foreground">{renderKey(row)}</td>
-              <td className="py-1.5 text-right tabular-nums text-foreground">{usd(row.costUsd)}</td>
+              <td className="py-1.5 text-right tabular-nums text-foreground">{hasNoPrice(row) ? t('projectUsage.noPrice') : usd(row.costUsd)}</td>
               <td className="py-1.5 text-right tabular-nums text-secondary">
                 {t('projectUsage.tokensCell', { in: count(row.inputTokens), out: count(row.outputTokens) })}
               </td>

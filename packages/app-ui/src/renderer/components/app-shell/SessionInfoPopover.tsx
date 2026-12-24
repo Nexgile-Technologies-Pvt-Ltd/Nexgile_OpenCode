@@ -5,6 +5,7 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } from 
 import { Input } from '@/components/ui/input'
 import { useAppShellContext, useSession } from '@/context/AppShellContext'
 import { cn } from '@/lib/utils'
+import { hasNoPrice } from '@nexgile/shared/projects/usage'
 import type { SessionUsageBreakdown } from '@nexgile/shared/protocol'
 import { SessionFilesSection } from '../right-sidebar/SessionFilesSection'
 
@@ -202,7 +203,9 @@ function SessionUsageSection({ sessionId }: { sessionId: string }) {
               <td className="py-0.5 text-right tabular-nums text-secondary">
                 {t('chat.usage.tokens', { input: formatCount(row.inputTokens), output: formatCount(row.outputTokens) })}
               </td>
-              <td className="w-16 py-0.5 text-right tabular-nums text-secondary">${row.costUsd.toFixed(row.costUsd > 0 && row.costUsd < 0.01 ? 4 : 2)}</td>
+              <td className="w-16 py-0.5 text-right tabular-nums text-secondary">
+                {hasNoPrice(row) ? t('projectUsage.noPrice') : `$${row.costUsd.toFixed(row.costUsd > 0 && row.costUsd < 0.01 ? 4 : 2)}`}
+              </td>
             </tr>
           ))}
         </tbody>
