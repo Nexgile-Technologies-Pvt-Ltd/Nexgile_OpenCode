@@ -72,7 +72,8 @@ and 10 MB. The guide [export-api-logs.md](export-api-logs.md) has the queries fo
    earlier import is replaced.
 
 A path such as `/shop/v2/orders/4711` is the route `GET /orders/{id}` when `/shop/v2` stands in the contract's `servers`, or under **In front of
-the routes**. Nexgile proposes the latter when it finds many more routes with it.
+the routes**. Nexgile proposes the latter when it finds many more routes with it. A path in other capitals (`/catalog/Brands` for
+`/catalog/brands`) counts as the same route, because many servers answer both.
 
 **The next import under the same name continues the log.** One whose days hold those of an earlier import takes its place. So import every
 month under one name, also when your system keeps only 30 days.

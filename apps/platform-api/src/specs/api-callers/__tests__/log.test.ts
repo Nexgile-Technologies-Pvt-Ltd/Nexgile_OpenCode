@@ -182,6 +182,36 @@ describe('routes of a log', () => {
     ['-', 'GET', null],
   ])('%s (%s) is %s', (cell, method, want) => expect(match(cell, method)).toBe(want))
 
+  // ASP.NET answers `catalogBrands` and `catalogbrands` alike: a call left out would make the route look as if nobody called it
+  test('an address in other capitals is the same route, unless one is written exactly so', () => {
+    const catalog = apiSurface('a/api/c.yaml', `openapi: 3.0.1
+info: {title: Catalog, version: "1"}
+servers: [{url: https://shop.example.test/Shop/V2}]
+paths:
+  /api/Catalog/items: {get: {}}
+  /api/Catalog/items/by: {get: {}}
+  /api/Catalog/items/{id}: {get: {parameters: [{name: id, in: path, schema: {type: integer}}]}}
+  /api/Catalog/items/{id}/pic: {get: {parameters: [{name: id, in: path, schema: {type: integer}}]}}
+  /api/Tags/{name}: {get: {}}
+  /api/tags/Top: {get: {}}
+`)!
+    const routes = new RouteTable(catalog.routes)
+    const key = (cell: string) => prefixesOf(catalog.servers, undefined).filter((p) => p.length === 0 || /shop/i.test(cell)).map((p) => routes.match(loggedRoute(cell, 'GET')!, p.length)).find((r) => r !== null) ?? null
+    expect(key('/api/catalog/Items')).toBe('GET /api/Catalog/items')
+    expect(key('/API/CATALOG/ITEMS/17/PIC')).toBe('GET /api/Catalog/items/{}/pic')
+    // `By` is no number: it is the word of the other route
+    expect(key('/api/Catalog/items/By')).toBe('GET /api/Catalog/items/by')
+    expect(key('/api/catalog/items/{ID}')).toBe('GET /api/Catalog/items/{}')
+    // a number that somebody replaced by a word of their own is still the only route left
+    expect(key('/api/Catalog/items/XXXX')).toBe('GET /api/Catalog/items/{}')
+    // a parameter that takes any text, with its words as they are written, wins over a word in other capitals
+    expect(key('/api/Tags/top')).toBe('GET /api/Tags/{}')
+    expect(key('/api/tags/Top')).toBe('GET /api/tags/Top')
+    const got = read(['route,method,consumer,last_seen', '/shop/v2/api/catalog/items,GET,Shop,2026-12-01', '/Shop/V2/api/Catalog/items,GET,Shop,2026-12-02', '/api/catalog/brands,GET,Shop,2026-12-02'], {}, catalog)
+    expect(got.callers).toEqual([{ route: 'GET /api/Catalog/items', caller: 'Shop', calls: null, lastSeen: '2026-12-02' }])
+    expect(got.unmatched).toEqual([{ route: 'GET /api/catalog/brands', rows: 1 }])
+  })
+
   test('the channels of an AsyncAPI contract by their address', () => {
     const events = apiSurface('a/api/e.yaml', 'asyncapi: 2.6.0\ninfo: {title: E, version: "1"}\nchannels: {"orders.{shop}.created": {subscribe: {message: {payload: {type: object}}}}}\n')!
     const got = read(['route,consumer,last_seen', 'orders.berlin.created,Mailer,2026-12-01', 'sends orders.{shop}.created,Search,2026-12-02', 'orders.created,Mailer,2026-12-02'], {}, events)

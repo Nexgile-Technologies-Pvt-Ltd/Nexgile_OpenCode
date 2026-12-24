@@ -1,7 +1,7 @@
 /**
  * The rows of a log's summary as callers of an API's routes (IMP-4). A log has routes as the gateway knows them
  * (`/orders/{id}`, `/orders/:id`) or addresses as they were called (`/v1/orders/8157?expand=lines`): both are matched to the
- * routes of the contract, by method and by segments, the more words the better. What fits no route is counted, and shown to
+ * routes of the contract, by method and by segments, the more words the better, and without regard to capitals. What fits no route is counted, and shown to
  * the person who imports, without its values. Pure.
  */
 import { API_CALLER_LIMITS, type API_LOG_DATES, type ApiLogColumns } from '@nexgile/platform-client'
@@ -70,8 +70,13 @@ export function readCount(text: string): number | null {
 
 interface Template {
   key: string
-  segments: Array<string | null>
+  /** A word of the path, or what its parameter takes. */
+  segments: Array<Word | 'anything' | 'number'>
   words: number
+}
+interface Word {
+  exact: string
+  folded: string
 }
 /** A parameter as gateways and servers write it. */
 const PARAMETER = /^(?:\{.*\}|:[\w-]+|<.*>|\*+|\$\{?.*\}?)$/
@@ -123,8 +128,12 @@ export class RouteTable {
         this.channels.push({ key: route.key, pattern: new RegExp(`^${pattern}$`), direction: route.id.split(' ', 1)[0]! })
         continue
       }
-      const segments = segmentsOf(route.path).map((s) => (/\{[^{}]*\}/.test(s) ? null : s))
-      const template = { key: route.key, segments, words: segments.filter((s) => s !== null).length }
+      const segments = segmentsOf(route.path).map((s) => {
+        const parameter = /\{([^{}]*)\}/.exec(s)
+        if (parameter) return s === parameter[0] && route.numbers?.includes(parameter[1]!) ? 'number' : 'anything'
+        return { exact: s, folded: s.toLowerCase() }
+      })
+      const template = { key: route.key, segments, words: segments.filter((s) => typeof s === 'object').length }
       const lengths = this.byMethod.get(route.method) ?? new Map<number, Template[]>()
       this.byMethod.set(route.method, lengths)
       lengths.set(segments.length, [...(lengths.get(segments.length) ?? []), template])
@@ -135,11 +144,15 @@ export class RouteTable {
   match(route: LoggedRoute, drop = 0): string | null {
     if (this.channels.length > 0) return this.channel(route)
     const segments = route.segments.slice(drop)
+    const folded = segments.map((s) => s.toLowerCase())
     const methods = route.method === null ? [...this.byMethod.keys()] : [route.method]
     const found = methods.flatMap((method) => {
-      let best: Template | null = null
-      for (const t of this.byMethod.get(method)?.get(segments.length) ?? []) if ((best === null || t.words > best.words) && t.segments.every((want, i) => fits(want, segments[i]!))) best = t
-      return best ? [best.key] : []
+      let best: { template: Template; fit: Fit } | null = null
+      for (const template of this.byMethod.get(method)?.get(segments.length) ?? []) {
+        const fit = fitOf(template, segments, folded)
+        if (fit !== null && (best === null || fit > best.fit || (fit === best.fit && template.words > best.template.words))) best = { template, fit }
+      }
+      return best ? [best.template.key] : []
     })
     return found.length === 1 ? found[0]! : null
   }
@@ -152,8 +165,27 @@ export class RouteTable {
   }
 }
 
-/** A route's word is there as a word; its parameter takes anything. */
-const fits = (want: string | null, has: string): boolean => want === null || (want === has && !PARAMETER.test(has)) || isMasked(want, has)
+/**
+ * How well an address fits a route, the higher the better: its words are there as they are written; they are there in other
+ * capitals, which many servers take for the same route (ASP.NET, IIS); a word stands where the route takes a number, as `items/by`
+ * for `items/{id}`, which is no more than the only one left.
+ */
+const FIT = { exact: 2, folded: 1, notANumber: 0 } as const
+type Fit = (typeof FIT)[keyof typeof FIT]
+
+function fitOf(template: Template, segments: readonly string[], folded: readonly string[]): Fit | null {
+  let fit: Fit = FIT.exact
+  for (const [i, want] of template.segments.entries()) {
+    const has = segments[i]!
+    if (want === 'anything') continue
+    if (want === 'number') {
+      if (!/\d/.test(has) && !PARAMETER.test(has)) fit = FIT.notANumber
+    } else if (isMasked(want.exact, has)) continue
+    else if (want.folded !== folded[i] || PARAMETER.test(has)) return null
+    else if (want.exact !== has) fit = Math.min(fit, FIT.folded) as Fit
+  }
+  return fit
+}
 
 /** The `2` of `/api/2/orders`, where the query that made the table replaced every number by `{id}`. */
 const isMasked = (want: string, has: string): boolean => /^\d+$/.test(want) && PARAMETER.test(has)
@@ -164,7 +196,7 @@ export const prefixesOf = (servers: readonly string[], given: string | undefined
     .map(segmentsOf)
     .filter((p, i, all) => all.findIndex((q) => q.join('/') === p.join('/')) === i)
 
-const startsWith = (segments: readonly string[], prefix: readonly string[]) => prefix.length <= segments.length && prefix.every((p, i) => p === '*' || p === segments[i] || isMasked(p, segments[i]!))
+const startsWith = (segments: readonly string[], prefix: readonly string[]) => prefix.length <= segments.length && prefix.every((p, i) => p === '*' || p.toLowerCase() === segments[i]!.toLowerCase() || isMasked(p, segments[i]!))
 
 /** A value in an address that nobody needs to see: a number, an id, anything with an @. */
 const VALUE = /\d|@|%|^.{33,}$/
@@ -240,7 +272,11 @@ export function readLogRows(table: LogTable, columns: ApiLogColumns, api: { rout
   if (given.prefix === undefined && !isChannel && best.matched * MORE_WITH_PREFIX < rows.length) {
     const starts = new Map<string, number>()
     for (const { route, rows: n } of written.values())
-      for (let drop = 1; drop <= Math.min(PREFIX_SEGMENTS, route.segments.length - 1); drop++) if (routes.match(route, drop)) starts.set(route.segments.slice(0, drop).join('/'), (starts.get(route.segments.slice(0, drop).join('/')) ?? 0) + n)
+      for (let drop = 1; drop <= Math.min(PREFIX_SEGMENTS, route.segments.length - 1); drop++) {
+        if (routes.match(route, drop) === null) continue
+        const start = route.segments.slice(0, drop).join('/')
+        starts.set(start, (starts.get(start) ?? 0) + n)
+      }
     const [likely] = [...starts].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)
     if (likely) {
       const more = matchAll([likely[0].split('/'), ...known])

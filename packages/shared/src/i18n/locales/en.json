@@ -9004,7 +9004,7 @@
   "specs.apiCallers.import.guide": "Queries for common gateways and log systems (opens in a new tab)",
   "specs.apiCallers.import.help": "A table with one row for each route and caller: the route, who calls it, how many calls there were and the day of the last one. A log with one row for each call works too.",
   "specs.apiCallers.import.holds": "{{routes}} with {{callers}} would be imported.",
-  "specs.apiCallers.import.imported": "{{routes}} with {{callers}} are imported.",
+  "specs.apiCallers.import.imported": "Imported: {{routes}} with {{callers}}.",
   "specs.apiCallers.import.importing": "Importing…",
   "specs.apiCallers.import.leftOutHint": "Check the columns of the route, the caller and the last call. A day is written such as 2026-12-23, 23.12.2026 or 23/Dec/2026.",
   "specs.apiCallers.import.leftOut_one": "{{rows}} row is left out: it has no route, no caller or no day that can be read.",
