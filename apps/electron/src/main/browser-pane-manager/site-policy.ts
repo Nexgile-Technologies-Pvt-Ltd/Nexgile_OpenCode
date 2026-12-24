@@ -31,7 +31,7 @@ import {
   type SitePolicyDecision,
 } from '@nexgile/shared/config/browser-site-policy'
 import { getBrowserSitePolicy } from '@nexgile/shared/config/storage'
-import { browserProjectFilePath, browserProjectSiteRules, listBrowserProjectApprovals } from '@nexgile/shared/config/browser-project-approval'
+import { browserProjectFilePaths, browserProjectSiteRules, listBrowserProjectApprovals } from '@nexgile/shared/config/browser-project-approval'
 import { statSync } from 'node:fs'
 import type { BrowserInstance } from './types'
 import { mainLog } from '../logger'
@@ -86,7 +86,7 @@ function fileStamp(path: string): string {
 export function getProjectSitePolicy(this: BrowserPaneManager, folder: string | null): CompiledSitePolicy {
   const base = this.getCompiledSitePolicy()
   if (!folder) return base
-  const stamp = `${fileStamp(browserProjectFilePath(folder))}|${JSON.stringify(listBrowserProjectApprovals())}|${this.sitePolicyGeneration}`
+  const stamp = `${browserProjectFilePaths(folder).map(fileStamp).join('|')}|${JSON.stringify(listBrowserProjectApprovals())}|${this.sitePolicyGeneration}`
   const cached = this.projectSitePolicies.get(folder)
   if (cached && cached.stamp === stamp) return cached.policy
   let policy = base

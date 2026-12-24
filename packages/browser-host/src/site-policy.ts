@@ -53,7 +53,7 @@ export async function storedSitePolicySource(configDir: string): Promise<SitePol
     settingsStamp: () => fileStamp(configFile),
     projectRules: (folder) => approval.browserProjectSiteRules(folder),
     // The approvals live in config.json, so its stamp covers them
-    projectStamp: (folder) => `${fileStamp(approval.browserProjectFilePath(folder))}|${fileStamp(configFile)}`,
+    projectStamp: (folder) => `${approval.browserProjectFilePaths(folder).map(fileStamp).join('|')}|${fileStamp(configFile)}`,
   }
 }
 

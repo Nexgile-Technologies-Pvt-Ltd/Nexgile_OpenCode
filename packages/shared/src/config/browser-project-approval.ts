@@ -8,6 +8,9 @@
  * Approvals live in config.json (`browserProjectApprovals`), a protected path the agent cannot
  * edit without asking: one record per folder with the sha256 of the parsed file (key order and
  * formatting are not a change, any value is). A changed file is not used until approved again.
+ *
+ * A thread works in a worktree, a folder nobody approves anything for: the file and the approval of the checkout it was
+ * made from apply there, unless the worktree's own file says something else (then that content has to be approved).
  */
 
 import { createHash } from 'node:crypto'
@@ -28,6 +31,7 @@ import {
   type ParsedBrowserProjectFile,
 } from './browser-project-file.ts'
 import { isFolderTrusted, normalizeFolderPath } from './trusted-folders.ts'
+import { checkoutFolderOf } from './worktree-checkout.ts'
 import { loadStoredConfig, saveConfig } from './storage/config-file.ts'
 
 export interface BrowserProjectApproval {
@@ -83,7 +87,23 @@ export function computeBrowserProjectDigest(parsed: ParsedBrowserProjectFile): s
   return createHash('sha256').update(canonicalJson(parsed.raw)).digest('hex')
 }
 
+/** The files that decide what applies in `folder`: its own, and for a thread's worktree the checkout's too. */
+export function browserProjectFilePaths(folder: string): string[] {
+  const checkout = checkoutFolderOf(folder)
+  return [folder, ...(checkout ? [checkout] : [])].map(browserProjectFilePath)
+}
+
 export function readBrowserProjectFile(folder: string): BrowserProjectFileRead {
+  const own = readFileIn(folder)
+  const checkout = checkoutFolderOf(folder)
+  if (!checkout) return own
+  const theirs = readFileIn(checkout)
+  if (!theirs.exists) return own
+  // The same content (or none, when the file is not in the worktree's branch): the checkout's, with its saved sign-ins
+  return !own.exists || (own.digest !== undefined && own.digest === theirs.digest) ? theirs : own
+}
+
+function readFileIn(folder: string): BrowserProjectFileRead {
   const normalized = normalizeFolderPath(folder)
   const path = browserProjectFilePath(normalized)
   const { exists, text, error } = readCapped(path)
@@ -108,7 +128,9 @@ export function browserProjectApprovalState(read: BrowserProjectFileRead): Brows
   if (!read.exists) return 'none'
   if (!read.digest) return 'not-applicable'
   if (!isFolderTrusted(read.folder)) return 'folder-untrusted'
-  const record = listBrowserProjectApprovals().find((a) => sameFolder(a.folder, read.folder))
+  const approvals = listBrowserProjectApprovals()
+  const checkout = checkoutFolderOf(read.folder)
+  const record = approvals.find((a) => sameFolder(a.folder, read.folder)) ?? (checkout ? approvals.find((a) => sameFolder(a.folder, checkout)) : undefined)
   if (!record) return 'untrusted'
   return record.digest === read.digest ? 'trusted' : 'stale'
 }

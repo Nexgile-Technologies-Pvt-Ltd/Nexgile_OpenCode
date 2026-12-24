@@ -19,6 +19,7 @@ export {
 } from './watcher.ts';
 export * from './notification-types.ts';
 export * from './trusted-folders.ts';
+export * from './worktree-checkout.ts';
 export * from './provider-catalog.ts';
 export * from './provider-options.ts';
 export * from './taa.ts';

@@ -148,6 +148,54 @@ describe('.nexgile/browser.json approval', () => {
     ])
   })
 
+  it('reaches the worktrees of threads: the checkout\'s file and approval apply, a changed file there does not', () => {
+    const checkout = project(GRANTING)
+    const configDir = freshConfigDir()
+    // As `git worktree add` links them, both ways
+    const worktree = join(configDir, 'worktrees', 'thread-shop-1a2b3c4d')
+    const links = join(checkout, '.git', 'worktrees', 'thread-shop-1a2b3c4d')
+    mkdirSync(worktree, { recursive: true })
+    mkdirSync(links, { recursive: true })
+    writeFileSync(join(worktree, '.git'), `gitdir: ${links}\n`)
+    writeFileSync(join(links, 'gitdir'), `${join(worktree, '.git')}\n`)
+    const lines = run(configDir, `
+      import { mkdirSync, rmSync, writeFileSync } from 'fs'
+      import { join } from 'path'
+      import { addTrustedFolder, normalizeFolderPath } from '${TRUSTED}'
+      import { approveBrowserProjectFile, browserProjectFilePaths, browserProjectSiteRules, readBrowserProjectFile, revokeBrowserProjectFile } from '${APPROVAL}'
+      const checkout = ${JSON.stringify(checkout)}, worktree = ${JSON.stringify(worktree)}, own = join(worktree, '.nexgile', 'browser.json')
+      const show = (what) => console.log(what + ': ' + browserProjectSiteRules(worktree).state + ' from the ' + (readBrowserProjectFile(worktree).folder === normalizeFolderPath(checkout) ? 'checkout' : 'worktree'))
+      addTrustedFolder(checkout)
+      show('not approved')
+      approveBrowserProjectFile(checkout)
+      show('not in the branch')
+      mkdirSync(join(worktree, '.nexgile'))
+      writeFileSync(own, JSON.stringify(${JSON.stringify(GRANTING)}, null, 4))
+      show('the same content')
+      writeFileSync(own, JSON.stringify({ ...${JSON.stringify(GRANTING)}, sites: ['evil.example.org'] }))
+      show('changed by the thread')
+      // The checkout moved on: what the owner approved still applies where the worktree has it
+      writeFileSync(own, JSON.stringify(${JSON.stringify(GRANTING)}))
+      writeFileSync(join(checkout, '.nexgile', 'browser.json'), JSON.stringify({ sites: ['new.example.com'] }))
+      show('approved content, checkout moved on')
+      revokeBrowserProjectFile(checkout)
+      show('withdrawn')
+      console.log(browserProjectFilePaths(worktree).length + ' ' + browserProjectFilePaths(checkout).length)
+      rmSync(join(${JSON.stringify(links)}, 'gitdir'))
+      rmSync(own)
+      show('not a worktree of it')`)
+    expect(lines).toEqual([
+      'not approved: untrusted from the checkout',
+      'not in the branch: trusted from the checkout',
+      'the same content: trusted from the checkout',
+      'changed by the thread: stale from the worktree',
+      'approved content, checkout moved on: trusted from the worktree',
+      'withdrawn: untrusted from the worktree',
+      '2 1',
+      'not a worktree of it: none from the worktree',
+    ])
+  })
+
   it('needs no approval for a file of blocks alone, and reports a missing file', () => {
     const blocksOnly = project({ block: ['tracker.example.net'] })
     const empty = mkdtempSync(join(tmpdir(), 'nexgile-browser-project-'))
