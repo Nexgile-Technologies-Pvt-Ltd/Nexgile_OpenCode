@@ -81,7 +81,7 @@ import { isKnowledgeImageType, versionsToPrune } from './limits.ts'
 import { ownerRefOf } from './object-ref.ts'
 import { droppedCorrections, hasCorrections, pagesOf, savePages } from './page-store.ts'
 import { forgetParts, keepParts, partsKept } from './part-store.ts'
-import { addFindings, countsOf, judgePersonalData, lookedFor, parseDecision, parseFindings, type PersonalDataDecision, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
+import { addFindings, countsOf, judgePersonalData, lookedFor, parseDecision, parseFindings, type PersonalDataDecision, personalDataOn, personalDataPolicy, reasonsOf } from './personal-data/policy.ts'
 import { hideInQuotes, refuseVersion, removeEarlierUndecided, setPersonalData } from './personal-data/store.ts'
 import { isTranscribed, releaseRecordings } from './recordings/store.ts'
 import { createPurgeHandler } from './purge.ts'
@@ -697,7 +697,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
         let clear = false
         if (policy && found && !left) {
           const verdict = judgePersonalData(policy, found, { person: row!.personalDataAsk, decision })
-          if (verdict.do === 'refuse') return finishRefused(found)
+          if (verdict.do === 'refuse') return finishRefused(found, reasonsOf(verdict, found))
           // what was to be hidden is still there: a person hears so, and nobody else can decide
           if (hidden && verdict.do !== 'store') {
             const stopped = row!.personalDataAsk ? await unhidden(found, 'not_hidden') : await finishRefused(found)
@@ -794,14 +794,14 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
       return finished('held', { kinds: found.map((f) => f.kind), chars: 0, chunks: 0 })
     }
 
-    /** DSI-6: the policy refuses the file, and its bytes go. */
-    async function finishRefused(found: readonly PersonalDataFinding[]): Promise<IngestOutcome> {
+    /** DSI-6: the policy refuses the file, and its bytes go. The row names what it was refused for. */
+    async function finishRefused(found: readonly PersonalDataFinding[], reasons = found): Promise<IngestOutcome> {
       let gone: string[] = []
       const done = await db.withOrg(
         orgId,
         async (tx) => {
           if (!(await settle(tx))) return false
-          gone = await refuseVersion(tx, d.objects, { fileId, version }, found)
+          gone = await refuseVersion(tx, d.objects, { fileId, version }, reasons)
           await recordFound(tx, 'refused', found)
           return true
         },

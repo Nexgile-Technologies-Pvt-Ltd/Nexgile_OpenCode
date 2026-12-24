@@ -416,9 +416,11 @@ describe("the organisation's policy", () => {
   })
 
   test('refuse: the file is refused and its bytes are gone, and no call stores it', async () => {
-    await setPolicy({ email: 'refuse' })
+    await setPolicy({ email: 'refuse', phone: 'mask' })
     const r = await read('refused.csv', text(CSV), 'text/csv')
     expect(r.outcome).toEqual(['refused'])
+    // the row names the kind that is refused, and not those that would only be hidden or asked about
+    expect((await w.call(P.editor, 'GET', file(r.fileId))).body.file.personalData.found.map((f: { kind: string }) => f.kind)).toEqual(['email'])
     expect((await w.call(P.editor, 'GET', file(r.fileId))).body.file).toMatchObject({ status: 'refused', refused: { rule: 'personal_data' }, personalData: { state: 'refused' } })
     expect((await stored(r.fileId)).map((v) => [v.objectId, v.state])).toEqual([[null, 'refused']])
     expect(await gone(r.objectId)).toBe(true)

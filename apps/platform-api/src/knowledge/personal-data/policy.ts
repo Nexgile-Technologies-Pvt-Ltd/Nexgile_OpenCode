@@ -74,6 +74,12 @@ export function judgePersonalData(policy: PersonalDataPolicy, findings: readonly
   return opts.person ? { do: 'hold' } : { do: 'refuse', kinds: kindsOf(ask) }
 }
 
+/** Of the findings, those for which a file is refused: a kind that would only be hidden, or that nobody looks for, is not the reason. */
+export function reasonsOf(verdict: PersonalDataVerdict, findings: readonly PersonalDataFinding[]): PersonalDataFinding[] {
+  const kinds = verdict.do === 'refuse' ? verdict.kinds : verdict.do === 'hide' ? verdict.hide : null
+  return kinds ? findings.filter((f) => kinds.includes(f.kind)) : [...findings]
+}
+
 /** Findings in two texts as one list; where in the text they are is known for neither. */
 export function addFindings(a: readonly PersonalDataFinding[], b: readonly PersonalDataFinding[]): PersonalDataFinding[] {
   if (b.length === 0) return [...a]

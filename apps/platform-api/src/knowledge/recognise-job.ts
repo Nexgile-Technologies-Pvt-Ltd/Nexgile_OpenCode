@@ -37,7 +37,7 @@ import { isKnowledgeImageType } from './limits.ts'
 import { failWaiting, pagesOf, savePageRead } from './page-store.ts'
 import { readOriginal, type Originals } from './originals.ts'
 import { fileNow, pagesNow, storePages, type FileNow } from './page-text.ts'
-import { countsOf, judgePersonalData, lookedFor, parseDecision, personalDataOn, personalDataPolicy, type PersonalDataVerdict } from './personal-data/policy.ts'
+import { countsOf, judgePersonalData, lookedFor, parseDecision, personalDataOn, personalDataPolicy, reasonsOf, type PersonalDataVerdict } from './personal-data/policy.ts'
 import { listFound, refuseVersion, setPersonalData } from './personal-data/store.ts'
 import { enqueueRecognise, INGEST_MAX_ATTEMPTS, RECOGNISE_JOB } from './queue.ts'
 import { HARD_TO_READ_BELOW, PAGES_PER_REQUEST, type PageResult, type RecognisedPage } from './recognise/pages.ts'
@@ -186,7 +186,7 @@ export function createRecogniseHandler(deps: RecogniseDeps | (() => RecogniseDep
             const verdict = await verdictOf(tx, now, found)
             if (verdict && verdict.do !== 'store' && !isOld) {
               if (verdict.do !== 'hold') {
-                purge = await refuseFor(tx, found)
+                purge = await refuseFor(tx, reasonsOf(verdict, found))
                 return 'refused'
               }
               asks = true
@@ -268,7 +268,7 @@ export function createRecogniseHandler(deps: RecogniseDeps | (() => RecogniseDep
         await listFound(tx, d.auditSink, at, found, RECOGNISE_JOB)
         return { do: 'store', found }
       }
-      if (verdict.do !== 'hold') return { do: 'refuse', found }
+      if (verdict.do !== 'hold') return { do: 'refuse', found: reasonsOf(verdict, found) }
       await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${at.fileId} and org_id = ${orgId}`
       await tx.named('knowledge.recognise.held')`update knowledge_files set status = 'held', updated_at = now() where id = ${at.fileId} and org_id = ${orgId}`
       await setPersonalData(tx, at, { state: 'held', found, decision: null, by: null })
