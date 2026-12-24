@@ -78,6 +78,11 @@ export async function runSessionMiniCompletion(
   }
 }
 
+/** What the caller says of the call itself: how to stop it, and how long it may take. */
+function queryOptions({ signal, timeoutMs }: { signal?: AbortSignal; timeoutMs?: number }): { signal?: AbortSignal; timeoutMs?: number } | undefined {
+  return signal || timeoutMs ? { ...(signal ? { signal } : {}), ...(timeoutMs ? { timeoutMs } : {}) } : undefined
+}
+
 /**
  * THR-06: one plain request on the session's model connection, for a check of the session's work
  * (Verify threads, Second opinion). The model is the one chosen for prompt hooks in Settings → AI:
@@ -86,7 +91,7 @@ export async function runSessionMiniCompletion(
 export async function askSessionModel(
   this: SessionManager,
   sessionId: string,
-  request: { systemPrompt: string; prompt: string; signal?: AbortSignal; purpose?: string },
+  request: { systemPrompt: string; prompt: string; signal?: AbortSignal; purpose?: string; timeoutMs?: number },
 ): Promise<string> {
   const managed = this.sessions.get(sessionId)
   if (!managed) throw new Error('Session not found')
@@ -101,6 +106,7 @@ export async function askSessionModel(
       maxTokens: SIDE_REQUEST_MAX_TOKENS,
       workspaceRootPath: managed.workspace.rootPath,
       ...(request.signal ? { signal: request.signal } : {}),
+      ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}),
     })
   }
   const mini = await acquireSessionMiniAgent(managed, request.purpose ?? 'thread-check')
@@ -109,7 +115,7 @@ export async function askSessionModel(
     const model = getHookModel() === 'session' ? managed.model : undefined
     const result = await mini.agent.queryLlm(
       { prompt: request.prompt, systemPrompt: request.systemPrompt, ...(model ? { model } : {}), maxTokens: SIDE_REQUEST_MAX_TOKENS },
-      request.signal ? { signal: request.signal } : undefined,
+      queryOptions(request),
     )
     return result.text
   } finally {
@@ -147,7 +153,7 @@ export async function askHookProfile(request: HookProfileRequest): Promise<strin
     await agent.postInit()
     const result = await agent.queryLlm(
       { prompt: request.prompt, systemPrompt: request.systemPrompt, ...(model ? { model } : {}), maxTokens: request.maxTokens ?? SIDE_REQUEST_MAX_TOKENS },
-      request.signal ? { signal: request.signal } : undefined,
+      queryOptions(request),
     )
     return result.text
   } finally {

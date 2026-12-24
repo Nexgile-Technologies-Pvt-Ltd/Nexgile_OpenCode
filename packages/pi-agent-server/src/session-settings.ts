@@ -21,7 +21,7 @@
  * and tools for its sessions, so none of that is wanted.
  */
 import { SettingsManager } from '@earendil-works/pi-coding-agent';
-import { LLM_QUERY_TIMEOUT_MS } from '../../shared/src/agent/llm-tool.ts';
+import { LLM_QUERY_CLEANUP_MS, LLM_QUERY_TIMEOUT_MS } from '../../shared/src/agent/llm-tool.ts';
 
 type PiSettings = NonNullable<Parameters<typeof SettingsManager.inMemory>[0]>;
 
@@ -32,7 +32,7 @@ export type CraftPiSessionPurpose = 'main' | 'ephemeral';
  * targeted result and the host can clear its pending request before its own
  * deadline fires.
  */
-export const NEXGILE_PI_EPHEMERAL_QUERY_DEADLINE_MS = LLM_QUERY_TIMEOUT_MS - 5_000;
+export const NEXGILE_PI_EPHEMERAL_QUERY_DEADLINE_MS = LLM_QUERY_TIMEOUT_MS - LLM_QUERY_CLEANUP_MS;
 
 /**
  * Main-chat retry policy for transient provider/transport errors.

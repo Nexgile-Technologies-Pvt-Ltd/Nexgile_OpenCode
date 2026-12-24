@@ -7,7 +7,7 @@
 
 import { createAgentError, parseError, type AgentError } from '../errors.ts'
 import { KeyBrokerRefusal } from '../key-broker.ts'
-import { LLM_QUERY_TIMEOUT_MS, llmQueryAbortError, type LLMQueryOptions, type LLMQueryRequest, type LLMQueryResult } from '../llm-tool.ts'
+import { LLM_QUERY_CLEANUP_MS, LLM_QUERY_TIMEOUT_MS, llmQueryAbortError, type LLMQueryOptions, type LLMQueryRequest, type LLMQueryResult } from '../llm-tool.ts'
 import type { PiAgent } from '../pi-agent.ts'
 
 // ============================================================
@@ -55,6 +55,7 @@ export async function runMiniCompletion(this: PiAgent, prompt: string): Promise<
 export async function queryLlm(this: PiAgent, request: LLMQueryRequest, options?: LLMQueryOptions): Promise<LLMQueryResult> {
   this.debug('[PiAgent.queryLlm] Starting');
   const signal = options?.signal;
+  const timeoutMs = options?.timeoutMs ?? LLM_QUERY_TIMEOUT_MS;
   if (signal?.aborted) throw llmQueryAbortError();
 
   await this.ensureSubprocess();
@@ -74,14 +75,14 @@ export async function queryLlm(this: PiAgent, request: LLMQueryRequest, options?
       if (!pending) return;
 
       this.send({ type: 'cancel_ephemeral_query', id });
-      pending.reject(new Error(`queryLlm timed out after ${LLM_QUERY_TIMEOUT_MS / 1000}s`));
-    }, LLM_QUERY_TIMEOUT_MS);
+      pending.reject(new Error(`queryLlm timed out after ${timeoutMs / 1000}s`));
+    }, timeoutMs);
     this.pendingLlmQueries.set(id, { resolve, reject, timeout, ...(options?.onTextDelta ? { onTextDelta: options.onTextDelta } : {}) });
   });
   signal?.addEventListener('abort', onAbort, { once: true });
 
-  // `stream` asks the subprocess for `llm_query_delta` messages; it is not part of the request
-  this.send({ type: 'llm_query', id, request, ...(options?.onTextDelta ? { stream: true } : {}) });
+  // `stream` asks the subprocess for `llm_query_delta` messages, `deadlineMs` is when it ends the call itself; neither is part of the request
+  this.send({ type: 'llm_query', id, request, ...(options?.onTextDelta ? { stream: true } : {}), ...(options?.timeoutMs ? { deadlineMs: Math.max(1_000, timeoutMs - LLM_QUERY_CLEANUP_MS) } : {}) });
   try {
     return await resultPromise;
   } finally {

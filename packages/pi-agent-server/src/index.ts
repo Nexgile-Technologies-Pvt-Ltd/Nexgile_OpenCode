@@ -226,7 +226,7 @@ type InboundMessage =
   | PiLargeResultGateResponse
   | { type: 'abort' }
   | { type: 'mini_completion'; id: string; prompt: string }
-  | { type: 'llm_query'; id: string; request: LLMQueryRequest; stream?: boolean }
+  | { type: 'llm_query'; id: string; request: LLMQueryRequest; stream?: boolean; deadlineMs?: number }
   | { type: 'cancel_ephemeral_query'; id: string }
   | { type: 'ensure_session_ready'; id: string }
   | { type: 'set_model'; model: string }
@@ -1455,10 +1455,11 @@ function runEphemeralLlmQuery(
   id: string,
   request: LLMQueryRequest,
   onTextDelta?: (delta: string) => void,
+  deadlineMs = NEXGILE_PI_EPHEMERAL_QUERY_DEADLINE_MS,
 ): Promise<LLMQueryResult> {
   return ephemeralQueries.run(
     id,
-    NEXGILE_PI_EPHEMERAL_QUERY_DEADLINE_MS,
+    deadlineMs,
     lifecycle => queryLlm(request, lifecycle, onTextDelta),
   );
 }
@@ -2005,7 +2006,7 @@ async function handleLlmQuery(msg: Extract<InboundMessage, { type: 'llm_query' }
     const onTextDelta = msg.stream
       ? (delta: string) => send({ type: 'llm_query_delta', id: msg.id, delta })
       : undefined;
-    const result = await runEphemeralLlmQuery(msg.id, msg.request, onTextDelta);
+    const result = await runEphemeralLlmQuery(msg.id, msg.request, onTextDelta, msg.deadlineMs);
     send({ type: 'llm_query_result', id: msg.id, result });
   } catch (error) {
     const errorMsg = error instanceof Error ? error.message : String(error);

@@ -289,7 +289,13 @@ export function usd(amount: number): string {
   return `$${amount.toLocaleString('en-US', { minimumFractionDigits: places, maximumFractionDigits: places })}`
 }
 
-/** The budget after the person's **Approve**: as much again as it was given first. */
+/**
+ * The budget after the person's **Approve**: as much again as it was given first. A thread is asked only when its step
+ * ends, so it may have spent more than that already: then as much again counts from what it spent, or the approval would
+ * buy nothing and the thread would ask again at once.
+ */
 export function approvedBudget(budget: ThreadBudget): ThreadBudget {
-  return { usd: Math.round((budget.usd + budget.base) * 100) / 100, base: budget.base, ...(budget.spentUsd !== undefined ? { spentUsd: budget.spentUsd } : {}) }
+  const raised = budget.usd + budget.base
+  const spent = budget.spentUsd ?? 0
+  return { usd: Math.round((spent < raised ? raised : spent + budget.base) * 10_000) / 10_000, base: budget.base, ...(budget.spentUsd !== undefined ? { spentUsd: budget.spentUsd } : {}) }
 }

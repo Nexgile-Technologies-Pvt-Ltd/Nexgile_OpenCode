@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { createProject } from '@nexgile/shared/projects'
 import { newThreadsId, readProjectChat, readThreadsIndex, updateThreads, updateThreadsIndex, type ThreadRecord } from '@nexgile/shared/threads'
 import { isSnoozed } from '@nexgile/shared/threads/overview'
-import { ThreadsService, threadChecksOf } from './service'
+import { INSIGHTS_TIMEOUT_MS, ThreadsService, threadChecksOf } from './service'
 
 let dir: string
 let root: string
@@ -167,7 +167,7 @@ describe('the thread pane and What went wrong? (THR-07)', () => {
     { id: 'm1', role: 'user', content: 'You are a thread…', timestamp: 1 },
     { id: 'm2', role: 'tool', content: '', toolName: 'Bash', toolResult: `npm ERR! missing script: test${'.'.repeat(5000)}`, isError: true, timestamp: 2 },
   ]
-  const asked: Array<{ sessionId: string; systemPrompt: string; prompt: string }> = []
+  const asked: Array<{ sessionId: string; systemPrompt: string; prompt: string; timeoutMs?: number }> = []
   let answer = ''
   const thinking: Array<[string, string]> = []
   const withModel = () => new ThreadsService({
@@ -175,7 +175,7 @@ describe('the thread pane and What went wrong? (THR-07)', () => {
     onChanged: () => { changes++ },
     sessions: {
       getSession: async (id: string) => (id === 's1' ? { messages } : null),
-      askSessionModel: async (sessionId: string, request: { systemPrompt: string; prompt: string }) => {
+      askSessionModel: async (sessionId: string, request: { systemPrompt: string; prompt: string; timeoutMs?: number }) => {
         asked.push({ sessionId, ...request })
         return answer
       },
@@ -206,6 +206,8 @@ describe('the thread pane and What went wrong? (THR-07)', () => {
     asked.length = 0
     const after = await withModel().runInsights('ws', project.id, thread.id)
     expect(asked[0]?.sessionId).toBe('s1')
+    // The model call may take as long as the whole request, not a plain request's two minutes
+    expect(asked[0]?.timeoutMs).toBe(INSIGHTS_TIMEOUT_MS)
     expect(asked[0]?.prompt).toContain('## Its report: failed')
     expect(asked[0]?.prompt).toContain('2. error (Bash): Bash npm ERR! missing script: test')
     expect(after.insights?.instructions?.replace).toBe('Run the tests with pnpm test.')

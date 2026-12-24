@@ -98,6 +98,33 @@ describe('PiAgent.queryLlm — subprocess RPC round-trip', () => {
     agent.destroy();
   });
 
+  it('lets one call take longer than the others, in the subprocess too', async () => {
+    jest.useFakeTimers();
+    const agent = new PiAgent(createConfig());
+    const { sent } = installFakeSubprocess(agent);
+
+    let failed: Error | undefined;
+    const pending = agent.queryLlm({ prompt: 'think long' }, { timeoutMs: 180_000 }).catch((error: Error) => { failed = error; });
+    await flushMicrotasks();
+    // The subprocess ends it first, so what it says still arrives
+    expect(sent[0]).toMatchObject({ type: 'llm_query', deadlineMs: 175_000 });
+    expect(sent[0]!.request).toEqual({ prompt: 'think long' });
+
+    jest.advanceTimersByTime(179_000);
+    await flushMicrotasks();
+    expect(failed).toBeUndefined();
+    jest.advanceTimersByTime(1_000);
+    await pending;
+    expect(failed?.message).toBe('queryLlm timed out after 180s');
+
+    const plain = agent.queryLlm({ prompt: 'short' }).catch(() => {});
+    await flushMicrotasks();
+    expect(sent.at(-1)).not.toHaveProperty('deadlineMs');
+    jest.advanceTimersByTime(120_000);
+    await plain;
+    agent.destroy();
+  });
+
   it('resolves queryLlm with the exact returned text and model', async () => {
     jest.useFakeTimers();
     const agent = new PiAgent(createConfig());

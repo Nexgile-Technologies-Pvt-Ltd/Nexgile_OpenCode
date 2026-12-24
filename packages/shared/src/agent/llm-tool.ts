@@ -67,6 +67,8 @@ export interface LLMQueryOptions {
   onTextDelta?: (delta: string) => void;
   /** Aborting it cancels the call; the promise rejects with an AbortError */
   signal?: AbortSignal;
+  /** How long this call may take, where `LLM_QUERY_TIMEOUT_MS` is too short for it (a model that thinks first) */
+  timeoutMs?: number;
 }
 
 /** The error a queryLlm call rejects with after its signal aborted it. */
@@ -95,6 +97,9 @@ export interface LLMQueryResult {
  * Keep this consistent across backends to avoid model-specific timeout behavior.
  */
 export const LLM_QUERY_TIMEOUT_MS = 120000;
+
+/** The subprocess ends its call this long before the host gives up, so its own answer or error still arrives. */
+export const LLM_QUERY_CLEANUP_MS = 5000;
 
 // ============================================================================
 // UTILITY: TIMEOUT HELPER

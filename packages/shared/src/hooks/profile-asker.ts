@@ -17,6 +17,8 @@ export interface HookProfileRequest {
   fast: boolean;
   maxTokens?: number;
   signal?: AbortSignal;
+  /** How long the request may take, where a plain request's two minutes are too short. */
+  timeoutMs?: number;
   /** The workspace the asking session belongs to. */
   workspaceRootPath?: string;
 }

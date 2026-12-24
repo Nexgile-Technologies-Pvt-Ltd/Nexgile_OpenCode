@@ -1217,6 +1217,8 @@ export class ThreadsService {
         systemPrompt: INSIGHTS_SYSTEM,
         prompt: insightsQuestion({ thread, steps, instructions }),
         signal: controller.signal,
+        // A model that thinks first needs more than a plain request's two minutes for a long thread
+        timeoutMs: INSIGHTS_TIMEOUT_MS,
         purpose: 'thread-insights',
       })
     } finally {

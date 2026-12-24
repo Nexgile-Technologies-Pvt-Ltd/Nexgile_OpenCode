@@ -142,6 +142,9 @@ describe('budgets', () => {
     expect(budgetReached({ ...budget, spentUsd: 5 })).toBe(true)
     expect(approvedBudget({ ...budget, spentUsd: 5.2 })).toEqual({ usd: 10, base: 5, spentUsd: 5.2 })
     expect(approvedBudget({ usd: 10, base: 5 })).toEqual({ usd: 15, base: 5 })
+    // Its last step cost more than its whole budget: as much again counts from there, or it would ask again at once
+    expect(approvedBudget({ ...newBudget(0.002), spentUsd: 0.0142 })).toEqual({ usd: 0.0162, base: 0.002, spentUsd: 0.0142 })
+    expect(approvedBudget({ ...newBudget(0.002), spentUsd: 0.0021 })).toEqual({ usd: 0.004, base: 0.002, spentUsd: 0.0021 })
     expect(budgetLine({ usd: 5, spentUsd: 1.2 })).toBe('$1.20 of $5.00')
     expect(usd(0.004)).toBe('$0.0040')
     expect(usd(0.015)).toBe('$0.0150')

@@ -146,7 +146,7 @@ import {
   type ThreadFolderAccess,
 } from '@nexgile/shared/threads/folders'
 import { placeRunContracts } from './contract-files'
-import { countAddressed, fileStamps, folderChanges, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
+import { CHECK_TIMEOUT_MS, countAddressed, fileStamps, folderChanges, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { projectThreadSettings, projectThreadsAtOnce, threadEditsApproved, threadModel, threadsRunInAutoMode } from '@nexgile/shared/threads/project-settings'
 import { finishedWithNothingLeft, idleLongEnough } from '@nexgile/shared/threads/auto-resolve'
@@ -3618,7 +3618,7 @@ export class ThreadRunner {
     if (own) return own
     const ask = this.host.sessions.askSessionModel
     if (!ask) return undefined
-    return ({ systemPrompt, prompt, signal }) => ask.call(this.host.sessions, sessionId, { systemPrompt, prompt, signal, purpose: 'thread-check' })
+    return ({ systemPrompt, prompt, signal }) => ask.call(this.host.sessions, sessionId, { systemPrompt, prompt, signal, timeoutMs: CHECK_TIMEOUT_MS, purpose: 'thread-check' })
   }
 
   /**
