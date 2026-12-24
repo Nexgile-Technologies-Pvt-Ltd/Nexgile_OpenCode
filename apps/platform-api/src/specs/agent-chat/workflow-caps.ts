@@ -22,6 +22,8 @@
  *   recorded is kept with the project.
  * - **RPO-10's `compare-releases`** neither: it reads what differs between two releases, area by area. Its report says
  *   which areas are left.
+ * - **SCP-6's `questions-for-roles`** neither: it reads the open points, the missing topics and the documents they are
+ *   about before it proposes one set for each role, at the end.
  * - A turn that passes its cap ends as every turn does, `failed` / `cost_limit` or `timeout`; the workflow's progress
  *   is what its last `set_workflow_state` saved (each save commits at once), so the run resumes from the last finished
  *   step.
@@ -38,7 +40,7 @@ import { readableSkill } from './skills.ts'
  * `packages/spec-model/src/skills/builtin/<name>.md`). Their files come with their stories: GRN-1.2's `get-started.md`
  * and BRN-1.2's `reverse-engineering.md`; `demand-list.md` is SCP-1's. RPL-1.2's `parity.md` reads two systems folder by
  * folder; SCP-12's `missing-topics.md` looks for each topic in all documents; RPO-10's `compare-releases.md` goes through
- * the code of two releases.
+ * the code of two releases; SCP-6's `questions-for-roles.md` reads all that is open before it writes to anybody.
  */
 export const WORKFLOW_SKILL_SOURCES: Readonly<Record<string, LongRun>> = Object.freeze({
   'builtin/get-started': 'get_started',
@@ -49,10 +51,11 @@ export const WORKFLOW_SKILL_SOURCES: Readonly<Record<string, LongRun>> = Object.
   'builtin/parity': 'parity',
   'builtin/missing-topics': 'missing_topics',
   'builtin/compare-releases': 'compare_releases',
+  'builtin/questions-for-roles': 'questions_for_roles',
 })
 
-/** What a turn with the raised caps runs: a guided workflow, SCP-1's reading of a tender, RPL-1.2's run through a parity plan, SCP-12's check for missing topics, or RPO-10's comparison of two releases. */
-export type LongRun = SpecAgentWorkflow | 'demand_list' | 'parity' | 'missing_topics' | 'compare_releases'
+/** What a turn with the raised caps runs: a guided workflow, SCP-1's reading of a tender, RPL-1.2's run through a parity plan, SCP-12's check for missing topics, RPO-10's comparison of two releases, or SCP-6's questions for each role. */
+export type LongRun = SpecAgentWorkflow | 'demand_list' | 'parity' | 'missing_topics' | 'compare_releases' | 'questions_for_roles'
 
 /** A turn's cost cap and wall time, and the workflow whose raised caps it has (null: a turn's own caps). */
 export interface TurnCaps {

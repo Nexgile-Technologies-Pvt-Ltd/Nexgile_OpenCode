@@ -27,8 +27,8 @@ Three ways to begin:
 - **New questions** is an empty set. **Copy for another role** starts one from an earlier set, without its people.
 - **Let the agent propose** opens the agent with the skill
   [Questions for each role](skills.md#questions-for-each-role). It reads what is open in the project, writes a set for
-  each role and leaves out what is answered already or waits for somebody. Its sets are not sent by themselves: you read
-  them, change what you like and add the people.
+  each role and leaves out what is answered already or waits for somebody. It may take up to 15 minutes. Its sets are not
+  sent by themselves: you read them, change what you like and add the people.
 - **Ask people** on an [open point](open-points.md) or on the page [Topics](missing-topics.md) makes a set of this point
   or of the topics that are missing.
 

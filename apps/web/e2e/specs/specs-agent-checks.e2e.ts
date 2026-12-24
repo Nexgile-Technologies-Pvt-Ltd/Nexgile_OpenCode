@@ -243,7 +243,9 @@ test.describe('agent checks with runner containers', () => {
     const suggestions = await pending(team, documentId)
     expect(suggestions).toHaveLength(1)
     expect(suggestions[0]).toMatchObject({ source: 'agent', authorUserId: team.people[EDITOR]!.userId, sourceRef: { agentRunId: job!.id } })
-    expect(suggestions[0]!.afterText).toContain(REWRITE)
+    // the words that differ, not the whole criterion
+    expect(suggestions[0]!.afterText).toContain('no request for 15 minutes THEN the system SHALL end it')
+    expect(REWRITE).toContain(suggestions[0]!.afterText)
     await expect(analyzePanel(editor).locator(`[data-finding-suggestion="${suggestions[0]!.id}"]`)).toHaveText(en('specs.agent.analyze.showSuggestion'))
     await expect(analyzePanel(editor).locator('[data-finding-no-fix]')).toHaveCount(2)
     await expectNoSeriousViolations(editor)
