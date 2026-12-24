@@ -16,7 +16,7 @@ import { SettingsMenuSelect } from '@/components/settings'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useAvailablePermissionModes } from '@/hooks/useAvailablePermissionModes'
 import { getModelShortName } from '@config/models'
-import { getModelsForProviderType } from '@config/llm-connections'
+import { connectionModelChoices } from '@/lib/connection-models'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import type { PermissionMode } from '@nexgile/shared/agent/mode-types'
 import { thinkingLevelsForModel, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
@@ -64,15 +64,11 @@ export function ProjectSessionDefaultsSetting({ workspaceId, project }: { worksp
     ...(unknownConnection ? [{ value: value.llmConnection!, label: t('projectSettings.models.unknownProfile') }] : []),
   ]
   // Models of the chosen connection (its own list, else the provider's)
-  const modelIds = connection
-    ? (connection.models?.length
-      ? connection.models.map(m => (typeof m === 'string' ? { id: m, name: getModelShortName(m) } : { id: m.id, name: m.name }))
-      : getModelsForProviderType(connection.providerType, connection.piAuthProvider).map(m => ({ id: m.id, name: m.name })))
-    : []
+  const connectionModels = connection ? connectionModelChoices(connection) : []
   const models = [
     { value: '', label: t(connection ? 'projectSettings.sessionDefaults.profileModel' : 'projectSettings.sessionDefaults.workspaceDefault') },
-    ...modelIds.map(m => ({ value: m.id, label: m.name })),
-    ...(value.model && !modelIds.some(m => m.id === value.model) ? [{ value: value.model, label: getModelShortName(value.model) }] : []),
+    ...connectionModels,
+    ...(value.model && !connectionModels.some(m => m.value === value.model) ? [{ value: value.model, label: getModelShortName(value.model) }] : []),
   ]
   const levels = [
     { value: '', label: t('projectSettings.sessionDefaults.workspaceDefault') },

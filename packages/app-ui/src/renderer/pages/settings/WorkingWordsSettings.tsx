@@ -18,6 +18,7 @@ import {
   withEllipsis,
   type SpinnerVerbsSetting,
 } from '@nexgile/shared/sessions/spinner-verbs'
+import { useSaveAfterTyping } from '@/hooks/useSaveAfterTyping'
 import { SettingsCard, SettingsCardDivider, SettingsMenuSelectRow, SettingsSection, SettingsTextarea } from '@/components/settings'
 import { applySpinnerVerbsSetting } from '@/lib/spinner-verbs'
 
@@ -59,12 +60,7 @@ export function WorkingWordsSettings() {
     }
   }
 
-  // The words are saved a moment after typing stops
-  useEffect(() => {
-    if (!loaded || text === saved) return
-    const timer = setTimeout(() => void save({ mode, text }), 800)
-    return () => clearTimeout(timer)
-  }, [text, saved, loaded, mode])
+  useSaveAfterTyping(text, loaded ? saved : undefined, words => void save({ mode, text: words }))
 
   const inUse = useMemo(() => spinnerVerbList({ mode, verbs: wordsOf(text) }), [mode, text])
   // A few of the words in use, as the live line would show them
