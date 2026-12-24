@@ -6,7 +6,8 @@
  *   are one row, whatever folders are inside. A new file in a folder that was there already is listed under that folder.
  *   A file at the root of the repository is in the folder ''.
  * - **A row takes what comes later.** New files in a listed folder, or in one that somebody left out, join its row, so a
- *   folder left out does not come back.
+ *   folder left out does not come back. But a row for a single new file in a folder that was there already (`src`) does
+ *   not take the new modules that come below it later: each has its own row, as when both come with one push.
  * - **A row goes by itself** when none of its files is new code any more: they are gone, or a document covers them. A
  *   folder that was left out keeps its row, without files, because the decision was made for the folder.
  * - **A move keeps its age.** A listed file that moved is still code nobody described: it goes to its new folder with the
@@ -114,6 +115,14 @@ function stillNew(row: NewFolder, seen: LookedAt, folders: ReadonlySet<string>):
   return { ...row, files, more: gone || (row.files.length > 0 && files.length === 0) ? 0 : row.more }
 }
 
+/** Whether a listed folder was there before its first new file: it holds code without a document that is on no list. */
+function holdsOlderCode(row: NewFolder, seen: LookedAt, came: readonly string[]): boolean {
+  if (row.more > 0) return false
+  const known = new Set([...row.files, ...came])
+  for (const p of seen.files.keys()) if (isIn(p, row.folder) && !known.has(p) && seen.isUncovered(p)) return true
+  return false
+}
+
 /** The rows after a look at the branch, by folder (see the file comment). `dropped`: rows beyond `FOLDERS_KEPT`. */
 export function foldersAfter(rows: readonly NewFolder[], seen: LookedAt): { rows: NewFolder[]; dropped: number } {
   const { changes, files, isUncovered, commit, at } = seen
@@ -131,25 +140,31 @@ export function foldersAfter(rows: readonly NewFolder[], seen: LookedAt): { rows
     }),
   ].filter((a) => isThere(a.path, seen) && isUncovered(a.path))
 
+  // a folder came with this change when every file in it did, whatever it is: a test, a picture, a moved file
+  const above = new Set(arrivals.flatMap((a) => foldersFromTop(a.path)))
+  const inBranch = countIn(above, files.keys())
+  const came = [...changes.added, ...changes.moved.keys()].filter((p) => files.has(p))
+  const inChange = countIn(above, came)
+  const cameWhole = (path: string): string | undefined => foldersFromTop(path).find((f) => inBranch.get(f) === inChange.get(f))
+  const wereThere = new Map<NewFolder, boolean>()
+  const wasThere = (row: NewFolder): boolean => {
+    let answer = wereThere.get(row)
+    if (answer === undefined) wereThere.set(row, (answer = holdsOlderCode(row, seen, came)))
+    return answer
+  }
+
   const homeless: Arrival[] = []
   const joining = new Map<NewFolder, Arrival[]>()
   for (const a of arrivals) {
     const row = rowOf(next, a.path)
-    if (!row) homeless.push(a)
+    if (!row || (!row.leftOut && (cameWhole(a.path)?.length ?? 0) > row.folder.length && wasThere(row))) homeless.push(a)
     else push(joining, row, a)
   }
   for (const [row, list] of joining) take(row, list)
 
   if (homeless.length > 0) {
-    // a folder came with this change when every file in it did, whatever it is: a test, a picture, a moved file
-    const above = new Set(homeless.flatMap((a) => foldersFromTop(a.path)))
-    const inBranch = countIn(above, files.keys())
-    const inChange = countIn(above, [...changes.added, ...changes.moved.keys()].filter((p) => files.has(p)))
     const byFolder = new Map<string, Arrival[]>()
-    for (const a of homeless) {
-      const folder = foldersFromTop(a.path).find((f) => inBranch.get(f) === inChange.get(f)) ?? folderOf(a.path)
-      push(byFolder, folder, a)
-    }
+    for (const a of homeless) push(byFolder, cameWhole(a.path) ?? folderOf(a.path), a)
     for (const [folder, list] of byFolder) {
       const oldest = list.reduce((a, b) => (b.seenAt < a.seenAt ? b : a))
       const row: NewFolder = { id: null, folder, files: [], more: 0, firstCommit: oldest.commit, firstSeenAt: oldest.seenAt, lastAddedAt: list[0]!.addedAt, leftOut: false }

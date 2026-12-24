@@ -66,6 +66,25 @@ describe('the next pushes', () => {
     expect(rows).toEqual([row('src/refunds', ['src/refunds/a.ts', 'src/refunds/api/b.ts'], { lastAddedAt: T1 })])
   })
 
+  test('a new module below a folder that was there has a row of its own, also when a new file listed that folder before', () => {
+    const src = row('src', ['src/loose.ts'])
+    const branch = ['src/loose.ts', 'src/old.ts', 'src/pay/old.ts', 'src/pay/new.ts', 'src/refunds/a.ts', 'src/refunds/api/b.ts', 'src/refunds/README.md']
+    const added = ['src/pay/new.ts', 'src/refunds/a.ts', 'src/refunds/api/b.ts', 'src/refunds/README.md']
+    const { rows } = look([src], branch, { added, notCode: ['src/refunds/README.md'] })
+    // A file in a folder that was there goes on joining the row above it.
+    expect(rows.map((r) => [r.folder, r.files, r.firstCommit])).toEqual([
+      ['src', ['src/loose.ts', 'src/pay/new.ts'], C0],
+      ['src/refunds', ['src/refunds/a.ts', 'src/refunds/api/b.ts'], C1],
+    ])
+    // What came later joins the module, not the folder above it.
+    const next = look(rows.map((r) => ({ ...r, id: r.folder })), [...branch, 'src/refunds/jobs/c.ts'], { added: ['src/refunds/jobs/c.ts'], notCode: ['src/refunds/README.md'] })
+    expect(short(next.rows)).toEqual([['src', 2], ['src/refunds', 3]])
+    // The rest of the folder has a document, or is no code: it may have come whole, and its row takes what comes.
+    expect(short(look([src], branch, { added, covered: ['src/old.ts', 'src/pay/old.ts'], notCode: ['src/refunds/README.md'] }).rows)).toEqual([['src', 4]])
+    // Somebody left the folder out, with everything that comes into it.
+    expect(short(look([row('src', ['src/loose.ts'], { leftOut: true })], branch, { added, notCode: ['src/refunds/README.md'] }).rows)).toEqual([['src', 4]])
+  })
+
   test('the same change seen twice adds nothing', () => {
     const once = look([], ['src/x/a.ts', 'b.ts'], { added: ['src/x/a.ts'] }).rows
     expect(look(once, ['src/x/a.ts', 'b.ts'], { added: ['src/x/a.ts'] }).rows).toEqual(once)

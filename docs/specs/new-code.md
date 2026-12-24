@@ -19,7 +19,7 @@ that is connected to the project counts, at its default branch. A database whose
 
 - **Which folder.** New files are listed under the topmost folder that came with them: eight files below `src/refunds`
   are one line. A new file in a folder that was there before is listed under that folder, and one at the root of the
-  repository under "Files at the root".
+  repository under "Files at the root". A new module that comes below such a folder later has a line of its own.
 - **What counts as new.** Files that were not on the branch at the last look. A file that moved is not new, however many
   moved at once. What a repository held before the list started is not new either.
 - **What needs no document** is never listed: tests, settings, build files, texts and pictures, files that are copied or
