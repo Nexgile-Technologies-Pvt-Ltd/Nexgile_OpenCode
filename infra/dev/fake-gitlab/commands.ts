@@ -13,6 +13,7 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import { gitlabWebhook, type FakeGitLab, type FakeGitLabMergeRequest, type FakeGitLabProject, type FakeGitLabToken } from '../../../apps/platform-api/test/fakes/fake-gitlab.ts'
 import { parseSigningToken } from '../../../apps/platform-api/src/modules/git/gitlab-webhook-signature.ts'
+import { git } from '../fake-github/repos.ts'
 import { answerDev, BadCommand, need, type Commands } from '../made-up-server.ts'
 import { deliverHere } from '../webhooks.ts'
 
@@ -153,7 +154,11 @@ export function gitLabControls(gitlab: () => FakeGitLab, dir: string): GitLabCon
           project.path = i.rename
           renameSync(from, gitlab().repositoryPath(project.id))
         }
-        if (i.defaultBranch) project.defaultBranch = i.defaultBranch
+        if (i.defaultBranch) {
+          project.defaultBranch = i.defaultBranch
+          // A clone learns it from the repository itself
+          git(['symbolic-ref', 'HEAD', `refs/heads/${i.defaultBranch}`], { cwd: gitlab().repositoryPath(project.id) })
+        }
         if (i.visibility) project.visibility = i.visibility
         if (i.archived !== undefined) project.archived = i.archived === true
         return { id: project.id, path: gitlab().fullPath(project.id), defaultBranch: project.defaultBranch, archived: project.archived }
