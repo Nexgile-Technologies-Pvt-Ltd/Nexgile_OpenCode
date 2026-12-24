@@ -440,6 +440,18 @@ describe('the analysis', () => {
     expect(missing([expected, failure, permission])).toEqual([]);
   });
 
+  test('a role by its name, and a list that holds none of its things, cover their cases too', () => {
+    const missing = (criteria: string[]) => analyzeRequirements(documentOf('de', criteria).replace(/^---[\s\S]*?---\n/, '')).findings.filter((f) => f.category === 'missing-edge-case').length;
+    const rights = 'WHEN a Merchant Admin opens the page THEN THE app SHALL show the start day';
+    expect(missing([rights])).toBe(1);
+    for (const who of ['a person without the Merchant Admin role', 'a person who does not have the shop owner role', 'a user without any permission'])
+      expect([who, missing([rights, `IF ${who} opens the page THEN THE app SHALL refuse it`])]).toEqual([who, 0]);
+    const list = 'WHEN a person opens the month THEN THE app SHALL show the list of refunds';
+    expect(missing([list])).toBe(1);
+    expect(missing([list, 'IF the month contains no refunds THEN THE app SHALL show 0'])).toBe(0);
+    expect(missing([list, 'IF the shop has no start day THEN THE app SHALL show the first month'])).toBe(1);
+  });
+
   test('a criterion for an input that matches nothing says what happens with a wrong one', () => {
     const missing = (language: 'en' | 'de' | 'fr', criteria: string[]) =>
       analyzeRequirements(language === 'en' ? documentOf('de', criteria).replace(/^---[\s\S]*?---\n/, '') : documentOf(language, criteria)).findings.filter((f) => f.message.includes('takes user input')).length;

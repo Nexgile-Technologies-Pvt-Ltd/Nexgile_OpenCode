@@ -85,7 +85,8 @@ A skill's page shows every version: who published it and from where, its size an
 and line. Members see approved versions; pending and rejected ones only the publisher, Admins and Owners see.
 
 **Deprecate this skill** takes it away everywhere: running workspaces stop loading it within minutes, desktop apps at
-their next sync, and it cannot be installed again. Its versions stay on the page for the record.
+their next sync, and it cannot be installed again. Its versions stay on the page for the record. A newer version can still
+be published; approving it brings the skill back.
 
 ## Installing
 

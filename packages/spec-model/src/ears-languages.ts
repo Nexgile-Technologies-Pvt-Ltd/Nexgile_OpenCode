@@ -325,7 +325,7 @@ const en: EarsLanguage = {
       'empty-state': {
         // "records" a person looks through; "SHALL record a breach" and "records the time" show no collection
         when: /\b(list|lists|search|results?|table|feed|history|items?|(?:the|all|no|of|these|those|matching|shows?|displays?) records|records(?!\s+(?:an?|the|that|this|each|every|its|their|it|them|when|how|which|whether)\b)|dashboard|inbox|catalog(ue)?)\b/i,
-        covered: /\b(empty|no (results?|items?|records?|matches)|there (?:are|is) no|none|zero|nothing)\b/i,
+        covered: /\b(empty|no (results?|items?|records?|matches)|there (?:are|is) no|(?:contains?|holds?|has|have|finds?) no [\w-]+s|none|zero|nothing)\b/i,
         suggestion: 'WHEN there are no <items> THEN THE system SHALL show <an empty-state message>',
       },
       limits: {
@@ -335,7 +335,7 @@ const en: EarsLanguage = {
       },
       permissions: {
         when: /\b(admin|administrator|role|roles|permission|permissions|owner|authori[sz]ed|signed[- ]in|logged[- ]in|account|private|access)\b/i,
-        covered: /\b(unauthori[sz]ed|not (signed|logged) in|without (the |a |an )?(permission|access|right|rights|role)|(does|do) not have (the |a |an )?(permission|access|right|rights|role)|who (is|are) not|forbidden|denied|deny|not allowed|lacks?|anonymous|guest)\b/i,
+        covered: /\b(unauthori[sz]ed|not (signed|logged) in|without (the |a |an |any )?(?:[\w-]+ ){0,3}?(permissions?|access|right|rights|role)|(does|do) not have (the |a |an |any )?(?:[\w-]+ ){0,3}?(permissions?|access|right|rights|role)|who (is|are) not|forbidden|denied|deny|not allowed|lacks?|anonymous|guest)\b/i,
         suggestion: 'IF a user without <permission> attempts <action> THEN THE system SHALL <deny it and explain why>',
       },
       concurrency: {
