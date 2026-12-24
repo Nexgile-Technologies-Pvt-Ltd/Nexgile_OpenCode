@@ -2,6 +2,9 @@ import { describe, expect, it } from 'bun:test';
 import {
   AGENT_CHAT_CODE_HISTORY_LINE,
   AGENT_CHAT_EMPTY_FOLDER_LINE,
+  AGENT_CHAT_MADE_NAMED,
+  agentChatProposalStateLines,
+  type AgentChatPastProposal,
   AGENT_CHAT_TEST_CASES_TOOL_LINE,
   AGENT_CHAT_TEST_LINKS_TOOL_LINE,
   AGENT_CHAT_PARITY_READ_LINE,
@@ -1938,3 +1941,27 @@ describe('LNG-3: the language of the documents', () => {
     expect(agentChatLanguageLines({ project: 'de', document: 'de' }, true)).toEqual(['## The language of the documents', '', 'The project writes its documents in German (Deutsch).', '']);
   });
 });
+
+describe('what became of the proposals', () => {
+  const past = (id: string, summary: string, made: AgentChatPastProposal['made'] = []): AgentChatPastProposal => ({ id, summary, made })
+
+  it('nothing applied since the last question: nothing is said, also of what waits', () => {
+    expect(agentChatProposalStateLines([], [])).toEqual([])
+    expect(agentChatProposalStateLines([], [past('p1', 'Create Permits')])).toEqual([])
+  })
+
+  it('what was applied, with the ids of what it made, and what still has its button', () => {
+    const lines = agentChatProposalStateLines([past('p1', 'Create\nPermits', [{ what: 'the feature document "Permits" (name permits)', id: 'f-1' }]), past('p3', 'Rename Till')], [past('p2', 'Move Till')])
+    expect(lines).toContain('- p1 "Create Permits": applied. It made the feature document "Permits" (name permits), id f-1.')
+    expect(lines).toContain('- p3 "Rename Till": applied.')
+    expect(lines).toContain('Not applied: p2 "Move Till". Each still has its button under your answer.')
+    expect(lines.at(-1)).toBe('')
+  })
+
+  it('a long list is counted after its first ones', () => {
+    const made = Array.from({ length: AGENT_CHAT_MADE_NAMED + 3 }, (_, i) => ({ what: `the work item SHOP-${i + 1}`, id: `w-${i + 1}` }))
+    const [line] = agentChatProposalStateLines([past('p1', 'Track it', made)], []).filter((l) => l.startsWith('- '))
+    expect(line).toContain(`the work item SHOP-${AGENT_CHAT_MADE_NAMED}, id w-${AGENT_CHAT_MADE_NAMED}; and 3 more.`)
+    expect(line).not.toContain(`w-${AGENT_CHAT_MADE_NAMED + 1}`)
+  })
+})

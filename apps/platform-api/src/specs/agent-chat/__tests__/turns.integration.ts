@@ -870,8 +870,10 @@ describe('AGT-2: with specs.agent_writes on', () => {
       webSockets: new WebSocketRouteRegistry(),
       flags: w.deps.flags,
     })
+    let design = { id: '', name: '' }
     try {
       const created = await api.call(P.owner, 'POST', path, { proposalId: 'p1' })
+      design = created.body.proposal?.applied?.created
       expect([created.status, created.body.proposal?.applied?.suggestionIds?.length, created.body.proposal?.applied?.skipped]).toEqual([200, 2, 0])
       // AGT-2.4: the answer now lists the new document with its two suggestions, in Create's answer and in the chat
       const designChange = { documentId: created.body.proposal.applied.created.id, specSlug: null, specName: null, kind: 'system_design', name: created.body.proposal.applied.created.name, title: 'Billing service', suggestions: 2, comments: 0, threadId: null }
@@ -887,6 +889,22 @@ describe('AGT-2: with specs.agent_writes on', () => {
     expect((await api.call(P.owner, 'POST', path, { proposalId: 'p2', confirm: true })).status).toBe(200)
     expect(await itemThere()).toBe(false)
     expect((await api.call(P.owner, 'POST', path, { proposalId: 'p2', confirm: true })).body.error.code).toBe('proposal_applied')
+    // the next question of the session says what was applied, with the new document's id: its search does not find it yet
+    script = defaultScript
+    const next = async (text: string) => {
+      const { messageId } = await sent(P.owner, chatId, text)
+      const request = await until(() => requests.find((r) => r.messageId === messageId), Boolean, 5000, 'the runner call')
+      await ended(messageId)
+      return request!
+    }
+    const { prompt, followUp } = await next('Link the design to a feature.')
+    for (const said of [prompt, followUp]) {
+      expect(said).toContain('## What became of your proposals')
+      expect(said).toContain(`- p1 "A design for billing": applied. It made the system design document "Billing service" (name ${design.name}), id ${design.id}.\n- p2 "It duplicates AGT-1": applied.\n`)
+      expect(said).toContain('Not applied: p3 "Track it".')
+    }
+    // said once: the question after it hears nothing of them
+    expect((await next('Thanks.')).followUp).toBe('Thanks.')
     // AGT-2.4: a document deleted since drops out of the answer's list
     await w.t.admin`update spec_documents set deleted_at = now() where project_id = ${projectId} and title = 'Billing service'`
     const after = await api.call(P.owner, 'GET', chatPath(chatId))

@@ -42,6 +42,7 @@ import {
   AGENT_CHAT_STEER_NOTE,
   agentChatCarryOutPlanLines,
   agentChatHeldTextLines,
+  agentChatProposalStateLines,
   agentChatContextLines,
   agentChatHeadingSlugs,
   agentChatPlanFirstLines,
@@ -113,6 +114,7 @@ import { hasRepositoryTemplates } from '../repository-templates.ts'
 import { decidedSince, leftOutOf } from '../restricted/held.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { promptTerms, textsIn } from '../terms.ts'
+import { proposalStates } from './proposals.ts'
 import { recoveryPrompt } from './recovery-turn.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from './turn-prompt.ts'
 import { orgWebSearchOn } from './web-reads.ts'
@@ -629,6 +631,9 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       // TRC-9: what became of the texts that waited for the person when they wrote this question
       const texts = before ? await decidedSince(tx, chat.id, before.createdAt) : null
       const heldLines = texts ? agentChatHeldTextLines(texts.decided, texts.waiting) : []
+      // AGT-2.2: which of its proposals the person applied since then, with the ids of what they made
+      const states = before ? proposalStates(all.filter((m) => m.role === 'agent' && m.id !== answer.id), before.createdAt) : null
+      const proposalLines = states ? agentChatProposalStateLines(states.applied, states.waiting) : []
       // RPO-7.2: a person writes in a chat that worked on a long recovery run: what that work was told holds no more
       const ofRun = await runDocumentsOfChat(tx, chat.id)
       const runLines = (withTools: boolean) => (ofRun ? afterRunLines(ofRun, { writes: writes && withTools }) : [])
@@ -666,8 +671,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         impact: impactOn && !narrow,
         ruleFiles: ruleFilesOn && !narrow,
         messages,
-        skill: (withTools) => [...partLines, ...agentChatLanguageLines({ project: language, document: about }), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...runLines(withTools), ...heldLines, ...carryOutLines(withTools)],
-        followUpSkill: [...partLines, ...agentChatLanguageLines({ project: language, document: about }, contextNow === null), ...newTerms, ...followUpLines, ...planLines(true), ...runLines(true), ...heldLines, ...carryOutLines(true)],
+        skill: (withTools) => [...partLines, ...agentChatLanguageLines({ project: language, document: about }), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...runLines(withTools), ...heldLines, ...proposalLines, ...carryOutLines(withTools)],
+        followUpSkill: [...partLines, ...agentChatLanguageLines({ project: language, document: about }, contextNow === null), ...newTerms, ...followUpLines, ...planLines(true), ...runLines(true), ...heldLines, ...proposalLines, ...carryOutLines(true)],
         references: referenceLines,
         contextNow,
         maxChars: Math.min(deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),

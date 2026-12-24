@@ -477,6 +477,8 @@ project Editor, Admin or Owner can create these test cases", and the route answe
   the button (the proposal was applied in another tab) says "This proposal was already applied." and then shows what
   was made. An answer carries at
   most 30 proposals. An answer that failed or was canceled carries none.
+- With your next question the agent is told which of its proposals you applied since your last one, with the ids of what
+  they made, and which still wait. So "continue organising features" can move a feature under one you just created.
 - A proposal names each item by its title when the agent proposed it. Once a **Rename** of the answer is applied, the
   answer's other proposals naming that item (a move of it or under it, its deletion, another rename) name it by its new
   title, on their cards and in their dialogs (GRN-5.2: a reorganisation renames a feature, then moves another under it).

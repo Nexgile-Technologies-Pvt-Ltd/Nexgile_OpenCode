@@ -19,9 +19,9 @@
  *   WI-2's `work_item_changes` sets phases and cancels or merges items (`applyItemChanges`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatProposal, type AgentChatProposedTestCase, type AgentChatTarget, type AgentChatTargetType } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatProposedTestCase, type AgentChatTarget, type AgentChatTargetType } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
-import { agentChatDocumentSections } from '@nexgile/shared/specs/agent-chat-prompt'
+import { agentChatDocumentSections, type AgentChatPastProposal } from '@nexgile/shared/specs/agent-chat-prompt'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
 import { designStartFor } from '@nexgile/spec-model/project-docs'
 import { starterTitleOnly } from '@nexgile/spec-model/starter-documents'
@@ -400,6 +400,40 @@ async function placeUnder(tx: OrgTx, s: ProposalServices, person: SpecsChangeAct
   } catch (err) {
     if (!(err instanceof ApiError && err.code === 'tree_invalid')) throw err
   }
+}
+
+/**
+ * What became of the chat's proposals, for the prompt of its next answer (`agentChatProposalStateLines`): those applied after `since`
+ * (the person's last question), with what each made, and those of the latest answer with proposals that nobody applied.
+ */
+export function proposalStates(answers: ReadonlyArray<{ proposals: readonly AgentChatProposal[] }>, since: Date): { applied: AgentChatPastProposal[]; waiting: AgentChatPastProposal[] } {
+  const past = (p: AgentChatProposal): AgentChatPastProposal => ({ id: p.id, summary: p.summary, made: p.applied ? madeBy(p, p.applied) : [] })
+  const latest = answers.findLast((m) => m.proposals.length > 0)
+  return {
+    applied: answers.flatMap((m) => m.proposals.filter((p) => p.applied && Date.parse(p.applied.at) > since.getTime()).map(past)),
+    waiting: (latest?.proposals ?? []).filter((p) => !p.applied).map(past),
+  }
+}
+
+/** A new spec's id is its first document's (`AgentChatApplied.created`). */
+const MADE_NAMES: Record<AgentChatDocumentType, string> = {
+  spec: 'the first document of the spec',
+  product: 'the product document',
+  steering: 'the steering document',
+  system_design: 'the system design document',
+  note: 'the knowledge note',
+  feature: 'the feature document',
+}
+
+/** What applying a proposal made, as the tools name it (a rename, a move, a delete and a change make nothing). */
+function madeBy(proposal: AgentChatProposal, applied: AgentChatApplied): AgentChatPastProposal['made'] {
+  const { created } = applied
+  return [
+    ...(created && proposal.kind === 'document' ? [{ what: `${MADE_NAMES[created.type]} "${proposal.title}"${created.name ? ` (name ${created.name})` : ''}`, id: created.id }] : []),
+    ...(applied.workItems ?? []).map((i) => ({ what: `the work item ${i.key}`, id: i.id })),
+    ...(applied.testCases ?? []).map((c) => ({ what: `the test case TC-${c.number}`, id: c.id })),
+    ...(applied.contract ? [{ what: `the API contract "${applied.contract.name}"`, id: applied.contract.id }] : []),
+  ]
 }
 
 /**

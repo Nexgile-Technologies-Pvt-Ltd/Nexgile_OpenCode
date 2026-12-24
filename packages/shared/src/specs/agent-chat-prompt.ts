@@ -2127,6 +2127,37 @@ export interface AgentChatHeldText {
   code: string | null;
 }
 
+/** A proposal of an earlier answer, for `agentChatProposalStateLines`. */
+export interface AgentChatPastProposal {
+  id: string;
+  summary: string;
+  /** What applying it made, as the tools name it: "feature document \"Permits\"" with its id. */
+  made: ReadonlyArray<{ what: string; id: string }>;
+}
+
+/** At most this many things that one proposal made are named with their ids; the rest are counted. */
+export const AGENT_CHAT_MADE_NAMED = 10;
+
+/**
+ * What became of the proposals since the person's last question. The turn that proposes ends before anyone presses a
+ * button, and a session that holds the chat does not get the list of documents again: without this the agent looks for
+ * a new document with its search, does not find it yet, and says that nothing was applied.
+ */
+export function agentChatProposalStateLines(applied: readonly AgentChatPastProposal[], waiting: readonly AgentChatPastProposal[]): string[] {
+  // nothing new: what waits was said by the answer that proposed it
+  if (applied.length === 0) return [];
+  const named = (p: AgentChatPastProposal) => `${p.id} "${cut(oneLine(p.summary), AGENT_CHAT_ANSWER_QUOTE_CHARS)}"`;
+  const out = ['## What became of your proposals', '', 'The person applied these since their last question. They are done, whatever a search says (it finds a new document only after a while): do not propose them again. An id given here works in your tools at once, also as the parent of a move.'];
+  for (const p of applied) {
+    const made = p.made.slice(0, AGENT_CHAT_MADE_NAMED).map((m) => `${oneLine(m.what)}, id ${m.id}`);
+    const rest = p.made.length - made.length;
+    out.push(`- ${named(p)}: applied.${made.length > 0 ? ` It made ${made.join('; ')}${rest > 0 ? `; and ${rest} more` : ''}.` : ''}`);
+  }
+  if (waiting.length > 0) out.push('', `Not applied: ${waiting.map(named).join('; ')}. Each still has its button under your answer.`);
+  out.push('');
+  return out;
+}
+
 /**
  * TRC-9: what became of the texts that waited for the person since their last question. The agent never learns it in the turn that wrote
  * them: that turn ends before the person decides.
