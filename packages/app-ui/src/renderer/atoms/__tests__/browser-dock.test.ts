@@ -10,11 +10,13 @@ describe('a reload of the page', () => {
     Object.defineProperty(globalThis, 'sessionStorage', { value: sessionStorage, configurable: true })
     try {
       const tabs: BrowserDockTabs = { tabs: ['task', 'mine'], active: 'mine', expanded: false }
-      const first = await import(`../browser-dock?page=1`) as typeof import('../browser-dock')
+      // A query makes it a module of its own; the type check knows no file with one in its name
+      const page = async (nr: number) => await import(`../browser-dock?page=${nr}`) as typeof import('../browser-dock')
+      const first = await page(1)
       createStore().set(first.browserDockTabsAtom, { 'chat-1': tabs })
       expect(kept.has(BROWSER_DOCK_TABS_KEY)).toBe(true)
       // The page again: new modules, the same window
-      const second = await import(`../browser-dock?page=2`) as typeof import('../browser-dock')
+      const second = await page(2)
       expect(createStore().get(second.browserDockTabsAtom)).toEqual({ 'chat-1': tabs })
     } finally {
       if (before) Object.defineProperty(globalThis, 'sessionStorage', before)
