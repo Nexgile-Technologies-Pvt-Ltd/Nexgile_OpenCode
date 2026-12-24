@@ -168,3 +168,32 @@ describe.if(hasNode)('files of a web application that nothing imports', () => {
     ])
   }, 60_000)
 })
+
+describe.if(hasNode)('Go files that only some builds have', () => {
+  const module = join(temp, 'go')
+  const SYSTEM: Record<string, string> = {
+    'go.mod': 'module example.test/scan\n\ngo 1.22\n',
+    'cmd/scan/main.go': 'package main\n\nimport "example.test/scan/pkg/resource"\n\nfunc main() { println(resource.Scan()) }\n',
+    'pkg/resource/scan.go': 'package resource\n\n// Scan asks the scanner of this system.\nfunc Scan() int { return newScanner() + labels() }\n',
+    // By their names
+    'pkg/resource/scan_linux.go': 'package resource\n\nfunc newScanner() int { return 1 }\n\nfunc leftFromLinux() int { return 9 }\n',
+    'pkg/resource/scan_darwin_arm64.go': 'package resource\n\nfunc newScanner() int { return 2 }\n',
+    // By their first lines, the older form too
+    'pkg/resource/scan_rest.go': '// Copyright of nobody.\n\n//go:build !linux && !darwin\n\npackage resource\n\nfunc newScanner() int { return 3 }\n',
+    'pkg/resource/labels_default.go': '//go:build !slicelabels\n\npackage resource\n\nfunc labels() int { return 4 }\n',
+    'pkg/resource/labels_slice.go': '// +build slicelabels\n\npackage resource\n\nfunc labels() int { return 5 }\n',
+    // Every build has it, and nothing uses it; what it says further down is no condition
+    'pkg/resource/forgotten.go': 'package resource\n\nfunc forgotten() string {\n\treturn `\n//go:build linux\n`\n}\n',
+  }
+
+  it('are used by the builds that have them, and code that no build uses is claimed all the same', async () => {
+    for (const [file, text] of Object.entries(SYSTEM)) {
+      mkdirSync(dirname(join(module, file)), { recursive: true })
+      writeFileSync(join(module, file), text)
+    }
+    const moduleStore = join(temp, 'go-store')
+    expect(build({ root: module, store: moduleStore }).last.type).toBe('done')
+    const answer = JSON.parse((await ask(moduleStore, module, [['unused', {}]]))[0]!) as UnusedCode
+    expect(answer.found.map(one => one.name)).toEqual(['forgotten.go', 'leftFromLinux'])
+  }, 60_000)
+})

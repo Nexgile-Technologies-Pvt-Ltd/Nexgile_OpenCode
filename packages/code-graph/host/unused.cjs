@@ -56,6 +56,10 @@ const PATH_LIKE = /[^\s"'`(),;=:<>|&*[\]]+/g
 const COMPILED = { ts: ['js'], tsx: ['js', 'jsx'], mts: ['mjs'], cts: ['cjs'] }
 /** Files that no code names, because a tool or the compiler finds them: settings in `.storybook/`, and declarations of types. */
 const FOUND_BY_A_TOOL = /(?:^|\/)\.[^/]+\/|\.d\.[cm]?ts$/
+/** `scanner_darwin.go`, `sum_linux_arm64.go`: Go reads such a file only when it builds for that system or processor. */
+const GO_PLATFORM = /_(?:aix|android|darwin|dragonfly|freebsd|illumos|ios|js|linux|netbsd|openbsd|plan9|solaris|wasip1|windows|386|amd64|arm|arm64|loong64|mips|mipsle|mips64|mips64le|ppc64|ppc64le|riscv64|s390x|wasm)\.go$/
+/** And one that begins with a condition only when that holds. */
+const GO_CONDITION = /^\/\/(?:go:build| ?\+build) /m
 /** `function name(` that is a statement. Elsewhere it is a value, used where it stands: `return function name(`. */
 const DECLARED = /^\s*(?:export\s+(?:default\s+)?)?(?:async\s+)?function\b/
 /** Words that start what comes after them. */
@@ -183,7 +187,21 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
   // What the engine claims of the other languages
 
   const isOurs = node => CASELESS.has(node.language)
-  const files = buildUnreachedFilesReport(graph).files.filter(file => file.category === 'unreferenced' && !hiddenFiles.has(file.filePath) && !isTest(file.filePath) && !CASELESS.has(file.language) && !lines.has(file.filePath) && !FOUND_BY_A_TOOL.test(file.filePath))
+  const someBuilds = new Map()
+  /** A Go file that only some builds have. The graph links a call to the file of one of them; the others are used all the same. */
+  const isForSomeBuilds = file => {
+    if (!file.endsWith('.go')) return false
+    if (!someBuilds.has(file)) {
+      const head = () => (piecesOf(file).next().value?.text ?? '').split(/^package\b/m)[0]
+      someBuilds.set(file, GO_PLATFORM.test(file) || GO_CONDITION.test(head()))
+    }
+    return someBuilds.get(file)
+  }
+  const sameName = db.prepare("SELECT DISTINCT file_path FROM nodes WHERE name = ? AND kind = ? AND language = 'go'")
+  /** Whether another build has this function from another file of its folder. */
+  const hasOtherBuild = node => node.language === 'go' && sameName.all(node.name, node.kind).some(({ file_path: other }) =>
+    other !== node.filePath && path.posix.dirname(other) === path.posix.dirname(node.filePath) && (isForSomeBuilds(other) || isForSomeBuilds(node.filePath)))
+  const files = buildUnreachedFilesReport(graph).files.filter(file => file.category === 'unreferenced' && !hiddenFiles.has(file.filePath) && !isTest(file.filePath) && !CASELESS.has(file.language) && !lines.has(file.filePath) && !FOUND_BY_A_TOOL.test(file.filePath) && !isForSomeBuilds(file.filePath))
   const alone = new Set(files.map(file => file.filePath))
   const report = buildDeadCodeReport(graph, { includeExported: true, limit: MAX_FOUND * 2 })
   if (report.bounded || report.total > report.entries.length) cut = true
@@ -196,7 +214,7 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
   }
   const claimed = [
     ...files.map(file => ({ file: file.filePath, names: file.symbols.map(symbol => symbol.name), node: null, why: 'file_alone' })),
-    ...report.entries.filter(({ node }) => seen(node) && !isOurs(node) && !isTest(node.filePath) && !alone.has(node.filePath) && !isValue(node))
+    ...report.entries.filter(({ node }) => seen(node) && !isOurs(node) && !isTest(node.filePath) && !alone.has(node.filePath) && !isValue(node) && !hasOtherBuild(node))
       .map(({ node, reason }) => ({ file: node.filePath, names: [node.name], node, why: reason ? 'never_sent' : node.isExported ? 'open_unused' : 'nothing_uses' })),
   ]
 
