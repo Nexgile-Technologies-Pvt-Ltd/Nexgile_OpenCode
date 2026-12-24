@@ -1,7 +1,7 @@
 import { isProjectMcpApproved } from '@nexgile/shared/mcp-config/project-files'
 import { withMarketplaceSecrets } from '@nexgile/shared/mcp-config/marketplace'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
-import { isSignInError, NO_SIGN_IN_FOUND } from '@nexgile/shared/mcp-config/server-error'
+import { isSignInError, NO_SIGN_IN_FOUND, summariseServerError } from '@nexgile/shared/mcp-config/server-error'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { adoptServerSignIn, expandSourceMcpEnv, getSourceCredentialManager, getSourceServerBuilder, loadWorkspaceSources, TokenRefreshManager, type LoadedSource } from '@nexgile/shared/sources'
 import { safeJsonParse } from '@nexgile/shared/utils/files'
@@ -288,6 +288,10 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
       // A reference that did not expand is the likely cause, so say so first
       const withEnv = (message: string) => envMessage ? `${envMessage}\n\n${message}` : message
       const errorMessage = error instanceof Error ? error.message : 'Failed to fetch tools'
+      // The network rules or the organisation's list refused it before the server was asked: the 403 in these words is
+      // the proxy's, so a new sign-in would not help. The screens have a sentence for both.
+      const refusedBefore = ['blockedByPolicy', 'notAllowed'].includes(summariseServerError(errorMessage)?.key ?? '')
+      if (refusedBefore) return { success: false, error: withEnv(errorMessage) }
       if (errorMessage.includes('404')) {
         return { success: false, error: withEnv('MCP server endpoint not found. The server may be offline or the URL may be incorrect.') }
       }

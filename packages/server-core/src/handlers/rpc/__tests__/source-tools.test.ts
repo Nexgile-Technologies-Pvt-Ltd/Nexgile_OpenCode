@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 import { ensureDefaultPermissions, permissionsConfigCache, shouldAllowToolInMode } from '@nexgile/shared/agent'
 import { loadStoredConfig, saveConfig } from '@nexgile/shared/config/storage'
-import { NO_SIGN_IN_FOUND } from '@nexgile/shared/mcp-config/server-error'
+import { NO_SIGN_IN_FOUND, summariseServerError } from '@nexgile/shared/mcp-config/server-error'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { setBundledAssetsRoot } from '@nexgile/shared/utils'
 import { getSourceCredentialManager, loadSource, saveSourceConfig, type FolderSourceConfig } from '@nexgile/shared/sources'
@@ -26,6 +26,8 @@ let getTools: (ctx: unknown, workspaceId: string, slug: string) => Promise<Tools
 /** The tokens the server takes, and what it answers instead of 401 when it is out of order. */
 const accepted = new Set<string>()
 let broken = false
+/** The network rules refuse the address: a proxy answers in the server's place. */
+let refusedByRules = false
 /** Whether the server publishes where one signs in to it, and the headers of the last request to its MCP address. */
 let offersSignIn = false
 let lastHeaders = new Headers()
@@ -47,6 +49,7 @@ beforeAll(() => {
       }
       lastHeaders = request.headers
       if (broken) return new Response('out of order', { status: 500 })
+      if (refusedByRules) return new Response('Blocked by the Nexgile sandbox network policy: this host is not on the allow-list.\n', { status: 403 })
       if (!accepted.has((request.headers.get('authorization') ?? '').replace('Bearer ', ''))) {
         return Response.json({ error: 'invalid_token', error_description: 'The access token is unknown' }, { status: 401 })
       }
@@ -69,6 +72,7 @@ beforeAll(() => {
 beforeEach(() => {
   accepted.clear()
   broken = false
+  refusedByRules = false
   offersSignIn = false
   toolNames = ['read_page']
 })
@@ -139,6 +143,14 @@ describe('the tools of a server that an mcp.json declares', () => {
     id: slug, name: slug, slug, enabled: true, provider: 'mcp.json', type: 'mcp', mcpJson: { scope: 'workspace', name: slug },
     mcp: { transport: 'http', url: `http://127.0.0.1:${mcp.port}/mcp`, ...own },
   } as FolderSourceConfig)
+
+  it('are not said to need a new sign-in when the network rules refuse the address (#1116)', async () => {
+    refusedByRules = true
+    declared('handbook-blocked')
+    const answer = await getTools({}, WORKSPACE, 'handbook-blocked')
+    expect(answer.success).toBe(false)
+    expect(summariseServerError(answer.error)?.key).toBe('blockedByPolicy')
+  })
 
   it('need a sign-in when the server refuses and offers one: the page shows Sign in, not “Connected”', async () => {
     offersSignIn = true
