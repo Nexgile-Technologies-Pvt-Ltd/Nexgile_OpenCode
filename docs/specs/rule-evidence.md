@@ -32,6 +32,7 @@ or when the suggestion that brought it was rejected. The platform gives the numb
 | What an agent does | What happens |
 | --- | --- |
 | proposes a new feature whose text has ids that were given before | the document gets the next numbers, in its text and its evidence; the answer names them |
+| proposes a new feature in which more rules have no id than have one, such as headings with an id and a user story and criteria below them | the call is refused (`invalid_input`) and says how a rule is written: without an id, no line of code can stand behind it |
 | suggests a change that begins a line with an id of another rule, or leaves out the id of a rule that stays | the call is refused (`invalid_input`) and says which id is free, or which one is missing |
 | answers with a feature's whole text (the update after a finished spec, a drift check) | a rule that stays keeps its id, whatever the answer made of it; an id it made up is taken out; a new rule gets the next number when the feature's rules have ids. A rule that the spec **replaces** makes room for another one, with an id of its own |
 

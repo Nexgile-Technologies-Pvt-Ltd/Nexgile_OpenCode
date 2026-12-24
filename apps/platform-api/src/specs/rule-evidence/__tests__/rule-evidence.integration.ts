@@ -403,6 +403,19 @@ describe('propose_document', () => {
     expect(said(right)).not.toContain('is now')
   })
 
+  test("a feature in the form of a spec's requirements is refused, for its criteria could have no evidence; a few rules without an id are taken", async () => {
+    const turn = await aTurn(await aProject())
+    const story = '**User Story:** As a clerk, I want large refunds approved, so that nobody pays by mistake.'
+    const markdown = `## Requirements\n\n### REQ-BIL-001: Large refunds need approval\n\n${story}\n\n#### Acceptance Criteria\n\n1. AC-BIL-001.1: WHEN a refund is over 500 THEN the billing SHALL ask for approval.\n2. AC-BIL-001.2: WHEN it is not THEN the billing SHALL pay it at once.\n`
+    const { code, message } = refusal(await tool(turn, 'propose_document', proposal({ markdown, evidence: [evidence('REQ-BIL-001')] })))
+    expect(code).toBe('invalid_input')
+    expect(message).toStartWith('markdown: 3 of its 4 rules have no id, so no line of code can stand behind them.')
+    expect(message).toContain('begins with an id of its own, such as "- REQ-BIL-001: …"')
+    expect(await proposalsOf(turn)).toEqual([])
+    // one of four has none, as the people of a project write it too
+    expect((await tool(turn, 'propose_document', proposal())).isError).toBeUndefined()
+  })
+
   test('GitHub silent: the text is taken, the answer says what is not checked yet, and Create queues the check', async () => {
     const turn = await aTurn(await aProject())
     gh.fault({ path: /\/repos\/octo-org\/alpha\//, status: 503, body: { message: 'Unavailable' } })

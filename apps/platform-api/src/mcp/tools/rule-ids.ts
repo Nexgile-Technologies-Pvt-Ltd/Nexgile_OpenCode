@@ -4,13 +4,15 @@
  *
  * - `propose_document`: ids that the project gave before become the next free numbers, in the text and in its evidence,
  *   and the answer says which; one written twice in the text refuses the call, for nothing says which rule is meant.
+ *   So does a text with more rules without an id than with one: the form of a spec's requirements, where a heading has
+ *   the id, and the user story and the criteria below it could never rest on a line of code or be sent to be checked.
  * - `suggest_spec_change`: such an id refuses the call and names the next free one. So does a text that leaves out the
  *   id of a rule that stays.
  *
  * While `specs.rule_evidence` is off, ids are text like any other.
  */
 import type { OrgTx } from '@nexgile/db'
-import { droppedRuleIds, idsOfPassage, repeatedRuleIds, replaceRuleIds, ruleIdsOf } from '@nexgile/spec-model/feature-rule-ids'
+import { droppedRuleIds, idsOfPassage, repeatedRuleIds, replaceRuleIds, ruleIdsOf, rulesWithoutId } from '@nexgile/spec-model/feature-rule-ids'
 import type { AcceptedTextCheck } from '../../specs/suggestions.ts'
 import { claimOrRenumber, claimRuleIds, giveBackRuleIds, nextFreeRuleId, type ClaimedRuleIds } from '../../specs/rule-ids.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -39,6 +41,13 @@ export async function ownRuleIds(tx: OrgTx, input: { projectId: string; chatId: 
   if (twice.length > 0) throw new McpToolFailure('invalid_input', `markdown: ${listed(twice)} ${twice.length === 1 ? 'is the id' : 'are the ids'} of more than one rule. Give each rule an id of its own.`)
   const ids = ruleIdsOf(input.markdown)
   if (ids.length === 0) return { markdown: input.markdown, renumbered: new Map() }
+  const bare = rulesWithoutId(input.markdown).length
+  if (bare > ids.length) {
+    throw new McpToolFailure(
+      'invalid_input',
+      `markdown: ${bare} of its ${bare + ids.length} rules have no id, so no line of code can stand behind them. Every line of Requirements and of Behaviour and rules is one list item that says one rule and begins with an id of its own, such as "- ${ids[0]}: …". Write no user story, and no list of criteria under a heading: that is the form of a spec's requirements. Name the evidence of each rule by its new id, then call again.`,
+    )
+  }
   const renumbered = await claimOrRenumber(tx, { projectId: input.projectId, documentId: null, title: input.title }, ids, await idsProposedBefore(tx, input.chatId, input.name))
   return { markdown: replaceRuleIds(input.markdown, renumbered), renumbered }
 }
