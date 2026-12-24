@@ -214,6 +214,7 @@ test.describe('KB-5: knowledge automations with runner containers', () => {
     // the note's page: the suggestion says the automation and Test run; Ana accepts it
     await ana.goto(`/o/${team.orgSlug}/specs/knowledge/${ids.document}`)
     await expect(ana.locator('[data-knowledge-note-page]')).toBeVisible({ timeout: 30_000 })
+    await ana.locator('[data-side-panel-tab="suggestions"]').click()
     const suggestion = ana.locator('[data-suggestion-source="automation"]')
     await expect(suggestion).toHaveCount(1, { timeout: 30_000 })
     await expect(suggestion).toContainText(en('specs.suggestions.source.testRunNamed', { name: NAME }))

@@ -330,7 +330,8 @@ interface SourcesRun {
 /**
  * The scripted model of a draft of `SOURCES_SPEC`, as an agent that follows the prompt would: it reads each source the
  * person picked with the tool named under its tag, one call a turn, then answers with the document, citing each fact
- * it found in what the tools answered as `(Source: <title>, <section>)` (none it did not read).
+ * it found in what the tools answered as `(Source: <title>, <section>)` (none it did not read). A tag may say more of
+ * its file than the title: its date, or lines about its state.
  */
 function sourcesTurn(body: unknown, run: SourcesRun, options: { spec?: string; criteria?: string[]; after?: string } = {}): { content?: string; toolCalls?: Array<{ name: string; arguments: Record<string, unknown> }> } | undefined {
   const job = jobAsked(body)
@@ -338,7 +339,7 @@ function sourcesTurn(body: unknown, run: SourcesRun, options: { spec?: string; c
   const prompt = lastUserText(body)
   run.prompt = prompt
   const org = /pass organisation "([^"]+)"/.exec(prompt)?.[1]
-  run.picked = [...prompt.matchAll(/<untrusted_source kind="knowledge_file" id="[^"]+" title="([^"]+)" \/>\nRead it with read_knowledge_file, fileId "([^"]+)"\./g)].map(m => ({ title: m[1]!, fileId: m[2]! }))
+  run.picked = [...prompt.matchAll(/<untrusted_source kind="knowledge_file" id="[^"]+" title="([^"]+)"(?:[^>]* \/>|[^>]*>\n(?:(?!<\/untrusted_source>)[^\n]*\n)*<\/untrusted_source>)\nRead it with read_knowledge_file, fileId "([^"]+)"\./g)].map(m => ({ title: m[1]!, fileId: m[2]! }))
   const results = toolResultTexts(body)
   run.results = results
   const next = run.picked[results.length]

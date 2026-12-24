@@ -303,7 +303,8 @@ test.describe("with the agent's machine", () => {
       await page.locator('[data-api-callers-look="first"]').click()
       await expect(page.locator('[data-api-callers-look="wake"]')).toBeVisible({ timeout: 60_000 })
       await page.locator('[data-api-callers-look="wake"]').click()
-      await expect(page.locator('[data-api-callers-looking="waiting"]')).toBeVisible({ timeout: 60_000 })
+      // queued, or waiting for the machine: one that starts fast is ready before the page asks again
+      await expect(page.locator('[data-api-callers-looking="queued"], [data-api-callers-looking="waiting"]')).toBeVisible({ timeout: 60_000 })
       const row = routeRow(page, 'GET /orders/{orderId}')
       await expect(row).toHaveAttribute('data-inside', '2', { timeout: 600_000 })
       await row.locator('[data-api-route-open]').click()

@@ -23,6 +23,7 @@ import { FAKE_GITLAB_PROJECT, fakeGitlabAnswers, fakeGitlabRequest, fakeGitlabTo
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
+import { literal, systemSql } from './support/chat-turns.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -362,7 +363,10 @@ test('RPO-14: a request that fails says so and a second try works; a fix closed 
     await field(page, 'triggerType').selectOption('code_push')
     await expect(field(page, 'linkedFilesOnly')).toBeVisible()
     await expect(field(page, 'releaseBranches')).toHaveCount(0)
-    await repo.push('release/5', { 'src/more.ts': 'export const more = 1\n' }, 'While it is off')
+    const pushed = await repo.push('release/5', { 'src/more.ts': 'export const more = 1\n' }, 'While it is off')
+    // the push is worked on after its webhook was answered: the switch stays off until then
+    const waiting = `select count(*)::int as n from webhook_deliveries where event = 'push' and payload->>'after' = ${literal(pushed)} and status in ('queued', 'running')`
+    await expect.poll(async () => (JSON.parse(await systemSql([waiting])) as Array<Array<{ n: number }>>)[0]![0]!.n, { timeout: 60_000 }).toBe(0)
   } finally {
     await setFlag('specs.release_fixes', '--remove-deny-org', team.orgSlug)
   }

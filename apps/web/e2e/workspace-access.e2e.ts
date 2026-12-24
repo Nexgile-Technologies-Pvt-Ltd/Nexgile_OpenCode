@@ -114,21 +114,21 @@ test.describe('who can open a workspace', () => {
     await expect(dialog).toHaveCount(0)
     await expect(row(page, ws.id).getByRole('button', { name: en('web.settings.workspaces.accessOf', { name: ws.name }) })).toBeFocused()
 
-    // Eddie sees it as a viewer, read only; Victor no longer sees it
+    // Eddie sees it as a viewer, read only: how fresh its code index is, nothing that changes it; Victor no longer sees it
     await signInAs(page, 'editor@acme.test', settings(org))
     await expect(row(page, ws.id)).toContainText(en('cloud.agents.role.viewer'))
-    await expect(row(page, ws.id).getByRole('button')).toHaveCount(0)
+    await expect(row(page, ws.id).getByRole('button')).toHaveText([en('specs.codeIndex.control')])
     await expectNoSeriousViolations(page)
     await signInAs(page, 'viewer@acme.test', settings(org))
     await expect(page.locator('[data-settings-table="workspaces"]')).toContainText(en('web.settings.workspaces.empty'))
   })
 
-  test('an admin who was not added sees the workspace with Stop and Delete and no access list; Stop, then Delete from Settings', async ({ page, org, addMember, signInAs }) => {
+  test('an admin who was not added sees the workspace with Code index, Stop and Delete and no access list; Stop, then Delete from Settings', async ({ page, org, addMember, signInAs }) => {
     const ws = await createWorkspace(org, installed)
     await addMember(org, 'admin@acme.test', 'admin')
     await signInAs(page, 'admin@acme.test', settings(org))
     const buttons = row(page, ws.id).getByRole('button')
-    await expect(buttons).toHaveText([en('cloud.agents.action.stop'), en('cloud.agents.action.delete')])
+    await expect(buttons).toHaveText([en('specs.codeIndex.control'), en('cloud.agents.action.stop'), en('cloud.agents.action.delete')])
 
     await row(page, ws.id).getByRole('button', { name: en('web.settings.workspaces.stopOf', { name: ws.name }) }).click()
     await expect.poll(async () => (await asOwner(org, c => c.call('workspaces.get', { params: { orgId: org.id, workspaceId: ws.id } }))).workspace.desiredState).toBe('stopped')
@@ -185,7 +185,9 @@ test.describe('who can open a workspace', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(settings(org))
     await expect(row(page, ws.id)).toContainText(ws.name)
-    await expect(page.getByRole('columnheader', { name: en('cloud.agents.column.repositories') })).toBeHidden()
+    // each workspace is a card there: the column headers stay for a screen reader only
+    const header = page.getByRole('columnheader', { name: en('cloud.agents.column.repositories') })
+    await expect.poll(() => header.evaluate(cell => { const { width, height } = cell.closest('thead')!.getBoundingClientRect(); return Math.max(width, height) })).toBeLessThanOrEqual(1)
     await expectNoSeriousViolations(page)
     await openAccess(page, ws)
     await add(page, 'Eddie Editor', 'editor')
