@@ -128,4 +128,16 @@ describe('sensitive-topic filter (CW-45)', () => {
     expect(checkMemoryWrite('x', resolveMemoryPolicy({ settings: learn, hasProject: true, projectUsesAccountMemory: false }), 'account'))
       .toMatchObject({ allowed: false, reason: 'account-memory' });
   });
+
+  it('refuses a workstream note in a session of no workstream, with what to tell the person', () => {
+    const none = resolveMemoryPolicy({ settings: learn, hasProject: false });
+    const result = checkMemoryWrite('Our p95 limit is 250 ms.', none, 'project');
+    expect(result).toMatchObject({ allowed: false, reason: 'no-workstream' });
+    if (!result.allowed) {
+      expect(result.message).toContain('in no workstream');
+      expect(result.message).toContain('Tell the user that it was not remembered');
+    }
+    // The account memory of such a session is written as before
+    expect(checkMemoryWrite('Prefers short answers.', none, 'account')).toEqual({ allowed: true });
+  });
 });

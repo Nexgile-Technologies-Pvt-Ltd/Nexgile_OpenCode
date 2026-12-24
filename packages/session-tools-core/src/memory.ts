@@ -158,7 +158,7 @@ export function containsSecret(text: string): boolean {
 
 export type MemoryWriteCheck =
   | { allowed: true }
-  | { allowed: false; reason: 'mode' | 'account-memory' | 'secret' | 'sensitive'; topics?: SensitiveTopic[]; message: string };
+  | { allowed: false; reason: 'mode' | 'account-memory' | 'no-workstream' | 'secret' | 'sensitive'; topics?: SensitiveTopic[]; message: string };
 
 /**
  * Decide whether a memory write may go ahead. `target` says which memory it writes:
@@ -185,6 +185,16 @@ export function checkMemoryWrite(
       allowed: false,
       reason: 'account-memory',
       message: 'This project does not use account memory. Save project knowledge with project_memory_append instead.',
+    };
+  }
+  // Said in the person's words, with what to tell them: an agent told "not bound to a project" wrote the note into a
+  // file of the repository instead, and never said that nothing was remembered
+  if (target === 'project' && !policy.projectMemory) {
+    return {
+      allowed: false,
+      reason: 'no-workstream',
+      message: 'Not saved: this session is in no workstream, so there is no workstream memory. Do not save the note in a file instead unless the user asks for that. '
+        + 'Tell the user that it was not remembered, and that a session started in the workstream remembers it.',
     };
   }
   if (containsSecret(text)) {
