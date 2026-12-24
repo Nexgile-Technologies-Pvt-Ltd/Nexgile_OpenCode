@@ -64,7 +64,14 @@ describe('build limits', () => {
     expect(buildLimits(Number.NaN, 4)).toBeNull()
   })
   it('parses with one worker and leaves the flows out on a small machine', () => {
-    expect(buildLimits(1500, 4)).toMatchObject({ maxRssMb: 1500, maxFiles: 2100, env: { NXGRAPH_PARSE_WORKERS: '1', NXGRAPH_NO_PARALLEL_RESOLVE: '1', NXGRAPH_FLOWS: '0' } })
+    expect(buildLimits(1500, 4)).toMatchObject({ maxRssMb: 1500, maxFiles: 3500, env: { NXGRAPH_PARSE_WORKERS: '1', NXGRAPH_NO_PARALLEL_RESOLVE: '1', NXGRAPH_FLOWS: '0' } })
+  })
+  it('takes a repository of 16,000 small files where 4.5 GB are free for it, and not on a medium workspace', () => {
+    // measured: 15,983 files of a large Java system in 4.4 GB, with one worker
+    expect(buildLimits(7300, 4)!.maxFiles).toBeGreaterThan(16_000)
+    expect(desktopLimits(16 * 1024, 8)!.maxFiles).toBeGreaterThan(16_000)
+    // and 9,569 files that need 4.5 GB are refused at once where 3.2 GB are free
+    expect(buildLimits(3200, 2)!.maxFiles).toBeLessThan(9_569)
   })
   it('uses half the cores, four at most, on a large one', () => {
     const limits = buildLimits(6000, 16)!

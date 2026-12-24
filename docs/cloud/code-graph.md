@@ -191,7 +191,7 @@ hidden, and only the copy it reads and the graph's folder writable. Where the sa
 | Memory of a build | 35% of the computer's, 8 GB at most | what the machine has free, less 384 MB, 8 GB at most |
 | Not started below | 700 MB | 700 MB (it waits up to 10 minutes for it) |
 | Stopped | above its memory, or after 60 minutes | the same, and when less than 160 MB are left for the agent |
-| Files | 2 per MB of its memory above 450 MB | the same |
+| Files | one for each 0.3 MB of its memory above 450 MB | the same |
 | Workers | half the CPUs, 4 at most; one below 3.5 GB or for a repository with more files than MB of its memory | the same |
 | Disk | 1 GB must stay free, plus 2.5 times the graph | the same |
 
@@ -211,10 +211,14 @@ to the memory a build gets there when little else runs. A shared CPU is slower, 
 | `apps/platform-api` | the same | 2 CPUs, 3.2 GB (`medium`) | 2.8 min | 35 s | 2.2 GB | 239 MB |
 | `apps/platform-api` | the same | 4 CPUs, 5.6 GB (a computer with 16 GB), two workers | 1.9 min | | 3.0 GB | 239 MB |
 | This whole repository | 9,569, 250,009, 870,542 | 4 CPUs, 5.6 GB, one worker | 18 min | 2.9 min | 4.5 GB | 1.1 GB |
+| DIGIT-OSS (Java and JavaScript, 24 December 2026) | 15,922, 395,843, 773,555 | 4 CPUs, 5.3 GB, one worker | 12 min | 5.5 min | 4.4 GB | 1.3 GB |
 
 This whole repository gets one worker on the largest workspace (`large`, about 7.3 GB for a build) as well. Two would take
 10.6 minutes there, but at 7.3 GB, so a little more code or a busy agent would end the build; with 5.6 GB two workers ran
 out of memory. The update after one changed line was measured with two workers.
+
+How much memory a file needs depends on its size and not only on how many there are: DIGIT-OSS has many small ones. So the limit on
+files counts little for each, and a build that needs more ends itself.
 
 An update that finds nothing changed takes 2 to 4 seconds up to 1,341 files. Below 2.5 GB a build leaves the execution flows out, so
 `nxgraph_impact` names no flows there.

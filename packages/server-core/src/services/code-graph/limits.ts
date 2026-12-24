@@ -2,7 +2,8 @@
  * How much of the machine a graph build may use.
  *
  * Measured with NxGraph 2.13.1 (docs/cloud/code-graph.md, "Memory and time"): on top of 450 MB a build with one worker
- * needs from 0.4 MB per file (a large repository) to 0.9 MB (a small one of large files), more with several workers, and
+ * needs from 0.26 MB per file (a large repository of many small ones) over 0.4 MB (one of larger ones) to 0.9 MB (a small
+ * one of large files), more with several workers, and
  * the execution flows add about a third at the end. So the limits follow the memory the machine can give: a small one
  * parses with one worker and leaves the flows out, a repository with more files than MB gets one worker as well
  * (host.cjs), and one that cannot fit is refused before the work starts instead of after minutes of it.
@@ -24,6 +25,8 @@ export interface BuildLimits {
 
 /** What the engine needs before it holds a single file. */
 const ENGINE_BASE_MB = 450
+/** What a file is counted at before a build. Low on purpose: a build that needs more watches its own memory and ends itself, and one that is refused never gets a chance. */
+const FILE_MB = 0.3
 /** Below this a build is not worth starting. */
 export const MIN_BUILD_MB = 700
 /** More than this does not make a build faster; a repository that needs more is refused. */
@@ -47,8 +50,7 @@ export function buildLimits(memoryMb: number, cpus: number): BuildLimits | null 
   return {
     maxRssMb,
     heapMb: Math.floor(maxRssMb * 0.7),
-    // Generous on purpose: small files need less than the average, and the build watches its own memory anyway
-    maxFiles: Math.floor((maxRssMb - ENGINE_BASE_MB) * 2),
+    maxFiles: Math.floor((maxRssMb - ENGINE_BASE_MB) / FILE_MB),
     timeoutMs: 60 * 60_000,
     env: {
       NXGRAPH_PARSE_WORKERS: String(workers),
