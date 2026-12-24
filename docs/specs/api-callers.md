@@ -59,6 +59,7 @@ month under one name, also when your system keeps only 30 days.
 
 A file that has a column with names or accounts of people, email addresses, phone numbers, whole network addresses, or keys is refused as a whole,
 and the message names each column. Nothing of it is kept. The headings count, and so do the values: `Who` with email addresses is refused as well.
+The numbers of a mobile network's subscribers (`IMSI`, `MSISDN`) are accounts of people too.
 A network range such as `203.0.113.0/24` and the name of a key may stay.
 
 Of a file that is taken, Nexgile keeps for each route and caller the number of calls and the day of the last one. The file, its other columns, and

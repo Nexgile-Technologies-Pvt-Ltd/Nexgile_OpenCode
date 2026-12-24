@@ -113,6 +113,22 @@ describe('what may not be in the file', () => {
     expect(found(H, '/orders,0191f3a0-7a6e-7c3b-9d2e-3b1f0c5a7e42,3,2026-12-02')).toEqual([])
     expect(found('route,key name,count,last_seen', '/orders,erp-key-2,1204331,2026-12-02T10:11:12Z')).toEqual([])
   })
+
+  test('an address under a heading that nobody knows for a route is no key', () => {
+    for (const path of ['/magma/v1/lte/coral_net1/subscribers/4711/state', 'shop/v2/customers/4711/orders/0815-22']) {
+      expect(found('Pfad,Anwendung,Anzahl,Tag', `${path},billing,3,2026-12-02`)).toEqual([])
+    }
+    const key = '9f2c1ab47de0418c9b13a7e55c02d1f8'
+    expect(found('Pfad,Anwendung,Anzahl,Tag', `/orders,${key},3,2026-12-02`)).toEqual([{ column: 'Anwendung', kind: 'secret' }])
+    expect(found('Pfad,Anwendung,Anzahl,Tag', `/orders,${key.slice(0, 20)}/${key}=,3,2026-12-02`)).toEqual([{ column: 'Anwendung', kind: 'secret' }])
+  })
+
+  test('the numbers of a mobile network are accounts of people', () => {
+    for (const heading of ['IMSI', 'msisdn', 'Subscriber ID', 'subscriber', 'subscriberNumber']) {
+      expect(found(`route,${heading},count,last_seen`, '/orders,001010000000001,3,2026-12-02')).toEqual([{ column: heading, kind: 'person' }])
+    }
+    expect(found('route,subscription name,count,last_seen', '/orders,Warehouse,3,2026-12-02')).toEqual([])
+  })
 })
 
 describe('days and numbers', () => {

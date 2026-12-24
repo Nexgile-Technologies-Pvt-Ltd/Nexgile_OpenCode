@@ -88,8 +88,8 @@ export function logColumns(table: Pick<LogTable, 'columns'>, given: ApiLogColumn
 
 // ---- what may not be there ----
 
-/** Accounts of people: `user_name`, `User ID`, `login`, `remote_user`. */
-const USER = /^(?:(?:end|remote|auth(?:enticated)?|request|iam|login|sso) ?)?users?(?: ?(?:names?|ids?|e?mails?|arn|accounts?|principals?))?$|^(?:log ?(?:in|on)s?|upn|sam ?account ?name|principal(?: ?(?:id|name))?|sub|subject|employee(?: ?(?:id|no|number))?|personnel ?number|account ?names?|members?(?: ?ids?)?|persons?|people|benutzer(?:name|kennung)?|mitarbeiter(?:nummer)?|utilisateurs?|identifiant|usuarios?)$/
+/** Accounts of people: `user_name`, `User ID`, `login`, `remote_user`, and what a mobile network calls them by (`IMSI`, `MSISDN`). */
+const USER = /^(?:(?:end|remote|auth(?:enticated)?|request|iam|login|sso) ?)?users?(?: ?(?:names?|ids?|e?mails?|arn|accounts?|principals?))?$|^(?:log ?(?:in|on)s?|upn|sam ?account ?name|principal(?: ?(?:id|name))?|sub|subject|employee(?: ?(?:id|no|number))?|personnel ?number|account ?names?|members?(?: ?ids?)?|persons?|people|benutzer(?:name|kennung)?|mitarbeiter(?:nummer)?|utilisateurs?|identifiant|usuarios?|(?:subscriber|abonnent)(?: ?(?:id|no|number|name))?|imsi|supi|msisdn|gpsi|imei)$/
 const headingWords = (heading: string) => heading.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
 const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?::\d{1,5})?(?:\/32)?$/
@@ -104,7 +104,9 @@ export function isWholeAddress(value: string): boolean {
 const KINDS: Readonly<Partial<Record<PersonalDataKind, ApiLogPersonal>>> = { person_name: 'person' }
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 /** A long word of letters and digits without a space: a key itself, not what it is called. */
-const isKeyItself = (value: string) => /^(?=[^\d]*\d)(?=[^a-z]*[a-z])[\w+/=-]{28,}$/i.test(value) && !UUID.test(value)
+const isKeyItself = (value: string) => /^(?=[^\d]*\d)(?=[^a-z]*[a-z])[\w+/=-]{28,}$/i.test(value) && !UUID.test(value) && !isPath(value)
+/** An address, under a heading that nobody knows for a route's: `/shop/v2/orders/4711/lines`, `shop/v2/orders/4711`. */
+const isPath = (value: string) => /^\/[\w-]+\/|^(?:[\w-]+\/){2,}/.test(value)
 const SECRET = /(?:^| )(?:password|passwd|secret|token|authorization|bearer|credential)s?$/
 
 /** Which columns hold something of a person, or a secret, by the heading and the values. */
