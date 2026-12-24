@@ -77,13 +77,13 @@ function Calendar({
           'select-none font-medium',
           captionLayout === 'label'
             ? 'text-sm'
-            : 'flex h-7 items-center gap-1 rounded-md pl-2 pr-1 text-sm [&>svg]:text-foreground/40 [&>svg]:size-3.5',
+            : 'flex h-7 items-center gap-1 rounded-md pl-2 pr-1 text-sm [&>svg]:text-foreground/65 [&>svg]:size-3.5',
           defaultClassNames.caption_label
         ),
         table: 'w-full border-collapse',
         weekdays: cn('flex', defaultClassNames.weekdays),
         weekday: cn(
-          'text-foreground/40 flex-1 select-none rounded-md text-[0.8rem] font-normal',
+          'text-foreground/65 flex-1 select-none rounded-md text-[0.8rem] font-normal',
           defaultClassNames.weekday
         ),
         week: cn('mt-2 flex w-full', defaultClassNames.week),
@@ -96,11 +96,11 @@ function Calendar({
           defaultClassNames.today
         ),
         outside: cn(
-          'text-foreground/25 aria-selected:text-foreground/40',
+          'text-foreground/65 aria-selected:text-foreground/65',
           defaultClassNames.outside
         ),
         disabled: cn(
-          'text-foreground/25 opacity-50',
+          'text-foreground/65 opacity-50',
           defaultClassNames.disabled
         ),
         hidden: cn('invisible', defaultClassNames.hidden),

@@ -57,16 +57,16 @@ export function MobileMenuItem({
       <span className="flex-1 min-w-0">
         <span className="block text-base leading-tight">{label}</span>
         {description && (
-          <span className="block text-[13px] text-foreground/50 truncate mt-0.5">
+          <span className="block text-[13px] text-foreground/65 truncate mt-0.5">
             {description}
           </span>
         )}
       </span>
       {affordance === 'chevron' && (
-        <ChevronRight className="h-4 w-4 shrink-0 text-foreground/40" strokeWidth={1.75} />
+        <ChevronRight className="h-4 w-4 shrink-0 text-foreground/65" strokeWidth={1.75} />
       )}
       {affordance === 'external' && (
-        <ExternalLink className="h-4 w-4 shrink-0 text-foreground/40" strokeWidth={1.75} />
+        <ExternalLink className="h-4 w-4 shrink-0 text-foreground/65" strokeWidth={1.75} />
       )}
     </button>
   )

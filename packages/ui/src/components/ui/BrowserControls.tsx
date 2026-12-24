@@ -273,10 +273,10 @@ export function BrowserControls({
         <span className="absolute inset-y-0 left-3 flex items-center justify-center">
           {loading ? (
             <span className="flex items-center justify-center h-3.5 w-3.5" style={safeThemeColor ? { color: isFocused ? 'var(--tb-fg)' : 'var(--tb-fg-muted)' } : undefined}>
-              <Spinner className="text-[11px] text-foreground/40" />
+              <Spinner className="text-[11px] text-foreground/65" />
             </span>
           ) : (
-            <Globe className="h-3.5 w-3.5 text-foreground/30" style={safeThemeColor ? { color: isFocused ? 'var(--tb-fg)' : 'var(--tb-fg-muted)' } : undefined} />
+            <Globe className="h-3.5 w-3.5 text-foreground/65" style={safeThemeColor ? { color: isFocused ? 'var(--tb-fg)' : 'var(--tb-fg-muted)' } : undefined} />
           )}
         </span>
       </div>

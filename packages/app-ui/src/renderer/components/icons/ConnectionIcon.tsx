@@ -50,7 +50,7 @@ export function ConnectionIcon({ connection, size = 16, className = '', showTool
       style={{ width: size, height: size }}
     >
       <Brain
-        className="text-foreground/50 flex-shrink-0"
+        className="text-foreground/65 flex-shrink-0"
         style={{ width: Math.round(size * 0.7), height: Math.round(size * 0.7) }}
       />
     </div>

@@ -79,7 +79,7 @@ export function ColorPicker({
           />
 
           <div className="flex items-center gap-2 px-0.5">
-            <span className="text-foreground/40 text-xs font-mono">#</span>
+            <span className="text-foreground/65 text-xs font-mono">#</span>
             <HexColorInput
               color={displayColor}
               onChange={onChange}
@@ -125,7 +125,7 @@ export function ColorPicker({
             <button
               type="button"
               onClick={onClear}
-              className="text-xs text-foreground/50 hover:text-foreground self-start mt-1"
+              className="text-xs text-foreground/65 hover:text-foreground self-start mt-1"
             >
               {clearLabel}
             </button>

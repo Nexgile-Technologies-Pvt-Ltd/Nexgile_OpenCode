@@ -335,7 +335,7 @@ function SessionLoadErrorScreen({
     <div className="flex h-full items-center justify-center p-6">
       <div className="max-w-lg rounded-xl border border-border/50 bg-background shadow-minimal p-6 text-center">
         <h2 className="text-lg font-semibold text-foreground">{t("errors.failedToLoadSessions")}</h2>
-        <p className="mt-2 text-sm text-foreground/60">
+        <p className="mt-2 text-sm text-foreground/65">
           {t("errors.failedToLoadSessionsDesc")}
         </p>
         <p className="mt-3 rounded-lg bg-foreground/5 px-3 py-2 text-left text-xs text-foreground/70 break-words">

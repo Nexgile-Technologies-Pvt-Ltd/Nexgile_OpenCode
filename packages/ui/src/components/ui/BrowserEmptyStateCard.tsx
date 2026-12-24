@@ -48,7 +48,7 @@ export function BrowserEmptyStateCard({
                   onClick={() => onPromptSelect?.(sample)}
                   className="w-fit max-w-full flex items-center gap-1 h-8 px-2.5 rounded-[6px] bg-background shadow-minimal hover:bg-foreground/[0.03] transition-colors text-left cursor-pointer"
                 >
-                  <span className="w-4 shrink-0 text-[11px] text-foreground/40 tabular-nums">{index + 1}.</span>
+                  <span className="w-4 shrink-0 text-[11px] text-foreground/65 tabular-nums">{index + 1}.</span>
                   <span className="truncate text-[12px] text-foreground/70">{sample.short}</span>
                 </button>
               ))}
@@ -57,7 +57,7 @@ export function BrowserEmptyStateCard({
         </div>
 
         {showSafetyHint && (
-          <div className="px-4 py-2.5 border-t border-border/30 flex items-center gap-2 bg-muted/20 text-[13px] text-foreground/55">
+          <div className="px-4 py-2.5 border-t border-border/30 flex items-center gap-2 bg-muted/20 text-[13px] text-foreground/65">
             <p>
               {t('browser.safetyHint')}
             </p>

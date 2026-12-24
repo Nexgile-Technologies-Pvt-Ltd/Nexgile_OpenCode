@@ -101,7 +101,7 @@ function OfficeFileCard({ path }: { path: string }) {
         <Icon className={cn('size-4 shrink-0', tint)} aria-hidden />
         <div className="min-w-0 flex-1">
           <div className="truncate text-[13px] font-medium text-foreground" title={path}>{fileName(path)}</div>
-          <div className="truncate text-[11px] text-foreground/50" data-testid="office-file-meta">
+          <div className="truncate text-[11px] text-foreground/65" data-testid="office-file-meta">
             {preview.status === 'ready' ? `${label} · ${formatFileSize(preview.size)}` : label}
           </div>
         </div>

@@ -121,7 +121,7 @@ export function CompactWorkingDirectorySelector({
           {showFilter && (
             <div className="px-4 pb-2">
               <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-foreground/40 pointer-events-none" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-foreground/65 pointer-events-none" />
                 <input
                   type="text"
                   value={filter}
@@ -137,25 +137,25 @@ export function CompactWorkingDirectorySelector({
             {/* Current folder — pinned at top, non-interactive */}
             {hasFolder && (
               <div className="flex items-center gap-3 px-2 py-3 rounded-[10px] bg-foreground/5">
-                <Icon_Folder className="h-5 w-5 shrink-0 text-foreground/60" />
+                <Icon_Folder className="h-5 w-5 shrink-0 text-foreground/65" />
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-medium truncate">{displayFolderName}</div>
-                  <div className="text-xs text-foreground/50 truncate">
+                  <div className="text-xs text-foreground/65 truncate">
                     {formatPath(workingDirectory, homeDir)}
                   </div>
                   {gitBranch && (
-                    <div className="text-xs text-foreground/50 truncate">
+                    <div className="text-xs text-foreground/65 truncate">
                       {t('chat.onBranch', { branch: gitBranch })}
                     </div>
                   )}
                 </div>
-                <Check className="h-4 w-4 shrink-0 text-foreground/60" />
+                <Check className="h-4 w-4 shrink-0 text-foreground/65" />
               </div>
             )}
 
             {/* Recent folders */}
             {filteredRecent.length === 0 && filter.trim() ? (
-              <div className="px-4 py-6 text-center text-sm text-foreground/50">
+              <div className="px-4 py-6 text-center text-sm text-foreground/65">
                 {t('chat.noFoldersFound')}
               </div>
             ) : (
@@ -170,10 +170,10 @@ export function CompactWorkingDirectorySelector({
                         'flex items-center gap-3 px-2 py-3 rounded-[10px] text-left transition-colors hover:bg-foreground/5 group/row',
                       )}
                     >
-                      <Icon_Folder className="h-5 w-5 shrink-0 text-foreground/60" />
+                      <Icon_Folder className="h-5 w-5 shrink-0 text-foreground/65" />
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-medium truncate">{recentFolderName}</div>
-                        <div className="text-xs text-foreground/50 truncate">
+                        <div className="text-xs text-foreground/65 truncate">
                           {formatPath(path, homeDir)}
                         </div>
                       </div>
@@ -182,7 +182,7 @@ export function CompactWorkingDirectorySelector({
                           type="button"
                           aria-label={t('common.remove')}
                           onClick={(e) => handleRemoveRecent(e, path)}
-                          className="shrink-0 h-7 w-7 rounded-[6px] flex items-center justify-center text-foreground/30 hover:text-foreground/70 hover:bg-foreground/5 transition-colors"
+                          className="shrink-0 h-7 w-7 rounded-[6px] flex items-center justify-center text-foreground/65 hover:text-foreground hover:bg-foreground/5 transition-colors"
                         >
                           <X className="h-4 w-4" />
                         </button>
@@ -201,7 +201,7 @@ export function CompactWorkingDirectorySelector({
               onClick={handleChooseFolder}
               className="w-full h-12 px-2 rounded-[10px] flex items-center gap-3 text-sm font-medium hover:bg-foreground/5 transition-colors"
             >
-              <Icon_Folder className="h-5 w-5 shrink-0 text-foreground/60" />
+              <Icon_Folder className="h-5 w-5 shrink-0 text-foreground/65" />
               <span>{t('chat.chooseFolder')}</span>
             </button>
             {showReset && (
@@ -210,7 +210,7 @@ export function CompactWorkingDirectorySelector({
                 onClick={handleReset}
                 className="w-full h-12 px-2 rounded-[10px] flex items-center gap-3 text-sm font-medium text-foreground/70 hover:bg-foreground/5 transition-colors"
               >
-                <Icon_Home className="h-5 w-5 shrink-0 text-foreground/60" />
+                <Icon_Home className="h-5 w-5 shrink-0 text-foreground/65" />
                 <span>{t('common.reset')}</span>
               </button>
             )}

@@ -60,7 +60,7 @@ export function CompactSourceSelector({
         {sources.length > 0 && (
           <div className="px-4 pb-2">
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-foreground/40 pointer-events-none" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-foreground/65 pointer-events-none" />
               <input
                 type="text"
                 value={filter}
@@ -74,11 +74,11 @@ export function CompactSourceSelector({
 
         <div className="px-2 pb-4 flex flex-col gap-0.5 max-h-[55vh] overflow-y-auto">
           {sources.length === 0 ? (
-            <div className="px-4 py-8 text-center text-sm text-foreground/50">
+            <div className="px-4 py-8 text-center text-sm text-foreground/65">
               {t('sourcesList.noSourcesConfigured')}
             </div>
           ) : filteredSources.length === 0 ? (
-            <div className="px-4 py-8 text-center text-sm text-foreground/50">
+            <div className="px-4 py-8 text-center text-sm text-foreground/65">
               {t('chat.noResults')}
             </div>
           ) : (
@@ -97,7 +97,7 @@ export function CompactSourceSelector({
                   <div className="shrink-0 flex items-center">
                     {source.config.slug
                       ? <SourceAvatar source={source} size="md" />
-                      : <DatabaseZap className="h-5 w-5 text-foreground/60" />}
+                      : <DatabaseZap className="h-5 w-5 text-foreground/65" />}
                   </div>
                   <div className="flex-1 min-w-0 text-sm font-medium truncate">
                     {source.config.name}

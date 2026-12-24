@@ -111,7 +111,7 @@ export function MultiSelectPanel({
         <h2 className="text-lg font-medium text-foreground">
           {t(`multiSelect.selected.${entityType}`, { count })}
         </h2>
-        <div className="text-sm text-foreground/50 flex flex-col items-center gap-1">
+        <div className="text-sm text-foreground/65 flex flex-col items-center gap-1">
           <span>
             <Trans
               i18nKey="multiSelect.selectionHint"

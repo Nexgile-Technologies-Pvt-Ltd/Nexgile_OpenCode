@@ -172,7 +172,7 @@ function HunkControls({
       style={{ fontFamily: 'var(--font-sans, system-ui, sans-serif)' }}
     >
       <div className="flex items-center gap-1.5">
-        <span className="text-[11px] text-foreground/50 mr-1">{label}</span>
+        <span className="text-[11px] text-foreground/65 mr-1">{label}</span>
         <ReviewButton
           kind="accept"
           disabled={busy}
@@ -199,7 +199,7 @@ function HunkControls({
             <MessageSquare className="w-3 h-3" /> Ask
           </ReviewButton>
         )}
-        {sent && <span className="text-[11px] text-foreground/50">Sent to the chat</span>}
+        {sent && <span className="text-[11px] text-foreground/65">Sent to the chat</span>}
       </div>
       {asking && (
         <form
@@ -222,7 +222,7 @@ function HunkControls({
                 setAsking(false)
               }
             }}
-            className="flex-1 min-w-0 resize-none rounded-[6px] bg-background px-2 py-1.5 text-[13px] text-foreground shadow-minimal outline-none placeholder:text-foreground/40"
+            className="flex-1 min-w-0 resize-none rounded-[6px] bg-background px-2 py-1.5 text-[13px] text-foreground shadow-minimal outline-none placeholder:text-foreground/65"
           />
           <ReviewButton kind="neutral" type="submit" disabled={!question.trim()} aria-label="Send question">
             Send
@@ -286,7 +286,7 @@ function ReviewFileCard({
     >
       <header className="flex flex-wrap items-center gap-2 px-4 py-2.5 border-b border-foreground/5">
         <div className="flex min-w-0 flex-[1_1_14rem] items-center gap-2">
-          {file.status === 'added' ? <FilePlus className="w-4 h-4 text-success shrink-0" /> : <FileText className="w-4 h-4 text-foreground/50 shrink-0" />}
+          {file.status === 'added' ? <FilePlus className="w-4 h-4 text-success shrink-0" /> : <FileText className="w-4 h-4 text-foreground/65 shrink-0" />}
           <button
             type="button"
             className="max-w-[calc(100%-1.5rem)] shrink-0 text-[13px] font-semibold text-foreground truncate hover:underline cursor-pointer"
@@ -295,9 +295,9 @@ function ReviewFileCard({
           >
             {name}
           </button>
-          {dir && <span className="text-xs text-foreground/40 truncate min-w-0" title={dir}>{dir}</span>}
+          {dir && <span className="text-xs text-foreground/65 truncate min-w-0" title={dir}>{dir}</span>}
         </div>
-        <span className="text-[11px] px-1.5 py-0.5 rounded-[4px] bg-foreground/5 text-foreground/60 shrink-0">
+        <span className="text-[11px] px-1.5 py-0.5 rounded-[4px] bg-foreground/5 text-foreground/65 shrink-0">
           {pending ? STATUS_LABEL[file.status] : 'Reviewed'}
         </span>
         {file.reviewable && (file.additions > 0 || file.deletions > 0) && (
@@ -328,7 +328,7 @@ function ReviewFileCard({
         )}
       </header>
       {!file.reviewable ? (
-        <p className="px-4 py-4 text-sm text-foreground/60">{file.notReviewableReason ?? 'This file cannot be reviewed.'}</p>
+        <p className="px-4 py-4 text-sm text-foreground/65">{file.notReviewableReason ?? 'This file cannot be reviewed.'}</p>
       ) : file.hunks.length > 0 ? (
         <ShikiDiffViewer
           original={file.baselineContent}
@@ -343,7 +343,7 @@ function ReviewFileCard({
           className="h-auto"
         />
       ) : (
-        <p className="px-4 py-4 text-sm text-foreground/60">
+        <p className="px-4 py-4 text-sm text-foreground/65">
           {pending
             ? (file.currentExists ? 'The turn created this empty file.' : 'The turn deleted this file.')
             : 'All changes in this file have been reviewed.'}
@@ -372,7 +372,7 @@ export function TurnReviewHeaderActions({
   const anyPending = pendingFiles > 0
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <span className="whitespace-nowrap text-xs text-foreground/50 mr-1" aria-live="polite">
+      <span className="whitespace-nowrap text-xs text-foreground/65 mr-1" aria-live="polite">
         {anyPending
           ? `${pendingHunks} change${pendingHunks === 1 ? '' : 's'} to review`
           : 'All changes reviewed'}
@@ -431,7 +431,7 @@ export function TurnReviewView({
         </div>
       )}
       {review && review.untrackedToolCallIds.length > 0 && (
-        <p className="px-1 text-xs text-foreground/50">
+        <p className="px-1 text-xs text-foreground/65">
           Some edits in this turn were made before per-change review was available and are not listed here.
         </p>
       )}

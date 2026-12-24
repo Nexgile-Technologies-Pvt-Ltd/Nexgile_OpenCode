@@ -31,7 +31,7 @@ function CurrentValueIndicator({ value }: { value: string }) {
   return (
     <svg
       viewBox="0 0 20 20"
-      className="h-5 w-5 shrink-0 text-foreground/40"
+      className="h-5 w-5 shrink-0 text-foreground/65"
       role="img"
       aria-label={value ? `Selected color ${value}` : 'No color selected'}
     >
@@ -93,7 +93,7 @@ export function InlineColorPickerRow({
           size="sm"
           variant="ghost"
           onClick={onClear}
-          className="text-foreground/60 hover:text-foreground"
+          className="text-foreground/65 hover:text-foreground"
         >
           {clearLabel}
         </Button>
