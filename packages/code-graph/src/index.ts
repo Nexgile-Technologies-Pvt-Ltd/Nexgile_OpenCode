@@ -22,9 +22,9 @@ export const ENGINE: {
 } = engine
 /**
  * Raised whenever a graph has other links or other files than before for the helper (`host/mappers.cjs`,
- * `host/sql-strings.cjs`, `host/packages.cjs`, `host/written-by-tools.cjs`): they come with a build.
+ * `host/sql-strings.cjs`, `host/packages.cjs`, `host/python-projects.cjs`, `host/written-by-tools.cjs`): they come with a build.
  */
-const LINKS_VERSION = 4
+const LINKS_VERSION = 5
 /**
  * Which graphs this engine can update. The engine raises its extraction version whenever a new one reads code
  * differently, and migrates the database's schema by itself, so an engine update without that keeps every graph.

@@ -160,6 +160,12 @@ has it look further (`host/packages.cjs`): each build folder and kind of module 
 `./build/dist/common/index.js` is found as `src/index.ts`. A place counts only when the repository has a file there. In a system
 of 2,621 files whose shared package is published like that, this gave 104,438 links where there were 94,125.
 
+**Python projects side by side.** Code of one project that brings in a module of another (`from st2common.util import date` in
+`st2reactor/`, for the file `st2common/st2common/util/date.py`) is linked by the engine when the first project's manifest names the
+other. Where a Makefile, a script or an image puts the projects together, the manifests do not say it. So a module that is found
+nowhere is looked for in the folders with a `setup.py`, `setup.cfg` or `pyproject.toml` (`host/python-projects.cjs`), and counts when one
+of them alone has it. In a system of 2,818 files and a dozen projects, this found the other half of the calls of a shared function.
+
 ## Where a graph is built, and when
 
 | | Desktop and self-hosted server | Cloud workspace |

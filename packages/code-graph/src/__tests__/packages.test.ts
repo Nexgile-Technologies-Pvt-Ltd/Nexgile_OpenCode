@@ -79,6 +79,7 @@ describe.skipIf(!hasNode)('who uses a package of the same repository', () => {
     const engine = join(dir, 'engine', 'dist', 'resolution')
     mkdirSync(engine, { recursive: true })
     writeFileSync(join(engine, 'workspace-packages.js'), "exports.workspaceEntryCandidates = () => ['own']\nexports.packageEntryPaths = fields => [fields.main]\n")
+    writeFileSync(join(engine, 'python-image-modules.js'), 'exports.pythonImageModule = () => null\nexports.clearPythonImageMemos = () => {}\n')
     writeFileSync(join(engine, 'resolver-worker.js'), `const packages = require('./workspace-packages.js')
 const workspaces = { byName: new Map([['@shop/money', 'packages/money']]), manifestByName: new Map([['@shop/money', { fields: { main: 'dist/esm/index.js' } }]]) }
 require('node:worker_threads').parentPort.postMessage(packages.workspaceEntryCandidates('@shop/money', workspaces))

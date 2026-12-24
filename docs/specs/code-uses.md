@@ -5,7 +5,8 @@ one in a folder that nobody named (DBR-4). **Uses in the code** answers that for
 routine of a project's connected repository. The answer comes from the
 [code graph](../cloud/code-graph.md#uses-for-people) of the project's agent, which it makes from the default branch.
 
-Everyone with a role on the project may ask, a Viewer too. Somebody a document is only shared with may not.
+Everyone with a role on the project may ask, a Viewer too. A [guest](guests.md) may not, nor may somebody a document is only shared
+with: they see no code.
 
 ## The Uses page
 

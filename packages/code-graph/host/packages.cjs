@@ -11,6 +11,7 @@
 
 const path = require('node:path')
 const threads = require('node:worker_threads')
+const { findPythonProjects } = require('./python-projects.cjs')
 
 /** Folders that a build writes into. The names of a kind of module or of a target count only below one of these. */
 const OUTPUT = new Set(['dist', 'lib', 'build', 'out', 'output', 'target', 'release', 'esm', 'cjs'])
@@ -33,10 +34,11 @@ function sourcesOf(published) {
 }
 
 /**
- * Has the engine look at these places too. Worker threads of its own make links between files as well, and each loads
+ * Has the engine look at these places too, and at the Python projects of the repository. Worker threads of its own make links between files as well, and each loads
  * the engine again: such a thread starts with this file, which does the same there and then runs the engine's.
  */
 function findPackageSources(folder) {
+  findPythonProjects(folder)
   const packages = require(path.join(folder, 'dist', 'resolution', 'workspace-packages.js'))
   const own = packages.workspaceEntryCandidates
   packages.workspaceEntryCandidates = (importPath, workspaces) => {
