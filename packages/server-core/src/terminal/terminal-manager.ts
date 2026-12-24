@@ -463,6 +463,7 @@ export class TerminalManager {
         command: null,
         spawn: null,
         sandboxed: shell.sandboxed ?? false,
+        shell: shell.shell,
         file: shell.file,
         args: shell.args,
         env,
@@ -499,6 +500,7 @@ export class TerminalManager {
     command: string | null
     spawn: TaskSpawn | null
     sandboxed: boolean
+    shell?: string
     file: string
     args: string[]
     env: Record<string, string>
@@ -523,7 +525,7 @@ export class TerminalManager {
       sandboxed: spec.sandboxed,
       startedAt: (this.lastStartedAt = Math.max(Date.now(), this.lastStartedAt + 1)),
       pty,
-      shell: spec.file,
+      shell: spec.shell ?? spec.file,
       cwd: spec.cwd,
       screen: new TerminalScreen(spec.size),
       size: spec.size,

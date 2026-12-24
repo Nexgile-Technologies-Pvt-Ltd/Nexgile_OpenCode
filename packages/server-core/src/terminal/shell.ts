@@ -13,6 +13,8 @@ export interface ShellCommand {
   env?: Record<string, string>
   /** The command runs in a sandbox (the runner's launcher wrapped it): the terminal's summary says so */
   sandboxed?: boolean
+  /** The shell itself where `file` is what starts it (the runner's launcher): the terminal's header names this one */
+  shell?: string
 }
 
 /**

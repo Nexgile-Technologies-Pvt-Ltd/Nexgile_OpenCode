@@ -40,7 +40,7 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-const SHELL: ShellCommand = { file: '/opt/nexgile/bin/limit-run', args: ['bwrap', '--', '/bin/bash', '-l'] }
+const SHELL: ShellCommand = { file: '/opt/nexgile/bin/limit-run', args: ['bwrap', '--', '/bin/bash', '-l'], shell: '/bin/bash' }
 
 function setup(resolveShell: (context: ShellContext) => ShellCommand | Promise<ShellCommand>) {
   const spawned: FakePty[] = []
@@ -75,7 +75,8 @@ describe('TerminalManager with an asynchronous resolveShell', () => {
     expect(spawned[0]!.file).toBe(SHELL.file)
     expect(spawned[0]!.args).toEqual(SHELL.args)
     expect(spawned[0]!.options).toMatchObject({ cwd: '/data/workspace', cols: 100, rows: 40 })
-    expect(info).toMatchObject({ terminalId: 's1', kind: 'shell', running: true, pid: spawned[0]!.pid })
+    // The header names the shell, not the command that starts it in its sandbox
+    expect(info).toMatchObject({ terminalId: 's1', kind: 'shell', shell: '/bin/bash', running: true, pid: spawned[0]!.pid })
     await Bun.sleep(1)
     expect(manager.isStarting('s1')).toBe(false)
   })

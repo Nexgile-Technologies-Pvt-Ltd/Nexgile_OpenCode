@@ -284,7 +284,7 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
     dropShellInbound(context.sessionId)
     if (plan.inboundSocket) shellInbound.set(context.sessionId, plan.inboundSocket)
     // The runner's launcher sandboxes every command or refuses it
-    return { file: plan.file, args: plan.args, env: plan.env, sandboxed: true }
+    return { file: plan.file, args: plan.args, env: plan.env, sandboxed: true, shell: TERMINAL_SHELL.file }
   }
 
   const manager = new TerminalManager({
