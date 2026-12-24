@@ -15,6 +15,7 @@ import { createCapturingLogger, createLogger } from '../../../observability/logg
 import { MetricsRegistry } from '../../../observability/metrics.ts'
 import { registerSpecsActivityJobs, specsActivityJobKind } from '../../activity.ts'
 import { materializeInTx, runMaterializedHandlers } from '../../collab/materialize.ts'
+import { createProjectDoc } from '../../project-docs.ts'
 import { createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, restoreSpec, type SpecsContext } from '../../store.ts'
 import { SEARCH_CHUNK_CHARS } from '../chunking.ts'
 import { SEARCH_HANDLER, startSearchIndex } from '../index.ts'
@@ -76,7 +77,7 @@ interface Made {
 async function aProject(): Promise<Made> {
   const actor = { userId: owner.userId, source: 'person' as const }
   const key = `SR${++n}${Date.now().toString(36).slice(-2).toUpperCase()}`.slice(0, 6)
-  return w.t.db.withOrg(
+  const made = await w.t.db.withOrg(
     A,
     async (tx) => {
       const project = await createProject(tx, sctx, actor, { name: 'Search', key, description: 'SPC-14', visibility: 'private' })
@@ -85,6 +86,9 @@ async function aProject(): Promise<Made> {
     },
     { userId: owner.userId },
   )
+  // the new spec's own job, so that a test sees the jobs of what it does
+  await runActivityJobs()
+  return made
 }
 
 /** Writes a document's Markdown as the co-editing service does, then runs the materialization handlers. */
@@ -194,6 +198,25 @@ describe('documents', () => {
     expect((await chunks({ documentId: m.requirementsId })).map((r) => r.textHash).sort()).toEqual(before.map((r) => r.textHash).sort())
     await write(m.requirementsId, `${REQUIREMENTS}\nA new line about recovery codes.\n`)
     expect((await chunks({ documentId: m.requirementsId })).some((r) => r.text.includes('recovery codes'))).toBe(true)
+  })
+})
+
+describe('a new document', () => {
+  test('is indexed when it is made, with the text it came with, before anybody edits it', async () => {
+    const m = await aProject()
+    const actor = { userId: owner.userId, source: 'person' as const }
+    const made = await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const design = await createProjectDoc(tx, sctx, actor, m.projectId, { kind: 'system_design', scope: 'service', name: 'billing', title: 'Kestrel billing' })
+        const feature = await createProjectDoc(tx, sctx, actor, m.projectId, { kind: 'feature', name: 'rounding', title: 'Rounding', markdown: '# Rounding\n\n## Rules\n\nEach kestrel is rounded up.\n' })
+        const { documents } = await createSpec(tx, sctx, actor, m.projectId, { name: 'Refunds', type: 'feature', flow: 'requirements-first', markdown: { requirements: '# Refunds\n\n## Requirement 1\n\nA kestrel is paid back.\n' } })
+        return [design.id, feature.id, documents.find((d) => d.kind === 'requirements')!.id]
+      },
+      { userId: owner.userId },
+    )
+    expect(await runActivityJobs()).toEqual([null, null, null])
+    for (const documentId of made) expect((await chunks({ documentId })).map((r) => r.text).join('\n').toLowerCase()).toContain('kestrel')
   })
 })
 

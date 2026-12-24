@@ -222,6 +222,8 @@ Rows live in `spec_search_chunks` (migration `0075_specs_search.sql`, [../cloud/
 - **Deletions do not wait**: the transaction that deletes a spec, a document or a comment (soft deletes too), or a
   work item, removes its chunks (the trigger function `spec_search_forget`). A purge removes them through the foreign
   keys. A deleted thing never shows in search, even for a moment.
+- **New documents** are indexed as soon as they are made, before anybody edits them: a spec's, a design or product document, a
+  skill and an API contract, also those the agent or an import made.
 - **Restores**: a restored spec is indexed again by its `specs.spec.restored` activity, and in any case by its next
   revision.
 - **Catch-up**: `specs.search.verify` runs every 10 minutes. It indexes again whatever changed in the last hour, one

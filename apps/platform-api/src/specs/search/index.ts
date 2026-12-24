@@ -4,7 +4,7 @@
  *   rewritten (where the co-editing rooms run). A failure is logged (`specs.search.index_failed`) and the verify job
  *   (`jobs.ts`, every 10 minutes) catches up, since each run reads the whole document;
  * - SPC-01's `onSpecsActivity('search.index', SEARCH_ACTIVITY_VERBS)`: a PLT-02 job `specs.activity.search.index`
- *   per comment or work item change (and a restored spec), retried with backoff until `dead`.
+ *   per comment or work item change (and a new document or spec, and a restored spec), retried with backoff until `dead`.
  * Deletions do not wait for either: the deleting transaction removes the chunks (migration 0075's triggers).
  *
  * Each write is logged as `specs.search.indexed` (object type and id, chunks written) and timed from the source
@@ -21,6 +21,9 @@ import { addWrites, indexDocument, indexOpenPoint, indexSpec, indexTestCase, ind
 export const SEARCH_HANDLER = 'search.index'
 /** Imported test cases that one transaction indexes. */
 const IMPORT_BATCH = 200
+
+/** Activity about one new document that is no spec's own: its object is the document. */
+const NEW_DOCUMENT_VERBS = ['specs.project_document.created', 'specs.design_document.created', 'specs.contract.created'] as const
 
 /** The activity that changes what search finds (full names: SPC-01 allows no wildcard). */
 export const SEARCH_ACTIVITY_VERBS = [
@@ -50,6 +53,9 @@ export const SEARCH_ACTIVITY_VERBS = [
   'specs.open_point.decided',
   // SPC-01: a restored spec comes back without waiting for its next revision
   'specs.spec.restored',
+  // a new document has its text from the start (a template's, a file's, the agent's): its first edit may never come
+  'specs.spec.created',
+  ...NEW_DOCUMENT_VERBS,
 ] as const
 
 /**
@@ -151,6 +157,10 @@ export async function indexForActivity(env: SearchIndexEnv, entry: SpecsActivity
         objectType = 'open_point'
         objectId = entry.objectId
         write = await indexOpenPoint(tx, objectId)
+      } else if ((NEW_DOCUMENT_VERBS as readonly string[]).includes(entry.verb)) {
+        objectType = 'document'
+        objectId = entry.objectId
+        write = await indexDocument(tx, objectId)
       } else {
         objectType = 'spec'
         objectId = entry.objectId
