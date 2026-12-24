@@ -23,6 +23,9 @@ setDefaultTimeout(60_000)
 
 let s: AreaWorld
 let collab: CollabService
+/** The address of the project's items, and the key of one that was never there. */
+let itemsAt = ''
+let missingKey = ''
 const log = createCapturingLogger({ env: 'test', version: 'test' })
 const registry = new JobRegistry()
 
@@ -52,7 +55,10 @@ beforeAll(async () => {
   const { testCase } = (await call(by, 'GET', `/test-cases/${shipping.caseId}`)).body as TestCaseAnswer
   await ok(call(by, 'PATCH', `/test-cases/${shipping.caseId}`, { version: testCase.version, workItems: [shipping.itemKey, pricing.itemKey], criteria: [`${shipping.slug}:1.1`, `${pricing.slug}:1.1`] }))
   const doc = shipping.docs.requirements!
-  await applyServerChange(s.A, doc, { kind: 'api', actorUserId: by.userId }, ({ doc: live, adapter, kind }) => adapter.applyMarkdown(live, `${adapter.toMarkdown(live, kind)}\nSee [the prices](../${pricing.slug}/requirements.md), [ours](../${s.both.slug}/requirements.md) and [the item](/specs/SHOP/items/${pricing.itemKey}).\n`, kind, 'api'))
+  const [{ slug, key }] = (await s.w.t.admin`select o.slug, p.key from spec_projects p join organizations o on o.id = p.org_id where p.id = ${s.project.id}`) as [{ slug: string; key: string }]
+  itemsAt = `https://app.nexgile.test/o/${slug}/specs/${key}/items`
+  missingKey = `${key}-9999`
+  await applyServerChange(s.A, doc, { kind: 'api', actorUserId: by.userId }, ({ doc: live, adapter, kind }) => adapter.applyMarkdown(live, `${adapter.toMarkdown(live, kind)}\nSee [the prices](../${pricing.slug}/requirements.md), [ours](../${s.both.slug}/requirements.md) and [the item](/specs/SHOP/items/${pricing.itemKey}), [${pricing.itemKey}](${itemsAt}/${pricing.itemKey}), [${missingKey}](${itemsAt}/${missingKey}).\n`, kind, 'api'))
   const end = Date.now() + 5000
   while (!((await s.w.t.admin`select markdown from spec_documents where id = ${doc}`) as [{ markdown: string }])[0].markdown.includes('the prices')) {
     if (Date.now() > end) throw new Error('the text was not kept')
@@ -190,6 +196,10 @@ describe('a document', () => {
     expect([was?.title !== null, was?.found]).toEqual([true, true])
     expect(theirs.find((m) => m.href === was!.href)).toEqual({ href: was!.href, target: 'document', ref: null, documentId: null, documentKind: null, documentName: null, specSlug: null, heading: null, title: null, status: null, found: false, closed: true })
     expect(theirs.filter((m) => !m.closed).every((m) => m.found)).toBe(true)
+    // an item: found, or not there, for who sees the whole project; for the other the two cannot be told apart
+    const items = (list: DocumentMentionList['items']) => list.filter((m) => m.target === 'work_item').map((m) => [m.ref, m.title !== null, m.found, m.closed])
+    expect(items(all)).toEqual([[s.pricing.itemKey, true, true, undefined], [missingKey, false, false, undefined]])
+    expect(items(theirs)).toEqual([[s.pricing.itemKey, false, false, true], [missingKey, false, false, true]])
   })
 
   test('what links to it and which items it names: nothing of the rest', async () => {

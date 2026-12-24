@@ -19,6 +19,9 @@
  * SRC-8: a file of a source that is not shared with the document's project (any more) is not found, and its chip says why
  * (`notShared`); the picker does not offer it.
  *
+ * SGN-7: for somebody who sees a part of the project only, what is not found may be there and closed to them, so its chip
+ * says that they cannot open it (`closed`), whichever it is. Who has a role on the whole project reads "not found".
+ *
  * A component mention (DOC-3) is stored with its name's key (NFC, lower case) as its ref, so `#billingservice` and
  * `#BillingService` name the same component; its chip says the defining document's title and the block's kind.
  *
@@ -32,6 +35,7 @@ import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { headingOfHref, parseItemMention, type ItemMentionKind } from '@nexgile/spec-editor/mentions'
 import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
 import { filesNotSharedWith, ofProject } from '../../knowledge/shared/rule.ts'
+import { effectiveAccess, findLiveDocumentProject } from '../authz.ts'
 import { designRoots, documentFilePath } from './export-path.ts'
 import type { FoundLink } from './links.ts'
 
@@ -152,6 +156,15 @@ interface DocumentLinkRow {
   markdown: string | null
 }
 
+/** Whether the transaction's person has no role on the whole project: only on a part of it, or on this document (SGN-7). */
+async function seesPart(tx: OrgTx, projectId: string): Promise<boolean> {
+  if (tx.areasOf === undefined) return false
+  const project = await findLiveDocumentProject(tx, projectId)
+  if (!project) return true
+  const { role, areas } = await effectiveAccess(tx, { userId: tx.areasOf }, project)
+  return role === null || areas === true
+}
+
 /**
  * A document's mentions as its chips show them (see the file comment): its stored item mentions with their item's
  * title and status now, then its links to other documents with the document's title and, for a heading link, whether
@@ -198,6 +211,7 @@ export async function documentMentions(tx: OrgTx, documentId: string): Promise<D
   const headings = new Map<string, Set<string>>()
   // SRC-8: files that are shared with other projects now, not with this one
   const notShared = await filesNotSharedWith(tx, doc.projectId, items.flatMap((r) => (r.kind === 'knowledge' && r.title === null && UUID.test(r.ref) ? [r.ref] : [])))
+  const part = items.some((r) => r.title === null) && (await seesPart(tx, doc.projectId))
   const out: DocumentMention[] = items.map((r) => ({
     href: r.href,
     target: r.kind,
@@ -210,7 +224,7 @@ export async function documentMentions(tx: OrgTx, documentId: string): Promise<D
     title: r.title,
     status: r.status,
     found: r.title !== null,
-    ...(notShared.has(r.ref) ? { notShared: true as const } : tx.areasOf && r.title === null ? { closed: true as const } : {}),
+    ...(notShared.has(r.ref) ? { notShared: true as const } : part && r.title === null ? { closed: true as const } : {}),
   }))
   if (tx.areasOf) {
     // SGN-7: links to documents that are not in the reader's part
