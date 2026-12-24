@@ -107,7 +107,7 @@ import { addedByWords, canRetry, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLE
 import { isBeingWrittenDown, KNOWLEDGE_RECORDINGS_FLAG, RECORDINGS_ACCEPT, recordingStatus, recordingTypeOf, recordingUploadProblem, speakersProblem } from './recordings-model'
 import { RecordingsAgreedDialog } from './RecordingsAgreedDialog'
 import { SpeakersDialog } from './SpeakersDialog'
-import { checkPick, KnowledgePickError, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
+import { KnowledgePickError, sortPick, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
 
 export type KnowledgeClient = Pick<PlatformClient, 'call'>
 
@@ -118,6 +118,24 @@ export const PICK_KEYS: Record<KnowledgePickReason, string> = {
   name: 'specs.knowledge.pick.name',
   count: 'specs.knowledge.pick.count',
   imageSize: 'specs.knowledge.pick.imageSize',
+}
+
+/** The files of a pick that were not sent, each with its reason; the others of the pick are uploaded. */
+export function LeftOutFiles({ problems, others }: { problems: readonly SpecsProblem[]; others: boolean }) {
+  const { t } = useTranslation()
+  if (problems.length === 0) return null
+  if (problems.length === 1 && !others) return <SpecsProblemNotice problem={problems[0]!} />
+  return (
+    <div role="alert" className="flex min-w-0 flex-col gap-1 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm" data-knowledge-left-out="">
+      <p className="font-medium">{t('specs.knowledge.pick.leftOut', { count: problems.length })}</p>
+      <ul className="flex list-disc flex-col gap-1 ps-5 [overflow-wrap:anywhere]">
+        {problems.map((problem, index) => (
+          <li key={index}>{t(problem.key, problem.values)}</li>
+        ))}
+      </ul>
+      {others && <p>{t('specs.knowledge.pick.othersTaken')}</p>}
+    </div>
+  )
 }
 
 export function StatusBadge({ file }: { file: Pick<KnowledgeFile, 'status' | 'contentType'> & Partial<Pick<KnowledgeFile, 'reading' | 'recording'>> }) {
@@ -654,6 +672,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   const [progress, setProgress] = useState<KnowledgeUploadProgress | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const [actionProblem, setActionProblem] = useState<SpecsProblem | null>(null)
+  const [leftOut, setLeftOut] = useState<{ problems: SpecsProblem[]; others: boolean }>({ problems: [], others: false })
   const [erasing, setErasing] = useState<KnowledgeFile | null>(null)
   const [erasedName, setErasedName] = useState<string | null>(null)
   const erasedNote = useRef<HTMLParagraphElement>(null)
@@ -917,26 +936,30 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     if (picker.current) picker.current.value = ''
   }
 
-  function refusedPick(error: KnowledgePickError, picked: readonly PickedFile[]) {
-    const name = picked[error.index]?.name ?? ''
-    const key = error.reason === 'type' && recordingsOn ? 'specs.knowledge.recordings.errors.type' : PICK_KEYS[error.reason]
-    setActionProblem({ key, values: { name, max: KNOWLEDGE_FILES_PER_REQUEST, size: sizeWords(KNOWLEDGE_IMAGE_MAX_BYTES, locale) } })
+  function pickProblem(reason: KnowledgePickReason, name: string): SpecsProblem {
+    const key = reason === 'type' && recordingsOn ? 'specs.knowledge.recordings.errors.type' : PICK_KEYS[reason]
+    return { key, values: { name, max: KNOWLEDGE_FILES_PER_REQUEST, size: sizeWords(KNOWLEDGE_IMAGE_MAX_BYTES, locale) } }
   }
 
-  /** DRD-14: a pick with a recording waits until the person said that everyone in it agreed. */
+  /** What cannot be sent is named and the rest goes on. DRD-14: a pick with a recording waits until the person said that everyone in it agreed. */
   function pick(picked: PickedFile[]) {
     if (picked.length === 0 || progress) return
-    if (!recordingsOn || !picked.some((f) => recordingTypeOf(f))) return void upload(picked)
     setActionProblem(null)
+    setLeftOut({ problems: [], others: false })
+    let taken: PickedFile[] = []
     try {
-      checkPick(picked, { recordings: true })
-      setAgreeing(picked)
+      const sorted = sortPick(picked, { recordings: recordingsOn })
+      taken = sorted.taken
+      setLeftOut({ problems: sorted.refused.map(({ file, reason }) => pickProblem(reason, file.name)), others: taken.length > 0 })
     } catch (error) {
       if (!(error instanceof KnowledgePickError)) throw error
-      refusedPick(error, picked)
+      setActionProblem(pickProblem(error.reason, ''))
+    }
+    if (taken.length === 0) {
       setAnnouncement(t('specs.knowledge.announce.uploadFailed'))
       forgetPick()
-    }
+    } else if (recordingsOn && taken.some((f) => recordingTypeOf(f))) setAgreeing(taken)
+    else void upload(taken)
   }
 
   async function upload(picked: PickedFile[], recordingsAgreed = false) {
@@ -950,7 +973,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
       if (folderId !== null) void loadFolders()
       setAnnouncement(t('specs.knowledge.announce.uploaded', { count: added.length }))
     } catch (error) {
-      if (error instanceof KnowledgePickError) refusedPick(error, picked)
+      if (error instanceof KnowledgePickError) setActionProblem(pickProblem(error.reason, picked[error.index]?.name ?? ''))
       else setActionProblem(recordingUploadProblem(error, picked, locale))
       setAnnouncement(t('specs.knowledge.announce.uploadFailed'))
     } finally {
@@ -1736,6 +1759,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
       )}
 
       <SpecsProblemNotice problem={actionProblem} />
+      <LeftOutFiles problems={leftOut.problems} others={leftOut.others && !actionProblem} />
       {erasedName !== null && (
         <p ref={erasedNote} tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent" data-knowledge-erased="">
           <span className="min-w-0 break-words">{t('specs.knowledge.removal.legal.done', { name: erasedName })}</span>

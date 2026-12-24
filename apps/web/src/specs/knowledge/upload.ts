@@ -43,6 +43,15 @@ export interface PickedFile extends UploadFile {
 /** The phase of the whole pick and the percent of the bytes sent so far. */
 export type KnowledgeUploadProgress = { phase: 'hashing' | 'uploading'; percent: number }
 
+/** Why one picked file cannot be sent; null when it can. */
+function reasonAgainst(file: PickedFile, recordings: boolean): Exclude<KnowledgePickReason, 'count'> | null {
+  const type = (recordings ? recordingTypeOf(file) : null) ?? knowledgeContentTypeOf(file)
+  if (!type) return 'type'
+  if (file.size === 0) return 'empty'
+  if (isKnowledgeImageType(type) && file.size > KNOWLEDGE_IMAGE_MAX_BYTES) return 'imageSize'
+  return knowledgeNameProblem(file.name.trim()) ? 'name' : null
+}
+
 /**
  * Refuses a pick SAG-02 would refuse (a type it does not take, an empty file, a name it does not accept, too many) or
  * KB-1 would (an image over 20 MB). `recordings`: DRD-14's recordings are taken too.
@@ -50,12 +59,28 @@ export type KnowledgeUploadProgress = { phase: 'hashing' | 'uploading'; percent:
 export function checkPick(files: readonly PickedFile[], { recordings = false }: { recordings?: boolean } = {}): void {
   if (files.length > KNOWLEDGE_FILES_PER_REQUEST) throw new KnowledgePickError('count', 0)
   files.forEach((file, index) => {
-    const type = (recordings ? recordingTypeOf(file) : null) ?? knowledgeContentTypeOf(file)
-    if (!type) throw new KnowledgePickError('type', index)
-    if (file.size === 0) throw new KnowledgePickError('empty', index)
-    if (isKnowledgeImageType(type) && file.size > KNOWLEDGE_IMAGE_MAX_BYTES) throw new KnowledgePickError('imageSize', index)
-    if (knowledgeNameProblem(file.name.trim())) throw new KnowledgePickError('name', index)
+    const reason = reasonAgainst(file, recordings)
+    if (reason) throw new KnowledgePickError(reason, index)
   })
+}
+
+export interface SortedPick {
+  /** What can be sent, in the order of the pick. */
+  taken: PickedFile[]
+  /** What {@link checkPick} would refuse. */
+  refused: Array<{ file: PickedFile; reason: Exclude<KnowledgePickReason, 'count'> }>
+}
+
+/** Tells the files of a pick that can be sent from those that cannot, so that one empty file does not hold up nineteen others. Too many files are refused together. */
+export function sortPick(files: readonly PickedFile[], { recordings = false }: { recordings?: boolean } = {}): SortedPick {
+  if (files.length > KNOWLEDGE_FILES_PER_REQUEST) throw new KnowledgePickError('count', 0)
+  const sorted: SortedPick = { taken: [], refused: [] }
+  for (const file of files) {
+    const reason = reasonAgainst(file, recordings)
+    if (reason) sorted.refused.push({ file, reason })
+    else sorted.taken.push(file)
+  }
+  return sorted
 }
 
 /** Uploads `files` to the scope; answers their rows as the platform made them (status `uploading`). */

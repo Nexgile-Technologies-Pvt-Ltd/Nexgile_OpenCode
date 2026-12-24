@@ -17,13 +17,13 @@ import { DEV_FRAMES_ORIGIN } from '../../../host/frames'
 import { ProjectFrame } from '../../components/ProjectFrame'
 import { en, project, render, textOf } from '../../__tests__/fixtures'
 import { orgSettingsRegistry } from '../../../settings/pages/index'
-import { DescriptionForm, FileRow, NotChecked, PICK_KEYS, SearchHits, StatusBadge, type FileRowProps } from '../KnowledgePanel'
+import { DescriptionForm, FileRow, LeftOutFiles, NotChecked, PICK_KEYS, SearchHits, StatusBadge, type FileRowProps } from '../KnowledgePanel'
 import { addedByWords, canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeDownloadPath, knowledgeProblem, originalHref, reasonWords, sizeWords, statusWords, stillWorking } from '../model'
 import { noteFileName } from '../KnowledgeNotePage'
 import { eventsProjectOf } from '../../editor/registries'
 import { KnowledgePreview, loadPreview, PREVIEW_TEXT_MAX_CHARS, PreviewBody, previewOffered, previewProblemOf, previewText } from '../KnowledgePreview'
 import { ReadingNoteLine, ReadingNoteList, readingNoteKeys } from '../ReadingNotes'
-import { checkPick, KnowledgePickError, uploadKnowledgeFiles, type PickedFile } from '../upload'
+import { checkPick, KnowledgePickError, sortPick, uploadKnowledgeFiles, type PickedFile } from '../upload'
 
 const ORG = '00000000-0000-4000-8000-0000000000a1'
 const PROJECT = '00000000-0000-4000-8000-000000000501'
@@ -228,6 +228,25 @@ describe('the upload', () => {
     expect(reason([picked('edge.webp', 20 * 1024 * 1024)])).toBeNull()
     expect(reason([picked('big.pdf', 30 * 1024 * 1024, 'application/pdf')])).toBeNull()
     expect(reason([picked('empty.png', 0)])).toEqual(['empty', 0])
+  })
+
+  test('one file that cannot be sent does not hold up the others: it is named with its reason', () => {
+    const good = picked('a.md', 1)
+    const pdf = picked('b.pdf', 30 * 1024 * 1024, 'application/pdf')
+    const sorted = sortPick([picked('empty.md', 0), good, picked('setup.exe', 10, 'application/x-msdownload'), pdf])
+    expect(sorted.taken).toEqual([good, pdf])
+    expect(sorted.refused.map(({ file: f, reason }) => [f.name, reason])).toEqual([['empty.md', 'empty'], ['setup.exe', 'type']])
+    expect(() => sortPick(Array.from({ length: 21 }, (_, i) => picked(`${i}.md`, 1)))).toThrow(KnowledgePickError)
+
+    const problems = sorted.refused.map(({ file: f, reason }) => ({ key: PICK_KEYS[reason], values: { name: f.name } }))
+    const words = textOf(render(<LeftOutFiles problems={problems} others />))
+    expect(words).toContain(en('specs.knowledge.pick.leftOut', { count: 2 }))
+    expect(words).toContain(en('specs.knowledge.pick.empty', { name: 'empty.md' }))
+    expect(words).toContain('setup.exe is not a type')
+    expect(words).toContain(en('specs.knowledge.pick.othersTaken'))
+    const alone = textOf(render(<LeftOutFiles problems={problems.slice(0, 1)} others={false} />))
+    expect(alone).toContain(en('specs.knowledge.pick.empty', { name: 'empty.md' }))
+    expect(alone).not.toContain(en('specs.knowledge.pick.othersTaken'))
   })
 })
 

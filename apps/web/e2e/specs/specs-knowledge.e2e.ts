@@ -181,8 +181,12 @@ test('KB-1: a PNG screenshot is Ready, its description is written, found by sear
   await expect(page.getByRole('alert').filter({ hasText: 'logo.svg is not a type knowledge files can be' })).toBeVisible()
   expect(uploads).toBe(0)
 
-  // The screenshot through the picker: Ready, with no description yet
-  await page.locator('[data-knowledge-file-input]').setInputFiles(join(FIXTURES, 'checkout-screen.png'))
+  // The screenshot through the picker, with an empty file that is named and holds nothing up: Ready, with no description yet
+  await page.locator('[data-knowledge-file-input]').setInputFiles([
+    { name: 'empty.md', mimeType: 'text/markdown', buffer: Buffer.alloc(0) },
+    { name: 'checkout-screen.png', mimeType: 'image/png', buffer: readFileSync(join(FIXTURES, 'checkout-screen.png')) },
+  ])
+  await expect(page.locator('[data-knowledge-left-out]')).toContainText('empty.md is empty.')
   const pngMs = await readyWithin(page, 'checkout-screen.png')
   const png = row(page, 'checkout-screen.png')
   await expect(png.locator('[data-knowledge-description-none]')).toBeVisible()
