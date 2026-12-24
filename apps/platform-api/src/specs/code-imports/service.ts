@@ -16,6 +16,7 @@ import { REFRESH_JOB, REFRESH_MAX_ATTEMPTS, refreshDedupeKey } from '../../code-
 import { workspacesOfRepository } from '../../code-index/store.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { JobContext } from '../../jobs/registry.ts'
+import { pushKey } from '../../modules/git/push.ts'
 import type { ObjectsService, ServerUploadRef } from '../../modules/storage/objects-service.ts'
 import { recordSpecsEvent, type SpecsEvent } from '../activity.ts'
 import { enqueueLinkCheck } from '../design-docs/jobs.ts'
@@ -258,31 +259,36 @@ export async function published(tx: OrgTx, env: CodeImportsEnv, row: ImportRow, 
     source: actor.source,
     actorUserId: version.createdBy,
   } as SpecsEvent)
-  await tellReaders(tx, env, row.kind, row.projectId, gitRepositoryId, connectionId, commitSha, before)
+  await tellReaders(tx, env, row.kind, { projectId: row.projectId, gitRepositoryId, connectionId, commit: commitSha, before, push: pushKey(commitSha, version.id) })
   if (row.kind === 'database') await askForComparison(tx, env.db, row.id, at)
   else await comparedSideChanged(tx, env.db, { gitRepositoryId }, at)
 }
 
 /** What a push does for a repository of a Git host (`code-index/push-events.ts`, `design-docs/push-rechecks.ts`, `rule-evidence/pushes.ts`, `new-code/pushes.ts`, `impact/pushes.ts`). */
-async function tellReaders(tx: OrgTx, env: CodeImportsEnv, kind: CodeImportKind, projectId: string, gitRepositoryId: string, connectionId: string, commit: string, before: string | null): Promise<void> {
+async function tellReaders(
+  tx: OrgTx,
+  env: CodeImportsEnv,
+  kind: CodeImportKind,
+  { projectId, gitRepositoryId, connectionId, commit, before, push }: { projectId: string; gitRepositoryId: string; connectionId: string; commit: string; before: string | null; push: string },
+): Promise<void> {
   const queue = queueOf(env.db)
   for (const { workspaceId } of await workspacesOfRepository(tx, gitRepositoryId)) {
     await queue.enqueue(
-      { kind: REFRESH_JOB, orgId: tx.orgId, payload: { workspaceId, repositoryId: gitRepositoryId, commit }, dedupeKey: refreshDedupeKey(workspaceId, gitRepositoryId, commit), maxAttempts: REFRESH_MAX_ATTEMPTS },
+      { kind: REFRESH_JOB, orgId: tx.orgId, payload: { workspaceId, repositoryId: gitRepositoryId, commit }, dedupeKey: refreshDedupeKey(workspaceId, gitRepositoryId, push), maxAttempts: REFRESH_MAX_ATTEMPTS },
       tx,
     )
   }
   await queue.enqueue(
-    { kind: LINK_RECHECK_JOB, orgId: tx.orgId, payload: { projectId, repositoryId: connectionId, commit }, dedupeKey: recheckDedupeKey(projectId, connectionId, commit), maxAttempts: LINK_RECHECK_MAX_ATTEMPTS },
+    { kind: LINK_RECHECK_JOB, orgId: tx.orgId, payload: { projectId, repositoryId: connectionId, commit }, dedupeKey: recheckDedupeKey(projectId, connectionId, push), maxAttempts: LINK_RECHECK_MAX_ATTEMPTS },
     tx,
   )
   // the code of a team, not a database: folders that no document covers yet, and impact reports that got old
   if (kind === 'archive') {
-    await queue.enqueue({ kind: NEW_CODE_JOB, orgId: tx.orgId, payload: { projectId, repositoryId: connectionId, commit, before }, dedupeKey: newCodeDedupeKey(projectId, connectionId, before, commit), maxAttempts: NEW_CODE_MAX_ATTEMPTS }, tx)
-    await queueImpactComparison(tx, queue, gitRepositoryId, commit)
+    await queue.enqueue({ kind: NEW_CODE_JOB, orgId: tx.orgId, payload: { projectId, repositoryId: connectionId, commit, before }, dedupeKey: newCodeDedupeKey(projectId, connectionId, push), maxAttempts: NEW_CODE_MAX_ATTEMPTS }, tx)
+    await queueImpactComparison(tx, queue, gitRepositoryId, push)
   }
   await queue.enqueue(
-    { kind: EVIDENCE_PUSH_JOB, orgId: tx.orgId, payload: { projectId, repositoryId: connectionId, commit, before }, dedupeKey: evidencePushDedupeKey(connectionId, commit), maxAttempts: EVIDENCE_PUSH_MAX_ATTEMPTS },
+    { kind: EVIDENCE_PUSH_JOB, orgId: tx.orgId, payload: { projectId, repositoryId: connectionId, commit, before }, dedupeKey: evidencePushDedupeKey(connectionId, push), maxAttempts: EVIDENCE_PUSH_MAX_ATTEMPTS },
     tx,
   )
 }

@@ -2,7 +2,7 @@
  * RUL-1.2 on PostgreSQL, OPS-01's fake GitHub, PLT-06's fake GitLab and the made-up Azure DevOps (RPO-3.2) with real
  * repositories: evidence follows its code through pushes. Each case runs on every host.
  *
- * - The push: one job for each project that has evidence in the repository, once for a commit; none for another branch, a
+ * - The push: one job for each project that has evidence in the repository, once for a push; none for another branch, a
  *   tag, a deleted branch, a project without evidence, or while the switch is off.
  * - Only files the push changed are read. Lines that moved in their file or to another one keep their evidence; a file that
  *   was split keeps what can be found; a change of the limit marks the rules that rest on that line and no other; what a
@@ -601,7 +601,7 @@ const ZEROS = '0'.repeat(40)
 describe('which pushes are followed', () => {
   const followed = (e: GitEvent) => evidenceJobsForPush({ db: w.t.db, enabled: () => enabled }, e)
 
-  test.each(HOSTS)('one job for each project with evidence there, once for a commit; none for another branch, a tag, a deleted branch or another event (%s)', async (host) => {
+  test.each(HOSTS)('one job for each project with evidence there, once for a push; none for another branch, a tag, a deleted branch or another event (%s)', async (host) => {
     const [f, second, empty] = [await aFeature(host), await aFeature(host), await aFeature(host)]
     const first = await commit(host, { [`${f.dir}/a.ts`]: 'export const first = 100\n' })
     await name(f.documentId, 1, `${f.dir}/a.ts`, 1)
@@ -609,13 +609,14 @@ describe('which pushes are followed', () => {
     const head = await commit(host, { [`${f.dir}/b.ts`]: 'export const second = 200\n' })
     const mine = async (e: GitEvent) => (await followed(e)).filter((id) => [f, second, empty].some((x) => x.projectId === id)).sort()
     const both = [f.projectId, second.projectId].sort()
-    expect(await mine(pushEvent(host, head, first))).toEqual(both)
+    const told = pushEvent(host, head, first)
+    expect(await mine(told)).toEqual(both)
     // the host sends it again, and a second worker hears it
-    expect(await mine(pushEvent(host, head, first))).toEqual(both)
+    expect(await mine(told)).toEqual(both)
     expect((await jobsOf(f.repositoryId)).length).toBe(1)
     // RPO-2.2: a GitLab repository without a webhook: the look finds the same push, which has no message
     if (host === 'gitlab') {
-      const found = { ...pushEvent(host, head, first), payload: null, push: { branch: 'main', tag: null, change: 'updated', forced: null, before: first, after: head, files: [], complete: false, defaultBranch: 'main' } } as GitEvent
+      const found = { ...told, payload: null, push: { branch: 'main', tag: null, change: 'updated', forced: null, before: first, after: head, files: [], complete: false, defaultBranch: 'main' } } as GitEvent
       expect(await mine(found)).toEqual(both)
       expect((await jobsOf(f.repositoryId)).map((j) => j.payload)).toEqual([{ projectId: f.projectId, repositoryId: f.repositoryId, commit: head, before: first }])
     }
@@ -636,6 +637,23 @@ describe('which pushes are followed', () => {
     expect((await run()).filter(Boolean)).toEqual([])
     expect(log.lines.slice(lines).filter((l) => l.includes('specs.rule_evidence.followed'))).toEqual([])
     expect(evidencePushDedupeKey('r', 'c')).toBe('specs-evidence-push:r:c')
+  })
+
+  test.each(HOSTS)('#1265: a forced push back to a commit the branch had, and the push that puts it right, are each followed (%s)', async (host) => {
+    const f = await aFeature(host)
+    const base = await commit(host, { [`${f.dir}/fees.ts`]: 'export const lateFeeInCents = 100\n' })
+    const id = await name(f.documentId, 1, `${f.dir}/fees.ts`, 1)
+    const next = await push(host, { [`${f.dir}/fees.ts`]: 'export const lateFeeInCents = 250\n' })
+    expect(await states(f.documentId, [id])).toEqual(['changed fees.ts:1 now fees.ts:1'])
+    await push(host, {}, { onto: base })
+    expect(await states(f.documentId, [id])).toEqual(['checked fees.ts:1'])
+    // both commits were pushed before: what their jobs found then does not hold any more
+    await push(host, {}, { onto: next })
+    expect(await states(f.documentId, [id])).toEqual(['changed fees.ts:1 now fees.ts:1'])
+    await push(host, {}, { onto: base })
+    expect(await states(f.documentId, [id])).toEqual(['checked fees.ts:1'])
+    await push(host, {}, { onto: next })
+    expect(await states(f.documentId, [id])).toEqual(['changed fees.ts:1 now fees.ts:1'])
   })
 
   test('two runs at once, and a push while one runs, end at the newest head', async () => {

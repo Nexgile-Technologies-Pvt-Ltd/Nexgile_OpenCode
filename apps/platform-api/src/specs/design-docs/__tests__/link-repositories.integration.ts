@@ -294,7 +294,7 @@ describe('links into several repositories', () => {
     expect(log.entries().filter((e) => e.event === 'specs.links.checked' && e.document_id === one)).toEqual([expect.objectContaining({ ok: 14, repositories: 5, failed: 0 })])
     // a new commit of one repository: only its tree is read again
     await pushFiles('api', { 'src/new.ts': 'x\n' })
-    expect(await runLinkRecheck(w.t.db, A, { projectId: m.projectId, repositoryId: m.at.api!, commit: 'f'.repeat(40) }, new Date(), log.logger)).toBe(2)
+    expect(await runLinkRecheck(w.t.db, A, { projectId: m.projectId, repositoryId: m.at.api!, commit: 'f'.repeat(40) }, new Date(), log.logger, crypto.randomUUID())).toBe(2)
     await runChecks()
     for (const name of ['web', ...others] as const) expect([name, treeReads(name) - before[name]!]).toEqual([name, name === 'api' ? 2 : 1])
   })
@@ -550,7 +550,7 @@ describe('a push to the second repository', () => {
     expect(new Set(Object.values(statusesOf(await links(id))))).toEqual(new Set(['ok']))
 
     const c1 = await pushFiles('api', { [file]: null, [`src/sales/${file.slice(4)}`]: text('api'), [old]: null })
-    expect(await runLinkRecheck(w.t.db, A, { projectId: m.projectId, repositoryId: m.at.api!, commit: c1 }, new Date(), log.logger)).toBe(1)
+    expect(await runLinkRecheck(w.t.db, A, { projectId: m.projectId, repositoryId: m.at.api!, commit: c1 }, new Date(), log.logger, crypto.randomUUID())).toBe(1)
     await runChecks()
     expect(statusesOf(await links(id))).toEqual({ [`../../${file}`]: 'ok', [`#[[file:octo-org/api//${file}#L2-L4]]`]: 'missing', [`#[[file:${old}]]`]: 'ok', [`#[[file:octo-org/api//${old}]]`]: 'missing' })
     const suggestions = await suggestionsOf(id)
@@ -795,7 +795,7 @@ describe('RPO-11: links into submodules', () => {
     // the shop pins the newer commit
     const newer = await pushFiles('api', { 'src/api.ts': null })
     await pushFiles('docs', { 'libs/api': { submodule: newer } })
-    expect(await runLinkRecheck(w.t.db, A, { projectId: m.projectId, repositoryId: m.at.docs!, commit: 'e'.repeat(40) }, new Date(), log.logger)).toBe(1)
+    expect(await runLinkRecheck(w.t.db, A, { projectId: m.projectId, repositoryId: m.at.docs!, commit: 'e'.repeat(40) }, new Date(), log.logger, crypto.randomUUID())).toBe(1)
     const compared = requestsTo(/\/compare\//)
     await runChecks()
     expect(statusesOf(await links(id))).toMatchObject({ [HREF]: 'missing', '../../libs/api/src/later.ts': 'ok', '../../libs/api/src': 'ok' })

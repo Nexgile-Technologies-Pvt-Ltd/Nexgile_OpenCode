@@ -161,3 +161,10 @@ export function defaultBranchCommit(push: GitPush, known: string | null): string
   const defaultBranch = push.defaultBranch ?? known
   return defaultBranch !== null && push.branch === defaultBranch && push.change !== 'deleted' ? push.after : null
 }
+
+/**
+ * Names a push in the dedupe keys of the jobs it starts. The commit alone does not: a forced push can take a branch back to a
+ * commit it had before, and what a job found for that commit then does not hold any more. A delivery that is sent or tried
+ * again has the same id, and a push that two of them report is published once (repository-heads.ts).
+ */
+export const pushKey = (commit: string, deliveryId: string) => `${commit}:${deliveryId}`

@@ -4,7 +4,7 @@
  * - **The push.** `registerNewCodePushes` subscribes to PLT-05's Git event bus (worker role, main.ts) for the pushes of
  *   every host, the ones the link checks take (`design-docs/push-rechecks.ts`): to the default branch, not a deletion, a
  *   tag or another branch. For each project the repository is connected to it queues one `specs.new_code.look` job, keyed
- *   `specs-new-code:<projectId>:<connection>:<commit before>:<commit>`, so a push told twice is looked at once, and a
+ *   `specs-new-code:<projectId>:<connection>:<commit>:<delivery>`, so a push told twice is looked at once, and a
  *   forced push back to an earlier commit is looked at again.
  * - **The look** runs at once. When the host limits calls or does not answer, or the list of files of a GitLab
  *   repository is still being read, it runs again later; a host that refuses is asked again at the next push. Nothing
@@ -18,7 +18,7 @@ import { createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
 import { repositoryOf } from '../../code-index/store.ts'
 import { RetryJobAt, type JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
-import { defaultBranchCommit, PUSH_EVENTS, pushOf } from '../../modules/git/push.ts'
+import { defaultBranchCommit, PUSH_EVENTS, pushKey, pushOf } from '../../modules/git/push.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { CoverageEnv } from '../design-docs/coverage.ts'
 import { failureOf } from '../design-docs/link-check.ts'
@@ -35,7 +35,8 @@ const READING_WAIT_MS = 60_000
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 
-export const newCodeDedupeKey = (projectId: string, repositoryId: string, before: string | null, commit: string) => `specs-new-code:${projectId}:${repositoryId}:${before ?? 'none'}:${commit}`
+/** `push` is `pushKey` (`modules/git/push.ts`). */
+export const newCodeDedupeKey = (projectId: string, repositoryId: string, push: string) => `specs-new-code:${projectId}:${repositoryId}:${push}`
 
 /** The payload of a look, or null when it is not one. */
 export function lookPayloadOf(payload: Record<string, unknown>): Omit<LookInput, 'orgId'> | null {
@@ -82,7 +83,7 @@ export async function newCodeLooksForPush(o: NewCodePushOptions, e: GitEvent): P
       if (!commit) return []
       const out: string[] = []
       for (const c of await connectionsOf(tx, gitRepositoryId)) {
-        const dedupeKey = newCodeDedupeKey(c.projectId, c.repositoryId, push.before, commit)
+        const dedupeKey = newCodeDedupeKey(c.projectId, c.repositoryId, pushKey(commit, e.deliveryId))
         // told twice: queued then, and not logged again
         const known = await tx.named('specs.new_code.known')`select 1 from jobs where dedupe_key = ${dedupeKey}`
         if (known.length > 0) continue

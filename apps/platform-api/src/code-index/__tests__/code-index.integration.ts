@@ -28,6 +28,7 @@ import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import type { RunnerCalls } from '../../modules/runners/call-runner.ts'
 import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
 import { runWebhookJob, WEBHOOK_JOB } from '../../modules/git/github/webhooks.ts'
+import { pushKey } from '../../modules/git/push.ts'
 import { RunnerCallError } from '../../modules/runners/call-runner.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { codeIndexEnvOf, REFRESH_TIMEOUT_MS, STATUS_TIMEOUT_MS, type CodeIndexEnv } from '../env.ts'
@@ -328,7 +329,7 @@ describe('a push to the default branch', () => {
     const asleep = await workspace('stopped')
     const unrelated = await workspace('running', [repo.lib])
     const commit = nextCommit()
-    const { refreshes } = await push('app', 'refs/heads/main', commit)
+    const { refreshes, deliveryId } = await push('app', 'refs/heads/main', commit)
     expect(refreshes.filter(Boolean)).toEqual([])
     for (const ws of [one, two]) {
       const calls = callsTo(ws, 'codebaseIndex:refresh')
@@ -341,22 +342,28 @@ describe('a push to the default branch', () => {
     expect(callsTo(asleep)).toEqual([])
     expect(callsTo(unrelated)).toEqual([])
     expect(await row(asleep)).toMatchObject({ commit: null, pending: commit, pushes: 1 })
-    // one job per workspace, keyed by workspace, repository and commit; ids and a commit only
+    // one job per workspace, keyed by workspace, repository and push; ids and a commit only
     const jobs = await refreshJobsOf(one)
-    expect(jobs).toEqual([{ payload: { workspaceId: one, repositoryId: repo.app, commit }, dedupe: refreshDedupeKey(one, repo.app, commit) }])
+    expect(jobs).toEqual([{ payload: { workspaceId: one, repositoryId: repo.app, commit }, dedupe: refreshDedupeKey(one, repo.app, pushKey(commit, deliveryId)) }])
     expect(log.entries().filter((e) => e.event === 'code_index.refresh_requested' && e.workspace_id === one)).toEqual([
       expect.objectContaining({ commit: commit.slice(0, 12), repository_id: repo.app }),
     ])
   })
 
-  test('the same push delivered again, or a second delivery of the same commit, enqueues nothing more', async () => {
+  test('the same push delivered again enqueues nothing more; #1265: a forced push back to a commit the branch had refreshes again', async () => {
     const ws = await workspace('running')
     const commit = nextCommit()
     const first = await push('app', 'refs/heads/main', commit)
     await push('app', 'refs/heads/main', commit, {}, first.deliveryId)
-    await push('app', 'refs/heads/main', commit)
     expect(await refreshJobsOf(ws)).toHaveLength(1)
     expect(callsTo(ws, 'codebaseIndex:refresh')).toHaveLength(1)
+    const next = nextCommit()
+    // forward, back by force, and forward again
+    for (const to of [next, commit, next]) {
+      await push('app', 'refs/heads/main', to, { forced: to === commit })
+      expect(callsTo(ws, 'codebaseIndex:refresh').at(-1)!.args).toEqual([ENGINE_WS, { repository: names.app, commit: to }])
+    }
+    expect(callsTo(ws, 'codebaseIndex:refresh')).toHaveLength(4)
   })
 
   test("pushes to another branch, a tag, a deletion and another organisation's repository change nothing", async () => {

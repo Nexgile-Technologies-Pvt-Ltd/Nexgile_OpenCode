@@ -29,6 +29,7 @@ import type { AppDeps } from '../../../http/deps.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { JobRegistry, RetryJobAt, type JobContext } from '../../../jobs/registry.ts'
 import type { GitEvent } from '../../../modules/git/event-bus.ts'
+import { pushKey } from '../../../modules/git/push.ts'
 import { createGitTokenDeps } from '../../../modules/git/connections.ts'
 import { createSpecsNotifier } from '../../../notifications/producers.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
@@ -346,8 +347,9 @@ describe.each([...HOSTS])('pushes on %s', (host) => {
     const two = await commit(host, { [`${s.dir}/b/two.ts`]: code('two') })
     const three = await commit(host, { [`${s.dir}/c/three.ts`]: code('three') })
     // the newest first, then the oldest; the one between never came
-    await publish(pushEvent(host, three, two))
-    await publish(pushEvent(host, three, two))
+    const newest = pushEvent(host, three, two)
+    await publish(newest)
+    await publish(newest)
     expect(await run()).toEqual([null])
     await publish(pushEvent(host, one, start))
     expect(await run()).toEqual([null])
@@ -776,9 +778,10 @@ test('a large GitLab repository whose list is still being read is looked at when
   const s = await scene('gitlab')
   const before = await headOf('gitlab')
   const head = await commit('gitlab', { [`${s.dir}/refunds/a.ts`]: code('a') })
-  await publish(pushEvent('gitlab', head, before))
+  const pushed = pushEvent('gitlab', head, before)
+  await publish(pushed)
   const [job] = (await w.t.admin`select dedupe_key as key from jobs where kind = ${NEW_CODE_JOB} and payload->>'projectId' = ${s.projectId}`) as Array<{ key: string }>
-  expect(job!.key).toBe(newCodeDedupeKey(s.projectId, s.at[0]!, before, head))
+  expect(job!.key).toBe(newCodeDedupeKey(s.projectId, s.at[0]!, pushKey(head, pushed.deliveryId)))
   for (let i = 0; i < 5 && (await open(s)).length === 0; i++) {
     w.clock.now += 61_000
     await run(TREE_READ_JOB)

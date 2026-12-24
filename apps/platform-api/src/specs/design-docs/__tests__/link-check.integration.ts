@@ -39,6 +39,7 @@ import { sign, testFixtures } from '../../../../test/helpers/github-world.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
+import { pushKey } from '../../../modules/git/push.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { startCollab, type CollabService } from '../../collab/index.ts'
@@ -491,7 +492,9 @@ async function rechecksOf(commit: string, projectId?: string): Promise<Array<{ p
 
 /** The documents a push's recheck queued a check of for `commit`. */
 async function pushChecksOf(commit: string): Promise<string[]> {
-  const rows = (await w.t.admin`select payload->>'documentId' as id from jobs where kind = ${LINK_CHECK_JOB} and dedupe_key like ${`specs-links:%:p:${commit}`} order by 1`) as Array<{ id: string }>
+  const rows = (await w.t.admin`
+    select c.payload->>'documentId' as id from jobs c join jobs r on r.kind = ${LINK_RECHECK_JOB} and r.payload->>'commit' = ${commit} and c.dedupe_key like 'specs-links:%:p:' || r.id
+    where c.kind = ${LINK_CHECK_JOB} order by 1`) as Array<{ id: string }>
   return rows.map((r) => r.id)
 }
 
@@ -529,10 +532,10 @@ describe('BRN-3.1: a push to the default branch', () => {
     const commit = await pushFiles(REPO, { [file]: 'export const invoice = 1\n' })
     const delivery = await deliverPush('alpha', 'refs/heads/main', commit)
     // one recheck per project connected to alpha (earlier tests' projects too), keyed by project, connection and
-    // commit; beta's project gets none
+    // push; beta's project gets none
     for (const m of [one, two]) {
       expect(await rechecksOf(commit, m.projectId)).toEqual([
-        { payload: { projectId: m.projectId, repositoryId: m.repositoryId, commit }, dedupe: recheckDedupeKey(m.projectId, m.repositoryId, commit) },
+        { payload: { projectId: m.projectId, repositoryId: m.repositoryId, commit }, dedupe: recheckDedupeKey(m.projectId, m.repositoryId, pushKey(commit, delivery)) },
       ])
     }
     expect(await rechecksOf(commit, other.projectId)).toEqual([])
@@ -546,7 +549,7 @@ describe('BRN-3.1: a push to the default branch', () => {
     expect(queued).toContain(one.designId)
     expect(queued).toContain(two.designId)
     for (const id of [other.designId, plain, deleted]) expect(queued).not.toContain(id)
-    const [due] = (await w.t.admin`select run_at from jobs where kind = ${LINK_CHECK_JOB} and dedupe_key = ${`specs-links:${one.designId}:p:${commit}`}`) as Array<{ run_at: Date }>
+    const [due] = (await w.t.admin`select run_at from jobs where kind = ${LINK_CHECK_JOB} and dedupe_key like ${`specs-links:${one.designId}:p:%`} order by run_at desc limit 1`) as Array<{ run_at: Date }>
     expect(due!.run_at.getTime() - pushedAt).toBeLessThan(60_000)
     expect(log.entries().find((e) => e.event === 'specs.links.recheck_queued' && e.project_id === one.projectId)).toMatchObject({ documents: 1, commit: commit.slice(0, 12) })
     // an open page sees the check coming, and reads the statuses again once it ran
@@ -568,25 +571,29 @@ describe('BRN-3.1: a push to the default branch', () => {
     expect((await links(two.designId)).check.commitSha).toBe(gone)
   })
 
-  test('the same delivery again, another delivery of the same commit and a second run of the recheck add nothing', async () => {
+  test('the same delivery again and a second run of the recheck add nothing; #1265: a push back to a commit the branch had checks again', async () => {
     const m = await aProject()
     await write(m.designId, TEXT)
     await runChecks()
     const commit = await pushFiles(REPO, { [`src/brn31-dup-${Date.now().toString(36)}.ts`]: 'x\n' })
     const delivery = await deliverPush('alpha', 'refs/heads/main', commit)
     await deliverPush('alpha', 'refs/heads/main', commit, {}, delivery)
-    await deliverPush('alpha', 'refs/heads/main', commit)
     expect(await rechecksOf(commit, m.projectId)).toHaveLength(1)
     // and it is logged once, for the first delivery
     expect(log.entries().filter((e) => e.event === 'specs.links.recheck_requested' && e.project_id === m.projectId)).toEqual([expect.objectContaining({ delivery_id: delivery })])
     // a recheck that runs again (its retry after it queued the checks) queues each document's check once
     const payload = { projectId: m.projectId, repositoryId: m.repositoryId, commit }
-    expect(await runLinkRecheck(w.t.db, A, payload, new Date(), log.logger)).toBe(1)
-    expect(await runLinkRecheck(w.t.db, A, payload, new Date(), log.logger)).toBe(1)
+    const [job] = (await w.t.admin`select id from jobs where kind = ${LINK_RECHECK_JOB} and payload = ${payload}`) as Array<{ id: string }>
+    expect(await runLinkRecheck(w.t.db, A, payload, new Date(), log.logger, job!.id)).toBe(1)
+    expect(await runLinkRecheck(w.t.db, A, payload, new Date(), log.logger, job!.id)).toBe(1)
     expect((await run(LINK_RECHECK_JOB)).filter(Boolean)).toEqual([])
     expect((await pushChecksOf(commit)).filter((id) => id === m.designId)).toHaveLength(1)
     await runChecks()
     expect((await links(m.designId)).check.commitSha).toBe(commit)
+    await deliverPush('alpha', 'refs/heads/main', commit, { forced: true })
+    expect((await run(LINK_RECHECK_JOB)).filter(Boolean)).toEqual([])
+    expect((await pushChecksOf(commit)).filter((id) => id === m.designId)).toHaveLength(2)
+    await runChecks()
   })
 
   test("another branch, a tag, a deleted branch and a push to a branch the payload says is not the default change nothing", async () => {

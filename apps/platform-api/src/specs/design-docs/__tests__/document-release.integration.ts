@@ -263,7 +263,7 @@ describe('the links of a document about a release', () => {
     expect(found(await links(about))).toEqual(['ok', 'ok', 'missing'])
     expect(await inTx((tx) => documentsLinkingInto(tx, m.projectId, m.at.shop!))).toEqual([today])
     expect((await inTx((tx) => documentsLinkingInto(tx, m.projectId, m.at.shop!, { ofReleases: true }))).sort()).toEqual([about, today].sort())
-    await runLinkRecheck(w.t.db, A, { projectId: m.projectId, repositoryId: m.at.shop!, commit: AT.head }, new Date(w.clock.now), log.logger)
+    await runLinkRecheck(w.t.db, A, { projectId: m.projectId, repositoryId: m.at.shop!, commit: AT.head }, new Date(w.clock.now), log.logger, crypto.randomUUID())
     expect(await runChecks()).toBe(1)
     // what Detect code drift and list_linked_documents read
     const covering = await inTx((tx) => linksCovering(tx, { projectId: m.projectId, repositoryId: m.at.shop!, paths: ['src/session/limits.ts'] }))

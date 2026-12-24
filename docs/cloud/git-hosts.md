@@ -626,7 +626,8 @@ pushed** ([automations](../specs/automations.md)).
   name. So where the changed files count, Nexgile asks GitLab to compare the commit before with the one after. If
   GitLab cuts that short (3,000 files on GitLab.com, 1,000 by default elsewhere), the push counts as "may have changed anything".
 - **A forced push.** GitLab's message does not say that a push was forced. The comparison is of the two commits themselves, so
-  files that only the replaced commits had count as changed too.
+  files that only the replaced commits had count as changed too. A push that takes the branch back to a commit it had before
+  is followed like any other: the code index, the links, the evidence and the reports are looked at again.
 
 **Settings → Git** says under the connection which of the two it is. The kill switch is `specs.gitlab_pushes` for GitLab
 ([kill switches](../runbooks/kill-switches.md#specsgitlab_pushes)) `cloud.azure_devops` for Azure DevOps and `cloud.bitbucket` for

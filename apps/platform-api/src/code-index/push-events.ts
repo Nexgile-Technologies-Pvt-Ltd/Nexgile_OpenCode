@@ -3,8 +3,8 @@
  * Git event bus (worker role, main.ts) for the pushes of every host (RPO-2.2, `modules/git/push.ts`). For a push to the
  * default branch of a repository (the one the push names, else `repositories.default_branch`; not a deletion), it enqueues one
  * PLT-02 job `code_index.refresh` per workspace that checks the repository out, with the organisation, payload
- * `{ workspaceId, repositoryId, commit }` and dedupe key `code-index:<workspaceId>:<repositoryId>:<commit>`, so a
- * redelivered webhook or a retried job adds nothing. Pushes to any other branch, tags, deletions and installation
+ * `{ workspaceId, repositoryId, commit }` and dedupe key `code-index:<workspaceId>:<repositoryId>:<commit>:<delivery>`, so a
+ * redelivered webhook or a retried job adds nothing, and a forced push back to an earlier commit refreshes again. Pushes to any other branch, tags, deletions and installation
  * events enqueue nothing.
  *
  * With OPS-16's `specs.code_index` off for the organisation nothing is enqueued (runners keep their index). The
@@ -13,7 +13,7 @@
 import { createJobQueue, type Db, type JobQueue } from '@nexgile/db'
 import type { Logger } from '../observability/logger.ts'
 import type { GitEvent, GitEventBus } from '../modules/git/event-bus.ts'
-import { defaultBranchCommit, PUSH_EVENTS, pushOf } from '../modules/git/push.ts'
+import { defaultBranchCommit, PUSH_EVENTS, pushKey, pushOf } from '../modules/git/push.ts'
 import { repositoryOf, workspacesOfRepository } from './store.ts'
 
 export const CODE_INDEX_PUSH_SUBSCRIBER = 'code_index.pushes'
@@ -21,7 +21,8 @@ export const REFRESH_JOB = 'code_index.refresh'
 /** A refresh job is tried this many times (a runner that cannot be reached; a stopped one is not a failure). */
 export const REFRESH_MAX_ATTEMPTS = 4
 
-export const refreshDedupeKey = (workspaceId: string, repositoryId: string, commit: string) => `code-index:${workspaceId}:${repositoryId}:${commit}`
+/** `push` is `pushKey` (`modules/git/push.ts`). */
+export const refreshDedupeKey = (workspaceId: string, repositoryId: string, push: string) => `code-index:${workspaceId}:${repositoryId}:${push}`
 
 export interface CodeIndexPushOptions {
   bus: GitEventBus
@@ -53,7 +54,7 @@ export async function refreshesForPush(o: CodeIndexPushOptions, e: GitEvent): Pr
       const out: string[] = []
       for (const ws of await workspacesOfRepository(tx, repositoryId)) {
         await queue.enqueue(
-          { kind: REFRESH_JOB, orgId: e.orgId, payload: { workspaceId: ws.workspaceId, repositoryId, commit }, dedupeKey: refreshDedupeKey(ws.workspaceId, repositoryId, commit), maxAttempts: REFRESH_MAX_ATTEMPTS },
+          { kind: REFRESH_JOB, orgId: e.orgId, payload: { workspaceId: ws.workspaceId, repositoryId, commit }, dedupeKey: refreshDedupeKey(ws.workspaceId, repositoryId, pushKey(commit, e.deliveryId)), maxAttempts: REFRESH_MAX_ATTEMPTS },
           tx,
         )
         out.push(ws.workspaceId)

@@ -2,9 +2,9 @@
  * RPO-14: what a push to a connected repository starts, beside the automations it starts (`automations/triggers`):
  *
  * - **To a release branch** that an automation of the project watches (`watched.ts`): one `specs.release_fixes.look` job,
- *   keyed `specs-release-fixes:<connection>:<commit before>:<commit>:<branch>`, so a push told twice is looked at once.
+ *   keyed `specs-release-fixes:<connection>:<commit>:<delivery>:<branch>`, so a push told twice is looked at once.
  * - **To the default branch**: one `specs.release_fixes.recheck` job for each project that has open fixes of the
- *   repository, keyed by the connection and the commit. A fix that reaches the default branch while its release branch is
+ *   repository, keyed by the connection and the push. A fix that reaches the default branch while its release branch is
  *   looked at is found too: the look asks for another check when the default branch moved meanwhile.
  * - **A release branch that is deleted** is watched no more, until it is pushed again. Its open fixes stay: the default
  *   branch does not have them yet.
@@ -21,7 +21,7 @@ import { automationsForPush } from '../../automations/triggers/store.ts'
 import { repositoryOf } from '../../code-index/store.ts'
 import { RetryJobAt, type JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
-import { PUSH_EVENTS, pushOf } from '../../modules/git/push.ts'
+import { PUSH_EVENTS, pushKey, pushOf } from '../../modules/git/push.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { failureOf } from '../design-docs/link-check.ts'
 import type { ReleaseFixesEnv } from './events.ts'
@@ -72,7 +72,7 @@ const inKey = (branch: string) => createHash('sha256').update(branch).digest('he
 /** The longest name of a branch that is kept (`release_branches.branch`); the hosts allow no longer ones. */
 const BRANCH_CHARS = 255
 
-const recheckKey = (repositoryId: string, commit: string) => `specs-release-fixes-recheck:${repositoryId}:${commit}`
+const recheckKey = (repositoryId: string, push: string) => `specs-release-fixes-recheck:${repositoryId}:${push}`
 
 /** Queues what one push asks for; returns the projects it queued a job for. */
 export async function releaseFixJobsForPush(o: ReleaseFixesPushOptions, e: GitEvent): Promise<string[]> {
@@ -106,7 +106,7 @@ export async function releaseFixJobsForPush(o: ReleaseFixesPushOptions, e: GitEv
       }
       if (branch === defaultBranch) {
         if (push.after === null) return []
-        for (const c of connections) if ((await openFixes(tx, c.repositoryId)).length > 0) await add(RECHECK_JOB, c, {}, recheckKey(c.repositoryId, push.after))
+        for (const c of connections) if ((await openFixes(tx, c.repositoryId)).length > 0) await add(RECHECK_JOB, c, {}, recheckKey(c.repositoryId, pushKey(push.after, e.deliveryId)))
         return out
       }
       const automations = await automationsForPush(tx, gitRepositoryId)
@@ -116,7 +116,7 @@ export async function releaseFixJobsForPush(o: ReleaseFixesPushOptions, e: GitEv
         if (push.change === 'deleted') {
           if (watched || (await lookedBranch(tx, c.repositoryId, branch))) await setBranchGone(tx, { ...c, branch }, new Date(o.now()))
         } else if (watched) {
-          await add(LOOK_JOB, c, { branch, before: push.before }, `specs-release-fixes:${c.repositoryId}:${push.before ?? 'none'}:${push.after ?? e.deliveryId}:${inKey(branch)}`)
+          await add(LOOK_JOB, c, { branch, before: push.before }, `specs-release-fixes:${c.repositoryId}:${pushKey(push.after ?? 'none', e.deliveryId)}:${inKey(branch)}`)
         }
       }
       return out

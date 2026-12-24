@@ -3,7 +3,7 @@
  * and the files of the report that they changed.
  *
  * - `registerImpactPushes` subscribes to the Git event bus (worker role) for the pushes of every host. When a report has
- *   the repository, one job `specs.impact.push` is queued for the commit.
+ *   the repository, one job `specs.impact.push` is queued for the push.
  * - The job compares the commit each report was made at with the head the branch has by then, once for each such commit,
  *   so what a push takes back is no longer counted. When the branch no longer has the report's commit, or the host cuts
  *   the list of files, the report counts as changed (`is_rewritten`).
@@ -17,7 +17,7 @@ import { IMPACT_LIMITS } from '@nexgile/platform-client'
 import { repositoryOf } from '../../code-index/store.ts'
 import { RetryJobAt, type JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
-import { defaultBranchCommit, PUSH_EVENTS, pushOf } from '../../modules/git/push.ts'
+import { defaultBranchCommit, PUSH_EVENTS, pushKey, pushOf } from '../../modules/git/push.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import type { RepoRef } from '../repo-sync/git-host.ts'
 import { codeRepositories, hostFailure, type CodeCheckEnv } from '../rule-evidence/check.ts'
@@ -41,12 +41,12 @@ export interface ImpactPushOptions {
   queue?: JobQueue
 }
 
-/** The same for a commit that no Git host tells of: the next upload of a system's code (RPO-17). */
-export async function queueImpactComparison(tx: OrgTx, queue: JobQueue, gitRepositoryId: string, commit: string): Promise<boolean> {
+/** `push` is `pushKey` (`modules/git/push.ts`). Also for a commit that no Git host tells of: the next upload of a system's code (RPO-17). */
+export async function queueImpactComparison(tx: OrgTx, queue: JobQueue, gitRepositoryId: string, push: string): Promise<boolean> {
   const [found] = await tx.named('specs.impact.push_reports')<{ any: boolean }>`
     select exists (select 1 from spec_impact_repositories r where r.org_id = ${tx.orgId} and r.git_repository_id = ${gitRepositoryId} and r.commit_sha is not null and ${NEWEST(tx)}) as "any"`
   if (!found!.any) return false
-  await queue.enqueue({ kind: IMPACT_PUSH_JOB, orgId: tx.orgId, payload: { gitRepositoryId }, dedupeKey: `specs-impact-push:${gitRepositoryId}:${commit}`, maxAttempts: MAX_ATTEMPTS }, tx)
+  await queue.enqueue({ kind: IMPACT_PUSH_JOB, orgId: tx.orgId, payload: { gitRepositoryId }, dedupeKey: `specs-impact-push:${gitRepositoryId}:${push}`, maxAttempts: MAX_ATTEMPTS }, tx)
   return true
 }
 
@@ -62,7 +62,7 @@ export async function impactJobForPush(o: Omit<ImpactPushOptions, 'bus'>, e: Git
       const repo = await repositoryOf(tx, gitRepositoryId)
       const commit = repo ? defaultBranchCommit(push, repo.defaultBranch) : null
       if (!commit) return false
-      return queueImpactComparison(tx, queue, gitRepositoryId, commit)
+      return queueImpactComparison(tx, queue, gitRepositoryId, pushKey(commit, e.deliveryId))
     },
     { name: 'specs.impact.push_queue' },
   )

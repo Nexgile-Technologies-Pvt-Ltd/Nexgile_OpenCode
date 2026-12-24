@@ -3,7 +3,7 @@
  *
  * - **The push.** `registerEvidencePushes` subscribes to PLT-05's Git event bus (worker role) for the pushes of every host to
  *   a default branch (RPO-2.2, `modules/git/push.ts`: also those a GitLab repository without a webhook had since the last look). For each project the repository is connected to and that has evidence in it, one job `specs.evidence.push`
- *   with the dedupe key `specs-evidence-push:<connection>:<commit>`.
+ *   with the dedupe key `specs-evidence-push:<connection>:<commit>:<delivery>`.
  * - **The job** goes from the commit the evidence was last known to be right at (`seen_commit_sha`, else the commit it was
  *   read at) to the head the branch has by then, one comparison of the host for each such commit. Only evidence in files
  *   the comparison lists is looked at: the file is read at both commits and `followCode` says where the lines are.
@@ -45,7 +45,7 @@ import { repositoryOf } from '../../code-index/store.ts'
 import { RetryJobAt, type JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
-import { defaultBranchCommit, PUSH_EVENTS, pushOf } from '../../modules/git/push.ts'
+import { defaultBranchCommit, PUSH_EVENTS, pushKey, pushOf } from '../../modules/git/push.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { treeOf } from '../design-docs/tree-cache.ts'
 import { listOfCommit } from '../design-docs/tree-store.ts'
@@ -94,7 +94,8 @@ export function evidencePushPayloadOf(payload: Record<string, unknown>): Evidenc
   return { projectId, repositoryId, commit, before: typeof before === 'string' && COMMIT.test(before) ? before : null }
 }
 
-export const evidencePushDedupeKey = (repositoryId: string, commit: string) => `specs-evidence-push:${repositoryId}:${commit}`
+/** `push` is `pushKey` (`modules/git/push.ts`). */
+export const evidencePushDedupeKey = (repositoryId: string, push: string) => `specs-evidence-push:${repositoryId}:${push}`
 
 export interface EvidencePushOptions {
   bus: GitEventBus
@@ -124,7 +125,7 @@ export async function evidenceJobsForPush(o: Omit<EvidencePushOptions, 'bus'>, e
         order by c.project_id, c.id`
       for (const c of connections) {
         await queue.enqueue(
-          { kind: EVIDENCE_PUSH_JOB, orgId: e.orgId, payload: { ...c, commit, before: push.before }, dedupeKey: evidencePushDedupeKey(c.repositoryId, commit), maxAttempts: EVIDENCE_PUSH_MAX_ATTEMPTS },
+          { kind: EVIDENCE_PUSH_JOB, orgId: e.orgId, payload: { ...c, commit, before: push.before }, dedupeKey: evidencePushDedupeKey(c.repositoryId, pushKey(commit, e.deliveryId)), maxAttempts: EVIDENCE_PUSH_MAX_ATTEMPTS },
           tx,
         )
       }

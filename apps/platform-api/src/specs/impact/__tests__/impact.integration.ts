@@ -816,7 +816,7 @@ describe('a report gets old', () => {
     expect(await old()).toBeNull()
   })
 
-  test('only a push to the default branch of a repository that a report looked at is followed, once for a commit', async () => {
+  test('only a push to the default branch of a repository that a report looked at is followed, once for a push; #1265: one that takes the branch back to a commit it had is another push', async () => {
     const event = (o: { ref?: string; repositoryId?: string } = {}): GitEvent => ({
       provider: 'github', orgId: A, repositoryId: o.repositoryId ?? pay.repositoryId, event: 'push', action: null, deliveryId: crypto.randomUUID(),
       payload: { ref: o.ref ?? 'refs/heads/main', before: COMMIT, after: HEAD, created: false, deleted: false, forced: false, commits: [], repository: { default_branch: 'main' } },
@@ -825,8 +825,12 @@ describe('a report gets old', () => {
     expect(await impactJobForPush(o, event({ ref: 'refs/heads/topic' }))).toBe(false)
     expect(await impactJobForPush(o, event({ repositoryId: await repository('acme/unread') }))).toBe(false)
     expect(await impactJobForPush({ ...o, enabled: () => false }, event())).toBe(false)
-    expect([await impactJobForPush(o, event()), await impactJobForPush(o, event())]).toEqual([true, true])
-    expect(await count(w.t.admin`select count(*)::int as n from jobs where kind = 'specs.impact.push' and payload ->> 'gitRepositoryId' = ${pay.repositoryId}`)).toBe(1)
+    const queued = () => count(w.t.admin`select count(*)::int as n from jobs where kind = 'specs.impact.push' and payload ->> 'gitRepositoryId' = ${pay.repositoryId}`)
+    const told = event()
+    expect([await impactJobForPush(o, told), await impactJobForPush(o, told)]).toEqual([true, true])
+    expect(await queued()).toBe(1)
+    expect(await impactJobForPush(o, event())).toBe(true)
+    expect(await queued()).toBe(2)
   })
 })
 
