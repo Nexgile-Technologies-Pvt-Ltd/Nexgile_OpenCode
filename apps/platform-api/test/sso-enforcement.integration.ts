@@ -211,6 +211,20 @@ describe('who may (acceptance criterion 7, provider and settings routes)', () =>
     await unchanged(o)
   })
 
+  test('a person of the provider signs in again there, not at the account server, where they have no account; and then the write works', async () => {
+    const o = await acme()
+    const sso = await ssoSignIn(o.owner.email)
+    w.clock.now += 301_000
+    const refused = await app.call(sso, 'POST', `/api/v1/orgs/${o.org.id}/domains`, { domain: `more-${o.domain}` })
+    expect([...error(refused), refused.body.error.details]).toEqual([401, 'reauth_required', undefined, { signInUrl: `/api/v1/auth/sso/${o.org.slug}?prompt=login&returnTo=%2F` }])
+    const again = await app.fetch(`${BASE}${refused.body.error.details.signInUrl}`, { redirect: 'manual', headers: { cookie: sso.cookie } })
+    const target = new URL(again.headers.get('location')!)
+    expect([target.origin, target.searchParams.get('prompt')]).toEqual([new URL(idp.issuer).origin, 'login'])
+    // the provider is switched off meanwhile: nobody signs in there any more, and its sessions are over
+    await app.call(o.owner2 && (await app.signIn(o.owner2.email)), 'POST', `${providersOf(o)}/${o.provider.id}/disable`, undefined)
+    expect((await app.call(sso, 'GET', `/api/v1/orgs/${o.org.id}`)).status).toBe(401)
+  })
+
   test('a plan without features.sso: 402 quota_exceeded with limitKey features.sso on every route, also for a provider left from before', async () => {
     const o = await acme()
     await assignPlan({ db: w.t.db, auditSink }, { org: o.org.id, planId: 'team-test', overrides: {}, operator: 'sso-test' })
