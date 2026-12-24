@@ -555,6 +555,8 @@ export interface RunningWorkspace {
   id: string
   idleStopMinutes: number
   lastActiveAt: Date | null
+  /** Its stored scheduled wake, which holds the idle stop while it is due (idle.ts). */
+  nextWakeAt: Date | null
   /** When it became `running`. */
   stateChangedAt: Date
   /** The active runner instance's last heartbeat (PLT-15), and when it became ready. */
@@ -572,11 +574,12 @@ export async function runningWorkspaces(db: Db): Promise<RunningWorkspace[]> {
         id: string
         idle_stop_minutes: number
         last_active_at: Date | null
+        next_wake_at: Date | null
         state_changed_at: Date
         last_heartbeat_at: Date | null
         ready_at: Date | null
       }>`
-        select w.org_id, w.id, w.idle_stop_minutes, w.last_active_at, w.state_changed_at, i.last_heartbeat_at, i.ready_at from workspaces w
+        select w.org_id, w.id, w.idle_stop_minutes, w.last_active_at, w.next_wake_at, w.state_changed_at, i.last_heartbeat_at, i.ready_at from workspaces w
         left join runner_instances i on i.org_id = w.org_id and i.workspace_id = w.id and i.stopped_at is null
         where w.state = 'running' and w.desired_state = 'running'
         order by w.id`
@@ -586,6 +589,7 @@ export async function runningWorkspaces(db: Db): Promise<RunningWorkspace[]> {
         id: r.id,
         idleStopMinutes: r.idle_stop_minutes,
         lastActiveAt: r.last_active_at,
+        nextWakeAt: date(r.next_wake_at),
         stateChangedAt: r.state_changed_at,
         lastHeartbeatAt: date(r.last_heartbeat_at),
         readyAt: date(r.ready_at),

@@ -2,6 +2,8 @@
  * Idle stop (PLT-07 step 8). Every minute (`runner.idle_check`) the reconciler stops a `running` workspace when all
  * of these hold: no open gateway connection, the runner reports `busy: false`, and nothing was seen active for
  * `idle_stop_minutes` (the later of `last_active_at` and the time it became `running`). The stop reason is `idle`.
+ * A workspace whose scheduled wake (`next_wake_at`) is due within `IDLE_WAKE_GUARD_SECONDS` is not stopped either: it
+ * would be started again at once, and the task it wakes for could come before it runs again.
  *
  * The inputs come through `WorkspaceActivitySource`, so this issue does not wait for the issues that know them:
  * PLT-08 registers `openConnections` (its `gateway_connections`), PLT-15 registers `runnerBusy` (the runner's
@@ -26,6 +28,13 @@ export interface WorkspaceActivitySource {
 
 /** How often the idle check runs (`runner.idle_check`). */
 export const IDLE_CHECK_SECONDS = 60
+
+/**
+ * A stored wake that is due within this time holds the idle stop: two checks, so that neither the check just before
+ * the wake nor the one between the wake and the runner's next heartbeat (every 30 s) stops the workspace. From its wake
+ * time until its task starts the runner reports itself busy (`scheduled_run`).
+ */
+export const IDLE_WAKE_GUARD_SECONDS = 2 * IDLE_CHECK_SECONDS
 
 const DEFAULTS: WorkspaceActivitySource = {
   openConnections: async () => 0,
@@ -60,7 +69,7 @@ export function workspaceActivitySource(): WorkspaceActivitySource {
  * What the idle check does with one running workspace:
  * - `active`: a connection is open or the runner is busy; `last_active_at` becomes now;
  * - `unknown`: busy is not known (no heartbeat source, or no heartbeat for 90 s); it keeps running;
- * - `wait`: nothing is active, but the idle time has not passed yet;
+ * - `wait`: nothing is active, but the idle time has not passed yet, or a scheduled wake is due;
  * - `idle`: nothing is active and the idle time passed; it is stopped with reason `idle`.
  */
 export type IdleVerdict = 'active' | 'unknown' | 'wait' | 'idle'
@@ -73,12 +82,15 @@ export interface IdleInputs {
   /** When the workspace became `running` (its `state_changed_at`). */
   runningSince: Date
   idleStopMinutes: number
+  /** The workspace's stored scheduled wake (`next_wake_at`), when it has one. */
+  nextWakeAt?: Date | null
   now: Date
 }
 
 export function idleVerdict(i: IdleInputs): IdleVerdict {
   if (i.openConnections > 0 || i.busy === true) return 'active'
   if (i.busy === null) return 'unknown'
+  if (i.nextWakeAt && i.nextWakeAt.getTime() - i.now.getTime() <= IDLE_WAKE_GUARD_SECONDS * 1000) return 'wait'
   const since = Math.max(i.lastActiveAt?.getTime() ?? 0, i.runningSince.getTime())
   return i.now.getTime() - since >= i.idleStopMinutes * 60_000 ? 'idle' : 'wait'
 }

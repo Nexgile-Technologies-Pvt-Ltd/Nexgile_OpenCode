@@ -3,7 +3,7 @@
  * `last_active_at`, races) is in test/runner-housekeeping.integration.ts.
  */
 import { describe, expect, test } from 'bun:test'
-import { IDLE_CHECK_SECONDS, idleVerdict, registerWorkspaceActivitySource, workspaceActivitySource, type IdleInputs } from './idle.ts'
+import { IDLE_CHECK_SECONDS, IDLE_WAKE_GUARD_SECONDS, idleVerdict, registerWorkspaceActivitySource, workspaceActivitySource, type IdleInputs } from './idle.ts'
 
 const T0 = new Date('2026-11-29T10:00:00.000Z')
 const minutes = (n: number) => new Date(T0.getTime() + n * 60_000)
@@ -32,8 +32,23 @@ describe('idleVerdict', () => {
     expect(idleVerdict({ ...base, busy: null, now: minutes(600) })).toBe('unknown')
   })
 
-  test('the check runs every minute', () => {
+  test('a scheduled wake that is due holds the stop: the workspace would be started again at once, and its task could come first', () => {
+    const idle = { ...base, now: minutes(30) }
+    expect(idleVerdict({ ...idle, nextWakeAt: null })).toBe('idle')
+    // The wake of a task one minute after it (the runner asks to be woken 60 s before): in 30 s, now, and 20 s ago
+    // (the runner's next heartbeat, which says it is busy for the task, has not come yet)
+    for (const seconds of [30, 0, -20]) expect(idleVerdict({ ...idle, nextWakeAt: new Date(idle.now.getTime() + seconds * 1000) })).toBe('wait')
+    expect(idleVerdict({ ...idle, nextWakeAt: new Date(idle.now.getTime() + IDLE_WAKE_GUARD_SECONDS * 1000) })).toBe('wait')
+    // A wake that is further away stops nothing: the workspace sleeps until then
+    expect(idleVerdict({ ...idle, nextWakeAt: new Date(idle.now.getTime() + IDLE_WAKE_GUARD_SECONDS * 1000 + 1) })).toBe('idle')
+    expect(idleVerdict({ ...idle, nextWakeAt: minutes(24 * 60) })).toBe('idle')
+    // Somebody connected, or a busy runner, is activity as before
+    expect(idleVerdict({ ...idle, openConnections: 1, nextWakeAt: idle.now })).toBe('active')
+  })
+
+  test('the check runs every minute, and a wake holds the stop for two checks', () => {
     expect(IDLE_CHECK_SECONDS).toBe(60)
+    expect(IDLE_WAKE_GUARD_SECONDS).toBe(120)
   })
 })
 

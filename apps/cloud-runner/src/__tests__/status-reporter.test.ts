@@ -140,6 +140,50 @@ describe('RUN-08 nextWakeAt', () => {
     expect(report.watchedPullRequests).toEqual([{ repo: 'acme/app', number: 7 }])
     expect(report.githubTriggers).toEqual([{ repo: 'acme/app', event: 'issues.opened' }])
   })
+
+  it('the last minute before a scheduled task: the runner is busy for it, and the wake it names is the next one that is still ahead', () => {
+    const at = (time: string, nextRetryAt: number | null = null) => {
+      const { r } = reporter({ now: () => Date.parse(time) })
+      r.setEngine({ watch: () => ({ pullRequests: [], githubTriggers: [], nextRetryAt }), nextScheduledRun: from => nextScheduledRun(matchers, from, { nextCronRun }) })
+      return { report: r.report(), state: r.state() }
+    }
+    // 61 s before New York's task (03:00 UTC): idle, and the wake is that task's, one second ahead
+    const before = at('2026-11-30T02:58:59Z')
+    expect(before.report).toMatchObject({ busy: false, busyReasons: [], nextWakeAt: '2026-11-30T02:59:00.000Z' })
+    expect(typeof before.report.idleSince).toBe('string')
+    expect(before.state).toBe('ready')
+
+    // Its wake time has come: an idle stop now would lose the task, and a wake that has passed is not kept by the
+    // platform, so the runner is busy and names Kolkata's task (03:30 UTC) as the next wake
+    for (const time of ['2026-11-30T02:59:00Z', '2026-11-30T02:59:20Z', '2026-11-30T02:59:59Z']) {
+      const last = at(time)
+      expect(last.report).toMatchObject({ busy: true, busyReasons: ['scheduled_run'], idleSince: null, nextWakeAt: '2026-11-30T03:29:00.000Z' })
+      expect(last.state).toBe('busy')
+      expect(() => RunnerHeartbeat.shape.busyReasons.parse(last.report.busyReasons)).not.toThrow()
+    }
+
+    // The task's minute: the engine's scheduler starts it (busy by the session from then on), and the next wake stays
+    expect(at('2026-11-30T03:00:00Z').report).toMatchObject({ busy: false, nextWakeAt: '2026-11-30T03:29:00.000Z' })
+
+    // A thread's retry in 30 s counts the same; its own wake has passed, so the task's is named
+    const retry = at('2026-11-30T01:00:00Z', Date.parse('2026-11-30T01:00:30Z'))
+    expect(retry.report).toMatchObject({ busy: true, busyReasons: ['scheduled_run'], nextWakeAt: '2026-11-30T02:59:00.000Z' })
+    expect(retry.state).toBe('busy')
+    // A retry that is overdue is the thread's own work by now, not something to wait for
+    expect(at('2026-11-30T01:00:00Z', Date.parse('2026-11-30T00:59:00Z')).report).toMatchObject({ busy: false, busyReasons: [] })
+
+    // A task that runs once, with nothing after it: busy in its last minute too, and the beat names its own wake as
+    // at any other time (the platform takes a time that has passed as none)
+    const once = (time: string) => {
+      const { r } = reporter({ now: () => Date.parse(time) })
+      const runAt = Date.parse('2026-11-30T05:00:00Z')
+      r.setEngine({ watch: () => ({ pullRequests: [], githubTriggers: [], nextRetryAt: null }), nextScheduledRun: from => (runAt > from ? runAt : null) })
+      return r.report()
+    }
+    expect(once('2026-11-30T04:58:00Z')).toMatchObject({ busy: false, nextWakeAt: '2026-11-30T04:59:00.000Z' })
+    expect(once('2026-11-30T04:59:30Z')).toMatchObject({ busy: true, busyReasons: ['scheduled_run'], nextWakeAt: '2026-11-30T04:59:00.000Z' })
+    expect(once('2026-11-30T05:00:00Z')).toMatchObject({ busy: false, busyReasons: [], nextWakeAt: null })
+  })
 })
 
 describe('RUN-08 status report and state', () => {

@@ -272,9 +272,10 @@ export class Reconciler {
   }
 
   /**
-   * Idle stop (step 8, idle.ts): every running workspace with no open connection, `busy: false` and no activity for
-   * `idle_stop_minutes` is asked to stop with reason `idle` (`workspace.stopped`). A workspace seen in use gets
-   * `last_active_at = now`. An activity source that fails counts as unknown (the workspace keeps running).
+   * Idle stop (step 8, idle.ts): every running workspace with no open connection, `busy: false`, no activity for
+   * `idle_stop_minutes` and no scheduled wake that is due is asked to stop with reason `idle` (`workspace.stopped`).
+   * A workspace seen in use gets `last_active_at = now`. An activity source that fails counts as unknown (the
+   * workspace keeps running).
    */
   async idleCheck(): Promise<IdleCheckResult> {
     const at = new Date(this.o.now())
@@ -297,7 +298,7 @@ export class Reconciler {
         let verdict: IdleVerdict
         try {
           const [openConnections, busy] = await Promise.all([source.openConnections(w.id, w.orgId), source.runnerBusy(w.id, w.orgId)])
-          verdict = idleVerdict({ openConnections, busy, lastActiveAt: w.lastActiveAt, runningSince: w.stateChangedAt, idleStopMinutes: w.idleStopMinutes, now: at })
+          verdict = idleVerdict({ openConnections, busy, lastActiveAt: w.lastActiveAt, runningSince: w.stateChangedAt, idleStopMinutes: w.idleStopMinutes, nextWakeAt: w.nextWakeAt, now: at })
         } catch (err) {
           verdict = 'unknown'
           this.o.logger.warn('The workspace activity source failed; the workspace keeps running', { event: 'runner_activity_source_failed', workspace_id: w.id, error_message: redactSecretsInText(err instanceof Error ? err.message : String(err)).slice(0, 300) })

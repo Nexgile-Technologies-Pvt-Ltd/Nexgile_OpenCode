@@ -1517,7 +1517,7 @@ const instance = await boot.catch((error: unknown) => {
   activity.start()
   reporter.setEngine({
     watch: () => threadsBackground.threadsWatchSummary(),
-    nextScheduledRun: () => nextScheduledRun(threadsBackground.scheduledMatchers(), Date.now(), { nextCronRun }),
+    nextScheduledRun: from => nextScheduledRun(threadsBackground.scheduledMatchers(), from, { nextCronRun }),
   })
 }
 holdSchedules()

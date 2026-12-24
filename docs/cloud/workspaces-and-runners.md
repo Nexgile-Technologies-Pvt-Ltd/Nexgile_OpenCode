@@ -132,13 +132,17 @@ before it reads the suspension, so a start either sees it or is stopped by it. R
 ## Idle stop and scheduled wakes
 
 **Idle stop** (`idle.ts`, job `runner.idle_check` every minute). A `running` workspace (desired `running`) is stopped
-with reason `idle` when all three hold:
+with reason `idle` when all four hold:
 
 1. no open gateway connection (`openConnections` is 0);
 2. the runner reports `busy: false`;
 3. the later of `last_active_at` and the time it became `running` is at least `idle_stop_minutes` (5 to 240, default
    30) ago. Counting from the start means a workspace that was last active before its previous stop gets its full
-   idle time after a wake.
+   idle time after a wake;
+4. no scheduled wake is due: its `next_wake_at` is unset or more than 2 minutes ahead
+   (`IDLE_WAKE_GUARD_SECONDS`). A workspace that would be woken within two checks keeps running, since a stop then
+   could take longer than the time left until its task. From its wake time until the task starts the runner reports
+   itself busy (`scheduled_run`), which is condition 2.
 
 The inputs come from a `WorkspaceActivitySource` that other issues register with `registerWorkspaceActivitySource`:
 PLT-08 the open connections, PLT-15 `runnerBusy` from the heartbeat (main.ts registers it; busy when the active
@@ -156,7 +160,8 @@ that connects to a listed mining pool ([abuse.md](../runbooks/abuse.md#the-abuse
 **Scheduled wakes.** Each reconciler pass first wakes every `stopped` workspace whose `next_wake_at` has come
 (`ensureRunning` reason `scheduled`, audited `workspace.started` with `reason: scheduled`, logged
 `workspace_scheduled_wake`). `next_wake_at` is cleared when the runner starts and set again from its heartbeat's
-`nextWakeAt` (PLT-15, for RUN-08's scheduled tasks; a time already passed is stored as none). A workspace whose owner left the organisation is not woken. A wake refused by
+`nextWakeAt` (PLT-15, for RUN-08's scheduled tasks; a time already passed is stored as none, which is why the
+runner names, in the last minute before a task, the wake of the run after it). A workspace whose owner left the organisation is not woken. A wake refused by
 the running limit is logged `workspace_scheduled_wake_refused` and tried again 5 minutes later. PLT-15 also wakes a
 stopped workspace for a GitHub event its runner watches (`github_event`; a GitLab connection's, RUN-19, `gitlab_event`; an Azure DevOps connection's, RPO-3.3, `azure_devops_event`; a Bitbucket connection's, RPO-4, `bitbucket_event`; at most once per workspace per 5 minutes;
 [runner-control-channel.md](runner-control-channel.md#watches-and-github-wakes)).

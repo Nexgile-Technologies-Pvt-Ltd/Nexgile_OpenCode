@@ -198,6 +198,32 @@ describe('idle stop (step 8)', () => {
     for (const id of [working, unknown]) busy.delete(id)
   })
 
+  test('a workspace whose scheduled wake is due is not stopped as idle: its task runs, and it stops once the wake is far away again', async () => {
+    const { svc } = runnerServices()
+    const org = await freshOrg()
+    const id = await running(svc, org, { idleStopMinutes: 5 })
+    busy.set(id, false)
+    const t0 = w.clock.now
+    // A task at t0 + 6 min: the runner asked to be woken 60 s before it, which is the minute the idle time is over
+    await w.t.admin`update workspaces set next_wake_at = ${new Date(t0 + minutes(5))} where id = ${id}`
+    w.clock.now = t0 + minutes(5)
+    let r = await svc.reconciler!.idleCheck()
+    expect(r.stopped).toEqual([])
+    expect(r.verdicts).toMatchObject({ wait: 1, idle: 0 })
+    expect(await row(id)).toMatchObject({ state: 'running', desired_state: 'running' })
+    expect(new Date((await row(id)).next_wake_at).getTime()).toBe(t0 + minutes(5))
+
+    // The task ran; the runner's heartbeat named the next one, a day later: now nothing holds the stop
+    await w.t.admin`update workspaces set next_wake_at = ${new Date(t0 + minutes(24 * 60 + 5))} where id = ${id}`
+    w.clock.now = t0 + minutes(7)
+    r = await svc.reconciler!.idleCheck()
+    expect(r.stopped).toEqual([id])
+    await settle(svc, org, id)
+    expect(await row(id)).toMatchObject({ state: 'stopped', state_reason: 'idle' })
+    expect(new Date((await row(id)).next_wake_at).getTime()).toBe(t0 + minutes(24 * 60 + 5))
+    busy.delete(id)
+  })
+
   test('an open connection is activity: last_active_at moves, and the idle time counts from the last activity seen', async () => {
     const { svc } = runnerServices()
     const org = await freshOrg()

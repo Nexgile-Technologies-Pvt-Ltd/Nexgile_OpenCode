@@ -427,6 +427,7 @@ finished work. The runner says when it is busy and when it must be woken; PLT-07
 | `spec_tasks` | a spec's task run (the Specs panel's Run all Tasks) |
 | `workflow_run` | a Conductor workflow run on the Tasks board: it waits between its steps, which run as sessions, and an idle stop must not cut it off |
 | `person_active` | 60 s after the last request of a person (the channel guard calls it after a request passes). A platform service's request never counts: it starts work that is busy by its own reasons |
+| `scheduled_run` | the last 60 s before a scheduled task or a thread's retry (`src/status-reporter.ts`): the time the runner asked to be woken for has come, so an idle stop must not take it away before that work starts |
 
 **The idle rule.** The runner keeps no idle timer of its own. PLT-07 stops a running workspace when no gateway
 connection is open, the runner reports `busy: false` and `last_active_at` is older than the workspace's
@@ -440,7 +441,9 @@ connected counts `runner_idle_stop_total`.
 when busy or idle, the clients or the disk state change, and once more at the stop, PLT-15's `RunnerHeartbeat`: `state`
 (`stopping` once the stop began, `draining` during a drain, `busy`, else `ready`), `busy`, `busyReasons`, `idleSince`,
 `activeClients`, `busySessions`, `lastActivityAt`, `uptimeSeconds`, `nextWakeAt` (the earliest next run of an enabled
-scheduled task of the workspace, each in its own time zone, or of a thread's retry wait, minus 60 s), the pull requests
+scheduled task of the workspace, each in its own time zone, or of a thread's retry wait, minus 60 s; in the last 60 s
+before a run it names the run after it, if there is one, so a runner that is stopped then still has a wake), the
+pull requests
 Threads watch (`watchedPullRequests`) and the repositories and events of GitHub-triggered tasks (`githubTriggers`),
 `diskFull` (RUN-09), `credentialKeyId` (RUN-04) and `version`. The body is built when it is sent. A failed beat is
 retried with jittered backoff from 1 s up to the period and never stops work (`runner.heartbeat` `failed`, then `ok`
