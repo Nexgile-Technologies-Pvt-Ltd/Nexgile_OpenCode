@@ -85,6 +85,17 @@ export interface PageInstalls {
   installations: FixtureInstallation[]
 }
 
+/** What the work on the fake made (saved in `<data dir>/fake-github/work.json`), with the installation tokens in use. */
+export interface SavedWork {
+  pulls: Pull[]
+  issues: Issue[]
+  checkRuns: CheckRun[]
+  statuses: CommitStatus[]
+  tokens: InstallationToken[]
+  nextId: number
+  nextNumber: Array<[string, number]>
+}
+
 export class FakeState {
   readonly installationTokens = new Map<string, InstallationToken>()
   readonly userTokens = new Map<string, UserToken>()
@@ -336,6 +347,28 @@ export class FakeState {
       repositories: this.fixtures.repositories.filter(r => isPage(r.fullName.split('/')[0]!)),
       installations: this.fixtures.installations.filter(i => isPage(i.account)),
     }
+  }
+
+  /** What the work on it made, to save across restarts of the fake. */
+  work(): SavedWork {
+    return {
+      pulls: this.pulls, issues: this.issues, checkRuns: this.checkRuns, statuses: this.statuses,
+      tokens: [...this.installationTokens.values()].filter(t => t.expiresAt > this.now()),
+      nextId: this.nextId, nextNumber: [...this.nextNumber],
+    }
+  }
+
+  /** Takes back what `work()` saved, without what belongs to a repository or an installation that is gone; returns how many pull requests came back. */
+  restoreWork(saved: SavedWork): number {
+    const known = <T extends { repo: string }>(items: T[] | undefined): T[] => (items ?? []).filter(x => this.repo(x.repo))
+    this.pulls.push(...known(saved.pulls))
+    this.issues.push(...known(saved.issues))
+    this.checkRuns.push(...known(saved.checkRuns))
+    this.statuses.push(...known(saved.statuses))
+    for (const token of saved.tokens ?? []) if (this.installation(token.installationId)) this.installationTokens.set(token.token, token)
+    this.nextId = Math.max(this.nextId, saved.nextId ?? 1)
+    for (const [repo, number] of saved.nextNumber ?? []) this.nextNumber.set(repo, number)
+    return this.pulls.length
   }
 
   /**

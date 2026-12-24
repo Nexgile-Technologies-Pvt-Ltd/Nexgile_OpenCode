@@ -609,7 +609,8 @@ Install. The fake then:
 Accounts of the fixtures (`acme-dev`, `acme-sandbox`) and the people's logins are refused, so the
 page never changes installation `1001` or `1003`. What the page made is saved in
 `infra/.data/fake-github/installs.json` and comes back when the fake restarts (the stack runs it with
-`bun --watch`); `cloud:reset` deletes it with the rest of `infra/.data/`. The page sends a policy that
+`bun --watch`), as do the pull requests, issues, checks and tokens in `work.json` beside it; `cloud:reset` deletes
+both with the rest of `infra/.data/`. The page sends a policy that
 allows no script.
 
 **A repository that cannot be cloned.** To see a failed checkout (RUN-03's `failed` state and its Try

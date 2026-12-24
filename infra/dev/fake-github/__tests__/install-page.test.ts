@@ -222,6 +222,38 @@ describe('across a restart', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it('a pull request, the numbers and the token that opened it come back', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fake-github-restart-'))
+    const start = () => startFakeGitHub({ port: 0, dataDir: dir, callbackUrl: CALLBACK })
+    try {
+      const one = await start()
+      const token = one.state.createInstallationToken(1001).token
+      const ask = async (gh: typeof one, method: string, path: string, body?: unknown) => {
+        const res = await fetch(`${gh.apiUrl}/repos/acme-dev/hello-world/${path}`, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })
+        return { status: res.status, body: await res.json() as { number: number; title: string; sha: string; tree: { sha: string }; commit: { sha: string } } }
+      }
+      const main = (await ask(one, 'GET', 'branches/main')).body.commit.sha
+      const tree = (await ask(one, 'GET', `git/commits/${main}`)).body.tree.sha
+      const commit = await ask(one, 'POST', 'git/commits', { message: 'Kept', tree, parents: [main] })
+      await ask(one, 'POST', 'git/refs', { ref: 'refs/heads/kept', sha: commit.body.sha })
+      const opened = await ask(one, 'POST', 'pulls', { title: 'Kept', head: 'kept', base: 'main' })
+      await one.stop()
+
+      const two = await start()
+      try {
+        expect(await ask(two, 'GET', `pulls/${opened.body.number}`)).toMatchObject({ status: 200, body: { title: 'Kept' } })
+        // the same branch has its pull request, and the next one has the next number
+        expect((await ask(two, 'POST', 'pulls', { title: 'Again', head: 'kept', base: 'main' })).status).toBe(422)
+        await ask(two, 'PATCH', `pulls/${opened.body.number}`, { state: 'closed' })
+        expect((await ask(two, 'POST', 'pulls', { title: 'Next', head: 'kept', base: 'main' })).body.number).toBe(opened.body.number + 1)
+      } finally {
+        await two.stop()
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })
 
 describe('helpers', () => {

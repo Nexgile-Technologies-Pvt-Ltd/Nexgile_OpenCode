@@ -32,7 +32,7 @@ import { ensureAppKey, publicKeyOf, verifyAppJwt } from './keys.ts'
 import { ensureFixtureRepos, git } from './repos.ts'
 import { apiRootJson, appJson, authorJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullFilesJson, pullJson, pushCommitFiles, repoJson, reviewCommentJson, statusJson, userJson, type Bases } from './rest.ts'
 import { newPageValues, renderNewPage } from './new-page.ts'
-import { FakeGitHubError, FakeState, tokenSecret, type Actor, type InstallationToken, type PageInstalls, type Pull } from './state.ts'
+import { FakeGitHubError, FakeState, tokenSecret, type Actor, type InstallationToken, type PageInstalls, type Pull, type SavedWork } from './state.ts'
 import { ensureTlsCert } from './tls.ts'
 import { splitEvent, webhookHeaders, type WebhookDelivery } from './webhooks.ts'
 
@@ -211,6 +211,25 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     } catch (error) {
       log(`could not read ${installsFile}: ${error instanceof Error ? error.message : String(error)}`)
     }
+  }
+  // So does the work on it: a pull request that the fake forgot is a 404 for the thread that opened it, and a token that it
+  // forgot is refused until the runner asks for the next one.
+  const workFile = join(dataDir, 'fake-github', 'work.json')
+  if (!ownDataDir && existsSync(workFile)) {
+    try {
+      const pulls = state.restoreWork(JSON.parse(readFileSync(workFile, 'utf8')) as SavedWork)
+      if (pulls > 0) log(`restored ${pulls} pull request(s) (${workFile})`)
+    } catch (error) {
+      log(`could not read ${workFile}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  let savedWork = JSON.stringify(state.work())
+  const saveWork = () => {
+    const work = JSON.stringify(state.work())
+    if (ownDataDir || work === savedWork) return
+    mkdirSync(join(dataDir, 'fake-github'), { recursive: true })
+    writeFileSync(workFile, work, { mode: 0o600 })
+    savedWork = work
   }
   const clearFaults = (): number => {
     const cleared = repositoryFaults.size + faults.filter(f => f.left > 0).length
@@ -780,6 +799,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       }
     }
     record.status = res.status
+    if (req.method !== 'GET') saveWork()
     return res
   }
 
