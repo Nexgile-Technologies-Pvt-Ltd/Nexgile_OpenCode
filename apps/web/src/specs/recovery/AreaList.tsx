@@ -15,7 +15,7 @@ import { isOwnedBy, NO_OWNER, ownerKey, type InRun } from '../code-owners/model'
 import { ShellLink } from '../components/parts'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import type { AreaChange } from './dialogs'
-import { AREA_FILTERS, areaErrorKey, canChange, canReview, commitKey, FILTER_KEYS, shownAreas, usd, waitsForReview, type AreaFilter, type RecoveryQuery } from './model'
+import { AREA_FILTERS, areaErrorKey, canChange, canReview, commitKey, filterKey, isOver, shownAreas, usd, waitsForReview, type AreaFilter, type RecoveryQuery } from './model'
 import { AreaBadge, PlaceName, usePersonName } from './parts'
 
 export const AREAS_SHOWN = 100
@@ -75,7 +75,7 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
           {area.lastError && <p className={area.state === 'failed' ? 'text-destructive' : 'text-foreground/80'} data-recovery-area-error={area.lastError}>{t(areaErrorKey(area.lastError))} {t('specs.recovery.area.tries', { count: area.tries, tries: formatNumber(area.tries) })}</p>}
           {area.reason && <p className="whitespace-pre-wrap text-foreground/80 wrap-anywhere">{t('specs.recovery.area.reason', { reason: area.reason })}</p>}
         </div>
-        <AreaBadge state={area.state} />
+        <AreaBadge state={area.state} over={isOver({ state: runState })} />
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {review && mayCreate && <PrimaryButton onClick={ask('create')} aria-label={t('specs.recovery.area.actionOf', { action: t('specs.recovery.create.button'), name: area.name })} data-recovery-area-press="create">{t('specs.recovery.create.button')}</PrimaryButton>}
@@ -134,7 +134,7 @@ export function AreaList({ run, areas, owners, peopleOf, query, userId, mayCreat
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={`${id}-show`} className="text-label-sm font-medium">{t('specs.recovery.areas.show')}</label>
             <select id={`${id}-show`} className={SPECS_FIELD} value={show} onChange={(event) => onQuery({ show: event.target.value as AreaFilter })} data-recovery-show="">
-              {AREA_FILTERS.map((f) => <option key={f} value={f}>{t('specs.recovery.areas.option', { label: t(FILTER_KEYS[f]), number: formatNumber(countOf(f)) })}</option>)}
+              {AREA_FILTERS.map((f) => <option key={f} value={f}>{t('specs.recovery.areas.option', { label: t(filterKey(f, isOver(run))), number: formatNumber(countOf(f)) })}</option>)}
             </select>
           </div>
           {(repositories.length > 1 || repository !== null) && (

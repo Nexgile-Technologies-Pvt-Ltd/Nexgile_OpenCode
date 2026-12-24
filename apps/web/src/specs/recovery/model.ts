@@ -93,6 +93,9 @@ export const AREA_STATE_KEYS = {
   left_out: 'specs.recovery.area.leftOut',
 } as const satisfies Record<RecoveryAreaState, string>
 
+/** What an area is called; in a run that is over nobody comes to one that waits. */
+export const areaStateKey = (state: RecoveryAreaState, over: boolean) => (over && state === 'waiting' ? 'specs.recovery.area.unfinished' : AREA_STATE_KEYS[state])
+
 export const FILTER_KEYS = {
   all: 'specs.recovery.show.all',
   review: 'specs.recovery.show.review',
@@ -102,6 +105,8 @@ export const FILTER_KEYS = {
   failed: 'specs.recovery.show.failed',
   left_out: 'specs.recovery.show.leftOut',
 } as const satisfies Record<AreaFilter, string>
+
+export const filterKey = (filter: AreaFilter, over: boolean) => (over && filter === 'waiting' ? 'specs.recovery.show.unfinished' : FILTER_KEYS[filter])
 
 /**
  * A place of an area as people read it. The plan writes `src/` for a folder with everything below it, `src/*` for the files

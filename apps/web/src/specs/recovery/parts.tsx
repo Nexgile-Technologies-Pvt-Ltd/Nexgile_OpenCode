@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RecoveryArea, RecoveryAreaState, RecoveryRun, RecoveryRunState } from '@nexgile/platform-client'
 import { useSendOf } from '../hooks/use-send'
-import { AREA_STATE_KEYS, placeWords, recoveryProblem, RUN_STATE_KEYS, wasDiscarded, type RecoveryProblem } from './model'
+import { areaStateKey, placeWords, recoveryProblem, RUN_STATE_KEYS, wasDiscarded, type RecoveryProblem } from './model'
 
 const BADGE = 'inline-flex w-fit shrink-0 items-center rounded border px-1.5 py-0.5 text-label-sm'
 const LOOK = { plain: 'border-border text-foreground/80', going: 'border-info/50 bg-info-tint', good: 'border-border bg-accent-tint', bad: 'border-destructive/60 text-destructive' } as const
@@ -16,9 +16,9 @@ export function RunBadge({ run }: { run: Pick<RecoveryRun, 'state' | 'startedAt'
   return <span className={`${BADGE} ${LOOK[RUN_LOOK[state]]}`} data-recovery-state={state}>{t(wasDiscarded(run) ? 'specs.recovery.state.discarded' : RUN_STATE_KEYS[state])}</span>
 }
 
-export function AreaBadge({ state }: { state: RecoveryAreaState }) {
+export function AreaBadge({ state, over }: { state: RecoveryAreaState; over: boolean }) {
   const { t } = useTranslation()
-  return <span className={`${BADGE} ${LOOK[AREA_LOOK[state]]}`} data-recovery-area-state={state}>{t(AREA_STATE_KEYS[state])}</span>
+  return <span className={`${BADGE} ${LOOK[AREA_LOOK[state]]}`} data-recovery-area-state={state}>{t(areaStateKey(state, over))}</span>
 }
 
 export const Boxed = ({ children, ...data }: { children: ReactNode; [data: `data-${string}`]: string | number | undefined }) => (

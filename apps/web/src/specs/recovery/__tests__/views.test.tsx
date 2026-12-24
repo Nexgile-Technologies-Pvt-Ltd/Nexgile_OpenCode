@@ -8,7 +8,7 @@ import { NO_OWNER, ownersOfRun } from '../../code-owners/model'
 import { AreaList, AREAS_SHOWN } from '../AreaList'
 import { Runs } from '../RecoveryPage'
 import { PlaceName } from '../parts'
-import { LeftOut, Merges, readAreas, RunFacts, useStateText } from '../RunView'
+import { LeftOut, Merges, readAreas, refreshEvery, RESTING_REFRESH_MS, RunFacts, useStateText, WORKING_REFRESH_MS } from '../RunView'
 import { area, BANK, done, repository, run, SHOP } from './fixtures'
 
 const nothing = () => {}
@@ -21,6 +21,24 @@ function State({ of, to = OLIVIA.id }: { of: RecoveryRun; to?: string }) {
   return createElement('p', null, useStateText(to)(of))
 }
 const said = (over: Partial<RecoveryRun>) => textOf(render(createElement(State, { of: run(over) })))
+
+test('a run that was paused or stopped is read again soon while an area still ends', () => {
+  const areas = { waiting: 1, running: 1, done: 1, failed: 0, left_out: 0 }
+  expect(refreshEvery(null)).toBe(RESTING_REFRESH_MS)
+  expect(refreshEvery(run({ state: 'running', areas: { ...areas, running: 0 } }))).toBe(WORKING_REFRESH_MS)
+  for (const state of ['paused', 'stopped'] as const) {
+    expect(refreshEvery(run({ state, areas }))).toBe(WORKING_REFRESH_MS)
+    expect(refreshEvery(run({ state, areas: { ...areas, waiting: 2, running: 0 } }))).toBe(RESTING_REFRESH_MS)
+  }
+})
+
+test('in a run that is over nothing waits any more', () => {
+  const badge = (state: RecoveryRun['state']) => textOf(list(run({ state }), [area(1)]))
+  expect(badge('running')).toContain('Waiting (1)')
+  expect(badge('running')).not.toContain('Not finished')
+  expect(badge('stopped')).toContain('Not finished (1)')
+  expect(badge('stopped')).not.toContain('Waiting')
+})
 
 describe('where a run is', () => {
   test('in one sentence, with what the reader can do about it', () => {

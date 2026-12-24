@@ -31,6 +31,10 @@ import { Boxed, RunBadge, usePersonName, useSend } from './parts'
 export const WORKING_REFRESH_MS = 5_000
 export const RESTING_REFRESH_MS = 60_000
 
+/** A paused run lets its areas end, and a stopped one ends them within half a minute: that is still to be shown. */
+export const refreshEvery = (run: Pick<RecoveryRun, 'state' | 'areas'> | null): number =>
+  run && (run.state === 'planning' || run.state === 'running' || run.areas.running > 0) ? WORKING_REFRESH_MS : RESTING_REFRESH_MS
+
 /** Every area of a run, in its order. */
 export async function readAreas(client: SpecsClient, params: RunParams): Promise<RecoveryArea[]> {
   const all: RecoveryArea[] = []
@@ -90,7 +94,7 @@ export function useRun(client: SpecsClient, { orgId, projectId, runId }: RunPara
     }
   }, [read])
   // a slow answer is waited for, not asked for again
-  usePeriodicRefresh(() => void (reading.current || read()), run && (run.state === 'planning' || run.state === 'running') ? WORKING_REFRESH_MS : RESTING_REFRESH_MS)
+  usePeriodicRefresh(() => void (reading.current || read()), refreshEvery(run))
   return { run, areas, problem, read, show }
 }
 

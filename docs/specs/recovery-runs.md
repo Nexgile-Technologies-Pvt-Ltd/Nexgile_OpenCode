@@ -137,7 +137,7 @@ from the daily limit of the agent's other work, and no run takes away from anybo
 | `agent_unavailable` | the agent cannot work: no AI connection, the person it works for may no longer edit, the agent or its tools are turned off. What it worked on is stopped |
 
 Pausing starts nothing more at once, and lets what is being worked on end. Stopping ends that too, within 30 seconds; what was
-proposed until then stays in its chats.
+proposed until then stays in its chats, and the areas nobody came to are shown as **Not finished**.
 
 ## The page
 
