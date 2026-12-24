@@ -106,6 +106,14 @@ describe('a page of uses', () => {
     expect(names({ offset: 50 })).toBe('')
   })
 
+  it('has what names the thing itself on the first page, however far down the folders it is', () => {
+    const far = Array.from({ length: 300 }, (_, i) => use({ name: `far${i}`, how: 'calls', file: `contrib/a${i}.py`, steps: 2 + (i % 4), through: 'run' }))
+    const near = [use({ name: 'n1', how: 'calls', file: 'st2common/z.py', steps: 1 }), use({ name: 'n2', how: 'uses', file: 'st2web/z.py', steps: 1 })]
+    const first = pageOf([...far, ...near], { tests: true, offset: 0, limit: 200 }).uses
+    expect(first.slice(0, 2).map(row => row.name)).toEqual(['n1', 'n2'])
+    expect(first.map(row => row.steps)).toEqual([...first.map(row => row.steps)].sort((a, b) => a - b))
+  })
+
   it('counts what the filters leave, and the tests in any case', () => {
     expect(page()).toMatchObject({ total: 7, inTests: 1, counts: { writes: 1, reads: 5, calls: 1, runs: 0, uses: 0 } })
     expect(page({ tests: false })).toMatchObject({ total: 6, inTests: 1, counts: { writes: 1, reads: 4, calls: 1, runs: 0, uses: 0 } })

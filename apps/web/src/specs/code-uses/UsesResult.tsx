@@ -87,14 +87,14 @@ function UseRow({ use, how, full = how !== undefined }: { use: CodeUse; how?: st
 }
 
 /** The uses by kind and folder: a heading for each kind, so a reader of the page can go from one to the next. */
-export function UseGroups({ uses, what }: { uses: readonly CodeUse[]; what: string | undefined }) {
+export function UseGroups({ uses, total, what }: { uses: readonly CodeUse[]; total?: number; what: string | undefined }) {
   const { t } = useTranslation()
   return (
     <div className="flex min-w-0 flex-col gap-5" data-uses-groups={uses.length}>
-      {groupUses(uses).map((group) => (
+      {groupUses(uses, total).map((group) => (
         <section key={`${group.direct}/${group.how}`} className="flex min-w-0 flex-col gap-2" data-uses-group={`${group.direct ? 'direct' : 'indirect'}/${group.how}`}>
           <h3 className="text-label font-semibold">
-            {t(howKey(group.how, group.direct, what))} <span className="font-normal text-foreground/70 tabular-nums">({formatNumber(group.uses)})</span>
+            {t(howKey(group.how, group.direct, what))} <span className="font-normal text-foreground/70 tabular-nums">({group.whole ? formatNumber(group.uses) : t('specs.codeUses.groupShown', { uses: formatNumber(group.uses) })})</span>
           </h3>
           {group.folders.map(({ folder, uses: list }) => (
             <div key={folder} className="flex min-w-0 flex-col gap-1">

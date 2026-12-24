@@ -11265,6 +11265,7 @@
   "specs.codeUses.errors.removed": "This repository can no longer be reached. It was removed from its Git connection.",
   "specs.codeUses.fetch": "Fetch the code",
   "specs.codeUses.filter": "Kind of use",
+  "specs.codeUses.groupShown": "{{uses}} shown",
   "specs.codeUses.hideTests_one": "Leave out tests ({{uses}} use)",
   "specs.codeUses.hideTests_other": "Leave out tests ({{uses}} uses)",
   "specs.codeUses.in": "in {{name}}",

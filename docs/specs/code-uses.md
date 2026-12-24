@@ -72,8 +72,9 @@ line before you rely on one.
 
 What names the thing itself comes first; after it what uses that code, up to five steps away, each with what it goes
 through ("through SALARY_OF"). The route of a proxy for everything below an address (`/api/**`) is listed and not followed
-further: who calls it may want any of the services behind it. The buttons above the list leave one kind of use, and a box leaves out what is in tests. 200
-uses are shown at first, with the full number; **Show more** adds the next 200, up to 5,000.
+further: who calls it may want any of the services behind it. The buttons above the list leave one kind of use, and a box leaves out what is in tests. The
+nearest 200 uses are shown at first, with the full number; **Show more** adds the next 200, up to 5,000. A heading says "(40 shown)"
+when its kind has more that are not listed yet.
 
 The page names the commit the graph is of. When a push came after it, it says that the code is newer; the agent brings the
 graph up to date by itself within a minute or two while its machine runs.

@@ -232,7 +232,7 @@ function Uses({ orgId, projectId, query, search, client, path }: { orgId: string
       >
         {(answer, uses) => (
           <>
-            <UseGroups uses={uses} what={answer.target?.what} />
+            <UseGroups uses={uses} total={answer.total} what={answer.target?.what} />
             {uses.length < answer.total && uses.length < CODE_USES_LIMITS.maxUses && (
               <SecondaryButton
                 className="self-start"

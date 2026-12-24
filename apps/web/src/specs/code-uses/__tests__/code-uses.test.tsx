@@ -183,6 +183,16 @@ describe('the uses', () => {
     expect(all.match(/data-uses-row/g)).toHaveLength(2_000)
     expect(textOf(result(answered({ more: true, total: 5_000 })))).toContain('There are more than 5,000. Only the nearest ones are counted.')
   })
+  test('a kind whose uses are not all here says how many are shown, and one that is complete has its number', () => {
+    const uses = [oneUse({ how: 'writes', steps: 1 }), oneUse({ name: 'a', how: 'calls', steps: 1 }), oneUse({ name: 'b', how: 'calls', steps: 1, line: 9 })]
+    const said = (list: CodeUse[], total: number) => textOf(render(createElement(UseGroups, { uses: list, total, what: 'function' })))
+    expect(said(uses, 3)).toContain('Calls this routine (2)')
+    expect(said(uses, 90)).toContain('Calls this routine (2 shown)')
+    expect(said(uses, 90)).toContain('Changes it (1)')
+    const further = said([...uses, oneUse({ name: 'c', how: 'calls', steps: 2, through: 'a', line: 12 })], 90)
+    expect(further).toContain('Calls this routine (2)')
+    expect(further).toContain('Calls code that uses it (1 shown)')
+  })
   test('names and files are text, also in the words for a screen reader', () => {
     const markup = result(answered({ name: '<img src=x>', target: thing({ name: '<img src=x>', file: '<b>/a.sql' }), uses: [oneUse({ name: '<script>', file: 'a"b/<i>.sql', through: '<u>', steps: 2 })], total: 1 }))
     for (const tag of ['<img', '<script', '<i>', '<u>', '<b>']) expect(markup).not.toContain(tag)

@@ -203,12 +203,18 @@ export interface UseGroup {
   /** It names the thing itself; false for what uses code that does. */
   direct: boolean
   uses: number
+  /** False when some of them may be on a page that was not fetched. */
+  whole: boolean
   folders: Array<{ folder: string; uses: CodeUse[] }>
 }
 
-/** By how the code uses the thing, what names the thing itself first; in each by folder, folders and files by name. */
-export function groupUses(uses: readonly CodeUse[]): UseGroup[] {
+/**
+ * By how the code uses the thing, what names the thing itself first; in each by folder, folders and files by name. Of
+ * `total` uses these are the nearest, by kind at one distance: a group before the last one shown has all of its uses.
+ */
+export function groupUses(uses: readonly CodeUse[], total = uses.length): UseGroup[] {
   const groups: UseGroup[] = []
+  const last = uses.length < total ? uses.at(-1) : undefined
   for (const direct of [true, false]) {
     for (const how of CODE_USE_KINDS) {
       const mine = uses.filter((use) => use.how === how && use.steps <= 1 === direct)
@@ -224,6 +230,7 @@ export function groupUses(uses: readonly CodeUse[]): UseGroup[] {
         how,
         direct,
         uses: mine.length,
+        whole: !last || (direct && (last.steps > 1 || CODE_USE_KINDS.indexOf(last.how) > CODE_USE_KINDS.indexOf(how))),
         folders: [...folders].sort(([a], [b]) => compare(a, b)).map(([folder, list]) => ({ folder, uses: list.sort((a, b) => compare(a.file, b.file) || a.line - b.line || compare(a.name, b.name)) })),
       })
     }
