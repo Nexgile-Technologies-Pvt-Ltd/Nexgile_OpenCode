@@ -20,6 +20,9 @@ seconds, or a few minutes when the machine has to start first. For each route it
 
 - A call is marked **perhaps this route** when the code does not say for certain that it is this API: another API can have a route of
   the same name.
+- A program often calls the API through a function of its own that adds the start of the address: `call("GET", "/orders/" + id)` for
+  `/api/2/orders/{id}`. Such a call is found too, and is marked **perhaps this route**. The start that may be left out is `api`, `rest` and the
+  version, no other word.
 - Calls in tests are listed apart, and are not counted as callers that a change breaks: they change with their program.
 - Beside a call stand the **fields** of the API that the code near it names, and the **owners** of the file from the repository's
   `CODEOWNERS` ([code-owners.md](code-owners.md)).

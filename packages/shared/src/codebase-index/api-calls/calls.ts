@@ -86,6 +86,11 @@ const STATEMENT_TOKENS = 1_000
 
 const isSign = (t: Token | undefined, text: string): boolean => t?.kind === 'sign' && t.text === text
 const lastPart = (name: string): string => name.slice(name.lastIndexOf('.') + 1)
+/** What a member is a member of: `form.name` of `form.name.value`; null where nothing or the object itself is written. */
+const ownerOf = (name: string): string | null => {
+  const owner = name.slice(0, Math.max(name.lastIndexOf('.'), 0)).replace(/^(?:this|self|\$this)(?:\.|$)/, '')
+  return owner === '' ? null : owner
+}
 
 /** The lines of a text, from which a place gives its line. */
 export class Lines {
@@ -108,7 +113,7 @@ export class Lines {
 /** A definition whose value is read when somebody asks for it: a file has thousands, and an address few. */
 class LazyDefinition implements Definition {
   private read: { pieces: Piece[]; end: number } | null = null
-  constructor(readonly name: string, readonly file: string, readonly at: number, readonly line: number, readonly isFunction: boolean, /** `url: …` in an object, not a variable. */ readonly isMember: boolean, readonly value: number, private readonly reads: () => { pieces: Piece[]; end: number }) {}
+  constructor(readonly name: string, /** `form.name` of `form.name.value = …`. */ readonly owner: string | null, readonly file: string, readonly at: number, readonly line: number, readonly isFunction: boolean, /** `url: …` in an object, not a variable. */ readonly isMember: boolean, readonly value: number, private readonly reads: () => { pieces: Piece[]; end: number }) {}
   get pieces(): Piece[] {
     return (this.read ??= this.reads()).pieces
   }
@@ -158,7 +163,7 @@ export class SourceFile {
     const { tokens } = this
     const add = (name: string, at: number, i: number, isFunction = false): void => {
       if (out.length >= 20_000 || !/^[$\w]/.test(name)) return
-      out.push(new LazyDefinition(lastPart(name), this.path, at, this.lines.at(at), isFunction, isSign(tokens[i - 1], ':'), i, () => {
+      out.push(new LazyDefinition(lastPart(name), ownerOf(name), this.path, at, this.lines.at(at), isFunction, isSign(tokens[i - 1], ':'), i, () => {
         const { pieces, next } = this.expressions.value(i)
         return { pieces, end: tokens[next - 1]?.end ?? at }
       }))
@@ -224,7 +229,9 @@ export class SourceFile {
 
   /** The value of a name at a place: the last one before it, else the first after it. */
   private own(name: string, at: number): Definition | null {
-    const known = this.byName.get(lastPart(name))
+    const owner = ownerOf(name)
+    // `form.name.value = …` says nothing of `form.phone.value`
+    const known = this.byName.get(lastPart(name))?.filter(d => owner === null || d.owner === null || d.owner === owner)
     if (!known) return null
     return known.findLast(d => d.at < at && d.end < at && d.isKnown) ?? known.find(d => d.at > at && d.isKnown) ?? null
   }
@@ -498,8 +505,8 @@ export class SourceFile {
     const nearest = around.calls[0] ?? ''
     const isOffered = !isDeclared && this.isOffer(address, around)
     if (!isOffered && !isDeclared && (address.isPattern || NO_CALL.test(nearest) || (around.note !== null && !client))) return []
-    const method = this.methodOf(around)
-    const isCall = isDeclared || method !== null || around.calls.some(c => CALLS.test(lastPart(c)) || CALLS.test(c.split('.')[0]!))
+    const methods = this.methodsOf(around)
+    const isCall = isDeclared || methods !== null || around.calls.some(c => CALLS.test(lastPart(c)) || CALLS.test(c.split('.')[0]!))
     if (!isCall && !isOffered) {
       const isWhole = address.host !== null || through !== null
       if (around.key === null ? !isWhole : PAGE_KEY.test(around.key) && !isWhole) return []
@@ -507,13 +514,14 @@ export class SourceFile {
     }
     // the client that is used has the start of the address: `http.get('/orders/1')` with `baseURL` elsewhere
     let base: { text: string; through: Through | null } | null = null
-    let matched = routes.match(address, method)
+    const match = (at: Address) => (methods ?? [null]).flatMap(m => routes.match(at, m))
+    let matched = match(address)
     if (address.host === null && !address.isOpen) {
       const starts = bases()
       const one = starts.length === 1 ? starts[0]! : (starts.find(b => routes.isNamedBy(b.through?.key ?? null) || routes.isNamedBy(addressOf(b.text)?.host ?? null)) ?? null)
       if (one) {
         const whole = addressOf(`${one.text.replace(/\/$/, '')}/${text.replace(/^\//, '')}`, { isPattern: got.isPattern, isConfigured: one.through !== null })
-        const again = whole ? routes.match(whole, method) : []
+        const again = whole ? match(whole) : []
         if (whole && again.length > 0) {
           base = one
           address = whole
@@ -562,6 +570,19 @@ export class SourceFile {
       if (t.kind === 'name' && (t.text === 'http.ResponseWriter' || t.text === 'gin.Context' || t.text === 'echo.Context')) return true
     }
     return false
+  }
+
+  /** The method of a call, both of `isNew ? 'POST' : 'PUT'`; null when nobody can tell. */
+  private methodsOf(around: Around): string[] | null {
+    const { tokens } = this
+    for (let i = around.from; i < around.to - 2; i++) {
+      const [one, other] = [tokens[i]!, tokens[i + 2]!]
+      if (!isSign(tokens[i - 1], '?') || !isSign(tokens[i + 1], ':') || one.kind !== 'text' || other.kind !== 'text') continue
+      const both = [one, other].map(t => (t.parts.length === 1 && typeof t.parts[0] === 'string' && EXPLICIT.test(t.parts[0]) ? t.parts[0].toLowerCase() : null))
+      if (both.every(m => m !== null)) return [...new Set(both)]
+    }
+    const method = this.methodOf(around)
+    return method === null ? null : [method]
   }
 
   private methodOf({ calls, note, key, from, to }: Around): string | null {

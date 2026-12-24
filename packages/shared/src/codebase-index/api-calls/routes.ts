@@ -44,6 +44,9 @@ export function wordsOf(name: string): string[] {
 /** Segments that any API puts in front of its routes. */
 const NEUTRAL = /^(?:api|apis|rest|v\d+(?:\.\d+)*|public|internal|gateway|gw|service|services|web)$/i
 
+/** Segments that say which API and which version of it, and that a client's own function often adds: `call('/orders/1')` for `/api/2/orders/1`. */
+const LEAD = /^(?:api|apis|rest|v\d+(?:\.\d+)*|\d+)$/i
+
 /** This machine, and the names that descriptions have in place of a real one. */
 const NO_HOST = /^(?:localhost$|127\.|0\.0\.0\.0$|\[)|(?:^|\.)(?:example\.(?:com|org|net)|example|localhost)$/i
 
@@ -53,6 +56,8 @@ interface PreparedRoute {
   /** null: a parameter. */
   segments: Array<string | null>
   words: number
+  /** Segments at its start that an address can leave to who calls it. */
+  lead: number
 }
 
 export interface Address {
@@ -66,6 +71,8 @@ export interface Address {
   isPattern: boolean
   /** Its start comes from a setting, which has another host on each system the program runs on. */
   isConfigured: boolean
+  /** Written from the root (`/orders/1`), not as `orders/1`, which can be a topic, a file or a key as well. */
+  isRooted: boolean
 }
 
 export function addressOf(raw: string, { isPattern = false, isConfigured = false } = {}): Address | null {
@@ -95,6 +102,7 @@ export function addressOf(raw: string, { isPattern = false, isConfigured = false
     isOpen,
     isPattern: isPattern || parts.some(s => /^\*+$/.test(s)),
     isConfigured,
+    isRooted: text.startsWith('/'),
   }
 }
 
@@ -127,7 +135,8 @@ export class Routes {
   constructor(private readonly api: ApiDescription) {
     this.prepared = api.routes.map((route, index) => {
       const segments = route.path.replace(/[?#].*$/, '').split('/').filter(Boolean).map(s => (/\{[^{}]*\}/.test(s) ? null : s))
-      return { route, index, segments, words: segments.filter(s => s !== null).length }
+      const rest = segments.findIndex(s => s === null || !LEAD.test(s))
+      return { route, index, segments, words: segments.filter(s => s !== null).length, lead: Math.max(rest, 0) }
     })
     // a route of values only (`/{id}`) cannot be told from any other address
     for (const p of this.prepared) {
@@ -170,14 +179,17 @@ export class Routes {
     if (last === undefined) return []
     const near = last === null ? this.prepared.filter(p => p.words > 0) : [...(this.byLast.get(last) ?? []), ...(this.byLast.get(UNKNOWN) ?? [])]
     let best: Array<{ p: PreparedRoute; isWhole: boolean; isOwn: boolean; score: number }> = []
-    for (const p of near) {
+    // `call('/orders/1')`: the function that is called can add the host and `/api/2`, and only a guess is made of it
+    const hasOpenStart = address.isRooted && (address.host === null || address.isOpen)
+    const ways = near.flatMap(p => (hasOpenStart && p.lead > 0 ? [{ p, wanted: p.segments }, { p, wanted: p.segments.slice(p.lead) }] : [{ p, wanted: p.segments }]))
+    for (const { p, wanted } of ways) {
       if (method !== null && p.route.method !== method) continue
-      const before = segments.length - p.segments.length
+      const before = segments.length - wanted.length
       if (before < 0) continue
       let same = 0
       let open = 0
       let odd = 0
-      const fits = p.segments.every((want, i) => {
+      const fits = wanted.every((want, i) => {
         const has = segments[before + i]!
         if (want === null) {
           if (has !== null && !isValue(has)) odd++
@@ -192,8 +204,9 @@ export class Routes {
       const front = this.front(segments.slice(0, before), address)
       if (front === null) continue
       // more words in common first; a route that is longer says more; what does not quite fit says less
-      const score = same * 100 + p.segments.length * 10 - open * 45 - odd * 30 + (front.isOwn ? 5 : 0)
-      const found = { p, score, isWhole: open === 0 && odd === 0 && front.isKnown, isOwn: front.isOwn }
+      const score = same * 100 + wanted.length * 10 - open * 45 - odd * 30 + (front.isOwn ? 5 : 0)
+      const isAll = wanted.length === p.segments.length
+      const found = { p, score, isWhole: isAll && open === 0 && odd === 0 && front.isKnown, isOwn: front.isOwn }
       if (best.length === 0 || score > best[0]!.score) best = [found]
       else if (score === best[0]!.score) best.push(found)
     }

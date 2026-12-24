@@ -232,6 +232,38 @@ describe('which route an address names', () => {
     expect(await at('/shop/orders/4711')).toEqual([])
   })
 
+  test("the start that a client's own function adds can be left out; what is found that way is a guess", async () => {
+    const api: ApiDescription = {
+      names: ['Lamps API'],
+      servers: ['/'],
+      routes: [
+        { method: 'get', path: '/api/2/lamps/{lampId}', operationId: null },
+        { method: 'post', path: '/api/2/lamps/{lampId}/messages/{subject}', operationId: null },
+        { method: 'get', path: '/api/2/lamps', operationId: null },
+      ],
+    }
+    const at = (text: string) => callsIn('a.ts', text, {}, api)
+    // function call(method, path) { return fetch(host + '/api/2' + path, { method }) }
+    expect(await at("await call('GET', '/lamps/' + lamp.id)")).toEqual(['GET /api/2/lamps/{lampId} address? :1'])
+    expect(await at("await call('POST', `/lamps/${id}/messages/${subject}?timeout=${t}`, body)")).toEqual(['POST /api/2/lamps/{lampId}/messages/{subject} address? :1'])
+    expect(await at('await fetch(`${base}/lamps/${id}`)')).toEqual(['GET /api/2/lamps/{lampId} address? :1'])
+    // a topic, another host, another start
+    expect(await at("await client.publish('lamps/' + id)\nawait client.get('lamps')")).toEqual([])
+    expect(await at("await fetch('https://api.other.test/lamps/42')")).toEqual([])
+    expect(await at("await call('GET', '/shop/lamps/' + id)")).toEqual([])
+  })
+
+  test('both methods of a call that chooses one of two', async () => {
+    expect(await callsIn('a.ts', "await call(order ? 'PUT' : 'DELETE', `/v2/orders/${id}/lines/${line}`, order)")).toEqual(['PUT /orders/{orderId}/lines/{line} address :1'])
+    expect(await callsIn('a.ts', "await call(isGone ? 'DELETE' : 'GET', `/v2/orders/${id}`)")).toEqual(['GET /orders/{orderId} address? :1', 'DELETE /orders/{orderId} address? :1'])
+  })
+
+  test('a member of another object says nothing of the address', async () => {
+    const send = "await http.get('https://api.shop.test/v2/orders/' + form.order.value + '/lines')"
+    expect(await callsIn('a.ts', `${send}\nform.title.value = template.title`)).toEqual(['GET /orders/{orderId}/lines address :1'])
+    expect(await callsIn('a.ts', `form.title.value = '/a b/' + x\n${send}`)).toEqual(['GET /orders/{orderId}/lines address :2'])
+  })
+
   test('a method that nobody can tell leaves each route of the path possible', async () => {
     expect(await callsIn('a.ts', "await fetch('https://api.shop.test/v2/orders', init)")).toEqual(['GET /orders address? :1', 'POST /orders address? :1'])
   })
