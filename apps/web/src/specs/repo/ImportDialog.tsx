@@ -15,7 +15,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SkeletonRows } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ConflictView } from './ConflictView'
-import { IMPORT_STATUS_KEYS, importedCount, planChangesSomething, planCounts, refusalKey, repoProblem, resolutionsFor, sortedPlan, typedPaths, type ConflictChoice, type RepoProblem } from './model'
+import { choicesKept, IMPORT_STATUS_KEYS, importedCount, planChangesSomething, planCounts, refusalKey, repoProblem, resolutionsFor, sortedPlan, typedPaths, type ConflictChoice, type RepoProblem } from './model'
 import { isSynced, ProblemWithPaths, RepositoryOptions, type RepoChoice } from './parts'
 
 export interface ImportDialogProps {
@@ -82,10 +82,11 @@ export function ImportDialog({ client, orgId, projectId, repositories, repositor
     }
   }, [client, importId, orgId])
 
-  async function run(step: () => Promise<void>) {
+  /** `keep`: the problem stays on the page, with its button, until the step has an answer. */
+  async function run(step: () => Promise<void>, keep = false) {
     if (busy) return
     setBusy(true)
-    setProblem(null)
+    if (!keep) setProblem(null)
     try {
       await step()
     } catch (error) {
@@ -95,23 +96,26 @@ export function ImportDialog({ client, orgId, projectId, repositories, repositor
     }
   }
 
-  const preview = () =>
+  /** `last`: the preview that a change here made useless, to be read again from the same place. */
+  const preview = (last?: SpecImport) =>
     run(async () => {
       if (!chosen) return
       const folder = chosen.specsRoot && spec ? `${chosen.specsRoot}/${spec.slug}` : null
       const only = scope === 'spec' && folder ? [folder] : typedPaths(folders)
-      const body = { repositoryId: chosen.id, ...(ref.trim() ? { ref: ref.trim() } : {}), ...(only.length > 0 ? { paths: only } : {}) }
+      const from = last?.ref ?? ref.trim()
+      const body = { repositoryId: last?.repositoryId ?? chosen.id, ...(from ? { ref: from } : {}), ...(only.length > 0 ? { paths: only } : {}) }
       try {
         const value = await client.call('specs.imports.create', { params: { orgId, projectId }, body }, { idempotencyKey: key.current })
         if (open.current) {
-          setChoices({})
+          setChoices((made) => (last ? choicesKept(last.files, value.files, made) : {}))
           setTried(false)
           setPhase({ kind: 'plan', value })
+          setProblem(null)
         }
       } finally {
         key.current = createIdempotencyKey()
       }
-    })
+    }, last !== undefined)
 
   const plan = phase.kind === 'plan' ? phase.value : null
   const files = plan ? sortedPlan(plan.files) : []
@@ -161,7 +165,7 @@ export function ImportDialog({ client, orgId, projectId, repositories, repositor
       description={<p>{t('specs.repo.import.description')}</p>}
       busy={busy}
       onClose={onClose}
-      onSubmit={() => void (phase.kind === 'form' ? preview() : apply())}
+      onSubmit={() => void (phase.kind === 'form' ? preview() : plan && problem?.previewAgain ? preview(plan) : apply())}
       actions={
         done || phase.kind === 'loading'
           ? <SecondaryButton onClick={onClose} data-import-close="">{t('specs.repo.close')}</SecondaryButton>
@@ -175,11 +179,13 @@ export function ImportDialog({ client, orgId, projectId, repositories, repositor
             : (
                 <>
                   <DangerButton onClick={() => void discard()} disabled={busy} data-import-discard="">{t('specs.repo.import.discard')}</DangerButton>
-                  {changes && (
-                    <PrimaryButton type="submit" disabled={busy} data-import-apply="">
-                      {busy ? t('specs.repo.import.applying') : t('specs.repo.import.apply')}
-                    </PrimaryButton>
-                  )}
+                  {problem?.previewAgain
+                    ? <PrimaryButton type="submit" disabled={busy} data-import-again="">{busy ? t('specs.repo.import.reading') : t('specs.repo.import.previewAgain')}</PrimaryButton>
+                    : changes && (
+                      <PrimaryButton type="submit" disabled={busy} data-import-apply="">
+                        {busy ? t('specs.repo.import.applying') : t('specs.repo.import.apply')}
+                      </PrimaryButton>
+                    )}
                 </>
               )
       }

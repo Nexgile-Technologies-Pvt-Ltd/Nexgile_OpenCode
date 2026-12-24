@@ -190,7 +190,7 @@ with what applying would do:
 
 | Result | Meaning |
 |---|---|
-| `new` | A spec or steering document the project does not have yet: applying makes it with the repository's text. The spec is named as the title of its requirements or bug report says, or as its folder |
+| `new` | A spec or steering document the project does not have yet: applying makes it with the repository's text. The spec is named as the title of its requirements or bug report says when its folder was named after that, else as its folder |
 | `unchanged` | The same text on both sides, or only the browser changed it since the last sync |
 | `fast_forward` | Only the repository changed it since the last sync: its text replaces the document's |
 | `tasks_status_only` | `tasks.md` whose repository side changed only check marks (and `_Branch:_` lines): each changed task's state is written over the browser's text, so a title edited in the browser meanwhile stays, and the task's work item follows (a ticked task becomes Done) |
@@ -263,6 +263,8 @@ approval settings here ask for one approval and that person may give it. A phase
 approvals, named steps or a signature stays open, and so do the phases after it: the preview says which. If a file
 cannot be applied (a document was approved or deleted meanwhile), the files before it stay
 applied, the import is marked failed with the reason, and applying again carries on from that file.
+When somebody changed a document here that the preview showed as a conflict, the dialog offers **Preview again** in place of
+**Apply**: it reads both sides as they are now, and keeps the choices for the files where nothing changed.
 
 An import reads the repository with read-only access (contents and metadata); it never writes to it.
 

@@ -11,7 +11,7 @@ import { SPEC_IMPORT_REFUSALS, type SpecImport, type SpecImportFile, type SpecRe
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { ConflictView } from '../ConflictView'
 import { Plan } from '../ImportDialog'
-import { exportOutcome, exportRequestKeys, importedCount, importsFrom, planChangesSomething, planCounts, refusalKey, repoProblem, resolutionOf, resolutionsFor, sortedPlan, statusItems, textWith, typedPaths } from '../model'
+import { choicesKept, exportOutcome, exportRequestKeys, importedCount, importsFrom, planChangesSomething, planCounts, refusalKey, repoProblem, resolutionOf, resolutionsFor, sortedPlan, statusItems, textWith, typedPaths } from '../model'
 import { isSynced, RepositoryOptions, type RepoChoice } from '../parts'
 import { StatusRows } from '../RepoSyncStatus'
 import { documentDownloadPath } from '../index'
@@ -218,6 +218,15 @@ describe('refusals', () => {
   })
 
   test('GitHub\'s and the installation\'s reasons; a branch that does not exist; the hourly limit; anything else as SPC-16 says it', () => {
+    // somebody wrote in a document since the preview: applying again could never work, so the dialog previews again
+    const paths = ['.nexgile/specs/demo/design.md']
+    const again = { key: 'specs.repo.errors.changedSincePreview', paths, previewAgain: true }
+    expect(repoProblem(err('stale_revision', { paths, revision: 4 }))).toEqual(again)
+    expect(repoProblem(err('unresolved_conflicts', { paths, reason: 'changed' }, 422))).toEqual(again)
+    expect(en(again.key)).toContain('Preview again')
+    // while somebody was writing in it, applying again carries on; and a conflict nobody resolved is to be resolved
+    expect(repoProblem(err('stale_revision', { paths })).previewAgain).toBeUndefined()
+    expect(repoProblem(err('unresolved_conflicts', { paths, reason: 'missing' }, 422))).toEqual({ key: 'specs.repo.errors.unresolvedConflicts', paths })
     expect(repoProblem(err('conflict', { reason: 'installation_removed' })).key).toBe('specs.repo.errors.installationRemoved')
     expect(repoProblem(err('unavailable', { reason: 'github_unavailable' }, 503))).toEqual({ key: 'specs.repo.errors.githubUnavailable', retryable: true })
     expect(repoProblem(err('not_found', { reason: 'base_branch_not_found', branch: 'dev' }, 404))).toEqual({ key: 'specs.repo.errors.baseBranchNotFound', values: { branch: 'dev' } })
@@ -389,4 +398,13 @@ describe('resolving a conflict', () => {
     expect(editing).toContain('data-conflict-markers=""')
     expect(editing).toContain('aria-invalid="true"')
   })
+})
+
+test('another preview keeps the choices of the files that are as they were on both sides', () => {
+  const [a, b, c] = ['a', 'b', 'c'].map((slug) => ({ ...conflict, path: `.nexgile/specs/${slug}/design.md`, revision: 3, blobSha: SHA })) as [SpecImportFile, SpecImportFile, SpecImportFile]
+  const choice = { kind: 'take' as const, side: 'mine' as const }
+  const choices = { [a.path]: choice, [b.path]: choice, [c.path]: choice }
+  const after = [a, { ...b, revision: 4 }, { ...c, blobSha: 'f'.repeat(40) }]
+  expect(choicesKept([a, b, c], after, choices)).toEqual({ [a.path]: choice })
+  expect(choicesKept([a], [{ ...a, status: 'merged' }], choices)).toEqual({})
 })

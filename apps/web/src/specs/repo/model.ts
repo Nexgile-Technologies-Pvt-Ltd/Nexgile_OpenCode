@@ -75,6 +75,8 @@ export interface RepoProblem extends SpecsProblem {
   paths?: string[]
   /** `repository_changed`: the export can import first, or go again overwriting the files. */
   changedInRepository?: boolean
+  /** A document changed here since the preview: applying this one again would be refused again, a new preview is needed. */
+  previewAgain?: boolean
 }
 
 const CODE_KEYS: Readonly<Record<string, string>> = {
@@ -150,6 +152,10 @@ export function repoProblem(error: unknown): RepoProblem {
     if (reason === 'import_running') return { key: 'specs.repo.errors.importRunning', retryable: true }
     const name = (error as { details?: { startedBy?: { name?: unknown } | null } }).details?.startedBy?.name
     return typeof name === 'string' && name ? { key: 'specs.repo.errors.exportRunningBy', values: { name }, retryable: true } : { key: 'specs.repo.errors.exportRunning', retryable: true }
+  }
+  // told apart from a document that somebody was writing in at that moment, where applying again is enough
+  if ((code === 'stale_revision' && typeof detailsOf(error).revision === 'number') || (code === 'unresolved_conflicts' && reason === 'changed')) {
+    return { key: 'specs.repo.errors.changedSincePreview', paths: pathsOf(error), previewAgain: true }
   }
   if (code === 'unresolved_conflicts') return { key: CODE_KEYS[code]!, paths: pathsOf(error) }
   if (reason === 'already_in_repository') return { key: 'specs.repo.errors.alreadyInRepository', values: { branch: detailString(error, 'branch') ?? '' } }
@@ -303,6 +309,12 @@ export function resolutionsFor(files: readonly SpecImportFile[], choices: Readon
     else missing.push(f.path)
   }
   return { resolutions, missing }
+}
+
+/** After another preview: the choices for files where both sides are as they were, so that nobody resolves those twice. */
+export function choicesKept(before: readonly SpecImportFile[], after: readonly SpecImportFile[], choices: Readonly<Record<string, ConflictChoice>>): Record<string, ConflictChoice> {
+  const same = (f: SpecImportFile) => before.some((b) => b.path === f.path && b.status === 'conflict' && f.status === 'conflict' && b.revision === f.revision && b.blobSha === f.blobSha)
+  return Object.fromEntries(after.flatMap((f) => (choices[f.path] && same(f) ? [[f.path, choices[f.path]!]] : [])))
 }
 
 /** A conflict region side by side: the text here on the left, the repository's on the right. */
