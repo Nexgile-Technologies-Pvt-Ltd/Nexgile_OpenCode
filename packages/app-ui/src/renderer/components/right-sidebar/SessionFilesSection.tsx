@@ -32,6 +32,7 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { filesAreHere, showFileLabel } from '@/lib/file-place'
 import { getFileManagerName } from '@/lib/platform'
 import { restoreSessionFileWatch } from './session-files-watch'
+import { filesOfThePerson, sessionFileLabel } from './session-file-names'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import { isEditorTextFile } from '@/components/workbench/editor-files'
 import { useHostCapabilities } from '@/host'
@@ -317,7 +318,7 @@ function FileTreeItem({
       </span>
 
       {/* File/folder name - min-w-0 required for truncate to work in flex container */}
-      <span className="flex-1 min-w-0 truncate">{file.name}</span>
+      <span className="flex-1 min-w-0 truncate">{sessionFileLabel(file.name)}</span>
     </button>
   )
 
@@ -377,7 +378,7 @@ function FileTreeItem({
                     className="absolute left-[13px] top-1 bottom-1 w-px bg-foreground/10"
                     aria-hidden="true"
                   />
-                  {file.children!.map((child) => (
+                  {filesOfThePerson(file.children!).map((child) => (
                     <motion.div key={child.path} variants={itemVariants} className="min-w-0">
                       <FileTreeItem
                         file={child}
@@ -596,7 +597,7 @@ export function SessionFilesSection({ sessionId, className, sessionFolderPath, h
         ) : (
           /* Root nav has px-2 to match LeftSidebar exactly - this constrains grid width */
           <nav className="grid gap-0.5 px-2">
-            {files.map((file) => (
+            {filesOfThePerson(files).map((file) => (
               <FileTreeItem
                 key={file.path}
                 file={file}

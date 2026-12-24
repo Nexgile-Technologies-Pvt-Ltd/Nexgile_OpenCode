@@ -240,14 +240,14 @@ export function clearBtw(this: SessionManager, managed: ManagedSession): void {
   rmSync(btwHistoryPath(btwRootSessionId(this, managed)), { force: true })
 }
 
-/** The chat's usage: the chat itself, and its side questions. */
+/** The chat's usage: the chat itself, and its side questions once there were any. */
 export function sessionUsage(this: SessionManager, managed: ManagedSession): SessionUsageBreakdown {
   const chat = managed.tokenUsage
   const btw = readBtwUsage(btwRootSessionId(this, managed))
   return {
     rows: [
       { id: 'chat', inputTokens: chat?.inputTokens ?? 0, outputTokens: chat?.outputTokens ?? 0, costUsd: chat?.costUsd ?? 0 },
-      { id: 'btw', inputTokens: btw.inputTokens, outputTokens: btw.outputTokens, costUsd: btw.costUsd, calls: btw.calls },
+      ...(btw.calls > 0 ? [{ id: 'btw' as const, inputTokens: btw.inputTokens, outputTokens: btw.outputTokens, costUsd: btw.costUsd, calls: btw.calls }] : []),
     ],
   }
 }

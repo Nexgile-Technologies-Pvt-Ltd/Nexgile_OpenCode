@@ -128,6 +128,13 @@ describe('/btw side questions', () => {
     expect(usage.rows.find(r => r.id === 'chat')).toMatchObject({ inputTokens: 100, outputTokens: 20, costUsd: 0.5 })
   })
 
+  it('the usage of a chat has no row for side questions until one was asked', async () => {
+    const { manager, managed } = setup(async () => ({ text: 'two decimals' }))
+    expect(btw.sessionUsage.call(manager, managed).rows.map(r => r.id)).toEqual(['chat'])
+    await btw.askBtw.call(manager, managed, 'how many decimals?', 'd1')
+    expect(btw.sessionUsage.call(manager, managed).rows.map(r => r.id)).toEqual(['chat', 'btw'])
+  })
+
   it('gives earlier answers of the side thread to the next question', async () => {
     const { manager, managed, calls } = setup(async () => ({ text: 'EARLIER-ANSWER-1' }))
     await btw.askBtw.call(manager, managed, 'first?', 'e1')

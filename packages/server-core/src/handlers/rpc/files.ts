@@ -455,7 +455,8 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
       // 2. Generate thumbnail (images only — PDFs/Office get icon fallback)
       let thumbnailPath: string | undefined
       let thumbnailBase64: string | undefined
-      const thumbFileName = `${id}_thumb.png`
+      // Not `${id}_thumb.png`: that is where a picture called "thumb.png" is stored
+      const thumbFileName = `${id}.thumb.png`
       const thumbPath = join(attachmentsDir, thumbFileName)
       try {
         const pngBuffer = await deps.platform.imageProcessor.process(storedPath, {
