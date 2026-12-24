@@ -13,7 +13,7 @@ import { signaturesWhere, textIn, type SignatureRow } from './store.ts'
 
 const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
 
-export interface PrintedSignature extends Pick<SignatureRow, 'printedName' | 'guestDomain' | 'signedFor' | 'meaning' | 'signedLocal' | 'timeZone' | 'withdrawnAt'> {
+export interface PrintedSignature extends Pick<SignatureRow, 'phase' | 'printedName' | 'guestDomain' | 'signedFor' | 'meaning' | 'signedLocal' | 'timeZone' | 'withdrawnAt'> {
   revision: number
   sha256: string
   /** The API contracts that were signed with this text, a design (DSI-1). */
@@ -24,8 +24,8 @@ export interface PrintedSignature extends Pick<SignatureRow, 'printedName' | 'gu
 function printed(row: SignatureRow, documentId: string): PrintedSignature | null {
   const text = textIn(row, documentId)
   if (!text) return null
-  const { printedName, guestDomain, signedFor, meaning, signedLocal, timeZone, withdrawnAt } = row
-  return { printedName, guestDomain, signedFor, meaning, signedLocal, timeZone, withdrawnAt, revision: text.revision, sha256: text.sha256, contracts: row.documentId === documentId ? row.contracts : [] }
+  const { phase, printedName, guestDomain, signedFor, meaning, signedLocal, timeZone, withdrawnAt } = row
+  return { phase, printedName, guestDomain, signedFor, meaning, signedLocal, timeZone, withdrawnAt, revision: text.revision, sha256: text.sha256, contracts: row.documentId === documentId ? row.contracts : [] }
 }
 
 const byTime = (rows: SignatureRow[]) => rows.toSorted((a, b) => a.signedAt.getTime() - b.signedAt.getTime())
@@ -66,10 +66,12 @@ export function signerWords(s: Pick<PrintedSignature, 'printedName' | 'guestDoma
 const columns = (t: Translate) => [t('specs.signatures.file.name'), t('specs.signatures.file.meaning'), t('specs.signatures.file.when')]
 const cells = (s: PrintedSignature, t: Translate) => [signerWords(s, t), s.meaning, printedMoment(s)]
 const withdrawnWords = (s: Pick<PrintedSignature, 'withdrawnAt'>, t: Translate) => (s.withdrawnAt ? [t('specs.signatures.file.withdrawn', { date: s.withdrawnAt.toISOString().slice(0, 10) })] : [])
+/** That the text is another one now. An approved plan gets the keys of its work items and its check marks from Nexgile, and the reader is told so. */
+const changedWords = (s: Pick<PrintedSignature, 'phase'>, t: Translate) => t(s.phase === 'tasks' ? 'specs.signatures.file.changedPlan' : 'specs.signatures.file.changed')
 const textWords = (s: PrintedSignature, sha256: string | null, variant: string | null, t: Translate) => [
   t('specs.signatures.file.text', { revision: s.revision, sha256: s.sha256 }),
   ...(variant === null ? [] : [t('specs.signatures.file.variant', { variant })]),
-  ...(sha256 !== null && sha256 !== s.sha256 ? [t('specs.signatures.file.changed')] : []),
+  ...(sha256 !== null && sha256 !== s.sha256 ? [changedWords(s, t)] : []),
   ...s.contracts.map((c) => t('specs.signatures.file.with', { name: c.name, revision: c.revision, sha256: c.sha256 })),
   ...withdrawnWords(s, t),
 ]
@@ -125,7 +127,7 @@ export function signaturesFile(rows: readonly SignatureRow[], files: SignedFiles
     [{ documentId: r.documentId, name: null as string | null }, ...r.contracts].map(({ documentId, name }) => {
       const s = printed(r, documentId)!
       const now = files.get(documentId)
-      const state = [...(now?.sha256 === s.sha256 ? [] : [t('specs.signatures.file.changed')]), ...withdrawnWords(s, t)]
+      const state = [...(now?.sha256 === s.sha256 ? [] : [changedWords(s, t)]), ...withdrawnWords(s, t)]
       return [now ? file(now.path) : words(name ?? r.phase), ...cells(s, t).map(words), String(s.revision), `\`${s.sha256}\``, state.map(words).join('<br>')]
     }),
   )

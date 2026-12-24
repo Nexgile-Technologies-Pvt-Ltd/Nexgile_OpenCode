@@ -116,7 +116,7 @@ describe('a request', () => {
 
 describe('files', () => {
   const t = translator()
-  const signature: PrintedSignature = { printedName: 'Kim | <b>Example</b>', guestDomain: null, signedFor: null, meaning: 'Approver', signedLocal: record.signedLocal, timeZone: record.timeZone, withdrawnAt: null, revision: 3, sha256: new Bun.CryptoHasher('sha256').update('# A\n').digest('hex'), contracts: [] }
+  const signature: PrintedSignature = { phase: 'design', printedName: 'Kim | <b>Example</b>', guestDomain: null, signedFor: null, meaning: 'Approver', signedLocal: record.signedLocal, timeZone: record.timeZone, withdrawnAt: null, revision: 3, sha256: new Bun.CryptoHasher('sha256').update('# A\n').digest('hex'), contracts: [] }
 
   test('a text without a signature is untouched', () => {
     expect(withSignatures('# A\n', undefined, t)).toBe('# A\n')
@@ -145,6 +145,13 @@ describe('files', () => {
     expect(withSignatures('# B\n', [signature], t, germany)).toContain(t('specs.signatures.file.changed'))
     expect(withSignatures('# A\n', undefined, t, germany)).toBe(germany.markdown)
     expect(withSignatures('# A\n', [signature], t)).not.toContain('variant')
+  })
+
+  test('a signed plan says that Nexgile itself writes into it once it is approved', () => {
+    const later = withSignatures('# B\n', [{ ...signature, phase: 'tasks' }], t)
+    expect(later).toContain('Nexgile itself writes the keys of the work items and the check marks into an approved plan.')
+    expect(withSignatures('# A\n', [{ ...signature, phase: 'tasks' }], t)).not.toContain('Nexgile itself')
+    expect(withSignatures('# B\n', [signature], t)).not.toContain('Nexgile itself')
   })
 
   test('a guest has their mail domain, a deputy whom they signed for', () => {

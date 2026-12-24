@@ -142,6 +142,13 @@ describe('the signatures of a document', () => {
     for (const words of ['client.test', 'Olivia Owner', 'The text was changed since.', 'The approval was withdrawn on', 'code by email', 'single sign-on', 'Only the newest 200']) expect(text).toContain(words)
   })
 
+  test('of a signed plan it is said that Nexgile itself writes into it: every one is another text as soon as it has work items', () => {
+    const plan = textOf(list([signature({ phase: 'tasks', sameText: false })]))
+    expect(plan).toContain('The text was changed since. Nexgile itself writes the keys of the work items and the check marks into an approved plan.')
+    expect(textOf(list([signature({ sameText: false })]))).not.toContain('Nexgile itself')
+    expect(textOf(list([signature({ phase: 'tasks' })]))).not.toContain('Nexgile itself')
+  })
+
   test('a check says that it fits, or each thing that does not', () => {
     const check = (more: Partial<SignatureCheck> & { found?: string | null } = {}) => {
       const { found = SHA, ...rest } = more

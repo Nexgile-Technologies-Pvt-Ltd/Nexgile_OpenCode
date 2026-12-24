@@ -95,7 +95,7 @@ function SignatureItem({ signature: s, check }: { signature: DocumentSignature; 
       </div>
       <p className="text-foreground/70 wrap-anywhere">
         {t('specs.signatures.file.text', { revision: s.revision, sha256: s.sha256 })}
-        {!s.sameText && <> <span data-signature-changed="">{t('specs.signatures.file.changed')}</span></>}
+        {!s.sameText && <> <span data-signature-changed="">{t(s.phase === 'tasks' ? 'specs.signatures.file.changedPlan' : 'specs.signatures.file.changed')}</span></>}
       </p>
       {s.withdrawnAt && <p data-signature-withdrawn="">{t('specs.signatures.file.withdrawn', { date: formatDateTime(s.withdrawnAt, { locale: i18n.language || 'en' }) })}</p>}
       <div role="status" className="empty:hidden">{found && <CheckResult check={found} />}</div>

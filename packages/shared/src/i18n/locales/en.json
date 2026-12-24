@@ -24533,6 +24533,7 @@
   "specs.signatures.errors.nameMissing": "Your account has no name, and a signature shows one. Add your name in your account settings, then approve.",
   "specs.signatures.errors.notAsked": "This approval needs no signature any more. Close this and approve again.",
   "specs.signatures.file.changed": "The text was changed since.",
+  "specs.signatures.file.changedPlan": "The text was changed since. Nexgile itself writes the keys of the work items and the check marks into an approved plan.",
   "specs.signatures.file.file": "File",
   "specs.signatures.file.folderIntro": "Each person here signed in again to sign. The SHA-256 is of the text they signed. A file in this folder has the same sum, unless its text was changed since or shows pictures, whose addresses are written for this folder.",
   "specs.signatures.file.intro": "Each person here signed in again to sign. The SHA-256 is of the text they signed: the document without this section.",

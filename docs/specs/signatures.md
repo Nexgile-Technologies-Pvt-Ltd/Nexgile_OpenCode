@@ -67,6 +67,10 @@ signed with, and on its page.
 A file shows the signatures of the approvals that stand. The page, `signatures.md` and the download of an old version show those of
 withdrawn approvals too, and say on which day they were withdrawn.
 
+Where a document holds another text now than the one that was signed, its signature says "The text was changed since." Of a plan
+(`tasks.md`) that is soon true for every signature: Nexgile itself writes the key of each work item and the check marks of what is done into
+it, and the signature says so. **Check** still finds the text that was signed.
+
 People sign the text with every [variant](variants.md). A Word file, a PDF or Markdown for one variant holds less than that, so each
 signature in it says: "Signed with the text of every variant. This file shows the text for Germany." Its SHA-256 is that of the whole
 text.
