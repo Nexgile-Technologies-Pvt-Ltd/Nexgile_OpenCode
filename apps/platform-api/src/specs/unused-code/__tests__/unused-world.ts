@@ -39,8 +39,12 @@ export const answered = (over: Partial<Answered> = {}): Answered => ({
     found('NEVER_CALLED', 'db/old_api.pkb', { what: 'procedure', sort: 'routine', in: 'OLD_API', lines: 4, whole: false }),
   ],
   foundTotal: 5,
-  named: [{ name: 'CALLED_BY_NAME', what: 'procedure', sort: 'routine', in: 'OLD_API', file: 'db/old_api.pkb', line: 9, at: { file: 'db/job_table.sql', line: 1 } }],
-  namedTotal: 1,
+  named: [
+    { name: 'CALLED_BY_NAME', what: 'procedure', sort: 'routine', in: 'OLD_API', file: 'db/old_api.pkb', line: 9, at: { file: 'db/job_table.sql', line: 1 } },
+    // A file that is kept by the name of something in it: the place says which name stands there (#1293)
+    { name: 'check-embed.mjs', what: 'file', sort: null, in: null, file: 'tools/check-embed.mjs', line: 1, at: { file: 'deploy/role.yaml', line: 1, name: 'create' } },
+  ],
+  namedTotal: 2,
   startable: [
     startable('GET /orders/:id', 'api/server.ts', { what: 'route', sort: 'route', used: false, runs: { name: 'showOrder', file: 'api/orders.ts', line: 1 } }),
     startable('POST /reports/old', 'api/server.ts', { what: 'route', sort: 'route', line: 5, used: false, runs: { name: 'oldReport', file: 'api/orders.ts', line: 2 } }),

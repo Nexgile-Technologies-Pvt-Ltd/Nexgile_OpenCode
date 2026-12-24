@@ -94,7 +94,7 @@ export async function page(tx: OrgTx, projectId: string, repo: (ConnectedCode & 
       by: known.look.lookedBy ? { id: known.look.lookedBy, name: known.look.lookedByName } : null,
       files: known.look.files,
       cut: known.look.cut,
-      named: known.look.named.map((n) => ({ ...n, url: url(n.file, n.line), at: n.at.file === null ? null : { file: n.at.file, line: n.at.line ?? 1, url: url(n.at.file, n.at.line ?? 1) } })),
+      named: known.look.named.map((n) => ({ ...n, url: url(n.file, n.line), at: n.at.file === null ? null : { file: n.at.file, line: n.at.line ?? 1, url: url(n.at.file, n.at.line ?? 1), ...(n.at.name ? { name: n.at.name } : {}) } })),
       namedTotal: known.look.namedTotal,
     },
     lists: lists.map((l) => listJson(l, known ? (known.look.said[l.id]?.matched ?? 0) : null)),

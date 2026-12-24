@@ -43,8 +43,11 @@ export type CodeUnusedAnswer =
     /** By folder, at most 2,000. `whole`: everything in its file is on this list. */
     found: Array<CodeUnusedThing & { lines: number; why: CodeUnusedReason; by: string | null; whole: boolean }>
     foundTotal: number
-    /** What no code calls, but whose name stands somewhere, such as in a table's data: not claimed. At most 100; `at` has nulls for a file that is not named. */
-    named: Array<CodeUnusedThing & { at: { file: string | null; line: number | null } }>
+    /**
+     * What no code calls, but whose name stands somewhere, such as in a table's data: not claimed. At most 100; `at` has nulls for a file that is not named.
+     * `at.name`: the name that stands there, when it is not the thing's own, such as a routine that a listed file declares (#1293).
+     */
+    named: Array<CodeUnusedThing & { at: { file: string | null; line: number | null; name?: string } }>
     namedTotal: number
     /**
      * Routes, jobs, programs and routines that are not claimed, which a list of calls can name; at most 3,000. `used`: something in

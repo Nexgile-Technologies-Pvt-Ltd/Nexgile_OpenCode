@@ -27591,6 +27591,7 @@
   "specs.unusedCode.machine.startingUp": "The agent is starting. It looks at the code as soon as it can.",
   "specs.unusedCode.machine.tooMany": "Unused code can be looked for only in the repositories that the agent keeps open, at most five, and this is not one of them. A project Admin can choose Keep open for it in the project's settings, under Repositories.",
   "specs.unusedCode.named.at": "Its name stands in",
+  "specs.unusedCode.named.atOther": "{{name}}, which is declared in it, stands in",
   "specs.unusedCode.named.intro": "No code calls these, but their name stands in a text or in the data of a table, so something may start them by that name. They stay in a run.",
   "specs.unusedCode.named.more_one": "{{names}} more is not listed.",
   "specs.unusedCode.named.more_other": "{{names}} more are not listed.",

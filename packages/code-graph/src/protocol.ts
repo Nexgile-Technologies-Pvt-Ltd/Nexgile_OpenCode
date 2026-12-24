@@ -262,8 +262,11 @@ export interface UnusedCode {
    */
   found: Array<UnusedThing & { lines: number; why: 'nothing_uses' | 'open_unused' | 'only_unused' | 'only_tests' | 'file_alone' | 'never_sent'; by: string | null; whole: boolean }>
   foundTotal: number
-  /** What no code calls, but whose name stands somewhere: not claimed. At most 100; `at` has nulls for a file that is not named. */
-  named: Array<UnusedThing & { at: { file: string | null; line: number | null } }>
+  /**
+   * What no code calls, but whose name stands somewhere: not claimed. At most 100; `at` has nulls for a file that is not named.
+   * `at.name`: the name that stands there, when it is not the thing's own: something that a file declares, a value of an enum of C.
+   */
+  named: Array<UnusedThing & { at: { file: string | null; line: number | null; name?: string } }>
   namedTotal: number
   /**
    * Routes, jobs, programs and routines that are not claimed, which a list of calls can name; at most 3,000. `used`: something in the

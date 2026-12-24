@@ -169,6 +169,28 @@ describe.if(hasNode)('files of a web application that nothing imports', () => {
   }, 60_000)
 })
 
+describe.if(hasNode)('a file that is kept by the name of something that it declares', () => {
+  const runtime = join(temp, 'runtime')
+  const SYSTEM: Record<string, string> = {
+    'package.json': '{ "name": "runtime", "scripts": { "start": "node src/server.mjs" } }\n',
+    'src/server.mjs': `console.log('up')\n`,
+    // Nothing imports it. Its function has the name of a setting of the chart, behind a dot
+    'src/check-embed.mjs': `export function create() { return 1 }\n`,
+    'deploy/role.yaml': '{{- if .Values.rbac.create -}}\nkind: RoleBinding\n{{- end }}\n',
+  }
+
+  it('says which name stands at the place, since it is not the name of the file (#1293)', async () => {
+    for (const [file, text] of Object.entries(SYSTEM)) {
+      mkdirSync(dirname(join(runtime, file)), { recursive: true })
+      writeFileSync(join(runtime, file), text)
+    }
+    const runtimeStore = join(temp, 'runtime-store')
+    expect(build({ root: runtime, store: runtimeStore }).last.type).toBe('done')
+    const answer = JSON.parse((await ask(runtimeStore, runtime, [['unused', {}]]))[0]!) as UnusedCode
+    expect(answer.named.find(one => one.name === 'check-embed.mjs')?.at).toEqual({ file: 'deploy/role.yaml', line: 1, name: 'create' })
+  }, 60_000)
+})
+
 describe.if(hasNode)('Go files that only some builds have', () => {
   const module = join(temp, 'go')
   const SYSTEM: Record<string, string> = {
@@ -347,10 +369,11 @@ int run(int id) { return answers[0](id); }
     const answer = JSON.parse((await ask(radioStore, radio, [['unused', {}]]))[0]!) as UnusedCode
     expect(answer.found.map(one => one.name)).toEqual(['old_elements', 'old_req_t', 'forgotten_answer'])
     expect(answer.named.map(one => [one.name, one.at])).toEqual([
-      ['paging_elements', { file: 'src/session.cpp', line: 7 }],
+      // Kept by one of its values, and a file by a function of it: the place says which name stands there (#1293)
+      ['paging_elements', { file: 'src/session.cpp', line: 7, name: 'PAGING_AREA' }],
       ['paging_req_t', { file: 'include/messages_def.h', line: 1 }],
       ['answer_paging', { file: 'src/main.c', line: 12 }],
-      ['session.cpp', { file: 'src/main.c', line: 13 }],
+      ['session.cpp', { file: 'src/main.c', line: 13, name: 'open_session' }],
     ])
   }, 60_000)
 })

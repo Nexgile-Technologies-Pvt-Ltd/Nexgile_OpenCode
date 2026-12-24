@@ -22,7 +22,8 @@ const REASONS = UNUSED_CODE_REASONS.filter((why): why is Exclude<UnusedCodeReaso
 const own = { name: name.refine((s) => s.trim() !== ''), what: textOfAnswer(40), sort: z.enum(['route', 'program', 'routine']).nullable().catch(null), in: name.nullable(), file, line: count }
 const Found = z.object({ ...own, lines: count, why: z.enum(REASONS as [(typeof REASONS)[number], ...typeof REASONS]), by: name.nullable(), whole: z.boolean() })
 const Startable = z.object({ ...own, used: z.boolean(), runs: z.object({ name, file, line: count }).nullable().catch(null) })
-const Named = z.object({ name: own.name, what: own.what, in: own.in, file, line: count, at: z.object({ file: file.nullable(), line: count.nullable() }) })
+/** `at.name`: the name that stands at the place, when it is not the thing's own (#1293). A runner of before has none. */
+const Named = z.object({ name: own.name, what: own.what, in: own.in, file, line: count, at: z.object({ file: file.nullable(), line: count.nullable(), name: own.name.optional().catch(undefined) }) })
 
 /** The look goes on, and its answer is there for the next question. */
 export interface StillLooking {

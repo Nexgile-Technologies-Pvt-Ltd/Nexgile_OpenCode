@@ -222,6 +222,13 @@ describe('the code', () => {
     const text = wordsOf(render(createElement(NamedElsewhere, { look: { named: [{ ...named, at: { file: 'db/jobs.sql', line: 7, url: null } }, { ...named, name: 'OTHER', at: null }], namedTotal: 5 } })))
     for (const part of ['old_api.YEARLY procedure', 'Its name stands in db/jobs.sql:7', 'Its name stands in a file that is not shown here.', '3 more are not listed.', 'They stay in a run.']) expect(text).toContain(part)
   })
+
+  test('a file that is kept by the name of something in it says which name stands at the place (#1293)', () => {
+    const file = { name: 'test-embed.mjs', what: 'file', in: null, file: 'runtime/test-embed.mjs', line: 1, url: null }
+    const text = wordsOf(render(createElement(NamedElsewhere, { look: { named: [{ ...file, at: { file: 'deploy/role.yaml', line: 1, url: null, name: 'create' } }], namedTotal: 1 } })))
+    expect(text).toContain('create, which is declared in it, stands in deploy/role.yaml:1')
+    expect(text).not.toContain('Its name stands in')
+  })
 })
 
 describe('the look', () => {

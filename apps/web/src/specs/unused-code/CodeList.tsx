@@ -152,7 +152,7 @@ export function NamedElsewhere({ look: { named, namedTotal } }: { look: Pick<Unu
           <li key={`${n.file}:${n.line}:${n.in ?? ''}:${n.name}`} className="flex min-w-0 flex-col gap-0.5 p-3 text-label-sm" data-unused-named-piece={fullName(n)}>
             <p className="wrap-anywhere"><span className="font-mono font-medium"><bdi>{fullName(n)}</bdi></span> <span className="text-foreground/70">{n.what}</span></p>
             <p className="font-mono text-foreground/70"><FileLink url={n.url} file={n.file} line={n.line}>{`${n.file}:${n.line}`}</FileLink></p>
-            <p>{n.at ? <>{t('specs.unusedCode.named.at')} <span className="font-mono"><FileLink url={n.at.url} file={n.at.file} line={n.at.line}>{`${n.at.file}:${n.at.line}`}</FileLink></span></> : t('specs.unusedCode.named.somewhere')}</p>
+            <p>{n.at ? <>{n.at.name ? t('specs.unusedCode.named.atOther', { name: n.at.name }) : t('specs.unusedCode.named.at')} <span className="font-mono"><FileLink url={n.at.url} file={n.at.file} line={n.at.line}>{`${n.at.file}:${n.at.line}`}</FileLink></span></> : t('specs.unusedCode.named.somewhere')}</p>
           </li>
         ))}
       </ul>

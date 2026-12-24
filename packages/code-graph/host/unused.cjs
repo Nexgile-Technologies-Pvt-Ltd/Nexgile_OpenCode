@@ -307,17 +307,22 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
       mentioned(thing, file, line, known)
     }
   }
+  /**
+   * The name that was found, when it is not the claimed thing's own: something that a file declares, or a value of an enum of C.
+   * Without it the reader looks for the file's name at the place, and it is not there (#1293).
+   */
+  const foundAs = (one, token) => (one.node === null || token !== one.node.name ? { name: short(token) } : {})
   const lookForExact = (token, before, file, line, known) => {
     for (const one of exact.get(token) ?? []) {
       if (one.at || one.file === file && (one.node === null || (one.node.startLine <= line && line <= one.node.endLine))) continue
-      if (isTelling(token) || /(?:\.|::|#|->)$/.test(before)) one.at = known ? { file, line } : { file: null, line: null }
+      if (isTelling(token) || /(?:\.|::|#|->)$/.test(before)) one.at = known ? { file, line, ...foundAs(one, token) } : { file: null, line: null }
     }
   }
   /** In C the name alone is a use, wherever its code has it, but for the lines that declare it. */
   const lookForInC = (token, from, line, file, at) => {
     for (const one of exact.get(token) ?? []) {
       if (one.at || !C_FILES.has(extensionOf(one.file)) || (one.file === file && (one.node === null || (one.node.startLine <= at && at <= one.node.endLine)))) continue
-      if (!declaresInC(line.slice(0, from), line.slice(from + token.length), C_HEADER.test(file))) one.at = { file, line: at }
+      if (!declaresInC(line.slice(0, from), line.slice(from + token.length), C_HEADER.test(file))) one.at = { file, line: at, ...foundAs(one, token) }
     }
   }
   /** `tsx src/extract.ts` in a script, `filename: 'worker.ts'` in the settings of a build. */

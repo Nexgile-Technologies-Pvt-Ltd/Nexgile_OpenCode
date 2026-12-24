@@ -213,8 +213,11 @@ export const UnusedCodeLook = z.strictObject({
   files: count,
   /** Not every file was looked through, or the lists have more. */
   cut: z.boolean(),
-  /** What no code calls, but whose name stands somewhere, such as in a table's data: not claimed. `at` null: in a file that is not named. */
-  named: z.array(z.strictObject({ name: CodeName, what: z.string().max(40), in: CodeName.nullable(), file: File, line: count, url: Url, at: z.strictObject({ file: File, line: count, url: Url }).nullable() })).max(L.named),
+  /**
+   * What no code calls, but whose name stands somewhere, such as in a table's data: not claimed. `at` null: in a file that is not named.
+   * `at.name`: the name that stands there, when it is not the thing's own, such as a routine that a listed file declares.
+   */
+  named: z.array(z.strictObject({ name: CodeName, what: z.string().max(40), in: CodeName.nullable(), file: File, line: count, url: Url, at: z.strictObject({ file: File, line: count, url: Url, name: CodeName.optional() }).nullable() })).max(L.named),
   namedTotal: count,
 })
 export type UnusedCodeLook = z.infer<typeof UnusedCodeLook>

@@ -37,7 +37,9 @@ A piece of code is listed with the reason:
 
 **What is called by name is not claimed.** Many old systems start a program by a name that stands in a table, a file of settings or a
 string. Before anything is listed, every file of the repository is searched for the name. What is named anywhere else stands under
-**Named somewhere, so not claimed**, with the place, and stays in a run. Comments and texts for people do not count. A name that is put
+**Named somewhere, so not claimed**, with the place, and stays in a run. For a file that nothing reaches, the name of anything that
+it declares counts as well, and so does a value of an enum in C; the place then says which name stands there ("`create`, which is declared
+in it, stands in …"), since it is not the file's own. Comments and texts for people do not count. A name that is put
 together while the code runs, or that is only in the data of the real database, cannot be found: import a list from production.
 In C and C++ the code itself counts as well, because a macro or a table of functions can use a name (`ON_MESSAGE(paging, answer_paging)`)
 and the file that does need not include the one that declares it. A line that only declares the name does not count.

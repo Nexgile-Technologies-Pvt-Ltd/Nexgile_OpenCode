@@ -54,8 +54,8 @@ describe('looking at a repository', () => {
     expect(await looked()).toEqual({ state: 'answered', commit: COMMIT, found: 5 })
     expect(calls()).toEqual([expect.objectContaining({ target: { orgId: world.A, workspaceId: (await machine())! }, args: ['engine-ws', { repository: repositoryName }], actingFor: { userId: P.editor.userId }, wake: false })])
     const seen = await page('?view=candidate')
-    expect(seen.look).toMatchObject({ commit: COMMIT, files: 24, cut: false, by: { id: P.editor.userId }, namedTotal: 1 })
-    expect(seen.look!.named).toEqual([{ name: 'CALLED_BY_NAME', what: 'procedure', in: 'OLD_API', file: 'db/old_api.pkb', line: 9, url: `https://github.com/${repositoryName}/blob/${COMMIT}/db/old_api.pkb#L9`, at: { file: 'db/job_table.sql', line: 1, url: `https://github.com/${repositoryName}/blob/${COMMIT}/db/job_table.sql#L1` } }])
+    expect(seen.look).toMatchObject({ commit: COMMIT, files: 24, cut: false, by: { id: P.editor.userId }, namedTotal: 2 })
+    expect(seen.look!.named).toEqual([{ name: 'CALLED_BY_NAME', what: 'procedure', in: 'OLD_API', file: 'db/old_api.pkb', line: 9, url: `https://github.com/${repositoryName}/blob/${COMMIT}/db/old_api.pkb#L9`, at: { file: 'db/job_table.sql', line: 1, url: `https://github.com/${repositoryName}/blob/${COMMIT}/db/job_table.sql#L1` } }, { name: 'check-embed.mjs', what: 'file', in: null, file: 'tools/check-embed.mjs', line: 1, url: `https://github.com/${repositoryName}/blob/${COMMIT}/tools/check-embed.mjs#L1`, at: { file: 'deploy/role.yaml', line: 1, url: `https://github.com/${repositoryName}/blob/${COMMIT}/deploy/role.yaml#L1`, name: 'create' } }])
     // without a list nothing is called unused, and nothing is left out; a route is no candidate, since nothing here can say who asks for it
     expect(seen).toMatchObject({ counts: { probably_unused: 0, candidate: 5, not_seen: 0, used: 0, kept: 0 }, leftOut: { files: 0, lines: 0 }, total: 5 })
     expect(names(seen)).toEqual(['neverWired', 'OLDPROG', 'YEAREND', 'CLEAN_UP', 'OLD_API.NEVER_CALLED'])
