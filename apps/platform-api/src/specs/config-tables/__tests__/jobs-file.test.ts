@@ -32,7 +32,7 @@ describe('a plan as a table', () => {
   test('60 jobs of a CSV file are the 60 jobs of the plan', () => {
     const { facts, table } = read(planCsv())
     expect(plannedJobs(table.columns, table.rows.map((row) => row.cells))).toEqual(plannedNight())
-    expect(facts).toEqual({ format: 'table', jobs: 60, waits: NIGHT.reduce((n, j) => n + j.waitsForJobs.length + j.waitsForFiles.length, 0), chains: 4, withDuration: 58, withLatestEnd: 6, circles: [], circlesTotal: 0, unknownWaits: 0, fills: false, kept: [], unknownJobs: 0, unread: [], unreadTotal: 0 })
+    expect(facts).toEqual({ format: 'table', jobs: 60, waits: NIGHT.reduce((n, j) => n + j.waitsForJobs.length + j.waitsForFiles.length, 0), chains: 4, withDuration: 58, withLatestEnd: 6, circles: [], circlesTotal: 0, unknownWaits: 0, fills: false, kept: [], unknownJobs: 0, unread: [], unreadTotal: 0, passedOver: [], passedOverTotal: 0 })
   })
 
   test('JSON as a list, and jobs by their names, are the same', () => {
@@ -72,6 +72,26 @@ describe('a plan as a table', () => {
     const { facts, table } = read('job,start,duration,latest end\nA,soon,5,\nB,22:00,a while,06:00\nC,25:00,5,morning\nD,7,5,\n')
     expect(plannedJobs(table.columns, table.rows.map((row) => row.cells)).map((j) => [j.starts, j.minutes, j.latestEnd])).toEqual([[[], 5, null], [['22:00'], null, '06:00'], [[], 5, null], [[], 5, null]])
     expect([facts.unread, facts.unreadTotal]).toEqual([[2, 3, 4, 5], 4])
+  })
+
+  test('a job that starts every five minutes says so, also beside a calendar of its own', () => {
+    const { facts, table } = read('job,starts,days\nA,*/5 * * * *,daily\nB,*/5 8-17 * * *,working days\nC,0 22 * * 1-5,\nD,0 22 * * 1-5,not in August\nE,*/5 * * * *,\n')
+    expect(plannedJobs(table.columns, table.rows.map((row) => row.cells)).map((j) => [j.starts, j.calendar])).toEqual([
+      [[], 'daily, every 5 minutes'],
+      [['08:00'], 'working days, every 5 minutes in the hours 08-17'],
+      [['22:00'], 'Mon-Fri'],
+      [['22:00'], 'not in August'],
+      [[], 'every 5 minutes'],
+    ])
+    expect(facts.unreadTotal).toBe(0)
+  })
+
+  test('columns that nothing is read from are named; a deadline is known by its everyday names', () => {
+    const { facts, table } = read('job;must be done by;wichtig bis;cost centre\nA;05:00;06:00;7\n')
+    expect(plannedJobs(table.columns, table.rows.map((row) => row.cells))[0]!.latestEnd).toBe('05:00')
+    expect([facts.passedOver, facts.passedOverTotal]).toEqual([['wichtig bis', 'cost centre'], 2])
+    const json = read(JSON.stringify([{ job: 'A', after: 'B', colour: 'red' }, { job: 'B', after: '', size: 1 }]))
+    expect(json.facts.passedOver).toEqual(['colour', 'size'])
   })
 
   test('of a whole command only its program is kept', () => {

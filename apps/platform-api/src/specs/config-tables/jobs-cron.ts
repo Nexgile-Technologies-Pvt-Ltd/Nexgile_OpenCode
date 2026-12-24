@@ -186,6 +186,12 @@ export interface CronTimes {
 
 /** The five fields of a crontab as times of a day and as days; null when they do not read. */
 export function cronTimes(fields: readonly string[]): CronTimes | null {
+  const read = readCron(fields)
+  return read && { starts: read.starts, calendar: [read.days, read.rhythm].filter((text) => text !== '').join(', ') || 'daily' }
+}
+
+/** The same with its parts: the days, empty for every day, and the rhythm of a job that starts too often to name each time. */
+export function readCron(fields: readonly string[]): { starts: string[]; days: string; rhythm: string } | null {
   const [minute, hour, day, month, weekday] = fields as [string, string, string, string, string]
   const minutes = valuesOf(minute, 0, 59)
   const hours = valuesOf(hour, 0, 23)
@@ -199,8 +205,8 @@ export function cronTimes(fields: readonly string[]): CronTimes | null {
   const which = [...(isEveryDay ? [] : [`monthly on ${rangesOf(days, String)}`]), ...(isEveryWeekday ? [] : [weekdays(week)])].join(', and ')
   const inMonths = months.length === 12 ? '' : `in ${rangesOf(months, (m) => MONTH_NAMES[m - 1]!)}`
   const on = [which, inMonths].filter((text) => text !== '').join(' ')
-  const often = (rhythm: string) => ({ starts: hours.length === 24 ? [] : [clockCell(hours[0]! * 60 + minutes[0]!)], calendar: [on, rhythm].filter((text) => text !== '').join(', ') })
-  if (minutes.length * hours.length <= STARTS) return { starts: hours.flatMap((h) => minutes.map((m) => clockCell(h * 60 + m))), calendar: on || 'daily' }
+  const often = (rhythm: string) => ({ starts: hours.length === 24 ? [] : [clockCell(hours[0]! * 60 + minutes[0]!)], days: on, rhythm })
+  if (minutes.length * hours.length <= STARTS) return { starts: hours.flatMap((h) => minutes.map((m) => clockCell(h * 60 + m))), days: on, rhythm: '' }
   const step = minutes.length > 1 ? minutes[1]! - minutes[0]! : 60
   const isEven = minutes.every((m, i) => m === i * step) && minutes.length * step === 60
   const between = hours.length === 24 ? '' : ` in the hours ${rangesOf(hours, (h) => String(h).padStart(2, '0'))}`

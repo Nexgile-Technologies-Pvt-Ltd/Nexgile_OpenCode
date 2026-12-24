@@ -14,7 +14,7 @@ import { clockCell, clockOf, JOB_COLUMNS, jobFinder, jobRow, plannedJobs, planOf
 import { decodeText } from '../../knowledge/convert/encoding.ts'
 import { oneLine } from '../../knowledge/convert/xlsx-workbook.ts'
 import { ConfigTableRefused, foldName, readTableFile, type ReadTable } from './file.ts'
-import { cronTimes, isCrontab, jobsOfCrontab, newJob, programOf, type SaidJob } from './jobs-cron.ts'
+import { isCrontab, jobsOfCrontab, newJob, programOf, readCron, type SaidJob } from './jobs-cron.ts'
 import { isControlM, isControlMJson, isTaskScheduler, jobsOfControlMJson, jobsOfControlMXml, jobsOfTaskScheduler, taskSchedulerRoot } from './jobs-scheduler.ts'
 import { readXml, type XmlProblem } from '@nexgile/shared/codebase-index/xml-elements'
 
@@ -23,6 +23,7 @@ const L = CONFIG_TABLE_LIMITS
 const NAMED_ROWS = 10
 /** Circles that a check names, and jobs of one. */
 const NAMED_CIRCLES = 5
+const NAMED_COLUMNS = 10
 const JOBS_OF_CIRCLE = 20
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
@@ -46,7 +47,7 @@ const CALLED: Record<JobColumn, readonly string[]> = {
   'waits for files': ['waits for file', 'files', 'file', 'trigger file', 'trigger files', 'wartet auf dateien', 'wartet auf datei', 'dateien', 'datei', 'attend les fichiers', 'fichiers'],
   calendar: ['days', 'schedule', 'runs on', 'frequency', 'kalender', 'tage', 'calendrier', 'jours'],
   'usual duration (min)': ['usual duration', 'duration', 'average duration', 'avg duration', 'run time', 'runtime', 'average run time', 'avg run time', 'elapsed', 'elapsed time', 'minutes', 'dauer', 'übliche dauer', 'laufzeit', 'durée', 'durée habituelle'],
-  'latest end': ['latest end time', 'must end by', 'ends by', 'end by', 'deadline', 'due', 'due out', 'due time', 'sla', 'spätestes ende', 'ende spätestens', 'fin au plus tard'],
+  'latest end': ['latest end time', 'must end by', 'must be done by', 'must finish by', 'must be finished by', 'ends by', 'end by', 'finish by', 'done by', 'deadline', 'due', 'due out', 'due time', 'sla', 'spätestes ende', 'ende spätestens', 'fin au plus tard'],
   owner: ['team', 'owned by', 'responsible', 'responsible team', 'zuständig', 'verantwortlich', 'besitzer', 'responsable', 'équipe'],
   runs: ['program', 'programme', 'script', 'command', 'member', 'jcl', 'jcl member', 'programm', 'startet programm', 'lance'],
   group: ['folder', 'application', 'box', 'gruppe', 'ordner', 'anwendung', 'groupe', 'dossier'],
@@ -65,6 +66,11 @@ function columnsOf(names: readonly string[]): Map<JobColumn, number> {
     if (column && (!out.has(column) || plain(name) === plain(column))) out.set(column, at)
   })
   return out
+}
+/** The names of a file that say nothing here: a deadline under a heading that nobody knows must not vanish without a word. */
+const passedOver = (names: readonly string[], at: ReadonlyMap<JobColumn, number>): string[] => {
+  const read = new Set(at.values())
+  return names.filter((_, i) => !read.has(i))
 }
 
 // ── cells ───────────────────────────────────────────────────────────────────
@@ -107,6 +113,8 @@ interface Read {
   said: Set<JobColumn>
   /** Rows or lines with a time or a duration that does not read. */
   unread: Set<number>
+  /** Columns or fields of a table or a list that are none of the plan's, by their own names. */
+  passedOver: string[]
 }
 
 type Said = Partial<Record<JobColumn, string | string[]>>
@@ -123,8 +131,8 @@ function oneJob(number: number, of: Said, unit: 'min' | 's' | 'h', unread: Set<n
   }
   const job = newJob(number, text('job'))
   const starts = text('starts')
-  const cron = starts.split(' ').length === 5 ? cronTimes(starts.split(' ')) : null
-  if (cron) Object.assign(job, cron)
+  const cron = starts.split(' ').length === 5 ? readCron(starts.split(' ')) : null
+  if (cron) job.starts = cron.starts
   else {
     for (const one of starts === '' ? [] : names('starts')) {
       const time = timeOf(one)
@@ -142,7 +150,8 @@ function oneJob(number: number, of: Said, unit: 'min' | 's' | 'h', unread: Set<n
     ...job,
     waitsForJobs: names('waits for jobs'),
     waitsForFiles: names('waits for files'),
-    calendar: text('calendar') || job.calendar,
+    // `*/5 * * * *` beside a calendar of its own is still every five minutes
+    calendar: [text('calendar') || cron?.days, cron?.rhythm].filter(Boolean).join(', ') || (cron ? 'daily' : ''),
     owner: text('owner'),
     // a whole command line may hold a password: its program is enough
     runs: /[\s\\/]/.test(text('runs')) ? programOf(text('runs')) : text('runs'),
@@ -160,7 +169,7 @@ function fromTable(table: ReadTable): Read {
   const unread = new Set<number>()
   const unit = at.has('usual duration (min)') ? unitOf(table.columns[at.get('usual duration (min)')!]!) : 'min'
   const jobs = table.rows.map(({ number, cells }) => oneJob(number, Object.fromEntries([...at].map(([column, i]) => [column, cells[i]!])), unit, unread))
-  return { jobs, format: 'table', said: new Set([...at].filter(([, i]) => table.rows.some((row) => row.cells[i] !== '')).map(([column]) => column)), unread }
+  return { jobs, format: 'table', said: new Set([...at].filter(([, i]) => table.rows.some((row) => row.cells[i] !== '')).map(([column]) => column)), unread, passedOver: passedOver(table.columns, at) }
 }
 
 function fromJson(json: Json): Read {
@@ -172,10 +181,12 @@ function fromJson(json: Json): Read {
   if (entries.length === 0) throw new ConfigTableRefused(Array.isArray(all) || isObject(all) ? 'jobs_no_name' : 'unreadable')
   const said = new Set<JobColumn>()
   const unread = new Set<number>()
+  const over = new Set<string>()
   const valueOf = (value: Json): string | string[] => (Array.isArray(value) ? value.map((v) => (isObject(v) ? String(v.job ?? v.name ?? v.file ?? '') : v === null ? '' : String(v))) : value === null || isObject(value) ? '' : String(value))
   const jobs = entries.map((entry, i) => {
     const names = Object.keys(entry)
     const at = columnsOf(names)
+    for (const name of passedOver(names, at)) over.add(name)
     const of: Said = {}
     for (const [column, field] of at) {
       const value = valueOf(entry[names[field]!]!)
@@ -186,7 +197,7 @@ function fromJson(json: Json): Read {
   })
   if (!said.has('job')) throw new ConfigTableRefused('jobs_no_name')
   if (said.size < 2) throw new ConfigTableRefused('jobs_nothing_said')
-  return { jobs, format: 'json', said, unread }
+  return { jobs, format: 'json', said, unread, passedOver: [...over] }
 }
 
 /** What the export of a scheduler has nothing of, the plan keeps from before. */
@@ -197,7 +208,7 @@ function ofScheduler(format: ConfigJobsFormat, jobs: SaidJob[], unread: readonly
     'latest end': jobs.some((job) => job.latestEnd !== null),
     owner: false,
   }
-  return { jobs, format, said: new Set(JOB_COLUMNS.filter((column) => has[column])), unread: new Set(unread) }
+  return { jobs, format, said: new Set(JOB_COLUMNS.filter((column) => has[column])), unread: new Set(unread), passedOver: [] }
 }
 
 function readAny(bytes: Uint8Array, sheet: string | undefined, fileName: string): { read: Read; table: ReadTable | null } {
@@ -359,6 +370,8 @@ export function readJobFile(bytes: Uint8Array, { sheet, fileName, before }: JobF
       unknownJobs: plan.unknown.length,
       unread: [...read.unread].sort((a, b) => a - b).slice(0, NAMED_ROWS),
       unreadTotal: read.unread.size,
+      passedOver: read.passedOver.slice(0, NAMED_COLUMNS).map((name) => Array.from(name).slice(0, L.columnChars).join('')),
+      passedOverTotal: read.passedOver.length,
     },
   }
 }

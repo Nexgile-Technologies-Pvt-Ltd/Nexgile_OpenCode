@@ -11916,6 +11916,8 @@
   "specs.configTables.jobs.none": "No job was found.",
   "specs.configTables.jobs.nothingToLookAt": "Nothing to look at: no job waits for itself or for one that is not there, and none ends too late.",
   "specs.configTables.jobs.off": "Plans of batch jobs are turned off for now. The rows of this table stay.",
+  "specs.configTables.jobs.passedOver_one": "Nothing is read from {{times}} column of the file: {{columns}}. If it says something of the jobs, give it one of the names in the guide.",
+  "specs.configTables.jobs.passedOver_other": "Nothing is read from {{times}} columns of the file, such as {{columns}}. If they say something of the jobs, give them the names in the guide.",
   "specs.configTables.jobs.refused.needsColumn": "A plan cannot be stored without the column {{column}}.",
   "specs.configTables.jobs.refused.noJobs": "No job was found in this file.",
   "specs.configTables.jobs.refused.noName": "No column or field with the names of the jobs was found. Call it job or name.",

@@ -1,6 +1,6 @@
 /** What a plan of batch jobs says (DBR-6, docs/specs/batch-jobs.md), in words. */
 import type { BatchJobChain, BatchJobsCode, BATCH_JOB_VIEWS, CheckedJobs, ConfigJobsFormat, JobMeasurementsImported, PlannedBatchJob, WrittenJobMap } from '@nexgile/platform-client'
-import { formatNumber } from '../../format'
+import { formatList, formatNumber } from '../../format'
 import { codeOf, reasonOf } from '../../shell/errors'
 import type { SpecsProblem } from '../specs-errors'
 import { tablesProblem, type Words } from './model'
@@ -53,6 +53,10 @@ export function byChain(jobs: readonly PlannedBatchJob[]): Array<{ chain: number
 
 /** The rows that are named, when more could not be read. */
 export const unreadWords = ({ unread, unreadTotal }: Pick<CheckedJobs, 'unread' | 'unreadTotal'>): Words => ({ key: 'specs.configTables.jobs.unread', values: { count: unreadTotal, times: formatNumber(unreadTotal), rows: unread.join(', ') } })
+
+/** The columns of the file that nothing is read from, so that a deadline under a name nobody knows is not missed. */
+export const passedOverWords = ({ passedOver, passedOverTotal }: Pick<CheckedJobs, 'passedOver' | 'passedOverTotal'>): Words =>
+  ({ key: 'specs.configTables.jobs.passedOver', values: { count: passedOverTotal, times: formatNumber(passedOverTotal), columns: formatList(passedOver) } })
 
 export type AnsweredJobs = Extract<BatchJobsCode, { state: 'answered' }>
 export const FINDING_KEYS: Readonly<Record<AnsweredJobs['findings'][number]['what'], string>> = {

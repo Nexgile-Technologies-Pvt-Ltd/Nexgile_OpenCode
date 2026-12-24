@@ -54,13 +54,17 @@ real installation. If yours is refused, export or write a table. For any other s
 | `waits for files` | files whose arrival starts the job | files, trigger file |
 | `calendar` | the days, in your words | days, schedule |
 | `usual duration (min)` | `35`, `1 h 20 min`, `1:20`; seconds or hours when the heading says so | duration, run time, elapsed |
-| `latest end` | a time of a day | deadline, must end by, due, SLA |
+| `latest end` | a time of a day | deadline, must end by, must be done by, due, SLA |
 | `owner` | the team | team, responsible |
 | `runs` | the program, script or JCL member; `-` for a job that runs nothing | program, script, command, member |
 | `group` | the folder or application | folder, application, box |
 | `remarks` | anything else | comment, description |
 
-German and French headings are known too. Only `job` and one more column have to be there.
+German and French headings are known too. Only `job` and one more column have to be there. The page names the columns that nothing is
+read from, so that a deadline under a heading of your own is not missed.
+
+A crontab entry that starts more often than six times a day is written as a rhythm beside the days: `*/5 * * * *` with the calendar `working days`
+becomes `working days, every 5 minutes`.
 
 **Of a command only the name of its program is stored**, never its arguments, variables or addresses: they hold passwords more often than
 not. Who made a job and the user it runs as are never stored.

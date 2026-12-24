@@ -265,6 +265,9 @@ export const CheckedJobs = z.strictObject({
   /** The first rows or lines with a time or a duration that does not read, and how many there are. */
   unread: z.array(count).max(10),
   unreadTotal: count,
+  /** The first columns or fields of the file that nothing is read from, by their names, and how many there are. */
+  passedOver: z.array(Column).max(10),
+  passedOverTotal: count,
 })
 export type CheckedJobs = z.infer<typeof CheckedJobs>
 

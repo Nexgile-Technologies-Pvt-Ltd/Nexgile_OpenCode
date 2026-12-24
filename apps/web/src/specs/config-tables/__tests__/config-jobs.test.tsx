@@ -63,10 +63,10 @@ describe('an import of a plan', () => {
   })
 
   test('says what was not read, what stays as it was and what is left out', () => {
-    const html = facts({ fills: true, kept: ['after', 'latest_end'], unknownJobs: 1, unknownWaits: 2, unread: [4, 9], unreadTotal: 12 })
-    expect(notices(html)).toEqual(['fills', 'unknownJobs', 'kept', 'unknownWaits', 'unread'])
+    const html = facts({ fills: true, kept: ['after', 'latest_end'], unknownJobs: 1, unknownWaits: 2, unread: [4, 9], unreadTotal: 12, passedOver: ['wichtig bis', '<b>due</b>'], passedOverTotal: 2 })
+    expect(notices(html)).toEqual(['fills', 'unknownJobs', 'kept', 'unknownWaits', 'unread', 'passedOver'])
     for (const part of [
-      'so the order stays', '1 job of the file is not in this plan and is left out.', 'so they stay as they were: after and latest_end.', 'Jobs wait for 2 names that this plan does not have.',
+      'so the order stays', '1 job of the file is not in this plan and is left out.', 'so they stay as they were: after and latest_end.', 'Jobs wait for 2 names that this plan does not have.', 'Nothing is read from 2 columns of the file, such as wichtig bis and <b>due</b>.',
       '12 rows or lines have times or durations that cannot be read, which are left out. The first: 4, 9.',
     ]) expect(textOf(html)).toContain(part)
   })

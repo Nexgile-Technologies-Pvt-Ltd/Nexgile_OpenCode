@@ -7,11 +7,12 @@ import { useTranslation } from 'react-i18next'
 import type { CheckedJobs } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { Notice } from '../../pages/page-parts'
-import { circleWords, FORMAT_KEYS, unreadWords } from './jobs-model'
+import { circleWords, FORMAT_KEYS, passedOverWords, unreadWords } from './jobs-model'
 
 export function JobFacts({ facts }: { facts: CheckedJobs }) {
   const { t } = useTranslation()
   const unread = unreadWords(facts)
+  const passedOver = passedOverWords(facts)
   const notice = (what: string, words: ReactNode) => (
     <Notice tone="info">
       <div className="min-w-0" data-config-jobs-notice={what}>{words}</div>
@@ -30,6 +31,7 @@ export function JobFacts({ facts }: { facts: CheckedJobs }) {
       {facts.circlesTotal > 0 && notice('circles', <Circles circles={facts.circles} total={facts.circlesTotal} />)}
       {facts.unknownWaits > 0 && notice('unknownWaits', t('specs.configTables.jobs.unknownWaits', { count: facts.unknownWaits, names: formatNumber(facts.unknownWaits) }))}
       {facts.unreadTotal > 0 && notice('unread', t(unread.key, unread.values))}
+      {facts.passedOverTotal > 0 && notice('passedOver', t(passedOver.key, passedOver.values))}
     </>
   )
 }
