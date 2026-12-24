@@ -453,11 +453,16 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (tok.kind !== 'group') return page([], url)
       return page(subtree(tok.targetId).map((id) => groups.get(id)!).filter(Boolean).map((g) => ({ id: g.id, full_path: g.fullPath, path: g.fullPath.split('/').pop() })), url)
     }
+    /** The group named by its number or its URL-encoded path, as GitLab takes either; null when the token does not reach it. */
+    const groupOf = (part: string) => {
+      const wanted = decodeURIComponent(part).toLowerCase()
+      const g = [...groups.values()].find((x) => String(x.id) === wanted || x.fullPath.toLowerCase() === wanted)
+      return g && tok.kind === 'group' && subtree(tok.targetId).includes(g.id) ? g : null
+    }
     const groupPart = /^\/groups\/([^/]+)$/.exec(api)
     if (groupPart) {
-      const wanted = decodeURIComponent(groupPart[1]!).toLowerCase()
-      const g = [...groups.values()].find((x) => String(x.id) === wanted || x.fullPath.toLowerCase() === wanted)
-      return g && tok.kind === 'group' && subtree(tok.targetId).includes(g.id) ? json({ id: g.id, full_path: g.fullPath, path: g.fullPath.split('/').pop() }) : notFound('Group')
+      const g = groupOf(groupPart[1]!)
+      return g ? json({ id: g.id, full_path: g.fullPath, path: g.fullPath.split('/').pop() }) : notFound('Group')
     }
     if (api === '/projects') return page(reached(tok).filter((p) => !p.archived).map(projectJson), url)
     let m = /^\/projects\/([^/]+)$/.exec(api)
@@ -492,10 +497,11 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (!p || !reached(tok).includes(p)) return notFound()
       return m[2] !== undefined ? setStatusRoute(req, tok, p, decodeURIComponent(m[2])) : listStatusesRoute(req, url, p, decodeURIComponent(m[3]!))
     }
-    m = /^\/groups\/(\d+)\/projects$/.exec(api)
+    m = /^\/groups\/([^/]+)\/projects$/.exec(api)
     if (m) {
-      if (tok.kind !== 'group' || !subtree(tok.targetId).includes(Number(m[1]))) return notFound('Group')
-      const ids = new Set(url.searchParams.get('include_subgroups') === 'true' ? subtree(Number(m[1])) : [Number(m[1])])
+      const g = groupOf(m[1]!)
+      if (!g) return notFound('Group')
+      const ids = new Set(url.searchParams.get('include_subgroups') === 'true' ? subtree(g.id) : [g.id])
       const list = reached(tok).filter((p) => p.groupId !== null && ids.has(p.groupId) && (url.searchParams.get('archived') !== 'false' || !p.archived))
       return page(list.map(projectJson), url)
     }

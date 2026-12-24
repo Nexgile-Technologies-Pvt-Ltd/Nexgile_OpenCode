@@ -120,7 +120,7 @@ function serverCommandsOf(dataCenter: FakeBitbucketServer): Commands {
         const branch = (i.branch ?? repository.mainBranch) as string
         const before = repository.git.head(branch)
         const commit = repository.write(branch, need(i.files, 'files'), { message: i.message, from: i.from })
-        tell(repository, 'repo:refs_changed', { changes: [{ name: branch, before, after: commit }] })
+        tell(repository, 'repo:refs_changed', { changes: [{ name: `refs/heads/${branch}`, before, after: commit }] })
         for (const pr of repository.pullRequests) if (pr.source === branch && pr.state === 'OPEN') say(repository, 'pr:from_ref_updated', pr.id)
         return { commit }
       },
@@ -137,7 +137,7 @@ function serverCommandsOf(dataCenter: FakeBitbucketServer): Commands {
           const before = repository.git.head(target)
           if (!repository.merge(i.merge)) throw new BadCommand(`the pull request ${i.merge} has conflicts`)
           say(repository, 'pr:merged', i.merge)
-          tell(repository, 'repo:refs_changed', { changes: [{ name: target, before, after: repository.git.head(target) }] })
+          tell(repository, 'repo:refs_changed', { changes: [{ name: `refs/heads/${target}`, before, after: repository.git.head(target) }] })
         }
         if (i.decline) {
           repository.decline(known(i.decline).id)

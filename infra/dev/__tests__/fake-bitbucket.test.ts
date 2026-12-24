@@ -168,6 +168,8 @@ describe('the Data Center server', () => {
       expect(pullRequests).toMatchObject([{ id: opened, state: 'MERGED', head: commit, builds: [] }])
       for (let i = 0; i < 100 && heard.length < 4; i++) await Bun.sleep(20)
       expect(heard.map(h => [h.event, h.signed]).sort()).toEqual([['pr:merged', true], ['pr:opened', true], ['repo:refs_changed', true], ['repo:refs_changed', true]])
+      // a server names the whole reference, and the platform reads no other
+      expect(heard.filter(h => h.event === 'repo:refs_changed').map(h => h.body.changes[0].refId).sort()).toEqual(['refs/heads/main', 'refs/heads/work'])
       expect((await at('/projects/OPS/repos/tools/pull-requests/1', 'made-up-ops')).body).toMatchObject({ state: 'MERGED', title: 'Work' })
       expect((await own('/_dev/server_token', { token: 'x', kind: 'robot', target: 'A' })).body.error).toBe('kind is project, repository or person')
       await own('/_dev/server_token', { token: 'made-up-ops', revoke: true })
