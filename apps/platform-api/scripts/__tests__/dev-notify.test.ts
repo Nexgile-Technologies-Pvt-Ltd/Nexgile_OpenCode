@@ -4,9 +4,9 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
-import { NOTIFICATION_TYPES, type NotificationType } from '../../src/notifications/catalogue.ts'
+import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../src/notifications/catalogue.ts'
 import { defaultDevPayload, devNotifyTypes } from '../../src/notifications/dev-notify.ts'
-import { DevNotifyUsageError, parseDevNotifyArgs, runDevNotifyScript } from '../dev-notify.ts'
+import { devNotifyGrants, DevNotifyUsageError, parseDevNotifyArgs, runDevNotifyScript } from '../dev-notify.ts'
 
 const SCRIPT = resolve(import.meta.dir, '../dev-notify.ts')
 const PACKAGE = resolve(import.meta.dir, '../..')
@@ -69,6 +69,18 @@ describe('dev-notify types', () => {
       const parsed = NOTIFICATION_TYPES[type].payload.safeParse(defaultDevPayload(type, ctx))
       expect({ type, ok: parsed.success, issues: parsed.success ? [] : parsed.error.issues.map((i) => i.path.join('.')) }).toEqual({ type, ok: true, issues: [] })
     }
+  })
+})
+
+describe('who a notification of the script reaches', () => {
+  test('it can ask who may see what each type is about: a type it cannot ask about would reach nobody', () => {
+    const ctx = { workspace: { id: '00000000-0000-4000-8000-000000000001', name: 'Main' }, userId: '00000000-0000-4000-8000-000000000002', now: new Date('2026-12-01T12:00:00Z') }
+    const grants = devNotifyGrants()
+    const deaf = devNotifyTypes().filter((type) => {
+      const resource = notificationTypeSpec(type).resource
+      return resource !== undefined && !grants.get(resource.of(defaultDevPayload(type, ctx) as never, '00000000-0000-4000-8000-000000000003').type)
+    })
+    expect(deaf).toEqual([])
   })
 })
 

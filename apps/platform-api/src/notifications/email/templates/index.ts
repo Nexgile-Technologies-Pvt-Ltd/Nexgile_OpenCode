@@ -196,7 +196,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       subject,
       heading: subject,
       paragraphs: [{ key: `${P}.guest.project_added.body_${data.role}`, params: { ...params, date: plainDate(data.endsOn) } }],
-      action: { label: { key: `${P}.guest.project_added.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}` },
+      action: { label: { key: `${P}.guest.project_added.action`, params: { projectName: data.projectName } }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}` },
       reason: reason(ctx),
     }
   },
@@ -376,7 +376,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
     }
   },
   'sso.certificate_expiring': (data, ctx) => {
-    const params = { orgName: ctx.orgName, providerName: data.providerName, days: data.days, notAfter: data.notAfter.slice(0, 10), fingerprint: data.fingerprint }
+    const params = { orgName: ctx.orgName, providerName: data.providerName, days: data.days, notAfter: longDate(data.notAfter), fingerprint: data.fingerprint }
     const subject: Msg = { key: `${P}.sso.certificate_expiring.subject`, params }
     return {
       subject,
@@ -449,7 +449,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
     return {
       subject,
       heading: subject,
-      paragraphs: [{ key: `${P}.specs.suggestion.decided.body`, params: { count: data.count } }],
+      paragraphs: [...whichDocument(data, ctx), { key: `${P}.specs.suggestion.decided.body`, params: { count: data.count } }],
+      about: documentPlace(data, ctx),
       action: { label: { key: `${P}.specs.suggestion.action` }, href: specsDocumentPath(ctx, data) },
       reason: reason(ctx),
     }
@@ -460,7 +461,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
     return {
       subject,
       heading: subject,
-      paragraphs: [{ key: `${P}.specs.suggestion.proposed.${data.reason}.body` }],
+      paragraphs: [...whichDocument(data, ctx), { key: `${P}.specs.suggestion.proposed.${data.reason}.body` }],
+      about: documentPlace(data, ctx),
       action: { label: { key: `${P}.specs.suggestion.action` }, href: specsDocumentPath(ctx, data) },
       reason: reason(ctx),
     }
@@ -690,7 +692,7 @@ function recoveryEndedEmail(data: NotificationPayload<'specs.recovery_run.ended'
 
 /** RPL-9: a later date of a system that was switched off has come. Never what is kept or deleted. */
 function closingDueEmail(data: NotificationPayload<'specs.closing.due'>, ctx: RenderContext): EmailBody {
-  const params = { system: data.system, projectKey: data.projectKey, dueOn: data.dueOn }
+  const params = { system: data.system, projectKey: data.projectKey, dueOn: plainDate(data.dueOn) }
   const subject: Msg = { key: `${P}.specs.closing.due.subject.${data.kind}`, params }
   return {
     subject,
@@ -703,7 +705,7 @@ function closingDueEmail(data: NotificationPayload<'specs.closing.due'>, ctx: Re
 
 /** IMP-11: a plan to retire a feature waits for the recipient, was answered, or its day has come. Never the reason. */
 function featureRetirementEmail(data: NotificationPayload<'specs.feature_retirement.changed'>, ctx: RenderContext): EmailBody {
-  const params = { title: data.title, projectKey: data.projectKey, day: data.day }
+  const params = { title: data.title, projectKey: data.projectKey, day: plainDate(data.day) }
   const subject: Msg = { key: `${P}.specs.feature_retirement.changed.subject.${data.what}`, params }
   return {
     subject,
@@ -719,7 +721,7 @@ function openPointEmail(kind: 'assigned' | 'due' | 'overdue' | 'overdue_nobody' 
   const params = {
     pointKey: data.pointKey,
     projectKey: data.projectKey,
-    ...(about.dueOn ? { dueOn: about.dueOn, ...(about.ownerName ? { ownerName: about.ownerName } : {}) } : { actorName: about.actorName ?? String(ctx.t(`${P}.specs.open_point.someone`)) }),
+    ...(about.dueOn ? { dueOn: plainDate(about.dueOn), ...(about.ownerName ? { ownerName: about.ownerName } : {}) } : { actorName: about.actorName ?? String(ctx.t(`${P}.specs.open_point.someone`)) }),
   }
   const subject: Msg = { key: `${P}.specs.open_point.${kind}.subject`, params }
   return {
@@ -924,7 +926,7 @@ function testBugEmail(data: NotificationPayload<'specs.test_bug.assigned'>, ctx:
 
 /** DSI-2: the rule's number, the project's key and the last day; the reason and the rule's words are on the page. */
 function standardExceptionEmail(kind: 'exception_requested' | 'exception_approved' | 'exception_rejected' | 'exception_ending', data: NotificationPayload<'specs.standards.exception_requested'>, ctx: RenderContext): EmailBody {
-  const params = { projectKey: data.projectKey, ruleNumber: data.ruleNumber, until: data.until }
+  const params = { projectKey: data.projectKey, ruleNumber: data.ruleNumber, until: plainDate(data.until) }
   const subject: Msg = { key: `${P}.specs.standards.${kind}.subject`, params }
   // the rule's owner decides on the organisation's page: they may have no role on the project
   const page = kind === 'exception_requested' ? `${orgPath(ctx)}/specs/standards` : `${orgPath(ctx)}/specs/${enc(data.projectKey)}/settings/standards`
@@ -1080,6 +1082,18 @@ function securityFindingEmail(kind: 'reported' | 'shared', data: NotificationPay
 const whyDeputy = (data: { standsInFor?: string | null }, ctx: RenderContext): Msg[] =>
   data.standsInFor === undefined ? [] : [{ key: `${P}.specs.deputy.why`, params: { name: data.standsInFor ?? String(ctx.t(`${P}.specs.deputy.somebody`)) } }]
 
+/** What a document's email names it by: its file, its spec and its project. Null for one without a spec, and for a guest (SGN-2). */
+function documentPlace(data: { projectKey: string; specSlug: string | null; documentKind: string; fileName?: string | undefined }, ctx: RenderContext): Msg | null {
+  if (data.specSlug === null || ctx.guest) return null
+  return { key: `${P}.specs.document.place`, params: { file: data.fileName ?? `${data.documentKind}.md`, spec: data.specSlug, projectKey: data.projectKey } }
+}
+
+/** A line that says which document it is: many specs have a requirements.md. */
+function whichDocument(data: Parameters<typeof documentPlace>[0], ctx: RenderContext): Msg[] {
+  const place = documentPlace(data, ctx)
+  return place ? [{ key: `${P}.specs.document.which`, params: place.params ?? {} }] : []
+}
+
 /**
  * SPC-07: a review request, an approved phase, a reopened phase: who acted and which document (the file name of the
  * phase), with the link to the document; SGN-1's of approval steps also the step's name. Never a note or a reason.
@@ -1094,7 +1108,8 @@ function phaseEmail(
   return {
     subject,
     heading: subject,
-    paragraphs: [...whyDeputy(data, ctx), { key: `${P}.specs.${kind}.body`, params }],
+    paragraphs: [...whyDeputy(data, ctx), { key: `${P}.specs.${kind}.body`, params }, ...whichDocument(data, ctx)],
+    about: documentPlace(data, ctx),
     action: { label: { key: `${P}.specs.phase.action` }, href: specsDocumentPath(ctx, data) },
     reason: reason(ctx),
   }
@@ -1117,6 +1132,7 @@ function commentEmail(kind: 'mentioned' | 'replied' | 'resolved', data: Notifica
     subject,
     heading: subject,
     paragraphs: [body],
+    about: documentPlace(data, ctx),
     action: { label: { key: `${P}.specs.comment.action` }, href: threadLinkable(data) ? `${specsDocumentPath(ctx, data)}?thread=${enc(data.threadId)}` : specsDocumentPath(ctx, data) },
     reason: reason(ctx),
   }
@@ -1150,7 +1166,9 @@ export function renderDigest(items: DigestItem[], given: RenderContext): Rendere
   const ctx = inSpaceWording(given)
   const lines = items.slice(0, DIGEST_MAX_ITEMS).map((i) => {
     const payload = NOTIFICATION_TYPES[i.type].payload.parse(i.data)
-    return (templateFor(i.type) as EmailTemplate<NotificationType>)(payload as never, ctx).subject
+    const { subject, about } = (templateFor(i.type) as EmailTemplate<NotificationType>)(payload as never, ctx)
+    // five times "Dana accepted your suggestion" says nothing without where
+    return about ? { key: `${P}.digest.item`, params: { subject: String(ctx.t(subject.key, subject.params ?? {})), about: String(ctx.t(about.key, about.params ?? {})) } } : subject
   })
   const rest = items.length - lines.length
   const subject: Msg = { key: `${P}.digest.subject`, params: { count: items.length, orgName: ctx.orgName } }

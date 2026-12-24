@@ -370,6 +370,8 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
       }
     }
     const carried = items.slice(1).map((i) => i.row.id)
+    // oldest first: the statement that takes them answers in no order (ids are UUIDv7, so in the order they were made)
+    items.sort((a, b) => (a.row.id < b.row.id ? -1 : 1))
     const template = items.length > 1 ? 'digest' : type
     const links = unsubscribeLinks(row, type, items.length > 1, now)
 

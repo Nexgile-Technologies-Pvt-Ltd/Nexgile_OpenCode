@@ -343,13 +343,15 @@ describe('digests and limits', () => {
       w.clock.now += 20_000
     }
     expect((await run()).claimed).toBe(0) // the first waits 10 minutes
+    // the table holds its rows in no order: these were written again last to first
+    for (const row of (await outbox()).reverse()) await w.t.admin`update email_outbox set attempts = attempts where id = ${row.id}`
     minutes(2)
     expect((await run()).sent).toBe(1)
     expect(provider.messages).toHaveLength(1)
     const msg = provider.messages[0]!
     expect(msg.subject).toBe(`25 updates in ${ctx.orgA.name}`)
     expect(msg.headers['X-Nexgile-Notification']).toBe('digest')
-    expect(msg.text).toContain('- A thread finished: Task 1')
+    expect(msg.text.split('\n').filter((line) => line.startsWith('- '))).toEqual(Array.from({ length: 20 }, (_, i) => `- A thread finished: Task ${i + 1}`))
     expect(msg.text).toContain('and 5 more')
     const rows = await outbox()
     expect(rows.every((r) => r.status === 'sent' && r.provider_message_id === 'memory:1' && r.data === null)).toBe(true)

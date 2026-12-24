@@ -12,12 +12,31 @@
  */
 import { ConfigError, loadConfig } from '../src/config.ts'
 import { connectDatabase } from '../src/database.ts'
-import { dbAuthorizer } from '../src/authz/authorize.ts'
+import { registerAutomationResolvers } from '../src/automations/authz.ts'
+import { dbAuthorizer, ResourceGrantRegistry } from '../src/authz/authorize.ts'
+import { registerKnowledgeResolvers } from '../src/knowledge/authz.ts'
+import { workspaceGrantResolver } from '../src/modules/runners/access.ts'
 import { isNotificationType, type NotificationType } from '../src/notifications/catalogue.ts'
 import { DEV_NOTIFY_REFUSED, devNotify, devNotifyTypes } from '../src/notifications/dev-notify.ts'
 import { createNotifier } from '../src/notifications/notify.ts'
-// Registers the `workspace` grant resolver: thread notifications go only to people who may open the workspace.
-import '../src/modules/runners/access.ts'
+import { registerSpecsResolvers } from '../src/specs/authz.ts'
+import { registerFindingResolver } from '../src/specs/finding-access.ts'
+import { registerTestsResolvers } from '../src/testing/authz.ts'
+
+/**
+ * Who may see what a notification is about, as the service asks it: a thread's goes only to people who may open the
+ * workspace, a document's to those who may read it. A type whose resource has no resolver here would reach nobody.
+ */
+export function devNotifyGrants(): ResourceGrantRegistry {
+  const grants = new ResourceGrantRegistry()
+  grants.register(workspaceGrantResolver)
+  registerSpecsResolvers(grants)
+  registerFindingResolver(grants)
+  registerKnowledgeResolvers(grants)
+  registerTestsResolvers(grants)
+  registerAutomationResolvers(grants)
+  return grants
+}
 
 export const DEV_NOTIFY_USAGE = `Usage (from apps/platform-api):
   bun scripts/dev-notify.ts --org <orgId or slug> --user <email> --type <type> [--data <json>]
@@ -117,7 +136,7 @@ export async function runDevNotifyScript(
     const now = options.now ?? (() => new Date())
     // Only the invitation is sensitive, and the script refuses it: nothing here is encrypted.
     const notifier = createNotifier({
-      authorizer: dbAuthorizer(db),
+      authorizer: dbAuthorizer(db, { grants: devNotifyGrants() }),
       encryptForOrg: () => Promise.reject(new Error('dev-notify: no notification this script sends is encrypted')),
       now: () => now().getTime(),
     })

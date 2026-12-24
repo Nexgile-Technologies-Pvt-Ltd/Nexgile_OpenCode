@@ -223,9 +223,11 @@ writes `.data/email-preview/<type>.html` and `.txt` (and `digest.*`) with sample
 
 ### Digests
 
-A batched type (`member.joined`, `thread.finished`, `thread.turn_finished`) waits 10 minutes in the outbox. When the
+A batched type (`member.joined`, `thread.finished`, `thread.turn_finished`, `specs.comment.replied`,
+`specs.suggestion.decided`, `specs.suggestion.proposed`) waits 10 minutes in the outbox. When the
 first of a person's batched rows in an organisation is due, every pending batched row of that person and organisation
-goes out with it as one email: the first 20 (oldest first) listed by their subjects, then "and N more", and a link
+goes out with it as one email: the first 20 (oldest first) listed by their subjects, with the document where one is
+about a document, then "and N more", and a link
 to the inbox.
 The other rows end `sent` with `sent_with` set to the row that carried them.
 

@@ -169,6 +169,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   }
   digest([{ type: 'thread.finished', data: SAMPLE_PAYLOADS['thread.finished'] }], ctx)
   digest(Array.from({ length: 25 }, () => ({ type: 'thread.finished' as const, data: SAMPLE_PAYLOADS['thread.finished'] })), ctx)
+  digest([{ type: 'specs.comment.replied', data: SAMPLE_PAYLOADS['specs.comment.replied'] }], ctx)
   return out
 }
 
@@ -241,6 +242,26 @@ describe('every type', () => {
       .map((k) => k.replace(/_(one|other)$/, '').replace(/_personalSpace$/, ''))
       .filter((k) => !keys.has(k))
     expect(unused).toEqual([])
+  })
+
+  test('no email shows a placeholder that nobody filled in, or a day as a computer writes it', () => {
+    const { ctx } = ctxRecording()
+    for (const { type, email } of renderEveryBranch(ctx)) {
+      const said = `${email.subject}\n${email.text}`.replace(/https?:\S+/g, '')
+      expect([type, said.match(/\{\{.*?\}\}|(?<![\w-])\d{4}-\d{2}-\d{2}(?![\w-])/g)]).toEqual([type, null])
+    }
+  })
+
+  test('an email about a document says of which spec, and so does its line in a digest; a guest reads neither', () => {
+    const { ctx } = ctxRecording()
+    const types = TYPES.filter((type) => type.startsWith('specs.') && 'documentKind' in SAMPLE_PAYLOADS[type])
+    expect(types.length).toBeGreaterThan(10)
+    for (const type of types) {
+      const data = SAMPLE_PAYLOADS[type]
+      expect([type, renderEmail(type, data, ctx).text.includes('requirements.md of the spec sign-in-links in NEX')]).toEqual([type, true])
+      expect([type, renderDigest([{ type, data }], ctx).text.includes('(requirements.md of sign-in-links in NEX)')]).toEqual([type, true])
+      for (const email of [renderEmail(type, data, { ...ctx, guest: true }), renderDigest([{ type, data }], { ...ctx, guest: true })]) expect([type, /sign-in-links|NEX/.test(email.text)]).toEqual([type, false])
+    }
   })
 
   test('no remote image, no tracking pixel; every link stays on PLATFORM_PUBLIC_URL; the text part has the main link', () => {

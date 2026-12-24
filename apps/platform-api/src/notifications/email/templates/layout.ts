@@ -47,6 +47,8 @@ export interface EmailBody {
   subject: Msg
   heading: Msg
   paragraphs: Msg[]
+  /** What it is about, for a digest's line, where the subject alone does not say it. */
+  about?: Msg | null
   /** A digest's lines. */
   items?: Msg[]
   /** "and N more" under the items. */

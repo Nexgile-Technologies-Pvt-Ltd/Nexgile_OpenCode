@@ -10,6 +10,8 @@ import { API_TOKEN_SCOPES, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES } from '@n
 import { descriptionKeyOf, detailOf, isEmailOnly, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
 
 const en = JSON.parse(readFileSync(join(import.meta.dir, '../../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
+/** The payload that platform-api renders the sample email of each type with. */
+const { SAMPLE_PAYLOADS } = (await import(join(import.meta.dir, '../../../../platform-api/src/notifications/email/templates/samples.ts'))) as { SAMPLE_PAYLOADS: Record<string, unknown> }
 
 describe('the catalogue and its words', () => {
   test('every type has web.notifications.types.<type>.title and .description', () => {
@@ -103,6 +105,22 @@ describe('linesOf', () => {
     const { subject, detail } = linesOf({ type, payload }, { somebody: 'somebody', locale: 'en' })
     return [subject, detail?.key.replace('web.notifications.', '') ?? null, detail?.values ?? null]
   }
+
+  test('every type says what it is about, except the ones about the space itself, which the row names', () => {
+    const alone = ['guest.questions', 'invitation.received', 'guest.invitation_received', 'org.deletion_scheduled', 'org.suspended', 'privacy.breach_notice']
+    const silent = NOTIFICATION_TYPES_PUBLIC.map(info => info.type).filter(type => {
+      const { subject, detail } = linesOf({ type, payload: SAMPLE_PAYLOADS[type] }, { somebody: 'somebody', locale: 'en' })
+      return !subject && !detail
+    })
+    expect(silent.sort()).toEqual(alone.sort())
+  })
+
+  test('which limit of the plan is near, and how near', () => {
+    expect(said('quota.warning', { limitKey: 'runner.seconds.monthly', threshold: '80', percent: 83 })).toEqual([null, 'inbox.quota.runner', { percent: 83 }])
+    expect(said('quota.warning', { limitKey: 'ai.cost_estimate_microusd.monthly', threshold: '100', percent: 100 })).toEqual([null, 'inbox.quota.ai', { percent: 100 }])
+    expect(said('quota.warning', { limitKey: 'toString', percent: 80 })).toEqual([null, null, null])
+    for (const key of ['ai', 'runner']) expect(en[`web.notifications.inbox.quota.${key}`]).toContain('{{percent}}%')
+  })
 
   test('an item says which thing it is about', () => {
     expect(said('specs.work_item.assigned', { projectKey: 'PAY', itemKey: 'PAY-12' })).toEqual(['PAY-12', null, null])

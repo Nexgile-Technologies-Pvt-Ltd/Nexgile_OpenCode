@@ -176,10 +176,16 @@ const exceptionDetail = (kind: string) => (payload: Record<string, unknown>, { l
   return ruleNumber ? { key: `${EMAIL}.specs.standards.${kind}.subject`, values: { ruleNumber, projectKey: textOf(payload, 'projectKey') ?? '', until: day(payload.until, locale) } } : null
 }
 
+const QUOTA_KEYS: Readonly<Record<string, string>> = {
+  'ai.cost_estimate_microusd.monthly': 'web.notifications.inbox.quota.ai',
+  'runner.seconds.monthly': 'web.notifications.inbox.quota.runner',
+}
+
 const HANDOVER_KINDS: ReadonlySet<unknown> = new Set(['passed', 'asked', 'declined'])
 
 /** Items whose payload has a number or a person and neither a name nor a key: their title alone does not say what happened. */
 const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words: { somebody: string; locale: string }) => NotificationDetail | null>> = {
+  'quota.warning': ({ limitKey, percent }) => typeof percent === 'number' && typeof limitKey === 'string' && Object.hasOwn(QUOTA_KEYS, limitKey) ? { key: QUOTA_KEYS[limitKey]!, values: { percent } } : null,
   'handover.left': (payload, { somebody }) => typeof payload.count === 'number' ? { key: `${EMAIL}.handover.left.subject`, values: { count: payload.count, name: personName(payload.personName, somebody) } } : null,
   'handover.passed_on': (payload, { somebody }) => HANDOVER_KINDS.has(payload.kind) && typeof payload.count === 'number'
     ? { key: `${EMAIL}.handover.${String(payload.kind)}.subject`, values: { count: payload.count, actorName: personName(payload.actorName, somebody) } }
