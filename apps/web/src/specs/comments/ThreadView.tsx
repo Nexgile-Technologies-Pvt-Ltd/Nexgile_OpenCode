@@ -41,6 +41,10 @@ export interface ThreadViewProps {
   /** The sentence of the last failure (an i18n key), shown with Retry. */
   error: string | null
   errorValues?: Record<string, string | number> | undefined
+  /** SPC-17: the files that did not go onto the reply, each with its own sentence (instead of `error`'s). */
+  errorFiles?: readonly { name: string; key: string }[] | undefined
+  /** Trying again can help (true when absent): a file of a kind that a comment does not take is refused each time. */
+  errorRetry?: boolean | undefined
   copied: boolean
   mac?: boolean
   /** Files may be attached to a reply (SPC-17); not on a document shared with the person (EDT-7). True when absent. */
@@ -294,10 +298,20 @@ export function ThreadView(props: ThreadViewProps) {
         <div data-comment-error={props.error}>
           <Notice>
             <span className="flex flex-col items-start gap-1.5">
-              <span>{t(props.error, props.errorValues)}</span>
-              <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onRetry} disabled={props.busy} data-comment-retry="">
-                {t('specs.comments.panel.retry')}
-              </SecondaryButton>
+              {props.errorFiles && props.errorFiles.length > 0 ? (
+                props.errorFiles.map((f, i) => (
+                  <span key={`${i}-${f.name}`} className="min-w-0 max-w-full break-words" data-comment-file-error={f.key}>
+                    {t('specs.comments.attachments.notAttached', { name: f.name, reason: t(f.key) })}
+                  </span>
+                ))
+              ) : (
+                <span>{t(props.error, props.errorValues)}</span>
+              )}
+              {props.errorRetry !== false && (
+                <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onRetry} disabled={props.busy} data-comment-retry="">
+                  {t('specs.comments.panel.retry')}
+                </SecondaryButton>
+              )}
             </span>
           </Notice>
         </div>

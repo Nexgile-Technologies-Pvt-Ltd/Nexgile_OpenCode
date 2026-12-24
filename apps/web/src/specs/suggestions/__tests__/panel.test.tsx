@@ -183,6 +183,17 @@ describe('the pending list', () => {
     expect(textOf(readOnly)).toContain('5 pending suggestions')
   })
 
+  test('Take back on their own suggestions, for a person who may only suggest', () => {
+    const mine = { me: record(1).authorUserId, onWithdraw: () => undefined }
+    const commenter = items(render(<SuggestionsPanelView {...props({ canDecide: false, ...mine })} />))
+    expect(commenter.get(id(1))!).toContain('data-suggestion-withdraw')
+    expect(commenter.get(id(1))!).toMatch(/aria-label="Take back your suggestion: [^"]+"/)
+    // never another person's; somebody who decides rejects their own; a Viewer has nothing to press
+    expect(commenter.get(id(2))!).not.toContain('data-suggestion-withdraw')
+    expect(render(<SuggestionsPanelView {...props(mine)} />)).not.toContain('data-suggestion-withdraw')
+    expect(render(<SuggestionsPanelView {...props({ canDecide: false, me: mine.me })} />)).not.toContain('data-suggestion-withdraw')
+  })
+
   test('empty, loading, and one pending', () => {
     expect(textOf(render(<SuggestionsPanelView {...props({ pending: [] })} />))).toContain('No pending suggestions.')
     expect(textOf(render(<SuggestionsPanelView {...props({ pending: [], status: 'loading' })} />))).toContain('Loading suggestions…')

@@ -55,6 +55,8 @@ describe('the status line', () => {
 
   test('the reasons a document is read-only', () => {
     expect(readOnlyReasonKey('role')).toBe('specs.editor.readOnly.role')
+    // a Commenter reads what they may do, and never that they may only read
+    expect(readOnlyReasonKey('role', true)).toBe('specs.editor.readOnly.roleSuggests')
     expect(readOnlyReasonKey('locked')).toBe('specs.editor.readOnly.locked')
     expect(readOnlyReasonKey('rights_changed')).toBe('specs.editor.readOnly.rightsChanged')
     expect(readOnlyReasonKey('feature_disabled')).toBeNull()

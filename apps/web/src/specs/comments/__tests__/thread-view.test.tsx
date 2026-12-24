@@ -163,6 +163,20 @@ describe('a thread', () => {
     expect(render(createElement(ThreadView, props({ thread: th, copied: true })))).toContain('Link copied')
   })
 
+  test('each file that did not go onto the reply is named with its own reason; Retry only where it can help', () => {
+    const files = [
+      { name: 'secret.html', key: 'specs.editor.attachments.typeNotAllowed' },
+      { name: 'big.png', key: 'specs.editor.attachments.tooLarge' },
+    ]
+    const refused = render(createElement(ThreadView, props({ error: files[0]!.key, errorFiles: files, errorRetry: false })))
+    expect(textOf(refused)).toContain("secret.html: This file can't be attached")
+    expect(textOf(refused)).toContain('big.png: ')
+    expect(refused).not.toContain('data-comment-retry')
+    // the network failed: a second try can help
+    expect(render(createElement(ThreadView, props({ error: files[0]!.key, errorFiles: files, errorRetry: true })))).toContain('data-comment-retry')
+    expect(render(createElement(ThreadView, props({ error: 'specs.comments.errors.notLoaded' })))).toContain('data-comment-retry')
+  })
+
   test('the author may edit (within 7 days) and delete their own comment and resolve their thread; others may only reply', () => {
     const own = render(createElement(ThreadView, props()))
     expect(own).toContain('data-comment-edit=""')

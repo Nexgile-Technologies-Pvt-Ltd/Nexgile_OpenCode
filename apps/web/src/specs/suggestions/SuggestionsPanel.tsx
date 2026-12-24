@@ -128,6 +128,9 @@ export interface SuggestionsPanelViewProps {
   /** SYNC-4: false while `specs.suggestion_answers` is off: accepting then leaves the comment open, and the card says so. */
   answersOn?: boolean
   onDecide(id: string, decision: Decision): void
+  /** The person signed in: who may only suggest takes their own suggestion back (whoever decides rejects it instead). */
+  me?: string | null
+  onWithdraw?(id: string): void
   /** A bulk decision on what the panel shows (`shownIds`: the ids listed, which a drift check's decision names). */
   onBulk(decision: Decision, shownIds: readonly string[]): void
   onConfirm(decision: Decision | null): void
@@ -249,6 +252,13 @@ function PendingItem({ record, props }: { record: Suggestion; props: Suggestions
           </SecondaryButton>
           <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} aria-label={t('specs.suggestions.panel.rejectOne', { name: author })} onClick={() => (props.lockedFile && props.onReopen ? props.onReopen({ id: record.id, decision: 'reject' }) : props.onDecide(record.id, 'reject'))} data-suggestion-reject="">
             {t('specs.suggestions.panel.reject')}
+          </SecondaryButton>
+        </div>
+      )}
+      {!props.canDecide && props.onWithdraw && record.authorUserId !== null && record.authorUserId === props.me && (
+        <div className="flex">
+          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} aria-label={t('specs.suggestions.panel.withdrawOne', { text: shortText(record.afterText || record.beforeText) })} onClick={() => props.onWithdraw?.(record.id)} data-suggestion-withdraw="">
+            {t('specs.suggestions.panel.withdraw')}
           </SecondaryButton>
         </div>
       )}
@@ -631,6 +641,16 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
     [client, ctx.orgId, run],
   )
 
+  const withdraw = useCallback(
+    (id: string) => {
+      void run(async () => {
+        await client.call('specs.suggestions.withdraw', { params: { orgId: ctx.orgId, suggestionId: id } })
+        if (alive.current) setOutcome([{ key: 'specs.suggestions.panel.withdrew', values: {} }])
+      }, [id])
+    },
+    [client, ctx.orgId, run],
+  )
+
   const decideAll = useCallback(
     (decision: Decision, shownIds: readonly string[]) => {
       setConfirming(null)
@@ -687,6 +707,8 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
       proposed={proposed}
       pathname={pathname}
       onDecide={decideOne}
+      me={me}
+      onWithdraw={ctx.allowed.includes('document.suggest') ? withdraw : undefined}
       onBulk={decideAll}
       onConfirm={setConfirming}
       onRetry={() => error?.retry()}

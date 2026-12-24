@@ -9,7 +9,7 @@ import { ySyncPlugin } from '@tiptap/y-tiptap'
 import { SPEC_COLLAB_FIELD, specSchema, yjsAdapter, type CollabDoc, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { SpecCommentThread } from '@nexgile/platform-client'
 import { fakeEditor } from '../../suggestions/__tests__/fake-editor'
-import { commentDecorations, commentHighlightsKey, installCommentHighlights, isNewCommentShortcut, nextOnTheLine, placeThreads, selectionAnchor, type RangeAnchor } from '../CommentHighlights'
+import { commentDecorations, markerLabel, commentHighlightsKey, installCommentHighlights, isNewCommentShortcut, nextOnTheLine, placeThreads, selectionAnchor, type RangeAnchor } from '../CommentHighlights'
 import { createCommentStore } from '../store'
 import { t, thread } from './fixtures'
 
@@ -85,7 +85,8 @@ describe('which threads are highlighted, and where', () => {
     const markers = all.filter((d) => d.from === d.to)
     expect(markers.map((d) => d.from)).toEqual([placed.get(a.id)!.from, placed.get(b.id)!.from])
     expect(markers.map((d) => d.spec.key)).toEqual([`comment-marker-${a.id}-a-2`, `comment-marker-${b.id}-i-0`])
-    expect(t('specs.comments.highlight.label', { name: 'Ana Silva', count: 2 })).toBe('Comment by Ana Silva and 2 more. Open the thread.')
+    // two comments: the first one's author and one more
+    expect([a, b, { ...a, comments: a.comments.slice(0, 1) }].map((x) => markerLabel(x, t))).toEqual(['Comment by Ana Silva and 1 more. Open the thread.', 'Comment. Open the thread.', 'Comment by Ana Silva. Open the thread.'])
   })
 
   test('while text is typed before and inside it, the highlight keeps covering the same words; deleted words drop it', () => {

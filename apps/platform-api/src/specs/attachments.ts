@@ -514,6 +514,8 @@ async function recordAttachment(
     objectId: a.id,
     ...(specId ? { specId } : {}),
     ...(a.documentId ? { documentId: a.documentId } : {}),
+    // a file of a comment is attached after the comment was posted: pages with the thread open read it again
+    ...(a.targetType === 'comment' ? { eventType: 'comment.changed' } : {}),
     source: actor.source,
     actorUserId: actor.userId,
     data: { project_id: a.projectId, attachment_id: a.id, target_type: a.targetType, target_id: a.targetId, content_type: a.contentType, size_bytes: a.sizeBytes },

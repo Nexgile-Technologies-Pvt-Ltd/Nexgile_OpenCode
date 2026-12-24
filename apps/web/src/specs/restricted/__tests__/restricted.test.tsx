@@ -34,6 +34,9 @@ describe('what a text rests on', () => {
     expect(says({}, 'list')).toBe('This text comes from a file that 5 of the 23 people who may open the list may read.')
     expect(says({ label: 'Confidential' })).toEndWith('Strictest label: Confidential.')
     expect(says({ limited: false, readers: null, label: 'Confidential' })).toBe('This text rests on a file with a confidentiality label. Strictest label: Confidential.')
+    // the file's source tells nobody, or the file is gone
+    expect(says({ readers: 0 })).toBe('This text rests on a file that nobody here may read now.')
+    expect(says({ files: 2, readers: 0 })).toBe('This text rests on 2 files. Nobody here may read all of them now.')
     // who may read is not known (a source that is gone), and nothing holds any more
     expect(says({ readers: null })).toBe('This text rests on a source that not everybody may read.')
     expect(says({ limited: false, readers: null })).toBe('Everybody may read the files by now.')

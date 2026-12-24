@@ -39,13 +39,18 @@ export function placeThreads(threads: readonly SpecCommentThread[], doc: ProseMi
   return out
 }
 
+/** What a marker's button says: who began the thread, and how many comments follow. */
+export function markerLabel(thread: SpecCommentThread | undefined, t: Translate): string {
+  const first = thread?.comments[0]
+  return first ? t('specs.comments.highlight.label', { name: commentAuthor(first, t), count: thread.comments.length, more: thread.comments.length - 1 }) : t('specs.comments.highlight.labelNoName')
+}
+
 /** The highlight and marker of each placed thread; `active` is the open one. */
 export function commentDecorations(doc: ProseMirrorNode, placed: Placement, threads: ReadonlyMap<string, SpecCommentThread>, active: string | null, t: Translate, onOpen: (id: string) => void): DecorationSet {
   const decos: Decoration[] = []
   for (const [id, r] of placed) {
     const thread = threads.get(id)
-    const first = thread?.comments[0]
-    const label = first ? t('specs.comments.highlight.label', { name: commentAuthor(first, t), count: thread!.comments.length }) : t('specs.comments.highlight.labelNoName')
+    const label = markerLabel(thread, t)
     decos.push(
       Decoration.inline(r.from, r.to, {
         class: id === active ? 'spec-comment-range spec-comment-range-active' : 'spec-comment-range',

@@ -497,6 +497,10 @@ describe('comments and work items', () => {
       [b.id, 'image/jpeg', 1170, 2532, attachmentUrl(A, b.id)],
     ])
     expect((await read(P.viewer, b.id)).status).toBe(302)
+    // the files come after the comment: an open thread reads again on `comment.changed` of its document
+    const events = await w.t.admin<{ type: string | null; document: string | null }[]>`
+      select event_type as type, document_id as document from spec_activity where object_type = 'spec_attachment' and object_id in (${a.id}, ${b.id})`
+    expect(events.map((e) => ({ ...e }))).toEqual([{ type: 'comment.changed', document: docs.requirements! }, { type: 'comment.changed', document: docs.requirements! }])
 
     const theirs = await newComment(P.editor, docs.requirements!, 'Which phone?')
     expect(errorOf(await create(P.commenter, { type: 'comment', id: theirs }, image()))).toEqual([403, 'forbidden'])

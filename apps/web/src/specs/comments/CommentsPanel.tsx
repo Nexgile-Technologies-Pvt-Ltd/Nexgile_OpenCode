@@ -184,7 +184,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const listed = useMentionPeople(client, ctx.orgId, ctx.mentionPeople ?? (ctx.shared ? null : { projectId: ctx.projectId, documentId: ctx.documentId }))
   const [filter, setFilter] = useState<CommentFilter>('open')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<{ key: string; values?: Record<string, string | number>; retry: () => void } | null>(null)
+  const [error, setError] = useState<{ key: string; values?: Record<string, string | number>; files?: { name: string; key: string }[]; retryable?: boolean; retry: () => void } | null>(null)
   const [copied, setCopied] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const [fromWord, setFromWord] = useState(false)
@@ -256,7 +256,15 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
     const thread = store.get(threadId)
     if (thread && ready.length > 0) store.upsert(withAttachments(thread, commentId, ready))
     const first = failed[0]
-    if (first) setError({ key: attachmentFailureKey(first.error.reason), retry: () => void attachFiles(threadId, commentId, failed.map((f) => f.file as File)) })
+    if (!first) return
+    // each file with its own reason; only what a second try can bring through is sent again
+    const again = failed.filter((f) => f.error.retryable)
+    setError({
+      key: attachmentFailureKey(first.error.reason),
+      files: failed.map((f) => ({ name: f.file.name, key: attachmentFailureKey(f.error.reason) })),
+      retryable: again.length > 0,
+      retry: () => void attachFiles(threadId, commentId, again.map((f) => f.file as File)),
+    })
   }
 
   /** TRC-5: an answer becomes a source of the requirement that was asked about. */
@@ -284,6 +292,8 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         busy,
         error: error?.key ?? null,
         errorValues: error?.values,
+        errorFiles: error?.files,
+        errorRetry: error?.retryable,
         copied,
         mac: isMac,
         onReply: async (body, reopen, files) => {

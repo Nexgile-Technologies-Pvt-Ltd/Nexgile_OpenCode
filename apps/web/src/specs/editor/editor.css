@@ -198,6 +198,8 @@
   background: var(--accent-solid);
   pointer-events: none;
 }
+/* In a list the item's number or bullet stands where the bar would: the bar goes left of it (the list's own 1.5rem) */
+.spec-editor .spec-editor-content :is(ol, ul):not([data-type]) > li > .spec-suggest-block::before { inset-inline-start: -2.25rem; }
 
 /* A draft of someone who may only suggest, until the server has applied it */
 .spec-editor .spec-suggest-draft-delete {
@@ -327,6 +329,7 @@
 }
 .spec-editor .spec-text-block .spec-comment-marker,
 .spec-editor .spec-suggest-block .spec-comment-marker { inset-inline-start: -1.4rem; }
+.spec-editor .spec-editor-content :is(ol, ul):not([data-type]) > li > .spec-suggest-block .spec-comment-marker { inset-inline-start: -2.9rem; }
 
 /*
  * DSI-1: the text of an API contract with its line gutter (nodes/SourceBlockView.ts). Lines do not wrap: the block

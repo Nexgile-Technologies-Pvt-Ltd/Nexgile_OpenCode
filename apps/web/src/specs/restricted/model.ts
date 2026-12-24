@@ -31,6 +31,8 @@ export function restsOn(sources: RestrictedSources, audience: Audience, t: Trans
     ? t('specs.restricted.says.labelled', { count, n: n(count) })
     : readers === null
       ? t('specs.restricted.says.closed', { count, n: n(count) })
+      // its source can say nobody who may read it, or the file is gone
+      : readers === 0 ? t('specs.restricted.says.nobody', { count, n: n(count) })
       : t(LIMITED[audience], { count, n: n(count), readers: n(readers), people: n(people) })
   return sources.label === null ? [first] : [first, t('specs.restricted.says.strictest', { label: sources.label })]
 }

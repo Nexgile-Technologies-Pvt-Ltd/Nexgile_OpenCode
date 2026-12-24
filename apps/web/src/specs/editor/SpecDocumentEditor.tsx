@@ -243,7 +243,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   }, [chooseMode, mac, usable])
 
   const withheld = editingWithheldBecause(facts)
-  const reasonKey = withheld === 'locked' ? 'specs.editor.readOnly.locked' : withheld === 'rights' ? 'specs.editor.readOnly.rightsChanged' : withheld === 'featureOff' ? null : collab.status === 'read-only' ? readOnlyReasonKey(collab.readOnlyReason) : null
+  const reasonKey = withheld === 'locked' ? 'specs.editor.readOnly.locked' : withheld === 'rights' ? 'specs.editor.readOnly.rightsChanged' : withheld === 'featureOff' ? null : collab.status === 'read-only' ? readOnlyReasonKey(collab.readOnlyReason, usable.includes('suggesting')) : null
   // the notice of a record says it already
   const shownReason = mode === 'editing' || record ? null : reasonKey
 
