@@ -204,6 +204,7 @@ export async function storeFrame(tx: OrgTx, frameId: string, read: { content: Fr
 
   if (read === 'gone') {
     await tx.named('specs.figma.frame_gone')`update figma_frames set state = 'gone', read_at = ${now} where org_id = ${tx.orgId} and id = ${frameId}`
+    await noPictureComes(tx, frameId, null)
     const gone = sources.filter((s) => s.state !== 'gone').map((s) => s.id)
     out.gone = gone.length
     if (gone.length > 0) {
@@ -222,6 +223,11 @@ export async function storeFrame(tx: OrgTx, frameId: string, read: { content: Fr
     const { width, height } = sizeOf(read.content)
     await tx.named('specs.figma.version_new')`
       insert into figma_frame_versions (frame_id, version, org_id, content, width, height, read_at) values (${frameId}, ${version}, ${tx.orgId}, ${JSON.stringify(read.content)}::text::jsonb, ${width}, ${height}, ${now})`
+    await noPictureComes(tx, frameId, version)
+  } else if (frame.state === 'gone') {
+    // it is there again as it was: a picture that did not come before it was deleted can be made now
+    await tx.named('specs.figma.picture_again')`
+      update figma_frame_versions set picture = 'waiting' where org_id = ${tx.orgId} and frame_id = ${frameId} and version = ${version} and picture = 'none'`
   }
   await tx.named('specs.figma.frame_here')`
     update figma_frames set state = 'here', version = ${version}, name = ${read.content.name}, ready = ${read.ready}, read_at = ${now} where org_id = ${tx.orgId} and id = ${frameId}`
@@ -261,6 +267,12 @@ async function dropOldVersions(tx: OrgTx, frameId: string): Promise<void> {
   await tx.named('specs.figma.versions_drop')`
     delete from figma_frame_versions v using figma_frames f where v.org_id = ${tx.orgId} and v.frame_id = ${frameId} and f.id = v.frame_id and f.org_id = v.org_id and v.version <> f.version
       and not exists (select 1 from requirement_source_frames s where s.org_id = v.org_id and s.frame_id = v.frame_id and v.version in (s.seen_version, s.now_version))`
+}
+
+/** Figma draws a frame as it is now: a version that another one follows, or whose frame was deleted, gets no picture any more. */
+async function noPictureComes(tx: OrgTx, frameId: string, newest: number | null): Promise<void> {
+  await tx.named('specs.figma.picture_too_late')`
+    update figma_frame_versions set picture = 'none' where org_id = ${tx.orgId} and frame_id = ${frameId} and version is distinct from ${newest}::integer and picture = 'waiting'`
 }
 
 /** The newest versions of these frames whose pictures were not made yet. */

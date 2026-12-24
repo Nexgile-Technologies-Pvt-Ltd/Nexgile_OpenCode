@@ -479,6 +479,31 @@ describe('what can go wrong', () => {
     }
   })
 
+  test('a frame that changes, or goes, before its picture came: nobody waits for that picture any more', async () => {
+    const file = newFile()
+    const pay = payFrame()
+    file.add(pay)
+    await choose(await connect(), file)
+    const doc = await newDoc()
+    const shows = async () => (await sources(doc))[0]!.frame!
+    // named, and changed in Figma before the picture was fetched
+    expect((await rest(doc, file.link(pay.id))).frame!.seen!.picture).toBe('waiting')
+    file.change(wordsIn(pay, 'Pay now'), { characters: 'Buy now' })
+    await nextDay()
+    expect(await shows()).toMatchObject({ state: 'changed', seen: { version: 1, picture: 'none' }, now: { version: 2, picture: 'here' } })
+    // named, and deleted there before that; once it is back its picture is made
+    const late = await newDoc()
+    const cart = payFrame('Cart')
+    file.add(cart)
+    expect((await rest(late, file.link(cart.id))).frame!.seen!.picture).toBe('waiting')
+    file.remove(cart.id)
+    await nextDay()
+    expect((await sources(late))[0]!.frame).toMatchObject({ state: 'gone', seen: { picture: 'none' } })
+    file.add(cart)
+    await nextDay()
+    expect((await sources(late))[0]!.frame).toMatchObject({ state: 'same', seen: { picture: 'here' } })
+  })
+
   test('a very large frame says so', async () => {
     const { file, pay, doc } = await shown()
     file.change(wordsIn(pay, 'Pay now'), { characters: 'Buy now' })
