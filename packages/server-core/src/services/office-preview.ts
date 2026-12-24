@@ -6,13 +6,15 @@
  * The conversion runs here, in-process, from the file's own XML (Office files are zip archives
  * of XML parts), so it needs nothing installed, starts no process and makes no network call.
  * It keeps what a reader needs: a document's headings, paragraphs, lists, emphasis and tables;
- * a workbook's sheets as grids with each formula's last computed value; a deck's slides in
- * order with their titles, text and tables. Results are cached by the file's sha256.
+ * a workbook's sheets as grids with each formula's last computed value, dates and money as Excel
+ * shows them; a deck's slides in order with their titles, text and tables. Results are cached by
+ * the file's sha256.
  */
 
 import { createHash } from 'crypto'
 import { readFile, stat } from 'fs/promises'
 import { unzipSync, strFromU8 } from 'fflate'
+import { cellFormats, shownNumber, type CellFormat } from '@nexgile/shared/artifact-types/sheet'
 
 export type OfficePreviewFormat = 'docx' | 'xlsx' | 'pptx'
 
@@ -105,7 +107,8 @@ export function convertOfficeBytes(
   try {
     if (format === 'docx') return { format, parts: 1, html: page(title, docxBody(part)) }
     if (format === 'xlsx') {
-      const { body, sheets } = xlsxBody(part)
+      const styles = files['xl/styles.xml']
+      const { body, sheets } = xlsxBody(part, cellFormats(styles ? strFromU8(styles) : ''))
       return { format, parts: sheets, html: page(title, body) }
     }
     const { body, slides } = pptxBody(part)
@@ -376,12 +379,13 @@ export function columnName(index: number): string {
   return name
 }
 
-function xlsxBody(part: (name: string) => XmlNode | null): { body: string; sheets: number } {
+function xlsxBody(part: (name: string) => XmlNode | null, formats: readonly CellFormat[]): { body: string; sheets: number } {
   const workbook = part('xl/workbook.xml')
   const sheetNodes = descendants(workbook, 'sheet')
   if (!workbook || sheetNodes.length === 0) throw new OfficePreviewError('unreadable', 'The workbook has no sheets')
   const rels = relationships(part, 'xl/_rels/workbook.xml.rels', 'xl')
   const shared = descendants(part('xl/sharedStrings.xml'), 'si').map(si => descendants(si, 't').map(t => t.text).join(''))
+  const since1904 = /^(1|true)$/.test(descendants(workbook, 'workbookPr')[0]?.attrs.date1904 ?? '')
 
   const sections = sheetNodes.map((sheet, index) => {
     const name = sheet.attrs.name ?? `Sheet ${index + 1}`
@@ -400,7 +404,7 @@ function xlsxBody(part: (name: string) => XmlNode | null): { body: string; sheet
         const col = c.attrs.r ? columnIndex(c.attrs.r) : nextCol
         nextCol = col + 1
         if (col >= OFFICE_PREVIEW_MAX_COLS) { truncated = true; continue }
-        const cell = xlsxCellText(c, shared)
+        const cell = xlsxCellText(c, shared, formats, since1904)
         if (cell.text === '') continue
         if (!grid.has(r)) grid.set(r, new Map())
         grid.get(r)!.set(col, cell)
@@ -427,12 +431,14 @@ function xlsxBody(part: (name: string) => XmlNode | null): { body: string; sheet
     const note = truncated
       ? `<p class="note">Showing the first ${OFFICE_PREVIEW_MAX_ROWS} rows and ${OFFICE_PREVIEW_MAX_COLS} columns.</p>`
       : ''
-    return `<section class="sheet"><h2>${escapeHtml(name)}</h2>${table}${note}</section>`
+    // A sheet that Excel hides is shown here, and says so, as the text the agent gets does
+    const hidden = /hidden$/i.test(sheet.attrs.state ?? '') ? ' <small class="note">(hidden sheet)</small>' : ''
+    return `<section class="sheet"><h2>${escapeHtml(name)}${hidden}</h2>${table}${note}</section>`
   })
   return { body: sections.join('\n'), sheets: sheetNodes.length }
 }
 
-function xlsxCellText(c: XmlNode, shared: string[]): { text: string; numeric: boolean } {
+function xlsxCellText(c: XmlNode, shared: string[], formats: readonly CellFormat[], since1904: boolean): { text: string; numeric: boolean } {
   const type = c.attrs.t ?? 'n'
   const v = child(c, 'v')?.text ?? ''
   switch (type) {
@@ -452,14 +458,9 @@ function xlsxCellText(c: XmlNode, shared: string[]): { text: string; numeric: bo
         return { text: f ? `=${f}` : '', numeric: false }
       }
       const n = Number(v)
-      return { text: Number.isFinite(n) ? formatNumber(n) : v, numeric: true }
+      return { text: Number.isFinite(n) ? shownNumber(n, formats[Number(c.attrs.s ?? 0)], since1904).text : v, numeric: true }
     }
   }
-}
-
-function formatNumber(n: number): string {
-  if (Number.isInteger(n)) return String(n)
-  return String(Number(n.toPrecision(12)))
 }
 
 // ---------------------------------------------------------------------------
