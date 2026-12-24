@@ -58,17 +58,21 @@ export function GuestSigning(props: GuestSigningProps) {
   const file = sharedFileName(doc)
   const blocked = blockedKey(signing.blockedBy)
   const mine = waitsForMe(signing.state)
+  // sent back, it waits for the people who write it: "waits for your approval" beside that would say the opposite
+  const withAuthors = signing.state === 'turn' && signing.sentBackAt !== undefined
   const close = () => setOpen(null)
   const done = (next: GuestDocumentDetail) => {
     setOpen(null)
     props.onChanged(next)
   }
   return (
-    <section aria-labelledby="guest-signing" className={`flex flex-col gap-3 rounded-lg border p-4 ${mine ? 'border-accent/50 bg-accent/5' : 'border-border'}`} data-guest-signing={signing.state}>
+    <section aria-labelledby="guest-signing" className={`flex flex-col gap-3 rounded-lg border p-4 ${mine && !withAuthors ? 'border-accent/50 bg-accent/5' : 'border-border'}`} data-guest-signing={signing.state}>
       <h2 id="guest-signing" className="text-label-lg font-semibold">{t('web.guest.signing.title')}</h2>
-      <p className="text-label-sm" data-guest-signing-state="">
-        {signing.state === 'waiting' && signing.waitingFor.length > 0 ? t('web.guest.signing.waitingFor', { steps: signing.waitingFor.join(', ') }) : t(STATE_KEYS[signing.state])}
-      </p>
+      {!withAuthors && (
+        <p className="text-label-sm" data-guest-signing-state="">
+          {signing.state === 'waiting' && signing.waitingFor.length > 0 ? t('web.guest.signing.waitingFor', { steps: signing.waitingFor.join(', ') }) : t(STATE_KEYS[signing.state])}
+        </p>
+      )}
       {signing.sentBackAt && <p className="text-label-sm" data-guest-sent-back="">{t('web.guest.signing.sentBack', { date: formatDateTime(signing.sentBackAt, { locale: i18n.language || 'en' }) })}</p>}
       {signing.contracts.length > 0 && (
         <div className="text-label-sm" data-guest-contracts={signing.contracts.length}>

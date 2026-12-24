@@ -178,7 +178,10 @@ describe('the approval panel', () => {
     }
     expect(textOf(panel({ state: 'waiting', waitingFor: ['Product', 'Legal'] }))).toContain('Product, Legal')
     // who sent it back reads that it was, and that nothing is asked of them until the text is ready again
-    expect(textOf(panel({ state: 'turn', maySendBack: true, sentBackAt: AT }))).toContain('This document was sent back on ')
+    const back = textOf(panel({ state: 'turn', maySendBack: true, sentBackAt: AT }))
+    expect(back).toContain('This document was sent back on ')
+    expect(back).not.toContain(en('web.guest.signing.turn'))
+    expect(textOf(panel({ state: 'changed', sentBackAt: AT }))).toContain(en('web.guest.signing.changed'))
     expect(textOf(panel({ state: 'turn', maySendBack: true }))).not.toContain('sent back')
     expect(textOf(panel({ state: 'changed' }))).toContain(en('web.guest.signing.approveAgain'))
   })
