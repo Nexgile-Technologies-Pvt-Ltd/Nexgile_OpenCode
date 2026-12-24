@@ -22,6 +22,18 @@ import {
  * Parse an error message from a connection test into a user-friendly string.
  */
 export function parseTestConnectionError(msg: string): string {
+  const [first = '', log = ''] = msg.split('\n--- subprocess stderr')
+  const own = first.replace(' (subprocess produced no stderr output)', '')
+  // Only the test itself knows that nothing came. The process's log names keys and codes that are not the reason
+  const timedOut = /timed out after (\d+) ?ms/i.exec(own)
+  if (timedOut) return `The provider did not answer within ${Math.round(Number(timedOut[1]) / 1000)} seconds. Try again, or choose another model.`
+
+  // What the agent's own process wrote is for the log, not for the person: it only helps to find the words
+  return wordsForTestError(own) ?? wordsForTestError(log) ?? own.slice(0, 300)
+}
+
+/** The words for an error that is known, or null. */
+function wordsForTestError(msg: string): string | null {
   const lower = msg.toLowerCase()
 
   if (lower.includes('econnrefused') || lower.includes('enotfound') || lower.includes('fetch failed')) {
@@ -55,9 +67,11 @@ export function parseTestConnectionError(msg: string): string {
   if (/\b50[0234]\b/.test(lower) || lower.includes('overloaded')) {
     return 'The provider has a problem right now. Try again in a few minutes.'
   }
-
-  // What the agent's own process wrote is for the log, not for the person
-  return msg.split('\n--- subprocess stderr')[0]!.replace(' (subprocess produced no stderr output)', '').slice(0, 300)
+  // A page of a proxy, or the API of something else, answered instead of a model
+  if (lower.includes('without finish_reason') || lower.includes("unexpected token '<'") || lower.includes('is not valid json')) {
+    return "What answers at this address is not the API of a model. Check the base URL and the protocol."
+  }
+  return null
 }
 
 /**

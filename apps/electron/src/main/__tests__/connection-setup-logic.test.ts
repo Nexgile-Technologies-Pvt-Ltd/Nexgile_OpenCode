@@ -183,6 +183,20 @@ describe('parseTestConnectionError', () => {
     expect(parseTestConnectionError('Something odd (subprocess produced no stderr output)')).toBe('Something odd')
   })
 
+  it('says that nothing came, whatever the log of the agent process names (#1116)', () => {
+    const words = 'The provider did not answer within 45 seconds. Try again, or choose another model.'
+    expect(parseTestConnectionError('Connection test timed out after 45000ms')).toBe(words)
+    expect(parseTestConnectionError('Connection test timed out after 45000ms\n--- subprocess stderr (last ~8KB) ---\nauthentication: api key 401')).toBe(words)
+    // The process ended, and only its log says why
+    expect(parseTestConnectionError('Process exited with code 1\n--- subprocess stderr (last ~8KB) ---\n401 Unauthorized')).toBe('Invalid API key')
+  })
+
+  it('says that the address belongs to something else when no model answers (#1116)', () => {
+    const words = "What answers at this address is not the API of a model. Check the base URL and the protocol."
+    expect(parseTestConnectionError('Stream ended without finish_reason')).toBe(words)
+    expect(parseTestConnectionError("SyntaxError: Unexpected token '<', \"<!DOCTYPE \"... is not valid JSON")).toBe(words)
+  })
+
   it('maps ECONNREFUSED to friendly message', () => {
     const result = parseTestConnectionError('connect ECONNREFUSED 127.0.0.1:8080')
     expect(result).toContain('Cannot connect to API server')

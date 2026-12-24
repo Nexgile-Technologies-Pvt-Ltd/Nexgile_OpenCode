@@ -887,7 +887,7 @@ async function askConnection(args: {
 
     return text
       ? { success: true }
-      : { success: false, error: 'No response from provider. Check your API key.' };
+      : { success: false, error: 'The model answered without a word. Check its name, or choose another model.' };
   } catch (error) {
     const base = error instanceof Error ? error.message : String(error);
     // Avoid double-appending if the timeout branch already included stderr context.
