@@ -79,7 +79,7 @@ export function registerResourcesHandlers(server: RpcServer, deps: HandlerDeps):
 
       // Notify ConfigWatcher of imported files so UI refreshes on Linux
       // (Bun's fs.watch doesn't reliably detect atomic renames)
-      if (result.automations.imported.length > 0 || result.automations.skipped.length === 0 && bundle.resources.automations?.length) {
+      if (result.automations.imported.length > 0 || result.automations.skipped.length === 0 && bundle?.resources?.automations?.length) {
         deps.sessionManager.notifyConfigFileChange(workspace.rootPath, 'automations.json')
       }
       for (const slug of result.sources.imported) {

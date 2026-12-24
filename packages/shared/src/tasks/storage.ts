@@ -9,6 +9,7 @@
  * The run log is the durability substrate: replaying it re-derives scheduling
  * decisions and reuses recorded node outputs (it never re-runs a node body).
  */
+import { requireFolderName } from '../utils/folder-name.ts';
 import { existsSync, mkdirSync, readdirSync, readFileSync, appendFileSync } from 'fs';
 import { join } from 'path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
@@ -90,13 +91,13 @@ export function tasksRoot(workspaceRoot: string): string {
   return join(workspaceRoot, TASKS_DIR);
 }
 export function taskDir(workspaceRoot: string, slug: string): string {
-  return join(workspaceRoot, TASKS_DIR, slug);
+  return join(workspaceRoot, TASKS_DIR, requireFolderName(slug, 'task'));
 }
 export function taskYamlPath(workspaceRoot: string, slug: string): string {
   return join(taskDir(workspaceRoot, slug), TASK_FILE);
 }
 export function runDir(workspaceRoot: string, slug: string, runId: string): string {
-  return join(taskDir(workspaceRoot, slug), RUNS_DIR, runId);
+  return join(taskDir(workspaceRoot, slug), RUNS_DIR, requireFolderName(runId, 'run'));
 }
 
 function ensureDir(dir: string): void {

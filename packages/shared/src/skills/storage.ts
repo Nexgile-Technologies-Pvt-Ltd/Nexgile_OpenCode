@@ -29,6 +29,7 @@ import { readSkillPaths } from './skill-paths.ts';
 import { readSkillMcpServers } from './skill-mcp-claims.ts';
 import { builtinSkillsDir, isBuiltinSkillUsable } from './builtin-skills.ts';
 import { listOrgSkillFolders } from './org-skills.ts';
+import { isFolderName } from '../utils/folder-name.ts';
 import { findNestedSkillFolders, listNestedSkillDirectories, nestedSkillName, type NestedSearchProblem } from './nested-skills.ts';
 import {
   validateIconValue,
@@ -571,6 +572,7 @@ export function getSkillIconPath(workspaceRoot: string, slug: string): string | 
  * @param slug - Skill directory name
  */
 export function deleteSkill(workspaceRoot: string, slug: string): boolean {
+  if (!isFolderName(slug)) return false;
   const skillsDir = getWorkspaceSkillsPath(workspaceRoot);
   const skillDir = join(skillsDir, slug);
 

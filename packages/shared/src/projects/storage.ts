@@ -25,6 +25,7 @@ import { randomUUID } from 'crypto';
 import { atomicWriteFileSync, readJsonFileSync, getMimeType } from '../utils/files.ts';
 import { generateUniqueSlug } from '../utils/slug.ts';
 import { debug } from '../utils/debug.ts';
+import { requireFolderName } from '../utils/folder-name.ts';
 import { expandPath, toPortablePath } from '../utils/paths.ts';
 import { estimateTokensDensityAware } from '../utils/large-response.ts';
 import type {
@@ -61,7 +62,7 @@ export function getWorkspaceProjectsPath(workspaceRootPath: string): string {
  * Get path to a project folder within a workspace.
  */
 export function getProjectPath(workspaceRootPath: string, projectSlug: string): string {
-  return join(getWorkspaceProjectsPath(workspaceRootPath), projectSlug);
+  return join(getWorkspaceProjectsPath(workspaceRootPath), requireFolderName(projectSlug, 'project'));
 }
 
 /**

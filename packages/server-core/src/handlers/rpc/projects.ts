@@ -239,6 +239,8 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
   }
 
   server.handle(RPC_CHANNELS.projects.RUN, async (_ctx, workspaceId: string, projectSlug: string, kind: import('@nexgile/shared/projects').ProjectRunKind) => {
+    // Anything else would start the app's command: not what was asked for
+    if (kind !== 'run' && kind !== 'setup') throw new Error('Choose what to start: the project\'s run or its setup command')
     const { workspace, project } = await projectFor(workspaceId, projectSlug)
     if (project.config.archivedAt) throw new Error('Unarchive the project to run it')
     const { getProjectSecrets, projectRunEnv } = await import('@nexgile/shared/projects')
@@ -247,8 +249,8 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
       ? await getProjectSecrets(getCredentialManager(), workspace.id, project.config.id)
       : {}
     const { startProjectRun } = await import('../../services/project-run')
-    const status = await startProjectRun(runHost(), project.config, kind === 'setup' ? 'setup' : 'run', projectRunEnv(project.config, secrets))
-    log.info(`Started the ${kind === 'setup' ? 'setup' : 'run'} command of project ${projectSlug}`)
+    const status = await startProjectRun(runHost(), project.config, kind, projectRunEnv(project.config, secrets))
+    log.info(`Started the ${kind} command of project ${projectSlug}`)
     return status
   })
 

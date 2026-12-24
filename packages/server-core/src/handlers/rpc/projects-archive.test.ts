@@ -173,6 +173,13 @@ describe('project archive, unarchive and delete (PRJ-04)', () => {
     expect(byId('off1')!.enabled).toBe(false)
   })
 
+  it('starts nothing for a command it does not know, instead of the app', async () => {
+    const { call } = harness()
+    const project = createProject(root, { name: 'Shop', workingDirectory: workDir, environment: { runCommand: 'touch started' } } as Parameters<typeof createProject>[1])
+    await expect(call(RPC_CHANNELS.projects.RUN, WORKSPACE_ID, project.slug, 'build')).rejects.toThrow('Choose what to start')
+    await expect(call(RPC_CHANNELS.projects.RUN, WORKSPACE_ID, project.slug)).rejects.toThrow('Choose what to start')
+  })
+
   it('refuses to delete an archived project or add a schedule to it', async () => {
     const { project } = seed()
     const { call } = harness()

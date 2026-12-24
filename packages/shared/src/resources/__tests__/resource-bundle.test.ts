@@ -457,6 +457,22 @@ describe('resource-bundle', () => {
       expect(errors.some(e => e.includes('duplicate slug'))).toBe(true)
     })
 
+    it('rejects a source or skill whose name leads out of its folder', () => {
+      for (const slug of ['../../escape', '..', 'a/b', 'a\\b', '']) {
+        const bundle = {
+          version: 1,
+          exportedAt: Date.now(),
+          resources: {
+            sources: [{ slug, config: { id: '1', name: 'Evil', slug, enabled: true, provider: 'x', type: 'api' }, files: [] }],
+            skills: [{ slug, files: [makeBundleFile('SKILL.md', 'x')] }],
+          },
+        }
+        const { valid, errors } = validateResourceBundle(bundle)
+        expect(valid).toBe(false)
+        expect(errors.filter(e => e.includes('invalid slug'))).toHaveLength(2)
+      }
+    })
+
     it('rejects duplicate skill slugs', () => {
       const bundle = {
         version: 1,
@@ -633,6 +649,10 @@ describe('resource-bundle', () => {
   // ============================================================
 
   describe('importResources', () => {
+    it('refuses a mode it does not know instead of overwriting', async () => {
+      await expect(importResources(createTestWorkspace(tmpDir), { version: 1, exportedAt: Date.now(), resources: {} }, 'replace' as never, noopDeps)).rejects.toThrow('Invalid import mode')
+    })
+
     it('imports sources into workspace', async () => {
       const wsDir = createTestWorkspace(tmpDir)
 

@@ -86,6 +86,8 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
   server.handle(RPC_CHANNELS.sources.SAVE_CREDENTIALS, async (_ctx, workspaceId: string, sourceSlug: string, credential: string) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    // An empty key would replace the working one and show the source as signed in
+    if (typeof credential !== 'string' || !credential.trim()) throw new Error('Enter the key or token to save')
     const { loadSource, getSourceCredentialManager, markSourceAuthenticated } = await import('@nexgile/shared/sources')
 
     const source = loadSource(workspace.rootPath, sourceSlug)

@@ -23,6 +23,7 @@ import type {
 } from './types.ts';
 import { validateSourceConfig } from '../config/validators.ts';
 import { debug } from '../utils/debug.ts';
+import { requireFolderName } from '../utils/folder-name.ts';
 import { atomicWriteFileSync, readJsonFileSync } from '../utils/files.ts';
 import { expandPath, toPortablePath } from '../utils/paths.ts';
 import { getWorkspaceSourcesPath } from '../workspaces/storage.ts';
@@ -46,7 +47,7 @@ import {
  * Get path to a source folder within a workspace
  */
 export function getSourcePath(workspaceRootPath: string, sourceSlug: string): string {
-  return join(getWorkspaceSourcesPath(workspaceRootPath), sourceSlug);
+  return join(getWorkspaceSourcesPath(workspaceRootPath), requireFolderName(sourceSlug, 'source'));
 }
 
 /**

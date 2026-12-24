@@ -32,6 +32,7 @@ import { validateAutomationsConfig } from '../automations/validation.ts'
 import { generateShortId } from '../automations/resolve-config-path.ts'
 import { VALID_EVENTS } from '../automations/schemas.ts'
 import { debug } from '../utils/debug.ts'
+import { isFolderName } from '../utils/folder-name.ts'
 import { scanPackage, summarizeReport } from '../security-scan/scanner.ts'
 import { recordSkillScan } from '../skills/scans.ts'
 
@@ -454,7 +455,7 @@ export function validateResourceBundle(bundle: unknown): { valid: boolean; error
 
         const e = entry as Record<string, unknown>
 
-        if (typeof e.slug !== 'string' || !e.slug) {
+        if (!isFolderName(e.slug)) {
           errors.push(`${prefix}: missing or invalid slug`)
           continue
         }
@@ -499,7 +500,7 @@ export function validateResourceBundle(bundle: unknown): { valid: boolean; error
 
         const e = entry as Record<string, unknown>
 
-        if (typeof e.slug !== 'string' || !e.slug) {
+        if (!isFolderName(e.slug)) {
           errors.push(`${prefix}: missing or invalid slug`)
           continue
         }
@@ -627,6 +628,9 @@ export async function importResources(
   mode: ResourceImportMode,
   deps: ResourceImportDeps,
 ): Promise<ResourceImportResult> {
+  // An unknown mode is no "overwrite"
+  if (mode !== 'skip' && mode !== 'overwrite') throw new Error(`Invalid import mode: ${String(mode)}`)
+
   // Validate bundle first
   const validation = validateResourceBundle(bundle)
   if (!validation.valid) {
