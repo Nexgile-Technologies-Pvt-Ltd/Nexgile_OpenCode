@@ -72,13 +72,14 @@ function ModelFold({ id, model, form, only, disabled, showProblems, onChange }: 
         <span className="break-all font-mono">{model}</span>
         {!priced && <span className="ml-2 text-foreground/70">{t('web.settings.ai.modelNoPrice')}</span>}
       </summary>
-      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {/* Each field takes three rows of the grid (label, box, problem), so the boxes beside each other stay on one line */}
+      <div className="mt-3 grid grid-cols-1 gap-x-3 gap-y-1 sm:grid-cols-2">
         {MODEL_DETAIL_NUMBERS.map(field => {
           const problem = showProblems || left.has(field) ? modelDetailProblem(field, form[field]) : null
           const without = WITHOUT[field]
           return (
-            <div key={field} className="flex flex-col justify-end gap-1">
-              <label htmlFor={`${id}-${field}`} className="text-label-sm">{t(LABELS[field])}</label>
+            <div key={field} className="row-span-3 mb-1 grid min-w-0 grid-cols-1 grid-rows-subgrid">
+              <label htmlFor={`${id}-${field}`} className="self-end text-label-sm">{t(LABELS[field])}</label>
               <input
                 id={`${id}-${field}`}
                 value={form[field]}
@@ -92,16 +93,18 @@ function ModelFold({ id, model, form, only, disabled, showProblems, onChange }: 
                 data-ai-model-field={field}
                 onBlur={() => setLeft(current => new Set([...current, field]))}
                 onChange={event => onChange({ ...form, [field]: event.target.value })}
-                className={`h-9 rounded-md border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${problem ? 'border-destructive' : 'border-border'}`}
+                className={`h-9 w-full min-w-0 rounded-md border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${problem ? 'border-destructive' : 'border-border'}`}
               />
               {problem && <p id={`${id}-${field}-error`} className="text-label-sm text-destructive">{t(problem.key, problem.values)}</p>}
             </div>
           )
         })}
-        <label className="flex items-center gap-2 self-end pb-2 text-label-sm">
-          <input type="checkbox" checked={form.readsImages} disabled={disabled} data-ai-model-field="readsImages" onChange={event => onChange({ ...form, readsImages: event.target.checked })} />
-          {t('web.settings.ai.modelReadsImages')}
-        </label>
+        <div className="row-span-3 mb-1 grid min-w-0 grid-cols-1 grid-rows-subgrid">
+          <label className="row-start-2 flex min-h-9 items-center gap-2 text-label-sm">
+            <input type="checkbox" checked={form.readsImages} disabled={disabled} data-ai-model-field="readsImages" onChange={event => onChange({ ...form, readsImages: event.target.checked })} />
+            {t('web.settings.ai.modelReadsImages')}
+          </label>
+        </div>
       </div>
     </details>
   )
