@@ -74,7 +74,9 @@ mouse, keys and pastes back to the page when the browser is yours to use.
   browser installed, the workspace's Chromium does. The answer says when one of the two was used; in place of a
   project's own browser, the workspace's Chromium makes no video, and a picture can differ from a baseline made
   elsewhere. A rerun reaches the workspace's dev servers at `localhost`, as the panel does, and otherwise the hosts the
-  workspace may reach.
+  workspace may reach. The answer to a question of the page (OK or Cancel of a `confirm`, the text of a `prompt`, Leave
+  or Stay) is a step of its own, also in a recorded workflow, and the test gives the same answer again: without it a
+  rerun would answer "no" (#1257).
 - **A project's own browser tests.** Playwright, run in the terminal or by the agent, keeps the browsers it installs in
   the workspace's home folder, and the workspace's Chromium is there already for a project with the same Playwright
   version. For another version `npx playwright install chromium` needs the download hosts: an owner or admin adds "Browsers

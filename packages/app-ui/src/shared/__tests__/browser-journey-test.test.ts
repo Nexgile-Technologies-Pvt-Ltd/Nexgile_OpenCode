@@ -76,6 +76,99 @@ describe('Record test (BRW-09)', () => {
     expect(buildJourneyTest({ name: 'x', steps }).file).toContain("  await expect(page).toHaveURL('/account')\n")
   })
 
+  it('writes the answer to a page\'s question before the action that made the page ask (#1257)', () => {
+    const steps: RecordedStep[] = [
+      { type: 'navigate', url: 'http://127.0.0.1:4200/orders', at: 0 },
+      { type: 'click', target: { role: 'button', name: 'Delete' }, at: 1_000 },
+      { type: 'dialog', kind: 'confirm', accept: true, at: 9_000 },
+      { type: 'navigate', url: 'http://127.0.0.1:4200/orders?deleted=1', caused: true, at: 9_200 },
+      { type: 'click', target: { role: 'button', name: 'Rename' }, at: 12_000 },
+      { type: 'dialog', kind: 'prompt', accept: true, value: "Anna's order", at: 15_000 },
+      { type: 'click', target: { role: 'button', name: 'Discard' }, at: 20_000 },
+      { type: 'dialog', kind: 'confirm', accept: false, at: 21_000 },
+    ]
+    const test = buildJourneyTest({ name: 'Delete an order', steps, recordedAt: new Date('2026-12-24T00:00:00Z') })
+    expect(test.file.split('\n').slice(5, -2)).toEqual([
+      "test('Delete an order', async ({ page }) => {",
+      "  await page.goto('/orders')",
+      "  page.once('dialog', dialog => dialog.accept())",
+      "  await page.getByRole('button', { name: 'Delete', exact: true }).click()",
+      "  await expect(page).toHaveURL('/orders?deleted=1')",
+      "  page.once('dialog', dialog => dialog.accept('Anna\\'s order'))",
+      "  await page.getByRole('button', { name: 'Rename', exact: true }).click()",
+      "  page.once('dialog', dialog => dialog.dismiss())",
+      "  await page.getByRole('button', { name: 'Discard', exact: true }).click()",
+    ])
+    expect(test.file).toContain("import { test, expect } from '@playwright/test'")
+    expect(test.stepCount).toBe(8)
+    expect(steps.filter(step => step.type === 'dialog').map(step => describeStep(step))).toEqual([
+      'Answer the page\'s question with OK',
+      'Answer the page\'s question with "Anna\'s order" and OK',
+      'Answer the page\'s question with Cancel',
+    ])
+    expect(describeStep({ type: 'dialog', kind: 'alert', accept: true, at: 1 })).toBe('Close the page\'s message with OK')
+    expect(describeStep({ type: 'dialog', kind: 'prompt', accept: true, value: '', at: 1 })).toBe('Answer the page\'s question with an empty text and OK')
+    expect(describeStep({ type: 'dialog', kind: 'prompt', accept: false, at: 1 })).toBe('Answer the page\'s question with Cancel')
+    expect(describeStep({ type: 'dialog', kind: 'beforeunload', accept: true, at: 1 })).toBe('Answer "Leave this page?" with Leave')
+    expect(describeStep({ type: 'dialog', kind: 'beforeunload', accept: false, at: 1 })).toBe('Answer "Leave this page?" with Stay')
+  })
+
+  it('answers several questions of one action in their order, and a question the page asks when it opens', () => {
+    const steps: RecordedStep[] = [
+      { type: 'navigate', url: 'http://127.0.0.1:4200/welcome', at: 0 },
+      { type: 'dialog', kind: 'alert', accept: true, at: 500 },
+      { type: 'click', target: { role: 'button', name: 'Reset' }, at: 1_000 },
+      { type: 'dialog', kind: 'confirm', accept: true, at: 2_000 },
+      { type: 'dialog', kind: 'prompt', accept: false, at: 3_000 },
+    ]
+    const test = buildJourneyTest({ name: 'Reset', steps })
+    expect(test.file).toContain("import { test, expect, type Dialog, type Page } from '@playwright/test'")
+    expect(test.file).toContain('function answerDialogs(page: Page, answers: Array<(dialog: Dialog) => Promise<void>>): void {')
+    expect(test.file.split('\n').slice(-6, -2)).toEqual([
+      "  page.once('dialog', dialog => dialog.accept())",
+      "  await page.goto('/welcome')",
+      "  answerDialogs(page, [dialog => dialog.accept(), dialog => dialog.dismiss()])",
+      "  await page.getByRole('button', { name: 'Reset', exact: true }).click()",
+    ])
+    expect(test.stepCount).toBe(5)
+  })
+
+  it('tells an address typed after "Leave this page?" from a link that was clicked', () => {
+    const start: RecordedStep = { type: 'navigate', url: 'http://127.0.0.1:4200/edit', at: 0 }
+    const typing: RecordedStep = { type: 'fill', target: { role: 'text box', name: 'Title' }, value: 'Draft', at: 1_000 }
+    const leave: RecordedStep = { type: 'dialog', kind: 'beforeunload', accept: true, at: 5_000 }
+    const next: RecordedStep = { type: 'navigate', url: 'http://127.0.0.1:4200/list', at: 5_200 }
+    // Typed into the address bar: nothing was done to the page before the question, so it is a step of its own
+    const typed = mergeStep([start, typing, leave], next, { keepCausedNavigation: true })
+    expect(typed.at(-1)).toEqual(next)
+    expect(mergeStep([start, typing, leave], next)).toHaveLength(4)
+    expect(buildJourneyTest({ name: 'x', steps: typed }).file).toContain([
+      "  await page.goto('/edit')",
+      "  page.once('dialog', dialog => dialog.accept())",
+      "  await page.getByRole('textbox', { name: 'Title', exact: true }).fill('Draft')",
+      "  await page.goto('/list')",
+    ].join('\n'))
+    // A link of the page: where the page goes is the click's result, as without a question
+    const link: RecordedStep = { type: 'click', target: { role: 'link', name: 'All' }, at: 2_000 }
+    const clicked = mergeStep([start, typing, link, leave], next, { keepCausedNavigation: true })
+    expect(clicked.at(-1)).toEqual({ ...next, caused: true })
+    expect(mergeStep([start, typing, link, leave], next)).toHaveLength(4)
+    expect(buildJourneyTest({ name: 'x', steps: clicked }).file).toContain([
+      "  page.once('dialog', dialog => dialog.accept())",
+      "  await page.getByRole('link', { name: 'All', exact: true }).click()",
+      "  await expect(page).toHaveURL('/list')",
+    ].join('\n'))
+    // The page a confirm's OK leads to is the answer's result, however long the person took to answer
+    const ask: RecordedStep = { type: 'click', target: { role: 'button', name: 'Delete' }, at: 10_000 }
+    const ok: RecordedStep = { type: 'dialog', kind: 'confirm', accept: true, at: 40_000 }
+    const gone: RecordedStep = { type: 'navigate', url: 'http://127.0.0.1:4200/gone', at: 40_300 }
+    expect(mergeStep([start, ask, ok], gone)).toEqual([start, ask, ok])
+    expect(mergeStep([start, ask, ok], gone, { keepCausedNavigation: true }).at(-1)).toEqual({ ...gone, caused: true })
+    // Stay, with nothing done to the page: a rerun has no question to answer
+    const stay = buildJourneyTest({ name: 'x', steps: [{ type: 'dialog', kind: 'beforeunload', accept: false, at: 1 }, start] })
+    expect(stay.file).not.toContain('dialog')
+  })
+
   it('names files and quotes text the way Playwright writes them', () => {
     expect(normalizeJourneyName("  Checkout: user's cart!  ")).toBe('checkout-users-cart')
     expect(normalizeJourneyName('Größe prüfen')).toBe('grosse-prufen')

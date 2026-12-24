@@ -13,6 +13,9 @@
  *  - A page on the origin the recording started on is written relative (`page.goto('/login')`): a
  *    rerun gives each environment's address as `baseURL`. A page the user reached by clicking is
  *    an assertion (`await expect(page).toHaveURL('/account')`), not a second `goto`.
+ *  - The answer to a question of the page (`confirm`, `prompt`, `alert`, "Leave this page?") is
+ *    written before the action that made the page ask (`page.once('dialog', …)`, #1257): a question
+ *    holds the page, and Playwright answers one that nobody waits for with "no".
  *
  * Pure: no fs, no Electron, so the main process and tests share it.
  */
@@ -189,6 +192,34 @@ function identities(steps: readonly RecordedStep[], accounts: readonly JourneyAc
   return out
 }
 
+type DialogStep = Extract<RecordedStep, { type: 'dialog' }>
+
+/** What a test does with one question of the page: `dialog.accept('text')` or `dialog.dismiss()`. */
+function dialogAnswer(step: DialogStep): string {
+  if (!step.accept) return 'dialog.dismiss()'
+  return step.kind === 'prompt' ? `dialog.accept(${quote(step.value ?? '')})` : 'dialog.accept()'
+}
+
+/**
+ * The lines that answer the questions one action makes the page ask, in the order they were answered.
+ * They stand before the action.
+ */
+function dialogLines(answers: readonly DialogStep[]): string[] {
+  if (answers.length === 0) return []
+  if (answers.length === 1) return [`page.once('dialog', dialog => ${dialogAnswer(answers[0]!)})`]
+  return [`answerDialogs(page, [${answers.map(answer => `dialog => ${dialogAnswer(answer)}`).join(', ')}])`]
+}
+
+const DIALOGS_HELPER = `/** Answers the next questions the page asks (alert, confirm, prompt, leave page), one after the other. */
+function answerDialogs(page: Page, answers: Array<(dialog: Dialog) => Promise<void>>): void {
+  const next = (dialog: Dialog) => {
+    const answer = answers.shift()
+    if (answers.length === 0) page.off('dialog', next)
+    void answer?.(dialog)
+  }
+  page.on('dialog', next)
+}`
+
 /** The test file for a recording. Never holds a value typed into a password field (none is recorded). */
 export function buildJourneyTest(input: BuildJourneyTestInput): JourneyTest {
   const steps = input.steps
@@ -198,7 +229,11 @@ export function buildJourneyTest(input: BuildJourneyTestInput): JourneyTest {
   const noteVariable = (variable: string) => { if (!variables.includes(variable)) variables.push(variable) }
   let lastAccount = 'USER'
   let needsTotp = false
-  const body: string[] = []
+  /** A line of the test, with the answers to the questions it makes the page ask. */
+  const lines: Array<{ line?: string; answers: DialogStep[] }> = []
+  const body = { push: (line: string) => { lines.push({ line, answers: [] }) } }
+  /** The line of the last thing the test does to the page (not a check of where it is). */
+  let action: { line?: string; answers: DialogStep[] } | undefined
   let previous: RecordedStep | undefined
 
   for (let i = 0; i < steps.length; i++) {
@@ -207,8 +242,21 @@ export function buildJourneyTest(input: BuildJourneyTestInput): JourneyTest {
       case 'navigate': {
         const address = addressFor(step.url, origin)
         // Reached by acting on the page: check it arrived there; typed or first: go there
-        const byAction = step.caused === true || (previous !== undefined && previous.type !== 'navigate')
+        // After "Leave this page?" only the recorder knows which it was (`caused`): the address may have been typed
+        const leaving = previous?.type === 'dialog' && previous.kind === 'beforeunload'
+        const byAction = step.caused === true || (!leaving && previous !== undefined && previous.type !== 'navigate')
         body.push(byAction ? `await expect(page).toHaveURL(${quote(address)})` : `await page.goto(${quote(address)})`)
+        if (!byAction) action = lines.at(-1)
+        break
+      }
+      case 'dialog': {
+        // Stay, with nothing done to the page before: a rerun has nothing to answer
+        if (!action && step.kind === 'beforeunload' && !step.accept) break
+        if (!action) {
+          action = { answers: [] }
+          lines.push(action)
+        }
+        action.answers.push(step)
         break
       }
       case 'click':
@@ -248,8 +296,11 @@ export function buildJourneyTest(input: BuildJourneyTestInput): JourneyTest {
         body.push(step.target ? `await ${locatorOf(step.target)}.press(${quote(step.key)})` : `await page.keyboard.press(${quote(step.key)})`)
         break
     }
+    if (step.type !== 'navigate' && step.type !== 'dialog') action = lines.at(-1)
     previous = step
   }
+  const written = lines.flatMap(entry => [...dialogLines(entry.answers), ...(entry.line === undefined ? [] : [entry.line])])
+  const needsDialogs = lines.some(entry => entry.answers.length > 1)
 
   const title = input.name.replace(/\s+/g, ' ').trim() || 'recorded journey'
   const date = (input.recordedAt ?? new Date()).toISOString().slice(0, 10)
@@ -260,15 +311,16 @@ export function buildJourneyTest(input: BuildJourneyTestInput): JourneyTest {
   ]
   const file = [
     ...(needsTotp ? ["import { createHmac } from 'node:crypto'"] : []),
-    "import { test, expect } from '@playwright/test'",
+    needsDialogs ? "import { test, expect, type Dialog, type Page } from '@playwright/test'" : "import { test, expect } from '@playwright/test'",
     '',
     ...header,
     '',
     ...(needsTotp ? [TOTP_HELPER, ''] : []),
+    ...(needsDialogs ? [DIALOGS_HELPER, ''] : []),
     `test(${quote(title)}, async ({ page }) => {`,
-    ...body.map(line => `  ${line}`),
+    ...written.map(line => `  ${line}`),
     '})',
     '',
   ].join('\n')
-  return { fileName: journeyFileName(title), file, variables, stepCount: body.length }
+  return { fileName: journeyFileName(title), file, variables, stepCount: lines.reduce((count, entry) => count + entry.answers.length + (entry.line === undefined ? 0 : 1), 0) }
 }

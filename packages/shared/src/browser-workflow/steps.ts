@@ -23,7 +23,13 @@ export function mergeStep(steps: RecordedStep[], step: RecordedStep, options: { 
     if (!/^https?:|^file:/i.test(step.url)) return steps
     // Following a click or Enter: the page change is part of that step. A test (BRW-09) keeps it,
     // marked, to check the page arrived there.
-    if (last && (last.type === 'click' || last.type === 'key' || last.type === 'check') && step.at - last.at <= CAUSED_NAVIGATION_MS) {
+    // The answer to a page's question lets the page go on: where it goes then is the answer's result too.
+    // "Leave this page?" is asked by the leaving itself, so there the step before the question says
+    // whether the person acted on the page or typed an address (which stays a step of its own).
+    const leaving = last?.type === 'dialog' && last.kind === 'beforeunload'
+    const cause = leaving ? steps.at(-2) : last
+    const acted = cause !== undefined && (cause.type === 'click' || cause.type === 'key' || cause.type === 'check' || cause.type === 'dialog')
+    if (last && acted && step.at - last.at <= CAUSED_NAVIGATION_MS) {
       return options.keepCausedNavigation ? [...steps, { ...step, caused: true }] : steps
     }
     // A redirect after a page change a test kept: the page it ended on
@@ -78,7 +84,17 @@ export function describeStep(step: RecordedStep, options: { hints?: boolean } = 
       return `${step.checked ? 'Tick' : 'Untick'} ${targetText(step.target)}${hint(step.target)}`
     case 'key':
       return step.target ? `Press ${step.key} in ${targetText(step.target)}${hint(step.target)}` : `Press ${step.key}`
+    case 'dialog':
+      return describeDialogStep(step)
   }
+}
+
+/** The answer to a page's question in words: what the person pressed, and what they typed into a prompt. */
+function describeDialogStep(step: Extract<RecordedStep, { type: 'dialog' }>): string {
+  if (step.kind === 'beforeunload') return `Answer "Leave this page?" with ${step.accept ? 'Leave' : 'Stay'}`
+  if (step.kind === 'alert') return 'Close the page\'s message with OK'
+  if (step.kind === 'prompt' && step.accept) return step.value ? `Answer the page's question with ${quote(step.value)} and OK` : 'Answer the page\'s question with an empty text and OK'
+  return `Answer the page's question with ${step.accept ? 'OK' : 'Cancel'}`
 }
 
 /** A folder name for the skill: lowercase words joined by dashes, unique among `taken`. */

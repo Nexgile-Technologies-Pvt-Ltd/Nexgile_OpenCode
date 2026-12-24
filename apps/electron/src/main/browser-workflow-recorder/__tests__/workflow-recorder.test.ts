@@ -10,7 +10,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import matter from 'gray-matter'
 import type { RecordedStep } from '@nexgile/app-ui/shared/browser-workflow-types'
-import { WorkflowRecorder, buildWorkflowSkill, isAppPageUrl, isRecordablePageUrl, describeStep, mergeStep, parseReportedStep, saveWorkflowSkill, workflowSlug, type RecordableContents } from '..'
+import { WorkflowRecorder, buildWorkflowSkill, isAppPageUrl, isRecordablePageUrl, describeStep, mergeStep, parseDialogAnswer, parseReportedStep, saveWorkflowSkill, workflowSlug, type RecordableContents } from '..'
 import { WORKFLOW_SIGNAL_PREFIX } from '../capture-script'
 
 const button = { role: 'button', name: 'Search', selector: '#go' }
@@ -160,6 +160,37 @@ describe('recording a tab', () => {
     expect(recorder.status()).toEqual({ recording: false, instanceId: null, steps: [] })
     expect(tab.listenerCount('console-message')).toBe(0)
     expect(tab.scripts.at(-1)).toContain('= null')
+  })
+
+  it('records the answer to a page\'s question, which the tab reports and not the page (#1257)', () => {
+    let now = 100_000
+    const recorder = new WorkflowRecorder(() => now)
+    const tab = new FakeTab('https://shop.example/orders')
+    recorder.start('tab-1', tab, 'test')
+    const signal = tab.signal()
+    tab.report(signal, { type: 'click', target: button })
+    now += 30_000 // the person reads the question first
+    tab.emit('page-dialog-answered', {}, { kind: 'confirm', accept: true, text: '' })
+    now += 200
+    tab.emit('did-navigate', {}, 'https://shop.example/orders?deleted=1')
+    tab.report(signal, { type: 'click', target: button })
+    tab.emit('page-dialog-answered', {}, { kind: 'prompt', accept: true, text: 'x'.repeat(3_000) })
+    tab.emit('page-dialog-answered', {}, { kind: 'prompt', accept: false, text: 'typed, then cancelled' })
+    // Not an answer: an unknown kind, no answer, junk
+    tab.emit('page-dialog-answered', {}, { kind: 'print', accept: true })
+    tab.emit('page-dialog-answered', {}, { kind: 'confirm' })
+    tab.emit('page-dialog-answered', {}, 'yes')
+    const steps = recorder.stop()
+    expect(steps.map(step => step.type)).toEqual(['navigate', 'click', 'dialog', 'navigate', 'click', 'dialog', 'dialog'])
+    expect(steps[2]).toEqual({ type: 'dialog', kind: 'confirm', accept: true, at: 130_000 })
+    expect(steps[3]).toMatchObject({ url: 'https://shop.example/orders?deleted=1', caused: true })
+    expect(steps[5]).toMatchObject({ kind: 'prompt', accept: true })
+    expect((steps[5] as { value: string }).value).toHaveLength(2_000)
+    expect(steps[6]).toEqual({ type: 'dialog', kind: 'prompt', accept: false, at: 130_200 })
+    expect(tab.listenerCount('page-dialog-answered')).toBe(0)
+    expect(parseDialogAnswer({ kind: 'beforeunload', accept: false, text: 'ignored' }, 7)).toEqual({ type: 'dialog', kind: 'beforeunload', accept: false, at: 7 })
+    expect(parseDialogAnswer({ kind: 'alert', accept: 'yes' }, 7)).toBeNull()
+    expect(parseDialogAnswer(null, 7)).toBeNull()
   })
 
   it('stops when the tab closes, and one recording at a time', () => {

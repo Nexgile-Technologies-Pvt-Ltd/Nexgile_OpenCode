@@ -8,7 +8,7 @@
  */
 
 import { randomBytes } from 'crypto'
-import type { RecordedStep, RecordedTarget, RecordingMode, WorkflowRecordingStatus } from '@nexgile/shared/browser-workflow/types'
+import { PAGE_DIALOG_ANSWERED_EVENT, RECORDED_DIALOG_KINDS, type RecordedStep, type RecordedTarget, type RecordingMode, type WorkflowRecordingStatus } from '@nexgile/shared/browser-workflow/types'
 import { buildCaptureScript, STOP_CAPTURE_SCRIPT, WORKFLOW_RECORDER_WORLD_ID, WORKFLOW_SIGNAL_PREFIX } from './capture-script'
 import { mergeStep } from '@nexgile/shared/browser-workflow/steps'
 
@@ -80,6 +80,20 @@ export function parseReportedStep(raw: unknown, at: number): RecordedStep | null
     default:
       return null
   }
+}
+
+/**
+ * The answer to a question of the page as the tab reported it (#1257), checked and stamped; null if
+ * it is not one. Only a prompt that was answered with OK has a text.
+ */
+export function parseDialogAnswer(raw: unknown, at: number): RecordedStep | null {
+  if (!raw || typeof raw !== 'object') return null
+  const answer = raw as any
+  const kind = RECORDED_DIALOG_KINDS.find(k => k === answer.kind)
+  if (!kind || typeof answer.accept !== 'boolean') return null
+  return kind === 'prompt' && answer.accept
+    ? { type: 'dialog', kind, accept: true, value: text(answer.text), at }
+    : { type: 'dialog', kind, accept: answer.accept, at }
 }
 
 /** The console message text, from either form of Electron's console-message event. */
@@ -171,6 +185,12 @@ export class WorkflowRecorder {
     })
     listen('did-navigate', (_event: unknown, url: string) => {
       if (this.recordable(String(url))) add({ type: 'navigate', url: String(url), at: this.now() })
+    })
+    // The answer to a question of the page is given outside the page (the panel's card, the agent's
+    // tool), so the page's script cannot report it: the tab does.
+    listen(PAGE_DIALOG_ANSWERED_EVENT, (_event: unknown, answer: unknown) => {
+      const step = parseDialogAnswer(answer, this.now())
+      if (step && this.recordable(currentUrl())) add(step)
     })
     listen('dom-ready', inject)
     listen('destroyed', () => { if (this.recording === recording) this.stop() })

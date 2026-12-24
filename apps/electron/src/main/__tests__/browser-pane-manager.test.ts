@@ -94,6 +94,8 @@ function createMockWebContents() {
     _emit: (event: string, ...args: any[]) => {
       for (const cb of listeners[event] || []) cb({}, ...args)
     },
+    // What the app itself emits on a tab (the answer to a page's question, for a recording)
+    emit: mock((_event: string, ..._args: any[]) => true),
   }
 }
 
@@ -3671,6 +3673,20 @@ describe('page dialogs, file choosers and field pickers as cards (BRW-11)', () =
     const result = await manager.answerPageCard(id, { type: 'dialog', id: open.id, accept: true, promptText: 'Grace' })
     expect(result.ok).toBe(true)
     expect(event.returnValue).toEqual({ accept: true, text: 'Grace' })
+  })
+
+  it('tells a recording of the tab how a question of the page was answered (#1257)', async () => {
+    const id = manager.createInstance('manual-recorded', { show: false })
+    const told = () => ((manager.getInstance(id) as any).pageView.webContents.emit as ReturnType<typeof mock>).mock.calls.filter((call: unknown[]) => call[0] === 'page-dialog-answered').map((call: unknown[]) => call[2])
+    fromPage(id, 'browser-page:dialog', { kind: 'prompt', message: 'Name?', defaultValue: 'Ada' })
+    expect(told()).toEqual([]) // nothing is answered yet
+    await manager.answerPageCard(id, { type: 'dialog', id: card(id)!.id, accept: true, promptText: 'Grace' })
+    fromPage(id, 'browser-page:dialog', { kind: 'confirm', message: 'Delete it?' })
+    await manager.answerPageCard(id, { type: 'dialog', id: card(id)!.id, accept: false })
+    expect(told()).toEqual([
+      { kind: 'prompt', accept: true, text: 'Grace' },
+      { kind: 'confirm', accept: false, text: '' },
+    ])
   })
 
   it('a browser the user has in its own window keeps the browser\'s own dialogs and pickers', () => {

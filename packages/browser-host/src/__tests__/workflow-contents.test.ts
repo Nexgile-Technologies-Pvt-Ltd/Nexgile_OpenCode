@@ -63,7 +63,7 @@ async function setup() {
   const page = new FakePage()
   const contents = await pageWorkflowContents(page as unknown as Page, { openSession: async () => session as unknown as CDPSession })
   const seen: Array<[string, unknown[]]> = []
-  for (const event of ['console-message', 'did-navigate', 'dom-ready', 'destroyed']) contents.on(event, (...args: unknown[]) => seen.push([event, args]))
+  for (const event of ['console-message', 'did-navigate', 'dom-ready', 'destroyed', 'page-dialog-answered']) contents.on(event, (...args: unknown[]) => seen.push([event, args]))
   return { session, page, contents, seen }
 }
 
@@ -152,6 +152,33 @@ describe('pageWorkflowContents (RUN-18 step 6)', () => {
       ['did-navigate', [{}, 'https://staging.example.com/done']],
       ['dom-ready', [{}]],
     ])
+  })
+
+  test('page-dialog-answered when the browser says a question of the page was answered, with the kind it named when it opened (#1257)', async () => {
+    const { session, seen, contents } = await setup()
+    session.emit('Page.javascriptDialogOpening', { type: 'confirm', message: 'Really delete?', url: 'https://staging.example.com/tasks' })
+    expect(seen).toEqual([])
+    session.emit('Page.javascriptDialogClosed', { result: true, userInput: '' })
+    session.emit('Page.javascriptDialogOpening', { type: 'prompt', message: 'Name?', defaultPrompt: 'x' })
+    session.emit('Page.javascriptDialogClosed', { result: true, userInput: 'Anna' })
+    session.emit('Page.javascriptDialogOpening', { type: 'beforeunload', message: '' })
+    session.emit('Page.javascriptDialogClosed', { result: false, userInput: '' })
+    // A close without an opening that this adapter saw says nothing
+    session.emit('Page.javascriptDialogClosed', { result: true, userInput: '' })
+    expect(seen).toEqual([
+      ['page-dialog-answered', [{}, { kind: 'confirm', accept: true, text: '' }]],
+      ['page-dialog-answered', [{}, { kind: 'prompt', accept: true, text: 'Anna' }]],
+      ['page-dialog-answered', [{}, { kind: 'beforeunload', accept: false, text: '' }]],
+    ])
+    // The recorder makes steps of them
+    let at = 1_000
+    const recorder = new WorkflowRecorder(() => at++)
+    recorder.start('browser-1', contents, 'test')
+    session.emit('Page.javascriptDialogOpening', { type: 'confirm', message: 'Really?' })
+    session.emit('Page.javascriptDialogClosed', { result: false, userInput: '' })
+    expect(recorder.stop().at(-1)).toEqual({ type: 'dialog', kind: 'confirm', accept: false, at: 1_000 })
+    contents.destroy()
+    expect(session.listenerCount('Page.javascriptDialogClosed')).toBe(0)
   })
 
   test('removeListener stops a listener; events the recorder does not use are not kept', async () => {

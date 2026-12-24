@@ -13,7 +13,8 @@ import { journeyFolder } from '@nexgile/shared/journeys'
 import { readBrowserProjectFile } from '@nexgile/shared/config/browser-project-approval'
 import { parseSecretRef } from '@nexgile/shared/config/browser-project-file'
 
-export { BROWSER_EMPTY_STATE_PAGE, WorkflowRecorder, isAppPageUrl, isRecordablePageUrl, parseReportedStep, type RecordableContents } from './recorder'
+export { BROWSER_EMPTY_STATE_PAGE, WorkflowRecorder, isAppPageUrl, isRecordablePageUrl, parseDialogAnswer, parseReportedStep, type RecordableContents } from './recorder'
+export { PAGE_DIALOG_ANSWERED_EVENT } from '@nexgile/shared/browser-workflow/types'
 export { buildWorkflowSkill, describeStep, mergeStep, workflowSlug } from '@nexgile/shared/browser-workflow/steps'
 export { WORKFLOW_RECORDER_WORLD_ID, WORKFLOW_SIGNAL_PREFIX } from './capture-script'
 

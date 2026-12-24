@@ -39,6 +39,7 @@ import {
   type BrowserPageCardStatus,
   type BrowserPageDialogKind,
 } from '@nexgile/shared/protocol'
+import { PAGE_DIALOG_ANSWERED_EVENT } from '@nexgile/shared/browser-workflow/types'
 import { validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
 import { mainLog } from '../logger'
 import type { BrowserInstance } from './types'
@@ -110,6 +111,17 @@ function sendToPage(instance: BrowserInstance, channel: string, payload: unknown
   if (!wc.isDestroyed()) wc.send(channel, payload)
 }
 
+/**
+ * Tells a recording of this tab how a question of the page was answered (#1257): the answer is
+ * given here, outside the page, so the recorder's script in the page cannot see it.
+ */
+function tellRecorder(instance: BrowserInstance, kind: BrowserPageDialogKind, accept: boolean, text?: string): void {
+  try {
+    const wc = instance.pageView.webContents
+    if (!wc.isDestroyed()) (wc as unknown as { emit(event: string, ...args: unknown[]): boolean }).emit(PAGE_DIALOG_ANSWERED_EVENT, {}, { kind, accept, text: text ?? '' })
+  } catch { /* the page is gone */ }
+}
+
 /** Close the open card; a dialog still waiting gets `answer` (Cancel by default). */
 function closeCard(manager: BrowserPaneManager, instance: BrowserInstance, options: { cancelled?: boolean; answer?: DialogReply; result?: string; quiet?: boolean } = {}): void {
   const state = pageCardState(instance)
@@ -120,7 +132,9 @@ function closeCard(manager: BrowserPaneManager, instance: BrowserInstance, optio
   state.reply = null
   if (options.result) state.result = options.result
   if (reply) {
-    try { reply(options.answer ?? { accept: false }) } catch { /* the page is gone */ }
+    const answer = options.answer ?? { accept: false }
+    try { reply(answer) } catch { /* the page is gone */ }
+    if (card.type === 'dialog') tellRecorder(instance, card.kind, answer.accept, answer.text)
   }
   if (card.type === 'file' || card.type === 'field') sendToPage(instance, PAGE_CARD_CHANNELS.CARD_CLOSED, { id: card.id, cancelled: options.cancelled })
   if (card.type === 'dialog' && card.kind === 'beforeunload') state.retryUnload = null
@@ -292,6 +306,7 @@ function answerLeave(manager: BrowserPaneManager, instance: BrowserInstance, acc
   const state = pageCardState(instance)
   const retry = state.retryUnload
   closeCard(manager, instance, { result: accept ? 'Left the page.' : 'Stayed on the page.' })
+  tellRecorder(instance, 'beforeunload', accept)
   if (accept) {
     state.allowUnload = true
     if (retry) {

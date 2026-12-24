@@ -14,13 +14,16 @@
  * - `did-navigate`: `Page.frameNavigated` of the main frame (a new document; a change of the hash or
  *   `pushState` is not, as on desktop), with the address and its hash.
  * - `dom-ready`: `Page.domContentEventFired`.
+ * - `page-dialog-answered`: `Page.javascriptDialogClosed`, with the kind that
+ *   `Page.javascriptDialogOpening` named before it: the answer to a question of the page, whoever gave
+ *   it (the panel's card, the agent's tool) (#1257).
  * - `destroyed`: the page closed or crashed, or `destroy()` (the browser went, or its page was
  *   replaced); the CDP session is let go of then.
  */
 
 import { randomBytes } from 'node:crypto'
 import type { CDPSession, Page } from 'playwright-core'
-import type { RecordableContents } from '@nexgile/server-core/browser/workflow-recorder'
+import { PAGE_DIALOG_ANSWERED_EVENT, type RecordableContents } from '@nexgile/server-core/browser/workflow-recorder'
 import { type CdpSender, sendThroughNavigation } from './cdp-send'
 
 type Listener = (...args: any[]) => void
@@ -33,7 +36,7 @@ export interface PageWorkflowContents extends RecordableContents {
   destroy(): void
 }
 
-const EVENTS = new Set(['console-message', 'did-navigate', 'dom-ready', 'destroyed'])
+const EVENTS = new Set(['console-message', 'did-navigate', 'dom-ready', 'destroyed', PAGE_DIALOG_ANSWERED_EVENT])
 
 interface ConsoleArg {
   type?: string
@@ -96,6 +99,17 @@ export async function pageWorkflowContents(page: Page, options: { openSession?: 
   const onDomReady = () => {
     if (!destroyed) emit('dom-ready', {})
   }
+  /** The kind of the question that is open (the browser names it when it opens, not when it closes). */
+  let openDialog: string | undefined
+  const onDialogOpening = (event: { type?: string }) => {
+    openDialog = String(event.type ?? '')
+  }
+  const onDialogClosed = (event: { result?: boolean; userInput?: string }) => {
+    const kind = openDialog
+    openDialog = undefined
+    if (destroyed || !kind) return
+    emit(PAGE_DIALOG_ANSWERED_EVENT, {}, { kind, accept: event.result === true, text: typeof event.userInput === 'string' ? event.userInput : '' })
+  }
 
   const contents: PageWorkflowContents = {
     getURL: () => (destroyed ? '' : page.url()),
@@ -139,6 +153,8 @@ export async function pageWorkflowContents(page: Page, options: { openSession?: 
       session.off('Runtime.consoleAPICalled', onConsole)
       session.off('Page.frameNavigated', onNavigated)
       session.off('Page.domContentEventFired', onDomReady)
+      session.off('Page.javascriptDialogOpening', onDialogOpening)
+      session.off('Page.javascriptDialogClosed', onDialogClosed)
       emit('destroyed', {})
       listeners.clear()
       worlds.clear()
@@ -153,6 +169,8 @@ export async function pageWorkflowContents(page: Page, options: { openSession?: 
   session.on('Runtime.consoleAPICalled', onConsole)
   session.on('Page.frameNavigated', onNavigated)
   session.on('Page.domContentEventFired', onDomReady)
+  session.on('Page.javascriptDialogOpening', onDialogOpening)
+  session.on('Page.javascriptDialogClosed', onDialogClosed)
   page.on('close', gone)
   page.on('crash', gone)
   try {

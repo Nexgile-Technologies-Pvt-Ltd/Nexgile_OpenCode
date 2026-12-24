@@ -23,6 +23,23 @@ export type RecordedStep =
   | { type: 'select'; target: RecordedTarget; value: string; at: number }
   | { type: 'check'; target: RecordedTarget; checked: boolean; at: number }
   | { type: 'key'; key: string; target?: RecordedTarget; at: number }
+  /**
+   * The answer to a question the page asked (#1257): OK or Cancel of `alert`, `confirm` and `prompt`
+   * (`value`: the text given to a prompt), Leave or Stay of "Leave this page?". It follows the step
+   * that made the page ask. Without it a rerun answers "no", whatever the person pressed.
+   */
+  | { type: 'dialog'; kind: RecordedDialogKind; accept: boolean; value?: string; at: number }
+
+/** The questions a page can ask that hold it until somebody answers. */
+export type RecordedDialogKind = 'alert' | 'confirm' | 'prompt' | 'beforeunload'
+
+export const RECORDED_DIALOG_KINDS: readonly RecordedDialogKind[] = ['alert', 'confirm', 'prompt', 'beforeunload']
+
+/**
+ * The event a tab gives its recorder when a page's question was answered: `(event, { kind, accept, text })`.
+ * The desktop sends it from the panel's card, the cloud from the browser's own report of the answer.
+ */
+export const PAGE_DIALOG_ANSWERED_EVENT = 'page-dialog-answered'
 
 /** What a recording is for: a workflow saved as a skill, or a test saved as a journey (BRW-09) */
 export type RecordingMode = 'workflow' | 'test'
