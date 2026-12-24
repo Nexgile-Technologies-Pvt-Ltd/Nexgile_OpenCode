@@ -161,6 +161,17 @@ async function toolProjects(token: string): Promise<string[] | string> {
     await client.close().catch(() => undefined)
   }
 }
+/** What a tool answers through the MCP endpoint: its error, or that it answered. */
+async function toolSays(token: string, name: string, args: Record<string, unknown>): Promise<string> {
+  const client = new Client({ name: 'claude-code', version: '1' })
+  try {
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => s.w.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
+    const res = (await client.callTool({ name, arguments: args })) as { isError?: boolean; content: Array<{ text?: string }> }
+    return res.isError ? (res.content[0]?.text ?? '') : 'answered'
+  } finally {
+    await client.close().catch(() => undefined)
+  }
+}
 const flagsOff = async (key: string) => {
   const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([[key, { enabled: false }]])), logger: s.w.deps.logger })
   await flags.start()
@@ -292,6 +303,15 @@ describe('a role on the whole project', () => {
     // a document is given as before
     expect((await call(s.P.lead, 'POST', s.of('/guests'), { email: uniqueEmail('reader', 'client.test'), role: 'viewer', documentIds: [s.features.shipping] }, off)).status).toBe(201)
     expect((await call(ed, 'GET', s.of())).status).toBe(200)
+  })
+})
+
+describe('a connected tool of a guest', () => {
+  test('a tool that is made for members says so, and not that the guest is "no longer a member"', async () => {
+    const guest = await newGuest('editor')
+    const token = (await issueTestGrant({ db: s.w.t.db, userId: guest.userId, scopes: ['specs:read'], resources: ['/mcp'], now: new Date(s.w.clock.now) })).accessToken
+    expect(await toolSays(token, 'list_work_items', { project: 'SHOP' })).toBe('answered')
+    expect(await toolSays(token, 'list_open_points', { project: 'SHOP' })).toMatch(/^forbidden: You are a guest of [a-z0-9-]+: this tool is for its members only\.$/)
   })
 })
 

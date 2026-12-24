@@ -47,7 +47,11 @@ export class OrgRefused extends McpToolFailure {}
 async function orgGate(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, org: McpOrganisation): Promise<void> {
   const decision = await decide(tx, ctx.principal, specsAction('project.view'), { orgId: tx.orgId }, defaultResourceGrants, { ssoEnforcementOff: deps.app.config.sso.enforcementOff })
   if (decision.allow) return
-  if (decision.reason === 'not_member' && tx.areasOf === ctx.principal.userId && guestsOn(deps, ctx, org) && (await decideProjectGuest(tx, ctx.principal, specsAction('project.view'), { orgId: tx.orgId })).decision.allow) return
+  if (decision.reason === 'not_member' && guestsOn(deps, ctx, org) && (await decideProjectGuest(tx, ctx.principal, specsAction('project.view'), { orgId: tx.orgId })).decision.allow) {
+    if (tx.areasOf === ctx.principal.userId) return
+    // a tool that is not made for guests: they were never a member, so do not say that they are none any more
+    throw new OrgRefused('forbidden', `You are a guest of ${org.slug}: this tool is for its members only.`)
+  }
   if (decision.reason === 'not_member') throw new OrgRefused('not_found', `You are no longer a member of ${org.slug}.`)
   if (decision.reason === 'suspended') throw new OrgRefused('forbidden', `The organisation ${org.slug} is suspended.`, { reason: 'org_suspended', organisation: org.slug })
   if (decision.reason === 'sso_required') {

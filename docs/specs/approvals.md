@@ -123,8 +123,9 @@ whose step comes later reads "Your turn comes after Legal." and has no **Approve
   told once, sees what changed since their approval, and approves again. The first of those steps opens again. The
   policy can say instead that approvals go on counting, or that sending back withdraws them at once.
 - **Who is told.** Asking for review tells the people of the first step. The people of a later step are told when it
-  opens. With **Remind after** set, they are told again after each so many days while it stays their turn; not while a
-  phase that was sent back waits for its author.
+  opens, and so is somebody whom a change of the policy adds to a step that is open once approvals were given. With
+  **Remind after** set, they are told again after each so many days while it stays their turn; not while a phase that was
+  sent back waits for its author.
 - **Changing the policy** of an open phase keeps the approvals that fit a step of the new policy and names those that do
   not; those are withdrawn.
 - A policy whose steps cannot get their approvals from the people they name cannot be saved. When someone leaves later,

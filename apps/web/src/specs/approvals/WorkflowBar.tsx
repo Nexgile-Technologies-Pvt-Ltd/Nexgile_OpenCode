@@ -135,7 +135,7 @@ export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManage
                   <span aria-hidden className={`shrink-0 ${step.state === 'approved' ? 'text-success' : highlighted ? 'text-accent' : 'text-foreground/50'}`}>{MARKS[step.state]}</span>
                   <ShellLink href={hrefOf(step.phase)} className="min-w-0 truncate font-mono text-foreground no-underline hover:underline">
                     {step.file}
-                    <span className="sr-only"> {t(STATE_KEYS[step.state])}</span>
+                    <span className="sr-only"> {t(step.state === 'current' && unwritten(step) ? 'specs.approvals.state.toWrite' : STATE_KEYS[step.state])}</span>
                   </ShellLink>
                 </div>
                 {/* the steps say what the phase waits for, so "Waiting for approval" is not said twice */}

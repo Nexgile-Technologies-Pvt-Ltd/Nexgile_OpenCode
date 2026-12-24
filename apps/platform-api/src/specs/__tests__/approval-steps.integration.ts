@@ -579,6 +579,19 @@ describe('who is told', () => {
     expect(await openings()).toEqual({ lena: 0, sam: 1, sue: 1, bea: 1 })
   })
 
+  test('somebody added to a step that is open already hears of it, once; those who had their turn hear nothing again', async () => {
+    const spec = await newSpec([legal(), security(2, 1), business()])
+    await approve(P.lena, spec)
+    const openings = async () => Object.fromEntries(await Promise.all((['lena', 'sam', 'sue', 'max', 'bea'] as const).map(async (k) => [k, (await told(P[k], 'specs.phase.step_opened', spec)).length])))
+    expect(await openings()).toEqual({ lena: 0, sam: 1, sue: 1, max: 0, bea: 0 })
+    const more = { ...security(2, 2), ...people(P.sam, P.sue, P.max) }
+    expect((await policy(P.owner, spec, { steps: [legal(), more, business()] })).status).toBe(200)
+    expect(await openings()).toEqual({ lena: 0, sam: 1, sue: 1, max: 1, bea: 0 })
+    // a change that adds nobody tells nobody
+    expect((await policy(P.owner, spec, { steps: [legal(), { ...more, required: 1 }, business()] })).status).toBe(200)
+    expect(await openings()).toEqual({ lena: 0, sam: 1, sue: 1, max: 1, bea: 0 })
+  })
+
   test('review is asked of the open step; asking a later one is refused', async () => {
     const spec = await newSpec(inOrder())
     expect((await requestReview(P.max, spec, [P.bea.userId])).status).toBe(400)

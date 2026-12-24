@@ -734,18 +734,28 @@ function requireFreeTurn(now: Standing, acting: Acting): ApprovalTurn {
   throw alreadyApproved(takenTurn(now, acting, undefined)!, acting)
 }
 
-/** The people of the steps that opened since `before`, told once that it is their turn (never the actor, nor someone who approved). */
-async function tellOpenedSteps(env: ApprovalsEnv, tx: OrgTx, spec: SpecLocked, phase: SpecPhase, documentId: string, actor: SpecsActor, before: ApprovalProgress | null, now: Standing, cause: string): Promise<void> {
+/**
+ * The people of the steps that opened since `before`, told once that it is their turn (never the actor, nor someone who approved).
+ * With the policy it had `before`, also those a changed policy adds to a step that was open already.
+ */
+async function tellOpenedSteps(env: ApprovalsEnv, tx: OrgTx, spec: SpecLocked, phase: SpecPhase, documentId: string, actor: SpecsActor, before: ApprovalProgress | null, now: Standing, cause: string, policyBefore?: ApprovalPolicy): Promise<void> {
   if (!env.notifier || !now.stepped) return
   const wasOpen = new Set((before?.steps ?? []).filter((s) => s.state === 'open').map((s) => s.step.id))
-  const opened = now.progress.steps.filter((s) => s.state === 'open' && !wasOpen.has(s.step.id))
+  const opened = now.progress.steps.filter((s) => s.state === 'open' && (policyBefore !== undefined || !wasOpen.has(s.step.id)))
   if (opened.length === 0) return
   const people = forPhase(await approversOf(tx, spec), phase)
+  const stepsBefore = policyBefore ? stepsOfPhase(policyBefore, phase) : []
+  const hadTurn = (stepId: string): ReadonlySet<string> => {
+    const step = wasOpen.has(stepId) ? stepsBefore.find((s) => s.id === stepId) : undefined
+    return new Set(step ? idsOf(people)(step) : [])
+  }
   const done = new Set(spec.approvalPolicy.allowSamePerson ? [] : now.given.filter((a) => !a.outdated).flatMap(peopleOfApproval))
   const told = new Set<string>()
   for (const { step } of opened) {
-    const recipients = idsOf(people)(step).filter((id) => !done.has(id) && !told.has(id))
+    const knew = hadTurn(step.id)
+    const recipients = idsOf(people)(step).filter((id) => !done.has(id) && !told.has(id) && !knew.has(id))
     for (const id of recipients) told.add(id)
+    if (recipients.length === 0) continue
     await notifyPhase(env, tx, 'specs.phase.step_opened', spec, phase, documentId, actor, recipients, `phase.step:${spec.id}:${phase}:${step.id}:${cause}`, { stepName: step.name ?? '' }, { people, steps: [step], done })
   }
 }
@@ -1431,7 +1441,7 @@ export async function updatePolicyOf(env: ApprovalsEnv, tx: OrgTx, actor: SpecsC
   })
   for (const { phase, before, now } of opened) {
     const doc = now.stepped ? await phaseDocument(tx, specId, phase, false) : null
-    if (doc) await tellOpenedSteps(env, tx, changed, phase, doc.id, actor, before.progress, now, `policy:${at.getTime()}`)
+    if (doc) await tellOpenedSteps(env, tx, changed, phase, doc.id, actor, before.progress, now, `policy:${at.getTime()}`, spec.approvalPolicy)
   }
   return dropped.length > 0 ? { ...policy, dropped } : policy
 }

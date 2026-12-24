@@ -157,8 +157,11 @@ describe('the list', () => {
 describe('the approval panel', () => {
   const actions = (html: string) => ['data-guest-approve', 'data-guest-send-back', 'data-guest-withdraw'].filter(name => html.includes(`${name}=`))
 
-  test('nothing for a document that has no approval of theirs', () => {
-    expect(panel(null)).toBe('')
+  test('nothing for a document that has no approval of theirs; an Approver whom nobody asks about a phase is told so', () => {
+    const shown = (extra: Partial<GuestDocument>) => render(<GuestSigning orgId={ACME.orgId} orgSlug="acme" doc={{ ...detail(null), ...extra }} onChanged={() => undefined} onReload={() => undefined} />)
+    expect([shown({ role: 'commenter' }), shown({ role: 'viewer' }), shown({ kind: 'steering' })]).toEqual(['', '', ''])
+    expect(textOf(panel(null))).toContain(en('web.guest.signing.notAsked'))
+    expect(actions(panel(null))).toEqual([])
   })
 
   test('each state says where the approval stands; Approve only while it waits for them, the rest as the server allows', () => {
