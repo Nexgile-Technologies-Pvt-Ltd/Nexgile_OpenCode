@@ -6,7 +6,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
@@ -168,6 +168,32 @@ describe('ProjectCoordinator', () => {
     expect(sessions.wakes[0]).toContain('The person ran the /batch command')
     expect(sessions.wakes[0]).toContain('plan_threads (operation "post")')
     expect(readProjectChat(root, project.slug)[0]).toMatchObject({ kind: 'user_message', command: { name: 'batch' } })
+  })
+
+  it('gives a message longer than a wake to the coordinator as a file, gone again with the message', async () => {
+    const project = newProject()
+    sessions.script = async () => ({ text: 'Read.' })
+    const long = Array.from({ length: 900 }, (_, i) => `row ${i + 1}: pipeline waits`).join('\n')
+    const entry = coordinator.postMessage('ws', project.slug, long)
+    await coordinator.idle('ws', project.id)
+    const file = sessions.wakes[0]!.match(/the whole message is in the file (.+?): read it there/)?.[1]
+    expect(readFileSync(file!, 'utf-8')).toBe(long)
+    // The next turn finds it in the recent chat, still with its file
+    coordinator.postMessage('ws', project.slug, 'What was in row 900?')
+    await coordinator.idle('ws', project.id)
+    expect(sessions.wakes[1]).toContain(file!)
+
+    coordinator.editMessage('ws', project.slug, entry.id, 'Never mind the list')
+    expect(existsSync(file!)).toBe(false)
+    await coordinator.idle('ws', project.id)
+    expect(sessions.wakes[2]).not.toContain(file!)
+
+    const again = coordinator.postMessage('ws', project.slug, long)
+    await coordinator.idle('ws', project.id)
+    const other = sessions.wakes[3]!.match(/the whole message is in the file (.+?): read it there/)?.[1]
+    expect(existsSync(other!)).toBe(true)
+    coordinator.deleteMessage('ws', project.slug, again.id)
+    expect(existsSync(other!)).toBe(false)
   })
 
   it('answers a question in the chat without starting a thread', async () => {

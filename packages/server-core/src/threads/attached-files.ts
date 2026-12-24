@@ -4,11 +4,12 @@
  * `MAX_ATTACHED_FILES`. Anything else is refused, so a message never names a file that is not there.
  *
  * A file pasted into the box with no path of its own (a screenshot) is first written under the
- * project's threads folder (`pasted/`, `savePastedFile`) and attached by that path.
+ * project's threads folder (`pasted/`, `savePastedFile`) and attached by that path. A message too long for the
+ * coordinator's wake is written there as well (`keepWholeMessage`), so the coordinator reads the rest of it.
  */
 
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { sanitizeAssetFilename } from '@nexgile/shared/projects'
 
@@ -36,6 +37,28 @@ export function savePastedFile(threadsPath: string, name: unknown, base64: unkno
   const path = join(dir, `${stamp}-${randomUUID().slice(0, 6)}-${safe}`)
   writeFileSync(path, bytes)
   return path
+}
+
+/** The file that holds the whole text of one message of the project chat. */
+function wholeMessageFile(threadsPath: string, entryId: string): string {
+  return join(threadsPath, PASTED_FILES_DIR, `message-${sanitizeAssetFilename(entryId)}.txt`)
+}
+
+/** Writes a message's whole text to its file (once; again after an edit) and returns the path. */
+export function keepWholeMessage(threadsPath: string, entryId: string, text: string): string {
+  const path = wholeMessageFile(threadsPath, entryId)
+  let kept: string | undefined
+  try { kept = readFileSync(path, 'utf-8') } catch { /* not written yet */ }
+  if (kept !== text) {
+    mkdirSync(join(threadsPath, PASTED_FILES_DIR), { recursive: true })
+    writeFileSync(path, text)
+  }
+  return path
+}
+
+/** The message was edited or deleted: its old words go from the disk as they go from the chat. */
+export function forgetWholeMessage(threadsPath: string, entryId: string): void {
+  rmSync(wholeMessageFile(threadsPath, entryId), { force: true })
 }
 
 export function attachedFilesOf(files: unknown): string[] {

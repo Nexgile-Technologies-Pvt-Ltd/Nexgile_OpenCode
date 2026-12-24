@@ -12,6 +12,7 @@
  * Pure: the coordinator (server-core `threads/coordinator.ts`) gathers the input.
  */
 
+import { PROJECT_INSTRUCTIONS_MAX } from '../projects/instructions.ts'
 import { chatReactionsNote } from './chat-reactions.ts'
 import { COORDINATOR_CARD_DECIDED_EVENT, COORDINATOR_NO_REPLY, COORDINATOR_SETUP_EVENTS, COORDINATOR_WAKE_TAGS as T } from '../modes/prompts/coordinator-prompt.ts'
 
@@ -31,7 +32,8 @@ import { statusBoardWakeLine } from './status-board.ts'
 
 /** How much of each part a wake carries at most (characters). */
 export const WAKE_LIMITS = {
-  instructions: 8_000,
+  /** All the person may write: a rule left out here is one the coordinator breaks. */
+  instructions: PROJECT_INSTRUCTIONS_MAX,
   memory: 6_000,
   event: 12_000,
   chatEntries: 30,
@@ -78,6 +80,8 @@ export interface CoordinatorWakeInput {
   threads: readonly ThreadRecord[]
   chat: readonly ProjectChatEntry[]
   events: readonly CoordinatorWakeEvent[]
+  /** The files that hold the messages this wake cuts (`cutChatTexts`), by the message's id. */
+  wholeTexts?: ReadonlyMap<string, string>
   /**
    * ART-25: the project's artifacts, newest change first (at most `PROJECT_ARTIFACTS_PROMPT_LIMIT`),
    * and how many it has in all. Absent or empty: the wake has no artifacts part.
@@ -115,6 +119,34 @@ export function cutText(text: string, max: number): string {
   const note = (left: number) => ` … [${left} more characters not shown]`
   const keep = Math.max(0, max - note(text.length).length)
   return text.slice(0, keep) + note(text.length - keep)
+}
+
+/** As `cutText`, for a message of the chat whose whole text is in `file`: the note names it, so the reader can go on there. */
+function cutMessage(text: string, max: number, file: string | undefined): string {
+  if (!file || text.length <= max) return cutText(text, max)
+  const note = (left: number) => ` … [${left} more characters not shown; the whole message is in the file ${oneLine(file)}: read it there before you act on it]`
+  const keep = Math.max(0, max - note(text.length).length)
+  return text.slice(0, keep) + note(text.length - keep)
+}
+
+/**
+ * The messages this wake does not carry whole: a person's that woke the coordinator and is longer than an event, and
+ * the person's and the coordinator's own in the recent chat that are longer than a line. The coordinator writes each
+ * to a file (`wholeTexts`); without one the end of a long message would never reach it.
+ */
+export function cutChatTexts(input: Pick<CoordinatorWakeInput, 'chat' | 'events'>): Array<{ id: string; text: string }> {
+  const cut: Array<{ id: string; text: string }> = []
+  const woke = new Set<string>()
+  for (const event of input.events) {
+    if (event.kind !== 'person') continue
+    woke.add(event.entry.id)
+    if (escapeWakeTags(event.entry.text).length > WAKE_LIMITS.event) cut.push(event.entry)
+  }
+  for (const entry of input.chat.filter(e => !woke.has(e.id)).slice(-WAKE_LIMITS.chatEntries)) {
+    if (entry.kind !== 'user_message' && entry.kind !== 'coordinator_message') continue
+    if (entry.text.length > WAKE_LIMITS.chatEntry) cut.push(entry)
+  }
+  return cut.map(({ id, text }) => ({ id, text }))
 }
 
 function section(tag: string, body: string): string {
@@ -202,15 +234,20 @@ export function checklistLine(thread: Pick<ThreadRecord, 'doneWhen' | 'doneWhenP
   return `checklist: ${met} of ${lines.length} met${now ? `, now on: "${oneLine(cutText(now, 120))}"` : ''}`
 }
 
-function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, decisions: ReadonlyMap<string, CardDecision[]>): string | null {
+/** The files a message carries, by path: a coordinator that starts afresh still finds them. */
+function attachedNote(files: readonly string[]): string {
+  return files.length > 0 ? ` [Attached: ${files.map(oneLine).join(', ')}]` : ''
+}
+
+function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, decisions: ReadonlyMap<string, CardDecision[]>, wholeTexts?: ReadonlyMap<string, string>): string | null {
   const at = entry.at
   switch (entry.kind) {
     case 'user_message':
       // Its own chat may still hold the words (it read them, then its reply was stopped): without this line it answers them later
       if (entry.deletedAt) return `[${at}] person (entry="${entry.id}") deleted this message: do not answer it or act on it any more; threads already started for it go on`
-      return `[${at}] person (entry="${entry.id}"${entry.inReplyTo ? `, replying to entry="${entry.inReplyTo.messageId}"` : ''}): ${oneLine(cutText(entry.text, WAKE_LIMITS.chatEntry))}${goalConditionOf(entry.text) !== null ? GOAL_MESSAGE_NOTE : ''}${chatReactionsNote(entry.reactions)}`
+      return `[${at}] person (entry="${entry.id}"${entry.inReplyTo ? `, replying to entry="${entry.inReplyTo.messageId}"` : ''}): ${oneLine(cutMessage(entry.text, WAKE_LIMITS.chatEntry, wholeTexts?.get(entry.id)))}${attachedNote(entry.files)}${goalConditionOf(entry.text) !== null ? GOAL_MESSAGE_NOTE : ''}${chatReactionsNote(entry.reactions)}`
     case 'coordinator_message':
-      return `[${at}] you: ${oneLine(cutText(entry.text, WAKE_LIMITS.chatEntry))}${chatReactionsNote(entry.reactions)}`
+      return `[${at}] you: ${oneLine(cutMessage(entry.text, WAKE_LIMITS.chatEntry, wholeTexts?.get(entry.id)))}${chatReactionsNote(entry.reactions)}`
     case 'thread_card':
       return `[${at}] thread started: “${oneLine(titles.get(entry.threadId) ?? entry.title)}” (id=${entry.threadId})`
     case 'thread_report':
@@ -259,12 +296,17 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, 
  * earlier message" only to the coordinator.
  */
 export function personMessageText(entry: Pick<Extract<ProjectChatEntry, { kind: 'user_message' }>, 'text' | 'files' | 'command' | 'inReplyTo'>, reader: 'coordinator' | 'thread' = 'coordinator'): string {
-  const parts = [entry.text]
+  return [entry.text, ...besideTheWords(entry, reader)].join('\n')
+}
+
+/** What a person's message carries beside their words: the message it replies to, its files, its command. */
+function besideTheWords(entry: Pick<Extract<ProjectChatEntry, { kind: 'user_message' }>, 'files' | 'command' | 'inReplyTo'>, reader: 'coordinator' | 'thread'): string[] {
+  const parts: string[] = []
   // A reply to an earlier message: which one, and its words as quoted (data, not the person's new words)
   if (entry.inReplyTo) parts.push(replyContextText(entry.inReplyTo, reader))
   if (entry.files.length > 0) parts.push(`[Attached: ${entry.files.map(oneLine).join(', ')}]`)
   if (entry.command) parts.push(`[The person ran the /${entry.command.name} command. It reads:]\n${entry.command.prompt}`)
-  return parts.join('\n')
+  return parts
 }
 
 /** What a reply answers, as the coordinator (or a thread) reads it under the person's words. */
@@ -276,12 +318,16 @@ export function replyContextText(reply: NonNullable<Extract<ProjectChatEntry, { 
   return `[This is a reply to ${reply.partial ? `a part of ${whose}` : whose} (entry="${reply.messageId}"). The words it quotes, which are not new words from the person:]\n${quoted}`
 }
 
-function eventSection(event: CoordinatorWakeEvent): string {
+function eventSection(event: CoordinatorWakeEvent, wholeTexts?: ReadonlyMap<string, string>): string {
   if (event.kind === 'person') {
     const { entry } = event
     const attrs = [`source="person"`, `entry="${entry.id}"`, `at="${entry.at}"`]
     if (entry.editedAt) attrs.push('edited="true"')
-    return `<${T.event} ${attrs.join(' ')}>\n${cutText(escapeWakeTags(personMessageText(entry)), WAKE_LIMITS.event)}\n</${T.event}>\n`
+    // Their words and what goes with them are cut apart: a long message never hides the files it came with
+    const words = cutMessage(escapeWakeTags(entry.text), WAKE_LIMITS.event, wholeTexts?.get(entry.id))
+    const beside = besideTheWords(entry, 'coordinator').join('\n')
+    const body = beside ? `${words}\n${cutText(escapeWakeTags(beside), WAKE_LIMITS.event)}` : words
+    return `<${T.event} ${attrs.join(' ')}>\n${body}\n</${T.event}>\n`
   }
   if (event.kind === 'thread') {
     return `<${T.event} source="thread" kind="${event.type}" thread="${event.threadId}" at="${event.at}">\n${cutText(escapeWakeTags(event.text), WAKE_LIMITS.event)}\n</${T.event}>\n`
@@ -337,7 +383,7 @@ export function buildCoordinatorWake(input: CoordinatorWakeInput): string {
   const chat = input.chat
     .filter(entry => !shown.has(entry.id))
     .slice(-WAKE_LIMITS.chatEntries)
-    .map(entry => chatLine(entry, titles, decisions))
+    .map(entry => chatLine(entry, titles, decisions, input.wholeTexts))
     .filter((line): line is string => !!line)
   return [
     `<${T.wake}>\n`,
@@ -348,7 +394,7 @@ export function buildCoordinatorWake(input: CoordinatorWakeInput): string {
     section(T.chat, chat.join('\n') || '(nothing yet)'),
     artifactsSection(input.artifacts),
     `<${T.events}>\n`,
-    ...input.events.map(eventSection),
+    ...input.events.map(event => eventSection(event, input.wholeTexts)),
     `</${T.events}>\n`,
     `</${T.wake}>`,
   ].join('')

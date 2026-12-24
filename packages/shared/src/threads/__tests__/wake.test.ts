@@ -6,7 +6,8 @@
 
 import { describe, expect, it } from 'bun:test'
 import { COORDINATOR_WAKE_TAGS as T } from '../../modes/prompts/coordinator-prompt.ts'
-import { buildCoordinatorWake, checklistLine, cutText, escapeWakeTags, firstOpenEventText, GOAL_MESSAGE_NOTE, personMessageText, replyContextText, threadReportEventText, WAKE_LIMITS, type CoordinatorWakeInput } from '../wake.ts'
+import { buildCoordinatorWake, checklistLine, cutChatTexts, cutText, escapeWakeTags, firstOpenEventText, GOAL_MESSAGE_NOTE, personMessageText, replyContextText, threadReportEventText, WAKE_LIMITS, type CoordinatorWakeInput } from '../wake.ts'
+import { PROJECT_INSTRUCTIONS_MAX } from '../../projects/instructions.ts'
 import { buildThreadFirstMessage } from '../thread-prompt.ts'
 import type { ProjectChatEntry, ThreadRecord } from '../types.ts'
 
@@ -112,6 +113,38 @@ describe('buildCoordinatorWake', () => {
     const wake = buildCoordinatorWake(input({ chat, events: [] }))
     expect(wake).not.toContain('line 4 ')
     expect(wake).toContain(`line ${WAKE_LIMITS.chatEntries + 4}`)
+  })
+
+  it('carries the instructions whole, up to the most a workstream can save', () => {
+    const last = 'Never deploy on a Friday.'
+    const instructions = `${'x'.repeat(PROJECT_INSTRUCTIONS_MAX - last.length)}${last}`
+    expect(buildCoordinatorWake(input({ instructions }))).toContain(last)
+    expect(buildThreadFirstMessage({
+      projectName: 'Shop', title: 'Health', task: 'Add GET /health', personMessage: 'Add it', instructions, folder: '/work/shop', mode: 'chat', doneWhen: [],
+    })).toContain(last)
+  })
+
+  it('names the file that holds a message it cuts, and never cuts the files that came with it', () => {
+    const long = Array.from({ length: 900 }, (_, i) => `row ${i + 1}: pipeline waits`).join('\n')
+    const events: CoordinatorWakeInput['events'] = [{ kind: 'person', entry: { ...person('msg_1', long), files: ['/data/waits.csv'] } }]
+    const chat = [
+      { ...person('msg_0', 'y'.repeat(WAKE_LIMITS.chatEntry + 1)), files: ['/data/rules.md'] },
+      person('msg_s', 'short'),
+      { id: 'msg_a', at: '2026-11-10T10:00:01.000Z', kind: 'coordinator_message' as const, text: 'z'.repeat(WAKE_LIMITS.chatEntry + 1), replyTo: 'msg_0' },
+      { ...person('msg_1', long), files: ['/data/waits.csv'] },
+    ]
+    expect(cutChatTexts({ chat, events }).map(c => [c.id, c.text.length])).toEqual([['msg_1', long.length], ['msg_0', WAKE_LIMITS.chatEntry + 1], ['msg_a', WAKE_LIMITS.chatEntry + 1]])
+    const wholeTexts = new Map([['msg_1', '/p/message-msg_1.txt'], ['msg_0', '/p/message-msg_0.txt'], ['msg_a', '/p/message-msg_a.txt']])
+    const wake = buildCoordinatorWake(input({ chat, events, wholeTexts }))
+    for (const file of wholeTexts.values()) expect(wake).toContain(`the whole message is in the file ${file}: read it there`)
+    expect(wake).toContain('[Attached: /data/waits.csv]')
+    expect(wake).toContain('[Attached: /data/rules.md]')
+    expect(wake).not.toContain('row 900:')
+    // No file could be written: it still says how much is missing, and names the attachment
+    const without = buildCoordinatorWake(input({ events }))
+    expect(without).toMatch(/\d+ more characters not shown\]/)
+    expect(without).toContain('[Attached: /data/waits.csv]')
+    expect(cutChatTexts(input())).toEqual([])
   })
 
   it('makes the wake\'s tags in quoted text inert', () => {

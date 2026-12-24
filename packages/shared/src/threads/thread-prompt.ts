@@ -8,6 +8,7 @@
  * it as what the person gave it. Pure.
  */
 
+import { PROJECT_INSTRUCTIONS_MAX } from '../projects/instructions.ts'
 import { cutText } from './wake.ts'
 import { threadLandingReminder, threadPullRequestRules } from './pull-requests.ts'
 import type { ThreadLanding } from './project-settings.ts'
@@ -185,7 +186,7 @@ export function buildThreadFirstMessage(input: ThreadFirstMessageInput): string 
       : 'The person\'s message it was started for, word for word:', tagged('person_message', input.personMessage))
   }
   if (input.instructions?.trim()) {
-    sections.push('', 'The project instructions:', tagged('project_instructions', cutText(input.instructions.trim(), 8_000)))
+    sections.push('', 'The project instructions:', tagged('project_instructions', cutText(input.instructions.trim(), PROJECT_INSTRUCTIONS_MAX)))
   }
   sections.push(
     '',

@@ -33,6 +33,7 @@ import { BATCH_COMMAND_RULE, isLocalProjectCommand, parseProjectCommand } from '
 import {
   appendProjectChatEntry,
   buildCoordinatorWake,
+  cutChatTexts,
   deleteChatMessage,
   editChatMessage,
   MESSAGE_DELETED_EVENT,
@@ -46,6 +47,7 @@ import {
   COORDINATOR_NO_REPLY,
   FIRST_OPEN_EVENT,
   firstOpenEventText,
+  getProjectThreadsPath,
   newThreadsId,
   readProjectChat,
   readThreadsIndex,
@@ -140,6 +142,7 @@ import type { MessageAuthor } from '@nexgile/core'
 import { getLlmConnection } from '@nexgile/shared/config'
 import { sameEngine } from '../sessions/session-manager/connection-switch'
 import { findGitRoot } from '../services/project-folder-check'
+import { forgetWholeMessage, keepWholeMessage } from './attached-files'
 import { threadModeSlug } from './runner'
 
 /** ART-25: the project's artifacts for the wake (newest 30 and the count); none when the store cannot be read. */
@@ -511,6 +514,7 @@ export class ProjectCoordinator {
     const oldText = before.find(e => e.id === entryId)
     const newWords = oldText?.kind === 'user_message' && oldText.text !== result.edited.text
     writeProjectChat(root, config.slug, result.entries)
+    forgetWholeMessage(getProjectThreadsPath(root, config.slug), entryId)
     this.host.changed(workspaceId, config.id)
     const key = `${workspaceId}:${config.id}`
     const waiting = this.pending.get(key)
@@ -534,6 +538,7 @@ export class ProjectCoordinator {
     const result = deleteChatMessage(readProjectChat(root, config.slug), entryId, new Date().toISOString(), by)
     if (!result) return
     writeProjectChat(root, config.slug, result.entries)
+    forgetWholeMessage(getProjectThreadsPath(root, config.slug), entryId)
     const key = `${workspaceId}:${config.id}`
     const waiting = this.pending.get(key)
     if (waiting) {
@@ -921,6 +926,20 @@ export class ProjectCoordinator {
     this.host.changed(workspaceId, project.config.id)
   }
 
+  /** The messages a wake cuts, each whole in a file the coordinator can read: their paths by id. */
+  private wholeTexts(root: string, slug: string, cut: ReadonlyArray<{ id: string; text: string }>): Map<string, string> {
+    const files = new Map<string, string>()
+    for (const { id, text } of cut) {
+      try {
+        files.set(id, keepWholeMessage(getProjectThreadsPath(root, slug), id, text))
+      } catch (error) {
+        // The wake then says how much it leaves out, without a file to read it in
+        this.host.log?.warn(`[threads] ${slug}: message ${id} could not be written to a file: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+    return files
+  }
+
   private async turn(workspaceId: string, projectId: string, events: CoordinatorWakeEvent[]): Promise<void> {
     let project: LoadedProject
     try {
@@ -951,6 +970,7 @@ export class ProjectCoordinator {
       this.bindings.set(sessionId, { workspaceId, projectId: config.id, replyTo, fromOwner })
       const folder = config.workingDirectory?.trim() ? expandPath(config.workingDirectory.trim()) : null
       const settings = this.host.settings()
+      const chat = readProjectChat(root, config.slug)
       const wake = buildCoordinatorWake({
         project: {
           name: config.name,
@@ -969,8 +989,9 @@ export class ProjectCoordinator {
         instructions: config.details ?? '',
         memory: loadProjectMemory(root, config.slug, 1500) ?? '',
         threads: readThreadsIndex(root, config.slug).threads,
-        chat: readProjectChat(root, config.slug),
+        chat,
         events,
+        wholeTexts: this.wholeTexts(root, config.slug, cutChatTexts({ chat, events })),
         // ART-25: the project's artifacts as they are now, so it can point to them
         artifacts: projectArtifactsForWake(root, config.id, config.slug, hiddenStatusBoardId(root, config) ?? shownStatusBoard(root, config)?.id ?? null),
       })

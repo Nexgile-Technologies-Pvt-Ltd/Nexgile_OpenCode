@@ -14,6 +14,7 @@
 
 import * as React from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Trans, useTranslation } from 'react-i18next'
 import { FileText, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -110,7 +111,6 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
     window.addEventListener(DRAFTS_LOADED_EVENT, loaded)
     return () => window.removeEventListener(DRAFTS_LOADED_EVENT, loaded)
   }, [getDraft, replyKey])
-  const [sending, setSending] = useState(false)
   const [commandIndex, setCommandIndex] = useState(0)
   const [commandsDismissed, setCommandsDismissed] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -243,9 +243,27 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
     }
     if (paths.length > 0) setFiles(current => [...current, ...paths.filter(p => !current.includes(p))])
   }
+  // A refused send: back into its own workstream's box, whichever is on the screen by then
+  type PutBack = (key: string | undefined, message: string, sent: string[], reply: typeof replyTo) => void
+  const putBack = useRef<PutBack>(() => {})
+  useEffect(() => {
+    putBack.current = (key, message, sent, reply) => {
+      const before = (typed: string) => (message && typed.trim() ? `${message}\n\n${typed}` : message || typed)
+      if (reply && key) setReplyDrafts(drafts => (drafts[key] ? drafts : withReplyDraft(drafts, key, reply)))
+      if (key !== replyKey) {
+        if (key) keepDraft?.(key, before(getDraft?.(key) ?? ''))
+        return
+      }
+      // At once: a key typed before React got to it would otherwise write its own text over the message
+      flushSync(() => {
+        setText(before(inputRef.current?.value ?? text))
+        setFiles(current => [...sent, ...current.filter(file => !sent.includes(file))])
+      })
+    }
+  })
   const send = async () => {
     const message = text.trim()
-    if ((!message && files.length === 0) || sending) return
+    if (!message && files.length === 0) return
     // THR-09: a side question goes to the side pane; the attached files stay with the draft.
     const question = parseBtwQuestion(message)
     if (question !== undefined && onSideQuestion) {
@@ -269,24 +287,24 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
         return
       }
     }
-    setSending(true)
-    // The reply goes with this message; the bar goes once it is in the chat, so a refused send keeps it
+    // The box is empty at once, so what is typed next is the next message and not a part of this one. A refused
+    // send puts the words, the files and the reply back, before what was typed meanwhile.
+    const sentFiles = files
     const reply = replyTo
+    setText('')
+    setFiles([])
+    setCommandsDismissed(false)
+    if (reply) cancelReply()
     try {
-      await window.electronAPI.threads.sendMessage(workspaceId, projectSlug, message, files, reply)
+      await window.electronAPI.threads.sendMessage(workspaceId, projectSlug, message, sentFiles, reply)
       onSent?.()
-      setText('')
-      setFiles([])
-      setCommandsDismissed(false)
-      if (reply && replyKey) setReplyDrafts(drafts => (drafts[replyKey] === reply ? withReplyDraft(drafts, replyKey, null) : drafts))
     } catch (err) {
+      putBack.current(replyKey, message, sentFiles, reply)
       // Turned off in the cloud (WEB-05): said as such; the text and files stay in the box either way. A viewer's
       // send refused by the runner: the web host already said so (cloud.workspace.viewOnlyRefused)
       if (isForbiddenRole(err)) return
       if (isFeatureDisabled(err)) toast.error(t(FEATURE_DISABLED_KEY))
       else toast.error(t('threads.chat.sendFailed'), { description: err instanceof Error ? err.message : String(err) })
-    } finally {
-      setSending(false)
     }
   }
   const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -392,7 +410,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
         trailing={
           <SendButton
             isProcessing={!!working && !!onStop && !text.trim()}
-            disabled={(!text.trim() && files.length === 0) || sending || locked}
+            disabled={(!text.trim() && files.length === 0) || locked}
             onStop={() => onStop?.()}
             sendLabel={t('threads.chat.send')}
             stopLabel={t('threads.chat.stop')}

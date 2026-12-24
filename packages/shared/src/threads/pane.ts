@@ -14,6 +14,7 @@
  * Pure and browser-safe; server-core `threads/service.ts` reads the session and asks the model.
  */
 
+import { PROJECT_INSTRUCTIONS_MAX } from '../projects/instructions.ts'
 import { cutText } from './wake.ts'
 import { RESUME_TEXT_STARTS } from './lifecycle.ts'
 import { GITHUB_MESSAGE_PREFIX, isOtherHostMessage } from './pr-watch.ts'
@@ -279,7 +280,7 @@ export function insightsQuestion(input: {
   if (so && so.findings.length) sections.push(`## Second opinion\n${so.findings.map((f, i) => `${i + 1}. ${f.severity}${f.file ? `, ${f.file}` : ''}: ${f.problem}`).join('\n')}${so.addressed !== undefined ? `\n${so.addressed} addressed` : ''}`)
   const summary = stepsSummary(input.steps)
   sections.push(`## Its steps\n${summary || '(none)'}`)
-  sections.push(`## The project's instructions now\n${input.instructions.trim() ? cutText(input.instructions, INSTRUCTIONS_TEXT_MAX) : '(none)'}`)
+  sections.push(`## The project's instructions now\n${input.instructions.trim() ? cutText(input.instructions, PROJECT_INSTRUCTIONS_MAX) : '(none)'}`)
   return `<thread_data>\n${inert('thread_data', sections.join('\n\n'))}\n</thread_data>`
 }
 
