@@ -8,7 +8,7 @@
  * The pdf.js worker handles decoding and rendering in a background thread.
  */
 
-import { useState, useCallback, useMemo, useEffect } from 'react'
+import { useState, useCallback, useMemo, useEffect, type ComponentProps } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Document, Page, pdfjs } from 'react-pdf'
 import { pdfDocumentOptions } from '../../lib/pdf-options'
@@ -16,6 +16,7 @@ import { FileText } from 'lucide-react'
 import { PreviewOverlay } from './PreviewOverlay'
 import { CopyButton } from './CopyButton'
 import { ItemNavigator } from './ItemNavigator'
+import { PdfPages, type PdfPageSize } from './PdfPages'
 import { fileTooLargeOf, useLoadErrorBanner, type FileTooLargeDetail } from './load-error'
 import 'react-pdf/dist/Page/AnnotationLayer.css'
 import 'react-pdf/dist/Page/TextLayer.css'
@@ -23,6 +24,8 @@ import 'react-pdf/dist/Page/TextLayer.css'
 // Configure pdf.js worker using Vite's ?url import for cross-platform dev/prod compatibility
 import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 pdfjs.GlobalWorkerOptions.workerSrc = pdfjsWorker
+
+type PdfDocument = Parameters<NonNullable<ComponentProps<typeof Document>['onLoadSuccess']>>[0]
 
 interface PreviewItem {
   src: string
@@ -63,6 +66,7 @@ export function PDFPreviewOverlay({
   const [activeIdx, setActiveIdx] = useState(initialIndex)
   const [pdfData, setPdfData] = useState<Uint8Array | null>(null)
   const [numPages, setNumPages] = useState<number>(0)
+  const [pageSize, setPageSize] = useState<PdfPageSize | null>(null)
   const [error, setError] = useState<string | null>(null)
   // WEB-09: the web app did not read it (one answer cannot carry it)
   const [tooLarge, setTooLarge] = useState<FileTooLargeDetail | null>(null)
@@ -106,8 +110,11 @@ export function PDFPreviewOverlay({
     return () => { cancelled = true }
   }, [isOpen, activeItem?.src, loadPdfData])
 
-  const onDocumentLoadSuccess = useCallback(({ numPages }: { numPages: number }) => {
-    setNumPages(numPages)
+  const onDocumentLoadSuccess = useCallback(async (pdf: PdfDocument) => {
+    // A first page that cannot be read says so where it is drawn
+    const size = await pdf.getPage(1).then(page => page.getViewport({ scale: 1 }), () => null)
+    setPageSize(size ? { width: size.width, height: size.height } : null)
+    setNumPages(pdf.numPages)
   }, [])
 
   const onDocumentLoadError = useCallback((error: Error) => {
@@ -159,15 +166,19 @@ export function PDFPreviewOverlay({
             // the banner above says it
             error={null}
           >
-            {Array.from({ length: numPages }, (_, i) => (
-              <Page
-                key={i + 1}
-                pageNumber={i + 1}
-                renderTextLayer={true}
-                renderAnnotationLayer={true}
-                className="pdf-page"
-              />
-            ))}
+            <PdfPages
+              count={numPages}
+              size={pageSize}
+              renderPage={(page, onSize) => (
+                <Page
+                  pageNumber={page}
+                  renderTextLayer={true}
+                  renderAnnotationLayer={true}
+                  onLoadSuccess={({ width, height }) => onSize({ width, height })}
+                  className="pdf-page"
+                />
+              )}
+            />
           </Document>
         )}
       </div>
