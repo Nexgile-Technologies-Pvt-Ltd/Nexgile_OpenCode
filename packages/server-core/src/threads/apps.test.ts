@@ -353,6 +353,17 @@ describe("a thread's screenshots and recordings", () => {
     expect(sessions.messages.get('s1')).toHaveLength(2)
   })
 
+  it('does not send back a thread whose budget is spent', async () => {
+    const project = newProject()
+    const thread = await addThread(project.slug, project.id, 'Home', '2026-11-11T10:00:00.000Z')
+    updateThreads(root, project.slug, threads => { threads.find(t => t.id === thread.id)!.budget = { usd: 1, base: 1, spentUsd: 1.1 } })
+    writeFileSync(join(folder, 'index.html'), '<h1>Changed</h1>\n')
+    await getThreadReportCallbacks('s1')!.report({ outcome: 'finished', summary: 'Changed the page.', did: 'Edited index.html.' })
+    sessions.end('s1')
+    await eventually(() => !!readThreadsIndex(root, project.slug).threads.find(t => t.id === thread.id)?.lastReport)
+    expect(sessions.messages.get('s1')).toHaveLength(1)
+  })
+
   it('does not send back a change no page shows', async () => {
     const project = newProject()
     const thread = await addThread(project.slug, project.id, 'Server', '2026-11-11T10:00:00.000Z')

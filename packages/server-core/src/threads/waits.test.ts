@@ -40,6 +40,8 @@ class FakeSessions {
   readonly cancelled: string[] = []
   readonly cost = new Map<string, number>()
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
+  /** Tells the runner that a chat did something */
+  readonly activity = new Map<string, () => void>()
   readonly api = {
     createSession: async (_ws: string, options?: CreateSessionOptions) => {
       const id = `s${this.created.length + 1}`
@@ -54,7 +56,10 @@ class FakeSessions {
       this.complete.add(listener)
       return () => { this.complete.delete(listener) }
     },
-    onSessionActivity: () => () => {},
+    onSessionActivity: (sessionId: string, listener: () => void) => {
+      this.activity.set(sessionId, listener)
+      return () => { this.activity.delete(sessionId) }
+    },
     cancelProcessing: async (sessionId: string) => { this.cancelled.push(sessionId) },
     isWaitingForPerson: () => false,
     getSessionSnapshot: (sessionId: string) => ({ tokenUsage: { costUsd: this.cost.get(sessionId) ?? 0 } }) as never,
@@ -390,6 +395,27 @@ describe('a thread\'s budget', () => {
     expect(threadState(rec)).toBe('finished')
     expect(rec.budget).toMatchObject({ usd: 5, spentUsd: 1.2 })
     expect(rec.budget?.ask).toBeUndefined()
+  })
+
+  // Found in #1116: a thread had reported Finished, was stopped at its budget in the closing words of that turn, and its
+  // report was dropped. The person paid for one more turn, which had nothing left to say: Blocked.
+  it('a thread that has reported when it reaches its budget is done, and nothing is asked', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Film the page', { budget: newBudget(5) })
+    await runner.schedule('ws', project.id)
+    const sessionId = get(project.slug, th.id).sessionId!
+    await getThreadReportCallbacks(sessionId)!.report({ outcome: 'finished', summary: 'Filmed.', did: '' })
+    sessions.cost.set(sessionId, 5.1)
+    sessions.activity.get(sessionId)!()
+    for (let i = 0; i < 100 && sessions.cancelled.length === 0; i++) await Bun.sleep(20)
+    expect(sessions.cancelled).toEqual([sessionId])
+    sessions.end(sessionId, 'It is', 'interrupted')
+    const rec = get(project.slug, th.id)
+    expect(threadState(rec)).toBe('finished')
+    expect(rec.lastReport?.report.summary).toBe('Filmed.')
+    expect(rec.budget).toMatchObject({ usd: 5, spentUsd: 5.1 })
+    expect(rec.budget?.ask).toBeUndefined()
+    expect(events).toEqual([])
   })
 })
 

@@ -3218,17 +3218,16 @@ export class ThreadRunner {
       return
     }
     if (live.checking) return
-    // THR-10: a thread with a budget: what it spent; at its budget, without a report of its own
-    // (or stopped there mid-turn), it waits on the person's Approve or Deny instead of reporting.
+    // THR-10: a thread with a budget: what it spent; at its budget (stopped there mid-turn too) without a report of its
+    // own, it waits on the person's Approve or Deny instead of reporting. With a report it is done: nothing is asked.
     const spent = this.noteSpend(project, thread)
-    if (spent.budget && !live.stopping && (live.budgetStop || (evt.reason === 'complete' && !live.report && budgetReached(spent.budget)))) {
-      live.budgetStop = undefined
-      live.report = undefined
+    const budgetStop = !!live.budgetStop
+    live.budgetStop = undefined
+    if (spent.budget && !live.stopping && !live.report && (budgetStop || (evt.reason === 'complete' && budgetReached(spent.budget)))) {
       this.askBudget(live.workspaceId, project, thread.id)
       void this.schedule(live.workspaceId, project.config.id)
       return
     }
-    live.budgetStop = undefined
     // THR-13: it asked the person for another folder: it waits on their answer (Needs you).
     if (thread.folderRequest && !live.stopping && evt.reason !== 'interrupted') {
       live.report = undefined
@@ -3236,7 +3235,7 @@ export class ThreadRunner {
       void this.schedule(live.workspaceId, project.config.id)
       return
     }
-    const stoppedByPerson = !!live.stopping || evt.reason === 'interrupted'
+    const stoppedByPerson = !!live.stopping || (evt.reason === 'interrupted' && !budgetStop)
     const stopReason: ThreadStopReason = live.stopping === 'paused' || live.stopping === 'archived' || live.stopping === 'coordinator' ? live.stopping : 'person'
     // THR-24: a failed request is tried again by itself (a provider limit waits for its reset). A refused turn is not:
     // it would be refused again until the person changes something.
@@ -3255,8 +3254,9 @@ export class ThreadRunner {
     live.report = undefined
     live.stopping = undefined
     // THR-14: a finished report that lists no screenshots after the thread changed what a page
-    // shows is sent back once to take them (only when the project has a run command).
-    if (report.outcome === 'finished' && !report.screenshots?.length && !thread.screenshotsAsked && threadAppCommand(project.config)) {
+    // shows is sent back once to take them (only when the project has a run command, and its budget is not spent).
+    const budgetSpent = !!spent.budget && budgetReached(spent.budget)
+    if (report.outcome === 'finished' && !report.screenshots?.length && !thread.screenshotsAsked && !budgetSpent && threadAppCommand(project.config)) {
       live.checking = true
       void this.screenshotsDue(project, thread, report).catch(() => [] as string[]).then(async files => {
         live.checking = undefined
