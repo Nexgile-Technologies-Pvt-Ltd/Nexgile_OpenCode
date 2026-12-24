@@ -124,7 +124,8 @@ describe('one feature', () => {
     expect(text).toContain(en(AGENT_JOB_ERRORS.timeout))
   })
   test('what a person said to be right is not counted as read by the agent', () => {
-    const items = [changed({ state: 'done', jobId: null, settled: true }), changed({ state: 'done', settled: true }), changed({ state: 'reading' })]
+    // the job of a feature that the agent read is deleted after a while, so its id says nothing
+    const items = [changed({ state: 'done', jobId: null, settled: true }), changed({ state: 'done', jobId: null, settled: true, right: 5 }), changed({ state: 'reading' })]
     const html = view({ recheck: recheck({ state: 'reading', items }) })
     expect(textOf(html)).toContain(en('specs.whatChanged.run.reading_other', { done: '1', number: '2' }))
     expect(textOf(html).split(en('specs.whatChanged.state.byPerson'))).toHaveLength(2)

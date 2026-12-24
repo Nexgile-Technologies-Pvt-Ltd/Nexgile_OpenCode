@@ -104,11 +104,16 @@ export const STATE_WORDS: Readonly<Record<NonNullable<FeatureRecheckItem['state'
   failed: 'specs.whatChanged.state.failed',
 }
 
-/** Somebody said that the rules are right, and no agent read this feature. */
-export const saidByPerson = (item: Pick<FeatureRecheckItem, 'state' | 'jobId'>): boolean => item.state === 'done' && item.jobId === null
+type Read = Pick<FeatureRecheckItem, 'state' | 'settled' | 'findings' | 'right' | 'unsaid'>
+
+/**
+ * Somebody said that the rules are right, and no agent read this feature: it would have said something of a rule. The
+ * job tells nothing, because an old job is deleted.
+ */
+export const saidByPerson = (item: Read): boolean => item.state === 'done' && item.settled && item.findings.length === 0 && item.right === 0 && item.unsaid.rules === 0
 
 /** The words for how far the reading of a feature is; null where nothing is to be read. */
-export const stateKey = (item: Pick<FeatureRecheckItem, 'state' | 'jobId'>): string | null =>
+export const stateKey = (item: Read): string | null =>
   item.state === null ? null : saidByPerson(item) ? 'specs.whatChanged.state.byPerson' : STATE_WORDS[item.state]
 
 /** A person may say that the rules of a feature are right as they are: what was compared is known, and is still open. */

@@ -166,8 +166,8 @@ export async function recheckJson(tx: OrgTx, recheck: RecheckRow, viewer: Rechec
   // what a gone file did is read as well
   const readFiles = (i: Pick<RecheckItemRow, 'filesChanged' | 'filesGone'>) => i.filesChanged + i.filesGone
   const files = sum(left, readFiles)
-  // a feature a person said to be right cost nothing, and says nothing about what the next one will
-  const ended = items.filter((i) => i.state === 'done' && i.agentJobId !== null).map((i) => ({ files: Math.max(1, readFiles(i)), costUsd: i.costUsd }))
+  // a feature that cost nothing, such as one a person said to be right, does not count (estimateOf)
+  const ended = items.filter((i) => i.state === 'done').map((i) => ({ files: Math.max(1, readFiles(i)), costUsd: i.costUsd }))
   const range = ({ lowUsd, highUsd }: ReturnType<typeof estimateOf>) => ({ lowUsd, highUsd })
   const may = viewer.enabled && viewer.mayLook
   return {
