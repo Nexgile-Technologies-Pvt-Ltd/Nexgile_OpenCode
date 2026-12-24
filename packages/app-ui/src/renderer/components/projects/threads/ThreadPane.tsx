@@ -50,7 +50,7 @@ import type { ThreadStep, ThreadStepKind } from '@nexgile/shared/threads/pane'
 import { threadState } from '@nexgile/shared/threads/state'
 import { ThreadColorStripe } from './ProjectOverview'
 import { ThreadCardChecks } from './ThreadChecks'
-import { ThreadBudgetLine } from './ThreadWaits'
+import { ThreadBudgetLine, ThreadWaitsLine } from './ThreadWaits'
 import { TextWithCode } from './TextWithCode'
 import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
 import { ThreadFolderGrants, ThreadFolderRequest, ThreadFoldersLine } from './ThreadFolders'
@@ -129,10 +129,12 @@ function useThreadSteps(workspaceId: string, projectSlug: string, thread: Thread
   return { steps, more, rewind, state: stepsState(steps, failed), load }
 }
 
-export function ThreadPane({ workspaceId, projectSlug, thread, threadsConnection, runInsights, pausedAt, runningElsewhere, onClose, onBackToList, expanded, onToggleExpand, onStop }: {
+export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsConnection, runInsights, pausedAt, runningElsewhere, onClose, onBackToList, expanded, onToggleExpand, onStop }: {
   workspaceId: string
   projectSlug: string
   thread: ThreadRecord
+  /** Every thread of the project: the ones this one waits for are named. */
+  threads: readonly ThreadRecord[]
   /** The project's threads profile (or New sessions one): what a thread without its own runs on. */
   threadsConnection?: string
   /** THR-23: the project is paused (the menu offers Resume). */
@@ -231,7 +233,8 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threadsConnection
       <ThreadResumeLine workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} held={held} />
       {/* THR-05: its setup runs, or failed: Retry setup and Start anyway. */}
       {!runningElsewhere && <ThreadSetupLine thread={thread} className="px-1" onAction={action => void threadAction(action, workspaceId, projectSlug, thread.id, t)} />}
-      {/* THR-10: its spend, and Approve / Deny at its budget. */}
+      {/* THR-10: what it waits for; its spend, and Approve / Deny at its budget. */}
+      <ThreadWaitsLine thread={thread} threads={threads} ways />
       {thread.budget && <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />}
       {thread.rewound && <ThreadRewoundLine thread={thread} undo={{ workspaceId, projectSlug, disabled: held }} />}
       {/* THR-22: the question it put to you: Suggested answers, Your answer, Send. */}

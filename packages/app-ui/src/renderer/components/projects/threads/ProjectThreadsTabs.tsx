@@ -483,7 +483,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
         {/* THR-10: what it waits for, and its budget (with Approve / Deny at it). */}
         {thread && (
           <div className="flex flex-col gap-1 px-3 pb-2 empty:hidden">
-            <ThreadWaitsLine thread={thread} threads={[...threads.values()]} />
+            <ThreadWaitsLine thread={thread} threads={[...threads.values()]} ways />
             <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
             {/* THR-22: what it asks to approve, with Approve, Allow for this thread and Deny. */}
             <ThreadAsks thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} limit={OVERVIEW_ASKS_SHOWN} onMore={() => onOpen(thread.id)} />

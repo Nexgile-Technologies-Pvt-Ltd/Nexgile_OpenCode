@@ -30203,6 +30203,7 @@
   "threads.waits.didNotStart.budget": "Did not start: “{{title}}”, which it waits for, was stopped at its budget",
   "threads.waits.didNotStart.failed": "Did not start: “{{title}}”, which it waits for, failed: {{why}}",
   "threads.waits.didNotStart.stopped": "Did not start: “{{title}}”, which it waits for, was stopped",
+  "threads.waits.didNotStart.ways": "Write to “{{title}}” to carry it on, or resolve it to start this one without it.",
   "threads.waits.waitsFor": "Waits for {{titles}}",
   "threads.waits.waitsForBlocked": "Waits for {{titles}}, which is blocked and needs you",
   "threads.wakeLink.copied": "Wake link copied",

@@ -13,8 +13,11 @@ import { Button } from '@/components/ui/button'
 import type { ProjectChatEntry, ThreadRecord } from '@nexgile/shared/threads/types'
 import { threadWaitLine, usd } from '@nexgile/shared/threads/waits'
 
-/** "Waits for “A”", or "Did not start: “A”, which it waits for, failed: …". */
-export function ThreadWaitsLine({ thread, threads }: { thread: ThreadRecord; threads: readonly ThreadRecord[] }) {
+/**
+ * "Waits for “A”", or "Did not start: “A”, which it waits for, failed: …". On its card and in its pane (`ways`) the
+ * second also says how the person goes on: neither is on this thread itself, so its pane would only say "Needs you".
+ */
+export function ThreadWaitsLine({ thread, threads, ways }: { thread: ThreadRecord; threads: readonly ThreadRecord[]; ways?: boolean }) {
   const { t } = useTranslation()
   const line = threadWaitLine(thread, threads)
   if (!line) return null
@@ -22,9 +25,12 @@ export function ThreadWaitsLine({ thread, threads }: { thread: ThreadRecord; thr
   // One it waits for is Blocked: it waits on the person's answer there.
   const blocked = line.key === 'threads.waits.waitsForBlocked'
   return (
-    <span className={`flex min-w-0 items-center gap-1 text-label-sm ${failed ? 'text-destructive' : blocked ? 'text-warning' : 'text-tertiary'}`} data-testid="thread-waits" data-wait-failed={failed ? 'true' : undefined} data-wait-blocked={blocked ? 'true' : undefined}>
-      <Hourglass className="size-3 shrink-0" aria-hidden="true" />
-      <span className="truncate">{line.key === 'threads.waits.waitsFor' || line.key === 'threads.waits.waitsForBlocked' ? t(line.key, { titles: line.titles }) : t(line.key, { title: line.title, why: line.why })}</span>
+    <span className={`flex min-w-0 gap-1 text-label-sm ${ways ? 'items-start' : 'items-center'} ${failed ? 'text-destructive' : blocked ? 'text-warning' : 'text-tertiary'}`} data-testid="thread-waits" data-wait-failed={failed ? 'true' : undefined} data-wait-blocked={blocked ? 'true' : undefined}>
+      <Hourglass className={`size-3 shrink-0 ${ways ? 'mt-0.5' : ''}`} aria-hidden="true" />
+      <span className={ways ? 'min-w-0 break-words' : 'truncate'}>
+        {failed ? t(line.key, { title: line.title, why: line.why }) : t(line.key, { titles: line.titles })}
+        {failed && ways && <span className="block text-secondary" data-testid="thread-waits-ways">{t('threads.waits.didNotStart.ways', { title: line.title })}</span>}
+      </span>
     </span>
   )
 }

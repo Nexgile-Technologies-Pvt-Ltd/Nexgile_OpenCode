@@ -437,6 +437,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
         workspaceId={workspaceId}
         projectSlug={slug}
         thread={paneThread}
+        threads={state.threads}
         // A thread without its own profile runs on the project's threads one, else its New sessions one
         threadsConnection={projectThreadSettings(project.config).threads.connection ?? project.config.sessionDefaults?.llmConnection}
         runInsights={pane?.runInsights}
