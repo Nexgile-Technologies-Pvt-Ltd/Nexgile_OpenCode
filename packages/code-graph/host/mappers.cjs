@@ -144,19 +144,44 @@ function sqlOfAnnotation(text, line) {
   return pieces
 }
 
+/** The text of a file of the project at `root`; null for one that is gone or larger than `max`. */
+function readFile(root, file, max) {
+  try {
+    const at = path.join(root, file)
+    return fs.statSync(at).size > max ? null : fs.readFileSync(at, 'utf8')
+  } catch {
+    return null
+  }
+}
+
+/** How many folders two files have in common: of two scripts that make a table, a module's own is the nearer one. */
+function near(a, b) {
+  const [one, other] = [a.split('/'), b.split('/')]
+  let same = 0
+  while (same < one.length - 1 && one[same] === other[same]) same++
+  return same
+}
+
+/** Finds the table (or view) that SQL in a file names, among those that scripts of the project make. */
+function tableFinder(db) {
+  const declared = new Map()
+  for (const node of db.prepare("SELECT id, name, qualified_name AS qualified, file_path AS file FROM nodes WHERE language IN ('sql', 'plsql', 'tsql') AND kind NOT IN ('file', 'field', 'method', 'function', 'import', 'parameter', 'variable') ORDER BY file_path, start_line").all()) {
+    declared.set(node.name.toLowerCase(), [...(declared.get(node.name.toLowerCase()) ?? []), node])
+  }
+  return (name, file) => {
+    const [table, schema] = name.toLowerCase().split('.').reverse()
+    const all = declared.get(table) ?? []
+    const inSchema = schema ? all.filter(node => node.qualified.toLowerCase().replaceAll('::', '.').endsWith(`${schema}.${table}`)) : []
+    return (inSchema.length > 0 ? inSchema : all).toSorted((a, b) => near(b.file, file) - near(a.file, file))[0]
+  }
+}
+
 /**
  * Writes the links of the SQL of MyBatis into `db`, the graph of the project at `root`. `engine` has the engine's
  * `maskSql`, `scanSqlBatchStatement` and `stripXmlComments`.
  */
 function linkMappers(db, root, engine) {
-  const read = file => {
-    try {
-      const at = path.join(root, file)
-      return fs.statSync(at).size > MAX_BYTES ? null : fs.readFileSync(at, 'utf8')
-    } catch {
-      return null
-    }
-  }
+  const read = file => readFile(root, file, MAX_BYTES)
 
   const statements = db.prepare("SELECT id, qualified_name AS name, file_path AS file, start_line AS line FROM nodes WHERE kind = 'method' AND language = 'xml' ORDER BY file_path, start_line").all()
   const annotated = db.prepare(`SELECT r.from_node_id AS id, r.line, r.file_path AS file FROM unresolved_refs r JOIN nodes n ON n.id = r.from_node_id
@@ -199,23 +224,7 @@ function linkMappers(db, root, engine) {
     if (pieces.length > 0) found.push({ source: id, file, language: 'java', tables: tablesOf(isScript ? pieces.flatMap(piece => sqlOf(piece.text, piece.line, () => [])) : pieces, engine) })
   }
 
-  const declared = new Map()
-  for (const node of db.prepare("SELECT id, name, qualified_name AS qualified, file_path AS file FROM nodes WHERE language IN ('sql', 'plsql', 'tsql') AND kind NOT IN ('file', 'field', 'method', 'function', 'import', 'parameter', 'variable') ORDER BY file_path, start_line").all()) {
-    declared.set(node.name.toLowerCase(), [...(declared.get(node.name.toLowerCase()) ?? []), node])
-  }
-  /** How many folders two files have in common: of two scripts that make a table, a module's own is the nearer one. */
-  const near = (a, b) => {
-    const [one, other] = [a.split('/'), b.split('/')]
-    let same = 0
-    while (same < one.length - 1 && one[same] === other[same]) same++
-    return same
-  }
-  const tableOf = (name, file) => {
-    const [table, schema] = name.toLowerCase().split('.').reverse()
-    const all = declared.get(table) ?? []
-    const inSchema = schema ? all.filter(node => node.qualified.toLowerCase().replaceAll('::', '.').endsWith(`${schema}.${table}`)) : []
-    return (inSchema.length > 0 ? inSchema : all).toSorted((a, b) => near(b.file, file) - near(a.file, file))[0]
-  }
+  const tableOf = tableFinder(db)
 
   // No link of this kind is anybody else's: a statement in XML and a method of an interface have no other SQL
   const ofKind = "IN ('reads', 'writes')"
@@ -239,4 +248,4 @@ function linkMappers(db, root, engine) {
   }
 }
 
-module.exports = { linkMappers }
+module.exports = { MAX_FILES, linkMappers, near, readFile, tableFinder, tablesOf }

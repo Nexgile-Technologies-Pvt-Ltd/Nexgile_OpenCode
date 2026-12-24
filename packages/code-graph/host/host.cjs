@@ -37,6 +37,7 @@ const { Worker, isMainThread, workerData } = require('node:worker_threads')
 const { flagsOf } = require('./flags.cjs')
 const { jobsOf } = require('./jobs.cjs')
 const { linkMappers } = require('./mappers.cjs')
+const { linkSqlStrings } = require('./sql-strings.cjs')
 const { findPackageSources } = require('./packages.cjs')
 const { reachOf } = require('./reach.cjs')
 const { settingsOf } = require('./settings.cjs')
@@ -305,17 +306,19 @@ function tellEndings(folder, endings) {
   }
 }
 
-/** Adds what the engine has no links for (`mappers.cjs`) and answers how many links the graph has then. */
+/** Adds what the engine has no links for (`mappers.cjs`, `sql-strings.cjs`) and answers how many links the graph has then. */
 function addLinks(file, root, folder) {
   const { DatabaseSync } = require('node:sqlite')
   const part = name => require(path.join(folder, 'dist', 'extraction', name))
   const db = new DatabaseSync(file)
   try {
-    linkMappers(db, root, {
+    const engine = {
       maskSql: part('languages/sql.js').maskSql,
       scanSqlBatchStatement: part('cobol-sql.js').scanSqlBatchStatement,
       stripXmlComments: part('mybatis-extractor.js').MyBatisExtractor.stripXmlComments,
-    })
+    }
+    linkMappers(db, root, engine)
+    linkSqlStrings(db, root, engine)
     return Number(db.prepare('SELECT count(*) AS links FROM edges').get().links)
   } finally {
     db.close()

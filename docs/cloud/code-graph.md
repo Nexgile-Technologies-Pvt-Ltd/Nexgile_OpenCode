@@ -117,7 +117,7 @@ of other languages that bring in what is made of it, at most 2,000 in 2 seconds.
 **What has links.** SQL and PL/SQL files, SQL embedded in COBOL, RPG and Python, the programs and datasets of JCL steps, and
 the calls from one COBOL, PL/I or RPG program to another of the same language (CIX-6). A member of a library without an
 extension is read as what its first 40 lines say it is. A call into another language, such as COBOL that calls RPG, has no
-link; assembler, CL and the maps of screens are not in the graph. SQL inside a string of a TypeScript program has none.
+link; assembler, CL and the maps of screens are not in the graph.
 
 **MyBatis.** The engine has the statements of a mapper file (`OrderMapper.xml`) and which Java method runs which, but does not look into
 their SQL. `host/mappers.cjs` does, at the end of each build, with the engine's own scanner of SQL: it writes `reads` and `writes` links
@@ -126,6 +126,14 @@ into the graph, from the statement, or from the method of an interface that has 
 (`<include>`, `<where>`, `<set>`, `<trim>`, `<foreach>`) and leaves out names with `${…}` in them, except where only the
 schema is one. All these links are made anew with each build. `LINKS_VERSION` in `src/index.ts` is raised when it finds other
 links than before: every graph is then built again once.
+
+**SQL in strings.** Of a program the engine reads only the SQL that is given to a database call as it stands.
+`host/sql-strings.cjs` reads the strings of Java, Kotlin, C#, Go, Python, TypeScript and JavaScript files at the end of each build, in
+the same way: constants (`"INSERT INTO orders (" + COLUMNS + ")"`), text blocks and what `append` puts together, with a constant of the
+same file in its place. The link goes from the constant or the routine that holds the string. In Java, Kotlin and C# the code that names
+such a constant by its class (`OrderQueries.INSERT`) is linked to it too, since the engine links a constant only within its file. A
+statement counts for every table; a part of one only for a table that a script of the repository makes and whose name is no plain
+word, so that a sentence is no use of a table `list`. A name with a value in it (`"orders_" + year`) is left out.
 
 ### Endings the engine does not know
 

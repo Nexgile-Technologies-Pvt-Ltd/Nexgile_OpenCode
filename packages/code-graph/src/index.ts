@@ -20,8 +20,8 @@ export const ENGINE: {
   sha256: string
   bytes: number
 } = engine
-/** Raised whenever a graph has other links than before for the helper (`host/mappers.cjs`, `host/packages.cjs`): they come with a build. */
-const LINKS_VERSION = 2
+/** Raised whenever a graph has other links than before for the helper (`host/mappers.cjs`, `host/sql-strings.cjs`, `host/packages.cjs`): they come with a build. */
+const LINKS_VERSION = 3
 /**
  * Which graphs this engine can update. The engine raises its extraction version whenever a new one reads code
  * differently, and migrates the database's schema by itself, so an engine update without that keeps every graph.
