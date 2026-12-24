@@ -103,6 +103,7 @@ import { MemoizedMessageBubble } from "./chat-display/MessageBubble"
 import { useResponseReactions, useToggleSessionReaction } from "@/components/reactions/use-session-reactions"
 import { ProcessingIndicator, turnProgress } from "./chat-display/ProcessingIndicator"
 import { EndFollow } from "./chat-display/end-follow"
+import { findPlaces, matchAfterStep, NO_MATCH, splitPlaces, type SearchMatch } from "./chat-display/search-matches"
 import { ScrollOnMount } from "./chat-display/ScrollOnMount"
 import { TurnFrame } from "./chat-display/TurnFrame"
 import { RevertTurnAction, useSessionCheckpoints } from "./chat-display/Checkpoints"
@@ -122,6 +123,9 @@ import {
 // ============================================================================
 // CSS Custom Highlight API helper
 // ============================================================================
+
+/** At most this many places are drawn for a search. */
+const MAX_HIGHLIGHT_RANGES = 5000
 
 /** Access CSS.highlights lazily — avoids stale ref from module-init / HMR timing */
 function getCSSHighlights(): Map<string, Highlight> | undefined {
@@ -422,7 +426,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // Sticky-bottom: while it follows, auto-scroll on content changes. Toggled by the person's scrolling.
   const endFollow = React.useRef(new EndFollow()).current
   const smoothScrollToEnd = React.useCallback(() => {
-    if (scrollViewportRef.current) endFollow.startMove(scrollViewportRef.current)
+    if (scrollViewportRef.current) endFollow.placed(scrollViewportRef.current)
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [endFollow])
   const jumpToEnd = React.useCallback(() => {
@@ -489,7 +493,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // Search Highlighting (from session list search)
   // ============================================================================
   // Current match index for navigation (internal state, exposed via ref)
-  const [currentMatchIndex, setCurrentMatchIndex] = useState(0)
+  const [currentMatchIndex, setCurrentMatchIndex] = useState(NO_MATCH)
   const turnRefs = React.useRef<Map<string, HTMLDivElement>>(new Map())
   const registerTurnRef = useCallback((turnKey: string, el: HTMLDivElement | null) => {
     if (el) turnRefs.current.set(turnKey, el)
@@ -536,11 +540,9 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     prevSessionIdForScrollRef.current = session?.id ?? null
 
     // If session switched with search active, trigger scroll to first match
-    if (isSessionSwitch && isSearchActive) {
-      shouldScrollToMatchRef.current = true
-    }
-
-    setCurrentMatchIndex(0)
+    const goesToFirst = isSessionSwitch && isSearchActive
+    if (goesToFirst) shouldScrollToMatchRef.current = true
+    setCurrentMatchIndex(goesToFirst ? 0 : NO_MATCH)
   }, [session?.id, searchQuery, isSearchActive])
 
   // Helper to count occurrences of a substring
@@ -557,13 +559,12 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   }, [])
 
   // Find ALL individual match occurrences (not just turns)
-  // Returns array with unique matchId for each occurrence
   const matchingOccurrences = useMemo(() => {
     if (!searchQuery.trim() || !session?.messages) return []
     const startTime = performance.now()
     const query = searchQuery.toLowerCase()
     const turns = groupMessagesByTurn(session.messages, { isSessionProcessing: session.isProcessing })
-    const matches: { matchId: string; turnId: string; turnIndex: number; matchIndexInTurn: number }[] = []
+    const matches: SearchMatch[] = []
 
     for (let turnIndex = 0; turnIndex < turns.length; turnIndex++) {
       const turn = turns[turnIndex]
@@ -595,7 +596,6 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       const occurrenceCount = countOccurrences(textContent, query)
       for (let i = 0; i < occurrenceCount; i++) {
         matches.push({
-          matchId: `${turnId}-match-${i}`,
           turnId,
           turnIndex,
           matchIndexInTurn: i,
@@ -640,17 +640,18 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   useEffect(() => {
     if (validMatches.length === 1 && isSearchActive) {
       shouldScrollToMatchRef.current = true
+      setCurrentMatchIndex(0)
     }
-  }, [validMatches.length, isSearchActive])
+  }, [validMatches.length, isSearchActive, searchQuery])
 
   // Scroll to current match turn
   // Only scrolls when shouldScrollToMatchRef is true (single match auto-scroll or nav button click)
   useEffect(() => {
     if (!shouldScrollToMatchRef.current) return
 
-    if (validMatches.length > 0 && currentMatchIndex < validMatches.length) {
-      const matchData = validMatches[currentMatchIndex]
-      const { turnId, turnIndex } = matchData
+    const match = validMatches[currentMatchIndex]
+    if (match) {
+      const { turnId, turnIndex } = match
       const totalTurns = totalTurnCountRef.current
 
       // Check if the match is outside the visible range
@@ -661,19 +662,22 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
         return
       }
 
-      // Scroll the turn into view
+      // Scroll the words into view, not only their turn: an answer can be longer than the screen
       const turnEl = turnRefs.current.get(turnId)
-      if (turnEl) {
-        const rect = turnEl.getBoundingClientRect()
-        const buffer = 128
-        const isVisible = rect.top >= buffer && rect.bottom <= window.innerHeight - buffer
-        if (!isVisible) {
-          turnEl.scrollIntoView({ behavior: 'instant', block: 'center' })
+      const viewport = scrollViewportRef.current
+      if (turnEl && viewport) {
+        const place = splitPlaces(new Map([[turnId, findPlaces(turnEl, searchQuery, MAX_HIGHLIGHT_RANGES)]]), match).active?.getBoundingClientRect()
+        const rect = place?.height ? place : turnEl.getBoundingClientRect()
+        const view = viewport.getBoundingClientRect()
+        const buffer = 64
+        if (rect.top < view.top + buffer || rect.bottom > view.bottom - buffer) {
+          viewport.scrollTop += rect.top + rect.height / 2 - (view.top + view.height / 2)
+          endFollow.jumped(viewport)
         }
       }
       shouldScrollToMatchRef.current = false
     }
-  }, [validMatches, currentMatchIndex, session?.id, visibleTurnCount])
+  }, [validMatches, currentMatchIndex, session?.id, visibleTurnCount, searchQuery, endFollow])
 
   // ---------------------------------------------------------------------------
   // CSS Custom Highlight API — non-destructive text highlighting
@@ -683,14 +687,25 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // to find matches that span multiple DOM nodes (e.g. Shiki-split tokens).
   // ---------------------------------------------------------------------------
 
-  const MAX_HIGHLIGHT_RANGES = 5000
   // Store computed ranges so the active-match effect can restyle without re-walking the DOM
-  const highlightRangesRef = React.useRef<Range[]>([])
+  const highlightRangesRef = React.useRef<Map<string, Range[]>>(new Map())
+  const currentMatchRef = React.useRef<SearchMatch | undefined>(undefined)
+  currentMatchRef.current = validMatches[currentMatchIndex]
+  const drawHighlights = useCallback(() => {
+    const cssHighlights = getCSSHighlights()
+    if (!cssHighlights || highlightRangesRef.current.size === 0) return
+    try {
+      const { active, passive } = splitPlaces(highlightRangesRef.current, currentMatchRef.current)
+      cssHighlights.set('search-passive', new Highlight(...passive))
+      if (active) cssHighlights.set('search-active', new Highlight(active))
+      else cssHighlights.delete('search-active')
+    } catch { /* graceful degradation */ }
+  }, [])
 
   // Effect 1: Walk DOM and collect highlight ranges when search/session/pagination changes
   useEffect(() => {
     const cssHighlights = getCSSHighlights()
-    highlightRangesRef.current = []
+    highlightRangesRef.current = new Map()
 
     // Clear previous highlights
     try {
@@ -700,149 +715,39 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
 
     if (!searchQuery.trim() || !isSearchActive || !cssHighlights) return
 
-    const query = searchQuery.toLowerCase()
-    const matchingTurnIdSet = new Set(matchingTurnIds)
-    if (matchingTurnIdSet.size === 0) return
+    if (matchingTurnIds.length === 0) return
 
     const rafId = requestAnimationFrame(() => {
-      const allRanges: Range[] = []
-
-      turnRefs.current.forEach((container, turnKey) => {
-        if (allRanges.length >= MAX_HIGHLIGHT_RANGES) return
-        if (!matchingTurnIdSet.has(turnKey)) return
-
-        // For assistant turns, narrow search to response content root
-        const searchRoot = container.querySelector('[data-search-root="response"]') || container
-
-        // Collect ALL eligible text nodes (no query filter — needed for cross-node matching)
-        const walker = document.createTreeWalker(
-          searchRoot,
-          NodeFilter.SHOW_TEXT,
-          {
-            acceptNode: (node) => {
-              const parent = node.parentElement
-              if (!parent) return NodeFilter.FILTER_REJECT
-              const tag = parent.tagName.toLowerCase()
-              if (tag === 'script' || tag === 'style') return NodeFilter.FILTER_REJECT
-              if (parent.closest('[data-search-exclude="true"]')) return NodeFilter.FILTER_REJECT
-              return NodeFilter.FILTER_ACCEPT
-            },
-          }
-        )
-
-        // Build concatenated string with node offset mapping for cross-node matching
-        const textNodes: Text[] = []
-        let currentNode: Node | null
-        while ((currentNode = walker.nextNode())) {
-          textNodes.push(currentNode as Text)
-        }
-        if (textNodes.length === 0) return
-
-        const nodeOffsets: { node: Text; start: number; end: number }[] = []
-        let totalLength = 0
-        for (const node of textNodes) {
-          const text = node.textContent || ''
-          nodeOffsets.push({ node, start: totalLength, end: totalLength + text.length })
-          totalLength += text.length
-        }
-        const concatenated = textNodes.map(n => n.textContent || '').join('')
-        const lowerConcatenated = concatenated.toLowerCase()
-
-        // Find all matches in the concatenated string
-        let searchPos = 0
-        while (searchPos < lowerConcatenated.length && allRanges.length < MAX_HIGHLIGHT_RANGES) {
-          const idx = lowerConcatenated.indexOf(query, searchPos)
-          if (idx === -1) break
-          const matchEnd = idx + query.length
-
-          // Create a Range spanning the match (may cross node boundaries)
-          try {
-            const range = new Range()
-            let startSet = false
-
-            for (const offset of nodeOffsets) {
-              if (offset.end <= idx) continue
-              if (offset.start >= matchEnd) break
-
-              if (!startSet) {
-                range.setStart(offset.node, idx - offset.start)
-                startSet = true
-              }
-              range.setEnd(offset.node, Math.min(offset.end - offset.start, matchEnd - offset.start))
-            }
-
-            if (startSet) {
-              allRanges.push(range)
-            }
-          } catch {
-            // Range creation can fail if node was removed during walk
-          }
-
-          searchPos = matchEnd
-        }
-      })
-
-      // Store ranges for the active-match effect to use
-      highlightRangesRef.current = allRanges
-
-      if (allRanges.length === 0 && matchingTurnIdSet.size > 0) {
-        console.warn('[search-highlight] 0 ranges from', matchingTurnIdSet.size, 'matching turns — possible turn ID mismatch')
+      let left = MAX_HIGHLIGHT_RANGES
+      for (const turnId of matchingTurnIds) {
+        const container = turnRefs.current.get(turnId)
+        if (!container || left <= 0) continue
+        const places = findPlaces(container, searchQuery, left)
+        if (places.length > 0) highlightRangesRef.current.set(turnId, places)
+        left -= places.length
       }
-
-      if (allRanges.length === 0) return
-
-      try {
-        // Apply all ranges as passive initially — the active-match effect will restyle
-        cssHighlights.set('search-passive', new Highlight(...allRanges))
-      } catch {
-        // Highlight API call failed — degrade gracefully
+      if (highlightRangesRef.current.size === 0) {
+        console.warn('[search-highlight] 0 ranges from', matchingTurnIds.length, 'matching turns — possible turn ID mismatch')
       }
+      drawHighlights()
     })
 
     return () => cancelAnimationFrame(rafId)
-  }, [searchQuery, isSearchActive, matchingTurnIds, session?.id, visibleTurnCount])
+  }, [searchQuery, isSearchActive, matchingTurnIds, session?.id, visibleTurnCount, drawHighlights])
 
   // Effect 2: Update active/passive highlight split when navigation index changes
   // Lightweight — just reshuffles existing Range objects between two Highlight instances
-  useEffect(() => {
-    const cssHighlights = getCSSHighlights()
-    const allRanges = highlightRangesRef.current
-    if (!cssHighlights || allRanges.length === 0) return
+  useEffect(drawHighlights, [currentMatchIndex, drawHighlights])
 
-    try {
-      const activeRange = allRanges[currentMatchIndex]
-      if (activeRange) {
-        const passiveRanges = allRanges.filter((_, i) => i !== currentMatchIndex)
-        cssHighlights.set('search-passive', new Highlight(...passiveRanges))
-        cssHighlights.set('search-active', new Highlight(activeRange))
-      } else {
-        cssHighlights.set('search-passive', new Highlight(...allRanges))
-        cssHighlights.delete('search-active')
-      }
-    } catch { /* graceful degradation */ }
-  }, [currentMatchIndex])
-
-  // Navigate to next match (no looping - stops at last match)
-  const goToNextMatch = useCallback(() => {
-    if (validMatches.length === 0) return
-    setCurrentMatchIndex(prev => {
-      // Don't loop - stop at last match
-      if (prev >= validMatches.length - 1) return prev
-      shouldScrollToMatchRef.current = true
-      return prev + 1
-    })
-  }, [validMatches])
-
-  // Navigate to previous match (no looping - stops at first match)
-  const goToPrevMatch = useCallback(() => {
-    if (validMatches.length === 0) return
-    setCurrentMatchIndex(prev => {
-      // Don't loop - stop at first match
-      if (prev <= 0) return prev
-      shouldScrollToMatchRef.current = true
-      return prev - 1
-    })
-  }, [validMatches])
+  // Next and previous match, without going round
+  const goToMatch = useCallback((step: 1 | -1) => {
+    const next = matchAfterStep(currentMatchIndex, validMatches.length, step)
+    if (next === currentMatchIndex) return
+    shouldScrollToMatchRef.current = true
+    setCurrentMatchIndex(next)
+  }, [currentMatchIndex, validMatches.length])
+  const goToNextMatch = useCallback(() => goToMatch(1), [goToMatch])
+  const goToPrevMatch = useCallback(() => goToMatch(-1), [goToMatch])
 
   // With CSS Highlight API, highlighting is instant — no settling phase
   const isHighlighting = false
@@ -1306,6 +1211,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       // Clear pending scroll and wait for layout to settle
       if (debounceTimer) clearTimeout(debounceTimer)
       debounceTimer = setTimeout(() => {
+        // The person scrolled up, or was taken elsewhere, since
+        if (!endFollow.follows) return
         // A chat that was just opened stood at its end before a card in it had its picture: no motion, but the end again
         const justOpened = Date.now() < skipSmoothScrollUntilRef.current
         if (justOpened) jumpToEnd()
@@ -1755,7 +1662,10 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
         if (!element || !viewport) return
         const rect = element.getBoundingClientRect()
         const view = viewport.getBoundingClientRect()
-        if (rect.top < view.top || rect.bottom > view.bottom) element.scrollIntoView({ block: 'center' })
+        if (rect.top < view.top || rect.bottom > view.bottom) {
+          element.scrollIntoView({ block: 'center' })
+          endFollow.jumped(viewport)
+        }
       }, delay))
       setTimeout(() => {
         timers.forEach(clearTimeout)
@@ -1952,7 +1862,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                   {turns.map((turn, index) => {
                     // Compute turn key and check if it's a search match
                     const turnKey = getTurnKey(turn)
-                    const isCurrentMatch = isSearchActive && matchingTurnIds[currentMatchIndex] === turnKey
+                    const isCurrentMatch = isSearchActive && validMatches[currentMatchIndex]?.turnId === turnKey
                     const isAnyMatch = isSearchActive && matchingTurnIds.includes(turnKey)
 
                     // User turns - render with MemoizedMessageBubble

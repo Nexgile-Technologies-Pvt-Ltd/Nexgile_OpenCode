@@ -2,13 +2,12 @@
  * Whether a chat goes on standing at its end when more comes (sticky bottom).
  *
  * The person decides it by scrolling: up leaves the end, back to the end follows it again. But the same scroll events come
- * from motions that are nobody's decision, and what arrives meanwhile (a sign-in card right after the answer) has moved the
- * end further down by then:
- * - the chat's own smooth scroll to the end (`startMove`);
+ * from motions that are nobody's decision:
+ * - the chat's own smooth scroll to the end, or down to where the end was before more came. Going down never leaves the end;
  * - where the app or the browser put the chat without a person: the message box shrinks after sending, a list of steps folds
  *   up and the browser takes the chat back to what is left (`placed`);
- * - the browser taking the chat back to what is left before `placed` is told: a row is replaced (the working line by the
- *   step that ran), and for a moment the chat is shorter than before and after.
+ * - the browser moving the chat before `placed` is told, because what it shows changed its height: a row is replaced (the
+ *   working line by the step that ran) and the chat is shorter for a moment, or it grew above what is on the screen.
  */
 
 /** This near the end counts as at the end. */
@@ -23,38 +22,29 @@ export interface ScrollPosition {
 export class EndFollow {
   /** Whether the chat stands at its end, or is on its way there. */
   follows = true
-  /** Where the chat was known to stand, after a scroll event or a motion that was not the person's. */
-  private lastTop = 0
-  /** How high the chat's content was then. */
-  private lastHeight = 0
-  /** The chat's own smooth scroll to the end is under way. */
-  private moving = false
+  /** Where the chat was last known to stand. */
+  private last: ScrollPosition | undefined
 
-  /** The chat starts its own smooth scroll to the end from here. */
-  startMove(at: ScrollPosition): void {
-    this.moving = true
-    this.stands(at)
+  /** The app or the browser put the chat here, or a smooth scroll to the end starts here: not the person's doing. */
+  placed(at: ScrollPosition): void {
+    this.last = { scrollTop: at.scrollTop, scrollHeight: at.scrollHeight, clientHeight: at.clientHeight }
   }
 
-  /** The app or the browser put the chat here: the scroll event that follows is not the person's. */
-  placed(at: ScrollPosition): void {
-    this.stands(at)
+  /** The person was taken here at once, such as to a search result. */
+  jumped(at: ScrollPosition): void {
+    this.follows = isAtEnd(at)
+    this.placed(at)
   }
 
   /** A scroll event, whoever caused it. */
   scrolled(at: ScrollPosition): void {
-    const atEnd = at.scrollHeight - at.scrollTop - at.clientHeight < AT_END_PX
-    const ownStep = this.moving && at.scrollTop > this.lastTop
-    const placed = at.scrollTop === this.lastTop
-    const takenBack = at.scrollTop < this.lastTop && at.scrollHeight < this.lastHeight
-    this.stands(at)
-    if (!atEnd && (ownStep || placed || takenBack)) return
-    this.moving = false
-    this.follows = atEnd
+    const { last } = this
+    const atEnd = isAtEnd(at)
+    if (atEnd || !last || (at.scrollTop < last.scrollTop && at.scrollHeight === last.scrollHeight)) this.follows = atEnd
+    this.placed(at)
   }
+}
 
-  private stands(at: ScrollPosition): void {
-    this.lastTop = at.scrollTop
-    this.lastHeight = at.scrollHeight
-  }
+function isAtEnd(at: ScrollPosition): boolean {
+  return at.scrollHeight - at.scrollTop - at.clientHeight < AT_END_PX
 }

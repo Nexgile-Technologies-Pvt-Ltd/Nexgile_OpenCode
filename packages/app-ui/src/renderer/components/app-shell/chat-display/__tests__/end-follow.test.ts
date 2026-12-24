@@ -13,7 +13,7 @@ describe('EndFollow', () => {
   it('stays with the end when a card arrives during the chat\'s own smooth scroll to it (#1113)', () => {
     const { at, end, to } = chat(1000)
     at.scrollHeight = 1200 // the answer
-    end.startMove(at)
+    end.placed(at)
     to(450)
     to(540)
     at.scrollHeight = 1360 // the sign-in card, while the scroll still runs to the old end
@@ -21,7 +21,7 @@ describe('EndFollow', () => {
     to(600)
     expect(end.follows).toBe(true)
     // The next motion takes it to the card
-    end.startMove(at)
+    end.placed(at)
     to(700)
     to(760)
     expect(end.follows).toBe(true)
@@ -30,7 +30,7 @@ describe('EndFollow', () => {
   it('stays with the end when the message box shrinks after sending and the app moves the chat up by that much (#1113)', () => {
     const { at, end } = chat(1000)
     at.scrollHeight = 1080 // the message that was sent
-    end.startMove(at)
+    end.placed(at)
     at.scrollTop -= 26
     at.clientHeight += 26
     end.placed(at)
@@ -63,6 +63,34 @@ describe('EndFollow', () => {
     expect(end.follows).toBe(false)
   })
 
+  it('stays with the end when the chat grew above what is on the screen: the browser moved it down (#1111)', () => {
+    const { at, end } = chat(1000)
+    end.placed(at)
+    at.scrollTop += 480
+    at.scrollHeight += 570
+    end.scrolled(at)
+    expect(end.follows).toBe(true)
+  })
+
+  it('stays with the end when the chat was shorter for a moment and is higher than before by the scroll event (#1111)', () => {
+    const { at, end } = chat(1000)
+    end.placed(at)
+    at.scrollTop -= 132
+    at.scrollHeight += 48
+    end.scrolled(at)
+    expect(end.follows).toBe(true)
+  })
+
+  it('stands where a jump to a search result took it, although older turns were loaded for it', () => {
+    const { at, end } = chat(1000)
+    end.placed(at)
+    at.scrollHeight = 9000
+    at.scrollTop = 200
+    end.jumped(at)
+    end.scrolled(at)
+    expect(end.follows).toBe(false)
+  })
+
   it('leaves the end when the person scrolls up, also against the chat\'s own motion, and follows again back there', () => {
     const { at, end, to } = chat(1000)
     to(300)
@@ -73,7 +101,7 @@ describe('EndFollow', () => {
     expect(end.follows).toBe(true)
 
     at.scrollHeight = 1500
-    end.startMove(at)
+    end.placed(at)
     to(500)
     to(420)
     expect(end.follows).toBe(false)
