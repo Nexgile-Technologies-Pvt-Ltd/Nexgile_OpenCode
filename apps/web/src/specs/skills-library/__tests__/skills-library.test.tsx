@@ -478,10 +478,10 @@ describe('the skill page', () => {
     expect(textOf(skillView({ detail: detail({ skill: { approvedVersion: null } }) }))).toContain(en('specs.skillsLibrary.installs.notApprovedNote'))
   })
 
-  test('a deprecated skill: the note, no review or install controls, only taking out what is installed', () => {
+  test('a deprecated skill: the note, no controls to manage or install it, only taking out what is installed', () => {
     const html = skillView({
       role: 'owner',
-      detail: detail({ skill: { state: 'deprecated', installedForMe: true }, installs: { workspaces: [{ workspaceId: WS_MINE, installedBy: ANN, installedAt: T0 }], people: 1 } }),
+      detail: detail({ skill: { state: 'deprecated', installedForMe: true }, versions: [version(1)], installs: { workspaces: [{ workspaceId: WS_MINE, installedBy: ANN, installedAt: T0 }], people: 1 } }),
     })
     expect(textOf(html)).toContain(en('specs.skillsLibrary.deprecatedNote'))
     expect(html).not.toContain('data-library-review-controls')
@@ -490,6 +490,17 @@ describe('the skill page', () => {
     expect(html).toContain('Uninstall for me')
     expect(html).toContain('data-library-workspace-button="uninstall"')
     expect(html).not.toContain('data-library-workspace-button="install"')
+  })
+
+  test('a deprecated skill with a version that waits: an Admin approves it, which brings the skill back, or rejects it', () => {
+    const waiting = detail({ skill: { state: 'deprecated', pendingVersions: 1 } })
+    const html = skillView({ role: 'admin', detail: waiting })
+    expect(html).toMatch(/data-library-approve="2"/)
+    expect(html).toMatch(/data-library-reject="2"/)
+    expect(textOf(html)).toContain('This skill is deprecated. Approving this version brings it back.')
+    expect(skillView({ role: 'editor', detail: waiting })).not.toContain('data-library-approve')
+    // An active skill does not need the sentence.
+    expect(skillView({ role: 'admin' })).not.toContain('data-library-brings-back')
   })
 
   test('a refusal is shown above the controls; a busy action says so on its button', () => {

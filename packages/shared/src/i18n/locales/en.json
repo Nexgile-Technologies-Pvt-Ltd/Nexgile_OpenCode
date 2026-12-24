@@ -24949,6 +24949,7 @@
   "specs.skillsLibrary.review.approve": "Approve",
   "specs.skillsLibrary.review.approved": "Approved",
   "specs.skillsLibrary.review.approving": "Approving…",
+  "specs.skillsLibrary.review.bringsBack": "This skill is deprecated. Approving this version brings it back.",
   "specs.skillsLibrary.review.own": "You published this version: another Admin or Owner approves it, unless you are the only one.",
   "specs.skillsLibrary.review.own_personalSpace": "You published this version. Nobody else is in your personal space, so you approve it yourself.",
   "specs.skillsLibrary.review.pending": "Waiting for review",

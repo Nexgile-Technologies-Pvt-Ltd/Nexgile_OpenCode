@@ -86,6 +86,7 @@ function Version({ v, p }: { v: LibrarySkillVersion; p: LibrarySkillViewProps })
   const findings = sortedFindings(v.scan.findings)
   const busy = p.busy !== null
   const own = p.userId !== null && v.publishedBy === p.userId
+  const bringsBack = !isActive(p.detail.skill)
   const deciding = p.busy && (p.busy.kind === 'approve' || p.busy.kind === 'reject') && p.busy.version === v.version ? p.busy.kind : null
   return (
     <li className="flex flex-col gap-3 px-4 py-4" data-library-version={v.version} data-library-review={v.review}>
@@ -166,15 +167,17 @@ function Version({ v, p }: { v: LibrarySkillVersion; p: LibrarySkillViewProps })
         >
           {t('specs.skillsLibrary.version.download')}
         </a>
-        {reviewer && v.review === 'pending' && isActive(p.detail.skill) && (
+        {/* A deprecated skill too: approving a newer version is what brings it back. */}
+        {reviewer && v.review === 'pending' && (
           <>
-            <PrimaryButton onClick={() => p.onApprove(v.version)} disabled={busy} aria-disabled={busy} aria-describedby={own ? `${id}-own` : undefined} data-library-approve={v.version}>
+            <PrimaryButton onClick={() => p.onApprove(v.version)} disabled={busy} aria-disabled={busy} aria-describedby={[own ? `${id}-own` : '', bringsBack ? `${id}-back` : ''].filter(Boolean).join(' ') || undefined} data-library-approve={v.version}>
               {deciding === 'approve' ? t('specs.skillsLibrary.review.approving') : t('specs.skillsLibrary.review.approve')}
             </PrimaryButton>
             <DangerButton onClick={() => p.onReject(v.version)} disabled={busy} aria-disabled={busy} data-library-reject={v.version}>
               {deciding === 'reject' ? t('specs.skillsLibrary.review.rejecting') : t('specs.skillsLibrary.review.reject')}
             </DangerButton>
             {own && <span id={`${id}-own`} className="text-label-sm text-foreground/70" data-library-own="">{t('specs.skillsLibrary.review.own')}</span>}
+            {bringsBack && <span id={`${id}-back`} className="text-label-sm text-foreground/70" data-library-brings-back="">{t('specs.skillsLibrary.review.bringsBack')}</span>}
           </>
         )}
       </div>
