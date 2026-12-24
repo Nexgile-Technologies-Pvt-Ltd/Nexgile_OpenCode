@@ -205,7 +205,8 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, 
   const at = entry.at
   switch (entry.kind) {
     case 'user_message':
-      if (entry.deletedAt) return null
+      // Its own chat may still hold the words (it read them, then its reply was stopped): without this line it answers them later
+      if (entry.deletedAt) return `[${at}] person (entry="${entry.id}") deleted this message: do not answer it or act on it any more; threads already started for it go on`
       return `[${at}] person (entry="${entry.id}"${entry.inReplyTo ? `, replying to entry="${entry.inReplyTo.messageId}"` : ''}): ${oneLine(cutText(entry.text, WAKE_LIMITS.chatEntry))}${goalConditionOf(entry.text) !== null ? GOAL_MESSAGE_NOTE : ''}${chatReactionsNote(entry.reactions)}`
     case 'coordinator_message':
       return `[${at}] you: ${oneLine(cutText(entry.text, WAKE_LIMITS.chatEntry))}${chatReactionsNote(entry.reactions)}`
@@ -243,7 +244,7 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, 
       if (entry.event === 'rewind_undone') return `[${at}] app: the person undid the rewind of thread “${oneLine(titles.get(entry.threadId ?? '') ?? entry.threadId ?? '')}”; it is back as it was before the rewind`
       if (entry.event === 'rewound') return `[${at}] app: the person rewound thread “${oneLine(titles.get(entry.threadId ?? '') ?? entry.threadId ?? '')}” to before its message of ${oneLine(entry.detail ?? '')} (${entry.mode === 'files' ? 'files and conversation' : entry.mode === 'conversation' ? 'conversation only' : 'its conversation and the files it had edited; its commits stayed'}); its later work and report are gone from it`
       if (entry.event === 'coordinator_restarted') return `[${at}] app: the person restarted the coordinator${entry.running === false ? '' : '; your reply in progress was lost'}`
-      if (entry.event === 'coordinator_stopped') return `[${at}] app: the person stopped your reply; do not carry on with it unless they ask again`
+      if (entry.event === 'coordinator_stopped') return `[${at}] app: the person stopped your reply${entry.replyTo ? ` to entry="${entry.replyTo}"` : ''}; do not carry on with it unless they ask again`
       // THR-17: the person kept one attempt; the others were resolved, their work saved.
       if (entry.event === 'attempt_kept') return `[${at}] app: the person kept the attempt “${oneLine(titles.get(entry.threadId ?? '') ?? entry.threadId ?? '')}”; the ${entry.others ?? 0} other attempt(s) were resolved, their work saved`
       return null

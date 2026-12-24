@@ -213,6 +213,27 @@ describe('Edit and Delete (THR-09)', () => {
     expect(sessions.wakes[1]).not.toContain('Delete the database')
   })
 
+  it('a message deleted after its answer was stopped is named in the next wake: the chat of the coordinator still holds it', async () => {
+    const coordinator = coordinatorWith()
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const turn = held()
+    sessions.script = turn.script
+    const entry = coordinator.postMessage('ws', project.slug, 'Write a story of 600 words')
+    await Bun.sleep(10)
+    await coordinator.stop('ws', project.slug)
+    turn.release('')
+    await coordinator.idle('ws', project.id)
+    coordinator.deleteMessage('ws', project.slug, entry.id)
+    expect(sessions.wakes).toHaveLength(1)
+
+    sessions.script = async () => ({ text: 'Fine.' })
+    coordinator.postMessage('ws', project.slug, 'How is the cart?')
+    await coordinator.idle('ws', project.id)
+    expect(sessions.wakes[1]).toContain(`person (entry="${entry.id}") deleted this message: do not answer it or act on it any more`)
+    expect(sessions.wakes[1]).toContain(`the person stopped your reply to entry="${entry.id}"`)
+    expect(sessions.wakes[1]).not.toContain('Write a story')
+  })
+
   it('threads started for a message go on when it is edited or deleted', async () => {
     const coordinator = coordinatorWith()
     const project = createProject(root, { name: 'Shop', workingDirectory: folder })
