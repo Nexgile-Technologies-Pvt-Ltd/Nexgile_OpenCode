@@ -33,7 +33,7 @@ import { ExportDialog } from './ExportDialog'
 import { AddDemandDialog, ChangeListDialog, DeleteListDialog, NewEditionDialog } from './ListDialogs'
 import { ListBadges, ListProgress } from './ListOverview'
 import { ListPeopleDialog, PeopleNames, type ListPerson } from './ListPeople'
-import { changeBatches, controlQuery, demandQuery, demandsProblem, hasFilters, isControlView, nextOf, placeOf, placeSearch, skippedBy, withoutReason, undoBatches, unread, viewsOf, type BulkChange, type DemandFilters, type DemandsProblem, type ListView, type RowsView } from './model'
+import { changeBatches, controlQuery, demandQuery, demandsProblem, hasFilters, isControlView, nextOf, ownersFor, placeOf, placeSearch, skippedBy, withoutReason, undoBatches, unread, viewsOf, type BulkChange, type DemandFilters, type DemandsProblem, type ListView, type RowsView } from './model'
 import type { DemandsClient } from './parts'
 import { SectionsView } from './SectionsView'
 import { WaitingRow } from './WaitingRow'
@@ -130,8 +130,7 @@ export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimi
   const id = useId()
   const isOrgPage = at.projectKey === null
   const members = usePeople(client, org.orgId, at)
-  // somebody who cannot open the list has nothing to do in it
-  const people = useMemo(() => (list.people === null ? members : members.filter((m) => list.people!.some((p) => p.userId === m.userId))), [members, list.people])
+  const people = useMemo(() => ownersFor(list.people, members, t('specs.members.unnamed')), [members, list.people, t])
   const search = useShellSearch()
   const place = useMemo(() => placeOf(search), [search])
   const { filters, demand: demandId } = place

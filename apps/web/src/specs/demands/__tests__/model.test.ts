@@ -11,7 +11,7 @@ import { DEMAND_SKILL_SOURCE } from '../ask-agent'
 import { clauseFaults, clauseFormOf, firstFault } from '../clause'
 import { answerBody, followed } from '../DemandDialog'
 import {
-  CHANGE_KEYS, changeBatches, columnName, DELIVERY_FILTERS, DELIVERY_KEYS, demandQuery, demandsHref, demandsProblem, fileNameOf, FILL_KEYS, fillBody, fillFault, fillFormOf, hasFilters, isOverdue, KIND_KEYS, LIST_KIND_KEYS, MARK_KEYS, needsReason, nextOf, NO_FILTERS, NOTE_KEYS, OUTSIDE_VIEWS, outsideHref, PENDING_KEYS, placeOf, placeSearch, REASON_KEYS, saysMore, SCOPE_TYPE_KEYS, SEARCH_CHARS, sectionsShown, skippedBy, STATE_KEYS, stateKey, statesOf, todayOf, undoBatches, unnamedPlaces, whyEmpty, withoutReason, writtenOver,
+  CHANGE_KEYS, changeBatches, columnName, DELIVERY_FILTERS, DELIVERY_KEYS, demandQuery, demandsHref, demandsProblem, fileNameOf, FILL_KEYS, fillBody, fillFault, fillFormOf, hasFilters, isOverdue, KIND_KEYS, LIST_KIND_KEYS, MARK_KEYS, needsReason, nextOf, NO_FILTERS, NOTE_KEYS, OUTSIDE_VIEWS, outsideHref, ownersFor, PENDING_KEYS, placeOf, placeSearch, REASON_KEYS, saysMore, SCOPE_TYPE_KEYS, SEARCH_CHARS, sectionsShown, skippedBy, STATE_KEYS, stateKey, statesOf, todayOf, undoBatches, unnamedPlaces, whyEmpty, withoutReason, writtenOver,
   type DemandFilters,
 } from '../model'
 import { demandName } from '../parts'
@@ -117,6 +117,11 @@ describe('an answer', () => {
     // SCP-7: the title of a control; an empty one takes it away
     expect(answerBody(before, { ...form, title: ' Backups ' })).toEqual({ revision: 4, title: 'Backups' })
     expect(answerBody({ ...before, title: 'Backups' }, form)).toEqual({ revision: 4, title: null })
+  })
+  test('an answer to a list for named people can belong to each of them, a member of the project or not', () => {
+    const members = [{ userId: id(1), name: 'Mia' }, { userId: id(2), name: 'Eddie' }]
+    expect(ownersFor(null, members, 'Unnamed')).toBe(members)
+    expect(ownersFor([{ userId: id(2), name: 'Eddie' }, { userId: id(3), name: 'Colin' }, { userId: id(4), name: null }], members, 'Unnamed')).toEqual([{ userId: id(2), name: 'Eddie' }, { userId: id(3), name: 'Colin' }, { userId: id(4), name: 'Unnamed' }])
   })
   test('the next demand is found when the open one left the filter', () => {
     const [a, b, c] = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]

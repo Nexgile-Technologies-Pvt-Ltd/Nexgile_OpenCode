@@ -362,6 +362,13 @@ export function skippedBy(skipped: ChangeDemandsResult['skipped']): Partial<Reco
   return out
 }
 
+/**
+ * Who an answer can belong to. Of a list for named people it is they and nobody else, also somebody who has the project
+ * through the organisation alone and is not one of its members.
+ */
+export const ownersFor = (named: DemandList['people'], members: ReadonlyArray<{ userId: string; name: string }>, unnamed: string): ReadonlyArray<{ userId: string; name: string }> =>
+  named?.map((p) => ({ userId: p.userId, name: p.name ?? unnamed })) ?? members
+
 /** The demand after `id` in `order`, the last order on the screen that had it, that is still `shown`. */
 export function nextOf<T extends { id: string }>(id: string | null, order: readonly string[], shown: readonly T[]): T | undefined {
   const at = id === null ? -1 : order.indexOf(id)
