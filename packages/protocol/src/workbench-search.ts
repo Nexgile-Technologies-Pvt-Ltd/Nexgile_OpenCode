@@ -107,6 +107,8 @@ export interface WorkbenchReplaceFileResult {
   replacements: number
   /** Changed lines (the first few per file), for the preview */
   lines: WorkbenchReplaceLinePreview[]
+  /** More lines change than `lines` shows. A line with two results counts once. Older runners leave it out. */
+  moreLines?: boolean
 }
 
 /** `characters`: the file's character set does not have a character of the replacement (`message` names the set) */

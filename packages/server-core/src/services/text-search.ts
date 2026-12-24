@@ -602,7 +602,7 @@ export async function replaceText(rgPath: string, request: WorkbenchReplaceReque
         }
         await writeFile(file.path, Buffer.concat(pieces))
       }
-      const entry: WorkbenchReplaceFileResult = { path: file.path, relativePath: file.relativePath, replacements: usable.length, lines }
+      const entry: WorkbenchReplaceFileResult = { path: file.path, relativePath: file.relativePath, replacements: usable.length, lines, moreLines: byLine.size > lines.length }
       result.files.push(entry)
       result.totalReplacements += usable.length
     } catch (error) {

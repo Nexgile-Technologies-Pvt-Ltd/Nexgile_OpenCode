@@ -623,7 +623,7 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
                       <div className="flex gap-2 bg-success-tint"><span className="w-8 shrink-0" /><span className="min-w-0 truncate whitespace-pre">+ {line.after}</span></div>
                     </div>
                   ))}
-                  {file.lines.length < file.replacements && file.lines.length > 0 && (
+                  {(file.moreLines ?? file.lines.length < file.replacements) && file.lines.length > 0 && (
                     <div className="px-2 pb-1 text-secondary">{t('search.previewMore')}</div>
                   )}
                 </div>

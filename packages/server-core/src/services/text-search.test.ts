@@ -172,7 +172,16 @@ describe('replaceText', () => {
       { line: 1, before: 'one foo two foo', after: 'one bar two bar' },
       { line: 2, before: 'foo', after: 'bar' },
     ])
+    // Three results on two lines, and both lines are there: nothing is left out.
+    expect(preview.files[0]!.moreLines).toBe(false)
     expect(readFileSync(join(root, 'a.txt'), 'utf8')).toBe('one foo two foo\nfoo\n')
+  })
+
+  it('says when a file changes in more lines than the preview shows', async () => {
+    const root = folder({ 'a.txt': 'foo\n'.repeat(21), 'b.txt': 'foo foo\n'.repeat(20) })
+    const preview = await replaceText(rgPath, { root, query: 'foo', replacement: 'bar', dryRun: true })
+    expect(preview.files.map(file => [file.relativePath, file.replacements, file.lines.length, file.moreLines]))
+      .toEqual([['a.txt', 21, 20, true], ['b.txt', 40, 20, false]])
   })
 
   it('replaces one picked match, or every match in picked files, and only those', async () => {
