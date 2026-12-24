@@ -7,12 +7,12 @@ import { spawnSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { stackPaths } from './cloud-dev/paths.ts'
 import { cloneUpstream, HOSTS, loadIntoGitHub, loadIntoHost, type Host } from './oss-harness/code.ts'
-import { coverageByGroup, readJson, troubleIn } from './oss-harness/coverage.ts'
+import { readJson, troubleIn } from './oss-harness/coverage.ts'
 import { FEATURE_GROUPS, type GroupId } from './oss-harness/features.ts'
 import { budgetUsd, down, machineLines, up } from './oss-harness/machine.ts'
 import { MODELS, readState, record } from './oss-harness/recorder.ts'
 import { assignmentOf, DEVS } from './oss-harness/repositories.ts'
-import { readResults, recordPage, recordUnreachable, remaining, report, resultsFile, saveResults } from './oss-harness/results.ts'
+import { groupsOf, readResults, recordPage, recordUnreachable, remaining, report, resultsFile, saveResults, withCoverage, type Results } from './oss-harness/results.ts'
 import { placeFile, startPlace, type Place } from './oss-harness/start.ts'
 
 export const HELP = `Usage: bun run oss:harness <command>
@@ -74,6 +74,9 @@ async function load(dev: string, side: string, host: string | undefined): Promis
   return loadIntoGitHub({ dataDir: DATA_DIR, repository, account: place.account })
 }
 
+/** With what the recorder has counted until now. */
+const save = (results: Results): void => saveResults(ROOT, withCoverage(results, readState(DATA_DIR).coverage))
+
 async function status(dev: string): Promise<void> {
   const results = readResults(ROOT, dev)
   const { coverage } = readState(DATA_DIR)
@@ -86,7 +89,7 @@ async function status(dev: string): Promise<void> {
   console.log(`longer than 2 seconds: ${slow.slice(0, 12).map(s => `${s.id} ${(s.ms / 1000).toFixed(1)} s`).join(', ') || 'none'}`)
   console.log(`left: ${left.pages.length} pages, ${left.routes.length} routes, ${left.channels.length} channels\n`)
   const deep = assignmentOf(dev).deep
-  for (const g of coverageByGroup(coverage, new Set(Object.keys(results.unreachable)))) {
+  for (const g of groupsOf(results, coverage)) {
     const pages = left.pages.filter(p => FEATURE_GROUPS.find(f => f.id === g.id)!.pages.includes(p)).length
     console.log(`${g.id.padEnd(20)} ${`${pages} pages left`.padEnd(15)} routes ${`${g.routes.used}/${g.routes.all}`.padEnd(9)} channels ${`${g.channels.used}/${g.channels.all}`.padEnd(9)}${g.id === deep ? ' in depth' : ''}`)
   }
@@ -98,7 +101,7 @@ function missing(dev: string, groupId: string | undefined): void {
   const results = readResults(ROOT, dev)
   const { coverage } = readState(DATA_DIR)
   const pages = remaining(results, coverage).pages
-  const byGroup = coverageByGroup(coverage, new Set(Object.keys(results.unreachable)))
+  const byGroup = groupsOf(results, coverage)
   for (const group of groups) {
     const { routes, channels } = byGroup.find(g => g.id === group.id)!
     console.log(`${group.title}\n  pages: ${group.pages.filter(p => pages.includes(p)).join(' ') || 'none left'}\n  routes: ${routes.missing.join(' ') || 'none left'}\n  channels: ${channels.missing.join(' ') || 'none left'}`)
@@ -124,13 +127,14 @@ async function main(argv: readonly string[]): Promise<number> {
       const dev = devOf(words[0])
       if (options.issue && !/^\d+$/.test(options.issue)) throw new UsageError('--issue is a number')
       if (options.commit && spawnSync('git', ['cat-file', '-e', `${options.commit}^{commit}`], { cwd: ROOT }).status !== 0) throw new UsageError(`there is no commit ${options.commit}`)
-      saveResults(ROOT, recordPage(readResults(ROOT, dev), { page: need(words[1], 'the page'), outcome: need(words[2], 'the outcome'), checked: need(words[3], 'what was checked'), ...(options.issue ? { issue: Number(options.issue) } : {}), ...(options.commit ? { commit: options.commit } : {}) }))
+      save(recordPage(readResults(ROOT, dev), { page: need(words[1], 'the page'), outcome: need(words[2], 'the outcome'), checked: need(words[3], 'what was checked'), ...(options.issue ? { issue: Number(options.issue) } : {}), ...(options.commit ? { commit: options.commit } : {}) }))
       return 0
     }
-    case 'unreachable': saveResults(ROOT, recordUnreachable(readResults(ROOT, devOf(words[0])), need(words[1], 'the route or channel'), need(words[2], 'the reason'))); return 0
+    case 'unreachable': save(recordUnreachable(readResults(ROOT, devOf(words[0])), need(words[1], 'the route or channel'), need(words[2], 'the reason'))); return 0
     case 'report': {
       const dev = devOf(words[0])
       const file = resultsFile(ROOT, dev).replace(/\.json$/, '.md')
+      save(readResults(ROOT, dev))
       writeFileSync(file, report(readResults(ROOT, dev), readState(DATA_DIR).coverage))
       console.log(file)
       return 0

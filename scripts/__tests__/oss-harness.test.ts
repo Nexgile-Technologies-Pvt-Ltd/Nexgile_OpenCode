@@ -8,7 +8,7 @@ import { countLine, coverageByGroup, emptyCoverage, personChannels, personRoutes
 import { FEATURE_GROUPS, groupOfChannel, groupOfRoute, OPERATOR_PAGES, pageFile, pagesFor } from '../oss-harness/features.ts'
 import { addUsage, MODELS, modelServer, newLines, upstreamBody, usageIn, type Spent } from '../oss-harness/recorder.ts'
 import { ASSIGNMENTS, assignmentOf, DEVS } from '../oss-harness/repositories.ts'
-import { readResults, recordPage, recordUnreachable, remaining, report, RESULTS_DIR, type Results } from '../oss-harness/results.ts'
+import { allCoverage, readResults, recordPage, recordUnreachable, remaining, report, RESULTS_DIR, withCoverage, type Results } from '../oss-harness/results.ts'
 import { parseArguments } from '../oss-harness.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
@@ -101,7 +101,7 @@ describe('coverage', () => {
 })
 
 describe('results', () => {
-  const empty = (): Results => ({ dev: 'dev39', repository: 'a/b', commit: 'c', pages: {}, unreachable: {} })
+  const empty = (): Results => ({ dev: 'dev39', repository: 'a/b', commit: 'c', pages: {}, unreachable: {}, used: { routes: [], channels: [] } })
   const checked = 'Approved the requirements as Olivia, and Eddie could not change them | any more'
 
   it('takes a page with what was done, and asks for the proof of the other outcomes', () => {
@@ -127,6 +127,17 @@ describe('results', () => {
     expect(text).toContain('could not change them \\| any more')
     expect(text).toContain(`| \`${route}\` | it needs a payment provider`)
     expect(() => recordUnreachable(empty(), 'no.route', 'because it does not exist at all')).toThrow('no route or channel')
+  })
+
+  it('keep what an earlier machine has seen', () => {
+    const [first, second, third] = personRoutes() as [string, string, string]
+    const used = (ok: number, refused = 0) => ({ ok, refused, failed: 0, maxMs: 0 })
+    const earlier = withCoverage(empty(), { routes: { [first]: used(2), [second]: used(0, 1), 'made.up': used(1) }, channels: { 'server:getStatus': used(1) } })
+    expect(earlier.used).toEqual({ routes: [first], channels: ['server:getStatus'] })
+    const now = { routes: { [first]: used(0, 4), [third]: used(1) }, channels: {} }
+    expect(remaining(earlier, now).routes).toHaveLength(personRoutes().length - 2)
+    expect(allCoverage(earlier, now).routes).toEqual({ [first]: used(1), [third]: used(1) })
+    expect(withCoverage(earlier, now).used.routes).toEqual([first, third].sort())
   })
 
   it('that are committed name pages that exist, by people who have an assignment', () => {

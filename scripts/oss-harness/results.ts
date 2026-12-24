@@ -3,7 +3,7 @@
  * it. Each person writes one file of their own, so 14 people never change the same one.
  */
 import { join } from 'node:path'
-import { coverageByGroup, personChannels, personRoutes, readJson, writeJson, type Coverage } from './coverage.ts'
+import { coverageByGroup, personChannels, personRoutes, readJson, writeJson, type Coverage, type GroupCoverage, type Used } from './coverage.ts'
 import { FEATURE_GROUPS, groupOfPage, pageFile, pagesFor } from './features.ts'
 import { assignmentOf } from './repositories.ts'
 
@@ -31,13 +31,28 @@ export interface Results {
   pages: Record<string, PageResult>
   /** Routes and channels that cannot answer on a local stack, with the reason */
   unreachable: Record<string, string>
+  /** The routes and channels that answered well at least once, on this machine or on one before it */
+  used: { routes: string[]; channels: string[] }
 }
 
 export const resultsFile = (root: string, dev: string): string => join(root, RESULTS_DIR, `${dev}.json`)
 
 export function readResults(root: string, dev: string): Results {
   const { main } = assignmentOf(dev)
-  return readJson<Results>(resultsFile(root, dev), { dev, repository: main.upstream, commit: main.commit, pages: {}, unreachable: {} })
+  return readJson<Results>(resultsFile(root, dev), { dev, repository: main.upstream, commit: main.commit, pages: {}, unreachable: {}, used: { routes: [], channels: [] } })
+}
+
+const answeredWell = (used: Record<string, Used>, known: readonly string[], before: readonly string[]): string[] => known.filter(id => used[id]?.ok || before.includes(id)).sort()
+
+/** Keeps what this machine has seen: a cloud session's machine goes, the results are on `main`. */
+export function withCoverage(results: Results, coverage: Coverage): Results {
+  return { ...results, used: { routes: answeredWell(coverage.routes, personRoutes(), results.used.routes), channels: answeredWell(coverage.channels, personChannels(), results.used.channels) } }
+}
+
+/** What was used on all machines together. */
+export function allCoverage(results: Results, coverage: Coverage): Coverage {
+  const before = (ids: readonly string[], now: Record<string, Used>): Record<string, Used> => ({ ...Object.fromEntries(ids.filter(id => !now[id]?.ok).map(id => [id, { ok: 1, refused: 0, failed: 0, maxMs: 0 }])), ...Object.fromEntries(Object.entries(now).filter(([id, u]) => u.ok || !ids.includes(id))) })
+  return { routes: before(results.used.routes, coverage.routes), channels: before(results.used.channels, coverage.channels) }
 }
 
 export interface NewPageResult {
@@ -74,9 +89,11 @@ export interface Remaining {
   channels: string[]
 }
 
+export const groupsOf = (results: Results, coverage: Coverage): GroupCoverage[] => coverageByGroup(allCoverage(results, coverage), new Set(Object.keys(results.unreachable)))
+
 /** What is left before the work is complete. */
 export function remaining(results: Results, coverage: Coverage): Remaining {
-  const groups = coverageByGroup(coverage, new Set(Object.keys(results.unreachable)))
+  const groups = groupsOf(results, coverage)
   return {
     pages: pagesFor(assignmentOf(results.dev).deep).filter(page => !results.pages[page]),
     routes: groups.flatMap(g => g.routes.missing),
@@ -91,7 +108,7 @@ export function report(results: Results, coverage: Coverage): string {
   const left = remaining(results, coverage)
   const mine = new Set(pagesFor(assignment.deep))
   const count = (outcome: Outcome) => Object.values(results.pages).filter(p => p.outcome === outcome).length
-  const groups = coverageByGroup(coverage, new Set(Object.keys(results.unreachable)))
+  const groups = groupsOf(results, coverage)
   const lines = [
     `# ${results.dev}: ${results.repository}`,
     '',

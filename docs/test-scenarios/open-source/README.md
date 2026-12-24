@@ -45,7 +45,8 @@ Read what the product is told about a system's code in the checkout under `infra
   `deepseek-flash` (it also reads pictures), `scripted-0dee5eff` is `deepseek-v4-pro`. `start` connects both. A second organisation
   uses the same address, `http://host.docker.internal:4120/v1`, with any key.
 - **The budget** is 60 US dollars for each person (`NEXGILE_OSS_BUDGET_USD`). Then the model answers 402, which is worth seeing once.
-- **The recorder** reads the stack's logs and counts each route and channel that was called. It loses nothing when a runner stops.
+- **The recorder** reads the stack's logs and counts each route and channel that was called. It loses nothing when a runner stops. `check` and
+  `report` write what it counted into the results, so a new machine goes on where the last one ended.
 - **Another Git host:** `bun run oss:harness load <dev> main --host=gitlab` (or `azure`, `bitbucket`, `bitbucket-server`). A
   runner clones from the made-up GitHub and GitLab; the other three answer the platform only, so a workspace cannot open them here.
 - **The desktop app** runs without a screen: `bun run electron:build`, then `xvfb-run -a bun run test:e2e <file> --trace off`. For
