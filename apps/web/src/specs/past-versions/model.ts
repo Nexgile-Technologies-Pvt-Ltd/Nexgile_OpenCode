@@ -127,6 +127,12 @@ const LIMIT_KEYS: Readonly<Record<string, string>> = {
   past_versions_table_bytes: 'specs.pastVersions.errors.tableTooLarge',
 }
 
+/** The places of the dialog a refusal can stand at, besides an entry of the list. */
+const PLACES = ['list', 'agent', 'source', 'hand'] as const
+
+/** Where a refusal stands: at its entry, or above the list when somebody else took that entry over or discarded it meanwhile. */
+export const problemPlace = (at: string, proposed: ReadonlyArray<{ id: string }>): string => ((PLACES as readonly string[]).includes(at) || proposed.some((e) => e.id === at) ? at : 'list')
+
 export function pastVersionProblem(error: unknown): SpecsProblem {
   const code = codeOf(error)
   if (code === 'past_version_refused') {

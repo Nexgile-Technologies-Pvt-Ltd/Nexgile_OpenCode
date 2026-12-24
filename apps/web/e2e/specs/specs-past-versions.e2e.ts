@@ -205,6 +205,13 @@ test('what waits: corrected, taken over without its names, discarded; somebody w
   await expect(said(page)).toHaveText(en('specs.pastVersions.discarded'))
   const facts = { version: '2.0', datedOn: null, author: null, approvedBy: 'J. Moreau', approvedOn: '2023-04-03', meaning: 'Works council' }
   expect(sent).toEqual([{ entries: [{ id: moreau.id, ...facts }], withoutNames: true }, { ids: [wrong.id] }])
+
+  // the last one was decided by somebody else, or went with its file: it leaves the list, and the words stay above it
+  waiting = []
+  decided = true
+  await proposal(page, weber.id).locator('[data-past-proposal-take]').click()
+  await expect(proposal(page, weber.id)).toHaveCount(0)
+  await expect(dialog(page)).toContainText(en('specs.pastVersions.errors.decided'))
 })
 
 test('a table for many documents: each row, the one that is wrong, and the rest taken over at once; the kill switch', async ({ page, browser, specsTeam }) => {

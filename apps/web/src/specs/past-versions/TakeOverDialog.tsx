@@ -21,7 +21,7 @@ import { ChoiceList, useChoices } from '../sources/SourceTarget'
 import { fileChoices, type FileChoice } from '../sources/choices'
 import type { SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
-import { draftFault, draftOf, EMPTY_DRAFT, FACT_FIELDS, factsOf, factWords, isProofUrl, pastVersionProblem, readingWords, titleOf, type Draft, type FactField, type Words } from './model'
+import { draftFault, draftOf, EMPTY_DRAFT, FACT_FIELDS, factsOf, factWords, isProofUrl, pastVersionProblem, problemPlace, readingWords, titleOf, type Draft, type FactField, type Words } from './model'
 import { useDays, type PastVersionsClient } from './PastVersions'
 
 const FIELD_KEYS: Record<FactField, string> = {
@@ -173,6 +173,8 @@ export function TakeOverDialog({ client, orgId, projectId, documentId, data, rel
       return true
     } catch (error) {
       setProblem({ at, problem: problemOf(error) })
+      // somebody else may have taken over or discarded an entry: the list shows what still waits
+      await reload()
       return false
     } finally {
       working.current = false
@@ -181,6 +183,11 @@ export function TakeOverDialog({ client, orgId, projectId, documentId, data, rel
   }
 
   const params = { orgId, documentId }
+  /** The button that was pressed is gone with its entry: taken over, discarded, or decided by somebody else meanwhile. */
+  const focusNext = (next: PastVersion | undefined, pressed: PastVersion | undefined) =>
+    requestAnimationFrame(() => {
+      if (!pressed || !area.current?.querySelector(`[data-past-proposal="${pressed.id}"]`)) focus(next ? `[data-past-proposal="${next.id}"] button` : '[data-past-way]')
+    })
   async function take(entries: readonly PastVersion[], at: string) {
     const [one] = entries
     if (entries.length === 1 && one && faultOf(one)) {
@@ -190,19 +197,19 @@ export function TakeOverDialog({ client, orgId, projectId, documentId, data, rel
       return
     }
     const next = proposed.find((e) => !entries.includes(e))
-    const done = await run(at, async () => {
+    await run(at, async () => {
       const { taken } = await client.call('specs.pastVersions.confirm', { params, body: { entries: entries.map((e) => ({ id: e.id, ...factsOf(draftFor(e)) })), withoutNames } })
       return { key: 'specs.pastVersions.taken', values: { count: taken } }
     })
-    // the button that was pressed is gone with its entry
-    if (done) focus(next ? `[data-past-proposal="${next.id}"] button` : '[data-past-way]')
+    focusNext(next, one)
   }
   async function discard(entry: PastVersion) {
     const next = proposed.find((e) => e.id !== entry.id)
-    const done = await run(entry.id, async () => (await client.call('specs.pastVersions.remove', { params, body: { ids: [entry.id] } }), { key: 'specs.pastVersions.discarded' }))
-    if (done) focus(next ? `[data-past-proposal="${next.id}"] button` : '[data-past-way]')
+    await run(entry.id, async () => (await client.call('specs.pastVersions.remove', { params, body: { ids: [entry.id] } }), { key: 'specs.pastVersions.discarded' }))
+    focusNext(next, entry)
   }
-  const problemAt = (at: string) => (problem?.at === at ? problem.problem : null)
+  const place = problem && problemPlace(problem.at, proposed)
+  const problemAt = (at: string) => (place === at ? problem!.problem : null)
 
   return (
     <SettingsDialog
@@ -222,6 +229,7 @@ export function TakeOverDialog({ client, orgId, projectId, documentId, data, rel
     >
       <div ref={area} className="flex min-w-0 flex-col gap-4">
         <p role="status" className={said ? 'text-label-sm' : 'sr-only'} data-past-versions-said="">{said ? t(said.key, said.values) : ''}</p>
+        <SpecsProblemNotice problem={problemAt('list')} />
         {proposed.length > 0 && (
           <section className="flex min-w-0 flex-col gap-3" aria-labelledby={`${id}-review`} data-past-proposals={proposed.length}>
             <h3 id={`${id}-review`} className="text-label font-medium">{t('specs.pastVersions.review.title', { count: proposed.length })}</h3>
@@ -233,9 +241,8 @@ export function TakeOverDialog({ client, orgId, projectId, documentId, data, rel
               </span>
             </label>
             {complete.length > 1 && (
-              <PrimaryButton className="self-start" onClick={() => void take(complete, 'all')} disabled={busy} data-past-take-all={complete.length}>{t('specs.pastVersions.review.takeAll', { count: complete.length })}</PrimaryButton>
+              <PrimaryButton className="self-start" onClick={() => void take(complete, 'list')} disabled={busy} data-past-take-all={complete.length}>{t('specs.pastVersions.review.takeAll', { count: complete.length })}</PrimaryButton>
             )}
-            <SpecsProblemNotice problem={problemAt('all')} />
             <ul className="flex min-w-0 flex-col gap-3">
               {proposed.map((entry) => (
                 <Proposal

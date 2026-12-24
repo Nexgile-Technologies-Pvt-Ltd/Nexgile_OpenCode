@@ -8,7 +8,7 @@ import { createElement } from 'react'
 import { PAST_VERSION_ROW_PROBLEMS, PlatformApiError, type AgentJob, type PastVersion, type PastVersionList, type PastVersionTable, type PastVersionTableRow } from '@nexgile/platform-client'
 import { render, textOf } from '../../__tests__/fixtures'
 import { DOC, ORG } from '../../versions/__tests__/fixtures'
-import { draftFault, draftOf, EMPTY_DRAFT, factsOf, factWords, isProofUrl, originWords, pastVersionProblem, readingWords } from '../model'
+import { draftFault, draftOf, EMPTY_DRAFT, factsOf, factWords, isProofUrl, originWords, pastVersionProblem, problemPlace, readingWords } from '../model'
 import { PastVersionItem, PastVersionsView } from '../PastVersions'
 import { ROW_PROBLEM_KEYS, ROWS_SHOWN, TableRows } from '../TableDialog'
 import { FactFields, Proposal } from '../TakeOverDialog'
@@ -184,6 +184,13 @@ describe('what is said', () => {
     // SRC-11: a table that stays in its document system
     expect(problem('unavailable', { reason: 'source_unavailable' }, 503)).toBe('specs.pastVersions.errors.originalAway')
     expect(problem('conflict', { reason: 'source_changed' }, 409)).toBe('specs.pastVersions.errors.originalChanged')
+  })
+
+  test('a refusal stands at its entry, and above the list when the entry went meanwhile', () => {
+    const still = [entry({ state: 'proposed' })]
+    expect(problemPlace(still[0]!.id, still)).toBe(still[0]!.id)
+    expect(problemPlace(still[0]!.id, [])).toBe('list')
+    for (const place of ['list', 'agent', 'source', 'hand']) expect(problemPlace(place, [])).toBe(place)
   })
 })
 
