@@ -76,6 +76,7 @@ export interface StepMessage {
   toolName?: string
   toolDisplayName?: string
   toolIntent?: string
+  toolInput?: Record<string, unknown>
   toolResult?: string
   isError?: boolean
   /** Nested tool calls (a subagent's) are not steps of their own. */
@@ -94,12 +95,20 @@ const APP_MESSAGE_STARTS = [
   ...Object.values(RESUME_TEXT_STARTS),
 ]
 
+/** What a tool was asked to do, in the words it was given: the command, the file, or what was searched for and where. */
+function askedText(input: Record<string, unknown> | undefined): string {
+  const word = (key: string) => (typeof input?.[key] === 'string' ? (input[key] as string).trim() : '')
+  if (word('command')) return `$ ${word('command')}`
+  const place = word('file_path') || word('notebook_path') || word('path')
+  return [word('pattern') || word('query'), place || word('url')].filter(Boolean).join(' · ')
+}
+
 /** A step's whole text. */
 function stepText(message: StepMessage): string {
   if (message.role !== 'tool') return message.content
   const name = message.toolDisplayName || message.toolName || ''
   const head = message.toolIntent ? `${name}: ${message.toolIntent}` : name
-  return [head, message.toolResult ?? message.content].filter(s => s && s.trim()).join('\n')
+  return [head, askedText(message.toolInput), message.toolResult ?? message.content].filter(s => s && s.trim()).join('\n')
 }
 
 function stepKind(message: StepMessage, first: boolean): ThreadStepKind | undefined {

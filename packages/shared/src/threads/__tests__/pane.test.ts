@@ -43,6 +43,15 @@ describe('steps', () => {
     expect(steps[3]?.tool).toBe('Bash')
   })
 
+  it('a tool\'s step says what it was asked: the command, the file, or what was searched for and where', () => {
+    const text = (toolInput: Record<string, unknown>) => threadSteps([msg('user', 'task'), msg('tool', '', { toolName: 'Bash', toolDisplayName: 'Tool', toolInput, toolResult: 'ok' })]).steps[1]?.text
+    expect(text({ command: 'git status --short' })).toBe('Tool\n$ git status --short\nok')
+    expect(text({ file_path: './src/a.py', old_string: 'a', new_string: 'b' })).toBe('Tool\n./src/a.py\nok')
+    expect(text({ pattern: 'class Rule', path: 'st2reactor' })).toBe('Tool\nclass Rule · st2reactor\nok')
+    expect(text({ url: 'https://docs.example.com/' })).toBe('Tool\nhttps://docs.example.com/\nok')
+    expect(text({ edits: [1], limit: 3 })).toBe('Tool\nok')
+  })
+
   it('labels GitHub\'s news as GitHub\'s, by its mark or (kept from before the mark) its first words', () => {
     const { steps } = threadSteps([
       msg('user', 'You are a thread of the project…'),
