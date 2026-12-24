@@ -13,7 +13,7 @@
  * This module holds 400 KB of schemas. Only the checks import it (`checks.ts`), never the reading view or the
  * comparison.
  */
-import { dereference, Validator, type OutputUnit, type Schema, type SchemaDraft } from '@cfworker/json-schema';
+import { dereference, format, Validator, type OutputUnit, type Schema, type SchemaDraft } from '@cfworker/json-schema';
 import { openapi } from '@readme/openapi-schemas';
 import asyncapi26 from '@asyncapi/specs/schemas/2.6.0.json';
 import asyncapi30 from '@asyncapi/specs/schemas/3.0.0.json';
@@ -35,6 +35,22 @@ const STANDARDS: Record<ContractFormat, Record<string, Standard>> = {
   openapi: { '3.0': { schema: openapi.v3, draft: '4' }, '3.1': { schema: openapi.v31, draft: '2020-12' }, '3.2': { schema: openapi.v32, draft: '2020-12' } },
   asyncapi: { '2': { schema: asyncapi26, draft: '7' }, '3.0': { schema: asyncapi30, draft: '7' }, '3.1': { schema: asyncapi31, draft: '7' } },
 };
+
+/**
+ * Whether JavaScript reads a `pattern`. The validator asks with the `u` flag, which refuses a backslash that is not needed:
+ * `^\d{4}\-\d{2}$` stands in many contracts that programs in other languages check. Such a sign is itself. A letter that has no meaning
+ * after a backslash is refused all the same, since the `\Z` of Python would be a `Z` here.
+ */
+function isPattern(text: string): boolean {
+  const plain = text.replace(/\\(.)/gsu, (escape, sign: string) => (/[\w^$\\.*+?()[\]{}|/]/u.test(sign) ? escape : sign === '-' ? '\\x2d' : sign));
+  try {
+    new RegExp(plain, 'u');
+    return true;
+  } catch {
+    return false;
+  }
+}
+format.regex = isPattern;
 
 /** Keywords whose value `checkRefs` reads itself: the published schema only knows the form of an address. */
 const CHECKED_ELSEWHERE = new Set(['$ref']);

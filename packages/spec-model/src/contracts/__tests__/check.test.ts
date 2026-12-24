@@ -77,6 +77,13 @@ paths:
     ]);
   });
 
+  it('of a pattern that JavaScript cannot read, and not of a backslash that is not needed', () => {
+    const of = (patterns: string[]) =>
+      check(`openapi: 3.0.3\ninfo: {title: a, version: "1"}\npaths: {}\ncomponents:\n  schemas:\n${patterns.map((pattern, i) => `    P${i}: {type: string, pattern: '${pattern}'}\n`).join('')}`).problems.map((p) => `${p.line} ${p.code}`);
+    expect(of([String.raw`^\d{4}\-\d{2}\-\d{2}(\s|T)\d{2}:\d{2}(Z|\+00)$`, String.raw`^[\w\.\-]+\@\w+\.\w+$`, String.raw`^\p{L}+$`, String.raw`a\\-b`])).toEqual([]);
+    expect(of(['^[a-z$', String.raw`^\d+\Z`, String.raw`^\h+$`, '(?P<year>x)'])).toEqual(['6 CONTRACT_PATTERN', '7 CONTRACT_PATTERN', '8 CONTRACT_PATTERN', '9 CONTRACT_PATTERN']);
+  });
+
   it('of OpenAPI 3.1 schemas, which its published schema leaves unread', () => {
     expect(said(`${HEAD}paths: {}\ncomponents:\n  schemas:\n    A:\n      type: strng\n    B:\n      required: id\n    C:\n      properties: [id]\n    D: text\n`)).toEqual(['7 CONTRACT_VALUE', '9 CONTRACT_TYPE', '11 CONTRACT_TYPE', '12 CONTRACT_TYPE']);
   });
