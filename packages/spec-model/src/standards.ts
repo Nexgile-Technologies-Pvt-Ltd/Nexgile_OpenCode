@@ -104,8 +104,9 @@ export function parseStandards(markdown: string): ParsedStandards {
   let openHeading: { rule: ParsedStandardRule; depth: number } | null = null;
   let blank = false;
   /** The numbered heading the lines stand under: does it say something itself, and are there rules in it? */
-  let chapter: { number: string; words: boolean; rules: boolean } | null = null;
-  const chapters: NonNullable<typeof chapter>[] = [];
+  type Chapter = { number: string; words: boolean; rules: boolean };
+  let chapter = null as Chapter | null;
+  const chapters: Chapter[] = [];
   for (const line of lines) {
     const mark: string | undefined = FENCE.exec(line)?.[1];
     if (mark && (fence === null || (mark[0] === fence[0] && mark.length >= fence.length))) fence = fence === null ? mark : null;
