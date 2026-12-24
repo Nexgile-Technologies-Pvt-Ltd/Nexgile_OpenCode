@@ -102,7 +102,7 @@ export function formatAuthResultMessage(this: SessionManager, result: AuthResult
 
 /**
  * Complete an auth request and send result back to agent
- * This updates the auth message status and sends a faked user message
+ * This updates the auth message status and sends the agent a message that the chat does not show
  */
 export async function completeAuthRequest(this: SessionManager, sessionId: string, result: AuthResult): Promise<void> {
   const managed = this.sessions.get(sessionId)
@@ -136,7 +136,7 @@ export async function completeAuthRequest(this: SessionManager, sessionId: strin
     error: result.error,
   }, managed.workspace.id)
 
-  // Create faked user message with result
+  // What the agent is told
   const resultContent = this.formatAuthResultMessage(result)
 
   // Clear pending auth state
@@ -161,8 +161,8 @@ export async function completeAuthRequest(this: SessionManager, sessionId: strin
   this.persistSession(managed)
 
   // Send the result as a new message to resume conversation
-  // Use empty arrays for attachments since this is a system-generated message
-  await this.sendMessage(sessionId, resultContent, [], [], {})
+  // Hidden: the card shows how the sign-in ended, and nobody wrote this message
+  await this.sendMessage(sessionId, resultContent, [], [], { hidden: true })
 
   sessionLog.info(`Auth request completed for ${result.sourceSlug}: ${result.success ? 'success' : 'failed'}`)
 }

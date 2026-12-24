@@ -99,10 +99,10 @@ describe('reads with a size check first', () => {
     expect(fileTooLargeOf(error)).toMatchObject({ size: LIMIT + 1, limit: LIMIT })
   })
 
-  test('a read that fails mid-way rejects with its error and notes the code', async () => {
+  test('a read that fails mid-way rejects, in words for people, and notes the code', async () => {
     const { api, client, crumbs } = hostWithFile(10)
     client.answers.set(RPC_CHANNELS.file.READ_BINARY, () => Promise.reject(new Error('Connection lost')))
-    await expect(api.readFileBinary(PATH)).rejects.toThrow('Connection lost')
+    await expect(api.readFileBinary(PATH)).rejects.toThrow('The connection to the workspace was interrupted. Try again in a moment.')
     expect(crumbs).toEqual([{ category: 'files', message: 'file_read_failed', data: { area: 'files', code: 'unknown' } }])
   })
 

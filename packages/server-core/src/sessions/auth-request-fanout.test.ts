@@ -12,7 +12,7 @@ import { SessionManager, createManagedSession } from './SessionManager.ts'
 describe('SessionManager.completeAuthRequestsForSource', () => {
   let tmpRoot: string
   let sm: SessionManager
-  let resumed: Array<{ sessionId: string; message: string }>
+  let resumed: Array<{ sessionId: string; message: string; hidden?: boolean }>
   let events: Array<Record<string, unknown>>
 
   beforeEach(() => {
@@ -25,8 +25,8 @@ describe('SessionManager.completeAuthRequestsForSource', () => {
     stub.persistSession = () => {}
     stub.sendEvent = (event: Record<string, unknown>) => { events.push(event) }
     // The resumed turn never finishes here: completing must not wait on it
-    stub.sendMessage = (sessionId: string, message: string) => {
-      resumed.push({ sessionId, message })
+    stub.sendMessage = (sessionId: string, message: string, _files: unknown, _stored: unknown, options?: { hidden?: boolean }) => {
+      resumed.push({ sessionId, message, hidden: options?.hidden })
       return new Promise<void>(() => {})
     }
   })
@@ -82,9 +82,10 @@ describe('SessionManager.completeAuthRequestsForSource', () => {
       expect(managed.pendingAuthRequest).toBeDefined()
       expect(managed.messages[0]!.authStatus).toBe('pending')
     }
+    // Hidden: nobody wrote it, so it is no message of the person's in the chat
     expect(resumed).toEqual([
-      { sessionId: 's1', message: 'Authentication completed for gmail. Signed in as me@example.com. Credentials have been saved.' },
-      { sessionId: 's2', message: 'Authentication completed for gmail. Signed in as me@example.com. Credentials have been saved.' },
+      { sessionId: 's1', message: 'Authentication completed for gmail. Signed in as me@example.com. Credentials have been saved.', hidden: true },
+      { sessionId: 's2', message: 'Authentication completed for gmail. Signed in as me@example.com. Credentials have been saved.', hidden: true },
     ])
     expect(events.filter(e => e.type === 'auth_completed').map(e => [e.sessionId, e.requestId])).toEqual([
       ['s1', 'auth-s1'],
