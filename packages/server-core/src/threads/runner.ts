@@ -340,12 +340,14 @@ export function threadModeSlug(mode: string | undefined): string {
  * looks. Only a later turn of a thread that already reported Finished (it answered the person's
  * question in its pane, say) keeps Finished, with its last message, as before.
  */
-export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick<ThreadRecord, 'lastReport'>>, evt: Pick<SessionCompletionEvent, 'reason' | 'finalText'>, stoppedByPerson: boolean): ThreadReport {
+export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick<ThreadRecord, 'lastReport'>>, evt: Pick<SessionCompletionEvent, 'reason' | 'finalText' | 'refused'>, stoppedByPerson: boolean): ThreadReport {
   const text = evt.finalText?.trim() ?? ''
   const base = { asked: cutText(thread.task, 300), assumed: [], couldNotReach: [], doneWhen: [] }
   if (evt.reason === 'interrupted' || stoppedByPerson) {
     return { ...base, outcome: 'stopped', summary: 'Stopped before it reported.', did: text ? cutText(text, SUMMARY_MAX) : '' }
   }
+  // Refused before it began (the project's cost limit): the reason is the report
+  if (evt.refused && text) return { ...base, outcome: 'failed', summary: cutText(text, SUMMARY_MAX), did: '' }
   if (evt.reason === 'error' || evt.reason === 'timeout') {
     return { ...base, outcome: 'failed', summary: evt.reason === 'timeout' ? 'Its turn timed out before it reported.' : 'Its turn failed before it reported.', did: text ? cutText(text, SUMMARY_MAX) : '' }
   }
@@ -3030,7 +3032,7 @@ export class ThreadRunner {
     return readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId) ?? thread
   }
 
-  private ended(evt: Pick<SessionCompletionEvent, 'sessionId' | 'workspaceId' | 'reason' | 'finalText' | 'backgroundWorkRunning'>): void {
+  private ended(evt: Pick<SessionCompletionEvent, 'sessionId' | 'workspaceId' | 'reason' | 'finalText' | 'backgroundWorkRunning' | 'refused'>): void {
     const live = this.bySession.get(evt.sessionId)
     if (!live) return
     // Background agents still running wake the session for another turn: not done yet.
@@ -3068,8 +3070,9 @@ export class ThreadRunner {
     }
     const stoppedByPerson = !!live.stopping || evt.reason === 'interrupted'
     const stopReason: ThreadStopReason = live.stopping === 'paused' || live.stopping === 'archived' || live.stopping === 'coordinator' ? live.stopping : 'person'
-    // THR-24: a failed request is tried again by itself (a provider limit waits for its reset).
-    if (evt.reason === 'error' && this.host.retries !== false && !stoppedByPerson && !live.report && !thread.resolvedAt) {
+    // THR-24: a failed request is tried again by itself (a provider limit waits for its reset). A refused turn is not:
+    // it would be refused again until the person changes something.
+    if (evt.reason === 'error' && !evt.refused && this.host.retries !== false && !stoppedByPerson && !live.report && !thread.resolvedAt) {
       const retry = nextRetry(thread.retry, evt.finalText, Date.now(), this.host.retryDelays)
       if (retry) {
         this.waitToRetry(live.workspaceId, project, thread.id, evt.sessionId, retry)

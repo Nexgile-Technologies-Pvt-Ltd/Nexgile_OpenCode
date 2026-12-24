@@ -87,6 +87,7 @@ function replyToOf(managed: ManagedSession, options?: SendMessageOptions): { rep
 /**
  * End a message's turn before it reaches the model, with an error row saying why (a project at its
  * cost limit, a command that cannot run in this chat). The message itself stays in the transcript.
+ * Whoever waits for the turn in this process (a project's coordinator, a thread, a task step) hears that it ended, and why.
  */
 async function refuseTurn(this: SessionManager, managed: ManagedSession, content: string, errorTitle: string): Promise<void> {
   const errorMessage: Message = {
@@ -102,6 +103,7 @@ async function refuseTurn(this: SessionManager, managed: ManagedSession, content
   await this.flushSession(managed.id)
   this.sendEvent({ type: 'error', sessionId: managed.id, error: content }, managed.workspace.id)
   this.sendEvent({ type: 'complete', sessionId: managed.id }, managed.workspace.id)
+  this.emitSessionComplete({ sessionId: managed.id, workspaceId: managed.workspace.id, reason: 'error', finalText: content, refused: true, tokenUsage: managed.tokenUsage })
 }
 
 /** `/agent-id …` naming a user or workspace agent of the session's project, or null. */

@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createAgentError } from '@nexgile/shared/agent'
+import { createProject, updateProject } from '@nexgile/shared/projects'
 import { SessionManager, createManagedSession, type SessionCompletionEvent } from './SessionManager.ts'
 
 async function waitFor(condition: () => boolean, what: string): Promise<void> {
@@ -67,6 +68,20 @@ describe('session completion seam', () => {
     await waitFor(() => completions.length === 1, 'the completion')
 
     expect(completions[0]).toMatchObject({ sessionId: 'stopped', reason: 'interrupted' })
+  })
+
+  // Found in #1115: the coordinator of a project at its cost limit worked for minutes on a turn that never began.
+  it('reports a turn the project\'s cost limit refused, with the reason', async () => {
+    const project = createProject(tmpRoot, { name: 'Launch' })
+    updateProject(tmpRoot, project.slug, { costLimitUsd: 1 })
+    const managed = session('at-limit')
+    managed.projectId = project.id
+    managed.tokenUsage = { costUsd: 1.5, outputTokens: 10 } as never
+    await sm.sendMessage(managed.id, 'Go on')
+
+    expect(completions).toHaveLength(1)
+    expect(completions[0]).toMatchObject({ sessionId: 'at-limit', reason: 'error', refused: true })
+    expect(completions[0]!.finalText).toContain('$1.00 cost limit')
   })
 
   it('reports a turn that ran to its end as complete', async () => {

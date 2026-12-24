@@ -104,6 +104,11 @@ export interface SessionCompletionEvent {
   /** That message's text. Absent when the turn produced none: never an earlier turn's reply. */
   finalText?: string
   /**
+   * The turn was refused before it reached the model (a project at its cost limit, a command that cannot run in this
+   * chat): `reason` is `error` and `finalText` says why, in the words of the chat's error row. Trying again does not help.
+   */
+  refused?: boolean
+  /**
    * Background agents and Workflows the session launched that are still running after the turn.
    * Their completion wakes the session for another turn, so the work is not finished yet.
    * Background shells and other tasks (Monitor...) are not counted: they may never end.

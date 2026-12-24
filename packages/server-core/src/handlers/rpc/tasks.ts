@@ -168,7 +168,7 @@ export function waitForTurnReply(
         return
       }
       if (evt.reason !== 'complete') {
-        finish(() => reject(new Error(evt.reason === 'error' ? 'The authoring turn failed' : 'The authoring turn was stopped')))
+        finish(() => reject(new Error((evt.refused && evt.finalText) || (evt.reason === 'error' ? 'The authoring turn failed' : 'The authoring turn was stopped'))))
         return
       }
       finish(() => resolve(said + (evt.finalText ?? '')))

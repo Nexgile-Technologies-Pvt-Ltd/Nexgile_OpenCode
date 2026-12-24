@@ -1058,7 +1058,7 @@ export class ProjectCoordinator {
       cleanups.push(sessions.onSessionComplete((evt) => {
         if (evt.sessionId !== sessionId) return
         if (evt.reason !== 'complete') {
-          finish(() => reject(new Error(evt.reason === 'error' ? 'the turn failed' : 'the turn was stopped')))
+          finish(() => reject(new Error((evt.refused && evt.finalText) || (evt.reason === 'error' ? 'the turn failed' : 'the turn was stopped'))))
           return
         }
         finish(() => resolve(evt.finalText ?? ''))
@@ -1241,6 +1241,11 @@ export class ProjectCoordinator {
     project: LoadedProject,
     fields: { title: string; task: string; scheduled: NonNullable<ThreadRecord['scheduled']> },
   ): StartThreadToolResult {
+    return this.createThread(workspaceId, project, fields)
+  }
+
+  /** THR-21: a thread for an issue opened in the project's repository, with its card in the chat under no message. */
+  startIssueThread(workspaceId: string, project: LoadedProject, fields: { title: string; task: string }): StartThreadToolResult {
     return this.createThread(workspaceId, project, fields)
   }
 
