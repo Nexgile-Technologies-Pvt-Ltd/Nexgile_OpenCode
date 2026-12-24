@@ -54,7 +54,7 @@ function readAsBase64(file: File): Promise<string> {
   })
 }
 
-export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTrusted, onSideQuestion, onCommand, paused, runningElsewhere, leading, toolbar, working, onStop, replyKey, browserDockId, coordinatorSessionId }: {
+export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTrusted, onSideQuestion, onCommand, paused, runningElsewhere, leading, toolbar, working, onStop, onSent, replyKey, browserDockId, coordinatorSessionId }: {
   workspaceId: string
   projectSlug: string
   folder: string | null
@@ -66,6 +66,8 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   /** The coordinator is answering: Send becomes Stop while the box is empty, and Esc stops it, as in a chat. */
   working?: boolean
   onStop?: () => void
+  /** A message is in the chat. */
+  onSent?: () => void
   /** THR-09: `/btw <question>` is asked in the side pane (a bare `/btw` opens it); it never reaches the coordinator. */
   onSideQuestion?: (question: string) => void
   /**
@@ -272,6 +274,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
     const reply = replyTo
     try {
       await window.electronAPI.threads.sendMessage(workspaceId, projectSlug, message, files, reply)
+      onSent?.()
       setText('')
       setFiles([])
       setCommandsDismissed(false)

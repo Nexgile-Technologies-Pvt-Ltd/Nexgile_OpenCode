@@ -179,7 +179,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
   const onCardAction = useProjectCardAction(workspaceId, projectSlug)
   const scrollRef = useRef<HTMLDivElement>(null)
   // Follows the newest entry while the person is at the bottom, as a chat does
-  useFollowNewest(scrollRef, `${state.chat.length} ${state.coordinatorWorking} ${state.coordinatorSilent}`)
+  const showNewest = useFollowNewest(scrollRef, `${state.chat.length} ${state.coordinatorWorking} ${state.coordinatorSilent}`)
 
   const threads = new Map(state.threads.map(th => [th.id, th]))
   const chat = orderProjectChat(state.chat)
@@ -349,6 +349,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
           runningElsewhere={state.runningElsewhere}
           working={state.coordinatorWorking && !state.runningElsewhere}
           onStop={stopCoordinator}
+          onSent={showNewest}
           leading={state.folder ? <ProjectFolderChip folder={state.folder} onOpen={openFolderSettings} /> : undefined}
           // As the chat's row: the chat's model chip, then its context meter
           toolbar={project && !state.runningElsewhere ? (

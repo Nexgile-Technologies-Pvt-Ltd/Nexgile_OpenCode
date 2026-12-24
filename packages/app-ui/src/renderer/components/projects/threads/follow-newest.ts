@@ -8,7 +8,7 @@
  * right after the person pressed something in the chat: what **Show more** opened is read from its start.
  */
 
-import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
 
 /** The sizes of a scrolling box, as the DOM names them. */
 export interface BoxSize {
@@ -28,25 +28,50 @@ export function followsNewest(followed: boolean, known: BoxSize | null, now: Box
   return resized ? followed : now.scrollHeight - now.scrollTop - now.clientHeight < NEAR_BOTTOM
 }
 
-/** Keeps `box` at its bottom while the person is there. `newest` changes with each new entry. */
-export function useFollowNewest(box: RefObject<HTMLElement | null>, newest: string): void {
-  const follows = useRef(true)
-  const known = useRef<BoxSize | null>(null)
+/** What the hook knows of a scrolling box between two events. */
+export class NewestFollower {
+  private follows = true
+  private known: BoxSize | null = null
 
-  useLayoutEffect(() => {
-    if (box.current && follows.current) box.current.scrollTop = box.current.scrollHeight
-  }, [box, newest])
+  constructor(private readonly el: BoxSize & { scrollTop: number }) {}
+
+  /** A new entry: shown to a person who is at the bottom. */
+  entered(): void {
+    if (this.follows) this.goDown()
+  }
+
+  scrolled(): void {
+    this.follows = followsNewest(this.follows, this.known, this.el)
+  }
+
+  resized(pressed: boolean): void {
+    if (this.follows && !pressed) this.goDown()
+    this.known = { scrollHeight: this.el.scrollHeight, clientHeight: this.el.clientHeight }
+  }
+
+  /** The person sent a message: it and its answer are shown, also when they had scrolled up. */
+  sent(): void {
+    this.follows = true
+    this.goDown()
+  }
+
+  private goDown(): void {
+    this.el.scrollTop = this.el.scrollHeight
+  }
+}
+
+/** Keeps `box` at its bottom while the person is there. `newest` changes with each new entry; call the result once a message is sent. */
+export function useFollowNewest(box: RefObject<HTMLElement | null>, newest: string): () => void {
+  const follower = useRef<NewestFollower | null>(null)
 
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
+    const own = follower.current = new NewestFollower(el)
     let pressedAt = 0
     const onPress = () => { pressedAt = Date.now() }
-    const onScroll = () => { follows.current = followsNewest(follows.current, known.current, el) }
-    const observer = new ResizeObserver(() => {
-      if (follows.current && Date.now() - pressedAt > PRESS_MS) el.scrollTop = el.scrollHeight
-      known.current = { scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }
-    })
+    const onScroll = () => { own.scrolled() }
+    const observer = new ResizeObserver(() => { own.resized(Date.now() - pressedAt <= PRESS_MS) })
     observer.observe(el)
     if (el.firstElementChild) observer.observe(el.firstElementChild)
     el.addEventListener('scroll', onScroll, { passive: true })
@@ -59,4 +84,8 @@ export function useFollowNewest(box: RefObject<HTMLElement | null>, newest: stri
       el.removeEventListener('keydown', onPress, true)
     }
   }, [box])
+
+  useLayoutEffect(() => { follower.current?.entered() }, [newest])
+
+  return useCallback(() => { follower.current?.sent() }, [])
 }

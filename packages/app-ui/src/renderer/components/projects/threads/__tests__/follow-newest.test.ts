@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { followsNewest } from '../follow-newest'
+import { followsNewest, NewestFollower } from '../follow-newest'
 
 const size = { scrollHeight: 4502, clientHeight: 716 }
 
@@ -19,5 +19,21 @@ describe('the project chat follows its newest entry (#1115)', () => {
 
   it('does not take somebody down who reads further up', () => {
     expect(followsNewest(false, size, { scrollHeight: 6043, clientHeight: 716, scrollTop: 5240 })).toBe(false)
+  })
+
+  it('shows a message the person sends after scrolling up, and what is answered to it', () => {
+    const el = { ...size, scrollTop: 3786 }
+    const follower = new NewestFollower(el)
+    follower.resized(false)
+    const enter = () => { el.scrollHeight += 100; follower.entered() }
+    el.scrollTop = 1000
+    follower.scrolled()
+    enter()
+    expect(el.scrollTop).toBe(1000)
+
+    follower.sent()
+    expect(el.scrollTop).toBe(el.scrollHeight)
+    enter()
+    expect(el.scrollTop).toBe(el.scrollHeight)
   })
 })
