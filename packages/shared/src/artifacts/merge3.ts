@@ -290,7 +290,11 @@ export function merge3(base: string, mine: string, theirs: string, labels: Merge
   return { text: out.join(''), conflicts }
 }
 
-/** Whether a text still holds conflict markers a merge wrote. */
+/**
+ * Whether a text still holds a conflict marker of a merge. The first or the last line of one is enough: a person who
+ * resolves a conflict by hand forgets one of the three more often than all of them. A `=======` alone is not, because
+ * Markdown underlines a heading with it.
+ */
 export function hasConflictMarkers(text: string): boolean {
-  return /^<<<<<<< .*\n[\s\S]*?^=======\n[\s\S]*?^>>>>>>> .*$/m.test(text)
+  return /^(?:<{7}|>{7}) .*$/m.test(text)
 }

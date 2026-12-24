@@ -36,6 +36,12 @@ describe('merge3', () => {
     expect(hasConflictMarkers(BASE)).toBe(false)
   })
 
+  it('finds one marker that was left behind, and no underlined heading or quotation', () => {
+    expect(hasConflictMarkers('Two minutes.\n>>>>>>> theirs\n')).toBe(true)
+    expect(hasConflictMarkers('<<<<<<< mine\nTwo minutes.\n')).toBe(true)
+    expect(hasConflictMarkers('Terms\n=======\n\n>>> a quotation in a quotation\n')).toBe(false)
+  })
+
   it('marks two different insertions at one place, never dropping one', () => {
     const merged = merge3('a\n', 'a\nmine\n', 'a\ntheirs\n')
     expect(merged.conflicts).toBe(1)
