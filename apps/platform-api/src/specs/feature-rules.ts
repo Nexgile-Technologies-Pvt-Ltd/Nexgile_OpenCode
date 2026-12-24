@@ -573,7 +573,8 @@ async function one(tx: OrgTx, specId: string, changeId: string): Promise<SpecRul
 
 /**
  * Say what a criterion of the spec does to a rule. The spec's row is locked first. The same criterion and rule again
- * answers the link there is; when that one was the agent's proposal, the person's words are accepted with it.
+ * is one link: it takes what is said now, and a reason that is not named stays. When that link was the agent's
+ * proposal, it is accepted with the person's words.
  */
 export async function createRuleChange(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, specId: string, body: CreateRuleChangeBody): Promise<{ spec: SpecRow; change: SpecRuleChange }> {
   const spec = await getSpecRow(tx, specId, { forUpdate: true })
@@ -585,7 +586,7 @@ export async function createRuleChange(tx: OrgTx, ctx: SpecsContext, actor: Spec
   const [existing] = await tx.named('specs.rule_changes.same')<{ id: string; status: string }>`
     select id, status from spec_rule_changes where org_id = ${tx.orgId} and spec_id = ${spec.id} and criterion_id = ${body.criterionId} and rule_id = ${rule.id} and criterion_gone_at is null`
   if (existing) {
-    if (existing.status === 'active') return { spec, change: await one(tx, spec.id, existing.id) }
+    if (existing.status === 'active') return updateRuleChange(tx, ctx, actor, spec.id, existing.id, { action: body.action, ...(body.reason ? { reason: body.reason } : {}) })
     return updateRuleChange(tx, ctx, actor, spec.id, existing.id, { action: body.action, reason: body.reason ?? null, status: 'active' })
   }
   const [count] = await tx.named('specs.rule_changes.count')<{ n: number }>`select count(*)::int as n from spec_rule_changes where org_id = ${tx.orgId} and spec_id = ${spec.id}`

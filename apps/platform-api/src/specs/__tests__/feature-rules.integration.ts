@@ -873,6 +873,11 @@ describe('links: who, what and how many', () => {
     expect((await w.call(P.viewer, 'DELETE', at)).status).toBe(403)
     expect((await w.call(P.editor, 'DELETE', at)).status).toBe(204)
     expect((await w.call(P.editor, 'DELETE', at)).status).toBe(404)
+
+    // linked again with something else, the link says that: the page answers "linked", so nothing said may be lost
+    const once = SpecRuleChange.parse((await link(spec.id, body)).body)
+    expect(SpecRuleChange.parse((await link(spec.id, { ...body, action: 'remove', reason: 'The limit is gone' })).body)).toMatchObject({ id: once.id, action: 'remove', reason: 'The limit is gone' })
+    expect(SpecRuleChange.parse((await link(spec.id, body)).body)).toMatchObject({ id: once.id, action: 'change', reason: 'The limit is gone' })
   })
 
   test('bad input: a criterion the spec does not have, a rule of a feature it does not change, no reason for a removal, too long a reason', async () => {
