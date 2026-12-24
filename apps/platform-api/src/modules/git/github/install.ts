@@ -189,8 +189,14 @@ export async function completeInstall(git: GitServices, authorizer: Authorizer, 
     const usable = found.filter((a) => a.consumedAt === null && a.expiresAt.getTime() > nowMs)
     if (query.state) attempt = usable[0] ?? null
     else attempt = usable.length === 1 ? usable[0]! : null
+    // Somebody who does not manage the GitHub organisation can only ask its owners for the App: GitHub then sends them back
+    // with `setup_action=request` and no installation. There is nothing to attach, whichever attempt it was.
+    const requested = query.setup_action === 'request' && !installationId
     if (!attempt) {
-      knownOrgId = query.state ? (found[0]?.orgId ?? null) : null
+      // Without a state, open attempts of one organisation still say which Git page to land on
+      const known = query.state ? found.slice(0, 1) : usable
+      knownOrgId = new Set(known.map((a) => a.orgId)).size === 1 ? known[0]!.orgId : null
+      if (requested) throw new Refusal('approval_requested', 'the person asked the owners of the GitHub account to install the App')
       throw new Refusal('state_invalid', query.state ? 'no open install of this person has this state (another person, used, or older than 15 minutes)' : `the callback has no state and the person has ${usable.length} open installs`)
     }
     const found1 = attempt
@@ -205,7 +211,8 @@ export async function completeInstall(git: GitServices, authorizer: Authorizer, 
       { userId, name: 'git.callback.authorize' },
     )
     if (!allowed) throw new Refusal('state_invalid', 'the person may no longer manage installations of the organisation')
-    if (query.error) throw new Refusal('not_owner', `GitHub answered ${query.error.slice(0, 64)} (the person did not authorize the App)`)
+    if (requested) throw new Refusal('approval_requested', 'the person asked the owners of the GitHub account to install the App')
+    if (query.error) throw new Refusal('cancelled', `GitHub answered ${query.error.slice(0, 64)} (the person did not authorize the App)`)
     if (!installationId) throw new Refusal('state_invalid', 'the callback has no installation_id')
     if (!query.code) throw new Refusal('state_invalid', 'the callback has no code')
 

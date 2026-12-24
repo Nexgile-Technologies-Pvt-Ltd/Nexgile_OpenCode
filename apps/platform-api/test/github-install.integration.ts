@@ -194,7 +194,7 @@ describe('install flow', () => {
     }
   })
 
-  test('a signed-out callback answers 401 and attaches nothing; GitHub answering error=access_denied is not_owner', async () => {
+  test('a signed-out callback answers 401 and attaches nothing; GitHub answering error=access_denied is cancelled', async () => {
     const { org, owner } = await g.newOrg('signedout')
     const url = new URL(await g.startInstall(owner, org.id))
     url.searchParams.set('installation', '42')
@@ -203,7 +203,18 @@ describe('install flow', () => {
     expect(res.status).toBe(401)
     expect(await installations(org.id)).toEqual([])
     const denied = await g.install(owner, org.id, { query: { error: 'access_denied', code: '' } })
-    expect(denied.location).toBe(settings(org.slug, 'error=not_owner'))
+    expect(denied.location).toBe(settings(org.slug, 'error=cancelled'))
+  })
+
+  test('approval_requested: a member of the GitHub organisation could only ask its owners; nothing is attached', async () => {
+    const { org, owner } = await g.newOrg('requested')
+    // GitHub sends no installation, and not always the code or the state (then also with several open attempts)
+    for (const query of [{ code: '' }, { code: '', state: '' }, {}, { state: '' }] as Record<string, string>[]) {
+      const out = await g.install(owner, org.id, { query: { setup_action: 'request', installation_id: '', ...query } })
+      expect(out.location, JSON.stringify(query)).toBe(settings(org.slug, 'error=approval_requested'))
+    }
+    expect(await installations(org.id)).toEqual([])
+    expect((await refusals(org.id)).map((a) => a.details)).toEqual(Array(4).fill({ provider: 'github', reason: 'approval_requested' }))
   })
 
   test('roles: editors and viewers get 403 on install, detach and sync (each writes authz.denied); a viewer lists repositories', async () => {

@@ -170,6 +170,8 @@ export default function GitPage() {
           )}
         </div>
       )}
+      {returned.kind === 'waiting' && <Notice tone="info">{t(returned.key)}</Notice>}
+
       {returned.kind === 'error' && (
         <div className="flex flex-col items-start gap-3" data-git-install-error="">
           <Notice>

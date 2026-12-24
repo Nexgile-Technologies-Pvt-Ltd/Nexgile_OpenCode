@@ -155,7 +155,9 @@ registered.
 | `error` | When |
 |---|---|
 | `state_invalid` | no matching attempt (expired, used, another person's, several open without a `state`), no `installation_id`, a code GitHub refuses (`bad_verification_code`) |
-| `not_owner` | the person did not authorize the App, cannot see the installation, or it is not one of this App |
+| `cancelled` | the person did not authorize the App (GitHub sent `error`, such as `access_denied`); the attempt stays usable for its 15 minutes |
+| `approval_requested` | the person does not manage the GitHub organisation, so GitHub asked its owners to approve the App: it sends the person back with `setup_action=request` and no `installation_id`. Nothing is attached until somebody installs it from the Git page again |
+| `not_owner` | the GitHub account of the person cannot see the installation, or it is not one of this App |
 | `already_attached` | another organisation holds the installation; `&account=<login>` names the GitHub account, never the organisation that has it |
 | `github_unavailable` | GitHub did not answer the code exchange, `/user/installations` or `/app/installations/{id}` within 10 s, answered 5xx or was rate limited; the attempt stays usable for its 15 minutes, so the person can try again from the page |
 

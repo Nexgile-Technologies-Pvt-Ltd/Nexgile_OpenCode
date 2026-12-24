@@ -11,6 +11,8 @@ import { reasonOf } from '../../shell/errors'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 
 export const INSTALL_ERROR_KEYS: Readonly<Record<GitInstallError, string>> = {
+  cancelled: 'cloud.github.installError.cancelled',
+  approval_requested: 'cloud.github.installError.approval_requested',
   not_owner: 'cloud.github.installError.not_owner',
   already_attached: 'cloud.github.installError.already_attached',
   state_invalid: 'cloud.github.installError.state_invalid',
@@ -24,6 +26,8 @@ export const INSTALL_RETURN_PARAMS = ['installed', 'error', 'account'] as const
 export type InstallReturn =
   | { kind: 'installed' }
   | { kind: 'error'; key: string; account: string | null }
+  /** Nothing went wrong: the owners of the GitHub account have to approve the App first. */
+  | { kind: 'waiting'; key: string }
   | { kind: 'none' }
 
 /** What the page says for its query string. An unknown error code is never shown as it came. */
@@ -31,6 +35,7 @@ export function installReturnOf(search: string): InstallReturn {
   const params = new URLSearchParams(search)
   const error = params.get('error')
   if (error !== null) {
+    if (error === 'approval_requested') return { kind: 'waiting', key: INSTALL_ERROR_KEYS[error] }
     const known = (GIT_INSTALL_ERRORS as readonly string[]).includes(error)
     const account = known && error === 'already_attached' ? params.get('account')?.slice(0, 255) || null : null
     return { kind: 'error', key: known ? INSTALL_ERROR_KEYS[error as GitInstallError] : INSTALL_ERROR_OTHER_KEY, account }

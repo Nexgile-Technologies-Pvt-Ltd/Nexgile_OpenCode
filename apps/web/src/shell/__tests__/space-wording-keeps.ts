@@ -62,7 +62,6 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'cloud.errors.domainTaken': 'team',
   'cloud.errors.ssoRequired': 'team',
   'cloud.github.installError.already_attached': 'otherSpace',
-  'cloud.github.installError.not_owner': 'team',
   'cloud.workspace.reason.owner_left': 'team',
 
   // Specs: a project's members and visibility (not shown in a personal space), and refusals by role

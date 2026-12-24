@@ -37,10 +37,15 @@ describe('installReturnOf', () => {
 
   test("each of PLT-05's codes has its words; only already_attached names the account", () => {
     for (const code of GIT_INSTALL_ERRORS) {
-      expect(installReturnOf(`?error=${code}&account=other-org`)).toEqual({ kind: 'error', key: INSTALL_ERROR_KEYS[code], account: code === 'already_attached' ? 'other-org' : null })
+      const shown = installReturnOf(`?error=${code}&account=other-org`)
+      // A request to the owners of the GitHub account is no failure to try again
+      if (code === 'approval_requested') expect(shown).toEqual({ kind: 'waiting', key: INSTALL_ERROR_KEYS[code] })
+      else expect(shown).toEqual({ kind: 'error', key: INSTALL_ERROR_KEYS[code], account: code === 'already_attached' ? 'other-org' : null })
       expect(words[INSTALL_ERROR_KEYS[code]], code).toBeString()
     }
     expect(words['cloud.github.installError.github_unavailable']).toBe('GitHub did not answer. Try again in a moment.')
+    // Whoever reads these did start the install, so they are an owner or admin here: what is missing is at GitHub
+    for (const code of ['cancelled', 'approval_requested', 'not_owner'] as const) expect(words[INSTALL_ERROR_KEYS[code]], code).not.toMatch(/admin|this organisation/)
   })
 
   test('anything else is the generic words, never the raw value', () => {

@@ -16,7 +16,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 
 /** The codes of `/o/<orgSlug>/settings/git?error=<code>` (WEB-07 and WEB-04 word them). */
-export const GIT_INSTALL_ERRORS = ['not_owner', 'already_attached', 'state_invalid', 'github_unavailable'] as const
+export const GIT_INSTALL_ERRORS = ['cancelled', 'approval_requested', 'not_owner', 'already_attached', 'state_invalid', 'github_unavailable'] as const
 export type GitInstallError = (typeof GIT_INSTALL_ERRORS)[number]
 
 export const GIT_PROVIDERS = ['github', 'gitlab', 'generic', 'azure_devops', 'bitbucket'] as const

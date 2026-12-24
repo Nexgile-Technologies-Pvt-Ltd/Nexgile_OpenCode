@@ -119,10 +119,16 @@ test('?error=<code>: each of PLT-05\'s codes has its words with Try again, never
   await expect(page.getByRole('alert')).toHaveText('GitHub did not answer. Try again in a moment.')
   await expect(page.getByRole('button', { name: en('cloud.common.tryAgain') })).toBeVisible()
 
-  for (const code of ['not_owner', 'state_invalid'] as const) {
+  for (const code of ['cancelled', 'not_owner', 'state_invalid'] as const) {
     await page.goto(gitPage(org, `?error=${code}`))
     await expect(page.getByRole('alert')).toHaveText(en(`cloud.github.installError.${code}`))
   }
+
+  // GitHub asked the owners of the account: nothing failed, and the install is offered as before
+  await page.goto(gitPage(org, '?error=approval_requested'))
+  await expect(page.getByText(en('cloud.github.installError.approval_requested'))).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: en('cloud.github.install') })).toBeVisible()
 
   const raw = '<b>meteor_strike</b>'
   await page.goto(gitPage(org, `?error=${encodeURIComponent(raw)}`))

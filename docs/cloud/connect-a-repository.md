@@ -42,9 +42,12 @@ repository list from GitHub…" and shows them when they come.
 Editors and viewers cannot install the App. New workspace tells them to ask an owner or admin, with a button that copies
 the page's link to send them.
 
-If the install did not finish, the Git page says why (GitHub did not answer, the installation link expired or was
-opened in another browser, that GitHub account's installation already belongs to another organisation, only an owner
-or admin may install) and offers to try again.
+If the install did not finish, the Git page says why (you cancelled it on GitHub, GitHub did not answer, the
+installation link expired or was opened in another browser, that GitHub account's installation already belongs to
+another organisation, your GitHub account cannot manage the installation) and offers to try again.
+
+Only the owners of a GitHub organisation can install an App there. When somebody else tries, GitHub asks the owners,
+and the Git page says that your request was sent. Once they have approved it, install the App from the Git page again.
 
 To add or remove repositories later, use **Add or change repositories on GitHub** on New workspace. **Refresh list**
 (owners and admins) asks GitHub for the list again; it can be used once every 5 minutes per account.

@@ -845,7 +845,7 @@ export const AUDIT_ACTIONS = {
   'git.installation.attach_refused': {
     targetType: ORG,
     details: z.strictObject({ provider: GitProvider, reason: z.enum(GIT_INSTALL_ERRORS), external_id: GitExternalId.optional() }),
-    description: 'An install callback was refused (not_owner, already_attached, state_invalid, github_unavailable); nothing was attached.',
+    description: 'An install callback attached nothing (cancelled, approval_requested, not_owner, already_attached, state_invalid, github_unavailable).',
     sample: { provider: 'github', reason: 'not_owner', external_id: '42' },
   },
   // BRN-4: the organisation's Git settings
