@@ -20,7 +20,7 @@
  */
 
 import { useState, useEffect, useMemo } from 'react'
-import { isEmoji } from '@nexgile/shared/utils/icon-constants'
+import { EMOJI_ICON_PREFIX, isEmoji } from '@nexgile/shared/utils/icon-constants'
 import type { ResolvedEntityIcon } from '@nexgile/shared/icons'
 import { sanitizeSvgForInline } from './icon-sanitize'
 
@@ -153,7 +153,7 @@ export function clearSkillIconCaches(): void {
 // ============================================================================
 
 // Special prefix for emoji icons in cache - callers check for this to render emoji
-export const EMOJI_ICON_PREFIX = 'emoji:'
+export { EMOJI_ICON_PREFIX }
 
 /**
  * Load a source icon into the cache.

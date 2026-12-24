@@ -23,6 +23,9 @@ export const EMOJI_REGEX = /^(?:\p{Emoji_Presentation}|\p{Emoji}\uFE0F)(?:\u200D
  */
 export const ICON_EXTENSIONS = ['.svg', '.png', '.jpg', '.jpeg', '.ico', '.webp', '.gif'];
 
+/** Where an icon is kept as an image's address, one that is an emoji is kept as this and the emoji: shown as text, never loaded. */
+export const EMOJI_ICON_PREFIX = 'emoji:'
+
 // ============================================================
 // Pure Functions (no Node.js dependencies)
 // ============================================================

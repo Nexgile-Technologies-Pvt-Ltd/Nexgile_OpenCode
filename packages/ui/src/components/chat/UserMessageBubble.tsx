@@ -25,6 +25,7 @@ import { forwardRef, useEffect, useRef, useState, type ButtonHTMLAttributes, typ
 import { ArrowUp, Check, Clock, Copy, Pencil, X } from 'lucide-react'
 import type { StoredAttachment, ContentBadge } from '@nexgile/core'
 import { normalizePath } from '@nexgile/core/utils'
+import { EMOJI_ICON_PREFIX } from '@nexgile/shared/utils/icon-constants'
 import { cn } from '../../lib/utils'
 import { useCopyToClipboard } from '../../lib/use-copy-to-clipboard'
 import { Markdown, type FileOpenHandler } from '../markdown'
@@ -118,7 +119,9 @@ function InlineBadge({ badge }: { badge: ContentBadge }) {
       className="inline-flex items-center gap-1 h-[22px] px-1.5 mx-0.5 rounded-sm bg-raised shadow-elev-1 text-label-sm align-middle"
       style={{ verticalAlign: 'middle', transform: 'translateY(-1px)' }}
     >
-      {badge.iconDataUrl ? (
+      {badge.iconDataUrl?.startsWith(EMOJI_ICON_PREFIX) ? (
+        <span className="flex size-3 shrink-0 items-center justify-center text-caption leading-none">{badge.iconDataUrl.slice(EMOJI_ICON_PREFIX.length)}</span>
+      ) : badge.iconDataUrl ? (
         <img
           src={badge.iconDataUrl}
           alt=""
