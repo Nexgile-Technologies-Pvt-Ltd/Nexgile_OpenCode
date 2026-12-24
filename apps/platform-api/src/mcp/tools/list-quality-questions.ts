@@ -6,6 +6,8 @@
  *
  * - Every client with `specs:read` has it; nothing here is a person's or a project's secret but the document, which the
  *   person must be able to read.
+ * - DSI-7: with the questions for the answers of an AI come the project's test sets and their last run, so that nobody is
+ *   told that one is missing: for who may open them (`tests.read`), while `specs.ai_features` and `specs.tests` are on.
  * - `feature_disabled`, and not listed, while the kill switch `specs.quality_targets` is off.
  * - Nothing of an entry or a document goes into a log line or an audit entry.
  */
@@ -13,6 +15,9 @@ import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { QUALITY_SYSTEM_NAMES } from '@nexgile/spec-model/quality-catalogue'
 import { exampleOfBlank, qualityEntryNamed, questionsFor, usualFor } from '@nexgile/spec-model/quality-entries'
 import { qualityTargetsOf } from '@nexgile/spec-model/quality-targets'
+import { aiChecksOn } from '../../testing/ai-sets/flag.ts'
+import { listSets } from '../../testing/ai-sets/store.ts'
+import { mayOnTests } from '../../testing/authz.ts'
 import { organisationEntries, QUALITY_FLAG } from '../../specs/quality.ts'
 import { projectWritingStandard } from '../../specs/templates.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -25,13 +30,15 @@ export const listQualityQuestionsTool = defineSpecsTool('list_quality_questions'
   const orgs = (await organisationsOf(deps, ctx, input.organisation)).filter((o) => qualityToolsOn(deps, ctx, o.id))
   if (orgs.length === 0) throw new McpToolFailure('feature_disabled', QUALITY_OFF, { flag: QUALITY_FLAG })
   const found = await findOne(deps, ctx, orgs, 'list_quality_questions', `The project ${input.project}`, (tx) => findVisibleProject(deps, tx, ctx.actor, input.project))
-  const { entries, document, language } = await inOrg(deps, ctx, found.org, 'list_quality_questions', async (tx) => {
+  const { entries, document, language, aiTestSets } = await inOrg(deps, ctx, found.org, 'list_quality_questions', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'document.read', { projectId: found.hit.id })
     const visible = input.document === undefined ? null : await findVisibleDocument(deps, tx, ctx.actor, input.document)
     if (input.document !== undefined && visible?.projectId !== found.hit.id) throw new McpToolFailure('not_found', `The document ${input.document} was not found in ${found.hit.key}, or you cannot open it.`)
     const read = visible ? await qualityDocument(tx, visible.id) : null
+    const seesTestSets = aiChecksOn(deps.app.flags, found.org.id, ctx.actor.userId) && (await mayOnTests(tx, ctx.actor.userId, found.hit.id, 'tests.read'))
     return {
       entries: await organisationEntries(tx),
+      aiTestSets: seesTestSets ? await listSets(tx, found.hit.id) : null,
       document: read && visible ? { id: visible.id, says: qualityTargetsOf(read.markdown, { language: read.language }) } : null,
       language: input.language ?? read?.language ?? (await projectWritingStandard(tx, found.hit.id)).language,
     }
@@ -53,6 +60,11 @@ export const listQualityQuestionsTool = defineSpecsTool('list_quality_questions'
     inDocument: targets.has(e.id) ? ('target' as const) : excluded.has(e.id) ? ('not_relevant' as const) : null,
   }))
   const omitted = leftOut + asked.length - questions.length
+
+  // without a question about the answers of an AI (the feature is off for this kind, or hidden), the test sets answer nothing
+  const testSets = questions.some((q) => q.topic === 'ai_answers')
+    ? aiTestSets?.map((s) => ({ name: s.name, cases: s.cases, latest: s.latest && { model: s.latest.model, ranOn: s.latest.ranOn, ...s.latest.counts } }))
+    : undefined
 
   const text = [`${questions.length} quality questions (kind of system: ${QUALITY_SYSTEM_NAMES[input.system].name.en}, language: ${language}):`]
   for (const q of questions) {
@@ -76,8 +88,15 @@ export const listQualityQuestionsTool = defineSpecsTool('list_quality_questions'
     for (const t of says.targets) text.push(`- ${t.id} ${t.name}: ${t.text}${t.measuredBy ? ` (measured by ${t.measuredBy})` : ' (no measurement named)'}`)
     for (const n of says.notRelevant) text.push(`- Not relevant: ${n.name}${n.reason ? `: ${n.reason}` : ', without a reason'}`)
   }
+  if (testSets) {
+    text.push('', testSets.length > 0 ? 'Test sets for the answers of an AI that the project has:' : 'The project has no test set for the answers of an AI yet, or none that the person may open.')
+    for (const s of testSets) {
+      const run = s.latest && `last run ${s.latest.ranOn} with ${s.latest.model}: ${s.latest.right} of ${s.latest.cases} right, ${s.latest.dangerous ?? 'not said how many'} dangerous, ${s.latest.handedOver ?? 'not said how many'} handed over`
+      text.push(`- test set ${s.name}: ${s.cases} cases, ${run ?? 'no run yet'}`)
+    }
+  }
   return {
-    result: { project: { id: found.hit.id, key: found.hit.key, name: found.hit.name }, system: input.system, language, questions, omitted, ...(says ? { document: says } : {}) },
+    result: { project: { id: found.hit.id, key: found.hit.key, name: found.hit.name }, system: input.system, language, questions, omitted, ...(says ? { document: says } : {}), ...(testSets ? { aiTestSets: testSets } : {}) },
     text: text.join('\n'),
   }
 })

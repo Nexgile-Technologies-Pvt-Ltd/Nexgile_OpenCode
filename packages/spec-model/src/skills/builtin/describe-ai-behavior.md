@@ -2,7 +2,7 @@
 name: describe-ai-behavior
 description: "Use when a feature uses AI (a chat assistant, a classifier, generated texts) and its requirements shall say how it answers, how often it must be right and when a person takes over: asks for what the documents do not say, drafts the section AI behaviour and suggests the targets with their test set. Makes up no number, no model and no legal statement."
 category: requirements
-version: 2
+version: 3
 ---
 
 # Describe AI behaviour
@@ -16,7 +16,7 @@ This skill is the project's own copy: edit it to name your support team, your mo
 1. Find the requirements document of the feature: the one the question or the chat is on. When it is another one, or none, ask with one card.
 2. `read_spec_document`: what the AI is for, and whether the section **AI behaviour** is there already. Then only what is open in it is your work; what people wrote stays.
 3. Read what the project's documents say about the feature: the product documents, the technology document, a handbook of the support team in the knowledge (`search_knowledge`).
-4. `list_quality_questions` with the project, the document and the kind of system, when it is offered. The three questions of the topic `ai_answers` are for you: `ai-right`, `ai-dangerous` and `ai-handed-over`.
+4. `list_quality_questions` with the project, the document and the kind of system, when it is offered. The three questions of the topic `ai_answers` are for you: `ai-right`, `ai-dangerous` and `ai-handed-over`. At the end of the answer stand the test sets of the project, each with its last run: name the one that is about this feature, and what its last run says.
 
 When the feature uses no AI, say so and stop.
 
@@ -38,7 +38,7 @@ Give each question 2 to 4 answers that differ in what they mean for people, "Nob
 In the next answer:
 
 1. Read the project's requirements writing rules with `read_skill` (`requirements-writing-rules`), unless your prompt carries them.
-2. Suggest the targets with one `suggest_quality_targets`: `ai-right`, `ai-dangerous` when the person gave a number for it, and `ai-handed-over` when they gave one. In `measuredBy` name the test set: "test set Customer questions" (German "Testsatz …", French "jeu de tests …"). Take the name of one the documents name; otherwise propose one and say that it has to be imported if it is not there yet.
+2. Suggest the targets with one `suggest_quality_targets`: `ai-right`, `ai-dangerous` when the person gave a number for it, and `ai-handed-over` when they gave one. In `measuredBy` name the test set: "test set Customer questions" (German "Testsatz …", French "jeu de tests …"). Take the name of one the documents name, or of one that `list_quality_questions` lists; otherwise propose one and say that it has to be imported.
 3. Suggest the section with one `suggest_spec_change`: `kind: insert`, `at: end` and no quote, after the targets, so that they stay among the requirements. Only at the end does a heading become a heading; after a quote it would stand in the middle of a line. When the section is there already, `replace` only the words that are open, each hint with its own call.
 
 The section is a heading and twelve lines. Keep the names exactly: the checks of the document find each line by its name. Write in the document's language.
@@ -73,6 +73,6 @@ When a call is refused, correct what it names and call it once more. When the pe
 End with:
 
 - what is still open, each with who might know;
-- the test set: that it has to be imported under **Tests**, **AI test sets** if it is not there yet (you cannot see which test sets the project has, so do not say that one is missing), which groups of cases it should have so that a weak spot shows (kinds of questions, languages, questions that nobody can answer), and that somebody who knows the right answers writes them, not the AI that is tested;
+- the test set: what its last run says about the targets, or, when `list_quality_questions` does not list it, that it has to be imported under **Tests**, **AI test sets** (without a list in its answer you cannot see which test sets the project has: do not say that one is missing), which groups of cases it should have so that a weak spot shows (kinds of questions, languages, questions that nobody can answer), and that somebody who knows the right answers writes them, not the AI that is tested;
 - that a run of it is imported there too, and that a missed target marks its requirement as failed;
 - that nothing changes until a person accepts the suggestions.

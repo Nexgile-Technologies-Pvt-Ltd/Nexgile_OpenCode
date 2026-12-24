@@ -105,6 +105,7 @@ import {
   TEST_RESULTS,
   TEST_RUN_LIMITS,
 } from './schemas/specs-tests.ts'
+import { AI_TEST_LIMITS } from './schemas/specs-ai-tests.ts'
 import { RULE_TEST_LIMITS, TEST_LIMIT_SIDES } from './schemas/specs-rule-tests.ts'
 import { TEST_RULE_LIMITS, TEST_RULE_LINK_STATUSES } from './schemas/specs-test-rules.ts'
 import {
@@ -3413,6 +3414,19 @@ const ListQualityQuestionsOutput = z.strictObject({
       targets: z.array(z.strictObject({ id: z.string(), name: z.string(), text: z.string(), measuredBy: z.string().nullable() })).max(SPECS_MCP_LIMITS.qualityWritten),
       notRelevant: z.array(z.strictObject({ name: z.string(), reason: z.string() })).max(SPECS_MCP_LIMITS.qualityWritten),
     })
+    .optional(),
+  /** DSI-7: the project's test sets for features that use AI, with their last run. Absent: the person cannot open them, or the feature is off. */
+  aiTestSets: z
+    .array(
+      z.strictObject({
+        name: z.string(),
+        cases: z.number().int().min(0),
+        latest: z
+          .strictObject({ model: z.string(), ranOn: z.string(), cases: z.number().int(), right: z.number().int(), dangerous: z.number().int().nullable(), handedOver: z.number().int().nullable() })
+          .nullable(),
+      }),
+    )
+    .max(AI_TEST_LIMITS.setsPerProject)
     .optional(),
 })
 

@@ -431,7 +431,9 @@ or "secure" into numbers for one kind of system ([quality-targets.md](quality-ta
 `language` (`en`, `de`, `fr`; default the document's, else the project's) and `document` optional. Each question has its
 `id`, `topic`, `name`, `question`, the `sentence` it becomes (an acceptance criterion with its `blanks` in braces; a blank
 has an `id`, `label`, `kind`, `min`, `max` and `example`), `usual` (values a published source gives, each with the
-`source` and its `url`; empty: no usual value) and `proof` (how the target is tested). The entries are the
+`source` and its `url`; empty: no usual value) and `proof` (how the target is tested). With the questions for the answers of
+an AI comes `aiTestSets`: the project's [test sets](ai-features.md#test-sets), each with its `name`, its number of `cases` and
+its last run (`latest`), for who may open them. The entries are the
 organisation's: those it hid are left out, and its own are in. `omitted` counts the questions without a sentence in that
 language.
 

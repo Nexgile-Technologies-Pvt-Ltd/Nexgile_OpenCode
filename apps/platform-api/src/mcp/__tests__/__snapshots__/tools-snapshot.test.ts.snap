@@ -6878,6 +6878,85 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         {
           "additionalProperties": false,
           "properties": {
+            "aiTestSets": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "cases": {
+                    "minimum": 0,
+                    "type": "integer",
+                  },
+                  "latest": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "cases": {
+                            "minimum": -9007199254740991,
+                            "type": "integer",
+                          },
+                          "dangerous": {
+                            "anyOf": [
+                              {
+                                "minimum": -9007199254740991,
+                                "type": "integer",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "handedOver": {
+                            "anyOf": [
+                              {
+                                "minimum": -9007199254740991,
+                                "type": "integer",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "model": {
+                            "type": "string",
+                          },
+                          "ranOn": {
+                            "type": "string",
+                          },
+                          "right": {
+                            "minimum": -9007199254740991,
+                            "type": "integer",
+                          },
+                        },
+                        "required": [
+                          "model",
+                          "ranOn",
+                          "cases",
+                          "right",
+                          "dangerous",
+                          "handedOver",
+                        ],
+                        "type": "object",
+                      },
+                      {
+                        "type": "null",
+                      },
+                    ],
+                  },
+                  "name": {
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "name",
+                  "cases",
+                  "latest",
+                ],
+                "type": "object",
+              },
+              "maxItems": 50,
+              "type": "array",
+            },
             "document": {
               "additionalProperties": false,
               "properties": {

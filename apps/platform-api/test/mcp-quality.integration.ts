@@ -21,6 +21,7 @@ import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { createQualityEntry, putQualityEntry } from '../src/specs/quality.ts'
 import { createProject, createSpec, putMember } from '../src/specs/store.ts'
 import { decideSuggestion, suggestionsEnv } from '../src/specs/suggestions.ts'
+import { insertVersion } from '../src/testing/ai-sets/store.ts'
 import { BASE, orgsWorld, type OrgsWorld, type WorldApp } from './helpers/two-orgs.ts'
 
 setDefaultTimeout(30_000)
@@ -204,6 +205,36 @@ describe('list_quality_questions', () => {
       expect(by(ownEntry)).toBeUndefined()
       expect(out.document).toMatchObject({ id: doc, system: 'Webshop', targets: [{ id: '2.1', name: 'Antwortzeit', measuredBy: null }], notRelevant: [{ name: 'Sprachen', reason: 'Alle lesen Deutsch.' }] })
     })
+  })
+
+  test('with the questions for the answers of an AI come the test sets of the project and their last run, not while the feature is off', async () => {
+    const ask = async (fields = {}) => withTurn(f.people.viewer, (c) => call(c, 'list_quality_questions', { project: f.project.key, system: 'internal_tool', ...fields }), { scopes: ['specs:read'] })
+    const none = await ask()
+    expect(none.structuredContent.aiTestSets).toEqual([])
+    expect(textOf(none)).toContain('The project has no test set for the answers of an AI yet, or none that the person may open.')
+    const setId = Bun.randomUUIDv7()
+    const at = new Date(w.clock.now)
+    await w.t.admin`insert into ai_test_sets (id, org_id, project_id, name, version, created_at, updated_at) values (${setId}, ${A}, ${f.project.id}, 'Supplier replies', 1, ${at}, ${at})`
+    await f.inA((tx) => insertVersion(tx, { setId, version: 1, cases: [{ group: 'refused', input: MARKER, expected: 'refused', rules: '' }], hidden: 0, changes: null, userId: f.people.owner.userId, at }), f.people.owner.userId)
+    const imported = await ask()
+    expect(imported.structuredContent.aiTestSets).toEqual([{ name: 'Supplier replies', cases: 1, latest: null }])
+    expect(textOf(imported)).toContain('- test set Supplier replies: 1 cases, no run yet')
+    await w.t.admin`
+      insert into ai_test_results (id, org_id, set_id, version, model, ran_on, cases, correct, dangerous, groups, created_at)
+      values (${Bun.randomUUIDv7()}, ${A}, ${setId}, 1, 'sorter 1.1', '2026-12-23', 60, 55, null, '[{"group":"refused","cases":60,"right":55,"dangerous":null,"handedOver":null}]'::jsonb, ${at})`
+    const ran = await ask()
+    expect(ran.structuredContent.aiTestSets).toEqual([{ name: 'Supplier replies', cases: 1, latest: { model: 'sorter 1.1', ranOn: '2026-12-23', cases: 60, right: 55, dangerous: null, handedOver: null } }])
+    expect(textOf(ran)).toContain('last run 2026-12-23 with sorter 1.1: 55 of 60 right, not said how many dangerous, not said how many handed over')
+    // the cases themselves stay on their page
+    expect(JSON.stringify(ran)).not.toContain(MARKER)
+    flagRows.rows.set('specs.ai_features', { enabled: false })
+    await flags.refresh()
+    try {
+      expect((await ask()).structuredContent.aiTestSets).toBeUndefined()
+    } finally {
+      flagRows.rows.delete('specs.ai_features')
+      await flags.refresh()
+    }
   })
 
   test('a project or document the person cannot open is not found; a document that holds no targets is refused', async () => {
