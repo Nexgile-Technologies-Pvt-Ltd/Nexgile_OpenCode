@@ -179,6 +179,17 @@ async function finish(sessionId: string, extra: Record<string, unknown> = {}) {
 }
 
 describe('a thread that finishes with nothing left', () => {
+  it('a scheduled run that only reports is not said to have failed to change a file (#1114)', async () => {
+    const project = createAutoStartProject()
+    const started = service.startScheduledRun('ws', project.id, { taskId: 'count', name: 'Count the files', prompt: 'Count the .sql files.', trigger: 'schedule' }) as { threadId: string }
+    await until(() => !!record(project.slug, started.threadId).sessionId)
+    await finish(record(project.slug, started.threadId).sessionId!, { summary: '89 .sql files.' })
+    await until(() => !!record(project.slug, started.threadId).lastReport)
+    const report = record(project.slug, started.threadId).lastReport!.report
+    expect(report).toMatchObject({ outcome: 'finished', summary: '89 .sql files.' })
+    expect(report.appChecks).toBeUndefined()
+  })
+
   it('is resolved by itself, its worktree removed; one with a change stays for review', async () => {
     const project = createAutoStartProject()
     const [quiet, changed, claimed] = await startThreads(project.id, [

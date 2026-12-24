@@ -3099,10 +3099,15 @@ export class ThreadRunner {
     }
   }
 
-  /** #344: a Finished report flagged `no_change` when the thread edits files and its worktree holds no change since its base. */
+  /**
+   * #344: a Finished report flagged `no_change` when the thread edits files and its worktree holds no change since its
+   * base; not that of a scheduled task's run.
+   */
   private async flagNoChange(project: LoadedProject, thread: ThreadRecord, report: ThreadReport): Promise<ThreadReport> {
     const mode = getModeBySlug(threadModeSlug(thread.mode))
     if (!mode || !modeGroupNames(mode).has('edit') || !this.workBaseOf(thread)) return report
+    // A scheduled run often has only something to say (a count, an audit with nothing to fix): no change is no surprise
+    if (thread.scheduled) return report
     if (!(await this.changedNothing(project, thread))) return report
     this.host.log?.info(`[threads] ${project.config.slug}: thread ${thread.id} reported finished with no change in its worktree: flagged`)
     return withAppCheck(report, { kind: 'no_change', note: NO_CHANGE_CHECK_NOTE })

@@ -583,8 +583,15 @@ export function ApiKeyInput({
   // Whether to show 3 tier dropdowns instead of text input
   const hasPiModels = isPiApiKeyFlow && piModels.length > 0 && !isDefaultProviderPreset && activePreset !== 'custom' && !isBedrock
 
+  // What went wrong with one provider says nothing about the next one chosen; a new try shows its own error
+  const [errorOfOtherPreset, setErrorOfOtherPreset] = useState(false)
+  useEffect(() => {
+    setErrorOfOtherPreset(false)
+  }, [status, errorMessage])
+
   const handlePresetSelect = (preset: Preset) => {
     if (preset.key !== activePreset) {
+      setErrorOfOtherPreset(true)
       refreshRequestRef.current++
       setRefreshState({ status: 'idle' })
       hydratedTierProviderRef.current = null
@@ -1661,7 +1668,7 @@ export function ApiKeyInput({
 
       {/* Error message */}
       {/* The provider's sentence; its status, JSON and the agent's log under technical details */}
-      {status === 'error' && errorMessage && (
+      {status === 'error' && errorMessage && !errorOfOtherPreset && (
         <ErrorNote error={errorMessage} data-testid="setup-error" />
       )}
     </form>

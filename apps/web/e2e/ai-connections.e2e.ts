@@ -511,8 +511,11 @@ test.describe('AI connections in the cloud (WEB-06)', () => {
     await expect(settings.getByTestId('connection-setup')).toHaveCount(0)
 
     // Validate Connection: the runner tests the saved connection
+    const askedBefore = model.requests.length
     await fromRowMenu(page, firstRow, en('settings.ai.validateConnection'))
     await expect(firstRow).toContainText(en('settings.ai.connectionValid'), { timeout: 60_000 })
+    // "Valid" is what the provider said to the saved key, never a guess (#1151)
+    expect(model.requests.length).toBeGreaterThan(askedBefore)
 
     // Model Settings: Refresh Models (the provider's model list, fetched by the runner), then a change saved
     await fromRowMenu(page, firstRow, en('settings.ai.profiles.modelSettings.open'))
@@ -691,6 +694,14 @@ test.describe('AI connections in the cloud (WEB-06)', () => {
     await expect(setup.getByTestId('setup-error')).toContainText(EXAMPLE_REFUSAL, { timeout: 60_000 })
     await shot(page, 'runner-refused-example-com')
     expect(model.requests).toHaveLength(0)
+
+    // Another provider: the refusal of the first one is gone; back again, the form is filled in anew
+    await page.getByTestId('api-provider').click()
+    await page.getByRole('menu').locator('[data-provider="key:anthropic"]').click()
+    await expect(setup.getByTestId('setup-error')).toHaveCount(0)
+    await pickOpenAiCompatible(page)
+    await page.locator('#api-key').fill(key)
+    await page.locator('#connection-default-model').fill(model.model)
 
     // Two connection tests wait on the model: a third, from the form, gets the runner's limit
     held = true

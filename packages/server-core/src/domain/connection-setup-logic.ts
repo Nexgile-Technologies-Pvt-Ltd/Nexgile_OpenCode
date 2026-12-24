@@ -27,6 +27,10 @@ export function parseTestConnectionError(msg: string): string {
   if (lower.includes('econnrefused') || lower.includes('enotfound') || lower.includes('fetch failed')) {
     return 'Cannot connect to API server. Check the URL and ensure the server is running.'
   }
+  // The cloud runner's key proxy could not reach the provider
+  if (lower.includes('key_proxy') && lower.includes('upstream_error')) {
+    return 'The provider could not be reached. Check the address, or try again in a few minutes.'
+  }
   if (lower.includes('no api key found for')) {
     return 'Provider mismatch during setup. Select a provider preset in Nexgile Code Backend API Key mode, or use Anthropic API Key mode for arbitrary compatible endpoints.'
   }

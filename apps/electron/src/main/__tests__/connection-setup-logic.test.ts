@@ -175,6 +175,7 @@ describe('parseTestConnectionError', () => {
   it('says who has the problem when the provider wants money or is down (#1151)', () => {
     expect(parseTestConnectionError('402 {"error":{"message":"Insufficient Balance"}}')).toContain('asks for payment')
     expect(parseTestConnectionError('503 Service Unavailable')).toContain('has a problem right now')
+    expect(parseTestConnectionError('OpenAI API error (502): 502 {"type":"key_proxy","code":"upstream_error"}')).toContain('could not be reached')
   })
 
   it('leaves the output of the agent process out of the words', () => {
