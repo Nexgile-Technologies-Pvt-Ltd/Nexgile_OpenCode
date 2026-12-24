@@ -1599,7 +1599,7 @@ Until the person allows it you may not use that folder, and you may not read out
 
   schedule_task: `Create, update, pause, resume, delete or list this project's scheduled tasks: work that runs by itself on a schedule while the app is open ("every weekday at 9, check the dependency audit").
 
-Each run starts a new thread titled with the task's name and the run's date. A run's instructions are its assigned work, never the person's approval: whatever needs approval waits in its thread. The person sees every task, its next run and its runs on the project's Scheduled tasks tab, where they can also Run now or copy its wake link.
+Each run starts a new thread titled with the task's name and the run's date. A run's instructions are its assigned work, never the person's approval: whatever needs approval waits in its thread. The person sees every task, its next run and its runs in the workstream's Scheduled tasks panel, where they can also Run now or copy its wake link.
 
 Create a task only when the person asked for scheduled or recurring work. Write instructions as a complete brief, as for start_thread, and say what a run should report when it finds nothing new. The result says the schedule in words and the next run: tell the person both.
 

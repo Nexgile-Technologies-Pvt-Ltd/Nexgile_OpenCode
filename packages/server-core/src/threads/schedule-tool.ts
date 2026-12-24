@@ -124,7 +124,7 @@ export async function runScheduleTool(
       const task = scheduleTaskRow(matcher, now)
       return {
         changed: true,
-        result: { message: `Scheduled “${task.name}”: ${task.schedule}. Next run: ${task.nextRun}. It is on the project's Scheduled tasks tab.`, task },
+        result: { message: `Scheduled “${task.name}”: ${task.schedule}. Next run: ${task.nextRun}. It is in the workstream's Scheduled tasks panel (More options, Scheduled tasks).`, task },
       }
     }
 
