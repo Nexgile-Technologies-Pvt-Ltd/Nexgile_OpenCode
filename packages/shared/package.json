@@ -103,6 +103,7 @@
     "./projects/types": "./src/projects/types.ts",
     "./projects/environment": "./src/projects/environment.ts",
     "./projects/instructions": "./src/projects/instructions.ts",
+    "./projects/browser-dock": "./src/projects/browser-dock.ts",
     "./projects/tools": "./src/projects/tools.ts",
     "./projects/session-defaults": "./src/projects/session-defaults.ts",
     "./projects/icons": "./src/projects/icons.ts",

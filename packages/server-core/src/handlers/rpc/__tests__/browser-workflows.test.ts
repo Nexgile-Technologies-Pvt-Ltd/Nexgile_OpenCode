@@ -17,6 +17,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
+import { createProject } from '@nexgile/shared/projects'
+import { projectBrowserDockId } from '@nexgile/shared/projects/browser-dock'
 import { HANDLED_CHANNELS, isUnderFolder } from '../browser-workflows'
 
 const HANDLERS = pathToFileURL(join(import.meta.dir, '..', 'browser-workflows.ts')).href
@@ -217,6 +219,24 @@ describe('browser workflow handlers (server-core)', () => {
     expect(saved.stepCount).toBe(2)
     expect(JSON.parse(lines[1]!)).toBe('error: This chat has no folder. Choose a folder for the chat, then record the test again.')
     expect(JSON.parse(lines[2]!)).toBe('error: Nothing to save')
+  })
+})
+
+describe('a test recorded beside a workstream (#1113)', () => {
+  it('is saved in the workstream\'s folder before its coordinator has a chat', () => {
+    const s = setup()
+    const project = createProject(s.workspaceRoot, { name: 'Shop', workingDirectory: s.folder })
+    const empty = createProject(s.workspaceRoot, { name: 'No folder' })
+    const request = (projectId: string) => JSON.stringify({ sessionId: projectBrowserDockId('w1', projectId), name: 'Checkout works', steps: STEPS })
+    const lines = run(s, `
+      out(await call(alice, 'browser-workflow:save-test', ${request(project.id)}))
+      out(await fail(() => call(alice, 'browser-workflow:save-test', ${request(empty.id)})))
+      out(await fail(() => call(nowhere, 'browser-workflow:save-test', ${request(project.id)})))
+    `)
+    const saved = JSON.parse(lines[0]!)
+    expect(saved.path.startsWith(join(s.folder, 'e2e'))).toBe(true)
+    expect(existsSync(saved.path)).toBe(true)
+    for (const line of lines.slice(1)) expect(JSON.parse(line)).toStartWith('error: This chat has no folder.')
   })
 })
 

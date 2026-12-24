@@ -1,8 +1,5 @@
 import type { FileAttachment } from '../../../../shared/types'
 
-/** The workstream's Browser panel is kept under this id, also before its coordinator has a chat of its own. */
-export const projectBrowserDockId = (workspaceId: string, projectId: string): string => `project:${workspaceId}:${projectId}`
-
 export interface ComposerInserts {
   onText: (text: string, append: boolean) => void
   onFiles: (attachments: FileAttachment[]) => void

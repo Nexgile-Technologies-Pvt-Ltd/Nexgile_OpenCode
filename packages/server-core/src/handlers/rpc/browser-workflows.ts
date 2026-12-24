@@ -12,6 +12,9 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { RecordingMode, SaveJourneyTestRequest, SaveWorkflowRequest } from '@nexgile/shared/browser-workflow/types'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { getWorkspaceSkillsPath } from '@nexgile/shared/workspaces'
+import { loadProjectById } from '@nexgile/shared/projects'
+import { projectOfBrowserDock } from '@nexgile/shared/projects/browser-dock'
+import { expandPath } from '@nexgile/shared/utils'
 import { invalidateSkillsCache } from '@nexgile/shared/skills'
 import { fileURLToPath } from 'node:url'
 import type { RequestContext, RpcServer } from '@nexgile/server-core/transport'
@@ -63,14 +66,22 @@ export function registerBrowserWorkflowHandlers(server: RpcServer, host: Browser
   })
 
   // Record test (BRW-09): the journey goes in the chat's own folder, where run_journeys reruns it
-  server.handle(RPC_CHANNELS.browserWorkflow.SAVE_TEST, (_ctx, request: SaveJourneyTestRequest) => {
+  server.handle(RPC_CHANNELS.browserWorkflow.SAVE_TEST, (ctx, request: SaveJourneyTestRequest) => {
     if (!request || typeof request.name !== 'string' || !Array.isArray(request.steps) || typeof request.sessionId !== 'string') throw new Error('Nothing to save')
-    const folder = host.sessionFolder(request.sessionId)
+    const folder = projectFolder(ctx, request.sessionId) ?? host.sessionFolder(request.sessionId)
     if (!folder) throw new Error('This chat has no folder. Choose a folder for the chat, then record the test again.')
     const result = saveJourneyTest(folder, request)
     host.log.info(`[browser-workflow] saved test ${result.relative} (${result.stepCount} steps)`)
     return result
   })
+}
+
+/** The folder of the project whose own Browser panel asks (`projectBrowserDockId`): its coordinator may have no chat yet. */
+function projectFolder(ctx: RequestContext, dockId: string): string | null {
+  const projectId = projectOfBrowserDock(dockId)
+  const workspace = projectId && ctx.workspaceId ? getWorkspaceByNameOrId(ctx.workspaceId) : null
+  const folder = workspace && loadProjectById(workspace.rootPath, projectId!)?.config.workingDirectory?.trim()
+  return folder ? expandPath(folder) : null
 }
 
 /** Whether `url` is a file: URL inside `folder`. */

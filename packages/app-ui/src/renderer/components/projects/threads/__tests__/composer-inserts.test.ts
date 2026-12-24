@@ -2,7 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { listenForInserts, projectBrowserDockId } from '../composer-inserts'
+import { projectBrowserDockId } from '@nexgile/shared/projects/browser-dock'
+import { listenForInserts } from '../composer-inserts'
 
 const send = (target: EventTarget, name: string, detail: unknown) => target.dispatchEvent(new CustomEvent(name, { detail }))
 const picture = { type: 'image', path: 'browser-annotated.png', name: 'browser-annotated.png', mimeType: 'image/png', size: 3, base64: 'AAAA' }

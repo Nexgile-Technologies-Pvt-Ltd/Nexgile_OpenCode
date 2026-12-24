@@ -101,7 +101,7 @@ import { ArtifactPanelContext, type ArtifactPanelOpener } from '@/components/art
 import { ProjectLinksSection } from '@/components/projects/ProjectLinks'
 import { ProjectSchedulesSection } from '@/components/projects/ProjectSchedules'
 import { LoadError, ProjectChatColumn, stopThread, useProjectThreads } from '@/components/projects/threads/ProjectThreadsTabs'
-import { projectBrowserDockId } from '@/components/projects/threads/composer-inserts'
+import { projectBrowserDockId } from '@nexgile/shared/projects/browser-dock'
 import { ProjectThreadsPanel, type ProjectChatRow } from '@/components/projects/threads/ProjectOverview'
 import { ThreadPane } from '@/components/projects/threads/ThreadPane'
 import { ThreadsSideBySide } from '@/components/projects/threads/ProjectAttempts'
