@@ -16,7 +16,8 @@ nodes:
       Run `${params.test_command}`. If tests fail, fix the code under test (not the tests) and run
       them again. End your reply with exactly one line: TESTS: PASS or TESTS: FAIL.
     loop:
-      until: 'contains(output, "TESTS: PASS")'
+      # On a line of its own at the end: "I cannot write TESTS: PASS yet" is not a pass
+      until: 'matches(output, "(?<![a-z].*)TESTS: PASS[^a-z]*$")'
       max: 5
       carry: |
         This is attempt ${iteration}. The previous attempt ended with:

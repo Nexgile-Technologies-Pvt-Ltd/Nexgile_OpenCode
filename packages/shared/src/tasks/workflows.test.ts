@@ -251,6 +251,23 @@ describe('bundled workflow recipes', () => {
     for (const kind of ['map', 'aggregate', 'approval', 'loop']) expect(kinds).toContain(kind);
   });
 
+  it('go by the reply that was asked for, not by one that only mentions it (#1251)', () => {
+    const node = (recipe: string, id: string) => listWorkflowRecipes(RECIPES_DIR).find((r) => r.id === recipe)!.spec.nodes.find((n) => n.id === id)!;
+    const says = (condition: string, output: string) => evaluateCondition(condition, { nodeOutputs: {}, locals: { output } });
+
+    const keep = node('code-review-fanout', 'findings').keep!;
+    for (const clean of ['No issues found.', '**No issues found.**\n', 'no issues found']) expect({ clean, kept: says(keep, clean) }).toEqual({ clean, kept: false });
+    for (const kept of ['Line 12 loses the token.', 'src/nope.cs does not exist. I will not reply "No issues found." for a file I could not read.']) {
+      expect({ kept: says(keep, kept) }).toEqual({ kept: true });
+    }
+
+    const until = node('fix-until-tests-pass', 'fix').loop!.until;
+    for (const pass of ['TESTS: PASS', 'Fixed the rounding.\n\n**TESTS: PASS**\n', 'All 42 ran.\nTests: pass.']) expect({ pass, done: says(until, pass) }).toEqual({ pass, done: true });
+    for (const fail of ['TESTS: FAIL', 'I cannot write TESTS: PASS yet: two still fail.\nTESTS: FAIL', 'It is too early for TESTS: PASS']) {
+      expect({ fail, done: says(until, fail) }).toEqual({ fail, done: false });
+    }
+  });
+
   it('installs a recipe into the workspace tasks folder, refusing to overwrite', () => {
     const root = mkdtempSync(join(tmpdir(), 'recipes-'));
     try {
