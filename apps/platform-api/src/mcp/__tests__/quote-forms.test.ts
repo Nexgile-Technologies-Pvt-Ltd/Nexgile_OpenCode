@@ -44,6 +44,20 @@ describe('quoteForms', () => {
     ])
   })
 
+  test('the blocks beside the quote have one line ending between them, as the document\'s text has', () => {
+    const last = (quote: Parameters<typeof quoteForms>[0]) => quoteForms(quote).at(-1)!.quote
+    // the Markdown has a blank line after a heading
+    expect(last({ exact: '#### Acceptance Criteria', suffix: '\n\n1. WHEN <trigger>' })).toEqual({ exact: 'Acceptance Criteria', suffix: '\nWHEN <trigger>' })
+    // the client left the line ending out: the marks say where a block begins
+    expect(last({ exact: '#### Acceptance Criteria', suffix: '1. WHEN <trigger>' })).toEqual({ exact: 'Acceptance Criteria', suffix: '\nWHEN <trigger>' })
+    expect(last({ exact: '#### Acceptance Criteria', suffix: 'A person asks.' })).toEqual({ exact: 'Acceptance Criteria', suffix: '\nA person asks.' })
+    expect(last({ exact: '#### Acceptance Criteria', prefix: 'so that <benefit>' })).toEqual({ exact: 'Acceptance Criteria', prefix: 'so that <benefit>\n' })
+    expect(last({ exact: '#### Acceptance Criteria', prefix: '**User Story:** so that <benefit>\n\n' })).toEqual({ exact: 'Acceptance Criteria', prefix: 'User Story: so that <benefit>\n' })
+    // words of the same paragraph stay beside each other, and a quote without a prefix or a suffix gets no more forms
+    expect(quoteForms({ exact: 'each link', prefix: 'accept ', suffix: ' once' })).toEqual([{ quote: { exact: 'each link', prefix: 'accept ', suffix: ' once' } }])
+    expect(quoteForms({ exact: '#### Acceptance Criteria' }).map((f) => f.quote.exact)).toEqual(['#### Acceptance Criteria', 'Acceptance Criteria'])
+  })
+
   test('leaves out a form that is empty, changes nothing or repeats one', () => {
     expect(quoteForms({ exact: '## ' }).map((f) => f.quote.exact)).toEqual(['## '])
     expect(quoteForms({ exact: '**' }).map((f) => f.quote.exact)).toEqual(['**'])

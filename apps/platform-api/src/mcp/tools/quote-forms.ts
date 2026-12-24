@@ -7,7 +7,10 @@
  * removed: a list item's sentence that runs onto the next line of the Markdown (`- … stores an invitation and\n  queues
  * its email`) is one paragraph whose text holds the line break without the indentation (SYNC-2.1: real models quote
  * such sentences whole, and every one was refused). The prefix, the suffix and a replacement text are taken to the same
- * level as the quote. A form that is empty, changes nothing or repeats an earlier one is left out.
+ * level as the quote. Last come the forms whose prefix and suffix have one line ending between two blocks, as the
+ * document's text has: the Markdown has a blank line there (`#### Acceptance Criteria\n\n1. WHEN …`), and a client may
+ * leave the line ending out. Without them the block beside it never told one repeated heading from the others. A form
+ * that is empty, changes nothing or repeats an earlier one is left out.
  */
 import { markdownTextLevels } from '@nexgile/shared/specs/agent-chat-prompt'
 import { ApiError } from '../../http/errors.ts'
@@ -36,16 +39,40 @@ export function quoteForms(quote: QuotedPassage, replacement?: string): QuoteFor
   const text = replacement !== undefined ? levels(replacement) : null
   const forms: QuoteForm[] = []
   const seen = new Set<string>()
-  for (let i = 0; i < exact.length; i++) {
-    const q: QuotedPassage = { exact: exact[i]!, ...(prefix ? { prefix: prefix[i]! } : {}), ...(suffix ? { suffix: suffix[i]! } : {}) }
-    if (!q.exact.trim() || (text && q.exact === text[i])) continue
+  const add = (q: QuotedPassage, i: number) => {
+    if (!q.exact.trim() || (text && q.exact === text[i])) return
     const key = JSON.stringify([q.exact, q.prefix ?? null, q.suffix ?? null])
-    if (seen.has(key)) continue
+    if (seen.has(key)) return
     seen.add(key)
     forms.push({ quote: q, ...(text ? { text: text[i]! } : {}) })
   }
+  const passages = exact.map((words, i): QuotedPassage => ({ exact: words, ...(prefix ? { prefix: prefix[i]! } : {}), ...(suffix ? { suffix: suffix[i]! } : {}) }))
+  passages.forEach(add)
+  if (prefix || suffix) {
+    // the marks say that another block begins there, also where the client wrote no line ending
+    const newBlockAfterPrefix = BLOCK_START.test(quote.exact)
+    const newBlockAtSuffix = BLOCK_START.test(quote.suffix ?? '') || HEADING_AT_END.test(quote.exact)
+    passages.forEach((q, i) =>
+      add(
+        {
+          exact: q.exact,
+          ...(q.prefix !== undefined ? { prefix: newBlockAfterPrefix && q.prefix ? `${oneLineEnding(q.prefix).replace(/\n$/, '')}\n` : oneLineEnding(q.prefix) } : {}),
+          ...(q.suffix !== undefined ? { suffix: newBlockAtSuffix && q.suffix ? `\n${oneLineEnding(q.suffix).replace(/^\n/, '')}` : oneLineEnding(q.suffix) } : {}),
+        },
+        i,
+      ),
+    )
+  }
   return forms
 }
+
+/** A block marker at the start of a passage: a heading's `#`s, a quote's `>`, a list item's bullet or number. */
+const BLOCK_START = /^\s*(?:#{1,6}[ \t]|>|(?:[-*+]|\d{1,9}[.)])[ \t])/
+/** A passage whose last line is a heading: whatever follows is another block. */
+const HEADING_AT_END = /(?:^|\n) {0,3}#{1,6}[ \t][^\n]*$/
+
+/** The text with one line ending where the Markdown has blank lines. */
+const oneLineEnding = (s: string): string => s.replace(/\n(?:[ \t]*\n)+/g, '\n')
 
 /** The text with the indentation at the start of each line after the first removed. */
 const unindented = (s: string): string => s.replace(/\n[ \t]+/g, '\n')

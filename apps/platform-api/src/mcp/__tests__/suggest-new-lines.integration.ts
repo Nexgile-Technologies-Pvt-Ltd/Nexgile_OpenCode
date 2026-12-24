@@ -75,3 +75,20 @@ describe('a text with lines of its own', () => {
     expect(refusal(await suggest(turn, doc, '\n4. WHEN x THE SYSTEM SHALL y', { quote: { exact: 'is open THE SYSTEM SHALL close it' } }))).toBe('anchor_ambiguous')
   })
 })
+
+describe('a heading that stands more than once', () => {
+  test('is told from the others by the block beside it, quoted from the Markdown', async () => {
+    const doc = await newDoc(3)
+    const turn = await writer()
+    // the agent's own requirement waits, with a heading of the same words
+    const second = await suggest(turn, doc, '### Requirement 2: Keep\n\n**User Story:** As a clerk, I want to keep cases, so that I find them.\n\n#### Acceptance Criteria\n\n1. WHEN a case is closed THE SYSTEM SHALL keep it.', { quote: undefined, at: 'end' })
+    expect([textOf(second), second.isError ?? false]).toEqual([expect.stringContaining('Suggested'), false])
+    const heading = (over: Record<string, string>) => suggest(turn, doc, '', { kind: 'delete', text: undefined, quote: { exact: '#### Acceptance Criteria', ...over } })
+    expect(refusal(await heading({}))).toBe('anchor_ambiguous')
+    // a blank line stands between the heading and the list in the Markdown, and one line ending in the document's text
+    const made = await heading({ suffix: '\n\n1. WHEN case 1 is open' })
+    expect(textOf(made)).toContain('Suggested a change (delete)')
+    good(await accept(made))
+    expect(await markdownOf(doc)).not.toContain('Acceptance Criteria\n\n1. WHEN case 1')
+  })
+})
