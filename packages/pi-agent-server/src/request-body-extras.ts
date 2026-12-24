@@ -50,18 +50,25 @@ export interface RequestBodyContext {
    * caller's was never sent.
    */
   maxOutputTokens?: number
+  /** The model's own limit is only assumed (`outputLimitIsAssumed`), so the caller's higher one goes in its place. */
+  raiseOutputLimit?: boolean
+}
+
+/** Whether an error says that the endpoint takes no such output limit: "max_tokens is too large", "the valid range of max_tokens is [1, 8192]". */
+export function refusesOutputLimit(message: string): boolean {
+  return /\bmax_(?:completion_|output_)?tokens\b|\bcontext (?:length|window)\b/i.test(message)
 }
 
 /** The output-limit fields of the provider bodies Pi builds: Chat Completions, Anthropic, Responses, Google, Bedrock. */
 const OUTPUT_LIMIT_FIELDS = ['max_tokens', 'max_completion_tokens', 'max_output_tokens'] as const
 
 /**
- * The payload with its output limit lowered to `cap`, where the body names one (a limit is never
- * raised, and a body without one is left alone, since which field a provider accepts is the
+ * The payload with its output limit lowered to `cap`, where the body names one (a limit is raised only
+ * with `raise`, and a body without one is left alone, since which field a provider accepts is the
  * provider's). An Anthropic thinking budget that would no longer fit under the cap is dropped, as the
  * API refuses a budget at or over `max_tokens`. Undefined when nothing changes.
  */
-export function applyOutputLimitToPayload(payload: unknown, cap: number | undefined): unknown {
+export function applyOutputLimitToPayload(payload: unknown, cap: number | undefined, raise = false): unknown {
   if (!cap || !Number.isFinite(cap) || cap < 1) return undefined
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return undefined
   const limit = Math.floor(cap)
@@ -69,7 +76,7 @@ export function applyOutputLimitToPayload(payload: unknown, cap: number | undefi
   let changed = false
   for (const field of OUTPUT_LIMIT_FIELDS) {
     const value = body[field]
-    if (typeof value === 'number' && value > limit) {
+    if (typeof value === 'number' && (raise ? value !== limit : value > limit)) {
       body[field] = limit
       changed = true
     }
@@ -109,7 +116,7 @@ export function transformProviderRequest(payload: unknown, context: RequestBodyC
   const withSettings = applyModelSettingsToPayload(withOptions ?? base, context.modelSettings, context.api)
   // The custom model's "Prompt cache" (PRV-04): cache breakpoints on OpenAI-compatible requests
   const withCache = applyPromptCacheToPayload(withSettings ?? withOptions ?? base, context.modelSettings?.customModelInfo, context.api)
-  const withLimit = applyOutputLimitToPayload(withCache ?? withSettings ?? withOptions ?? base, context.maxOutputTokens)
+  const withLimit = applyOutputLimitToPayload(withCache ?? withSettings ?? withOptions ?? base, context.maxOutputTokens, context.raiseOutputLimit)
   return withLimit ?? withCache ?? withSettings ?? withOptions ?? extended
 }
 

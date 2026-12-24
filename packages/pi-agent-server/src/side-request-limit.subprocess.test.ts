@@ -43,15 +43,22 @@ afterEach(async () => {
 const chunk = (delta: Record<string, unknown>, finish: string | null) =>
   ({ id: 'c1', object: 'chat.completion.chunk', created: 1, model: 'endpoint-model', choices: [{ index: 0, delta, finish_reason: finish }], ...(finish ? { usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 } } : {}) });
 
-/** The answer of one `llm_query` whose model streams `chunks` (or never answers). */
-async function ask(chunks: unknown[] | 'silence', query: Record<string, unknown> = {}): Promise<Record<string, any>> {
+const stream = (chunks: unknown[]) =>
+  new Response([...chunks.map(c => `data: ${JSON.stringify(c)}\n\n`), 'data: [DONE]\n\n'].join(''), { headers: { 'content-type': 'text/event-stream' } });
+
+/** The answer of one `llm_query` whose model streams `chunks`, never answers, or answers by the body it gets. */
+async function ask(
+  chunks: unknown[] | 'silence' | ((body: Record<string, unknown>) => Response),
+  query: Record<string, unknown> = {},
+  connection: Record<string, unknown> = {},
+): Promise<Record<string, any>> {
   endpoint = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
     idleTimeout: 0,
-    fetch: () => chunks === 'silence'
+    fetch: async request => chunks === 'silence'
       ? new Response(new ReadableStream({ start() {} }), { headers: { 'content-type': 'text/event-stream' } })
-      : new Response([...chunks.map(c => `data: ${JSON.stringify(c)}\n\n`), 'data: [DONE]\n\n'].join(''), { headers: { 'content-type': 'text/event-stream' } }),
+      : typeof chunks === 'function' ? chunks(await request.json() as Record<string, unknown>) : stream(chunks),
   });
   let output = '';
   child = spawn(process.execPath, [serverPath], {
@@ -75,7 +82,7 @@ async function ask(chunks: unknown[] | 'silence', query: Record<string, unknown>
     type: 'init', apiKey: '', cwd: scratchDir, thinkingLevel: 'off', workspaceRootPath: scratchDir,
     sessionId: 'side-request-test', sessionPath: join(scratchDir, 'session'), workingDirectory: scratchDir, plansFolderPath: join(scratchDir, 'plans'),
     providerType: 'pi_compat', authType: 'api_key_with_endpoint', baseUrl: `http://127.0.0.1:${endpoint.port}/v1`,
-    customEndpoint: { api: 'openai-completions' }, customModels: ['endpoint-model'], model: 'endpoint-model',
+    customEndpoint: { api: 'openai-completions', ...connection }, customModels: ['endpoint-model'], model: 'endpoint-model',
     piAuthProvider: 'openai', piAuth: { provider: 'openai', credential: { type: 'api_key', key: 'sk-test-endpoint-key' } },
   });
   await waitFor('ready');
@@ -87,6 +94,40 @@ it('says so when the model thought until its output limit and wrote nothing', as
   const answer = await ask([chunk({ role: 'assistant', reasoning_content: 'Let me look at each step…' }, null), chunk({}, 'length')]);
   expect(answer.result).toBeNull();
   expect(answer.errorMessage).toContain('reached its output limit before it answered');
+}, WAIT_MS * 2);
+
+/** The output limit of a Chat Completions body, whichever field names it. */
+const limitOf = (body: Record<string, unknown>) => (body.max_completion_tokens ?? body.max_tokens) as number;
+const MORE = { request: { prompt: 'What went wrong?', maxTokens: 32_768 } };
+
+it("asks for the caller's higher limit where the model's own is only assumed", async () => {
+  const asked: number[] = [];
+  const answer = await ask(body => {
+    asked.push(limitOf(body));
+    return stream([chunk({ role: 'assistant', content: limitOf(body) === 32_768 ? 'Nothing went wrong' : 'cut' }, null), chunk({}, 'stop')]);
+  }, MORE);
+  expect(answer.result?.text).toBe('Nothing went wrong');
+  expect(asked).toEqual([32_768]);
+}, WAIT_MS * 2);
+
+it("asks again with the model's limit when the endpoint takes no higher one", async () => {
+  const asked: number[] = [];
+  const answer = await ask(body => {
+    asked.push(limitOf(body));
+    if (limitOf(body) > 8192) return Response.json({ error: { message: 'Invalid max_tokens value, the valid range of max_tokens is [1, 8192]', type: 'invalid_request_error' } }, { status: 400 });
+    return stream([chunk({ role: 'assistant', content: 'Nothing went wrong' }, null), chunk({}, 'stop')]);
+  }, MORE);
+  expect(answer.result?.text).toBe('Nothing went wrong');
+  expect(asked).toEqual([32_768, 8192]);
+}, WAIT_MS * 2);
+
+it('never asks for more than the limit that the connection says', async () => {
+  const asked: number[] = [];
+  await ask(body => {
+    asked.push(limitOf(body));
+    return stream([chunk({ role: 'assistant', content: 'ok' }, null), chunk({}, 'stop')]);
+  }, MORE, { maxTokens: 4096 });
+  expect(asked).toEqual([4096]);
 }, WAIT_MS * 2);
 
 it('keeps a text that was cut at the limit', async () => {

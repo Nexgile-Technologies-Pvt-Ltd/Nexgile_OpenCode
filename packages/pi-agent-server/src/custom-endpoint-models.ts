@@ -98,6 +98,17 @@ function resolveMaxTokens(configured: number | undefined): number {
 }
 
 /**
+ * Whether the output limit of a custom endpoint's model is only our default: neither the connection nor the model
+ * says one. A side request that needs more may then ask for more (`queryLlm`).
+ */
+export function outputLimitIsAssumed(
+  customEndpoint: Pick<CustomEndpointConfig, 'maxTokens'> | undefined | null,
+  overrides: CustomEndpointModelOverrides | undefined,
+): boolean {
+  return !!customEndpoint && customEndpoint.maxTokens === undefined && overrides?.maxTokens === undefined
+}
+
+/**
  * Build a synthetic model definition for a custom endpoint.
  * Uses reasonable defaults for context window and max tokens since we can't
  * query the endpoint for its actual capabilities. Image support must be
