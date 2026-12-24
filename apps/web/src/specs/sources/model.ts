@@ -271,6 +271,7 @@ export const SOURCE_PROBLEM_KEYS: Record<RequirementSourceProblem, string> = {
   repository_not_connected: 'specs.sources.errors.repositoryNotConnected',
   commit_not_found: 'specs.sources.errors.commitNotFound',
   file_not_found: 'specs.sources.errors.codeFileNotFound',
+  file_hidden: 'specs.sources.errors.fileHidden',
   file_too_large: 'specs.sources.errors.codeFileTooLarge',
   lines_outside: 'specs.sources.errors.linesOutside',
   lines_wrong: 'specs.sources.errors.linesWrong',

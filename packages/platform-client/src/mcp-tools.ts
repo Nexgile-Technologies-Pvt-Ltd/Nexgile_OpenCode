@@ -4770,7 +4770,7 @@ const GetTestCaseOutput = z.strictObject({
 /** The statuses of a changed file (GitHub's; GitLab's are `added`, `removed`, `modified` and `renamed`). */
 export const PUSH_FILE_STATUSES = ['added', 'removed', 'modified', 'renamed', 'copied', 'changed', 'unchanged'] as const
 /** Why a file has no diff: more files than `pushFilesWithDiffs`, the answer's diff bytes were used up, or the host gave none (binary or too large). */
-export const PUSH_PATCH_OMITTED = ['too_many_files', 'size_limit', 'not_given'] as const
+export const PUSH_PATCH_OMITTED = ['too_many_files', 'size_limit', 'not_given', 'hidden'] as const
 /** How the head of a push stands to its base. */
 export const PUSH_COMPARE_STATUSES = ['ahead', 'behind', 'diverged', 'identical'] as const
 

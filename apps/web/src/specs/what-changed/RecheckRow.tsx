@@ -33,7 +33,7 @@ export function RecheckRow({ item, href, mayLook, busy, onSettle, onTakeLines }:
     ...(files.moved > 0 ? [t('specs.whatChanged.files.moved', n(files.moved))] : []),
     ...(files.gone > 0 ? [t('specs.whatChanged.files.gone', n(files.gone))] : []),
   ]
-  const failed = item.error === null || item.error === 'cut' ? null : codeWords(item.error, true)
+  const failed = item.error === null || item.error === 'cut' || item.error === 'hidden' ? null : codeWords(item.error, true)
   const reason = item.reason === null || item.reason === 'first_look' || item.reason === 'no_code' ? null : codeWords(item.reason)
   return (
     <li className="flex min-w-0 flex-col gap-3 p-4 text-label-sm" data-recheck-feature={item.feature.name} data-recheck-verdict={item.verdict} data-recheck-state={item.state ?? ''} data-recheck-settled={item.settled}>
@@ -73,6 +73,7 @@ export function RecheckRow({ item, href, mayLook, busy, onSettle, onTakeLines }:
         </div>
       )}
       {item.error === 'cut' && <p className="min-w-0 wrap-anywhere" data-recheck-cut="">{t('specs.whatChanged.cut')}</p>}
+      {item.error === 'hidden' && <p className="min-w-0 wrap-anywhere" data-recheck-hidden="">{t('specs.whatChanged.hidden')}</p>}
       {mayLook && (item.rightWaiting > 0 || maySettle(item)) && (
         <div className="flex min-w-0 flex-wrap gap-2">
           {item.rightWaiting > 0 && <SecondaryButton disabled={busy} onClick={() => onTakeLines(item)} aria-label={t('specs.whatChanged.take.of', { ...n(item.rightWaiting), title })} data-recheck-take={item.rightWaiting}>{t('specs.whatChanged.take.button', n(item.rightWaiting))}</SecondaryButton>}

@@ -292,6 +292,35 @@ export function matchIgnoreRules(rules: readonly IgnoreRule[], relativePath: str
   return rule ? { ignored: false, rule } : { ignored: false };
 }
 
+/** The rules of the ignore files in one folder: they say something about what is under it only. */
+export interface IgnoreLayer {
+  /** The folder, relative to the root and with forward slashes; '' for the root itself. */
+  base: string;
+  /** In precedence order. */
+  rules: readonly IgnoreRule[];
+}
+
+/**
+ * Like `matchIgnoreRules`, over the ignore files of several folders (`layers`, the root's first): as in git, the file of
+ * the deepest folder that says something decides, and a path in an ignored folder stays ignored.
+ */
+export function matchIgnoreLayers(layers: readonly IgnoreLayer[], relativePath: string, isDir = false): IgnoreDecision {
+  const path = normalizeRelativePath(relativePath);
+  const segments = path ? path.split('/') : [];
+  let last: IgnoreRule | undefined;
+  for (let i = 1; i <= segments.length; i++) {
+    const place = segments.slice(0, i).join('/');
+    last = undefined;
+    for (let n = layers.length - 1; n >= 0 && !last; n--) {
+      const { base, rules } = layers[n]!;
+      const own = base === '' ? place : place.startsWith(`${base}/`) ? place.slice(base.length + 1) : '';
+      if (own) last = lastMatch(rules, own, i < segments.length || isDir);
+    }
+    if (last && !last.negate) return { ignored: true, rule: last };
+  }
+  return last ? { ignored: false, rule: last } : { ignored: false };
+}
+
 /** A reusable matcher over the rules of one or more ignore files. */
 export class IgnoreMatcher {
   readonly rules: readonly IgnoreRule[];

@@ -9,6 +9,7 @@
  *   (`pushDiffBytes`, in the order the host lists the files); a larger push is listed by file only (`too_many_files`), a
  *   file past the budget has none (`size_limit`), and one the host shows no diff for (binary, too large) neither
  *   (`not_given`);
+ * - a file that the repository's `.nexgileignore` hides from the agent is named without its diff (`hidden`);
  * - at most 300 files are listed, which is all GitHub gives (`pushFilesListed`): then `complete` is false;
  * - credential-looking values in diffs are masked (`redactSecretsInText`) before they reach a model, as code search hits;
  * - the text answer lists every file and then gives each diff in a fence (`pushChangesText`): an agent's model reads a
@@ -28,7 +29,10 @@ import type { CommitChanges, ComparedFileChanges } from '../../modules/git/githu
 import { HOST_NAMES } from '../../specs/repo-sync/host-error-types.ts'
 import { hostFailureOf, type HostProvider } from '../../specs/repo-sync/host-errors.ts'
 import { filesSwitchOf, repoSyncHost } from '../../specs/repo-sync/hosts.ts'
-import { connectedRepository } from '../../specs/repo-sync/store.ts'
+import { connectedRepository, type ConnectedRepository } from '../../specs/repo-sync/store.ts'
+import { hiddenFromAgent, type HiddenFromAgent } from '../../specs/design-docs/agent-ignore.ts'
+import { sharedTrees } from '../../specs/design-docs/link-check.ts'
+import { TreeReadingError } from '../../specs/design-docs/tree-store.ts'
 import { McpToolFailure } from '../errors.ts'
 import { fenceFor } from './code-span.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
@@ -68,7 +72,7 @@ const utf8 = new TextEncoder()
  * The files of a comparison as the tool answers them: diffs (credentials masked) while the push has at most
  * `filesWithDiffs` files and the answer's `diffBytes` last, in the host's order. Pure.
  */
-export function pushFiles(files: readonly ComparedFileChanges[], limits: PushFileLimits = DEFAULT_LIMITS): { files: PushFile[]; diffBytes: number } {
+export function pushFiles(files: readonly ComparedFileChanges[], limits: PushFileLimits = DEFAULT_LIMITS, isHidden: HiddenFromAgent = () => false): { files: PushFile[]; diffBytes: number } {
   const byFileOnly = files.length > limits.filesWithDiffs
   let used = 0
   const out = files.map((f): PushFile => {
@@ -82,6 +86,8 @@ export function pushFiles(files: readonly ComparedFileChanges[], limits: PushFil
     }
     if (byFileOnly) return { ...base, patch: null, patchOmitted: 'too_many_files' }
     if (f.patch === null) return { ...base, patch: null, patchOmitted: 'not_given' }
+    // also where the file came from: its diff has the lines of both
+    if (isHidden(f.path) || (f.previousPath !== null && isHidden(f.previousPath))) return { ...base, patch: null, patchOmitted: 'hidden' }
     const patch = redactSecretsInText(f.patch)
     const bytes = utf8.encode(patch).byteLength
     if (used + bytes > limits.diffBytes) return { ...base, patch: null, patchOmitted: 'size_limit' }
@@ -102,7 +108,7 @@ export function pushChangesText(p: { fullName: string; before: string; after: st
   const github = (p.provider ?? 'github') === 'github'
   // only GitHub counts lines, for the others the diff does: a file without one has none to give, and "+0 −0" would read as nothing changed
   const counts = (f: PushFile) => (!github && f.patchOmitted === 'not_given' && f.additions === 0 && f.deletions === 0 ? '' : ` (+${f.additions} −${f.deletions})`)
-  const lines = p.files.map((f) => `- ${f.status} ${f.previousPath ? `${f.previousPath} → ` : ''}${f.path}${counts(f)}${f.patchOmitted ? ` [no diff: ${f.patchOmitted.replaceAll('_', ' ')}]` : ''}`)
+  const lines = p.files.map((f) => `- ${f.status} ${f.previousPath ? `${f.previousPath} → ` : ''}${f.path}${counts(f)}${f.patchOmitted ? ` [no diff: ${f.patchOmitted === 'hidden' ? 'hidden from you by .nexgileignore' : f.patchOmitted.replaceAll('_', ' ')}]` : ''}`)
   const partial = p.complete ? '' : `\n\n_${github ? 'GitHub lists' : 'This list has'} at most ${SPECS_MCP_LIMITS.pushFilesListed} files: this push changed more, which are not listed._`
   const withDiffs = p.files.filter((f) => f.patch !== null)
   const diffs = withDiffs.length === 0
@@ -160,6 +166,17 @@ export const NOT_READ_WHY: Record<RepositoryNotRead['reason'], string> = {
   github_unavailable: 'GitHub did not answer; try again later',
 }
 
+/** What the repository's `.nexgileignore` keeps from the agent; throws what the agent is told when nobody can say. */
+export async function hiddenFiles(deps: McpToolDeps, orgId: string, repo: ConnectedRepository): Promise<HiddenFromAgent> {
+  const { db, now, logger } = deps.app
+  try {
+    return await hiddenFromAgent({ trees: sharedTrees, db, now, logger }, repoSyncHost(deps.app, 'spec_link_check')(orgId, repo), { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }, repo)
+  } catch (err) {
+    if (err instanceof TreeReadingError) throw new McpToolFailure('unavailable', `The list of files of ${repo.fullName} is being read for the first time: try again in a minute.`, { reason: 'files_being_read' })
+    throw hostFailure(err, 'list the files of this repository') ?? err
+  }
+}
+
 export const getPushChangesTool = defineSpecsTool('get_push_changes', async (deps, input, ctx) => {
   requireScope(ctx, 'project.view')
   const before = input.before.toLowerCase()
@@ -196,7 +213,9 @@ export const getPushChangesTool = defineSpecsTool('get_push_changes', async (dep
   // the call acted on the project it found the repository through (its audit event)
   ctx.scope.projectId = repo.projectId
   // the other hosts compare thousands of files; the answer lists as many as GitHub's comparison has at most
-  const shaped = pushFiles(comparison.files.slice(0, SPECS_MCP_LIMITS.pushFilesListed))
+  const listed = comparison.files.slice(0, SPECS_MCP_LIMITS.pushFilesListed)
+  const isHidden = listed.some((f) => f.patch !== null) ? await hiddenFiles(deps, found.org.id, repo.connected) : undefined
+  const shaped = pushFiles(listed, undefined, isHidden)
   const complete = !comparison.truncated && shaped.files.length === comparison.files.length
   const result = {
     repository: { id: repo.id, fullName: repo.fullName },

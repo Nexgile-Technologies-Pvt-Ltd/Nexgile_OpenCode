@@ -448,6 +448,22 @@ start and after a heartbeat that says the list changed, and goes through an inde
 files, source maps and snapshots, and 8. The choices are kept. A runner hears the switch with its heartbeat and goes
 through its indexes again.
 
+### Files that the agent does not read
+
+`.nexgileignore` does more than leave a file out of the index: the agent does not read the file at all (E6-4). It holds
+for what is under the folder it is in, and a deeper one wins, as with `.gitignore`.
+
+| Where | What asks it |
+| --- | --- |
+| The agent's file tools in a workspace (read, write, search, list, and a shell command that names the file), and what a person mentions with `@` or `#` | the files as they are in the workspace. A hosted workspace works in the folder above its repositories, and each repository's own files hold there |
+| The [code graph](code-graph.md) and the [history of lines](code-history.md) | the files of the repository they answer about |
+| What the platform reads from the Git host for an agent: [`read_code_file_as_rules`](../specs/mcp.md#read_code_file_as_rules), the diffs of [`get_push_changes`](../specs/mcp.md#get_push_changes), lines that an agent names as [evidence](../specs/rule-evidence.md), and the differences in the prompts of [What changed?](../specs/feature-rechecks.md) and of a fork's comparison | the files of the default branch as it is now, whatever commit is read. When the host cannot say what they are, nothing is read |
+
+The names of such files are not a secret: a push's list of files has them. Commands that build a path while they run
+(`cat $(…)`) are not recognised, so a key or a password does not belong into a repository, hidden or not. People are kept
+from nothing by it: a person who names lines of a hidden file as evidence shows them to everybody who reads the document,
+the agent too.
+
 ## Large repositories
 
 An index stays in the runner's memory, so its room is a share of the workspace's memory (RPO-6,

@@ -61,6 +61,7 @@ whatever number of pieces name it.
 | --- | --- |
 | The project has no such repository, or this answer may not read it | `repository_not_connected` |
 | The repository has no such commit, or no such file at it | `commit_not_found`, `file_not_found` |
+| The repository's `.nexgileignore` [hides the file](../cloud/code-index.md#files-that-the-agent-does-not-read) from the agent that names it. A person may name it | `file_hidden` |
 | The file has fewer lines | `lines_outside` |
 | The words stand at other lines (`details.places` says where) | `lines_wrong` |
 | The words are not in the file | `quote_not_found` |
@@ -143,7 +144,7 @@ checked at each read: a person the document is shared with sees that there is a 
 ## After a push
 
 Each push to the default branch of a connected repository, on GitHub and on GitLab, is compared with the evidence of
-the project's documents (job `specs.evidence.push`, one per project and commit). Only evidence in files the push
+the project's documents (job `specs.evidence.push`, one per project and push). Only evidence in files the push
 changed is looked at; a push that touches none of them reads no file. In a GitLab repository
 without a webhook a push is noticed within 15 minutes ([pushes](../cloud/git-hosts.md#pushes)).
 

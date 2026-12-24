@@ -158,7 +158,7 @@ export async function checkedNamedSources(tx: OrgTx, ctx: McpToolContext, projec
 export async function checkedEvidence(deps: McpToolDeps, ctx: McpToolContext, where: { orgId: string; projectId: string; documentId?: string }, evidence: readonly NamedEvidence[]): Promise<{ checked: CheckedSource[]; unchecked: number }> {
   if (evidence.length === 0) return { checked: [], unchecked: 0 }
   requireScope(ctx, 'document.read')
-  const outcomes = await checkCodeSources(codeCheckEnv(deps.app), { ...where, userId: ctx.principal.userId }, evidence.map((e) => ({ ...e, lineTo: e.lineTo ?? e.lineFrom })))
+  const outcomes = await checkCodeSources(codeCheckEnv(deps.app), { ...where, userId: ctx.principal.userId, byAgent: true }, evidence.map((e) => ({ ...e, lineTo: e.lineTo ?? e.lineFrom })))
   const refused = outcomes.flatMap((o, index) => ('refused' in o ? [{ index, ...o.refused }] : []))
   if (refused.length > 0) throw sourcesRefused({ sources: [], evidence, concluded: [] }, refused)
   const checked = outcomes.flatMap((o) => ('code' in o ? [codeSource(o.code)] : []))

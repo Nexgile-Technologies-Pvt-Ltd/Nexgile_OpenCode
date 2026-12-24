@@ -40,6 +40,7 @@ import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import type { SpecsEventContext } from '../activity.ts'
 import { hostFailureOf } from '../repo-sync/host-errors.ts'
 import { readsFilesOf, type ConnectedRepository } from '../repo-sync/store.ts'
+import type { HiddenFromAgent } from '../design-docs/agent-ignore.ts'
 import { codeFileText } from './file-text.ts'
 import { overlaps, placesInWords, rulesInWords } from './in-words.ts'
 import type { CheckedCode } from './rows.ts'
@@ -87,6 +88,8 @@ export interface CodeCheckEnv {
   host: (orgId: string, repo: ConnectedRepository) => GitHostClient
   /** BRN-4: whether the agent may read a repository for the person; null where nobody is asked for (the job). */
   access: PersonAccessDeps | null
+  /** What a repository's `.nexgileignore` keeps from the agent; nothing when not given (unit tests). */
+  hidden?: (host: GitHostClient, ref: RepoRef, repo: ConnectedRepository) => Promise<HiddenFromAgent>
   /** RPO-10: the kill switch `specs.code_releases` for an organisation. */
   releasesOn: (orgId: string) => boolean
   now: () => number
@@ -165,6 +168,7 @@ class CodeFiles {
   private readonly heads = new Map<string, Promise<string | TryLater | null>>()
   private readonly commits = new Map<string, Promise<boolean>>()
   private readonly files = new Map<string, Promise<FileRead>>()
+  private readonly ignored = new Map<string, Promise<HiddenFromAgent | { silent: TryLater }>>()
   /** Repositories whose host did not answer, with when to try again. */
   private readonly silent = new Map<string, TryLater>()
   private readonly slot = atMost(READS_AT_ONCE)
@@ -236,6 +240,20 @@ class CodeFiles {
     return Promise.race([this.late, this.kept(this.files, JSON.stringify([repo.id, commit, path]), () => this.readNow(repo, commit, path))])
   }
 
+  /** Whether the repository keeps the file from the agent; `silent` when nobody can say now. */
+  async hides(repo: CodeRepository, path: string): Promise<boolean | { silent: TryLater }> {
+    const { hidden } = this.env
+    if (!hidden) return false
+    const rules = await Promise.race([
+      this.late,
+      this.kept(this.ignored, repo.id, async () => {
+        const got = await this.ask(repo, (host, ref) => hidden(host, ref, repo))
+        return 'silent' in got ? got : got.value
+      }),
+    ])
+    return typeof rules === 'function' ? rules(path) : rules
+  }
+
   private async readNow(repo: CodeRepository, commit: string, path: string): Promise<FileRead> {
     const got = await this.ask(repo, (host, ref) => host.readFileAt(ref, commit, path, CODE_FILE_MAX_BYTES))
     if ('silent' in got) return got
@@ -283,11 +301,12 @@ export function checkQuote(file: { lines: readonly string[]; inWords: () => Rule
 
 /**
  * Checks pieces of evidence for documents of a project (see the file comment), an outcome for each in their order.
- * `userId`: the person they are written for; `documentId`: the document, for the release it may be about. Reads the database in a transaction of its own; nothing is written.
+ * `userId`: the person they are written for; `byAgent`: an agent names them, which reads no file that the repository's
+ * `.nexgileignore` keeps from it, nor learns what is in one; `documentId`: the document, for the release it may be about. Reads the database in a transaction of its own; nothing is written.
  */
-export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string; projectId: string; userId: string | null; documentId?: string }, named: readonly NamedCode[]): Promise<CodeOutcome[]> {
+export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string; projectId: string; userId: string | null; byAgent?: boolean; documentId?: string }, named: readonly NamedCode[]): Promise<CodeOutcome[]> {
   if (named.length === 0) return []
-  const { orgId, projectId, userId, documentId } = input
+  const { orgId, projectId, userId, byAgent = false, documentId } = input
   const { repositories, release } = await env.db.withOrg(
     orgId,
     async (tx) => ({ repositories: await codeRepositories(tx, projectId), release: documentId === undefined ? null : await releaseOfDocument(tx, documentId) }),
@@ -320,6 +339,9 @@ export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string
     const head = n.commit ? n.commit : await files.head(repo)
     if (head === null) return { refused: { problem: release ? 'commit_not_found' : 'file_not_found' } }
     if (!isHead(head)) return unchecked(null, head)
+    const hides = byAgent && (await files.hides(repo, n.path))
+    if (typeof hides === 'object') return unchecked(head, hides.silent)
+    if (hides) return { refused: { problem: 'file_hidden' } }
     const file = await files.read(repo, head, n.path)
     if ('silent' in file) return unchecked(head, file.silent)
     if ('refused' in file) return file

@@ -19,10 +19,13 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { PEOPLE, THREE_RULES } from '../../../../../packages/shared/src/codebase-index/__tests__/made-up-exports.ts'
+import { sharedTrees } from '../../specs/design-docs/link-check.ts'
 import { signAppJwt } from '../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
 import { githubConfigOf } from '../../../test/helpers/github.ts'
@@ -415,6 +418,33 @@ describe('who may', () => {
 })
 
 describe('what is refused', () => {
+  test("a file that the repository's .nexgileignore hides from the agent: refused at every commit, whoever asks (#1262)", async () => {
+    const table = (await ok(P.editor, { path: DISCOUNT })).out.lines as Line[]
+    const before = await push({ 'secret/table.dmn': readFileSync(join(import.meta.dir, '../../../../../infra/dev/fixtures/rules-demo', DISCOUNT), 'utf8') })
+    expect((await ok(P.editor, { path: 'secret/table.dmn' })).out.lines).toHaveLength(table.length)
+    await push({ 'secret/.nexgileignore': '*.dmn\n' })
+    sharedTrees.clear()
+    try {
+      for (const [who, args] of [[P.owner, {}], [P.viewer, { commit: before }]] as const) {
+        const r = await read(who, { path: 'secret/table.dmn', ...args })
+        expect(refused(r)).toEqual(['forbidden', 'hidden'])
+        expect(textOf(r)).toContain('Do not try to read it another way')
+        expect(textOf(r)).not.toContain(table.find((l) => l.rule)!.text)
+      }
+      expect(codeOf(await read(P.editor, { path: DISCOUNT }))).toBeNull()
+      // what a push changed in it is not shown either
+      const client = await clientOf(P.editor)
+      const changes = (await client.callTool({ name: 'get_push_changes', arguments: { repository: ALPHA, before: first, after: before } })) as ToolResult
+      await client.close()
+      expect(changes.structuredContent.files.find((f: { path: string }) => f.path === 'secret/table.dmn')).toMatchObject({ status: 'added', patch: null, patchOmitted: 'hidden' })
+      expect(textOf(changes)).toContain('secret/table.dmn')
+      expect(textOf(changes)).toContain('[no diff: hidden from you by .nexgileignore]')
+    } finally {
+      await push({ 'secret/.nexgileignore': '' })
+      sharedTrees.clear()
+    }
+  })
+
   test('a file with a document type: refused, nothing it names is fetched, and its text is not in the answer', async () => {
     const hits: string[] = []
     const trap = Bun.serve({ port: 0, fetch: (req) => (hits.push(req.url), new Response('<!ENTITY stolen "yes">')) })

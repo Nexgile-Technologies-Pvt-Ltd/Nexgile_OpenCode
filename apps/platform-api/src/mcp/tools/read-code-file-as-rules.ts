@@ -27,7 +27,7 @@ import { codeCheckEnv } from '../../specs/rule-evidence/env.ts'
 import { McpToolFailure } from '../errors.ts'
 import { codeSpan, fenceFor } from './code-span.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
-import { hostFailure, hostNameOf, NOT_READ_WHY, requireReads } from './get-push-changes.ts'
+import { hiddenFiles, hostFailure, hostNameOf, NOT_READ_WHY, requireReads } from './get-push-changes.ts'
 import { findOne, findVisibleProject, organisationsOf, requireScope } from './lookup.ts'
 
 export const RULE_FILES_FLAG = 'specs.rule_files'
@@ -213,6 +213,9 @@ export const readCodeFileAsRulesTool = defineSpecsTool('read_code_file_as_rules'
     const failure = err instanceof McpToolFailure ? err : hostFailure(err, 'read this file')
     if (failure) throw failure
     throw err
+  }
+  if (path !== '' && (await hiddenFiles(deps, org.id, repo))(path)) {
+    throw new McpToolFailure('forbidden', `The .nexgileignore of ${repo.fullName} hides ${codeSpan(path)} from you. Do not try to read it another way; continue without it, and say that it was not read.`, { reason: 'hidden' })
   }
   if (!file) throw new McpToolFailure('not_found', `${hostName} has no file ${codeSpan(path)} in ${repo.fullName} at ${commit.slice(0, 7)}. Give the path from the root of the repository.`)
   if (!file.bytes) throw new McpToolFailure('too_large', `This file is larger than ${CODE_FILE_MAX_BYTES / 1024 / 1024} MB, so it is not read in words.`)

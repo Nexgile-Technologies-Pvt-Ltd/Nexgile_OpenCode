@@ -155,7 +155,7 @@ export async function writeFindings(env: FindingsEnv, input: FindingsInput): Pro
 
   const withCode = input.findings.map((f) => (f.verdict === 'gone' || !evidenceOn ? [] : [...(f.code ? [f.code] : []), ...(f.more ?? [])].filter((c) => !isThere(ruleOf(f), c, f.verdict === 'changed'))))
   const asked = withCode.flat().map((c) => ({ repository: c.repository, path: c.path, lineFrom: c.from, lineTo: c.to, commit: commits.get(c.repository) ?? null }))
-  const outcomes = document.approved ? [] : await checkCodeSources(env.evidence, { orgId, projectId, userId: requestedBy }, asked)
+  const outcomes = document.approved ? [] : await checkCodeSources(env.evidence, { orgId, projectId, userId: requestedBy, byAgent: true }, asked)
   const sourceFor = (index: number, ref: string | null): SuggestedSources | undefined => {
     if (ref === null || !evidenceOn) return undefined
     const from = withCode.slice(0, index).flat().length

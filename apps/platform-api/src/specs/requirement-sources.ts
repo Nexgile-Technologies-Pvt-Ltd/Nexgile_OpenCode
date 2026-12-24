@@ -184,6 +184,7 @@ export const PROBLEM_TEXT: Readonly<Record<RequirementSourceProblem, string>> = 
   repository_not_connected: 'No repository of that name is connected to the project: name it as owner/name.',
   commit_not_found: 'The repository has no such commit. Name one that was pushed, or none for the newest of the default branch.',
   file_not_found: 'The repository has no such file at that commit.',
+  file_hidden: "The repository's .nexgileignore hides this file from the agent: leave it out, and do not try to read it another way.",
   file_too_large: 'The file is too large to be compared.',
   lines_outside: 'The file has fewer lines.',
   lines_wrong: 'These lines hold other code: the words are elsewhere in the file.',

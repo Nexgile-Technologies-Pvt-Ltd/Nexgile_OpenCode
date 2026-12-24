@@ -173,7 +173,8 @@ interface RecheckContext {
   rules: RecheckRule[]
   known: ReadonlyMap<number, KnownRule>
   files: RecheckFile[]
-  cut: boolean
+  /** Why the agent did not see all of the difference: it did not fit, or the repository keeps a file from it. */
+  partly: 'cut' | 'hidden' | null
 }
 
 const evidenceOf = (p: RulePiece): RecheckEvidence => ({
@@ -185,9 +186,10 @@ const evidenceOf = (p: RulePiece): RecheckEvidence => ({
   now: p.state === 'changed' ? { path: p.nowPath!, from: p.nowFrom!, to: p.nowTo!, text: p.nowLines ?? '' } : null,
 })
 
-/** The difference of a feature's files, with credentials masked, by repository. */
-async function differencesIn(env: RecheckReadEnv, { orgId, userId }: { orgId: string; userId: string }, repositories: readonly ProjectRepository[], item: RecheckItemRow): Promise<RecheckFile[]> {
+/** The difference of a feature's files, with credentials masked, by repository. `hidden`: the repository keeps one of them from the agent, so it is not all of the difference. */
+async function differencesIn(env: RecheckReadEnv, { orgId, userId }: { orgId: string; userId: string }, repositories: readonly ProjectRepository[], item: RecheckItemRow): Promise<{ files: RecheckFile[]; hidden: boolean }> {
   const out: RecheckFile[] = []
+  let hidden = false
   for (const compared of item.commits) {
     const pairs = item.pairs.filter((p) => p.repositoryId === compared.repositoryId)
     if (pairs.length === 0 || compared.from === null) continue
@@ -196,10 +198,14 @@ async function differencesIn(env: RecheckReadEnv, { orgId, userId }: { orgId: st
     // BRN-4: the agent reads for a person what they may open themselves
     if (env.evidence.access && (await repositoryNotRead(env.evidence.access, { orgId, userId, repositoryId: repo.gitRepositoryId }))) throw new AgentJobTargetGone('no_access', 'no_repository')
     const ref: RepoRef = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }
-    const read = (which: typeof pairs) => readPairs(env.host(orgId, repo), ref, repo, { from: compared.from!, to: compared.to }, which.map(({ path, previousPath }) => ({ path, previousPath })))
+    const host = env.host(orgId, repo)
+    const read = (which: typeof pairs) => readPairs(host, ref, repo, { from: compared.from!, to: compared.to }, which.map(({ path, previousPath }) => ({ path, previousPath })))
     let changed: Difference[]
     try {
-      changed = differencesOf(await read(pairs.filter((p) => !p.other)), await read(pairs.filter((p) => p.other))).changed
+      const hides = (await env.evidence.hidden?.(host, ref, repo)) ?? (() => false)
+      const open = pairs.filter((p) => ![p.path, p.previousPath].some((path) => path !== null && hides(path)))
+      hidden ||= pairs.some((p) => !p.other && !open.includes(p))
+      changed = differencesOf(await read(open.filter((p) => !p.other)), await read(open.filter((p) => p.other))).changed
     } catch (err) {
       // a host that answers later is asked again; one that never will ends the job
       if (hostFailure(err, env.now()) === 'no') throw new AgentJobTargetGone('host_refused', 'no_repository')
@@ -208,7 +214,7 @@ async function differencesIn(env: RecheckReadEnv, { orgId, userId }: { orgId: st
     const mask = (line: string) => line[0]! + redactSecretsInText(line.slice(1))
     for (const { hunks, ...file } of changed) out.push({ repository: repo.fullName, ...file, hunks: hunks.map((h) => ({ from: h.from, lines: h.lines.map(mask) })) })
   }
-  return out
+  return { files: out, hidden }
 }
 
 /** A rule has to be judged when its evidence is other lines now or is in a file that changed, or when nothing says where it is in the code. */
@@ -250,19 +256,20 @@ export function featureRecheckKind(envOf: () => RecheckReadEnv | null): AgentJob
       const known = await knownRules(tx, item.documentId, rules)
       const repositories = await projectRepositories(tx, job.projectId, PROJECT_REPOSITORIES_MAX)
       const others = await titlesOfSameFiles(tx, item)
-      const context: RecheckContext = { itemId: item.id, document: { id: item.documentId, title: doc.title, markdown: doc.markdown, approved: doc.approved }, commits: item.commits, rules: [], known, files: [], cut: false }
+      const context: RecheckContext = { itemId: item.id, document: { id: item.documentId, title: doc.title, markdown: doc.markdown, approved: doc.approved }, commits: item.commits, rules: [], known, files: [], partly: null }
       return {
         prompt: '',
         context,
         noFiles: true,
         prepare: async () => {
-          context.files = await differencesIn(env, { orgId: job.orgId, userId: requestedBy }, repositories, item)
+          const { files, hidden } = await differencesIn(env, { orgId: job.orgId, userId: requestedBy }, repositories, item)
+          context.files = files
           context.rules = rules.map((rule) => {
             const { pieces } = known.get(rule.line)!
             return { rule, touched: isTouched(pieces, context.files), evidence: pieces.map(evidenceOf) }
           })
           const built = buildRecheckPrompt({ feature: { name: doc.name, title: doc.title }, rules: context.rules, files: context.files, others })
-          context.cut = built.cut || left > 0
+          context.partly = built.cut || left > 0 ? 'cut' : hidden ? 'hidden' : null
           return built.prompt
         },
       }
@@ -302,9 +309,9 @@ export function featureRecheckKind(envOf: () => RecheckReadEnv | null): AgentJob
           const run = before && (await readRecheck(tx, before.recheckId, { lock: true }))
           const item = run && (await itemOfJob(tx, job.id))
           if (!item || item.state !== 'reading') return
-          const whole = !c.cut && unsaid.rules === 0 && findings.every((f) => f.suggestionId !== null)
+          const whole = !c.partly && unsaid.rules === 0 && findings.every((f) => f.suggestionId !== null)
           // a repository that could not be compared stays where it was
-          await writeItem(tx, { ...item, state: 'done', error: c.cut ? 'cut' : error, findings, rights: { rules: right.length, sources: right.flatMap(sourcesOf) }, unsaid, settled: whole && item.reason === null }, at)
+          await writeItem(tx, { ...item, state: 'done', error: c.partly ?? error, findings, rights: { rules: right.length, sources: right.flatMap(sourcesOf) }, unsaid, settled: whole && item.reason === null }, at)
           if (whole) await writeCommits(tx, job.projectId, commitsOf({ ...item, commits: item.commits.filter((x) => !x.skipped) }), run!.lookedAt ?? at)
         },
         { name: 'specs.feature_rechecks.read' },

@@ -98,7 +98,8 @@ To have an agent look for rules that were missed, in code that did not change, t
 - A feature with more than 300 changed files is not compared; one look compares 2,000 files, and the features after
   that say so: the next look goes on with them.
 - The agent gets at most 1,000 rules and 200,000 characters of difference of a feature. When something was cut, the page
-  says so and the feature stays open.
+  says so and the feature stays open. The same when a file that changed is [hidden from the agent](../cloud/code-index.md#files-that-the-agent-does-not-read):
+  a person looks at that one.
 - The reading stops, with the reason, when the organisation's limit for the agent is reached, the AI connection fails, or
   the person who started it may not suggest in the project any more. A feature on which another agent job works waits for it.
 - Only the newest look of a project is kept.

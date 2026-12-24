@@ -55,7 +55,7 @@ export interface CheckedPiece {
 /** The lines that an answer names, by the piece that names them; those that are not in the code are left out. */
 export async function checkedPieces<P extends SecondLookCode>(env: Pick<SecondLookEnv, 'evidence'>, who: { orgId: string; projectId: string; userId: string }, repository: string, commit: string, pieces: readonly P[]): Promise<Map<P, CheckedPiece>> {
   const check = { ...env.evidence, budgetMs: LINES_BUDGET_MS }
-  const ask = (pieces: readonly SecondLookCode[]) => checkCodeSources(check, who, pieces.map((c) => ({ repository, path: c.path, lineFrom: c.from, lineTo: c.to, commit, quote: c.quote })))
+  const ask = (pieces: readonly SecondLookCode[]) => checkCodeSources(check, { ...who, byAgent: true }, pieces.map((c) => ({ repository, path: c.path, lineFrom: c.from, lineTo: c.to, commit, quote: c.quote })))
   const out = new Map<P, CheckedPiece>()
   const keep = (piece: P, outcome: CodeOutcome) => {
     if ('code' in outcome) out.set(piece, { path: outcome.code.path, from: outcome.code.lineFrom, to: outcome.code.lineTo, text: outcome.code.text })

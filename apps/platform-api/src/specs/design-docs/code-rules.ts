@@ -121,7 +121,7 @@ export async function keepContentReport(tx: OrgTx, workspaceId: string, report: 
 // ── the rules of a tree ─────────────────────────────────────────────────────
 
 /** The texts of the tree's rule files; one that is too large is left out, as on the runner. */
-async function ruleFilesIn(trees: TreeCache, host: GitHostClient, ref: RepoRef, tree: Pick<RepositoryTree, 'commitSha' | 'files'>, files: ReadonlyArray<{ path: string }>): Promise<RuleFile[]> {
+export async function ruleFilesIn(trees: TreeCache, host: GitHostClient, ref: RepoRef, tree: Pick<RepositoryTree, 'commitSha' | 'files'>, files: ReadonlyArray<{ path: string }>): Promise<RuleFile[]> {
   const out: RuleFile[] = []
   for (const path of ruleFilesOf(files.map((f) => f.path))) {
     const file = await knownBlob(host, ref, tree, path)

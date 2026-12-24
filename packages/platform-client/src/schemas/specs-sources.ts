@@ -165,6 +165,8 @@ export const REQUIREMENT_SOURCE_PROBLEMS = [
   'commit_not_found',
   /** The repository has no such file at that commit. */
   'file_not_found',
+  /** The repository's `.nexgileignore` keeps the file from the agent that named it. */
+  'file_hidden',
   /** The file is larger than the server compares. */
   'file_too_large',
   /** The file has fewer lines (`details.lines`: how many). */

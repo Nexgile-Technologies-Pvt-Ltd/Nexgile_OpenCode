@@ -123,7 +123,7 @@ export async function sidesWithTests(env: CodeCheckEnv, input: { orgId: string; 
   if (tests.length === 0) return [...sides]
   const wrong = tests.filter((t) => t.at === null)
   if (wrong.length > 0) throw new SidesRefused(wrong.map((t) => ({ index: t.index, problem: 'file_not_found' })))
-  const outcomes = await checkCodeSources(env, input, tests.map((t) => ({ ...t.at!, quote: t.side.quote })))
+  const outcomes = await checkCodeSources(env, { ...input, byAgent: true }, tests.map((t) => ({ ...t.at!, quote: t.side.quote })))
   const refused = outcomes.flatMap((o, i) => ('refused' in o ? [{ index: tests[i]!.index, ...o.refused }] : []))
   if (refused.length > 0) throw new SidesRefused(refused)
   const out = [...sides]

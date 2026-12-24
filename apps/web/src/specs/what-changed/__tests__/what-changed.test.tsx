@@ -119,6 +119,9 @@ describe('one feature', () => {
     expect(html).toContain('data-recheck-settle')
     // who only reads has no button
     expect(view({ mayLook: false, recheck: recheck({ items: [changed()] }) })).not.toContain('<button')
+    // a file that the repository hides from the agent is another reason than too much code
+    const hidden = textOf(view({ recheck: recheck({ state: 'done', endedAt: T0, items: [changed({ state: 'done', error: 'hidden' })] }) }))
+    expect([hidden.includes(en('specs.whatChanged.hidden')), hidden.includes(en('specs.whatChanged.cut'))]).toEqual([true, false])
   })
   test('a repository that was left out, and a job that failed, say why', () => {
     const text = textOf(view({ recheck: recheck({ items: [changed({ reason: 'access_refused' }), changed({ state: 'failed', error: 'timeout' })] }) }))

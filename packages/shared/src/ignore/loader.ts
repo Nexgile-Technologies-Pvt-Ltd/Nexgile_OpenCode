@@ -5,7 +5,7 @@
  * and file mentions.
  */
 
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { CONFIG_DIR } from '../config/paths.ts';
@@ -15,6 +15,7 @@ import {
   NEXGILE_PROJECT_DIR_NAME,
   resolveNexgileProjectRoot,
 } from '../nexgile-project/paths.ts';
+import { forgetIgnoreFile, readIgnoreFileCached } from './files.ts';
 import { AgentIgnoreChecker, type AgentIgnoreSnapshot, type IgnoreSourceSnapshot } from './checker.ts';
 import type { AgentReadScope } from './scope.ts';
 import type { AgentIgnoreSettings, AgentIgnoreSettingsView } from './settings.ts';
@@ -46,35 +47,7 @@ export const WORKSPACE_INTERNAL_ENTRIES: readonly string[] = [
 /** Top-level project folders only a pattern naming them can ignore. */
 export const PROTECTED_PROJECT_NAMES: readonly string[] = [NEXGILE_PROJECT_DIR_NAME, '.agents'];
 
-interface CachedFile {
-  mtimeMs: number;
-  size: number;
-  content: string | null;
-}
-
-const fileCache = new Map<string, CachedFile>();
-
-/** Read a file through an mtime/size cache. Missing or unreadable files read as null. */
-export function readIgnoreFileCached(path: string): string | null {
-  let stat: ReturnType<typeof statSync>;
-  try {
-    stat = statSync(path);
-  } catch {
-    fileCache.delete(path);
-    return null;
-  }
-  if (!stat.isFile()) return null;
-  const cached = fileCache.get(path);
-  if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) return cached.content;
-  let content: string | null;
-  try {
-    content = readFileSync(path, 'utf-8');
-  } catch {
-    content = null;
-  }
-  fileCache.set(path, { mtimeMs: stat.mtimeMs, size: stat.size, content });
-  return content;
-}
+export { readIgnoreFileCached };
 
 let settingsCache: { key: string; settings: AgentIgnoreSettings } | null = null;
 
@@ -151,6 +124,7 @@ export function buildAgentIgnoreSnapshot(input: AgentIgnoreInput): AgentIgnoreSn
   return {
     projectRoot,
     sources,
+    below: [...settings.files],
     exemptRoots,
     internalPaths,
     protectedNames: [...PROTECTED_PROJECT_NAMES],
@@ -178,19 +152,51 @@ export function getAgentIgnoreChecker(input: AgentIgnoreInput): AgentIgnoreCheck
   return checker;
 }
 
+/** How deep below a project folder its repositories are looked for (GitLab has groups in groups), and in how many folders. */
+const REPOSITORY_DEPTH = 5;
+const REPOSITORY_FOLDERS = 500;
+
+/**
+ * The repositories in a project folder that is none itself, as every hosted workspace has them (`<owner>/<name>`):
+ * their folders, relative and with forward slashes. Hidden folders are not entered.
+ */
+export function repositoriesBelow(projectRoot: string): string[] {
+  if (existsSync(join(projectRoot, '.git'))) return [];
+  const found: string[] = [];
+  const queue: Array<{ rel: string; depth: number }> = [{ rel: '', depth: 0 }];
+  for (let looked = 0; queue.length > 0 && looked < REPOSITORY_FOLDERS; looked++) {
+    const { rel, depth } = queue.shift()!;
+    let names: string[];
+    try {
+      names = readdirSync(join(projectRoot, rel), { withFileTypes: true }).flatMap((e) => (e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules' ? [e.name] : []));
+    } catch {
+      continue;
+    }
+    for (const name of names.sort()) {
+      const folder = rel ? `${rel}/${name}` : name;
+      if (existsSync(join(projectRoot, folder, '.git'))) found.push(folder);
+      else if (depth + 1 < REPOSITORY_DEPTH) queue.push({ rel: folder, depth: depth + 1 });
+    }
+  }
+  return found;
+}
+
 /**
  * A reminder for the model listing the ignore patterns, or null when no
  * ignore file has patterns. Sent with each turn so the model avoids the files
- * (the tools block them too).
+ * (the tools block them too). The ignore files of the repositories below the
+ * project root are listed too; those in deeper folders are not looked for, and
+ * the tools block what they name.
  */
 export function buildAgentIgnoreReminder(checker: AgentIgnoreChecker): string | null {
   if (!checker.hasRules) return null;
-  const described = checker.describe();
+  const below = checker.snapshot.below ?? [];
+  const described = checker.describe(undefined, below.length > 0 ? repositoriesBelow(checker.projectRoot) : []);
   if (described.length === 0) return null;
   const lines = described.map(({ label, patterns }) => `- ${label}: ${patterns.map((p) => `\`${p}\``).join(', ')}`);
   return [
     '<system-reminder>',
-    `Agent ignore files are active for ${toDisplayPath(checker.projectRoot)} (gitignore syntax, relative to that folder). Do not read, search, list, edit or reference files matching these patterns, and do not try to reach them through the shell; tool calls on them are blocked:`,
+    `Agent ignore files are active for ${toDisplayPath(checker.projectRoot)} (gitignore syntax, relative to the folder of each file). Do not read, search, list, edit or reference files matching these patterns, and do not try to reach them through the shell; tool calls on them are blocked:`,
     ...lines,
     '</system-reminder>',
   ].join('\n');
@@ -214,5 +220,5 @@ export function writeGlobalIgnoreFile(content: string): void {
   mkdirSync(dirname(path), { recursive: true });
   const text = content.length > 0 && !content.endsWith('\n') ? `${content}\n` : content;
   writeFileSync(path, text, 'utf-8');
-  fileCache.delete(path);
+  forgetIgnoreFile(path);
 }

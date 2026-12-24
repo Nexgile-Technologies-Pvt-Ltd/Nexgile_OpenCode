@@ -12,7 +12,7 @@ const eventsOf = (deps: AppDeps): SpecsEventContext => ({ audit: deps.auditSink,
 
 const lookEnv = (deps: AppDeps): ForkLookEnv => ({ ...coverageEnv(deps), events: eventsOf(deps), forksEnabled: (orgId) => deps.flags.isEnabled(PRODUCT_FORKS_FLAG, { orgId }) })
 
-export const forkReadEnv = (deps: AppDeps): ForkReadEnv => ({ ...coverageEnv(deps), events: eventsOf(deps), access: codeCheckEnv(deps).access, flagEnabled: (key, who) => deps.flags.isEnabled(key, who) })
+export const forkReadEnv = (deps: AppDeps): ForkReadEnv => ({ ...coverageEnv(deps), events: eventsOf(deps), access: codeCheckEnv(deps).access, hidden: codeCheckEnv(deps).hidden, flagEnabled: (key, who) => deps.flags.isEnabled(key, who) })
 
 /** The look at the code of the forks and the start of the reading (worker role). */
 export function registerProductForkJobs(registry: JobRegistry, deps: AppDeps): void {

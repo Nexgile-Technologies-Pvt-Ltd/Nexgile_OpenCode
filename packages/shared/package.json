@@ -363,6 +363,7 @@
     "./extensions/policy": "./src/extensions/policy.ts",
     "./extensions/vscode-extensions": "./src/extensions/vscode-extensions.ts",
     "./ignore": "./src/ignore/index.ts",
+    "./ignore/matcher": "./src/ignore/matcher.ts",
     "./agent-hooks": "./src/agent-hooks/index.ts",
     "./hooks": "./src/hooks/index.ts",
     "./file-events": "./src/file-events/index.ts",

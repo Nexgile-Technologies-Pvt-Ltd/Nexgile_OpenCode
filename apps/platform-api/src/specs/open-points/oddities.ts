@@ -68,7 +68,7 @@ export class PlacesRefused extends ApiError {
 const NO_LINES: readonly RequirementSourceProblem[] = ['no_text', 'file_too_large']
 
 /** The files as they are now, read with the person's rights. The same place twice is one. Asks the host: never inside a transaction that writes. */
-export async function readPlaces(env: OdditiesEnv, who: { orgId: string; projectId: string; userId: string }, named: readonly OpenPointCodeBody[]): Promise<OddityPlace[]> {
+export async function readPlaces(env: OdditiesEnv, who: { orgId: string; projectId: string; userId: string; byAgent?: boolean }, named: readonly OpenPointCodeBody[]): Promise<OddityPlace[]> {
   if (named.length === 0) return []
   if (!env.code) throw new Error('oddities: nothing reads the files that were named')
   const wanted = new Map<string, { c: OpenPointCodeBody; index: number }>()

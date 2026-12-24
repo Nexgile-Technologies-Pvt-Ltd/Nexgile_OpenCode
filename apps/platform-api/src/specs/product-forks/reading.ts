@@ -27,7 +27,7 @@ import { projectRepositories, unreadable, type CoverageEnv } from '../design-doc
 import type { ProjectRepository } from '../design-docs/code-rules.ts'
 import { differencesWith } from '../feature-rechecks/differences.ts'
 import { reasonOfRefusal } from '../feature-updates.ts'
-import { hostFailure } from '../rule-evidence/check.ts'
+import { hostFailure, type CodeCheckEnv } from '../rule-evidence/check.ts'
 import { nearestFolder, type ReadPair, type StoredPair, type StoredSide } from './cells.ts'
 import { PRODUCT_FORKS_FLAG, said, type ForkEvents } from './events.ts'
 import { pairReader, sideAt } from './look.ts'
@@ -41,6 +41,8 @@ export interface ForkReadEnv extends CoverageEnv, ForkEvents {
   flagEnabled: (key: typeof PRODUCT_FORKS_FLAG, who: { orgId: string; userId?: string }) => boolean
   /** BRN-4: what a person may open on the Git hosts themselves. */
   access: PersonAccessDeps | null
+  /** What a repository's `.nexgileignore` keeps from the agent. */
+  hidden?: CodeCheckEnv['hidden']
 }
 
 const IN_TX = createJobQueue(
@@ -161,10 +163,13 @@ async function readDifferences(env: ForkReadEnv, { orgId, userId }: { orgId: str
     // BRN-4: the agent reads for a person what they may open themselves
     if (env.access && (await repositoryNotRead(env.access, { orgId, userId, repositoryId: repo.gitRepositoryId }))) throw new AgentJobTargetGone('no_access', 'no_repository')
   }
-  const read = pairReader(sideAt(env, orgId, repositories.base, comparison.baseCommit!), sideAt(env, orgId, repositories.fork, comparison.forkCommit!))
+  const [base, fork] = [sideAt(env, orgId, repositories.base, comparison.baseCommit!), sideAt(env, orgId, repositories.fork, comparison.forkCommit!)]
+  const read = pairReader(base, fork)
   let pairs: Awaited<ReturnType<typeof read>>
   try {
-    pairs = await read(cell.pairs)
+    const [hidesBase, hidesFork] = [await env.hidden?.(base.host, base.ref, base.repo), await env.hidden?.(fork.host, fork.ref, fork.repo)]
+    // what is hidden differs too: it counts as not read (`cut`)
+    pairs = await read(cell.pairs.filter((p) => !(p.base !== null && hidesBase?.(p.base)) && !(p.fork !== null && hidesFork?.(p.fork))))
   } catch (err) {
     // a host that answers later is asked again; one that never will ends the job
     if (hostFailure(err, env.now()) === 'no') throw new AgentJobTargetGone('host_refused', 'no_repository')

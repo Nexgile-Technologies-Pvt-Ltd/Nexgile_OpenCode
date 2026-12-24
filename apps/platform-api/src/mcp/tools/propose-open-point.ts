@@ -98,7 +98,7 @@ export const proposeOpenPointTool = defineSpecsTool('propose_open_point', async 
   const sides = await refusingSides(input.sides ?? [], () => sidesWithTests(codeCheckEnv(deps.app), { orgId: org.id, projectId, userId: ctx.principal.userId }, input.sides ?? []))
   if (sides === 'silent') throw new McpToolFailure('unavailable', 'Nothing was written: the host of the repository did not answer, so the lines of the test could not be compared with the file. Try again later, or name the difference in your answer.')
   const code = input.code ?? []
-  const places = await readPlaces(env, { orgId: org.id, projectId, userId: ctx.principal.userId }, code).catch((err: unknown) => {
+  const places = await readPlaces(env, { orgId: org.id, projectId, userId: ctx.principal.userId, byAgent: true }, code).catch((err: unknown) => {
     if (err instanceof PlacesRefused) throw new McpToolFailure('source_refused', `${placesRefusedText(code, err.refused)}\nRead the file again and copy the lines as they are, or leave the place out; then call again.`, { places: err.refused.map((r) => ({ index: r.index, problem: r.problem })) })
     throw err
   })

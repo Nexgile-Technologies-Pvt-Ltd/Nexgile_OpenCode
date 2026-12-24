@@ -23,6 +23,7 @@ import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } f
 import { ApiError } from '../../../http/errors.ts'
 import { JobRegistry, RetryJobAt, type JobContext } from '../../../jobs/registry.ts'
 import { GitHubRateLimitError, GitHubRequestError } from '../../../modules/git/github/client.ts'
+import { hiddenBy } from '../../design-docs/agent-ignore.ts'
 import { InMemoryGitHostClient } from '../../repo-sync/__tests__/memory-host.ts'
 import { codeSource, insertSources, type InsertedSource } from '../../requirement-sources.ts'
 import { createProjectDoc } from '../../project-docs.ts'
@@ -242,6 +243,22 @@ describe('evidence that is wrong is refused, with what is right', () => {
     const other = await w.t.db.withOrg(A, async (tx) => (await createProject(tx, sctx, { userId: owner.userId, source: 'person' }, { name: 'Empty', key: 'RCX', description: '', visibility: 'private' })).id, { userId: owner.userId })
     expect((await check([piece(), piece({ repository: ALPHA })], {}, other)).map(short)).toEqual(['repository_not_connected', 'repository_not_connected'])
     expect(hosts[ALPHA]!.fileReads).toEqual([])
+  })
+})
+
+describe('a file that the repository hides from the agent (#1262)', () => {
+  const byAgent = (named: NamedCode[], over: Partial<CodeCheckEnv> = {}) => checkCodeSources({ ...env, ...over }, { orgId: A, projectId, userId: owner.userId, byAgent: true }, named)
+
+  test('an agent learns nothing of it, not even whether its words are right; a person may name it', async () => {
+    const hidden = { hidden: async () => hiddenBy([{ path: 'src/.nexgileignore', text: 'refund.ts\n' }]) }
+    for (const over of [{}, { quote: null }, { quote: 'nothing like this' }, { lineFrom: 400, lineTo: 400 }]) expect((await byAgent([piece(over)], hidden))[0]).toEqual({ refused: { problem: 'file_hidden' } })
+    expect((await byAgent([piece({ repository: BETA, path: 'cobol/REFUND.cbl', lineFrom: 1, lineTo: 1, quote: null })], hidden)).map(short)).toEqual(['checked'])
+    expect((await check([piece()], hidden)).map(short)).toEqual(['checked'])
+  })
+
+  test('while nobody can say what is hidden, only what the agent wrote is kept', async () => {
+    const [o] = await byAgent([piece()], { hidden: () => Promise.reject(down(500)) })
+    expect(o).toMatchObject({ later: 'backoff', code: { state: 'unchecked', text: piece().quote } })
   })
 })
 

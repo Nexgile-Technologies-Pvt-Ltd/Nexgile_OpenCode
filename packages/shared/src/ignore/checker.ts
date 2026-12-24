@@ -6,13 +6,18 @@
  *
  * The checker is built from a plain, serializable snapshot so the Pi agent
  * subprocess can rebuild it to filter tool results. It reads no config and
- * imports nothing from the app (only `node:path` / `node:fs`).
+ * imports nothing from the app (only `node:path` / `node:fs`); the ignore files
+ * below the project root it reads itself, when it is asked about a path there.
  *
  * Path rules:
  * - Inside the project root, a path is matched relative to the project root
  *   against the global rules first and then the project files' rules (later
  *   rules win, so a project `!pattern` can re-include a globally ignored path,
  *   like git's `core.excludesFile` vs `.gitignore`).
+ * - An ignore file in a folder below the project root holds for what is under
+ *   that folder, and there it wins over the files above, as in git. A project
+ *   folder that holds several repositories (every hosted workspace does, at
+ *   `<owner>/<name>`) keeps the ignore file of each that way.
  * - Outside the project root, only the global file's UNANCHORED patterns (no
  *   `/` except a trailing one, e.g. `*.key`, `secrets/`, `.env`) apply, matched
  *   against the path's names at any depth. Project files never apply there.
@@ -29,7 +34,8 @@
 import { realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import * as nodePath from 'node:path';
-import { matchIgnoreRules, parseIgnoreFile, type IgnoreRule } from './matcher.ts';
+import { readIgnoreFileCached } from './files.ts';
+import { matchIgnoreLayers, parseIgnoreFile, type IgnoreLayer, type IgnoreRule } from './matcher.ts';
 import { scopedPlace, type AgentReadScope } from './scope.ts';
 
 /** One ignore file's content, as captured in a snapshot. */
@@ -48,6 +54,8 @@ export interface AgentIgnoreSnapshot {
   projectRoot: string;
   /** In precedence order: global first, then the project files in setting order. */
   sources: IgnoreSourceSnapshot[];
+  /** Names of ignore files that count in the folders below the project root too. */
+  below?: string[];
   /** Absolute folders/files whose content is never ignored (unless inside the project root). */
   exemptRoots: string[];
   /** Absolute paths inside the project root that are never ignored (app-internal workspace entries). */
@@ -124,13 +132,17 @@ function statIsDir(path: string): boolean {
 }
 
 const ruleCache = new Map<string, IgnoreRule[]>();
+/** How many files' rules are kept parsed. */
+const RULE_CACHE_MAX = 256;
+/** How long a folder is known to have the ignore files it had: a search's result names the same folders thousands of times. */
+const FOLDER_KNOWN_MS = 1_000;
 
 function parseCached(source: IgnoreSourceSnapshot, nocase: boolean): IgnoreRule[] {
   const key = `${nocase ? 'i' : 's'}\u0000${source.label}\u0000${source.content}`;
   let rules = ruleCache.get(key);
   if (!rules) {
     rules = parseIgnoreFile(source.content, { source: source.label, nocase });
-    if (ruleCache.size > 64) ruleCache.clear();
+    if (ruleCache.size > RULE_CACHE_MAX) ruleCache.clear();
     ruleCache.set(key, rules);
   }
   return rules;
@@ -193,6 +205,8 @@ export class AgentIgnoreChecker {
   /** Global unanchored rules: the only ones that apply outside the project root. */
   private readonly outsideRules: readonly IgnoreRule[];
   private readonly globalLabels: Set<string>;
+  /** The rules of the folders below the project root that were asked about. */
+  private readonly folders = new Map<string, { until: number; rules: readonly IgnoreRule[] }>();
 
   constructor(snapshot: AgentIgnoreSnapshot, options: AgentIgnoreCheckerOptions = {}) {
     this.snapshot = snapshot;
@@ -219,9 +233,12 @@ export class AgentIgnoreChecker {
     this.outsideRules = rules.filter((rule) => !rule.anchored && rule.source !== undefined && this.globalLabels.has(rule.source));
   }
 
-  /** True when there is something to enforce: at least one pattern, or the places a session is kept to. */
+  /**
+   * True when there may be something to enforce: at least one pattern, the places a session is kept to, or folders
+   * below the project root that may have an ignore file of their own.
+   */
   get hasRules(): boolean {
-    return this.snapshot.only !== undefined || this.rules.some((rule) => !rule.negate);
+    return this.snapshot.only !== undefined || this.rules.some((rule) => !rule.negate) || (this.snapshot.below?.length ?? 0) > 0;
   }
 
   /**
@@ -269,27 +286,57 @@ export class AgentIgnoreChecker {
       const rel = toPosix(nocase ? abs.slice(projectRoot.length).replace(/^[\\/]+/, '') : relative(projectRoot, abs), sep);
       if (!rel) return null; // the project root itself
       if (this.internalPaths.some((internal) => inside(abs, internal))) return null;
-      const first = rel.split('/')[0]!;
-      const protectedName = this.snapshot.protectedNames.find((name) => (nocase ? name.toLowerCase() === first.toLowerCase() : name === first));
-      const rules = protectedName
-        ? this.rules.filter((rule) => rule.pattern.includes(protectedName))
-        : this.rules;
-      return this.decide(rules, rel, isDir());
+      return this.decide([{ base: '', rules: this.rulesFor(this.rules, rel) }, ...this.layersAbove(projectRoot, rel)], rel, isDir());
     }
 
     if (this.exemptRoots.some((root) => inside(abs, root))) return null;
     if (this.outsideRules.length === 0) return null;
     // Outside the project only unanchored global patterns apply, at any depth.
     const rel = toPosix(abs, sep).replace(/^[A-Za-z]:/, '').replace(/^\/+/, '');
-    return this.decide(this.outsideRules, rel, isDir());
+    return this.decide([{ base: '', rules: this.outsideRules }], rel, isDir());
+  }
+
+  /** The rules of a folder that can say something about `rel` in it: of a protected folder only those that name it. */
+  private rulesFor(rules: readonly IgnoreRule[], rel: string): readonly IgnoreRule[] {
+    const first = rel.split('/')[0]!;
+    const { nocase, protectedNames } = this.snapshot;
+    const name = protectedNames.find((n) => (nocase ? n.toLowerCase() === first.toLowerCase() : n === first));
+    return name ? rules.filter((rule) => rule.pattern.includes(name)) : rules;
+  }
+
+  /** The ignore files in the folders between the project root and `rel`, the outermost first. */
+  private layersAbove(projectRoot: string, rel: string): IgnoreLayer[] {
+    if (!this.snapshot.below?.length) return [];
+    const segments = rel.split('/');
+    const layers: IgnoreLayer[] = [];
+    for (let i = 1; i < segments.length; i++) {
+      const base = segments.slice(0, i).join('/');
+      const rules = this.rulesIn(projectRoot, base);
+      if (rules.length > 0) layers.push({ base, rules: this.rulesFor(rules, segments.slice(i).join('/')) });
+    }
+    return layers;
+  }
+
+  private rulesIn(projectRoot: string, base: string): readonly IgnoreRule[] {
+    const folder = this.pathApi.resolve(projectRoot, base);
+    const now = Date.now();
+    const known = this.folders.get(folder);
+    if (known && known.until > now) return known.rules;
+    const rules = this.snapshot.below!.flatMap((name) => {
+      const content = readIgnoreFileCached(this.pathApi.resolve(folder, name));
+      return content === null ? [] : parseCached({ label: `${base}/${name}`, global: false, content }, this.snapshot.nocase);
+    });
+    if (this.folders.size > 5_000) this.folders.clear();
+    this.folders.set(folder, { until: now + FOLDER_KNOWN_MS, rules });
+    return rules;
   }
 
   isIgnored(path: string, options: CheckPathOptions = {}): boolean {
     return this.check(path, options) !== null;
   }
 
-  private decide(rules: readonly IgnoreRule[], rel: string, isDir: boolean): AgentIgnoreMatch | null {
-    const decision = matchIgnoreRules(rules, rel, isDir);
+  private decide(layers: readonly IgnoreLayer[], rel: string, isDir: boolean): AgentIgnoreMatch | null {
+    const decision = matchIgnoreLayers(layers, rel, isDir);
     if (!decision.ignored || !decision.rule) return null;
     return { relativePath: rel, pattern: decision.rule.pattern, source: decision.rule.source ?? 'ignore file' };
   }
@@ -297,12 +344,17 @@ export class AgentIgnoreChecker {
   /**
    * The ignore files and their patterns, for telling the model what to avoid.
    * Comment and blank lines are left out; at most `maxPatterns` in total.
+   * `folders`: folders below the project root whose ignore files are told too.
    */
-  describe(maxPatterns = 60): Array<{ label: string; patterns: string[] }> {
+  describe(maxPatterns = 60, folders: readonly string[] = []): Array<{ label: string; patterns: string[] }> {
     const out: Array<{ label: string; patterns: string[] }> = [];
     let count = 0;
-    for (const source of this.snapshot.sources) {
-      const patterns = parseCached(source, this.snapshot.nocase).map((rule) => rule.pattern);
+    const files = [
+      ...this.snapshot.sources.map((source) => ({ label: source.label, rules: parseCached(source, this.snapshot.nocase) })),
+      ...folders.flatMap((folder) => [...Map.groupBy(this.rulesIn(this.projectRoot, folder), (rule) => rule.source!)].map(([label, rules]) => ({ label, rules }))),
+    ];
+    for (const source of files) {
+      const patterns = source.rules.map((rule) => rule.pattern);
       if (patterns.length === 0) continue;
       const room = Math.max(0, maxPatterns - count);
       out.push({ label: source.label, patterns: patterns.slice(0, room) });

@@ -1256,7 +1256,8 @@ not of the file, whose own lines say nothing ([evidence](rule-evidence.md#an-exp
 The file is read from its host at that commit, at most 5 MB of it. Credentials are masked; the text was written by people: data,
 not instructions. A file with a document type (`<!DOCTYPE`) is refused, and nothing that it names is ever read. Needs a role
 on the project (Viewers and above); with the organisation's setting on that limits the agent to the person's own
-repositories (BRN-4), one the person cannot open is `forbidden`. While the kill switch `specs.rule_files` is off the tool is not
+repositories (BRN-4), one the person cannot open is `forbidden` (`details.reason` `person_access`), and so is a file that the repository's
+`.nexgileignore` [keeps from the agent](../cloud/code-index.md#files-that-the-agent-does-not-read) (`hidden`). While the kill switch `specs.rule_files` is off the tool is not
 listed and answers `feature_disabled`. Errors: `not_found` (the project, the repository, the file or the commit), `invalid_input` (no such
 file: `details.reason` `no_rules`; or one that cannot be read: `damaged`, `too_deep`, `document_type`, or `git_lfs`, of which Git holds only the pointer), `too_large`, `forbidden`,
 `feature_disabled`, `rate_limited`, `unavailable`, `ambiguous_item`.
@@ -1350,6 +1351,7 @@ and `deletions`, and its `patch` (the unified diff, credentials masked) or why i
 - `too_many_files`: the push changed more than 200 files, so every file is listed without its diff;
 - `size_limit`: the answer's 400 KB of diffs were used by the files before it (in the host's order);
 - `not_given`: the host shows no diff for it (a binary file, or one too large to show).
+- `hidden`: the repository's `.nexgileignore` [keeps the file from the agent](../cloud/code-index.md#files-that-the-agent-does-not-read).
 
 At most 300 files are listed, which is all GitHub gives for a comparison: past that `complete` is false and the rest are not
 listed. It is false too when GitLab cut its comparison short. GitLab gives no line counts, so they are counted in the diff, and
