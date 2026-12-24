@@ -62,3 +62,20 @@ export function applyPendingInputEvent(state: PendingInputs, event: SessionEvent
   }
   return state
 }
+
+/** What a chat waits for: the person's approval, or an answer (a question, a server's form, a sign-in). */
+export type WaitingFor = 'approval' | 'input'
+
+/** Everything that can stand in a chat's message box until the person answers. */
+export interface WaitingAsks {
+  permissions: ReadonlyMap<string, readonly unknown[]>
+  credentials: ReadonlyMap<string, readonly unknown[]>
+  questions: Readonly<Record<string, readonly unknown[]>>
+  elicitations: Readonly<Record<string, readonly unknown[]>>
+}
+
+export function waitingFor(sessionId: string, asks: WaitingAsks): WaitingFor | null {
+  if (asks.permissions.get(sessionId)?.length) return 'approval'
+  if (asks.credentials.get(sessionId)?.length || asks.questions[sessionId]?.length || asks.elicitations[sessionId]?.length) return 'input'
+  return null
+}

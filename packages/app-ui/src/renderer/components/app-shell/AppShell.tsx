@@ -121,6 +121,7 @@ import { StatusBar, STATUS_BAR_HEIGHT } from "./StatusBar"
 import { SessionFilterMenu } from "./SessionFilterMenu"
 import { ShellResizeHandle } from "./ShellResizeHandle"
 import { useSession } from "@/hooks/useSession"
+import { useWaitingFor } from "@/hooks/useWaitingFor"
 import { useTerminalListSync } from "@/hooks/useTerminalListSync"
 import { useChannelAvailable } from "@/hooks/useChannelAvailable"
 import { useBrowserPaneSync } from "@/hooks/useBrowserPaneSync"
@@ -310,7 +311,6 @@ function AppShellContent({
     onReset,
     onSendMessage,
     openNewChat,
-    pendingPermissions,
   } = contextValue
 
   const { t } = useTranslation()
@@ -1515,9 +1515,8 @@ function AppShellContent({
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
   const setSessionMetaMap = useSetAtom(sessionMetaMapAtom)
 
-  const hasPendingPrompt = React.useCallback((sessionId: string) => {
-    return (pendingPermissions.get(sessionId)?.length ?? 0) > 0
-  }, [pendingPermissions])
+  const waitingFor = useWaitingFor(contextValue)
+  const hasPendingPrompt = React.useCallback((sessionId: string) => waitingFor(sessionId) !== null, [waitingFor])
 
   // Workspace-level unread indicators (needed for workspace selectors across all workspaces)
   const [workspaceUnreadMap, setWorkspaceUnreadMap] = useState<Record<string, boolean>>({})

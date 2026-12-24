@@ -3,11 +3,12 @@ import { agentStateOf, displayPath, languageName } from '../status-bar-state'
 
 describe('agentStateOf', () => {
   it('puts a pending approval first, then working, then a failed turn', () => {
-    expect(agentStateOf({ isProcessing: true }, true)).toBe('attention')
-    expect(agentStateOf({ isProcessing: true, lastMessageRole: 'error' }, false)).toBe('working')
-    expect(agentStateOf({ lastMessageRole: 'error' }, false)).toBe('error')
-    expect(agentStateOf({ lastMessageRole: 'assistant' }, false)).toBe('idle')
-    expect(agentStateOf(undefined, false)).toBe('idle')
+    expect(agentStateOf({ isProcessing: true }, 'approval')).toBe('approval')
+    expect(agentStateOf({ isProcessing: true }, 'input')).toBe('input')
+    expect(agentStateOf({ isProcessing: true, lastMessageRole: 'error' }, null)).toBe('working')
+    expect(agentStateOf({ lastMessageRole: 'error' }, null)).toBe('error')
+    expect(agentStateOf({ lastMessageRole: 'assistant' }, null)).toBe('idle')
+    expect(agentStateOf(undefined, null)).toBe('idle')
   })
 })
 

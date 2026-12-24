@@ -22,6 +22,7 @@ import { editorPositionAtom, toggleEditorPositionAtom } from '@/atoms/layout'
 import { TITLE_BAR_HEIGHT } from '../../../shared/window-chrome'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { AppShellProvider, useAppShellContext } from '@/context/AppShellContext'
+import { useWaitingFor } from '@/hooks/useWaitingFor'
 import { PanelRightEdgeProvider } from '@/context/PanelEdgeContext'
 import { HEADER_HIDE_BELOW, PanelHeaderOverflowMenu, PanelHeaderRow } from '@/components/app-shell/PanelHeaderRow'
 import ChatPage from '@/pages/ChatPage'
@@ -77,11 +78,11 @@ const STATUS_DOT: Record<ChatTabStatus, string> = {
 function TabLabel({ tab }: { tab: WorkbenchTab }) {
   const { t } = useTranslation()
   const metaMap = useAtomValue(sessionMetaMapAtom)
-  const { pendingPermissions } = useAppShellContext()
+  const waitingFor = useWaitingFor(useAppShellContext())
   useFileModelsVersion()
   if (tab.kind === 'chat') {
     const meta = tab.sessionId ? metaMap.get(tab.sessionId) : undefined
-    const status = chatTabStatus(meta, (pendingPermissions.get(tab.sessionId ?? '')?.length ?? 0) > 0)
+    const status = chatTabStatus(meta, waitingFor(tab.sessionId ?? '') !== null)
     const title = meta ? getSessionTitle(meta as Parameters<typeof getSessionTitle>[0]) : t('workbench.chat')
     return (
       <>

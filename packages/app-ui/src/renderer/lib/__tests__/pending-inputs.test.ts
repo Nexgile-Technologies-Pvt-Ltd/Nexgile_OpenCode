@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { PermissionRequest, SessionEvent } from '@nexgile/shared/protocol'
-import { applyPendingInputEvent, emptyPendingInputs, inputsFromSessions } from '../pending-inputs'
+import { applyPendingInputEvent, emptyPendingInputs, inputsFromSessions, waitingFor } from '../pending-inputs'
 
 const request = (requestId: string, sessionId = 'child'): PermissionRequest => ({ requestId, sessionId, toolName: 'Write', type: 'file_write', description: requestId })
 const asks = ['source', 'test'].map(id => ({ type: 'permission_request', sessionId: 'child', request: request(id) }) as SessionEvent)
@@ -50,5 +50,17 @@ describe('pending approval recovery', () => {
     expect(answered.elicitations.child?.map(r => r.requestId)).toEqual(['two', 'four'])
     const stopped = applyPendingInputEvent(answered, { type: 'interrupted', sessionId: 'child' } as SessionEvent)
     expect(Object.keys(stopped.elicitations)).toEqual(['other'])
+  })
+})
+
+describe('what a chat waits for', () => {
+  const none = { permissions: new Map(), credentials: new Map(), questions: {}, elicitations: {} }
+  test('an approval comes before an answer, and a question, a form and a sign-in all wait for one', () => {
+    expect(waitingFor('a', none)).toBeNull()
+    expect(waitingFor('a', { ...none, questions: { a: [{}] } })).toBe('input')
+    expect(waitingFor('a', { ...none, elicitations: { a: [{}] } })).toBe('input')
+    expect(waitingFor('a', { ...none, credentials: new Map([['a', [{}]]]) })).toBe('input')
+    expect(waitingFor('a', { ...none, questions: { a: [{}] }, permissions: new Map([['a', [{}]]]) })).toBe('approval')
+    expect(waitingFor('b', { ...none, questions: { a: [{}] }, permissions: new Map([['b', []]]) })).toBeNull()
   })
 })

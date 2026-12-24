@@ -24,6 +24,7 @@ import { cn } from '@/lib/utils'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { workbenchOpenAtom, openFileInWorkbench, showWorkbenchSideView } from '@/atoms/workbench'
 import { useAppShellContext } from '@/context/AppShellContext'
+import { useWaitingFor } from '@/hooks/useWaitingFor'
 import { useEditorStatus } from '@/lib/editor-status'
 import { useExtensionWorkspaceFolder } from '@/lib/extensions'
 import { useOptionalActionRegistry } from '@/actions'
@@ -123,17 +124,20 @@ export function StatusBar({ sessionId, onToggleSourceControl }: StatusBarProps) 
   const { t } = useTranslation()
   const metaMap = useAtomValue(sessionMetaMapAtom)
   const workbenchOpen = useAtomValue(workbenchOpenAtom)
-  const { pendingPermissions } = useAppShellContext()
+  const waitingFor = useWaitingFor(useAppShellContext())
   const { activeFile } = useEditorStatus()
 
   const meta = sessionId ? metaMap.get(sessionId) : undefined
   const workingDirectory = meta?.workingDirectory
   useExtensionWorkspaceFolder(workingDirectory)
-  const agent = sessionId ? agentStateOf(meta, (pendingPermissions.get(sessionId)?.length ?? 0) > 0) : null
-  // Other sessions the agent is working in
+  const agent = sessionId ? agentStateOf(meta, waitingFor(sessionId)) : null
+  // Other sessions the agent is working in, and those of them that wait for the person
   let othersWorking = 0
+  let othersWaiting = 0
   for (const [id, other] of metaMap) {
-    if (id !== sessionId && other.isProcessing) othersWorking += 1
+    if (id === sessionId || !other.isProcessing) continue
+    if (waitingFor(id)) othersWaiting += 1
+    else othersWorking += 1
   }
 
   // The agent may have changed the branch or files: refresh when a turn ends
@@ -173,16 +177,17 @@ export function StatusBar({ sessionId, onToggleSourceControl }: StatusBarProps) 
         {agent && (
           <span
             role="status"
-            className={cn(ITEM, agent === 'error' && 'text-destructive', agent === 'attention' && 'text-accent')}
+            className={cn(ITEM, agent === 'error' && 'text-destructive', (agent === 'approval' || agent === 'input') && 'text-accent')}
             data-testid="status-bar-agent"
             data-agent={agent}
           >
             {agent === 'working' && <StarSpinner className="size-3.5 text-accent" />}
-            {agent === 'attention' && <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+            {(agent === 'approval' || agent === 'input') && <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />}
             {agent === 'error' && <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden />}
             {agent === 'idle' && <CircleCheck className="h-3.5 w-3.5 shrink-0" aria-hidden />}
             <span className="truncate">{t(`statusBar.agent.${agent}`)}</span>
             {othersWorking > 0 && <span className="text-muted-foreground">{t('statusBar.othersWorking', { count: othersWorking })}</span>}
+            {othersWaiting > 0 && <span className="text-accent">{t('statusBar.othersWaiting', { count: othersWaiting })}</span>}
           </span>
         )}
       </div>

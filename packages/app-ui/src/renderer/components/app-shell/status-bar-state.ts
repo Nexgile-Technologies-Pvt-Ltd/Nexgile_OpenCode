@@ -3,16 +3,17 @@
  * file paths and languages read.
  */
 
+import type { WaitingFor } from '@/lib/pending-inputs'
 import { getPathBasename } from '@/lib/platform'
 
-export type AgentState = 'working' | 'attention' | 'error' | 'idle'
+export type AgentState = 'working' | WaitingFor | 'error' | 'idle'
 
 /** The agent's state for a session */
 export function agentStateOf(
   meta: { isProcessing?: boolean; lastMessageRole?: string } | undefined,
-  hasPendingRequest: boolean,
+  waiting: WaitingFor | null,
 ): AgentState {
-  if (hasPendingRequest) return 'attention'
+  if (waiting) return waiting
   if (meta?.isProcessing) return 'working'
   if (meta?.lastMessageRole === 'error') return 'error'
   return 'idle'

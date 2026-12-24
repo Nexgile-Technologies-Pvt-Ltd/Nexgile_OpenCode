@@ -651,10 +651,11 @@ function HistorySessionRow({
           {/* Trailing slot: state marks, swapped for the "···" menu on hover / focus / open */}
           <div className="pointer-events-none absolute inset-y-0 right-2 flex items-center">
             <span className={cn("flex items-center", (menuOpen) ? "hidden" : "group-hover/row:hidden group-focus-within/row:hidden")}>
-              {item.isProcessing ? (
+              {needsYou ? (
+                // Before the working mark: a chat that waits for an answer is still in its turn
+                <span role="img" className="size-2 rounded-full bg-info-solid" aria-label={t("session.runState.needsYou")} title={t("session.runState.needsYou")} />
+              ) : item.isProcessing ? (
                 <StarSpinner className="text-[15px] text-accent" label={t("session.runState.working")} />
-              ) : needsYou ? (
-                <span className="size-2 rounded-full bg-info-solid" aria-label={t("session.runState.needsYou")} />
               ) : failed ? (
                 <span className="size-2 rounded-full bg-destructive-solid" aria-label={t("session.runState.failed")} />
               ) : isUnread ? (
