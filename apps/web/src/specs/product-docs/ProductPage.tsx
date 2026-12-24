@@ -104,7 +104,19 @@ export function ProductLists({ orgSlug, projectKey, state, now, mayCreate, setti
         <h2 id={id} className="text-label-lg font-semibold">{t(kind === 'product' ? 'specs.productDocs.page.productTitle' : 'specs.productDocs.page.steeringTitle')}</h2>
         <p className="text-label-sm text-foreground/70">{t(kind === 'product' ? 'specs.productDocs.page.productHint' : 'specs.productDocs.page.steeringHint')}</p>
         {docs.length === 0 ? (
-          <p className="text-label-sm text-foreground/70">{t('specs.productDocs.page.noneOfKind')}</p>
+          <>
+            <p className="text-label-sm text-foreground/70">{t('specs.productDocs.page.noneOfKind')}</p>
+            {/* steering files that came from the repository leave the product documents to write */}
+            {kind === 'product' && mayCreate && (
+              <div className="flex flex-col items-start gap-2">
+                <SecondaryButton onClick={onSetUp} disabled={settingUp} aria-describedby={`${id}-set-up`} data-set-up-product-docs="">
+                  {settingUp ? t('specs.productDocs.page.settingUp') : t('specs.productDocs.page.setUp')}
+                </SecondaryButton>
+                <p id={`${id}-set-up`} className="text-label-sm text-foreground/70">{t('specs.productDocs.page.setUpRest')}</p>
+                <SpecsProblemNotice problem={setUpProblem} onRetry={setUpProblem?.retryable ? onSetUp : undefined} retrying={settingUp} />
+              </div>
+            )}
+          </>
         ) : (
           <table className="w-full border-collapse text-label-sm max-md:block" data-product-list={kind}>
             <caption className="sr-only">{t(kind === 'product' ? 'specs.productDocs.page.productTitle' : 'specs.productDocs.page.steeringTitle')}</caption>

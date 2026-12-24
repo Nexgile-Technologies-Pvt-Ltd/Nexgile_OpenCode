@@ -96,8 +96,8 @@ The agent is a model, and it can be wrong. Read the passage before you change a 
    **Ask for more time** asks for a new one; once approved, it replaces the one before.
 5. **The day after**, the rule is broken again, without a new check, and its comment is open again.
 
-Who asked, an Admin or Owner of the project, and the rule's owner can take a request back or end an exception early. The
-list of exceptions in the project's settings keeps the ones that are over, with who decided and the note.
+Who asked can take the request back while it waits. An Admin or Owner of the project and the rule's owner can do that
+too, and end an exception early. The list of exceptions in the project's settings keeps the ones that are over, with who decided and the note.
 
 ## The owner's overview
 

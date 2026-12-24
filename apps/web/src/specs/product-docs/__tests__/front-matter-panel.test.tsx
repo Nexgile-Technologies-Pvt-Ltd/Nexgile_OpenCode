@@ -59,6 +59,21 @@ describe('the guard', () => {
     expect(refusals).toEqual([1])
   })
 
+  test('a caret in the front matter goes to the text after it, so the keyboard is not held there', () => {
+    const { state } = guarded(OWNED)
+    const body = state.doc.firstChild!.nodeSize
+    const caretAt = (pos: number) => apply(state, state.tr.setSelection(TextSelection.create(state.doc, pos)))
+    for (const pos of [1, 5, body - 1]) {
+      const moved = caretAt(pos)
+      expect(moved.selection.empty).toBe(true)
+      expect(moved.selection.$from.parent.textContent).toBe('Technology')
+    }
+    // elsewhere it stays, and so does a selection that begins in it (select all)
+    expect(caretAt(body + 4).selection.from).toBe(body + 4)
+    const all = apply(state, state.tr.setSelection(TextSelection.create(state.doc, 1, state.doc.content.size - 1)))
+    expect([all.selection.from, all.selection.to]).toEqual([1, state.doc.content.size - 1])
+  })
+
   test('a deletion across the front matter (select all and Delete) is refused', () => {
     const { state, refusals } = guarded(OWNED)
     const all = state.tr.setSelection(TextSelection.create(state.doc, 1, state.doc.content.size - 1)).deleteSelection()

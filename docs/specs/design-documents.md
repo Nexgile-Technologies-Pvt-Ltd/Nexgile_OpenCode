@@ -220,7 +220,8 @@ what each document points at:
   `[invoice.ts](../../src/billing/invoice.ts)` is read from the document's own file in the repository (its export path,
   or its spec's folder), or from the repository root when it starts with `/`; a steering reference such as
   `#[[file:src/billing/invoice.ts]]` or `#[[folder:src/billing]]` is a path from the repository root, as the desktop
-  reads it. A line anchor (`#L10` or `#L10-L20`) is kept with the link.
+  reads it. A line anchor (`#L10` or `#L10-L20`) of a Markdown link is kept with it; a steering reference takes one
+  only when it names its repository (below).
 - **Code links into another repository** (RPO-1): when the project is connected to several repositories, a reference
   names the one its path is in, with two slashes between the repository's full name and the path:
   `#[[file:acme/api//src/orders.ts]]`, `#[[folder:acme/platform/mobile//lib/pay]]` (a GitLab project's whole path), or

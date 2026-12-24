@@ -120,6 +120,16 @@ test('the Front matter tab: File match keeps unknown keys and comments; Auto nee
   await expect(page.locator('[data-edit-refused="specs.productDocs.frontMatter.usePanel"]')).toHaveText(en('specs.productDocs.frontMatter.usePanel'))
   await holds(() => storedMarkdown(team, doc.id), auto, 3_000, 'the stored Markdown')
 
+  // With the keyboard alone: whoever comes into the document stands in its text, not in the front matter
+  await page.reload()
+  await expect(editorContent(page)).toBeVisible()
+  await editorContent(page).focus()
+  await page.keyboard.type('Typed first. ')
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type(' Typed last.')
+  const typed = await untilStored(team, doc.id, md => md.includes('Typed last.'), 'the typed text')
+  expect(typed).toMatch(/\n---\n\n# Typed first\. .*[\s\S]* Typed last\.\n$/)
+
   // A Commenter: Suggesting, and the fields read only
   const commenter = team.people[COMMENTER]!.page
   await openProjectDoc(commenter, team, 'PD', 'tech')

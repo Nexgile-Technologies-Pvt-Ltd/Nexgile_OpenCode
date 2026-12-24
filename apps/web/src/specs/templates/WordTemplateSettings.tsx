@@ -169,7 +169,7 @@ export function WordTemplateSettings({ org, client }: { org: Pick<CurrentOrg, 'o
           </div>
           <div id={`${id}-hint`} className="flex flex-col gap-1 text-label-sm text-foreground/70">
             <p>{t('specs.docFiles.template.hint', { mb: WORD_TEMPLATE_LIMITS.bytes / 1024 / 1024 })}</p>
-            <p>{t('specs.docFiles.template.placeholders', { placeholders: '{{title}}, {{project}}, {{version}}, {{state}}, {{date}}' })}</p>
+            <p>{t('specs.docFiles.template.placeholders', { placeholders: '{{title}}, {{project}}, {{version}}, {{state}}, {{date}}, {{label}}' })}</p>
           </div>
         </>
       )}

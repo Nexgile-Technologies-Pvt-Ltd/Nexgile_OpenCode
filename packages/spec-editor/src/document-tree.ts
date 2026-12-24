@@ -146,6 +146,9 @@ const textAttr = (node: JSONContent, name: string): string => {
   return typeof value === 'string' ? value : ''
 }
 
+/** HTML comments and nothing else. */
+const ONLY_COMMENTS = /^\s*(?:<!--(?:(?!-->)[\s\S])*-->\s*)+$/
+
 function changeOfBlock(node: JSONContent): { change?: TreeChange } {
   const m = /^(insert|delete):(.+)$/.exec(textAttr(node, 'suggestion'))
   return m ? { change: { kind: m[1] as TreeChange['kind'], id: m[2]! } } : {}
@@ -231,8 +234,12 @@ class TreeReader {
       case N.specSource:
         // the whole of an API contract (DSI-1), as one block of code
         return { type: 'code', place: this.places++, language: null, text: plainTextOf(node), ...change }
-      case N.rawBlock:
-        return { type: 'raw', place: this.places++, text: plainTextOf(node), ...change }
+      case N.rawBlock: {
+        const place = this.places++
+        const text = plainTextOf(node)
+        // a comment of the Markdown, such as a template's guidance: no reader of Markdown shows one
+        return ONLY_COMMENTS.test(text) ? null : { type: 'raw', place, text, ...change }
+      }
       case N.frontMatter:
         this.places++
         return null

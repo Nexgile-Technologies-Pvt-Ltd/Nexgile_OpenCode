@@ -406,6 +406,9 @@ describe('comments and suggestions', () => {
     const made = await pdf(blocks, { changes: { s1: by('Mia'), s2: by('Bob'), s3: by('Mia'), s4: by('Bob') } })
     expect(made.pages[0]!.text.replace(/\s+/g, ' ')).toContain('Suggestions: added text · deleted text · Bob, Mia')
     expect(made.text).toContain('Pay soonnow')
+    // the words a comment is about, in the list of comments: as the text says it now
+    const noted = await pdf(blocks, { changes: { s1: by('Mia'), s2: by('Bob'), s3: by('Mia'), s4: by('Bob') }, comments: [comment(0, null, null, entry('Eve', 'When?')), comment(0, 8, 11, entry('Eve', 'Now?'))] })
+    expect(noted.pages.at(-1)!.text.replace(/\s+/g, ' ')).toMatch(/\[1\] Pay soon Eve.*\[2\] now Eve/)
     const accepted = await pdf(acceptedTree(blocks))
     expect(accepted.text).toContain('Pay soon')
     expect(accepted.text).not.toMatch(/now|A new paragraph|Suggestions/)

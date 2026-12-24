@@ -4,6 +4,8 @@
  * - `frontMatterGuardPlugin` refuses a local transaction that would change the document's front matter (typing that
  *   reaches into it, a deletion across it, a select-all and type) unless the panel made it. Changes from others and
  *   the CRDT's undo arrive through y-tiptap (`isChangeOrigin`) and always pass: the shared document decides.
+ * - The same plugin keeps the caret out of the front matter: the browser moves none in a block that cannot be edited,
+ *   so whoever comes into the document with the keyboard would be held there and could type nothing.
  * - `frontMatterFieldsTransaction` is the panel's change: `setFrontMatterFields` on the current text (unknown keys,
  *   their order and comments stay). With `replace`, front matter the panel cannot edit is replaced by the four fields.
  * - `writeFrontMatterFields` makes it. In a shared document it writes the shared text a whole line at a time
@@ -14,7 +16,7 @@
  *   A line at a time, changes to different lines merge as they are, and two changes of one line become two lines (a
  *   key twice, or two values run together): front matter that is not valid YAML, which the panel and the checks say.
  */
-import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
+import { Plugin, PluginKey, Selection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import type { Editor } from '@tiptap/core'
 import * as Y from 'yjs'
@@ -32,6 +34,15 @@ export function changesFrontMatterUnasked(tr: Transaction, before: EditorState):
   return frontMatterOfDoc(before.doc) !== frontMatterOfDoc(tr.doc)
 }
 
+/** Puts a caret that stands in the front matter at the start of the text after it; null when it stands elsewhere. */
+export function caretOutOfFrontMatter(state: EditorState): Transaction | null {
+  const { selection, doc } = state
+  const first = doc.firstChild
+  if (!selection.empty || first?.type.name !== N.frontMatter || selection.from > first.nodeSize) return null
+  const text = Selection.findFrom(doc.resolve(first.nodeSize), 1)
+  return text ? state.tr.setSelection(text).setMeta('addToHistory', false) : null
+}
+
 /** Refuses local changes of the front matter; `onRefused` says where to change it instead. */
 export function frontMatterGuardPlugin(onRefused: () => void): Plugin {
   return new Plugin({
@@ -40,6 +51,16 @@ export function frontMatterGuardPlugin(onRefused: () => void): Plugin {
       if (!changesFrontMatterUnasked(tr, state)) return true
       onRefused()
       return false
+    },
+    appendTransaction: (_transactions, _before, state) => caretOutOfFrontMatter(state),
+    props: {
+      handleDOMEvents: {
+        focus(view) {
+          const tr = caretOutOfFrontMatter(view.state)
+          if (tr) view.dispatch(tr)
+          return false
+        },
+      },
     },
   })
 }

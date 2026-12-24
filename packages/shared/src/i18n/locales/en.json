@@ -20224,6 +20224,7 @@
   "specs.productDocs.page.productHint": "What the product is for, who uses it, how success is measured and what it must not do.",
   "specs.productDocs.page.productTitle": "Product documents",
   "specs.productDocs.page.setUp": "Set up product documents",
+  "specs.productDocs.page.setUpRest": "Adds the documents of the starter set that this project does not have yet: product, technology, structure, problem, users, measures of success and constraints.",
   "specs.productDocs.page.settingUp": "Setting up…",
   "specs.productDocs.page.steeringHint": "The rules a coding agent follows in this code base.",
   "specs.productDocs.page.steeringTitle": "Steering",

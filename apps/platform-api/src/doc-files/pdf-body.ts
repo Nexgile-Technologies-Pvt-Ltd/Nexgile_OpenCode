@@ -126,15 +126,15 @@ export class PdfBody {
   private take(comments: readonly DocFileComment[], blocks: readonly TreeBlock[], title: string): void {
     const places = placesOf(blocks)
     const there = new Set(places)
-    const texts = comments.length > 0 ? textsByPlace(blocks) : new Map<number, string>()
+    const texts = comments.length > 0 ? textsByPlace(blocks) : new Map<number, PlaceText>()
     this.comments = comments.map((comment) => {
       const n = this.listed.length + 1
       const found = comment.place !== null && there.has(comment.place)
       const place = found ? comment.place! : (places[0] ?? 0)
       const endPlace = found && comment.endPlace !== undefined && comment.endPlace > place && there.has(comment.endPlace) ? comment.endPlace : place
       const onWords = found && comment.from !== null && comment.to !== null && (endPlace !== place || comment.to > comment.from)
-      const text = texts.get(place) ?? ''
-      const about = onWords ? text.slice(comment.from!, endPlace === place ? comment.to! : undefined) : found ? text : title
+      const text = texts.get(place) ?? []
+      const about = !found ? title : onWords ? wordsOf(text, comment.from!, endPlace === place ? comment.to! : undefined) : wordsOf(text)
       this.listed.push({ n, about: shortened(about), entries: comment.entries })
       return { n, place, endPlace, from: onWords ? comment.from : null, to: onWords ? comment.to : null }
     })
@@ -410,18 +410,36 @@ function shortened(text: string): string {
   return line.length > 160 ? `${line.slice(0, 160).trimEnd()}…` : line
 }
 
+/** The parts of a text; `added` by an open suggestion. */
+type PlaceText = readonly { text: string; added: boolean }[]
+
+const plain = (text: string): PlaceText => [{ text, added: false }]
+const partsOf = (inline: readonly TreeInline[]): PlaceText => inline.map((i) => ({ text: inlineText([i]), added: i.type === 'text' && i.change?.kind === 'insert' }))
+
+/** The words from `from` to `to`, without what a suggestion would add; only when it is about nothing else, those. */
+function wordsOf(parts: PlaceText, from = 0, to = Number.POSITIVE_INFINITY): string {
+  let at = 0
+  const cut = parts.map(({ text, added }) => {
+    const start = at
+    at += text.length
+    return { text: text.slice(Math.max(0, from - start), Math.max(0, to - start)), added }
+  })
+  const now = cut.filter((c) => !c.added).map((c) => c.text).join('')
+  return now.trim() !== '' ? now : cut.map((c) => c.text).join('')
+}
+
 /** The text of each text block, by its place. */
-function textsByPlace(blocks: readonly TreeBlock[], into = new Map<number, string>()): Map<number, string> {
+function textsByPlace(blocks: readonly TreeBlock[], into = new Map<number, PlaceText>()): Map<number, PlaceText> {
   for (const b of blocks) {
     if (b.type === 'quote') textsByPlace(b.blocks, into)
     else if (b.type === 'list') for (const item of b.items) textsByPlace(item, into)
-    else if (b.type === 'table') for (const row of b.rows) for (const cell of row.cells) into.set(cell.place, inlineText(cell.inline))
+    else if (b.type === 'table') for (const row of b.rows) for (const cell of row.cells) into.set(cell.place, partsOf(cell.inline))
     else if (b.type === 'tasks') {
       for (const line of b.lines) {
         if (line.type === 'code') textsByPlace([line.block], into)
-        else into.set(line.place, line.type === 'meta' ? `${line.key}: ${line.value}` : inlineText(line.inline))
+        else into.set(line.place, line.type === 'meta' ? plain(`${line.key}: ${line.value}`) : partsOf(line.inline))
       }
-    } else into.set(b.place, 'inline' in b ? inlineText(b.inline) : 'text' in b ? b.text : 'label' in b ? b.label : '')
+    } else into.set(b.place, 'inline' in b ? partsOf(b.inline) : plain('text' in b ? b.text : 'label' in b ? b.label : ''))
   }
   return into
 }

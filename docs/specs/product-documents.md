@@ -11,7 +11,8 @@ section of [`apps/platform-api/README.md`](../../apps/platform-api/README.md#pro
 A project's **Product** tab (`/o/<org>/specs/<KEY>/product`) lists its documents in two parts, **Product documents**
 and **Steering**, each with its file name, inclusion and the characters it adds to a chat, and says how many
 characters the **Always** documents add to every chat. People who may create specs (Editors and above) see
-**Set up product documents** while the project has none, and **New document** (kind, title and name, the name being
+**Set up product documents** while the project has no product document (it may have steering files that came from its
+repository), and **New document** (kind, title and name, the name being
 its file name). A taken name is said under the name; the new document opens on its page. When the documents cannot be
 read (the database down) the page says Specs are not available with **Retry**.
 

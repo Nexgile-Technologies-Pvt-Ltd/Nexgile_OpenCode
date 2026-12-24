@@ -55,6 +55,7 @@ once you may no longer read what is in it.
 - A picture is at most as large as the page and has its alternative text. Pictures you may not open, or from an
   address outside the organisation, are named in brackets and not loaded.
 - Prototypes and videos cannot be shown in either: the file has their name.
+- A comment of the Markdown (`<!-- … -->`), such as a template's guidance, is left out.
 - Links to another document of the file lead to it, and links to other documents of the project lead to the web app.
 - Text in Arabic or Hebrew runs from right to left. The language of the file is found from its text, so Word's spelling
   check fits.

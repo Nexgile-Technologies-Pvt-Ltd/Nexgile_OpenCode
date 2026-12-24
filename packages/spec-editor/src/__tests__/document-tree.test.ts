@@ -118,6 +118,13 @@ describe('documentTree', () => {
     expect(tree('openapi: 3.1.0\ninfo: { title: "# A" }', 'contract')).toEqual([{ type: 'code', place: 0, language: null, text: 'openapi: 3.1.0\ninfo: { title: "# A" }' }])
   })
 
+  it('leaves out a comment of the Markdown, such as the guidance of a template, and keeps its place', () => {
+    expect(tree('<!-- Numbered tasks, e.g. "1.1" -->\n\nText')).toEqual([{ type: 'paragraph', place: 1, inline: [text('Text')] }])
+    expect(tree('<!-- a\nb --> <!-- c -->')).toEqual([])
+    // text beside a comment stays
+    expect(tree('<!-- a --><div>b</div><!-- c -->')).toMatchObject([{ type: 'raw', place: 0 }])
+  })
+
   it('leaves front matter out, and its place is not given to the text after it', () => {
     expect(tree('---\nname: a\n---\n\n# Title', 'skill')).toEqual([{ type: 'heading', level: 1, place: 1, inline: [text('Title')] }])
   })

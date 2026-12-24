@@ -63,7 +63,15 @@ describe('the Product page', () => {
     expect(textOf(failed)).toContain(en('specs.project.errors.unavailable'))
   })
 
-  test('the two lists, each document with its file, inclusion and characters; the Always total; no set-up button once any exists', () => {
+  test('steering files from the repository and no product document: the rest of the starter set is still one click away', () => {
+    const items = [doc('naming', 'steering', 'always', 42)]
+    const markup = render(createElement(ProductLists, props({ state: { status: 'ready', items, error: null } })))
+    expect(markup.match(/data-set-up-product-docs/g)).toHaveLength(1)
+    expect(textOf(markup)).toContain(en('specs.productDocs.page.setUpRest'))
+    expect(render(createElement(ProductLists, props({ mayCreate: false, state: { status: 'ready', items, error: null } })))).not.toContain('data-set-up-product-docs')
+  })
+
+  test('the two lists, each document with its file, inclusion and characters; the Always total; no set-up button once a product document exists', () => {
     const items = [doc('tech', 'steering', 'always', 1200), doc('product', 'steering', 'always', 800), doc('problem', 'product', 'manual', 5000), doc('api', 'steering', 'fileMatch', 300)]
     expect(alwaysChars(items)).toBe(2000)
     const markup = render(createElement(ProductLists, props({ state: { status: 'ready', items, error: null } })))
