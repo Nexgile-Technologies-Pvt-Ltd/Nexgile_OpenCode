@@ -33,7 +33,7 @@ import {
 import type { BrowserPanelCaller } from '@nexgile/server-core/handlers'
 import { executeBrowserToolCommand } from '../../../shared/src/agent/browser-tool-runtime'
 import type { BrowserPaneFns } from '../../../shared/src/agent/browser-tools'
-import { HeadlessBrowserPaneManager } from '../manager'
+import { HeadlessBrowserPaneManager, PAGE_PARK_AFTER_MS } from '../manager'
 import { BrowserMetrics } from '../metrics'
 import { loopbackOnlyNetwork } from '../network'
 import { NO_SITE_RULES } from '../site-policy'
@@ -370,7 +370,7 @@ describe('a manual browser (C15)', () => {
   })
 
   test('a viewer opens none; one member opens at most the limit of browsers', () => {
-    const { manager } = setup()
+    const { manager, clock } = setup()
     expectForbidden(() => manager.createInstance(undefined, {}, VIEWER), 'A viewer can watch the browsers here but not open one.')
     const opened: string[] = []
     for (;;) {
@@ -383,6 +383,13 @@ describe('a manual browser (C15)', () => {
       if (opened.length > 50) throw new Error('no limit')
     }
     expect(opened.length).toBeGreaterThan(0)
+    // One nobody used for ten minutes (a tab of a page that was reloaded or closed) makes room; one in use does not
+    const spare = opened[1]!
+    clock.now += PAGE_PARK_AFTER_MS
+    for (const id of opened) if (id !== spare) manager.inspect(id)!.lastUsedAt = clock.now
+    expect(() => manager.createInstance(undefined, {}, A)).not.toThrow()
+    expect(manager.inspect(spare)).toBeUndefined()
+    expect(() => manager.createInstance(undefined, {}, A)).toThrow(/close one first/)
     // Another member's count is their own
     expect(() => manager.createInstance(undefined, {}, B)).not.toThrow()
     // An id the panel gives is kept when it is a plain name, else a new one is made

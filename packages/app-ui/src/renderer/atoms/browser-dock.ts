@@ -4,6 +4,7 @@
  */
 
 import { atom } from 'jotai'
+import { atomWithStorage, createJSONStorage } from 'jotai/utils'
 
 /** Sessions whose browser pane is open */
 export const browserDockSessionsAtom = atom<ReadonlySet<string>>(new Set<string>())
@@ -22,7 +23,10 @@ export const toggleBrowserDockAtom = atom(null, (get, set, update: { sessionId: 
 /**
  * A session pane's tabs: browser instance ids in tab order (the first is the session's own
  * browser, the one its agent drives), the one showing, and whether the pane fills the panel.
- * Kept while the app runs, so closing and reopening the pane brings the tabs back.
+ * Kept while the app runs, so closing and reopening the pane brings the tabs back, and in this window's
+ * `sessionStorage`, so a reload does too: the browsers of the person's own tabs go on without the page, and a tab
+ * nobody could see any more would still count toward the most one person can have open. The pane drops a tab whose
+ * browser is gone.
  */
 export interface BrowserDockTabs {
   tabs: string[]
@@ -32,7 +36,9 @@ export interface BrowserDockTabs {
   windowed?: string[]
 }
 
-export const browserDockTabsAtom = atom<Readonly<Record<string, BrowserDockTabs>>>({})
+export const BROWSER_DOCK_TABS_KEY = 'nexgile-browser-dock-tabs'
+
+export const browserDockTabsAtom = atomWithStorage<Readonly<Record<string, BrowserDockTabs>>>(BROWSER_DOCK_TABS_KEY, {}, createJSONStorage(() => globalThis.sessionStorage), { getOnInit: true })
 
 export const EMPTY_DOCK_TABS: BrowserDockTabs = { tabs: [], active: null, expanded: false }
 

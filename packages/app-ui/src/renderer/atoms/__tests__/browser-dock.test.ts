@@ -1,5 +1,27 @@
 import { describe, expect, it } from 'bun:test'
-import { bringTabBack, EMPTY_DOCK_TABS, isTabInWindow, moveTabToWindow, type BrowserDockTabs } from '../browser-dock'
+import { createStore } from 'jotai'
+import { bringTabBack, BROWSER_DOCK_TABS_KEY, EMPTY_DOCK_TABS, isTabInWindow, moveTabToWindow, type BrowserDockTabs } from '../browser-dock'
+
+describe('a reload of the page', () => {
+  it("brings the panel's tabs back: they are kept in this window's session storage", async () => {
+    const kept = new Map<string, string>()
+    const before = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+    const sessionStorage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) }
+    Object.defineProperty(globalThis, 'sessionStorage', { value: sessionStorage, configurable: true })
+    try {
+      const tabs: BrowserDockTabs = { tabs: ['task', 'mine'], active: 'mine', expanded: false }
+      const first = await import(`../browser-dock?page=1`) as typeof import('../browser-dock')
+      createStore().set(first.browserDockTabsAtom, { 'chat-1': tabs })
+      expect(kept.has(BROWSER_DOCK_TABS_KEY)).toBe(true)
+      // The page again: new modules, the same window
+      const second = await import(`../browser-dock?page=2`) as typeof import('../browser-dock')
+      expect(createStore().get(second.browserDockTabsAtom)).toEqual({ 'chat-1': tabs })
+    } finally {
+      if (before) Object.defineProperty(globalThis, 'sessionStorage', before)
+      else delete (globalThis as { sessionStorage?: unknown }).sessionStorage
+    }
+  })
+})
 
 describe('Open window and Bring back (BRW-13)', () => {
   const dock: BrowserDockTabs = { ...EMPTY_DOCK_TABS, tabs: ['task', 'mine', 'docs'], active: 'mine' }

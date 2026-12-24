@@ -730,6 +730,18 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     return `A chat has at most ${this.limits.browsersPerChat} browsers in the cloud, so the least recently used one, "${oldest.browserSession}" (on ${where}), was closed to open this one.`
   }
 
+  /** Closes the browser a member left alone the longest, when nobody used or watched it for a while (a tab of a page that was closed). */
+  private closedUnusedOf(own: readonly HeadlessInstance[]): boolean {
+    const unusedSince = this.now() - (this.options.parkAfterMs ?? PAGE_PARK_AFTER_MS)
+    const oldest = own
+      .filter(instance => instance.busy === 0 && !instance.opening && instance.lastUsedAt <= unusedSince && !this.liveView.isWatched(instance.id) && !this.recordings.isRecording(instance.id))
+      .sort((a, b) => a.lastUsedAt - b.lastUsedAt)[0]
+    if (!oldest) return false
+    this.log.info(`[browser-host] browser closed for the limit id=${oldest.id} manual by=${oldest.openedBy?.sub || '-'}`)
+    this.destroyInstance(oldest.id)
+    return true
+  }
+
   // -- Records --------------------------------------------------------------
 
   private find(sessionId: string, browserSession?: string): HeadlessInstance | undefined {
@@ -2056,7 +2068,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     if (caller) this.noteCaller(caller)
     const openedBy = caller ? { sub: caller.sub, name: caller.name } : null
     const theirs = [...this.instances.values()].filter(instance => instance.ownerType === 'manual' && (instance.openedBy?.sub ?? null) === (openedBy?.sub ?? null))
-    if (theirs.length >= this.limits.browsersPerChat) {
+    if (theirs.length >= this.limits.browsersPerChat && !this.closedUnusedOf(theirs)) {
       throw new Error(`You have ${theirs.length} browsers open here, the most one member can have: close one first.`)
     }
     const instanceId = id && MANUAL_BROWSER_ID.test(id) ? id : `browser-${randomUUID().slice(0, 8)}`

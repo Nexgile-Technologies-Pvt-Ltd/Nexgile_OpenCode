@@ -462,6 +462,7 @@ export function BrowserDock(props: BrowserDockProps) {
       updateDock(d => ({ ...d, tabs: [...d.tabs, id], active: id }))
     } catch (error) {
       console.error('[BrowserDock] Failed to open a new tab:', error)
+      toast.error(error instanceof Error ? error.message : String(error))
     }
   }
 
