@@ -5624,7 +5624,7 @@
   "settings.browser.testAccounts.field.username": "User name",
   "settings.browser.testAccounts.fillNameHint": "The name the agent types",
   "settings.browser.testAccounts.label": "Test accounts",
-  "settings.browser.testAccounts.none": "No test accounts yet. Add accounts to an environment in .nexgile/browser.json and approve the file. Each password is a reference, such as secret:staging/admin, env:STAGING_ADMIN_PASSWORD or op://QA/staging-admin/password, never the password itself.",
+  "settings.browser.testAccounts.none": "No test accounts yet. Add accounts to an environment in .nexgile/browser.json and approve the file. Each password is a reference, such as secret:staging-admin, env:STAGING_ADMIN_PASSWORD or op://QA/staging-admin/password, never the password itself.",
   "settings.browser.testAccounts.notReady": "Open a folder to see its test accounts.",
   "settings.browser.testAccounts.notSaved": "Not saved yet",
   "settings.browser.testAccounts.remove": "Remove",

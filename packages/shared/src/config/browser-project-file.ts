@@ -211,7 +211,7 @@ export function parseSecretRef(input: unknown, field: SecretRefField): ParsedSec
   if (input.startsWith('secret:')) {
     const key = input.slice('secret:'.length)
     if (!key || key.length > 128 || !SECRET_KEY.test(key) || !plainSegments(key)) {
-      return failRef('secret: needs a key of letters, digits, dot, dash, underscore and slashes, such as secret:staging/admin.')
+      return failRef('secret: needs a key of letters, digits, dot, dash, underscore and slashes, such as secret:staging-admin.')
     }
     return { ok: true, ref: { kind: 'secret', key } }
   }

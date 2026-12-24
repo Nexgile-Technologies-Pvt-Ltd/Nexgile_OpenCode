@@ -180,35 +180,52 @@ function SecretControls({ secretKey, saved, onChanged }: { secretKey: string; sa
     }
   }
 
+  const remove = async () => {
+    setError(null)
+    try {
+      await window.electronAPI.browserSettings.deleteSecret(secretKey)
+      onChanged()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }
+  // Under the controls: beside them it would take the row's width from the account's name
+  const problem = error && <span role="alert" className="max-w-80 text-right text-label-sm text-destructive [overflow-wrap:anywhere]">{error}</span>
+
   if (editing) {
     return (
-      <span className="flex items-center gap-2">
-        <input
-          type="password"
-          autoFocus
-          aria-label={t('settings.browser.testAccounts.valueFor', { key: secretKey })}
-          className="h-7 w-40 rounded border border-border bg-background px-2 text-label-sm"
-          value={value}
-          onChange={e => setValue(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter' && value) void save() }}
-        />
-        <Button variant="primary" size="sm" disabled={!value} onClick={() => { void save() }}>{t('common.save')}</Button>
-        <Button variant="ghost" size="sm" onClick={() => { setEditing(false); setValue('') }}>{t('common.cancel')}</Button>
-        {error && <span className="text-label-sm text-destructive">{error}</span>}
+      <span className="flex flex-col items-end gap-1">
+        <span className="flex items-center gap-2">
+          <input
+            type="password"
+            autoFocus
+            aria-label={t('settings.browser.testAccounts.valueFor', { key: secretKey })}
+            className="h-7 w-40 rounded border border-border bg-background px-2 text-label-sm"
+            value={value}
+            onChange={e => setValue(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter' && value) void save() }}
+          />
+          <Button variant="primary" size="sm" disabled={!value} onClick={() => { void save() }}>{t('common.save')}</Button>
+          <Button variant="ghost" size="sm" onClick={() => { setEditing(false); setValue(''); setError(null) }}>{t('common.cancel')}</Button>
+        </span>
+        {problem}
       </span>
     )
   }
   return (
-    <span className="flex items-center gap-2">
-      <span className="text-label-sm text-tertiary">{saved ? t('settings.browser.testAccounts.saved') : t('settings.browser.testAccounts.notSaved')}</span>
-      <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
-        {saved ? t('settings.browser.testAccounts.change') : t('settings.browser.testAccounts.set')}
-      </Button>
-      {saved && (
-        <Button variant="ghost" size="sm" onClick={() => { void window.electronAPI.browserSettings.deleteSecret(secretKey).then(onChanged) }}>
-          {t('settings.browser.testAccounts.remove')}
+    <span className="flex flex-col items-end gap-1">
+      <span className="flex items-center gap-2">
+        <span className="text-label-sm text-tertiary">{saved ? t('settings.browser.testAccounts.saved') : t('settings.browser.testAccounts.notSaved')}</span>
+        <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
+          {saved ? t('settings.browser.testAccounts.change') : t('settings.browser.testAccounts.set')}
         </Button>
-      )}
+        {saved && (
+          <Button variant="ghost" size="sm" onClick={() => { void remove() }}>
+            {t('settings.browser.testAccounts.remove')}
+          </Button>
+        )}
+      </span>
+      {problem}
     </span>
   )
 }

@@ -14,10 +14,11 @@
  * `namespace-smoke.test.ts`.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import type { HandlerFn, RequestContext } from '@nexgile/server-core/transport'
+import { parseSecretRef } from '@nexgile/shared/config/browser-project-file'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import {
   BROWSER_SECRET_MAX_BYTES,
@@ -75,6 +76,16 @@ function setup(options: Partial<BrowserSettingsOverrideOptions> & { saved?: stri
 const refusedWith = (call: Promise<unknown>) => call.then(() => 'accepted', (error: Error) => error.message)
 
 describe('the test accounts\' limits', () => {
+  it('takes the keys that the app and its documentation give as examples', () => {
+    const root = join(import.meta.dir, '../../../..')
+    const words = readFileSync(join(root, 'packages/shared/src/i18n/locales/en.json'), 'utf8')
+      + readFileSync(join(root, 'packages/agent-resources/resources/docs/browser-tools.md'), 'utf8')
+      + JSON.stringify(parseSecretRef('secret:', 'password'))
+    const keys = [...words.matchAll(/secret:([A-Za-z0-9._/-]+)/g)].map(match => match[1]!)
+    expect(keys.length).toBeGreaterThan(1)
+    for (const key of keys) expect(secretLimitRefusal(key, VALUE)).toBeNull()
+  })
+
   it('takes a key of 1 to 100 letters, digits, dots, dashes and underscores and a value of at most 4 KiB in UTF-8', () => {
     expect(secretLimitRefusal('staging-admin', VALUE)).toBeNull()
     expect(secretLimitRefusal('a.b_C-9', 'x')).toBeNull()

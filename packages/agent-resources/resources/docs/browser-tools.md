@@ -77,7 +77,7 @@ The user sees the same cards; while you have the page they show that you answer 
 
 ## Test accounts and saved sign-ins
 
-A project's approved `.nexgile/browser.json` can declare environments (local, dev, staging, preview, production) with test accounts. The file names where each value lives (`secret:staging/admin` in the keychain, `env:STAGING_ADMIN_PASSWORD` from the environment or the project's `.env`, `op://…`, `vault:<name>/<key>`, `seed`/`generate`), never the value.
+A project's approved `.nexgile/browser.json` can declare environments (local, dev, staging, preview, production) with test accounts. The file names where each value lives (`secret:staging-admin` in the keychain, `env:STAGING_ADMIN_PASSWORD` from the environment or the project's `.env`, `op://…`, `vault:<name>/<key>`, `seed`/`generate`), never the value.
 
 - **Sign in by name.** Your first `navigate` result lists the names, `<ENVIRONMENT>_<ACCOUNT>_<FIELD>`: `STAGING_ADMIN_EMAIL`, `STAGING_ADMIN_PASSWORD`, `STAGING_ADMIN_OTP` (an authenticator's current code). Pass the NAME as the text: `type STAGING_ADMIN_PASSWORD` into the focused field, or `fill @e3 STAGING_ADMIN_PASSWORD`. The browser types the value, only on that environment's pages (elsewhere nothing is typed and the call fails), and every later result shows `[STAGING_ADMIN_PASSWORD]` wherever the page echoes it. An email or user name written in the file is shown as it is.
 - **Never ask the user for a password or a code** that a name covers. A name of a file the user has not approved fills nothing: the error says so, and they approve it in Settings > Browser.
