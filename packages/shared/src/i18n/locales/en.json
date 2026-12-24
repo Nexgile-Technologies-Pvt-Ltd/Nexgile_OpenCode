@@ -9817,6 +9817,7 @@
   "specs.automations.editor.runAsPerson": "Person",
   "specs.automations.editor.runAt": "Date and time",
   "specs.automations.editor.runAtHint": "In your browser's time zone.",
+  "specs.automations.editor.runAtPast": "This time is over. Choose a later one.",
   "specs.automations.editor.save": "Save",
   "specs.automations.editor.saved": "Saved.",
   "specs.automations.editor.savedPending": "Saved. Its runs keep the person and the limits they had until the person asked presses Take over.",

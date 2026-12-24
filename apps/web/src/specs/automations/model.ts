@@ -1233,6 +1233,9 @@ function orderedFields(bad: ReadonlySet<FieldKey>, triggerCount: number): FieldK
   return (['name', ...triggerKeys, ...rest] as FieldKey[]).filter((k) => bad.has(k))
 }
 
+/** Whether a date and time of the editor (`2026-12-24T21:41`, in the browser's time zone) is over; what is no time is not. */
+export const isPast = (local: string | undefined, now: number = Date.now()): boolean => !!local && new Date(local).getTime() <= now
+
 /** The host of a webhook draft's address when its list of allowed hosts leaves it out, or null. */
 export function hostToAllow(d: AutomationDraft): string | null {
   const url = WebhookUrl.safeParse(d.url.trim())

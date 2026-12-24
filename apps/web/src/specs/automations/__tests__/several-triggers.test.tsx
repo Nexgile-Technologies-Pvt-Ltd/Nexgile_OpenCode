@@ -189,6 +189,17 @@ describe('the editor with several triggers', () => {
     expect(docs).not.toContain(en('specs.automations.editor.jobSpecHint'))
   })
 
+  test('a set time that is over says so, also of trigger 2; another problem of the field names the field', () => {
+    const past = '2020-01-01T10:00'
+    const first = textOf(form(draft({ triggerType: 'once', runAt: past }), { fields: ['runAt'] }))
+    expect(first).toContain(en('specs.automations.editor.runAtPast'))
+    const second = draft({ triggerType: 'document_created' }, { type: 'once', runAt: new Date(past).toISOString() })
+    expect(textOf(form(second, { fields: ['triggers.1.runAt'] }))).toContain(en('specs.automations.editor.runAtPast'))
+    const empty = textOf(form(draft({ triggerType: 'once', runAt: '' }), { fields: ['runAt'] }))
+    expect(empty).toContain(t('specs.automations.editor.invalid', { field: en('specs.automations.editor.runAt') }))
+    expect(empty).not.toContain(en('specs.automations.editor.runAtPast'))
+  })
+
   test('a problem of trigger 2 is named with its number, under its field; five triggers offer no more', () => {
     const d = draft({ triggerType: 'document_created' }, { type: 'test_case_edited', quietMinutes: 20 })
     const html = form(d, { fields: ['triggers.1.quietMinutes'] })
