@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { glossaryMarkdown } from '@nexgile/spec-model/terms'
 import { gitBlobSha, type GitTreeEntry } from '../git-host.ts'
-import { approvalsToImport, buildPlan, designNameOf, listRepository, newSteeringKind, typeOfFolder, workflowOf, type PlanTargets } from '../import.ts'
+import { approvalsToImport, buildPlan, designNameOf, listRepository, nameOfFolder, newSteeringKind, typeOfFolder, workflowOf, type PlanTargets } from '../import.ts'
 import type { ImportTargetDocument, ImportTargetSpec } from '../store.ts'
 
 const ROOTS = { specsRoot: '.nexgile/specs', steeringRoot: '.nexgile/steering' }
@@ -288,5 +288,20 @@ describe('buildPlan', () => {
       ['notes.md', 'new', 'steering'],
     ])
     expect([designNameOf('design-search'), designNameOf('auth-service'), designNameOf('design-')]).toEqual(['search', 'auth-service', 'design-'])
+  })
+})
+
+describe('nameOfFolder', () => {
+  test("a new spec is named as its document's title says, in any language, and as its folder where the title says something else", () => {
+    const named = (slug: string, ...texts: (string | undefined)[]) => nameOfFolder(slug, texts, 200)
+    expect(named('late-fees', '# Requirements Document: Late fees\n\n## Introduction\n')).toBe('Late fees')
+    expect(named('kasse', '---\nlanguage: de\n---\n\n# Anforderungsdokument: Kasse\r\n')).toBe('Kasse')
+    expect(named('wrong-date', undefined, '# Bugfix Requirements Document: Wrong date\n')).toBe('Wrong date')
+    // a second spec of that name, a renamed one, a title without a name, and no document
+    expect(named('late-fees-2', '# Requirements Document: Late fees\n')).toBe('late-fees-2')
+    expect(named('late-fees', '# Requirements Document: Fines\n')).toBe('late-fees')
+    expect(named('late-fees', '# Requirements\n\n## Late fees: when\n')).toBe('late-fees')
+    expect(named('late-fees')).toBe('late-fees')
+    expect(nameOfFolder('late-fees', ['# Requirements Document: Late fees'], 8)).toBe('late-fees')
   })
 })

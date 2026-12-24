@@ -27,7 +27,8 @@ export interface ActivityWords {
   values: Record<string, string>
 }
 
-const VERB_KEYS: Readonly<Record<string, string>> = {
+/** The sentence of each verb the feed can hold; `__tests__/activity-verbs.test.ts` fails when one is missing. */
+export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.project.created': 'specs.project.activity.projectCreated',
   'specs.project.updated': 'specs.project.activity.projectUpdated',
   // SPJ-1: the project was made as a copy of another (which the entry does not name: the reader may not see it)
@@ -355,7 +356,156 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.question_set.until_changed': 'specs.project.activity.questionSetUntil',
   'specs.question_set.people_changed': 'specs.project.activity.questionSetPeople',
   'specs.question.settled': 'specs.project.activity.questionSettled',
+  // what the agent writes
+  'specs.agent_job.requested': 'specs.project.activity.agentAsked',
+  'specs.agent_job.finished': 'specs.project.activity.agentFinished',
+  'specs.agent_job.canceled': 'specs.project.activity.agentCanceled',
+  // attached pictures and files
+  'specs.attachment.added': 'specs.project.activity.attachmentAdded',
+  'specs.attachment.deleted': 'specs.project.activity.attachmentDeleted',
+  // comments of documents
+  'specs.comment.thread_created': 'specs.project.activity.commentStarted',
+  'specs.comment.replied': 'specs.project.activity.commentReplied',
+  'specs.comment.edited': 'specs.project.activity.commentEdited',
+  'specs.comment.deleted': 'specs.project.activity.commentDeleted',
+  'specs.comment.resolved': 'specs.project.activity.commentResolved',
+  'specs.comment.reopened': 'specs.project.activity.commentReopened',
+  'specs.comment.orphaned': 'specs.project.activity.commentOrphaned',
+  // an API contract replaced by a file
+  'specs.contract.replaced': 'specs.project.activity.contractReplaced',
+  // the controls of a regulation (SCP-7)
+  'specs.demand_list.taken_up': 'specs.project.activity.demandListTakenUp',
+  'specs.demand_list.left': 'specs.project.activity.demandListLeft',
+  'specs.control.checked': 'specs.project.activity.controlChecked',
+  'specs.control_proof.added': 'specs.project.activity.controlProofAdded',
+  'specs.control_proof.changed': 'specs.project.activity.controlProofChanged',
+  'specs.control_proof.deleted': 'specs.project.activity.controlProofDeleted',
+  // design documents and their categories
+  'specs.design_category.created': 'specs.project.activity.designCategoryCreated',
+  'specs.design_category.updated': 'specs.project.activity.designCategoryUpdated',
+  'specs.design_category.deleted': 'specs.project.activity.designCategoryDeleted',
+  'specs.design_document.created': 'specs.project.activity.designDocCreated',
+  'specs.design_document.updated': 'specs.project.activity.designDocUpdated',
+  'specs.design_document.deleted': 'specs.project.activity.designDocDeleted',
+  'specs.design_document.export_path_changed': 'specs.project.activity.designDocPathChanged',
+  // the release a document belongs to
+  'specs.document.release_changed': 'specs.project.activity.documentReleaseChanged',
+  // code compared with the specs (SPC-14)
+  'specs.drift.check_completed': 'specs.project.activity.driftChecked',
+  'specs.drift.retry_requested': 'specs.project.activity.driftRetried',
+  'specs.drift.settings_changed': 'specs.project.activity.driftSettingsChanged',
+  // feedback that came in
+  'specs.feedback.created': 'specs.project.activity.feedbackCreated',
+  // files of Knowledge
+  'specs.knowledge.file_added': 'specs.project.activity.knowledgeFileAdded',
+  'specs.knowledge.file_changed': 'specs.project.activity.knowledgeFileChanged',
+  'specs.knowledge.file_filed': 'specs.project.activity.knowledgeFileFiled',
+  // the phases of the work items
+  'specs.phase.created': 'specs.project.activity.planPhaseCreated',
+  'specs.phase.updated': 'specs.project.activity.planPhaseUpdated',
+  'specs.phase.deleted': 'specs.project.activity.planPhaseDeleted',
+  // the project itself
+  'specs.project.archived': 'specs.project.activity.projectArchived',
+  'specs.project.restored': 'specs.project.activity.projectRestored',
+  // releases
+  'specs.release.created': 'specs.project.activity.releaseCreated',
+  'specs.release.updated': 'specs.project.activity.releaseUpdated',
+  'specs.release.frozen': 'specs.project.activity.releaseFrozen',
+  'specs.release.deleted': 'specs.project.activity.releaseDeleted',
+  'specs.release.exported': 'specs.project.activity.releaseExported',
+  'specs.release.controls_exported': 'specs.project.activity.releaseControlsExported',
+  'specs.release_policy.changed': 'specs.project.activity.releasePolicyChanged',
+  // the exchange with a repository, and downloads (SPC-13)
+  'specs.repo.exported': 'specs.project.activity.repoExported',
+  'specs.repo.export_failed': 'specs.project.activity.repoExportFailed',
+  'specs.repo.import_previewed': 'specs.project.activity.repoImportPreviewed',
+  'specs.repo.imported': 'specs.project.activity.repoImported',
+  'specs.repo.import_failed': 'specs.project.activity.repoImportFailed',
+  'specs.repo.downloaded': 'specs.project.activity.repoDownloaded',
+  'specs.repo.combined_downloaded': 'specs.project.activity.repoCombinedDownloaded',
+  // rules of features and what specs change about them
+  'specs.rule.confirmed': 'specs.project.activity.ruleConfirmed',
+  'specs.rule.unconfirmed': 'specs.project.activity.ruleUnconfirmed',
+  'specs.rule_change.proposed': 'specs.project.activity.ruleChangeProposed',
+  'specs.rule_change.created': 'specs.project.activity.ruleChangeCreated',
+  'specs.rule_change.updated': 'specs.project.activity.ruleChangeUpdated',
+  'specs.rule_change.deleted': 'specs.project.activity.ruleChangeDeleted',
+  // where the documents come from (TRC-1)
+  'specs.source.added': 'specs.project.activity.sourceAdded',
+  'specs.source.removed': 'specs.project.activity.sourceRemoved',
+  'specs.source.confirmed': 'specs.project.activity.sourceConfirmed',
+  'specs.source.dated': 'specs.project.activity.sourceDated',
+  // a spec as a whole
+  'specs.spec.features_changed': 'specs.project.activity.specFeaturesChanged',
+  'specs.spec.restored_to': 'specs.project.activity.specRestoredTo',
+  // statuses the agent proposed for work items
+  'specs.status_proposal.accepted': 'specs.project.activity.statusProposalAccepted',
+  'specs.status_proposal.rejected': 'specs.project.activity.statusProposalRejected',
+  'specs.status_proposals.accepted_all': 'specs.project.activity.statusProposalsAccepted',
+  // suggested changes
+  'specs.suggestion.created': 'specs.project.activity.suggestionCreated',
+  'specs.suggestion.accepted': 'specs.project.activity.suggestionAccepted',
+  'specs.suggestion.rejected': 'specs.project.activity.suggestionRejected',
+  'specs.suggestion.withdrawn': 'specs.project.activity.suggestionWithdrawn',
+  'specs.suggestion.outdated': 'specs.project.activity.suggestionOutdated',
+  // test cases, runs, bugs and accounts
+  'specs.test_accounts.approved': 'specs.project.activity.testAccountsApproved',
+  'specs.test_accounts.revoked': 'specs.project.activity.testAccountsRevoked',
+  'specs.test_accounts.secret_set': 'specs.project.activity.testAccountsSecretSet',
+  'specs.test_accounts.secret_deleted': 'specs.project.activity.testAccountsSecretDeleted',
+  'specs.test_agent_run.started': 'specs.project.activity.testAgentStarted',
+  'specs.test_agent_run.finished': 'specs.project.activity.testAgentFinished',
+  'specs.test_agent_run.stopped': 'specs.project.activity.testAgentStopped',
+  'specs.test_bug.created': 'specs.project.activity.testBugCreated',
+  'specs.test_bug.updated': 'specs.project.activity.testBugUpdated',
+  'specs.test_bug.commented': 'specs.project.activity.testBugCommented',
+  'specs.test_bug.resolved': 'specs.project.activity.testBugResolved',
+  'specs.test_bug.deleted': 'specs.project.activity.testBugDeleted',
+  'specs.test_case.created': 'specs.project.activity.testCaseCreated',
+  'specs.test_case.updated': 'specs.project.activity.testCaseUpdated',
+  'specs.test_case.commented': 'specs.project.activity.testCaseCommented',
+  'specs.test_case.deleted': 'specs.project.activity.testCaseDeleted',
+  'specs.test_cases.bulk_updated': 'specs.project.activity.testCasesUpdated',
+  'specs.test_execution.recorded': 'specs.project.activity.testResultRecorded',
+  'specs.test_executions.assigned': 'specs.project.activity.testCasesAssigned',
+  'specs.test_run.created': 'specs.project.activity.testRunCreated',
+  'specs.test_run.updated': 'specs.project.activity.testRunUpdated',
+  'specs.test_run.started': 'specs.project.activity.testRunStarted',
+  'specs.test_run.completed': 'specs.project.activity.testRunCompleted',
+  'specs.test_run.deleted': 'specs.project.activity.testRunDeleted',
+  // the history of documents
+  'specs.version.named': 'specs.project.activity.versionNamed',
+  'specs.version.renamed': 'specs.project.activity.versionRenamed',
+  'specs.version.unnamed': 'specs.project.activity.versionUnnamed',
+  'specs.version.restored': 'specs.project.activity.versionRestored',
+  'specs.version.restore_failed': 'specs.project.activity.versionRestoreFailed',
+  // saved views of work items
+  'specs.view.created': 'specs.project.activity.viewCreated',
+  'specs.view.shared': 'specs.project.activity.viewShared',
+  'specs.view.deleted': 'specs.project.activity.viewDeleted',
+  // work items: the entry names their key
+  'specs.work_item.created': 'specs.project.activity.workItemCreated',
+  'specs.work_item.updated': 'specs.project.activity.workItemUpdated',
+  'specs.work_item.commented': 'specs.project.activity.workItemCommented',
+  'specs.work_item.linked': 'specs.project.activity.workItemLinked',
+  'specs.work_item.unlinked': 'specs.project.activity.workItemUnlinked',
+  'specs.work_item.context_linked': 'specs.project.activity.workItemContextLinked',
+  'specs.work_item.context_unlinked': 'specs.project.activity.workItemContextUnlinked',
+  'specs.work_item.ticket_changed': 'specs.project.activity.workItemTicketChanged',
+  'specs.work_item.canceled': 'specs.project.activity.workItemCanceled',
+  'specs.work_item.restored': 'specs.project.activity.workItemRestored',
+  'specs.work_item.deleted': 'specs.project.activity.workItemDeleted',
+  'specs.work_items.bulk_updated': 'specs.project.activity.workItemsUpdated',
+  'specs.work_item_statuses.updated': 'specs.project.activity.workItemStatusesUpdated',
+  'specs.work_item_statuses.reset': 'specs.project.activity.workItemStatusesReset',
 }
+
+/** The phases of the plan of work items; the other `specs.phase.` verbs are about the phases of a spec. */
+const PLAN_PHASE_VERBS: ReadonlySet<string> = new Set(['specs.phase.created', 'specs.phase.updated', 'specs.phase.deleted'])
+
+/** The verbs whose sentence names a work item (`CIV-12`), a bug (`BUG-3`) or a test case (`TC-7`) by its key. */
+const ITEM_VERBS = /^specs\.(?:work_item|test_bug|test_case|test_execution)\.(?!rule_)/
+const ITEM_KEY = /^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/
 
 const PROJECT_DOC_KEYS: Readonly<Record<string, string>> = {
   product: 'specs.project.activity.aProductDoc',
@@ -409,8 +559,9 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   const actor = sourceKey ? t(sourceKey) : shortName((entry.actorUserId && lookup.person(entry.actorUserId)) || someone)
   const values: Record<string, string> = { actor }
   if (entry.objectType === 'user') values.person = shortName(lookup.person(entry.objectId) || someone)
-  const aboutApproval = entry.verb.startsWith('specs.phase.') || entry.verb === 'specs.approval_policy.changed'
-  if (entry.objectType === 'spec' || entry.verb === 'specs.document.changed' || entry.verb.startsWith('specs.contract.') || entry.verb.startsWith('specs.overlap.') || entry.verb.startsWith('specs.impact.') || aboutApproval) {
+  const aboutPhase = entry.verb.startsWith('specs.phase.') && !PLAN_PHASE_VERBS.has(entry.verb)
+  const aboutApproval = aboutPhase || entry.verb === 'specs.approval_policy.changed'
+  if (entry.objectType === 'spec' || entry.verb === 'specs.document.changed' || entry.verb.startsWith('specs.contract.') || entry.verb.startsWith('specs.overlap.') || entry.verb.startsWith('specs.impact.') || entry.verb.startsWith('specs.rule_change.') || aboutApproval) {
     const specId = entry.objectType === 'spec' ? entry.objectId : typeof entry.data.spec_id === 'string' ? entry.data.spec_id : typeof entry.data.specId === 'string' ? entry.data.specId : null
     values.spec = shortName((specId && lookup.spec(specId)) || t('specs.project.activity.aSpec'))
   }
@@ -428,8 +579,12 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   // SCP-3: a change request by its key, never its title; an accepted one that is done may have nobody who did it
   const request = entry.verb.startsWith('specs.change_request.') && entry.objectType === 'change_request'
   if (request && typeof entry.data.request === 'string' && CHANGE_REQUEST_KEY_PATTERN.test(entry.data.request)) values.request = entry.data.request
+  // a work item, a bug or a test case by its key, never its title
+  const item = entry.data.item ?? entry.data.bug ?? entry.data.case
+  const aboutItem = ITEM_VERBS.test(entry.verb)
+  if (aboutItem && typeof item === 'string' && ITEM_KEY.test(item)) values.item = item
   const key = programmeKey(entry) ?? VERB_KEYS[entry.verb]
-  if (!key || (request && !values.request) || (aboutPoint && !values.point) || (aboutDocument && !values.document) || (entry.verb.startsWith('specs.phase.') && !values.file) || (key === VERB_KEYS['specs.member.added'] && !values.role) || (key === VERB_KEYS['specs.member.role_changed'] && !values.role) || ((entry.verb === 'specs.document.shared' || entry.verb === 'specs.document.share_changed') && !values.role)) {
+  if (!key || (request && !values.request) || (aboutPoint && !values.point) || (aboutItem && !values.item) || (aboutDocument && !values.document) || (aboutPhase && !values.file) || (key === VERB_KEYS['specs.member.added'] && !values.role) || (key === VERB_KEYS['specs.member.role_changed'] && !values.role) || ((entry.verb === 'specs.document.shared' || entry.verb === 'specs.document.share_changed') && !values.role)) {
     return { key: 'specs.project.activity.other', values }
   }
   if (entry.verb === 'specs.guest.access_ended' && entry.data.reason === 'expired') return { key: 'specs.project.activity.guestAccessOver', values }

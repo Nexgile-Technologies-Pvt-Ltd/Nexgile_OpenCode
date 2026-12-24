@@ -86,6 +86,7 @@ import { isContractName, MAX_CONTRACT_BYTES, MAX_CONTRACTS_PER_SPEC } from '@nex
 import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
 import { flowPhases, isPhaseApproved, parseWorkflowState, type SpecWorkflowState } from '@nexgile/spec-model/flows'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
+import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { FEATURES_ROOT, featureTitleOf } from '@nexgile/spec-model/features'
 import { designFrontMatterOf, MAX_PROJECT_DOC_BYTES, starterProjectDoc } from '@nexgile/spec-model/project-docs'
 import { MAX_SKILL_BYTES, SKILL_FILE, SKILLS_ROOT, skillTitleOf } from '@nexgile/spec-model/skills'
@@ -1141,6 +1142,19 @@ async function applyNewContract(c: ApplyContext, f: SpecImportFile): Promise<voi
   )
 }
 
+/**
+ * The name of a new spec: what its requirements or bug report say after the colon of their title ("# Requirements
+ * Document: Late fees"), in any language. The folder is its name when the title says nothing, or something the folder
+ * was not named after.
+ */
+export function nameOfFolder(slug: string, texts: readonly (string | undefined)[], maxChars: number): string {
+  for (const text of texts) {
+    const title = /^#[ \t]+[^:\n]*:[ \t]*(\S[^\n]*)$/m.exec(text ?? '')?.[1]?.trim()
+    if (title && [...title].length <= maxChars && slugifySpecName(title) === slug) return title
+  }
+  return slug
+}
+
 /** A spec the project does not have: made with the repository's text, then its approvals (one transaction). */
 async function applyNewSpec(c: ApplyContext, slug: string, files: SpecImportFile[]): Promise<void> {
   const { env, row, actor } = c
@@ -1157,7 +1171,7 @@ async function applyNewSpec(c: ApplyContext, slug: string, files: SpecImportFile
     async (tx) => {
       const markdown = Object.fromEntries(docs.map((f) => [f.kind!, textOf(f)]))
       const created = await createSpec(tx, env.specs, actor, row.projectId, {
-        name: slug,
+        name: nameOfFolder(slug, [markdown.requirements, markdown.bugfix], env.specs.limits.maxTitleChars),
         type,
         ...(theirs ? { flow: theirs.flow, ...(theirs.designLevel ? { designLevel: theirs.designLevel } : {}) } : {}),
         markdown,

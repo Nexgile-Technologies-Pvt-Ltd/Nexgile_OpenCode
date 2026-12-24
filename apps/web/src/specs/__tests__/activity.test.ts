@@ -26,6 +26,22 @@ const say = (e: SpecActivityEntry) => {
 }
 
 describe('activityWords', () => {
+  test('comments, work items, test cases and the exchange with a repository say what happened, with the key and never the title', () => {
+    const words = (verb: string, data: Record<string, unknown> = {}, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.${verb}`, objectType: 'other', data, ...over }))
+    expect(words('comment.thread_created', { mentions: 1 })).toBe('Alice commented on a document')
+    expect(words('work_item.created', { item: 'CIV-1' })).toBe('Alice added the work item CIV-1')
+    expect(words('work_item.updated', { item: 'CIV-1', fields: ['status'] }, { source: 'agent' })).toBe('An agent changed the work item CIV-1')
+    expect(words('test_bug.created', { bug: 'BUG-3' })).toBe('Alice reported the bug BUG-3')
+    expect(words('test_execution.recorded', { case: 'TC-7' })).toBe('Alice recorded the result of the test case TC-7')
+    expect(words('repo.exported', { files: 4 })).toBe('Alice exported documents to a repository')
+    expect(words('repo.imported', { files: 7 })).toBe('Alice imported documents from a repository')
+    expect(words('phase.created', { phaseId: 'p' })).toBe('Alice added a phase to the plan')
+    expect(words('rule_change.created', { spec_id: SPEC })).toBe('Alice noted that Dark mode toggle changes a rule')
+    // a key that is no key is not shown, and a rule linked to a test case needs none
+    expect(words('work_item.created', { item: '<b>' })).toBe('Alice made a change')
+    expect(words('test_case.rule_linked')).toBe('Alice linked a test case to a rule')
+  })
+
   test("RPL-4: an area's next step dismissed and brought back (no name in the entry)", () => {
     expect(say(entry({ verb: 'specs.area_step.dismissed', data: { answer: 'replaced' } }))).toBe('Alice dismissed the next step of an area')
     expect(say(entry({ verb: 'specs.area_step.restored', actorUserId: null, data: { answer: 'replaced' } }))).toBe('Someone brought back the next step of an area')

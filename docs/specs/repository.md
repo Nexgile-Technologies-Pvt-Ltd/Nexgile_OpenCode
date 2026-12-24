@@ -186,7 +186,7 @@ with what applying would do:
 
 | Result | Meaning |
 |---|---|
-| `new` | A spec or steering document the project does not have yet: applying makes it with the repository's text |
+| `new` | A spec or steering document the project does not have yet: applying makes it with the repository's text. The spec is named as the title of its requirements or bug report says, or as its folder |
 | `unchanged` | The same text on both sides, or only the browser changed it since the last sync |
 | `fast_forward` | Only the repository changed it since the last sync: its text replaces the document's |
 | `tasks_status_only` | `tasks.md` whose repository side changed only check marks (and `_Branch:_` lines): each changed task's state is written over the browser's text, so a title edited in the browser meanwhile stays, and the task's work item follows (a ticked task becomes Done) |
