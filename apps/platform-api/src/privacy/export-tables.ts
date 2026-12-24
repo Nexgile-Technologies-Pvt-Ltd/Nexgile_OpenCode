@@ -8,7 +8,7 @@
  *
  * The table files are the organisation's rows that no named part writes: one JSON object per line with the columns of
  * `TABLE_FILES` only (never a hash, a token or an encrypted value; those columns are not even read), redacted like
- * every part. A table is read 1,000 rows at a time, each page in its own `withOrg` transaction and in key order, so a
+ * every part. A table is read 1,000 rows at a time (fewer where rows are long), each page in its own `withOrg` transaction and in key order, so a
  * long one (activity, usage, runner events) never sits in memory. SRC-6: the name of a knowledge file that the person who
  * asked may not read is null in `objects.jsonl`.
  */
@@ -17,6 +17,7 @@ import { AUDIT_EXPORT_COLUMNS } from '../audit/export-stream.ts'
 import { objectIsReadable } from '../knowledge/readers/objects.ts'
 import { redactExportValue } from './export-archive.ts'
 import type { ExportPartContext } from './export-job.ts'
+import { SPEC_TABLE_FILES } from './export-spec-tables.ts'
 import type { ExportKind } from './exports.ts'
 
 type Row = Record<string, unknown>
@@ -24,11 +25,13 @@ type Row = Record<string, unknown>
 /** Rows a page of a table file reads. */
 export const TABLE_PAGE_ROWS = 1000
 
-interface TableFile {
+export interface TableFile {
   /** The columns written, in this order (the query selects exactly these). */
   columns: readonly string[]
   /** One page after `after` (the last row of the page before, or null), in key order. */
   page: (tx: OrgTx, after: Row | null, limit: number) => Promise<Row[]>
+  /** Rows a page reads when they are long (documents and their versions); TABLE_PAGE_ROWS without it. */
+  pageRows?: number
 }
 
 const afterId = (after: Row | null, key = 'id') => (after ? (after[key] as string) : null)
@@ -328,6 +331,8 @@ export const TABLE_FILES: Record<string, TableFile> = {
             select org_id, allowed_models, allowed_mcp_servers, default_permission_mode, allow_workspace_connections, default_connection_slug, hosted_model_enabled, version, updated_by, updated_at
             from org_ai_policies where org_id = ${tx.orgId}`,
   },
+  // SPC-13's part (#1132): the specs projects, with their documents, versions, comments, work items and approvals.
+  ...SPEC_TABLE_FILES,
 }
 
 /**
@@ -442,6 +447,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
 /** One table file, page by page; returns its row count. */
 async function writeTableFile(ctx: ExportPartContext, table: string, file: TableFile): Promise<number> {
   const encoder = new TextEncoder()
+  const limit = file.pageRows ?? TABLE_PAGE_ROWS
   let after: Row | null = null
   let rows = 0
   let done = false
@@ -451,8 +457,8 @@ async function writeTableFile(ctx: ExportPartContext, table: string, file: Table
         controller.close()
         return
       }
-      const page: Row[] = await ctx.db.withOrg(ctx.orgId!, (tx) => file.page(tx, after, TABLE_PAGE_ROWS), { name: `privacy.export_t_${table}`, files: { userId: ctx.userId } })
-      if (page.length < TABLE_PAGE_ROWS) done = true
+      const page: Row[] = await ctx.db.withOrg(ctx.orgId!, (tx) => file.page(tx, after, limit), { name: `privacy.export_t_${table}`, files: { userId: ctx.userId } })
+      if (page.length < limit) done = true
       if (page.length === 0) {
         controller.close()
         return

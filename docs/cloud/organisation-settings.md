@@ -50,9 +50,20 @@ this" for what you can no longer do. An address of a page your role cannot see s
 
 Owners and admins (OPS-07, `apps/web/src/privacy/OrgDataPage.tsx`). **Export data** makes a zip file of the
 organisation's data: settings, members, workspaces and their sessions, Specs, usage and the audit log, with a
-`manifest.json` that counts each part. Secret values, keys and tokens are never in it. An organisation can start 5
-exports a day. The list shows the recent exports, their state and who asked; only the person who asked for an export
-can download it, through a link that works for 24 hours. Each archive is deleted 7 days after it was made.
+`manifest.json` that counts each part. Secret values, keys and tokens are never in it. Of Specs it holds:
+
+- in `specs/<project key>/repository/`, the documents of every project, archived ones too, as the Markdown files a
+  connected repository gets. The folder `nexgile` in it is `.nexgile` in a repository;
+- in `tables/`, one file each with a JSON object per line: the documents with their versions, suggestions and comments,
+  the sources of requirements, work items, approvals and signatures, open points, change requests, releases, guests and
+  the activity;
+- in `specs/<project key>/`, the feedback and the automations.
+
+A file copied from a document system where you may not open it is not in your export, nor what is quoted from it.
+
+An organisation can start 5 exports a day. The list shows the recent exports, their state and who asked; only the
+person who asked for an export can download it, through a link that works for 24 hours. Each archive is deleted 7 days
+after it was made.
 
 ## Members and invitations
 

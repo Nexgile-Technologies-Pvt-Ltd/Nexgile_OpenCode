@@ -13,6 +13,7 @@ import { registerExportJob, type ExportDeps } from './export-job.ts'
 import { registerRetentionJob, type RetentionDeps } from './retention-job.ts'
 
 export { DELETION_JOB, registerDeletionStep, StepWaiting, type DeletionStepContext, type DeletionStepFn } from './deletion-job.ts'
+export { safeSegment } from './export-archive.ts'
 export { registerExportPart, type ExportPartContext, type ExportPartFn } from './export-job.ts'
 export { EXPORT_JOB } from './exports.ts'
 export { RETENTION_JOB } from './retention-job.ts'

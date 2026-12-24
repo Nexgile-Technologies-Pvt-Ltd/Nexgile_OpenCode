@@ -108,6 +108,7 @@ import { documentFilesEnv, registerDocumentFileJobs } from './specs/doc-files/ro
 import { driftEnv, registerDriftJobs, registerDriftResolver, startDrift } from './drift/index.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
 import { registerCommentsExportPart } from './specs/comments-export.ts'
+import { registerSpecsOrgExportPart } from './specs/org-export.ts'
 import { registerSavedViewsExportPart } from './specs/work-items/views-export.ts'
 import { registerAttachmentsExportPart } from './specs/attachments-personal-export.ts'
 import { registerSuggestionResolver, startSuggestions, suggestionsEnv } from './specs/suggestions.ts'
@@ -959,6 +960,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerOAuthJobs(registry)
     registerOAuthExportPart()
     registerOAuthDeletionStep()
+    // SPC-13: an organisation's export holds the documents of its specs projects as files
+    registerSpecsOrgExportPart()
     // SPC-05: a person's comments and read markers are part of their personal export
     registerCommentsExportPart()
     // SPC-11: a person's saved views are part of their personal export
