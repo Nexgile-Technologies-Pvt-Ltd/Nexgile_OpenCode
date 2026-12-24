@@ -4,7 +4,7 @@
  * items, the comments of the document, and for the side of an open point (REG-1) the project's documents with their
  * sentences. The server checks each choice again with the person's rights; a list here only helps to find it.
  */
-import type { KnowledgeFile, Spec, SpecCommentThread } from '@nexgile/platform-client'
+import type { KnowledgeFile, KnowledgeFilePage, Spec, SpecCommentThread } from '@nexgile/platform-client'
 import { documentPassages } from '@nexgile/spec-model/markdown-sections'
 import { quotePieces } from '@nexgile/spec-model/quote-pieces'
 import { formatNumber } from '../../format'
@@ -46,24 +46,43 @@ export interface RowChoice extends Choice {
 }
 
 const PER_LIST = 25
+/** Pages of files that are read for one list: about a thousand files. */
+const MAX_FILE_PAGES = 11
 /** A comment's or a work item's words in a list. */
 const WORDS = 200
+
+/**
+ * The first files that fit. A list is filled from its next pages when files of a page don't fit, so that a file is found
+ * however many others come before it; `more` says that others may follow.
+ */
+async function filesThatFit(read: (page: { limit: number; cursor?: string }) => Promise<KnowledgeFilePage>, fits: (file: KnowledgeFile) => boolean): Promise<{ items: KnowledgeFile[]; more: boolean }> {
+  const items: KnowledgeFile[] = []
+  let cursor: string | null = null
+  for (let n = 0; n < MAX_FILE_PAGES; n++) {
+    const page: KnowledgeFilePage = await read(cursor === null ? { limit: PER_LIST } : { limit: 100, cursor })
+    const fitting = page.items.filter(fits)
+    items.push(...fitting)
+    cursor = page.nextCursor
+    if (cursor === null || items.length >= PER_LIST || fitting.length === page.items.length) break
+  }
+  return { items: items.slice(0, PER_LIST), more: cursor !== null || items.length > PER_LIST }
+}
 
 /** The Ready files whose name holds `query`, the project's before the organisation's. One list that fails leaves the other; both failing is a failure. `accept`: only these files. */
 export async function fileChoices(client: SourcesClient, at: { orgId: string; projectId: string | null }, query: string, t: Translate, accept: (file: KnowledgeFile) => boolean = () => true): Promise<Choices<FileChoice>> {
   const q = query.trim() ? { query: query.trim().slice(0, 200) } : {}
+  const { orgId, projectId } = at
+  const fits = (file: KnowledgeFile) => file.status === 'ready' && accept(file)
   const lists = await Promise.allSettled([
-    ...(at.projectId === null ? [] : [client.call('specs.knowledge.project.list', { params: { orgId: at.orgId, projectId: at.projectId }, query: { limit: PER_LIST, ...q } })]),
-    client.call('specs.knowledge.org.list', { params: { orgId: at.orgId }, query: { limit: PER_LIST, ...(at.projectId === null ? {} : { inProject: at.projectId }), ...q } }),
+    ...(projectId === null ? [] : [filesThatFit((page) => client.call('specs.knowledge.project.list', { params: { orgId, projectId }, query: { ...page, ...q } }), fits)]),
+    filesThatFit((page) => client.call('specs.knowledge.org.list', { params: { orgId }, query: { ...page, ...(projectId === null ? {} : { inProject: projectId }), ...q } }), fits),
   ])
   const read = lists.flatMap((l) => (l.status === 'fulfilled' ? [l.value] : []))
   if (read.length === 0) throw (lists[0] as PromiseRejectedResult).reason
-  const items = read.flatMap((page) =>
-    page.items
-      .filter((f) => f.status === 'ready' && accept(f))
-      .map((f): FileChoice => ({ id: f.id, text: f.name, version: f.currentVersion, note: t(f.projectId === null ? 'specs.sources.add.fileOfOrg' : 'specs.sources.add.fileOfProject', { version: f.currentVersion }) })),
+  const items = read.flatMap((list) =>
+    list.items.map((f): FileChoice => ({ id: f.id, text: f.name, version: f.currentVersion, note: t(f.projectId === null ? 'specs.sources.add.fileOfOrg' : 'specs.sources.add.fileOfProject', { version: f.currentVersion }) })),
   )
-  return { items, more: read.some((page) => page.nextCursor !== null) }
+  return { items, more: read.some((list) => list.more) }
 }
 
 /**

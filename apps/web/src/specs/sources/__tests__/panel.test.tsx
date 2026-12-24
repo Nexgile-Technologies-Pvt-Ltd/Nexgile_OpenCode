@@ -293,6 +293,9 @@ describe('the form', () => {
     expect(textOf(list({}))).toContain('No file.')
     expect(textOf(list({ state: { status: 'ready', items, more: false, problem: null } }))).toContain('Refund <policy>.pdf')
     expect(textOf(list({ state: { status: 'ready', items, more: true, problem: null } }))).toContain(en('specs.sources.add.foundMore', { count: 1 }))
+    const notYet = textOf(list({ state: { status: 'ready', items: [], more: true, problem: null } }))
+    expect(notYet).toContain(en('specs.sources.add.nothingYet'))
+    expect(notYet).not.toContain('No file.')
     expect(textOf(list({ state: { status: 'failed', items: [], more: false, problem: { key: 'specs.sources.errors.refused' } } }))).toContain(en('specs.sources.errors.refused'))
   })
   test('files go on to the next step as buttons; sentences are chosen as radio buttons of one group', () => {

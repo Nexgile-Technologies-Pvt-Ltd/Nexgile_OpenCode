@@ -92,7 +92,7 @@ export function ChoiceList(props: ChoiceListProps) {
   const { t } = useTranslation()
   const id = useId()
   const { name, state, fault } = props
-  const said = state.status === 'loading' ? t('specs.project.loading') : state.status === 'ready' ? (state.items.length === 0 ? props.empty : state.more ? t('specs.sources.add.foundMore', { count: state.items.length }) : t('specs.sources.add.found', { count: state.items.length })) : ''
+  const said = state.status === 'loading' ? t('specs.project.loading') : state.status === 'ready' ? (state.items.length === 0 ? (state.more ? t('specs.sources.add.nothingYet') : props.empty) : state.more ? t('specs.sources.add.foundMore', { count: state.items.length }) : t('specs.sources.add.found', { count: state.items.length })) : ''
   return (
     <div className="flex min-w-0 flex-col gap-1.5" data-choices={name}>
       <label htmlFor={`${id}-q`} className="text-label-sm font-medium">

@@ -24977,6 +24977,7 @@
   "specs.sources.add.noFiles": "There are no knowledge files that are ready to use.",
   "specs.sources.add.noTables": "No configuration table is imported in this project yet. Import one on the Design page, under Configuration tables.",
   "specs.sources.add.nothing": "Nothing found.",
+  "specs.sources.add.nothingYet": "None of the first ones fits. Type a part of the name to find others.",
   "specs.sources.add.optional": "Optional",
   "specs.sources.add.otherFile": "Choose another file",
   "specs.sources.add.otherTable": "Choose another table",

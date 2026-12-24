@@ -97,6 +97,34 @@ describe('what can be chosen', () => {
     answers['specs.knowledge.org.list'] = new Error('down')
     await expect(fileChoices(client, at, '', t)).rejects.toThrow('down')
   })
+  test('a file that fits is found behind pages of others that do not; a list without an end is not read to its end', async () => {
+    const wiki = (f: { name: string }) => f.name.endsWith('.html')
+    const uploads = (n: number) => Array.from({ length: n }, (_, i) => file(`u${i}`, `Upload ${i}.pdf`, PROJECT))
+    const cursors: Array<string | undefined> = []
+    const pages: Record<string, unknown> = {
+      first: { items: uploads(25), nextCursor: 'second' },
+      second: { items: [...uploads(99), file('w', 'Wiki page.html', PROJECT)], nextCursor: 'third' },
+      third: { items: uploads(3), nextCursor: null },
+    }
+    let endless = false
+    const client = {
+      call: async (id: string, input: { query: { cursor?: string } }) => {
+        if (id === 'specs.knowledge.org.list') return { items: [], nextCursor: null }
+        cursors.push(input.query.cursor)
+        return endless ? { items: uploads(100), nextCursor: 'again' } : pages[input.query.cursor ?? 'first']
+      },
+    } as unknown as SourcesClient
+    const found = await fileChoices(client, at, '', t, wiki)
+    expect([found.items.map((f) => f.id), found.more, cursors]).toEqual([['w'], false, [undefined, 'second', 'third']])
+    // without a rule the first page is enough
+    cursors.length = 0
+    expect((await fileChoices(client, at, '', t)).items).toHaveLength(25)
+    expect(cursors).toEqual([undefined])
+    cursors.length = 0
+    endless = true
+    expect(await fileChoices(client, at, '', t, wiki)).toEqual({ items: [], more: true })
+    expect(cursors.length).toBeLessThan(20)
+  })
   test('the sentences of a file, two with the same words apart; a file without text has none', async () => {
     const answers: Record<string, unknown> = { 'specs.knowledge.quotes': { version: 3, more: false, items: [{ text: 'Ten days.', headingPath: ['A'] }, { text: 'Ten days.', headingPath: ['B'] }] } }
     const { client, calls } = answering(answers)
