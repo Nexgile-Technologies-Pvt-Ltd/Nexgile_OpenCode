@@ -989,7 +989,13 @@ test.describe('what the web app leaves out, and the kill switches (WEB-08)', () 
     const buttonInPage = await pagePointOf(page, target, id, '#btn')
 
     // Annotate as the holder, whose page is laid out for the panel: a mark in the middle of the picture is matched with the element
-    // drawn there, though the notes above the picture take room from the page
+    // drawn there, though the notes above the picture take room from the page. The issues line takes room as well: first the
+    // page is laid out for what is left beside it
+    await expect(page.locator('[data-browser-issues]')).toContainText(/Browser issues: [1-9]/, { timeout: 30_000 })
+    await expect.poll(async () => {
+      const [at, box] = [await pagePointOf(page, target, id, '#btn'), (await liveView(page).boundingBox())!]
+      return Math.abs(at.w - box.width) + Math.abs(at.h - box.height)
+    }, { timeout: 30_000, message: 'the page is laid out for the live view' }).toBeLessThan(3)
     await inPage(page, target, id, `(() => { const low = document.createElement('p'); low.id = 'middle'; low.textContent = 'Middle of the page'; low.style.cssText = 'position:absolute;left:360px;margin:0;height:20px;top:' + Math.round(innerHeight * 0.45) + 'px'; document.body.appendChild(low); return 'ok' })()`)
     const middle = await pagePointOf(page, target, id, '#middle')
     await page.getByRole('button', { name: en('browser.toolbar.annotate'), exact: true }).click()
