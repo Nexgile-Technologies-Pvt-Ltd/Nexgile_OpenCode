@@ -38,6 +38,7 @@ import {
 import { isModelAllowed } from '@nexgile/shared/managed-settings/match'
 import {
   ORG_CONNECTION_SLUG_PREFIX,
+  orgConnectionNeedsAddress,
   orgConnectionNeedsModels,
   orgConnectionPresetProblem,
   orgConnectionProblems,
@@ -254,6 +255,13 @@ export function connectionProblems(form: ConnectionForm, opts: ConnectionCheckOp
 
 export function hasProblems(problems: object): boolean {
   return Object.keys(problems).length > 0
+}
+
+/** What the address field says: a provider without an address of its own in the cloud needs one, the others may have one. */
+export function baseUrlKeysOf(presetId: string): { label: string; hint: string } {
+  return orgConnectionNeedsAddress(presetId)
+    ? { label: 'web.settings.ai.baseUrl', hint: 'web.settings.ai.baseUrlHint' }
+    : { label: 'web.settings.ai.baseUrlOptional', hint: 'web.settings.ai.baseUrlOptionalHint' }
 }
 
 /** Whether a connection of this form needs its models listed (the hint under Models). */

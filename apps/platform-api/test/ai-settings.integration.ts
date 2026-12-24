@@ -329,7 +329,7 @@ describe('connections', () => {
     expect(issuesOf(await post({ presetId: 'custom', providerType: 'pi_compat', baseUrl: 'https://10.1.2.3/v1' }))).toEqual([400, 'validation_failed', ['body.baseUrl cloud.ai.url.privateAddress']])
     expect(issuesOf(await post({ presetId: 'custom', providerType: 'pi_compat', baseUrl: 'http://llm.example.com/v1' }))).toEqual([400, 'validation_failed', ['body.baseUrl cloud.ai.url.notHttps']])
     expect(issuesOf(await post({ presetId: 'custom', providerType: 'pi_compat', baseUrl: 'https://169.254.169.254/' }))).toEqual([400, 'validation_failed', ['body.baseUrl cloud.ai.url.privateAddress']])
-    expect(issuesOf(await post({ presetId: 'custom', providerType: 'pi_compat' }))).toEqual([400, 'validation_failed', ['body.baseUrl cloud.ai.localAddress']])
+    expect(issuesOf(await post({ presetId: 'custom', providerType: 'pi_compat' }))).toEqual([400, 'validation_failed', ['body.baseUrl web.settings.ai.baseUrlRequired']])
     expect(issuesOf(await post({ defaultModel: 'other-model' }))).toEqual([400, 'validation_failed', ['body.defaultModel web.settings.ai.defaultModelNotListed']])
     // The local stack's fake model passes in test (and development) only.
     expect((await post({ presetId: 'custom', providerType: 'pi_compat', baseUrl: 'http://127.0.0.1:4120/v1', models: ['fake-model'], defaultModel: 'fake-model' })).status).toBe(201)

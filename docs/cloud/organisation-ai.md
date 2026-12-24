@@ -41,7 +41,7 @@ the API refuse with the same reasons:
 | Vertex AI, Amazon Bedrock, Microsoft Foundry: they need more than a key, an address and models | `web.settings.ai.notShareable` |
 | A provider the cloud does not offer (Qwen Code's local credential file, an unknown preset) | RUN-11's key (`cloud.ai.localCredentialFile`, `cloud.ai.unknownProvider`) |
 | A provider type that is not the preset's (Anthropic is `anthropic`; a custom endpoint `pi_compat` or `anthropic`; Manifest, OpenCode Go and a catalog provider reached as OpenAI-compatible `pi_compat`; every other preset `pi`) | `web.settings.ai.providerTypeMismatch` |
-| OpenAI-compatible, LiteLLM or LM Studio without a base URL | `cloud.ai.localAddress` |
+| A custom endpoint, LiteLLM or LM Studio without a base URL | `web.settings.ai.baseUrlRequired` |
 | A base URL that is not `https`, local, private, link-local (the metadata address), or holds a user name, a query or a fragment | `cloud.ai.url.notHttps`, `cloud.ai.url.localAddress`, `cloud.ai.url.privateAddress`, `cloud.ai.url.invalid` |
 | No model listed where the provider brings no list of its own: a custom endpoint, an OpenAI-compatible one (`pi_compat`), Manifest, OpenCode Go, a catalog provider, Anthropic at another address | `web.settings.ai.modelRequired` |
 | A default model that is not one of the listed models | `web.settings.ai.defaultModelNotListed` |

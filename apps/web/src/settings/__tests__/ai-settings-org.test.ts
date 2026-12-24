@@ -28,6 +28,7 @@ import {
   aiProblem,
   apiKeyProblem,
   atConnectionLimit,
+  baseUrlKeysOf,
   connectionFormOf,
   connectionProblems,
   createBody,
@@ -170,6 +171,17 @@ describe('each refusal of the acceptance criterion shows in the form before any 
     expect(orgConnectionProblems({ presetId: 'custom', providerType: 'pi_compat', baseUrl: 'http://127.0.0.1:4120/v1', models: ['fake-model'] }, { allowHosts: ['127.0.0.1:4120'] })).toEqual([])
   })
 
+  test('the address: only a provider that has one of its own calls it optional, and an empty one is asked for in so many words', () => {
+    for (const presetId of ['custom', 'litellm', 'lmstudio']) {
+      expect(baseUrlKeysOf(presetId), presetId).toEqual({ label: 'web.settings.ai.baseUrl', hint: 'web.settings.ai.baseUrlHint' })
+      expect(connectionProblems(withPreset(form({ baseUrl: '', models: 'm' }), presetId), { mode: 'add' }).baseUrl?.key, presetId).toBe('web.settings.ai.baseUrlRequired')
+    }
+    for (const presetId of ['openai', 'anthropic', 'deepseek', 'sambanova']) {
+      expect(baseUrlKeysOf(presetId), presetId).toEqual({ label: 'web.settings.ai.baseUrlOptional', hint: 'web.settings.ai.baseUrlOptionalHint' })
+      expect(connectionProblems(withPreset(form({ baseUrl: '', models: 'm' }), presetId), { mode: 'add' }).baseUrl, presetId).toBeUndefined()
+    }
+  })
+
   test('a preset the cloud does not offer and one that cannot be shared are refused on the preset', () => {
     expect(connectionProblems(withPreset(form(), 'qwen-code'), { mode: 'add' }).presetId?.key).toBe('cloud.ai.localCredentialFile')
     expect(connectionProblems(withPreset(form(), 'amazon-bedrock'), { mode: 'add' }).presetId?.key).toBe('web.settings.ai.notShareable')
@@ -216,7 +228,7 @@ describe('each refusal of the acceptance criterion shows in the form before any 
 
   test('every key the form or the server names has English words', () => {
     const keys = [
-      'web.settings.ai.notShareable', 'web.settings.ai.providerTypeMismatch', 'web.settings.ai.defaultModelNotListed', 'web.settings.ai.modelRequired',
+      'web.settings.ai.notShareable', 'web.settings.ai.baseUrl', 'web.settings.ai.baseUrlHint', 'web.settings.ai.baseUrlOptional', 'web.settings.ai.baseUrlOptionalHint', 'web.settings.ai.baseUrlRequired', 'web.settings.ai.providerTypeMismatch', 'web.settings.ai.defaultModelNotListed', 'web.settings.ai.modelRequired',
       'web.settings.ai.workspaceUnknown', 'web.settings.ai.chooseWorkspaces', 'web.settings.ai.defaultConnectionUnknown', 'web.settings.ai.changedElsewhere',
       'web.settings.ai.limitReached', 'cloud.ai.orgConnection', 'cloud.enterprise.source', 'cloud.ai.orgPolicy.managed', 'cloud.ai.orgPolicy.workspaceConnectionsOff',
     ]

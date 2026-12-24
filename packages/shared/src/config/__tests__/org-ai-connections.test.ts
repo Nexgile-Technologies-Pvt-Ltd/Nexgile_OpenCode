@@ -86,7 +86,7 @@ describe('addresses', () => {
   it('needs an address for OpenAI-compatible, LiteLLM and LM Studio connections', () => {
     for (const presetId of ['custom', 'litellm', 'lmstudio']) {
       const providerType = orgConnectionProviderTypes(presetId)[0]!
-      expect(orgConnectionProblems({ presetId, providerType, models: ['m'] })).toEqual([{ field: 'baseUrl', reasonKey: 'cloud.ai.localAddress' }])
+      expect(orgConnectionProblems({ presetId, providerType, models: ['m'] })).toEqual([{ field: 'baseUrl', reasonKey: 'web.settings.ai.baseUrlRequired' }])
       expect(orgConnectionProblems({ presetId, providerType, models: ['m'], baseUrl: 'https://llm.example.com/v1' })).toEqual([])
     }
   })

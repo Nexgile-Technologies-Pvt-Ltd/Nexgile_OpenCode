@@ -50,6 +50,7 @@ export type OrgConnectionReason =
   | ProviderAvailabilityReason
   | CloudEndpointUrlReason
   | 'web.settings.ai.notShareable'
+  | 'web.settings.ai.baseUrlRequired'
   | 'web.settings.ai.providerTypeMismatch'
   | 'web.settings.ai.defaultModelNotListed'
   | 'web.settings.ai.modelRequired'
@@ -87,6 +88,11 @@ export function orgConnectionNeedsModels(input: Pick<OrgConnectionShape, 'preset
   return getCatalogProvider(input.presetId) !== undefined
 }
 
+/** Whether a preset has no address of its own in the cloud, so the connection has to name one: custom, LiteLLM and LM Studio. */
+export function orgConnectionNeedsAddress(presetId: string): boolean {
+  return cloudProviderRule(presetId)?.kind === 'public-url'
+}
+
 /** Whether a preset can be an organisation connection at all (before its address and provider type). */
 export function orgConnectionPresetProblem(presetId: string): OrgConnectionReason | null {
   const rule = cloudProviderRule(presetId)
@@ -109,9 +115,8 @@ export function orgConnectionProblems(input: OrgConnectionShape, opts: { allowHo
   if (baseUrl) {
     const check = checkCloudEndpointUrl(baseUrl, opts.allowHosts ? { allowHosts: opts.allowHosts } : {})
     if (!check.ok) problems.push({ field: 'baseUrl', reasonKey: check.reasonKey })
-  } else if (!preset && cloudProviderRule(input.presetId)?.kind === 'public-url') {
-    // OpenAI-compatible, custom, LiteLLM and LM Studio have no address of their own in the cloud.
-    problems.push({ field: 'baseUrl', reasonKey: 'cloud.ai.localAddress' })
+  } else if (!preset && orgConnectionNeedsAddress(input.presetId)) {
+    problems.push({ field: 'baseUrl', reasonKey: 'web.settings.ai.baseUrlRequired' })
   }
   const models = input.models ?? []
   if (!preset && models.length === 0 && orgConnectionNeedsModels(input)) {

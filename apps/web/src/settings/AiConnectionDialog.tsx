@@ -28,6 +28,7 @@ import {
   addLine,
   aiProblem,
   apiKeyProblem,
+  baseUrlKeysOf,
   connectionFormOf,
   connectionProblems,
   createBody,
@@ -159,11 +160,12 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
   }
 
   const slug = mode === 'add' ? slugFromName(form.name, takenSlugs) : stored?.slug ?? ''
+  const baseUrlKeys = baseUrlKeysOf(form.presetId)
   const errors = useErrorSummary([
     { id: `${id}-name`, label: t('web.settings.ai.name'), message: words(shown('name')) },
     { id: `${id}-preset`, label: t('web.settings.ai.provider'), message: words(shown('presetId')) },
     { id: `${id}-api`, label: t('web.settings.ai.api'), message: preset && preset.providerTypes.length > 1 ? words(shown('providerType')) : null },
-    { id: `${id}-url`, label: t('web.settings.ai.baseUrl'), message: words(shown('baseUrl')) },
+    { id: `${id}-url`, label: t(baseUrlKeys.label), message: words(shown('baseUrl')) },
     { id: `${id}-models`, label: t('web.settings.ai.models'), message: words(shown('models')) },
     { id: `${id}-default`, label: t('web.settings.ai.defaultModel'), message: words(shown('defaultModel')) },
     { id: `${id}-key`, label: t('web.settings.ai.apiKey'), message: mode === 'add' ? words(shown('apiKey')) : null },
@@ -263,7 +265,7 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
         </Field>
       )}
 
-      <Field id={`${id}-url`} label={t('web.settings.ai.baseUrl')} hint={t('web.settings.ai.baseUrlHint')} error={words(shown('baseUrl'))}>
+      <Field id={`${id}-url`} label={t(baseUrlKeys.label)} hint={t(baseUrlKeys.hint)} error={words(shown('baseUrl'))}>
         {described => (
           <input
             id={`${id}-url`}
