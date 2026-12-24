@@ -188,7 +188,7 @@ describe("Suggest themes' panel", () => {
     expect(textOf(running)).toContain('The agent is grouping the new feedback…')
     expect(running).toContain('data-suggest-cancel')
     const done = render(<ThemeProposalsPanel orgSlug="acme" projectKey="NEX" state={suggest({ job: job(1, { status: 'succeeded', result: { kind: 'group_feedback', counts: { items: 200, more: 12, proposals: 150, newThemes: 3, skipped: 1 } } } as never) })} canTriage canCancel={false} onAccept={noop} onReject={noop} onAcceptAll={noop} onCancel={noop} />)
-    expect(textOf(done)).toContain('150 proposals (3 new themes). Nothing changes until someone accepts.')
+    expect(textOf(done)).toContain('150 proposals (new themes: 3). Nothing changes until someone accepts.')
     expect(textOf(done)).toContain('12 more new items wait for another run.')
     expect(textOf(done)).toContain('1 part of the answer named an item or theme it was not given and was left out.')
     const ended = render(<ThemeProposalsPanel orgSlug="acme" projectKey="NEX" state={suggest({ job: job(1, { status: 'failed', errorCode: 'no_verdict' }) })} canTriage canCancel={false} onAccept={noop} onReject={noop} onAcceptAll={noop} onCancel={noop} />)

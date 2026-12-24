@@ -5,6 +5,7 @@
  * and the platform's own: 403, 404, 503 `unavailable`, 429, offline, a validation error. A 401 is the session's
  * (it signs the tab in again): nothing is shown.
  */
+import { ERROR_CODES } from '@nexgile/platform-client'
 import { codeOf, detailString, invalidFields, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
 import { personalDataErrorKey } from './personal-data/model'
 
@@ -49,6 +50,19 @@ export const SPECS_CONFLICT_KEYS: Readonly<Record<string, string>> = {
   not_archived: 'specs.project.errors.notArchived',
 }
 
+/** Codes whose sentence needs a value: the page that calls them fills it in. */
+const NEEDS_VALUES: ReadonlySet<string> = new Set(['rescan_too_soon', 'waits_for_open', 'budget_invalid'])
+
+/**
+ * The sentence of a code of Specs that the page itself has no words for, as `ERROR_CODES` names it: what the server refused with a
+ * reason is never "Something went wrong". Codes of the whole platform have words for a developer there, so those are left out.
+ */
+function knownWords(code: string | undefined): string | null {
+  if (!code || !Object.hasOwn(ERROR_CODES, code) || NEEDS_VALUES.has(code)) return null
+  const { i18nKey } = ERROR_CODES[code as keyof typeof ERROR_CODES]
+  return i18nKey.startsWith('specs.') ? i18nKey : null
+}
+
 export function specsProblem(error: unknown): SpecsProblem {
   if (isHandledBySession(error)) return { key: 'specs.project.errors.unexpected', silent: true }
   const code = codeOf(error)
@@ -89,6 +103,8 @@ export function specsProblem(error: unknown): SpecsProblem {
   if (status === 403 || code === 'forbidden') return { key: 'specs.project.errors.forbidden', notAllowed: true }
   if (status === 404 || code === 'not_found') return { key: 'specs.project.errors.notFound', gone: true }
   if (code === 'network' || code === 'timeout') return { key: 'specs.project.errors.offline', retryable: true }
+  const known = knownWords(code)
+  if (known) return { key: known }
   const requestId = requestIdOf(error)
   const retryable = status === undefined || status >= 500
   return requestId ? { key: 'specs.project.errors.unexpectedWithId', values: { requestId }, retryable } : { key: 'specs.project.errors.unexpected', retryable }

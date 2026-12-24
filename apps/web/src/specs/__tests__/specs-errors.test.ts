@@ -25,6 +25,17 @@ describe('specsProblem', () => {
     expect(problem.retryable).toBeUndefined()
   })
 
+  test('a refusal that the page has no words for says why, and not that something went wrong', () => {
+    // JSY-5: a file that proves an entry of a document's history is not deleted
+    expect(specsProblem(error(409, 'file_is_proof', { details: { entries: 1 } }))).toEqual({ key: 'specs.pastVersions.errors.fileIsProof' })
+    for (const [code, { status, i18nKey }] of Object.entries(ERROR_CODES)) {
+      const { key, values } = specsProblem(error(status, code))
+      if (i18nKey.startsWith('specs.') && status !== 403 && status !== 404 && !en(i18nKey).includes('{{')) expect([code, key.startsWith('specs.project.errors.unexpected')]).toEqual([code, false])
+      // no sentence waits for a value that nobody gives
+      expect([code, [...en(key).matchAll(/\{\{(\w+)\}\}/g)].filter(([, name]) => !Object.hasOwn(values ?? {}, name!)).length]).toEqual([code, 0])
+    }
+  })
+
   test('every SPC-01 code has the key ERROR_CODES names, and an English sentence', () => {
     for (const [code, key] of Object.entries(SPECS_CODE_KEYS)) {
       expect((ERROR_CODES as Record<string, { i18nKey: string }>)[code]?.i18nKey).toBe(key)
