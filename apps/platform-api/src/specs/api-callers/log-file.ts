@@ -4,7 +4,7 @@
  * that nobody uploads it out of habit; the person takes the column out in the system the file comes from. Pure.
  */
 import { API_CALLER_LIMITS, API_LOG_COLUMNS, type ApiLogColumn, type ApiLogColumns, type ApiLogFault, type ApiLogPersonal } from '@nexgile/platform-client'
-import { headingKind, personalColumn, type PersonalDataKind } from '@nexgile/shared/personal-data'
+import { headingKind, isPhoneWithCountry, personalColumn, type PersonalDataKind } from '@nexgile/shared/personal-data'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { foldTitle, readTableSheets, sheetTable, TableFileFault, type RawRow, type RawSheet } from '../../knowledge/convert/table-file.ts'
 
@@ -124,6 +124,8 @@ export function personalColumns(table: Pick<LogTable, 'columns' | 'rows'>, colum
       // also of two people: `personalColumn` waits for a third value
       const emails = share((v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))
       if (isCaller ? emails > 0 : emails >= 0.5) return 'email'
+      const phones = share(isPhoneWithCountry)
+      if (isCaller ? phones > 0 : phones >= 0.5) return 'phone'
       const kind = name === columns.route || name === columns.calls || name === columns.lastSeen ? null : personalColumn(name, values)
       // `Partner Portal` under `Client name` looks like a person's name and is none: who calls has to have a name
       if (kind && !(isCaller && kind === 'person_name')) return KINDS[kind] ?? (kind as ApiLogPersonal)

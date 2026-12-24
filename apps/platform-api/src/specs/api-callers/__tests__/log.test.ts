@@ -101,6 +101,7 @@ describe('what may not be in the file', () => {
 
   test('one person among the callers is enough, and so are keys instead of their names', () => {
     expect(found(H, R, '/orders,mara@example.test,3,2026-12-02')).toEqual([{ column: 'consumer', kind: 'email' }])
+    for (const phone of ['+49 170 1234567', '+441632960961']) expect(found(H, R, `/orders,${phone},3,2026-12-02`)).toEqual([{ column: 'consumer', kind: 'phone' }])
     expect(found('route,api_key,count,last_seen', '/orders,9f2c1ab47de0418c9b13a7e55c02d1f8,3,2026-12-02')).toEqual([{ column: 'api_key', kind: 'secret' }])
     expect(found(H, `/orders,${['gh', 'p_'].join('')}${'a1B2'.repeat(9)},3,2026-12-02`)).toEqual([{ column: 'consumer', kind: 'secret' }])
     expect(found(`${H},Authorization`, `${R},Basic`)).toEqual([{ column: 'Authorization', kind: 'secret' }])
@@ -108,6 +109,7 @@ describe('what may not be in the file', () => {
 
   test('names of clients and keys, their ids, numbers and days are taken, and an empty column says nothing', () => {
     expect(found('Client name,path,requests,last seen,region,user_name', 'Warehouse sync,/orders,12,2026-12-01,eu,', 'Partner Portal,/orders,7,2026-12-01,eu,')).toEqual([])
+    expect(found(H, '/orders,+1 partner,3,2026-12-02', '/orders,2026-12,3,2026-12-02')).toEqual([])
     expect(found(H, '/orders,0191f3a0-7a6e-7c3b-9d2e-3b1f0c5a7e42,3,2026-12-02')).toEqual([])
     expect(found('route,key name,count,last_seen', '/orders,erp-key-2,1204331,2026-12-02T10:11:12Z')).toEqual([])
   })
