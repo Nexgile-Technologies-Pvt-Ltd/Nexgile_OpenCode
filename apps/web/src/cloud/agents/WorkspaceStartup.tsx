@@ -24,7 +24,7 @@ import { ProblemNotice } from './ProblemNotice'
 import { CopyLinkButton } from './CopyLinkButton'
 import { DeleteWorkspaceDialog } from './DeleteWorkspaceDialog'
 import { allReady, needsTrust, openedAsItIs, rememberOpened, WorkspaceStartup as StartupModel, type StartupBreadcrumbs, type StartupRunner, type TrustView } from './startup-phases'
-import { REPOSITORY_STATE_KEYS, repositoryErrorKey, shownState, WORKSPACE_STATE_KEYS, workspaceErrorKey, workspaceReasonKey } from './state-labels'
+import { REPOSITORY_STATE_KEYS, repositoryProblemKeys, shownState, WORKSPACE_STATE_KEYS, workspaceErrorKey, workspaceReasonKey } from './state-labels'
 import { workspacesStoreFor, type AgentsClient } from './workspaces-store'
 
 const STARTUP_CARD = 'flex min-w-0 flex-col gap-5 rounded-2xl border border-border bg-raised p-4 shadow-lift-1 sm:gap-6 sm:p-6'
@@ -235,10 +235,10 @@ export function RepositoryRow({ repo, syncing, mayRetry, onSync }: { repo: Cloud
       {repo.state === 'disconnected' && !repo.error && <p className="text-label-sm text-foreground/70">{t('cloud.workspace.startup.disconnected')}</p>}
       {repo.error && (
         <div className="flex flex-col items-start gap-2">
-          <p className="text-label-sm text-destructive">{t(repositoryErrorKey(repo.error.code))}</p>
+          <p className="text-label-sm text-destructive">{repositoryProblemKeys(repo).map(key => t(key)).join(' ')}</p>
           {repo.error.message && <p className="break-all font-mono text-caption text-foreground/70">{repo.error.message}</p>}
-          {repo.state === 'failed' && !mayRetry && <p className="text-label-sm text-foreground/70">{t('cloud.workspace.startup.retryOthers')}</p>}
-          {repo.state === 'failed' && mayRetry && (
+          {(repo.state === 'failed' || repo.state === 'ready') && !mayRetry && <p className="text-label-sm text-foreground/70">{t('cloud.workspace.startup.retryOthers')}</p>}
+          {(repo.state === 'failed' || repo.state === 'ready') && mayRetry && (
             <SecondaryButton disabled={syncing} onClick={onSync}>{syncing ? t('cloud.workspace.startup.retrying') : t('cloud.common.tryAgain')}</SecondaryButton>
           )}
         </div>

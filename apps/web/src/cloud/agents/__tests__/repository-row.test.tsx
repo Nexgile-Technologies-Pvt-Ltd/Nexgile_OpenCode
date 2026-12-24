@@ -50,6 +50,25 @@ describe('a failed checkout', () => {
   })
 })
 
+/** #1225: it said "Git could not check out the repository" next to "Ready", and offered nothing. */
+describe('a checkout whose last fetch failed', () => {
+  const OLD = { ...FAILED, state: 'ready', trusted: true, error: { code: 'git_error', message: 'fatal: unable to access' } } as unknown as CloudRepositoryStatus
+
+  test('says that its files are as they were, not that there is no checkout, and can be tried again', () => {
+    const html = row(true, OLD)
+    expect(html).toContain('The latest changes could not be fetched. The files stay as they were.')
+    expect(html).toContain('fatal: unable to access')
+    expect(html).not.toContain('could not check out')
+    expect(html).toContain('Try again</button>')
+    expect(row(false, OLD)).toContain('owner or an editor can try again.')
+  })
+
+  test('names a reason somebody can do something about', () => {
+    const html = row(true, { ...OLD, error: { code: 'auth_failed', message: 'HTTP 401' } })
+    expect(html).toContain('The files stay as they were. The Git host refused access to this repository.')
+  })
+})
+
 describe('a repository that the connection lost', () => {
   const LOST = { ...FAILED, state: 'disconnected', error: undefined } as unknown as CloudRepositoryStatus
 

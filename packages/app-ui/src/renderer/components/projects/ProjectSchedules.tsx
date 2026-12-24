@@ -240,7 +240,7 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName, p
       const { threadId, sessionId, skipped } = await window.electronAPI.runScheduleNow(workspaceId, task.id)
       if (skipped) {
         // THR-20: the run could not start (the previous run is still going, the project is paused, the Daily cap).
-        toast.info(t('projectSchedules.runSkipped', { name: task.name }), { description: skipped })
+        toast.info(t('projectSchedules.runSkipped', { name: task.name }), { description: t('projectSchedules.result.skipped', { reason: skipped }) })
       } else if (threadId && openThread) {
         toast.success(t('projectSchedules.runStartedThread', { name: task.name }), {
           action: { label: t('projectSchedules.openThread'), onClick: () => openThread(threadId) },
