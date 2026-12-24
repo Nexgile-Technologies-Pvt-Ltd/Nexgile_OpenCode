@@ -7,6 +7,7 @@ import type { FeatureRecheckItem, RecheckFinding } from '@nexgile/platform-clien
 import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
+import { ChangedWords, wordings } from '../components/ChangedWords'
 import { ShellLink } from '../components/parts'
 import { shortSha } from '../design-docs/links-model'
 import { codeWords, FINDING_WORDS, maySettle, stateKey, SUGGESTION_WORDS } from './model'
@@ -97,11 +98,12 @@ function Finding({ finding, href }: { finding: RecheckFinding; href: string }) {
   // nobody is asked any more once somebody decided the suggestion
   const asked = finding.asked.filter((p) => !p.said && suggestion?.status === 'pending')
   const answered = finding.asked.flatMap((p) => (p.said ? [{ ...p, said: p.said }] : []))
+  const parts = wordings(before, after)
   return (
     <li className="flex min-w-0 flex-col gap-1 border-s-2 border-border ps-3" data-recheck-finding={finding.verdict} data-recheck-ref={finding.ref ?? ''}>
       <p className="font-medium">{t(FINDING_WORDS[finding.verdict])}{finding.ref && <> · <span className="font-mono">{finding.ref}</span></>}</p>
-      {before !== null && <p className={words}><span className="text-foreground/70">{t('specs.whatChanged.finding.before')}</span> <span dir="auto">{before}</span></p>}
-      {after !== null && <p className={words}><span className="text-foreground/70">{t('specs.whatChanged.finding.after')}</span> <span dir="auto">{after}</span></p>}
+      {before !== null && <p className={words}><span className="text-foreground/70">{t('specs.whatChanged.finding.before')}</span> <span dir="auto"><ChangedWords parts={parts.before} /></span></p>}
+      {after !== null && <p className={words}><span className="text-foreground/70">{t('specs.whatChanged.finding.after')}</span> <span dir="auto"><ChangedWords parts={parts.after} /></span></p>}
       {finding.why && <p className={words}><span className="text-foreground/70">{t('specs.whatChanged.finding.why')}</span> <span dir="auto">{finding.why}</span></p>}
       {asked.length > 0 && <p className={words} data-recheck-asked={asked.length}>{t('specs.whatChanged.finding.asked', { count: asked.length, names: formatList(asked.map(nameOf), { locale: i18n.language || 'en' }) })}</p>}
       {answered.map((p) => <p key={p.id} className={words} data-recheck-said={p.said}>{t(after === null && p.said === 'new' ? 'specs.whatChanged.said.gone' : SAID_WORDS[p.said], { name: nameOf(p) })}</p>)}

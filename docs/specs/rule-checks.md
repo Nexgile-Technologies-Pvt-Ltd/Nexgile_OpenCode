@@ -82,7 +82,7 @@ A rule waits only for the person who was asked. Nobody else reads or answers in 
 A rule that somebody confirmed comes back into their queue when the agent finds that the code does something else by now
 ([feature-rechecks.md](feature-rechecks.md#rules-that-people-confirmed), RUL-7). The page asks **The software has changed.
 Which is right now?** and shows the words they confirmed, with the date, and what the agent reads in the code, with the
-reason. This also reaches people nobody ever sent the rule to: whoever confirmed it is asked.
+reason. The words that differ are marked in both. This also reaches people nobody ever sent the rule to: whoever confirmed it is asked.
 
 | Answer | What becomes of it |
 | --- | --- |

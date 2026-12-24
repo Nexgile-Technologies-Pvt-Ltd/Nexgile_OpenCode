@@ -42,6 +42,12 @@ describe('one rule', () => {
     expect(draftOf(check(1, { proposal: { ...proposal, text: null } }), back({ answer: 'wrong', text: 'x' }))).toBeNull()
     expect(draftOf(check(1, { proposal }), back({ answer: 'wrong', text: 'x', right: 'Three times.' }))).toMatchObject({ form: 'wrong', right: 'Three times.' })
   })
+  test('of two long wordings the words that differ are marked in both, and nothing when one is gone or they share nothing', () => {
+    const marks = (text: string, now: string | null) => [...card({ check: { ...check(1, { proposal: { suggestionId: id(70), text: now, why: '', confirmedAt: T0 } }), rule: { ...check(1).rule, text } } }).matchAll(/<mark[^>]*>([^<]*)<\/mark>/g)].map((m) => m[1])
+    expect(marks('A gap greater than 2^28 is refused, and the sequence stays.', 'A gap greater than 2^27 is refused, and the sequence stays.')).toEqual(['2^28', '2^27'])
+    expect(marks('A gap greater than 2^28 is refused.', null)).toEqual([])
+    expect(marks('Refused.', 'Nobody asks.')).toEqual([])
+  })
   test('without the keys the buttons do not name them', () => {
     const html = card({ keysOn: false })
     expect(html).not.toContain('aria-keyshortcuts')

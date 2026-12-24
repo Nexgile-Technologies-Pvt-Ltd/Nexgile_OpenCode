@@ -15,6 +15,7 @@ import { FEATURE_RULE_LIMITS, type AnswerRuleCheckBody, type Member, type RuleCh
 import { formatDate } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
+import { ChangedWords, wordings } from '../components/ChangedWords'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { PersonInput, type PeopleLoad } from '../components/PersonPicker'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -76,6 +77,7 @@ export function RuleCard({ check, back, mayAnswer, keysOn, people, me, featureHr
   const appeared = useRef(0)
   const [draft, setDraft] = useState<Draft | null>(() => draftOf(check, back))
   const { rule, proposal } = check
+  const words = wordings(rule.text, proposal?.text ?? null)
   const choices: readonly Choice[] = proposal ? ['proposed', 'right', 'unknown', 'not_mine'] : ['right', 'wrong', 'unknown', 'not_mine']
 
   useEffect(() => {
@@ -144,12 +146,12 @@ export function RuleCard({ check, back, mayAnswer, keysOn, people, me, featureHr
         <div className="flex min-w-0 flex-col gap-1 border-s-4 border-accent-solid ps-3 sm:ps-4">
           <p className="text-label-sm font-medium" id={`${id}-question`}>{t(proposal ? 'specs.ruleChecks.proposal.question' : 'specs.ruleChecks.card.question')}</p>
           {proposal && <p className="text-label-sm text-foreground/70" data-rule-check-confirmed="">{proposal.confirmedAt ? t('specs.ruleChecks.proposal.confirmed', { date: formatDate(proposal.confirmedAt, { locale: i18n.language || 'en' }) }) : t('specs.ruleChecks.proposal.before')}</p>}
-          <h2 ref={heading} id={`${id}-rule`} tabIndex={-1} aria-describedby={`${id}-question`} className="min-w-0 rounded-sm text-xl leading-snug font-semibold wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-accent" dir="auto" data-rule-check-text="">{rule.text}</h2>
+          <h2 ref={heading} id={`${id}-rule`} tabIndex={-1} aria-describedby={`${id}-question`} className="min-w-0 rounded-sm text-xl leading-snug font-semibold wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-accent" dir="auto" data-rule-check-text=""><ChangedWords parts={words.before} /></h2>
         </div>
         {proposal && (
           <div className="flex min-w-0 flex-col gap-1 border-s-4 border-accent-solid ps-3 sm:ps-4" data-rule-check-proposal={proposal.suggestionId}>
             <p className="text-label-sm text-foreground/70">{t(proposal.text === null ? 'specs.ruleChecks.proposal.gone' : 'specs.ruleChecks.proposal.now')}</p>
-            {proposal.text !== null && <p className="min-w-0 text-xl leading-snug font-semibold wrap-anywhere" dir="auto">{proposal.text}</p>}
+            {proposal.text !== null && <p className="min-w-0 text-xl leading-snug font-semibold wrap-anywhere" dir="auto"><ChangedWords parts={words.after} /></p>}
             {proposal.why && <p className="min-w-0 text-label-sm wrap-anywhere"><span className="text-foreground/70">{t('specs.ruleChecks.proposal.why')}</span> <span dir="auto">{proposal.why}</span></p>}
           </div>
         )}

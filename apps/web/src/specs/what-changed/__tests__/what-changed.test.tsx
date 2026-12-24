@@ -95,6 +95,8 @@ describe('one feature', () => {
     const text = textOf(html)
     for (const words of ['Changed · REQ-REF-001', 'Until now: Above 500 euros.', 'Now: Above 300 euros.', 'Why: The limit is 300.', 'Anna Adams and Ben Bauer confirmed the old words and are asked which are right.', en('specs.whatChanged.suggestion.accepted'), en('specs.whatChanged.suggestion.none'), '3 rules are still right.', 'Cost so far: $0.25', en('specs.whatChanged.settled')]) expect(text).toContain(words)
     expect(html.match(/data-recheck-suggestion="(\w+)"/g)).toEqual(['data-recheck-suggestion="pending"', 'data-recheck-suggestion="accepted"', 'data-recheck-suggestion="none"'])
+    // the words that differ are marked in both
+    expect([...html.matchAll(/<mark[^>]*>([^<]*)<\/mark>/g)].map((m) => m[1])).toEqual(['500', '300'])
     // settled: nothing is left to say
     expect(html).not.toContain('data-recheck-settle="')
   })
