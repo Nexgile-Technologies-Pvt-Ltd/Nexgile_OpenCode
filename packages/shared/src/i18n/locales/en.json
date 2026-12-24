@@ -2098,7 +2098,7 @@
   "cloud.newWorkspace.repositories.removed": "Nexgile no longer reaches a chosen repository. Remove it, or give Nexgile access to it again.",
   "cloud.newWorkspace.repositories.syncing": "Getting the repository list from {{host}}…",
   "cloud.newWorkspace.search.label": "Search repositories",
-  "cloud.newWorkspace.sizeHint": "Building or testing a large project, such as one in Java or C++, needs Medium or Large. You can change it later, but the disk keeps its size.",
+  "cloud.newWorkspace.sizeHint": "Building or testing a large repository, such as one in Java or C++, needs Medium or Large. You can change it later, but the disk keeps its size.",
   "cloud.newWorkspace.step1": "Step 1 of 2: Choose repositories",
   "cloud.newWorkspace.step2": "Step 2 of 2: Name and size",
   "cloud.newWorkspace.timeZone.hint": "Automations and the agent's sense of \"today\" follow this time zone.",

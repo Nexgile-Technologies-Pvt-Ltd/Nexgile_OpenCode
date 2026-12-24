@@ -781,7 +781,7 @@ function requestArea(c: PlatformConfig, routes: readonly RouteLimits[]): LimitAr
 /** The plan limits that are not deployment settings (those have their own rows): what each counts and refuses. */
 const PLAN_LIMITS: Readonly<Record<Exclude<LimitKey, 'members.max' | 'workspaces.max' | 'runners.running.max' | 'storage.bytes.max'>, { what: string; over: string }>> = {
   'guests.max': { what: 'Guests and addresses invited as one, apart from the members', over: 'the next invitation refused; nobody loses what they were given' },
-  'runner.resource_classes': { what: 'Resource classes a workspace may use', over: 'create, start and wake refused' },
+  'runner.resource_classes': { what: 'Resource classes a workspace may use', over: 'create, a change of the size, start and wake refused' },
   'runner.seconds.monthly': { what: 'Runner seconds', over: 'starts and wakes refused from 100 %; running workspaces stopped past the grace' },
   'ai.cost_estimate_microusd.monthly': { what: 'Estimated cost of the platform\'s AI connections, in millionths of a dollar', over: "running workspaces stopped past the grace; agent jobs do not check it (their cost has its own daily limit, `SPECS_AGENT_ORG_DAILY_COST_USD`)" },
   'specs.agent_jobs.daily': { what: 'Specs agent jobs', over: 'new agent jobs refused' },
