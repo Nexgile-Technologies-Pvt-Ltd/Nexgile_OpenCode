@@ -19,7 +19,7 @@ import { type FormCache, listItemContext, nodeHash, plainTextOf } from './finger
 import { type InlineJSON, writeInline } from './inline.ts'
 import { isDefinitionStart, isHintLine, isTableDelimiterRow, isThematicBreak, metaLine, setextLevel, splitLines, taskLine } from './lines.ts'
 import { tableLines } from './tables.ts'
-import { END_OF_DOCUMENT, N, NODE_ATTRS, TASK_STATES } from './nodes.ts'
+import { END_OF_DOCUMENT, GOES_ON, N, NODE_ATTRS, TASK_STATES } from './nodes.ts'
 
 export interface WriteOptions {
   /** The line ending of new and edited text. */
@@ -203,6 +203,7 @@ function topSeparator(block: JSONContent, next: JSONContent | undefined, text: s
     if (gap !== undefined && attrs.srcNext === END_OF_DOCUMENT) return gap
     return w.finalNewline ? w.eol : ''
   }
+  if (attrsOf(next).srcHash === GOES_ON && goesOn(block, next)) return w.eol
   // The blank lines or byte-order mark at the start of the document hold no text to separate.
   if (gap !== undefined && isEmptyParagraph(block)) return gap
   if (gap !== undefined && gap.includes('\n')) {
@@ -215,6 +216,13 @@ function topSeparator(block: JSONContent, next: JSONContent | undefined, text: s
     if (neighbours && block.type === N.frontMatter) return gap
   }
   return w.eol + w.eol
+}
+
+/** Whether list `next` can go on with list `list`: the same kind of list, and no blank lines between the items of either. */
+function goesOn(list: JSONContent, next: JSONContent): boolean {
+  const [a, b] = [attrsOf(list), attrsOf(next)]
+  const same = list.type === N.bulletList ? a.marker === b.marker : list.type === N.orderedList ? a.delimiter === b.delimiter : list.type === N.specTaskList
+  return same && list.type === next.type && a.tight !== false && b.tight !== false
 }
 
 /** Whether two blocks' text, joined, reads as the same two blocks. */

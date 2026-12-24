@@ -772,7 +772,8 @@ describe('after the merge the agent writes the draft', () => {
     })
     const [suggestion] = await suggestionsOf(featureId)
     expect(suggestion).toMatchObject({ status: 'pending', source: 'agent', authorId: P.mia.userId })
-    expect(suggestion!.after).toContain('REQ-PAY-001 The system shall take card payments up to 500 euros.')
+    // only what the rule says otherwise is marked
+    expect([suggestion!.before, suggestion!.after]).toEqual(['100', '500'])
     expect(await told(project.id, 'draft_ready')).toEqual([P.mia.userId])
     const [prompt] = promptsOf(number)
     expect(prompt).toContain(`+export const LIMIT_EUR = 500 // ${number}`)

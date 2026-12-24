@@ -418,7 +418,9 @@ export async function anchorOf(env: CommentsEnv, orgId: string, documentId: stri
     } catch {
       block = null
     }
-    return { anchor: adapter.anchorAt(doc, kind, found.from, found.to), block }
+    const anchor = adapter.anchorAt(doc, kind, found.from, found.to)
+    // where a suggestion waits inside the passage, the document has both its words and the ones they replace
+    return { anchor: { ...anchor, quote: { ...anchor.quote, exact: input.quote.exact } }, block }
   })
   if (!made) throw new ApiError('not_found')
   const { anchor, block } = made

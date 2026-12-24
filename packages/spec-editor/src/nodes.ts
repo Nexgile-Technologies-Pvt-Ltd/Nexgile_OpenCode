@@ -67,6 +67,11 @@ export const SOURCE_ATTRS = ['src', 'srcHash', 'gap', 'srcNext'] as const
 export type SourceAttr = (typeof SOURCE_ATTRS)[number]
 
 export const END_OF_DOCUMENT = '$end'
+/**
+ * The `srcHash` (without a `src`) of a list that goes on with the list before it: items a suggestion added at its end.
+ * The two are written without a blank line between them, as the one list that they are in the Markdown.
+ */
+export const GOES_ON = '$goes-on'
 
 /** Nodes that carry the source attributes: every top-level block, every item of a top-level list, every task line. */
 export const SOURCED_NODES: readonly string[] = [

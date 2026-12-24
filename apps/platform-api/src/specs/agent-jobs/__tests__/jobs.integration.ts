@@ -536,7 +536,8 @@ describe('refine and every target', () => {
     expect(await jobRow(id)).toMatchObject({ status: 'succeeded', suggestionCount: 1, skippedCount: 0 })
     const rows = await suggestionsOf(docId)
     expect(rows).toHaveLength(1)
-    expect(rows[0]!.kind).toBe('replace')
+    // the criterion that comes at the end of the list is added; the ones before it are not touched
+    expect(rows[0]!.kind).toBe('insert')
     expect((await acceptAll(docId, [rows[0]!.id])).status).toBe(200)
     expect((await markdownOf(docId)).trim()).toBe(changed.trim())
   })
@@ -1146,7 +1147,7 @@ describe('what becomes a suggestion', () => {
     expect(requestOf(id)!.prompt).toContain('<untrusted_selection>')
     expect(await jobRow(id)).toMatchObject({ status: 'succeeded', suggestionCount: 1, skippedCount: 1, selection: null })
     const [row] = await suggestionsOf(docId)
-    expect((await w.t.admin`select after_text from spec_suggestions where id = ${row!.id}`) as unknown[]).toEqual([{ after_text: expect.stringContaining('never lose work') }])
+    expect((await w.t.admin`select before_text, after_text from spec_suggestions where id = ${row!.id}`) as unknown[]).toEqual([{ before_text: 'do not', after_text: 'never' }])
   })
 
   test('a block a person changed while the agent worked is left alone and counted in skipped_count (A19)', async () => {

@@ -27,7 +27,7 @@ import { specSchema } from '../schema.ts'
 import { SpecSerializeError } from '../serialize.ts'
 import { lineChanges, writeSourceText } from '../source-text.ts'
 import { N, NODE_ATTRS } from '../nodes.ts'
-import { decideSuggestion, suggestionsIn } from '../suggestions.ts'
+import { blockSuggestionOf, decideSuggestion, suggestionPartKind, suggestionsIn, type SuggestionPartKind } from '../suggestions.ts'
 
 /** The `Y.XmlFragment` that holds the document: passed to the converters (default `'prosemirror'`) and to `Collaboration.configure({ field })` (default `'default'`). */
 export const SPEC_COLLAB_FIELD = 'doc'
@@ -274,11 +274,13 @@ interface DocText {
   pos: number[]
 }
 
-function docText(doc: ProseMirrorNode): DocText {
+/** `without`: leaves out what pending suggestions add, as the Markdown does, or what they delete. */
+function docText(doc: ProseMirrorNode, without: SuggestionPartKind | null = null): DocText {
   let text = ''
   const pos: number[] = []
   let first = true
   doc.descendants((node, at) => {
+    if (without && isPart(node, without)) return false
     if (node.isTextblock) {
       if (!first) {
         text += '\n'
@@ -342,13 +344,45 @@ function rangeAt(t: DocText, at: number, length: number): { from: number; to: nu
  * `findQuote` finds it in the collaborative document: how often it occurs, and its range when once.
  */
 export function findQuoteInDoc(pm: ProseMirrorNode, quote: SpecQuote): { count: number; from?: number; to?: number } {
-  return findQuoteIn(pm, quote)
+  return findQuoteIn(textsOf(pm), quote)
 }
 
-function findQuoteIn(pm: ProseMirrorNode, quote: SpecQuote, t?: DocText): { count: number; from?: number; to?: number } {
+/** Whether a pending suggestion adds or deletes this block or this text. */
+const isPart = (node: ProseMirrorNode, kind: SuggestionPartKind) => (node.isInline ? node.marks.some((m) => suggestionPartKind(m) === kind) : blockSuggestionOf(node)?.kind === kind)
+
+/** A document's text, each reading of it made once: as it stands there, then as other readers have it while suggestions wait. */
+interface DocTexts {
+  all: DocText
+  others: () => DocText[]
+}
+function textsOf(pm: ProseMirrorNode): DocTexts {
+  const all = docText(pm)
+  let others: DocText[] | undefined
+  return {
+    all,
+    others: () =>
+      (others ??= (['insert', 'delete'] as const).flatMap((without) => {
+        const text = docText(pm, without)
+        return text.text === all.text ? [] : [text]
+      })),
+  }
+}
+
+function findQuoteIn(texts: DocTexts, quote: SpecQuote): { count: number; from?: number; to?: number } {
   checkQuote(quote)
   if (!quote.exact) return { count: 0 }
-  const text = t ?? docText(pm)
+  const found = findIn(texts.all, quote)
+  if (found.count > 0) return found
+  // an agent quotes the Markdown, which has nothing that a suggestion adds between the words it quotes; or the text it
+  // suggests, which has nothing of what goes
+  for (const text of texts.others()) {
+    const there = findIn(text, quote)
+    if (there.count > 0) return there
+  }
+  return found
+}
+
+function findIn(text: DocText, quote: SpecQuote): { count: number; from?: number; to?: number } {
   const needle = quote.prefix + quote.exact + quote.suffix
   let count = 0
   let found = -1
@@ -703,7 +737,7 @@ function validate(update: Uint8Array, kind: SpecDocumentKind, doc?: CollabDoc): 
 function resolveAll(doc: CollabDoc, kind: SpecDocumentKind, anchors: ReadonlyArray<SpecAnchor | { quote: SpecQuote }>): Array<{ from: number; to: number } | null> {
   const fragment = fragmentOf(doc)
   const { doc: pm, mapping } = readDoc(doc, kind)
-  let t: DocText | undefined
+  let texts: DocTexts | undefined
   return anchors.map((anchor) => {
     checkQuote(anchor.quote)
     if ('start' in anchor && anchor.start && anchor.end) {
@@ -716,12 +750,12 @@ function resolveAll(doc: CollabDoc, kind: SpecDocumentKind, anchors: ReadonlyArr
         // A position from another document, or not a relative position: the quote decides.
       }
     }
-    t ??= docText(pm)
-    const found = findQuoteIn(pm, anchor.quote, t)
+    texts ??= textsOf(pm)
+    const found = findQuoteIn(texts, anchor.quote)
     if (found.count === 1) return { from: found.from!, to: found.to! }
     // Repeated with its whole context, nothing can tell the copies apart.
     if (found.count > 1) return null
-    return findMovedQuote(t, anchor.quote) ?? null
+    return findMovedQuote(texts.all, anchor.quote) ?? null
   })
 }
 
@@ -825,7 +859,7 @@ export const yjsAdapter: CollabDocAdapter = {
   },
 
   findQuote(doc, kind, quote) {
-    return findQuoteIn(projectDoc(doc, kind), quote)
+    return findQuoteInDoc(projectDoc(doc, kind), quote)
   },
 
   validateUpdate(update, kind, doc) {

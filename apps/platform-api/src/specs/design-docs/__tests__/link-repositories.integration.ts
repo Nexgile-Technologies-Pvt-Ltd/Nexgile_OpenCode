@@ -554,7 +554,7 @@ describe('a push to the second repository', () => {
     await runChecks()
     expect(statusesOf(await links(id))).toEqual({ [`../../${file}`]: 'ok', [`#[[file:octo-org/api//${file}#L2-L4]]`]: 'missing', [`#[[file:${old}]]`]: 'ok', [`#[[file:octo-org/api//${old}]]`]: 'missing' })
     const suggestions = await suggestionsOf(id)
-    expect(suggestions.map((s) => s.afterText)).toEqual([`The API: #[[file:octo-org/api//src/sales/${file.slice(4)}#L2-L4]].`])
+    expect(suggestions.map((s) => [s.beforeText, s.afterText])).toEqual([[`octo-org/api//${file}`, `octo-org/api//src/sales/${file.slice(4)}`]])
     expect(suggestions[0]).toMatchObject({ source: 'agent', sourceRef: { headSha: c1 }, status: 'pending' })
     expect(suggestions[0]!.note).toBe(`Git moved a linked path of \`octo-org/api\` on \`main\` between \`${c0.slice(0, 7)}\` and \`${c1.slice(0, 7)}\`: \`${file}\` → \`src/sales/${file.slice(4)}\``)
     // the deleted one: a comment on the link into that repository
@@ -668,8 +668,8 @@ describe('links that are missing here, looked up in the other repositories', () 
     expect(await suggestionsOf(two)).toEqual([])
     gh.clearFaults()
     expect(await elsewhere(m)).toEqual({ ...NOTHING, suggestions: 1, documents: 1, found: 1, waiting: 1 })
-    expect((await suggestionsOf(two)).map((s) => s.afterText)).toEqual(['See #[[file:octo-org/infra//src/infra.ts]].'])
-    expect((await suggestionsOf(one)).map((s) => s.afterText)).toEqual(['See #[[file:octo-org/mobile//src/mobile.ts]].'])
+    expect((await suggestionsOf(two)).map((s) => [s.beforeText, s.afterText])).toEqual([['src/infra.ts', 'octo-org/infra//src/infra.ts']])
+    expect((await suggestionsOf(one)).map((s) => [s.beforeText, s.afterText])).toEqual([['src/mobile.ts', 'octo-org/mobile//src/mobile.ts']])
     // rejected: the person said no, and may ask again
     w.clock.now += 61_000
     expect((await w.call(P.editor, 'POST', `${org()}/suggestions/${(await suggestionsOf(one))[0]!.id}/reject`, {})).status).toBe(200)
@@ -682,7 +682,7 @@ describe('links that are missing here, looked up in the other repositories', () 
     await runChecks()
     expect(statusesOf(await links(id))).toEqual({ '#[[file:src/api.ts]]': 'ok', '#[[file:src/web.ts]]': 'missing' })
     expect(await elsewhere(m)).toEqual({ ...NOTHING, suggestions: 1, documents: 1, found: 1 })
-    expect((await suggestionsOf(id)).map((s) => s.afterText)).toEqual(['See #[[file:src/api.ts]] and #[[file:octo-org/web//src/web.ts]].'])
+    expect((await suggestionsOf(id)).map((s) => [s.beforeText, s.afterText])).toEqual([['src/web.ts', 'octo-org/web//src/web.ts']])
   })
 
   test('more documents than one request writes to: the rest with the next one; one with nothing to find does not stand in the way', async () => {

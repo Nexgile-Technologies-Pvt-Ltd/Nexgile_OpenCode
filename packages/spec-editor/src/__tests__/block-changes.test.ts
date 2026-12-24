@@ -2,7 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import { EditorState } from '@tiptap/pm/state'
 import { proposeBlocksChange } from '../block-changes.ts'
-import { decideSuggestion, parseSpecMarkdown, serializeSpecDoc, suggestionsIn } from '../index.ts'
+import { findQuoteInDoc } from '../collab/adapter.ts'
+import { decideSuggestion, parseSpecMarkdown, proposeSuggestion, serializeSpecDoc, suggestionsIn } from '../index.ts'
 import { specSchema } from '../schema.ts'
 
 const ID = '0192a000-0000-7000-8000-000000000001'
@@ -41,6 +42,14 @@ describe('proposeBlocksChange', () => {
     }
   })
 
+  test('a path is one word, from its first folder to its ending', () => {
+    for (const [was, now] of [['src/billing/invoice.ts', 'src/billing/invoices.ts'], ['src/pay.ts', 'src/sales/pay.ts'], ['src/web.ts', 'octo-org/web//src/web.ts'], ['20 km/h', '20 km/s']] as const) {
+      const c = change(`See #[[file:${was}]], it says so.\n`, `See #[[file:${now}]], it says so.\n`)
+      const [deleted, inserted] = [was.split(' ').at(-1)!, now.split(' ').at(-1)!]
+      expect(c).toMatchObject({ whole: false, deleted, inserted, accepted: `See #[[file:${now}]], it says so.\n`, rejected: `See #[[file:${was}]], it says so.\n` })
+    }
+  })
+
   test('words that come or go', () => {
     expect(change('One two.\n', 'One and two.\n')).toMatchObject({ whole: false, deleted: '', accepted: 'One and two.\n' })
     expect(change('One and two.\n', 'One two.\n')).toMatchObject({ whole: false, inserted: '', accepted: 'One two.\n' })
@@ -52,9 +61,56 @@ describe('proposeBlocksChange', () => {
     expect(c).toMatchObject({ parts: 4, whole: false, accepted: list('14').replace('say why', 'say how'), rejected: list('12') })
   })
 
-  test('more than words is the whole block: another item, a mark, a level, a link', () => {
+  test('items that come at the end of a list are these items alone', () => {
+    const third = '\n3. THE SYSTEM SHALL log it.'
+    expect(change(list('12'), list('12', third))).toMatchObject({ parts: 1, deleted: '', inserted: 'THE SYSTEM SHALL log it.', pending: list('12'), accepted: list('12', third), rejected: list('12') })
+    expect(change(list('12'), list('14', `${third}\n4. THE SYSTEM SHALL tell the person.`))).toMatchObject({
+      deleted: '12', inserted: '14\nTHE SYSTEM SHALL log it.\nTHE SYSTEM SHALL tell the person.', accepted: list('14', `${third}\n4. THE SYSTEM SHALL tell the person.`), rejected: list('12'),
+    })
+    expect(change('- One.\n- Two.\n\nMore.\n', '- One.\n- Two.\n- Three.\n\nMore.\n')).toMatchObject({ deleted: '', inserted: 'Three.', accepted: '- One.\n- Two.\n- Three.\n\nMore.\n' })
+  })
+
+  test('items that were accepted one after the other are lists of their own, and one in the Markdown', () => {
+    const third = '\n3. THE SYSTEM SHALL log it.'
+    const doc = nodesOf(list('12'))
+    const accepted = EditorState.create({ doc }).tr
+    proposeBlocksChange(accepted, { id: ID, from: 0, to: doc.content.size, blocks: nodesOf(list('12', third)).children })
+    decideSuggestion(accepted, ID, 'accept')
+    expect([accepted.doc.childCount, serializeSpecDoc(accepted.doc, { eol: '\n', finalNewline: true })]).toEqual([2, list('12', third)])
+    const again = '0192a000-0000-7000-8000-000000000002'
+    const tr = EditorState.create({ doc: accepted.doc }).tr
+    proposeBlocksChange(tr, { id: again, from: 0, to: tr.doc.content.size, blocks: nodesOf(list('14', `${third.replace('log it', 'write it down')}\n4. THE SYSTEM SHALL stop.`)).children })
+    expect(suggestionsIn(tr.doc, again).get(again)).toMatchObject({ deleted: '12\nlog it', inserted: '14\nwrite it down\nTHE SYSTEM SHALL stop.' })
+    decideSuggestion(tr, again, 'accept')
+    expect(serializeSpecDoc(tr.doc, { eol: '\n', finalNewline: true })).toBe(list('14', `${third.replace('log it', 'write it down')}\n4. THE SYSTEM SHALL stop.`))
+  })
+
+  test('lists with notes and lists of tasks too, with the blank lines they have', () => {
+    const criteria = (limit: string, more = '') => `1. WHEN a run starts THE SYSTEM SHALL finish within ${limit}.\n\n   _Quality target: Time of a run_\n${more}`
+    const second = '\n2. THE SYSTEM SHALL keep a log.\n\n   _Quality target: Growth_\n'
+    expect(change(criteria('10 minutes'), criteria('12 minutes', second))).toMatchObject({ deleted: '10', inserted: '12\nTHE SYSTEM SHALL keep a log.\nQuality target: Growth', pending: criteria('10 minutes'), accepted: criteria('12 minutes', second) })
+    const tasks = '- [ ] 1. Read the file\n  - _Requirements: 1.1_\n- [x] 2. Write it\n'
+    expect(change(tasks, `${tasks}- [ ] 3. Test it\n`)).toMatchObject({ parts: 1, deleted: '', accepted: `${tasks}- [ ] 3. Test it\n` })
+
+    // accepted one after the other they are two lists in the document, and the very same text changes nothing
+    const both = EditorState.create({ doc: nodesOf(criteria('10 minutes')) }).tr
+    proposeBlocksChange(both, { id: ID, from: 0, to: both.doc.content.size, blocks: nodesOf(criteria('10 minutes', second)).children })
+    decideSuggestion(both, ID, 'accept')
+    const again = '0192a000-0000-7000-8000-000000000003'
+    const write = (markdown: string) => {
+      const tr = EditorState.create({ doc: both.doc }).tr
+      proposeBlocksChange(tr, { id: again, from: 0, to: tr.doc.content.size, blocks: nodesOf(markdown).children })
+      return suggestionsIn(tr.doc, again).get(again)
+    }
+    expect(both.doc.childCount).toBe(2)
+    expect(write(criteria('10 minutes', second))).toBeUndefined()
+    expect(write(criteria('10 minutes', second.replace('a log', 'a list')))).toMatchObject({ deleted: 'log', inserted: 'list' })
+  })
+
+  test('more than words is the whole block: an item in the middle or one less, a mark, a level, a link', () => {
     for (const [was, now] of [
-      [list('12'), list('12', '\n3. THE SYSTEM SHALL log it.')],
+      [list('12'), list('12').replace('2. THE SYSTEM', '2. THE SYSTEM SHALL log it.\n3. THE SYSTEM')],
+      [list('12'), list('12').split('2. ')[0]!],
       ['One two three.\n', 'One **two** three.\n'],
       ['One two.\n', 'One two and **three**.\n'],
       ['### A\n', '#### A\n'],
@@ -69,5 +125,39 @@ describe('proposeBlocksChange', () => {
 
   test('words inside a mark keep it', () => {
     expect(change('At least **12 characters** long.\n', 'At least **14 characters** long.\n')).toMatchObject({ whole: false, deleted: '12', inserted: '14', accepted: 'At least **14 characters** long.\n' })
+  })
+
+  describe('a passage quoted from the Markdown while a word of it waits as a suggestion', () => {
+    const WAITS = '0192a000-0000-7000-8000-000000000009'
+    const sentence = 'THE SYSTEM SHALL refuse a password with fewer than 12 characters.'
+    /** `12` waits to become `14`; the place of the quoted words. */
+    const pending = (exact: string) => {
+      const doc = nodesOf(`1. ${sentence}\n\nAt least 14 more.\n`)
+      const tr = EditorState.create({ doc }).tr
+      proposeBlocksChange(tr, { id: WAITS, from: 0, to: doc.child(0).nodeSize, blocks: [nodesOf(`1. ${sentence.replace('12', '14')}\n`).child(0)] })
+      return { tr, found: findQuoteInDoc(tr.doc, { exact, prefix: '', suffix: '' }) }
+    }
+
+    test('is found, with what the suggestion adds inside it; and what the suggestion adds is found too', () => {
+      const { tr, found } = pending('fewer than 12 characters')
+      expect(found.count).toBe(1)
+      expect(tr.doc.textBetween(found.from!, found.to!)).toBe('fewer than 1214 characters')
+      // as it reads once the suggestion is accepted: the same place
+      expect(pending('fewer than 14 characters').found).toEqual(found)
+      expect(pending('fewer than 13 characters').found).toEqual({ count: 0 })
+      expect([pending('1214').found.count, pending('14').found.count, pending('12').found.count]).toEqual([1, 2, 1])
+    })
+
+    test('another suggestion there and the one that waits can be decided in any order', () => {
+      const other = 'THE SYSTEM SHALL say no.'
+      for (const decisions of [[[ID, 'accept'], [WAITS, 'accept']], [[WAITS, 'accept'], [ID, 'accept']], [[WAITS, 'reject'], [ID, 'accept']], [[ID, 'reject'], [WAITS, 'accept']], [[ID, 'reject'], [WAITS, 'reject']]] as const) {
+        const { tr, found } = pending(sentence)
+        proposeSuggestion(tr, { id: ID, kind: 'replace', from: found.from!, to: found.to!, text: other })
+        for (const [id, decision] of decisions) decideSuggestion(tr, id, decision)
+        const accepted = new Set<string>(decisions.filter(([, d]) => d === 'accept').map(([id]) => id))
+        const wanted = accepted.has(ID) ? other : accepted.has(WAITS) ? sentence.replace('12', '14') : sentence
+        expect([decisions, serializeSpecDoc(tr.doc, { eol: '\n', finalNewline: true })]).toEqual([decisions, `1. ${wanted}\n\nAt least 14 more.\n`])
+      }
+    })
   })
 })

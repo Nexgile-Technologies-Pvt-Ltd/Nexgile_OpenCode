@@ -707,9 +707,9 @@ describe('BRN-3.2: a push that moves or deletes linked files', () => {
     expect(Date.now() - pushedAt).toBeLessThan(60_000)
     expect(statusesOf(await links(one.designId))).toEqual({ '../../src/billing/invoice.ts#L2-L4': 'missing', '../../src/todo.ts': 'ok', '#[[file:src/billing/invoice.ts]]': 'missing' })
 
-    // one: a suggestion for each block with a link to the file (the list's block is left alone)
+    // one: a suggestion for each block with a link to the file (the list's block is left alone); of the reference only its path
     const ones = await suggestionsOf(one.designId)
-    expect(ones.map((s) => s.afterText).sort()).toEqual(['See also #[[file:src/billing/invoices.ts]].', 'Totals in src/billing/invoices.ts.'])
+    expect(ones.map((s) => [s.beforeText, s.afterText]).sort()).toEqual([['Totals in src/billing/invoice.ts.', 'Totals in src/billing/invoices.ts.'], ['src/billing/invoice.ts', 'src/billing/invoices.ts']])
     for (const s of ones) {
       // the spec agent's, for the person who connected the repository, with the pushed commit
       expect(s).toMatchObject({ source: 'agent', sourceRef: { headSha: c1 }, authorUserId: P.owner.userId, status: 'pending' })

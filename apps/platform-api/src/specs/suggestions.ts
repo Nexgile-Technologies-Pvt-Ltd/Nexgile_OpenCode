@@ -69,7 +69,6 @@ import {
   hasNewLines,
   newLinesPlace,
   parseSpecMarkdown,
-  proposeBlockSuggestion,
   proposeSuggestion,
   SPEC_QUOTE_LIMITS,
   SpecSerializeError,
@@ -83,6 +82,7 @@ import {
   type SuggestionInDoc,
   type SuggestionTargetReason,
 } from '@nexgile/spec-editor'
+import { proposeBlocksChange } from '@nexgile/spec-editor/block-changes'
 import { sourceAnchorsOf, type SourceAnchor } from '@nexgile/spec-model'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -736,9 +736,10 @@ export type BlockSuggestionPlace = (doc: ReturnType<CollabDocAdapter['read']>, k
 export type BlockSuggestionSkip = 'changed' | SuggestionTargetReason | 'misfit'
 
 /**
- * A whole-block suggestion (SAG-01's agent jobs; SPC-15's `proposeBlockSuggestion`): the same checks, limits, record,
- * activity and notifications as `createSuggestion`, for top-level blocks the agent deletes, replaces or adds. Answers
- * the record, or why it was skipped (nothing is written then).
+ * A suggestion on top-level blocks (SAG-01's agent jobs; SPC-15's `proposeBlocksChange`): the same checks, limits, record,
+ * activity and notifications as `createSuggestion`, for blocks the agent deletes, replaces or adds. Where only words of
+ * them change, or a list gets more items at its end, these alone are marked. Answers the record, or why it was skipped
+ * (nothing is written then).
  */
 export async function createBlockSuggestion(
   env: SuggestionsEnv,
@@ -754,7 +755,7 @@ export async function createBlockSuggestion(
       const place = placeOf(tr.doc, kind)
       if (!place) return false
       const blocks = place.markdown ? (parseSpecMarkdown(place.markdown, kind).doc.content ?? []).map((json) => tr.doc.type.schema.nodeFromJSON(json)) : []
-      proposeBlockSuggestion(tr, { id, from: place.from, to: place.to, blocks })
+      proposeBlocksChange(tr, { id, from: place.from, to: place.to, blocks })
       return true
     },
   })
