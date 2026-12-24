@@ -541,6 +541,8 @@ export const threadRecordSchema = z.object({
   labels: z.array(nonEmpty),
   /** Working: its session has a turn running. Cleared when the turn ends. */
   running: z.boolean().optional(),
+  /** THR-06: its turn ended and Verify threads or Second opinion reads its work: it is still Working, and says so. */
+  checking: z.boolean().optional().catch(undefined),
   /** Asked the person something it waits on (a question, an approval): Needs you. */
   needsYou: z.boolean().optional(),
   /**

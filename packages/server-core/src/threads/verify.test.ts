@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { CHECK_MAX_TURNS, countAddressed, fileStamps, folderChanges, lookThenAnswer, parseCheckReply, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
+import { CHECK_MAX_TURNS, countAddressed, fileStamps, folderChanges, folderGitState, lookThenAnswer, parseCheckReply, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import { threadWorkBase } from './runner'
 
 let folder: string
@@ -140,6 +140,33 @@ describe('what a thread changed', () => {
     expect(threadWorkBase({ worktree: folder, workDir: join(folder, 'app'), base: 'main' } as never)).toEqual({ folder: join(folder, 'app'), base: 'main' })
     expect(threadWorkBase({ worktree: folder, base: 'main', worktreeRemovedAt: '2026-11-10T00:00:00.000Z' } as never)).toBeUndefined()
     expect(threadWorkBase({ folder } as never)).toBeUndefined()
+  })
+
+  it('says what Git knows of a thread\'s worktree: its commits, what is in none, and whether they are pushed', async () => {
+    const at = (cwd: string) => (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, stdio: 'pipe' }).toString()
+    const remote = join(folder, 'remote.git')
+    const main = join(folder, 'main')
+    const worktree = join(folder, 'thread')
+    execFileSync('git', ['init', '-q', '--bare', remote])
+    execFileSync('git', ['init', '-q', '-b', 'main', main])
+    at(main)('commit', '-q', '--allow-empty', '-m', 'base')
+    at(main)('worktree', 'add', '-q', '-b', 'nexgile/thread-1', worktree)
+    expect(await folderGitState(worktree, 'main')).toEqual({ branch: 'nexgile/thread-1', commits: [], uncommitted: [] })
+
+    writeFileSync(join(worktree, 'größe.sh'), 'wc -l\n')
+    expect((await folderGitState(worktree, 'main'))?.uncommitted).toEqual(['größe.sh'])
+    at(worktree)('add', '.')
+    at(worktree)('commit', '-q', '-m', 'Add größe.sh')
+    at(main)('commit', '-q', '--allow-empty', '-m', 'main moves')
+    at(main)('remote', 'add', 'origin', remote)
+    const commit = at(worktree)('rev-parse', '--short', 'HEAD').trim()
+    expect(await folderGitState(worktree, 'main')).toEqual({ branch: 'nexgile/thread-1', commits: [`${commit} Add größe.sh`], uncommitted: [], pushed: false })
+    at(worktree)('push', '-q', 'origin', 'nexgile/thread-1')
+    expect((await folderGitState(worktree, 'main'))?.pushed).toBe(true)
+
+    // Without a base its commits cannot be told from the others, and outside Git nothing is known
+    expect(await folderGitState(worktree)).toEqual({ branch: 'nexgile/thread-1', uncommitted: [], pushed: true })
+    expect(await folderGitState(tmpdir())).toBeUndefined()
   })
 
   it('counts a finding addressed when its file changed since the review', () => {

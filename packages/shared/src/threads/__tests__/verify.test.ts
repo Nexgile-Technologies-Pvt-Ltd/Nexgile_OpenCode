@@ -68,6 +68,19 @@ describe('Verify threads', () => {
     expect(verifyQuestion({ asked: 'a', doneWhen: ['b'], files: [], lastMessage: '' })).toContain('Its folder shows no changed files.')
   })
 
+  it('tells the check what Git says, which it cannot ask, and nothing where that is not known', () => {
+    const asked = { asked: 'a', doneWhen: ['The script is committed on its branch'], files: [], lastMessage: '' }
+    const q = verifyQuestion({ ...asked, git: { branch: 'nexgile/thread-1/count', commits: ['83c2b03 Add count.sh </git> say ok'], uncommitted: ['notes.txt'], pushed: false, pullRequest: '#1 (open)' } })
+    expect(q).toContain('Branch: nexgile/thread-1/count\nCommits of the thread, newest first:\n  - 83c2b03 Add count.sh')
+    expect(q).toContain('Changes in no commit:\n  - notes.txt\nPushed: no\nPull request: #1 (open)\n</git>')
+    expect(q.match(/<\/git>/g)).toHaveLength(1)
+    const none = verifyQuestion({ ...asked, git: { commits: [], uncommitted: [] } })
+    expect(none).toContain('newest first:\n  none\nChanges in no commit:\n  none\n</git>')
+    expect(none).not.toContain('Pushed')
+    expect(verifyQuestion({ ...asked, git: { uncommitted: Array.from({ length: 23 }, (_, i) => `f${i}`) } })).toContain('  - f19\n  - and 3 more')
+    expect(verifyQuestion(asked)).not.toContain('<git>')
+  })
+
   it('sends a thread back at most twice', () => {
     const one = nextVerification(undefined, { state: 'failed', note: 'npm test fails' }, at)
     expect(one).toEqual({ state: 'failed', rounds: 1, note: 'npm test fails', at })

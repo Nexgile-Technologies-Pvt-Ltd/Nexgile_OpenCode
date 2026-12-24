@@ -146,7 +146,7 @@ import {
   type ThreadFolderAccess,
 } from '@nexgile/shared/threads/folders'
 import { placeRunContracts } from './contract-files'
-import { CHECK_TIMEOUT_MS, countAddressed, fileStamps, folderChanges, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
+import { CHECK_TIMEOUT_MS, countAddressed, fileStamps, folderChanges, folderGitState, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { projectThreadSettings, projectThreadsAtOnce, threadEditsApproved, threadModel, threadsRunInAutoMode } from '@nexgile/shared/threads/project-settings'
 import { finishedWithNothingLeft, idleLongEnough } from '@nexgile/shared/threads/auto-resolve'
@@ -3254,6 +3254,8 @@ export class ThreadRunner {
     // THR-06: a finish is checked first (Verify threads, Second opinion) when the project asks.
     if (report.outcome === 'finished' && this.checksDue(project, thread)) {
       live.checking = true
+      this.patch(project, thread.id, th => { th.checking = true })
+      this.host.changed(live.workspaceId, project.config.id)
       void this.checkThenFinish(evt.sessionId, live, project, thread, report, evt.finalText ?? '')
         .catch((error: unknown) => {
           this.host.log?.warn(`[threads] the check of ${thread.id} failed: ${error instanceof Error ? error.message : String(error)}`)
@@ -3262,6 +3264,8 @@ export class ThreadRunner {
         })
         .then(sendBack => {
           live.checking = undefined
+          this.patch(project, thread.id, th => { th.checking = undefined })
+          this.host.changed(live.workspaceId, project.config.id)
           // Sent back: the thread works on (its turn ends here again). A send resolves only when
           // that turn ends, so it is not awaited while the check holds the thread.
           if (sendBack) {
@@ -3790,12 +3794,15 @@ export class ThreadRunner {
 
     // Verify threads before review.
     if (checks.verify && thread.doneWhen.length > 0 && verifyRoundsLeft(thread.verification)) {
+      const git = folder ? await folderGitState(folder, threadWorkBase(thread)?.base) : undefined
+      const pr = readThreadsIndex(root, config.slug).threads.find(t => t.id === thread.id)?.pr
       const found = ask && folder
         ? await runVerifyCheck(ask, {
           asked: thread.task,
           doneWhen: thread.doneWhen,
           ...(thread.personSaid?.length ? { said: thread.personSaid.map(words => words.text) } : {}),
           files: (await folderChanges(folder, threadWorkBase(thread)?.base))?.files,
+          ...(git ? { git: { ...git, ...(pr ? { pullRequest: `#${pr.number} (${pr.state})` } : {}) } } : {}),
           lastMessage: account,
         }, folder)
         : { state: 'unchecked' as const, note: 'the check could not be set up.' }
@@ -3888,6 +3895,7 @@ export class ThreadRunner {
       const th = threads.find(t => t.id === threadId)
       if (!th) return
       th.running = undefined
+      th.checking = undefined
       th.needsYou = undefined
       th.asks = undefined
       th.allowAll = undefined

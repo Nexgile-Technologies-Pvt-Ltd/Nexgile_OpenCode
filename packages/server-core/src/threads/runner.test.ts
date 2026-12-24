@@ -18,6 +18,7 @@ import { getThreadReportCallbacks, isThreadSession, forgetThreadSessions } from 
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, orderProjectChat, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord, type ThreadReport } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
+import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { normalFolder } from '@nexgile/shared/threads/folders'
 import { setBuiltinSkillsDirForTests } from '@nexgile/shared/skills'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
@@ -425,6 +426,39 @@ describe('checks (THR-06)', () => {
     expect(thread(project.slug, 'Fix tests').verification).toMatchObject({ state: 'passed', rounds: 1 })
     expect(verificationLine(thread(project.slug, 'Fix tests'))?.key).toBe('threads.verify.verified')
     expect(threadState(thread(project.slug, 'Fix tests'))).toBe('finished')
+  })
+
+  checkIt('says that it checks a thread\'s work while the check runs, and gives it what Git says', async () => {
+    let answer = (_text: string) => {}
+    let asked = ''
+    runner = checkedRunner(({ prompt }) => {
+      asked = prompt
+      return new Promise(resolve => { answer = resolve })
+    })
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Count'], { doneWhen: ['count.sh is committed'] })
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: folder })
+    await runner.schedule('ws', project.id)
+    expect(threadStateLabelKey(thread(project.slug, 'Count'))).toBe('threads.state.working')
+
+    await finishTurn('s1', 'Done.')
+    await until(() => asked !== '')
+    expect(threadState(thread(project.slug, 'Count'))).toBe('working')
+    expect(threadStateLabelKey(thread(project.slug, 'Count'))).toBe('threads.state.checking')
+    expect(asked).toContain('<git>\nBranch: main\nChanges in no commit:')
+
+    // Sent back it works again, and once it is through nothing says that it is checked
+    answer('{"tool": "verdict", "ok": false, "reason": "count.sh is in no commit."}')
+    await until(() => sessions.sent.get('s1')?.includes('(1 of 2)') ?? false)
+    expect(threadStateLabelKey(thread(project.slug, 'Count'))).toBe('threads.state.working')
+    asked = ''
+    await finishTurn('s1', 'Committed.')
+    await until(() => asked !== '')
+    answer('{"tool": "verdict", "ok": true}')
+    await until(() => thread(project.slug, 'Count').lastReport !== undefined)
+    await Bun.sleep(20)
+    expect(thread(project.slug, 'Count').checking).toBeUndefined()
+    expect(threadStateLabelKey(thread(project.slug, 'Count'))).toBe('threads.state.finished')
   })
 
   checkIt('sends a thread back at most twice, then lets it finish as Not verified', async () => {

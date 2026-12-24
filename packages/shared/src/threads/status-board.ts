@@ -111,6 +111,7 @@ export const STATUS_BOARD_ENGLISH: Readonly<Record<string, string>> = {
   'threads.statusBoard.needs.stopped': 'It stopped: resume it or tell it how to go on',
   // The state words (the Overview's)
   'threads.state.working': 'Working',
+  'threads.state.checking': 'Checking its work',
   'threads.state.queued': 'Queued',
   'threads.state.needsYou': 'Needs you',
   'threads.state.finished': 'Finished',

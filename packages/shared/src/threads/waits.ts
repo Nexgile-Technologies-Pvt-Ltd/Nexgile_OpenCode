@@ -170,8 +170,10 @@ export function threadWaitLine(
 }
 
 /** The i18n key of a thread's state label: a thread stopped at its budget says so (THR-10). */
-export function threadStateLabelKey(thread: Parameters<typeof threadState>[0] & Partial<Pick<ThreadRecord, 'resolvedBy'>>): string {
+export function threadStateLabelKey(thread: Parameters<typeof threadState>[0] & Partial<Pick<ThreadRecord, 'resolvedBy' | 'checking'>>): string {
   const state = threadState(thread)
+  // THR-06: its chat is idle while a check reads its work, which can take minutes.
+  if (state === 'working' && thread.running && thread.checking) return 'threads.state.checking'
   if (state === 'stopped' && thread.stopped?.reason === 'cost_limit') return 'threads.state.stoppedAtBudget'
   // THR-12: rewound by the person, idle until their next message.
   if (state === 'stopped' && thread.stopped?.reason === 'rewound') return 'threads.state.rewound'

@@ -22,6 +22,7 @@ import {
   verifyQuestion,
   type ChangedFile,
   type SecondOpinionInput,
+  type ThreadGitState,
   type ThreadVerifyCheck,
 } from '@nexgile/shared/threads/verify'
 import { mainCheckoutFolder } from '@nexgile/shared/mcp-config/project-files'
@@ -222,6 +223,28 @@ export async function folderChanges(folder: string, base = 'HEAD'): Promise<{ fi
     }
   }
   return { files, diff }
+}
+
+/**
+ * What Git says of a thread's folder, for the check of a line about its commits: undefined when the folder is not a git
+ * repository. `base`: the branch it started from; without one its commits cannot be told from the others.
+ */
+export async function folderGitState(folder: string, base?: string): Promise<ThreadGitState | undefined> {
+  if (!existsSync(folder)) return undefined
+  const status = await git(folder, ['status', '--porcelain', '--untracked-files=all'])
+  if (status === null) return undefined
+  const branch = (await git(folder, ['symbolic-ref', '--quiet', '--short', 'HEAD']))?.trim()
+  const parted = base && (await git(folder, ['merge-base', 'HEAD', base]))?.trim()
+  const log = parted ? await git(folder, ['log', '--format=%h %s', `${parted}..HEAD`]) : null
+  // The remote's branches that hold the last commit (as of its last push or fetch)
+  const remotes = (await git(folder, ['remote']))?.trim()
+  const holding = remotes ? await git(folder, ['branch', '--remotes', '--contains', 'HEAD', '--format=%(refname:short)']) : null
+  return {
+    ...(branch ? { branch } : {}),
+    ...(log === null ? {} : { commits: log.split('\n').filter(Boolean) }),
+    uncommitted: status.split('\n').filter(Boolean).map(line => line.slice(3)),
+    ...(holding === null ? {} : { pushed: holding.trim() !== '' }),
+  }
 }
 
 /** Each file's content hash, to tell later whether the thread changed it (a gone file: ''). */
