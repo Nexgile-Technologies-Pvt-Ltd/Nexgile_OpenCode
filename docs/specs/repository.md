@@ -297,7 +297,7 @@ is left out, and so is every pending suggestion: the file holds the accepted tex
 
 On the Specs page, while a type or phase filter is on, the buttons say "Download the 3 specs shown as one file" and
 the file holds only those specs; they are off while the filter shows none. Specs come most recently changed first,
-as the list shows them. A Features page (DOC-1) does not exist yet: it gets the same button when it does.
+as the list shows them. The Features page has no such file: its documents are in **Download project**.
 
 Anyone who can read the project can download it (every role), also while exports are turned off; an archived
 project or one of another organisation answers 404. One file holds at most 200 specs, 2,000 documents and 50 MB

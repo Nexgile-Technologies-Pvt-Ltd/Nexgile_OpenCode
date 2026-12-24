@@ -55,6 +55,25 @@ export function rootFault(value: string): string | null {
   return SpecRepositoryRoot.safeParse(value.trim()).success ? null : 'specs.project.repositories.folderInvalid'
 }
 
+const placeOf = (r: Pick<Repository, 'host' | 'fullName'>) => `${r.host}/${r.fullName}`.toLowerCase()
+
+/**
+ * What can be connected: each repository once, though several connections of the organisation list it (one for the
+ * workspace, one for the repository), and none that the project has through another connection. Of several, the one
+ * that may push. `name` says the host too where two hosts have a repository of this name.
+ */
+export function repositoryChoices<R extends Pick<Repository, 'id' | 'host' | 'fullName' | 'canPush'>>(repositories: readonly R[], connected: ReadonlySet<string>): (R & { name: string })[] {
+  const taken = new Set(repositories.filter(r => connected.has(r.id)).map(placeOf))
+  const byPlace = new Map<string, R>()
+  for (const r of repositories) {
+    const before = byPlace.get(placeOf(r))
+    if (!taken.has(placeOf(r)) && (!before || (r.canPush && !before.canPush))) byPlace.set(placeOf(r), r)
+  }
+  const hosts = new Map<string, number>()
+  for (const r of byPlace.values()) hosts.set(r.fullName.toLowerCase(), (hosts.get(r.fullName.toLowerCase()) ?? 0) + 1)
+  return [...byPlace.values()].map(r => ({ ...r, name: hosts.get(r.fullName.toLowerCase())! > 1 ? `${r.fullName} (${r.host})` : r.fullName }))
+}
+
 type Choices =
   | { status: 'loading' }
   | { status: 'ready'; repositories: Repository[]; installations: number; truncated: boolean; elsewhere: ReadonlyMap<string, string[]> }
@@ -300,7 +319,7 @@ export function RepositoryPicker({ org, project, client, repositories, connected
 }) {
   const { t } = useTranslation()
   const id = useId()
-  const offered = repositories.filter(r => !connected.has(r.id))
+  const offered = useMemo(() => repositoryChoices(repositories, connected), [repositories, connected])
   const [repositoryId, setRepositoryId] = useState('')
   const [specsRoot, setSpecsRoot] = useState(DEFAULT_SPECS_ROOT)
   const [steeringRoot, setSteeringRoot] = useState(DEFAULT_STEERING_ROOT)
@@ -356,7 +375,7 @@ export function RepositoryPicker({ org, project, client, repositories, connected
           <option value="">{t('specs.project.repositories.choose')}</option>
           {offered.map(r => (
             <option key={r.id} value={r.id}>
-              {elsewhere.has(r.id) ? t('specs.project.repositories.optionShared', { name: r.fullName }) : r.fullName}
+              {elsewhere.has(r.id) ? t('specs.project.repositories.optionShared', { name: r.name }) : r.name}
             </option>
           ))}
         </select>
