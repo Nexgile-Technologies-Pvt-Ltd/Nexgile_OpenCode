@@ -1,0 +1,148 @@
+# Connect GitLab to Nexgile
+
+This page is for the person who manages your projects in GitLab. You make an access token for the projects you choose and enter it
+in Nexgile. It takes about 5 minutes. No person's password is needed.
+
+The token belongs to you. You choose its projects and what it may do there, and you can take it back at any time without Nexgile.
+
+This page is for `https://gitlab.com` and for a GitLab that you run yourself.
+
+## What you need
+
+- A **Maintainer** or **Owner** of the project in GitLab, or an **Owner** of the group, who makes the token.
+- On `gitlab.com`, a **Premium** or **Ultimate** subscription: GitLab has no access tokens of projects and groups without it. A
+  trial has one token of a project. A GitLab of your own has them in every tier.
+- An Owner or Admin of your organisation in Nexgile.
+- Nexgile must reach your own GitLab with HTTPS, at the address that people open in their browser, with a certificate that browsers
+  trust without a setting of their own. Nexgile's cloud calls no address that is only in your own network. A GitLab without an
+  address on the internet is connected [through a relay](/guides/connect-git-relay), a program that runs in your network. That guide
+  then takes the place of this one.
+
+## Which token
+
+| Token | What Nexgile lists | When to use it |
+| --- | --- | --- |
+| Of a project | This one project | When Nexgile may see only one. Make one token and one connection for each project. |
+| Of a group | The projects of the group and of the groups below it | When a team works in many projects |
+
+The token of a person is refused: it opens everything that this person can open, and it ends when they leave.
+
+Whoever may use a workspace can reach every project that the token can reach. When a team must not, connect only its projects.
+
+## What the token may do
+
+Choose the role **Developer**. **Reporter** is enough when Nexgile is only to read. Then choose the scopes:
+
+| Scope | Why it is needed |
+| --- | --- |
+| `read_repository` | To clone the projects. Nothing works without it. |
+| `read_api` | To list the projects and to read files, branches and merge requests. Not needed with `api`. |
+| `write_repository` | So that workspaces push branches |
+| `api` | To open merge requests, for exports and from workspaces, and to write the result of a drift check. GitLab has no smaller scope for it. |
+
+For everything, choose `api`, `read_repository` and `write_repository`. To only read, choose `read_api` and `read_repository`.
+
+## Make the token
+
+1. In GitLab, open the project or the group, then **Settings**, **Access tokens**, and select **Add new token**.
+2. Name it `Nexgile`. What Nexgile does in GitLab shows under this name.
+3. Choose the day it ends. GitLab allows 365 days at most, unless an administrator of your own GitLab changed that.
+4. Choose the role and the scopes from above.
+5. Create it, and copy the token. GitLab shows it only this once.
+
+GitLab describes both in [Project access tokens](https://docs.gitlab.com/user/project/settings/project_access_tokens/) and
+[Group access tokens](https://docs.gitlab.com/user/group/settings/group_access_tokens/).
+
+## Connect it in Nexgile
+
+An Owner or Admin opens **Settings**, **Git**, **Connect GitLab** and enters
+
+- the **Address**: `https://gitlab.com`, or the address of your own GitLab, with the path that it may have, such as
+  `https://git.contoso.com/gitlab`. It has no group and no project in it: the token says which ones are meant,
+- the **Access token**.
+
+Nexgile tries it at once and says what does not work yet. GitLab tells Nexgile the day the token ends.
+
+## Let GitLab tell Nexgile what happens
+
+Without this step, Nexgile looks every 15 minutes whether somebody pushed to a default branch. With it, Nexgile knows at once,
+for every branch, and it can check merge requests against the specs.
+
+In Nexgile, an Owner or Admin opens **Settings**, **Git**, chooses **Webhook** at the connection and then **Make a secret**.
+Nexgile shows an address and a secret token. The secret token is shown only this once. Then a Maintainer of the project adds the
+webhook in GitLab:
+
+1. Open the project, then **Settings**, **Webhooks**, and select **Add new webhook**.
+2. Enter the **URL** that Nexgile shows.
+3. In GitLab 19.0 and later, select **Generate signing token**, copy it, enter it in Nexgile under **With a signing token**, and
+   choose **Use it**. GitLab then signs what it sends. In an older GitLab, enter the **Secret token** that Nexgile shows.
+4. Under **Trigger**, choose **Push events** for all branches, **Tag push events** and **Merge request events**.
+5. Leave the SSL verification on, and select **Add webhook**.
+
+Do this in each project that you use in Nexgile. With Premium or Ultimate, an Owner can add one webhook to the whole group. Events
+of projects that the connection does not list are answered and thrown away.
+
+GitLab describes the form in [Webhooks](https://docs.gitlab.com/user/project/integrations/webhooks/).
+
+### When you lose the secret
+
+Choose **Webhook** in Nexgile again and make a new one. The old one stops working at once, also a signing token, so enter the new
+one in every webhook.
+
+## What works
+
+- Nexgile lists the projects with their branches, and you can add them to a project in Specs. The list is read again every 6
+  hours, and when somebody presses **Refresh list**.
+- Specs go to a repository as a merge request on a new branch, and specs that were changed there come back with an import.
+- Links from design documents to code are checked against the default branch. The path search, the code coverage and the evidence of
+  rules work as well.
+- A workspace opens these projects: the agent and the people in it clone, pull, commit and push over HTTPS. The thread opens a
+  merge request and shows its state.
+- Drift checks compare a merge request with the specs that it is linked to. The result is a commit status with the name **Nexgile
+  drift check** and one note. They need the webhook.
+
+The card of the connection lists what works with its token, and what each other thing needs.
+
+## What Nexgile says when it does not work
+
+When a connection is made, when its token is replaced, and once a day, Nexgile asks GitLab about the token and reads the list of the
+projects. Nothing is written. Nexgile says the first thing that is missing:
+
+| What Nexgile says | What to do |
+| --- | --- |
+| No GitLab answers at this address | Take the group and the project out of the address, and compare it with your browser's |
+| GitLab refused the token | Compare it, or make a new one: it may have ended or been revoked |
+| The token lacks a scope | Make a new one with the scopes from above: they cannot be changed later |
+| This is the token of a person | Make one in the settings of the project or the group |
+| The token sees no project | The group is empty, or the role is lower than **Reporter** |
+| This address leads into a private network | Connect the server [through a relay](/guides/connect-git-relay) |
+| The server did not answer | Nexgile cannot reach the server: look at the firewall and at the server's certificate |
+
+One connection lists 2,000 projects at most, those with the newest activity first. When a group has more, Nexgile says so: use the
+token of a smaller group, or of single projects.
+
+## When the token ends
+
+Nexgile knows the day from GitLab. The Owners and Admins in Nexgile get a message 14 days and 3 days before, and one when the token
+no longer works. To replace it, make a new token in the same project or group, and choose **Replace sign-in** under **Settings**,
+**Git** in Nexgile. The old one stays in use until the new one works. Then revoke the old one in GitLab.
+
+## What Nexgile keeps, and for how long
+
+- **The token.** Encrypted with a key of your organisation. The app never shows it again; the service uses it only to sign in.
+  It is deleted when the connection is removed.
+- **The address, the scopes and the day the token ends**, until the connection is removed.
+- **The list of the projects**: their names, the default branch, and whether a project is private.
+- **Of the webhook**, the signing token, encrypted like the token, or a checksum of the secret token.
+- **The repositories that a workspace has open**, on its own disk, until the workspace is deleted.
+- Backups hold what was deleted for 35 days more.
+
+Everybody in your organisation in Nexgile sees the list of the projects, also people who cannot open them in GitLab.
+
+## How to stop it
+
+Revoke the token in GitLab, on the page where it was made. Nexgile and its workspaces can then read nothing more. This does not
+need Nexgile. Delete the webhook as well: GitLab goes on sending events until you do.
+
+In Nexgile, an Owner or Admin can remove the connection under **Settings**, **Git**. That deletes the token there. Revoke it in
+GitLab as well.
