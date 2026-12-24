@@ -8,7 +8,7 @@
 import { fileTypeOf } from '../file-types.ts'
 import { fileExtension } from '../symbols.ts'
 import { isTestPath } from '../worth-documenting.ts'
-import { fileWord, importsOf, isGeneratedClient, Lines, operationKey, SourceFile, type FileFacts, type FoundCall, type RepositoryNames } from './calls.ts'
+import { fileWord, importsOf, isGeneratedClient, isProcedureCode, Lines, operationKey, SourceFile, type FileFacts, type FoundCall, type RepositoryNames } from './calls.ts'
 import { definitionKey, expressionsOf, resolve, type Definition } from './expressions.ts'
 import { addressOf, Routes, type ApiDescription } from './routes.ts'
 import { Settings, settingsFormat, settingsOf, type Setting } from './settings.ts'
@@ -112,14 +112,17 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
   const candidates = new Set<string>()
   const generated = new Set<string>()
   const code: string[] = []
-  const noteOperations = (text: string): void => {
-    for (const m of text.matchAll(/\b([A-Za-z]\w{3,100})\s*(?:<[^>\n]*>)?\s*\(/g)) if (operations.has(operationKey(m[1]!))) generated.add(operationKey(m[1]!))
+  /** Operations that a tool wrote as gRPC's procedures. */
+  const procedures = new Set<string>()
+  const noteOperations = (path: string, text: string): void => {
+    const into = isProcedureCode(path, text) ? procedures : generated
+    for (const m of text.matchAll(/\b([A-Za-z]\w{3,100})\s*(?:<[^>\n]*>)?\s*\(/g)) if (operations.has(operationKey(m[1]!))) into.add(operationKey(m[1]!))
   }
   for (const path of source.generated ?? []) {
     if (!isCode(path)) continue
     if (isLate()) break
     const text = await source.read(path)
-    if (text !== null && hasRoute?.test(text)) noteOperations(text)
+    if (text !== null && (hasRoute?.test(text) || isProcedureCode(path, text))) noteOperations(path, text)
   }
   for (const path of source.files) {
     const word = fileWord(path)
@@ -137,7 +140,7 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
     }
     code.push(path)
     if (hasRoute?.test(text) || hasOperation?.test(text)) candidates.add(path)
-    if (hasRoute?.test(text) && isGeneratedClient(path, text)) noteOperations(text)
+    if (isProcedureCode(path, text) || (hasRoute?.test(text) && isGeneratedClient(path, text))) noteOperations(path, text)
     if (defined < MAX_DEFINITIONS && (READS_ENVIRONMENT.test(text) || text.includes('://') || /["'`]\//.test(text))) {
       for (const d of definitionsIn(path, text)) {
         definitions.set(d.name, [...(definitions.get(d.name) ?? []), d])
@@ -173,7 +176,7 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
     const { calls: direct, used } = file.calls(routes, isTestPath(path) ? namesInTests : names, words => hasRoute?.test(words) === true || named?.test(words) === true)
     for (const u of used) usedConstants.add(u)
     const lines = new Set(direct.map(({ call: c }) => `${c.route}:${c.line}`))
-    const calls = [...direct, ...file.clientCalls(operations, key => generated.has(key), routes).filter(c => !lines.has(`${c.route}:${c.line}`)).map(call => ({ call, constant: null }))]
+    const calls = [...direct, ...file.clientCalls(operations, { isGenerated: key => generated.has(key), isProcedure: key => procedures.has(key) }, routes).filter(c => !lines.has(`${c.route}:${c.line}`)).map(call => ({ call, constant: null }))]
     for (const { call: c } of calls) if (c.through?.file) usedSettings.add(`${c.through.file}:${c.through.line}`)
     // the generated client's own files have every route: who calls the client is what counts
     if (isGeneratedClient(path, text)) continue

@@ -73,13 +73,23 @@ const FILE_KEY = /^(?:mount|sub|host|file|dir|directory|folder|root|work|working
  */
 const REQUEST = /^(?:(?:get|post|put|patch|delete|del|head|options)(?:Async|Json|JSON|JsonAsync|FromJsonAsync|AsJsonAsync|For(?:Object|Entity))?|(?:\$?fetch|request|exchange|retrieve|execute|send|ajax|call)(?:Async|Json|JSON)?|useFetch|useSWR|useQuery|got|ky|axios|curl|wget|https?|url|uri|URL|URI|open|urlopen|urlretrieve|new[A-Z]\w*Request|newRequest|\w*(?:Request|Fetch))$/
 /** Functions that offer a route. */
-const OFFERS = /(?:^|\.)(?:route|Route|routes|addRoute|add_url_rule|add_route|HandleFunc|Handle|handle|handleFunc|re_path|path|MapGet|MapPost|MapPut|MapDelete|MapPatch|MapMethods|MapGroup|MapControllerRoute|mount|register|register_blueprint|scope|resources?|namespace|use|all|include_router|createRoute|defineRoute)$/
+const OFFERS = /(?:^|\.)(?:route|Route|routes|[rR]egisterRoutes?(?:With\w+)?|PathPrefix|addRoute|add_url_rule|add_route|HandleFunc|Handle|handle|handleFunc|re_path|path|MapGet|MapPost|MapPut|MapDelete|MapPatch|MapMethods|MapGroup|MapControllerRoute|mount|register|register_blueprint|scope|resources?|namespace|use|all|include_router|createRoute|defineRoute)$/
+/** What an address is put together with: `router.Path(path.Join(prefix, "/orders"))` is given to `router.Path`. */
+const JOINS = /^(?:(?:path|url|posixpath|paths?|strings|fmt|String)\.)?(?:[jJ]oin|JoinPath|joinpath|urljoin|resolve|Sprintf|format|concat|normalize)$/
 const SERVER = /^(?:app|router|routes?|server|srv|fastify|hapi|r|mux|e|g|group|grp|bp|blueprint|web|engine|webApp|application|api_router|apiRouter|endpoints|builder)$|(?:Router?|Routes|Blueprint|Server)$/
 const ROUTE_NOTES = /(?:Mapping|^Path|^Route|^Http(?:Get|Post|Put|Patch|Delete|Head)|^(?:Get|Post|Put|Patch|Delete|All|Controller|RestController|Request|WebServlet|ApplicationPath|get|post|put|patch|delete|route)|\.(?:route|get|post|put|patch|delete|api_route))$/
 /** Files of a client that is written as an interface with its routes in notes: Feign, Retrofit, Refit, MicroProfile, Spring's own. */
 const DECLARED_CLIENT = /@FeignClient\b|@HttpExchange\b|@(?:Get|Post|Put|Patch|Delete)Exchange\b|@RegisterRestClient\b|\bretrofit2\b|\busing Refit\b|\bRestEase\b|io\.micronaut\.http\.client\.annotation|@RequestLine\b/
 const CLIENT_NOTES = /Mapping$|Exchange$|^(?:RequestLine|Path|GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|HTTP|Get|Post|Put|Patch|Delete|Head)$/
 const BASE_NAME = /^_?(?:base_?(?:ur[il]|address|path)?|ur[il]|root_?ur[il]|prefix_?url|host|endpoint|\w*(?:ur[il]|endpoint|host|base|address))$/i
+
+/** An operation whose name is one word is the name of much else: `Push`, `labels`, `series`. */
+const ONE_WORD = /^(?:[a-z\d]+|[A-Z][a-z\d]*)$/
+/**
+ * Files that a tool wrote for gRPC: their methods are remote procedures, and no routes of an API with addresses, also
+ * where they have the same names.
+ */
+export const isProcedureCode = (path: string, text: string): boolean => /\.pb(?:\.\w+)?\.go$|_pb2(?:_grpc)?\.pyi?$|_(?:grpc_)?pb\.(?:[jt]s|d\.ts|rb)$/.test(path) || /\bprotoc(?:-gen-[\w-]+)?\b|\bsource: \S+\.proto\b/.test(text.slice(0, 1_500))
 
 /** Languages in which a command takes its values without brackets, up to the end of its line. */
 const COMMANDS: ReadonlySet<string> = new Set(['Shell', 'PowerShell', 'Windows batch', 'Dockerfile', 'Make', 'YAML'])
@@ -355,7 +365,7 @@ export class SourceFile {
   }
 
   /** Calls of a generated client's methods, named after the operations of the description. */
-  clientCalls(operations: ReadonlyMap<string, number>, isGenerated: (operation: string) => boolean, routes: Routes): FoundCall[] {
+  clientCalls(operations: ReadonlyMap<string, number>, { isGenerated, isProcedure }: { isGenerated(operation: string): boolean; /** gRPC has one of this name. */ isProcedure(operation: string): boolean }, routes: Routes): FoundCall[] {
     const out: FoundCall[] = []
     const isTest = isTestPath(this.path)
     const hasClient = [...this.facts.imports].some(i => /api|client|sdk|generated|openapi/i.test(i))
@@ -368,7 +378,7 @@ export class SourceFile {
       const isNamed = routes.isNamedBy(owner)
       const isClient = /api|client|sdk|stub|gateway|proxy/i.test(owner)
       const isKnown = isGenerated(operation)
-      if (!isKnown && !(isClient && (isNamed || hasClient))) continue
+      if (!isKnown && !(isClient && (isNamed || (hasClient && !ONE_WORD.test(lastPart(t.text)) && !isProcedure(operation))))) continue
       if (isKnown && !isClient && !isNamed && !hasClient) continue
       out.push({ route, file: this.path, line: this.lines.at(t.at), routine: null, how: 'generated', isSure: isKnown || (isClient && isNamed && hasClient), through: null, isTest })
     }
@@ -430,7 +440,14 @@ export class SourceFile {
           }
         } else if (t.text === '{') {
           const outer = tokens[j - 1]
-          const isObject = outer?.kind === 'sign' ? /^[(,=:[?]$|^(?:\|\||\?\?|&&)$/.test(outer.text) : outer?.kind === 'name' && (/^(?:return|default)$/.test(outer.text) || tokens[j - 2]?.kind === 'name')
+          // &url.URL{Host: host, Path: "/orders"}
+          if (outer?.kind === 'name' && outer.text === 'url.URL') {
+            calls.push(outer.text)
+            from = j - 1
+            to = Math.max(to, closing(tokens, j, STATEMENT_TOKENS))
+            break
+          }
+          const isObject = outer?.kind === 'sign' ? /^[(,=:[?{]$|^(?:\|\||\?\?|&&)$/.test(outer.text) : outer?.kind === 'name' && (/^(?:return|default)$/.test(outer.text) || tokens[j - 2]?.kind === 'name')
           if (!isObject) break
           const end = closing(tokens, j, STATEMENT_TOKENS)
           if (object === null && key !== null && calls.length === 0) object = { from: j, to: end }
@@ -538,6 +555,8 @@ export class SourceFile {
     if (!isOffered && !isDeclared && (address.isPattern || NO_CALL.test(nearest) || (around.note !== null && !client))) return []
     if (!isOffered && around.key !== null && FILE_KEY.test(around.key)) return []
     if (!isOffered && !isDeclared && around.note === null && address.host === null && through === null && !text.includes('/') && !(around.key !== null && ADDRESS_KEY.test(around.key)) && !REQUEST.test(lastPart(nearest))) return []
+    // ["GET /orders", "POST /orders"]: a list of what there is
+    if (around.calls.length === 0 && around.key === null && /^[A-Z]+\s/.test(text)) return []
     const methods = this.methodsOf(around)
     const isCall = isDeclared || methods !== null || around.calls.some(c => CALLS.test(lastPart(c)) || CALLS.test(c.split('.')[0]!))
     if (!isCall && !isOffered) {
@@ -583,12 +602,14 @@ export class SourceFile {
   private isOffer(address: Address, { calls, note, key, object, to, from }: Around): boolean {
     if (note !== null) return ROUTE_NOTES.test(note)
     if (key === 'path' && object && this.describesRoute(object)) return true
-    const nearest = calls[0]
+    const nearest = calls.find(c => !JOINS.test(c))
     if (nearest === undefined) return false
+    // router.Path("/orders").Methods("GET").Handler(list)
+    if (calls.some(c => /^\.Handler(?:Func)?$/.test(c))) return true
     const owner = nearest.split('.')
     const last = owner.pop()!
     const isServer = owner.some(o => SERVER.test(o))
-    if (OFFERS.test(nearest) && (address.isPattern || isServer || owner.length === 0 || /^(?:HandleFunc|Handle|Map\w+|add_url_rule|addRoute|re_path)$/.test(last))) return true
+    if (OFFERS.test(nearest) && (address.isPattern || isServer || owner.length === 0 || /^(?:HandleFunc|Handle|[rR]egisterRoutes?(?:With\w+)?|Map\w+|add_url_rule|addRoute|re_path)$/.test(last))) return true
     if (VERB.test(last) && (isServer || address.isPattern || this.takesHandler(from, to))) return true
     // get '/orders', to: 'orders#index'
     if (this.language === 'Ruby' && this.tokens.slice(from, Math.min(to + 6, this.tokens.length)).some((t, n, all) => t.kind === 'name' && t.text === 'to' && isSign(all[n + 1], ':'))) return true
