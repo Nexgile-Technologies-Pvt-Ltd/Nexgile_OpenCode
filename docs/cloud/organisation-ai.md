@@ -159,7 +159,9 @@ applies at the chats' next answers: a chat whose model is no longer offered answ
 
 A chat on a shared connection can fail because of the connection: the provider refuses the key, the account has a
 billing problem, the rate limit is reached, the model is not found or does not support tools, the provider's data
-policy refuses the request, or the provider is down or out of reach. The person in the chat sees the error as before.
+policy refuses the request, or the provider is down or out of reach. The person in the chat reads what went wrong; for
+a refused key or a billing problem the error adds that the organisation shares the connection and that an admin repairs
+it. While the provider only makes a request wait ("too many requests"), the chat says so and for how many seconds.
 So that an admin sees why without opening the workspace, the AI page's **Last error** column shows, for owners and
 admins, the newest such error a workspace reported for each connection: what went wrong in words (for a refused key,
 "The provider refused the key. Replace the key."), in which workspace ("a deleted workspace" when it is gone since) and

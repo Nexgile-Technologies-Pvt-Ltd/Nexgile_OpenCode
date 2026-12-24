@@ -579,6 +579,44 @@ export function createAgentError(
   };
 }
 
+/** What only the owner of a connection's key can repair, not who chats with it. */
+const SHARED_CONNECTION_MESSAGES: Partial<Record<ErrorCode, string>> = {
+  invalid_api_key: 'The provider rejected the API key of this AI connection.',
+  invalid_credentials: 'The credentials of this AI connection are missing or invalid.',
+  expired_oauth_token: 'The sign-in of this AI connection has expired.',
+  billing_error: 'The account behind this AI connection has a billing issue.',
+  data_policy_error: "The data policy of this AI connection's account does not allow this model.",
+};
+
+/**
+ * The error of a connection the organisation shares. Its key and its account are the organisation's:
+ * the person in the chat can neither pay the bill nor replace the key, so they are told who can
+ * instead of being sent to their own settings. Every other error stays as it is.
+ */
+export function sharedConnectionError(error: AgentError): AgentError {
+  const problem = SHARED_CONNECTION_MESSAGES[error.code];
+  if (!problem) return error;
+  // The cloud's key proxy names its own reason (RUN-23), which says more than the code does
+  const reason = keyProxyRefusalReason(error.originalError ?? '') ?? problem;
+  return {
+    ...error,
+    message: `${reason} Your organisation shares this connection: ask an organisation admin to repair it in the organisation's AI settings, or choose a model of another connection.`,
+    actions: [{ key: 'r', label: 'Retry', action: 'retry' }],
+  };
+}
+
+/**
+ * A connection error in a cloud workspace: the request leaves the workspace's machine, so the
+ * person's own internet connection or VPN, which the desktop's words name, has no part in it.
+ */
+export function cloudConnectionError(error: AgentError): AgentError {
+  if (error.code !== 'network_error') return error;
+  return {
+    ...error,
+    message: "The workspace could not reach the AI service, or the answer broke off. Try again. If it stays like this, ask an organisation admin to check the AI connection and the workspace's network access.",
+  };
+}
+
 /**
  * Check if an error is a billing/auth error that blocks usage
  */

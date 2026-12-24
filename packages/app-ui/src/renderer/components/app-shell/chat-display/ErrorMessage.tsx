@@ -54,6 +54,7 @@ export function ErrorMessage({ message, onOpenUrl, sessionId, onRetry, followedU
                 onClick={() => {
                   handleErrorMessageAction(action, {
                     sessionId,
+                    errorCode: message.errorCode,
                     onOpenUrl,
                     onRetry,
                   })

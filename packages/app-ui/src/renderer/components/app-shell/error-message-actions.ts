@@ -6,12 +6,22 @@ export type ErrorMessageAction = NonNullable<Message['errorActions']>[number]
 
 export interface HandleErrorMessageActionOptions {
   sessionId?: string
+  /** What went wrong: it decides which settings page repairs it. */
+  errorCode?: string
   onOpenUrl?: (url: string) => void
   onOpenSettings?: () => void
   /** Sign in again: the connections and their sign-in live in Settings → AI. */
   onReauthenticate?: () => void
   onRetryFocus?: (detail?: { sessionId?: string }) => void
   onRetry?: () => void
+}
+
+/**
+ * The settings page that repairs an error: a key, a bill, a model or a data policy belongs to an AI
+ * connection (Settings → AI); the network proxy is on the first page.
+ */
+function settingsRouteFor(errorCode: string | undefined) {
+  return errorCode === 'proxy_error' ? routes.view.settings() : routes.view.settings('ai')
 }
 
 /**
@@ -25,8 +35,9 @@ export function handleErrorMessageAction(
   action: ErrorMessageAction,
   {
     sessionId,
+    errorCode,
     onOpenUrl,
-    onOpenSettings = () => navigate(routes.view.settings()),
+    onOpenSettings = () => navigate(settingsRouteFor(errorCode)),
     onReauthenticate = () => navigate(routes.view.settings('ai')),
     onRetryFocus = dispatchFocusInputEvent,
     onRetry,

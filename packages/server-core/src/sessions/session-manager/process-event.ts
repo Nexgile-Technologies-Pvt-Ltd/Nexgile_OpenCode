@@ -15,7 +15,7 @@ import {
 import { loadAllSources } from '@nexgile/shared/sources'
 import { isParentTaskTool } from '@nexgile/shared/utils/toolNames'
 import { toolCallChangeStats } from '@nexgile/shared/review'
-import { redactBrowserPasswordFills } from '@nexgile/shared/agent'
+import { cloudConnectionError, redactBrowserPasswordFills, sharedConnectionError } from '@nexgile/shared/agent'
 import { generateMessageId, isValidBrowserSessionName, normalizeBrowserSessionName } from '@nexgile/shared/protocol'
 import { withoutRetractedMessages, type Message, type ToolDisplayMeta } from '@nexgile/core/types'
 import { formatPathsToRelative, formatToolInputPaths } from '@nexgile/shared/utils'
@@ -24,6 +24,8 @@ import { countOpenTurn, countTurnUsage } from './turn-usage-count'
 import { noteToolOutcome } from './model-settings'
 import { isEmptySearchResult, isEmptyConflictMarkerResult } from '@nexgile/core/utils'
 import { allowInvestigatorRecovery } from './investigator-recovery'
+import { getAgentKeyBroker } from '@nexgile/shared/agent/key-broker'
+import { isOrgConnectionSlug } from '@nexgile/shared/config/org-ai-connections'
 import { shouldActivateBrowserOverlay } from '@nexgile/server-core/domain'
 import { sessionLog } from './runtime'
 import { PI_SDK_MESSAGE_ID_CACHE_LIMIT } from './constants'
@@ -633,19 +635,23 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         break
       }
 
+      // A connection the organisation shares is not the person's to repair: the card says whose it is
+      const ownedError = isOrgConnectionSlug(managed.llmConnection) ? sharedConnectionError(event.error) : event.error
+      const shownError = getAgentKeyBroker() ? cloudConnectionError(ownedError) : ownedError
+
       // Build rich error message with all diagnostic fields for persistence and UI display
       const typedErrorMessage: Message = {
         id: generateMessageId(),
         role: 'error',
         // Combine title and message for content display (handles undefined gracefully)
-        content: [event.error.title, event.error.message].filter(Boolean).join(': ') || 'An error occurred',
+        content: [shownError.title, shownError.message].filter(Boolean).join(': ') || 'An error occurred',
         timestamp: this.monotonic(),
         // Rich error fields for diagnostics and retry functionality
-        errorCode: event.error.code,
-        errorTitle: event.error.title,
-        errorDetails: event.error.details,
-        errorOriginal: event.error.originalError,
-        errorCanRetry: event.error.canRetry,
+        errorCode: shownError.code,
+        errorTitle: shownError.title,
+        errorDetails: shownError.details,
+        errorOriginal: shownError.originalError,
+        errorCanRetry: shownError.canRetry,
       }
       managed.messages.push(typedErrorMessage)
       // Send typed_error event with full structure for renderer to handle
@@ -653,13 +659,13 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         type: 'typed_error',
         sessionId,
         error: {
-          code: event.error.code,
-          title: event.error.title,
-          message: event.error.message,
-          actions: event.error.actions,
-          canRetry: event.error.canRetry,
-          details: event.error.details,
-          originalError: event.error.originalError,
+          code: shownError.code,
+          title: shownError.title,
+          message: shownError.message,
+          actions: shownError.actions,
+          canRetry: shownError.canRetry,
+          details: shownError.details,
+          originalError: shownError.originalError,
         },
         timestamp: typedErrorMessage.timestamp,
       }, workspaceId)

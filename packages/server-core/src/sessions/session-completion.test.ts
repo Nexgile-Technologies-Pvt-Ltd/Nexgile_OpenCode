@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createAgentError } from '@nexgile/shared/agent'
 import { SessionManager, createManagedSession, type SessionCompletionEvent } from './SessionManager.ts'
 
 async function waitFor(condition: () => boolean, what: string): Promise<void> {
@@ -106,6 +107,33 @@ describe('session completion seam', () => {
     await sm.sendMessage(answered.id, 'Draw it again')
     await waitFor(() => completions.length === 2, 'the second completion')
     expect(completions[1]!.reason).toBe('complete')
+  })
+
+  it('an unpaid connection the organisation shares names who repairs it; the person\'s own one says so to them', async () => {
+    const unpaid = createAgentError('billing_error', '402 Insufficient Balance')
+    ;(sm as any).getOrCreateAgent = async () => ({
+      getModel: () => 'deepseek-chat',
+      setAllSources: () => {},
+      getSessionId: () => 'sdk-session',
+      forceAbort: () => {},
+      chat: async function* () { yield* [{ type: 'typed_error', error: unpaid }, { type: 'complete' }] as any[] },
+    })
+    const cardOf = async (id: string, llmConnection: string) => {
+      const managed = session(id)
+      managed.llmConnection = llmConnection
+      const before = completions.length
+      await sm.sendMessage(managed.id, 'When is a birth late?')
+      await waitFor(() => completions.length === before + 1, 'the completion')
+      return managed.messages.at(-1)!
+    }
+
+    const shared = await cardOf('shared-unpaid', 'org-team-models')
+    expect(shared).toMatchObject({ role: 'error', errorCode: 'billing_error', errorOriginal: '402 Insufficient Balance' })
+    expect(shared.content).toContain('ask an organisation admin to repair it')
+    expect(shared.content).not.toContain('Your account')
+
+    const own = await cardOf('own-unpaid', 'my-models')
+    expect(own.content).toBe('Payment Required: Your account has a billing issue. Check your provider account status.')
   })
 
   it('carries only the reply this turn produced, and the background agents still running', async () => {

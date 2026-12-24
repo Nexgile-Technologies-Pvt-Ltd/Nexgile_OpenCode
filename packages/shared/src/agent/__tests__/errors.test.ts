@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { keyProxyRefusalReason, parseError } from '../errors.ts'
+import { createAgentError, cloudConnectionError, keyProxyRefusalReason, parseError, sharedConnectionError } from '../errors.ts'
 import { mapSDKErrorToTypedError } from '../claude-agent/errors.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 
@@ -118,5 +118,39 @@ describe('the Claude backend: a credential the cloud\'s key proxy refused (RUN-2
       const { error } = await mapSDKErrorToTypedError.call(agent(grant), 'authentication_failed')
       expect(error.code).toBe('invalid_api_key')
     }
+  })
+})
+
+describe('sharedConnectionError', () => {
+  it('tells the person who can repair the organisation\'s key or account, and sends nobody to their own settings', () => {
+    for (const code of ['billing_error', 'invalid_api_key', 'invalid_credentials', 'expired_oauth_token', 'data_policy_error'] as const) {
+      const shared = sharedConnectionError(createAgentError(code, 'raw'))
+      expect(shared).toMatchObject({ code, title: createAgentError(code).title, originalError: 'raw' })
+      expect(shared.message).toContain('ask an organisation admin to repair it')
+      expect(shared.message).not.toMatch(/Your (account|API key|session)/)
+      expect(shared.actions.map(action => action.action)).toEqual(['retry'])
+    }
+  })
+
+  it('keeps the reason the key proxy names', () => {
+    const refused = parseError(new Error('{"type":"error","error":{"type":"key_proxy","code":"credential_refused","message":"The service account key was revoked."}}'))
+    expect(sharedConnectionError(refused).message).toStartWith('The service account key was revoked. Your organisation shares this connection')
+  })
+
+  it('leaves every other error as it is', () => {
+    const limited = createAgentError('rate_limited')
+    expect(sharedConnectionError(limited)).toBe(limited)
+  })
+})
+
+describe('cloudConnectionError', () => {
+  it('does not send a person in the cloud to their own internet connection', () => {
+    const error = createAgentError('network_error', 'Stream ended without finish_reason')
+    expect(error.message).toContain('VPN')
+    const inCloud = cloudConnectionError(error)
+    expect(inCloud.message).not.toMatch(/VPN|your internet/i)
+    expect(inCloud).toMatchObject({ code: 'network_error', originalError: 'Stream ended without finish_reason', actions: error.actions })
+    const limited = createAgentError('rate_limited')
+    expect(cloudConnectionError(limited)).toBe(limited)
   })
 })

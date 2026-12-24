@@ -2,6 +2,24 @@ import { describe, expect, it, mock } from 'bun:test'
 import { handleErrorMessageAction, type ErrorMessageAction } from '../error-message-actions'
 import { NAVIGATE_EVENT } from '@/lib/navigate'
 
+/** The routes the app goes to while `run` runs. */
+function routesOpenedBy(run: () => void): unknown[] {
+  const globals = globalThis as { window?: unknown }
+  const hadWindow = 'window' in globals
+  const previousWindow = globals.window
+  const target = new EventTarget()
+  const routes: unknown[] = []
+  target.addEventListener(NAVIGATE_EVENT, (event) => routes.push((event as CustomEvent).detail.route))
+  globals.window = target
+  try {
+    run()
+  } finally {
+    if (hadWindow) globals.window = previousWindow
+    else delete globals.window
+  }
+  return routes
+}
+
 describe('handleErrorMessageAction', () => {
   it('routes retry through the session-scoped focus handler', () => {
     const onRetryFocus = mock(() => {})
@@ -82,22 +100,14 @@ describe('handleErrorMessageAction', () => {
     expect(onOpenSettings).not.toHaveBeenCalled()
   })
 
+  it('opens the settings page that repairs the error: AI for a key, a bill or a model, the first page for the proxy', () => {
+    const settings: ErrorMessageAction = { key: 's', label: 'Update credentials', action: 'settings' }
+    expect(routesOpenedBy(() => handleErrorMessageAction(settings, { errorCode: 'billing_error' }))).toEqual(['settings/ai'])
+    expect(routesOpenedBy(() => handleErrorMessageAction(settings, { errorCode: 'invalid_model' }))).toEqual(['settings/ai'])
+    expect(routesOpenedBy(() => handleErrorMessageAction(settings, { errorCode: 'proxy_error' }))).toEqual(['settings'])
+  })
+
   it('opens Settings → AI for reauth actions by default', () => {
-    const globals = globalThis as { window?: unknown }
-    const hadWindow = 'window' in globals
-    const previousWindow = globals.window
-    const target = new EventTarget()
-    const routes: unknown[] = []
-    target.addEventListener(NAVIGATE_EVENT, (event) => routes.push((event as CustomEvent).detail.route))
-    globals.window = target
-
-    try {
-      handleErrorMessageAction({ key: 'r', label: 'Re-authenticate', action: 'reauth' })
-    } finally {
-      if (hadWindow) globals.window = previousWindow
-      else delete globals.window
-    }
-
-    expect(routes).toEqual(['settings/ai'])
+    expect(routesOpenedBy(() => handleErrorMessageAction({ key: 'r', label: 'Re-authenticate', action: 'reauth' }))).toEqual(['settings/ai'])
   })
 })
