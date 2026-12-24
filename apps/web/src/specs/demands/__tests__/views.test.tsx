@@ -55,6 +55,10 @@ describe('the lists of a project', () => {
 describe('what is read and what waits', () => {
   const head = (over: Partial<ListHeadProps> = {}) => render(<ListProgress list={list()} mayEdit agentOn reading={null} waitingHref="/w" proposedHref="/p" onAgentRead={noop} onRulesRead={noop} onNewEdition={noop} {...over} />)
   const half = list({ sections: { total: 5, read: 2 }, counts: { ...list().counts, waiting: 3, proposed: 2 } })
+  test('one place looks like a demand, more places look like one', () => {
+    expect(textOf(head({ list: list({ places: 1, found: 0 }) }))).toContain('1 place looks like a demand, and 0 demands were found.')
+    expect(textOf(head({ list: list({ places: 2, found: 1 }) }))).toContain('2 places look like a demand, and 1 demand was found.')
+  })
   test('sections nobody read: the agent or the rules go on; a reader is only told', () => {
     expect([has(head({ list: half }), 'data-demands-agent-read'), has(head({ list: half }), 'data-demands-rules-read')]).toEqual([true, true])
     expect(has(head({ list: half, agentOn: false }), 'data-demands-agent-read')).toBe(false)

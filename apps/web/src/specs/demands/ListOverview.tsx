@@ -78,7 +78,7 @@ export function ListProgress({ list, mayEdit, agentOn, reading, waitingHref, pro
   if (list.sections.total === 0 && list.counts.waiting === 0 && list.counts.proposed === 0) return null
   return (
     <div className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 px-4 py-3 text-label-sm sm:px-5`} data-demand-progress={list.sections.read} data-sections={list.sections.total}>
-      {list.sections.total > 0 && <p>{t(left === 0 ? 'specs.demands.progress.read' : 'specs.demands.progress.reading', { read: list.sections.read, total: list.sections.total })} {t('specs.demands.progress.found', { places: list.places, count: list.found })}</p>}
+      {list.sections.total > 0 && <p>{t(left === 0 ? 'specs.demands.progress.read' : 'specs.demands.progress.reading', { read: list.sections.read, total: list.sections.total })} {t('specs.demands.progress.found', { places: t('specs.demands.section.places', { count: list.places }), count: list.found })}</p>}
       {left > 0 && mayEdit && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {agentOn && <PrimaryButton disabled={reading !== null} onClick={onAgentRead} data-demands-agent-read="">{t(list.sections.read === 0 ? 'specs.demands.progress.agent' : 'specs.demands.progress.agentOn')}</PrimaryButton>}
