@@ -187,14 +187,16 @@ export async function listActivity(
   const last = items[items.length - 1]
   // A runner event names the person who ran it: show their name as for a user actor.
   const person = (r: (typeof items)[number]) => ({ actor_type: r.actor_type === 'runner' ? 'user' : r.actor_type, actor_id: r.actor_id })
-  const names = await displayNames(tx, items.map(person))
+  // A change of a member names that member too: whose role it was, and who was removed while they are back in.
+  const subject = (r: (typeof items)[number]) => ({ actor_type: r.object_type, actor_id: r.object_id })
+  const names = await displayNames(tx, [...items.map(person), ...items.map(subject)])
   return {
     items: items.map((r) => ({
       id: r.id,
       occurredAt: r.occurred_at.toISOString(),
       actor: { type: r.actor_type, id: r.actor_id, displayName: nameOf(names, person(r)), isMember: isMemberNow(names, person(r)) },
       verb: r.verb,
-      object: { type: r.object_type, id: r.object_id },
+      object: { type: r.object_type, id: r.object_id, displayName: nameOf(names, subject(r)) },
       workspaceId: r.workspace_id,
       visibility: r.visibility,
       summary: r.summary ?? {},

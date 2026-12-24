@@ -26,7 +26,12 @@ export const ActivityItem = z.strictObject({
   }),
   /** `org.created`, `member.joined`, `thread.finished`, … (docs/cloud/audit-log.md, "Activity"). */
   verb: z.string().max(100),
-  object: z.strictObject({ type: z.string().max(100), id: z.string().max(200) }),
+  object: z.strictObject({
+    type: z.string().max(100),
+    id: z.string().max(200),
+    /** For a person (`user`): their display name now, as `actor.displayName`. Null for anything else. */
+    displayName: z.string().max(200).nullable(),
+  }),
   workspaceId: Id.nullable(),
   visibility: z.enum(['org', 'resource']),
   /** Display fields of the verb (a title of at most 200 characters, counts, roles). */

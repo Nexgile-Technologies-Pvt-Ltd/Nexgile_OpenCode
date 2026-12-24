@@ -158,8 +158,9 @@ in code, `client.download('audit.export', …)` returns the raw `Response`.
 
 A lighter feed than the audit log, for every member of the organisation (`org.read`):
 `GET /api/v1/orgs/:orgId/activity` (route `activity.list`; `workspaceId`, `limit` 1 to 100, `cursor`), newest first,
-120 calls a minute per person. Each item: `{ id, occurredAt, actor: { type, id, displayName }, verb, object: { type,
-id }, workspaceId, visibility, summary }`. It holds display fields only (no addresses, user agents, request ids or
+120 calls a minute per person. Each item: `{ id, occurredAt, actor: { type, id, displayName, isMember }, verb,
+object: { type, id, displayName }, workspaceId, visibility, summary }`. `object.displayName` is the name of the member a
+change is about (whose role it was); a name is only ever given of somebody who is a member now. It holds display fields only (no addresses, user agents, request ids or
 `details`), is not chained, cannot be exported, and is kept `PLATFORM_ACTIVITY_RETENTION_DAYS` (90 by default; the
 daily `audit.retention` job deletes older rows in batches of 5,000).
 

@@ -11,6 +11,8 @@
  * Pure and browser-safe.
  */
 
+import { spreadsheetText } from '../audit/csv.ts'
+
 export const CHART_KINDS = ['bar', 'line', 'area', 'scatter', 'pie', 'donut', 'stacked-bar'] as const
 export type ChartKind = (typeof CHART_KINDS)[number]
 
@@ -169,9 +171,7 @@ export function chartTable(spec: ChartSpec): { columns: string[]; rows: (string 
 /** CSV (RFC 4180) of a table: a field with a comma, quote or line break is quoted. */
 export function toCsv(table: { columns: string[]; rows: (string | number)[][] }): string {
   const field = (value: string | number) => {
-    const s = String(value)
-    // A leading = + - @ would run as a formula in a spreadsheet: keep it text
-    const safe = /^[=+\-@]/.test(s) && !/^-?\d/.test(s) ? `'${s}` : s
+    const safe = spreadsheetText(String(value))
     return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
   }
   return [table.columns, ...table.rows].map(row => row.map(field).join(',')).join('\r\n') + '\r\n'

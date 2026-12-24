@@ -6,6 +6,7 @@
  */
 
 import { zipSync } from 'fflate'
+import { spreadsheetText } from '@nexgile/shared/audit/csv'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -37,7 +38,7 @@ export function tableToMarkdown(columns: ExportColumn[], rows: Record<string, un
 export function tableToCsv(columns: ExportColumn[], rows: Record<string, unknown>[]): string {
   const escapeField = (v: unknown): string => {
     if (v === null || v === undefined) return ''
-    const s = String(v)
+    const s = spreadsheetText(String(v))
     if (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')) {
       return `"${s.replace(/"/g, '""')}"`
     }

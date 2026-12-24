@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as barrel from '../index.ts'
 import { AUDIT_GENESIS_HASH, chainedLine, chainHash, verifyAuditJsonl } from '../chain.ts'
-import { csvCell } from '../csv.ts'
+import { csvCell, spreadsheetText } from '../csv.ts'
 import type { AuditPlatformEventRecord, AuditPlatformExportFooter, AuditPlatformExportHeader } from '../types.ts'
 
 const T = '2026-11-29T12:00:00.000Z'
@@ -109,6 +109,13 @@ describe('verifyAuditJsonl on a cloud export', () => {
     expect(verifyAuditJsonl('')).toMatchObject({ ok: false, error: 'empty file' })
     expect(verifyAuditJsonl(cloudFile(0).split('\n')[0]!)).toMatchObject({ ok: false })
     expect(verifyAuditJsonl(cloudFile(0))).toEqual({ ok: true, records: 2 })
+  })
+})
+
+describe('spreadsheetText', () => {
+  test('a text that would run as a formula stays a text; a number stays a number', () => {
+    for (const text of ['=HYPERLINK("http://x.test")', '+cmd|calc', '-1+1|cmd', '@SUM(A1)', ' =1+1', '＝1+1', '\t=1']) expect(spreadsheetText(text)).toBe(`'${text}`)
+    for (const text of ['', 'plain', '-5', '+3', '-12.50', '-1,234.5', '-3 %', '+2.5e-3', '-.5', '12', 'a=b']) expect(spreadsheetText(text)).toBe(text)
   })
 })
 

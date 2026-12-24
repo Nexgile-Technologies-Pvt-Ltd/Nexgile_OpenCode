@@ -105,6 +105,7 @@ describe('rows from catalogue events', () => {
     const editor = await w.signIn(uniqueEmail('act-editor'))
     await addMember(w, org.id, viewer, 'viewer')
     await addMember(w, org.id, editor, 'editor')
+    await w.t.admin`update users set display_name = 'Act Editor' where id = ${editor.userId}`
     const change = await w.call(owner, 'PATCH', `/api/v1/orgs/${org.id}/members/${editor.userId}`, { role: 'viewer' })
     expect(change.status).toBe(200)
     // A refusal (an editor cannot change roles) is an audit event, not activity.
@@ -116,7 +117,11 @@ describe('rows from catalogue events', () => {
       ['member.role_changed', 'org', { from: 'editor', to: 'viewer' }],
       ['org.created', 'org', { slug: org.slug }],
     ])
-    expect(page.items[0]!.object).toEqual({ type: 'user', id: editor.userId })
+    expect(page.items[0]!.object).toEqual({ type: 'user', id: editor.userId, displayName: 'Act Editor' })
+    // about the organisation, no person is named; nor is one who left since
+    expect(page.items[1]!.object).toEqual({ type: 'organization', id: org.id, displayName: null })
+    expect((await w.call(owner, 'DELETE', `/api/v1/orgs/${org.id}/members/${editor.userId}`)).status).toBe(204)
+    expect(ActivityPage.parse((await feed(viewer, org.id)).body).items.map((i) => [i.verb, i.object.displayName])).toEqual([['member.removed', null], ['member.role_changed', null], ['org.created', null]])
     expect(page.items[0]!.actor).toMatchObject({ type: 'user', id: owner.userId })
     expect(page.items[0]!.actor.displayName).not.toBeUndefined()
     expect(page.items[0]!.actor.isMember).toBe(true)

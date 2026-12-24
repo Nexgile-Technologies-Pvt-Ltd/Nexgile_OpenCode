@@ -5,7 +5,8 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { EGRESS_MAX_HOSTS, EgressHost } from '@nexgile/platform-client'
-import { GATEWAY_START_ALLOW_LIST, PROVIDER_HOSTS } from '../../../../cloud-runner/src/egress-allow-list'
+import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
+import { allowListAnswer, GATEWAY_START_ALLOW_LIST, parseAllowEntry, PROVIDER_HOSTS, type AllowEntry } from '../../../../cloud-runner/src/egress-allow-list'
 import { orgSettingsRegistry } from '../pages/index'
 import { pageAllowed, PENDING_PAGES } from '../registry'
 import {
@@ -36,6 +37,13 @@ function longHost(length: number): string {
   const host = `${labels.join('.')}.com`
   return host.length === length ? host : host.slice(0, length - 4).replace(/\.$/, 'b') + '.com'
 }
+
+test('the hint says of a wildcard what the gateway does with it', () => {
+  const allow = [parseAllowEntry('*.example.com') as AllowEntry]
+  const hint = (en as Record<string, string>)['web.settings.network.hostsHint']!
+  expect(hint).toContain('every name that ends in .example.com, also a.b.example.com, but not example.com')
+  expect(['a.example.com', 'a.b.example.com', 'example.com', 'badexample.com'].map(host => allowListAnswer(allow, host, 443))).toEqual(['allowed', 'allowed', 'not_allowed', 'not_allowed'])
+})
 
 describe('each entry is checked before saving (acceptance: bad input)', () => {
   test('the entries of the acceptance criterion each get their own words', () => {

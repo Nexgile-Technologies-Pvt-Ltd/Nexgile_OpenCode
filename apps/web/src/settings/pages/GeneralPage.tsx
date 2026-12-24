@@ -45,6 +45,9 @@ const SLUG_FAULT_KEYS = {
   invalid: 'web.orgs.create.slugInvalid',
 } as const
 
+/** The organisation whose URL name was just changed: the page starts again at its new address, and says there that it was saved. */
+let movedOrg: string | null = null
+
 export default function GeneralPage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
@@ -55,7 +58,10 @@ export default function GeneralPage() {
   // Kept here: after a transfer the person is an admin and the Transfer section is gone
   const [transferredTo, setTransferredTo] = useState<string | null>(null)
   // Kept here too: a new name comes back through the session, which gives the form its new values
-  const [saved, setSaved] = useState(false)
+  const [saved, setSaved] = useState(() => movedOrg === org.orgId)
+  useEffect(() => {
+    movedOrg = null
+  }, [])
   const userId = session?.user.id ?? ''
 
   return (
@@ -195,7 +201,9 @@ function DetailsForm({ saved, onSaved }: { saved: boolean; onSaved(saved: boolea
       const answer = await platform.call('orgs.update', { params: { orgId: org.orgId }, body })
       await sessionStore.refresh().catch(() => {})
       onSaved(true)
-      if (answer.org.slug !== org.slug) navigateShell(settingsPath(answer.org.slug, 'general'), { replace: true })
+      if (answer.org.slug === org.slug) return
+      movedOrg = org.orgId
+      navigateShell(settingsPath(answer.org.slug, 'general'), { replace: true })
     } catch (error) {
       const found = generalProblem(error)
       setProblem(found)

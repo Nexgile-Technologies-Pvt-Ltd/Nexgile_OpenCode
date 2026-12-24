@@ -195,6 +195,8 @@ test('General as owner: rename, then a new URL name moves the page; the old addr
     await save.click()
     await expect(page).toHaveURL(`${stack.web}${settings(moved, 'general')}`)
     await expect(page.getByLabel(en('web.orgs.create.slug'), { exact: true })).toHaveValue(moved)
+    // the page started again at the new address, and still says that it was saved
+    await expect(page.getByRole('status').filter({ hasText: en('web.settings.general.saved') })).toBeVisible()
     expect((await platformClient(page.request).call('orgs.get', { params: { orgId: org.id } })).org.slug).toBe(moved)
     await page.goto(settings(org.slug, 'general'))
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('web.shell.notFound.title'))

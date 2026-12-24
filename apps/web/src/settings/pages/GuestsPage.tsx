@@ -47,8 +47,8 @@ export default function GuestsPage() {
       <GuestsCard key={round} orgId={org.orgId} onSaid={setNotice} />
       <RulesCard
         orgId={org.orgId}
-        onSaved={sentence => {
-          setNotice(sentence)
+        onSaved={() => {
+          setNotice(null)
           // turning guests off ends their access: the list is read again
           setRound(value => value + 1)
         }}
@@ -186,7 +186,9 @@ function GuestsCard({ orgId, onSaid }: { orgId: string; onSaid(sentence: string)
   )
 }
 
-function RulesCard({ orgId, onSaved }: { orgId: string; onSaved(sentence: string): void }) {
+function RulesCard({ orgId, onSaved }: { orgId: string; onSaved(): void }) {
+  // kept here: the form starts again with what was saved. Said beside its button, where the person looks
+  const [said, setSaid] = useState<string | null>(null)
   const { state, reload, set } = useLoaded<GuestSettings>(`guest-settings:${orgId}`, () => platform.call('guests.settings', { params: { orgId } }))
   if (state.status === 'loading') return <SettingsLoading />
   if (state.status === 'error') return <LoadFailed error={state.error} onRetry={reload} />
@@ -195,15 +197,18 @@ function RulesCard({ orgId, onSaved }: { orgId: string; onSaved(sentence: string
       key={JSON.stringify(state.data)}
       orgId={orgId}
       saved={state.data}
+      said={said}
+      onEdited={() => setSaid(null)}
       onSaved={(data, sentence) => {
         set(data)
-        onSaved(sentence)
+        setSaid(sentence)
+        onSaved()
       }}
     />
   )
 }
 
-function RulesForm({ orgId, saved, onSaved }: { orgId: string; saved: GuestSettings; onSaved(data: GuestSettings, sentence: string): void }) {
+function RulesForm({ orgId, saved, said, onEdited, onSaved }: { orgId: string; saved: GuestSettings; said: string | null; onEdited(): void; onSaved(data: GuestSettings, sentence: string): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [enabled, setEnabled] = useState(saved.enabled)
@@ -250,6 +255,7 @@ function RulesForm({ orgId, saved, onSaved }: { orgId: string; saved: GuestSetti
         event.preventDefault()
         void submit()
       }}
+      onChange={onEdited}
       className="flex flex-col gap-4"
       data-guest-rules={saved.enabled ? 'on' : 'off'}
     >
@@ -322,7 +328,10 @@ function RulesForm({ orgId, saved, onSaved }: { orgId: string; saved: GuestSetti
           </>
         )}
         <ProblemNotice problem={problem} />
-        <PrimaryButton type="submit" className="self-end" disabled={busy || !changed || fault !== null || answersFault !== null} aria-disabled={busy || !changed || fault !== null || answersFault !== null} data-guest-rules-save="">{busy ? t('web.settings.guests.saving') : t('web.settings.guests.save')}</PrimaryButton>
+        <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+          <p role="status" className="min-w-0 text-label-sm text-secondary empty:hidden" data-guest-rules-said="">{said}</p>
+          <PrimaryButton type="submit" disabled={busy || !changed || fault !== null || answersFault !== null} aria-disabled={busy || !changed || fault !== null || answersFault !== null} data-guest-rules-save="">{busy ? t('web.settings.guests.saving') : t('web.settings.guests.save')}</PrimaryButton>
+        </div>
       </SettingsCard>
       {asked && (
         <ConfirmDialog

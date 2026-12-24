@@ -64,15 +64,18 @@ function role(summary: Record<string, unknown>, field: string, t: Translate): st
 /** The item as a sentence's key and values (every value text, which React shows as text). */
 export function activitySentence(item: ActivitySummary, t: Translate): { key: string; values: Record<string, string> } {
   const actor = actorName(item.actor, t)
+  // whom the change is about, while they are a member
+  const member = item.object.displayName?.trim() ?? ''
   const s = item.summary
   const key = ACTIVITY_VERB_KEYS[item.verb]
   switch (item.verb) {
+    case 'member.removed':
+      return { key: member ? `${key!}Named` : key!, values: { actor, member, role: role(s, 'role', t) } }
     case 'member.joined':
     case 'member.left':
-    case 'member.removed':
       return { key: key!, values: { actor, role: role(s, 'role', t) } }
     case 'member.role_changed':
-      return { key: key!, values: { actor, from: role(s, 'from', t), to: role(s, 'to', t) } }
+      return { key: member ? `${key!}Named` : key!, values: { actor, member, from: role(s, 'from', t), to: role(s, 'to', t) } }
     case 'thread.finished':
     case 'thread.failed':
     case 'task.finished':

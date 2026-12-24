@@ -366,11 +366,23 @@
                               "id": {
                                 "type": "string",
                                 "maxLength": 200
+                              },
+                              "displayName": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               }
                             },
                             "required": [
                               "type",
-                              "id"
+                              "id",
+                              "displayName"
                             ],
                             "additionalProperties": false
                           },

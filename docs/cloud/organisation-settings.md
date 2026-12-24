@@ -38,7 +38,8 @@ a wide screen the pages are listed on the left; on a phone, pick one from the li
 A [personal space](organisations-and-roles.md) has no Members, Guests or Single sign-on: it has one person.
 
 The server decides every action. If your role changes while a page is open, the page shows "You are not allowed to do
-this" for what you can no longer do. An address of a page your role cannot see says the same.
+this" for what you can no longer do. The address of a page your role cannot see says
+"Not available to your role".
 
 ## General
 
@@ -187,8 +188,9 @@ four characters of a key. More in [organisation AI settings](organisation-ai.md)
 ## Network access
 
 The hosts the organisation's cloud workspaces may reach besides the built-in ones, one to a line (`api.example.com`, or
-`*.example.com` for every name below it). A server that tests are run against, an MCP server or a package registry has to be
-listed here. A workspace takes the change when it next starts.
+`*.example.com` for every name below it, also `a.b.example.com`, but not `example.com`), at most 200, without `https://`, a port or
+a path, and no IP address. Each wrong line is named under the list, and nothing is saved until all are right. A server that tests
+are run against, an MCP server or a package registry has to be listed here. A workspace takes the change when it next starts.
 
 ## Single sign-on
 
@@ -273,7 +275,7 @@ when, to what, and with which outcome, newest first, 25 at a time with **Load mo
 
 ## Activity
 
-Every member sees the organisation's recent activity on **Activity**: who joined or left, role changes, the
+Every member sees the organisation's recent activity on **Activity**: who joined or left, whose role changed, the
 organisation's own changes, and threads and tasks that finished or failed in workspaces, each with when it happened
 ("5 minutes ago"; hover for the exact time). Pick a workspace to see only its activity.
 

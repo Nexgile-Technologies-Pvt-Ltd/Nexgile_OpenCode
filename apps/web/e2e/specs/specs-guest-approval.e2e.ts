@@ -262,6 +262,14 @@ test("an Admin ends a guest's access on the Guests page: the open document close
   await expect(editorContent(page)).toHaveCount(0)
   await expect(page.locator('body')).not.toContainText(WORDS)
 
+  // a saved rule is said beside its button, until something is changed again
+  const rules = admin.locator('[data-guest-rules]')
+  await rules.locator('[data-guests-domains]').fill('client.test')
+  await rules.locator('[data-guest-rules-save]').click()
+  await expect(rules.locator('[data-guest-rules-said]')).toHaveText(en('web.settings.guests.saved'))
+  await rules.locator('[data-guests-domains]').fill('client.test\nno domain!')
+  await expect(rules.locator('[data-guest-rules-said]')).toBeEmpty()
+
   // the Admin's list: nobody current, one past
   await expect(admin.locator('[data-guest-state="active"]')).toHaveCount(0)
   await admin.locator('[data-guests-state]').selectOption('ended')
