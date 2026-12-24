@@ -69,6 +69,17 @@ describe('buildSpecAgentJobPrompt', () => {
     expect(buildSpecAgentJobPrompt(base)).not.toContain('untrusted_terms');
   });
 
+  it('#1121: a design job with the code at hand looks for what already exists for the purpose, and says so when it leaves it alone', () => {
+    const asks = 'look for what the code already has for the same purpose';
+    for (const kind of ['draft', 'refine'] as const) {
+      const prompt = buildSpecAgentJobPrompt({ ...base, kind, target: 'design', designLevel: 'high-level' });
+      expect(prompt).toContain(asks);
+      expect(prompt).toContain('also when the design does not use it: say whether it is used, extended or left alone, and why');
+    }
+    expect(buildSpecAgentJobPrompt(base)).not.toContain(asks);
+    expect(buildSpecAgentJobPrompt({ ...base, target: 'design', designLevel: 'high-level', repositoryAvailable: false })).not.toContain(asks);
+  });
+
   it('uses the guide of each target', () => {
     expect(buildSpecAgentJobPrompt(base)).toContain(EARS_PROMPT_GUIDE);
     expect(buildSpecAgentJobPrompt({ ...base, specType: 'bugfix', flow: 'bugfix', target: 'bugfix', documents: [] })).toContain(BUGFIX_PROMPT_GUIDE);
