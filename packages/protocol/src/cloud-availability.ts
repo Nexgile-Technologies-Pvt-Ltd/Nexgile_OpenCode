@@ -422,7 +422,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'drafts:delete': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'drafts:getAll': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Kept on the runner for each session and member: nobody reads what another member has not sent.' },
 
-  // sources (9): Sources: owners add and remove them; editors sign in to one that exists (D11, WEB-16).
+  // sources (10): Sources: owners add and remove them; editors sign in to one that exists (D11, WEB-16).
   'sources:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sources:create': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Changes what every member\'s sessions can reach; a local folder only inside the workspace (runner override).' },
   'sources:delete': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Changes what every member\'s sessions can reach.' },
@@ -432,6 +432,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'sources:getPermissions': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sources:getMcpTools': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sources:setToolPermission': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Changes what every member\'s sessions can reach.' },
+  'sources:test': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Tests a source that exists, by the rules of the agent\'s own test, and stores the outcome in it.' },
 
   // oauth (6): Source OAuth with the hosted callback (WEB-16).
   'oauth:start': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'The runner\'s wrapper: only the hosted callback URL, and the sign-in recorded with platform-api before the answer (runner override).' },

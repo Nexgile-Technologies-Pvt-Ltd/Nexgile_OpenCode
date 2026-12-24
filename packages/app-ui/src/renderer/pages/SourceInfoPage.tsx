@@ -437,6 +437,25 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
     window.electronAPI.openUrl(`nexgilecode://sources/source/${sourceSlug}?window=focused`)
   }, [sourceSlug])
 
+  // "Test now": the agent's own test of the source, whose outcome is stored in it (and reaches every open page)
+  const [testing, setTesting] = useState(false)
+  const handleTest = useCallback(async () => {
+    if (!source) return
+    const { name } = source.config
+    setTesting(true)
+    try {
+      const { status, error: reason } = await window.electronAPI.testSource(workspaceId, sourceSlug)
+      if (status === 'connected') toast.success(t('sourceInfo.testConnected', { name }))
+      else if (status === 'needs_auth') toast.message(t('sourceInfo.testNeedsSignIn', { name }))
+      else toast.error(t('sourceInfo.connectionErrorTitle', { name }), { description: reason })
+      setToolsReloadKey(key => key + 1)
+    } catch (err) {
+      toast.error(t('sourceInfo.connectionErrorTitle', { name }), { description: err instanceof Error ? err.message : undefined })
+    } finally {
+      setTesting(false)
+    }
+  }, [source, workspaceId, sourceSlug, t])
+
   // Get source name for header
   const sourceName = source?.config.name || sourceSlug
 
@@ -447,6 +466,7 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
   const refusedHosts = useEgressCheck(source ? sourceHosts(source.config) : [])
   // Approving a variable changes every member's sessions: the workspace's owner only, in the cloud (D11)
   const mayApproveEnvVars = useRoleAllows('settings:setMcpApprovedEnvVars')
+  const mayTest = useRoleAllows('sources:test') && !blockedByOrganization && !projectMcpBlocked
   const statePill = source
     ? (blockedByOrganization ? { tone: 'bad' as StatePillTone, label: t('sourcesList.statusBlockedByOrganization') }
       : refusedHosts.length > 0 ? { tone: 'bad' as StatePillTone, label: t('cloud.sources.notReachable') }
@@ -592,7 +612,16 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
                   <code className="block font-mono text-mono-ui text-foreground [overflow-wrap:anywhere]" data-testid="source-command">{localCommand}</code>
                 </Info_Table.Row>
               )}
-              <Info_Table.Row label={t('sourceInfo.lastTested')} value={formatRelativeTime(source.config.lastTestedAt, t)} />
+              <Info_Table.Row label={t('sourceInfo.lastTested')}>
+                <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {formatRelativeTime(source.config.lastTestedAt, t)}
+                  {mayTest && (
+                    <Button variant="secondary" size="sm" disabled={testing} onClick={() => { void handleTest() }}>
+                      {testing ? t('sourceInfo.testing') : t('sourceInfo.testNow')}
+                    </Button>
+                  )}
+                </span>
+              </Info_Table.Row>
             </Info_Table>
           </Info_Section>
 

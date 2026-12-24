@@ -14,7 +14,7 @@ The workspace role decides (D11; [working-in-a-workspace.md](working-in-a-worksp
 | | Viewer | Editor | Owner |
 |---|---|---|---|
 | See the sources, their tools and the catalog | yes | yes | yes |
-| Sign in to a source that exists, sign in again, paste a code, cancel a sign-in | | yes | yes |
+| Sign in to a source that exists, sign in again, paste a code, cancel a sign-in, test a source | | yes | yes |
 | Add or delete a source, change a tool's permission, install from the catalog or an MCP config | | | yes |
 | Change registries and marketplaces, sign a source out, approve environment variables for MCP servers | | | yes |
 
@@ -142,6 +142,9 @@ their changes next to yours, says so, and saves nothing until you press it again
 - A folder source must be a folder inside the cloud workspace; any other path is refused with "Only folders in this
   cloud workspace can be used". A source that the agent adds (**Add Source**) is tested by the same rules: a folder
   outside the workspace fails, and a host that the organisation's network refuses is named, with who can allow it.
+- **Test now**, beside **Last Tested** on a source's page, runs that test again, for example after an admin allowed the
+  host and the workspace was started again (`sources:test`). What came out is stored in the source, so the old error goes
+  away once the source answers; it also goes away when a chat, or **Start** in Settings > MCP Servers, reaches the server.
 
 ## A workspace's sources, for automations
 

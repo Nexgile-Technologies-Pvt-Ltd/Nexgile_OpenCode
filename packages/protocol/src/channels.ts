@@ -357,6 +357,8 @@ export const RPC_CHANNELS = {
     GET_PERMISSIONS: 'sources:getPermissions',
     GET_MCP_TOOLS: 'sources:getMcpTools',
     SET_TOOL_PERMISSION: 'sources:setToolPermission',
+    /** The page's "Test now": the agent's own test of a source, its outcome stored in the source */
+    TEST: 'sources:test',
   },
   oauth: {
     START: 'oauth:start',

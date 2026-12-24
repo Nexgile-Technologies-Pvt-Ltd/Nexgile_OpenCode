@@ -693,6 +693,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.sources.GET_PERMISSIONS,
   RPC_CHANNELS.sources.GET_MCP_TOOLS,
   RPC_CHANNELS.sources.SET_TOOL_PERMISSION,
+  RPC_CHANNELS.sources.TEST,
 
   // oauth — OAuth state management
   RPC_CHANNELS.oauth.START,

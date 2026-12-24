@@ -72,6 +72,7 @@ import {
 } from '@nexgile/shared/sources'
 import { CONSOLE_LOGGER, createScopedLogger, type Logger } from '@nexgile/server-core/runtime'
 import { buildServersFromSources } from './build-servers'
+import { clearSourceFailure } from './test-source'
 
 export interface McpServersServiceOptions {
   log?: Logger
@@ -174,6 +175,7 @@ export class McpServersService {
         if (!pools) this.running.set(k, pools = new Set())
         pools.add(pool)
         this.errors.delete(k)
+        clearSourceFailure(workspaceRootPath, slug)
         writeMcpServerCache(workspaceRootPath, slug, {
           tools: tools.map(t => ({ name: t.name, ...(t.description ? { description: t.description } : {}), inputSchema: t.inputSchema as Record<string, unknown> })),
         })

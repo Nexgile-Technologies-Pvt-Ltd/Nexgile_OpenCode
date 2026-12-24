@@ -1257,6 +1257,12 @@ export interface McpToolWithPermission {
   effectiveRule?: { effect: 'allow' | 'ask' | 'deny'; description: string }
 }
 
+/** "Test now" of a source's page: what the source's own test found and stored. */
+export interface SourceTestOutcome {
+  status: 'connected' | 'needs_auth' | 'failed'
+  error?: string
+}
+
 export interface McpToolsResult {
   success: boolean
   error?: string
