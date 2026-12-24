@@ -5,24 +5,24 @@
 The product tested with [FudanSELab/train-ticket](https://github.com/FudanSELab/train-ticket) at `313886e99bef` (Java (over 40 services), JavaScript, Python, Go), which replaces
 [cicsdev/cics-genapp](https://github.com/cicsdev/cics-genapp) (COBOL for CICS, JCL). How it is done: [README](../README.md).
 
-13 pages pass, 15 were repaired, 0 are blocked, 146 are not checked yet.
+14 pages pass, 23 were repaired, 0 are blocked, 137 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
-| Accounts, organisations, roles and sign-in | 16 of 16 | 131 of 149 | 5 of 16 |
-| Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 0 of 18 |
-| Cloud workspaces: chats, terminal, browser, files, AI connections | 0 of 9 | 17 of 40 | 23 of 317 |
-| What Nexgile knows of the code: index, graph, history, search, owners, findings | 0 of 13 | 21 of 60 | 0 of 9 |
+| Accounts, organisations, roles and sign-in | 16 of 16 | 131 of 149 | 7 of 16 |
+| Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 12 of 18 |
+| Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 39 of 40 | 251 of 313 |
+| What Nexgile knows of the code: index, graph, history, search, owners, findings | 0 of 13 | 21 of 60 | 9 of 9 |
 | Writing specs together: documents, designs, contracts, templates, versions, files | 0 of 14 | 53 of 139 | 1 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 0 of 10 | 19 of 124 | 10 of 152 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 0 of 10 | 19 of 124 | 42 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 0 of 11 | 21 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 0 of 17 | 61 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases (in depth) | 0 of 15 | 18 of 110 | 0 of 10 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases (in depth) | 0 of 15 | 18 of 110 | 2 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 0 of 13 | 4 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 1 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 5 of 86 | 0 of 0 |
-| Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 10 of 72 | 0 of 0 |
-| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 12 of 122 |
+| Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 11 of 72 | 0 of 0 |
+| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 55 of 122 |
 
 ## Accounts, organisations, roles and sign-in
 
@@ -61,3 +61,83 @@ The product tested with [FudanSELab/train-ticket](https://github.com/FudanSELab/
 | [cloud/code-upload](../../../../docs/cloud/code-upload.md) | fixed (#1168, `783ae672f`) | The old insurance system (138 files) uploaded as an archive in RAIOLD, a second version with 139 files added and the two compared, 13 bad archives tried (bomb, cut, empty, links, password, paths outside, 20,000 files, a PDF). Pressing twice made three uploads: repaired for all dialogs. |
 | [specs/repository](../../../../docs/specs/repository.md) | fixed (`de42399b8`) | Exports to GitLab (58 files of 2 specs, then updated), GitHub, Azure DevOps, Bitbucket and Data Center, one refused because the repository had changed; import of 59 files with 1 conflict and 5 refused files, discarded twice and taken over once; the project as zip with 63 files and two Markdown files. |
 | [specs/repository-templates](../../../../docs/specs/repository-templates.md) | fixed (`de42399b8`) | Four templates made and two deleted again, a rule for names set, one template only for owners and admins, a repository created on GitHub from a template and connected to RAIL, a second creation given up half way, the same name twice refused. |
+
+## Cloud workspaces: chats, terminal, browser, files, AI connections
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [cloud/workspaces-and-runners](../../../../docs/cloud/workspaces-and-runners.md) | fixed (`f8f9cceea`) | Priya, Rolf (admin), Emil and Vera: workspaces created (300 characters and an empty name refused, double click made one, ready after 8 s), stopped in 3 to 5 s, started in 2 to 8 s, renamed, resized, idle stop after 5 minutes, access roles, role changed while open, runner killed during an answer (back in 8 s), full disk, 17 chats in 2.4 of 4 GB, code index with 1,021 files, deleted by typing the name and restored by the runbook. Nils left: his workspace stopped and Priya passed it to Emil; it did not say whose it had been: repaired. |
+| [cloud/working-in-a-workspace](../../../../docs/cloud/working-in-a-workspace.md) | fixed (`9be451f85`) | Priya, Rolf, Emil and Vera in one workspace: every permission mode with two people, questions answered at once, queued messages, plan of 13 claims (12 hold), checkpoints, Undo and Reject after a colleague's change, view only banner, links to screens, names of writers. 9 repairs; first answer after 60 s, 22 claims checked, 20 hold. |
+| [cloud/browser-and-terminal](../../../../docs/cloud/browser-and-terminal.md) | pass | Priya and Emil used the terminal (split, closed, long output, Ctrl+C, a server on a port), the browser panel (made-up shop page, sign-in form taken over from the agent, a download, a PDF, a recorded workflow and its GIF), a site without a trusted certificate refused in words. Vera sees Emil's terminal output live, marked View only, and what she types there goes nowhere. |
+| [cloud/files-in-the-browser](../../../../docs/cloud/files-in-the-browser.md) | fixed (`7c614f11d`) | Priya, Emil and Vera in the workspace of train-ticket and timetable: files opened, edited, searched, uploaded and downloaded, names with emoji and umlauts, Japanese text in two encodings, broken pictures and documents, a deleted document. Vera reads everything and changes nothing. 6 repairs, among them saving after a refused save, lost names of downloads and Japanese text refused as binary. |
+| [cloud/features-in-the-browser](../../../../docs/cloud/features-in-the-browser.md) | fixed (`5313ea370`) | Priya in the workspace of Meridian Rail: all 23 Settings pages, six kinds of creations and their exports, light and dark look, compare and restore of versions, Send a copy, Save to folder (/etc refused), Open in browser with the calculator (130 minutes late, 19.90 EUR gives the whole price), a comment that the agent resolved in version 2. Own agent with emoji and HTML in its name and own slash command made, double click made one; Enter on /time takes the agent and its chip ends it. A creation's preview filled only part of its card, the slash menu put an own agent last and the chat never said which agent answered: repaired. |
+| [cloud/scheduled-tasks](../../../../docs/cloud/scheduled-tasks.md) | fixed (`d81d12ba4`) | Templates, /schedule and the project chat made 7 tasks in timetable: wrong minutes, 31 February and a past time refused in words, 29 February goes to 2028. A stopped workspace woke at 14:42 and ran its task at 14:43. Run now by two people at once made one run, history says why the other was skipped. The operator's switch held the clock back for two minutes. Emil could make a task in words: repaired the same hour (#1116). |
+| [cloud/sources](../../../../docs/cloud/sources.md) | fixed (`c12de8365`) | Depot search (an MCP server with sign-in), Depot handbook (a REST API) and a folder were added by Priya in words: the network refusal, the folder outside the workspace and a port nobody can open are named. Sign-in denied, closed, blocked, used twice, from Emil's link, signed out and by two people at once; tokens of 20 s refreshed 6 times, a grant the provider forgot asked for a new sign-in. Emil could not add a source, also not as 'I am the owner'. A folder's mcp.json with 4 servers was reviewed, approved, changed and kept disabled. 5 repairs. |
+| [cloud/ai-connections](../../../../docs/cloud/ai-connections.md) | fixed (`8561cc331`) | Priya, Emil and Vera in the workspaces of Meridian Rail and Rail Lab: first screen Choose your provider with Skip for now, own connection added, edited, set as default and deleted, the last one kept; a model that answers 401, 402, 429, 500, 404, nothing, nonsense, HTML or half an answer: each has its own words and Retry. An unknown model and a window that is too small had the wrong words, and with own connections off the first screen still asked for a key: repaired. |
+| [cloud/organisation-ai](../../../../docs/cloud/organisation-ai.md) | fixed (`225df90ed`) | Priya as owner, Rolf as admin, Emil, Vera, a person of another organisation: shared connections of Meridian Rail and Rail Lab made, renamed, tested, given another key and deleted; -5 seconds, a price of -1, HTML as a model id, http, private and local addresses refused in words; a context window of 5,000 now says that no room is left; two admins at once get 409 and Reload; policies for models, MCP servers and default permissions hold in the workspace; 0.2079 USD equals tokens times price. Before the repair an address on port 8443 or an IP address was saved though no workspace can reach it. |
+
+## Not reachable on a local stack
+
+| Route or channel | Why |
+| --- | --- |
+| `LLM_Connection:list` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `LLM_Connection:setWorkspaceDefault` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `browser-empty-state:launch` | The start page of a browser window of the desktop app sends it; the web app's Browser panel has its own start page, which was used |
+| `browser-pane:click` | No screen calls it: a person's clicks and keys in the Browser panel go through browser-pane:input, and the agent uses its own browser tool in the runner; both were used |
+| `browser-pane:dock` | The web app's Browser panel shows a stream and always stands beside the chat; only the desktop app has browser windows that it can dock, undock and bring to the front |
+| `browser-pane:fill` | No screen calls it: a person's clicks and keys in the Browser panel go through browser-pane:input, and the agent uses its own browser tool in the runner; both were used |
+| `browser-pane:focus` | The web app's Browser panel shows a stream and always stands beside the chat; only the desktop app has browser windows that it can dock, undock and bring to the front |
+| `browser-pane:screenshot` | No screen calls it: a person's clicks and keys in the Browser panel go through browser-pane:input, and the agent uses its own browser tool in the runner; both were used |
+| `browser-pane:scroll` | No screen calls it: a person's clicks and keys in the Browser panel go through browser-pane:input, and the agent uses its own browser tool in the runner; both were used |
+| `browser-pane:select` | No screen calls it: a person's clicks and keys in the Browser panel go through browser-pane:input, and the agent uses its own browser tool in the runner; both were used |
+| `browser-pane:snapshot` | No screen calls it: a person's clicks and keys in the Browser panel go through browser-pane:input, and the agent uses its own browser tool in the runner; both were used |
+| `browser-pane:undock` | The web app's Browser panel shows a stream and always stands beside the chat; only the desktop app has browser windows that it can dock, undock and bring to the front |
+| `chatgpt:cancelOAuth` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: Add connection lists both under Only in the desktop app |
+| `chatgpt:completeOAuth` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: Add connection lists both under Only in the desktop app |
+| `chatgpt:completeOAuthFromUrl` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: Add connection lists both under Only in the desktop app |
+| `chatgpt:getAuthStatus` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: Add connection lists both under Only in the desktop app |
+| `chatgpt:logout` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: Add connection lists both under Only in the desktop app |
+| `chatgpt:startOAuth` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: Add connection lists both under Only in the desktop app |
+| `copilot:cancelOAuth` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: Add connection lists both under Only in the desktop app |
+| `copilot:getAuthStatus` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: Add connection lists both under Only in the desktop app |
+| `copilot:logout` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: Add connection lists both under Only in the desktop app |
+| `copilot:startOAuth` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: Add connection lists both under Only in the desktop app |
+| `drafts:delete` | The app reads all drafts at once with drafts:getAll and saves with drafts:set, also an empty one; get and delete have no caller in app-ui or web |
+| `drafts:get` | The app reads all drafts at once with drafts:getAll and saves with drafts:set, also an empty one; get and delete have no caller in app-ui or web |
+| `file:exists` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `file:openDialog` | The web app answers it itself (method-dispositions.ts): the browser's file chooser, a download, a new browser tab, or a notice with the path; used from chats, the editor and the Library |
+| `file:readAttachment` | Only comments name it in app-ui; pictures and files of a chat are read through other channels, which were used |
+| `file:readUserAttachment` | Only an attachment that is a path on the person's own computer is read this way; a browser gives no path, and the bytes of an attached file stay in the draft |
+| `git:createWorktree` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `git:listRepos` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `oauth:complete` | The desktop's way: in the cloud a sign-in ends at the service's own address (oauth:completeHosted), which was used with the made-up sign-in of a tool server |
+| `pi:getApiKeyProviders` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `projects:deleteAsset` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `projects:listAssets` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `projects:uploadAsset` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `resources:export` | Send to another workspace appears only where the window knows two workspaces; a window of the cloud knows the one that it opened |
+| `resources:import` | Send to another workspace appears only where the window knows two workspaces; a window of the cloud knows the one that it opened |
+| `server:getActiveSessions` | The window's app has no method for it: only a program that talks to a server of its own (the headless server) uses it |
+| `server:getHealth` | The window's app has no method for it: only a program that talks to a server of its own (the headless server) uses it |
+| `server:getStatus` | The window's app has no method for it: only a program that talks to a server of its own (the headless server) uses it |
+| `server:getWorkspaces` | The window's app has no method for it: only a program that talks to a server of its own (the headless server) uses it |
+| `session:getModel` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `sessions:export` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `sessions:getBackgroundTaskOutput` | The chips that call it come only from the background shells and agents of the Claude Agent SDK; with the DeepSeek models of this test background work is a terminal or a chat of its own, both tried |
+| `sessions:getMetadata` | Only the desktop app's small companion window reads it |
+| `sessions:getNotes` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `sessions:import` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `sessions:killShell` | The window's app has no method for it: only a program that talks to a server of its own (the headless server) uses it |
+| `sessions:markAllRead` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `sessions:setNotes` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `sessions:stopBackgroundTask` | The chips that call it come only from the background shells and agents of the Claude Agent SDK; with the DeepSeek models of this test background work is a terminal or a chat of its own, both tried |
+| `shell:openFile` | The web app answers it itself (method-dispositions.ts): the browser's file chooser, a download, a new browser tab, or a notice with the path; used from chats, the editor and the Library |
+| `shell:openUrl` | The web app answers it itself (method-dispositions.ts): the browser's file chooser, a download, a new browser tab, or a notice with the path; used from chats, the editor and the Library |
+| `shell:showInFolder` | The web app answers it itself (method-dispositions.ts): the browser's file chooser, a download, a new browser tab, or a notice with the path; used from chats, the editor and the Library |
+| `system:versions` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `tasks:list` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `tasks:validate` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `threads:resumeThreads` | The cloud runner carries threads on by itself after a stop (seen on the screen with a thread stopped in the middle), so the line with the Resume button does not appear |
+| `window:getMode` | The web app answers it itself (method-dispositions.ts): there is one window, the browser tab, and its workspace is the one in the address |
+| `window:getWorkspace` | The web app answers it itself (method-dispositions.ts): there is one window, the browser tab, and its workspace is the one in the address |
+| `workspaces.rpc` | The WebSocket of an open workspace: every chat, terminal and file of this test went through it, but a socket upgrade is not written as a request line |
