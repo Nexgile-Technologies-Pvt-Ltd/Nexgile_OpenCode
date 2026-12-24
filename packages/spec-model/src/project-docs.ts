@@ -12,6 +12,7 @@ import type { SteeringInclusion } from './steering/types.ts';
 import { renderTemplate } from './template-render.ts';
 import type { SpecLanguage } from './ears-languages.ts';
 import { plainLetters } from './plain-letters.ts';
+import { besideDeviceNames } from './spec-names.ts';
 import { TRANSLATED_DESIGN_TEMPLATES } from './project-doc-texts.ts';
 
 /** The kinds of product and steering document (system design documents, SPC-09, are below). */
@@ -33,7 +34,7 @@ export function projectDocNameOf(title: string): string | null {
     .replace(/^-+|-+$/g, '')
     .slice(0, 64)
     .replace(/-+$/, '');
-  return isProjectDocName(name) ? name : null;
+  return isProjectDocName(name) ? besideDeviceNames(name) : null;
 }
 
 /** Product and steering documents hold at most this many UTF-8 bytes of Markdown, so the desktop never cuts an exported file. */

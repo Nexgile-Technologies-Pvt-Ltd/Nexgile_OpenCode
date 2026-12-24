@@ -71,6 +71,9 @@ export const DesignDocFields = z.strictObject({
 
 /** The spec name rule (`@nexgile/spec-model/project-docs` `PROJECT_DOC_NAME_PATTERN`; a test keeps them equal). */
 export const PROJECT_DOC_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/
+/** Names no new document gets, for Windows keeps them for devices (`@nexgile/spec-model/spec-names` `DEVICE_NAME_PATTERN`; a test keeps them equal). */
+export const PROJECT_DOC_DEVICE_NAME = /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])$/
+export const NO_DEVICE_NAME = 'is a name that Windows keeps for a device: a repository with such a file cannot be checked out there'
 
 /** Steering inclusion modes (`@nexgile/spec-model/steering/types`). */
 export const STEERING_INCLUSIONS = ['always', 'fileMatch', 'manual', 'auto'] as const
@@ -80,7 +83,7 @@ export const SteeringInclusionSchema = z.enum(STEERING_INCLUSIONS)
 export const STARTER_PROJECT_DOC_NAMES = ['product', 'tech', 'structure', 'problem', 'users', 'measures', 'constraints'] as const
 export const StarterProjectDocNameSchema = z.enum(STARTER_PROJECT_DOC_NAMES)
 
-export const ProjectDocName = z.string().regex(PROJECT_DOC_NAME_PATTERN, { message: 'must be 1 to 64 lower-case letters, digits and dashes, starting with a letter or digit' })
+export const ProjectDocName = z.string().regex(PROJECT_DOC_NAME_PATTERN, { message: 'must be 1 to 64 lower-case letters, digits and dashes, starting with a letter or digit' }).refine((v) => !PROJECT_DOC_DEVICE_NAME.test(v), { message: NO_DEVICE_NAME })
 
 const ONE_LINE = /^[^\p{Cc}]*$/u
 const TitleText = z.string().trim().min(1).max(200).regex(ONE_LINE, { message: 'must not contain control characters' })

@@ -312,6 +312,9 @@ describe('a new feature\'s fields', () => {
     expect(checkFeature({ title: 'x'.repeat(201), name: 'Bad Name' }).map((f) => f.key)).toEqual(['specs.productDocs.new.titleTooLong', 'specs.productDocs.new.nameRule'])
     expect(checkFeature({ title: 'a\u0007b', name: '-x' }).map((f) => f.key)).toEqual(['specs.productDocs.new.titleRule', 'specs.productDocs.new.nameRule'])
     expect(checkFeature({ title: ' 💳 カード ', name: 'cards' })).toEqual([])
+    // a repository with `.nexgile/features/con.md` cannot be checked out on Windows
+    expect(checkFeature({ title: 'Con', name: 'con' }).map((f) => f.key)).toEqual(['specs.productDocs.new.nameDevice'])
+    expect(featureNameOf('Con')).toBe('con-1')
     expect(newFeatureBody({ title: '  Saved cards ', name: 'saved-cards' })).toEqual({ kind: 'feature', name: 'saved-cards', title: 'Saved cards' })
     expect(featureFile('')).toBe('.nexgile/features/name.md')
     const html = render(createElement(FeatureFields, { values: { title: 'Saved cards', name: 'saved-cards', nameEdited: false }, onChange: noop, titleError: null, nameError: 'Taken', busy: false, prefix: 'new' }))

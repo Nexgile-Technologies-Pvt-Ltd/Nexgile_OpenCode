@@ -20352,6 +20352,7 @@
   "specs.productDocs.new.creating": "Creating…",
   "specs.productDocs.new.dialogTitle": "New document",
   "specs.productDocs.new.name": "Name",
+  "specs.productDocs.new.nameDevice": "Windows keeps this name for a device, so the file could not be checked out there. Choose another name.",
   "specs.productDocs.new.nameHint": "Its file name in the repository: {{file}}. Lower-case letters, digits and dashes.",
   "specs.productDocs.new.nameRequired": "Enter a name.",
   "specs.productDocs.new.nameRule": "Use 1 to 64 lower-case letters, digits and dashes, starting with a letter or digit.",

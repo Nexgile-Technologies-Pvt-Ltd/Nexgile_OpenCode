@@ -49,7 +49,7 @@ import { SPECS_REPOSITORY_PROVIDERS } from './schemas/git.ts'
 import { CODE_RELEASE_ERRORS, CODE_REPOSITORY_ERRORS, CODE_REPOSITORY_STEPS } from './schemas/specs-code-repositories.ts'
 import { CodeCoverage, DOCUMENT_LINK_STATUSES } from './schemas/specs-design-docs.ts'
 import { RECOVERY_RUN_STATES } from './schemas/specs-recovery.ts'
-import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema, PROJECT_DOC_NAME_PATTERN } from './schemas/specs-project-docs.ts'
+import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema, NO_DEVICE_NAME, PROJECT_DOC_DEVICE_NAME, PROJECT_DOC_NAME_PATTERN } from './schemas/specs-project-docs.ts'
 import { PROJECT_REPOSITORIES_MAX, SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema, SpecFlowSchema, SpecsRoleSchema, SpecTypeSchema } from './schemas/specs.ts'
 import { SECURITY_FINDING_LIMITS, SecurityFindingKindSchema, SecurityFindingSeveritySchema } from './schemas/specs-findings.ts'
 import { IMPACT_GROUPS, IMPACT_LIMITS, IMPACT_OLD_REASONS, IMPACT_WAYS, ImpactApi, ImpactCounts, ImpactHold, ImpactReport, ImpactStart } from './schemas/specs-impact.ts'
@@ -2243,6 +2243,7 @@ const ProposeDocumentInput = z.strictObject({
     .string()
     .max(64)
     .regex(PROJECT_DOC_NAME_PATTERN, { message: 'must be 1 to 64 lower-case letters, digits and dashes, starting with a letter or digit' })
+    .refine((v) => !PROJECT_DOC_DEVICE_NAME.test(v), { message: NO_DEVICE_NAME })
     .optional()
     .describe('product, steering, system_design and feature only: the file name, such as tech or billing-service (default: made from the title)'),
   specType: SpecTypeSchema.optional().describe('spec only: feature (the default) or bugfix'),

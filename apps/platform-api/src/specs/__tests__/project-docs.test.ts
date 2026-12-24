@@ -4,9 +4,10 @@
  * spec model's and the editor's.
  */
 import { describe, expect, test } from 'bun:test'
-import { DESIGN_SCOPES, PROJECT_DOC_KINDS, PROJECT_DOC_NAME_PATTERN, ProjectDocumentSummary, STARTER_PROJECT_DOC_NAMES, STEERING_INCLUSIONS } from '@nexgile/platform-client'
+import { DESIGN_SCOPES, PROJECT_DOC_DEVICE_NAME, PROJECT_DOC_KINDS, PROJECT_DOC_NAME_PATTERN, ProjectDocumentSummary, STARTER_PROJECT_DOC_NAMES, STEERING_INCLUSIONS } from '@nexgile/platform-client'
 import { frontMatterChanges, type FrontMatterChangedField } from '@nexgile/spec-editor/front-matter'
 import * as model from '@nexgile/spec-model/project-docs'
+import { DEVICE_NAME_PATTERN } from '@nexgile/spec-model/spec-names'
 import { STEERING_INCLUSION_MODES } from '@nexgile/spec-model/steering/types'
 import { FRONT_MATTER_FIELDS } from '../../audit/catalogue.ts'
 import { projectDocSummary, type ProjectDocRow } from '../project-docs.ts'
@@ -96,6 +97,8 @@ describe('the list summary', () => {
 describe('one list everywhere', () => {
   test('the name rule, the kinds, the inclusions and the starter names equal the spec model', () => {
     expect(PROJECT_DOC_NAME_PATTERN.source).toBe(model.PROJECT_DOC_NAME_PATTERN.source)
+    expect(PROJECT_DOC_DEVICE_NAME.source).toBe(DEVICE_NAME_PATTERN.source)
+    expect([model.projectDocNameOf('Aux'), model.projectDocNameOf('Auxiliary')]).toEqual(['aux-1', 'auxiliary'])
     expect([...PROJECT_DOC_KINDS]).toEqual([...model.PROJECT_DOC_KINDS])
     expect([...DESIGN_SCOPES]).toEqual([...model.DESIGN_SCOPES])
     expect([...STEERING_INCLUSIONS]).toEqual([...STEERING_INCLUSION_MODES])

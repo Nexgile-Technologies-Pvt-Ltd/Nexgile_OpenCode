@@ -5,6 +5,7 @@ import {
   DESIGN_SCOPES,
   ERROR_CODES,
   ListProjectDocsQuery,
+  PROJECT_DOC_DEVICE_NAME,
   PROJECT_DOC_NAME_PATTERN,
   ProjectDocumentSummary,
   ROUTES,
@@ -133,5 +134,16 @@ describe('project document bodies', () => {
 
   test('the name rule is the spec name rule', () => {
     expect(PROJECT_DOC_NAME_PATTERN.source).toBe('^[a-z0-9][a-z0-9-]{0,63}$')
+  })
+
+  test('no document gets a name that Windows keeps for a device; one that begins so may', () => {
+    expect(PROJECT_DOC_DEVICE_NAME.source).toBe('^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])$')
+    for (const kind of ['feature', 'steering', 'skill', 'system_design'] as const) {
+      const body = (name: string) => CreateProjectDocBody.safeParse({ kind, name, title: 'A', ...(kind === 'system_design' ? { scope: 'service' } : {}) })
+      for (const name of ['con', 'aux', 'nul', 'com1', 'lpt9']) expect([kind, name, body(name).success]).toEqual([kind, name, false])
+      for (const name of ['con-1', 'contracts', 'com10', 'auxiliary']) expect([kind, name, body(name).success]).toEqual([kind, name, true])
+    }
+    expect(UpdateProjectDocBody.safeParse({ name: 'prn' }).success).toBe(false)
+    expect(UpdateProjectDocBody.safeParse({ title: 'con' }).success).toBe(true)
   })
 })

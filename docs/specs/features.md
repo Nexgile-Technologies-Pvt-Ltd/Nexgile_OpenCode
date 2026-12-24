@@ -29,7 +29,8 @@ what the copies of the product for single customers do differently: [product-for
 
 **New feature** asks for a title and a name. The name follows the title (lower-case letters, digits and dashes) until
 you change it, and the dialog shows the file it becomes. A title in a script without Latin letters, such as "支払い",
-gives no name: type one. A name another feature of the project has, or had until it was deleted in the last 30 days,
+gives no name: type one. A name that Windows keeps for a device (`con`, `prn`, `aux`, `nul`, `com1`, `lpt1`) is refused, for a
+repository with such a file cannot be checked out there. A name another feature of the project has, or had until it was deleted in the last 30 days,
 is refused under the name. Create opens the new feature in the editor. A double click creates one feature.
 
 A new feature starts with five sections, each with a line of guidance in italics to replace:

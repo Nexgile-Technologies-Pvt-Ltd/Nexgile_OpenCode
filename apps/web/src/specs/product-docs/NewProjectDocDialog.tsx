@@ -7,7 +7,7 @@
  */
 import { useId, useMemo, useRef, useState, useEffect, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PROJECT_DOC_NAME_PATTERN, type CreateProjectDocBody, type ProjectDocKindName, type ProjectDocumentSummary } from '@nexgile/platform-client'
+import { PROJECT_DOC_DEVICE_NAME, PROJECT_DOC_NAME_PATTERN, type CreateProjectDocBody, type ProjectDocKindName, type ProjectDocumentSummary } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
@@ -32,6 +32,7 @@ export function checkNewProjectDoc(values: NewProjectDocValues): NewProjectDocFa
   const faults: NewProjectDocFault[] = []
   if (!values.name) faults.push({ field: 'name', key: 'specs.productDocs.new.nameRequired' })
   else if (!PROJECT_DOC_NAME_PATTERN.test(values.name)) faults.push({ field: 'name', key: 'specs.productDocs.new.nameRule' })
+  else if (PROJECT_DOC_DEVICE_NAME.test(values.name)) faults.push({ field: 'name', key: 'specs.productDocs.new.nameDevice' })
   const title = values.title.trim()
   if (!title) faults.push({ field: 'title', key: 'specs.productDocs.new.titleRequired' })
   else if (title.length > PROJECT_DOC_TITLE_MAX) faults.push({ field: 'title', key: 'specs.productDocs.new.titleTooLong', values: { max: PROJECT_DOC_TITLE_MAX } })

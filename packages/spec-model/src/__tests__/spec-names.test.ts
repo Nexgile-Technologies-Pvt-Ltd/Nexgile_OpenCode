@@ -19,6 +19,12 @@ describe('slugifySpecName', () => {
     ['日本語', ''],
     [`${'a'.repeat(63)} b`, 'a'.repeat(63)],
     ['x'.repeat(80), 'x'.repeat(64)],
+    // Windows keeps these names for devices, also with an ending
+    ['AUX', 'aux-1'],
+    ['con', 'con-1'],
+    ['COM1', 'com1-1'],
+    ['Con man', 'con-man'],
+    ['Contracts', 'contracts'],
   ];
   for (const [name, slug] of cases) {
     test(`${JSON.stringify(name)} → ${JSON.stringify(slug)}`, () => expect(slugifySpecName(name)).toBe(slug));

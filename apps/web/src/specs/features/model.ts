@@ -4,7 +4,7 @@
  * words for the errors of the features routes. The pages and panels are `FeaturesPage.tsx`, `ChangesPanel.tsx`,
  * `FeatureDialogs.tsx` and `SpecFeaturesField.tsx`.
  */
-import { AGENT_JOB_ERRORS, FEATURE_TREE_MAX_DEPTH, PROJECT_DOC_NAME_PATTERN, SPEC_FEATURE_LIMITS, type CreateProjectDocBody, type FeatureChange } from '@nexgile/platform-client'
+import { AGENT_JOB_ERRORS, FEATURE_TREE_MAX_DEPTH, PROJECT_DOC_DEVICE_NAME, PROJECT_DOC_NAME_PATTERN, SPEC_FEATURE_LIMITS, type CreateProjectDocBody, type FeatureChange } from '@nexgile/platform-client'
 import { featureFilePath } from '@nexgile/spec-model/features'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { codeOf, detailString } from '../../shell/errors'
@@ -45,6 +45,7 @@ export function checkFeature(values: Pick<NewFeatureValues, 'title' | 'name'>): 
   else if (/[\u0000-\u001f\u007f]/.test(title)) faults.push({ field: 'title', key: 'specs.productDocs.new.titleRule' })
   if (!values.name) faults.push({ field: 'name', key: 'specs.productDocs.new.nameRequired' })
   else if (!PROJECT_DOC_NAME_PATTERN.test(values.name)) faults.push({ field: 'name', key: 'specs.productDocs.new.nameRule' })
+  else if (PROJECT_DOC_DEVICE_NAME.test(values.name)) faults.push({ field: 'name', key: 'specs.productDocs.new.nameDevice' })
   return faults
 }
 
