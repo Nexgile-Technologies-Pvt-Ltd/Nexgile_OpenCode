@@ -546,6 +546,18 @@ describe('checking rules and asking for a review', () => {
     expect(await proposed(s, feature)).toEqual([P.dana.userId])
   })
 
+  test('whoever accepted the sections of the document one by one comes after the owner of its code', async () => {
+    const s = await aRead()
+    const one = await aFeature(s, RULES('src/billing/f001.ts'))
+    const accepted = (key: number) => w.t.admin`
+      insert into spec_suggestions (id, org_id, project_id, document_id, author_user_id, source, source_key, kind, anchor, after_text, status, decided_by, decided_at)
+      values (gen_random_uuid(), ${A}, ${s.projectId}, ${one}, ${P.editor.userId}, 'agent', ${`section-${key}`}, 'insert', '{"blockIndex":0}'::jsonb, 'A section.', 'accepted', ${P.editor.userId}, now())`
+    for (let key = 0; key < 9; key++) await accepted(key)
+    expect(await proposed(s, one)).toEqual([P.dana.userId, P.editor.userId])
+    // without a CODEOWNERS file it is all that is known
+    expect(await proposed(s, one, off)).toEqual([P.editor.userId])
+  })
+
   test('a file without a point in its name and a folder with one have their owners too', async () => {
     const s = await aRead({ 'ops/Makefile': 'all:\n', 'lib/v2.1/tax.ts': 'export {}\n', '.github/CODEOWNERS': '/ops/* @octo-dana\n/lib/v2.1/ kim.quokka@a.test\n' })
     expect(await proposed(s, await aFeature(s, RULES('ops/Makefile')))).toEqual([P.dana.userId])

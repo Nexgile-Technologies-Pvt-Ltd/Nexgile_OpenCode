@@ -130,7 +130,7 @@ export type CodeOwnersOfDocuments = (people: ReadonlyMap<string, ProjectPerson>)
 /** Owning a feature's code says less than an answer about one of its rules, and more than the approval of a spec that changed it. */
 const OWNS_CODE = 4
 
-/** Who may know the rules of each feature, the likeliest first: their answers and confirmations there, then owners of its code, reviews and approvals of specs that changed it, and decisions on its suggestions. */
+/** Who may know the rules of each feature, the likeliest first: their answers and confirmations there, then owners of its code, reviews and approvals of specs that changed it, and decisions on its suggestions (once: "Accept all" on a new document decides one for each section). */
 async function proposedPeople(tx: OrgTx, projectId: string, people: ReadonlyMap<string, ProjectPerson>, owners: ReadonlyMap<string, readonly string[]>): Promise<Map<string, string[]>> {
   const rows = await tx.named('specs.rule_checks.proposed')<{ documentId: string; userId: string; score: number }>`
     select x.document_id as "documentId", x.user_id as "userId", sum(x.score)::int as score from (
@@ -141,7 +141,7 @@ async function proposedPeople(tx: OrgTx, projectId: string, people: ReadonlyMap<
         where l.org_id = ${tx.orgId} and l.project_id = ${projectId}
       union all select l.document_id, asked.id, 2 from spec_feature_links l join spec_review_requests q on q.org_id = l.org_id and q.spec_id = l.spec_id cross join lateral unnest(q.requested_of) as asked(id)
         where l.org_id = ${tx.orgId} and l.project_id = ${projectId}
-      union all select s.document_id, s.decided_by, 1 from spec_suggestions s join spec_documents d on d.org_id = s.org_id and d.id = s.document_id and d.kind = 'feature'
+      union all select distinct s.document_id, s.decided_by, 1 from spec_suggestions s join spec_documents d on d.org_id = s.org_id and d.id = s.document_id and d.kind = 'feature'
         where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.status in ('accepted', 'rejected')
     ) x where x.user_id is not null group by 1, 2 order by 1, 3 desc, 2`
   const scores = new Map<string, Map<string, number>>()

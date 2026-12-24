@@ -18,7 +18,7 @@ rules that were read in the code can be added, or single rules be named.
 - **People** can be asked who may suggest in the project's documents: a Commenter and above. For each feature up to three
   people are proposed who may know it: they answered or confirmed rules of it before, approved or reviewed a spec that
   changed it, or decided its suggestions. Whoever owns code that the feature links to counts as well
-  ([code-owners.md](code-owners.md)).
+  ([code-owners.md](code-owners.md)), and comes before somebody who only accepted the suggestions, however many there were.
 - **A confirmed rule is never sent** (it comes back only [when the software has changed](#when-the-software-has-changed)), and one that is confirmed meanwhile waits for nobody any more.
 - **The same rule and person again adds nothing.** A person is asked once more only when the rule has other words since
   their answer, or when the confirmation was taken back.
