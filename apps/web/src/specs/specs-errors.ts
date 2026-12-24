@@ -6,7 +6,7 @@
  * (it signs the tab in again): nothing is shown.
  */
 import { ERROR_CODES } from '@nexgile/platform-client'
-import { codeOf, detailString, invalidFields, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
+import { codeOf, detailNumber, detailString, invalidFields, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
 import { personalDataErrorKey } from './personal-data/model'
 
 export interface SpecsProblem {
@@ -71,6 +71,10 @@ export function specsProblem(error: unknown): SpecsProblem {
   if (isHandledBySession(error)) return { key: 'specs.project.errors.unexpected', silent: true }
   const code = codeOf(error)
   const status = statusOf(error)
+  // a name that is too long is no number of things to remove some of
+  if (code === 'limit_reached' && detailString(error, 'limit') === 'title_chars') {
+    return { key: 'specs.project.newSpec.nameTooLong', values: { max: detailNumber(error, 'max') ?? 0 }, field: 'name' }
+  }
   if (code && Object.hasOwn(SPECS_CODE_KEYS, code)) {
     const field = code === 'key_taken' || code === 'invalid_key' || code === 'key_locked' ? 'key' : code === 'invalid_name' || code === 'name_taken' || code === 'name_locked' ? 'name' : undefined
     return { key: SPECS_CODE_KEYS[code]!, ...(field ? { field } : {}) }

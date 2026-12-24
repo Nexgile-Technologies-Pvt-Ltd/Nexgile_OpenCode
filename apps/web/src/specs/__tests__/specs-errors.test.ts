@@ -25,6 +25,10 @@ describe('specsProblem', () => {
     expect(problem.retryable).toBeUndefined()
   })
 
+  test('a name over the limit is said to be too long, at the name, not to be one thing too many', () => {
+    expect(specsProblem(error(422, 'limit_reached', { details: { limit: 'title_chars', max: 200 } }))).toEqual({ key: 'specs.project.newSpec.nameTooLong', values: { max: 200 }, field: 'name' })
+  })
+
   test('a refusal that the page has no words for says why, and not that something went wrong', () => {
     // JSY-5: a file that proves an entry of a document's history is not deleted
     expect(specsProblem(error(409, 'file_is_proof', { details: { entries: 1 } }))).toEqual({ key: 'specs.pastVersions.errors.fileIsProof' })

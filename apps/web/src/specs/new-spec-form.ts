@@ -45,7 +45,7 @@ export function onlyRepository(repositories: readonly Pick<SpecProjectRepository
   return connected.length === 1 ? connected[0]!.id : null
 }
 
-export const SPEC_NAME_MAX = 400
+export const SPEC_NAME_MAX = 200
 export const SPEC_DESCRIPTION_MAX = 10_000
 
 const CONTROL = /\p{Cc}/u

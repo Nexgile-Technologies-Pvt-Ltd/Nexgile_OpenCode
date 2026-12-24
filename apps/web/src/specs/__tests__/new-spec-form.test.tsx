@@ -11,10 +11,10 @@ import { en, project, render, textOf } from './fixtures'
 const REPO = '00000000-0000-4000-8000-000000000701'
 
 describe('checkNewSpec', () => {
-  test('a name is required, on one line, at most 400 characters', () => {
+  test('a name is required, on one line, at most the 200 characters that the server takes', () => {
     expect(checkNewSpec({ name: '   ', description: '' })).toEqual([{ field: 'name', key: 'specs.project.newSpec.nameRequired' }])
     expect(checkNewSpec({ name: 'x'.repeat(SPEC_NAME_MAX), description: '' })).toEqual([])
-    expect(checkNewSpec({ name: 'x'.repeat(SPEC_NAME_MAX + 1), description: '' })).toEqual([{ field: 'name', key: 'specs.project.newSpec.nameTooLong', values: { max: 400 } }])
+    expect(checkNewSpec({ name: 'x'.repeat(SPEC_NAME_MAX + 1), description: '' })).toEqual([{ field: 'name', key: 'specs.project.newSpec.nameTooLong', values: { max: 200 } }])
     expect(checkNewSpec({ name: 'a\nb', description: '' })[0]?.key).toBe('specs.project.newSpec.nameControl')
     expect(checkNewSpec({ name: 'a\u0007b', description: '' })[0]?.key).toBe('specs.project.newSpec.nameControl')
     // Surrounding spaces do not count; a name of symbols only passes here (the server answers invalid_name)
