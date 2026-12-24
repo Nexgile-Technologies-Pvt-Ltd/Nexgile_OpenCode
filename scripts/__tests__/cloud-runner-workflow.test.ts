@@ -111,7 +111,9 @@ describe('infra/Dockerfile.runner', () => {
 
   test('the Node.js layer leaves out the npm, npx and corepack it ships: nothing runs them, and npm\'s own cross-spawn failed the image scan (OPS-03)', () => {
     const node = runs[nodeLayer]!
-    expect(node).toMatch(/rm -rf \/opt\/node\/include \/opt\/node\/lib\/node_modules\/npm \/opt\/node\/lib\/node_modules\/corepack \/opt\/node\/bin\/npm \/opt\/node\/bin\/npx \/opt\/node\/bin\/corepack;/)
+    expect(node).toMatch(/rm -rf \/opt\/node\/lib\/node_modules\/npm \/opt\/node\/lib\/node_modules\/corepack \/opt\/node\/bin\/npm \/opt\/node\/bin\/npx \/opt\/node\/bin\/corepack;/)
+    // The headers stay for native add-ons that a project builds, but for OpenSSL's of other platforms
+    expect(node).toContain('/opt/node/include/node/openssl/archs')
     // A later Node.js that bundles another module fails the build instead of shipping it unscanned
     expect(node).toContain('test "$(ls /opt/node/lib/node_modules | wc -l)" = 0;')
     expect(node.indexOf('/opt/node/bin/corepack;')).toBeLessThan(node.indexOf('ln -s /opt/node/bin/node /usr/local/bin/node'))
