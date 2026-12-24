@@ -506,15 +506,13 @@ describe('whose rights, where', () => {
     })
   })
 
-  test("only the chat's project: another project of the organisation, and another organisation the person belongs to, answer forbidden", async () => {
+  test("only the chat's project: another project of the organisation answers forbidden, another organisation the person belongs to is not found", async () => {
     const before = await written()
     await withTurn(await turnOf(f.people.editor), async (c) => {
       for (const [name, args] of [
         ['suggest_spec_change', suggestArgs(other.documentId)],
         ['comment_on_document', { document: other.documentId, body: 'Elsewhere' }],
         ['add_comment', { item: other.itemKey, body: 'Elsewhere' }],
-        ['suggest_spec_change', suggestArgs(inB.documentId, { organisation: f.orgB.slug })],
-        ['comment_on_document', { organisation: f.orgB.slug, document: inB.documentId, body: 'In another organisation' }],
       ] as const) {
         const res = await call(c, name, args as unknown as Record<string, unknown>)
         expect(codeOf(res)).toBe('forbidden')
@@ -522,6 +520,23 @@ describe('whose rights, where', () => {
       }
       // the person may still read there: the agent answers questions about it
       expect((await call(c, 'read_spec_document', { document: other.documentId })).isError).toBeUndefined()
+      // what the person has in another organisation is not this chat's, for writing or for reading
+      for (const [name, args] of [
+        ['suggest_spec_change', suggestArgs(inB.documentId, { organisation: f.orgB.slug })],
+        ['comment_on_document', { organisation: f.orgB.slug, document: inB.documentId, body: 'In another organisation' }],
+        ['read_spec_document', { organisation: f.orgB.slug, document: inB.documentId }],
+        ['read_spec_document', { document: inB.documentId }],
+        ['list_spec_documents', { project: 'GBX' }],
+      ] as const) {
+        expect([name, codeOf(await call(c, name, args as unknown as Record<string, unknown>))]).toEqual([name, 'not_found'])
+      }
+      expect((await call(c, 'whoami')).structuredContent.organisations.map((o: { slug: string }) => o.slug)).toEqual([f.orgA.slug])
+      // no tool lists an argument for the organisation to a turn, so none asks for it
+      const { tools } = await c.listTools()
+      expect(tools.filter((t) => 'organisation' in (t.inputSchema.properties ?? {})).map((t) => t.name)).toEqual([])
+      const folders = await call(c, 'list_knowledge_folders')
+      expect(folders.isError).toBeUndefined()
+      expect(folders.structuredContent.project).toBeNull()
     })
     expect(await written()).toEqual(before)
     // the same person, from an ordinary MCP client, may write there (the limit is the turn's, not the person's)
@@ -529,6 +544,9 @@ describe('whose rights, where', () => {
     const c = await connect(grant.accessToken)
     try {
       expect((await call(c, 'comment_on_document', { document: other.documentId, body: 'From Claude Code' })).isError).toBeUndefined()
+      // and such a client sees both organisations, so there the tool asks which one is meant
+      expect((await call(c, 'read_spec_document', { document: inB.documentId })).isError).toBeUndefined()
+      expect(messageOf(await call(c, 'list_knowledge_folders'))).toContain('organisation: give the organisation')
     } finally {
       await c.close()
     }
@@ -2119,8 +2137,8 @@ describe('KB-4: list_done_work_items, a note\'s document, appends at its end, an
         const res = await call(c, 'list_done_work_items', { project: kb.key, ...args })
         expect([codeOf(res), messageOf(res)]).toEqual([code, typeof message === 'string' ? message : expect.stringMatching(message)])
       }
-      // the editor is in organisation B's project too: it is read there, as list_work_items does, and has nothing done
-      expect(listed(await call(c, 'list_done_work_items', { project: 'GBX', from: dayOf(at(7)) })).items).toEqual([])
+      // the editor is in organisation B's project too: it is not this chat's
+      expect(codeOf(await call(c, 'list_done_work_items', { project: 'GBX', from: dayOf(at(7)) }))).toBe('not_found')
     })
     // the owner of A is not in organisation B
     const owner = await turnOf(f.people.owner, { projectId: kb.projectId })

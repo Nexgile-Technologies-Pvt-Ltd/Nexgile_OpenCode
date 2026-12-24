@@ -25,7 +25,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { SpecsRequestMeta } from '../../specs/activity.ts'
 import type { SpecsActor } from '../../specs/authz.ts'
-import { callerKeyOf, type McpClientInfo, type McpPrincipal } from '../actor.ts'
+import { callerKeyOf, tokenOrgOf, type McpClientInfo, type McpPrincipal } from '../actor.ts'
 import { automationHoldsCall, automationRefusalScope, confirmUnavailable, turnCallerKey, turnToolRefusal, type AgentTurnRef } from '../agent-turn.ts'
 import { AREA_TOOLS } from '../area-tools.ts'
 import { newCallScope, type McpCallScope, type ToolCallRecorder } from '../audit.ts'
@@ -82,6 +82,14 @@ export interface McpToolContext {
 
 /** SRC-15: the AI connection that gets what a call answers; one of somebody else's program is not known. */
 export const modelOfCall = (ctx: Pick<McpToolContext, 'agentTurn' | 'agentJob'>): ModelReader => ctx.agentTurn?.model ?? ctx.agentJob?.model ?? UNKNOWN_MODEL
+
+/**
+ * The one organisation a call may see, or null for every one of the person's: a personal API token's own, and the one
+ * whose answer, job, test run or session an agent's token was issued for. What a person may read in another organisation
+ * does not go to the AI connection of this one, and no tool has to ask an answer's agent which organisation it means.
+ */
+export const callOrgOf = (ctx: Pick<McpToolContext, 'principal' | 'agentTurn' | 'agentJob' | 'testTurn' | 'programTurn'>): string | null =>
+  tokenOrgOf(ctx.principal) ?? (ctx.agentTurn ?? ctx.agentJob ?? ctx.testTurn ?? ctx.programTurn)?.orgId ?? null
 
 /** What `holdCall` answers: the pending call's id and expiry, or why it could not be kept. */
 export type HeldCallAnswer = { kind: 'held'; id: string; expiresAt: Date; message: string } | { kind: 'refused'; message: string }

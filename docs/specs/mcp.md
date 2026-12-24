@@ -38,6 +38,9 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
 - **Keys.** Items are named by key (`NEX-12`) or id, projects by key (`NEX`) or id, documents by id. A key is looked
   up in every organisation of the person; a key found in more than one answers `ambiguous_item` with their slugs, and
   the call is repeated with `organisation` (a slug from `whoami`).
+- **Nexgile's own agent stays in one organisation.** A token of an Ask the agent answer, an agent job, a test run or a
+  session through a program looks only in the organisation it was made for: `whoami` lists that one, what the person
+  has in another answers `not_found`, and the tools of an answer have no `organisation` argument.
 - **Retries.** Every write tool takes an optional `requestId` (8 to 64 letters, digits, `_` or `-`). The same
   `requestId` from the same sign-in within 24 hours returns the first answer without writing again; the same
   `requestId` with other arguments answers `request_id_reused`.

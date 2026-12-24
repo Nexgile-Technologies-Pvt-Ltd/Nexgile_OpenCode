@@ -309,7 +309,6 @@ const resultsOf = (body: any) => sinceUser(body).filter((m) => m?.role === 'tool
 
 interface OldSpecsRun {
   key: string
-  orgSlug: string
   docs: { feature: string; requirements: string; design: string }
   /** Each tool result the model read, by the bare name of its tool, in order. */
   results: Record<string, string[]>
@@ -347,7 +346,7 @@ function oldSpecsResponder(run: { current: OldSpecsRun | null }) {
       record('propose_open_point (again)', 1)
       return { content: ALREADY }
     }
-    if (step === 0) return { toolCalls: [call('list_knowledge_folders', { project: r.key }), call('list_knowledge_folders', { organisation: r.orgSlug })] }
+    if (step === 0) return { toolCalls: [call('list_knowledge_folders', { project: r.key }), call('list_knowledge_folders', {})] }
     if (step === 1) {
       record('list_knowledge_folders', 2)
       for (const m of resultsOf(body).join('\n').matchAll(/^- (.+?) \(file ([0-9a-f-]{36})\) in Old specs$/gm)) r.oldSpecs[m[1]!] = m[2]!
@@ -381,7 +380,7 @@ test.describe('BRN-7: Compare old specs with runner containers', () => {
     await shareConnection(team, model)
     const built = await buildSkillProject(team, 'greenfield-rooms', { editor: EDITOR, fakeGithub })
     const docs = currentDocuments(built)
-    const run: OldSpecsRun = { key: built.key, orgSlug: team.orgSlug, docs, results: {}, oldSpecs: {}, done: false }
+    const run: OldSpecsRun = { key: built.key, docs, results: {}, oldSpecs: {}, done: false }
     current.current = run
     const before = Object.fromEntries(await Promise.all(Object.entries(docs).map(async ([k, id]) => [k, await storedMarkdown(team, id)] as const)))
     const at = (path: string) => `${specsPaths.project(team.orgSlug, built.key)}${path}`
@@ -399,7 +398,7 @@ test.describe('BRN-7: Compare old specs with runner containers', () => {
     const listed = run.results.list_knowledge_folders?.join('\n') ?? ''
     expect(listed).toContain('**Old specs**')
     expect(listed).toMatch(/Customer interviews \(file [0-9a-f-]{36}\)$/m)
-    // the organisation's own knowledge, by its slug (the person belongs to more than one): no folder there
+    // the organisation's own knowledge (a turn's tools take no organisation: it has one): no folder there
     expect(listed).toContain(`the organisation ${team.orgSlug} has no knowledge folders yet.`)
     expect(Object.keys(run.oldSpecs).sort(), listed).toEqual(['Booking rules 2019', 'Reminders spec 2020'])
     expect(run.oldSpecs['Booking rules 2019']).toBe(built.noteIds['Booking rules 2019'])

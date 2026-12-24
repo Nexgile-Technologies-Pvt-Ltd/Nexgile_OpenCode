@@ -17,22 +17,23 @@ import { authorizeSpecs, findLiveProject, SpecsNotFound, specsAction, type Specs
 import { getDocument, getProjectByKey, getSpecBySlug } from '../../specs/reads.ts'
 import { getProject, getSpecRow } from '../../specs/store.ts'
 import { findItem, type ItemLocation } from '../../specs/work-items/records.ts'
-import { tokenOrgOf } from '../actor.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
-import type { McpToolContext, McpToolDeps } from './define.ts'
+import { callOrgOf, type McpToolContext, type McpToolDeps } from './define.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * The organisations a call looks in: the one `slug` names, or every one of the person's; a personal API token's
- * calls look only in its organisation (HND-04).
+ * calls look only in its organisation (HND-04), an agent's only in the one of its answer (`callOrgOf`).
  */
 export async function organisationsOf(deps: McpToolDeps, ctx: McpToolContext, slug?: string): Promise<McpOrganisation[]> {
-  const all = await deps.store.organisations(ctx.principal.userId, SPECS_MCP_LIMITS.organisations, tokenOrgOf(ctx.principal))
+  const only = callOrgOf(ctx)
+  const all = await deps.store.organisations(ctx.principal.userId, SPECS_MCP_LIMITS.organisations, only)
   if (slug === undefined) return all
   const one = all.filter((o) => o.slug === slug)
-  if (one.length === 0) throw new McpToolFailure('not_found', `You are not a member of an organisation "${slug}". whoami lists yours.`)
+  if (one.length === 0)
+    throw new McpToolFailure('not_found', only !== null && all.length > 0 ? `Only the organisation "${all[0]!.slug}" can be read here, not "${slug}".` : `You are not a member of an organisation "${slug}". whoami lists yours.`)
   return one
 }
 

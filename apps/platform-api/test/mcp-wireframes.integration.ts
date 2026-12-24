@@ -471,7 +471,7 @@ describe('rights', () => {
     expect([codeOf(elsewhere), messageOf(elsewhere)]).toEqual(['forbidden', 'You may change only the project of this chat.'])
     expect(await stored(other.documentId)).toEqual(beforeOther)
     for (const args of [firstArgs(inB.documentId), firstArgs(inB.documentId, { organisation: f.orgB.slug })]) {
-      expect(codeOf(await withTurn(turn, (c) => call(c, args)))).toBe('forbidden')
+      expect(codeOf(await withTurn(turn, (c) => call(c, args)))).toBe('not_found')
     }
     const [n] = (await w.t.admin`select count(*)::int as n from spec_attachments where document_id = ${inB.documentId}`) as Array<{ n: number }>
     expect(n!.n).toBe(0)
