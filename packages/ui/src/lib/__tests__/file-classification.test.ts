@@ -63,6 +63,10 @@ describe('file names in running text', () => {
 
   test('the name of a program is not a file', () => {
     expect(found('written with Node.js, Vue.js and D3.js')).toEqual([])
+    expect(found('print process.env and import.meta.env, and what process.env.HOME is')).toEqual([])
+    expect(found('see staging.env and src/process.env')).toEqual([['file', 'staging.env'], ['file', 'src/process.env']])
+    expect(found('os.name and req.user.name')).toEqual([])
+    expect(found('www.jane.name and https://jane.name')).toEqual([['url', 'http://www.jane.name'], ['url', 'https://jane.name']])
     expect(found('written in node.js and src/Node.js')).toEqual([['file', 'node.js'], ['file', 'src/Node.js']])
   })
 })

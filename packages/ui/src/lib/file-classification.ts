@@ -109,6 +109,9 @@ const ENDINGS_THAT_ARE_WORDS = new Set([
 /** Programs whose own name ends like a file, as people write them in a sentence. */
 const PROGRAMS_NAMED_LIKE_FILES = /^(?:Node|Vue|React|Angular|Next|Nuxt|Nest|Express|Electron|Ember|Backbone|Knockout|Preact|Alpine|Underscore|Moment|Three|D3|Discord)\.js$/
 
+/** Where a program reads its environment, which a file `staging.env` is not. */
+const ENVIRONMENT_OBJECTS = /^(?:process|import\.meta|Bun|Deno)\.env$/
+
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
@@ -126,8 +129,8 @@ export const FILE_EXTENSIONS_PATTERN = [...new Set([
   ...EXTERNAL_EXTENSIONS,
 ])].map(escaped).join('|')
 
-/** Whether a path found by its ending in running text is one: a word (`user.profile`) or a program (`Node.js`) is not. */
+/** Whether a path found by its ending in running text is one: a word (`user.profile`), a program (`Node.js`) or `process.env` is not. */
 export function isFileNameInText(path: string): boolean {
   if (/[\\/]/.test(path)) return true
-  return !ENDINGS_THAT_ARE_WORDS.has(fileNameParts(path).extension) && !PROGRAMS_NAMED_LIKE_FILES.test(path)
+  return !ENDINGS_THAT_ARE_WORDS.has(fileNameParts(path).extension) && !PROGRAMS_NAMED_LIKE_FILES.test(path) && !ENVIRONMENT_OBJECTS.test(path)
 }

@@ -157,6 +157,9 @@ export function detectLinks(text: string): DetectedLink[] {
     const name = splitFilePosition(match.text).path
     if (isFuzzy && !/^www\./i.test(match.text) && !match.text.includes('/') && FILE_PATH_TARGET_REGEX.test(name) && isFileNameInText(name)) continue
 
+    // Nor is a property (`os.name`, `req.user.name`) one, though .name is a domain too
+    if (isFuzzy && /^(?!www\.)[\w.]+\.name$/i.test(match.text)) continue
+
     let matchText = match.text
     let matchUrl = match.url
     let matchEnd = match.lastIndex
