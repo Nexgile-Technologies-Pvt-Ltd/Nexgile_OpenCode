@@ -67,7 +67,7 @@ function GuestOrgItems({ slug }: { slug: string | null }) {
   if (items.length === 0) return null
   return (
     <>
-      <DropdownMenuPrimitive.Group className="grid gap-1" data-guest-orgs="">
+      <DropdownMenuPrimitive.Group className="grid grid-cols-1 gap-1" data-guest-orgs="">
         <DropdownMenuPrimitive.Label className="px-2.5 pt-1 pb-1.5 text-caption font-semibold text-muted-foreground">{t('web.guest.switcher.heading')}</DropdownMenuPrimitive.Label>
         {items.map(org => (
           <StyledDropdownMenuItem key={org.orgId} className={HEADER_MENU_ACTION} onSelect={() => navigateShell(guestHomePath(org.slug))} aria-current={org.slug === slug ? 'page' : undefined} data-guest-org={org.slug}>
@@ -141,7 +141,7 @@ export function OrgSwitcher() {
           {memberships.length > 0 && (
             <>
               <DropdownMenuPrimitive.RadioGroup
-                className="grid gap-1"
+                className="grid grid-cols-1 gap-1"
                 value={current?.orgId ?? ''}
                 onValueChange={orgId => {
                   const org = memberships.find(m => m.orgId === orgId)

@@ -3,7 +3,7 @@
  * lands on `/welcome`, creates an organisation and lands on its Agents home (a double click sends
  * one request; the same URL name again is "taken"); the form's inline errors send nothing; a
  * reserved URL name and a 429 have their messages; the switcher changes the current organisation
- * with the keyboard only; an organisation the person is not in is the not-found page.
+ * with the keyboard only, and shows the role beside a long name; an organisation the person is not in is the not-found page.
  */
 import { randomBytes } from 'node:crypto'
 import type { Page } from '@playwright/test'
@@ -193,6 +193,21 @@ test('with two organisations, the switcher changes the URL and the current organ
   await expect(page.getByRole('menu')).toHaveCount(0)
   await expect(switcher).toBeFocused()
   await expectNoSeriousViolations(page)
+})
+
+test('beside a long organisation name the switcher still shows the role of each row inside the menu', async ({ page, org, signInAs }) => {
+  await signInAs(page, org.owner.email, `/o/${org.slug}/agents`)
+  const name = 'Northwind Release Engineering and Operations'
+  await platformClient(page.request).call('orgs.update', { params: { orgId: org.id }, body: { name } })
+  await page.reload()
+  await page.getByRole('button', { name: `Organisation: ${name}, Owner` }).click()
+  const menu = page.getByRole('menu')
+  await expect(menu.getByRole('menuitemradio', { name: /and Operations/ })).toBeVisible()
+  const cutOff = await menu.evaluate(el => {
+    const end = el.getBoundingClientRect().right
+    return [...el.querySelectorAll('[role=menuitemradio] > span')].filter(cell => cell.getBoundingClientRect().right > end).map(cell => cell.textContent)
+  })
+  expect(cutOff).toEqual([])
 })
 
 test('an organisation the person is not in shows the not-found page, the same as one that does not exist', async ({ browser, org, signInAs }) => {
