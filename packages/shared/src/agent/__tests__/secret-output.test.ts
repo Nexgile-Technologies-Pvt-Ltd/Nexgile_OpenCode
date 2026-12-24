@@ -19,6 +19,22 @@ describe('createSecretMask', () => {
     expect(mask({ TOKEN: `${DEPLOY}\n` }, `${DEPLOY} ok`)).toBe('[secret TOKEN] ok')
   })
 
+  it('knows a value in base64, alone and inside a Basic header, whatever stands before and after it (#1241)', () => {
+    const base64 = (text: string) => Buffer.from(text).toString('base64')
+    expect(mask({ TOKEN: DEPLOY }, `token: ${base64(DEPLOY)}`)).toBe('token: [secret TOKEN]')
+    for (const user of ['', 'b', 'ci', 'bot', 'build']) {
+      for (const after of ['', '\n', '!!']) {
+        const masked = mask({ TOKEN: DEPLOY }, `> Authorization: Basic ${base64(`${user}:${DEPLOY}${after}`)}`)
+        // Beside the mark stand the name, what came after the value, and at most a part of the value's first and last byte
+        const [before = '', rest = ''] = masked.slice('> Authorization: Basic '.length).split('[secret TOKEN]')
+        expect(Buffer.from(before, 'base64').toString('latin1')).toBe(`${user}:`)
+        expect(rest.length).toBeLessThanOrEqual(6)
+      }
+    }
+    // The spelling of web addresses and JWTs
+    expect(mask({ TOKEN: '~~~???>>>~~~' }, Buffer.from('~~~???>>>~~~').toString('base64url'))).toStartWith('[secret TOKEN]')
+  })
+
   it('masks every line of a key file, but not the lines all key files have', () => {
     const key = '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0\nBAQEFAASCBKcwggSjAgEAAo\n-----END PRIVATE KEY-----'
     expect(mask({ KEY: key }, key)).toBe('[secret KEY]')

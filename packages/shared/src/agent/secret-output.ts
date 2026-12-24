@@ -37,12 +37,23 @@ function isMaskable(value: string): boolean {
   return value.length >= 8 && (value.length >= 16 || !/^\p{L}+$/u.test(value))
 }
 
-/** The ways a value is printed: as it is, in JSON, in a URL, and line by line when it has several (a key file). */
+/**
+ * A value in base64: alone, and inside a longer text as in the header `Basic base64(user:token)`. The characters depend
+ * on how many bytes stand before the value, so there are three spellings, each without the ends its neighbours change.
+ */
+function base64FormsOf(text: string): string[] {
+  const bytes = Buffer.from(text)
+  const inside = [0, 1, 2].map(before =>
+    Buffer.concat([Buffer.alloc(before), bytes]).toString('base64').slice(Math.ceil((before * 8) / 6), Math.floor(((before + bytes.length) * 8) / 6)))
+  return [bytes.toString('base64'), ...inside].flatMap(form => [form, form.replaceAll('+', '-').replaceAll('/', '_')])
+}
+
+/** The ways a value is printed: as it is, in JSON, in a URL, in base64, and line by line when it has several (a key file). */
 function formsOf(value: string): string[] {
   const text = value.trim()
   if (!isMaskable(text)) return []
   const lines = text.includes('\n') ? text.split('\n').map(line => line.trim()).filter(line => line.length >= 16 && !line.startsWith('-----')) : []
-  return [value, text, JSON.stringify(text).slice(1, -1), encodeURIComponent(text.replace(/\p{Surrogate}/gu, '\uFFFD')), ...lines]
+  return [value, text, JSON.stringify(text).slice(1, -1), encodeURIComponent(text.replace(/\p{Surrogate}/gu, '\uFFFD')), ...base64FormsOf(text), ...lines]
 }
 
 /** Replaces the values of `secrets` (name to value) in a text; null when there is nothing to replace. */
