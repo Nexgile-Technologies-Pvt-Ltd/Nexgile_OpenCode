@@ -291,6 +291,8 @@ export const AgentChatCitation = z.discriminatedUnion('kind', [
     documentId: Id,
     /** The block's id in the document (the editor scrolls to it); null when the marker named none. */
     blockId: z.string().max(100).nullable(),
+    /** The words of the heading `blockId` names, for the chip. Absent without one, and in answers stored before this was kept. */
+    heading: z.string().max(300).optional(),
     /** The spec of a spec document (null for a product, steering or system design document). */
     specId: Id.nullable(),
     specName: z.string().max(200).nullable(),

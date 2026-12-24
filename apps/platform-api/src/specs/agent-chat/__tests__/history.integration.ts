@@ -391,6 +391,7 @@ describe('Download as Markdown', () => {
     const base = `${api.config.publicUrl}/o/${orgSlug}/specs/AGH`
     expect(md).toContain(`](<${base}/s/sign-in/requirements#requirement-1-two-steps>)`)
     expect(md).toContain('It needs a code [Sign-in › ')
+    expect(md).toContain(' › Requirement 1: Two steps](<')
     expect(md).toContain(`[${itemKey} Ask for the code](<${base}/items/${itemKey}>)`)
     expect(md).not.toContain('[doc:')
     expect(md).not.toContain('[item:')

@@ -262,7 +262,7 @@ export function citationLabel(c: AgentChatCitation): string {
   if (c.kind === 'item') return `${c.key} ${c.title}`
   if (c.kind === 'file') return c.name
   const doc = c.specName ? `${c.specName} › ${c.title}` : c.title
-  return c.blockId ? `${doc} › ${c.blockId}` : doc
+  return c.blockId ? `${doc} › ${c.heading ?? c.blockId}` : doc
 }
 
 /**

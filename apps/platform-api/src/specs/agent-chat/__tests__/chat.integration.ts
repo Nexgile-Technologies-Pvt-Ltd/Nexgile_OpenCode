@@ -98,7 +98,7 @@ let knowledgeId = ''
 const T = { itemId: '', itemKey: '', feedbackId: '', themeId: '', orgFileId: '', otherItemId: '', otherItemKey: '', otherFeedbackId: '', otherThemeId: '', otherFileId: '', deletedSpecItemId: '', deletedFileId: '', orgBDocId: '', deletedSpecItemKey: '' }
 let repoFullName = ''
 const apps: WorldApp[] = []
-const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost' | 'notes' | 'extract' | 'extract2' | 'phases' | 'plan' | 'plan2' | 'features' | 'planFirst' | 'race', Person>
+const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost' | 'notes' | 'extract' | 'extract2' | 'phases' | 'plan' | 'plan2' | 'features' | 'planFirst' | 'race' | 'cards', Person>
 const flag = { on: true, knowledge: true, references: true, folders: true }
 const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const cfg: SpecsAgentConfig = { ...DEFAULTS }
@@ -139,7 +139,9 @@ beforeAll(async () => {
   // GRN-7's Plan first tests too
   P.planFirst = await w.signIn(`agc-plan-first-${Date.now().toString(36)}@a.test`)
   P.race = await w.signIn(`agc-race-${Date.now().toString(36)}@a.test`)
-  for (const p of [P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases, P.plan, P.plan2, P.features, P.planFirst, P.race]) await addMember(w, A, p, 'editor')
+  // GRN-2's cards are asked and answered as an Editor of its own too
+  P.cards = await w.signIn(`agc-cards-${Date.now().toString(36)}@a.test`)
+  for (const p of [P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases, P.plan, P.plan2, P.features, P.planFirst, P.race, P.cards]) await addMember(w, A, p, 'editor')
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS }, now: () => w.clock.now }
   const actor = { userId: P.owner.userId, source: 'person' as const }
   let doomedSpecId = ''
@@ -160,7 +162,7 @@ beforeAll(async () => {
     async (tx) => {
       const project = await createProject(tx, sctx, actor, { name: 'Ask the agent', key: 'AGC', description: 'SAG-09', visibility: 'private' })
       projectId = project.id
-      for (const p of [P.editor, P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases, P.plan, P.plan2, P.features, P.planFirst, P.race]) await putMember(tx, sctx, actor, project.id, p.userId, 'editor')
+      for (const p of [P.editor, P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases, P.plan, P.plan2, P.features, P.planFirst, P.race, P.cards]) await putMember(tx, sctx, actor, project.id, p.userId, 'editor')
       await putMember(tx, sctx, actor, project.id, P.viewer.userId, 'viewer')
       const made = await createSpec(tx, sctx, actor, project.id, { name: 'Sign-in', type: 'feature', markdown: { requirements: REQUIREMENTS } })
       specId = made.spec.id
@@ -908,7 +910,9 @@ describe('an answer that ends', () => {
     expect(message.text).toContain(`[doc:${docId}#requirement-1-two-steps]`)
     const cites = message.citations.map((c) => (c.kind === 'doc' ? ['doc', c.documentId, c.blockId] : c.kind === 'kb' ? ['kb', c.fileId, c.title] : c.kind === 'code' ? ['code', c.repository, c.url] : c.kind === 'item' ? ['item', c.key, c.title] : c.kind === 'web' ? ['web', c.url, c.title] : ['file', c.attachmentId, c.name]))
     // M3: where the chip leads (a spec document by its spec's slug; a project document would carry its name)
-    expect(message.citations.find((c) => c.kind === 'doc')).toMatchObject({ specSlug: expect.stringMatching(/^[a-z0-9][a-z0-9-]*$/), documentName: null })
+    expect(message.citations.find((c) => c.kind === 'doc')).toMatchObject({ specSlug: expect.stringMatching(/^[a-z0-9][a-z0-9-]*$/), documentName: null, heading: 'Requirement 1: Two steps' })
+    // a heading the document does not have: the whole document
+    expect(message.citations.filter((c) => c.kind === 'doc')[1]).not.toHaveProperty('heading')
     expect(cites).toEqual([
       ['doc', docId, 'requirement-1-two-steps'],
       ['doc', docId, null],
@@ -2327,33 +2331,33 @@ describe('GRN-2: the Questions card', () => {
     api.call(who, 'POST', `${chatPath(chatId)}/messages`, { answers, ...extra })
 
   test('an answer that asked carries its card; the chat needs input in its detail and in the list; the audit counts the questions', async () => {
-    const { chatId, cardId, message } = await asked(P.editor)
+    const { chatId, cardId, message } = await asked(P.cards)
     expect(message.questions).toEqual(CARD)
-    const got = await detail(P.editor, chatId)
+    const got = await detail(P.cards, chatId)
     expect(got.chat.needsInput).toBe(true)
     expect(got.messages.at(-1)).toMatchObject({ id: cardId, role: 'agent', status: 'done', text: 'Two designs fit.', questions: CARD })
     expect(got.messages[0]!.questions).toBeUndefined()
-    const listed = await api.call(P.editor, 'GET', chatsPath())
+    const listed = await api.call(P.cards, 'GET', chatsPath())
     expect(listed.body.items.find((x: { id: string }) => x.id === chatId)).toMatchObject({ needsInput: true })
     expect((await auditRows('specs.agent_chat.turn_finished', chatId)).at(-1)!.details).toMatchObject({ status: 'done', question_count: 3 })
   })
 
   test('an answer that did not end done keeps no card, and the chat does not need input', async () => {
     for (const status of ['failed', 'canceled'] as const) {
-      const { chatId, cardId, message } = await asked(P.editor, status)
+      const { chatId, cardId, message } = await asked(P.cards, status)
       expect(message.questions).toBeNull()
-      expect((await detail(P.editor, chatId)).chat.needsInput).toBe(false)
-      const res = await answer(P.editor, chatId, { messageId: cardId, skipped: true })
+      expect((await detail(P.cards, chatId)).chat.needsInput).toBe(false)
+      const res = await answer(P.cards, chatId, { messageId: cardId, skipped: true })
       expect([status, res.status, res.body.error?.code]).toEqual([status, 409, 'questions_closed'])
       expect((await auditRows('specs.agent_chat.turn_finished', chatId)).at(-1)!.details).toMatchObject({ question_count: 0 })
     }
   })
 
   test('answers are written as the person\'s message the agent reads, kept as given, and the card closes', async () => {
-    const { chatId, cardId } = await asked(P.editor)
+    const { chatId, cardId } = await asked(P.cards)
     const before = started.length
     const note = kept(`Keep it cheap ${Bun.randomUUIDv7()}`)
-    const res = await answer(P.editor, chatId, { messageId: cardId, answers: [{ questionId: 'q3', text: '  Priya and Sam 🙂  ' }, { questionId: 'q1', optionId: 'a' }], note })
+    const res = await answer(P.cards, chatId, { messageId: cardId, answers: [{ questionId: 'q3', text: '  Priya and Sam 🙂  ' }, { questionId: 'q1', optionId: 'a' }], note })
     expect(res.status).toBe(202)
     const s = SentAgentChatMessage.parse(res.body)
     expect(s.question.text).toBe(
@@ -2363,26 +2367,26 @@ describe('GRN-2: the Questions card', () => {
     expect(s.answer).toMatchObject({ role: 'agent', status: 'streaming' })
     expect(started.length).toBe(before + 1)
     expect(started.at(-1)).toMatchObject({ chatId, questionId: s.question.id, messageId: s.messageId })
-    const got = await detail(P.editor, chatId)
+    const got = await detail(P.cards, chatId)
     expect(got.chat.needsInput).toBe(false)
     // the card stays on its answer (the web app shows it read-only, with the answers)
     expect(got.messages.find((m) => m.id === cardId)!.questions).toEqual(CARD)
     expect(got.messages.find((m) => m.id === s.question.id)!.answers?.answers).toHaveLength(2)
     // once: a second press, even after the next answer ended, is refused and stores nothing
-    const again = await answer(P.editor, chatId, { messageId: cardId, answers: [{ questionId: 'q2', optionId: 'b' }] })
+    const again = await answer(P.cards, chatId, { messageId: cardId, answers: [{ questionId: 'q2', optionId: 'b' }] })
     expect([again.status, again.body.error.code]).toEqual([409, 'turn_in_progress'])
     await finishTurn(env, { orgId: A, messageId: s.messageId, status: 'done', text: 'Using PostgreSQL.' })
-    const late = await answer(P.editor, chatId, { messageId: cardId, answers: [{ questionId: 'q2', optionId: 'b' }] })
+    const late = await answer(P.cards, chatId, { messageId: cardId, answers: [{ questionId: 'q2', optionId: 'b' }] })
     expect([late.status, late.body.error.code]).toEqual([409, 'questions_closed'])
-    expect((await detail(P.editor, chatId)).messages).toHaveLength(4)
+    expect((await detail(P.cards, chatId)).messages).toHaveLength(4)
   })
 
   test('two presses at once: one is taken, the other refused, and one turn starts', async () => {
-    const { chatId, cardId } = await asked(P.editor)
+    const { chatId, cardId } = await asked(P.cards)
     const before = started.length
     const [x, y] = await Promise.all([
-      answer(P.editor, chatId, { messageId: cardId, answers: [{ questionId: 'q1', optionId: 'a' }] }),
-      answer(P.editor, chatId, { messageId: cardId, skipped: true }),
+      answer(P.cards, chatId, { messageId: cardId, answers: [{ questionId: 'q1', optionId: 'a' }] }),
+      answer(P.cards, chatId, { messageId: cardId, skipped: true }),
     ])
     expect([x.status, y.status].sort()).toEqual([202, 409])
     expect(['turn_in_progress', 'questions_closed']).toContain((x.status === 409 ? x : y).body.error.code)
@@ -2399,38 +2403,38 @@ describe('GRN-2: the Questions card', () => {
   })
 
   test("only the chat's owner answers: another member, the organisation's owner and another organisation get 404", async () => {
-    const { chatId, cardId } = await asked(P.editor)
+    const { chatId, cardId } = await asked(P.cards)
     for (const who of [P.editor2, P.owner, P.outsider]) {
       const res = await answer(who, chatId, { messageId: cardId, skipped: true })
       expect({ who: who.email, status: res.status, code: res.body.error.code }).toEqual({ who: who.email, status: 404, code: 'not_found' })
     }
-    expect((await detail(P.editor, chatId)).chat.needsInput).toBe(true)
+    expect((await detail(P.cards, chatId)).chat.needsInput).toBe(true)
   })
 
   test('a later message closes the card: the chat no longer needs input and the card takes no answers', async () => {
-    const { chatId, cardId } = await asked(P.editor)
-    const s = await sent(P.editor, chatId, 'Never mind, just use PostgreSQL.')
+    const { chatId, cardId } = await asked(P.cards)
+    const s = await sent(P.cards, chatId, 'Never mind, just use PostgreSQL.')
     await finishTurn(env, { orgId: A, messageId: s.messageId, status: 'done', text: 'Fine.' })
-    expect((await detail(P.editor, chatId)).chat.needsInput).toBe(false)
-    const res = await answer(P.editor, chatId, { messageId: cardId, skipped: true })
+    expect((await detail(P.cards, chatId)).chat.needsInput).toBe(false)
+    const res = await answer(P.cards, chatId, { messageId: cardId, skipped: true })
     expect([res.status, res.body.error.code]).toEqual([409, 'questions_closed'])
   })
 
   test('answers that name another message, or a message of another chat, are refused as closed', async () => {
-    const { chatId } = await asked(P.editor)
-    const other = await asked(P.editor)
+    const { chatId } = await asked(P.cards)
+    const other = await asked(P.cards)
     for (const messageId of [other.cardId, Bun.randomUUIDv7()]) {
-      const res = await answer(P.editor, chatId, { messageId, skipped: true })
+      const res = await answer(P.cards, chatId, { messageId, skipped: true })
       expect([res.status, res.body.error.code]).toEqual([409, 'questions_closed'])
     }
     // the chat's own question is no card either
-    const mine = await detail(P.editor, chatId)
-    const res = await answer(P.editor, chatId, { messageId: mine.messages[0]!.id, skipped: true })
+    const mine = await detail(P.cards, chatId)
+    const res = await answer(P.cards, chatId, { messageId: mine.messages[0]!.id, skipped: true })
     expect([res.status, res.body.error.code]).toEqual([409, 'questions_closed'])
   })
 
   test('what the card does not take: 400 validation_failed naming where, and nothing stored', async () => {
-    const { chatId, cardId } = await asked(P.editor)
+    const { chatId, cardId } = await asked(P.cards)
     const refused: Array<[Record<string, unknown>, number, string]> = [
       [{ messageId: cardId }, 400, 'body.answers.answers'],
       [{ messageId: cardId, answers: [{ questionId: 'q4', optionId: 'a' }] }, 400, 'body.answers.answers.0.questionId'],
@@ -2445,24 +2449,24 @@ describe('GRN-2: the Questions card', () => {
       [{ messageId: 'not-an-id', skipped: true }, 400, ''],
     ]
     for (const [body, status, path] of refused) {
-      const res = await answer(P.editor, chatId, body)
+      const res = await answer(P.cards, chatId, body)
       expect({ body, status: res.status, code: res.body.error?.code }).toEqual({ body, status, code: 'validation_failed' })
       if (path) expect(res.body.error.details).toEqual([expect.objectContaining({ path })])
     }
     // text and answers together, or neither
-    expect((await api.call(P.editor, 'POST', `${chatPath(chatId)}/messages`, { text: 'Both', answers: { messageId: cardId, skipped: true } })).status).toBe(400)
-    expect((await api.call(P.editor, 'POST', `${chatPath(chatId)}/messages`, {})).status).toBe(400)
+    expect((await api.call(P.cards, 'POST', `${chatPath(chatId)}/messages`, { text: 'Both', answers: { messageId: cardId, skipped: true } })).status).toBe(400)
+    expect((await api.call(P.cards, 'POST', `${chatPath(chatId)}/messages`, {})).status).toBe(400)
     // AGT-4's references go with a question, not with answers
-    const withRefs = await api.call(P.editor, 'POST', `${chatPath(chatId)}/messages`, { answers: { messageId: cardId, skipped: true }, references: [{ kind: 'document', id: docId }] })
+    const withRefs = await api.call(P.cards, 'POST', `${chatPath(chatId)}/messages`, { answers: { messageId: cardId, skipped: true }, references: [{ kind: 'document', id: docId }] })
     expect([withRefs.status, withRefs.body.error?.code]).toEqual([400, 'validation_failed'])
-    const got = await detail(P.editor, chatId)
+    const got = await detail(P.cards, chatId)
     expect([got.messages.length, got.chat.needsInput]).toEqual([2, true])
   })
 
   test('the longest answers fit one message: eight answers of 2,000 characters and a note of 2,000', async () => {
     const eight: AgentChatQuestion[] = Array.from({ length: 8 }, (_, i) => ({ id: `q${i + 1}`, kind: 'text' as const, text: `${'Why '.repeat(124)}${i}?` }))
-    const { chatId, cardId } = await asked(P.editor, 'done', eight)
-    const res = await answer(P.editor, chatId, { messageId: cardId, answers: eight.map((q) => ({ questionId: q.id, text: 'ж'.repeat(AGENT_CHAT_LIMITS.answerChars) })), note: '😀'.repeat(AGENT_CHAT_LIMITS.noteChars) })
+    const { chatId, cardId } = await asked(P.cards, 'done', eight)
+    const res = await answer(P.cards, chatId, { messageId: cardId, answers: eight.map((q) => ({ questionId: q.id, text: 'ж'.repeat(AGENT_CHAT_LIMITS.answerChars) })), note: '😀'.repeat(AGENT_CHAT_LIMITS.noteChars) })
     expect(res.status).toBe(202)
     expect([...res.body.question.text].length).toBeLessThanOrEqual(AGENT_CHAT_LIMITS.textChars)
     expect(res.body.question.text.endsWith('😀'.repeat(10))).toBe(true)
@@ -2501,8 +2505,8 @@ describe('GRN-2: the Questions card', () => {
   })
 
   test('the database keeps a card on answers only, and answers on questions only', async () => {
-    const { chatId, cardId } = await asked(P.editor)
-    const question = (await detail(P.editor, chatId)).messages[0]!.id
+    const { chatId, cardId } = await asked(P.cards)
+    const question = (await detail(P.cards, chatId)).messages[0]!.id
     await expect(w.t.admin`update spec_agent_chat_messages set questions = '[]'::jsonb where id = ${question}`).rejects.toThrow(/spec_agent_chat_messages_questions_role_check/)
     await expect(w.t.admin`update spec_agent_chat_messages set answers = '{}'::jsonb where id = ${cardId}`).rejects.toThrow(/spec_agent_chat_messages_answers_role_check/)
     await expect(w.t.admin`update spec_agent_chat_messages set questions = '{}'::jsonb where id = ${cardId}`).rejects.toThrow(/check/)

@@ -24,7 +24,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { AgentChatCitation, AgentChatOpenedRelease, SpecsRepositoryProvider } from '@nexgile/platform-client'
 import { isExportedPlace } from '@nexgile/shared/codebase-index/exported-place'
-import { agentChatHeadingSlugs, type ParsedAgentChatCitation } from '@nexgile/shared/specs/agent-chat-prompt'
+import { agentChatHeadings, agentChatHeadingSlugs, type ParsedAgentChatCitation } from '@nexgile/shared/specs/agent-chat-prompt'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { citedPassage } from '../../knowledge/passages/cite.ts'
 import { documentAccess, effectiveRole, findLiveProject } from '../authz.ts'
@@ -59,6 +59,8 @@ interface DocInfo {
   specSlug: string | null
   documentName: string | null
   slugs: Set<string>
+  /** The words of each heading, by its slug. */
+  headings: Map<string, string>
 }
 
 interface RepoInfo {
@@ -125,11 +127,13 @@ export async function resolveCitations(tx: OrgTx, who: CitationReader, parsed: r
         dropped.add(c.marker)
         continue
       }
+      const heading = c.blockId ? doc.headings.get(c.blockId) : undefined
       citations.push({
         kind: 'doc',
         marker: c.marker,
         documentId: doc.documentId,
-        blockId: c.blockId && doc.slugs.has(c.blockId) ? c.blockId : null,
+        blockId: c.blockId && (heading !== undefined || doc.slugs.has(c.blockId)) ? c.blockId : null,
+        ...(heading ? { heading: fitText(heading, 300) } : {}),
         specId: doc.specId,
         specName: doc.specName === null ? null : fitText(doc.specName, 200),
         specSlug: doc.specSlug,
@@ -221,7 +225,8 @@ async function readableDocument(tx: OrgTx, userId: string, documentId: string): 
     where d.id = ${documentId} and d.org_id = ${tx.orgId} and d.deleted_at is null`
   const row = rows[0]
   if (!row) return null
-  return { documentId, kind: row.kind, title: row.title, specId: row.specId, specName: row.specName, specSlug: row.specSlug, documentName: row.documentName, slugs: new Set(agentChatHeadingSlugs(row.markdown ?? '')) }
+  const markdown = row.markdown ?? ''
+  return { documentId, kind: row.kind, title: row.title, specId: row.specId, specName: row.specName, specSlug: row.specSlug, documentName: row.documentName, slugs: new Set(agentChatHeadingSlugs(markdown)), headings: new Map(agentChatHeadings(markdown).map((h) => [h.slug, h.text])) }
 }
 
 /** The person still has a role on the chat's project (which reads its work items), and it is not archived. */

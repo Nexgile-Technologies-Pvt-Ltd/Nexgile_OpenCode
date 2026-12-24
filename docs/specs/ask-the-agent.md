@@ -293,7 +293,7 @@ The agent cites what each claim rests on. Every citation becomes a chip in the a
 
 | Chip | Leads to |
 |---|---|
-| A document and its heading (`Sign-in › Requirements › requirement-1`) | the document at that heading; in the editor, a chip of the document open moves to the heading |
+| A document and its heading (`Sign-in › Requirements › Requirement 1: Two steps`) | the document at that heading; in the editor, a chip of the document open moves to the heading |
 | A knowledge file and its section | the text of the file with the sentence marked; a PDF opens at its page ([knowledge.md](knowledge.md#the-text-of-a-file-and-the-address-of-a-passage)). When the agent named no sentence, or one that the file does not have, the section is marked |
 | A repository file and its line (`acme/app/src/lock.ts:12`) | the file on GitHub at the commit the answer read, in a new tab |
 | A file of a release (`acme/app/src/lock.ts:12 · Release 5`) | the file at the release's commit, in a new tab (RPO-10) |

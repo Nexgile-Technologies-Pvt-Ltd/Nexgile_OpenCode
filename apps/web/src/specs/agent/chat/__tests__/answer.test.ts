@@ -155,6 +155,8 @@ describe('citations', () => {
     expect(citationHref(doc({ specSlug: null, documentName: null }), place)).toBeNull()
     expect(citationHref(doc(), null)).toBeNull()
     expect(citationHref(kb, place)).toBe(`/o/acme/specs/AGT/knowledge/${FILE}`)
+    expect(citationLabel(doc({ heading: 'Requirement 1: Two steps' }))).toBe('Sign-in › Requirements › Requirement 1: Two steps')
+    // an answer stored before the heading's words were kept
     expect(citationLabel(doc())).toBe('Sign-in › Requirements › requirement-1-two-steps')
     expect(citationLabel(kb)).toBe('Security handbook › Lockout')
   })

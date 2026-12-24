@@ -252,11 +252,11 @@ export function citationText(c: AgentChatCitation): string {
     const host = webHost(c.url)
     return !host || c.title === host ? (host ?? c.url) : `${c.title} · ${host}`
   }
-  if (c.kind === 'code') return `${c.repository}/${c.path}${c.line ? `:${c.line}` : ''}`
+  if (c.kind === 'code') return `${c.repository}/${c.path}${c.line ? `:${c.line}` : ''}${c.release ? ` · ${c.release}` : ''}`
   if (c.kind === 'kb') return c.section ? `${c.title} › ${c.section}` : c.title
   if (c.kind === 'item') return `${c.key} ${c.title}`
   if (c.kind === 'file') return c.name
-  return c.specName ? `${c.specName} › ${c.title}` : c.title
+  return [c.specName, c.title, c.heading].filter(Boolean).join(' › ')
 }
 
 /** An item a question pointed the agent at, by name. */
