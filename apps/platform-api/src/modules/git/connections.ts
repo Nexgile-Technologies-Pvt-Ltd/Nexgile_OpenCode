@@ -312,6 +312,21 @@ async function knownIds(tx: OrgTx, installationId: string): Promise<Set<string>>
   return new Set(rows.map((r) => r.external_id.split('@')[0]!))
 }
 
+/** Those of a connection's repositories that a Specs project or a workspace has. */
+async function idsInUse(tx: OrgTx, installationId: string): Promise<string[]> {
+  const rows = await tx.named('git_tokens.ids_in_use')<{ external_id: string }>`
+    select r.external_id from repositories r
+    where r.org_id = ${tx.orgId} and r.installation_id = ${installationId} and r.removed_at is null
+      and (
+        exists (select 1 from spec_project_repositories c where c.org_id = r.org_id and c.git_repository_id = r.id)
+        or exists (
+          select 1 from workspace_repositories wr join workspaces w on w.org_id = wr.org_id and w.id = wr.workspace_id
+          where wr.org_id = r.org_id and wr.repository_id = r.id and w.deleted_at is null
+        )
+      )`
+  return rows.map((r) => r.external_id)
+}
+
 /** RPO-4: what is kept of a Bitbucket connection's repositories, for its next check. */
 export async function knownAtBitbucket(tx: OrgTx, i: Pick<InstallationRow, 'id' | 'provider' | 'accountType'>): Promise<BitbucketKnown> {
   if (i.provider !== 'bitbucket') return NOTHING_KNOWN
@@ -606,7 +621,9 @@ async function storeRepositories(tx: OrgTx, installationId: string, provider: To
       else warnings.add('clone_url_skipped')
     }
     const { ids } = await upsertRepositories(tx, installationId, 'gitlab', repos, at)
-    const removed = opts.removeMissing ? await removeMissingRepositories(tx, installationId, repos.map((r) => r.externalId), at) : []
+    // the list ends at the limit with the newest activity first, so one that is not in it may only be quiet: those in use stay
+    const inUse = opts.removeMissing && list.limitReached ? await idsInUse(tx, installationId) : []
+    const removed = opts.removeMissing ? await removeMissingRepositories(tx, installationId, [...repos.map((r) => r.externalId), ...inUse], at) : []
     return { ids, removed: removed.length }
   }
   if (provider === 'azure_devops') {

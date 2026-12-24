@@ -346,7 +346,8 @@ server's answer per repository.
 
 - GitLab project token: its project. Group token: `GET /api/v4/groups/:id/projects?include_subgroups=true&archived=false`
   newest activity first, 100 a page, up to 2000 projects (a group of 2,100 projects at 100 ms a page lists in about
-  3 s against the fake).
+  3 s against the fake). When the list ends at that limit, projects that a Specs project or a workspace has are kept
+  although they are not in it: they may only be quiet.
 - Sync: `POST /api/v1/orgs/:orgId/repositories/sync` (PLT-05's route, at most once per 5 minutes per connection) queues
   `git.tokens.sync` for a connection; `git.tokens.sync_all` queues one for every attached connection every 6 hours.
   GitLab projects no longer listed, and generic repositories, are updated; the ones gone are marked removed and

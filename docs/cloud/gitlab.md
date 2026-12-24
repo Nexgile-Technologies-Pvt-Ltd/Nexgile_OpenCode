@@ -120,7 +120,8 @@ projects. Nothing is written. Nexgile says the first thing that is missing:
 | The server did not answer | Nexgile cannot reach the server: look at the firewall and at the server's certificate |
 
 One connection lists 2,000 projects at most, those with the newest activity first. When a group has more, Nexgile says so: use the
-token of a smaller group, or of single projects.
+token of a smaller group, or of single projects. A GitLab project that a Specs project or a workspace uses stays in the list,
+however quiet it is.
 
 ## When the token ends
 

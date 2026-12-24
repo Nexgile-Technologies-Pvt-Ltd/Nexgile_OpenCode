@@ -647,6 +647,28 @@ describe('sync and detach', () => {
     expect(new Date(removedJob!.payload.removed_at).getTime()).toBe(removedRow!.removed_at.getTime())
   }, 30_000)
 
+  test('a group past the limit: a quiet project in use stays in the list and is not removed, a quiet one that nobody uses makes room', async () => {
+    const s = await setup()
+    s.gitlab.addGroup({ id: 910, fullPath: 'firm' })
+    for (const [id, path] of [[91_001, 'mainframe'], [91_002, 'forgotten']] as const) s.gitlab.addProject({ id, path, groupId: 910, lastActivityAt: '2019-03-01T08:00:00.000Z' })
+    const token = newToken()
+    s.gitlab.addToken(token, { kind: 'group', targetId: 910, scopes: ['read_api', 'read_repository'] })
+    const r = await create(s, gitlabBody(token))
+    expect(r.body.warnings).toEqual(['cannot_push'])
+    const id = r.body.installation.id as string
+    const idOf = (name: string) => (r.body.repositories as Array<{ id: string; fullName: string }>).find((x) => x.fullName === name)!.id
+    const project = await call(s, s.owner, 'POST', `/api/v1/orgs/${s.org.id}/spec-projects`, { name: 'The older system', key: 'OLD', visibility: 'organisation' })
+    expect(project.status).toBe(201)
+    const projectId = (project.body.project ?? project.body).id as string
+    expect((await call(s, s.owner, 'POST', `/api/v1/orgs/${s.org.id}/spec-projects/${projectId}/repositories`, { gitRepositoryId: idOf('firm/mainframe') })).status).toBe(201)
+    // the group grows by 2,000 projects that somebody worked on since
+    s.gitlab.addProjects(910, 2000, 300_000)
+    expect(await syncConnection(s.gitTokens, s.org.id, id)).toEqual({ removed: [idOf('firm/forgotten')], total: 2000 })
+    expect(await syncConnection(s.gitTokens, s.org.id, id)).toEqual({ removed: [], total: 2000 })
+    const left = await w.t.admin<Array<{ full_name: string }>>`select full_name from repositories where installation_id = ${id} and removed_at is null and full_name not like 'firm/p-%'`
+    expect(left.map((x) => x.full_name)).toEqual(['firm/mainframe'])
+  }, 60_000)
+
   test('detaching a connection deletes its credential and answers where the token is revoked', async () => {
     const s = await setup()
     const { token, projectId } = aProject(s)
