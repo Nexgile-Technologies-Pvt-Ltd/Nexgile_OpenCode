@@ -53,6 +53,7 @@ import {
   removeAgentChatMarkers,
   renderAgentChatAnswers,
   resolveAgentChatProposalLinks,
+  withoutProposalIds,
   type AgentChatRawProposal,
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { codeReferencesAsCitations } from '@nexgile/spec-model/code-reference'
@@ -925,7 +926,7 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   // a link as a document writes it (`#[[file:…]]`) is a citation in an answer: its inner part would read as an attachment
   text = codeReferencesAsCitations(text)
   const resolved = await resolveCitations(tx, { userId: chat.userId, projectId: chat.projectId, chatId: chat.id, messageId: message.id }, parseAgentChatCitations(text), input.commits ? { commits: input.commits } : {})
-  text = fitText(removeAgentChatMarkers(text, resolved.dropped), AGENT_CHAT_LIMITS.textChars)
+  text = fitText(withoutProposalIds(removeAgentChatMarkers(text, resolved.dropped)), AGENT_CHAT_LIMITS.textChars)
   const citations = resolved.citations.filter((c) => text.includes(c.marker))
   // AGT-2.2: the proposals the turn's tools added stay first, also of an answer that did not finish: each was checked
   // and whole when it was made, as the suggestions it left in the documents are

@@ -38,7 +38,7 @@
  */
 import type { Submodule } from '../codebase-index/git-pointers.ts';
 import { submodulesText } from '../codebase-index/submodule-text.ts';
-import { escapeUntrustedData, KNOWLEDGE_TRUST_RULES, KNOWLEDGE_VALIDITY_RULES, knowledgeOriginLine, knowledgeStateLine, knowledgeTrustAttrs, LONG_KNOWLEDGE_FILE_RULES, translatedFormsGuide, untrustedAttr, type SpecAgentFileState, type SpecAgentKnowledgeOrigin, type SpecAgentTrustLevel } from '@nexgile/spec-model';
+import { escapeUntrustedData, KNOWLEDGE_TRUST_RULES, KNOWLEDGE_VALIDITY_RULES, knowledgeOriginLine, knowledgeStateLine, knowledgeTrustAttrs, LONG_KNOWLEDGE_FILE_RULES, translatedFormsGuide, untrustedAttr, type RequirementsStandard, type SpecAgentFileState, type SpecAgentKnowledgeOrigin, type SpecAgentTrustLevel } from '@nexgile/spec-model';
 import { EARS_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-languages';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
 
@@ -298,6 +298,14 @@ export function markersToName(markdown: string): Array<Extract<ValidMarker, { ki
     if (parsed !== null && (parsed.kind === 'doc' || parsed.kind === 'kb') && found.size < AGENT_CHAT_PARSE_LIMITS.citations) found.set(m[0], parsed);
   }
   return [...found.values()];
+}
+
+/**
+ * `text` without the numbers by which the tools name a proposal to the model (`[proposal p5]`, also in backticks). The
+ * card under the answer shows what is proposed; its number is on no screen.
+ */
+export function withoutProposalIds(text: string): string {
+  return text.replace(/[ \t]?(`{0,2})\[proposal p\d{1,3}\]\1/gi, '');
 }
 
 /**
@@ -1191,6 +1199,31 @@ export function agentChatLanguageLines(input: { project: SpecLanguage; document?
     lines.push('', `The skills and the writing rules name the headings and the forms of criteria in English. In a document in ${EARS_LANGUAGES[language].englishName} they are:`, ...translatedFormsGuide(language));
   }
   return [...lines, ''];
+}
+
+/**
+ * GRN-9: how the project writes a new requirements document, where its writing standard is not the default one. The skills
+ * and the writing rules show the default's numbering and sections, so these lines say that they come first.
+ */
+export function agentChatStandardLines(standard: RequirementsStandard & { sourceRequired?: boolean }): string[] {
+  const { headings } = EARS_LANGUAGES[standard.language ?? 'en'];
+  const isStable = standard.requirementIds === 'stable';
+  if (!isStable && !standard.terminology && !standard.behaviourRules && !standard.sourceRequired) return [];
+  return [
+    '## How this project writes a new requirements document',
+    '',
+    "The project's settings say so. In a new spec they come before the numbering and the sections that a skill or the writing rules show. A document that exists keeps its IDs and its sections.",
+    ...(isStable
+      ? [
+          '- Each requirement has an ID that never changes, not a number: `### REQ-<PREFIX>-001: <title>`, then `REQ-<PREFIX>-002`, where <PREFIX> is 2 to 5 capital letters made from the name of the spec (`CHK` for Checkout). In a document that has such IDs, a new requirement takes the highest number plus one.',
+          "- A criterion is cited by its requirement's ID and its place in the list: item 2 of REQ-CHK-003 is AC-CHK-003.2.",
+        ]
+      : []),
+    ...(standard.terminology ? [`- \`## ${headings.terminology.text}\` stands before \`## ${headings.requirements.text}\`: one \`- **<term>**: <definition>\` for each term of the feature that a reader could take another way.`] : []),
+    ...(standard.behaviourRules ? [`- \`## ${headings.behaviourRules.text}\` stands after the requirements: how they behave together, with defaults, limits and the edge cases across them.`] : []),
+    ...(standard.sourceRequired ? ['- Every requirement needs a source. Name the file each one rests on, where there is one, and say in your answer which requirements rest on nothing but what the person told you.'] : []),
+    '',
+  ];
 }
 
 /**

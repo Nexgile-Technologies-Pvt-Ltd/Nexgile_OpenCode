@@ -69,6 +69,7 @@ import {
   agentChatHeadingSection,
   agentChatHeadings,
   agentChatLanguageLines,
+  agentChatStandardLines,
   agentChatReferenceLines,
   agentChatReferenceSummary,
   agentChatRulesLines,
@@ -84,6 +85,7 @@ import {
   parseAgentChatCitations,
   removeAgentChatMarkers,
   markersToName,
+  withoutProposalIds,
   withoutAnswerMarkers,
   renderAgentChatAnswers,
   renderAgentChatQuestions,
@@ -227,6 +229,30 @@ describe('safeRepositoryPath', () => {
     for (const p of ['', '/etc/passwd', 'a/../b', './a', 'a//b', 'a\\b', 'a\u0000b', 'x'.repeat(401)]) expect(safeRepositoryPath(p)).toBe(false);
   });
 });
+
+describe('agentChatStandardLines', () => {
+  const none = { requirementIds: 'numbered', terminology: false, behaviourRules: false } as const
+  it('says nothing where a project has the default standard, in any language', () => {
+    expect(agentChatStandardLines(none)).toEqual([])
+    expect(agentChatStandardLines({ ...none, language: 'de' })).toEqual([])
+  })
+  it('says only what the project chose, with the headings of its language', () => {
+    const stable = agentChatStandardLines({ ...none, requirementIds: 'stable' }).join('\n')
+    expect(stable).toContain('`### REQ-<PREFIX>-001: <title>`')
+    expect(stable).not.toContain('Terminology')
+    const german = agentChatStandardLines({ ...none, terminology: true, behaviourRules: true, sourceRequired: true, language: 'de' }).join('\n')
+    expect(german).toContain('`## Begriffe` stands before `## Anforderungen`')
+    expect(german).toContain('Every requirement needs a source.')
+    expect(german).not.toContain('REQ-')
+  })
+})
+
+describe('withoutProposalIds', () => {
+  it('takes away the numbers of proposals, which are on no screen', () => {
+    expect(withoutProposalIds('**Product**: what it does. `[proposal p5]`\nGoals [proposal p12], and `p5` stays.')).toBe('**Product**: what it does.\nGoals, and `p5` stays.')
+    expect(withoutProposalIds('A [proposal] and [proposal px] are words.')).toBe('A [proposal] and [proposal px] are words.')
+  })
+})
 
 describe('removeAgentChatMarkers', () => {
   it('removes the named markers and the space before them, and keeps the others', () => {

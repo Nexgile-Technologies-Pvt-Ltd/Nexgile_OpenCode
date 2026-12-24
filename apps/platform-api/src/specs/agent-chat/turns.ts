@@ -56,6 +56,7 @@ import {
   type AgentChatTurnMessage,
   agentChatLanguageLines,
   agentChatPartLines,
+  agentChatStandardLines,
   AGENT_CHAT_KEPT_ANSWER_NOTE,
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { skillInstructionsOf, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
@@ -646,7 +647,9 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const allTerms = mayRead ? await termLines([question.text, ...textsIn(context), ...textsIn(refs.references), ...files.attachments.map((a) => a.text ?? ''), ...messages.slice(-10).map((m) => m.text)], documentId) : []
       const newTerms = mayRead && before ? await termLines([question.text, ...(contextNow ?? []), ...textsIn(refs.references), ...files.attachments.map((a) => a.text ?? '')], contextNow ? documentId : null) : allTerms
       // LNG-3: the language of the project's documents, and of the one the question is about, when one is not English
-      const language = (await projectWritingStandard(tx, project.id)).language
+      const standard = await projectWritingStandard(tx, project.id)
+      const { language } = standard
+      const standardLines = writes ? agentChatStandardLines(standard) : []
       const about = context?.kind === 'document' && context.document.markdown ? writingLanguageOf({ kind: context.document.kind, markdown: context.document.markdown }, [], language) : null
       const partLines = parts ? agentChatPartLines(parts.map((a) => a.title)) : []
       // each prompt within what the runner takes: the references' text gives way first (turn-prompt.ts)
@@ -669,8 +672,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         impact: impactOn && !narrow,
         ruleFiles: ruleFilesOn && !narrow,
         messages,
-        skill: (withTools) => [...partLines, ...agentChatLanguageLines({ project: language, document: about }), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...runLines(withTools), ...heldLines, ...proposalLines, ...carryOutLines(withTools)],
-        followUpSkill: [...partLines, ...agentChatLanguageLines({ project: language, document: about }, contextNow === null), ...newTerms, ...followUpLines, ...planLines(true), ...runLines(true), ...heldLines, ...proposalLines, ...carryOutLines(true)],
+        skill: (withTools) => [...partLines, ...agentChatLanguageLines({ project: language, document: about }), ...(withTools ? standardLines : []), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...runLines(withTools), ...heldLines, ...proposalLines, ...carryOutLines(withTools)],
+        followUpSkill: [...partLines, ...agentChatLanguageLines({ project: language, document: about }, contextNow === null), ...standardLines, ...newTerms, ...followUpLines, ...planLines(true), ...runLines(true), ...heldLines, ...proposalLines, ...carryOutLines(true)],
         references: referenceLines,
         contextNow,
         maxChars: Math.min(deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),

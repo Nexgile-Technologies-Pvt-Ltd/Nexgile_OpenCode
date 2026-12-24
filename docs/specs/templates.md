@@ -59,7 +59,7 @@ and steering documents and of work items stay English, as do the names that prog
 file names, front matter keys).
 
 New specs' requirements follow it, the built-in **Requirements** template on this tab shows it, and the agent's Draft
-and Refine of a requirements document are told it. Documents already written keep their IDs and sections: nothing is
+and Refine of a requirements document are told it, as is the agent of a chat that may propose a document. Documents already written keep their IDs and sections: nothing is
 renumbered. A requirements template of the project's own is used as it is, so a project that keeps one and wants
 stable IDs writes `REQ-{{prefix}}-001` in it. A project that never saved a standard has the default (numbered, neither
 section, English) and writes exactly what it wrote before. The project's **Activity** and the audit log record each save as
