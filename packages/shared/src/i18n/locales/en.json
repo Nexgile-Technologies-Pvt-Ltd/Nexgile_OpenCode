@@ -2225,6 +2225,7 @@
   "cloud.workspace.repository.error.not_connected": "The repository is not connected to this workspace any more.",
   "cloud.workspace.repository.error.platform_unavailable": "The workspace could not reach the Nexgile service to get access to this repository.",
   "cloud.workspace.repository.error.unknown": "The repository could not be checked out.",
+  "cloud.workspace.repository.fetchFailed": "The latest changes could not be fetched. The files stay as they were.",
   "cloud.workspace.repository.state.cloning": "Checking out",
   "cloud.workspace.repository.state.disconnected": "Disconnected",
   "cloud.workspace.repository.state.failed": "Checkout failed",

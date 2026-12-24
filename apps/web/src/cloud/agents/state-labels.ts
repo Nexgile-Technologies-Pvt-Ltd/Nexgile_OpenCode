@@ -12,7 +12,7 @@
  * Every key is written out here, so the i18n lints see each one (no key is built from a value).
  */
 import { WORKSPACE_FAILURE_REASONS, type Workspace, type WorkspaceFailureReason, type WorkspaceState } from '@nexgile/platform-client'
-import type { CloudRepositoryErrorCode, CloudRepositoryState } from '@nexgile/shared/protocol'
+import type { CloudRepositoryErrorCode, CloudRepositoryState, CloudRepositoryStatus } from '@nexgile/shared/protocol'
 
 export const WORKSPACE_STATE_KEYS: Readonly<Record<WorkspaceState, string>> = {
   pending: 'cloud.workspace.state.pending',
@@ -109,6 +109,18 @@ export const REPOSITORY_ERROR_KEYS: Readonly<Record<CloudRepositoryErrorCode, st
   git_error: 'cloud.workspace.repository.error.git_error',
 }
 export const REPOSITORY_ERROR_UNKNOWN_KEY = 'cloud.workspace.repository.error.unknown'
+
+/**
+ * What went wrong with a repository, in the order to read it. A failed fetch leaves the checkout as it was (#1225): it
+ * says so first, and then only a reason that is as true of a fetch as of a checkout.
+ */
+export function repositoryProblemKeys(repo: Pick<CloudRepositoryStatus, 'state' | 'error'>): string[] {
+  if (!repo.error) return []
+  const reason = repositoryErrorKey(repo.error.code)
+  if (repo.state !== 'ready') return [reason]
+  return ['cloud.workspace.repository.fetchFailed', ...(FETCH_REASONS.has(repo.error.code) ? [reason] : [])]
+}
+const FETCH_REASONS: ReadonlySet<string> = new Set<CloudRepositoryErrorCode>(['not_connected', 'auth_failed', 'platform_unavailable'])
 
 export function repositoryErrorKey(code: string | undefined): string {
   return code !== undefined && Object.hasOwn(REPOSITORY_ERROR_KEYS, code) ? REPOSITORY_ERROR_KEYS[code as CloudRepositoryErrorCode] : REPOSITORY_ERROR_UNKNOWN_KEY
