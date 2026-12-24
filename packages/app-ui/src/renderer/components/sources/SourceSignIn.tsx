@@ -2,7 +2,7 @@
  * Signing in to a source in a shared cloud workspace (WEB-16), and the network checks around a source.
  *
  * - `SourceSignInPanel`: the Sources page's Sign in (or Sign in again) for a source that signs in with OAuth, for
- *   the workspace's editors and owner (D11: viewers never see it). The browser opens the provider in a popup; when
+ *   the workspace's editors and owner (D11: viewers never see it), and Sign out for the owner. The browser opens the provider in a popup; when
  *   the browser blocks it, the panel shows `ContinueSignInLink` instead of an error.
  * - `ContinueSignInLink`: the provider's address as a link the person clicks, so the browser opens it from their
  *   click in a new tab (with no opener). Only an http(s) address is ever made a link.
@@ -19,6 +19,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle, Check, Copy, ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { Info_Alert, Info_Section } from '@/components/info'
 import { deriveConnectionStatus } from '@/components/ui/source-status-indicator'
 import { peekAppHost, useRoleAllows, useSharedWorkspace } from '@/host'
@@ -134,6 +135,25 @@ export function SourceSignInPanel({ source }: { source: LoadedSource }) {
   const key = sourceSignInKey(source.workspaceId, slug)
   const state = useSignInRun(key)
   const connected = deriveConnectionStatus(source) === 'connected'
+  const maySignOut = useRoleAllows('oauth:revoke')
+  const [signOut, setSignOut] = React.useState<'idle' | 'running' | 'failed'>('idle')
+
+  const askSignOut = async () => {
+    const yes = await confirmDialog({
+      title: t('web.sourceOAuth.signOutTitle', { name: source.config.name }),
+      description: t('web.sourceOAuth.signOutDescription'),
+      confirmLabel: t('web.sourceOAuth.signOut'),
+      destructive: true,
+    })
+    if (!yes) return
+    setSignOut('running')
+    try {
+      await window.electronAPI.oauthRevoke({ sourceSlug: slug })
+      setSignOut('idle')
+    } catch {
+      setSignOut('failed')
+    }
+  }
 
   // Called within the click: the web host opens the popup before anything else
   const start = (restart: boolean) => {
@@ -157,6 +177,11 @@ export function SourceSignInPanel({ source }: { source: LoadedSource }) {
             <ExternalLink className="size-3.5" aria-hidden />
             {connected ? t('web.sourceOAuth.signInAgain') : t('web.sourceOAuth.signIn')}
           </Button>
+          {connected && maySignOut && !running && (
+            <Button variant="ghost" size="sm" onClick={() => void askSignOut()} disabled={signOut === 'running'} data-testid="source-sign-out-button">
+              {t('web.sourceOAuth.signOut')}
+            </Button>
+          )}
           {running && (
             <Button variant="ghost" size="sm" onClick={() => start(true)} data-testid="source-sign-in-restart">
               {t('web.sourceOAuth.restart')}
@@ -166,6 +191,7 @@ export function SourceSignInPanel({ source }: { source: LoadedSource }) {
         {running && <p className="text-label text-secondary" role="status" data-testid="source-sign-in-waiting">{t('web.sourceOAuth.waiting')}</p>}
         {state?.kind === 'running' && <ContinueSignInLink url={state.link} />}
         {state?.kind === 'failed' && <p className="text-label text-destructive" role="alert" data-testid="source-sign-in-error">{state.error}</p>}
+        {signOut === 'failed' && <p className="text-label text-destructive" role="alert" data-testid="source-sign-out-error">{t('web.sourceOAuth.signOutFailed')}</p>}
         <SharedSignInNotice />
         <OwnClientRedirect source={source} />
       </div>

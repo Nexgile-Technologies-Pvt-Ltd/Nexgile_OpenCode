@@ -56,7 +56,8 @@ import { fillWorktreeSubmodules, submoduleWork } from '../services/coding-repos/
 
 const GIT_TIMEOUT_MS = 30_000
 const FETCH_TIMEOUT_MS = 60_000
-const ADD_TIMEOUT_MS = 5 * 60_000
+/** A worktree checked out or removed. */
+export const ADD_TIMEOUT_MS = 5 * 60_000
 /** After the timeout, how long a stopped setup command may take to end. */
 const SETUP_KILL_GRACE_MS = 5_000
 

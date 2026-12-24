@@ -312,7 +312,8 @@ export function registerOAuthHandlers(server: RpcServer, deps: HandlerDeps): voi
     const revoked = await credManager.revokeAtServer(source)
     if (revoked) log.info(`[OAuth] Revoked the sign-in of ${sourceSlug} at its server`)
     await credManager.delete(source)
-    credManager.markSourceNeedsReauth(source, 'Signed out by user')
+    // No error: the person asked for it, so the page shows Sign in, not "Couldn't connect"
+    credManager.markSourceNeedsReauth(source)
 
     // Push source status update
     const revokeSources = loadWorkspaceSources(workspace.rootPath)

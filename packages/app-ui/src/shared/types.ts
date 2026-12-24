@@ -762,7 +762,8 @@ export interface ElectronAPI {
   performOAuth(args: { sourceSlug: string; sessionId?: string; authRequestId?: string; restart?: boolean; onSignInLink?: (authUrl: string) => void }): Promise<{ success: boolean; error?: string; email?: string }>
   /** Complete the source's running sign-in with a pasted code or redirect address (MCP-06). False when none is waiting or nothing usable was pasted. */
   submitOAuthCode(args: { sourceSlug: string; code: string }): Promise<boolean>
-  oauthRevoke(sourceSlug: string): Promise<{ success: boolean }>
+  /** Sign the source out: its grant is revoked at the provider where that is possible, and its tokens are deleted for every member. */
+  oauthRevoke(args: { sourceSlug: string }): Promise<{ success: boolean }>
   /**
    * Which of these hosts a cloud workspace's network allow-list lets through (WEB-16, runner only: call it only when
    * `isChannelAvailable('cloud-workspace:check-egress')`). At most 20 hosts.

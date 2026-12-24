@@ -18,6 +18,8 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 export const RECORDING_PREVIEW_MAX_BYTES = 20 * 1024 * 1024
 /** HND-02: how long a work item thread's start waits for its worktree, to answer with its branch. */
 export const WORK_ITEM_BRANCH_WAIT_MS = 10_000
+/** The longest **What went wrong?** waits for the model; its channel waits longer (`SLOW_CHANNEL_TIMEOUTS_MS`). */
+export const INSIGHTS_TIMEOUT_MS = 180_000
 import { resolve as resolvePath, sep } from 'node:path'
 import { isFolderTrusted } from '@nexgile/shared/config'
 import { loadProject, loadProjectById, loadWorkspaceProjects, updateProject } from '@nexgile/shared/projects'
@@ -1208,7 +1210,7 @@ export class ThreadsService {
     const instructions = config.details ?? ''
     const { steps } = threadSteps(await this.sessionMessages(thread.sessionId))
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 180_000)
+    const timer = setTimeout(() => controller.abort(), INSIGHTS_TIMEOUT_MS)
     let reply: string
     try {
       reply = await ask.call(this.host.sessions, sessionId, {

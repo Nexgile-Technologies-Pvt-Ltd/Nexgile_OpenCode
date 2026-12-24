@@ -70,7 +70,7 @@ A stopped workspace is started for the sign-in (it may take a little while), and
   sent. A provider that hands out a new refresh token each time (rotation) is followed. When the provider refuses the
   refresh (the grant was revoked on its side, or ran out), the source shows as needing a new sign-in, and chats go on
   without it.
-- **Signing out** is the owner's (`oauth:revoke`; the web app has no button for it yet). The runner first revokes the
+- **Signing out** is the owner's: **Sign out** beside **Sign in again** on the source's page. The runner first revokes the
   refresh token at the provider (RFC 7009), so the provider ends the whole grant, then deletes the workspace's tokens,
   and the source needs a new sign-in. The provider is told when it says where: an MCP server whose OAuth metadata names
   a `revocation_endpoint`, an API source that finds its sign-in from its `baseUrl` (the same metadata), or an API

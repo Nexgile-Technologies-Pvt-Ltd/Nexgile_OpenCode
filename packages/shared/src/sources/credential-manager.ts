@@ -407,7 +407,7 @@ export class SourceCredentialManager {
    * Called when token is missing/expired or token refresh fails.
    * Updates config.json so the UI shows "needs auth" and the agent gets proper context.
    */
-  markSourceNeedsReauth(source: LoadedSource, errorMessage: string): void {
+  markSourceNeedsReauth(source: LoadedSource, errorMessage?: string): void {
     try {
       const config = loadSourceConfig(source.workspaceRootPath, source.config.slug);
       if (config) {
@@ -415,7 +415,7 @@ export class SourceCredentialManager {
         config.connectionStatus = 'needs_auth';
         config.connectionError = errorMessage;
         saveSourceConfig(source.workspaceRootPath, config);
-        debug(`[SourceCredentialManager] Marked ${source.config.slug} as needing re-auth: ${errorMessage}`);
+        debug(`[SourceCredentialManager] Marked ${source.config.slug} as needing re-auth: ${errorMessage ?? 'signed out'}`);
       }
     } catch (error) {
       debug(`[SourceCredentialManager] Failed to mark ${source.config.slug} as needing re-auth:`, error);

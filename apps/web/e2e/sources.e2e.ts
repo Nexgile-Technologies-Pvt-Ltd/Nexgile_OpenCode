@@ -289,8 +289,16 @@ test.describe('signing a source in from the browser (WEB-16)', () => {
         expect(await runnerCall(editor, target, 'oauth:revoke', [{ sourceSlug: slug }])).toMatchObject({ kind: 'error', code: 'FORBIDDEN_ROLE' })
         expect((await fakeSignIn(state)).revocations).toBe(0)
 
-        // The owner's sign-out revokes the grant at the provider; the editor's page shows the source signed out
-        expect(await owner.call('oauth:revoke', { sourceSlug: slug })).toEqual({ success: true })
+        // The owner's Sign out (the editor has no such button) revokes the grant at the provider; the editor's page shows
+        // the source signed out, not as an error
+        await expect(editor.getByTestId('source-sign-out-button')).toHaveCount(0)
+        const ownersPage = await page.context().newPage()
+        await ownersPage.goto(workspaceAddress(org, workspace, sourceRoute(slug)))
+        await ownersPage.getByTestId('source-sign-out-button').click({ timeout: 60_000 })
+        await ownersPage.getByRole('dialog').getByRole('button', { name: en('web.sourceOAuth.signOut'), exact: true }).click()
+        await expect(signIn(ownersPage)).toHaveAttribute('data-state', 'signed-out', { timeout: 30_000 })
+        await expect(ownersPage.getByText(en('sourceInfo.connectionErrorTitle', { name }))).toHaveCount(0)
+        await ownersPage.close()
         expect(await fakeSignIn(state)).toMatchObject({ status: 'revoked', revocations: 1 })
         expect(await connectionOf(owner, slug)).toBe('needs_auth')
         await expect(panel).toHaveAttribute('data-state', 'signed-out', { timeout: 30_000 })
