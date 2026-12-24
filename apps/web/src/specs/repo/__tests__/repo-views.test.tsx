@@ -246,6 +246,8 @@ describe('refusals', () => {
     expect(repoProblem(err('conflict', { reason: 'bitbucket_refused', hostStatus: 403, endpoint: 'src.create' })).key).toBe('specs.repo.errors.bitbucketRefused')
     for (const reason of ['bitbucket_unavailable', 'bitbucket_rate_limited']) expect(repoProblem(err('unavailable', { reason, hostStatus: 503 }, 503))).toEqual({ key: 'specs.repo.errors.bitbucketUnavailable', retryable: true })
     expect(repoProblem(err('conflict', { reason: 'repository_removed', provider: 'bitbucket' })).key).toBe('specs.repo.errors.repositoryRemovedBitbucket')
+    // deleted at the host, or out of the token's sight: not a rule that refuses the change
+    expect(repoProblem(err('conflict', { reason: 'repository_not_there', provider: 'bitbucket', hostStatus: 404 })).key).toBe('specs.repo.errors.repositoryNotThere')
     // a provider that no version of the app knows, and none
     for (const details of [{ provider: 'constructor' }, {}]) expect(repoProblem(err('conflict', { reason: 'repository_removed', ...details })).key).toBe('specs.repo.errors.repositoryRemoved')
   })

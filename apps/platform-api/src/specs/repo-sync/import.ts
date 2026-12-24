@@ -815,6 +815,7 @@ export interface PreviewImport {
 /** The ref's commit and tree: a full sha is a commit first, anything else a branch; 404 `ref_not_found`. */
 async function resolveRef(host: GitHostClient, ref: ReturnType<typeof repoRefOf>, name: string, repo: ConnectedRepository) {
   const head = (SHA.test(name) ? await host.getCommit(ref, name) : null) ?? (await host.getBranchHead(ref, name))
+  if (!head) await host.assertReadable?.(ref)
   if (!head) throw new ApiError('not_found', `${name} is not a branch or commit of ${repo.fullName}.`, { details: { reason: 'ref_not_found', ref: name, ...ofDefaultBranch(repo, name) } })
   return head
 }

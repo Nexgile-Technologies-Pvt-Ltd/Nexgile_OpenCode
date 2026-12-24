@@ -373,6 +373,24 @@ describe('refusals before anything is written', () => {
     expect(gitlab.requests.length).toBe(calls)
     expect(gitlab.writes.length).toBe(before + 1) // only their own commit
   })
+
+  test('a base branch that is not there, a project without a branch, and a project that was deleted at GitLab: each says which it is', async () => {
+    const m = await newProject()
+    const branch = await refused(m, { baseBranch: 'release/9' })
+    expect([branch.code, branch.details]).toEqual(['not_found', { reason: 'base_branch_not_found', branch: 'release/9' }])
+    // nobody named a branch, and there was none to know
+    await w.t.admin`update repositories set default_branch = null where id = ${m.gitRepositoryId}`
+    expect(Bun.spawnSync(['git', '-C', m.dir!, 'update-ref', '-d', 'refs/heads/main']).exitCode).toBe(0)
+    const empty = await refused(m)
+    expect([empty.code, empty.details]).toEqual(['not_found', { reason: 'base_branch_not_found', branch: 'main', isDefault: true }])
+    gitlab.projects.delete(m.gitlabProject)
+    for (const body of [{}, { baseBranch: 'main' }]) {
+      const gone = await refused(m, body)
+      expect([gone.code, gone.details]).toEqual(['conflict', { reason: 'repository_not_there', provider: 'gitlab', gitlabStatus: 404 }])
+    }
+    const looked = await app.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${m.projectId}/imports`, { repositoryId: m.repositoryId })
+    expect([looked.status, looked.body.error.details.reason]).toEqual([409, 'repository_not_there'])
+  })
 })
 
 describe('the follow-up', () => {

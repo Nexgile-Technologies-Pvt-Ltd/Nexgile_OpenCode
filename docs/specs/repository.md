@@ -164,6 +164,7 @@ read them, and stay in its history after the pull request is closed.
 | `conflict`, `installation_suspended` or `installation_removed` | The organisation's GitHub App installation is suspended or was removed | An organisation admin reconnects GitHub (Settings, Git) |
 | `conflict`, `repository_removed` | The repository was removed from the installation | Add it back to the installation, or connect another repository |
 | `not_found`, `base_branch_not_found` | The base branch does not exist | Pick another base branch |
+| `conflict`, `repository_not_there` | The host no longer has the repository, or the connection may not read it | An owner or admin looks at the connection in the Git settings |
 | `unavailable`, `github_rate_limited` or `github_unavailable` | GitHub is limiting calls or failing | Try again later; a short limit is waited out within the export |
 | `conflict`, `github_refused` | GitHub refused a call (for example branch protection) | The export's details name the call and GitHub's status |
 

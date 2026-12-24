@@ -361,6 +361,7 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
     // RUN-19: a GitLab token that cannot write is refused here, before the job writes anything
     await host.assertCanWrite?.(ref)
     const head = await host.getBranchHead(ref, baseBranch)
+    if (!head) await host.assertReadable?.(ref)
     if (!head) throw noBaseBranch(repo, baseBranch)
     if (input.body.overwriteRepositoryChanges !== true) {
       const ours = await env.db.withOrg(input.orgId, (tx) => exportedBlobs(tx, repo.id, files.map((f) => f.path)), { name: 'specs.repo_sync.export.ours' })
@@ -378,6 +379,9 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
 
 /** The folders an export writes under (the GitLab client lists just these): the roots, the skills' folder (SSK-1) and the features' (DOC-1.3). */
 const rootsOfRepo = (repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>) => [repo.specsRoot, repo.steeringRoot, SKILLS_ROOT, FEATURES_ROOT]
+
+/** The calls whose 404 is about the repository itself: a branch or a file has calls of its own. */
+const REPOSITORY_READS = new Set(['repositories.get', 'repos.get', 'projects.get'])
 
 /** The host's status, under the name that GitLab's had first. */
 const statusOf = (err: HostRateLimitError | HostRequestError) => (err.provider === 'gitlab' ? { gitlabStatus: err.status } : { hostStatus: err.status })
@@ -414,6 +418,7 @@ export function refusalOf(err: unknown, what: 'export' | 'import' = 'export', ho
   if (err instanceof HostRateLimitError) return new ApiError('unavailable', `${HOST_NAMES[err.provider]} is limiting calls; try again later.`, { details: { reason: `${err.provider}_rate_limited`, ...statusOf(err) } })
   if (err instanceof HostRequestError) {
     if (err.retryable || err.status === null) return new ApiError('unavailable', `${HOST_NAMES[err.provider]} did not answer as expected; try again later.`, { details: { reason: `${err.provider}_unavailable`, ...statusOf(err), endpoint: err.op } })
+    if (err.status === 404 && REPOSITORY_READS.has(err.op)) return new ApiError('conflict', `${HOST_NAMES[err.provider]}: ${err.message}`, { details: { reason: 'repository_not_there', provider: err.provider, ...statusOf(err) } })
     return new ApiError('conflict', `${HOST_NAMES[err.provider]} refused the ${what}: ${err.message}`, { details: { reason: `${err.provider}_refused`, ...statusOf(err), endpoint: err.op } })
   }
   if (err instanceof GitHubInstallationUnavailableError) {
@@ -507,6 +512,7 @@ export async function runExport(env: ExportEnv, orgId: string, exportId: string,
     // 3. committed
     if (!done(step, 'committed')) {
       const head = await waitingOutRateLimits(env, () => host.getBranchHead(ref, row.baseBranch))
+      if (!head) await host.assertReadable?.(ref)
       if (!head) throw noBaseBranch(repo, row.baseBranch)
       if (!row.overwriteRepositoryChanges) {
         const changed = await waitingOutRateLimits(env, () => changedInRepository(host, ref, head.treeSha, files, states, ours, rootsOfRepo(repo)))

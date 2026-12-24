@@ -324,6 +324,13 @@ describe('refusals', () => {
     expect(m.repository.pullRequests).toEqual([])
   })
 
+  test('a repository that was deleted at Bitbucket is said to be gone, and not that a rule refuses the change', async () => {
+    const m = await newProject()
+    m.workspace.removeRepository(m.repository.slug)
+    const gone = await refused(m)
+    expect([gone.code, gone.details]).toEqual(['conflict', { reason: 'repository_not_there', provider: 'bitbucket', hostStatus: 404 }])
+  })
+
   test('Bitbucket is down or limits calls while the export runs: the job tries again, and one pull request comes out of it', async () => {
     const m = await newProject()
     const { exportId } = await start(m)

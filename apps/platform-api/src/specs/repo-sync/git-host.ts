@@ -98,6 +98,8 @@ export const changeText = (text: unknown): string => (typeof text === 'string' ?
 export interface GitHostClient {
   /** RPO-9: of a repository behind a relay, why the relay last did not pass a call on; null when it did, and without a relay. */
   readonly relayProblem?: GitRelayProblem | null
+  /** Throws the host's 404 when the repository itself is not there, or the credential does not see it: asked after a branch was not found. */
+  assertReadable?(repo: RepoRef): Promise<void>
   /** The branch's head commit and its tree; null when the branch does not exist. */
   getBranchHead(repo: RepoRef, branch: string): Promise<{ commitSha: string; treeSha: string } | null>
   /** The commit's tree; null when the commit does not exist. */

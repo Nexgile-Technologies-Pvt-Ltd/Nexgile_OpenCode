@@ -93,6 +93,7 @@ const REASON_KEYS: Readonly<Record<string, string>> = {
   installation_removed: 'specs.repo.errors.installationRemoved',
   provider_not_supported: 'specs.repo.errors.providerNotSupported',
   nothing_to_export: 'specs.repo.errors.nothingToExport',
+  repository_not_there: 'specs.repo.errors.repositoryNotThere',
   github_refused: 'specs.repo.errors.githubRefused',
   github_rate_limited: 'specs.repo.errors.githubUnavailable',
   github_unavailable: 'specs.repo.errors.githubUnavailable',

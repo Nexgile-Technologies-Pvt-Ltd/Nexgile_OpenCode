@@ -365,6 +365,11 @@ export class GitLabHostClient implements GitHostClient {
     if (Array.isArray(scopes) && !scopes.includes('api')) throw new GitLabScopeError('tokens.self', 'api')
   }
 
+  async assertReadable(_repo: RepoRef): Promise<void> {
+    const project = await this.call({ op: 'projects.get', path: '' }, 'null')
+    if (!project) throw new GitLabHostRequestError('projects.get', 404, 'The project is not there, or the connection may not see it.', false)
+  }
+
   async getBranchHead(_repo: RepoRef, branch: string): Promise<{ commitSha: string; treeSha: string } | null> {
     const b = await this.call<{ commit?: { id?: unknown } }>({ op: 'branches.get', path: `/repository/branches/${enc(branch)}` }, 'null')
     if (!b) return null

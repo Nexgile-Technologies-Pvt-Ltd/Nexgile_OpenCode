@@ -22709,6 +22709,7 @@
   "specs.repo.errors.relayReadOnly": "The relay that leads to this Git server lets nobody push to the repository, so nothing can be exported to it. Whoever looks after the relay can allow it in the relay's file.",
   "specs.repo.errors.relayUnavailable": "The relay that leads to this Git server is not connected, or it cannot reach the server now. Try again in a minute, or ask the person who looks after the relay.",
   "specs.repo.errors.repositoryChanged": "Someone changed these files in the repository since the last sync. Import their changes first, or export again and overwrite them.",
+  "specs.repo.errors.repositoryNotThere": "The repository is not there any more, or its Git connection can no longer read it. Check the connection in the Git settings.",
   "specs.repo.errors.repositoryRemoved": "The repository was removed from the GitHub installation. Add it back, or connect another repository.",
   "specs.repo.errors.repositoryRemovedAzureDevOps": "The repository is no longer in the Azure DevOps connection. Add it back, or connect another repository.",
   "specs.repo.errors.repositoryRemovedBitbucket": "The repository is no longer in the Bitbucket connection. Add it back, or connect another repository.",
