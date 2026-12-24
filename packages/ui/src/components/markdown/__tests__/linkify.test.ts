@@ -217,6 +217,16 @@ describe('detectLinks', () => {
     expect(links[0]!.type).toBe('url')
   })
 
+  // "Kestrel is built into ASP.NET Core" linked to the web site asp.net (#1112)
+  it('leaves a name with a capital ending alone: .NET product names and names of code', () => {
+    for (const name of ['ASP.NET', 'VB.NET', 'ADO.NET', 'Microsoft.AspNetCore.App', 'Order.Id', 'eShop.Web', 'Console.In', 'Basket.API']) {
+      expect(detectLinks(`It runs on ${name} here, or (${name}).`)).toEqual([])
+    }
+    expect(preprocessLinks('Kestrel is built into ASP.NET Core.')).toBe('Kestrel is built into ASP.NET Core.')
+    // Still addresses: small letters at the end, a scheme, www, or a path
+    expect(detectLinks('see Example.com, https://ASP.NET, www.ASP.NET and ASP.NET/learn').map(link => link.text)).toEqual(['Example.com', 'https://ASP.NET', 'www.ASP.NET', 'ASP.NET/learn'])
+  })
+
   it('strips trailing ** from bold-wrapped URL', () => {
     const links = detectLinks('**https://github.com/org/repo/pull/42**')
     expect(links).toHaveLength(1)

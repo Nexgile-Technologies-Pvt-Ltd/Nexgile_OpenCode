@@ -160,6 +160,10 @@ export function detectLinks(text: string): DetectedLink[] {
     // Nor is a property (`os.name`, `req.user.name`) one, though .name is a domain too
     if (isFuzzy && /^(?!www\.)[\w.]+\.name$/i.test(match.text)) continue
 
+    // Nor a name whose ending has a capital: ASP.NET, VB.NET, or code such as Order.Id and Basket.Web. An address in a
+    // sentence ends in small letters
+    if (isFuzzy && /^(?!www\.)[^/:?#]*\.[a-z]*[A-Z][A-Za-z]*$/.test(match.text)) continue
+
     let matchText = match.text
     let matchUrl = match.url
     let matchEnd = match.lastIndex
