@@ -21945,7 +21945,7 @@
   "specs.prs.settings.commentOnPr": "Comment on pull requests",
   "specs.prs.settings.commentOnPrHint": "One comment on each linked pull request lists its items, with a link to each.",
   "specs.prs.settings.commentPrivacy": "The comment puts the item keys and titles into the pull request, where everyone who can read the repository sees them.",
-  "specs.prs.settings.description": "A pull request that names an item key (such as NEX-12) in its title, description or branch is linked to that item.",
+  "specs.prs.settings.description": "A pull request that names an item key (such as NEX-12) in its title or branch, or in its description (Fixes NEX-12), is linked to that item.",
   "specs.prs.settings.doneOnMerge": "Done when merged",
   "specs.prs.settings.doneOnMergeHint": "An item is Done once every linked pull request is merged. Off, it stays In review.",
   "specs.prs.settings.lastDelivery": "Last delivery {{when}}",

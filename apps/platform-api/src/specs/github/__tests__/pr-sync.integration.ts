@@ -439,6 +439,37 @@ describe('merges and closes', () => {
       expect((await eventsOf(k)).filter((e) => e.source === 'github').map((e) => e.field)).toEqual(['links'])
     }
   })
+
+  test('an item that the agent marked Blocked, since it could not run the tests, is Done when somebody merges its pull request; one that a person blocked is not', async () => {
+    const [byAgent, byPerson] = [await newItem(project.nex, 'Tests nobody could run', 'blocked'), await newItem(project.nex, 'Waits for the design', 'blocked')]
+    await w.t.admin`update work_items set blocked_source = 'agent' where id = ${(await item(byAgent)).id}`
+    const number = await open(REPO.alpha, `${byAgent} ${byPerson} the work`)
+    await deliver()
+    expect((await item(byAgent)).status).toBe('blocked')
+    await dev(REPO.alpha, `/${number}/merge`)
+    await deliver()
+    expect(await item(byAgent)).toMatchObject({ status: 'done', blockedReason: null, blockedBy: null })
+    expect((await eventsOf(byAgent)).filter((e) => e.source === 'github' && e.field !== 'links').map((e) => [e.field, e.old, e.new])).toEqual([
+      ['status', 'blocked', 'done'],
+      ['blockedReason', 'Waiting for the design review', null],
+    ])
+    expect(await item(byPerson)).toMatchObject({ status: 'blocked', blockedReason: 'Waiting for the design review' })
+  })
+
+  test('an item that the description names as work done elsewhere keeps its status when the pull request is merged', async () => {
+    const [done, later, alone] = [await newItem(project.nex, 'Record the decision', 'ready'), await newItem(project.nex, 'Write the statement', 'ready'), await newItem(project.nex, 'Only named in the text', 'ready')]
+    const number = await open(REPO.alpha, `${done}: Record decisions`, { body: `Work item: [${done}](https://app.example.test/items/${done})\n\n## Notes\n- \`${later}\` (statement) remains a separate task.` })
+    const other = await open(REPO.alpha, 'A pull request whose title names no item', { body: `UTF-8 everywhere, see ${alone}` })
+    await deliver()
+    await dev(REPO.alpha, `/${number}/merge`)
+    await deliver()
+    expect((await item(done)).status).toBe('done')
+    expect(await item(later)).toMatchObject({ status: 'ready', links: [] })
+    // the one item it names, however it names it
+    expect((await prLinks(alone)).map((l) => (l.kind === 'pull_request' ? l.ref.number : 0))).toEqual([other])
+    await dev(REPO.alpha, `/${other}/close`)
+    await deliver()
+  })
 })
 
 test('RPL-9: a pull request moves nothing in a project whose system was switched off', async () => {

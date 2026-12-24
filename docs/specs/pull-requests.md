@@ -22,6 +22,12 @@ A pull request is linked to an item when it names the item's key (`NEX-12`):
 | Description | upper case, outside fenced code blocks (between ```` ``` ```` lines) | `Fixes NEX-12 and NEX-14.` |
 | Head branch | any case, between `/`, `-`, `_` or the ends of the name | `nex-12-lockout`, `feature/NEX-12` |
 
+- A description also names items the pull request does not do, such as "NEX-16 stays a separate task". When the title, the
+  branch or the description says which items the pull request does, the other keys of the description are not linked, so
+  a merge never marks work as Done that nobody has started. The description says it with a closing word before the key
+  (`Fixes`, `Closes`, `Resolves`, `Implements`, `Completes`, `Finishes` or `Work item:`), also for several keys
+  (`Fixes NEX-12 and NEX-14`) and for the list under a line that ends in such a word. When nothing says it, every key of
+  the description is linked.
 - The key's project must be connected to the pull request's repository, and the item must exist. A key of another
   project, of another organisation, or in lower case in the title or description is not linked.
 - At most 20 items are linked from one pull request; an item has at most 50 links.
@@ -48,7 +54,8 @@ and the task's checkbox in `tasks.md` follows as for any status change.
 | every linked pull request is merged (at least one), and **Done when merged** is on | any except Done | Done |
 | a pull request closes without merging and no other linked one is open | In review | In progress |
 | anything | Done | unchanged; the page says "Done, with an open pull request" when one is open |
-| anything | Blocked or Canceled | unchanged; the pull request's state still shows |
+| every linked pull request is merged (at least one), and **Done when merged** is on | Blocked by an agent, an automation or another program | Done: who merged the work has settled what the program could not do |
+| anything | Blocked by a person, or Canceled | unchanged; the pull request's state still shows |
 
 With **Done when merged** off, merged pull requests leave the item In review, for teams that close items themselves.
 An agent, an automation or an MCP client can set Done only once a linked pull request is merged.

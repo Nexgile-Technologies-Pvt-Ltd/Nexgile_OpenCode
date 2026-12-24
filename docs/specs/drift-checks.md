@@ -24,7 +24,7 @@ comment). GitLab merge requests get the same check as a commit status and a note
 A pull request gets a check when it is opened, reopened, marked ready for review, or gets a new commit, and:
 
 - it names at least one of the project's work items: linked as described in
-  [Pull requests and work items](pull-requests.md) (its title, description or branch names the item's key), or linked
+  [Pull requests and work items](pull-requests.md) (its title, branch or description names the item's key), or linked
   by hand;
 - the project's **Check linked pull requests** is on (the default);
 - it is not a draft and not closed;

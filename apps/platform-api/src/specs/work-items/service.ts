@@ -66,6 +66,7 @@ import type { StoredTaskRef } from './tasks-doc.ts'
 import { sendSoon } from '../../trackers/send/queue.ts'
 import { applyAgain, applySoonFor } from '../../trackers/sync/queue.ts'
 import type { FromTicket } from '../../trackers/sync/rules.ts'
+import { isBlockedByProgram } from '../github/status-rules.ts'
 
 /** Where a work item change writes besides its rows: the audit sink, the clock and the limits (tests lower them). */
 export interface WorkItemsContext extends SpecsEventContext {
@@ -804,14 +805,18 @@ export async function linkPullRequestFromGitHub(tx: OrgTx, c: WorkItemsContext, 
 export async function applyStatusFromGitHub(tx: OrgTx, c: WorkItemsContext, itemId: string, to: WorkItemStatus, sourceRef: string): Promise<WorkItemRow | null> {
   const row = await readItem(tx, itemId, { forUpdate: true })
   if (!row || row.status === to || setByTicket(row).has('status')) return null
-  if (to === 'blocked' || to === 'canceled' || row.status === 'blocked' || row.status === 'canceled') return null
+  if (to === 'blocked' || to === 'canceled' || row.status === 'canceled') return null
+  if (row.status === 'blocked' && !(to === 'done' && isBlockedByProgram(row))) return null
   if (to === 'done' && !(await hasMergedPullRequest(tx, row.id))) return null
   const at = new Date(c.now())
   await tx.named('specs.work_items.from_github')`
-    update work_items set status = ${to}, version = version + 1, updated_at = ${at}
+    update work_items set status = ${to}, blocked_reason = null, blocked_by = null, blocked_source = null, version = version + 1, updated_at = ${at}
     where id = ${row.id} and org_id = ${tx.orgId}`
   if (row.taskRef) await enqueueReconcile(tx, row.taskRef.specId, { itemId: row.id, version: row.version + 1 })
-  await writeEvents(tx, row, 'github', null, [{ field: 'status', old: row.status, new: to }], at, sourceRef)
+  await writeEvents(tx, row, 'github', null, [
+    { field: 'status', old: row.status, new: to },
+    ...(row.blockedReason !== null ? [{ field: 'blockedReason', old: row.blockedReason, new: null } as const] : []),
+  ], at, sourceRef)
   const after = (await readItem(tx, row.id)) as WorkItemRow
   await writeStatusEvent(tx, row, after, 'github', null, at, sourceRef)
   await recordSpecsEvent(tx, c, {

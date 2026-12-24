@@ -9,10 +9,12 @@
  * | none is open, one is a draft | `backlog`, `ready` | `in_progress` |
  * | none is open or a draft, at least one is merged, and `doneOnMerge` | any but `done` | `done` |
  * | every one closed without merge | `in_review` | `in_progress` |
- * | anything | `done`, `blocked`, `canceled` | unchanged |
+ * | none is open or a draft, at least one is merged, and `doneOnMerge` | `blocked` by a program | `done` |
+ * | anything | `done`, `canceled`, `blocked` by a person | unchanged |
  *
  * A pull request closed without merge does not keep the item from Done once another one is merged: work is often
- * redone in a second pull request after the first is closed, and the item would otherwise never be Done. A link whose
+ * redone in a second pull request after the first is closed, and the item would otherwise never be Done. An agent says
+ * Blocked for what it could not do itself, such as running the tests: who merges its pull request has settled that. A link whose
  * pull request has not been read yet (`state` null) counts for nothing. With `moveItems` off nothing moves.
  */
 import type { WorkItemStatus } from '@nexgile/platform-client'
@@ -40,10 +42,16 @@ export type PullRequestState = 'open' | 'draft' | 'merged' | 'closed'
 
 /** Statuses the rules never change: the person sets them, and only the person clears them. */
 const KEPT: ReadonlySet<WorkItemStatus> = new Set(['done', 'blocked', 'canceled'])
+/** Who sets Blocked in place of a person. */
+const PROGRAMS: ReadonlySet<string> = new Set(['agent', 'automation', 'mcp', 'api'])
+
+/** Whether a merge ends the item's Blocked: a program set it, and no person. */
+export const isBlockedByProgram = (item: { status: WorkItemStatus; blockedSource?: string | null }): boolean =>
+  item.status === 'blocked' && PROGRAMS.has(item.blockedSource ?? '')
 
 /** The status the item moves to, or null when it keeps the one it has. */
-export function nextStatusFromPullRequests(item: { status: WorkItemStatus }, prs: readonly { state: PullRequestState | null }[], settings: Pick<PrSyncSettings, 'moveItems' | 'doneOnMerge'>): WorkItemStatus | null {
-  if (!settings.moveItems || KEPT.has(item.status)) return null
+export function nextStatusFromPullRequests(item: { status: WorkItemStatus; blockedSource?: string | null }, prs: readonly { state: PullRequestState | null }[], settings: Pick<PrSyncSettings, 'moveItems' | 'doneOnMerge'>): WorkItemStatus | null {
+  if (!settings.moveItems || (KEPT.has(item.status) && !isBlockedByProgram(item))) return null
   const states = new Set(prs.map((pr) => pr.state).filter((s): s is PullRequestState => s !== null))
   if (states.size === 0) return null
   const status = item.status

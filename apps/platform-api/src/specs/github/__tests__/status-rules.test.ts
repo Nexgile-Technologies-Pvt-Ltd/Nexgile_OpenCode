@@ -57,6 +57,20 @@ describe('nextStatusFromPullRequests', () => {
     }
   })
 
+  it('Blocked that a program set ends with the merge, and with nothing else', () => {
+    for (const blockedSource of ['agent', 'automation', 'mcp', 'api']) {
+      const item = { status: 'blocked', blockedSource } as const
+      expect(nextStatusFromPullRequests(item, prs('merged'), on)).toBe('done')
+      expect(nextStatusFromPullRequests(item, prs('closed', 'merged'), on)).toBe('done')
+      for (const states of [['open'], ['draft'], ['closed'], ['merged', 'open'], ['merged', 'draft'], [null], []] as (PullRequestState | null)[][]) {
+        expect(nextStatusFromPullRequests(item, prs(...states), on)).toBeNull()
+      }
+      expect(nextStatusFromPullRequests(item, prs('merged'), { moveItems: true, doneOnMerge: false })).toBeNull()
+      expect(nextStatusFromPullRequests(item, prs('merged'), { moveItems: false, doneOnMerge: true })).toBeNull()
+    }
+    for (const blockedSource of ['person', 'system', null]) expect(nextStatusFromPullRequests({ status: 'blocked', blockedSource }, prs('merged'), on)).toBeNull()
+  })
+
   it('with doneOnMerge off a merge keeps the status, and the other rules still move', () => {
     const off = { moveItems: true, doneOnMerge: false }
     expect(nextStatusFromPullRequests({ status: 'in_review' }, prs('merged'), off)).toBeNull()

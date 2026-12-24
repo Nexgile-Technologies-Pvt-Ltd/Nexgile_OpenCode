@@ -63,6 +63,36 @@ describe('mentionedKeys', () => {
   })
 })
 
+describe('what a description names only in passing', () => {
+  const claimed = (body: string, headRef?: string) => mentionedKeys({ body, headRef }).filter((m) => !m.inPassing).map((m) => m.key)
+
+  it('leaves out the items a description says are done elsewhere', () => {
+    const body = ['Work item: [NEX-15](https://app.test/o/acme/specs/NEX/items/NEX-15)', '', '## Notes', '- `NEX-13` was already merged; the decision builds on it. `NEX-16` (apply) and `NEX-17` (statement) remain separate tasks.'].join('\n')
+    expect(mentionedKeys({ title: 'NEX-15: Record decisions', body })).toEqual([
+      { key: 'NEX-15', projectKey: 'NEX', number: 15, where: 'title' },
+      { key: 'NEX-13', projectKey: 'NEX', number: 13, where: 'body', inPassing: true },
+      { key: 'NEX-16', projectKey: 'NEX', number: 16, where: 'body', inPassing: true },
+      { key: 'NEX-17', projectKey: 'NEX', number: 17, where: 'body', inPassing: true },
+    ])
+    expect(claimed(body)).toEqual(['NEX-15'])
+  })
+
+  it('takes every item after a closing word of the line, with links and joining words between them', () => {
+    expect(claimed('Fixes NEX-1, NEX-2 and [NEX-3](https://x.test/NEX-3); follow-up in NEX-4')).toEqual(['NEX-1', 'NEX-2', 'NEX-3'])
+    expect(claimed('Implements **NEX-1** & `NEX-2`. After NEX-3')).toEqual(['NEX-1', 'NEX-2'])
+    expect(claimed('closes https://x.test/items/NEX-1\nNEX-2 is next')).toEqual(['NEX-1'])
+    expect(claimed('This closes the gap that NEX-1 left')).toEqual([])
+  })
+
+  it('takes the list under a line that ends in a closing word, and nothing after the list', () => {
+    expect(claimed('## Closes:\n\n- NEX-1 the lockout, after NEX-9\n2. [NEX-2](x)\n\nBuilds on NEX-3\n- NEX-4')).toEqual(['NEX-1', 'NEX-2'])
+  })
+
+  it('takes an item of the branch that the description names in passing', () => {
+    expect(claimed('Part of NEX-1, before NEX-2', 'nex-1-lockout')).toEqual(['NEX-1'])
+  })
+})
+
 describe('withoutFencedCode', () => {
   it('keeps the lines outside fences and handles CRLF', () => {
     expect(withoutFencedCode('a\r\n```\r\nb\r\n```\r\nc')).toBe('a\nc')

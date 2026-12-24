@@ -115,7 +115,11 @@ async function linksOf(tx: OrgTx, repo: string, number: number, projectIds: read
     order by created_at, id`
 }
 
-/** The items of `mentions` that exist in `projects` (by key), in mention order, at most `MENTIONS_PER_PR`. */
+/**
+ * The items of `mentions` that exist in `projects` (by key), in mention order, at most `MENTIONS_PER_PR`. An item the
+ * description names only in passing ("GOV-16 stays a separate task") counts when no other item is named: otherwise the
+ * merge of this pull request would make work Done that nobody has started.
+ */
 export async function mentionedItems(tx: OrgTx, mentions: readonly Mention[], projects: readonly Pick<ConnectedProject, 'projectId' | 'key'>[]): Promise<{ items: { id: string; projectId: string; key: string }[]; overLimit: string[] }> {
   const byKey = new Map(projects.map((p) => [p.key, p.projectId]))
   const wanted = mentions.filter((m) => byKey.has(m.projectKey))
@@ -126,11 +130,13 @@ export async function mentionedItems(tx: OrgTx, mentions: readonly Mention[], pr
     where w.org_id = ${tx.orgId} and w.project_id = any(${uuidArray([...new Set(wanted.map((m) => byKey.get(m.projectKey)!))])}::uuid[])
       and w.number = any(${intArray(wanted.map((m) => m.number))}::int[]) and s.deleted_at is null`
   const found = new Map(rows.map((r) => [`${r.projectId}:${r.number}`, r]))
+  const rowOf = (m: Mention) => found.get(`${byKey.get(m.projectKey)}:${m.number}`)
+  const claimsOne = wanted.some((m) => !m.inPassing && rowOf(m))
   const items: { id: string; projectId: string; key: string }[] = []
   const overLimit: string[] = []
   for (const m of wanted) {
-    const row = found.get(`${byKey.get(m.projectKey)}:${m.number}`)
-    if (!row) continue
+    const row = rowOf(m)
+    if (!row || (m.inPassing && claimsOne)) continue
     if (items.length < MENTIONS_PER_PR) items.push({ id: row.id, projectId: row.projectId, key: m.key })
     else overLimit.push(m.key)
   }
@@ -206,8 +212,8 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
 /** The item's status by the rules over all its active pull request links; written with source `github`. */
 async function moveItem(tx: OrgTx, c: WorkItemsContext, itemId: string, settings: PrSyncSettings, sourceRef: string): Promise<StatusMove | null> {
   if (!settings.moveItems) return null
-  const rows = await tx.named('specs.pr_sync.item_for_rules')<{ status: WorkItemStatus; key: string }>`
-    select w.status, p.key || '-' || w.number as key
+  const rows = await tx.named('specs.pr_sync.item_for_rules')<{ status: WorkItemStatus; blockedSource: string | null; key: string }>`
+    select w.status, w.blocked_source as "blockedSource", p.key || '-' || w.number as key
     from work_items w join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
     where w.id = ${itemId} and w.org_id = ${tx.orgId}
     for update of w`
