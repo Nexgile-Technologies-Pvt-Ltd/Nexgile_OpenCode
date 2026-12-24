@@ -33,6 +33,7 @@ export type ServerErrorKey =
   | 'commandMissing'
   | 'stopped'
   | 'blockedByPolicy'
+  | 'notAllowed'
   | 'serverProblem'
   | 'unknown'
 
@@ -48,6 +49,12 @@ export const PLUGIN_SERVER_ERROR_KEYS: ReadonlySet<ServerErrorKey> = new Set(['n
  * causes are tested first.
  */
 const PATTERNS: { key: ServerErrorKey; matches: (text: string) => boolean }[] = [
+  {
+    // The organisation's list of allowed servers (`managed-settings/match.ts`): nothing was started or asked, and
+    // Retry cannot help. First, because a server's name may hold any word below.
+    key: 'notAllowed',
+    matches: (text) => text.includes('does not allow the mcp server'),
+  },
   {
     // A proxy refused to pass the request on (a cloud workspace's network rules, a company's proxy): the server never
     // saw it, so its 403 says nothing about the account.

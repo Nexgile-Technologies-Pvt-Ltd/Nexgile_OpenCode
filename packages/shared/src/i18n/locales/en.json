@@ -3343,6 +3343,7 @@
   "mcpServers.serverError.hideDetails": "Hide details",
   "mcpServers.serverError.keyNeeded": "This server refuses the request and offers no sign-in. If it wants a key, add it under \"headers\" where the server is declared.",
   "mcpServers.serverError.notAllowed": "Your organisation does not allow this MCP server. Ask an admin to allow it.",
+  "mcpServers.serverError.notAllowed_personalSpace": "Your personal space does not allow this MCP server. Allow it in your personal space's settings, under AI.",
   "mcpServers.serverError.notFound": "This server's address could not be found. Check the URL in your MCP configuration.",
   "mcpServers.serverError.plugin.notFound": "This server's address could not be found.",
   "mcpServers.serverError.plugin.unreachable": "Could not reach this server. Check your internet connection.",

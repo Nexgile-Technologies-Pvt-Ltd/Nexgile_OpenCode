@@ -3,6 +3,7 @@
  * serverErrorMessage.spec.ts, plus the OpenCode wordings (Bun, the pool's own 401).
  */
 import { describe, expect, it } from 'bun:test'
+import { mcpServerNotAllowedMessage } from '../../managed-settings/match.ts'
 import { isSignInError, summariseServerError } from '../server-error.ts'
 // server-core's refusal for an OAuth or bearer server without a credential (MCP_AUTH_REQUIRED_ERROR)
 const MCP_AUTH_REQUIRED_ERROR = 'HTTP 401 Unauthorized: authentication required. Sign in to use this server.'
@@ -29,6 +30,8 @@ describe('summariseServerError', () => {
 
   it.each([
     ['HTTP 403 Forbidden', 'forbidden'],
+    // The organisation's list, even for a server named like another failure
+    [mcpServerNotAllowedMessage({ allowedMcpServers: ['night'] }, { name: 'timeout-401' })!, 'notAllowed'],
     ['HTTP 429: too many requests', 'rateLimited'],
     ['Error POSTing to endpoint (HTTP 404)', 'notFound'],
     ['getaddrinfo ENOTFOUND api.example.com', 'unreachable'],
