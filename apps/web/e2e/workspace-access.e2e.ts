@@ -244,7 +244,7 @@ test.describe('the person added in Settings opens the workspace', () => {
       await expect(window.getByTestId('settings-owner-only')).toBeVisible()
       await expect(window.getByRole('switch', { name: new RegExp(en('settings.sandbox.enabled')) })).toBeDisabled()
       await window.getByRole('button', { name: en('settings.input.title'), exact: true }).click()
-      await window.getByRole('switch', { name: new RegExp(en('settings.input.spellCheck')) }).click()
+      await window.getByRole('switch', { name: new RegExp(en('settings.input.promptSuggestions')) }).click()
       const refused = editor.locator('[data-sonner-toast]').filter({ hasText: en('cloud.workspace.ownerOnlyRefused') })
       await expect(refused).toBeVisible()
       await expect(refused, 'one refusal, one message').toHaveCount(1)
