@@ -846,6 +846,8 @@ test('a confirmed rule changes only when a person says so, and who confirmed it 
   expect(queue.every((c) => c.proposal!.confirmedAt !== null && c.answer === null)).toBe(true)
   expect(await mine(P.editor)).toEqual([])
   const statuses = async () => (await Promise.all(features.map((f) => suggestionsOf(f.id)))).flat().map((x) => x.status)
+  const saidBy = async () => (await latest(s)).recheck!.items.map((x) => x.findings[0]!.asked[0]!.said ?? 'waits')
+  expect(await saidBy()).toEqual(['waits', 'waits', 'waits'])
 
   // the new words are right: the suggestion stays for who edits, and accepting it confirms them in Anna's name
   await say(queue[0]!.id, { answer: 'wrong', text: queue[0]!.rule.text, right: changedText })
@@ -860,6 +862,8 @@ test('a confirmed rule changes only when a person says so, and who confirmed it 
   await say(queue[2]!.id, { answer: 'unknown' })
   expect(await mine()).toEqual([])
   expect(await statuses()).toEqual(['accepted', 'pending', 'pending'])
+  // the page of what changed says what Anna answered
+  expect(await saidBy()).toEqual(['new', 'old', 'unknown'])
   expect((await certainty(features[2]!))[0]).toEqual([false, RULES[0]])
   expect(await textOf(features[2]!.id)).toContain(`${features[2]!.ref(1)}: ${RULES[0]}`)
 })

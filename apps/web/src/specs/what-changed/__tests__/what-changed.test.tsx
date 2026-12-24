@@ -98,6 +98,16 @@ describe('one feature', () => {
     // settled: nothing is left to say
     expect(html).not.toContain('data-recheck-settle="')
   })
+  test('what the people who were asked have answered; nobody is asked any more once it is decided', () => {
+    const person = (n: number, name: string, said?: RecheckFinding['asked'][number]['said']) => ({ id: id(n), name, ...(said ? { said } : {}) })
+    const words = (over: Partial<RecheckFinding>) => textOf(view({ recheck: recheck({ state: 'done', endedAt: T0, items: [changed({ state: 'done', findings: [finding(over)] })] }) }))
+    const some = words({ asked: [person(1, 'Anna', 'new'), person(2, 'Ben', 'old'), person(3, 'Cleo', 'other'), person(4, 'Dan', 'unknown'), person(5, 'Eva')] })
+    for (const line of ['Anna says that the new words are right.', 'Ben says that the old words are right.', 'Cleo says that neither is right.', 'Dan confirmed the old words and does not know', 'Eva confirmed the old words and is asked which are right.']) expect(some).toContain(line)
+    expect(words({ verdict: 'gone', after: null, asked: [person(1, 'Anna', 'new')] })).toContain('Anna says that this rule is gone.')
+    const decided = words({ suggestion: { id: id(51), status: 'rejected' }, asked: [person(1, 'Anna', 'old'), person(5, 'Eva')] })
+    expect(decided).toContain('Anna says that the old words are right.')
+    expect(decided).not.toContain('is asked which')
+  })
   test('what the agent could not judge is named, and a person can say that it is right', () => {
     const html = view({ recheck: recheck({ state: 'done', endedAt: T0, items: [changed({ state: 'done', unsaid: { rules: 60, named: [{ ref: 'REQ-REF-002', text: 'Free for 14 days.' }] }, error: 'cut', rightWaiting: 2, right: 2 })] }) })
     const text = textOf(html)

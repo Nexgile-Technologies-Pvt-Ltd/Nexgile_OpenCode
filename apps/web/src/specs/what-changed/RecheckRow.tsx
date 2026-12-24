@@ -82,18 +82,29 @@ export function RecheckRow({ item, href, mayLook, busy, onSettle, onTakeLines }:
   )
 }
 
+const SAID_WORDS: Readonly<Record<NonNullable<RecheckFinding['asked'][number]['said']>, string>> = {
+  new: 'specs.whatChanged.said.new',
+  old: 'specs.whatChanged.said.old',
+  other: 'specs.whatChanged.said.other',
+  unknown: 'specs.whatChanged.said.unknown',
+}
+
 function Finding({ finding, href }: { finding: RecheckFinding; href: string }) {
   const { t, i18n } = useTranslation()
   const words = 'min-w-0 wrap-anywhere'
-  const { before, after, suggestion, asked } = finding
-  const names = asked.map((p) => p.name ?? t('specs.members.unnamed'))
+  const { before, after, suggestion } = finding
+  const nameOf = (p: { name: string | null }) => p.name ?? t('specs.members.unnamed')
+  // nobody is asked any more once somebody decided the suggestion
+  const asked = finding.asked.filter((p) => !p.said && suggestion?.status === 'pending')
+  const answered = finding.asked.flatMap((p) => (p.said ? [{ ...p, said: p.said }] : []))
   return (
     <li className="flex min-w-0 flex-col gap-1 border-s-2 border-border ps-3" data-recheck-finding={finding.verdict} data-recheck-ref={finding.ref ?? ''}>
       <p className="font-medium">{t(FINDING_WORDS[finding.verdict])}{finding.ref && <> · <span className="font-mono">{finding.ref}</span></>}</p>
       {before !== null && <p className={words}><span className="text-foreground/70">{t('specs.whatChanged.finding.before')}</span> <span dir="auto">{before}</span></p>}
       {after !== null && <p className={words}><span className="text-foreground/70">{t('specs.whatChanged.finding.after')}</span> <span dir="auto">{after}</span></p>}
       {finding.why && <p className={words}><span className="text-foreground/70">{t('specs.whatChanged.finding.why')}</span> <span dir="auto">{finding.why}</span></p>}
-      {asked.length > 0 && <p className={words} data-recheck-asked={asked.length}>{t('specs.whatChanged.finding.asked', { count: asked.length, names: formatList(names, { locale: i18n.language || 'en' }) })}</p>}
+      {asked.length > 0 && <p className={words} data-recheck-asked={asked.length}>{t('specs.whatChanged.finding.asked', { count: asked.length, names: formatList(asked.map(nameOf), { locale: i18n.language || 'en' }) })}</p>}
+      {answered.map((p) => <p key={p.id} className={words} data-recheck-said={p.said}>{t(after === null && p.said === 'new' ? 'specs.whatChanged.said.gone' : SAID_WORDS[p.said], { name: nameOf(p) })}</p>)}
       <p className={words} data-recheck-suggestion={suggestion?.status ?? 'none'}>
         {!suggestion ? t('specs.whatChanged.suggestion.none') : suggestion.status === 'pending' ? <ShellLink href={href} className="underline underline-offset-2">{t(SUGGESTION_WORDS.pending)}</ShellLink> : t(SUGGESTION_WORDS[suggestion.status])}
       </p>

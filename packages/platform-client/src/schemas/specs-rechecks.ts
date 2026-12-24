@@ -79,8 +79,11 @@ export const RecheckFinding = z.strictObject({
   why: z.string().max(1_000),
   /** Null: there is none, because the document is approved or somebody changed the rule meanwhile. */
   suggestion: z.strictObject({ id: Id, status: z.enum(['pending', 'accepted', 'rejected', 'outdated', 'withdrawn']) }).nullable(),
-  /** The people who confirmed the rule, and have the suggestion in their queue. */
-  asked: z.array(Person).max(20),
+  /**
+   * The people who had confirmed the rule and are asked which words are right. `said` is what they answered: missing while
+   * the rule waits in their queue, `new` also when they say that a rule that is gone does not hold any more.
+   */
+  asked: z.array(Person.extend({ said: z.enum(['new', 'old', 'other', 'unknown']).optional() })).max(20),
 })
 export type RecheckFinding = z.infer<typeof RecheckFinding>
 

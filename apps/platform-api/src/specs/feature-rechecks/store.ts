@@ -3,7 +3,7 @@
  * the look's row.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { FeatureRecheckItem, RecheckReason, RecheckState, RecheckVerdict, SuggestionStatus } from '@nexgile/platform-client'
+import type { FeatureRecheckItem, RecheckFinding, RecheckReason, RecheckState, RecheckVerdict, RuleCheckState, SuggestionStatus } from '@nexgile/platform-client'
 import { uuidArray } from '../work-items/rules.ts'
 
 export interface RecheckRow {
@@ -188,6 +188,28 @@ export async function suggestionsOf(tx: OrgTx, ids: readonly string[]): Promise<
   if (ids.length === 0) return new Map()
   const rows = await tx.named('specs.feature_rechecks.suggestions')<{ id: string; status: SuggestionStatus }>`select id, status from spec_suggestions where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[])`
   return new Map(rows.map((r) => [r.id, r.status]))
+}
+
+/** What somebody who had confirmed a rule says since its code changed. */
+export type SaidOfChange = NonNullable<RecheckFinding['asked'][number]['said']>
+
+/** What the people a finding asked have answered; undefined while the rule waits in their queue. */
+export async function saidOfChanges(tx: OrgTx, documentIds: readonly string[], people: readonly string[]): Promise<(documentId: string, finding: StoredFinding, personId: string) => SaidOfChange | undefined> {
+  const rows =
+    people.length === 0
+      ? []
+      : await tx.named('specs.feature_rechecks.said')<{ key: string; state: RuleCheckState; proposalId: string | null; suggestionId: string | null }>`
+          select concat_ws(' ', c.document_id, c.expert_user_id, r.ref) as key, c.state, c.proposal_id as "proposalId", c.suggestion_id as "suggestionId"
+          from rule_checks c join feature_rules r on r.org_id = c.org_id and r.id = c.rule_id and r.gone_at is null and r.ref is not null
+          where c.org_id = ${tx.orgId} and c.document_id = any(${uuidArray(documentIds)}::uuid[]) and c.expert_user_id = any(${uuidArray(people)}::uuid[])`
+  const checks = new Map(rows.map((r) => [r.key, r]))
+  return (documentId, finding, personId) => {
+    const check = checks.get(`${documentId} ${personId} ${finding.ref}`)
+    if (!check || check.state === 'waiting' || check.proposalId !== null) return undefined
+    if ((finding.suggestionId !== null && check.suggestionId === finding.suggestionId) || (check.state === 'rejected' && finding.after === null)) return 'new'
+    if (check.state === 'confirmed') return 'old'
+    return check.state === 'corrected' || check.state === 'rejected' ? 'other' : 'unknown'
+  }
 }
 
 /** Those of `sources` whose lines are still the ones the agent looked at, and that nobody has decided. */

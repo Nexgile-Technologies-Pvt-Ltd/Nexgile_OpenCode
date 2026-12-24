@@ -19,7 +19,7 @@ import { commitsOf, writeCommits } from './commits.ts'
 import { said } from './events.ts'
 import { queueLook } from './look.ts'
 import { queueReading } from './reading.ts'
-import { insertRecheck, latestRecheck, readItems, readRecheck, suggestionsOf, waitingSources, writeItem, writeRecheck, type RecheckItemRow, type RecheckRow, type RightSource } from './store.ts'
+import { insertRecheck, latestRecheck, readItems, readRecheck, saidOfChanges, suggestionsOf, waitingSources, writeItem, writeRecheck, type RecheckItemRow, type RecheckRow, type RightSource, type SaidOfChange } from './store.ts'
 
 const refused = (reason: RecheckRefusal, message: string, details: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...details } })
 const active = () => refused('recheck_active', 'The code of this project is being looked at already.')
@@ -111,6 +111,8 @@ const sourcesToTake = (item: RecheckItemRow, accepted: Decided): RightSource[] =
   ...item.findings.flatMap((f) => (f.suggestionId !== null && accepted(f.suggestionId) ? f.sources : [])),
 ]
 
+const askedJson = (person: { id: string; name: string | null } | null, said: SaidOfChange | undefined): RecheckFinding['asked'] => (person ? [{ ...person, ...(said ? { said } : {}) }] : [])
+
 const sum = <T>(rows: readonly T[], of: (row: T) => number) => rows.reduce((n, r) => n + of(r), 0)
 
 export async function recheckJson(tx: OrgTx, recheck: RecheckRow, viewer: RecheckViewer): Promise<FeatureRecheck> {
@@ -125,7 +127,9 @@ export async function recheckJson(tx: OrgTx, recheck: RecheckRow, viewer: Rechec
   const suggestions = await suggestionsOf(tx, items.flatMap((i) => i.findings.flatMap((f) => f.suggestionId ?? [])))
   const accepted: Decided = (id) => suggestions.get(id) === 'accepted'
   const waiting = await waitingSources(tx, items.flatMap((i) => sourcesToTake(i, accepted)))
-  const names = await peopleOf(tx, [recheck.createdBy, recheck.startedBy, ...items.flatMap((i) => i.findings.flatMap((f) => f.asked))])
+  const asked = items.flatMap((i) => i.findings.flatMap((f) => f.asked))
+  const names = await peopleOf(tx, [recheck.createdBy, recheck.startedBy, ...asked])
+  const saidOf = await saidOfChanges(tx, items.map((i) => i.documentId), [...new Set(asked)])
   const person = (id: string | null) => {
     const p = names(id)
     return p ? { id: p.id, name: p.name?.slice(0, 200) ?? null } : null
@@ -145,9 +149,10 @@ export async function recheckJson(tx: OrgTx, recheck: RecheckRow, viewer: Rechec
         state: i.state,
         error: i.error,
         jobId: i.agentJobId,
-        findings: i.findings.map(({ verdict, ref, before, after, why, suggestionId, asked }): RecheckFinding => {
+        findings: i.findings.map((finding): RecheckFinding => {
+          const { verdict, ref, before, after, why, suggestionId } = finding
           const status = suggestionId === null ? undefined : suggestions.get(suggestionId)
-          return { verdict, ref, before, after, why, suggestion: status ? { id: suggestionId!, status } : null, asked: asked.flatMap((id) => person(id) ?? []) }
+          return { verdict, ref, before, after, why, suggestion: status ? { id: suggestionId!, status } : null, asked: finding.asked.flatMap((id) => askedJson(person(id), saidOf(i.documentId, finding, id))) }
         }),
         right: i.rights.rules,
         rightWaiting: sourcesToTake(i, accepted).filter((s) => waiting.has(s.sourceId)).length,

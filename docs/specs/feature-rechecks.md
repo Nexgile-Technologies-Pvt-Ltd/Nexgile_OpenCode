@@ -80,7 +80,8 @@ after the features it works on; what waits goes on with another press.
 A rule somebody [confirmed](rule-evidence.md#read-concluded-or-confirmed) is changed by a person only. The suggestion says
 who confirmed which words and when, and the rule stays confirmed while it waits. It also goes to the queue of the
 person who confirmed it, on the page [Rules to check](rule-checks.md#when-the-software-has-changed): both wordings beside
-each other, "The software has changed. Which is right now?"
+each other, "The software has changed. Which is right now?" The page of what changed says of each person whether they are
+still asked, or what they answered.
 
 ### The rules are right as they are
 
