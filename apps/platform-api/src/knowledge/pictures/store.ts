@@ -11,11 +11,11 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_DESCRIPTION_MAX_CHARS, type KnowledgePicture } from '@nexgile/platform-client'
-import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import { PICTURE_KEY, type FilePicture } from '../convert/pictures.ts'
 import { changeAuditActor, type KnowledgeActor } from '../files.ts'
+import { secretInTyped } from '../hide-secrets.ts'
 import { enforceText } from '../personal-data/texts.ts'
 import { enqueuePictures } from '../queue.ts'
 import { textChanged } from '../trust/read.ts'
@@ -107,7 +107,7 @@ export async function listPictures(tx: OrgTx, file: PictureFile, opts: { proposa
  */
 export async function checkedDescription(tx: OrgTx, text: string): Promise<string> {
   const written = text.replace(/\u0000/g, '').trim()
-  const found = findSecretsInContent(written)[0]
+  const found = secretInTyped(written)
   if (found) throw new ApiError('secret_in_description', undefined, { details: { rule: found.rule } })
   return enforceText(tx, written, KNOWLEDGE_DESCRIPTION_MAX_CHARS)
 }

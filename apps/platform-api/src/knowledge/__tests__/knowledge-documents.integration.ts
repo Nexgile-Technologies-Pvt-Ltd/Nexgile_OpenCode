@@ -667,6 +667,13 @@ describe('the secret check', () => {
     await until(async () => (await queuedIndexJobs(made.id)) > 0, 'the indexing job of the clean text')
     expect(await runJobs(made.id)).toEqual(['ready'])
     expect(await found(P.viewer, `${teal} service`)).toEqual([made.id])
+    // a password next to its name is hidden in a file, and refused here like the rest
+    await nextBucket()
+    await writeNote(docId, `${clean}\n- Password: Hunter22-Coral!x\n`, P.admin)
+    await until(async () => (await queuedIndexJobs(made.id)) > 0, 'the indexing job of the password')
+    expect(await runJobs(made.id)).toEqual(['refused'])
+    expect((await app.call(P.viewer, 'GET', file(made.id))).body.file.refused).toEqual({ rule: 'secret.named-password', line: 5 })
+    expect(await found(P.viewer, `${teal} service`)).toEqual([])
   })
 })
 

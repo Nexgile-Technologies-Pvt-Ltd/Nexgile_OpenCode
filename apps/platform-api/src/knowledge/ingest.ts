@@ -68,7 +68,7 @@ import { CannotHide, ExtractError, type ExtractFailure, type ExtractResult, type
 import { lockKnowledge } from './files.ts'
 import { hiddenOfPages, IMAGE_PAGE, ownPages, recognisedText, reportOfPages, textOfPages, textsOfPages, wordsOf, type OwnPage } from './file-pages.ts'
 import type { HiddenLines } from './hidden-lines.ts'
-import { findingOf, hideInFile, keptPart, recordHidden, refusesSecretFiles, secretIn, SecretsRefused, tooManyHidden } from './hide-secrets.ts'
+import { findingOf, hideInFile, keptPart, recordHidden, refusesSecretFiles, secretIn, secretInTyped, SecretsRefused, tooManyHidden } from './hide-secrets.ts'
 import { humanBytes, imageInfo, type ImageInfo } from './image-info.ts'
 import { takeContents } from './labels/contents.ts'
 import { mustNotBeHere, storeInsideLabels } from './labels/found.ts'
@@ -844,7 +844,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
           const [now] = await tx.named('knowledge.ingest.image_text')<{ name: string; description: string | null }>`
             select name, description from knowledge_files where id = ${fileId} and org_id = ${orgId}`
           const { text, report } = await withPages(tx, d.scans, { fileId, version, contentType: row!.contentType }, { own: imageText(checked, now?.name ?? row!.name, now?.description ?? null), report: [], pages: IMAGE_PAGE })
-          const secret = secretIn(text)
+          const secret = secretInTyped(text)
           if (secret) {
             await refuseForSecret(tx, d.auditSink, { fileId, version }, secret, INGEST_JOB)
             return { status: 'refused' as const, chars: text.length, chunks: 0, rule: secret.rule, line: secret.line }

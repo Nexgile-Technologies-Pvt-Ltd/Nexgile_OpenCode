@@ -28,7 +28,6 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_NOTE_TITLE_MAX_CHARS, type KnowledgeNoteDocument, type SpecsAction } from '@nexgile/platform-client'
 import { KNOWLEDGE_DOCUMENT_MAX_BYTES } from '@nexgile/spec-editor'
-import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { findPersonalData } from '@nexgile/shared/personal-data'
 import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
@@ -44,6 +43,7 @@ import { forgetOwnWords } from './own-words.ts'
 import { knowledgeActionsIn, knowledgeFileScope } from './authz.ts'
 import { ExtractError } from './extractor.ts'
 import { fileJson, findFile } from './files.ts'
+import { secretInTyped } from './hide-secrets.ts'
 import { readAll, storeText, SWITCH_OFF_WAIT_MS } from './ingest.ts'
 import { countsOf, judgePersonalData, lookedFor, parseDecision, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 import { PERSONAL_DATA_RULE, setPersonalData } from './personal-data/store.ts'
@@ -293,9 +293,9 @@ export function createDocumentIndexHandler(deps: DocumentIndexDeps | (() => Docu
         const row = rows[0]
         if (!row) return { status: 'skipped', chunks: 0 }
         const markdown = row.markdown.replace(/\u0000/g, '')
-        const first = findSecretsInContent(markdown)[0]
+        const first = secretInTyped(markdown)
         if (first) {
-          const line = first.line ?? 0
+          const { line } = first
           const reason = `${first.rule}:${line}`
           await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${orgId}`
           await forgetCopies(tx, fileId)

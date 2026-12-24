@@ -376,6 +376,7 @@ describe('describing pictures', () => {
     const [one] = (await list(P.editor, fileId)).pictures
     expect(one!.description).toBeNull()
     expect(await w.call(P.editor, 'PUT', `${pictures(fileId)}/${one!.key}`, { text: `The key is ${credential}` })).toMatchObject({ status: 422, body: { error: { code: 'secret_in_description' } } })
+    expect(await w.call(P.editor, 'PUT', `${pictures(fileId)}/${one!.key}`, { text: 'A label on the till.\nPassword: Hunter22-Coral!x' })).toMatchObject({ status: 422, body: { error: { code: 'secret_in_description' } } })
     // what the organisation does with personal data holds for these words too
     await w.t.admin`update organizations set settings = jsonb_set(settings, '{specs,personalData}', '{"email":"refuse"}') where id = ${A}`
     expect(await w.call(P.editor, 'PUT', `${pictures(fileId)}/${one!.key}`, { text: `Write to ${kept('mira.holt@web-post.de')}` })).toMatchObject({ status: 422, body: { error: { code: 'personal_data_refused' } } })

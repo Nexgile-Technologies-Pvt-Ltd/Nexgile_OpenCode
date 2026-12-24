@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { HIDDEN_SECRET_LINE } from '@nexgile/shared/artifacts/secret-patterns'
 import { hiddenOfPages, ownPages, reportOfPages, type KnowledgePage } from '../file-pages.ts'
 import { hiddenNote, parseHiddenLines } from '../hidden-lines.ts'
-import { hideInFile, hideInText, keptPart, secretIn, tooManyHidden } from '../hide-secrets.ts'
+import { hideInFile, hideInText, keptPart, secretIn, secretInTyped, tooManyHidden } from '../hide-secrets.ts'
 import type { ExtractResult } from '../extractor.ts'
 import { leftOutNote, parseFilePart, resultOf, wholeFile, type FilePart } from '../file-parts.ts'
 
@@ -18,6 +18,15 @@ const judged = (lines: string[], whole = true) => {
   const { text, hidden } = hideInText(lines.join('\n'))
   return tooManyHidden(text, hidden, whole)
 }
+
+describe('secretInTyped', () => {
+  // a person can take it out, so what is only hidden in a file is refused in a note, a description and a corrected page
+  test('a password next to its name counts, not only what has the shape of a key', () => {
+    expect(secretInTyped(`One\nThe key is ${AWS}`)).toMatchObject({ line: 2 })
+    expect(secretInTyped('- item two\n- Password: Hunter22-Coral!x')).toEqual({ rule: 'secret.named-password', line: 2 })
+    expect(secretInTyped('The password has at least 12 characters.\nPassword: ask the shift lead')).toBeNull()
+  })
+})
 
 describe('hideInFile', () => {
   test('a file without a secret is the same object, without a note', () => {

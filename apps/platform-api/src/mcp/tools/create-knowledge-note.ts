@@ -15,10 +15,10 @@
  * `specs.coding_agent_writes`, `specs.knowledge` or `specs.knowledge_documents` is off.
  */
 import type { PersonalDataPolicy } from '@nexgile/platform-client'
-import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { findPersonalData } from '@nexgile/shared/personal-data'
 import { ApiError } from '../../http/errors.ts'
 import { createNote, type KnowledgeContext } from '../../knowledge/files.ts'
+import { secretInTyped } from '../../knowledge/hide-secrets.ts'
 import { countsOf, lookedFor, personalDataOn, personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import { mayManageKnowledge, suggestSections } from '../../specs/agent-chat/proposals.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -39,7 +39,7 @@ export function requireKnowledgeDocuments(deps: McpToolDeps, ctx: McpToolContext
 
 /** `secret_found` for text that looks like it holds a credential (the rule, never the text). */
 export function refuseSecrets(text: string): void {
-  const first = findSecretsInContent(text)[0]
+  const first = secretInTyped(text)
   if (first) throw new McpToolFailure('secret_found', 'The text looks like it holds a credential, so nothing was saved: write where the credential is kept instead.', { rule: first.rule })
 }
 

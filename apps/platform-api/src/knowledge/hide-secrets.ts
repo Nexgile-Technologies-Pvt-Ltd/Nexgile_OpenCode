@@ -13,7 +13,7 @@
  * What a person types (a note, a description, the text of a scanned page) is not hidden but refused: they can take it out.
  */
 import type { OrgTx } from '@nexgile/db'
-import { findSecretsInContent, maskSecretLines, type HiddenPlace } from '@nexgile/shared/artifacts/secret-check'
+import { findSecretsInContent, maskSecretLines, NAMED_PASSWORD, namedPasswordLines, type HiddenPlace } from '@nexgile/shared/artifacts/secret-check'
 import { HIDDEN_SECRET_LINE } from '@nexgile/shared/artifacts/secret-patterns'
 import type { AuditSink } from '../audit/sink.ts'
 import { PICTURE_WORDS, pictureWords } from './convert/pictures.ts'
@@ -44,6 +44,15 @@ const linesOf = ({ rules, from, to }: HiddenPlace): HiddenLines => ({ rules, lin
 export function secretIn(text: string): SecretFinding | null {
   const found = findSecretsInContent(text)[0]
   return found ? { rule: found.rule, line: found.line ?? 0 } : null
+}
+
+/**
+ * The first secret of a text that a person or an agent writes here (a note, a description, the text of a scanned page), a
+ * password next to its name too: a file's line with one is hidden, but these words are refused, and must be as strict.
+ */
+export function secretInTyped(text: string): SecretFinding | null {
+  const [line] = namedPasswordLines(text.split('\n'))
+  return secretIn(text) ?? (line === undefined ? null : { rule: NAMED_PASSWORD.id, line })
 }
 
 /** A text with its secrets hidden; `refuse` when the check still finds one in it. */

@@ -15,13 +15,13 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_PAGE_TEXT_MAX_CHARS, type KnowledgeScan, type KnowledgeScanBody, type KnowledgeScans, type KnowledgeScanText } from '@nexgile/platform-client'
-import { findSecretsInContent, NAMED_PASSWORD, namedPasswordLines } from '@nexgile/shared/artifacts/secret-check'
 import { findPersonalData } from '@nexgile/shared/personal-data'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import { ExtractError } from './extractor.ts'
 import { isUnsure, recognisedText, wordsOf, type KnowledgePage } from './file-pages.ts'
 import { changeAuditActor, requireFile, type FileRow } from './files.ts'
+import { secretInTyped } from './hide-secrets.ts'
 import { checkImage, isUnsettled, type IngestDeps } from './ingest.ts'
 import { isKnowledgeImageType } from './limits.ts'
 import { OriginalAway, readOriginal, type VersionAt } from './originals.ts'
@@ -83,9 +83,8 @@ export async function readScan(tx: OrgTx, fileId: string, page: number): Promise
  */
 async function checkedText(tx: OrgTx, text: string): Promise<string> {
   const written = text.replace(/\u0000/g, '').replace(/\r\n?/g, '\n').trim()
-  const found = findSecretsInContent(written)[0]
-  const rule = found?.rule ?? (namedPasswordLines(written.split('\n')).length > 0 ? NAMED_PASSWORD.id : undefined)
-  if (rule) throw new ApiError('secret_in_page', undefined, { details: { rule } })
+  const found = secretInTyped(written)
+  if (found) throw new ApiError('secret_in_page', undefined, { details: { rule: found.rule } })
   return enforceText(tx, written, KNOWLEDGE_PAGE_TEXT_MAX_CHARS)
 }
 
