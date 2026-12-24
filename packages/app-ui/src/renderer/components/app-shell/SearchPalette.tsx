@@ -20,7 +20,7 @@
 import { searchItems } from '@nexgile/shared/search'
 import * as React from "react"
 import { useTranslation } from "react-i18next"
-import { Clock, CodeXml, CornerDownLeft, MessageCircle, MessageCirclePlus, MoreHorizontal, PanelsTopLeft, Search, X } from "lucide-react"
+import { Clock, CodeXml, CornerDownLeft, MessageCircle, MessageCirclePlus, TextSearch, MoreHorizontal, PanelsTopLeft, Search, X } from "lucide-react"
 import { ProjectIcon } from '@/components/projects/ProjectIcon'
 import { cn } from "@/lib/utils"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -55,7 +55,7 @@ type PaletteItem =
   | { kind: "page"; key: string; title: string; ts: number; page: LoadedPage }
   | { kind: "artifact"; key: string; title: string; ts: number; artifact: ArtifactConfig; projectName?: string }
   | { kind: "scheduled"; key: string; title: string; ts: number; automation: AutomationListItem }
-  | { kind: "action"; key: string; title: string; ts: number }
+  | { kind: "action"; key: string; title: string; ts: number; searchInside?: boolean }
 
 interface PaletteSection {
   id: string
@@ -82,9 +82,13 @@ interface SearchPaletteProps {
   onOpenAutomation: (automationId: string) => void
   /** New session, optionally with a draft */
   onNewSession: (draft?: string) => void
+  /** Finds the query in the messages of the sessions: the palette itself matches names only */
+  onSearchInsideSessions: (query: string) => void
   sessionActions: HistorySessionActions
 }
 
+/** The session list searches from this many characters on */
+const INSIDE_SEARCH_MIN_LENGTH = 2
 const RECENTS_LIMIT_ALL = 8
 const LIST_LIMIT = 50
 
@@ -119,6 +123,7 @@ function SearchPaletteBody({
   onOpenArtifact,
   onOpenAutomation,
   onNewSession,
+  onSearchInsideSessions,
   sessionActions,
 }: SearchPaletteProps) {
   const { t } = useTranslation()
@@ -224,7 +229,11 @@ function SearchPaletteBody({
     const matches = all.filter(i => !isPinned(i)).slice(0, LIST_LIMIT)
     if (matches.length > 0) out.push({ id: "results", title: t("searchPalette.results"), items: matches })
     if (sessionTab) {
-      out.push({ id: "actions", title: t("searchPalette.actions"), items: [{ kind: "action", key: "action:compose", title: t("searchPalette.composeWith", { query: trimmed }), ts: 0 }] })
+      const actions: PaletteItem[] = [{ kind: "action", key: "action:compose", title: t("searchPalette.composeWith", { query: trimmed }), ts: 0 }]
+      if (trimmed.length >= INSIDE_SEARCH_MIN_LENGTH) {
+        actions.push({ kind: "action", key: "action:inside", title: t("searchPalette.searchInside", { query: trimmed }), ts: 0, searchInside: true })
+      }
+      out.push({ id: "actions", title: t("searchPalette.actions"), items: actions })
     }
     return out
   }, [items, inTab, trimmed, tab, sessionTab, t])
@@ -249,7 +258,10 @@ function SearchPaletteBody({
       case "page": onOpenPage(item.page.config.slug); break
       case "artifact": onOpenArtifact(item.artifact.id, beside); break
       case "scheduled": onOpenAutomation(item.automation.id); break
-      case "action": onNewSession(trimmed || undefined); break
+      case "action":
+        if (item.searchInside) onSearchInsideSessions(trimmed)
+        else onNewSession(trimmed || undefined)
+        break
     }
   }
 
@@ -534,6 +546,6 @@ function ItemIcon({ item }: { item: PaletteItem }) {
     case "scheduled":
       return <Clock className="size-[18px]" />
     case "action":
-      return <MessageCirclePlus className="size-[18px]" />
+      return item.searchInside ? <TextSearch className="size-[18px]" /> : <MessageCirclePlus className="size-[18px]" />
   }
 }

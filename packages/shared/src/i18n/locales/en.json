@@ -4812,6 +4812,7 @@
   "searchPalette.paused": "Paused",
   "searchPalette.placeholder": "Search",
   "searchPalette.results": "Results",
+  "searchPalette.searchInside": "Search inside sessions: {{query}}",
   "searchPalette.tabAll": "All",
   "searchPalette.tabCode": "Code",
   "searchPalette.tabSessions": "Sessions",

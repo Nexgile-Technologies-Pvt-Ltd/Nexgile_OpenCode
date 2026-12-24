@@ -776,10 +776,21 @@ function AppShellContent({
     return navState.navigator
   }, [navState])
 
+  // A search that has to survive its own way to the session list (the palette's "Search inside sessions")
+  const searchAfterNavigationRef = React.useRef<string | null>(null)
   React.useEffect(() => {
-    setSearchActive(false)
-    setSearchQuery('')
+    const query = searchAfterNavigationRef.current
+    searchAfterNavigationRef.current = null
+    setSearchActive(query !== null)
+    setSearchQuery(query ?? '')
   }, [navFilterKey])
+  const searchInsideSessions = (query: string) => {
+    if (navFilterKey !== 'chats:allSessions:') searchAfterNavigationRef.current = query
+    setAllSessionsListOpen(true)
+    setSearchQuery(query)
+    setSearchActive(true)
+    navigate(routes.view.allSessions(isAutoCompact ? undefined : effectiveSessionId ?? undefined))
+  }
 
   // Cmd+F to activate search
   // ⌘K / Ctrl+K: the search palette (sessions, projects, pages, scheduled automations)
@@ -3554,6 +3565,7 @@ function AppShellContent({
         onOpenArtifact={(artifactId, beside) => (beside ? openArtifactBeside({ id: artifactId }) : navigate(routes.view.artifacts(artifactId)))}
         onOpenAutomation={(automationId) => navigate(routes.view.automations({ automationId, type: 'scheduled' }))}
         onNewSession={(draft) => focusNewChat(navigate(routes.action.newSession(draft ? { input: draft } : undefined)))}
+        onSearchInsideSessions={searchInsideSessions}
         sessionActions={historyActions}
       />
 
