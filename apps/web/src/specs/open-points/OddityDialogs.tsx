@@ -9,6 +9,7 @@
  * and the files can change here: what was decided about is opened again first.
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, OPEN_POINT_LIMITS, type CreateOpenPointBody, type OpenPoint, type OpenPointCodeBody } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -42,12 +43,11 @@ interface OddityTexts {
   note: string
   reliedOnBy: string
 }
-/** What is wrong with each text, in the reader's words. */
-function useTextFaults({ title, note, reliedOnBy }: OddityTexts): Record<keyof OddityTexts, string | null> {
-  const { t } = useTranslation()
+/** What is wrong with each text, in the reader's words: what a rule that looks wrong asks is not "what the product does". */
+export function textFaults({ title, note, reliedOnBy }: OddityTexts, oddity: boolean, t: TFunction): Record<keyof OddityTexts, string | null> {
   const long = (text: string, max: number) => (tooLong(text, max) ? t('specs.sources.add.tooLong', { max }) : null)
   return {
-    title: title.trim() === '' ? t('specs.oddities.add.titleMissing') : long(title, L.titleChars),
+    title: title.trim() === '' ? t(oddity ? 'specs.oddities.add.titleMissing' : 'specs.openPoints.add.titleMissing') : long(title, L.titleChars),
     note: long(note, L.noteChars),
     reliedOnBy: long(reliedOnBy, L.reliedOnByChars),
   }
@@ -90,7 +90,7 @@ export function AddOddityDialog({ client, at, projectId, members, specs, me, rig
     }
   }, [])
   const submitter = useMemo(() => new Submitter((body: CreateOpenPointBody, idempotencyKey) => client.call('specs.openPoints.create', { params: { orgId: at.orgId, projectId }, body }, { idempotencyKey }), createIdempotencyKey), [at.orgId, client, projectId])
-  const faults = useTextFaults(texts)
+  const faults = textFaults(texts, true, t)
   const dueOver = dueOn !== '' && dueOn < today(Date.now())
   const change = (next: Partial<OddityTexts>) => {
     setProblem(null)
@@ -196,7 +196,7 @@ export function EditOddityDialog({ point, client, at, projectId, onClose, onSend
   const oddity = point.kind === 'oddity'
   /** Its words can change until it is decided. */
   const words = point.state === 'open' || point.state === 'proposed'
-  const found = useTextFaults(texts)
+  const found = textFaults(texts, oddity, t)
   const faults = words ? found : { ...found, title: null, note: null }
   const change = (next: Partial<OddityTexts>) => setTexts((now) => ({ ...now, ...next }))
   return (

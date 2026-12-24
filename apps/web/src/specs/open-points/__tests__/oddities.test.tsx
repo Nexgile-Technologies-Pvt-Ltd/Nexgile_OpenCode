@@ -8,6 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { CreateOpenPointBody, ListOpenPointsQuery, OPEN_POINT_LIMITS, OpenPoint, UpdateOpenPointBody, type OpenPointBug, type OpenPointCode, type OpenPointEvent, type RuleFixStage } from '@nexgile/platform-client'
 import { ALLOWED, en, render, textOf } from '../../__tests__/fixtures'
 import { eventWords, hasVerdict, kindsOf, mayChangeAfter, NO_FILTERS, pointFiltersOf, pointFiltersSearch, pointListQuery, pointProblem, pointRights, statesOf, withKind } from '../model'
+import { textFaults } from '../OddityDialogs'
 import { OddityCode, ReliedOnBy, TestOfPoint, untilKey, UntilText } from '../oddity-parts'
 import { PointView, type PointViewProps } from '../OpenPointPage'
 import { PointFiltersBar, PointsSection } from '../OpenPointsPage'
@@ -257,4 +258,11 @@ describe('words', () => {
     expect(mayChangeAfter(editor, kept())).toBe(true)
     for (const [rights, p] of [[commenter, kept()], [editor, point()], [editor, point({ state: 'dismissed' })], [editor, point({ kind: 'contradiction', state: 'decided' })]] as const) expect(mayChangeAfter(rights, p)).toBe(false)
   })
+})
+
+test('the edit form of a rule that looks wrong asks for what is not settled, not for what the product does', () => {
+  const blank = { title: ' ', note: '', reliedOnBy: '' }
+  expect(textFaults(blank, true, t as never)).toEqual({ title: en('specs.oddities.add.titleMissing'), note: null, reliedOnBy: null })
+  expect(textFaults(blank, false, t as never)).toEqual({ title: en('specs.openPoints.add.titleMissing'), note: null, reliedOnBy: null })
+  expect(textFaults({ title: 'x'.repeat(OPEN_POINT_LIMITS.titleChars + 1), note: '', reliedOnBy: '' }, false, t as never).title).toBe(en('specs.sources.add.tooLong', { max: OPEN_POINT_LIMITS.titleChars }))
 })
