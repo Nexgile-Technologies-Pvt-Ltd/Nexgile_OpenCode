@@ -367,6 +367,17 @@ describe('refusals', () => {
     expect(m.repository.pullRequests).toEqual([])
   })
 
+  test('a repository that was deleted at Azure DevOps is said to be gone, for an export and an import, and not to have no branch', async () => {
+    const m = await newProject()
+    const branch = await refused(m, { baseBranch: 'release/9' })
+    expect([branch.code, branch.details]).toEqual(['not_found', { reason: 'base_branch_not_found', branch: 'release/9' }])
+    m.organisation.removeRepository(AZURE_PROJECT, AZURE_REPOSITORY)
+    const gone = await refused(m)
+    expect([gone.code, gone.details]).toEqual(['conflict', { reason: 'repository_not_there', provider: 'azure_devops', hostStatus: 404 }])
+    const looked = await call(app, P.owner, 'POST', `/spec-projects/${m.projectId}/imports`, { repositoryId: m.repositoryId })
+    expect([looked.status, looked.body.error.details.reason]).toEqual([409, 'repository_not_there'])
+  })
+
   test('Azure DevOps is down or limits calls while the export runs: the job tries again, and one pull request comes out of it', async () => {
     const m = await newProject()
     const { exportId } = await start(m)

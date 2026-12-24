@@ -332,11 +332,21 @@ export class AzureDevOpsHostClient implements GitHostClient {
 
   // ── branches, commits and files ──────────────────────────────────────────
 
+  /** The id of the repository's project; throws when the repository is not there. */
+  private async projectOf(): Promise<string> {
+    const project = text(obj((await this.find('repositories.get', ''))?.project).id)
+    if (!project) throw new AzureHostRequestError('repositories.get', 404, 'The repository is not there, or the connection may not see it.', false)
+    return project
+  }
+
+  async assertReadable(_repo: RepoRef): Promise<void> {
+    await this.projectOf()
+  }
+
   /** Refuses before anything is written, with the first permission that is missing. Azure DevOps does not tell every identity: then the first write says. */
   async assertCanWrite(_repo: RepoRef): Promise<void> {
     const { repositoryId } = await this.connection()
-    const project = text(obj((await this.find('repositories.get', ''))?.project).id)
-    if (!project) throw new AzureHostRequestError('repositories.get', 404, 'The repository is not there, or the connection may not see it.', false)
+    const project = await this.projectOf()
     let res: SafeResponse
     try {
       const token = `repoV2/${project}/${repositoryId}`
