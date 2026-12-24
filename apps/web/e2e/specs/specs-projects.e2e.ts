@@ -553,6 +553,13 @@ test('Repositories: before a GitHub installation the empty state links to Git se
   await expect(page.getByText(en('specs.project.repositories.connected', { name: helloWorld.fullName }))).toBeVisible()
   await expect(page.locator('[data-settings-table="project-repositories"] [data-repository-name]')).toHaveText([helloWorld.fullName])
   await expectNoSeriousViolations(page)
+  // on a phone each folder reads on one line, below the name
+  const wide = page.viewportSize()!
+  await page.setViewportSize({ width: 390, height: 844 })
+  const folders = page.locator('[data-repository-folders]:visible')
+  await expect(folders).toHaveCount(1)
+  expect((await folders.boundingBox())!.height, 'two folders, one line each').toBeLessThan(60)
+  await page.setViewportSize(wide)
 
   // New spec offers the connected repository
   await page.goto(specsPaths.project(team.orgSlug, 'RP'))

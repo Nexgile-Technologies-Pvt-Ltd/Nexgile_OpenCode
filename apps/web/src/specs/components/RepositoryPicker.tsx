@@ -177,6 +177,13 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
     return stop && <span className="text-destructive" data-relay-problem={relay?.problem}>{t(stop.key, stop.values)}</span>
   }
 
+  const folders = (r: SpecProjectRepository, className: string) => (
+    <div className={`flex-col font-mono text-label-sm ${className}`} data-repository-folders="">
+      <span className="break-all">{t('specs.project.repositories.specsFolderShort', { folder: r.specsRoot })}</span>
+      <span className="break-all">{t('specs.project.repositories.steeringFolderShort', { folder: r.steeringRoot })}</span>
+    </div>
+  )
+
   const columns: SettingsColumn<SpecProjectRepository>[] = [
     {
       key: 'name',
@@ -191,18 +198,16 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
               {t(r.agentReads === 'kept_open' ? 'specs.project.repositories.keptOpen' : opensOthers ? 'specs.project.repositories.whenNeeded' : 'specs.project.repositories.notReadNow')}
             </span>
           )}
+          {/* on a phone the folders stand under the name: a column of their own broke them after every few letters */}
+          {folders(r, 'flex md:hidden')}
         </div>
       ),
     },
     {
       key: 'folders',
       header: t('specs.project.repositories.columnFolders'),
-      cell: r => (
-        <div className="flex flex-col font-mono text-label-sm">
-          <span className="break-all">{t('specs.project.repositories.specsFolderShort', { folder: r.specsRoot })}</span>
-          <span className="break-all">{t('specs.project.repositories.steeringFolderShort', { folder: r.steeringRoot })}</span>
-        </div>
-      ),
+      wideOnly: true,
+      cell: r => folders(r, 'flex'),
     },
     {
       key: 'actions',
