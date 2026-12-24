@@ -91,4 +91,18 @@ describe('debug store', () => {
     expect(debugStore.resolveLaunch('/w', '/w/src/main.mjs')).toMatchObject({ name: 'Current', program: '/w/src/main.mjs', args: ['--x'] })
     debugStore.selectConfig(null)
   })
+
+  it('starts the chosen configuration as launch.json has it now, and keeps the list when a read gets no answer (#1244)', async () => {
+    const debug = (window as unknown as { electronAPI: { debug: Record<string, unknown> } }).electronAPI.debug
+    debug.launchConfigs = async () => ({ configs: [{ name: 'Price', type: 'node', program: '/w/price.js', args: ['old'] }], skipped: ['Catalog'] })
+    await debugStore.loadLaunchConfigs('/w')
+    debugStore.selectConfig('Price')
+    expect(debugStore.getLaunchConfigs('/w').skipped).toEqual(['Catalog'])
+    debug.launchConfigs = async () => ({ configs: [{ name: 'Price', type: 'node', program: '/w/price.js', args: ['new'] }] })
+    expect(await debugStore.launchNow('/w', null)).toMatchObject({ args: ['new'] })
+    debug.launchConfigs = async () => { throw new Error('connection lost') }
+    await debugStore.loadLaunchConfigs('/w')
+    expect(debugStore.getLaunchConfigs('/w').configs).toHaveLength(1)
+    debugStore.selectConfig(null)
+  })
 })

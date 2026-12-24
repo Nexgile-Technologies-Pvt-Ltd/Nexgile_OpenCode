@@ -430,12 +430,12 @@ export default function DebugView({ root, sessionId }: DebugViewProps) {
   const activeTab = getActiveTab(workbench)
   const activeFile = activeTab?.kind === 'file' ? activeTab.path ?? null : null
 
+  // Again with every file that comes to the front, and before the list opens: launch.json may have been written meanwhile
+  const readConfigs = React.useCallback(() => { void store.loadLaunchConfigs(root) }, [store, root])
   React.useEffect(() => {
     store.ensureListening()
-    void store.loadLaunchConfigs(root)
-  }, [store, root])
-
-  const reloadConfigs = () => { void store.loadLaunchConfigs(root) }
+    readConfigs()
+  }, [store, readConfigs, activeFile])
 
   const state = store.getState(debugKey)
   const status = state?.status ?? null
@@ -473,8 +473,8 @@ export default function DebugView({ root, sessionId }: DebugViewProps) {
           value={selected}
           onChange={(e) => store.selectConfig(e.target.value || null)}
           // The agent, or anybody, may have written launch.json since the panel opened
-          onPointerEnter={reloadConfigs}
-          onFocus={reloadConfigs}
+          onPointerEnter={readConfigs}
+          onFocus={readConfigs}
           className="h-7 w-full rounded-md border border-subtle bg-background px-1.5 text-label text-foreground"
         >
           <option value={CURRENT_FILE}>
@@ -483,7 +483,7 @@ export default function DebugView({ root, sessionId }: DebugViewProps) {
           {configs.map(config => <option key={config.name} value={config.name}>{config.name}</option>)}
         </select>
         {configError && <p className="text-label-sm text-warning">{configError}</p>}
-        {skipped && <p className="text-label-sm text-tertiary">{t('debug.skippedConfigs', { names: skipped.join(', ') })}</p>}
+        {skipped && <p className="text-label-sm text-tertiary [overflow-wrap:anywhere]">{t('debug.skippedConfigs', { names: skipped.join(', ') })}</p>}
         {!active && (
           <Button
             size="sm"

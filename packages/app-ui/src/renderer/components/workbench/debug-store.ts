@@ -109,7 +109,7 @@ class DebugStore {
     try {
       this.launchConfigs.set(root, await window.electronAPI.debug.launchConfigs(root))
     } catch {
-      this.launchConfigs.set(root, { configs: [] })
+      return // no answer: what was read before stays
     }
     this.emit()
   }
@@ -132,6 +132,12 @@ class DebugStore {
       return resolved.program ? resolved : null
     }
     return activeFile ? runCurrentFileConfig(activeFile) : null
+  }
+
+  /** The same with launch.json as it is now: it may have changed since the list was read. */
+  async launchNow(root: string | null, activeFile: string | null): Promise<DebugLaunchConfig | null> {
+    if (this.selectedConfig) await this.loadLaunchConfigs(root)
+    return this.resolveLaunch(root, activeFile)
   }
 
   // ─── Session state ──────────────────────────────────────────────
