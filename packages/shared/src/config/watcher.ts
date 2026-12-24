@@ -910,7 +910,7 @@ export class ConfigWatcher {
       this.knownSkills.clear();
 
       for (const slug of removed) {
-        this.callbacks.onSkillChange?.(slug, null);
+        this.notifySkillChange(slug, null);
       }
 
       this.callbacks.onSkillsListChange?.([]);
@@ -936,7 +936,7 @@ export class ConfigWatcher {
 
           const skill = loadSkill(this.workspaceDir, folder);
           if (skill) {
-            this.callbacks.onSkillChange?.(folder, skill);
+            this.notifySkillChange(folder, skill);
           }
         }
       }
@@ -946,7 +946,7 @@ export class ConfigWatcher {
         if (!currentFolders.has(folder)) {
           debug('[ConfigWatcher] Removed skill folder:', folder);
           this.knownSkills.delete(folder);
-          this.callbacks.onSkillChange?.(folder, null);
+          this.notifySkillChange(folder, null);
         }
       }
 
@@ -973,6 +973,15 @@ export class ConfigWatcher {
   }
 
   /**
+   * Tell of one skill that was added, changed or removed. The lists of skills kept in memory go
+   * first: whoever hears of the change reads the list again and must not get the old text.
+   */
+  private notifySkillChange(slug: string, skill: LoadedSkill | null): void {
+    invalidateSkillsCache();
+    this.callbacks.onSkillChange?.(slug, skill);
+  }
+
+  /**
    * Handle skill SKILL.md or icon change.
    * If the skill has an icon URL in metadata but no local icon file,
    * downloads the icon and emits another change event after completion.
@@ -981,7 +990,7 @@ export class ConfigWatcher {
     debug('[ConfigWatcher] Skill changed:', slug);
 
     const skill = loadSkill(this.workspaceDir, slug);
-    this.callbacks.onSkillChange?.(slug, skill);
+    this.notifySkillChange(slug, skill);
 
     // Check if we need to download an icon from URL
     // This happens when SKILL.md has icon: "https://..." but no local icon.* file exists
@@ -995,7 +1004,7 @@ export class ConfigWatcher {
             // Reload the skill with the new icon and emit another change
             const updatedSkill = loadSkill(this.workspaceDir, slug);
             debug('[ConfigWatcher] Icon downloaded, emitting updated skill:', slug);
-            this.callbacks.onSkillChange?.(slug, updatedSkill);
+            this.notifySkillChange(slug, updatedSkill);
           }
         })
         .catch((error) => {

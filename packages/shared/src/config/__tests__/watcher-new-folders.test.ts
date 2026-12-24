@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { loadAllSkills } from '../../skills/storage.ts'
 import type { LoadedSkill } from '../../skills/types.ts'
 import { ConfigWatcher } from '../watcher.ts'
 
@@ -72,6 +73,24 @@ describe('ConfigWatcher: folders created after the watch started', () => {
     rmSync(join(dir, 'skills', 'one'), { recursive: true })
     await until(() => skillEvents.find(e => e.slug === 'one' && e.skill === null), 'skill one removed')
     await until(() => !watcher._followedFoldersForTests().includes('skills/one'), 'skills/one no longer followed')
+  })
+
+  it('an edited SKILL.md is in the list of skills that is read when the edit is told', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'watch-edited-skill-'))
+    mkdirSync(join(dir, 'skills', 'depot-words'), { recursive: true })
+    writeFileSync(join(dir, 'skills', 'depot-words', 'SKILL.md'), skillMd('depot-words', 'Before'))
+    const description = () => loadAllSkills(dir).find(skill => skill.slug === 'depot-words')?.metadata.description
+    // The list is kept in memory from here on
+    expect(description()).toBe('Before')
+
+    // What the session manager does: it reads the whole list again and sends it to the screens
+    const told: Array<string | undefined> = []
+    watcher = new ConfigWatcher(dir, { onSkillChange: () => told.push(description()) })
+    watcher.start()
+    await Bun.sleep(50)
+    writeFileSync(join(dir, 'skills', 'depot-words', 'SKILL.md'), skillMd('depot-words', 'After'))
+    await until(() => told.length > 0, 'the edit')
+    expect(told.at(-1)).toBe('After')
   })
 
   it('does not follow session folders, and stops following on stop()', async () => {
