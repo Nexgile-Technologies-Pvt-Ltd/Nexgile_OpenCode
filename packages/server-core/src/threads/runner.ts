@@ -3831,8 +3831,9 @@ export class ThreadRunner {
 
   /**
    * THR-19: copies the files a thread's report delivered into the project's Library, with its id
-   * and title. Only files where it works (its worktree, else its folder) of at most 480 MB; any
-   * other is left out and logged. Never fails the report.
+   * and title. Only files where it works (its worktree, else its folder), or that its session's tools
+   * made (the session's folder, and what its browser kept: a recording, a download), of at most
+   * 480 MB; any other is left out and logged. Never fails the report.
    */
   private deliverToLibrary(project: LoadedProject, threadId: string, files: readonly string[]): ThreadDeliveredCopy[] {
     const { workspaceRootPath: root, config } = project
@@ -3842,7 +3843,8 @@ export class ThreadRunner {
         ? (thread.workDir ?? thread.worktree)
         : expandPath((thread.folder || config.workingDirectory || '').trim())
       if (!where || where === 'none') return []
-      const { copied, files: kept, skipped } = saveThreadDeliveriesToLibrary(root, config.slug, { threadId, threadTitle: thread.title, where, files, ...(thread.sessionId ? { sessionId: thread.sessionId } : {}) })
+      const made = thread.sessionId ? [sessionFolderOf(root, thread.sessionId), join(CONFIG_DIR, 'browser', 'artifacts', thread.sessionId)] : []
+      const { copied, files: kept, skipped } = saveThreadDeliveriesToLibrary(root, config.slug, { threadId, threadTitle: thread.title, where, roots: [where, ...made], files, ...(thread.sessionId ? { sessionId: thread.sessionId } : {}) })
       for (const s of skipped) this.host.log?.warn(`[threads] ${config.slug}: thread ${threadId} delivered ${s.file}, not copied into the Library: ${s.reason}`)
       if (copied.length) this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} delivered ${copied.length} file(s) into the Library`)
       // Each copy by the delivered path it came from, as the report wrote it (a file the thread had

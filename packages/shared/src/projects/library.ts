@@ -1029,7 +1029,8 @@ function sameContentCopy(dir: string, items: readonly LibraryItem[], file: strin
  * THR-19: the files a thread delivered in its report (`report_to_project` `delivered`), copied into
  * the Library with the thread's id and title. The thread's next report of the same file adds a
  * new version of that copy (ART-03), and the same content again adds none. A file the thread or its
- * session already has in the Library, byte for byte, keeps that copy (`files` names it). A file
+ * session already has in the Library, byte for byte, keeps that copy (`files` names it), and so does a
+ * path of the Library itself: a thread that saved its file there may report where it is now. A file
  * outside where it works, a link, or one over 480 MB is skipped, with why.
  */
 export function saveThreadDeliveriesToLibrary(
@@ -1047,6 +1048,11 @@ export function saveThreadDeliveriesToLibrary(
   if (files.length === 0) return { copied, files: kept, skipped };
   const { dir, library } = settled(workspaceRootPath, projectSlug);
   for (const file of files) {
+    const there = library.items.find((item) => item.kind === 'file' && join(dir, item.name) === file);
+    if (there) {
+      kept.push({ file, item: there });
+      continue;
+    }
     if (!roots.some((root) => inside(root, file))) {
       skipped.push({ file, reason: 'it is not where the thread works' });
       continue;

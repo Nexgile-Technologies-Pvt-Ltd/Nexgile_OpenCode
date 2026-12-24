@@ -297,6 +297,21 @@ describe('THR-19: files a thread delivers', () => {
     expect(listProjectLibrary(workspaceRoot, slug)).toHaveLength(3);
   });
 
+  // Live, a thread saved its recording to the Library, named the Library's file in its report, and the card said "File no longer available"
+  it('a path of the Library itself is the copy that is there', () => {
+    const { slug } = createProject(workspaceRoot, { name: 'Acme' });
+    const work = join(tempDir, 'worktree');
+    mkdirSync(work, { recursive: true });
+    const assets = getProjectAssetsPath(workspaceRoot, slug);
+    uploadProjectAsset(workspaceRoot, slug, { filename: 'sign-in.webm', text: 'video' });
+    const [entry] = listProjectLibrary(workspaceRoot, slug);
+    const files = [join(assets, 'sign-in.webm'), join(assets, 'library.json'), join(assets, 'gone.webm')];
+    const result = saveThreadDeliveriesToLibrary(workspaceRoot, slug, { threadId: 'thr_aaa', threadTitle: 'T', where: work, files });
+    expect(result.files.map(f => [f.file, f.item.id])).toEqual([[files[0]!, entry!.id]]);
+    expect(result.skipped.map(s => s.file)).toEqual(files.slice(1));
+    expect(listProjectLibrary(workspaceRoot, slug)).toHaveLength(1);
+  });
+
   it('skips a file outside where the thread works, a link, a folder and one over 480 MB', () => {
     const { slug } = createProject(workspaceRoot, { name: 'Acme' });
     const work = join(tempDir, 'worktree');

@@ -11,6 +11,7 @@ import { getThreadReportCallbacks, forgetThreadSessions } from '@nexgile/shared/
 import { createProject, listProjectLibrary, loadProject, loadProjectById } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { threadReportEventText } from '@nexgile/shared/threads/wake'
+import { getSessionPath } from '@nexgile/shared/sessions'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { reportFromTool, ThreadRunner, type ThreadRunnerSessions } from './runner'
@@ -94,7 +95,23 @@ describe('files a thread delivers', () => {
     expect(record.lastReport?.report.delivered).toEqual(['out/report.md', join(dir, 'secret.txt')])
     const card = readProjectChat(root, slug).find(e => e.kind === 'thread_report')
     expect(card?.kind === 'thread_report' && card.report.delivered).toEqual(['out/report.md', join(dir, 'secret.txt')])
-    expect(threadReportEventText(record, record.lastReport!.report)).toContain("Delivered (copied into the project's Library): out/report.md")
+    const told = threadReportEventText(record, record.lastReport!.report).split('\n')
+    expect(told).toContain("Delivered (copied into the project's Library): out/report.md")
+    expect(told.find(line => line.startsWith('Named as delivered but not in the project\'s Library'))).toEndWith(join(dir, 'secret.txt'))
+  })
+
+  it('may be what a tool of its session made, outside where it works', async () => {
+    const { slug } = await startThread()
+    const data = join(getSessionPath(root, 's1'), 'data')
+    mkdirSync(data, { recursive: true })
+    writeFileSync(join(data, 'table.json'), '{}')
+    const other = join(getSessionPath(root, 's2'), 'data')
+    mkdirSync(other, { recursive: true })
+    writeFileSync(join(other, 'theirs.json'), '{}')
+    await getThreadReportCallbacks('s1')!.report({ outcome: 'finished', summary: 's', did: 'd', delivered: [join(data, 'table.json'), join(other, 'theirs.json')] })
+    sessions.end('s1')
+    await runner.settled()
+    expect(listProjectLibrary(root, slug).map(e => e.name)).toEqual(['table.json'])
   })
 
   it('reads delivered from the tool, dropping empty and repeated paths', () => {
