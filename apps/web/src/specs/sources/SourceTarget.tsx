@@ -248,13 +248,13 @@ export function TargetFields({ values, kinds, faults, lists, webQuoteNeeded = fa
 }
 
 /** The file or the document that was chosen, with a way to choose another. */
-function Chosen({ kind, choice, other, onOther }: { kind: 'knowledge' | 'document' | 'config_row'; choice: Choice; other: string; onOther(): void }) {
+export function Chosen({ kind, choice, other, onOther }: { kind: 'knowledge' | 'document' | 'config_row'; choice: Choice; other: string; onOther(): void }) {
   const { t } = useTranslation()
   return (
     <div className="flex min-w-0 flex-col items-start gap-1" data-add-file={choice.id}>
       <p className="text-label-sm font-medium">{t(TARGET_KIND_KEYS[kind])}</p>
-      <p className="min-w-0 max-w-full break-words text-label-sm" dir="auto">
-        {choice.text} <span className="text-foreground/70">{choice.note}</span>
+      <p className="min-w-0 max-w-full break-words text-label-sm">
+        <bdi>{choice.text}</bdi> <span className="text-foreground/70">{choice.note}</span>
       </p>
       <SecondaryButton className="h-7 px-2 text-label-sm" onClick={onOther} data-add-other-file="">
         {other}

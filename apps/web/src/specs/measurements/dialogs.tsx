@@ -193,7 +193,7 @@ export function ImportDialog({ client, params, onClose, onStale, onImported }: D
                 <FileUp aria-hidden="true" className="size-4 shrink-0" />
                 {t(file ? 'specs.measurements.import.chooseOther' : 'specs.measurements.import.choose')}
               </SecondaryButton>
-              {file && <span className="min-w-0 text-label-sm wrap-anywhere" dir="auto" role="status">{file.name} ({formatBytes(file.size)})</span>}
+              {file && <span className="min-w-0 text-label-sm wrap-anywhere" role="status"><bdi>{file.name}</bdi> ({formatBytes(file.size)})</span>}
             </div>
             {touched && fault && <p id={`${id}-file-fault`} className="text-label-sm text-destructive">{fault}</p>}
           </div>

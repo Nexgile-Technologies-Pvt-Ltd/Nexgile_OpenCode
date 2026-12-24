@@ -33,8 +33,8 @@ export function NewAnswers({ question: q }: { question: MergedQuestion }) {
       <p className="font-medium">{t('specs.questionSets.errors.newAnswers')}</p>
       <ul className="flex max-h-40 min-w-0 flex-col gap-1 overflow-auto">
         {answerGroups(countingAnswers(q.answers)).map(({ group, answers }) => (
-          <li key={group ?? 'none'} className="whitespace-pre-wrap wrap-anywhere" dir="auto">
-            {words(q, answers[0]!.given)} <span className="text-foreground/70">({list(answers.map((a) => a.personName ?? a.email ?? t('specs.members.unnamed')))})</span>
+          <li key={group ?? 'none'} className="whitespace-pre-wrap wrap-anywhere">
+            <bdi>{words(q, answers[0]!.given)}</bdi> <span className="text-foreground/70">({list(answers.map((a) => a.personName ?? a.email ?? t('specs.members.unnamed')))})</span>
           </li>
         ))}
       </ul>

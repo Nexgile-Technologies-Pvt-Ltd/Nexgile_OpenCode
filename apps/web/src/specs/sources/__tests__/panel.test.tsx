@@ -8,7 +8,7 @@ import { createElement } from 'react'
 import type { RequirementSource } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { AddSourceFields } from '../AddSourceDialog'
-import { ChoiceList, type ChoiceListProps } from '../SourceTarget'
+import { ChoiceList, Chosen, type ChoiceListProps } from '../SourceTarget'
 import { ADD_KINDS, checkAdd, emptyValues, type AddValues } from '../add-source'
 import { coverageOf } from '../coverage'
 import { groupSources, placesOfList } from '../model'
@@ -322,5 +322,14 @@ describe('the files that hold evidence (RUL-1)', () => {
   test('nothing while it is not known, without a linked file, and of a repository that cannot be read', () => {
     expect(render(createElement(EvidenceFilesView, { files: null }))).toBe('')
     for (const none of [shown(), shown(repo({ files: 0, withEvidence: 0, without: [] })), shown(repo({ files: null, withEvidence: null, without: [], error: 'paused' }))]) expect(none).toBe('')
+  })
+})
+
+describe('a name in Arabic beside words of the page', () => {
+  test('the chosen file: its name keeps its own direction, and what stands after it stays after it', () => {
+    const html = render(createElement(Chosen, { kind: 'knowledge', choice: { id: 'f', text: 'تعليمات.md', note: 'Project knowledge, version 1' }, other: 'Choose another file', onOther: noop }))
+    expect(html).toContain('<bdi>تعليمات.md</bdi> <span')
+    // the line itself is the page's: with dir="auto" the name turns it round, and the words come before the name
+    expect(html).not.toContain('dir="auto"')
   })
 })
