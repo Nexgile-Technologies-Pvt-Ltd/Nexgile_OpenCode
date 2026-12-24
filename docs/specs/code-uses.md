@@ -61,7 +61,8 @@ large repository takes longer; the page says how many files are read.
 | --- | --- |
 | The agent is asleep, or does not have this repository's code yet | **Start the agent**, **Fetch the code** |
 | It could not start, or did not answer | **Start it again**, **Retry** |
-| The repository has no code graph, with the reason: too large, too little memory or disk, making it failed or took too long, turned off on the machine | Nothing here; the agent works without it too |
+| The repository has no code graph, because it is too large for the agent's machine or the machine has too little memory | The agent works without it too. For the uses, an organisation admin gives the machine a larger size: **Settings**, **Workspaces**, show **Specs agent**, **Settings** of the project's agent, **Size**. It applies at the agent's next start, and the graph is made then |
+| The repository has no code graph for another reason: the disk is full, making it failed or took too long, turned off on the machine | Nothing here; the agent works without it too |
 | The agent does not keep this repository open | A project Admin chooses **Keep open** in the project's settings, **Repositories** (at most five, [code-index.md](../cloud/code-index.md#repositories-opened-on-demand)) |
 | You can see the uses only of code you can open on the Git host | Your organisation limits the agent to what you may read there: connect your account, or ask for access |
 
