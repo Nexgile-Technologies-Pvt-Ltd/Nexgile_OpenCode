@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { useRoleAllows, useSharedWorkspace } from '@/host'
 import { ContinueSignInLink, SharedSignInNotice } from '@/components/sources/SourceSignIn'
-import { authRequestSignInKey, startSignInRun, updateSignInRun, useSignInRun } from '@/components/sources/sign-in-runs'
+import { authRequestSignInKey, runSignIn, useSignInRun } from '@/components/sources/sign-in-runs'
 import type { Message, CredentialResponse } from '../../../shared/types'
 import type { AuthRequestType } from '@nexgile/core/types'
 import { validateBasicAuthCredentials, getPasswordValue, getPasswordLabel, getPasswordPlaceholder } from '@/utils/auth-validation'
@@ -221,26 +221,14 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
       })
       return
     }
-    const key = authRequestSignInKey(authRequestId)
-    const attempt = startSignInRun(key)
-    try {
-      const result = await window.electronAPI.performOAuth({
-        sourceSlug: authSourceSlug,
-        sessionId,
-        authRequestId,
-        restart,
-        onSignInLink: (authUrl) => updateSignInRun(key, attempt, { kind: 'running', link: authUrl }),
-      })
-      if (!result.success) {
-        console.warn('[AuthRequestCard] performOAuth returned failure:', result.error)
-      }
-    } catch (error) {
-      console.error('[AuthRequestCard] performOAuth threw:', error)
-    } finally {
-      // The card's own status (completed or failed) comes from the session
-      updateSignInRun(key, attempt, null)
-    }
-  }, [sessionId, authRequestId, authSourceSlug])
+    // Declined or expired on the provider's page: the request still waits, so the card says why and offers it again.
+    // Connected or given up: the card's own status, from the session, says so.
+    await runSignIn(
+      authRequestSignInKey(authRequestId),
+      onSignInLink => window.electronAPI.performOAuth({ sourceSlug: authSourceSlug, sessionId, authRequestId, restart, onSignInLink }),
+      t('web.sourceOAuth.failed'),
+    )
+  }, [sessionId, authRequestId, authSourceSlug, t])
   const handleOAuthClick = useCallback(() => startOAuth(false), [startOAuth])
   // The browser sign-in was closed or lost: replace it with a fresh one
   const handleRestartOAuth = useCallback(() => startOAuth(true), [startOAuth])
@@ -372,6 +360,11 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
         {isOAuth && sharedWorkspace && (
           <DecisionDetails>
             <SharedSignInNotice />
+          </DecisionDetails>
+        )}
+        {isOAuth && oauthRun?.kind === 'failed' && (
+          <DecisionDetails>
+            <p className="text-label text-destructive" role="alert" data-testid="auth-card-sign-in-error">{oauthRun.error}</p>
           </DecisionDetails>
         )}
       </>

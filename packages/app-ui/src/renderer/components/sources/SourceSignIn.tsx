@@ -24,7 +24,7 @@ import { deriveConnectionStatus } from '@/components/ui/source-status-indicator'
 import { peekAppHost, useRoleAllows, useSharedWorkspace } from '@/host'
 import type { LoadedSource } from '../../../shared/types'
 import { CHECK_EGRESS_CHANNEL, CHECK_EGRESS_MAX_HOSTS, isOAuthSource, signInLinkHref } from './source-hosts'
-import { sourceSignInKey, startSignInRun, updateSignInRun, useSignInRun } from './sign-in-runs'
+import { runSignIn, sourceSignInKey, useSignInRun } from './sign-in-runs'
 
 export { CHECK_EGRESS_CHANNEL, hostOf, isOAuthSource, refusedHosts, signInLinkHref, sourceHosts, sourcesNotAllowed } from './source-hosts'
 
@@ -144,17 +144,9 @@ export function SourceSignInPanel({ source }: { source: LoadedSource }) {
   const state = useSignInRun(key)
   const connected = deriveConnectionStatus(source) === 'connected'
 
+  // Called within the click: the web host opens the popup before anything else
   const start = (restart: boolean) => {
-    const attempt = startSignInRun(key)
-    // Called within the click: the web host opens the popup before anything else
-    window.electronAPI.performOAuth({
-      sourceSlug: slug,
-      restart,
-      onSignInLink: (authUrl) => updateSignInRun(key, attempt, { kind: 'running', link: authUrl }),
-    }).then(
-      (result) => updateSignInRun(key, attempt, result.success ? null : { kind: 'failed', error: result.error ?? t('web.sourceOAuth.failed') }),
-      (error: unknown) => updateSignInRun(key, attempt, { kind: 'failed', error: error instanceof Error ? error.message : String(error) }),
-    )
+    void runSignIn(key, onSignInLink => window.electronAPI.performOAuth({ sourceSlug: slug, restart, onSignInLink }), t('web.sourceOAuth.failed'))
   }
 
   if (!shared || !mayStart || !isOAuthSource(source.config)) return null

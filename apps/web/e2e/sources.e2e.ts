@@ -442,6 +442,17 @@ test.describe('signing a source in from the browser (WEB-16)', () => {
     // The wait survives the narrower layout
     await expect(link).toBeVisible()
 
+    // Declined on the provider's page: the card says so and offers the sign-in again
+    const declinedOpened = page.context().waitForEvent('page')
+    await link.click()
+    const declined = await declinedOpened
+    await declined.getByRole('button', { name: 'Deny' }).click()
+    await expect(page.getByTestId('auth-card-sign-in-error')).toHaveText(en('web.sourceOAuth.done.denied'), { timeout: 30_000 })
+    await declined.close().catch(() => {})
+    await signInButton.click()
+    await expect(page.getByTestId('auth-card-sign-in-error')).toHaveCount(0)
+    await expect(link).toBeVisible({ timeout: 30_000 })
+
     const tabOpened = page.context().waitForEvent('page')
     await link.click()
     const tab = await tabOpened

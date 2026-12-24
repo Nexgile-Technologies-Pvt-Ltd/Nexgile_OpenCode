@@ -3,7 +3,7 @@
  * Continue sign-in link and how it ended; a newer attempt for the same source or request replaces the older one.
  */
 import { describe, expect, it } from 'bun:test'
-import { authRequestSignInKey, signInRun, sourceSignInKey, startSignInRun, updateSignInRun } from '../sign-in-runs'
+import { authRequestSignInKey, runSignIn, signInRun, sourceSignInKey, startSignInRun, updateSignInRun } from '../sign-in-runs'
 
 describe('sign-in runs', () => {
   it('an attempt runs, gets its link, and ends well (nothing kept) or fails (its words kept)', () => {
@@ -30,6 +30,23 @@ describe('sign-in runs', () => {
     updateSignInRun(key, first, { kind: 'failed', error: 'old' })
     expect(signInRun(key)).toEqual({ kind: 'running', link: null })
     updateSignInRun(key, second, null)
+    expect(signInRun(key)).toBeNull()
+  })
+
+  it('keeps why a sign-in did not work, for the chat\'s card as for the source\'s page', async () => {
+    const key = authRequestSignInKey('req-2')
+    await runSignIn(key, async onSignInLink => {
+      onSignInLink('https://provider.example/authorize')
+      expect(signInRun(key)).toEqual({ kind: 'running', link: 'https://provider.example/authorize' })
+      return { success: false, error: 'Declined on the provider\'s page.' }
+    }, 'Could not start.')
+    expect(signInRun(key)).toEqual({ kind: 'failed', error: 'Declined on the provider\'s page.' })
+
+    await runSignIn(key, async () => ({ success: false }), 'Could not start.')
+    expect(signInRun(key)).toEqual({ kind: 'failed', error: 'Could not start.' })
+    await runSignIn(key, async () => { throw new Error('Connection lost') }, 'Could not start.')
+    expect(signInRun(key)).toEqual({ kind: 'failed', error: 'Connection lost' })
+    await runSignIn(key, async () => ({ success: true }), 'Could not start.')
     expect(signInRun(key)).toBeNull()
   })
 

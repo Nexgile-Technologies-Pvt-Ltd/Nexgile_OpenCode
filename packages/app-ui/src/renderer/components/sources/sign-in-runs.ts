@@ -39,6 +39,25 @@ export function updateSignInRun(key: string, attempt: number, run: SignInRun | n
   emit()
 }
 
+/**
+ * Signs in in the browser and keeps the attempt under `key`: the wait with its link, then nothing when it ended well,
+ * or the words of why not (declined, expired, refused). Every screen with a sign-in button shows them, or the person
+ * comes back from the provider's page to a button that says nothing. `failed` is said when there is no reason.
+ */
+export async function runSignIn(
+  key: string,
+  signIn: (onSignInLink: (authUrl: string) => void) => Promise<{ success: boolean; error?: string }>,
+  failed: string,
+): Promise<void> {
+  const attempt = startSignInRun(key)
+  try {
+    const result = await signIn(link => updateSignInRun(key, attempt, { kind: 'running', link }))
+    updateSignInRun(key, attempt, result.success ? null : { kind: 'failed', error: result.error || failed })
+  } catch (error) {
+    updateSignInRun(key, attempt, { kind: 'failed', error: (error instanceof Error ? error.message : String(error)) || failed })
+  }
+}
+
 /** The state of the latest attempt for `key`, or null when none runs or the last one ended well. */
 export function signInRun(key: string | null | undefined): SignInRun | null {
   return key ? runs.get(key)?.run ?? null : null
