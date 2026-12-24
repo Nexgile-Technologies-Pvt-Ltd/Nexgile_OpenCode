@@ -50,6 +50,33 @@ test.describe('the web suite harness @smoke', () => {
     }
   })
 
+  test('axe reads what a person has to scroll to: a text too pale below the first screen, and a button named otherwise than it reads', async ({ page, signInAs }) => {
+    await signInAs(page, 'owner@acme.test')
+    await page.goto('/account')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    // Both ways in which the frame of a page hides from axe what is below the first screen: what cuts it off, and a fixed place
+    const styles = () => page.evaluate(() => {
+      const all = [...document.querySelectorAll('html, body, body *')].map(e => getComputedStyle(e))
+      return { hidden: all.filter(s => s.overflow === 'hidden').length, fixed: all.filter(s => s.position === 'fixed').length }
+    })
+    await page.evaluate(() => {
+      const below = document.createElement('div')
+      below.style.cssText = 'padding-top: 3000px; background: #fff'
+      below.innerHTML = '<p id="pale" style="color: #ccc">Too pale to read</p><button id="other" style="color: #000" aria-label="Open the report when needed">Open when needed</button>'
+      document.querySelector('main')!.append(below)
+    })
+    const before = await styles()
+    expect(before.hidden).toBeGreaterThan(0)
+    expect(before.fixed).toBeGreaterThan(0)
+    const found = failingViolations(await scanAccessibility(page))
+    const at = (rule: string) => found.find(v => v.id === rule)?.nodes.map(n => n.target.join(' '))
+    expect(at('color-contrast')).toEqual(['#pale'])
+    expect(at('label-content-name-mismatch')).toEqual(['#other'])
+    // the page is left as it was
+    expect(await styles()).toEqual(before)
+    expect(await page.locator('[data-axe-uncut], [data-axe-unfixed]').count()).toBe(0)
+  })
+
   test('a seeded person signs in, and /api/v1/me answers through the web origin', async ({ page, signInAs }) => {
     const signedIn = await signInAs(page, 'owner@acme.test')
     const response = await page.request.get('/api/v1/me')

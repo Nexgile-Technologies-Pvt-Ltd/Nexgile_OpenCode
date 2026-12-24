@@ -52,8 +52,67 @@ export async function injectAxe(page: Page): Promise<void> {
   await page.evaluate(`${AXE_SOURCE}\n;void 0`)
 }
 
-/** Runs axe on the page and returns its violations. */
+/**
+ * Runs axe on the page and returns its violations: on all of the page, also what a person has to scroll to.
+ *
+ * The app scrolls inside its frame, and the frame cuts off what stands out of it (`overflow: hidden`). axe takes whatever
+ * lies outside such an element for invisible, and its rules about texts (contrast, a button named as it reads) then pass
+ * over it: of a page longer than the window only the first screen was checked. It does the same with what lies below the
+ * window inside an element of a fixed place, as the account pages and every dialog are. So for the time of the scan the
+ * elements around a scrolling one cut with `clip` and stand at an absolute place, which looks the same.
+ */
 export async function scanAccessibility(page: Page, options: ScanOptions = {}): Promise<AxeViolation[]> {
+  await page.evaluate(uncut)
+  try {
+    return await scanUncut(page, options)
+  } finally {
+    // The page may have gone elsewhere, or closed, while axe read it
+    await page.evaluate(cutAgain).catch(() => undefined)
+  }
+}
+
+/** In the page: `clip` instead of `hidden`, and `absolute` instead of `fixed`, for an element that can be scrolled and what stands around it. */
+function uncut(): void {
+  const place = (element: HTMLElement): string => {
+    const { top, left, width, height } = element.getBoundingClientRect()
+    return [top, left, width, height].map(Math.round).join(' ')
+  }
+  for (const element of document.querySelectorAll<HTMLElement>('body *')) {
+    if (element.scrollHeight <= element.clientHeight + 1 && element.scrollWidth <= element.clientWidth + 1) continue
+    const style = getComputedStyle(element)
+    if (!/auto|scroll/.test(`${style.overflowX} ${style.overflowY}`)) continue
+    for (let around: HTMLElement | null = element; around; around = around.parentElement) {
+      const now = getComputedStyle(around)
+      if (now.overflow === 'hidden') {
+        around.dataset.axeUncut = around.style.overflow
+        around.style.overflow = 'clip'
+      }
+      if (now.position === 'fixed') {
+        const before = place(around)
+        around.dataset.axeUnfixed = around.style.position
+        around.style.position = 'absolute'
+        // Around it may stand something that moves it (a page that is scrolled itself): then it stays as it was
+        if (place(around) !== before) {
+          around.style.position = around.dataset.axeUnfixed
+          delete around.dataset.axeUnfixed
+        }
+      }
+    }
+  }
+}
+
+/** In the page: takes back what `uncut` did. */
+function cutAgain(): void {
+  for (const element of document.querySelectorAll<HTMLElement>('[data-axe-uncut], [data-axe-unfixed]')) {
+    if (element.dataset.axeUncut !== undefined) element.style.overflow = element.dataset.axeUncut
+    if (element.dataset.axeUnfixed !== undefined) element.style.position = element.dataset.axeUnfixed
+    delete element.dataset.axeUncut
+    delete element.dataset.axeUnfixed
+    if (element.getAttribute('style') === '') element.removeAttribute('style')
+  }
+}
+
+async function scanUncut(page: Page, options: ScanOptions): Promise<AxeViolation[]> {
   // A toast or dialog still fading in would be read at half its contrast
   await animationsDone(page)
   await injectAxe(page)

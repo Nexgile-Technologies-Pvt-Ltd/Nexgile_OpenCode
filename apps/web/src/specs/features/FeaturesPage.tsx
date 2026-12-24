@@ -250,7 +250,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
     <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.features.page.title')}>
       {links.length > 0 && (
         <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-label-sm">
-          {links.map((l) => <ShellLink key={l.id} href={l.href} className="text-foreground/70 underline underline-offset-2 hover:text-accent" {...{ [`data-${l.id}-link`]: '' }}>{l.label}</ShellLink>)}
+          {links.map((l) => <ShellLink key={l.id} href={l.href} className="inline-flex min-h-6 items-center text-foreground/70 underline underline-offset-2 hover:text-accent" {...{ [`data-${l.id}-link`]: '' }}>{l.label}</ShellLink>)}
         </p>
       )}
       <FeatureList
