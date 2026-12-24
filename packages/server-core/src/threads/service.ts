@@ -127,7 +127,7 @@ import { ThreadNotifier, type NotifierTimers, type ThreadNotification } from './
 import { StatusBoardKeeper } from './status-board'
 import { contractsProblem, dropRunContracts, keepRunContracts } from './contract-files'
 import { WorkItemThreadEvents, type WorkItemEventTimers, type WorkItemThreadChanged } from './work-item-events'
-import { appClosedNoteText, RUNNING_ELSEWHERE_REFUSAL } from '@nexgile/shared/threads/lifecycle'
+import { RESUMABLE_STOPS, stoppedNoteText, RUNNING_ELSEWHERE_REFUSAL } from '@nexgile/shared/threads/lifecycle'
 import type { MessageAuthor } from '@nexgile/core'
 import { createProjectWithContext } from '@nexgile/shared/projects'
 import {
@@ -368,10 +368,11 @@ export class ThreadsService {
             return running.length
           },
           onReport: (workspaceId, project, thread, report) => {
-            // THR-23: a thread the app's closing stopped is told to the coordinator quietly: it
-            // reads it at its next turn and starts no request on its own for it.
-            if (thread.stopped?.reason === 'app_closed') {
-              this.coordinator.threadEvent(workspaceId, project.config.id, thread, 'thread_report', appClosedNoteText([thread]), true)
+            // THR-23: a thread the app's closing, Pause or Archive stopped is told to the coordinator
+            // quietly: it reads it at its next turn and starts no request on its own for it. Woken for
+            // it, it told the person after Unarchive to retry a thread they had just resumed.
+            if (thread.stopped && RESUMABLE_STOPS.includes(thread.stopped.reason)) {
+              this.coordinator.threadEvent(workspaceId, project.config.id, thread, 'thread_report', stoppedNoteText([thread], thread.stopped.reason), true)
               return
             }
             this.coordinatorIfStarted?.threadReported(workspaceId, project.config.id, thread, report)
@@ -1311,7 +1312,7 @@ export class ThreadsService {
     const { project, thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
     const { workspaceRootPath: root, config } = project
     if (!thread.insights?.memory) throw new Error('What went wrong? found nothing to remember.')
-    if (thread.insights.rememberedAt) throw new Error('This was sent to the project chat already.')
+    if (thread.insights.rememberedAt) throw new Error('This was sent to the workstream chat already.')
     this.coordinator.postMessage(workspaceId, config.id, text, [], undefined, author)
     let changed: ThreadRecord | undefined
     updateThreads(root, config.slug, threads => {

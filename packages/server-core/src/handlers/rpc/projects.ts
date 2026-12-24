@@ -240,9 +240,9 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
 
   server.handle(RPC_CHANNELS.projects.RUN, async (_ctx, workspaceId: string, projectSlug: string, kind: import('@nexgile/shared/projects').ProjectRunKind) => {
     // Anything else would start the app's command: not what was asked for
-    if (kind !== 'run' && kind !== 'setup') throw new Error('Choose what to start: the project\'s run or its setup command')
+    if (kind !== 'run' && kind !== 'setup') throw new Error('Choose what to start: the workstream\'s run or its setup command')
     const { workspace, project } = await projectFor(workspaceId, projectSlug)
-    if (project.config.archivedAt) throw new Error('Unarchive the project to run it')
+    if (project.config.archivedAt) throw new Error('Unarchive the workstream to run it')
     const { getProjectSecrets, projectRunEnv } = await import('@nexgile/shared/projects')
     const { getCredentialManager } = await import('@nexgile/shared/credentials')
     const secrets = (project.config.environment?.secretNames?.length ?? 0) > 0
@@ -308,7 +308,7 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
       return
     }
     if (project.config.archivedAt) {
-      throw new Error('Unarchive the project before deleting it')
+      throw new Error('Unarchive the workstream before deleting it')
     }
     const { threadsServiceStarted, getThreadsService } = await import('../../threads/service')
     // THR-23: while another window runs the project, this one cannot delete it.

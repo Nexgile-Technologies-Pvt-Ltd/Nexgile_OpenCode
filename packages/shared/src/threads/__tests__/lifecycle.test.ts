@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'bun:test'
 import {
   allNotificationsOff,
-  appClosedNoteText,
+  stoppedNoteText,
   appClosedThreads,
   noticeSnapshot,
   notificationsAllOff,
@@ -57,9 +57,10 @@ describe('Resume', () => {
     // The pane shows it as the app's message, not the person's.
     const steps = threadSteps([{ id: 'a', role: 'user', content: 'Do it', timestamp: 1 }, { id: 'b', role: 'user', content: resumeText('app_closed'), timestamp: 2 }, { id: 'c', role: 'user', content: resumeText('app_closed', { automatic: true }), timestamp: 3 }]).steps
     expect(steps.map(s => s.kind)).toEqual(['task', 'project', 'project'])
-    const note = appClosedNoteText([{ id: 't1', title: 'Fix login' }])
+    const note = stoppedNoteText([{ id: 't1', title: 'Fix login' }])
     expect(note).toContain('"Fix login" (id t1)')
     expect(note).toContain('Do not start or message them')
+    expect(stoppedNoteText([{ id: 't1', title: 'Fix login' }], 'archived')).toStartWith('Stopped when the person archived the project, before reporting: "Fix login" (id t1).')
   })
 
   it('is refused while the project is archived, paused, or runs in another window', () => {

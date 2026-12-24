@@ -89,7 +89,7 @@ export function setupUpdatedEventText(card: Pick<SetupCard, 'id'>, outcome: Setu
     if (rows.length > 0) lines.push(heading, ...rows.map(row => `- ${row}`))
   }
   list('Folder added to the project:', outcome.folders)
-  list('Setup saved (it shows in Project settings > Environment):', [
+  list('Setup saved (it shows in Workstream settings > Environment):', [
     ...outcome.commands.map(c => `${c.kind === 'run' ? 'Run command' : 'Setup command'}: ${c.command}`),
     ...outcome.includes.map(i => (i.added.length ? `Added to ${i.file}: ${i.added.join(', ')}` : `No line added to ${i.file}: it has them already`)),
   ])

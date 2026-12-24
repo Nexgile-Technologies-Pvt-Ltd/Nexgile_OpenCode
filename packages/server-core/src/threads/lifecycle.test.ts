@@ -287,6 +287,11 @@ describe('Archive and delete', () => {
     expect(await service.runner.resumeStopped('ws', project.id, [first.id])).toEqual([first.id])
     await until(() => sessions.sent.filter(s => s.sessionId === 's1').length > 1)
     expect(sessions.sentTo('s1').at(-1)!.text).toContain('The project was archived while you were working')
+    // The coordinator is not woken for the stop: it reads it with the person's next message
+    expect(sessions.sent.filter(s => s.text.includes('archived the project'))).toEqual([])
+    service.coordinator.postMessage('ws', project.id, 'Where are we?')
+    await until(() => sessions.sent.some(s => s.text.includes('Where are we?')))
+    expect(sessions.sent.find(s => s.text.includes('Where are we?'))!.text).toContain('Stopped when the person archived the project, before reporting: "First"')
   })
 
   it('Delete removes the thread worktrees with nothing unpushed and keeps one with changes', async () => {

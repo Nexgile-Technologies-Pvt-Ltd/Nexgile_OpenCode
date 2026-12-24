@@ -54,21 +54,22 @@ export function resumeText(reason: ThreadStopReason | undefined, options: { auto
 }
 
 /**
- * What the coordinator reads at its next turn about threads the app's closing stopped. It is told
- * quietly: no turn starts for it, and it does not start a request on its own for them.
+ * What the coordinator reads at its next turn about threads the app's closing, Pause or Archive
+ * stopped. It is told quietly: no turn starts for it (the person paused or archived the project
+ * themselves and has **Resume** on each card), and it does not start a request on its own for them.
  */
-export function appClosedNoteText(threads: ReadonlyArray<Pick<ThreadRecord, 'id' | 'title'>>): string {
+export function stoppedNoteText(threads: ReadonlyArray<Pick<ThreadRecord, 'id' | 'title'>>, reason: ThreadStopReason = 'app_closed'): string {
   const names = threads.map(th => `"${th.title}" (id ${th.id})`).join(', ')
   return [
-    `Stopped when Nexgile Code stopped, before reporting: ${names}.`,
+    `Stopped when ${reason === 'paused' || reason === 'archived' ? `the person ${reason} the project` : 'Nexgile Code stopped'}, before reporting: ${names}.`,
     'The person resumes them with Resume in the project chat, or by writing to them. Do not start or message them for this on your own.',
   ].join('\n')
 }
 
 /** Why **Resume** does nothing now, or null when it may run. */
 export function resumeRefusal(project: { paused?: boolean; archived?: boolean; runningElsewhere?: boolean }): string | null {
-  if (project.archived) return 'The project is archived. Unarchive it to resume its threads.'
-  if (project.paused) return 'The project is paused. Resume the project first.'
+  if (project.archived) return 'The workstream is archived. Unarchive it to resume its threads.'
+  if (project.paused) return 'The workstream is paused. Resume the workstream first.'
   if (project.runningElsewhere) return RUNNING_ELSEWHERE_REFUSAL
   return null
 }

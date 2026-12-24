@@ -399,7 +399,7 @@ export function copyProjectContext(
   const source = loadProjectConfig(workspaceRootPath, sourceSlug);
   if (!source) throw new Error(`Project not found: ${sourceSlug}`);
   if (!projectExists(workspaceRootPath, targetSlug)) throw new Error(`Project not found: ${targetSlug}`);
-  if (sourceSlug === targetSlug) throw new Error('A project cannot import from itself');
+  if (sourceSlug === targetSlug) throw new Error('A workstream cannot import from itself');
 
   const assetsCopied = copyProjectLibrary(workspaceRootPath, sourceSlug, targetSlug);
 
@@ -713,7 +713,7 @@ export function normalizeProjectContextUrl(raw: string): string {
   if (!parsed.hostname) throw new Error(`Not a valid URL: ${trimmed}`);
   // Saved URLs go into config.json and the system prompt, so never keep credentials in them.
   if (parsed.username || parsed.password) {
-    throw new Error('URLs with a username or password cannot be saved as project context');
+    throw new Error('URLs with a username or password cannot be saved as links of a workstream');
   }
   return parsed.href;
 }

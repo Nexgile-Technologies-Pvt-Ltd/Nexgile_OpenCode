@@ -68,10 +68,10 @@ export function normalizeProjectEnvironment(input: ProjectEnvironmentInput, secr
     const value = typeof entry.value === 'string' ? entry.value : String(entry.value ?? '');
     if (value.length > MAX_VALUE_LENGTH) throw new Error(`The value of ${name} is too long`);
     if (variables.some(v => sameName(v.name, name))) throw new Error(`${name} is listed twice`);
-    if (secretNames.some(s => sameName(s, name))) throw new Error(`${name} is already a secret of this project`);
+    if (secretNames.some(s => sameName(s, name))) throw new Error(`${name} is already a secret of this workstream`);
     variables.push({ name, value });
   }
-  if (variables.length + secretNames.length > MAX_PROJECT_ENV_ENTRIES) throw new Error(`A project can have at most ${MAX_PROJECT_ENV_ENTRIES} variables and secrets`);
+  if (variables.length + secretNames.length > MAX_PROJECT_ENV_ENTRIES) throw new Error(`A workstream can have at most ${MAX_PROJECT_ENV_ENTRIES} variables and secrets`);
 
   const command = (value: unknown, label: string): string | undefined => {
     if (value === undefined || value === null) return undefined;
@@ -103,9 +103,9 @@ export function normalizeProjectEnvironment(input: ProjectEnvironmentInput, secr
 export function withSecretName(environment: ProjectEnvironment | undefined, name: string): ProjectEnvironment {
   const checked = assertProjectEnvName(name);
   const env = environment ?? {};
-  if ((env.variables ?? []).some(v => sameName(v.name, checked))) throw new Error(`${checked} is already a variable of this project`);
+  if ((env.variables ?? []).some(v => sameName(v.name, checked))) throw new Error(`${checked} is already a variable of this workstream`);
   const names = (env.secretNames ?? []).filter(n => !sameName(n, checked));
-  if ((env.variables?.length ?? 0) + names.length + 1 > MAX_PROJECT_ENV_ENTRIES) throw new Error(`A project can have at most ${MAX_PROJECT_ENV_ENTRIES} variables and secrets`);
+  if ((env.variables?.length ?? 0) + names.length + 1 > MAX_PROJECT_ENV_ENTRIES) throw new Error(`A workstream can have at most ${MAX_PROJECT_ENV_ENTRIES} variables and secrets`);
   return { ...env, secretNames: [...names, checked].sort() };
 }
 

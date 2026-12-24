@@ -314,7 +314,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
       ? (typeof input.projectId === 'string' ? loadProjectById(workspace.rootPath, input.projectId) : null)
       : undefined
     if (project === null) throw new Error('Project not found')
-    if (project?.config.archivedAt) throw new Error('Unarchive the project to add scheduled tasks')
+    if (project?.config.archivedAt) throw new Error('Unarchive the workstream to add scheduled tasks')
     if (project && input.githubTrigger) await requireGitHubFolder(project)
 
     return withConfigMutex(workspace.rootPath, async () => {

@@ -115,7 +115,7 @@ export function threadAppRefusal(
 export function threadAppRefusalText(refusal: ThreadAppRefusal): string {
   switch (refusal) {
     case 'no_run_command':
-      return 'The project has no run command (Project settings > Environment), so there is no app to run.'
+      return 'The project has no run command (Workstream settings > Environment), so there is no app to run.'
     case 'resolved':
       return 'This thread is resolved: it runs nothing.'
     case 'no_folder':

@@ -237,7 +237,7 @@ describe('the thread pane and What went wrong? (THR-07)', () => {
       threads.find(t => t.id === thread.id)!.insights = { at, points: [], memory: 'The tests run with pnpm.', rememberedAt: at }
     })
     // Sent already (the pane opened again, or another window): refused, nothing posted
-    expect(() => withModel().rememberInsights('ws', project.id, thread.id, 'Please save it')).toThrow('sent to the project chat already')
+    expect(() => withModel().rememberInsights('ws', project.id, thread.id, 'Please save it')).toThrow('sent to the workstream chat already')
     expect(readProjectChat(root, project.slug)).toEqual([])
   })
 
