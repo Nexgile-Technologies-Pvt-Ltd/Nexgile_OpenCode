@@ -127,6 +127,7 @@ describe('the lists of the picker', () => {
           hit({ objectType: 'document', documentId: id(50), title: 'Requirements of Login' }),
           hit({ objectType: 'document', documentId: id(50), title: 'Requirements of Login' }),
           hit({ objectType: 'document', documentId: DOC, title: 'This very document' }),
+          hit({ objectType: 'document', documentId: id(52), specSlug: 'night-load-cap', title: 'Requirements' }),
           hit({ objectType: 'comment', documentId: id(51), title: 'A comment' }),
           hit({ objectType: 'work_item', objectId: id(60), title: 'Lock the account', anchor: { key: 'ACME-12' } as SpecsSearchResult['anchor'] }),
         ],
@@ -135,7 +136,7 @@ describe('the lists of the picker', () => {
     })
     const { items: found, incomplete } = await loadPickableSources(client, { orgId: ORG, projectId: PROJECT, documentId: DOC }, '  Ünïcødé 名前 🚀 ')
     expect(incomplete).toBe(false)
-    expect(found.map((f) => `${f.kind} ${f.label}`)).toEqual(['knowledgeFile Interview notes.md', 'document Requirements of Login', 'workItem ACME-12 Lock the account'])
+    expect(found.map((f) => `${f.kind} ${f.label}`)).toEqual(['knowledgeFile Interview notes.md', 'document Requirements of Login', 'document night-load-cap: Requirements', 'workItem ACME-12 Lock the account'])
     const search = calls.find((c) => c.route === 'specs.search.query')!.input as { query: Record<string, unknown> }
     expect(search.query).toEqual({ q: 'Ünïcødé 名前 🚀', projectId: PROJECT, limit: 20 })
     const names = calls.find((c) => c.route === 'specs.knowledge.project.list')!.input as { query: Record<string, unknown> }

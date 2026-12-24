@@ -17,7 +17,7 @@ export type PickableKind = 'knowledgeFile' | 'document' | 'workItem'
 export interface PickableSource {
   kind: PickableKind
   id: string
-  /** Its name: a file's, a document's title, a work item's key and title. */
+  /** Its name: a file's, a document's title after its spec (every spec has a "Requirements"), a work item's key and title. */
   label: string
   /** Where it is from (an i18n key): the project's knowledge, the organisation's, a document, a work item. */
   originKey: string
@@ -81,7 +81,7 @@ export async function loadPickableSources(client: Pick<PlatformClient, 'call'>, 
   for (const f of [...projectFiles.items, ...orgFiles.items])
     if (f.status === 'ready') add({ kind: 'knowledgeFile', id: f.id, label: f.name, originKey: f.projectId === null ? 'specs.agent.sources.origin.orgKnowledge' : 'specs.agent.sources.origin.projectKnowledge' })
   for (const hit of found.items) {
-    if (hit.objectType === 'document' && hit.documentId && hit.documentId !== ctx.documentId) add({ kind: 'document', id: hit.documentId, label: hit.title, originKey: 'specs.agent.sources.origin.document' })
+    if (hit.objectType === 'document' && hit.documentId && hit.documentId !== ctx.documentId) add({ kind: 'document', id: hit.documentId, label: hit.specSlug ? `${hit.specSlug}: ${hit.title}` : hit.title, originKey: 'specs.agent.sources.origin.document' })
     else if (hit.objectType === 'work_item') add({ kind: 'workItem', id: hit.objectId, label: hit.anchor.key ? `${hit.anchor.key} ${hit.title}` : hit.title, originKey: 'specs.agent.sources.origin.workItem' })
   }
   return { items: out, incomplete: failed > 0 }
