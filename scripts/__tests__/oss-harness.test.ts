@@ -7,7 +7,7 @@ import { ROUTES } from '../../packages/platform-client/src/routes.ts'
 import { SPEC_PROJECT_KEY_PATTERN } from '../../packages/platform-client/src/schemas/specs.ts'
 import { countLine, coverageByGroup, emptyCoverage, personChannels, personRoutes, readJson, troubleIn } from '../oss-harness/coverage.ts'
 import { FEATURE_GROUPS, groupOfChannel, groupOfRoute, OPERATOR_PAGES, pageFile, pagesFor } from '../oss-harness/features.ts'
-import { stackStep } from '../oss-harness/machine.ts'
+import { imageBuildEnv, stackStep } from '../oss-harness/machine.ts'
 import { addUsage, MODELS, modelServer, newLines, upstreamBody, usageIn, type Spent } from '../oss-harness/recorder.ts'
 import { ASSIGNMENTS, assignmentOf, DEVS, projectKeys } from '../oss-harness/repositories.ts'
 import { allCoverage, readResults, recordPage, recordUnreachable, remaining, report, RESULTS_DIR, withCoverage, type Results } from '../oss-harness/results.ts'
@@ -229,6 +229,18 @@ describe('the machine', () => {
     expect(stackStep({ running: 11, answers: false })).toBe('restart')
     // Nothing runs: what `cloud:status` says about containers alone does not keep the stack from starting
     expect(stackStep({ running: 0, answers: true })).toBe('start')
+  })
+})
+
+describe('the runner image', () => {
+  it('is built with the code graph engine of the repository, so that the build leaves the checkout as it was', () => {
+    expect(imageBuildEnv({}, null)).toEqual({ NXGRAPH_VERSION: 'repository' })
+    expect(imageBuildEnv({ NXGRAPH_VERSION: '2.13.1' }, null)).toEqual({})
+  })
+
+  it('trusts the proxy of a cloud session, unless another certificate file is named', () => {
+    expect(imageBuildEnv({}, '/root/ca.crt').RUNNER_BUILD_CA_FILE).toBe('/root/ca.crt')
+    expect(imageBuildEnv({ RUNNER_BUILD_CA_FILE: '/own.pem' }, '/root/ca.crt').RUNNER_BUILD_CA_FILE).toBeUndefined()
   })
 })
 

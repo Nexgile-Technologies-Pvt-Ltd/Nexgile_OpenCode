@@ -53,11 +53,20 @@ function imageCommit(): string | null {
   return quiet('git', ['diff', '--quiet', commit, '--', ...IMAGE_SOURCES]) ? commit : null
 }
 
+/**
+ * What the build of the image is given. It takes the code graph engine the repository holds, not the newest published one:
+ * that one would change `bun.lock` and `packages/code-graph`, so the image would never count as built from this code, each
+ * `up` would build it again, and no `git rebase` would run.
+ */
+export function imageBuildEnv(env: Readonly<Record<string, string | undefined>>, proxyCa: string | null): Record<string, string> {
+  return { ...(env.NXGRAPH_VERSION ? {} : { NXGRAPH_VERSION: 'repository' }), ...(!env.RUNNER_BUILD_CA_FILE && proxyCa ? { RUNNER_BUILD_CA_FILE: proxyCa } : {}) }
+}
+
 function ensureImage(): void {
   if (imageCommit()) return
   say(`building the runner image ${IMAGE} (about 5 minutes)`)
   const proxyCa = join(homedir(), '.ccr', 'ca-bundle.crt')
-  shown('bash', ['infra/runner/build-image.sh'], !process.env.RUNNER_BUILD_CA_FILE && existsSync(proxyCa) ? { RUNNER_BUILD_CA_FILE: proxyCa } : {})
+  shown('bash', ['infra/runner/build-image.sh'], imageBuildEnv(process.env, existsSync(proxyCa) ? proxyCa : null))
   // About 15 GB that a cloud session's disk cannot spare
   quiet('docker', ['builder', 'prune', '--force'])
 }
