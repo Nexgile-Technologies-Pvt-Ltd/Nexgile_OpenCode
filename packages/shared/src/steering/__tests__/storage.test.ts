@@ -65,6 +65,15 @@ describe('parseSteeringContent', () => {
     expect(parsed.body).toBe('Python\n');
   });
 
+  it('reads a description of several lines whole when another line is not valid YAML', () => {
+    // two people chose an inclusion at the same moment: both lines are kept, and the web app offers the fields it could read
+    const twice = (scalar: string) => parseSteeringContent(`---\ninclusion: auto\ninclusion: manual\n${scalar}\nname: pay\n---\nx`);
+    expect(twice('description: |-\n  First "line": a\n    second\n\n  third').description).toBe('First "line": a\n  second\n\nthird');
+    expect(twice('description: >-\n  one\n  two\n\n  three').description).toBe('one two\nthree');
+    expect(twice('description: |-\n  First\n  name: not a key').name).toBe('pay');
+    expect(twice('description: |-').description).toBeUndefined();
+  });
+
   it('falls back to always for an unknown inclusion', () => {
     expect(parseSteeringContent('---\ninclusion: sometimes\n---\nx').inclusion).toBe('always');
   });

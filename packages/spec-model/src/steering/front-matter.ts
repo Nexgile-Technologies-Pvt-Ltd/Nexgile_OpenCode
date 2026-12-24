@@ -55,12 +55,15 @@ function unquote(value: string): string {
 /**
  * Lenient `key: value` front matter parser, used when the YAML does not parse
  * (an unquoted `fileMatchPattern: **\/*.ts` is a YAML alias error, yet a common
- * way to write a glob).
+ * way to write a glob). A text over several lines (`description: |-` and indented lines) is read whole: the web
+ * app offers these fields for writing the front matter anew.
  */
 function parseFrontMatterLines(raw: string): Record<string, unknown> {
   const data: Record<string, unknown> = {};
   let listKey: string | null = null;
-  for (const line of raw.split(/\r?\n/)) {
+  const lines = raw.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
     const item = line.match(/^\s+-\s+(.*)$/);
     if (item && listKey) {
       (data[listKey] as string[]).push(unquote(item[1]!));
@@ -76,6 +79,16 @@ function parseFrontMatterLines(raw: string): Record<string, unknown> {
       continue;
     }
     listKey = null;
+    const block = /^([|>])[+-]?$/.exec(value);
+    if (block) {
+      const text: string[] = [];
+      while (i + 1 < lines.length && /^(?:\s|$)/.test(lines[i + 1]!)) text.push(lines[++i]!);
+      const indent = Math.min(...text.filter(t => t.trim()).map(t => t.length - t.trimStart().length));
+      const cut = text.map(t => (t.trim() ? t.slice(indent) : ''));
+      // `>` folds: one line break is a space, an empty line is a break
+      data[key] = block[1] === '|' ? cut.join('\n').trim() : cut.join('\n').trim().replace(/([^\n])\n(?!\n)/g, '$1 ').replace(/\n\n/g, '\n');
+      continue;
+    }
     if (value.startsWith('[') && value.endsWith(']')) {
       data[key] = value.slice(1, -1).split(',').map(unquote).filter(Boolean);
     } else {
