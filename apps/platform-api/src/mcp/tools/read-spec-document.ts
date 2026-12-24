@@ -16,6 +16,9 @@
  * IMP-11: and, before the text, that the feature is retired or will be (`retirement`).
  *
  * IMP-4: and, of an API contract, who calls its routes (`apiCallers`), as the view Callers shows it to this person.
+ * DSI-1: a page of a contract that does not have all of it is followed by where the routes, and what the page refers to,
+ * begin (`specs/contracts/places.ts`): some have 2 MB, more than a question has time and room for. The first page of one
+ * that is longer than a page is short, unless the call names a `limit`.
  *
  * SCP-4: with `release`, the text is the one a frozen release or baseline of that name holds, also of a document that was
  * renamed, moved or deleted since (`specs.releases.document`, whose right `releases.read` applies). The answer names the
@@ -31,6 +34,7 @@ import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import { ruleCertaintyNote, ruleCertaintyText, ruleStatesNote, ruleStatesText } from '../../specs/feature-rules-agent.ts'
 import { FEATURE_RULES_FLAG } from '../../specs/feature-rules.ts'
+import { CONTRACT_FIRST_PAGE_CHARS, readContractPlaces } from '../../specs/contracts/places.ts'
 import { getDocument } from '../../specs/reads.ts'
 import { tableValuesNote, tableValuesText } from '../../specs/config-tables/agent.ts'
 import { framesNote, framesNoteText } from '../../specs/frames/agent.ts'
@@ -143,11 +147,17 @@ type Input = z.infer<(typeof SPECS_MCP_TOOLS)['read_spec_document']['input']>
 type Output = z.infer<(typeof SPECS_MCP_TOOLS)['read_spec_document']['output']>
 
 function answerOf(about: Omit<Output, 'markdown' | 'offset' | 'total' | 'truncated'>, markdown: string, input: Pick<Input, 'offset' | 'limit'>): { result: Output; text: string } {
-  const page = pageOf(markdown, input.offset ?? 0, input.limit ?? SPECS_MCP_LIMITS.documentPageChars)
+  const isStartOfLong = about.kind === 'contract' && !input.offset && markdown.length > SPECS_MCP_LIMITS.documentPageChars
+  const page = pageOf(markdown, input.offset ?? 0, input.limit ?? (isStartOfLong ? CONTRACT_FIRST_PAGE_CHARS : SPECS_MCP_LIMITS.documentPageChars))
   const next = page.offset + page.markdown.length
   const text = page.truncated ? `${page.markdown}\n\n_(${page.total - next} more characters: call again with offset ${next}.)_` : page.markdown
   const from = about.release ? `_(As it was in the release ${JSON.stringify(about.release.name)}, frozen at ${about.release.frozenAt}. The document may read differently now.)_\n\n` : ''
   return { result: { ...about, ...page }, text: from + (text || '(The document is empty.)') }
+}
+
+/** DSI-1: after a page of a contract that does not have all of it; null for everything else. */
+async function placesOf(result: Output, markdown: string): Promise<string | null> {
+  return result.kind === 'contract' && result.markdown.length < result.total ? readContractPlaces(markdown, result) : null
 }
 
 /** SCP-10: the text for the variant the call names, or what to say of a text that is for several. `said` is null when there is nothing to say. */
@@ -195,7 +205,8 @@ async function readHeld(deps: McpToolDeps, input: Input & { release: string }, c
   })
   if (!held) throw new McpToolFailure('not_found', `${what} was not found, or you cannot open it.`)
   const { result, text } = answerOf({ id: hit.id, kind: hit.kind as Output['kind'], revision: Math.max(1, hit.revision), release: { name: hit.release, frozenAt: hit.frozenAt.toISOString() }, ...held.about }, held.markdown, input)
-  return { result, text: held.said === null ? text : `${text}\n\n${held.said}` }
+  const places = await placesOf(result, held.markdown)
+  return { result, text: [text, places, held.said].filter((part) => part !== null).join('\n\n') }
 }
 
 export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async (deps, input, ctx) => {
@@ -242,5 +253,6 @@ export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async 
   const { userId } = ctx.principal
   const callers = doc.kind === 'contract' && !input.offset && deps.app.flags.isEnabled(API_CALLERS_FLAG, { orgId: found.org.id, userId }) ? await callersOf(deps, found.org.id, userId, doc.id) : null
   const { result, text } = answerOf({ id: doc.id, kind: doc.kind, revision: doc.revision, ...(pending ? { pendingSuggestions: pending } : {}), ...(retirement ? { retirement } : {}), ...(states ? { ruleStates: states } : {}), ...(certainty ? { ruleCertainty: certainty } : {}), ...(changed ? { changedSources: changed } : {}), ...(without ? { withoutSource: without } : {}), ...(notNow ? { notNow } : {}), ...(frames ? { frames } : {}), ...(values ? { tableValues: values } : {}), ...variant.about, ...(callers ? { apiCallers: callers } : {}) }, variant.markdown, input)
-  return { result, text: [...(retirement ? [retirementText(retirement)] : []), text, ...(pending ? [pendingSuggestionsText(pending)] : []), ...(states ? [ruleStatesText(states)] : []), ...(certainty ? [ruleCertaintyText(certainty)] : []), ...(changed ? [changedSourcesText(changed)] : []), ...(without ? [withoutSourceText(without)] : []), ...(notNow ? [notNowText(notNow)] : []), ...(frames ? [framesNoteText(frames)] : []), ...(values ? [tableValuesText(values)] : []), ...(variant.said === null ? [] : [variant.said]), ...(callers ? [apiCallersText(callers)] : [])].join('\n\n') }
+  const places = await placesOf(result, variant.markdown)
+  return { result, text: [...(retirement ? [retirementText(retirement)] : []), text, ...(places === null ? [] : [places]), ...(pending ? [pendingSuggestionsText(pending)] : []), ...(states ? [ruleStatesText(states)] : []), ...(certainty ? [ruleCertaintyText(certainty)] : []), ...(changed ? [changedSourcesText(changed)] : []), ...(without ? [withoutSourceText(without)] : []), ...(notNow ? [notNowText(notNow)] : []), ...(frames ? [framesNoteText(frames)] : []), ...(values ? [tableValuesText(values)] : []), ...(variant.said === null ? [] : [variant.said]), ...(callers ? [apiCallersText(callers)] : [])].join('\n\n') }
 }, { files: (result) => (result.kind === 'knowledge' ? [result.id] : []) })

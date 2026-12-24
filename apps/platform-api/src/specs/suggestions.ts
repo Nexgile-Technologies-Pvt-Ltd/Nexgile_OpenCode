@@ -721,6 +721,9 @@ export async function makeSuggestion(env: SuggestionsEnv, actor: SuggestionActor
           live,
           kind,
           (tr) => {
+            // nobody could decide on it: what it says to write stands there. With sources it adds these.
+            const same = input.kind === 'replace' && !sources?.items.length && tr.doc.textBetween(range.from, range.to, '\n', '\n') === input.text
+            if (same) throw new SuggestionTargetError('unchanged')
             proposeSuggestion(tr, { id, kind: input.kind, from: range.from, to: range.to, ...(input.text !== undefined ? { text: input.text } : {}) })
             s = suggestionsIn(tr.doc, id).get(id)
           },

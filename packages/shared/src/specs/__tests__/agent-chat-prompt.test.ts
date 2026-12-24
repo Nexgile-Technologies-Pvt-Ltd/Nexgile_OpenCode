@@ -469,6 +469,7 @@ describe('buildAgentChatInstructions', () => {
 
   it('puts the chat\'s document first with its text, once', () => {
     const p = buildAgentChatInstructions(input({ contextDocument: { id: DOC2, kind: 'design', title: 'Design', specName: 'login', markdown: '# Design\n\nThe timer lives in auth.' } }));
+    expect(p).toContain('name a document, a spec or a suggestion by its title and never by its id');
     expect(p).toContain('## The document this chat is about');
     expect(p).toContain('The timer lives in auth.');
     expect(p.split(`id="${DOC2}"`)).toHaveLength(2);

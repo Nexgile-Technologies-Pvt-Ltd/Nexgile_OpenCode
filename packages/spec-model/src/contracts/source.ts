@@ -84,6 +84,8 @@ export interface ContractSource {
   lineOf(keys: readonly (string | number)[]): number;
   /** Where the value of `parent[key]` starts in the text; null when the reading did not find it there. */
   offsetAt(parent: object, key: string | number): number | null;
+  /** Where the key of `parent[key]` starts in the text; null when the reading did not find it there. */
+  keyOffsetAt(parent: object, key: string | number): number | null;
   /** The 1-based line and column of an offset of the text. */
   placeOf(offset: number): { line: number; column: number };
 }
@@ -157,6 +159,7 @@ export function readContract(text: string): ContractSource {
         return line;
       },
       offsetAt: (parent, key) => places.get(parent)?.fields.get(key)?.value ?? null,
+      keyOffsetAt: (parent, key) => places.get(parent)?.fields.get(key)?.key ?? null,
       placeOf,
     };
   };

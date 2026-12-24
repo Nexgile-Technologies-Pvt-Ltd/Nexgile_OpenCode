@@ -40,7 +40,7 @@ export interface SuggestionInDoc {
 }
 
 /** Why a suggestion cannot be put where it was asked. */
-export type SuggestionTargetReason = 'empty' | 'range' | 'not_text' | 'marks_not_allowed'
+export type SuggestionTargetReason = 'empty' | 'range' | 'not_text' | 'marks_not_allowed' | 'unchanged'
 
 export class SuggestionTargetError extends Error {
   constructor(readonly reason: SuggestionTargetReason) {
@@ -50,6 +50,7 @@ export class SuggestionTargetError extends Error {
         range: 'the range is not in the document',
         not_text: 'the text cannot go there',
         marks_not_allowed: 'suggestions cannot change code blocks, raw blocks or front matter',
+        unchanged: 'the text is what stands there already, so nothing would change',
       }[reason],
     )
     this.name = 'SuggestionTargetError'

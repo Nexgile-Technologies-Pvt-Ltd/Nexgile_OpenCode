@@ -6,6 +6,7 @@
  */
 import type { SpecCheckFinding } from '@nexgile/spec-model/checks'
 import type { ContractComparison } from '@nexgile/spec-model/contracts/compare'
+import type { ContractPlaces } from '@nexgile/spec-model/contracts/places'
 import type { ApiSurface } from '@nexgile/spec-model/contracts/surface'
 import { createThreadRunner, ResultCache, type ChecksRunnerOptions, type ThreadRunner } from '../checks/runner.ts'
 import type { ContractTask, ContractTaskResult, ContractWorkerRequest } from './worker.ts'
@@ -44,6 +45,8 @@ export interface ContractWork {
   comparisons: ResultCache<ContractComparison>
   /** Null for a text that cannot be read. */
   surfaces: ResultCache<ApiSurface | null>
+  /** Where the parts of a long text begin, by its hash. */
+  places: ResultCache<ContractPlaces>
   /** Contracts whose check was stopped or failed, with the time until which it is not tried again. */
   notChecked: ResultCache<number>
 }
@@ -56,7 +59,7 @@ export function contractWork(): ContractWork {
 }
 
 export function newContractWork(runner: ContractRunner = createContractRunner()): ContractWork {
-  return { runner, files: new ResultCache(1024), findings: new ResultCache(256), comparisons: new ResultCache(64), surfaces: new ResultCache(64), notChecked: new ResultCache(256) }
+  return { runner, files: new ResultCache(1024), findings: new ResultCache(256), comparisons: new ResultCache(64), surfaces: new ResultCache(64), places: new ResultCache(32), notChecked: new ResultCache(256) }
 }
 
 /** Stops the process's contract threads (shutdown and tests). */

@@ -12,6 +12,7 @@ import { secretFindings, type SpecCheckFinding } from '@nexgile/spec-model/check
 import { checkContract } from '@nexgile/spec-model/contracts/check'
 import { compareContracts, type ContractComparison } from '@nexgile/spec-model/contracts/compare'
 import { contractFindings } from '@nexgile/spec-model/contracts/findings'
+import { contractPlaces, type ContractPlaces } from '@nexgile/spec-model/contracts/places'
 import { contractFilesIn } from '@nexgile/spec-model/contracts/refs'
 import { readContract } from '@nexgile/spec-model/contracts/source'
 import { apiSurface, type ApiSurface } from '@nexgile/spec-model/contracts/surface'
@@ -27,6 +28,8 @@ export type ContractTask =
   | { task: 'compare'; before: ContractInput; after: ContractInput }
   /** What to look for of the API in the code of others (IMP-4). */
   | { task: 'surface'; contract: ContractInput }
+  /** Where its routes and components begin in the text, for an agent that reads it in pages. */
+  | { task: 'places'; text: string }
   /** A contract the agent proposes: its errors, its routes with their requirements, those of `requirements` written into it first. */
   | { task: 'draft'; contract: ContractInput; requirements?: Array<[route: string, requirements: string[]]> }
 
@@ -38,7 +41,9 @@ export type ContractTaskResult<T extends ContractTask> = T extends { task: 'file
       ? ContractDraft
       : T extends { task: 'surface' }
         ? ApiSurface | null
-        : ContractComparison
+        : T extends { task: 'places' }
+          ? ContractPlaces
+          : ContractComparison
 
 export type ContractWorkerRequest = ContractTask & {
   id: number
@@ -46,7 +51,7 @@ export type ContractWorkerRequest = ContractTask & {
   fault?: 'throw' | 'hang'
 }
 
-function run(request: ContractTask): string[] | { findings: SpecCheckFinding[]; omitted: number } | ContractComparison | ContractDraft | ApiSurface | null {
+function run(request: ContractTask): string[] | { findings: SpecCheckFinding[]; omitted: number } | ContractComparison | ContractDraft | ApiSurface | ContractPlaces | null {
   switch (request.task) {
     case 'files':
       return contractFilesIn(request.path, readContract(request.text))
@@ -59,6 +64,8 @@ function run(request: ContractTask): string[] | { findings: SpecCheckFinding[]; 
     }
     case 'surface':
       return apiSurface(request.contract.path, request.contract.text, new Map(request.contract.others))
+    case 'places':
+      return contractPlaces(request.text)
     case 'draft':
       return readContractDraft(request.contract, request.requirements)
     case 'compare': {

@@ -75,6 +75,15 @@ describe('a text with lines of its own', () => {
     expect((await world.w.t.admin`select id from spec_suggestions where document_id = ${doc.id}`).length).toBe(0)
   })
 
+  test('a replacement by the same words is refused: nobody could decide on it', async () => {
+    const doc = await newDoc(3)
+    const turn = await writer()
+    const same = await suggest(turn, doc, LAST, { kind: 'replace' })
+    expect([refusal(same), textOf(same)]).toEqual([expect.stringMatching(/invalid|validation/), expect.stringContaining('nothing would change')])
+    expect((await world.w.t.admin`select id from spec_suggestions where document_id = ${doc.id}`).length).toBe(0)
+    expect(textOf(await suggest(turn, doc, LAST.replace('14', '7'), { kind: 'replace' }))).toContain('Suggested a change (replace)')
+  })
+
   test('words that go on in the quoted line stay in it, and a passage that is not there is refused as before', async () => {
     const doc = await newDoc(3)
     const turn = await writer()

@@ -203,6 +203,11 @@ spec has more than one. Pages of at most 100,000 characters: `offset` (default 0
 the page, and the answer has `markdown`, `offset`, `total` and `truncated`; while `truncated` is true, read again from
 `offset` plus the length of `markdown`. A page never splits a character made of two code units.
 
+An API contract can have 2 MB. The first page of one that is longer than 100,000 characters has 4,000 of them, unless the call names a
+`limit`, and the text after a page that does not have the whole file says where parts of it begin: on the first page its routes
+(`Routes (158): /refunds/{id}: GET 94041, …`), on each page the components it refers to. Read one with its number as `offset` and
+a `limit` of some thousand characters.
+
 Suggestions that wait are not in the text. The first page says in `pendingSuggestions` how many there are (`total`), and with
 `suggestions: true` what each one says: `suggestions`, at most the 100 oldest and 100,000 bytes, each with its `id`, who made it
 (`by`, `source`), the words it takes out (`before`) and puts in (`after`), and `cut` when not all of them are here. So an agent

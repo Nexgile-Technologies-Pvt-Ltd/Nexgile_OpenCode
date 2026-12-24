@@ -205,6 +205,7 @@ const SKIPPED: Record<BlockSuggestionSkip, string> = {
   range: 'Nothing can be added at the end of this document.',
   not_text: 'Nothing can be added at the end of this document.',
   marks_not_allowed: 'Nothing can be added at the end of this document.',
+  unchanged: 'The text is there already, so nothing would change.',
   misfit: 'The text would leave a document that does not fit its kind (for example a heading or a block it does not allow).',
 }
 

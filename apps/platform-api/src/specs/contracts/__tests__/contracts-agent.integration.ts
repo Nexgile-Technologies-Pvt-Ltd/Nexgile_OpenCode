@@ -22,6 +22,7 @@ import { addMember, BASE, type Person, type WorldApp } from '../../../../test/he
 import { applyServerChange } from '../../collab/index.ts'
 import { createProject, createSpec, putMember } from '../../store.ts'
 import { closeSpecsContracts } from '../runner.ts'
+import { largeContract } from '../../../../../../packages/spec-model/src/contracts/__tests__/large.ts'
 import { contractsWorld, ordersApi, REPO, type ContractsWorld } from './world.ts'
 
 setDefaultTimeout(60_000)
@@ -427,5 +428,27 @@ describe('the reads of the server', () => {
     expect(refusal(suggested)).toBe('not refused')
     expect(JSON.stringify(suggested.structuredContent)).toContain(`/s/${spec.slug}/contract/orders.yaml?suggestion=`)
     expect(await textOf(ids[0]!)).toBe(draft())
+  })
+
+  test('say where each route of a long contract begins, so that one of them is read without the rest', async () => {
+    const spec = await ordersSpec()
+    const text = largeContract(700)
+    const made = await x.call(x.owner, 'POST', `/specs/${spec.specId}/contracts`, { name: 'large.yaml', text })
+    expect(made.status).toBe(201)
+    const turn = await turnOf(x.editor)
+    const saidOf = (r: ToolResult) => r.content.map((c: { text?: string }) => c.text ?? '').join('\n')
+    const read = await callTool(turn, 'read_spec_document', { document: made.body.id })
+    // the start only: a whole page of it would go into a file of the session, and only a summary to the model
+    expect(read.structuredContent).toMatchObject({ offset: 0, total: text.length, truncated: true, markdown: text.slice(0, 4000) })
+    expect(saidOf(read)).toContain('Routes (700): /orders0/{id}: GET ')
+    expect(saidOf(read).length).toBeLessThan(40_000)
+    const at = Number(/\/orders612\/\{id\}: GET (\d+)/.exec(saidOf(read))![1])
+    const one = await callTool(turn, 'read_spec_document', { document: made.body.id, offset: at, limit: 500 })
+    expect(one.structuredContent.markdown).toStartWith('    get:\n      operationId: readOrder612\n')
+    // what the route refers to is one more read away
+    expect(saidOf(one)).not.toContain('Routes (')
+    const schema = Number(/Components this page refers to: schemas\/Order612 (\d+)/.exec(saidOf(one))![1])
+    expect((await callTool(turn, 'read_spec_document', { document: made.body.id, offset: schema, limit: 14 })).structuredContent.markdown).toBe('    Order612:\n')
+    expect((await callTool(turn, 'read_spec_document', { document: made.body.id, limit: 100_000 })).structuredContent.markdown).toHaveLength(100_000)
   })
 })
