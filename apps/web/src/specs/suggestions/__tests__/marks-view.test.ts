@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { EditorState } from '@tiptap/pm/state'
 import { LOCALE_REGISTRY } from '@nexgile/shared/i18n'
 import type { Suggestion } from '@nexgile/platform-client'
-import { parseSpecMarkdown, proposeSuggestion, specSchema, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { parseSpecMarkdown, proposeBlockSuggestion, proposeSuggestion, specSchema, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { describeRun, installSuggestionMarks, suggestionAuthorLabel, suggestionColour, suggestionDecorations, suggestionMarksKey } from '../marks-view'
 import { createSuggestionRecords, RECORDS_MIN_GAP_MS, RECORDS_RETRIES } from '../records'
 import { suggestionErrorKey, SUGGESTION_ERROR_KEYS } from '../errors'
@@ -115,7 +115,7 @@ describe('suggestionDecorations', () => {
     expect(suggestionDecorations(EditorState.create({ schema }).doc, lookup, t).decorations.find()).toEqual([])
   })
 
-  test('UX-1: a block that is a suggestion whole (a wireframe embed proposed or replaced) gives its id, so its record is read; it draws its own look', async () => {
+  test('UX-1: a block that is a suggestion whole (a wireframe embed proposed or replaced) gives its id, so its record is read, and is marked and described as a whole', async () => {
     const markdown = '# Design\n\nThe sign-in page.\n\n[Sign-in page](/api/v1/orgs/o/attachments/a1){embed}\n\n[Sign-in page](/api/v1/orgs/o/attachments/a2){embed}\n'
     const doc = schema.nodeFromJSON(parseSpecMarkdown(markdown, KIND).doc)
     const tr = EditorState.create({ schema, doc }).tr
@@ -128,7 +128,15 @@ describe('suggestionDecorations', () => {
     tr.setNodeAttribute(embeds[0]!, 'suggestion', 'delete:wf1').setNodeAttribute(embeds[1]!, 'suggestion', 'insert:wf1')
     const { decorations, ids } = suggestionDecorations(tr.doc, () => undefined, t)
     expect([...ids]).toEqual(['wf1'])
-    expect(decorations.find()).toEqual([])
+    const attrsOf = (found: typeof decorations) => found.find().map((d) => (d as unknown as { type: { attrs: Record<string, string> } }).type.attrs)
+    // the page draws an embed itself: the attributes of its node reach it from here only
+    expect(attrsOf(decorations)).toEqual([
+      { 'data-suggestion-block': 'delete', 'data-suggestion-id': 'wf1', 'aria-description': 'Suggested deletion', title: 'Suggested deletion' },
+      { 'data-suggestion-block': 'insert', 'data-suggestion-id': 'wf1', 'aria-description': 'Suggested insertion', title: 'Suggested insertion' },
+    ])
+    const named = attrsOf(suggestionDecorations(tr.doc, () => record('wf1', { source: 'agent' }), t).decorations)
+    expect(named.map((a) => a['aria-description'])).toEqual(['Suggested deletion by the spec agent', 'Suggested insertion by the spec agent'])
+    expect(named.every((a) => /^--spec-suggest-colour: #[0-9a-f]{6}$/.test(a.style ?? ''))).toBe(true)
     // the plugin's state holds it, which the view asks the records for (as for a mark): its record is read
     let reads = 0
     const records = createSuggestionRecords({ list: async () => (reads++, [record('wf1', { source: 'agent' })]), now: () => 10_000 })
@@ -138,6 +146,21 @@ describe('suggestionDecorations', () => {
     records.want(suggestionMarksKey.getState(view.state)!.ids)
     await settle()
     expect([reads, records.get('wf1')?.source]).toEqual([1, 'agent'])
+  })
+})
+
+describe('a whole block with words', () => {
+  test('its marked text says who proposed it, so the block is marked without a second description', () => {
+    const doc = schema.nodeFromJSON(parseSpecMarkdown('# Design\n', KIND).doc)
+    const tr = EditorState.create({ schema, doc }).tr
+    const added = (markdown: string) => (parseSpecMarkdown(markdown, KIND).doc.content ?? []).map((json) => schema.nodeFromJSON(json))
+    proposeBlockSuggestion(tr, { id: 'words', from: doc.content.size, to: doc.content.size, blocks: added('A new paragraph.\n\n```sql\nselect 1\n```\n') })
+    const attrs = suggestionDecorations(tr.doc, () => undefined, t)
+      .decorations.find()
+      .map((d) => (d as unknown as { type: { attrs: Record<string, string> } }).type.attrs)
+      .filter((a) => 'data-suggestion-block' in a)
+    // the text of a code block takes no marks
+    expect(attrs.map((a) => ('aria-description' in a ? a['aria-description'] : 'said by its text'))).toEqual(['said by its text', 'Suggested insertion'])
   })
 })
 

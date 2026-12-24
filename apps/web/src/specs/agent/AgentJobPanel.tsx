@@ -31,6 +31,7 @@ import { agentJobStoreFor, type AgentJobStore, type Composing } from './store'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { useFlag } from '../../shell/flags'
 import { showSpecSidePanel } from '../editor/registries'
+import { shownText } from '../editor/shown-text'
 import { COMMENTS_PANEL_ID } from '../comments/attach'
 import { HeldTexts } from '../restricted/HeldTexts'
 import { SourcesPicker } from './SourcesPicker'
@@ -168,7 +169,7 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
           </label>
           {composing.selection && (
             <blockquote className="border-l-2 border-border pl-2 text-label-sm text-foreground/80" data-agent-selection="">
-              {shortText(composing.selection.exact)}
+              {shortText(shownText(composing.selection.exact, t))}
             </blockquote>
           )}
           <textarea

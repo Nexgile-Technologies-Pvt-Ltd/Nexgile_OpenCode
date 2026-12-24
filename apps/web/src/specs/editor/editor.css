@@ -533,6 +533,23 @@
   color: color-mix(in srgb, var(--foreground) 80%, transparent);
 }
 
+/* An embed that a suggestion adds or takes away: the page inside is the one of its version, so the words say which. */
+.spec-editor .spec-editor-content .spec-embed__suggested {
+  border: 1px solid var(--spec-suggest-colour, var(--accent-solid));
+  border-radius: 999px;
+  padding: 0 0.5rem;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.spec-editor .spec-editor-content .spec-embed__suggested[hidden] {
+  display: none;
+}
+
+.spec-editor .spec-editor-content .spec-embed[data-suggestion-block="delete"] .spec-embed__stage {
+  opacity: 0.6;
+}
+
 /* UX-1: a wireframe's version, and the list of its versions */
 .spec-editor .spec-editor-content .spec-embed__version {
   border: 1px solid var(--border);

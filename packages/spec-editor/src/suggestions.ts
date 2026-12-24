@@ -107,8 +107,9 @@ export function blockSuggestionOf(node: ProseMirrorNode): { kind: SuggestionPart
   return m ? { kind: m[1] as SuggestionPartKind, id: m[2]! } : null
 }
 
-/** The text of a whole block as the Suggestions panel shows it: its lines, a leaf as its own text. */
+/** The text of a whole block as the Suggestions panel shows it: its lines, a leaf as its own text, an embed as its name. */
 function blockText(block: ProseMirrorNode): string {
+  if (block.type.name === N.specEmbed) return String(block.attrs.label || block.attrs.href || '\ufffc')
   if (block.isLeaf) return block.type.name === N.horizontalRule ? '---' : '\ufffc'
   return block.textBetween(0, block.content.size, '\n', (leaf) => {
     if (leaf.type.name === N.specMetaLine) return `${String(leaf.attrs.key ?? '')}: ${String(leaf.attrs.value ?? '')}`

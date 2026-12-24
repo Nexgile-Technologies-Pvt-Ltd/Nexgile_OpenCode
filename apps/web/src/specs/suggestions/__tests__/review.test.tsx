@@ -139,6 +139,8 @@ describe('what the bar says aloud (AC4)', () => {
 
   test('long texts, line breaks, other scripts and emoji: cut to 120 characters on one line, never inside an emoji', () => {
     const long = '漢字🙂'.repeat(100)
+    // a picture has no words of its own
+    expect(describeForReview(record(1, { kind: 'delete', beforeText: 'The seal \ufffc here', afterText: '' }), 0, 1, t)).toBe('Suggestion 1 of 1, by Ben Editor, deletes “The seal [picture] here”.')
     const said = describeForReview(record(1, { beforeText: `line one\n\nline two`, afterText: long }), 0, 1, t)
     expect(said).toContain('replaces “line one line two” with “')
     const after = /with “(.*)”\.$/u.exec(said)![1]!

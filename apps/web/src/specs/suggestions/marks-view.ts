@@ -72,6 +72,16 @@ export function describeRun(parts: ReadonlyArray<{ kind: 'insert' | 'delete'; id
     .join('; ')
 }
 
+/** Whether any text of `block` carries a suggestion's mark: that text says who proposed it. */
+function holdsMarkedText(block: ProseMirrorNode): boolean {
+  let found = false
+  block.descendants((node) => {
+    found ||= node.marks.some((mark) => suggestionPartKind(mark) !== null)
+    return !found
+  })
+  return found
+}
+
 export interface MarksState {
   decorations: DecorationSet
   ids: ReadonlySet<string>
@@ -80,15 +90,28 @@ export interface MarksState {
 /**
  * The decorations of every suggestion in `doc`, and the ids found: of the marks in its text, and of the blocks that are
  * a suggestion whole (EDT-3's `suggestion` attribute, such as UX-1's wireframe embed), so that a block suggested by
- * someone else while the page is open gets its record too (the Suggestions panel lists it). Such a block draws its own
- * pending look.
+ * someone else while the page is open gets its record too (the Suggestions panel lists it). Such a block is marked as a
+ * whole, in the colour of who proposed it: one that the page draws itself (an embed, a code block) does not carry the
+ * attributes of its node, and one without marked text is described here.
  */
 export function suggestionDecorations(doc: ProseMirrorNode, lookup: Lookup, t: Translate): MarksState {
   const decos: Decoration[] = []
   const ids = new Set<string>()
   doc.descendants((node, pos) => {
     const block = blockSuggestionOf(node)
-    if (block) ids.add(block.id)
+    if (block) {
+      ids.add(block.id)
+      const colour = colourOf(lookup(block.id))
+      const description = holdsMarkedText(node) ? null : describeRun([block], lookup, t)
+      decos.push(
+        Decoration.node(pos, pos + node.nodeSize, {
+          'data-suggestion-block': block.kind,
+          'data-suggestion-id': block.id,
+          ...(description ? { 'aria-description': description, title: description } : {}),
+          ...(colour ? { style: `--spec-suggest-colour: ${colour}` } : {}),
+        }),
+      )
+    }
     if (!node.isTextblock) return true
     let marked = false
     node.forEach((child, offset) => {

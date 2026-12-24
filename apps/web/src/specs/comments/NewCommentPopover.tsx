@@ -6,6 +6,7 @@
  */
 import { useTranslation } from 'react-i18next'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { shownText } from '../editor/shown-text'
 import { CommentComposer, type SendAgain } from './MentionPicker'
 import { draftKey, type DraftStore, type MentionCandidate } from './model'
 import type { NewThreadDraft } from './store'
@@ -33,7 +34,7 @@ export function NewCommentPopover(props: NewCommentPopoverProps) {
       </h3>
       {props.draft.quote ? (
         <blockquote className="border-l-2 border-accent pl-2 text-label-sm italic text-foreground/80" data-new-comment-quote="">
-          {props.draft.quote.length > 280 ? `${props.draft.quote.slice(0, 280)}…` : props.draft.quote}
+          {shownText(props.draft.quote.length > 280 ? `${props.draft.quote.slice(0, 280)}…` : props.draft.quote, t)}
         </blockquote>
       ) : (
         <p className="text-label-sm text-foreground/70">{t('specs.comments.thread.wholeDocument')}</p>

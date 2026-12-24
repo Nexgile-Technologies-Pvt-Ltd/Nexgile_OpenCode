@@ -19,7 +19,7 @@ import { fakeEditor } from '../../../suggestions/__tests__/fake-editor'
 import { canEditEmbeds } from '../../extensions'
 import { documentFilesOf, EMBED_ACCEPT, embedLabelOf, insertEmbedAt, isEmbedFile } from '../embed-files'
 import { setIsolatedFrameHost } from '@nexgile/ui/frames'
-import { checkEmbed, clampEmbedHeight, EMBED_HEIGHT, embedPlan, forgetEmbedChecks, PROTOTYPE_SANDBOX, prototypeFramed, prototypeHtml, wireframeVersions, type EmbedViewSetup } from '../embed-view'
+import { checkEmbed, clampEmbedHeight, EMBED_HEIGHT, embedPlan, forgetEmbedChecks, PROTOTYPE_SANDBOX, prototypeFramed, prototypeHtml, versionWords, wireframeVersions, type EmbedViewSetup } from '../embed-view'
 import { smartPasteSlice } from '../../smart-paste'
 import { imageUploadsKey, imageUploadsOf, imageUploadsPlugin, placeholderPositions } from '../image-uploads'
 import { AttachmentUploadError, uploadAttachment, uploadFailureKey, type AttachmentUploadDeps, type UploadTarget } from '../upload'
@@ -692,6 +692,13 @@ describe("UX-1: what an embed's bar says of a wireframe's versions", () => {
     const own = page(V3, { version: 3, earlier: [{ version: 2, attachmentId: V2 }] })
     expect(wireframeVersions(own, page(V1, { version: 1, earlier: [] }))).toMatchObject({ shown: 1, earlier: true })
     expect(wireframeVersions(own, page(ATT))).toMatchObject({ shown: 3, earlier: true })
+  })
+
+  test('a version that is only proposed is not called the one in the document', () => {
+    expect(t(versionWords(true).own, { version: 2 })).toBe('Version 2 (suggested)')
+    expect(t(versionWords(true).earlierShown, { shown: 1, version: 2 })).toBe('This is version 1, an earlier one. The suggestion has version 2.')
+    expect(t(versionWords(false).own, { version: 2 })).toBe('Version 2 (in the document)')
+    expect(t(versionWords(false).earlierShown, { shown: 1, version: 2 })).toBe('This is version 1, an earlier one. The document shows version 2.')
   })
 
   test('the strings say the version, which one the document has, and a failure', () => {

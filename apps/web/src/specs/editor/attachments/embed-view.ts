@@ -32,6 +32,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorView, NodeView } from '@tiptap/pm/view'
 import { IsolatedFrame, isolatedFrameHost } from '@nexgile/ui/frames'
 import { ATTACHMENT_HTML_TYPE, isAttachmentVideoType, isPlatformApiError, parseAttachmentUrl, type AttachmentHtml, type AttachmentSummary, type PlatformClient } from '@nexgile/platform-client'
+import { blockSuggestionOf } from '@nexgile/spec-editor'
 import type { Translate } from '../nodes/SpecTaskItemView'
 import { EMBED_ACCEPT } from './embed-files'
 import { uploadFailureKey, uploadAttachment, type AttachmentUploadDeps } from './upload'
@@ -154,6 +155,13 @@ export function wireframeVersions(own: AttachmentHtml, shown: AttachmentHtml): W
   }
 }
 
+/** The words for the embed's own version: one that is only proposed is not in the document yet. */
+export function versionWords(suggested: boolean): { own: string; earlierShown: string } {
+  return suggested
+    ? { own: 'specs.editor.embeds.versionSuggested', earlierShown: 'specs.editor.embeds.earlierThanSuggested' }
+    : { own: 'specs.editor.embeds.versionInDocument', earlierShown: 'specs.editor.embeds.earlierShown' }
+}
+
 /** The heights people gave embeds on this page, by destination. */
 const heights = new Map<string, number>()
 
@@ -173,8 +181,9 @@ export function createEmbedView(node: ProseMirrorNode, view: EditorView, getPos:
   let root: Root | null = null
   let interacting = false
   let replacing: AbortController | null = null
-  /** UX-1: the answer of the document's own version, and the requests of another version picked in the list. */
+  /** UX-1: the answer of the document's own version, the one in the frame, and the requests of another version picked in the list. */
   let documentPage: AttachmentHtml | null = null
+  let framedPage: AttachmentHtml | null = null
   let picking = 0
 
   const dom = doc.createElement('div')
@@ -195,12 +204,16 @@ export function createEmbedView(node: ProseMirrorNode, view: EditorView, getPos:
   const versionChip = doc.createElement('span')
   versionChip.className = 'spec-embed__version'
   versionChip.hidden = true
+  // an embed that waits for a decision says so in words: it has no text to underline or to strike through
+  const suggestedChip = doc.createElement('span')
+  suggestedChip.className = 'spec-embed__suggested'
+  suggestedChip.hidden = true
   const versionPick = doc.createElement('select')
   versionPick.className = 'spec-embed__versions'
   versionPick.setAttribute('data-embed-versions', '')
   versionPick.setAttribute('aria-label', t('specs.editor.embeds.versions'))
   versionPick.hidden = true
-  bar.append(kindText, labelText, versionChip, versionPick, actions)
+  bar.append(kindText, labelText, suggestedChip, versionChip, versionPick, actions)
 
   const stage = doc.createElement('div')
   stage.className = 'spec-embed__stage'
@@ -366,11 +379,18 @@ export function createEmbedView(node: ProseMirrorNode, view: EditorView, getPos:
     }
   }
 
+  function showSuggested(): void {
+    const kind = blockSuggestionOf(current)?.kind
+    suggestedChip.hidden = !kind
+    suggestedChip.textContent = kind ? t(kind === 'insert' ? 'specs.suggestions.marks.insertion' : 'specs.suggestions.marks.deletion') : ''
+  }
+
   /** UX-1: the bar's version and list for the document's version (`own`) and the one in the frame (`shown`). */
   function showVersions(own: AttachmentHtml | null, shown: AttachmentHtml | null): void {
     const versions = own && shown ? wireframeVersions(own, shown) : null
+    documentPage = own
+    framedPage = shown
     if (!versions) {
-      documentPage = own
       versionChip.hidden = true
       versionChip.removeAttribute('data-embed-version')
       versionChip.removeAttribute('data-embed-earlier')
@@ -381,7 +401,7 @@ export function createEmbedView(node: ProseMirrorNode, view: EditorView, getPos:
       dom.removeAttribute('data-embed-wireframe')
       return
     }
-    documentPage = own
+    const words = versionWords(blockSuggestionOf(current)?.kind === 'insert')
     dom.setAttribute('data-embed-wireframe', versions.id)
     kindText.textContent = t('specs.editor.embeds.wireframe')
     versionChip.hidden = false
@@ -389,13 +409,13 @@ export function createEmbedView(node: ProseMirrorNode, view: EditorView, getPos:
     versionChip.setAttribute('data-embed-version', String(versions.shown))
     versionChip.toggleAttribute('data-embed-earlier', versions.earlier)
     versionNote.hidden = !versions.earlier
-    versionNote.textContent = versions.earlier ? t('specs.editor.embeds.earlierShown', { shown: versions.shown, version: versions.inDocument }) : ''
+    versionNote.textContent = versions.earlier ? t(words.earlierShown, { shown: versions.shown, version: versions.inDocument }) : ''
     versionPick.hidden = versions.options.length === 0
     versionPick.replaceChildren(
       ...versions.options.map((o) => {
         const option = doc.createElement('option')
         option.value = o.attachmentId
-        option.textContent = t(o.inDocument ? 'specs.editor.embeds.versionInDocument' : 'specs.editor.embeds.version', { version: o.version })
+        option.textContent = t(o.inDocument ? words.own : 'specs.editor.embeds.version', { version: o.version })
         return option
       }),
     )
@@ -579,6 +599,7 @@ export function createEmbedView(node: ProseMirrorNode, view: EditorView, getPos:
     }
   }
 
+  showSuggested()
   render()
 
   return {
@@ -587,7 +608,12 @@ export function createEmbedView(node: ProseMirrorNode, view: EditorView, getPos:
       if (next.type !== current.type) return false
       const changed = next.attrs.href !== current.attrs.href
       const relabelled = next.attrs.label !== current.attrs.label
+      const decided = next.attrs.suggestion !== current.attrs.suggestion
       current = next
+      if (decided) {
+        showSuggested()
+        showVersions(documentPage, framedPage)
+      }
       if (changed) render()
       else if (relabelled) {
         labelText.textContent = String(next.attrs.label ?? '') || String(next.attrs.href ?? '')

@@ -40,6 +40,7 @@ import { openThread } from '../comments/attach'
 import { commentStoreFor } from '../comments/store'
 import { ShellLink } from '../components/parts'
 import type { SpecDocumentContext } from '../editor/registries'
+import { shownText } from '../editor/shown-text'
 import { asksForRequest, WriteRequestLink } from '../change-requests/WriteRequestLink'
 import { RETRYABLE_ERRORS, suggestionErrorKey } from './errors'
 import { suggestionColour } from './marks-view'
@@ -157,7 +158,7 @@ function Badge({ record, chatHref }: { record: Pick<Suggestion, 'source' | 'sour
 
 function Texts({ record }: { record: Suggestion }) {
   const { t } = useTranslation()
-  const words = shortChange(record.beforeText, record.afterText)
+  const words = shortChange(shownText(record.beforeText, t), shownText(record.afterText, t))
   return (
     <span className="flex min-w-0 flex-col gap-0.5 text-left text-label-sm">
       {record.beforeText !== '' && (
@@ -260,7 +261,7 @@ function PendingItem({ record, props }: { record: Suggestion; props: Suggestions
       )}
       {!props.canDecide && props.onWithdraw && record.authorUserId !== null && record.authorUserId === props.me && (
         <div className="flex">
-          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} aria-label={t('specs.suggestions.panel.withdrawOne', { text: shortText(record.afterText || record.beforeText) })} onClick={() => props.onWithdraw?.(record.id)} data-suggestion-withdraw="">
+          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} aria-label={t('specs.suggestions.panel.withdrawOne', { text: shortText(shownText(record.afterText || record.beforeText, t)) })} onClick={() => props.onWithdraw?.(record.id)} data-suggestion-withdraw="">
             {t('specs.suggestions.panel.withdraw')}
           </SecondaryButton>
         </div>

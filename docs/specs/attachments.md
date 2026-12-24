@@ -86,6 +86,9 @@ differences:
   the frame for a while, with a line saying which version the document shows; the document does not change. Choosing
   the document's version again, a reload or another version accepted shows the document's own. Everyone who reads the
   document can look at the versions; the list works by keyboard (focus it, then the arrow keys).
+- While it is only a suggestion, the block has the coloured bar of a suggestion, its own bar says **Suggested insertion**
+  or **Suggested deletion**, and its version is "(suggested)", not "(in the document)". The Suggestions panel names it by
+  its label.
 - `GET /api/v1/orgs/:orgId/attachments/:id/html` answers a wireframe's version with `wireframe: { id, version,
   earlier }`: its wireframe (the id of its first version's attachment), its number and the earlier versions still
   there (not deleted), newest first.

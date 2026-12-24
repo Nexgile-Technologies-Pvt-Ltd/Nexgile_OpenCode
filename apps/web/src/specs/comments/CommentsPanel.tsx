@@ -20,6 +20,7 @@ import { RETURNED_FILES_FLAG } from '../doc-files/returned-model'
 import type { SpecDocumentContext } from '../editor/registries'
 import { attachmentFailureKey } from '../editor/attachments/upload'
 import { guestMayFollow } from '../editor/guest-links'
+import { shownText } from '../editor/shown-text'
 import { questionProblem } from '../source-questions/model'
 import { mayEditSources } from '../sources/rights'
 import { sourcesStoreFor } from '../sources/store'
@@ -95,7 +96,7 @@ function ThreadItem({ thread, placed, onOpen }: { thread: SpecCommentThread; pla
           {!removed && thread.anchor.type === 'document' && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.onDocument')}</span>}
           {!removed && thread.anchor.type === 'range' && thread.status === 'open' && !placed && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.notPlaced')}</span>}
         </span>
-        {thread.anchor.type === 'range' && <span className="min-w-0 truncate text-label-sm italic text-foreground/70">{thread.anchor.quote.exact}</span>}
+        {thread.anchor.type === 'range' && <span className="min-w-0 truncate text-label-sm italic text-foreground/70">{shownText(thread.anchor.quote.exact, t)}</span>}
         <span className="min-w-0 break-words text-label-sm">{snippet}</span>
       </button>
     </li>

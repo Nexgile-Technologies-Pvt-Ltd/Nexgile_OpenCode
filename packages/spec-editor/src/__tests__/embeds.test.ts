@@ -12,7 +12,7 @@ import { EMBED_MARKER, embedLine, isEmbedHref, parseEmbedLine } from '../embeds.
 import type { SpecDocumentKind } from '../kinds.ts'
 import { N } from '../nodes.ts'
 import { specSchema } from '../schema.ts'
-import { blockSuggestionOf, decideSuggestion, proposeBlockSuggestion } from '../suggestions.ts'
+import { blockSuggestionOf, decideSuggestion, proposeBlockSuggestion, suggestionsIn } from '../suggestions.ts'
 
 const ORG = '01936f3c-7a2b-7c4d-8e5f-60718293a4b5'
 const ID = '01936f3c-7a2b-7c4d-8e5f-60718293a4b6'
@@ -268,6 +268,16 @@ describe('the block in the editor, the CRDT and a suggestion', () => {
     A.applyMarkdown(other, `# Doc\n\n[Demo](${URL}){embed}\n`, 'design', 'test')
     const update = A.encodeState(other)
     expect(() => A.validateUpdate(update, 'design', base)).not.toThrow()
+  })
+
+  it('a proposed embed is told by its name, one without a name by its address', () => {
+    const schema = specSchema('requirements')
+    const read = (markdown: string) => (parseSpecMarkdown(markdown, 'requirements').doc.content ?? []).map((json) => schema.nodeFromJSON(json))
+    const doc = A.fromMarkdown(`# Doc\n\n[Office days](${URL}){embed}\n`, 'requirements')
+    const now = A.read(doc, 'requirements')
+    const from = now.child(0).nodeSize
+    A.edit(doc, 'requirements', (tr) => proposeBlockSuggestion(tr, { id: 'agent-1', from, to: from + now.child(1).nodeSize, blocks: read(`[](${ASSET}){embed}\n`) }), 'test')
+    expect(suggestionsIn(A.read(doc, 'requirements')).get('agent-1')).toMatchObject({ kind: 'replace', deleted: 'Office days', inserted: ASSET })
   })
 
   it('an agent may propose an embed as a whole-block insertion; accepting writes it, rejecting leaves the text as it was', () => {

@@ -19,6 +19,7 @@ import { COMMENT_LIMITS, type CommentAgentRating, type CommentThreadStatus, type
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDate } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { shownText } from '../editor/shown-text'
 import { askedWords, reasonWords } from '../source-questions/model'
 import { AttachPicker, CommentAttachmentList } from './CommentAttachments'
 import { CommentMarkdown } from './markdown'
@@ -241,7 +242,7 @@ export function ThreadView(props: ThreadViewProps) {
   const [files, setFiles] = useState<File[]>([])
   const resolved = thread.status === 'resolved'
   const canStatus = props.canComment && (thread.createdBy === props.userId || props.canModerate)
-  const quote = thread.anchor.type === 'range' ? thread.anchor.quote.exact : null
+  const quote = thread.anchor.type === 'range' ? shownText(thread.anchor.quote.exact, t) : null
   const headingId = `spec-comment-thread-${thread.id}`
   // EDT-8: on a thread the agent started, Useful, Not useful, Skip and Reopen replace the buttons they are on, so the
   // keyboard would land on the page; it moves to the first button of what replaced them (Reopen, or Useful)

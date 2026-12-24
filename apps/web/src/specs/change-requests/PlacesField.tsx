@@ -9,6 +9,7 @@ import type { ChangeKind, ChangePlaceList, OpenPointDocument } from '@nexgile/pl
 import { SecondaryButton } from '../../pages/page-parts'
 import { SpecsProblemNotice } from '../components/parts'
 import { FIELD, Labelled, SELECT } from '../demands/parts'
+import { shownText } from '../editor/shown-text'
 import { useOneAction } from '../hooks/useOneAction'
 import type { Choices } from '../sources/choices'
 import { shortened } from '../sources/model'
@@ -166,7 +167,7 @@ export function PlacesField({ client, orgId, projectId, places, suggestions, doc
           <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
             {suggestions.map((s) => {
               const document = documents.get(s.documentId)
-              const words = s.after || s.before || t('specs.suggestions.panel.noText')
+              const words = shownText(s.after || s.before, t) || t('specs.suggestions.panel.noText')
               return (
                 <li key={s.id} className="flex min-w-0 items-start justify-between gap-2 p-3 text-label-sm" data-change-suggestion={s.id}>
                   <span className="flex min-w-0 flex-col gap-0.5 wrap-anywhere">
@@ -215,8 +216,8 @@ export function SuggestionWords({ before, after }: { before: string; after: stri
   if (!before && !after) return <span>{t('specs.suggestions.panel.noText')}</span>
   return (
     <span className="min-w-0 wrap-anywhere" dir="auto">
-      {before && <><span className="sr-only">{t('specs.suggestions.panel.before')} </span><del className="text-foreground/70">{before}</del> </>}
-      {after && <><span className="sr-only">{t('specs.suggestions.panel.after')} </span><ins className="underline decoration-2 underline-offset-2">{after}</ins></>}
+      {before && <><span className="sr-only">{t('specs.suggestions.panel.before')} </span><del className="text-foreground/70">{shownText(before, t)}</del> </>}
+      {after && <><span className="sr-only">{t('specs.suggestions.panel.after')} </span><ins className="underline decoration-2 underline-offset-2">{shownText(after, t)}</ins></>}
     </span>
   )
 }

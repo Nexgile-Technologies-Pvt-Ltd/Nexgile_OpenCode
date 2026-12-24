@@ -24,6 +24,7 @@ import { useTranslation } from 'react-i18next'
 import { Bot, X } from 'lucide-react'
 import { isMac } from '@/lib/platform'
 import { platform } from '../../../shell/platform'
+import { shownText } from '../../editor/shown-text'
 import { useKnownSession } from '../../../shell/session'
 import type { AgentChat } from '@nexgile/platform-client'
 import { AskAgent } from './AskAgentPanel'
@@ -125,7 +126,7 @@ function ContextChip({ chip, removed }: { chip: AgentTarget | null; removed: Age
         <p className="min-w-0 break-words pl-2 text-label-sm text-foreground/80">
           <span className="text-foreground/65">{t('specs.agent.drawer.selected')} </span>
           <span className="italic" data-agent-chip-quote="">
-            “{chip.quote}”
+            “{shownText(chip.quote, t)}”
           </span>
         </p>
       )}
