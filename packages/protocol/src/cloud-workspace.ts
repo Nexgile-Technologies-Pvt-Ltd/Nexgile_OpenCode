@@ -89,4 +89,6 @@ export interface TrustSummary {
   outsideLinks: string[]
   /** A list or a command was cut (500 entries a list, 2,000 characters a command, 256 KiB in all) */
   truncated: boolean
+  /** The search for skills or context files stopped before every folder was visited: the lists may miss some deep inside */
+  searchLimited?: boolean
 }

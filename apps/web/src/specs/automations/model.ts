@@ -316,6 +316,8 @@ const WORK_ERROR_KEYS: Readonly<Record<string, string>> = {
   thread_stopped: 'specs.automations.runErrors.threadStopped',
   turn_failed: 'specs.automations.runErrors.turnFailed',
   runner_unavailable: 'specs.automations.runErrors.runnerUnavailable',
+  running_limit: 'specs.agent.errors.runningLimit',
+  plan_limit: 'specs.agent.errors.planLimit',
   invalid_target: 'specs.automations.runErrors.invalidTarget',
   refused: 'specs.automations.runErrors.refused',
   // the project's agent has no AI connection it can use (ACC-2's readiness)
@@ -502,6 +504,8 @@ const AGENT_ANSWER_ERROR_KEYS: Readonly<Record<string, string>> = {
   timeout: 'specs.automations.runErrors.agentTimeout',
   turn_failed: 'specs.automations.runErrors.agentFailed',
   runner_unavailable: 'specs.automations.runErrors.runnerUnavailable',
+  running_limit: 'specs.agent.errors.runningLimit',
+  plan_limit: 'specs.agent.errors.planLimit',
 }
 
 /** Whether a run is an `agent_prompt` run's chat (its `threadRef` names the answer). */

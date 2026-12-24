@@ -37,6 +37,16 @@ export function quotaExceeded(limit: 'workspaces' | 'running', max: number): Api
   return new ApiError('quota_exceeded', message, { details: { limitKey: limit === 'workspaces' ? 'workspaces.max' : 'runners.running.max', limit: max, used: max, resetsAt: null } })
 }
 
+/** The plan limit (`details.limitKey`) that refused a create or a start, looked for through the causes of `err`; null when it is something else. */
+export function planLimitOf(err: unknown): string | null {
+  for (let e = err, depth = 0; e instanceof Error && depth < 5; e = e.cause, depth++) {
+    if (!(e instanceof ApiError) || e.code !== 'quota_exceeded') continue
+    const key = (e.details as { limitKey?: unknown } | undefined)?.limitKey
+    return typeof key === 'string' ? key : ''
+  }
+  return null
+}
+
 /** 409 for a workspace that is being deleted. */
 export function workspaceDeletedConflict(): ApiError {
   return new ApiError('conflict', 'This workspace is being deleted.', { details: { reason: 'workspace_deleted' } })

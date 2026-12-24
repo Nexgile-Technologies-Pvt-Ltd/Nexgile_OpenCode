@@ -18,7 +18,7 @@
  * - Every 2 s the answer's status is read (cancel and delete end it in the database; the runner is then told to
  *   stop), every 10 s the kill switch `specs.agent_chat` (off: the answer ends `canceled` with `feature_disabled`).
  *   The instance's own deadline is the turn's timeout plus 30 s (`timeout`); a lost runner connection ends the answer
- *   `runner_unavailable`.
+ *   `runner_unavailable`, or `running_limit` / `plan_limit` when a limit of the organisation's plan refused its start.
  * - AGT-7: a chat that names a model (models.ts) gets that connection (`org-<slug>`) and model for its session, when
  *   the model is still offered; otherwise the default, and the answer is marked `model_fallback`.
  * - The PLT-02 job `agent_chat.watchdog`, enqueued with the answer (service.ts), ends an answer still streaming two
@@ -70,6 +70,7 @@ import { trustOn } from '../../knowledge/trust/switch.ts'
 import { validityOn } from '../../knowledge/validity/switch.ts'
 import { readingNoteTexts } from '../../knowledge/reading-report.ts'
 import { ticketExportField } from '../../trackers/exports.ts'
+import { ApiError } from '../../http/errors.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { MAX_STARTING_MS, RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
@@ -77,7 +78,7 @@ import type { RunnerServices } from '../../modules/runners/index.ts'
 import { followProjectRepositories, projectRunnerFacts } from '../agent-jobs/dispatcher.ts'
 import { narrowFacts, withoutCode, type PersonScopeCheck } from '../agent-jobs/person-scope.ts'
 import { opensOnDemand, searchesAllCode } from '../agent-jobs/project-repositories.ts'
-import { forgetRunnerWorkspace, runnerWorkspaceId } from '../agent-jobs/runner-workspace.ts'
+import { forgetRunnerWorkspace, runnerWorkspaceId, unreachableCode } from '../agent-jobs/runner-workspace.ts'
 import { areasOf } from '../areas/store.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { inTreeOrder } from '../feature-tree.ts'
@@ -240,6 +241,7 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, Math.max(0,
 const actingForOf = (turn: Pick<AgentChatTurnStart, 'userId'>): PlatformCallActingFor => ({ userId: turn.userId })
 const detailOf = (err: unknown): string => {
   if (err instanceof RunnerCallError) return `${err.reason}${err.detail ? `:${err.detail}` : ''}`.slice(0, 200)
+  if (err instanceof ApiError) return err.code
   return err instanceof Error ? err.name : 'error'
 }
 
@@ -906,9 +908,9 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
   const end = async (input: Omit<FinishTurnInput, 'orgId' | 'messageId'>) => {
     await finishTurn(env, { orgId: turn.orgId, messageId: turn.messageId, ...input })
   }
-  const unavailable = async (detail: string, usage: TurnUsage | null = null) => {
+  const unavailable = async (detail: string, err?: unknown, usage: TurnUsage | null = null) => {
     env.logger.warn('Ask the agent: the runner could not be reached', { event: 'specs.agent_chat.runner_unavailable', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, detail })
-    await end({ status: 'failed', errorCode: 'runner_unavailable', usage })
+    await end({ status: 'failed', errorCode: unreachableCode(err), usage })
   }
   let token: string | null = null
   const lease = turn.recovery ? keepLease(env, turn, self) : null
@@ -927,7 +929,7 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       try {
         workspaceId = (await deps.runners.createAgentWorkspace({ orgId: turn.orgId, ownerUserId: p.ownerUserId, specProjectId: turn.projectId, repositoryIds: p.repositoryIds, readingRepositoryIds: p.readingIds, accessKey: p.accessKey })).id
       } catch (err) {
-        return void (await unavailable(`workspace:${detailOf(err)}`))
+        return void (await unavailable(`workspace:${detailOf(err)}`, err))
       }
     } else if (!workspaceId) {
       if (!p.ownerUserId) return void (await unavailable('no_project_owner'))
@@ -940,7 +942,7 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
           { name: 'specs.agent_chat.keep_workspace' },
         )
       } catch (err) {
-        return void (await unavailable(`workspace:${detailOf(err)}`))
+        return void (await unavailable(`workspace:${detailOf(err)}`, err))
       }
     } else {
       await followProjectRepositories(deps.runners, env.logger, turn.orgId, workspaceId, p, { chat_id: turn.chatId, message_id: turn.messageId })
@@ -967,7 +969,7 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       runnerWsId = (await runnerWorkspaceId(deps.runnerCalls, target, { service: SERVICE, actingFor: actingForOf(turn), startingMs: MAX_STARTING_MS, signal: abort.signal })).id
     } catch (err) {
       if (self.stopped || self.lost) return
-      return void (await unavailable(detailOf(err)))
+      return void (await unavailable(detailOf(err), err))
     } finally {
       if (await wait.over()) deadline = Date.now() + turnTimeoutMs(env, turn) + (deps.graceMs ?? TURN_GRACE_MS)
     }
@@ -1005,7 +1007,7 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       }
       // the runner may have taken it all the same: it must not work on for nobody
       const usage = err instanceof RunnerCallError && err.reason === 'timeout' ? await cancelOnRunner(env, deps, target, runnerWsId, turn) : null
-      return void (await unavailable(detailOf(err), usage))
+      return void (await unavailable(detailOf(err), err, usage))
     }
     env.logger.info('Ask the agent turn running', {
       event: 'specs.agent_chat.turn_running',

@@ -64,6 +64,7 @@ import { JobRegistry } from '../../../jobs/registry.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from '../../../modules/oauth/internal-agent.ts'
 import { createOAuthVerifier } from '../../../modules/oauth/verify.ts'
 import { RunnerCallError } from '../../../modules/runners/call-runner.ts'
+import { quotaExceeded, WorkspaceUnavailableError } from '../../../modules/runners/errors.ts'
 import { insertItem as insertFeedbackItem, insertTheme, writeItemTriage } from '../../../feedback/store.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { applyServerChange, startCollab } from '../../collab/index.ts'
@@ -1658,7 +1659,7 @@ describe('stopping a turn', () => {
 // ── failures ────────────────────────────────────────────────────────────────
 
 describe('a runner that fails', () => {
-  test('refused (runner_error): turn_failed; unreachable: runner_unavailable; the token is revoked either way', async () => {
+  test('refused (runner_error): turn_failed; unreachable: runner_unavailable, or the limit of the plan that refused the start; the token is revoked either way', async () => {
     const tokens: string[] = []
     runner.onCall('specs:agentChatSend', (args) => {
       const req = args[1] as SpecAgentChatRequest
@@ -1676,7 +1677,17 @@ describe('a runner that fails', () => {
       })
       const s2 = await sent(P.editor, chatId, 'Unreachable.')
       expect(await ended(s2.messageId)).toMatchObject({ status: 'failed', errorCode: 'runner_unavailable' })
-      expect(tokens).toHaveLength(2)
+      for (const [limit, errorCode] of [['running', 'running_limit'], ['workspaces', 'plan_limit']] as const) {
+        runner.onCall('specs:agentChatSend', (args) => {
+          const req = args[1] as SpecAgentChatRequest
+          if (req.mcp) tokens.push(kept(req.mcp.token))
+          const refused = new WorkspaceUnavailableError('quota', 'The limit is reached', { cause: quotaExceeded(limit, 3) })
+          throw new RunnerCallError('workspace_unavailable', "The workspace's runner is not available: quota", 'quota', { cause: refused })
+        })
+        const full = await sent(P.editor, chatId, `Over the limit: ${limit}.`)
+        expect(await ended(full.messageId)).toMatchObject({ status: 'failed', errorCode })
+      }
+      expect(tokens).toHaveLength(4)
       for (const t of tokens) await until(() => tokenOutcome(t), (o) => o === 'revoked', 5000, 'the token to be revoked')
     } finally {
       runner.onCall('specs:agentChatSend', (args) => {
