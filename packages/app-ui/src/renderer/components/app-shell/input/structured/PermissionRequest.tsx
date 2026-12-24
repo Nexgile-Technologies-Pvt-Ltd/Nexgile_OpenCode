@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Hand, Lock, RefreshCw, Square, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import type { PermissionRisk } from '@nexgile/core/types'
+import type { PermissionFileChange, PermissionRisk } from '@nexgile/core/types'
 import { COMPUTER_USE_PERMISSION_TYPE, ENTIRE_SCREEN_APP } from '@nexgile/shared/computer-use/types'
 import type { PermissionRequest as PermissionRequestType } from '../../../../../shared/types'
 import type { PermissionResponse } from './types'
@@ -32,12 +32,56 @@ interface PermissionRequestProps {
   keyboardActive?: boolean
 }
 
+/** Whether the description is only the tool and the command again ("Execute: ls", "Write: notes.md"): the well shows that. */
+function repeatsCommand(request: PermissionRequestType): boolean {
+  return !!request.command && [
+    request.command,
+    `Execute: ${request.command}`,
+    `${request.toolName}: ${request.command}`,
+  ].includes(request.description)
+}
+
+const CHANGE_LINE = {
+  added: { sign: '+', className: 'bg-success/10 text-foreground' },
+  removed: { sign: '−', className: 'bg-destructive/10 text-foreground' },
+  same: { sign: ' ', className: '' },
+  gap: { sign: '⋯', className: 'text-tertiary' },
+} as const
+
+/** What a file edit would change, so that nobody says Yes to an edit they have not seen. */
+function FileChangePreview({ change }: { change: PermissionFileChange }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      {change.replaces !== undefined && (
+        <p className="mt-2 text-label text-warning" data-permission-replaces>{t('chat.permissionReplacesFile', { count: change.replaces })}</p>
+      )}
+      {change.lines.length > 0 && (
+        <DecisionPreview
+          className="max-h-52 break-words px-0"
+          region={t('chat.permissionChange', { added: change.added, removed: change.removed })}
+        >
+          {change.lines.map((line, index) => (
+            <div key={index} className={cn('flex px-2.5', CHANGE_LINE[line.kind].className)} data-change-line={line.kind}>
+              <span className="w-4 shrink-0 select-none">{CHANGE_LINE[line.kind].sign}</span>
+              <span className="min-w-0 flex-1">{line.text}</span>
+            </div>
+          ))}
+          {change.more !== undefined && (
+            <p className="px-2.5 pt-1 font-sans text-label-sm text-secondary">{t('chat.permissionMoreLines', { count: change.more })}</p>
+          )}
+        </DecisionPreview>
+      )}
+    </>
+  )
+}
+
 /**
  * PermissionRequest - Self-contained structured input for permission approval
  *
  * Decision-card anatomy (spec §7.6): hand icon tile + "Permission required", the tool and its
  * description, decision-model risk chips (destructive ring + tile when present), the command in
- * a sunken well (scrollable), then Claude Code's options: "Yes" (primary); "Yes, and don't ask
+ * a sunken well (scrollable), what a file edit would change, then Claude Code's options: "Yes" (primary); "Yes, and don't ask
  * again for: <rule>" (saves the rule) or "… this session" (only when there is something to
  * remember); "Yes, allow all edits during this session" on a file edit in Manual (switches to Edit
  * automatically); "Yes, and switch to auto mode" on a command in Manual or Edit automatically;
@@ -126,8 +170,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
           <p className="break-words text-label text-secondary">
             <span className="font-medium text-foreground">{t('chat.permissionTool')}</span>{' '}
             <span className="font-mono text-mono-ui text-foreground">{request.toolName}</span>
-            <br />
-            {request.description}
+            {!repeatsCommand(request) && <><br />{request.description}</>}
           </p>
           {risks.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1" title={t('chat.permissionRiskHint')}>
@@ -169,6 +212,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
               </dl>
             </DecisionPreview>
           )}
+          {request.change && <FileChangePreview change={request.change} />}
         </DecisionDetails>
       </DecisionBody>
 

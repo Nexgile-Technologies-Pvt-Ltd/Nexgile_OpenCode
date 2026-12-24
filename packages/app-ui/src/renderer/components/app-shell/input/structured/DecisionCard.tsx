@@ -101,10 +101,11 @@ export function DecisionDetails({ className, children }: { className?: string; c
   )
 }
 
-/** Call detail in a sunken mono well; keeps its own max height and scrolls inside. */
-export function DecisionPreview({ className, children }: { className?: string; children: React.ReactNode }) {
+/** Call detail in a sunken mono well; keeps its own max height and scrolls inside. `region` names it and lets the keyboard scroll it. */
+export function DecisionPreview({ className, region, children }: { className?: string; region?: string; children: React.ReactNode }) {
   return (
     <div
+      {...(region ? { role: 'region', 'aria-label': region, tabIndex: 0 } : {})}
       className={cn(
         'mt-2.5 max-h-24 overflow-y-auto whitespace-pre-wrap break-all rounded-md bg-sunken px-2.5 py-2',
         'font-mono text-mono-ui text-secondary ring-1 ring-inset ring-separator',

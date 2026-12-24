@@ -171,7 +171,7 @@ test.describe('a creation in a tab of its own', () => {
       await expect(victor.getByTestId('artifacts-gallery')).toContainText('Shared costs', { timeout: 60_000 })
       await expect(victor.getByTestId('artifacts-make-new')).toHaveCount(0)
       await victor.getByTestId('artifacts-gallery-item-menu').first().click()
-      await expect(victor.getByRole('menuitem', { name: en('artifacts.gallery.open') })).toBeVisible()
+      await expect(victor.getByRole('menuitem', { name: en('artifacts.gallery.open'), exact: true })).toBeVisible()
       await expect(victor.getByRole('menuitem', { name: en('artifacts.viewer.delete') })).toHaveCount(0)
       await expect(victor.getByRole('menuitem', { name: en('artifacts.viewer.rename') })).toHaveCount(0)
     } finally {

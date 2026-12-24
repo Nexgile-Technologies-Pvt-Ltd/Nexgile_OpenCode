@@ -40,7 +40,7 @@ describe('opensForNewPlan', () => {
   })
 })
 
-// "No plan yet" covered a third of the answer beside the Browser panel and in a window of 1,000 px
+// "No steps yet" covered a third of the answer beside the Browser panel and in a window of 1,000 px
 describe('detailsPlacement', () => {
   const at = (over: Partial<Parameters<typeof detailsPlacement>[0]> = {}) => detailsPlacement({ open: true, sidePane: false, room: true, hasContent: false, asked: false, ...over })
 

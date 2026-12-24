@@ -35,6 +35,7 @@ import { AbortReason } from '../backend/types.ts'
 import { RUN_TOOL_SCRIPT_TOOL_NAME } from '../tool-script/names.ts'
 import { TASK_COMPLETED_ACK } from '../../modes/completion/index.ts'
 import { mcpResultImagesFor } from '../../mcp/mcp-pool.ts'
+import { fileChangePreview } from '../core/file-change-preview.ts'
 
 /**
  * Handle a pre_tool_use_request from the subprocess.
@@ -400,6 +401,7 @@ export async function handlePreToolUseRequest(
         command: checkResult.command,
         description: checkResult.description,
         arguments: permissionArguments(toolName, checkResult.promptType, checkResult.modifiedInput ?? input),
+        change: fileChangePreview(toolName, checkResult.modifiedInput ?? input, this.resolvedCwd()),
         type: checkResult.promptType,
         appName: checkResult.appName,
         reason: checkResult.reason,

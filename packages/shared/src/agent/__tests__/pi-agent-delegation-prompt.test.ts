@@ -46,6 +46,18 @@ describe('PiAgent approval of a proxy tool call', () => {
     expect(prompts).toHaveLength(2)
   })
 
+  it('says what a file edit would change, and nothing of the kind for other calls (#1113)', async () => {
+    const { agent } = createAgent()
+    const changes: unknown[] = []
+    agent.onPermissionRequest = (request) => {
+      changes.push(request.change)
+      agent.respondToPermission(request.requestId, false, false)
+    }
+    await (agent as any).handlePreToolUseRequest({ requestId: 'r1', toolName: 'Write', toolCallId: 'tc-1', input: { file_path: '/tmp/pi-delegation-project/late.md', content: 'Money back\n' } })
+    await (agent as any).handlePreToolUseRequest(call('r2', 'tc-2'))
+    expect(changes).toEqual([{ lines: [{ kind: 'added', text: 'Money back' }], added: 1, removed: 0 }, undefined])
+  })
+
   it('asks again after a denial', async () => {
     const { agent, sent } = createAgent()
     let prompts = 0

@@ -742,12 +742,26 @@ export type PermissionRequestType = 'bash' | 'file_write' | 'mcp_mutation' | 'ap
  */
 export type PermissionRisk = 'deletes' | 'sends' | 'publishes' | 'credentials' | 'system' | 'spends';
 
+/** What a file edit that waits for permission would change (Write, Edit, NotebookEdit). */
+export interface PermissionFileChange {
+  /** The changed lines with a little around them; `gap` stands for unchanged lines left out */
+  lines: Array<{ kind: 'same' | 'added' | 'removed' | 'gap'; text: string }>;
+  added: number;
+  removed: number;
+  /** Lines beyond the ones listed */
+  more?: number;
+  /** The whole file is written again: how many lines it has now */
+  replaces?: number;
+}
+
 /**
  * Permission request from agent (e.g., bash command approval)
  */
 export interface PermissionRequest {
   requestId: string;
   toolName: string;
+  /** A file edit: what it would change, so that nobody approves an edit unseen */
+  change?: PermissionFileChange;
   command?: string;  // Optional: bash commands have it, MCP tools may not
   description: string;
   /** What a connector's or an API's tool is called with; its name alone does not say what is approved */

@@ -32,7 +32,7 @@ export function opensForNewPlan(before: PlanSeen | null, now: PlanSeen): boolean
 
 /**
  * Where the panel is: a column beside the conversation while no side pane is open and there is room, else on top of the
- * conversation's right side. There it hides what the agent wrote, so an empty one ("No plan yet") waits until the person
+ * conversation's right side. There it hides what the agent wrote, so an empty one ("No steps yet") waits until the person
  * asks for it (`asked`).
  */
 export function detailsPlacement(now: { open: boolean; sidePane: boolean; room: boolean; hasContent: boolean; asked: boolean }): 'side' | 'overlay' | null {

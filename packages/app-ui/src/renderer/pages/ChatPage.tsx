@@ -324,7 +324,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   // of them open and the conversation keeping CHAT_ROOM_BESIDE_DETAILS beside it (measured below), it
   // is a column there; otherwise it is drawn on top of the transcript, above the chat box
   // (SessionDetailsPanel `overlay`, through ChatDisplay's `transcriptOverlay`). There it hides text:
-  // while it only says "No plan yet" it waits for the button.
+  // while it only says "No steps yet" it waits for the button.
   const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen || !!planPreviewMessageId || !!specPreviewPath || !!shownImage || !!artifactPanelState
   // The row of the transcript and its side panes (state: it mounts once the chat has loaded)
   const [rowEl, setRowEl] = React.useState<HTMLDivElement | null>(null)

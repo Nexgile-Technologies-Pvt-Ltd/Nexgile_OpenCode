@@ -39,6 +39,7 @@ import { runSupervisedReview } from '../core/supervised-review.ts'
 import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
 import { memoryWriteBlockedForSubagent } from '../../memory/subagent.ts'
 import { applyGuardedModeCheck, isAttended, needsGuardedModeCheck } from '../core/guarded-mode.ts'
+import { fileChangePreview } from '../core/file-change-preview.ts'
 import { getRtkPath } from '../core/rtk-detector.ts'
 import { getPromptSuggestionsEnabled, getRtkEnabled, getRtkExcludeCommands, getSubagentModel, getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
 import { chooseSubagentModel } from '../core/subagent-model.ts'
@@ -767,6 +768,7 @@ export async function* chatTurn(
                     command,
                     description: checkResult.description,
                     arguments: permissionArguments(input.tool_name, checkResult.promptType, checkResult.modifiedInput ?? input.tool_input),
+                    change: fileChangePreview(input.tool_name, checkResult.modifiedInput ?? toolInput, this.config.session?.workingDirectory),
                     type: checkResult.promptType,
                     appName: checkResult.appName,
                     reason: checkResult.reason,

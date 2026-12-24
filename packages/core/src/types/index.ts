@@ -54,6 +54,7 @@ export type {
   RecoveryAction,
   ErrorCode,
   TypedError,
+  PermissionFileChange,
   PermissionRequest,
   PermissionArgument,
   PermissionRisk,

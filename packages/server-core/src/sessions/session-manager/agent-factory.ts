@@ -908,6 +908,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       command?: string;
       description: string;
       arguments?: import('@nexgile/core/types').PermissionArgument[];
+      change?: import('@nexgile/core/types').PermissionFileChange;
       type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'supervised_review' | 'skill_commands';
       appName?: string;
       reason?: string;
