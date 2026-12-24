@@ -43,6 +43,36 @@ export function scopeAllowed(info: Pick<ApiTokenScopeInfo, 'minRole'>, role: Org
   return ROLE_RANK[role] >= ROLE_RANK[info.minRole]
 }
 
+/**
+ * SGN-10: what a token of a guest with a role on a project can reach (platform-api's `GUEST_PROJECT_ROUTES`): the project's
+ * specs, work items, tests and knowledge files. Any other scope would open nothing for them, so it is not offered.
+ */
+const GUEST_TOKEN_SCOPES: ReadonlySet<ApiTokenScope> = new Set<ApiTokenScope>(['specs:read', 'specs:write', 'knowledge:read'])
+
+/** Where the person can have API tokens: an organisation they belong to, or one whose guest they are with a role on a project. */
+export interface TokenPlace {
+  orgId: string
+  name: string
+  personal?: boolean
+  role: OrgRole
+  scopes: readonly ApiTokenScopeInfo[]
+}
+
+/** Their organisations, then those that have them as a guest of a project; a guest of single documents only has no tokens. */
+export function tokenPlaces(
+  memberships: ReadonlyArray<{ orgId: string; name: string; personal?: boolean; role: OrgRole }>,
+  guestOrgs: ReadonlyArray<{ orgId: string; name: string; projects?: readonly unknown[] }>,
+): TokenPlace[] {
+  const guestScopes = API_TOKEN_SCOPES.filter(info => GUEST_TOKEN_SCOPES.has(info.scope))
+  return [
+    ...memberships.map(m => ({ orgId: m.orgId, name: m.name, personal: m.personal, role: m.role, scopes: API_TOKEN_SCOPES })),
+    ...guestOrgs
+      .filter(g => (g.projects?.length ?? 0) > 0 && !memberships.some(m => m.orgId === g.orgId))
+      // no organisation role: the lowest, which every scope of a guest is for
+      .map(g => ({ orgId: g.orgId, name: g.name, role: 'viewer' as const, scopes: guestScopes })),
+  ]
+}
+
 /** The scopes by area, in PLT-14's order. */
 export function scopeGroups(scopes: readonly ApiTokenScopeInfo[] = API_TOKEN_SCOPES): Array<{ area: ApiTokenScopeInfo['area']; scopes: ApiTokenScopeInfo[] }> {
   const groups: Array<{ area: ApiTokenScopeInfo['area']; scopes: ApiTokenScopeInfo[] }> = []

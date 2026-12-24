@@ -75,7 +75,7 @@ and the last day, which has to be named here.
 | Read the project: documents, specs, work items, tests, files, activity; search in it | yes | yes | yes |
 | Comment and answer; suggest changes | | yes | yes |
 | Write specs, features and documents, live with others; decide suggestions; work on work items, open points, test cases and test runs | | | yes |
-| Their own API tokens and connected tools, for this project | yes | yes | yes |
+| Their own API tokens (**Account** → **API tokens**: reading and writing Specs, reading Knowledge) and connected tools, for this project | yes | yes | yes |
 
 - They open the project under its usual address, with a line above it that says whose guest they are and until when. **Shared
   with you** lists their projects.

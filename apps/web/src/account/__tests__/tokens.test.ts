@@ -18,12 +18,32 @@ import {
   scopeAllowed,
   scopeGroups,
   tokenFormProblems,
+  tokenPlaces,
   tokensOf,
   TOKEN_LIST_PAGES_MAX,
   type TokenFormValues,
 } from '../tokens/token-form'
 
 const NOW = new Date(2026, 11, 1, 12, 0)
+
+describe('where a token can be made', () => {
+  const acme = { orgId: IDS.acme, name: 'Acme', role: 'editor' as const }
+  const project = { id: IDS.acme, key: 'SHOP', name: 'Shop', role: 'commenter', endsOn: '2027-03-01' }
+
+  test('a guest with a role on a project has a place too, with the scopes that reach something there', () => {
+    const places = tokenPlaces([acme], [{ orgId: IDS.beta, name: 'Globex', projects: [project] }])
+    expect(places.map(p => [p.name, p.role])).toEqual([['Acme', 'editor'], ['Globex', 'viewer']])
+    expect(places[0]!.scopes).toBe(API_TOKEN_SCOPES)
+    expect(places[1]!.scopes.map(s => s.scope)).toEqual(['specs:read', 'specs:write', 'knowledge:read'])
+    // every one of them can be chosen: none is disabled for the role
+    expect(places[1]!.scopes.every(s => scopeAllowed(s, places[1]!.role))).toBe(true)
+  })
+
+  test('a guest of single documents has none, and somebody who became a member is there once, with their role', () => {
+    expect(tokenPlaces([], [{ orgId: IDS.beta, name: 'Globex' }, { orgId: IDS.beta, name: 'Globex', projects: [] }])).toEqual([])
+    expect(tokenPlaces([acme], [{ orgId: IDS.acme, name: 'Acme', projects: [project] }]).map(p => p.role)).toEqual(['editor'])
+  })
+})
 
 describe('the form', () => {
   test('starts empty with 90 days; offers 7, 30, 90, 180 and 366 days', () => {

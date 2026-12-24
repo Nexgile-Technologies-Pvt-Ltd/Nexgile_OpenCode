@@ -139,6 +139,9 @@ export function billingSettled(view: Pick<BillingViewData, 'status' | 'plan' | '
   return view.status !== before.status || view.plan.id !== before.planId || view.cancelAtPeriodEnd !== before.cancelAtPeriodEnd
 }
 
+/** The subscription was cancelled: its period ends and is not renewed, whether the provider says `canceled` at once or at the end. */
+export const billingEnds = (view: Pick<BillingViewData, 'status' | 'cancelAtPeriodEnd'>): boolean => view.cancelAtPeriodEnd || view.status === 'canceled'
+
 export const BILLING_POLL_EVERY_MS = 2000
 export const BILLING_POLL_MAX_MS = 30_000
 

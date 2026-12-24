@@ -9,6 +9,7 @@ import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { allowedRedirect, followBillingRedirect, normaliseOrigin, UnexpectedBillingRedirect } from '../billing-redirect'
 import { settingsReportOf } from '../settings-crash'
 import {
+  billingEnds,
   billingProblem,
   billingSettled,
   billingStatusKey,
@@ -143,6 +144,13 @@ describe('the return from the provider', () => {
     expect(billingSettled(view({ status: 'active', cancelAtPeriodEnd: true }), { ...before, status: 'active' })).toBe(true)
     expect(billingSettled(view({ status: 'past_due' }), null)).toBe(false)
     expect(billingSettled(view({ status: 'trialing' }), null)).toBe(true)
+  })
+
+  test('a cancelled subscription ends, and never says that it renews', () => {
+    expect(billingEnds(view({ status: 'canceled' }))).toBe(true)
+    expect(billingEnds(view({ status: 'active', cancelAtPeriodEnd: true }))).toBe(true)
+    expect(billingEnds(view({ status: 'active' }))).toBe(false)
+    expect(billingEnds(view({ status: 'past_due' }))).toBe(false)
   })
 
   test('C4: every 2 s; stops at the change; gives up after 30 s with no endless loop', async () => {

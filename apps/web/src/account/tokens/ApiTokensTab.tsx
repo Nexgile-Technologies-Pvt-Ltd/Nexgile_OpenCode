@@ -2,7 +2,7 @@
  * `/account/api-tokens` (WEB-15 step 9): the person's own API tokens (PLT-14), for scripts and other tools that use
  * the public REST API without a browser session.
  *
- * - An organisation choice (a token belongs to one), then a table of the person's tokens there, the soonest to
+ * - An organisation choice (a token belongs to one; also one whose guest the person is, with a role on a project), then a table of the person's tokens there, the soonest to
  *   expire first: name, the display prefix (`ngp_AbCd`), scopes, created, expires ("Expires soon" within 7 days),
  *   last used and state. Revoked tokens are not listed.
  * - "Create token" opens `CreateTokenDialog`; the `201` answer's token is shown once in `TokenRevealDialog` and is
@@ -18,6 +18,7 @@ import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../page
 import { SettingsCard } from '../../settings/components/SettingsCard'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { ListEmpty } from '../../settings/components/SettingsList'
+import { useGuestOrgs } from '../../guest/orgs'
 import { isHandledBySession } from '../../shell/errors'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
@@ -25,7 +26,7 @@ import { everySpaceWording, spaceWording } from '../../shell/space-wording'
 import { spaceName } from '../../shell/spaces'
 import { CreateTokenDialog } from './CreateTokenDialog'
 import { TokenRevealDialog } from './TokenRevealDialog'
-import { expiresSoon, loadMyTokens, revokeMyToken, tokenProblem, tokensOf, type CreatedToken, type TokenProblem } from './token-form'
+import { expiresSoon, loadMyTokens, revokeMyToken, tokenPlaces, tokenProblem, tokensOf, type CreatedToken, type TokenProblem } from './token-form'
 
 type ListState = { status: 'loading' } | { status: 'ready'; items: ApiToken[] } | { status: 'failed'; problem: TokenProblem }
 
@@ -34,8 +35,10 @@ export default function ApiTokensTab() {
   const id = useId()
   const { session } = useSession()
   const memberships = session?.memberships ?? []
+  const guests = useGuestOrgs(session !== null)
+  const places = tokenPlaces(memberships, guests.items)
   const [chosen, setChosen] = useState<string | null>(() => session?.currentOrgId ?? null)
-  const org = memberships.find(m => m.orgId === chosen) ?? memberships[0] ?? null
+  const org = places.find(p => p.orgId === chosen) ?? places[0] ?? null
   const [list, setList] = useState<ListState>({ status: 'loading' })
   const [creating, setCreating] = useState(false)
   const [revealed, setRevealed] = useState<CreatedToken | null>(null)
@@ -94,7 +97,7 @@ export default function ApiTokensTab() {
 
   const toolbar = org && (
     <div className="flex min-w-0 flex-wrap items-end gap-3">
-      {memberships.length > 1 && (
+      {places.length > 1 && (
         <label className="flex min-w-0 max-w-full flex-col gap-1.5">
           <span className="text-label-sm font-medium">{t('web.apiTokens.organisation', everySpaceWording(memberships))}</span>
           <select
@@ -103,8 +106,8 @@ export default function ApiTokensTab() {
             data-api-tokens-org=""
             className="min-h-10 min-w-0 max-w-full rounded-lg border border-border bg-background px-3 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            {memberships.map(m => (
-              <option key={m.orgId} value={m.orgId}>{spaceName(m, t)}</option>
+            {places.map(p => (
+              <option key={p.orgId} value={p.orgId}>{spaceName(p, t)}</option>
             ))}
           </select>
         </label>
@@ -119,7 +122,7 @@ export default function ApiTokensTab() {
   return (
     <div data-api-tokens="">
       <SettingsCard id={`${id}-heading`} title={t('web.apiTokens.heading')} subtitle={t('web.apiTokens.intro', everySpaceWording(memberships))} icon={KeyRound} toolbar={toolbar}>
-        {!org && <p className="text-label-sm text-foreground/70">{t('web.apiTokens.noOrganisation')}</p>}
+        {!org && guests.status !== 'unknown' && <p className="text-label-sm text-foreground/70">{t('web.apiTokens.noOrganisation')}</p>}
         {list.status === 'loading' && <p role="status" className="text-label-sm text-foreground/60">{t('web.notifications.loading')}</p>}
         {list.status === 'failed' && (
           <div role="alert" className="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive">
@@ -192,7 +195,7 @@ export default function ApiTokensTab() {
 
       </SettingsCard>
 
-      {creating && org && <CreateTokenDialog orgId={org.orgId} role={org.role} space={org} onCreated={created} onClose={() => setCreating(false)} />}
+      {creating && org && <CreateTokenDialog orgId={org.orgId} role={org.role} scopes={org.scopes} space={org} onCreated={created} onClose={() => setCreating(false)} />}
       {revealed && <TokenRevealDialog token={revealed.token} name={revealed.apiToken.name} onClose={closeReveal} />}
       {revoking && (
         <SettingsDialog

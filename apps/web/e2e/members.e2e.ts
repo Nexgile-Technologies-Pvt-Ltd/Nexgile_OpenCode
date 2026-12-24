@@ -297,6 +297,13 @@ test.describe('at 390 px', () => {
     await page.goto(membersPath(org))
     await expect(memberRow(page, editorId)).toContainText('editor@acme.test')
     await expect(membersTable(page).getByRole('columnheader', { name: en('web.settings.members.columnJoined') })).toBeHidden()
+    // no action lies over the role list, whichever of them the person sees
+    const row = memberRow(page, editorId)
+    const role = (await row.getByRole('combobox').boundingBox())!
+    for (const button of await row.getByRole('button').all()) {
+      const box = (await button.boundingBox())!
+      expect(box.x >= role.x + role.width || box.y >= role.y + role.height || box.y + box.height <= role.y).toBe(true)
+    }
     await expectNoSeriousViolations(page)
     // The row's buttons take their own room: none lies over the role, which could not be read or pressed then
     const row = memberRow(page, editorId)

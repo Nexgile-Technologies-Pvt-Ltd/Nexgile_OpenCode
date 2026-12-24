@@ -68,7 +68,8 @@ const ROLE_TONES: Record<OrgRole, string> = {
   viewer: 'bg-fill-selected text-secondary',
 }
 
-// Keep native table navigation and stack each row's controls below the identity on small screens.
+// Keep native table navigation and stack each row's controls below the identity on small screens. The role keeps its
+// width there and the actions take the rest and wrap: with three of them the role list would be under the first.
 const TABLE_LAYOUT = [
   '[&_thead]:bg-sunken [&_th]:py-2.5 [&_tbody_tr:hover]:bg-fill-hover lg:[&_td]:py-3',
   'max-lg:[&_thead]:sr-only max-lg:[&_tbody_tr]:grid max-lg:[&_tbody_tr]:grid-cols-[auto_minmax(0,1fr)]',

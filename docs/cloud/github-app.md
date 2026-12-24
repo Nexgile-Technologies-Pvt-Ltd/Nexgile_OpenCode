@@ -284,8 +284,7 @@ Every refusal logs `github_link_refused` with its reason and the names of the pa
 their data export (`git-identities.json`), and deleted with their account; an unused link attempt is pruned by the
 retention job 7 days after it expires or is used.
 
-**The organisation's setting.** Settings → Git → "Agents read only repositories the person can open on the Git
-host" (`GET`/`PUT /api/v1/orgs/:orgId/git/settings`, `{ agentReadsPersonAccess }`). Off by default: agents read every
+**The organisation's setting.** Settings → Git → "Limit agents to each person’s GitHub access" (`GET`/`PUT /api/v1/orgs/:orgId/git/settings`, `{ agentReadsPersonAccess }`). Off by default: agents read every
 repository connected to the project, as before. Members see it; owners and admins (`git.installation.manage`)
 change it, and a change writes `git.settings_changed`. It is a restriction, so it has no kill switch of its own:
 turning it off is the way back.
