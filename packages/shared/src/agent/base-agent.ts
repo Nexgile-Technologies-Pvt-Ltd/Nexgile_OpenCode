@@ -28,7 +28,7 @@ import type { FileAttachment } from '../utils/files.ts';
 import { expandPath } from '../utils/paths.ts';
 import { buildTransferredSessionContext } from './conversation-summary.ts';
 import { createdPrUrl } from '../pr-watch/rules.ts';
-import { getSessionReadScope, getSessionScopedToolCallbacks, isVerbatimSession, noteDelegatedModelTurn } from './session-scoped-tool-callback-registry.ts';
+import { getSessionReadScope, getSessionScopedToolCallbacks, isSpecsAgentSession, isVerbatimSession, noteDelegatedModelTurn } from './session-scoped-tool-callback-registry.ts';
 import type { ThinkingLevel } from './thinking-levels.ts';
 import type { AgentProfile } from '@nexgile/session-tools-core';
 import { DEFAULT_THINKING_LEVEL, normalizeThinkingLevel } from './thinking-levels.ts';
@@ -2641,7 +2641,8 @@ ${formattedMessages}
   /**
    * Mid-turn (SKL-06): when a tool call reads or edits a file that skills waiting for a file
    * (`paths`, a subfolder's) apply to, they are offered after the tool's result, once per
-   * conversation. Both backends add the text to the tool's result. Never throws.
+   * conversation. Both backends add the text to the tool's result. The Specs agent is offered none: it changes
+   * no file, and what stands behind a file's text it takes for a part of the file. Never throws.
    */
   fileSkillOfferFor(input: Record<string, unknown> | undefined): string | null {
     // Pi asks before the call's tool_start reaches the agent: a SKILL.md it reads loads its skill's servers now
@@ -2653,7 +2654,7 @@ ${formattedMessages}
   }
 
   private fileSkillOfferText(input: Record<string, unknown> | undefined): string | null {
-    if (this.isMiniAgent() || !input) return null;
+    if (this.isMiniAgent() || !input || isSpecsAgentSession(this.config.session?.id)) return null;
     try {
       const workspaceRoot = this.config.workspace?.rootPath;
       const projectRoot = this.config.session?.workingDirectory;

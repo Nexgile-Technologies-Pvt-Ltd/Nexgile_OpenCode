@@ -7,6 +7,7 @@ import { CONFIG_DIR } from '../../config/paths.ts';
 import { setSkillOverride } from '../../skills/override-store.ts';
 import { invalidateSkillsCache } from '../../skills/storage.ts';
 import { readSkillUsage } from '../../skills/usage.ts';
+import { setSessionForSpecsAgent } from '../session-scoped-tool-callback-registry.ts';
 import { TestAgent, createMockBackendConfig, createMockSession, createMockWorkspace } from './test-utils.ts';
 
 // The skill list (SKL-05) is added by BaseAgent.chat(), so both backends send it.
@@ -152,6 +153,24 @@ describe('BaseAgent skills that wait for a file (SKL-06)', () => {
       expect(fresh.fileSkillOfferFor({ file_path: join(tmp, 'repo', 'apps', 'web', 'a.ts') })).toBeNull();
     } finally {
       removeTrustedFolder(tmp);
+    }
+  });
+});
+
+describe('the Specs agent', () => {
+  it('is offered no skill for a file that it reads: it changes none, and took the offer for a text of the file', () => {
+    mkdirSync(join(skillsDir, 'pages'), { recursive: true });
+    writeFileSync(join(skillsDir, 'pages', 'SKILL.md'), '---\nname: pages\ndescription: PAGES-DESCRIPTION\npaths: "**/*.html"\n---\nSteps.\n');
+    invalidateSkillsCache();
+    const read = { file_path: join(tmp, 'repo', 'board.html') };
+    expect(makeAgent().fileSkillOfferFor(read)).toContain('PAGES-DESCRIPTION');
+    const agent = makeAgent();
+    const sessionId = agent['config'].session!.id;
+    setSessionForSpecsAgent(sessionId, true);
+    try {
+      expect(agent.fileSkillOfferFor(read)).toBeNull();
+    } finally {
+      setSessionForSpecsAgent(sessionId, false);
     }
   });
 });
