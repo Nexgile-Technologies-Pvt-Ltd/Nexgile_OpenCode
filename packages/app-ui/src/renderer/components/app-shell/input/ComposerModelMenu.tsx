@@ -245,7 +245,7 @@ export function ComposerModelMenu({
           <AutoModelItem selected={active && isAutoModel(currentModel)} onSelect={() => onModelChange(AUTO_MODEL_ID, slug)} />
         )}
         {models.length === 0 && allowedModels.restricted && (
-          <p className={cn(ITEM_DESCRIPTION, 'px-2 py-1.5')} data-testid="model-menu-none-allowed">{t('chat.modelPicker.noneAllowed')}</p>
+          <p className={cn(ITEM_DESCRIPTION, 'px-2 py-1.5 whitespace-normal')} data-testid="model-menu-none-allowed">{t('chat.modelPicker.noneAllowed')}</p>
         )}
         <div role="group" aria-label={t('common.model')} className={cn('overflow-y-auto overscroll-contain', models.length > 0 && 'min-h-row-menu')}>
           {models.map(model => {
