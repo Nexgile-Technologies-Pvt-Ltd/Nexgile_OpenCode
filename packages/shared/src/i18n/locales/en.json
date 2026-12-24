@@ -33409,7 +33409,7 @@
   "web.shell.crash.reload": "Reload",
   "web.shell.crash.title": "Something went wrong",
   "web.shell.loading": "Loading…",
-  "web.shell.notFound.description": "There is no page at this address.",
+  "web.shell.notFound.description": "This page does not exist, or you do not have access to it. If somebody sent you the link, ask them for access.",
   "web.shell.notFound.home": "Go to the start page",
   "web.shell.notFound.title": "Page not found",
   "web.shell.openDevRunner": "Open the development runner",

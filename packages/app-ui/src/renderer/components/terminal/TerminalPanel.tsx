@@ -214,6 +214,7 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
           else setStatus({ state: 'exited', cwd: state.cwd, shell: state.shell, exitCode: state.exitCode })
         },
       })
+      const redrawSub = term.onResize(() => watch.redraw())
       let readFrame = 0
       const readObserver = new ResizeObserver(() => {
         cancelAnimationFrame(readFrame)
@@ -223,6 +224,7 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
       return () => {
         disposed = true
         watch.dispose()
+        redrawSub.dispose()
         cancelAnimationFrame(readFrame)
         readObserver.disconnect()
         term.dispose()

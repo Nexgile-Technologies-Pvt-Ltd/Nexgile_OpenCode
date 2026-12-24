@@ -51,7 +51,7 @@ start. Otherwise it has none yet: the app opens on its setup, as the desktop app
 is added, every chat, thread and task of the workspace uses it.
 
 A workspace you cannot open (you were not added to it, your access was taken away, it belongs to another organisation,
-or it was deleted) shows "not found".
+or it was deleted) shows "Page not found": the page does not tell which of these it is, and says to ask for access.
 
 The workspace has one name, everywhere: **Settings > Workspace** shows the name of the Agents page, and **Edit** there
 changes it for everybody (whoever may change the workspace's settings has the button).

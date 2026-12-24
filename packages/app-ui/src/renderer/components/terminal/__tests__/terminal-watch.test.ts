@@ -73,6 +73,22 @@ describe('a viewer\'s terminal', () => {
     expect(t.reads).toHaveLength(3)
   })
 
+  test('a panel that changed its width draws the same text again, without another read', async () => {
+    const t = setup([output('$ ls'), null])
+    t.watch.redraw()
+    expect(t.screen).toEqual([])
+    await t.settle()
+    t.watch.redraw()
+    expect(t.screen).toEqual(['<reset>', '$ ls', '<reset>', '$ ls'])
+    expect(t.reads).toHaveLength(1)
+    // Nothing once the terminal is gone, or the panel
+    await t.tick()
+    t.watch.redraw()
+    t.watch.dispose()
+    t.watch.redraw()
+    expect(t.screen).toHaveLength(5)
+  })
+
   test('one read at a time: the next is due only once the last answered', async () => {
     const t = setup([output('a')])
     expect(t.timers.size).toBe(0)

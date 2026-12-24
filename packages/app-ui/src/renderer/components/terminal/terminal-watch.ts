@@ -41,6 +41,11 @@ export interface TerminalWatchOptions {
 }
 
 export interface TerminalWatch {
+  /**
+   * Draws the text that shows once more, after the panel changed its width: xterm leaves the last line to the shell, which
+   * draws it again for the one who opened the terminal, and here it stayed cut off.
+   */
+  redraw(): void
   dispose(): void
 }
 
@@ -65,6 +70,12 @@ export function watchTerminalOutput(options: TerminalWatchOptions): TerminalWatc
     options.onState(state)
   }
 
+  const draw = (text: string) => {
+    options.screen.reset()
+    if (text) options.screen.write(screenText(text))
+    shownText = text
+  }
+
   const read = async () => {
     timer = null
     try {
@@ -75,11 +86,7 @@ export function watchTerminalOutput(options: TerminalWatchOptions): TerminalWatc
         shownText = null
         tell({ open: false })
       } else {
-        if (output.text !== shownText) {
-          options.screen.reset()
-          if (output.text) options.screen.write(screenText(output.text))
-          shownText = output.text
-        }
+        if (output.text !== shownText) draw(output.text)
         tell({ open: true, running: output.running, exitCode: output.exitCode, cwd: output.cwd, shell: output.shell })
       }
     } catch (error) {
@@ -91,6 +98,9 @@ export function watchTerminalOutput(options: TerminalWatchOptions): TerminalWatc
 
   void read()
   return {
+    redraw() {
+      if (!disposed && shownText) draw(shownText)
+    },
     dispose() {
       disposed = true
       if (timer !== null) cancel(timer)
