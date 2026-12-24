@@ -114,6 +114,38 @@ func main() {
   'config/flags.yaml': 'new-pricing: true\nretired-flag: false\n',
 }
 
+/** Things have features here, which are no flags, and many classes have an `of`. */
+const THINGS: Record<string, string> = {
+  'java/Capability.java': `public final class Capability {
+    private final Features features = new Features();
+
+    static Object of(String name) {
+        return features.get(name);
+    }
+}
+`,
+  'java/Unit.java': `public final class Unit {
+    static Object of(String name) {
+        return name;
+    }
+}
+`,
+  'java/Meter.java': `public final class Meter {
+    Object unit() {
+        return Unit.of("kilowatt");
+    }
+
+    Object schemes() {
+        return List.of("tcp-ip", "ssl-3");
+    }
+
+    Object night() {
+        return Capability.of("night-mode");
+    }
+}
+`,
+}
+
 describe.skipIf(!hasNode)('where the code reads feature flags', () => {
   let dir: string
   const reads = async (name: string, names: readonly string[], more: object = {}) => JSON.parse((await ask(join(dir, `${name}-store`), join(dir, name), [['flags', { names, ...more }]]))[0]!) as FlagReads
@@ -122,7 +154,7 @@ describe.skipIf(!hasNode)('where the code reads feature flags', () => {
 
   beforeAll(() => {
     dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'code-graph-flags-')))
-    for (const [name, system] of [['shop', FLAGS_SHOP], ['other', OTHER]] as const) {
+    for (const [name, system] of [['shop', FLAGS_SHOP], ['other', OTHER], ['things', THINGS]] as const) {
       for (const [path, text] of Object.entries(system)) {
         mkdirSync(dirname(join(dir, name, path)), { recursive: true })
         writeFileSync(join(dir, name, path), text)
@@ -167,6 +199,12 @@ describe.skipIf(!hasNode)('where the code reads feature flags', () => {
     expect(answer.flags.at(-1)).toMatchObject({ reads: 0, tests: 0, perhaps: 0 })
     expect(answer.unknown.map(u => `${u.name} ${u.at[0]!.file}:${u.at[0]!.line}`).sort()).toEqual(['paper_bags rb/gifts.rb:4', 'slow-boats py/delivery.py:12', 'theme-of-the-year web/theme.js:6'])
     expect(answer.unresolved.map(u => `${u.file}:${u.line} ${u.pattern}`)).toEqual(['java/Pricing.java:22 pricing-…', 'py/delivery.py:10 express-…-v2'])
+  }, 60_000)
+
+  it('a function that hands a name on is meant by its links, not every function that is called like it', async () => {
+    const answer = await reads('things', ['new-pricing'])
+    expect(answer.unknown).toEqual([{ name: 'night-mode', reads: 1, at: [{ name: 'night', file: 'java/Meter.java', line: 11 }] }])
+    expect(answer.unknownTotal).toBe(1)
   }, 60_000)
 
   it('a name put together from parts may be one of the list: it is said of the flag, and counted as no read', async () => {

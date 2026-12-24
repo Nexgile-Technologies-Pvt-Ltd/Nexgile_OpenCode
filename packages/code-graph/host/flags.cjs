@@ -370,8 +370,11 @@ function flagsOf(entry, view, args) {
   const unknown = new Map()
   const unresolved = []
   const wanted = new Set([...constants].filter(([, all]) => all.some(one => known.has(one.value))).map(([name]) => name))
-  /** Functions that hand their own argument on to one that asks for flags: they ask for flags too. */
-  const handing = new Set()
+  /** Functions that hand their own argument on to one that asks for flags: they ask for flags too. Name → those of that name. */
+  const handing = new Map()
+  /** Those whose name says enough by itself, and the lines that call one of the others, by the links of the graph. */
+  const handingNames = new Set()
+  const handingCalls = new Set()
 
   const lookAt = (file, onlyHanding) => {
     const text = textOf(file)
@@ -402,7 +405,7 @@ function flagsOf(entry, view, args) {
       if (test) return
       for (const found of [...line.matchAll(CALL), ...(RUBY.has(extension) ? line.matchAll(BARE_CALL) : [])]) {
         const callee = found[1]
-        if (onlyHanding ? !handing.has(lastOf(callee)) : !isReader(callee, extension)) continue
+        if (onlyHanding ? !(handingNames.has(lastOf(callee)) || (handing.has(lastOf(callee)) && handingCalls.has(`${file}\0${at}`))) : !isReader(callee, extension)) continue
         const rest = [line.slice(found.index + found[0].length), ...lines.slice(at, at + 6)].join('\n').slice(0, 1_000)
         const read = found[0].endsWith('(') ? argumentsAt(rest, 0) : argumentsAt(`${rest.split('\n')[0].replace(/\s(?:\?|if|unless|do|then|and|or|&&|\|\|)\s.*$/, '')})`, 0)
         if (!read || read.parts.length === 0) continue
@@ -432,7 +435,7 @@ function flagsOf(entry, view, args) {
         const start = around ? lines.slice(around.start - 1, Math.min(around.end, around.start + 5)).join('\n') : ''
         const given = around ? argumentsAt(start, Math.max(0, start.indexOf('(') + 1))?.parts.join(',') ?? '' : ''
         if (names.some(name => new RegExp(`(?<![\\w$])${name.replace(/[$]/g, '\\$&')}(?![\\w$])`).test(given))) {
-          if (around.end - around.start < WRAPPER_LINES) handing.add(around.name)
+          if (around.end - around.start < WRAPPER_LINES && !onlyHanding) handing.set(around.name, (handing.get(around.name) ?? new Set()).add(around.id))
           continue
         }
         let built
@@ -451,6 +454,14 @@ function flagsOf(entry, view, args) {
   }
   for (const file of codeFiles) lookAt(file, false)
   for (const key of askers) handing.delete(key)
+  // `Unit.of(name)` is not `Flag.of(name)`: a name that others have too is followed by its links only
+  const declaredBy = db.prepare("SELECT count(*) AS count FROM nodes WHERE name = ? AND kind IN ('function', 'method')")
+  for (const [name, ids] of handing) {
+    if (isAbout(name) && declaredBy.get(name).count === ids.size) { handingNames.add(name); continue }
+    const links = graph.getIncomingEdgesTo([...ids], ['calls'])
+    const nodes = graph.getNodesByIds([...new Set(links.map(link => link.source))])
+    for (const link of links) if (nodes.has(link.source) && link.line) handingCalls.add(`${nodes.get(link.source).filePath}\0${link.line}`)
+  }
   if (handing.size > 0) for (const file of codeFiles) lookAt(file, true)
 
   // ---------------------------------------------------------------------------------------------------------------
