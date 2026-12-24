@@ -177,7 +177,8 @@ export function isEmptyTableHead(node: unknown): boolean {
  * token never widens a paragraph, but in a table that lets the column shrink to a letter or two:
  * a summary's File column of `agent_generated/architecture/diagrams/ARCH-001-….mmd` paths was
  * 47px wide, one or two letters a line, and a Service column read "socia / l- / grap / h-" beside an almost
- * empty one. The table scrolls sideways instead.
+ * empty one. The table scrolls sideways instead. Its cells start at the top of their row: a row is as high as
+ * its longest cell, and centred text beside a long cell that is scrolled out of sight stood in an empty space.
  */
 const TABLE_WRAP = 'wrap-break-word [&_.inline-code]:wrap-break-word'
 
@@ -488,7 +489,7 @@ function createComponents(
         <th className="text-start py-2 px-3 font-semibold text-secondary">{children}</th>
       ),
       td: ({ children }) => (
-        <td className="py-2 px-3 border-b border-subtle">{children}</td>
+        <td className="py-2 px-3 align-top border-b border-subtle">{children}</td>
       ),
       // Headings - 16/24 (spec §7.4), differentiated by weight and spacing
       h1: ({ children, id }) => <h1 id={id} className="font-sans text-copy-lg leading-6 font-bold mt-5 mb-3">{children}</h1>,
@@ -624,7 +625,7 @@ function createComponents(
       <th className="text-start py-3 px-4 font-semibold text-label-lg">{children}</th>
     ),
     td: ({ children }) => (
-      <td className="py-3 px-4 text-label-lg">{children}</td>
+      <td className="py-3 px-4 align-top text-label-lg">{children}</td>
     ),
     tr: ({ children }) => (
       <tr className="transition-colors duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant">{children}</tr>

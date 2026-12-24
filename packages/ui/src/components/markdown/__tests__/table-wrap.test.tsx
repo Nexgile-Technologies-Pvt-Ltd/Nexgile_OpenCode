@@ -10,4 +10,12 @@ describe('a table in a chat', () => {
     expect(table).toContain('wrap-break-word')
     expect(html).toMatch(/<div class="[^"]*overflow-x-auto[^"]*"><table/)
   })
+
+  // A row is as high as its longest cell, which may be scrolled out of sight to the right
+  it.each(['minimal', 'full'] as const)('starts every cell at the top of its row (%s)', mode => {
+    const html = renderToStaticMarkup(<Markdown mode={mode}>{'| Method | Difference |\n| --- | --- |\n| cancel | long text |\n'}</Markdown>)
+    const cells = [...html.matchAll(/<td class="([^"]*)"/g)].map(match => match[1]?.split(' '))
+    expect(cells).toHaveLength(2)
+    for (const cell of cells) expect(cell).toContain('align-top')
+  })
 })
