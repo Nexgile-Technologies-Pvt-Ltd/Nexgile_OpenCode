@@ -93,6 +93,12 @@ describe('what a link says', () => {
     // an edit keeps the release
     state = state.apply(state.tr.insertText('x', 1))
     expect(linkStatusKey.getState(state)!.code).toBe(CODE_OF_TODAY)
+    // words typed right after a link go after its mark, which stays beside the link
+    const at = () => linkStatusKey.getState(state)!.decorations.find().filter((d) => d.from === d.to).map((d) => d.from)
+    const before = at()
+    expect(before.length).toBeGreaterThan(0)
+    state = state.apply(state.tr.insertText(' typed', before[0]!))
+    expect(at()[0]).toBe(before[0]!)
   })
 })
 

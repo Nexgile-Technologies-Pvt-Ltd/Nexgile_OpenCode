@@ -255,6 +255,13 @@ describe('a thread', () => {
     expect(textOf(whole)).toContain('On the whole document')
   })
 
+  test('its text is back (an undo) before the thread was read again: the quote leads to it, nothing says it was removed', () => {
+    const markup = render(createElement(ThreadView, props({ thread: thread({ orphanedAt: '2026-12-02T11:00:00.000Z' }), placed: true })))
+    expect(markup).not.toContain('data-comment-orphaned')
+    expect(textOf(markup)).not.toContain('was removed')
+    expect(markup).toContain('data-comment-quote=""')
+  })
+
   test('a failed change shows why, with Retry; the reply box keeps its draft', () => {
     const th = thread()
     const drafts = memoryDrafts({ [`nexgile.specs.comment.draft.${DOCUMENT}.${th.id}`]: 'half a reply' })

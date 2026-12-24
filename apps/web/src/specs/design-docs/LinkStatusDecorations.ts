@@ -113,7 +113,8 @@ export function linkDecorations(doc: ProseMirrorNode, kind: SpecDocumentKind, li
     decos.push(Decoration.inline(range.from, range.to, { class: `spec-link spec-link-${badge.kind}`, 'data-link-status': link.status }))
     // the words are drawn once for a key: they name the commit and the release
     const key = ['link', badge.kind, badge.kind === 'notOnMain' ? badge.sha : '', code.release?.name ?? ''].join('-')
-    decos.push(Decoration.widget(range.to, () => badgeElement(badge, code, t), { side: 1, key, ignoreSelection: true }))
+    // beside its link, outside the link's own element: what is typed after the link goes after the badge too
+    decos.push(Decoration.widget(range.to, () => badgeElement(badge, code, t), { side: -1, marks: [], key, ignoreSelection: true }))
   }
   return decos.length ? DecorationSet.create(doc, decos) : DecorationSet.empty
 }

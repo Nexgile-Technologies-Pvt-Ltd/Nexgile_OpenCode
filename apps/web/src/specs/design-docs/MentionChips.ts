@@ -68,7 +68,8 @@ export function mentionDecorations(doc: ProseMirrorNode, kind: SpecDocumentKind,
     const path = pathOf(m)
     decos.push(Decoration.inline(range.from, range.to, { class: `spec-mention spec-mention-${m.found ? 'found' : 'broken'}`, 'data-mention': m.target }))
     const key = `mention-${m.target}-${m.found}-${chipText(m, t)}-${path ?? ''}`
-    decos.push(Decoration.widget(range.to, () => chipElement(m, path, t, navigate), { side: 1, key, ignoreSelection: true, stopEvent: () => true }))
+    // beside its link, outside the link's own element: what is typed after the mention goes after the chip too
+    decos.push(Decoration.widget(range.to, () => chipElement(m, path, t, navigate), { side: -1, marks: [], key, ignoreSelection: true, stopEvent: () => true }))
   }
   return decos.length ? DecorationSet.create(doc, decos) : DecorationSet.empty
 }

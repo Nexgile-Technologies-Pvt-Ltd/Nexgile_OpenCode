@@ -260,8 +260,10 @@ export function ThreadView(props: ThreadViewProps) {
     focusFrom.current = thread.status
     props.onReopen()
   }
+  // text that came back (an undo) shows at once: no event says so, the server only clears its mark
+  const removed = thread.orphanedAt !== null && !props.placed
   return (
-    <section className="flex flex-col gap-2 rounded-md border border-border p-2" aria-labelledby={headingId} data-comment-thread-view={thread.id} data-comment-status={thread.status} data-comment-orphaned={thread.orphanedAt ? '' : undefined}>
+    <section className="flex flex-col gap-2 rounded-md border border-border p-2" aria-labelledby={headingId} data-comment-thread-view={thread.id} data-comment-status={thread.status} data-comment-orphaned={removed ? '' : undefined}>
       <div className="flex items-start justify-between gap-2">
         <h3 id={headingId} className="text-label-sm font-semibold">
           {resolved ? t('specs.comments.thread.resolvedHeading') : t('specs.comments.thread.heading')}
@@ -270,7 +272,7 @@ export function ThreadView(props: ThreadViewProps) {
           {t('specs.comments.thread.close')}
         </SecondaryButton>
       </div>
-      {thread.orphanedAt ? (
+      {removed ? (
         <div className="flex flex-col gap-0.5 text-label-sm" data-comment-orphaned-note="">
           <p className="font-medium">{t('specs.comments.thread.orphaned')}</p>
           {quote && <blockquote className="border-l-2 border-border pl-2 italic text-foreground/80">{quote}</blockquote>}

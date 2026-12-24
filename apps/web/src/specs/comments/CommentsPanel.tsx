@@ -73,6 +73,8 @@ function ThreadItem({ thread, placed, onOpen }: { thread: SpecCommentThread; pla
   const author = first ? commentAuthor(first, t) : t('specs.comments.someone')
   const replies = Math.max(0, thread.comments.length - 1)
   const snippet = first ? (first.deletedAt ? t('specs.comments.thread.deleted') : plainSnippet(first.body)) : ''
+  // text that came back (an undo) shows at once: no event says so, the server only clears its mark
+  const removed = thread.orphanedAt !== null && !placed
   return (
     <li data-comment-thread-item={thread.id} data-comment-unread={thread.unread ? '' : undefined} data-comment-status={thread.status}>
       <button
@@ -89,9 +91,9 @@ function ThreadItem({ thread, placed, onOpen }: { thread: SpecCommentThread; pla
             {author}
           </span>
           {replies > 0 && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.replies', { count: replies })}</span>}
-          {thread.orphanedAt && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.textRemoved')}</span>}
-          {!thread.orphanedAt && thread.anchor.type === 'document' && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.onDocument')}</span>}
-          {!thread.orphanedAt && thread.anchor.type === 'range' && thread.status === 'open' && !placed && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.notPlaced')}</span>}
+          {removed && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.textRemoved')}</span>}
+          {!removed && thread.anchor.type === 'document' && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.onDocument')}</span>}
+          {!removed && thread.anchor.type === 'range' && thread.status === 'open' && !placed && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.notPlaced')}</span>}
         </span>
         {thread.anchor.type === 'range' && <span className="min-w-0 truncate text-label-sm italic text-foreground/70">{thread.anchor.quote.exact}</span>}
         <span className="min-w-0 break-words text-label-sm">{snippet}</span>

@@ -98,7 +98,9 @@ describe('a thread in the list', () => {
   })
 
   test('orphaned, whole-document, not-yet-placed and deleted first comments say so', () => {
-    expect(textOf(view([thread({ orphanedAt: '2026-12-02T11:00:00Z' })]))).toContain('Text removed')
+    expect(textOf(view([thread({ orphanedAt: '2026-12-02T11:00:00Z' })], { placed: new Set() }))).toContain('Text removed')
+    // its text is back in the document
+    expect(textOf(view([thread({ orphanedAt: '2026-12-02T11:00:00Z' })]))).not.toContain('Text removed')
     expect(textOf(view([thread({ anchor: { type: 'document' } })]))).toContain('On the whole document')
     expect(textOf(view([thread()], { placed: new Set() }))).toContain('Finding the text…')
     expect(textOf(view([thread({ comments: [comment({ body: '', deletedAt: '2026-12-02T11:00:00Z' })] })]))).toContain('Comment deleted')

@@ -213,6 +213,10 @@ describe('the chips', () => {
     const [first] = mentionChipsKey.getState(state)!.decorations.find()
     expect(state.doc.textBetween(first!.from, first!.to)).toBe('NEX-41')
     expect(serializeSpecDoc(state.doc)).toBe(`# T\n\nPlease See [NEX-41](${item}).\n`)
+    // typing right after the link leaves the chip beside it
+    const typed = state.apply(state.tr.insertText(' and more words', first!.to))
+    const beside = mentionChipsKey.getState(typed)!.decorations.find().find(d => d.from === d.to)
+    expect(typed.doc.textBetween(4, beside!.from)).toBe('Please See NEX-41')
     // someone else's edit: the collaboration binding replaces the whole document, which maps every chip away; they are
     // found again on the new document
     const remote = docOf(`# T\n\nThey wrote this. Please See [NEX-41](${item}).\n`, 'requirements')
