@@ -25,6 +25,8 @@
  *   `delta` events with the text written so far (every 100 ms at most; sub-agents' text is left out, a tool call starts
  *   a new paragraph), then `done` with the whole final answer, its usage and the commit of each repository it was
  *   asked about and of each it opened on demand (RPO-5.1), or `error`.
+ * - An answer that ends at the model's output limit is asked to go on (`waitForTurnReply`), in the same answer and
+ *   within its limits; one that still says nothing is `turn_failed`, never an empty `done`.
  * - RPO-5.1: what a chat opened on demand (`codeReading:open`, session `chat:<id>`) stays open while its session is kept.
  * - GRN-2: once a call of the main agent to `ask_questions` succeeded (the platform stored the Questions card on the
  *   answer), the turn is stopped and ends `done` with the text written before the call: the person answers the card
@@ -451,6 +453,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         reply = await waitForTurnReply(sessions, sessionId, () => sessions.sendMessage(sessionId, message), {
           idleMs: req.timeoutMs + WAIT_GRACE_MS,
           maxMs: req.timeoutMs + WAIT_GRACE_MS,
+          mayGoOn: () => !stopReason && !asked,
         })
       } catch (err) {
         failure = err

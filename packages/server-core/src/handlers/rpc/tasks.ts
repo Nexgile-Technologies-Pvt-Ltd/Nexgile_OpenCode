@@ -100,20 +100,35 @@ function toValidationDto(result: ReturnType<typeof parseTaskYaml>): TaskValidati
 export const GENERATE_IDLE_TIMEOUT_MS = 90_000
 export const GENERATE_ATTEMPT_MAX_MS = 300_000
 
+/** How often a turn that ended at its model's output limit is asked to go on. */
+export const GO_ON_AT_MOST = 3
+/** What it is asked: `cut` after a text that stops in the middle, `nothing` when thinking used up the whole answer. */
+export const GO_ON_MESSAGE = {
+  cut: 'Your answer was cut off, because it reached the longest length an answer may have. Go on exactly where it stops: repeat nothing, and say nothing about this.',
+  nothing: 'Your answer ended before it said or did anything, because thinking used up the longest length an answer may have. Go on from where you are and think less: take the next step now, and write what is long in several smaller steps.',
+} as const
+
 /**
  * Send a turn and wait for its reply. Subscribes BEFORE sending, so a fast turn can't complete
  * before we listen. Fails a turn that shows no activity for `idleMs` and any turn running past
  * `maxMs`, and a stopped or failed turn at once. Resolves to that turn's reply only, never an
  * earlier one.
+ *
+ * Nobody watches such a turn, so nobody could ask for the rest of an answer that ended at the
+ * model's output limit (`output_limit`): the session is asked to go on, up to `GO_ON_AT_MOST`
+ * times in the same `maxMs` and while `mayGoOn` says so, and the reply is all of its parts.
  */
 export function waitForTurnReply(
-  sessions: Pick<ISessionManager, 'onSessionComplete' | 'onSessionActivity'>,
+  sessions: Pick<ISessionManager, 'onSessionComplete' | 'onSessionActivity' | 'sendMessage'>,
   sessionId: string,
   send: () => Promise<void> | void,
-  opts: { idleMs?: number; maxMs?: number } = {},
+  opts: { idleMs?: number; maxMs?: number; mayGoOn?: () => boolean } = {},
 ): Promise<string> {
   const idleMs = opts.idleMs ?? GENERATE_IDLE_TIMEOUT_MS
   const maxMs = opts.maxMs ?? GENERATE_ATTEMPT_MAX_MS
+  let said = ''
+  let cutOff = false
+  let wentOn = 0
   return new Promise<string>((resolve, reject) => {
     let settled = false
     let idleTimer: ReturnType<typeof setTimeout> | undefined
@@ -129,21 +144,39 @@ export function waitForTurnReply(
       clearTimeout(idleTimer)
       idleTimer = setTimeout(() => finish(() => reject(new Error(`Task generation stalled (no progress for ${Math.round(idleMs / 1000)} s)`))), idleMs)
     }
-    cleanups.push(sessions.onSessionActivity(sessionId, armIdleTimer))
+    const run = (turn: () => Promise<void> | void) => {
+      void Promise.resolve()
+        .then(turn)
+        .catch((err: unknown) => finish(() => reject(err instanceof Error ? err : new Error(String(err)))))
+    }
+    cleanups.push(sessions.onSessionActivity(sessionId, (event) => {
+      if (event?.type === 'typed_error' && event.error?.code === 'output_limit') cutOff = true
+      armIdleTimer()
+    }))
     cleanups.push(sessions.onSessionComplete((evt) => {
       if (evt.sessionId !== sessionId) return
+      if (cutOff && evt.reason !== 'interrupted') {
+        cutOff = false
+        said += evt.finalText ?? ''
+        if (wentOn < GO_ON_AT_MOST && opts.mayGoOn?.() !== false) {
+          wentOn++
+          armIdleTimer()
+          run(() => sessions.sendMessage(sessionId, evt.finalText?.trim() ? GO_ON_MESSAGE.cut : GO_ON_MESSAGE.nothing, undefined, undefined, evt.finalText?.trim() ? undefined : { thinkingLevel: 'low' }))
+          return
+        }
+        finish(() => said.trim() ? resolve(said) : reject(new Error('The answer reached the model\'s output limit before it said anything')))
+        return
+      }
       if (evt.reason !== 'complete') {
         finish(() => reject(new Error(evt.reason === 'error' ? 'The authoring turn failed' : 'The authoring turn was stopped')))
         return
       }
-      finish(() => resolve(evt.finalText ?? ''))
+      finish(() => resolve(said + (evt.finalText ?? '')))
     }))
     armIdleTimer()
     const capTimer = setTimeout(() => finish(() => reject(new Error('Task generation timed out'))), maxMs)
     cleanups.push(() => clearTimeout(capTimer))
-    void Promise.resolve()
-      .then(send)
-      .catch((err: unknown) => finish(() => reject(err instanceof Error ? err : new Error(String(err)))))
+    run(send)
   })
 }
 

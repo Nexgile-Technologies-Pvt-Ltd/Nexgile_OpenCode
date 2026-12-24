@@ -36,11 +36,13 @@ import type { EventSink } from '../transport'
 /** Answers a `/workflow-run` chat command: the user-facing result line. */
 export type WorkflowCommandHandler = (input: { sessionId: string; workspaceId: string; message: string }) => Promise<{ ok: boolean; message: string }>
 
-/** What `onSessionActivity` listeners are given: the agent's event (its `type`, and a `retry` event's phase and line). */
+/** What `onSessionActivity` listeners are given: the agent's event (its `type`, a `retry` event's phase and line, a `typed_error`'s code). */
 export interface SessionActivityEvent {
   type: string
   phase?: string
   message?: string
+  /** Of a `typed_error`. */
+  error?: { code?: string }
 }
 
 /** An unanswered permission prompt (THR-22). */

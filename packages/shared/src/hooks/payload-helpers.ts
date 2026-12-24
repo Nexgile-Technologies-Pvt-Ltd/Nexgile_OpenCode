@@ -22,6 +22,7 @@ export function classifyStopFailure(message: string, code?: string): { error: St
   const text = `${code ?? ''} ${message}`;
   const status = /\b(?:HTTP|status|code)?\s*\(?\b(4\d\d|5\d\d)\b\)?/i.exec(text)?.[1];
   const details = status ? `HTTP ${status}` : undefined;
+  if (code === 'output_limit') return { error: 'max_output_tokens' };
   const withDetails = (error: StopFailureKind) => ({ error, ...(details ? { details } : {}) });
   if (status === '429' || /rate.?limit|too many requests/i.test(text)) return withDetails('rate_limit');
   if (status === '529' || /overloaded/i.test(text)) return withDetails('overloaded');

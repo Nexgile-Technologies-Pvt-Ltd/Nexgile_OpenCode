@@ -29,6 +29,7 @@ import { isSpecAgentChatAskTool, SPEC_AGENT_CHAT_ASK_TOOL, SPEC_AGENT_CHAT_TOOL_
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { AGENT_CHAT_COST_POLL_MS, HANDLED_CHANNELS, probeSpecsMcp, readGitCommit, registerSpecAgentChatHandlers, specAgentChatSessions, type McpProbe } from './spec-agent-chat'
+import { GO_ON_AT_MOST, GO_ON_MESSAGE } from './tasks'
 
 const WORKSPACE_ID = 'ws-sag09-test'
 const MCP_URL = 'https://platform.example.test/mcp'
@@ -557,6 +558,30 @@ describe('specs:agentChatSend', () => {
     expect(await h.ended(wrote.messageId)).toMatchObject({ kind: 'done', text: 'Proposed the Billing feature and its design.\n\nSay "continue" for the next feature.', usage: { toolCalls: 2 } })
     await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(silent, { prompt: 'nothing to say', idleMs: SHORT_IDLE }))
     expect(await h.ended(silent.messageId)).toMatchObject({ kind: 'done', text: '\n\n' })
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('an answer that thinking used up is asked to go on, and one that never says anything fails: neither is an empty answer (#1121)', async () => {
+    const late = ids()
+    const never = ids()
+    const h = harness((t) => {
+      setTimeout(() => {
+        if (t.message === GO_ON_MESSAGE.nothing && h.sent.length === 2) {
+          t.activity({ type: 'text_delta', text: 'Proposed three features.' })
+          t.finish('Proposed three features.')
+          return
+        }
+        if (t.message === PROMPT) t.activity({ type: 'tool_start', toolName: 'Read' })
+        t.activity({ type: 'typed_error', error: { code: 'output_limit' } })
+        t.fail()
+      }, 5)
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(late, { idleMs: SHORT_IDLE }))
+    expect(await h.ended(late.messageId)).toMatchObject({ kind: 'done', text: 'Proposed three features.', usage: { toolCalls: 1 } })
+    expect(h.sent.map((m) => m.message)).toEqual([PROMPT, GO_ON_MESSAGE.nothing])
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(never, { idleMs: SHORT_IDLE }))
+    expect(await h.ended(never.messageId)).toMatchObject({ kind: 'error', error: 'turn_failed' })
+    expect(h.sent.length).toBe(2 + 1 + GO_ON_AT_MOST)
     await Bun.sleep(SHORT_IDLE + 200)
   })
 

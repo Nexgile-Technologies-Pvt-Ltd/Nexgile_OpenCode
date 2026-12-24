@@ -74,6 +74,27 @@ describe('PiEventAdapter', () => {
         expect((end()[0] as any).error.originalError).toContain('512 output tokens');
       });
 
+      it('a last answer that ended at the output limit is said to be cut off, whatever came before it (#1121)', () => {
+        const read = () => collect(adapter.adaptEvent({ type: 'tool_execution_start', toolCallId: 'c1', toolName: 'Read', args: { path: '/a' } } as any));
+        adapter.startTurn();
+        read();
+        message('length', [{ type: 'thinking', thinking: '…' }], 8192);
+        const silent = end();
+        expect(silent.map(e => e.type)).toEqual(['typed_error', 'complete']);
+        expect((silent[0] as any).error).toMatchObject({ code: 'output_limit', title: 'The answer was cut off', canRetry: false });
+        expect((silent[0] as any).error.originalError).toContain('8192 output tokens');
+
+        adapter.startTurn();
+        expect(message('length', [{ type: 'text', text: 'The first ha' }], 8192).map(e => e.type)).toContain('text_complete');
+        expect(end().map(e => e.type)).toEqual(['typed_error', 'complete']);
+
+        // a call that was cut off is refused by the engine, and the model goes on by itself
+        adapter.startTurn();
+        message('length', [{ type: 'toolCall', id: 'c2', name: 'Write', arguments: {} }], 8192);
+        message('stop', [{ type: 'text', text: 'Done in two steps.' }], 20);
+        expect(end().map(e => e.type)).toEqual(['complete']);
+      });
+
       it('a turn with a tool call, text or a Stop is not empty; the next turn starts fresh', () => {
         adapter.startTurn();
         collect(adapter.adaptEvent({ type: 'tool_execution_start', toolCallId: 'c1', toolName: 'Read', args: { path: '/a' } } as any));

@@ -1,19 +1,23 @@
 import { describe, expect, it } from 'bun:test'
 import type { SessionCompletionEvent } from '../../sessions/SessionManager'
-import { waitForTurnReply } from './tasks'
+import { GO_ON_AT_MOST, GO_ON_MESSAGE, waitForTurnReply } from './tasks'
 
 // Found 2026-10-11: a fixed 180 s limit failed authoring turns that were slow but still writing.
 // A turn now fails only when it stops making progress, or runs past a generous cap.
 function fakeSessions() {
   const completion = new Set<(evt: SessionCompletionEvent) => void>()
-  const activity = new Set<() => void>()
+  const activity = new Set<(event?: { type: string; error?: { code: string } }) => void>()
+  const sent: Array<{ message: string; options: unknown }> = []
   return {
+    sent,
     sessions: {
+      sendMessage: async (_sessionId: string, message: string, _files?: unknown, _stored?: unknown, options?: unknown) => { sent.push({ message, options }) },
       onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => { completion.add(listener); return () => { completion.delete(listener) } },
-      onSessionActivity: (_sessionId: string, listener: () => void) => { activity.add(listener); return () => { activity.delete(listener) } },
+      onSessionActivity: (_sessionId: string, listener: (event?: { type: string; error?: { code: string } }) => void) => { activity.add(listener); return () => { activity.delete(listener) } },
     },
     complete: (evt: Partial<SessionCompletionEvent>) => { for (const l of [...completion]) l({ sessionId: 's', workspaceId: 'w', reason: 'complete', ...evt }) },
     act: () => { for (const l of [...activity]) l() },
+    cutOff: () => { for (const l of [...activity]) l({ type: 'typed_error', error: { code: 'output_limit' } }) },
     listeners: () => completion.size + activity.size,
   }
 }
@@ -62,6 +66,46 @@ describe('waitForTurnReply', () => {
 
     const unsent = fakeSessions()
     await expect(waitForTurnReply(unsent.sessions, 's', () => { throw new Error('no session') }, { idleMs: 1_000 })).rejects.toThrow('no session')
+  })
+
+  // Found with DIGIT-OSS (#1121): a model that thinks used up its 8,192 output tokens after 81 tool calls. The turn
+  // "finished" with nothing, and the area of the long recovery run failed with "it proposed nothing".
+  it('asks a turn that ended at the output limit to go on, and answers with all of its parts', async () => {
+    const fake = fakeSessions()
+    const reply = waitForTurnReply(fake.sessions, 's', () => {}, { idleMs: 1_000 })
+    fake.cutOff()
+    fake.complete({ reason: 'error' })
+    await sleep(1)
+    expect(fake.sent).toEqual([{ message: GO_ON_MESSAGE.nothing, options: { thinkingLevel: 'low' } }])
+    fake.cutOff()
+    fake.complete({ finalText: 'The first ha' })
+    await sleep(1)
+    expect(fake.sent.at(-1)).toEqual({ message: GO_ON_MESSAGE.cut, options: undefined })
+    fake.complete({ finalText: 'lf and the second.' })
+    expect(await reply).toBe('The first half and the second.')
+    expect(fake.listeners()).toBe(0)
+  })
+
+  it('goes on a few times only, never after a stop, and gives what was said or says that nothing was', async () => {
+    const wordy = fakeSessions()
+    const some = waitForTurnReply(wordy.sessions, 's', () => {}, { idleMs: 1_000 })
+    for (let i = 0; i <= GO_ON_AT_MOST; i++) { wordy.cutOff(); wordy.complete({ finalText: `${i} ` }); await sleep(1) }
+    expect(await some).toBe('0 1 2 3 ')
+    expect(wordy.sent.length).toBe(GO_ON_AT_MOST)
+
+    const silent = fakeSessions()
+    const none = waitForTurnReply(silent.sessions, 's', () => {}, { idleMs: 1_000, mayGoOn: () => false })
+    silent.cutOff()
+    silent.complete({ reason: 'error' })
+    await expect(none).rejects.toThrow('output limit')
+    expect(silent.sent).toEqual([])
+
+    const stopped = fakeSessions()
+    const ended = waitForTurnReply(stopped.sessions, 's', () => {}, { idleMs: 1_000 })
+    stopped.cutOff()
+    stopped.complete({ reason: 'interrupted' })
+    await expect(ended).rejects.toThrow('stopped')
+    expect(stopped.sent).toEqual([])
   })
 
   it('ignores other sessions', async () => {

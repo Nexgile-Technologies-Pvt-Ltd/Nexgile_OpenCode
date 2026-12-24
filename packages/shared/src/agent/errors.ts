@@ -237,6 +237,14 @@ const ERROR_DEFINITIONS: Record<ErrorCode, Omit<AgentError, 'code' | 'originalEr
     ],
     canRetry: true,
   },
+  // The provider stopped the model's last answer at its output limit (thinking counts too), so it is not
+  // whole. Set by the Pi event adapter and the Claude SDK error mapper; parseError never produces it.
+  output_limit: {
+    title: 'The answer was cut off',
+    message: 'The model reached the longest answer it may give before it was finished; its thinking counts too. Ask it to go on, or ask for less at once.',
+    actions: [],
+    canRetry: false,
+  },
   queued_message_replay_failed: {
     title: 'Queued message could not be sent',
     message: 'A message you sent while the agent was running could not be re-sent automatically. Tap retry to send it now.',

@@ -508,6 +508,7 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
           reply = await waitForTurnReply(sessions, sessionId, () => sessions.sendMessage(sessionId, message), {
             idleMs: req.timeoutMs + WAIT_GRACE_MS,
             maxMs: req.timeoutMs + WAIT_GRACE_MS,
+            mayGoOn: () => !stopReason,
           })
         } catch (err) {
           failure = err

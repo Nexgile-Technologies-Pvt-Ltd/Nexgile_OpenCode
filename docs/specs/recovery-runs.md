@@ -95,7 +95,8 @@ It asks for no scope and writes no product document, no overview and no report.
   ("Invoices" and "Billing documents"). Those pairs are a proposal (`merges` of the run); nothing is put together by itself.
 
 An answer may take 15 minutes. One that runs out of time after it proposed something goes on in the same chat, while money for
-the area is left.
+the area is left. One that reaches the longest answer its model may give (thinking counts too) is asked to go on from there,
+up to three times.
 
 ### When something fails
 

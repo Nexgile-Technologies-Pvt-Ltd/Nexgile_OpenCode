@@ -105,6 +105,8 @@ export class PiEventAdapter extends BaseEventAdapter {
   private turnShowedSomething = false;
   /** The turn's last assistant message was stopped (the person's Stop, a handoff): not empty. */
   private turnAborted = false;
+  /** The turn's last assistant message ended at the output limit: what it says (nothing, when thinking used it up) is not whole. */
+  private turnCutOff = false;
 
   // Sub-turnId isolation for tool calls within a single Pi turn
   private subTurnCounter: number = 0;
@@ -382,6 +384,7 @@ export class PiEventAdapter extends BaseEventAdapter {
     this.turnBilled = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
     this.turnShowedSomething = false;
     this.turnAborted = false;
+    this.turnCutOff = false;
     // A new Craft turn can only start once the previous queue completed (or
     // was force-aborted), so any recovery state left here is stale.
     this.resetRecoveryState();
@@ -486,8 +489,12 @@ export class PiEventAdapter extends BaseEventAdapter {
           // The retried run finished cleanly.
           this.retryState = 'none';
         }
-        // Nothing to show for the whole turn: say so, with Retry (ART-62)
-        if (!this.turnShowedSomething && !this.turnAborted) {
+        // The last answer is cut off, however much came before it: never a silent finished turn
+        if (this.turnCutOff && !this.turnAborted) {
+          this.log.warn('Turn ended at the output limit', { turnIndex: this.turnIndex, outputTokens: this.turnOutputTokens });
+          yield { type: 'typed_error', error: createAgentError('output_limit', `The model stopped after ${this.turnOutputTokens} output tokens.`) };
+        } else if (!this.turnShowedSomething && !this.turnAborted) {
+          // Nothing to show for the whole turn: say so, with Retry (ART-62)
           this.log.warn('Turn ended with no text and no tool call', { turnIndex: this.turnIndex, outputTokens: this.turnOutputTokens });
           yield {
             type: 'typed_error',
@@ -574,6 +581,7 @@ export class PiEventAdapter extends BaseEventAdapter {
         const sdkMessageId = (event as { sdkMessageId?: string }).sdkMessageId ?? msg?.id;
         if (msg?.role !== 'assistant') break;
         if (msg.stopReason === 'aborted') this.turnAborted = true;
+        this.turnCutOff = msg.stopReason === 'length';
 
         // Surface API errors — Pi SDK sets stopReason: 'error' and errorMessage on failures
         if (msg.stopReason === 'error' && msg.errorMessage) {
@@ -640,8 +648,8 @@ export class PiEventAdapter extends BaseEventAdapter {
         } else if (!textContent && !isIntermediate && !this.hasEmittedFinalText && msg.usage && (msg.usage as { output?: number }).output) {
           // The model used output tokens but produced no text. This typically means
           // reasoning consumed the entire output budget (observed with DeepSeek models
-          // when context is large and no budget_tokens cap is set). Without this warning
-          // the turn silently completes and the user sees no reply with no error.
+          // when context is large and no budget_tokens cap is set). The person is told at
+          // the end of the turn (`output_limit`, or `empty_response`); this is for the log.
           console.warn(
             `[PiEventAdapter] Turn produced ${(msg.usage as { output?: number }).output} output token(s) but zero text. ` +
             `Reasoning likely consumed the full output budget (seen with DeepSeek + thinkingLevel≥medium at large contexts). ` +

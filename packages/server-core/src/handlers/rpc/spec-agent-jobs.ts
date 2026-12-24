@@ -322,6 +322,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
         reply = await waitForTurnReply(sessions, sessionId, () => sessions.sendMessage(sessionId, prompt), {
           idleMs: req.timeoutMs + WAIT_GRACE_MS,
           maxMs: req.timeoutMs + WAIT_GRACE_MS,
+          mayGoOn: () => !stopReason,
         })
       } catch (err) {
         failure = err
