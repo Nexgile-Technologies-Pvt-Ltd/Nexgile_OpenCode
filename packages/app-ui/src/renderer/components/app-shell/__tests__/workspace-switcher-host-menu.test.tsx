@@ -82,6 +82,15 @@ describe('WorkspaceSwitcher', () => {
     })
   }
 
+  test('the trigger has the icon that was chosen in the settings of the workspace that is open', () => {
+    install(menuOf(ITEMS))
+    const open = [{ id: 'cloud', name: 'cloud', rootPath: '/data', createdAt: 0, iconUrl: 'https://icons.test/water.png' }] as never
+    for (const element of [
+      <WorkspaceSwitcher variant="sidebar" workspaces={open} activeWorkspaceId="cloud" onSelect={() => {}} />,
+      <CompactWorkspaceSwitcher workspaces={open} activeWorkspaceId="cloud" onSelect={() => {}} />,
+    ]) expect(render(element)).toContain('src="https://icons.test/water.png"')
+  })
+
   test('with no current workspace among the items, the trigger says All workspaces', () => {
     install(menuOf([{ ...ITEMS[1]! }]))
     const html = render(<WorkspaceSwitcher variant="topbar" workspaces={[]} activeWorkspaceId={null} onSelect={() => {}} />)

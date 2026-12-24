@@ -33,6 +33,13 @@ export const CORE_HANDLED_CHANNELS = [
   RPC_CHANNELS.logo.GET_URL,
 ] as const
 
+/** A PNG, JPEG, GIF or WebP, by its first bytes. */
+function isPicture(buffer: Buffer): boolean {
+  const start = buffer.subarray(0, 12).toString('latin1')
+  return start.startsWith('\x89PNG') || start.startsWith('\xff\xd8\xff') || start.startsWith('GIF8')
+    || (start.startsWith('RIFF') && start.endsWith('WEBP'))
+}
+
 export function registerWorkspaceCoreHandlers(server: RpcServer, deps: HandlerDeps): void {
   const { sessionManager } = deps
   const windowManager = deps.windowManager
@@ -218,6 +225,14 @@ export function registerWorkspaceCoreHandlers(server: RpcServer, deps: HandlerDe
       throw new Error('Invalid path: outside workspace directory')
     }
 
+    // Read it before anything is deleted: a file that is no picture must not cost the workspace the icon it has
+    const buffer = Buffer.from(base64, 'base64')
+    const isSvg = mimeType === 'image/svg+xml' || ext === '.svg'
+    // By its first bytes, not by the image processor: the desktop's cannot measure a WebP or GIF, which is saved as it is
+    if (isSvg ? !/<svg[\s>]/i.test(buffer.toString('utf-8')) : !isPicture(buffer)) {
+      throw new Error('This file is not a picture that can be read')
+    }
+
     // If this is an icon file (icon.*), delete any existing icon files with different extensions
     const fileName = basename(relativePath)
     if (fileName.startsWith('icon.')) {
@@ -234,11 +249,8 @@ export function registerWorkspaceCoreHandlers(server: RpcServer, deps: HandlerDe
       }
     }
 
-    // Decode base64 to buffer
-    const buffer = Buffer.from(base64, 'base64')
-
     // For SVGs, just write directly (no resizing needed)
-    if (mimeType === 'image/svg+xml' || ext === '.svg') {
+    if (isSvg) {
       writeFileSync(absolutePath, buffer)
       return
     }

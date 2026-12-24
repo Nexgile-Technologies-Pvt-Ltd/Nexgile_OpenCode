@@ -6987,6 +6987,8 @@
   "settings.workspace.enterWorkspaceName": "Enter workspace name...",
   "settings.workspace.failedToSave": "Failed to save {{setting}}",
   "settings.workspace.icon": "Icon",
+  "settings.workspace.iconNotAPicture": "Choose a PNG, JPG, SVG, WebP or GIF picture.",
+  "settings.workspace.iconNotSaved": "The icon was not saved",
   "settings.workspace.localMcpServers": "Local MCP Servers",
   "settings.workspace.localMcpServersDesc": "Enable stdio subprocess servers",
   "settings.workspace.managePermissions": "Manage permissions",

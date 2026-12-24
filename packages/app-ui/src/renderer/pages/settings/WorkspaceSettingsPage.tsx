@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { useAppShellContext, WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/context/AppShellContext'
+import { svgDataUrl } from '@/lib/svg-data-url'
 import { cn } from '@/lib/utils'
 import { navigate, routes } from '@/lib/navigate'
 import { Spinner } from '@nexgile/ui'
@@ -113,7 +114,7 @@ export default function WorkspaceSettingsPage() {
             }
             // For SVG, wrap in data URL
             if (ext === 'svg' && !iconData.startsWith('data:')) {
-              setWsIconUrl(`data:image/svg+xml;base64,${btoa(iconData)}`)
+              setWsIconUrl(svgDataUrl(iconData))
             } else {
               setWsIconUrl(iconData)
             }
@@ -183,7 +184,8 @@ export default function WorkspaceSettingsPage() {
     // Validate file type
     const validTypes = ['image/png', 'image/jpeg', 'image/svg+xml', 'image/webp', 'image/gif']
     if (!validTypes.includes(file.type)) {
-      console.error('Invalid file type:', file.type)
+      toast.error(t('settings.workspace.iconNotAPicture'))
+      e.target.value = ''
       return
     }
 
@@ -212,7 +214,7 @@ export default function WorkspaceSettingsPage() {
       const iconData = await window.electronAPI.readWorkspaceImage(activeWorkspaceId, `./icon.${ext}`)
       if (iconData) {
         if (ext === 'svg' && !iconData.startsWith('data:')) {
-          setWsIconUrl(`data:image/svg+xml;base64,${btoa(iconData)}`)
+          setWsIconUrl(svgDataUrl(iconData))
         } else {
           setWsIconUrl(iconData)
         }
@@ -222,12 +224,13 @@ export default function WorkspaceSettingsPage() {
       onRefreshWorkspaces?.()
     } catch (error) {
       console.error('Failed to upload icon:', error)
+      toast.error(t('settings.workspace.iconNotSaved'), { description: error instanceof Error ? error.message : undefined })
     } finally {
       setIsUploadingIcon(false)
       // Reset the input so the same file can be selected again
       e.target.value = ''
     }
-  }, [activeWorkspaceId, onRefreshWorkspaces])
+  }, [activeWorkspaceId, onRefreshWorkspaces, t])
 
   // Workspace settings handlers
   const handleWorkingDirectorySelected = useCallback(async (selectedPath: string) => {

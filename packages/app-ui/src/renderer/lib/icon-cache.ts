@@ -20,6 +20,7 @@
  */
 
 import { useState, useEffect, useMemo } from 'react'
+import { svgDataUrl } from './svg-data-url'
 import { EMOJI_ICON_PREFIX, isEmoji } from '@nexgile/shared/utils/icon-constants'
 import type { ResolvedEntityIcon } from '@nexgile/shared/icons'
 import { forgetIconReads, readIconFile } from './icon-reads'
@@ -425,7 +426,7 @@ export function themeSvgContent(
  */
 export function svgToThemedDataUrl(svgContent: string, foregroundColor?: string): string {
   const themedSvg = themeSvgContent(svgContent, foregroundColor)
-  return `data:image/svg+xml;base64,${btoa(themedSvg)}`
+  return svgDataUrl(themedSvg)
 }
 
 // ============================================================================

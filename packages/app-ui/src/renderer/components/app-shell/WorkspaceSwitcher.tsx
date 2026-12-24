@@ -20,7 +20,7 @@ import { FadingText } from "@/components/ui/fading-text"
 import { CloudWorkspaceBadge } from "./CloudWorkspaceBadge"
 import { WorkspaceCreationScreen } from "@/components/workspace"
 import { RemoveWorkspaceDialog } from "@/components/workspace/RemoveWorkspaceDialog"
-import { useWorkspaceIcons } from "@/hooks/useWorkspaceIcon"
+import { useWorkspaceIcon, useWorkspaceIcons } from "@/hooks/useWorkspaceIcon"
 import { peekAppHost, type HostWorkspaceMenu } from "@/host"
 import type { Workspace } from "../../../shared/types"
 
@@ -49,15 +49,16 @@ interface WorkspaceSwitcherProps {
 export function WorkspaceSwitcher(props: WorkspaceSwitcherProps) {
   // The host never changes once installed, so this branch is the same on every render
   const menu = peekAppHost()?.workspaceMenu
-  if (menu) return <HostMenuWorkspaceSwitcher menu={menu} variant={props.variant} isCollapsed={props.isCollapsed} />
+  if (menu) return <HostMenuWorkspaceSwitcher menu={menu} open={props.workspaces.find(w => w.id === props.activeWorkspaceId)} variant={props.variant} isCollapsed={props.isCollapsed} />
   return <LocalWorkspaceSwitcher {...props} />
 }
 
-/** The host's workspace menu (WEB-04 step 6) as the switcher's dropdown. */
-function HostMenuWorkspaceSwitcher({ menu, variant = 'sidebar', isCollapsed = false }: { menu: HostWorkspaceMenu; variant?: 'sidebar' | 'topbar'; isCollapsed?: boolean }) {
+/** The host's workspace menu (WEB-04 step 6) as the switcher's dropdown. Only the workspace that is `open` can say its icon: it is in its folder. */
+function HostMenuWorkspaceSwitcher({ menu, open, variant = 'sidebar', isCollapsed = false }: { menu: HostWorkspaceMenu; open: Workspace | undefined; variant?: 'sidebar' | 'topbar'; isCollapsed?: boolean }) {
   const { t } = useTranslation()
   const { items, allHref, newHref, accountHref, signOut } = menu.useItems()
   const current = items.find(item => item.current)
+  const icon = useWorkspaceIcon(open)
   const go = (href: string) => window.location.assign(href)
   return (
     <DropdownMenu>
@@ -74,7 +75,7 @@ function HostMenuWorkspaceSwitcher({ menu, variant = 'sidebar', isCollapsed = fa
           )}
         >
           <span aria-hidden className="contents">
-            <WorkspaceAvatar workspaceId={current?.id} workspaceName={current?.name} className="size-5 rounded-sm shadow-elev-0" fallbackClassName="rounded-sm" />
+            <WorkspaceAvatar workspaceId={current?.id} workspaceName={current?.name} src={icon} className="size-5 rounded-sm shadow-elev-0" fallbackClassName="rounded-sm" />
           </span>
           {!isCollapsed && (
             <>
@@ -89,7 +90,7 @@ function HostMenuWorkspaceSwitcher({ menu, variant = 'sidebar', isCollapsed = fa
         {items.map(item => (
           <StyledDropdownMenuItem key={item.id} onClick={() => go(item.href)} className={cn("justify-between", item.current && "bg-foreground/10")} data-workspace-item={item.id}>
             <div className="flex items-center gap-3 font-sans min-w-0 flex-1">
-              <WorkspaceAvatar workspaceId={item.id} workspaceName={item.name} className="h-5 w-5 rounded-full ring-1 ring-border/50" fallbackClassName="rounded-full text-xs" />
+              <WorkspaceAvatar workspaceId={item.id} workspaceName={item.name} src={item.current ? icon : undefined} className="h-5 w-5 rounded-full ring-1 ring-border/50" fallbackClassName="rounded-full text-xs" />
               <span className="truncate">{item.name}</span>
               <span className="shrink-0 text-label-sm text-tertiary">{item.state}</span>
             </div>

@@ -10,6 +10,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import type { Workspace } from '../../shared/types'
+import { svgDataUrl } from '../lib/svg-data-url'
 
 // Module-level cache to avoid redundant fetches across component instances
 // Key: workspaceId, Value: { dataUrl, sourceUrl }
@@ -92,7 +93,7 @@ export function useWorkspaceIcon(workspace: Workspace | undefined): string | und
           // readWorkspaceImage returns raw SVG for .svg files, data URL for others
           let dataUrl = result
           if (iconFilename!.endsWith('.svg')) {
-            dataUrl = `data:image/svg+xml;base64,${btoa(result)}`
+            dataUrl = svgDataUrl(result)
           }
 
           // Cache the result
@@ -184,7 +185,7 @@ export function useWorkspaceIcons(workspaces: Workspace[]): Map<string, string> 
           if (result) {
             let dataUrl = result
             if (iconFilename.endsWith('.svg')) {
-              dataUrl = `data:image/svg+xml;base64,${btoa(result)}`
+              dataUrl = svgDataUrl(result)
             }
 
             iconCache.set(workspace.id, { dataUrl, sourceUrl: workspace.iconUrl })

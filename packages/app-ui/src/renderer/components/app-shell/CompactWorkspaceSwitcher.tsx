@@ -20,7 +20,7 @@ import { WorkspaceAvatar } from "@/components/ui/workspace-avatar"
 import { CloudWorkspaceBadge } from "./CloudWorkspaceBadge"
 import { WorkspaceCreationScreen } from "@/components/workspace"
 import { RemoveWorkspaceDialog } from "@/components/workspace/RemoveWorkspaceDialog"
-import { useWorkspaceIcons } from "@/hooks/useWorkspaceIcon"
+import { useWorkspaceIcon, useWorkspaceIcons } from "@/hooks/useWorkspaceIcon"
 import { peekAppHost, type HostWorkspaceMenu } from "@/host"
 import type { Workspace } from "../../../shared/types"
 
@@ -46,15 +46,16 @@ interface CompactWorkspaceSwitcherProps {
 export function CompactWorkspaceSwitcher(props: CompactWorkspaceSwitcherProps) {
   // The host never changes once installed, so this branch is the same on every render
   const menu = peekAppHost()?.workspaceMenu
-  if (menu) return <HostMenuCompactSwitcher menu={menu} />
+  if (menu) return <HostMenuCompactSwitcher menu={menu} open={props.workspaces.find(w => w.id === props.activeWorkspaceId)} />
   return <LocalCompactWorkspaceSwitcher {...props} />
 }
 
-/** The host's workspace menu (WEB-04 step 6) as the bottom sheet. */
-function HostMenuCompactSwitcher({ menu }: { menu: HostWorkspaceMenu }) {
+/** The host's workspace menu (WEB-04 step 6) as the bottom sheet, with the icon of the workspace that is `open`. */
+function HostMenuCompactSwitcher({ menu, open }: { menu: HostWorkspaceMenu; open: Workspace | undefined }) {
   const { t } = useTranslation()
   const { items, allHref, newHref, accountHref, signOut } = menu.useItems()
   const current = items.find(item => item.current)
+  const icon = useWorkspaceIcon(open)
   const go = (href: string) => window.location.assign(href)
   const row = "flex items-center gap-3 px-3 min-h-row-touch py-2 rounded-md text-left hover:bg-fill-hover transition-[background-color] duration-micro ease-out-subtle hover:duration-instant"
   return (
@@ -68,7 +69,7 @@ function HostMenuCompactSwitcher({ menu }: { menu: HostWorkspaceMenu }) {
         >
           {/* The name is the visible text, so it is also the accessible name (after the hidden "Select Workspace") */}
           <span aria-hidden className="contents">
-            <WorkspaceAvatar workspaceId={current?.id} workspaceName={current?.name} className="size-6 rounded-sm shadow-elev-0" fallbackClassName="rounded-full text-[11px]" />
+            <WorkspaceAvatar workspaceId={current?.id} workspaceName={current?.name} src={icon} className="size-6 rounded-sm shadow-elev-0" fallbackClassName="rounded-full text-[11px]" />
           </span>
           <span className="sr-only">{t('workspace.selectWorkspace')}: </span>
           <span className="truncate min-w-0 flex-1 text-left">{current?.name ?? t('cloud.agents.switcher.all')}</span>
@@ -82,7 +83,7 @@ function HostMenuCompactSwitcher({ menu }: { menu: HostWorkspaceMenu }) {
         <div className="px-2 pb-2 flex flex-col gap-0.5 max-h-[60vh] overflow-y-auto">
           {items.map(item => (
             <button key={item.id} type="button" onClick={() => go(item.href)} className={cn(row, item.current && "bg-fill-selected")} aria-current={item.current ? 'page' : undefined} data-workspace-item={item.id}>
-              <WorkspaceAvatar workspaceId={item.id} workspaceName={item.name} className="size-7 rounded-sm shadow-elev-0 shrink-0" fallbackClassName="rounded-sm text-label" />
+              <WorkspaceAvatar workspaceId={item.id} workspaceName={item.name} src={item.current ? icon : undefined} className="size-7 rounded-sm shadow-elev-0 shrink-0" fallbackClassName="rounded-sm text-label" />
               <span className="flex-1 min-w-0 truncate text-copy font-medium">{item.name}</span>
               <span className="shrink-0 text-label-sm text-secondary">{item.state}</span>
               {item.current && <Check className="size-4 shrink-0 text-accent" />}
