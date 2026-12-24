@@ -14,13 +14,14 @@ import i18n from 'i18next'
 import { normalizePath } from '@nexgile/core/utils'
 import { isParentTaskTool } from '@nexgile/shared/utils/toolNames'
 import type { ActivityItem } from '../TurnCard'
+import { stepWasStopped } from '../turn-utils'
 import { activityDiffStats, computeEditWriteDiffStats, getToolDisplayName } from './tool-display'
 
-/** Activities with status `error` — shown as a "N failed" chip on the collapsed row. */
+/** Activities that failed — shown as a "N failed" chip on the collapsed row. A step that was cut off is not among them. */
 export function countFailedActivities(activities: ActivityItem[]): number {
   let failed = 0
   for (const activity of activities) {
-    if (activity.status === 'error') failed++
+    if (activity.status === 'error' && !stepWasStopped(activity)) failed++
   }
   return failed
 }
@@ -122,6 +123,8 @@ export interface WorkLogSummary {
   text: string
   additions: number
   deletions: number
+  /** Steps cut off by a Stop or a crash — shown as a "N stopped" chip */
+  stopped?: number
 }
 
 /** Sentence case: the first letter in upper case (no change where a script has none) */
@@ -155,8 +158,10 @@ export function summarizeWorkLog(activities: ActivityItem[]): WorkLogSummary {
     }
   }
 
+  const stopped = activities.filter(stepWasStopped).length
+  const counts = { additions, deletions, ...(stopped > 0 ? { stopped } : {}) }
   if (groups.size === 0) {
-    return { text: i18n.t('turnCard.stepCount', { count: activities.length }), additions, deletions }
+    return { text: i18n.t('turnCard.stepCount', { count: activities.length }), ...counts }
   }
 
   const parts: string[] = []
@@ -209,7 +214,7 @@ export function summarizeWorkLog(activities: ActivityItem[]): WorkLogSummary {
   }
   const joined = parts.join(i18n.t('turnCard.summary.separator'))
   const leadsWithValue = !!firstValue && joined.startsWith(firstValue)
-  return { text: leadsWithValue ? joined : sentenceCase(joined), additions, deletions }
+  return { text: leadsWithValue ? joined : sentenceCase(joined), ...counts }
 }
 
 /**

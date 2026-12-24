@@ -9,14 +9,14 @@ import { isActivityGroup, type ActivityGroup } from '../turn-utils'
 import { ActivityGroupRow } from './ActivityGroupRow'
 import { ActivityRow } from './ActivityRow'
 import { TodoList } from './TodoList'
-import { CHIP_DESTRUCTIVE, HOVER_REVEAL, SIZE_CONFIG, WORK_LOG_CARD } from './turn-classes'
+import { CHIP_DESTRUCTIVE, CHIP_NEUTRAL, HOVER_REVEAL, SIZE_CONFIG, WORK_LOG_CARD } from './turn-classes'
 import { useRowReveal } from './use-row-reveal'
 import type { WorkLogSummary } from './work-log-summary'
 
 export interface WorkLogHeaderProps {
   /** What the steps did ("Read 2 files, edited math.js, ran a command") and the lines they changed */
   summary: WorkLogSummary
-  /** Activities with status `error`: shown as a destructive "N failed" chip */
+  /** Activities that failed: shown as a destructive "N failed" chip */
   failedCount: number
   isExpanded: boolean
   onToggle: () => void
@@ -68,6 +68,7 @@ export function WorkLogHeader({
         {failedCount > 0 && (
           <span className={CHIP_DESTRUCTIVE}>{t('turnCard.failedCount', { count: failedCount })}</span>
         )}
+        {summary.stopped !== undefined && <span className={CHIP_NEUTRAL}>{t('turnCard.stoppedCount', { count: summary.stopped })}</span>}
       </button>
       {actionsMenu && (
         <div

@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect } from 'bun:test'
-import { deriveTurnPhase, groupMessagesByTurn, type AssistantTurn } from '../turn-utils'
+import { deriveTurnPhase, groupMessagesByTurn, stepWasStopped, turnDidSomething, type AssistantTurn } from '../turn-utils'
 import type { Message } from '@nexgile/core'
 
 // ============================================================================
@@ -285,6 +285,17 @@ describe('turn lifecycle scenarios', () => {
       const firstAssistantTurn = turns.find(t => t.type === 'assistant') as AssistantTurn
       expect(firstAssistantTurn.isComplete).toBe(true)
       expect(deriveTurnPhase(firstAssistantTurn)).toBe('complete')
+    })
+
+    it('a turn whose only step was cut off still shows it: the command may have changed something', () => {
+      resetCounters()
+      turnIdCounter++
+      const cutOff: Message = { id: 'cut', role: 'info', content: 'This answer is not finished.', timestamp: Date.now() + 60_000, infoLevel: 'warning' }
+      const turn = getLastAssistantTurn(groupMessagesByTurn([createUserMessage('Build it'), createToolMessage('running', 'Bash'), cutOff]))!
+      expect(turn.activities.map(stepWasStopped)).toEqual([true])
+      expect(turnDidSomething(turn.activities)).toBe(true)
+      // Nothing done and nothing written: only the line about the stop is shown
+      expect(turnDidSomething([{ id: 't', type: 'intermediate', status: 'completed', content: ' ', timestamp: 1 }])).toBe(false)
     })
   })
 

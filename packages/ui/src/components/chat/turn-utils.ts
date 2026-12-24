@@ -237,6 +237,22 @@ export function completedTaskResult(activities: readonly ActivityItem[]): { id: 
   return undefined
 }
 
+/** What stands in place of the result of a step that a Stop or a crash ended (`groupMessagesByTurn`, app-ui's `handleInterrupted`). */
+export const INTERRUPTED_RESULT = 'Interrupted'
+
+/** Whether the step was cut off, by the person's Stop or because the app or the workspace stopped: not the same as failed. */
+export function stepWasStopped(activity: Pick<ActivityItem, 'status' | 'error'>): boolean {
+  return activity.status === 'error' && activity.error === INTERRUPTED_RESULT
+}
+
+/**
+ * Whether the agent did or wrote anything in these activities. A step that failed or was cut off counts: a command that
+ * a Stop or a crash ended may have changed something, so the chat keeps showing that it ran.
+ */
+export function turnDidSomething(activities: readonly ActivityItem[]): boolean {
+  return activities.some(activity => activity.type === 'tool' || activity.type === 'plan' || (activity.type === 'intermediate' && !!activity.content?.trim()))
+}
+
 /** The artifact tools whose calls put a card under the reply (ART-21). */
 const ARTIFACT_WRITE_TOOL = /(?:^|__)(create_artifact|update_artifact)$/
 
@@ -532,7 +548,7 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
       if (interrupted) {
         currentTurn.activities = currentTurn.activities.map(activity =>
           activity.status === 'running'
-            ? { ...activity, status: 'error' as ActivityStatus, error: 'Interrupted' }
+            ? { ...activity, status: 'error' as ActivityStatus, error: INTERRUPTED_RESULT }
             : activity
         )
         if (currentTurn.todos) {

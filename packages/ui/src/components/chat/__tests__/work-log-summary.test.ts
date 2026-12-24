@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import type { ActivityItem } from '../TurnCard'
-import { currentActivity, describeActivityNow, describeStep, summarizeWorkLog, turnFileChanges } from '../turn/work-log-summary'
+import { countFailedActivities, currentActivity, describeActivityNow, describeStep, summarizeWorkLog, turnFileChanges } from '../turn/work-log-summary'
 import { computeEditWriteDiffStats } from '../turn/tool-display'
 
 beforeAll(() => {
@@ -32,6 +32,14 @@ function step(toolName: string, toolInput: Record<string, unknown>, extra: Parti
 // A turn that listed the folder and wrote three files read "4 steps · Check current contents"
 // (its first step's intent) the whole time, even while it waited to write the third file.
 describe('summarizeWorkLog: what the steps did, as Claude Code words it', () => {
+  it('counts a step that a Stop or a crash cut off as stopped, not as failed', () => {
+    const cut = step('Bash', { command: 'gradle build' }, { status: 'error', error: 'Interrupted' })
+    const failed = step('Bash', { command: 'false' }, { status: 'error', error: 'exit code 1' })
+    expect(summarizeWorkLog([cut, failed])).toMatchObject({ text: 'Ran 2 commands', stopped: 1 })
+    expect(countFailedActivities([cut, failed])).toBe(1)
+    expect(summarizeWorkLog([failed])).not.toHaveProperty('stopped')
+  })
+
   it('names kinds in the order they ran, one file by name, several by count', () => {
     const summary = summarizeWorkLog([
       step('Read', { file_path: 'C:\\code\\src\\math.js' }),

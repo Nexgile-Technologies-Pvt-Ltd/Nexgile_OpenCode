@@ -5,7 +5,7 @@ import { cn } from '../../../lib/utils'
 import { Spinner } from '../../ui/LoadingIndicator'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../tooltip'
 import type { ActivityItem } from '../TurnCard'
-import { formatDuration } from '../turn-utils'
+import { formatDuration, stepWasStopped } from '../turn-utils'
 import { ResultGlyph, ToolIcon } from './ActivityIcons'
 import { ComputerUseScreenshot } from './ComputerUseScreenshot'
 import { SkillCommandsRanRow } from './SkillCommandsRanRow'
@@ -162,7 +162,8 @@ export function ActivityRow({
   const inputSummary = formatToolInput(activity.toolInput, activity.toolName, sessionFolderPath)
   const diffStats = activityDiffStats(activity)
   const isComplete = activity.status === 'completed' || activity.status === 'error'
-  const isError = activity.status === 'error'
+  const wasStopped = stepWasStopped(activity)
+  const isError = activity.status === 'error' && !wasStopped
   const isBackgrounded = activity.status === 'backgrounded'
   const showFileFacts = !isMcpOrApiTool && !isBackgrounded
 
@@ -241,8 +242,9 @@ export function ActivityRow({
             </TooltipContent>
           </Tooltip>
         )}
+        {wasStopped && <span>{t('turnCard.stopped')}</span>}
         {/* Only what needs a mark: still running, or failed. A tick on every row was noise. */}
-        {activity.status !== 'completed' && <ResultGlyph status={activity.status} />}
+        {activity.status !== 'completed' && !wasStopped && <ResultGlyph status={activity.status} />}
         {opensDetails && <ChevronRight aria-hidden className={cn(SIZE_CONFIG.iconSize, 'shrink-0')} />}
       </span>
     </RowShell>

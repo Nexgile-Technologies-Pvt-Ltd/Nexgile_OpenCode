@@ -23,7 +23,7 @@ import {
   buildSelectionEntryTransition,
 } from '../annotations/island-motion'
 import { TurnCardActionsMenu } from './TurnCardActionsMenu'
-import { computeLastChildSet, groupActivitiesByParent, splitWorkByCommentary } from './turn-utils'
+import { computeLastChildSet, groupActivitiesByParent, splitWorkByCommentary, turnDidSomething } from './turn-utils'
 import { extractAnnotationSelectedText } from './follow-up-helpers'
 import {
   formatAnnotationFollowUpTooltipText,
@@ -1916,26 +1916,8 @@ export const TurnCard = React.memo(function TurnCard({
     return null
   }
 
-  // Don't render turns that were interrupted before any meaningful work happened.
-  // Hide the turn if:
-  // - All tool activities are errors (nothing completed successfully)
-  // - Any intermediate activities have no meaningful content (empty or just whitespace)
-  // - No response text to show
-  // - No plan activities
-  // The "Response interrupted" info banner alone is sufficient feedback.
-  const hasNoMeaningfulWork = activities.length > 0
-    && activities.every(a => {
-      // Tool activities must be errors (interrupted/failed)
-      if (a.type === 'tool') return a.status === 'error'
-      // Intermediate activities must have no meaningful content
-      if (a.type === 'intermediate') return !a.content?.trim()
-      // Plan activities are meaningful work
-      if (a.type === 'plan') return false
-      // Other activity types - consider as no meaningful work
-      return true
-    })
-    && !response
-  if (hasNoMeaningfulWork) {
+  // A turn cut off before the agent did or wrote anything: the "Response interrupted" line under it says enough
+  if (activities.length > 0 && !response && !turnDidSomething(activities)) {
     return null
   }
 
