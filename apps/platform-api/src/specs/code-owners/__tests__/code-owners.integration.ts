@@ -505,6 +505,15 @@ describe('a long recovery run', () => {
 })
 
 describe('checking rules and asking for a review', () => {
+  /** What a recovery run writes: the rule has the code as its source, and the text has no link. */
+  const saysFrom = async (s: Scene, documentId: string, path: string, removed = false) => {
+    const [id, at] = [Bun.randomUUIDv7(), new Date(w.clock.now)]
+    await w.t.admin`insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, label, source, created_at, activated_at, removed_at)
+      values (${id}, ${A}, ${s.projectId}, ${documentId}, 'REQ-BIL-001', 'An invoice', 'code', 'invoices', 'agent', ${at}, ${at}, ${removed ? at : null})`
+    const [connection] = (await w.t.admin`select c.id, r.full_name as name from spec_project_repositories c join repositories r on r.id = c.git_repository_id where c.project_id = ${s.projectId}`) as Array<{ id: string; name: string }>
+    await w.t.admin`insert into requirement_source_code (source_id, org_id, project_id, repository_id, repository, path, line_from, line_to, commit_sha, lines, state, checked_at)
+      values (${id}, ${A}, ${s.projectId}, ${connection!.id}, ${connection!.name}, ${path}, 1, 1, ${'a'.repeat(40)}, 'export {}', 'checked', ${at})`
+  }
   const RULES = (path: string) => `# Billing\n\n## Requirements\n\n- REQ-BIL-001: An invoice is paid within 14 days. #[[file:${path}]]\n`
   const proposed = async (s: Scene, feature: string, via = app) =>
     RuleCheckAreas.parse((await via.call(P.editor, 'GET', `${org()}/spec-projects/${s.projectId}/rule-checks/areas`)).body)
@@ -525,6 +534,16 @@ describe('checking rules and asking for a review', () => {
     expect(await proposed(s, one, off)).toEqual([])
     // and nobody was told of anything
     expect(((await w.t.admin`select 1 from notifications where user_id = any(${`{${P.dana.userId},${P.kim.userId},${P.noah.userId}}`}::uuid[])`) as unknown[]).length).toBe(0)
+  })
+
+  test('the code that a rule names as its source counts like a link, until the source is taken out', async () => {
+    const s = await aRead()
+    const feature = await aFeature(s, '# Billing\n\n## Requirements\n\n- REQ-BIL-001: An invoice is paid within 14 days.\n')
+    expect(await proposed(s, feature)).toEqual([])
+    await saysFrom(s, feature, 'src/orders/f001.ts', true)
+    expect(await proposed(s, feature)).toEqual([])
+    await saysFrom(s, feature, 'src/billing/f001.ts')
+    expect(await proposed(s, feature)).toEqual([P.dana.userId])
   })
 
   test('a file without a point in its name and a folder with one have their owners too', async () => {
@@ -554,6 +573,9 @@ describe('checking rules and asking for a review', () => {
       [TEAM, 2, ''],
       ['KIM.quokka@a.test', 1, 'Kim'],
     ])
+    await saysFrom(s, feature, 'src/orders/f001.ts')
+    await saysFrom(s, feature, 'src/orders/f002.ts')
+    expect((await owners()).owners.map((o) => [o.name, o.links])).toEqual([['KIM.quokka@a.test', 3], ['@Octo-Dana', 2], [TEAM, 2]])
     expect(await owners(P.viewer, off)).toEqual({ enabled: false, owners: [] })
     expect((await call(P.outsider, 'specs.codeOwners.ofSpec', { specId })).status).toBe(404)
   })

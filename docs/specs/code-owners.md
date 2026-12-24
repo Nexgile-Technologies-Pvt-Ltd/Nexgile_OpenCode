@@ -16,6 +16,8 @@ for checking or asks for a review, as before.
 - **Request review** of a phase of a spec ([approvals.md](approvals.md)): whoever owns code that the spec's documents or its
   features link to comes first, with the owner's name beside them. Nobody is ticked for you.
 
+In both, the code that a requirement names as its [source](sources.md) counts like a link. That is how a recovery run writes a feature.
+
 ## Who an owner is here
 
 The file has names such as `@acme/billing`, `@octocat` or an address. The page of a recovery run, and **Settings → Repositories →

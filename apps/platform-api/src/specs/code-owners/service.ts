@@ -177,7 +177,7 @@ function ownersOfLink(said: CodeOwners, path: string): readonly string[] {
   return first.length > 0 ? first : second()
 }
 
-/** For each document with code links: the owners of that code, with how many links are to theirs, the most first. */
+/** For each document that speaks of code: the owners of that code, with how many of its links and sources are to theirs, the most first. */
 export function ownersOfDocuments(said: ProjectOwners['said'], links: ProjectLinks['links']): Map<string, Array<{ name: string; links: number }>> {
   const counts = new Map<string, Map<string, { name: string; links: number }>>()
   for (const l of links) {
@@ -194,9 +194,28 @@ export function ownersOfDocuments(said: ProjectOwners['said'], links: ProjectLin
   return new Map([...counts].map(([id, of]) => [id, [...of.values()].sort((a, b) => b.links - a.links || (a.name < b.name ? -1 : 1))]))
 }
 
+/**
+ * The code that the project's documents speak of: what they link to, and what their rules name as a source. A feature that a
+ * recovery run wrote has only the latter; the links are in the design document beside it.
+ */
+async function codeSpokenOf(tx: OrgTx, projectId: string): Promise<Pick<ProjectLinks, 'repositories' | 'links'>> {
+  const { repositories, links } = await readProject(tx, projectId)
+  if (repositories.length === 0) return { repositories, links }
+  const sources = await tx.named('specs.code_owners.rule_sources')<ProjectLinks['links'][number]>`
+    select s.document_id as "documentId", c.path as "targetPath", c.repository_id as "repositoryId"
+    from requirement_source_code c
+    join requirement_sources s on s.org_id = c.org_id and s.id = c.source_id
+    join spec_documents d on d.org_id = s.org_id and d.id = s.document_id
+    left join specs sp on sp.org_id = d.org_id and sp.id = d.spec_id
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.repository_id is not null
+      and s.activated_at is not null and s.removed_at is null and s.anchor_gone_at is null
+      and d.deleted_at is null and d.retired_at is null and d.code_release_id is null and (d.spec_id is null or sp.deleted_at is null)`
+  return { repositories, links: [...links, ...sources] }
+}
+
 /** Who may know each document because its code is theirs: the people behind its owners, those with the most of it first. */
 export async function peopleOfDocuments(db: Db, tx: OrgTx, project: SpecsProjectRef, people: People): Promise<Map<string, string[]>> {
-  const { repositories, links } = await readProject(tx, project.id)
+  const { repositories, links } = await codeSpokenOf(tx, project.id)
   if (repositories.length === 0) return new Map()
   const o = await projectOwners(db, tx, project, { repositories, people })
   const out = new Map<string, string[]>()
@@ -209,9 +228,9 @@ export async function peopleOfDocuments(db: Db, tx: OrgTx, project: SpecsProject
 
 const OWNERS_OF_SPEC = 50
 
-/** The owners of the code that a spec speaks of: what its own documents link to, and the features it changes. */
+/** The owners of the code that a spec speaks of: its own documents, and the features it changes. */
 export async function ownersOfSpec(db: Db, tx: OrgTx, project: SpecsProjectRef, specId: string): Promise<SpecCodeOwners['owners']> {
-  const { repositories, links } = await readProject(tx, project.id)
+  const { repositories, links } = await codeSpokenOf(tx, project.id)
   if (repositories.length === 0) return []
   const rows = await tx.named('specs.code_owners.spec_documents')<{ id: string }>`
     select id from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and deleted_at is null
