@@ -314,6 +314,8 @@ export async function repositoryByExternalId(tx: OrgTx, provider: string, extern
  * back). Returns how many rows were added and how many changed (rows whose fields are the same count as neither).
  * A host whose list does not say when a repository was pushed to (Azure DevOps, a Git server) gives none: the time a
  * webhook or the look reported (repository-heads.ts) stays then.
+ *
+ * `at` is when the host was asked, or when its event was received: a row that was changed or removed after it is left as it is.
  */
 export async function upsertRepositories(tx: OrgTx, installationId: string, provider: string, repos: readonly GitHubRepoInput[], at: Date): Promise<{ added: number; updated: number; ids: string[] }> {
   if (repos.length === 0) return { added: 0, updated: 0, ids: [] }
@@ -343,6 +345,7 @@ export async function upsertRepositories(tx: OrgTx, installationId: string, prov
       installation_id = excluded.installation_id, full_name = excluded.full_name, default_branch = excluded.default_branch,
       private = excluded.private, archived = excluded.archived, html_url = excluded.html_url, clone_url = excluded.clone_url,
       pushed_at = coalesce(excluded.pushed_at, t.pushed_at), synced_at = excluded.synced_at, removed_at = null
+      where greatest(t.synced_at, t.removed_at) <= excluded.synced_at
     returning t.id, t.external_id, (xmax = 0) as inserted,
       exists (select 1 from old o where o.external_id = t.external_id and (o.full_name, o.default_branch, o.private, o.archived, o.html_url, o.clone_url, o.pushed_at, o.installation_id)
         is not distinct from (t.full_name, t.default_branch, t.private, t.archived, t.html_url, t.clone_url, t.pushed_at, t.installation_id) and o.removed_at is null) as same`
@@ -355,11 +358,14 @@ export async function upsertRepositories(tx: OrgTx, installationId: string, prov
   return { added, updated, ids: out.map((r) => r.id as string) }
 }
 
-/** Marks the installation's repositories that are not in `keep` (GitHub ids) removed. Returns their ids. */
+/**
+ * Marks the installation's repositories that are not in `keep` (GitHub ids) removed, as far as nothing newer than `at`, when the
+ * host was asked, is known of them. Returns their ids.
+ */
 export async function removeMissingRepositories(tx: OrgTx, installationId: string, keep: readonly string[], at: Date): Promise<string[]> {
   const rows = await tx.named('git.repositories.remove_missing')`
     update repositories set removed_at = ${at}
-    where installation_id = ${installationId} and removed_at is null
+    where installation_id = ${installationId} and removed_at is null and synced_at <= ${at}
       and not (external_id = any (select jsonb_array_elements_text((${{ keep }}::jsonb)->'keep')))
     returning id`
   return rows.map((r) => r.id as string)
@@ -367,35 +373,39 @@ export async function removeMissingRepositories(tx: OrgTx, installationId: strin
 
 /**
  * Marks these repositories (GitHub ids) of the installation removed at `at`. Returns the ones marked now (those
- * already removed keep their time).
+ * already removed keep their time, and those that came back after it stay).
  */
 export async function removeRepositories(tx: OrgTx, installationId: string, externalIds: readonly string[], at: Date): Promise<string[]> {
   if (externalIds.length === 0) return []
   const rows = await tx.named('git.repositories.remove_some')`
     update repositories set removed_at = ${at}
-    where installation_id = ${installationId} and removed_at is null
+    where installation_id = ${installationId} and removed_at is null and synced_at <= ${at}
       and external_id = any (select jsonb_array_elements_text((${{ ids: externalIds }}::jsonb)->'ids'))
     returning id`
   return rows.map((r) => r.id as string)
 }
 
-/** Changes some fields of one repository (webhook `repository.*` events). Returns false when the row is unknown. */
+/**
+ * Keeps what a `repository.*` event says about its repository at `at`, when it was received. Each of these events has the whole
+ * repository, and several are worked on at the same time and in any order: one that is older than what the row knows changes
+ * nothing, and none brings a repository back that was removed meanwhile.
+ */
 export async function updateRepository(
   tx: OrgTx,
   provider: string,
   externalId: string,
-  fields: Partial<Pick<GitHubRepoInput, 'fullName' | 'defaultBranch' | 'private' | 'archived' | 'htmlUrl' | 'cloneUrl' | 'pushedAt'>> & { removed?: boolean },
+  now: Pick<GitHubRepoInput, 'fullName' | 'defaultBranch' | 'private' | 'archived' | 'htmlUrl' | 'cloneUrl'>,
   at: Date,
-): Promise<RepositoryRow | null> {
-  const cur = await repositoryByExternalId(tx, provider, externalId)
-  if (!cur) return null
-  const rows = await tx.named('git.repository.update')`
-    update repositories set full_name = ${fields.fullName ?? cur.fullName}, default_branch = ${fields.defaultBranch === undefined ? cur.defaultBranch : fields.defaultBranch},
-      private = ${fields.private ?? cur.private}, archived = ${fields.archived ?? cur.archived}, html_url = ${fields.htmlUrl ?? cur.htmlUrl},
-      clone_url = ${fields.cloneUrl ?? cur.cloneUrl}, pushed_at = ${fields.pushedAt === undefined ? cur.pushedAt : fields.pushedAt}, synced_at = ${at},
-      removed_at = ${fields.removed === true ? (cur.removedAt ?? at) : fields.removed === false ? null : cur.removedAt}
-    where id = ${cur.id} returning *`
-  return rows[0] ? repositoryOf(rows[0]) : null
+): Promise<void> {
+  await tx.named('git.repository.update')`
+    update repositories set full_name = ${now.fullName}, default_branch = ${now.defaultBranch}, private = ${now.private}, archived = ${now.archived},
+      html_url = ${now.htmlUrl}, clone_url = ${now.cloneUrl}, synced_at = ${at}
+    where provider = ${provider} and external_id = ${externalId} and synced_at <= ${at}`
+}
+
+/** The time of the last push to a repository, from a webhook: never an earlier one than the row has. */
+export async function keepPushedAt(tx: OrgTx, repositoryId: string, pushedAt: string): Promise<void> {
+  await tx.named('git.repository.pushed')`update repositories set pushed_at = greatest(pushed_at, ${pushedAt}::timestamptz) where id = ${repositoryId}`
 }
 
 // ─── install attempts ──────────────────────────────────────────────────────────

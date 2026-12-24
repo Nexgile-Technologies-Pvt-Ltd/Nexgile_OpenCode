@@ -103,6 +103,8 @@ export async function syncInstallation(git: GitServices, orgId: string, installa
   const { tokens } = git.requireApp()
   const inst = await git.db.withOrg(orgId, (tx) => getInstallation(tx, installationId), { name: 'git.sync.installation' })
   if (!inst || inst.removedAt || inst.suspendedAt) return null
+  // the list is as old as the question: an event that comes while GitHub answers knows better
+  const at = new Date(git.now())
   let repos: GitHubRepoInput[]
   const seenSelection: { value: 'all' | 'selected' | null } = { value: null }
   try {
@@ -134,7 +136,6 @@ export async function syncInstallation(git: GitServices, orgId: string, installa
     }
     throw err
   }
-  const at = new Date(git.now())
   return git.db.withOrg(
     orgId,
     async (tx) => {

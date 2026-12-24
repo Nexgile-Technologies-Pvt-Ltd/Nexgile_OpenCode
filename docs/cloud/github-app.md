@@ -214,6 +214,10 @@ A delivery for an installation no organisation has attached (or a repository it 
 ends `ignored`. The parsed body stays in the delivery row while the job may need it and is cleared
 when it ends; deliveries are deleted after 14 days (`github.deliveries.cleanup`, daily).
 
+Several deliveries are worked on at the same time, in any order. Each is dated by when it was received: one that is
+older than what a repository's row knows (`synced_at`, `removed_at`) changes nothing, and a list that GitHub was asked
+for before an event does not take the event back (`store.ts`, #1183).
+
 **The Git event bus** (`modules/git/event-bus.ts`): other modules subscribe at startup with
 `deps.git.bus.subscribe(name, { events, provider }, handler)` and get
 `{ provider, orgId, repositoryId, event, action, deliveryId, payload }`. Handlers run inside the job

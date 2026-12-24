@@ -199,6 +199,42 @@ describe('processing', () => {
     await g.until(5000, settled(back.deliveryId), 'processed')
   })
 
+  test('events that are worked on together or late: one that is older than what is known changes nothing, and none brings a removed repository back', async () => {
+    const { org, owner } = await g.newOrg('order')
+    await g.install(owner, org.id, { installation: 43, user: 'octo-hidden-user' })
+    const row = async () => ((await g.w.t.admin`select external_id as "externalId", full_name as "fullName", default_branch as branch, pushed_at as "pushedAt", removed_at as "removedAt" from repositories where org_id = ${org.id}`) as Array<{ externalId: string; fullName: string; branch: string; pushedAt: Date | null; removedAt: Date | null }>)[0]
+    await g.until(10_000, async () => (await row()) !== undefined, 'synced')
+    const { externalId, fullName, branch } = (await row())!
+    const about = (o: Record<string, unknown>) => ({ installation: { id: 43 }, repository: { id: Number(externalId), full_name: fullName, default_branch: branch, private: true, archived: false, html_url: `${g.fake.webUrl}/${fullName}`, clone_url: `${g.fake.webUrl}/${fullName}.git`, ...o } })
+    const send = async (event: string, body: Record<string, unknown>) => {
+      const { deliveryId } = await g.webhook(event, body)
+      await g.until(5000, settled(deliveryId), 'processed')
+    }
+    // a push says when it was, and an event from before the push still says the new default branch
+    await send('push', { ref: `refs/heads/${branch}`, after: 'a'.repeat(40), ...about({ pushed_at: 1_900_000_000 }) })
+    await send('push', { ref: `refs/heads/${branch}`, after: 'b'.repeat(40), ...about({ pushed_at: 1_800_000_000 }) })
+    await send('repository', { action: 'edited', ...about({ default_branch: 'trunk' }) })
+    expect(await row()).toMatchObject({ branch: 'trunk', pushedAt: new Date(1_900_000_000_000) })
+    // an event that was received later is done already
+    await g.w.t.admin`update repositories set synced_at = now() + interval '1 minute' where org_id = ${org.id}`
+    await send('repository', { action: 'edited', ...about({ default_branch: 'older' }) })
+    await send('installation_repositories', { action: 'removed', installation: { id: 43 }, repository_selection: 'selected', repositories_added: [], repositories_removed: [{ id: Number(externalId), full_name: fullName, private: true }] })
+    expect(await row()).toMatchObject({ branch: 'trunk', removedAt: null })
+    // the App is uninstalled while the event before it is worked on
+    await g.w.t.admin`update repositories set synced_at = now() - interval '1 minute' where org_id = ${org.id}`
+    let late = ''
+    await g.w.t.admin.begin(async (tx) => {
+      await tx`update repositories set removed_at = now() where org_id = ${org.id}`
+      late = (await g.webhook('repository', { action: 'edited', ...about({ default_branch: 'late' }) })).deliveryId
+      await g.until(5000, async () => (await delivery(late))?.status === 'running', 'the event is being worked on')
+      await Bun.sleep(300)
+    })
+    await g.until(5000, settled(late), 'processed')
+    expect((await row())!.removedAt).not.toBeNull()
+    // for the tests below, which install it for another organisation
+    await send('installation', { action: 'deleted', installation: { id: 43 } })
+  })
+
   test('events of an unknown installation or repository are stored ignored and not published', async () => {
     const published: GitEvent[] = []
     const stop = gitEventBus.subscribe('test.ignored', {}, async (e) => {

@@ -24,6 +24,7 @@ import { APP_EVENTS } from './permission-sets.ts'
 import {
   finishDelivery,
   installationForWebhook,
+  keepPushedAt,
   recordDelivery,
   removeInstallation,
   removeRepositories,
@@ -171,13 +172,13 @@ interface Applied {
 }
 
 /** Applies one delivery's changes and publishes it. Returns `ignored` for events of unknown installations or repositories. */
-export async function processDelivery(git: GitServices, row: DeliveryRow, ctx: Pick<JobContext, 'now' | 'log'>): Promise<DeliveryOutcome> {
+export async function processDelivery(git: GitServices, row: DeliveryRow): Promise<DeliveryOutcome> {
   const body = objectOf(row.payload)
   if (!body) return 'ignored'
   const externalId = row.installationExternalId ?? externalIdOf(objectOf(body.installation)?.id)
   if (!externalId) return 'ignored'
-  const at = ctx.now()
-  const applied = await applyDelivery(git, row, body, externalId, at)
+  // when it came, not when it is worked on: that is what tells the order of two events, and of an event and a list
+  const applied = await applyDelivery(git, row, body, externalId, row.receivedAt)
   if (applied.forget) git.tokens?.forgetInstallation(applied.forget)
   if (applied.publish) {
     await git.bus.publish({ provider: 'github', orgId: applied.publish.orgId, repositoryId: applied.publish.repositoryId, event: row.event, action: row.action, deliveryId: row.deliveryId, payload: row.payload })
@@ -292,11 +293,11 @@ async function applyDelivery(git: GitServices, row: DeliveryRow, body: Obj, exte
           const gone = await removeRepositories(tx, inst.id, [repoExternalId], at)
           if (gone.length > 0) await enqueueRepositoriesRemoved(git, tx, inst.id, at, 'deleted_on_github')
         } else if (row && row.installationId === inst.id && input) {
-          await updateRepository(tx, 'github', repoExternalId, { fullName: input.fullName, defaultBranch: input.defaultBranch, private: input.private, archived: input.archived, htmlUrl: input.htmlUrl, cloneUrl: input.cloneUrl }, at)
+          await updateRepository(tx, 'github', repoExternalId, input, at)
         }
       } else if (event === 'push' && row && row.installationId === inst.id && !row.removedAt) {
         const pushedAt = pushedAtOf(repo?.pushed_at)
-        if (pushedAt) await updateRepository(tx, 'github', repoExternalId, { pushedAt }, at)
+        if (pushedAt) await keepPushedAt(tx, row.id, pushedAt)
       }
       return row && row.installationId === inst.id ? row.id : null
     },
@@ -330,7 +331,7 @@ export async function runWebhookJob(git: GitServices, payload: Record<string, un
     return
   }
   try {
-    const outcome = await processDelivery(git, row, ctx)
+    const outcome = await processDelivery(git, row)
     await finishDelivery(git.db, 'github', deliveryId, outcome, null)
     git.metrics.githubWebhooks.inc({ event: eventLabel(row.event), outcome })
     ctx.log.info('GitHub webhook processed', { event: 'github_webhook_processed', github_event: row.event, action: row.action ?? undefined, delivery_id: deliveryId, outcome })
