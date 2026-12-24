@@ -20,6 +20,7 @@ import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
+import { holds } from './support/waits.ts'
 
 const settings = (org: TestOrg) => `/o/${org.slug}/settings/workspaces`
 const row = (page: Page, id: string, table = 'workspaces') => page.locator(`[data-settings-table="${table}"] [data-row-key="${id}"]`)
@@ -260,8 +261,8 @@ test.describe('the person added in Settings opens the workspace', () => {
       await expect(ownersPage.locator('[data-chat-kind="user"]').filter({ hasText: text })).toHaveCount(1, { timeout: 120_000 })
       await expect(ownersPage.getByTestId('project-chat-input')).toHaveValue('')
       await ownersPage.getByTestId('project-chat-input').fill('The owner types too.')
-      // the box saves what it holds half a second after the last key
-      await ownersPage.waitForTimeout(1_500)
+      // the box saves what it holds half a second after the last key, and nobody else's words come into it
+      await holds(() => ownersPage.getByTestId('project-chat-input').inputValue(), 'The owner types too.', 1_500, "the owner's box")
       await ownersPage.close()
       await editor.reload()
       await expect(input).toHaveValue(unsent, { timeout: 120_000 })
