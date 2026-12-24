@@ -333,7 +333,8 @@ Keyboard journey (the three desktop browsers): the first Tab reaches "Skip to
 main content", shown while focused, and Enter moves into `main`; New workspace
 with Tab, type-ahead, Space and Enter, then the trust step; New Chat with
 Alt+N (the web's key: Ctrl+N belongs to the browser), Enter sends and the reply
-arrives; the search palette (Ctrl/Cmd+K, arrows) and Settings (Ctrl/Cmd+,) keep
+arrives; Tab walks the message box's controls one by one (the permission mode, the
+model) and Shift+Tab goes back; the search palette (Ctrl/Cmd+K, arrows) and Settings (Ctrl/Cmd+,) keep
 Tab inside and close with Escape; an invalid form sends the focus to its first
 invalid field.
 

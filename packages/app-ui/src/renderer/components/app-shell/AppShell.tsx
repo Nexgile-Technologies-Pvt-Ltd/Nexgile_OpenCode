@@ -56,6 +56,7 @@ import { sidebarPositionAtom, editorPositionAtom, toggleSidebarPositionAtom, tog
 import { SquarePenRounded } from "../icons/SquarePenRounded"
 import { McpIcon } from "../icons/McpIcon"
 import { cn } from "@/lib/utils"
+import { controlHasFocus, shiftTabCyclesPermissionMode } from "@/lib/tab-focus"
 import { confirmDelete } from "@/lib/confirm-delete"
 import { isMac } from "@/lib/platform"
 import { Button } from "@/components/ui/button"
@@ -1093,13 +1094,13 @@ function AppShellContent({
   useAction('nav.focusNavigator', () => focusZone('navigator', { intent: 'keyboard' }))
   useAction('nav.focusChat', () => focusZone('chat', { intent: 'keyboard' }))
 
-  // Tab navigation between zones. A view whose controls Tab walks one by one (the artifact
-  // viewer, ART-16 #249) marks itself data-tab-scope="local": Tab stays native inside it.
+  // Tab with nothing focused goes to a zone; from a control it is the browser's (`tab-focus.ts`). A view whose
+  // controls Tab walks one by one (the artifact viewer, ART-16 #249) marks itself data-tab-scope="local" too.
   useAction('nav.nextZone', () => {
     focusNextZone()
-  }, { enabled: () => !document.querySelector('[role="dialog"]') && !document.activeElement?.closest('[data-tab-scope="local"]') })
+  }, { enabled: () => !controlHasFocus() && !document.querySelector('[role="dialog"]') && !document.activeElement?.closest('[data-tab-scope="local"]') })
 
-  // Shift+Tab cycles permission mode through enabled modes (textarea handles its own, this handles when focus is elsewhere)
+  // Shift+Tab cycles permission mode through enabled modes, in the message box and with nothing focused
   // In multi-panel, targets the focused panel's session
   const effectiveSessionId = focusedSessionId ?? session.selected
 
@@ -1124,7 +1125,7 @@ function AppShellContent({
     }
   }, {
     // While the composer's /, @ or # menu is open, Shift+Tab belongs to that menu (NAM-01-12)
-    enabled: () => !document.querySelector('[data-inline-menu]'),
+    enabled: () => shiftTabCyclesPermissionMode() && !document.querySelector('[data-inline-menu]'),
   })
 
   // Whether the next sidebar/list show-hide animates: pointer toggles glide (FLIP), keyboard toggles

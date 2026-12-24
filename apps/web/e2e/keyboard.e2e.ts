@@ -112,6 +112,22 @@ test.describe('the keyboard-only journey', () => {
     await page.keyboard.press('Enter')
     await expect(page.getByText('Here is the answer.').first()).toBeVisible({ timeout: 60_000 })
 
+    // Tab walks the message box's own controls one by one, and Shift+Tab goes back to the one before: the permission
+    // mode and the model were out of reach without a mouse, since Tab went from zone to zone
+    const permissions = page.getByRole('button', { name: /^Permissions: / })
+    await tabTo(page, permissions, 12)
+    const mode = await permissions.getAttribute('aria-label')
+    await page.keyboard.press('Shift+Tab')
+    await expect(permissions).not.toBeFocused()
+    await expect(permissions).toHaveAttribute('aria-label', mode!)
+    await page.keyboard.press('Tab')
+    await expect(permissions).toBeFocused()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('menu')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toHaveCount(0)
+
     // The search palette: focused on its box, arrows move with the focus kept there, Escape closes. Tab is the
     // palette's own Compose key (its hint row, `SearchPalette.tsx`): it closes the palette and starts a new chat
     // with the query in the box, which takes the focus, so Tab never lands on the page behind the palette
