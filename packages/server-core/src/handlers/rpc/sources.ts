@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { isProjectMcpApproved } from '@nexgile/shared/mcp-config/project-files'
 import { withMarketplaceSecrets } from '@nexgile/shared/mcp-config/marketplace'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
@@ -371,8 +372,10 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
     }
   })
   server.handle(RPC_CHANNELS.trust.CHECK, async (_ctx, path: string) => {
-    const { isFolderTrusted } = await import('@nexgile/shared/config')
-    return isFolderTrusted(path)
+    const { isFolderTrusted, isPathInside, resolveConfigDir } = await import('@nexgile/shared/config')
+    // Only the pages ask this, to say that a folder is not trusted: a finished thread's worktree that was removed is no
+    // folder to trust, and it is made again, with its checkout's trust, before the thread works on.
+    return isFolderTrusted(path) || (isPathInside(resolveConfigDir(), path) && !existsSync(path))
   })
   // On the person's own computer any folder can be trusted; the cloud runner answers for its own (its trust overrides)
   server.handle(RPC_CHANNELS.trust.REFUSAL, async () => null)
