@@ -5,7 +5,8 @@
  * - an organisation owner or admin (`canFix`) with no default connection: "Set up the AI the agent uses" and **Set up**,
  *   which opens the AI settings page's own dialog (`ConnectionDialog`, every workspace by default) right here; on save
  *   the new connection becomes the organisation's default (`PUT …/ai-policy` with the version just read, read again
- *   once on 409 `version_conflict`) and the card goes away without a reload;
+ *   once on 409 `version_conflict`) and the card goes away without a reload. When connections are shared with every
+ *   workspace already and only the default is missing, the card names them, and **Use …** makes one of them the default;
  * - an owner or admin whose default connection is shared with chosen workspaces only, or failing (a refused or expired
  *   key, a missing model, in the words of the AI settings page): what is wrong and **Open AI settings**;
  * - anyone else: who sets it up, and a link to the AI settings page, which they may read (not a guest, SGN-10: no settings are theirs);
@@ -28,6 +29,12 @@ import { ShellLink } from '../components/parts'
 
 export type SetupClient = Pick<PlatformClient, 'call'>
 
+/** A connection that reaches every workspace, so the agent could work on it if it were the default. */
+export type UsableConnection = Pick<AiConnection, 'slug' | 'name'>
+
+/** How many of them the card offers; the AI settings have the others. */
+export const OFFERED_CONNECTIONS = 5
+
 export interface AgentSetupCardViewProps {
   readiness: AgentReadiness
   /** `/o/<slug>/settings/ai`; null for who can open no settings: a guest of the organisation. */
@@ -35,7 +42,10 @@ export interface AgentSetupCardViewProps {
   busy: boolean
   /** An i18n key: what went wrong while setting up. */
   problem: string | null
+  /** With no default connection: those that are there already. */
+  usable?: readonly UsableConnection[]
   onSetUp(from: HTMLButtonElement): void
+  onUse?(slug: string): void
 }
 
 /** What the card says for a readiness that is not ready (i18n keys and values). */
@@ -63,9 +73,10 @@ export function setupCardOf(readiness: AgentReadiness): {
   return { kind: 'setUp', titleKey: 'specs.agent.setup.title', bodyKey: 'specs.agent.setup.body', values: {} }
 }
 
-export function AgentSetupCardView({ readiness, settingsHref, busy, problem, onSetUp }: AgentSetupCardViewProps) {
+export function AgentSetupCardView({ readiness, settingsHref, busy, problem, usable, onSetUp, onUse }: AgentSetupCardViewProps) {
   const { t } = useTranslation()
   const card = setupCardOf(readiness)
+  const offered = card.kind === 'setUp' ? (usable ?? []).slice(0, OFFERED_CONNECTIONS) : []
   // the Agent tab and Ask the agent may both hold a card
   const headingId = useId()
   // the error's own sentence, from the AI settings page's words
@@ -80,7 +91,7 @@ export function AgentSetupCardView({ readiness, settingsHref, busy, problem, onS
         <h3 id={headingId} className="min-w-0 text-label-lg font-semibold wrap-anywhere tracking-tight">{t(card.titleKey)}</h3>
       </header>
       <p className="text-label-sm wrap-anywhere leading-relaxed text-muted-foreground" data-agent-setup-body="">
-        {t(card.bodyKey, values)}
+        {offered.length > 0 ? t('specs.agent.setup.noDefault') : t(card.bodyKey, values)}
       </p>
       {readiness.hostedModel === 'turned_off' && card.kind !== 'off' && (
         <p className="text-label-sm text-muted-foreground" data-agent-setup-hosted-off="">
@@ -90,7 +101,17 @@ export function AgentSetupCardView({ readiness, settingsHref, busy, problem, onS
       {problem && <Notice>{t(problem)}</Notice>}
       {card.kind !== 'off' && (card.kind === 'setUp' || settingsHref !== null) && (
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-          {card.kind === 'setUp' && (
+          {offered.map(connection => (
+            <PrimaryButton key={connection.slug} className="min-h-9 !px-3 text-label-sm wrap-anywhere" disabled={busy} onClick={() => onUse?.(connection.slug)} data-agent-setup-use={connection.slug}>
+              {t('specs.agent.setup.use', { name: connection.name })}
+            </PrimaryButton>
+          ))}
+          {card.kind === 'setUp' && offered.length > 0 && (
+            <button type="button" className={`${SECONDARY_BUTTON_CLASS} min-h-9 !px-3 text-label-sm`} disabled={busy} onClick={event => onSetUp(event.currentTarget)} data-agent-setup-start="">
+              {busy ? t('specs.agent.setup.saving') : t('specs.agent.setup.addAnother')}
+            </button>
+          )}
+          {card.kind === 'setUp' && offered.length === 0 && (
             <PrimaryButton className="min-h-9 !px-3 text-label-sm" disabled={busy} onClick={event => onSetUp(event.currentTarget)} data-agent-setup-start="">
               {busy ? t('specs.agent.setup.saving') : t('specs.agent.setup.setUp')}
             </PrimaryButton>
@@ -179,11 +200,25 @@ export function AgentSetupCard({ client, orgId, orgSlug, readiness, onChanged }:
       })
   }, [busy, client, orgId])
 
-  const onSaved = useCallback(
-    (connection: AiConnection) => {
+  const setsUp = setupCardOf(readiness).kind === 'setUp'
+  const [usable, setUsable] = useState<readonly UsableConnection[]>([])
+  useEffect(() => {
+    if (!setsUp) return
+    let current = true
+    // Without the list the card still offers Set up
+    client
+      .call('ai.connections.list', { params: { orgId } })
+      .then(list => { if (current) setUsable(list.items.filter(c => c.workspaceScope === 'all')) })
+      .catch(() => undefined)
+    return () => { current = false }
+  }, [client, orgId, setsUp])
+
+  const onUse = useCallback(
+    (slug: string) => {
       setDialog(null)
       setBusy(true)
-      void makeDefaultConnection(client, orgId, connection.slug)
+      setProblem(null)
+      void makeDefaultConnection(client, orgId, slug)
         .catch((error: unknown) => {
           if (alive.current && !isHandledBySession(error)) setProblem('specs.agent.setup.defaultFailed')
         })
@@ -194,10 +229,11 @@ export function AgentSetupCard({ client, orgId, orgSlug, readiness, onChanged }:
     },
     [client, onChanged, orgId],
   )
+  const onSaved = useCallback((connection: AiConnection) => onUse(connection.slug), [onUse])
 
   return (
     <>
-      <AgentSetupCardView readiness={readiness} settingsHref={settingsHref} busy={busy} problem={problem} onSetUp={onSetUp} />
+      <AgentSetupCardView readiness={readiness} settingsHref={settingsHref} busy={busy} problem={problem} usable={usable} onSetUp={onSetUp} onUse={onUse} />
       {dialog && (
         <ConnectionDialog
           takenSlugs={dialog.takenSlugs}

@@ -93,7 +93,8 @@ agent**, **Refine with agent** and **Ask agent** open that card instead of sendi
 - An organisation owner or admin with no default connection reads **Set up the AI the agent uses**. **Set up** opens
   the AI settings page's own dialog on the document, shared with every workspace; on **Save** the connection becomes
   the organisation's default, the card goes away without a reload and says **The agent is ready.** **Open AI
-  settings** goes to the settings page instead.
+  settings** goes to the settings page instead. When connections are shared with every workspace already and none of them
+  is the default, the card names them instead: **Use Team DeepSeek** makes that one the default.
 - An owner or admin whose default connection is shared with chosen workspaces only, or failing, reads its name and
   what is wrong (a failing key in the AI settings page's words), with **Open AI settings**.
 - Anyone else reads that an organisation owner or admin sets up the agent's AI, with **View AI settings**, which they

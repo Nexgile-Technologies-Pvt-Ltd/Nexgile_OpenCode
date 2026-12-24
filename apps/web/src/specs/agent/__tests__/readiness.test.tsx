@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { AgentReadiness } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { AgentSetupCardView, makeDefaultConnection, setupCardOf, type SetupClient } from '../AgentSetupCard'
+import { AgentSetupCardView, makeDefaultConnection, OFFERED_CONNECTIONS, setupCardOf, type SetupClient } from '../AgentSetupCard'
 import { NOT_READY_PROBLEMS } from '../model'
 import { agentMayStart, createReadinessStore, guestMayAsk, needsSetup, noteAgentRefusal, readinessStoreFor, type ReadinessClient } from '../readiness'
 
@@ -30,6 +30,20 @@ describe('the card, by reason and reader', () => {
     const labelledBy = /aria-labelledby="([^"]+)"/.exec(html)?.[1]
     expect(labelledBy).toBeTruthy()
     expect(html).toContain(`<h3 id="${labelledBy}"`)
+  })
+
+  test('connections are shared but none is the default: the card offers them, and does not say that there is none', () => {
+    const usable = [{ slug: 'team', name: 'Team <DeepSeek>' }, ...Array.from({ length: 6 }, (_, i) => ({ slug: `more-${i}`, name: `More ${i}` }))]
+    const html = render(<AgentSetupCardView readiness={readiness()} settingsHref={HREF} busy={false} problem={null} usable={usable} onSetUp={() => {}} />)
+    expect(textOf(html)).toContain(en('specs.agent.setup.noDefault'))
+    expect(textOf(html)).not.toContain(en('specs.agent.setup.body'))
+    expect(html.match(/data-agent-setup-use="/g)).toHaveLength(OFFERED_CONNECTIONS)
+    expect(html).toMatch(/data-agent-setup-use="team"[^>]*>Use Team &lt;DeepSeek&gt;<\/button>/)
+    expect(html).toMatch(/<button[^>]*data-agent-setup-start=""[^>]*>Add another connection<\/button>/)
+    // Not on the card of a default connection that fails, and not for who may not choose it
+    for (const r of [readiness({ reason: 'connection_failing', connection: { name: 'X', lastError: null } }), readiness({ canFix: false })]) {
+      expect(render(<AgentSetupCardView readiness={r} settingsHref={HREF} busy={false} problem={null} usable={usable} onSetUp={() => {}} />)).not.toContain('data-agent-setup-use')
+    }
   })
 
   test('while it saves: the button is disabled and says so; a problem shows as an alert', () => {
