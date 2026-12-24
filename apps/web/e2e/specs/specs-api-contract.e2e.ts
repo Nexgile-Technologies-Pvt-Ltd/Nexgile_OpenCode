@@ -220,6 +220,10 @@ test('two breaking changes: listed since the approval, named by the Approve dial
   await expect(page.locator('[data-approved-banner]')).toBeVisible()
   // approved with Design: what anyone types from here is a suggestion, and nothing can replace the file
   await expect(page.locator('[data-contract-action="replace"]')).toHaveCount(0)
+  // #1121: the button to add one more stays, and says what keeps it from adding
+  await page.locator('[data-add-contract]').click()
+  await expect(page.locator('[data-add-contract-locked]')).toHaveText(en('specs.contracts.errors.locked'))
+  await expect(page.locator('[data-settings-dialog="add-contract"]')).toHaveCount(0)
 
   // Design is reopened, and two things the clients read are taken away
   await design.locator('[data-step-action="reopen"]').click()
@@ -228,6 +232,7 @@ test('two breaking changes: listed since the approval, named by the Approve dial
   await reopen.locator('[data-reopen-reason]').fill('The total moves to the invoice.')
   await reopen.locator('[data-reopen-confirm]').click()
   await expect(reopen).toBeHidden()
+  await expect(page.locator('[data-add-contract-locked]')).toHaveCount(0)
   const after = SMALL.replace('        total: { type: number }\n', '').replace('required: [id, total]', 'required: [id]').replace(/ {2}\/health:\n(?: {4}.*\n)+/, '')
   await page.locator('[data-contract-action="replace"]').click()
   const replace = page.getByRole('dialog')

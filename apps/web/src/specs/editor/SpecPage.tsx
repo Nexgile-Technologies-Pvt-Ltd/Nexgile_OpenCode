@@ -171,6 +171,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
   const specId = ready?.id ?? null
   const [contracts, setContracts] = useState<Loaded<SpecContractList>>({ status: 'loading' })
   const [adding, setAdding] = useState(false)
+  /** The person pressed **+ API contract** while the approved design keeps it from being added: the page says so. */
+  const [sayLocked, setSayLocked] = useState(false)
   const contractsRound = useRef(0)
   const loadContracts = useCallback(async () => {
     if (!specId) return
@@ -214,6 +216,10 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
   const { state: approvals, reload: reloadApprovals } = useSpecApprovals(client, org.orgId, part ? null : ready?.id ?? null)
   const phaseStatus = approvals?.status === 'ready' && kind ? approvals.value.phases.find(p => p.phase === kind) : undefined
   const approvedBy = phaseStatus?.state === 'approved' ? phaseStatus.approvals.map(a => approverName(a, nameWords(t))) : []
+  /** An API contract cannot be added only because the design, which it belongs to, is approved. */
+  const addLocked = contractsOn && !part && projectAllows(project, 'document.edit')
+    && contracts.status === 'ready' && !contracts.value.mayEdit
+    && approvals?.status === 'ready' && approvals.value.phases.some(p => p.phase === 'design' && p.state === 'approved')
   const [acted, setActed] = useState(0)
   const afterApproval = useCallback((own: boolean) => {
     if (own) moveOn.current = true
@@ -346,15 +352,18 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
                             </ShellLink>
                           </li>
                         )}
-                        {contracts.status === 'ready' && contracts.value.mayEdit && (
+                        {contracts.status === 'ready' && (contracts.value.mayEdit || addLocked) && (
                           <li>
-                            <button type="button" onClick={() => setAdding(true)} data-add-contract="" className="inline-block rounded-sm border-b-2 border-transparent px-3 py-1.5 text-label-sm text-foreground/70 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent">
+                            <button type="button" onClick={() => { setSayLocked(addLocked); setAdding(!addLocked) }} data-add-contract="" className="inline-block rounded-sm border-b-2 border-transparent px-3 py-1.5 text-label-sm text-foreground/70 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent">
                               {t('specs.contracts.add.action')}
                             </button>
                           </li>
                         )}
                       </ul>
                     </nav>
+                    {sayLocked && addLocked && (
+                      <Notice tone="info"><span data-add-contract-locked="">{t('specs.contracts.errors.locked')}</span></Notice>
+                    )}
                     {adding && (
                       <AddContractDialog
                         client={client}
