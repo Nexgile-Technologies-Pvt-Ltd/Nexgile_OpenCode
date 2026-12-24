@@ -42,6 +42,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { allowFakeOAuth, connectionOf, createOAuthApiSource, createOAuthSource, engineWorkspace, FAKE_OAUTH_HOST, fakeSignIn, grant, openRpc, shortenFakeTokens, type Rpc } from './support/sources.ts'
 import { stack } from './support/stack.ts'
+import { steady } from './support/waits.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
 
 /** Not "Docs": a source of that name gets Google Docs' icon from Google's servers. */
@@ -274,10 +275,7 @@ test.describe('signing a source in from the browser (WEB-16)', () => {
         expect(await fakeSignIn(state)).toMatchObject({ status: 'active', tokenLifetimeSeconds: 60, exchanges: 1 })
         // The open page asks the source once or twice (its tools, its health), each time with a fresh token; it must not
         // go on asking, which a page that reloads its source after each refresh does
-        await editor.waitForTimeout(5_000)
-        const settled = (await fakeSignIn(state)).refreshes
-        await editor.waitForTimeout(10_000)
-        expect((await fakeSignIn(state)).refreshes).toBe(settled)
+        const settled = await steady(async () => (await fakeSignIn(state)).refreshes, 10_000, { timeout: 40_000, what: 'how often the page renewed the token' })
         expect(settled).toBeLessThanOrEqual(3)
 
         // A chat calls the source's tool: the token was refreshed first, and nothing was refused
