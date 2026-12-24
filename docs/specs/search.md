@@ -87,7 +87,9 @@ What a person types is read in two parts: the filters, then the words.
 Filters that cannot all hold (`in:documents status:done`) find nothing.
 
 **Order.** A work item key typed alone (`NEX-12`) puts that item first; a spec slug typed alone (`sign-in`) puts that
-spec's documents first (their opening section is found even when the slug is not in the text). Then come chunks whose
+spec's documents first (their opening section is found even when the slug is not in the text). A spec whose name holds
+every typed word, each from the beginning of a word on, comes first too, at most three of them, each with its first
+document: so a new spec is found while its documents are still empty. Then come chunks whose
 heading path, or work item title, holds the words, then the rest by `ts_rank_cd` (a heading counts more than the body,
 an exact word more than a stemmed one).
 
@@ -117,6 +119,8 @@ document gets no keystroke. The box searches 200 ms after the last key press and
 "See all results". It is a combobox: Down and Up choose a result, Enter opens it, Enter with nothing chosen opens the
 search page with the words, and Escape closes the list. The results stay while the words are the same, so Escape and
 then Down shows them again without searching.
+
+Below its title, a result names the spec and the section it is in: most specs have a document called "Requirements".
 
 **The page** (`SearchPage.tsx`) is `/o/:orgSlug/specs/search?q=<words>`. It shows the results in five groups,
 Documents, Comments, Work items, Test cases and Open points, each in the order the search ranked them, 50 at a time

@@ -199,7 +199,10 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
   const known = new Map(projects.map((p) => [p.id, p]))
   // SGN-4: a programme's name typed alone puts its own documents first
   const named = page === 1 && offset === 0 && types.includes('document') && !filters.kinds && !filters.specSlugs ? programmesNamed(scope, text) : []
-  const lead = named.length > 0 ? await programmeDocuments(tx, named, Math.min(PROGRAMME_LEAD, limit - 1)) : []
+  const ofProgrammes = named.length > 0 ? await programmeDocuments(tx, named, Math.min(PROGRAMME_LEAD, limit - 1)) : []
+  // A spec whose name holds what was typed goes first too: its documents need not say the name, and can still be empty.
+  const ofSpecs = types.includes('document') && !filters.kinds && !filters.specSlugs ? await specsNamed(tx, projectIds, text) : []
+  const lead = page === 1 && offset === 0 ? [...ofProgrammes, ...ofSpecs].slice(0, Math.max(1, limit - 1)) : []
   if (!questions) {
     const items = await resultsOf(tx, lead, known, question.marks)
     return items.length > 0 ? { items, nextCursor: null } : { items: [], nextCursor: null, skipped: 'no_words' }
@@ -252,7 +255,8 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
     ) s ${sleep}`
   const room = limit - lead.length
   const more = rows.length > room && page < SPECS_SEARCH_LIMITS.pages
-  const first = new Set(lead.map((h) => h.id))
+  // The leading passages come once, on the first page.
+  const first = new Set([...lead, ...ofSpecs].map((h) => h.id))
   const hits = [...lead, ...rows.slice(0, room).filter((h) => !first.has(h.id))]
   const found = await resultsOf(tx, hits, known, question.marks)
   const items = input.placeId === undefined ? found : await withPlace(tx, found, input.placeId)
@@ -279,6 +283,48 @@ async function programmeDocuments(tx: OrgTx, projectIds: readonly string[], max:
     from spec_search_chunks c join spec_documents d on d.org_id = c.org_id and d.id = c.document_id and d.kind <> 'skill'
     where c.org_id = ${tx.orgId} and c.project_id = any(${uuids(projectIds)}::uuid[]) and c.object_type = 'document' and c.chunk_index = 0
     order by c.updated_at desc, c.id desc limit ${max}`
+}
+
+/** How many specs a search for their name puts first, and how many the database offers to choose from. */
+const SPEC_LEAD = 3
+const SPEC_NAMES = 50
+/** Fewer letters stand in too many names to mean one of them. */
+const SPEC_NAME_CHARS = 3
+
+/** Whether every typed word stands in the name, each from the beginning of a word on (anywhere in a script without spaces). */
+export function namesSpec(name: string, typed: string): boolean {
+  const own = plainName(name)
+  const stands = (word: string) => {
+    for (let at = own.indexOf(word); at >= 0; at = own.indexOf(word, at + 1)) {
+      const before = own.slice(0, at).at(-1) ?? ''
+      if (!/[\p{L}\p{N}]/u.test(before) || /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(before)) return true
+    }
+    return false
+  }
+  return typed !== '' && typed.split(' ').every(stands)
+}
+
+/** The first document of the specs whose name (or slug) holds what was typed: the shortest names first, so a whole name before a longer one. */
+async function specsNamed(tx: OrgTx, projectIds: readonly string[], text: string): Promise<HitRow[]> {
+  const typed = plainName(text)
+  if ([...typed].length < SPEC_NAME_CHARS) return []
+  const longest = typed.split(' ').reduce((a, b) => (b.length > a.length ? b : a))
+  const specs = await tx.named('specs.search.specs_named')<{ id: string; title: string; slug: string }>`
+    select id, title, slug from specs
+    where org_id = ${tx.orgId} and project_id = any(${uuids(projectIds)}::uuid[]) and deleted_at is null
+      and (position(${longest} in lower(normalize(title, NFC))) > 0 or slug = ${typed})
+    order by length(title), updated_at desc, id limit ${SPEC_NAMES}`
+  const ids = specs.filter((s) => s.slug === typed || namesSpec(s.title, typed)).slice(0, SPEC_LEAD).map((s) => s.id)
+  if (ids.length === 0) return []
+  const rows = await tx.named('specs.search.spec_documents')<HitRow>`
+    select distinct on (d.spec_id) coalesce(c.id::text, d.id::text) as id, 'document' as "objectType", d.id as "objectId", d.project_id as "projectId",
+      d.id as "documentId", d.spec_id as "specId", c.heading_path as "headingPath", coalesce(c.anchor, '{}'::jsonb) as anchor,
+      left(coalesce(c.text, ''), ${SPECS_SEARCH_LIMITS.snippetChars * 2}) as snippet, true as whole, d.updated_at as "updatedAt"
+    from spec_documents d
+    left join spec_search_chunks c on c.org_id = d.org_id and c.document_id = d.id and c.object_type = 'document' and c.chunk_index = 0
+    where d.org_id = ${tx.orgId} and d.spec_id = any(${uuids(ids)}::uuid[]) and d.deleted_at is null
+    order by d.spec_id, array_position(array['requirements', 'bugfix', 'design', 'tasks'], d.kind)`
+  return ids.flatMap((id) => rows.filter((r) => r.specId === id))
 }
 
 /** Each result of a feature document with the feature's state in the place. */

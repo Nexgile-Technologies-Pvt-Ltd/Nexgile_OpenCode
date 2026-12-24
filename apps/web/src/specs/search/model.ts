@@ -206,9 +206,11 @@ export function toggleFilter(q: string, token: string): string {
   return [...words, token].join(' ')
 }
 
-/** Where a result is, below its title: a section's heading path, the key of an item, a test case or an open point, a comment's document. */
+/**
+ * Where a result is, below its title: the key of an item, a test case or an open point, else the spec of the document
+ * (most specs have a "Requirements", so the title alone does not tell them apart) and a section's heading path.
+ */
 export function resultPlace(result: SpecsSearchResult): string {
   if (result.objectType !== 'document' && result.objectType !== 'comment') return result.anchor.key ?? ''
-  if (result.objectType === 'document') return result.headingPath ?? ''
-  return result.title
+  return [result.specSlug, result.objectType === 'document' ? result.headingPath : undefined].filter(Boolean).join(' · ')
 }

@@ -55,7 +55,7 @@ function BoxResult({ result }: { result: SpecsSearchResult }) {
         </span>
         {result.objectType === 'comment' && result.anchor.resolved && <span className="text-label-sm text-foreground/70">{t('specs.search.result.resolved')}</span>}
       </div>
-      {place && result.objectType !== 'comment' && <span className="min-w-0 break-words text-label-sm text-foreground/70 [overflow-wrap:anywhere]">{place}</span>}
+      {place && <span className="min-w-0 break-words text-label-sm text-foreground/70 [overflow-wrap:anywhere]">{place}</span>}
       <Snippet snippet={fromFirstMark(result.snippet)} className="line-clamp-2" />
     </div>
   )

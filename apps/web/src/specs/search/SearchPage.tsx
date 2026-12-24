@@ -77,9 +77,9 @@ function ResultItem({ result, inPlace, onOpen }: { result: SpecsSearchResult; /*
           </span>
         )}
       </div>
-      {place && result.objectType !== 'comment' && (
+      {place && (
         <p className="min-w-0 text-label-sm wrap-anywhere text-muted-foreground" data-search-place="">
-          {result.specSlug ? `${result.specSlug} · ${place}` : place}
+          {place}
         </p>
       )}
       {inPlace !== null && result.place && (

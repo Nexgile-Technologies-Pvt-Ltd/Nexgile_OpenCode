@@ -1,7 +1,7 @@
 /** SPC-14: the filters of the search box, the object types they leave, the request rules and the cursor (no database). */
 import { describe, expect, test } from 'bun:test'
 import { decodeSpecsSearchCursor, encodeSpecsSearchCursor, parseSpecsSearchQuery, SpecsSearchQuery, specsSearchFilterKeys } from '@nexgile/platform-client'
-import { documentKindsOf, searchTypes } from '../query.ts'
+import { documentKindsOf, namesSpec, searchTypes } from '../query.ts'
 
 describe('the filters of the box', () => {
   test('in:comments is:open lockout: open comment threads with the word', () => {
@@ -61,6 +61,20 @@ describe('kind:', () => {
     expect(kinds('kind:system-design throttle')).toEqual(['system_design'])
     expect(kinds('kind:system_design kind:design kind:tasks')).toEqual(['system_design', 'design', 'tasks'])
     expect(kinds('kind:feature')).toEqual(['feature'])
+  })
+})
+
+describe('the name of a spec', () => {
+  test('holds every typed word from the beginning of a word on', () => {
+    expect(namesSpec('Zirconium scheduler', 'zirconium')).toBe(true)
+    expect(namesSpec('Zirconium scheduler', 'sched zirconium')).toBe(true)
+    expect(namesSpec('Zirconium  Scheduler', 'zirconium scheduler')).toBe(true)
+    expect(namesSpec('Design review', 'sign')).toBe(false)
+    expect(namesSpec('Sign-in design', 'sign')).toBe(true)
+    expect(namesSpec('Sign in', 'sign up')).toBe(false)
+    expect(namesSpec('請求書の送信', '送信')).toBe(true)
+    expect(namesSpec('Ärzte', 'ärzte')).toBe(true)
+    expect(namesSpec('Sign in', '')).toBe(false)
   })
 })
 

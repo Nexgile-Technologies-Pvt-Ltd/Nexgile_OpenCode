@@ -96,9 +96,12 @@ describe('results', () => {
     expect(resultPlace(testCaseResult({ anchor: {} }))).toBe('')
   })
 
-  test("where a result is: a section's heading path, an item's key, a comment's document", () => {
-    expect(resultPlace(documentResult())).toBe('Requirement 2 > Acceptance Criteria')
+  test("where a result is: a document's spec and section, an item's key, the spec of a comment's document", () => {
+    expect(resultPlace(documentResult())).toBe('sign-in · Requirement 2 > Acceptance Criteria')
+    // The start of a document has no heading; a document of the project has no spec.
+    expect(resultPlace(documentResult({ headingPath: undefined }))).toBe('sign-in')
+    expect(resultPlace(documentResult({ documentKind: 'feature', specSlug: undefined }))).toBe('Requirement 2 > Acceptance Criteria')
     expect(resultPlace(itemResult())).toBe('NEX-12')
-    expect(resultPlace(commentResult())).toBe('Requirements')
+    expect(resultPlace(commentResult())).toBe('sign-in')
   })
 })

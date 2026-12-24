@@ -337,6 +337,29 @@ describe('words and filters (AC2, AC3)', () => {
     expect(slug.items[0]).toMatchObject({ objectType: 'document', specSlug: m.specSlug })
   })
 
+  test('a spec is found by its name, with documents that do not say it or are still empty', async () => {
+    const named = await aProject({ spec: 'Zirconium scheduler' })
+    const first = async (q: string, by: Person = owner) => (await found(by, q)).items.map((r) => [r.specSlug, r.documentKind, r.snippet.text] as const)
+    // Its three documents are empty: one result opens it.
+    for (const q of ['zirconium', 'Scheduler Zirconium', '"Zirconium scheduler"', named.specSlug, 'zirconium in:documents', `zirconium project:${named.key}`]) {
+      expect(await first(q)).toEqual([['zirconium-scheduler', 'requirements', '']])
+    }
+    for (const q of ['irconium', 'zirconium throttle', 'zirconium in:comments', 'zirconium kind:tasks', 'zirconium spec:sign-in']) expect(await first(q)).toEqual([])
+    // Who cannot view the project does not learn the name.
+    expect(await first('zirconium', c.members.A.editor)).toEqual([])
+    // With text, the passages that hold the word follow, and the leading one comes once over all pages.
+    await writeDoc(A, named.docs.requirements!, ['# Requirements', ...Array.from({ length: 6 }, (_, i) => `## Rule ${i + 1}\n\nThe zirconium batch ${i + 1} starts at night.`)].join('\n\n'), 'batch 6 starts')
+    const seen: string[] = []
+    let cursor: string | null = null
+    do {
+      const page: SpecsSearchPage = await found(owner, 'zirconium', { limit: '3', ...(cursor ? { cursor } : {}) })
+      seen.push(...page.items.map((r) => String(r.anchor.block ?? 'start')))
+      cursor = page.nextCursor
+    } while (cursor && seen.length < 40)
+    expect(seen.length).toBeGreaterThanOrEqual(6)
+    expect(new Set(seen).size).toBe(seen.length)
+  })
+
   test('pages: a cursor to the next page, no result twice, the last page without a cursor', async () => {
     const seen: string[] = []
     let cursor: string | null = null
