@@ -8,7 +8,7 @@ import { GUEST_LIMITS, GUEST_PROJECT_ROLES, GUEST_ROLES, GuestEntry, PlatformApi
 import { answersOf, parseDomains, REVIEW_CHOICES, settingsChanged } from '../../../settings/pages/guests-model'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { GuestList } from '../GuestList'
-import { BLOCKED_KEYS, dayOf, endDays, endFault, extendTo, grantInSentence, grantsFor, grantTitle, guestName, guestsProblem, isInvitation, rolesOf, toConfirm, willSee, type InviteWhat } from '../model'
+import { BLOCKED_KEYS, dayOf, domainShutOut, endDays, endFault, extendTo, grantInSentence, grantsFor, grantTitle, guestName, guestsProblem, isInvitation, rolesOf, toConfirm, willSee, type InviteWhat } from '../model'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
 const AT = '2026-12-23T10:00:00.000Z'
@@ -20,8 +20,8 @@ const grant = (n: number, extra: Partial<GuestGrant> = {}): GuestGrant => ({
 const entry = (n: number, extra: Partial<GuestEntry> = {}): GuestEntry =>
   GuestEntry.parse({ id: id(n), state: 'active', userId: id(70 + n), name: 'Gina Customer', email: 'gina@client.test', domain: 'client.test', invitedBy: { userId: id(60), name: 'Lena Lead' }, since: AT, invitationExpiresAt: null, lastSeenAt: null, endedAt: null, end: null, grants: [grant(40 + n)], ...extra })
 
-const list = (items: GuestEntry[], busy = false) =>
-  render(<GuestList onConfirm={() => undefined} items={items} label="Guests" busy={busy} onRole={() => undefined} onEndsOn={() => undefined} onEndGrant={() => undefined} onResend={() => undefined} onRevoke={() => undefined} />)
+const list = (items: GuestEntry[], busy = false, allowedDomains?: string[]) =>
+  render(<GuestList allowedDomains={allowedDomains} onConfirm={() => undefined} items={items} label="Guests" busy={busy} onRole={() => undefined} onEndsOn={() => undefined} onEndGrant={() => undefined} onResend={() => undefined} onRevoke={() => undefined} />)
 
 describe('what the dialog says', () => {
   test('one sentence for every role and scope: what they will see, until which day, and what they can do', () => {
@@ -56,6 +56,13 @@ describe('the list', () => {
     // each control says whose access it is about
     expect(html).toContain(`aria-label="${en('specs.guests.grant.roleOf', { name: 'Gina Customer', title: 'Billing: Requirements' })}"`)
     expect(html).not.toContain('data-guest-resend')
+  })
+
+  test('a guest whose mail domain is not allowed any more: the list says that they can open nothing', () => {
+    const says = en('specs.guests.domainShutOut', { domain: 'client.test' })
+    expect(textOf(list([entry(1)], false, ['partner.test']))).toContain(says)
+    for (const allowed of [undefined, [], ['partner.test', 'client.test']]) expect(textOf(list([entry(1)], false, allowed))).not.toContain(says)
+    expect(['invited', 'active', 'ended'].map(state => domainShutOut({ state: state as GuestEntry['state'], domain: 'client.test' }, ['partner.test']))).toEqual([true, true, false])
   })
 
   test('an invitation nobody accepted is sent again or withdrawn, and its access is only read', () => {

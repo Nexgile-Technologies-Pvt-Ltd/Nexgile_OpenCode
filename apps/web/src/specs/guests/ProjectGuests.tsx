@@ -114,6 +114,7 @@ export function ProjectGuests({ orgId, projectId, from, client = platform }: Pro
           items={items}
           label={t('specs.guests.title')}
           busy={busy}
+          allowedDomains={value?.allowedDomains}
           onRole={(entry, grant, role) =>
             void run(async () => {
               await client.call('specs.guests.updateGrant', { params: { orgId, projectId, grantId: grant.id }, body: { role } })

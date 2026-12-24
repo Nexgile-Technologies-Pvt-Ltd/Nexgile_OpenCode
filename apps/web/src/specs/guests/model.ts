@@ -124,6 +124,11 @@ export function guestName(entry: Pick<GuestEntry, 'name' | 'email' | 'domain'>):
   return entry.name || entry.email || entry.domain
 }
 
+/** Whether the organisation takes no guests from an entry's mail domain any more: then they can open nothing, whatever their accesses say. */
+export function domainShutOut(entry: Pick<GuestEntry, 'state' | 'domain'>, allowed: readonly string[]): boolean {
+  return entry.state !== 'ended' && allowed.length > 0 && !allowed.includes(entry.domain)
+}
+
 /** The accesses of an entry that open this document: to it, or to the specification it belongs to. */
 export function grantsFor(entry: GuestEntry, document: { documentId: string; specId: string | null }): GuestEntry {
   return { ...entry, grants: entry.grants.filter(grant => grant.document?.id === document.documentId || (grant.spec !== null && grant.spec.id === document.specId)) }

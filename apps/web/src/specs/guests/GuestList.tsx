@@ -11,7 +11,7 @@ import { GUEST_ROLE_KEYS, lastDay } from '../../guest/model'
 import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { formatDate } from '../../format'
-import { endDays, extendTo, grantTitle, GUEST_STATE_KEYS, guestName, isInvitation, rolesOf } from './model'
+import { domainShutOut, endDays, extendTo, grantTitle, GUEST_STATE_KEYS, guestName, isInvitation, rolesOf } from './model'
 
 export interface GuestActions {
   onRole(entry: GuestEntry, grant: GuestGrant, role: GuestGrantRole): void
@@ -29,20 +29,22 @@ export interface GuestListProps extends GuestActions {
   items: readonly GuestEntry[]
   label: string
   busy: boolean
+  /** The mail domains the organisation takes guests from; empty: every one. */
+  allowedDomains?: readonly string[] | undefined
 }
 
 const CONTROL = 'h-8 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-export function GuestList({ items, label, busy, ...actions }: GuestListProps) {
+export function GuestList({ items, label, busy, allowedDomains, ...actions }: GuestListProps) {
   return (
     <ul aria-label={label} className="flex flex-col divide-y divide-border rounded-md border border-border" data-guests-list={items.length}>
-      {items.map(entry => <GuestRow key={entry.id} entry={entry} busy={busy} {...actions} />)}
+      {items.map(entry => <GuestRow key={entry.id} entry={entry} busy={busy} allowedDomains={allowedDomains} {...actions} />)}
     </ul>
   )
 }
 
 /** Who a guest is, in two lines; used by the organisation's page too. */
-export function GuestIdentity({ entry }: { entry: GuestEntry }) {
+export function GuestIdentity({ entry, allowedDomains = [] }: { entry: GuestEntry; allowedDomains?: readonly string[] | undefined }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const name = guestName(entry)
@@ -60,18 +62,19 @@ export function GuestIdentity({ entry }: { entry: GuestEntry }) {
         {entry.state === 'invited' && entry.invitationExpiresAt && ` · ${t('specs.guests.linkUntil', { date: formatDate(entry.invitationExpiresAt, { locale }) })}`}
         {entry.state === 'active' && ` · ${entry.lastSeenAt ? t('specs.guests.lastSeen', { date: formatDate(entry.lastSeenAt, { locale }) }) : t('specs.guests.neverSeen')}`}
       </p>
+      {domainShutOut(entry, allowedDomains) && <p className="break-words text-label-sm text-destructive" data-guest-shut-out="">{t('specs.guests.domainShutOut', { domain: entry.domain })}</p>}
     </div>
   )
 }
 
-function GuestRow({ entry, busy, onRole, onEndsOn, onEndGrant, onConfirm, onResend, onRevoke, onSees }: GuestActions & { entry: GuestEntry; busy: boolean }) {
+function GuestRow({ entry, busy, allowedDomains, onRole, onEndsOn, onEndGrant, onConfirm, onResend, onRevoke, onSees }: GuestActions & { entry: GuestEntry; busy: boolean; allowedDomains: readonly string[] | undefined }) {
   const { t } = useTranslation()
   const name = guestName(entry)
   const invitation = isInvitation(entry)
   return (
     <li className="flex flex-col gap-2 px-3 py-2.5" data-guest-entry={entry.id}>
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <GuestIdentity entry={entry} />
+        <GuestIdentity entry={entry} allowedDomains={allowedDomains} />
         {onSees && entry.state === 'active' && (
           <SecondaryButton type="button" className="h-8 px-3 text-label-sm" aria-label={t('specs.areas.sees.of', { name })} onClick={() => onSees(entry)} data-guest-sees={entry.id}>{t('specs.areas.sees.button')}</SecondaryButton>
         )}

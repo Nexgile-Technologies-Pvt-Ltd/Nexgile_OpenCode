@@ -13,6 +13,7 @@ import { Globe, ShieldCheck, UserRoundX, Users } from 'lucide-react'
 import { GUEST_LIMITS, type GuestEntry, type GuestSettings, type GuestsList } from '@nexgile/platform-client'
 import { GUEST_ROLE_KEYS, lastDay } from '../../guest/model'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { shortName } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -40,13 +41,15 @@ export default function GuestsPage() {
   const org = useCurrentOrg()
   const [notice, setNotice] = useState<string | null>(null)
   const [round, setRound] = useState(0)
+  const rules = useLoaded<GuestSettings>(`guest-settings:${org.orgId}`, () => platform.call('guests.settings', { params: { orgId: org.orgId } }))
   return (
     <SettingsColumn>
       <SettingsPageHeading title={t('web.settings.guests.title')}>{t('web.settings.guests.description')}</SettingsPageHeading>
       {notice && <Notice tone="info">{notice}</Notice>}
-      <GuestsCard key={round} orgId={org.orgId} onSaid={setNotice} />
+      <GuestsCard key={round} orgId={org.orgId} allowedDomains={rules.state.status === 'ready' ? rules.state.data.allowedDomains : undefined} onSaid={setNotice} />
       <RulesCard
         orgId={org.orgId}
+        rules={rules}
         onSaved={() => {
           setNotice(null)
           // turning guests off ends their access: the list is read again
@@ -57,7 +60,7 @@ export default function GuestsPage() {
   )
 }
 
-function GuestsCard({ orgId, onSaid }: { orgId: string; onSaid(sentence: string): void }) {
+function GuestsCard({ orgId, allowedDomains, onSaid }: { orgId: string; allowedDomains: readonly string[] | undefined; onSaid(sentence: string): void }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const [state, setState] = useState<'current' | 'ended'>('current')
@@ -98,7 +101,7 @@ function GuestsCard({ orgId, onSaid }: { orgId: string; onSaid(sentence: string)
             ),
         }]
       : []),
-    { key: 'person', header: t('web.settings.guests.columnPerson'), className: 'align-top', cell: entry => <GuestIdentity entry={entry} /> },
+    { key: 'person', header: t('web.settings.guests.columnPerson'), className: 'align-top', cell: entry => <GuestIdentity entry={entry} allowedDomains={allowedDomains} /> },
     {
       key: 'access',
       header: t('web.settings.guests.columnAccess'),
@@ -186,10 +189,9 @@ function GuestsCard({ orgId, onSaid }: { orgId: string; onSaid(sentence: string)
   )
 }
 
-function RulesCard({ orgId, onSaved }: { orgId: string; onSaved(): void }) {
+function RulesCard({ orgId, rules: { state, reload, set }, onSaved }: { orgId: string; rules: ReturnType<typeof useLoaded<GuestSettings>>; onSaved(): void }) {
   // kept here: the form starts again with what was saved. Said beside its button, where the person looks
   const [said, setSaid] = useState<string | null>(null)
-  const { state, reload, set } = useLoaded<GuestSettings>(`guest-settings:${orgId}`, () => platform.call('guests.settings', { params: { orgId } }))
   if (state.status === 'loading') return <SettingsLoading />
   if (state.status === 'error') return <LoadFailed error={state.error} onRetry={reload} />
   return (
@@ -227,7 +229,7 @@ function RulesForm({ orgId, saved, said, onEdited, onSaved }: { orgId: string; s
   const answersFault = agentAnswers === null ? t('web.settings.guests.agentAnswersWrong', { max: GUEST_LIMITS.agentAnswersMax }) : null
   const next = { enabled, allowedDomains: parsed.domains, allowWithSso, reviewMonths, agent, agentAnswers: agentAnswers ?? saved.agentAnswers }
   const changed = settingsChanged(saved, next)
-  const fault = parsed.wrong !== null ? t('web.settings.guests.domainWrong', { domain: parsed.wrong }) : parsed.domains.length > GUEST_LIMITS.domains ? t('web.settings.guests.domainsTooMany', { max: GUEST_LIMITS.domains }) : null
+  const fault = parsed.wrong !== null ? t('web.settings.guests.domainWrong', { domain: shortName(parsed.wrong) }) : parsed.domains.length > GUEST_LIMITS.domains ? t('web.settings.guests.domainsTooMany', { max: GUEST_LIMITS.domains }) : null
 
   const save = async () => {
     const data = await platform.call('guests.updateSettings', { params: { orgId }, body: next })
@@ -282,7 +284,7 @@ function RulesForm({ orgId, saved, said, onEdited, onSaved }: { orgId: string; s
             className={`w-full min-w-0 rounded-md border bg-background px-3 py-2 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${fault ? 'border-destructive' : 'border-border'}`}
             data-guests-domains=""
           />
-          <p id={`${id}-domains-hint`} className={`text-label-sm ${fault ? 'text-destructive' : 'text-secondary'}`}>{fault ?? t('web.settings.guests.allowedDomainsHint')}</p>
+          <p id={`${id}-domains-hint`} className={`text-label-sm [overflow-wrap:anywhere] ${fault ? 'text-destructive' : 'text-secondary'}`}>{fault ?? t('web.settings.guests.allowedDomainsHint')}</p>
         </div>
         <label className="flex items-start justify-between gap-4 text-label-sm">
           <span className="flex min-w-0 flex-col gap-0.5">

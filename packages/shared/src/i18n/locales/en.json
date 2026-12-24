@@ -15069,6 +15069,7 @@
   "specs.guests.blocked.personalSpace": "A personal space has no guests.",
   "specs.guests.blocked.sso": "Everybody has to use the organisation's own sign-in, which a guest does not have. An owner or admin can allow guests beside it in Settings, under Guests.",
   "specs.guests.description": "People from outside who can open documents of this project. They see what they were given and nothing else, and each access has an end.",
+  "specs.guests.domainShutOut": "Guests from {{domain}} are not allowed here now: this person can open nothing, whatever is listed.",
   "specs.guests.emptyDocument": "Nobody from outside can open this document.",
   "specs.guests.emptyProject": "Nobody from outside can open anything here.",
   "specs.guests.end.ended": "Somebody ended it",
