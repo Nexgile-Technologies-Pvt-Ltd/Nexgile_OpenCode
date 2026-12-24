@@ -230,7 +230,11 @@ describe('what the connection says', () => {
   test('a check asks nothing of the relay and says how it is', async () => {
     const { id, relay } = await paired()
     expect(ok(await call('POST', `/knowledge-connections/${id}/check`)).connection.lastErrorCode).toBeNull()
-    w.clock.now += 3 * MINUTE
+    w.clock.now += MINUTE
+    expect(await shown(id)).toMatchObject({ state: 'ok', lastErrorCode: null })
+    w.clock.now += 2 * MINUTE
+    // the page that lists it does not call it working until somebody checks
+    expect(await shown(id)).toMatchObject({ state: 'failing', lastErrorCode: 'relay_away' })
     expect(ok(await call('POST', `/knowledge-connections/${id}/check`)).connection.lastErrorCode).toBe('relay_away')
     await relay.work({ free: 0 })
     expect((await shown(id)).lastErrorCode).toBeNull()
@@ -436,7 +440,8 @@ describe('silence', () => {
     w.clock.now += 59 * MINUTE
     await watch()
     expect(await told()).toEqual([])
-    expect((await shown(id)).lastErrorCode).toBeNull()
+    // the page says it before that, as the Git page and "Check now" do
+    expect(await shown(id)).toMatchObject({ state: 'failing', lastErrorCode: 'relay_away' })
     w.clock.now += 2 * MINUTE
     await watch()
     await watch()

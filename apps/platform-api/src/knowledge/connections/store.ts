@@ -9,7 +9,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeConnection, KnowledgeConnectionKind, KnowledgeConnectionProblem, KnowledgeConnectionState, KnowledgeValidityColumns } from '@nexgile/platform-client'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
-import { isAway, relayJson, relaysOf, type RelayRow } from '../../relay/store.ts'
+import { isQuiet, relayJson, relaysOf, type RelayRow } from '../../relay/store.ts'
 import { forgetSourceOwners } from '../owners/store.ts'
 import { ownersOn } from '../owners/switch.ts'
 import { validityOn } from '../validity/switch.ts'
@@ -68,7 +68,7 @@ export function stateOf(row: Pick<ConnectionRow, 'state' | 'credentialExpiresAt'
 export const connectionJson = (row: ConnectionRow, now: number): KnowledgeConnection => {
   const closes = row.accessEndedAt && row.cared ? filesCloseAt(row, row.accessEndedAt) : null
   // SRC-10: nothing tells us that a relay is gone but the time since it was heard of
-  const isGone = row.relay !== undefined && row.state === 'ok' && isAway(row.relay, now)
+  const isGone = row.relay !== undefined && row.state === 'ok' && isQuiet(row.relay, now)
   return {
     id: row.id,
     kind: row.kind,

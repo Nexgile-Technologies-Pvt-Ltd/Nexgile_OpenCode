@@ -57,6 +57,12 @@ export const isAway = (relay: Pick<RelayRow, 'lastSeenAt' | 'pairedAt'>, now: nu
   return at !== null && at.getTime() < now - AWAY_MS
 }
 
+/** Whether it does not answer now, for the page that shows it: people are told only once it `isAway`. */
+export const isQuiet = (relay: Pick<RelayRow, 'lastSeenAt' | 'pairedAt'>, now: number): boolean => {
+  const at = heardOf(relay)
+  return at !== null && at.getTime() < now - SILENT_MS
+}
+
 const KNOWN: ReadonlySet<string> = new Set(KNOWLEDGE_CONNECTION_PROBLEMS)
 const problemOf = (word: string | null): KnowledgeConnectionProblem | null => (word === null ? null : KNOWN.has(word) ? (word as KnowledgeConnectionProblem) : 'unreachable')
 

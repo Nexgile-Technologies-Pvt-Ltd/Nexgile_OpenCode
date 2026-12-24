@@ -249,7 +249,7 @@ It changes nothing. Nexgile is told whether each source can be read and, if not,
 
 ## When something goes wrong
 
-- **The relay is not reachable for a while**, or your network is cut: nothing is lost. It goes on where it stopped. After an hour without
+- **The relay is not reachable for a while**, or your network is cut: nothing is lost. It goes on where it stopped. Nexgile shows it after two minutes. After an hour without
   contact the person who looks after the connection gets an email.
 - **A source cannot be read:** `nexgile-relay check` says why for each one, and so does the page in Nexgile.
 - **What it does** is in its log, one line for each order: the name of the source, how long it took and what failed. There are no
