@@ -12,7 +12,7 @@ import { ContinueSignInLink, SharedSignInNotice } from '@/components/sources/Sou
 import { authRequestSignInKey, runSignIn, useSignInRun } from '@/components/sources/sign-in-runs'
 import type { Message, CredentialResponse } from '../../../shared/types'
 import type { AuthRequestType } from '@nexgile/core/types'
-import { validateBasicAuthCredentials, getPasswordValue, getPasswordLabel, getPasswordPlaceholder, getFieldPlaceholder } from '@/utils/auth-validation'
+import { authOutcomeTitleKey, validateBasicAuthCredentials, getPasswordValue, getPasswordLabel, getPasswordPlaceholder, getFieldPlaceholder } from '@/utils/auth-validation'
 import {
   DECISION_ACTION,
   DecisionActions,
@@ -280,10 +280,7 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
     authStatus === 'failed' ? 'error' :
     null
 
-  const outcomeTitle =
-    authStatus === 'completed' ? t('chat.authCard.connected', { name: authSourceName ?? '' }) :
-    authStatus === 'cancelled' ? t('chat.authCard.cancelled', { name: authSourceName ?? '' }) :
-    t('chat.authCard.failed', { name: authSourceName ?? '' })
+  const outcomeTitle = t(authOutcomeTitleKey(authStatus, authRequestType), { name: authSourceName ?? '' })
 
   // Every pending card has actions: the credential form, the OAuth sign-in button, or
   // (while the browser sign-in runs) a way to restart it

@@ -6,6 +6,7 @@
  */
 import { describe, it, expect } from 'bun:test'
 import {
+  authOutcomeTitleKey,
   validateBasicAuthCredentials,
   getPasswordValue,
   getPasswordLabel,
@@ -352,5 +353,21 @@ describe('getFieldPlaceholder', () => {
     expect(getFieldPlaceholder('Bearer Token')).toBe('Enter bearer token')
     expect(getFieldPlaceholder('Username')).toBe('Enter username')
     expect(getPasswordPlaceholder('API Secret')).toBe('Enter API secret')
+  })
+})
+
+describe('authOutcomeTitleKey', () => {
+  // Found in #1112: a wrong key said "Stock service Connected" although nothing had asked the service.
+  it('a key that was entered is saved, a sign-in that came back is connected', () => {
+    expect(authOutcomeTitleKey('completed', 'credential')).toBe('chat.authCard.saved')
+    expect(authOutcomeTitleKey('completed', 'oauth')).toBe('chat.authCard.connected')
+    expect(authOutcomeTitleKey('completed', 'oauth-google')).toBe('chat.authCard.connected')
+  })
+
+  it('a refused or cancelled request keeps its words for every kind', () => {
+    for (const type of ['credential', 'oauth'] as const) {
+      expect(authOutcomeTitleKey('cancelled', type)).toBe('chat.authCard.cancelled')
+      expect(authOutcomeTitleKey('failed', type)).toBe('chat.authCard.failed')
+    }
   })
 })

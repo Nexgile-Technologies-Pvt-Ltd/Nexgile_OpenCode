@@ -3,6 +3,8 @@
  * Used by both CredentialRequest and AuthRequestCard components
  */
 
+import type { AuthRequestType, AuthStatus } from '@nexgile/core/types'
+
 /**
  * Validate basic auth credentials based on whether password is required
  *
@@ -76,4 +78,13 @@ export function getPasswordPlaceholder(
   return passwordRequired
     ? getFieldPlaceholder(baseLabel)
     : 'Optional - leave blank'
+}
+
+/**
+ * The words for a finished request. A key that was entered is only stored, nobody has asked the service yet: it is
+ * "saved", and the source's test says whether it is connected. A sign-in that came back is connected.
+ */
+export function authOutcomeTitleKey(status: AuthStatus | undefined, type: AuthRequestType | undefined) {
+  if (status === 'completed') return type === 'credential' ? 'chat.authCard.saved' : 'chat.authCard.connected'
+  return status === 'cancelled' ? 'chat.authCard.cancelled' : 'chat.authCard.failed'
 }

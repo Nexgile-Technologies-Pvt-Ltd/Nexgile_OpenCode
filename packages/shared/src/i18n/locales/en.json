@@ -1306,6 +1306,7 @@
   "chat.authCard.encryptedAtRest": "Credentials are encrypted at rest",
   "chat.authCard.failed": "{{name}} Failed",
   "chat.authCard.restartSignIn": "Restart sign-in",
+  "chat.authCard.saved": "{{name}}: Credentials saved",
   "chat.authCard.signInWith": "Sign in with {{provider}}",
   "chat.authCard.signedInAs": "Signed in as {{email}}",
   "chat.authCard.titleCredential": "{{name}} Authentication",
