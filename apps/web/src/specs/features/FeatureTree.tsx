@@ -254,16 +254,10 @@ export function FeatureTree(props: FeatureTreeProps) {
           const title = row.kind === 'spec' ? row.spec.title : row.feature.title
           const unread = row.kind === 'more' ? 0 : row.kind === 'spec' ? row.spec.unreadThreads : row.feature.unreadThreads
           const state = row.kind === 'spec' ? t(row.spec.state === 'finished' ? 'specs.features.tree.finished' : 'specs.features.tree.open') : ''
-          const name =
-            row.kind === 'more'
-              ? t('specs.features.tree.more', { count: row.count })
-              : row.kind === 'spec'
-                ? t('specs.features.tree.specLabel', { title, state })
-                : title
           // IMP-11: its end is approved
           const retireOn = isFeature ? row.feature.retireOn : undefined
-          const more = [...(retireOn ? [t('specs.retirement.tree.mark', { day: day(retireOn) })] : []), ...(unread > 0 ? [unreadText(unread)] : [])]
-          const accessible = more.reduce((said, words) => t('specs.features.tree.withUnread', { name: said, unread: words }), name)
+          // what the marks beside the title show is said after it; a label of the whole row would leave out what else it shows
+          const said = [...(row.kind === 'spec' ? [t('specs.features.tree.specState', { state })] : []), ...(retireOn ? [t('specs.retirement.tree.mark', { day: day(retireOn) })] : []), ...(unread > 0 ? [unreadText(unread)] : [])]
           const current = (row.kind === 'feature' && row.feature.id === currentFeatureId) || (row.kind === 'spec' && row.spec.id === currentSpecId)
           const selected = onSelect !== undefined && isFeature && row.feature.id === selectedId
           return (
@@ -280,7 +274,6 @@ export function FeatureTree(props: FeatureTreeProps) {
               aria-expanded={isFeature && row.hasChildren ? row.expanded : undefined}
               aria-selected={onSelect !== undefined && isFeature ? selected : undefined}
               aria-current={current ? 'page' : undefined}
-              aria-label={accessible}
               tabIndex={row.key === shownKey ? 0 : -1}
               draggable={canDrag && isFeature}
               onFocus={(event) => {
@@ -333,6 +326,7 @@ export function FeatureTree(props: FeatureTreeProps) {
               <ShellLink href={rowHref(row, orgSlug, projectKey)} tabIndex={-1} draggable={false} className={`min-w-0 flex-1 truncate underline-offset-2 hover:underline ${row.kind === 'more' ? 'text-foreground/70' : ''}`}>
                 {row.kind === 'more' ? t('specs.features.tree.more', { count: row.count }) : <span {...nameProps(title, compact ? 60 : 120)} />}
               </ShellLink>
+              {said.length > 0 && <span className="sr-only">{t('specs.features.tree.marks', { marks: said.join(', ') })}</span>}
               {retireOn && <RetireMark day={retireOn} words={!compact} />}
               {row.kind === 'spec' && (
                 <span aria-hidden="true" className={`shrink-0 rounded-full px-1.5 text-label-sm ${row.spec.state === 'finished' ? 'bg-foreground/10 text-foreground/70' : 'bg-accent/10 text-accent'}`} data-spec-state={row.spec.state}>

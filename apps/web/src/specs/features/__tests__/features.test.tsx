@@ -9,7 +9,7 @@ import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { PlatformApiError, SPEC_FEATURE_LIMITS, type PlatformErrorCode, type FeatureChange, type FeatureTreeNode, type ProjectDocumentSummary, type SpecFeature } from '@nexgile/platform-client'
 import { formatDate } from '../../../format'
-import { en, render, textOf } from '../../__tests__/fixtures'
+import { en, render, rowNames, textOf } from '../../__tests__/fixtures'
 import { NEW_SPEC_DEFAULTS, newSpecBody } from '../../new-spec-form'
 import { NewSpecFields } from '../../components/NewSpecDialog'
 import { ChangesList } from '../ChangesPanel'
@@ -101,10 +101,12 @@ describe('the Features page', () => {
     expect(html).toContain('href="/o/acme-dev/specs/NEX/features/checkout"')
     expect(html).toContain('href="/o/acme-dev/specs/NEX/s/pay-by-link"')
     // levels, positions and what a screen reader hears
-    expect(html).toMatch(/role="treeitem" aria-level="1" aria-posinset="1" aria-setsize="2" aria-expanded="true"[^>]*aria-label="Checkout 💳 チェックアウト, 2 unread comment threads"/)
-    expect(html).toMatch(/role="treeitem" aria-level="2" aria-posinset="1" aria-setsize="3"[^>]*aria-label="Saved cards"/)
-    expect(html).toMatch(/role="treeitem" aria-level="2" aria-posinset="2" aria-setsize="3"[^>]*aria-label="Spec Pay by link, open, 1 unread comment thread"/)
-    expect(html).toMatch(/aria-label="Spec Apple Pay, finished"/)
+    expect(html).toMatch(/role="treeitem" aria-level="1" aria-posinset="1" aria-setsize="2" aria-expanded="true"/)
+    expect(html).toMatch(/role="treeitem" aria-level="2" aria-posinset="1" aria-setsize="3"/)
+    expect(html).toMatch(/role="treeitem" aria-level="2" aria-posinset="2" aria-setsize="3"/)
+    // the name of a row is its content, so what it shows is never missing from what is said (WCAG 2.5.3)
+    expect(html).not.toMatch(/role="treeitem"[^>]*aria-label/)
+    expect(rowNames(html, 'treeitem').slice(0, 4)).toEqual(['Checkout 💳 チェックアウト (2 unread comment threads)', 'Saved cards', 'Pay by link (spec, open, 1 unread comment thread)', 'Apple Pay (spec, finished)'])
     expect(html).toContain('data-unread-mark="2"')
     // one row in the tab order
     expect(html.match(/tabindex="0"/g)?.length).toBe(1)
@@ -122,7 +124,7 @@ describe('the Features page', () => {
     expect(chosen).toContain('aria-label="Move Saved cards up"')
     expect(chosen).toContain('aria-label="Move Saved cards under the feature before it"')
     expect(chosen).toContain('aria-label="Move Saved cards one level up"')
-    expect(chosen).toMatch(/aria-selected="true"[^>]*aria-label="Saved cards"/)
+    expect(chosen).toMatch(/aria-selected="true"[^>]*data-feature-row="saved-cards"/)
     // the moves are the Tree view's
     expect(list({ selected: NODES[1], view: 'az' })).not.toContain('data-feature-move')
   })
@@ -145,7 +147,7 @@ describe('the Features page', () => {
   test('A-Z and Recently edited list every feature at the first level; the filter narrows them and says when nothing matches', () => {
     const az = list({ view: 'az' })
     expect(az).not.toMatch(/data-feature-row="saved-cards"[^>]*data-level="2"/)
-    expect(az).toMatch(/aria-level="1"[^>]*aria-label="Saved cards"/)
+    expect(az).toMatch(/aria-level="1"[^>]*data-feature-row="saved-cards"/)
     expect(az).toContain('data-feature-tree="az"')
     const filtered = textOf(list({ filter: 'saved' }))
     expect(filtered).toContain('Saved cards')

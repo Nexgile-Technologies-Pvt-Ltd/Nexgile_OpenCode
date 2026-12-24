@@ -315,7 +315,7 @@ test('DOC-2.2: the feature tree: drag and Alt+arrows nest "Saved cards" under "C
   // Mia has the Features page open (the live update); the unread mark is hers
   await mia.goto(featuresPage(team, 'TREE'))
   await expect(row(mia, 'checkout')).toHaveAttribute('data-unread', '1')
-  await expect(row(mia, 'checkout')).toHaveAttribute('aria-label', `Checkout, ${en('specs.features.tree.unread_one', { count: 1 })}`)
+  await expect(row(mia, 'checkout')).toHaveAccessibleName(`Checkout ${en('specs.features.tree.marks', { marks: en('specs.features.tree.unread_one', { count: 1 }) })}`)
   await expect(row(mia, 'checkout').locator('[data-unread-mark="1"]')).toBeVisible()
   for (const page of [editor, owner]) {
     await page.goto(featuresPage(team, 'TREE'))
@@ -326,7 +326,7 @@ test('DOC-2.2: the feature tree: drag and Alt+arrows nest "Saved cards" under "C
   // the specs under Checkout, open first, each saying its state; levels and positions for a screen reader
   await expect(editor.locator('[data-features-list] [data-spec-row]')).toHaveCount(2)
   expect(await editor.locator('[data-features-list] [data-spec-row]').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-spec-row')))).toEqual(['pay-by-link', 'apple-pay'])
-  await expect(editor.locator('[data-spec-row="pay-by-link"]')).toHaveAttribute('aria-label', en('specs.features.tree.specLabel', { title: 'Pay by link', state: en('specs.features.tree.open') }))
+  await expect(editor.locator('[data-spec-row="pay-by-link"]')).toHaveAccessibleName(`Pay by link ${en('specs.features.tree.marks', { marks: en('specs.features.tree.specState', { state: en('specs.features.tree.open') }) })}`)
   await expect(editor.locator('[data-spec-row="apple-pay"] [data-spec-state="finished"]')).toBeVisible()
   await expect(row(editor, 'checkout')).toHaveAttribute('aria-level', '1')
   await expect(row(editor, 'checkout')).toHaveAttribute('aria-posinset', '1')

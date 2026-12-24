@@ -38,6 +38,21 @@ export function render(element: ReactElement): string {
 }
 
 /** The text of rendered markup without tags, with entities read back. */
+/** What a row that takes its name from its content is called: its text without what is hidden from a screen reader. */
+export function rowNames(markup: string, role: string): string[] {
+  return [...markup.matchAll(new RegExp(`<li role="${role}".*?</li>`, 'gs'))].map(([row]) => {
+    let kept = ''
+    let hidden = 0
+    for (const [part] of row.matchAll(/<[^>]*>|[^<]+/g)) {
+      const opens = /^<[a-z]/.test(part) && !part.endsWith('/>') && !/^<(?:br|img|input|hr)\b/.test(part)
+      if (hidden > 0) hidden += opens ? 1 : part.startsWith('</') ? -1 : 0
+      else if (opens && part.includes('aria-hidden="true"')) hidden = 1
+      else kept += part
+    }
+    return textOf(kept)
+  })
+}
+
 export function textOf(markup: string): string {
   return markup
     .replace(/<[^>]*>/g, ' ')

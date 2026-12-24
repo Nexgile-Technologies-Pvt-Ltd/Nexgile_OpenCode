@@ -16,7 +16,7 @@ import {
   type RetirementEarlier,
   type RetirementPlan,
 } from '@nexgile/platform-client'
-import { en, render, textOf } from '../../__tests__/fixtures'
+import { en, render, rowNames, textOf } from '../../__tests__/fixtures'
 import { FeatureTree } from '../../features/FeatureTree'
 import { PlanFields } from '../dialogs'
 import { approverLeft, DECISION_KEYS, linesOf, PART_KEYS, planBody, planChange, planFaults, planForm, retirementProblem, textFault, type PlanForm } from '../model'
@@ -226,9 +226,9 @@ describe('the tree', () => {
   test('a row says the day its feature will be retired, also in its name', () => {
     const node = { ...CARDS, parentId: null, position: 'a', level: 1, updatedAt: AT, unreadThreads: 2, specs: [], specCount: 0 }
     const tree = (over: object, compact = false) => render(<FeatureTree nodes={[{ ...node, ...over }]} view="tree" filter="" orgSlug="acme" projectKey="SHOP" mayMove={false} label="Features" now={Date.parse(AT)} compact={compact} onMove={async () => ({ ok: true })} />)
-    expect(tree({ retireOn: '2026-12-31' })).toContain('aria-label="Card payments, Will be retired on Dec 31, 2026, 2 unread comment threads"')
+    expect(rowNames(tree({ retireOn: '2026-12-31' }), 'treeitem')).toEqual(['Card payments (Will be retired on Dec 31, 2026, 2 unread comment threads)'])
     expect(textOf(tree({ retireOn: '2026-12-31' }))).toContain('Will be retired on Dec 31, 2026')
-    expect(textOf(tree({ retireOn: '2026-12-31' }, true))).not.toContain('Will be retired')
+    expect(tree({ retireOn: '2026-12-31' }, true)).not.toContain('>Will be retired on')
     expect(tree({ retireOn: '2026-12-31' }, true)).toContain('title="Will be retired on Dec 31, 2026"')
     expect(tree({})).not.toContain('data-retire-on')
   })
