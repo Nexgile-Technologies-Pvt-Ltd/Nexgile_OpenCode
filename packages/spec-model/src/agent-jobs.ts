@@ -1269,9 +1269,36 @@ function documentClosingLine(lines: readonly string[], from: number, fence: stri
 }
 
 /**
+ * Where a document ends that its own fence never closes, while the answer goes on with the next block it was asked for:
+ * at the shorter fence that a model closed it with, or else at that block. The document is whole then, and refusing it
+ * throws away an answer that took minutes. -1 when no such block follows: the answer was cut off.
+ */
+function unclosedDocumentEnd(lines: readonly string[], from: number, fence: string): number {
+  let bare = 0;
+  let last = -1;
+  for (let i = from; i < lines.length; i++) {
+    const open = OPEN_FENCE.exec(lines[i]!);
+    if (!open) continue;
+    const info = open[3]!.trim();
+    if (!info && open[2]![0] === fence[0]) {
+      bare++;
+      last = i;
+      continue;
+    }
+    if (open[2]![0] === '`' && info.includes('`')) continue;
+    if (isAnswerTag(info.split(/\s+/)[0]!)) return bare % 2 === 1 ? last : i;
+    const close = closingLine(lines, i + 1, open[2]!);
+    if (close < 0) return -1;
+    i = close;
+  }
+  return -1;
+}
+
+/**
  * The top-level fenced code blocks of an answer, with CommonMark's fence rules (the closing fence uses the same
  * character and is at least as long as the opening one, so shorter fences inside a block are content) and, for the
- * document, `documentClosingLine`'s. A block never closed runs to the end of the answer: `unclosed` has its tag.
+ * document, `documentClosingLine`'s and `unclosedDocumentEnd`'s. A block never closed runs to the end of the answer:
+ * `unclosed` has its tag.
  */
 function replyBlocks(text: string): { blocks: ReplyBlock[]; unclosed?: string } {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
@@ -1284,10 +1311,14 @@ function replyBlocks(text: string): { blocks: ReplyBlock[]; unclosed?: string } 
     const info = open[3]!.trim();
     if (fence[0] === '`' && info.includes('`')) continue;
     const tag = info.split(/\s+/)[0] ?? '';
-    const close = isDocumentTag(tag) ? documentClosingLine(lines, i + 1, fence) : closingLine(lines, i + 1, fence);
+    let close = isDocumentTag(tag) ? documentClosingLine(lines, i + 1, fence) : closingLine(lines, i + 1, fence);
+    if (close < 0 && isDocumentTag(tag)) close = unclosedDocumentEnd(lines, i + 1, fence);
     if (close < 0) return { blocks, unclosed: tag };
-    blocks.push({ tag, body: lines.slice(i + 1, close).map((line) => (indent > 0 ? line.replace(new RegExp(`^ {0,${indent}}`), '') : line)).join('\n') });
-    i = close;
+    const closed = CLOSE_FENCE.test(lines[close]!);
+    let end = close;
+    while (!closed && end > i + 1 && !lines[end - 1]!.trim()) end--;
+    blocks.push({ tag, body: lines.slice(i + 1, end).map((line) => (indent > 0 ? line.replace(new RegExp(`^ {0,${indent}}`), '') : line)).join('\n') });
+    i = closed ? close : close - 1;
   }
   return { blocks };
 }

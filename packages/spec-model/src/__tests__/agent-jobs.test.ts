@@ -763,6 +763,29 @@ describe('parseSpecAgentDocumentReply', () => {
     expect(explainSpecAgentDocumentReply('```markdown\n# A\n\n```mermaid\nflowchart LR')).toEqual({ ok: false, problem: 'unclosed' });
   });
 
+  it('keeps a document whose own fence never closes it when the answer goes on with the next block it was asked for', () => {
+    const doc = '# Design\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n~~~\nplain\n~~~\n\n```\nplain\n```\n\n## Testing\n\nWith tests.\n';
+    const guesses = '```guesses\n{"quote":"With tests.","text":"JUnit"}\n```';
+    for (const fence of ['```', '````']) {
+      // the closing fence is forgotten
+      for (const gap of ['', '\n']) {
+        const reply = `Done.\n${fence}markdown\n${doc}${gap}${guesses}\n`;
+        expect(explainSpecAgentDocumentReply(reply)).toEqual({ ok: true, markdown: doc });
+        expect(parseSpecAgentGuesses(reply)).toHaveLength(1);
+      }
+      // or it is shorter than the opening one, with or without a sentence before the next block
+      for (const gap of ['', '\nWhere I guessed:\n\n']) {
+        const reply = `${fence}markdown\n${doc}\`\`\`\n${gap}${guesses}`;
+        expect(explainSpecAgentDocumentReply(reply)).toEqual({ ok: true, markdown: doc });
+        expect(parseSpecAgentGuesses(reply)).toHaveLength(1);
+      }
+    }
+    // nothing the agent was asked for follows, or a diagram is still open: that answer was cut off
+    expect(explainSpecAgentDocumentReply(`\`\`\`\`markdown\n${doc}`)).toEqual({ ok: false, problem: 'unclosed' });
+    expect(explainSpecAgentDocumentReply(`\`\`\`\`markdown\n${doc}\`\`\`json\n{}\n\`\`\``)).toEqual({ ok: false, problem: 'unclosed' });
+    expect(explainSpecAgentDocumentReply('````markdown\n# A\n\n```mermaid\nflowchart LR\n')).toEqual({ ok: false, problem: 'unclosed' });
+  });
+
   it('refuses an empty block', () => {
     expect(explainSpecAgentDocumentReply('```markdown\n```')).toEqual({ ok: false, problem: 'empty' });
     expect(explainSpecAgentDocumentReply('```markdown\n  \n\t\n```')).toEqual({ ok: false, problem: 'empty' });
