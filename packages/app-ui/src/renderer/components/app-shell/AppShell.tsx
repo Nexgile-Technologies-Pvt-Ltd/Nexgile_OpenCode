@@ -873,7 +873,7 @@ function AppShellContent({
       })
     } catch (err) {
       console.error('[AppShell] Failed to update session project:', err)
-      toast.error(t('toast.failedToUpdateProject'))
+      toast.error(t('toast.failedToUpdateProject'), { description: err instanceof Error ? err.message : undefined })
     }
   }, [t])
 
@@ -2310,7 +2310,7 @@ function AppShellContent({
       await window.electronAPI.browserPane.focus(instanceId)
     } catch (error) {
       console.error('[Chat] Failed to create browser window:', error)
-      toast.error(t('toast.failedToCreateBrowser'))
+      toast.error(t('toast.failedToCreateBrowser'), { description: error instanceof Error ? error.message : undefined })
     }
   }, [])
 
@@ -2338,7 +2338,7 @@ function AppShellContent({
       toast.success(t('toast.deletedSkill', { slug: skillSlug }))
     } catch (error) {
       console.error('[Chat] Failed to delete skill:', error)
-      toast.error(t('toast.failedToDeleteSkill'))
+      toast.error(t('toast.failedToDeleteSkill'), { description: error instanceof Error ? error.message : undefined })
     }
   }, [activeWorkspace, skills])
 
@@ -2670,7 +2670,7 @@ function AppShellContent({
       await window.electronAPI.updateProject(activeWorkspaceId, projectSlug, { pinnedAt: pinned ? Date.now() : null })
     } catch (err) {
       console.error('[AppShell] Failed to update project pin:', err)
-      toast.error(t('toast.failedToUpdateProject'))
+      toast.error(t('toast.failedToUpdateProject'), { description: err instanceof Error ? err.message : undefined })
     }
   }, [activeWorkspaceId, t])
 

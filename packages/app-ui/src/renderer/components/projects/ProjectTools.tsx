@@ -89,7 +89,7 @@ export function ProjectToolsSection({ workspaceId, project, threadsEnabled }: Pr
       await window.electronAPI.updateProject(workspaceId, project.config.slug, { tools: next })
     } catch (error) {
       console.error('[ProjectTools] Failed to save tools:', error)
-      toast.error(t('projectTools.saveFailed'))
+      toast.error(t('projectTools.saveFailed'), { description: error instanceof Error ? error.message : undefined })
       setTools(previous)
     }
   }, [tools, workspaceId, project.config.slug, t])

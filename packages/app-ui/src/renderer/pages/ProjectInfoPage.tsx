@@ -186,7 +186,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
       toast.success(t('projectInfo.folderSaved'))
     } catch (err) {
       console.error('[ProjectInfoPage] Choose folder failed:', err)
-      toast.error(t('projectInfo.saveFailed'))
+      toast.error(t('projectInfo.saveFailed'), { description: err instanceof Error ? err.message : undefined })
     }
   }, [workspaceId, project, t])
 

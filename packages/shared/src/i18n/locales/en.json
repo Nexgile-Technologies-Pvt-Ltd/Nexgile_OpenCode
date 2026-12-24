@@ -5593,6 +5593,7 @@
   "settings.browser.newCode": "New connection code",
   "settings.browser.noBrowsersFound": "No Chrome, Edge or Firefox profiles found",
   "settings.browser.refreshProfiles": "Refresh",
+  "settings.browser.saveFailed": "Could not save the browser settings",
   "settings.browser.showActions.description": "Draws the agent's pointer, a ripple on each click and an outline around the element it acts on while the agent controls the browser. Each action pauses briefly so you can follow it. Turn it off for the fastest runs.",
   "settings.browser.showActions.label": "Show what the agent does in the browser",
   "settings.browser.showExtensionFolder": "Show folder",

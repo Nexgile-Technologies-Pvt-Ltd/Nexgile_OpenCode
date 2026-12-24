@@ -71,7 +71,7 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
       setEntries(Array.isArray(list) ? list : [])
     } catch (err) {
       console.error('[ProjectLibrary] Failed to load files:', err)
-      toast.error(t('projectLibrary.loadFailed'))
+      toast.error(t('projectLibrary.loadFailed'), { description: err instanceof Error ? err.message : undefined })
     } finally {
       setLoaded(true)
     }

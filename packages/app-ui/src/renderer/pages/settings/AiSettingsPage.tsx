@@ -1302,7 +1302,7 @@ export default function AiSettingsPage() {
       }
     } catch (error) {
       console.error('Failed to update reasoning effort:', error)
-      toast.error(t("settings.ai.profiles.updateFailed"))
+      toast.error(t('settings.ai.profiles.updateFailed'), { description: error instanceof Error ? error.message : undefined })
     }
   }, [refreshLlmConnections, profileErrorMessage, t])
 
@@ -1478,7 +1478,7 @@ export default function AiSettingsPage() {
       }
     } catch (error) {
       console.error('Failed to update mid-stream behavior:', error)
-      toast.error(t('settings.ai.midStream.updateFailed'))
+      toast.error(t('settings.ai.midStream.updateFailed'), { description: error instanceof Error ? error.message : undefined })
     }
   }, [refreshLlmConnections, t])
 
@@ -1674,7 +1674,7 @@ export default function AiSettingsPage() {
       }
     } catch (error) {
       console.error('Failed to update decision model settings:', error)
-      toast.error(t("settings.ai.decisions.saveFailed"))
+      toast.error(t('settings.ai.decisions.saveFailed'), { description: error instanceof Error ? error.message : undefined })
     }
   }, [t])
 
@@ -1810,7 +1810,7 @@ export default function AiSettingsPage() {
       await refreshDecisionStatus(false)
     } catch (error) {
       console.error('Failed to save decision model key:', error)
-      toast.error(t("settings.ai.decisions.saveFailed"))
+      toast.error(t('settings.ai.decisions.saveFailed'), { description: error instanceof Error ? error.message : undefined })
     }
   }, [decisionStatus, decisionKeyDraft, refreshDecisionStatus, t])
 
@@ -1822,7 +1822,7 @@ export default function AiSettingsPage() {
       await refreshDecisionStatus(false)
     } catch (error) {
       console.error('Failed to remove decision model key:', error)
-      toast.error(t("settings.ai.decisions.saveFailed"))
+      toast.error(t('settings.ai.decisions.saveFailed'), { description: error instanceof Error ? error.message : undefined })
     }
   }, [decisionStatus, refreshDecisionStatus, t])
 

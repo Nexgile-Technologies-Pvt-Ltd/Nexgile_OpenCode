@@ -40,7 +40,7 @@ export function ProjectArtifactsAutoCreateSetting({ workspaceId, project }: { wo
       await window.electronAPI.updateProject(workspaceId, project.config.slug, { artifactsAutoCreate: next === 'inherit' ? null : next === 'on' })
     } catch (error) {
       console.error('[ProjectArtifactsSetting] Failed to save:', error)
-      toast.error(t('projectSettings.artifacts.saveFailed'))
+      toast.error(t('projectSettings.artifacts.saveFailed'), { description: error instanceof Error ? error.message : undefined })
       setValue(previous)
     }
   }

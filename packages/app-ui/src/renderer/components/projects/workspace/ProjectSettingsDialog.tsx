@@ -85,7 +85,7 @@ export function ProjectSettingsDialog({
       toast.success(t('projectInfo.folderSaved'))
     } catch (err) {
       console.error('[ProjectSettingsDialog] Choose folder failed:', err)
-      toast.error(t('projectInfo.saveFailed'))
+      toast.error(t('projectInfo.saveFailed'), { description: err instanceof Error ? err.message : undefined })
     }
   }
 

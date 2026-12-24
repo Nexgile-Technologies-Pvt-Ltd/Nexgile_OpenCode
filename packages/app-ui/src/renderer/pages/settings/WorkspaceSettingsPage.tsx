@@ -27,7 +27,8 @@ import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import { SourceAvatar } from '@/components/ui/source-avatar'
 import { toast } from 'sonner'
-import { formatAttachmentBytes, MAX_SENT_IMAGE_BYTES } from '@nexgile/shared/protocol'
+import { formatAttachmentBytes, MAX_SENT_IMAGE_BYTES, RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { useRoleAllows } from '@/host'
 import { WorkspaceNameRow } from './WorkspaceNameRow'
 
 import {
@@ -79,6 +80,7 @@ export default function WorkspaceSettingsPage() {
   // Default sources state
   const [availableSources, setAvailableSources] = useState<LoadedSource[]>([])
   const [enabledSourceSlugs, setEnabledSourceSlugs] = useState<string[]>([])
+  const mayChange = useRoleAllows(RPC_CHANNELS.workspace.SETTINGS_UPDATE)
 
   // Load workspace settings when active workspace changes
   useEffect(() => {
@@ -107,9 +109,9 @@ export default function WorkspaceSettingsPage() {
           const healedSlugs = savedSlugs.filter(s => validSlugs.has(s))
           setEnabledSourceSlugs(healedSlugs)
 
-          // Persist cleaned list if stale slugs were removed
-          if (healedSlugs.length !== savedSlugs.length) {
-            window.electronAPI.updateWorkspaceSetting(activeWorkspaceId, 'enabledSourceSlugs', healedSlugs)
+          // Persist cleaned list if stale slugs were removed. Only the workspace's owner may: anybody else only looks
+          if (healedSlugs.length !== savedSlugs.length && mayChange) {
+            void window.electronAPI.updateWorkspaceSetting(activeWorkspaceId, 'enabledSourceSlugs', healedSlugs).catch(() => {})
           }
         }
 
@@ -146,7 +148,7 @@ export default function WorkspaceSettingsPage() {
     }
 
     loadWorkspaceSettings()
-  }, [activeWorkspaceId])
+  }, [activeWorkspaceId, mayChange])
 
   // Subscribe to live source changes (additions/removals)
   useEffect(() => {
@@ -158,14 +160,14 @@ export default function WorkspaceSettingsPage() {
       const validSlugs = new Set(sources.map(s => s.config.slug))
       setEnabledSourceSlugs(prev => {
         const healed = prev.filter(s => validSlugs.has(s))
-        if (healed.length !== prev.length && activeWorkspaceId) {
-          window.electronAPI.updateWorkspaceSetting(activeWorkspaceId, 'enabledSourceSlugs', healed)
+        if (healed.length !== prev.length && activeWorkspaceId && mayChange) {
+          void window.electronAPI.updateWorkspaceSetting(activeWorkspaceId, 'enabledSourceSlugs', healed).catch(() => {})
         }
         return healed
       })
     })
     return cleanup
-  }, [activeWorkspaceId])
+  }, [activeWorkspaceId, mayChange])
 
   // Save workspace setting
   const updateWorkspaceSetting = useCallback(
@@ -277,7 +279,7 @@ export default function WorkspaceSettingsPage() {
   const handleCodingModeDefaultChange = useCallback(
     async (enabled: boolean) => {
       setCodingModeDefault(enabled)
-      await updateWorkspaceSetting('codingMode', enabled)
+      if (!await updateWorkspaceSetting('codingMode', enabled)) setCodingModeDefault(!enabled)
     },
     [updateWorkspaceSetting]
   )
@@ -298,7 +300,7 @@ export default function WorkspaceSettingsPage() {
   const handleLocalMcpEnabledChange = useCallback(
     async (enabled: boolean) => {
       setLocalMcpEnabled(enabled)
-      await updateWorkspaceSetting('localMcpEnabled', enabled)
+      if (!await updateWorkspaceSetting('localMcpEnabled', enabled)) setLocalMcpEnabled(!enabled)
     },
     [updateWorkspaceSetting]
   )
@@ -309,7 +311,10 @@ export default function WorkspaceSettingsPage() {
         ? [...enabledSourceSlugs, slug]
         : enabledSourceSlugs.filter(s => s !== slug)
       setEnabledSourceSlugs(newSlugs)
-      await updateWorkspaceSetting('enabledSourceSlugs', newSlugs)
+      // Only this switch goes back: another one may have been saved meanwhile
+      if (!await updateWorkspaceSetting('enabledSourceSlugs', newSlugs)) {
+        setEnabledSourceSlugs(prev => checked ? prev.filter(s => s !== slug) : prev.includes(slug) ? prev : [...prev, slug])
+      }
     },
     [enabledSourceSlugs, updateWorkspaceSetting]
   )

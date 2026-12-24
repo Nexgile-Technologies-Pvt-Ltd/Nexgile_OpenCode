@@ -103,7 +103,7 @@ export default function MemorySettingsPage() {
       setOverview(await window.electronAPI.getMemoryOverview(activeWorkspaceId ?? null))
     } catch (error) {
       console.error('Failed to load memory:', error)
-      toast.error(t('settings.memory.loadFailed'))
+      toast.error(t('settings.memory.loadFailed'), { description: error instanceof Error ? error.message : undefined })
     } finally {
       setIsLoading(false)
     }
@@ -126,7 +126,7 @@ export default function MemorySettingsPage() {
       setOverview((prev) => (prev ? { ...prev, settings } : prev))
     } catch (error) {
       console.error('Failed to save memory settings:', error)
-      toast.error(t('settings.memory.saveFailed'))
+      toast.error(t('settings.memory.saveFailed'), { description: error instanceof Error ? error.message : undefined })
       void load()
     }
   }, [activeWorkspaceId, load, t])
@@ -137,7 +137,7 @@ export default function MemorySettingsPage() {
       if (!deleted) toast.error(t('settings.memory.deleteFailed'))
     } catch (error) {
       console.error('Failed to delete memory:', error)
-      toast.error(t('settings.memory.deleteFailed'))
+      toast.error(t('settings.memory.deleteFailed'), { description: error instanceof Error ? error.message : undefined })
     }
     await load()
   }, [activeWorkspaceId, load, t])
@@ -151,7 +151,7 @@ export default function MemorySettingsPage() {
       await window.electronAPI.updateProject(activeWorkspaceId, projectSlug, { useAccountMemory: enabled })
     } catch (error) {
       console.error('Failed to update project:', error)
-      toast.error(t('settings.memory.saveFailed'))
+      toast.error(t('settings.memory.saveFailed'), { description: error instanceof Error ? error.message : undefined })
       void load()
     }
   }, [activeWorkspaceId, load, t])

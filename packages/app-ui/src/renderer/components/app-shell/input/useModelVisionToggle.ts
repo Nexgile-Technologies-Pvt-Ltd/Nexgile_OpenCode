@@ -65,7 +65,7 @@ export function useModelVisionToggle(source?: {
       await refreshLlmConnections?.()
     } catch (error) {
       console.error('Failed to toggle model vision:', error)
-      toast.error(t('chat.modelPicker.toggleVisionFailed'))
+      toast.error(t('chat.modelPicker.toggleVisionFailed'), { description: error instanceof Error ? error.message : undefined })
     }
   }, [llmConnections, refreshLlmConnections, t])
 }

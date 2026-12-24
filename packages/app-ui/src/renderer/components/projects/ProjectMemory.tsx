@@ -53,7 +53,7 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
       setView(await window.electronAPI.getProjectMemory(workspaceId, projectId))
     } catch (error) {
       console.error('[ProjectMemory] Failed to load memory:', error)
-      toast.error(t('settings.memory.loadFailed'))
+      toast.error(t('settings.memory.loadFailed'), { description: error instanceof Error ? error.message : undefined })
     } finally {
       setLoading(false)
     }
@@ -85,7 +85,7 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
       await window.electronAPI.updateProject(workspaceId, projectSlug, { useAccountMemory: enabled })
     } catch (error) {
       console.error('[ProjectMemory] Failed to save Use account memory:', error)
-      toast.error(t('settings.memory.saveFailed'))
+      toast.error(t('settings.memory.saveFailed'), { description: error instanceof Error ? error.message : undefined })
       void load()
     }
   }, [workspaceId, projectSlug, load, t])
@@ -108,7 +108,7 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
       }
     } catch (error) {
       console.error('[ProjectMemory] Failed to edit memory:', error)
-      toast.error(t('projectMemory.saveFailed'))
+      toast.error(t('projectMemory.saveFailed'), { description: error instanceof Error ? error.message : undefined })
     } finally {
       setSavingEdit(false)
     }
@@ -121,7 +121,7 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
       if (!deleted) toast.error(t('settings.memory.deleteFailed'))
     } catch (error) {
       console.error('[ProjectMemory] Failed to delete memory:', error)
-      toast.error(t('settings.memory.deleteFailed'))
+      toast.error(t('settings.memory.deleteFailed'), { description: error instanceof Error ? error.message : undefined })
     }
     if (editingId === entry.id) setEditingId(null)
     await load()
@@ -134,7 +134,7 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
       toast.success(t('projectMemory.cleared', { count }))
     } catch (error) {
       console.error('[ProjectMemory] Failed to clear memory:', error)
-      toast.error(t('projectMemory.clearFailed'))
+      toast.error(t('projectMemory.clearFailed'), { description: error instanceof Error ? error.message : undefined })
     }
     setEditingId(null)
     await load()

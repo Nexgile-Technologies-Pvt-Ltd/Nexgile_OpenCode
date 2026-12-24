@@ -132,7 +132,7 @@ export function ProjectsHome() {
       await window.electronAPI.updateProject(activeWorkspaceId, project.config.slug, { pinnedAt: pinnedNext ? Date.now() : null })
     } catch (err) {
       console.error('[ProjectsHome] Failed to update project pin:', err)
-      toast.error(t('toast.failedToUpdateProject'))
+      toast.error(t('toast.failedToUpdateProject'), { description: err instanceof Error ? err.message : undefined })
     }
   }
 

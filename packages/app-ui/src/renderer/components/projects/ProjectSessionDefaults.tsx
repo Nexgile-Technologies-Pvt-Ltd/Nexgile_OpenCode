@@ -53,7 +53,7 @@ export function ProjectSessionDefaultsSetting({ workspaceId, project }: { worksp
       await window.electronAPI.updateProject(workspaceId, project.config.slug, { sessionDefaults: Object.keys(next).length ? next : null })
     } catch (error) {
       console.error('[ProjectSessionDefaults] Failed to save:', error)
-      toast.error(t('projectSettings.sessionDefaults.saveFailed'))
+      toast.error(t('projectSettings.sessionDefaults.saveFailed'), { description: error instanceof Error ? error.message : undefined })
       setValue(previous)
     }
   }

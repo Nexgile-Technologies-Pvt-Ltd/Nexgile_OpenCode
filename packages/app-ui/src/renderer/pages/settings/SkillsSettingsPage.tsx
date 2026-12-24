@@ -101,7 +101,7 @@ function SkillShellCommands({ view, onSaved }: { view: SkillsSettingsView; onSav
     } catch (error) {
       console.error('Failed to save running commands in skills:', error)
       setChecked(!enabled)
-      toast.error(t('settings.skills.saveFailed'))
+      toast.error(t('settings.skills.saveFailed'), { description: error instanceof Error ? error.message : undefined })
     }
   }
   return (
@@ -133,7 +133,7 @@ function SkillSuggestions({ view, onSaved }: { view: SkillsSettingsView; onSaved
     } catch (error) {
       console.error('Failed to save skill suggestions:', error)
       setChecked(!next)
-      toast.error(t('settings.skills.saveFailed'))
+      toast.error(t('settings.skills.saveFailed'), { description: error instanceof Error ? error.message : undefined })
     }
   }
   return (
@@ -168,7 +168,7 @@ function SkillListSize({ view, onSaved }: { view: SkillsSettingsView; onSaved: (
       onSaved()
     } catch (error) {
       console.error('Failed to save the skill list size:', error)
-      toast.error(t('settings.skills.saveFailed'))
+      toast.error(t('settings.skills.saveFailed'), { description: error instanceof Error ? error.message : undefined })
     }
   }
   const { summary } = view.listSize
@@ -635,7 +635,7 @@ function OrgSkillsSection({ org, rows, onReload, ...rowProps }: { org: OrgSkills
       await window.electronAPI.syncOrgSkills()
     } catch (error) {
       console.error('Failed to sync organisation skills:', error)
-      toast.error(t('settings.skills.org.syncFailed'))
+      toast.error(t('settings.skills.org.syncFailed'), { description: error instanceof Error ? error.message : undefined })
     } finally {
       setSyncing(false)
     }
@@ -1011,7 +1011,7 @@ export default function SkillsSettingsPage() {
       setView(await window.electronAPI.getSkillsSettings(activeWorkspaceId, activeSessionWorkingDirectory))
     } catch (error) {
       console.error('Failed to load skills:', error)
-      toast.error(t('settings.skills.loadFailed'))
+      toast.error(t('settings.skills.loadFailed'), { description: error instanceof Error ? error.message : undefined })
     } finally {
       setIsLoading(false)
     }
@@ -1032,7 +1032,7 @@ export default function SkillsSettingsPage() {
       await window.electronAPI.setSkillOverride(activeWorkspaceId, { name, state, scope, previousScope })
     } catch (error) {
       console.error('Failed to save the skill choice:', error)
-      toast.error(t('settings.skills.saveFailed'))
+      toast.error(t('settings.skills.saveFailed'), { description: error instanceof Error ? error.message : undefined })
     }
     await load()
   }, [activeWorkspaceId, load, t])
@@ -1048,7 +1048,7 @@ export default function SkillsSettingsPage() {
       if (!deleted) toast.error(t('settings.skills.deleteFailed'))
     } catch (error) {
       console.error('Failed to delete the skill:', error)
-      toast.error(t('settings.skills.deleteFailed'))
+      toast.error(t('settings.skills.deleteFailed'), { description: error instanceof Error ? error.message : undefined })
     }
     await load()
   }, [activeWorkspaceId, activeSessionWorkingDirectory, load, t])
@@ -1061,7 +1061,7 @@ export default function SkillsSettingsPage() {
       if (!saved) toast.error(t('settings.skills.saveFailed'))
     } catch (error) {
       console.error('Failed to save the skill modes:', error)
-      toast.error(t('settings.skills.saveFailed'))
+      toast.error(t('settings.skills.saveFailed'), { description: error instanceof Error ? error.message : undefined })
     }
     await load()
   }, [activeWorkspaceId, activeSessionWorkingDirectory, load, t])

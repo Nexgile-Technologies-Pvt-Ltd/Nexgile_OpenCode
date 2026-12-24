@@ -64,7 +64,7 @@ export function ProjectGeneralSettings({ workspaceId, project }: { workspaceId: 
     } catch (err) {
       if (shown.current === saved) shown.current = before
       console.error('[ProjectGeneralSettings] Save failed:', err)
-      toast.error(t('projectInfo.saveFailed'))
+      toast.error(t('projectInfo.saveFailed'), { description: err instanceof Error ? err.message : undefined })
     } finally {
       setSaving(false)
     }

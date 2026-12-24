@@ -348,7 +348,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
       await window.electronAPI.updateProject(workspaceId, slug, { pinnedAt: next ? Date.now() : null })
     } catch (err) {
       console.error('[ProjectWorkspace] Failed to update project pin:', err)
-      toast.error(t('toast.failedToUpdateProject'))
+      toast.error(t('toast.failedToUpdateProject'), { description: err instanceof Error ? err.message : undefined })
     }
   }
   const rename = async () => {
@@ -360,7 +360,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
       toast.success(t('projectInfo.saved'))
     } catch (err) {
       console.error('[ProjectWorkspace] Rename failed:', err)
-      toast.error(t('projectInfo.saveFailed'))
+      toast.error(t('projectInfo.saveFailed'), { description: err instanceof Error ? err.message : undefined })
     }
   }
 

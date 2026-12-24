@@ -46,7 +46,7 @@ export function ProjectLinksSection({ workspaceId, project, onChanged }: { works
       onChanged?.()
     } catch (err) {
       console.error('[ProjectLinks] Remove URL failed:', err)
-      toast.error(t('projectInfo.linkRemoveFailed'))
+      toast.error(t('projectInfo.linkRemoveFailed'), { description: err instanceof Error ? err.message : undefined })
     }
   }
 
