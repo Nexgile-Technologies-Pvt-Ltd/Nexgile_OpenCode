@@ -196,6 +196,14 @@ describe('the tab', () => {
   })
 })
 
+test('lines of a rule that no other code can use, such as settings, are not called a name that is misspelt', () => {
+  const at = (over: object) => textOf(tab(impact({ report: report({}, { starts: [{ ...START, state: 'not_found', things: [], ...over }] }) })))
+  const ofRule = at({ origin: 'rule', name: 'src/cart/appsettings.json', lines: { from: 10, to: 13 } })
+  expect(ofRule).toContain('Nothing at these lines can be used by other code')
+  expect(ofRule).not.toContain('Check the spelling')
+  expect(at({ origin: 'name' })).toContain('The code has nothing of this name. Check the spelling.')
+})
+
 describe('IMP-2: rules without a test', () => {
   const rule = (over: Partial<ImpactEntry> = {}) => entry({ name: 'An order of 100.00 EUR or more gets 5 percent off.', what: 'REQ-SHOP-003', how: 'changes', in: 'Orders', file: null, line: null, url: null, tested: false, target: target(), ...over })
   const held = (over: Partial<ImpactHold> = {}): ImpactHold => ({ item: 'PAY-12', status: 'ready', testCase: null, tests: [], ...over })

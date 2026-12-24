@@ -3,7 +3,7 @@
  * on both sides of each limit a rule names, and the text of the work item that asks for the tests.
  *
  * - **Limits** (`limitsOfRule`): the numbers that a word of comparison stands next to ("at most 10", "100 EUR or more",
- *   "between 1 and 5"); in a rule without such a word every number. Ids, dates, times and versions are none. The step to
+ *   "between 1 and 5"); in a rule without such a word every number. Ids, dates, times, versions and codes (`HTTP 404`) are none. The step to
  *   the values beside a limit is one of its last decimal place, for an amount of money one of the currency's smallest coin.
  * - **The text** (`holdItem`) is the same for the same rules. Rules and paths are data: each is on one line, in a quote or
  *   in code marks, so none of them can pass for a part of the instructions.
@@ -25,6 +25,9 @@ const MAX_DIGITS = 18;
 const NUMBER = String.raw`(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d{1,3}(?:[\u00a0\u202f ]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)`;
 /** Not a part of an id, a date, a time, a version or a word (`REQ-SHOP-003`, `2026-12-31`, `10:30`, `1.2.3`, `H2O`). */
 const NUMBERS = new RegExp(String.raw`(?<![\p{L}\p{N}_#]|[\p{L}\p{N}][-./:,])[-−]?${NUMBER}(?![\p{N}_]|[-/:]\d|[.,]\d|st\b|nd\b|rd\b|th\b)`, 'gu');
+
+/** Words before a number that is a name and no amount: `exits with code 1`, `answers HTTP 404`, `port 5432`. */
+const NAMED = /\b(?:codes?|exit|status(?:es)?|HTTP|error|port|signal|SQLSTATE)\s*$/iu;
 
 const CODES = 'AED|ARS|AUD|BRL|CAD|CHF|CLP|CNY|COP|CZK|DKK|EGP|EUR|GBP|HKD|HUF|IDR|ILS|INR|JPY|KRW|MXN|MYR|NGN|NOK|NZD|PHP|PLN|RON|SAR|SEK|SGD|THB|TRY|TWD|UAH|USD|VND|ZAR';
 const MONEY = String.raw`[$€£¥₹₩₺₽₫฿₪₴₦₱]|(?:${CODES})\b|(?:euros?|dollars?|pounds?|rupees?|francs?)\b`;
@@ -67,7 +70,9 @@ function numbersIn(text: string): Found[] {
     const coin = MONEY_BEFORE.exec(before)?.[0] ?? MONEY_AFTER.exec(after)?.[0];
     const inRange = last !== undefined && RANGE.test(text.slice(last.to, from)) && text.slice(last.to, from).length <= 20;
     if (inRange && !last.isLimit) last.isLimit = true;
-    out.push({ from, to, number: m[0], isMoney: coin !== undefined, isWhole: coin !== undefined && WHOLE_MONEY.test(coin), isLimit: inRange || BEFORE.test(before) || AFTER.test(after) });
+    const isLimit = inRange || BEFORE.test(before) || AFTER.test(after);
+    if (!isLimit && NAMED.test(before)) continue;
+    out.push({ from, to, number: m[0], isMoney: coin !== undefined, isWhole: coin !== undefined && WHOLE_MONEY.test(coin), isLimit });
   }
   // "between 1 and 10 EUR": the coin is said once
   for (const [i, n] of out.entries()) {

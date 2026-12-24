@@ -15697,6 +15697,7 @@
   "specs.impact.starts.how.nameByEditor": "Somebody who may edit the spec adds the name of a table, a column or a routine here.",
   "specs.impact.starts.how.rules": "Link the criteria to the rules of a feature that they change, in the requirements under Rule changes.",
   "specs.impact.starts.nameEmpty": "Type a name first.",
+  "specs.impact.starts.noCodeThere": "Nothing at these lines can be used by other code, for example because they are settings.",
   "specs.impact.starts.none": "This spec has no starting point in the code yet. There are three ways to add one:",
   "specs.impact.starts.notAsked": "Not looked at. The reason is under \"What could not be looked at\".",
   "specs.impact.starts.notFound": "The code has nothing of this name. Check the spelling.",

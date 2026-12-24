@@ -4,9 +4,13 @@ import { HOLD_ITEM_LIMITS, holdItem, holdItems, holdOddityItem, limitsOfRule, na
 const values = (text: string) => limitsOfRule(text).map((l) => l.values.join(' '));
 
 describe('limitsOfRule', () => {
-  test.each([
+  test.each<[string, ReturnType<typeof values>]>([
     ['An order of 100.00 or more gets 5 percent off.', ['99.99 100.00 100.01']],
     ['An order of 100 EUR or more gets 5 percent off.', ['99.99 100.00 100.01']],
+    // the number of a code is a name: no value stands beside it
+    ['It prints "ADDR is required." and exits with code 1.', []],
+    ['An unknown order answers HTTP 404 after 3 tries.', ['2 3 4']],
+    ['A status of 500 or more is tried again.', ['499 500 501']],
     ['Orders over $50 ship free.', ['49.99 50.00 50.01']],
     ['Orders over ¥5000 ship free.', ['4999 5000 5001']],
     ['A cart holds at most 10 of one product.', ['9 10 11']],
