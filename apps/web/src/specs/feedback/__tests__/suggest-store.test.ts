@@ -6,6 +6,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { createSuggestStore, POLL_MAX_MS, POLL_MS } from '../suggest-store'
+import { en } from '../../__tests__/fixtures'
 import { clock, flush, job, ORG, PROJECT, proposal, refused, scripted, uuid } from './fixtures'
 
 function storeWith(answers: Record<string, Array<unknown | (() => unknown)>>) {
@@ -63,6 +64,22 @@ describe("Suggest themes' store", () => {
     expect(await store.start()).toBe(false)
     expect(calls).toHaveLength(1)
     expect(clock.timers.map((t) => t.ms)).toEqual([POLL_MS])
+  })
+
+  test('an agent that cannot work: the reason and what to do, not "Something went wrong"; other refusals keep their words', async () => {
+    const said = async (status: number, code: string, details: Record<string, unknown>) => {
+      const { store } = storeWith({ 'specs.feedback.suggestThemes': [refused(code, status, details)] })
+      expect(await store.start()).toBe(false)
+      expect(store.snapshot().busy).toBe(false)
+      return store.snapshot().problem?.key
+    }
+    expect(await said(409, 'agent_not_ready', { reason: 'no_default_connection' })).toBe('specs.agent.errors.agentNotReady')
+    expect(await said(409, 'agent_not_ready', { reason: 'connection_not_shared' })).toBe('specs.agent.errors.agentNotShared')
+    expect(await said(409, 'agent_not_ready', { reason: 'connection_failing' })).toBe('specs.agent.errors.agentConnectionFailing')
+    expect(await said(402, 'quota_exceeded', { limitKey: 'specs.agent_jobs.daily' })).toBe('specs.agent.errors.jobsDaily')
+    expect(await said(402, 'quota_exceeded', { limitKey: 'specs.agent.daily_cost' })).toBe('specs.agent.errors.dailyCost')
+    expect(await said(422, 'invalid_target', { reason: 'no_new_items' })).toBe('specs.feedback.suggest.errors.noNewItems')
+    expect(en('specs.agent.errors.agentNotReady')).toContain('no AI connection')
   })
 
   test('read until final: queued, running, succeeded; then its proposals and no more reads', async () => {

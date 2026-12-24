@@ -162,6 +162,11 @@ Commenters, Editors, Admins and Owners comment; Editors, Admins and Owners chang
 that has no links. If someone else changed the item since you opened it, your change is not saved and the page offers
 **Reload and apply my change again**.
 
+**Done while it still waits for something.** Setting an item to Done by hand, while an item it waits for is not Done or
+Canceled or a request to another project is open, asks first and says what is open: **Mark as Done anyway** saves it,
+**Cancel** leaves the status as it was. The table, My work, the board and a bulk edit ask the same. A merged pull request,
+a ticket in Jira, a ticked box in `tasks.md` and an accepted proposal of an agent set Done without asking.
+
 **Link a web address** (WI-7) links the item to something outside Nexgile: a Jira ticket being migrated, a support
 case, a design file. The address must start with `https://` and may not hold a user name or password (`http:` and
 `javascript:` addresses are refused); the title is optional. The link shows its title (or the address) and its host

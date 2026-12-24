@@ -11,7 +11,8 @@
  *   change in place; a 503, a network error or no answer within 10 s puts the row back as it was and keeps the change
  *   for **Try again**; any other refusal puts it back and says why;
  * - a bulk edit (at most 200 items, all or none) is sent with an `Idempotency-Key` that a **Try again** reuses, so a
- *   retry after a lost answer replays the first answer instead of failing on the versions it changed.
+ *   retry after a lost answer replays the first answer instead of failing on the versions it changed;
+ * - before an item is set to Done while something it waits for is open, the page asks (`confirmDone`); a No puts it back.
  *
  * "My work" (no project) reads `specs.workItems.myWork` and is never grouped by the groups route.
  *
@@ -34,6 +35,7 @@ import {
   type WorkItemViewQuery,
 } from '@nexgile/platform-client'
 import { codeOf, isHandledBySession, reasonOf, statusOf } from '../../../shell/errors'
+import { readOpenWaits, type ConfirmDone } from '../../items/done-waits'
 import { neighboursAt } from './board-model'
 import { GROUP_FIELDS } from './columns'
 import { LIVE_MAX_IDS } from './live'
@@ -152,6 +154,8 @@ export class TableStore {
   private round = 0
   private query: TableQuery | null = null
   private collapsed: ReadonlySet<string> = new Set()
+  /** The page's question before Done (none: nothing is asked). */
+  confirmDone: ConfirmDone | null = null
 
   constructor(
     private readonly client: TableClient,
@@ -302,13 +306,32 @@ export class TableStore {
     }
   }
 
-  /** One item's change, shown at once (`shown`) and sent with the version read. Resolves whether it was saved. */
-  async edit(id: string, change: Omit<UpdateWorkItemBody, 'version'>, shown: Partial<WorkItemListItem>): Promise<boolean> {
+  /** Whether these items may be set to Done: nothing they wait for is open, or the person said so. */
+  private async mayBeDone(items: readonly WorkItemListItem[]): Promise<boolean> {
+    const ask = this.confirmDone
+    const now = items.filter((i) => i.status !== 'done')
+    if (!ask || now.length === 0) return true
+    const ctl = new AbortController()
+    const timer = setTimeout(() => ctl.abort(timeoutError()), this.opts.writeTimeoutMs ?? WRITE_TIMEOUT_MS)
+    const waits = await readOpenWaits(this.client, this.scope, now, ctl.signal).finally(() => clearTimeout(timer))
+    return waits.length === 0 || (await ask(waits))
+  }
+
+  /**
+   * One item's change, shown at once (`shown`) and sent with the version read. Resolves whether it was saved.
+   * `toDone`: it sets the item to Done, which is asked first when it waits for something (a Try again does not ask again).
+   */
+  async edit(id: string, change: Omit<UpdateWorkItemBody, 'version'>, shown: Partial<WorkItemListItem>, toDone: boolean = shown.status === 'done'): Promise<boolean> {
     const item = findItem(this.state.sections, id)
     if (!item || this.state.saving.has(id)) return false
     const before = Object.fromEntries(Object.keys(shown).map((k) => [k, (item as Record<string, unknown>)[k]])) as Partial<WorkItemListItem>
     this.set({ saving: new Set([...this.state.saving, id]), failure: null, sections: patchItems(this.state.sections, id, shown) })
     const done = () => new Set([...this.state.saving].filter((x) => x !== id))
+    if (toDone && !(await this.mayBeDone([item]))) {
+      this.set({ saving: done(), sections: patchItems(this.state.sections, id, before) })
+      void this.recheck(new Set([id]))
+      return false
+    }
     try {
       const answer = await this.write((signal) =>
         this.client.call('specs.workItems.update', { params: { orgId: this.scope.orgId, key: item.key }, body: { ...change, version: item.version } as UpdateWorkItemBody }, { signal }),
@@ -322,19 +345,23 @@ export class TableStore {
       this.set({
         saving: done(),
         sections: patchItems(this.state.sections, id, before),
-        failure: { kind, error, keys: [item.key], retry: kind === 'notSaved' ? () => void this.edit(id, change, shown) : null },
+        failure: { kind, error, keys: [item.key], retry: kind === 'notSaved' ? () => void this.edit(id, change, shown, false) : null },
       })
       if (kind === 'conflict') void this.recheck(new Set([id]))
       return false
     }
   }
 
-  /** One change to many items of the project (all or none). Resolves whether it was saved. */
-  async bulk(ids: readonly string[], set: BulkUpdateWorkItemsBody['set'], idempotencyKey: string = createIdempotencyKey()): Promise<boolean> {
+  /** One change to many items of the project (all or none). Resolves whether it was saved. `toDone`: as for `edit`. */
+  async bulk(ids: readonly string[], set: BulkUpdateWorkItemsBody['set'], idempotencyKey: string = createIdempotencyKey(), toDone: boolean = set.status === 'done'): Promise<boolean> {
     const projectId = this.scope.projectId
     const items = ids.map((id) => findItem(this.state.sections, id)).filter((i): i is WorkItemListItem => i !== null)
     if (!projectId || items.length === 0 || items.length > WORK_ITEM_QUERY_LIMITS.bulkItems || this.state.bulkBusy) return false
     this.set({ bulkBusy: true, failure: null })
+    if (toDone && !(await this.mayBeDone(items))) {
+      this.set({ bulkBusy: false })
+      return false
+    }
     try {
       await this.write((signal) =>
         this.client.call(
@@ -349,7 +376,7 @@ export class TableStore {
     } catch (error) {
       const kind = failureKind(error)
       const stale = kind === 'conflict' ? staleKeys(error) : []
-      this.set({ bulkBusy: false, failure: { kind, error, keys: stale, retry: kind === 'notSaved' ? () => void this.bulk(ids, set, idempotencyKey) : null } })
+      this.set({ bulkBusy: false, failure: { kind, error, keys: stale, retry: kind === 'notSaved' ? () => void this.bulk(ids, set, idempotencyKey, false) : null } })
       if (kind === 'conflict') void this.recheck(new Set(items.filter((i) => stale.includes(i.key)).map((i) => i.id)))
       return false
     }
@@ -362,9 +389,9 @@ export class TableStore {
    *
    * `seen`: the version the person saw when they picked the card up (or opened "Move to…"). A live update that came
    * during the drag (someone else's move of the same card) does not make the drop win over it: it is sent with what the
-   * person saw, and the 409 puts the card where the other move put it, with the message (AC14).
+   * person saw, and the 409 puts the card where the other move put it, with the message (AC14). `toDone`: as for `edit`.
    */
-  async move(id: string, to: MoveTarget, change: Partial<MoveWorkItemBody>, shown: Partial<WorkItemListItem>, idempotencyKey: string = createIdempotencyKey(), seen?: number): Promise<boolean> {
+  async move(id: string, to: MoveTarget, change: Partial<MoveWorkItemBody>, shown: Partial<WorkItemListItem>, idempotencyKey: string = createIdempotencyKey(), seen?: number, toDone: boolean = shown.status === 'done'): Promise<boolean> {
     const item = findItem(this.state.sections, id)
     const from = this.state.sections.find((s) => s.items.some((i) => i.id === id))
     if (!item || !from || this.state.saving.has(id)) return false
@@ -379,6 +406,16 @@ export class TableStore {
       sections: placeCard(this.state.sections, from.id, target, id, moved, at, across),
     })
     const done = () => new Set([...this.state.saving].filter((x) => x !== id))
+    const putBack = () => {
+      const current = this.state.sections.find((s) => s.items.some((i) => i.id === id))
+      const home = this.state.sections.find((s) => s.id === from.id) ?? from
+      return current ? placeCard(this.state.sections, current.id, home, id, item, fromIndex, current.id !== home.id) : this.state.sections
+    }
+    if (toDone && !(await this.mayBeDone([item]))) {
+      this.set({ saving: done(), sections: putBack() })
+      void this.recheck(new Set([id]))
+      return false
+    }
     try {
       const answer = await this.write((signal) =>
         this.client.call(
@@ -396,16 +433,14 @@ export class TableStore {
       return true
     } catch (error) {
       const kind = failureKind(error)
-      const current = this.state.sections.find((s) => s.items.some((i) => i.id === id))
-      const home = this.state.sections.find((s) => s.id === from.id) ?? from
       this.set({
         saving: done(),
-        sections: current ? placeCard(this.state.sections, current.id, home, id, item, fromIndex, current.id !== home.id) : this.state.sections,
+        sections: putBack(),
         failure: {
           kind,
           error,
           keys: [item.key],
-          retry: kind === 'notSaved' ? () => void this.move(id, to, change, shown, idempotencyKey, seen) : null,
+          retry: kind === 'notSaved' ? () => void this.move(id, to, change, shown, idempotencyKey, seen, false) : null,
           withChildren: change.status === 'canceled' && !change.children && reasonOf(error) === 'has_children' ? () => void this.move(id, to, { ...change, children: true }, shown, undefined, seen) : null,
         },
       })

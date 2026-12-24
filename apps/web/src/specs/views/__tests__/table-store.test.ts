@@ -575,3 +575,98 @@ describe('extra filters and every page', () => {
     expect(store.getSnapshot().sections[0]!.complete).toBe(true)
   })
 })
+
+describe('Done while something it waits for is open', () => {
+  const open = [{ key: 'NEX-9', status: 'in_progress' as const, dueDate: null }]
+  const WRITES = ['specs.workItems.update', 'specs.workItems.move', 'specs.workItems.bulk']
+  /** NEX-1 and NEX-2; `waits` answers the read of what an item waits for, `write` a change. */
+  function setup(waits: (id: string) => WorkItemListItem['waitsFor'], answer: boolean, write: (call: Call) => unknown = () => ({ ...item(1), status: 'done', version: 2 })) {
+    const fake = fakeClient((c) => {
+      if (WRITES.includes(c.id)) return write(c)
+      const status = (c.input.query?.status as string[] | undefined)?.[0]
+      if (c.id === 'specs.workItems.groups') return { groupBy: 'status', total: 2, truncated: false, groups: [{ value: 'ready', name: null, count: 2 }, { value: 'done', name: null, count: 0 }] }
+      const ids = c.input.query?.id as string[] | undefined
+      const all = [item(1), item(2)].filter((i) => (!ids || ids.includes(i.id)) && (!status || i.status === status))
+      return { items: all.map((i) => ((c.input.query?.fields as string[]).includes('waitsFor') ? { ...i, waitsFor: waits(i.id) } : i)), nextCursor: null }
+    })
+    const store = new TableStore(fake.client, { orgId: ORG, projectId: PROJECT })
+    const asked: string[][] = []
+    store.confirmDone = async (w) => (asked.push(w.map((x) => x.key)), answer)
+    return { ...fake, store, asked, writes: () => fake.calls.filter((c) => WRITES.includes(c.id)) }
+  }
+
+  test('an edit: No sends nothing, puts the row back and shows no error; Yes saves it', async () => {
+    const no = setup(() => open, false)
+    no.store.setQuery(Q, new Set())
+    await flush()
+    expect(await no.store.edit('id-1', { status: 'done' }, { status: 'done' })).toBe(false)
+    expect(no.asked).toEqual([['NEX-1']])
+    expect(no.writes()).toEqual([])
+    expect(no.store.getSnapshot()).toMatchObject({ failure: null })
+    expect(no.store.getSnapshot().saving.size).toBe(0)
+    expect(no.store.getSnapshot().sections[0]!.items[0]!.status).toBe('ready')
+    const yes = setup(() => open, true)
+    yes.store.setQuery(Q, new Set())
+    await flush()
+    expect(await yes.store.edit('id-1', { status: 'done' }, { status: 'done' })).toBe(true)
+    expect(yes.writes().map((c) => c.input.body)).toEqual([{ status: 'done', version: 1 }])
+  })
+
+  test('nothing open, or another change than Done: not asked; a status of the project\'s own in category Done is asked', async () => {
+    const free = setup(() => [{ key: 'NEX-9', status: 'done', dueDate: null }], false)
+    free.store.setQuery(Q, new Set())
+    await flush()
+    expect(await free.store.edit('id-1', { status: 'done' }, { status: 'done' })).toBe(true)
+    const s = setup(() => open, false)
+    s.store.setQuery(Q, new Set())
+    await flush()
+    expect(await s.store.edit('id-1', { status: 'in_review' }, { status: 'in_review' })).toBe(true)
+    expect([free.asked, s.asked]).toEqual([[], []])
+    expect(await s.store.edit('id-2', { statusId: 'shipped' }, { status: 'done', statusId: 'shipped' })).toBe(false)
+    expect(s.asked).toEqual([['NEX-2']])
+  })
+
+  test('Try again after a lost answer does not ask a second time', async () => {
+    let down = true
+    const s = setup(() => open, true, () => {
+      if (down) throw err(503, 'unavailable')
+      return { ...item(1), status: 'done', version: 2 }
+    })
+    s.store.setQuery(Q, new Set())
+    await flush()
+    expect(await s.store.edit('id-1', { status: 'done' }, { status: 'done' })).toBe(false)
+    down = false
+    s.store.getSnapshot().failure!.retry!()
+    await flush()
+    expect(s.writes()).toHaveLength(2)
+    expect(s.asked).toHaveLength(1)
+  })
+
+  test('a card dropped on Done: No puts it back in its column and place', async () => {
+    const s = setup(() => open, false)
+    s.store.setQuery({ filters: {}, sort: ['order'], group: 'status', fields: ['status', 'title'] }, new Set())
+    await flush()
+    const moved = s.store.move('id-1', { sectionId: 'done', value: 'done', name: null, index: 0 }, { status: 'done' }, { status: 'done' })
+    expect(keys(s.store, 'done')).toEqual(['NEX-1'])
+    expect(await moved).toBe(false)
+    await flush()
+    expect([keys(s.store, 'ready'), keys(s.store, 'done')]).toEqual([['NEX-1', 'NEX-2'], []])
+    expect(s.writes()).toEqual([])
+    expect(s.store.getSnapshot().failure).toBeNull()
+  })
+
+  test('a bulk edit asks once for all; items that only wait for each other are not asked about', async () => {
+    const s = setup((id) => (id === 'id-1' ? open : []), false)
+    s.store.setQuery(Q, new Set())
+    await flush()
+    expect(await s.store.bulk(['id-1', 'id-2'], { status: 'done' })).toBe(false)
+    expect(s.asked).toEqual([['NEX-1']])
+    expect(s.writes()).toEqual([])
+    expect(s.store.getSnapshot().bulkBusy).toBe(false)
+    const pair = setup((id) => (id === 'id-1' ? [{ key: 'NEX-2', status: 'ready', dueDate: null }] : []), false, () => ({ changed: 2, items: [] }))
+    pair.store.setQuery(Q, new Set())
+    await flush()
+    expect(await pair.store.bulk(['id-1', 'id-2'], { status: 'done' })).toBe(true)
+    expect(pair.asked).toEqual([])
+  })
+})

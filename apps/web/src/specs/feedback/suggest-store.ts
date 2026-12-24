@@ -14,7 +14,7 @@
  * - `cancel()` asks the server to stop the run.
  */
 import { createIdempotencyKey, isFinalAgentJobStatus, type AgentJob, type PlatformClient, type ThemeProposal } from '@nexgile/platform-client'
-import { feedbackProblem, GROUP_FEEDBACK_KIND, type FeedbackProblem } from './model'
+import { feedbackProblem, GROUP_FEEDBACK_KIND, suggestProblem, type FeedbackProblem } from './model'
 
 export const POLL_MS = 2000
 export const POLL_MAX_MS = 30_000
@@ -203,7 +203,7 @@ export function createSuggestStore(o: SuggestStoreOptions): SuggestStore {
         return true
       } catch (error) {
         if (stopped) return false
-        const problem = feedbackProblem(error)
+        const problem = suggestProblem(error)
         set({ busy: false, problem: problem.silent ? null : problem })
         return false
       }

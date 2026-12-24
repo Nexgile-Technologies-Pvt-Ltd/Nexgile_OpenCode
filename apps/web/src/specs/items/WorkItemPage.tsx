@@ -57,6 +57,8 @@ import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { PullRequestList } from '../prs/PullRequestList'
 import { connectAgentPath, securityFindingPath, specPath, workItemPath, workItemsPath } from '../paths'
 import { RunInCloudButton } from './RunInCloudButton'
+import { readOpenWaits } from './done-waits'
+import { useConfirmDone } from './DoneWaitsDialog'
 import { RunInCloudDialog } from './RunInCloudDialog'
 import { activeRunOf, runButtonState, runInCloudRequest, RUN_IN_CLOUD_PARAM, CREATED_WORKSPACE_PARAM } from './cloud-run-model'
 import { CloudRunPanelView, RunStartedNotice, useCloudRuns } from './CloudRunPanel'
@@ -762,6 +764,19 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   }
 
   const item = state.item
+  const { confirm: confirmDone, dialog: doneDialog } = useConfirmDone()
+  /** A change of fields; Done is asked first while something the item waits for is open. */
+  const change = async (now: WorkItemDetail, fields: ItemChange) => {
+    const toDone = fields.status === 'done' || (!!fields.statusId && !!statuses?.items.some(s => s.id === fields.statusId && s.category === 'done'))
+    if (toDone && now.status !== 'done') {
+      setSaving(true)
+      const openRequests = now.requests?.asked.filter(r => r.state === 'sent' || r.state === 'accepted').length ?? 0
+      const waits = await readOpenWaits(client, { orgId: org.orgId, projectId: project.id }, [{ id: now.id, key: now.key, waitsFor: now.waitsFor, openRequests }], AbortSignal.timeout(10_000))
+      setSaving(false)
+      if (waits.length > 0 && !(await confirmDone(waits))) return
+    }
+    await run(() => client.call('specs.workItems.update', { params, body: { ...fields, version: now.version } }), fields)
+  }
   // AGT-6: Start agent chat while Ask the agent is on
   const agentChatOn = useFlag('specs.agent_chat', org.orgId)
   // JSY-2: with one of the two switches off, what is changed here waits
@@ -870,6 +885,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
           onRetry={() => void cloudRuns.reload()}
         />
       )}
+      {doneDialog}
       {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.workItems.page.loading')} />}
       {state.status === 'error' && <SpecsProblemNotice problem={workItemProblem(state.error)} onRetry={() => void load()} />}
       {item && (
@@ -909,7 +925,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
               onChanged={() => void eventList.refresh()}
             />
           }
-          onChange={change => void run(() => client.call('specs.workItems.update', { params, body: { ...change, version: item.version } }), change)}
+          onChange={fields => void change(item, fields)}
           onRetry={() => failed && void run(failed, pending)}
           onReloadAndApply={() => {
             const change = pending

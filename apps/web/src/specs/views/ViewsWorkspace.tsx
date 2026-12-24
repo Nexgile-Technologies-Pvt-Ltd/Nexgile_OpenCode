@@ -27,6 +27,7 @@ import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { workItemProblem } from '../items/errors'
+import { useConfirmDone } from '../items/DoneWaitsDialog'
 import { itemRights } from '../items/model'
 import { seesLess } from '../permissions'
 import { workItemsPath } from '../paths'
@@ -429,6 +430,14 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       setBlocking(item)
     },
   }
+  // Done while something it waits for is open: asked first, for one item, a card's drop and a bulk edit alike
+  const { confirm: confirmDone, dialog: doneDialog } = useConfirmDone()
+  useEffect(() => {
+    store.confirmDone = confirmDone
+    return () => {
+      store.confirmDone = null
+    }
+  }, [store, confirmDone])
   const selectable = kind === 'table' && !myWork && canEdit
   const selectedIds = selectedInOrder(selection, order)
 
@@ -580,7 +589,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           phases={lookups.phases}
           statuses={bulkStatuses}
           onApply={async (set) => {
-            const ok = await store.bulk(selectedIds, set)
+            const ok = await store.bulk(selectedIds, set, undefined, set.status === 'done' || bulkStatuses.some((s) => s.value === set.statusId && s.category === 'done'))
             if (ok) setSelection(NO_SELECTION)
             return ok
           }}
@@ -676,6 +685,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       {managing && project && props.phases && (
         <PhasesDialog client={client} orgId={org.orgId} projectId={project.id} phases={props.phases} onChanged={() => props.onPhasesChanged?.()} onClose={() => setManaging(false)} />
       )}
+      {doneDialog}
       {blocking && (
         <SettingsDialog
           title={t('specs.views.blockTitle', { key: blocking.key })}

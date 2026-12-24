@@ -41,6 +41,7 @@ import {
   type WorkItemPriority,
 } from '@nexgile/platform-client'
 import { codeOf, detailString, isHandledBySession, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { agentProblem } from '../agent/model'
 import { FEEDBACK_TRIAGERS } from '../permissions'
 import { specsProblem } from '../specs-errors'
 
@@ -350,6 +351,15 @@ export function feedbackProblem(error: unknown): FeedbackProblem {
     ...(p.retryable ? { retryable: true } : {}),
     ...(p.silent ? { silent: true } : {}),
   }
+}
+
+/**
+ * The sentence of a refused Suggest themes: as `feedbackProblem`, and in the agent's own words when the agent cannot
+ * work at all: it has no AI connection it can use (ACC-2), or the organisation used up its day.
+ */
+export function suggestProblem(error: unknown): FeedbackProblem {
+  const code = codeOf(error)
+  return code === 'agent_not_ready' || code === 'quota_exceeded' ? agentProblem(error) : feedbackProblem(error)
 }
 
 /** The sentence of a refused quote: as `feedbackProblem`, with the item's 100 quotes for `limit_reached`. */
