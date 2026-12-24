@@ -349,8 +349,8 @@ describe('delete', () => {
     expect((await w.call(invited, 'POST', '/api/v1/invitations/accept', { token })).status).toBe(404)
     const [inv] = await w.t.admin`select revoked_at from invitations where org_id = ${org.id}`
     expect(inv.revoked_at).not.toBeNull()
-    const jobs = await w.t.admin`select kind, org_id, dedupe_key, status from jobs where dedupe_key = ${`org.on_deleted:${org.id}`}`
-    expect(jobs).toEqual([{ kind: 'org.on_deleted', org_id: org.id, dedupe_key: `org.on_deleted:${org.id}`, status: 'queued' }])
+    const jobs = await w.t.admin`select org_id, dedupe_key, status from jobs where kind = 'org.on_deleted' and org_id = ${org.id}`
+    expect(jobs).toEqual([{ org_id: org.id, dedupe_key: `org.on_deleted:${org.id}:${w.clock.now}`, status: 'queued' }])
     expect(await auditRows('org.deleted', org.id)).toHaveLength(1)
     // The slug stays taken by the deleted organisation.
     expect((await w.call(again, 'POST', '/api/v1/orgs', { name: 'Reuse', slug: s })).status).toBe(409)
@@ -380,7 +380,7 @@ describe('delete', () => {
       const { logger } = createCapturingLogger({ env: 'test', version: 'test' })
       const lifecycle = new Lifecycle()
       const worker = startWorker({ logger, lifecycle, db: w.t.db, jobs: { pollMs: 50, concurrency: 1, lockSeconds: 30 }, registry })
-      const key = `org.on_deleted:${org.id}`
+      const [{ key }] = (await w.t.admin`select dedupe_key as key from jobs where kind = 'org.on_deleted' and org_id = ${org.id}`) as [{ key: string }]
       try {
         for (let attempt = 1; attempt <= 3; attempt++) {
           const deadline = Date.now() + 10_000

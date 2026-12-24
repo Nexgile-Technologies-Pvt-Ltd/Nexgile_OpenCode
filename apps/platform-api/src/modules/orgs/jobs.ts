@@ -1,16 +1,24 @@
 /**
  * The organisation jobs of the worker role (PLT-04):
  * - `org.on_deleted`, enqueued by `DELETE /api/v1/orgs/:orgId` in the transaction of the deletion (dedupe key
- *   `org.on_deleted:<orgId>`): calls every `registerOnOrgDeleted` hook. A hook that throws fails the job, which the
- *   queue retries with backoff; a job that stays failing becomes `dead` and raises PLT-02's dead-job alert;
+ *   `org.on_deleted:<orgId>:<deletedAt in ms>`): calls every `registerOnOrgDeleted` hook. A hook that throws fails the
+ *   job, which the queue retries with backoff; a job that stays failing becomes `dead` and raises PLT-02's dead-job
+ *   alert. An organisation restored before the job is done keeps what the hooks have not ended yet;
  * - `invitations.cleanup`, daily: deletes invitations accepted, revoked or expired more than 30 days ago;
  * - `org_slugs.cleanup`, daily: deletes slug reservations whose 30 days have ended.
  */
+import type { Db } from '@nexgile/db'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { orgDeletedHooks } from './hooks.ts'
 import { cleanupInvitations, cleanupSlugReservations, ORG_ON_DELETED } from './store.ts'
 
 export const ORG_CLEANUP_EVERY_SECONDS = 86_400
+
+/** Whether the organisation is there and no longer deleted. */
+async function restored(db: Db, orgId: string): Promise<boolean> {
+  const rows = await db.withOrg(orgId, (tx) => tx.named('orgs.on_deleted_still')<{ deletedAt: Date | null }>`select deleted_at as "deletedAt" from organizations where id = ${tx.orgId}`, { name: 'orgs.on_deleted_still' })
+  return rows.length > 0 && rows[0]!.deletedAt === null
+}
 
 export function registerOrgJobs(registry: JobRegistry): void {
   if (!registry.has(ORG_ON_DELETED)) {
@@ -21,6 +29,10 @@ export function registerOrgJobs(registry: JobRegistry): void {
         const orgId = typeof payload.org_id === 'string' ? payload.org_id : ctx.orgId
         if (!orgId) throw new Error('org.on_deleted needs payload.org_id')
         for (const [name, hook] of orgDeletedHooks()) {
+          if (await restored(ctx.db, orgId)) {
+            ctx.log.info('Organisation restored before its deletion hooks were done', { event: 'org_on_deleted_restored', org_id: orgId, next_hook: name })
+            return
+          }
           try {
             await hook(orgId, { db: ctx.db, log: ctx.log, now: () => ctx.now() })
           } catch (err) {

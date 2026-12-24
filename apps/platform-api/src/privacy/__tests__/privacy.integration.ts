@@ -9,13 +9,17 @@
  * step happens when the test chose. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { createJobQueue } from '@nexgile/db'
 import { createAuditSink } from '../../audit/sink.ts'
 import { runAdmin } from '../../admin/cli.ts'
 import { testConfig, type PlatformConfig } from '../../config.ts'
 import { registerApiTokenHooks } from '../../modules/api-tokens/hooks.ts'
+import { JobRegistry } from '../../jobs/registry.ts'
 import { orgDeletedHooks } from '../../modules/orgs/hooks.ts'
+import { registerOrgJobs } from '../../modules/orgs/jobs.ts'
 import { registerRunnerHooks } from '../../modules/runners/hooks.ts'
 import { createRunnerServices, type RunnerServices } from '../../modules/runners/index.ts'
+import { registerRunnerJobs } from '../../modules/runners/jobs.ts'
 import { FakeRunnerProvider } from '../../modules/runners/providers/fake.ts'
 import type { SnapshotRef, VolumeSnapshots } from '../../modules/runners/volume-snapshots.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
@@ -189,6 +193,31 @@ async function runOrgDeletedHooks(orgId: string): Promise<void> {
   for (const [, hook] of orgDeletedHooks()) await hook(orgId, { db: w.t.db, log: captured.logger, now: () => new Date(w.clock.now) })
 }
 
+/** Runs the queued jobs of `kind` of `orgId` that are due on the test's clock, as the worker would; returns how many. */
+async function runDueJobs(kind: string, orgId: string): Promise<number> {
+  const registry = new JobRegistry()
+  registerOrgJobs(registry)
+  registerRunnerJobs(registry, { runners, keys: w.deps.keys, auditSink: createAuditSink({ db: w.t.db, env: 'test' }) })
+  const due = (await w.t.admin`
+    update jobs set status = 'done', finished_at = now() where kind = ${kind} and org_id = ${orgId} and status = 'queued' and run_at <= greatest(now(), ${new Date(w.clock.now)}::timestamptz)
+    returning id, payload`) as Array<{ id: string; payload: Record<string, unknown> }>
+  for (const job of due) {
+    await registry.get(kind)!.handler(job.payload, {
+      jobId: job.id,
+      kind,
+      orgId,
+      attempt: 1,
+      maxAttempts: 8,
+      log: captured.logger,
+      signal: new AbortController().signal,
+      db: w.t.db,
+      queue: createJobQueue(w.t.db),
+      now: () => new Date(w.clock.now),
+    })
+  }
+  return due.length
+}
+
 async function deleteOrg(o: OrgWorld): Promise<Answer> {
   const owner = await fresh(o.owner)
   return app.call(owner, 'DELETE', orgPath(o.org.id), { confirmSlug: o.org.slug })
@@ -229,6 +258,53 @@ async function rowsNaming(userId: string): Promise<string[]> {
 const sweepAt = (at: number, only?: string) => runDueDeletions(deletion, new Date(at), captured.logger, only ? { only } : {})
 
 // ---- organisations ----
+
+describe('an organisation that is restored and deleted again', () => {
+  const activeTokens = async (orgId: string) => (await w.t.admin`select name from api_tokens where org_id = ${orgId} and revoked_at is null order by name`).map((t: { name: string }) => t.name)
+  const stateOf = async (id: string) => (await w.t.admin`select state from workspaces where id = ${id}`)[0].state as string
+
+  test('the second deletion ends its tokens and workspaces like the first, and keeps the files for the whole time after it', async () => {
+    const o = await populated('twice')
+    expect((await deleteOrg(o)).status).toBe(202)
+    expect(await runDueJobs('org.on_deleted', o.org.id)).toBe(1)
+    expect(await settle(o.org.id, o.ws.id)).toBe('settled')
+    expect(await activeTokens(o.org.id)).toEqual([])
+
+    // Restored on the third day, used again, and deleted again on the sixth
+    w.clock.now += 3 * DAY_MS
+    expect((await app.call(await fresh(o.owner), 'POST', orgPath(o.org.id, '/restore'))).status).toBe(200)
+    expect((await app.call(await fresh(o.owner), 'POST', orgPath(o.org.id, '/api-tokens'), { name: 'ci-2', scopes: ['org:read'], role: 'viewer' })).status).toBe(201)
+    expect((await app.call(await fresh(o.owner), 'POST', orgPath(o.org.id, `/workspaces/${o.ws.id}/start`))).status).toBeLessThan(300)
+    expect(await settle(o.org.id, o.ws.id)).toBe('settled')
+    expect(await stateOf(o.ws.id)).toBe('running')
+    w.clock.now += 3 * DAY_MS
+    const second = await deleteOrg(o)
+    expect(second.status).toBe(202)
+    expect(await runDueJobs('org.on_deleted', o.org.id)).toBe(1)
+    expect(await activeTokens(o.org.id)).toEqual([])
+    expect(await settle(o.org.id, o.ws.id)).toBe('settled')
+    expect(await stateOf(o.ws.id)).toBe('deleted')
+
+    // The volume job of the first deletion comes due on the eighth day: the owners can still restore, so nothing goes
+    w.clock.now += 2 * DAY_MS
+    expect(await runDueJobs('runner.volume_delete', o.org.id)).toBe(1)
+    expect(fake.volumes.has(o.ws.volumeRef)).toBe(true)
+    w.clock.now += 6 * DAY_MS
+    expect(await runDueJobs('runner.volume_delete', o.org.id)).toBe(1)
+    expect(fake.volumes.has(o.ws.volumeRef)).toBe(false)
+    expect(await sweepAt(w.clock.now, second.body.requestId)).toMatchObject({ done: 1, failed: 0 })
+  })
+
+  test('restored before the deletion work ran: nothing of the organisation is ended', async () => {
+    const o = await populated('quick')
+    expect((await deleteOrg(o)).status).toBe(202)
+    expect((await app.call(await fresh(o.owner), 'POST', orgPath(o.org.id, '/restore'))).status).toBe(200)
+    expect(await runDueJobs('org.on_deleted', o.org.id)).toBe(1)
+    expect(await activeTokens(o.org.id)).toEqual(['ci'])
+    await settle(o.org.id, o.ws.id)
+    expect(await stateOf(o.ws.id)).toBe('running')
+  })
+})
 
 describe('deleting and restoring an organisation', () => {
   let acme: OrgWorld

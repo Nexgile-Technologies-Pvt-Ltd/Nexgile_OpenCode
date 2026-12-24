@@ -650,9 +650,10 @@ export class Reconciler {
     await this.o.queue.enqueue(
       {
         kind: VOLUME_DELETE_JOB,
-        payload: { workspace_id: ws.id },
+        // Each deletion has a job of its own: a workspace may be restored and deleted again before the first one runs
+        payload: { workspace_id: ws.id, deleted_at: at.toISOString() },
         runAt: new Date(at.getTime() + this.o.config.runners.volumeRetentionDays * 86_400_000),
-        dedupeKey: `${VOLUME_DELETE_JOB}:${ws.id}`,
+        dedupeKey: `${VOLUME_DELETE_JOB}:${ws.id}:${at.getTime()}`,
       },
       tx,
     )

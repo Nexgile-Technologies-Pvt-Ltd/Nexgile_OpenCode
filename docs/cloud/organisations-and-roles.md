@@ -165,7 +165,8 @@ lock, so parallel requests cannot pass the limit.
 **Deletion.** `DELETE /api/v1/orgs/:orgId` needs `{ confirmSlug }` equal to the organisation's slug (else 400
 `confirm_mismatch`) and a sign-in within the last 5 minutes (else 401 `reauth_required`; the web app signs in again
 with `prompt=login`). It sets `deleted_at`, revokes the open invitations, and in the same transaction enqueues the job
-`org.on_deleted` (dedupe key `org.on_deleted:<orgId>`, up to 8 attempts with backoff). From then on every route of
+`org.on_deleted` (dedupe key `org.on_deleted:<orgId>:<time>`, up to 8 attempts with backoff; it stops when the
+organisation was restored meanwhile). From then on every route of
 the organisation answers 404. The job calls every hook registered with `registerOnOrgDeleted(name, hook)`
 (`src/modules/orgs/hooks.ts`): PLT-07 asks every workspace to be deleted (runners at once, volumes after
 WORKSPACE_VOLUME_RETENTION_DAYS), PLT-14 revokes tokens, PLT-08 closes gateway connections, PLT-18 deletes its email

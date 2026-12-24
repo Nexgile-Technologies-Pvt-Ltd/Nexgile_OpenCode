@@ -62,7 +62,7 @@ the owner confirms in the web app).
 
    ```sql
    select org_id, name, state, deleted_at, volume_ref from workspaces where id = '<id>';
-   select status, run_at from jobs where kind = 'runner.volume_delete' and dedupe_key = 'runner.volume_delete:<id>';
+   select status, run_at from jobs where kind = 'runner.volume_delete' and payload->>'workspace_id' = '<id>' order by run_at desc limit 1;
    ```
 
    With Docker, `docker volume inspect <volume_ref>`; with the hosting provider, its volume list. A volume that is gone

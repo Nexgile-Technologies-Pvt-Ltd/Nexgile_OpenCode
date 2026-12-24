@@ -551,7 +551,8 @@ export class OrgStore {
   /**
    * Soft delete (`org.deleted`), after the handler's checks (the slug was confirmed, the sign-in is recent): sets
    * `deleted_at`, revokes the open invitations, and enqueues `org.on_deleted` in the same transaction, so the hooks
-   * run once the deletion has committed.
+   * run once the deletion has committed. The time is part of the dedupe key: an organisation that was restored and is
+   * deleted again gets a job of its own.
    */
   async markDeleted(tx: OrgTx, actor: Actor): Promise<Date> {
     const now = this.clock()
@@ -559,7 +560,7 @@ export class OrgStore {
     if (rows.length === 0) throw new ApiError('not_found')
     const revoked = await tx.named('orgs.delete_invitations')`
       update invitations set revoked_at = ${now} where org_id = ${tx.orgId} and accepted_at is null and revoked_at is null returning id`
-    await createJobQueue(this.db).enqueue({ kind: ORG_ON_DELETED, payload: { org_id: tx.orgId }, dedupeKey: `${ORG_ON_DELETED}:${tx.orgId}` }, tx)
+    await createJobQueue(this.db).enqueue({ kind: ORG_ON_DELETED, payload: { org_id: tx.orgId }, dedupeKey: `${ORG_ON_DELETED}:${tx.orgId}:${now.getTime()}` }, tx)
     await this.record(tx, actor, 'org.deleted', { type: 'organization', id: tx.orgId }, { invitations_revoked: revoked.length })
     await notifyMembershipChanged(tx, null)
     return now

@@ -4,8 +4,9 @@
  *   needs it (logs `runner_reconcile_pass` with the count and duration);
  * - `runner.reconcile` (payload `{ workspace_id }`), queued by the API and `ensureRunning`: one workspace, driven
  *   until it settles or 30 s passed;
- * - `runner.volume_delete` (payload `{ workspace_id }`), WORKSPACE_VOLUME_RETENTION_DAYS after a delete: the volume,
- *   then PLT-09's `deleteWorkspaceSecrets` (the workspace's own secrets and protector keys), with an audit row;
+ * - `runner.volume_delete` (payload `{ workspace_id, deleted_at }`), WORKSPACE_VOLUME_RETENTION_DAYS after a delete: the
+ *   volume, then PLT-09's `deleteWorkspaceSecrets` (the workspace's own secrets and protector keys), with an audit row.
+ *   A workspace that was restored, or restored and deleted again, is left alone: the later deletion has its own job;
  * - `runner.idle_check`, every minute: stops running workspaces nobody uses (idle.ts; logs `runner_idle_check`);
  * - `runner.orphans`, every 10 minutes: removes runners without an active runner instance, and RUN-09's egress
  *   gateways of workspaces with none, after RUNNER_ORPHAN_GRACE_SECONDS (logs `runner_orphan_sweep`).
@@ -38,13 +39,24 @@ export interface RunnerJobDeps {
   metrics?: Pick<HttpMetrics, 'capacityRunningRunners' | 'capacityMaxRunningRunners'>
 }
 
-/** Deletes a deleted workspace's volume, then its own secrets and keys (idempotent: every step may run again). */
-export async function deleteWorkspaceVolume(deps: RunnerJobDeps, orgId: string, workspaceId: string, ctx: Pick<JobContext, 'db' | 'log'>): Promise<'deleted' | 'not_deleted'> {
+/**
+ * Deletes a deleted workspace's volume, then its own secrets and keys (idempotent: every step may run again).
+ * `deletedAt` is the deletion this is for; without it, any deletion.
+ */
+export async function deleteWorkspaceVolume(
+  deps: RunnerJobDeps,
+  orgId: string,
+  workspaceId: string,
+  ctx: Pick<JobContext, 'db' | 'log'>,
+  deletedAt?: string,
+): Promise<'deleted' | 'not_deleted' | 'deleted_later'> {
   const { provider } = deps.runners.require()
-  const ws = await ctx.db.withOrg(orgId, (tx) => tx.named('runners.volume_workspace')<{ state: string; volume_ref: string | null }>`select state, volume_ref from workspaces where id = ${workspaceId}`, { name: 'runners.volume_workspace' })
+  const ws = await ctx.db.withOrg(orgId, (tx) => tx.named('runners.volume_workspace')<{ state: string; volume_ref: string | null; deleted_at: Date | null }>`select state, volume_ref, deleted_at from workspaces where id = ${workspaceId}`, { name: 'runners.volume_workspace' })
   const row = ws[0]
-  // A workspace restored by an operator within the retention time keeps its volume.
+  // A workspace restored within the retention time (by an operator, or with its organisation) keeps its volume.
   if (!row || row.state !== 'deleted') return 'not_deleted'
+  // Restored and deleted again: its files are kept for the whole time after the last deletion.
+  if (deletedAt && row.deleted_at && row.deleted_at.getTime() !== Date.parse(deletedAt)) return 'deleted_later'
   if (row.volume_ref) await provider.deleteVolume(row.volume_ref)
   const removed = await deps.keys.deleteWorkspaceSecrets(orgId, workspaceId)
   await ctx.db.withOrg(
@@ -149,12 +161,13 @@ export function registerRunnerJobs(registry: JobRegistry, deps: RunnerJobDeps): 
   }
   if (!registry.has(VOLUME_DELETE_JOB)) {
     registry.register(VOLUME_DELETE_JOB, {
-      samplePayload: { workspace_id: SAMPLE_ID },
+      samplePayload: { workspace_id: SAMPLE_ID, deleted_at: '2026-01-01T00:00:00.000Z' },
       maxAttempts: 8,
       async handler(payload, ctx) {
         const workspaceId = typeof payload.workspace_id === 'string' ? payload.workspace_id : null
         if (!workspaceId || !ctx.orgId) throw new Error(`${VOLUME_DELETE_JOB} needs an organisation and payload.workspace_id`)
-        await deleteWorkspaceVolume(deps, ctx.orgId, workspaceId, ctx)
+        const deletedAt = typeof payload.deleted_at === 'string' ? payload.deleted_at : undefined
+        await deleteWorkspaceVolume(deps, ctx.orgId, workspaceId, ctx, deletedAt)
       },
     })
   }

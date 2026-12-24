@@ -54,8 +54,9 @@ this" for what you can no longer do. The address of a page your role cannot see 
 - **Delete organisation** (owners): type its URL name to confirm. Deleting needs a recent sign-in. If you signed in a
   while ago, the page asks you to sign in again and brings you back. For 7 days its owners can restore it with all its
   data: the email every owner gets links to `/o/<organisation>/settings/data#restore=<id>`, which shows only
-  **Restore organisation** (OPS-07). API tokens, Git connections and the subscription that the deletion ended are set
-  up again by an owner. After 7 days the data is deleted for good.
+  **Restore organisation** (OPS-07). API tokens, Git connections, single sign-on (its email domains, providers and the
+  rule that members must use it) and the subscription that the deletion ended are set up again by an owner; the page
+  says so. After 7 days the data is deleted for good.
 
 ## Data
 

@@ -1,6 +1,7 @@
 /**
  * "Restore organisation" (OPS-07 step 3), at `/o/<slug>/settings/data#restore=<orgId>` for an organisation the person
- * no longer sees because it was deleted (`restore-target.ts`). The page shows only that button; the server decides
+ * no longer sees because it was deleted (`restore-target.ts`). The page shows only that button, with the URL name the
+ * address holds (the name itself is the server's to tell) and what has to be set up again; the server decides
  * (owners, a sign-in within 5 minutes, before `hardDeleteAfter`):
  *
  * - restored: the session is read again and the person lands on the organisation's General page;
@@ -55,7 +56,9 @@ export default function RestoreOrgPage({ target }: { target: RestoreTarget }) {
     <PageColumn>
       <div className="flex flex-col gap-2" data-restore-org={target.orgId}>
         <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.privacy.restore.title')}</h1>
+        <p className="text-label-sm text-foreground/70">{t('web.privacy.restore.which', { slug: target.slug })}</p>
         <p className="text-label-sm text-foreground/70">{t('web.privacy.restore.description', { days: DELETION_GRACE_DAYS })}</p>
+        <p className="text-label-sm text-foreground/70">{t('web.privacy.restore.setUpAgain')}</p>
       </div>
       {problem && <RequestError problem={problem} />}
       <div>
