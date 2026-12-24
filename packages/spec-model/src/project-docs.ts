@@ -6,6 +6,7 @@
  * valid steering file: the three steering documents are `inclusion: always` (the desktop's foundation files, in every
  * agent turn), the four product documents `inclusion: manual` (read when a chat names them with `#name`).
  */
+import { plainHeading } from './plain-heading.ts';
 import { MAX_STEERING_FILE_BYTES } from './steering/front-matter.ts';
 import type { SteeringInclusion } from './steering/types.ts';
 import { renderTemplate } from './template-render.ts';
@@ -355,7 +356,7 @@ export function decisionFieldsOf(markdown: string): { status: string | null; dat
         section = null;
         continue;
       }
-      const plain = text.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
+      const plain = plainHeading(text);
       if (plain) status = plain.length > DECISION_STATUS_CHARS ? `${plain.slice(0, DECISION_STATUS_CHARS - 1)}…` : plain;
       section = null;
     } else if (DATE_HEADINGS.has(section) && date === null) {

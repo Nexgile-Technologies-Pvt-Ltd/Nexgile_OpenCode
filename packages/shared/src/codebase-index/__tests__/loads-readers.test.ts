@@ -374,6 +374,12 @@ describe('a notebook', () => {
     ])
   })
 
+  it('names a part with the whole name of a table, without the marks of its heading', () => {
+    const cell = (source: string) => ({ cell_type: 'markdown', metadata: {}, source: [source] })
+    const rules = rulesOf('load.ipynb', JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [cell('# Load `customer_orders` into **DWH_ORDERS**'), cell('## _Then_ the rest')] }))
+    expect(said(rules).filter(l => l.startsWith('## ') && l.includes('notebook'))).toEqual(['## Load customer_orders into DWH_ORDERS (notebook "load")', '## Then the rest (notebook "load")'])
+  })
+
   it('reads the older format and a file in one line', () => {
     const old = rulesOf('weekly.ipynb', OLD_NOTEBOOK)
     expect(said(old).filter(Boolean)).toEqual([

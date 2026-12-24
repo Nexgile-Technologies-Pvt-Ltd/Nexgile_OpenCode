@@ -19,6 +19,9 @@ The index landed with M1; the query, the API and the MCP tool with M2; the searc
 The document's title (an H1 that opens it) is not part of a heading path: it is the result's title. Front matter and
 fenced code are indexed as text. HTML comments (`<!-- … -->`) are not.
 
+A heading path has the headings' words without Markdown's marks. A name in it stays whole, with or without code marks:
+`TENANT_USAGE_EXPORT`, `customer_orders`.
+
 Not searched:
 
 - old versions of a document (SPC-06), and text that exists only in a pending suggestion (SPC-02's Markdown leaves

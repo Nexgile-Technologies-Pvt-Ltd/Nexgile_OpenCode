@@ -93,6 +93,8 @@ function usedIn(lines: readonly Line[], sql: boolean): { used: Used[]; queries: 
 }
 
 const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/
+/** Emphasis and code marks; the underscores inside a name (`customer_orders`) are part of it. */
+const MARKS_RE = /[*`]|(?<![\p{L}\p{N}_])_+|_+(?![\p{L}\p{N}_])/gu
 
 export function readNotebook(text: string, file: string): RulesRead {
   const root = readJson(text, NOT_READ)
@@ -115,7 +117,7 @@ export function readNotebook(text: string, file: string): RulesRead {
     const prose = type !== 'code' || magic === 'md' || magic === 'markdown'
     const level = fieldOf(cell, 'level')
     const heading = prose ? (type === 'heading' && level ? lines[0]?.text : lines.map(l => HEADING_RE.exec(l.text)?.[2]).find(Boolean)) : undefined
-    if (i === 0 || heading) start(heading ? nameLine(heading.replace(/[*_`]/g, '')) || title : title, cell.line)
+    if (i === 0 || heading) start(heading ? nameLine(heading.replace(MARKS_RE, '')) || title : title, cell.line)
     if (lines.every(l => l.text.trim() === '')) return
     if (prose) {
       writer.add(`Cell ${i + 1}, text:`, cell.line)

@@ -18,6 +18,7 @@ import { englishRequirementHeading } from './ears-languages.ts';
 import { parseFeatureRules } from './feature-rules.ts';
 import { headingOf, specLines } from './grammar/spec/lines.ts';
 import { parseBugfix, parseRequirements } from './grammar/spec/requirements.ts';
+import { plainHeading } from './plain-heading.ts';
 import { normalizeCriterionId, parseStableRequirementId } from './requirement-ids.ts';
 
 export type SourceAnchorKind = 'criterion' | 'requirement' | 'heading';
@@ -70,8 +71,8 @@ function slugOf(text: string): string {
     .replace(/ /g, '-');
 }
 
-/** A heading's text without its emphasis and code marks. */
-const plainHeading = (text: string) => text.replace(/[*_`]{1,3}(?=\S)|(?<=\S)[*_`]{1,3}/g, '').replace(/\s+/g, ' ').trim();
+/** A heading's text without any of the marks, the underscores of a name included: what an anchor's slug has always been made of. */
+const withoutMarks = (text: string) => text.replace(/[*_`]{1,3}(?=\S)|(?<=\S)[*_`]{1,3}/g, '').replace(/\s+/g, ' ').trim();
 
 const cut = (text: string) => Array.from(text).slice(0, SOURCE_ANCHOR_TEXT_MAX_CHARS).join('');
 
@@ -119,7 +120,7 @@ export function sourceAnchorsOf(markdown: string, kind: string): SourceAnchor[] 
     const heading = headingOf(line);
     if (!heading) continue;
     const text = plainHeading(heading.text);
-    const base = slugOf(text);
+    const base = slugOf(withoutMarks(heading.text));
     if (!base) continue;
     let slug = base;
     while (slugs.has(slug)) {
@@ -155,7 +156,7 @@ export function resolveSourceAnchor(written: string, anchors: readonly SourceAnc
   const heading = /^requirement[\s-]+(\d+|req-[a-z0-9-]+-\d+)(?![\w.])/i.exec(named) ?? /^#?(req-[a-z0-9-]*?-\d{1,6})(?![\w.])/i.exec(text);
   const requirement = heading ? byId(heading[1]!.toUpperCase()) : null;
   if (requirement) return requirement;
-  const bare = plainHeading(text.replace(/^#+\s*/, ''));
+  const bare = withoutMarks(text.replace(/^#+\s*/, ''));
   return byId(text.toLowerCase()) ?? byId(`#${bare.toLowerCase()}`) ?? byId(`#${slugOf(bare)}`) ?? null;
 }
 

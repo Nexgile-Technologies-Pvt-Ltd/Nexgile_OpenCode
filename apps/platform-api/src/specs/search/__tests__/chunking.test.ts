@@ -94,6 +94,8 @@ describe('a comment and a work item', () => {
 describe('helpers', () => {
   test('heading words without markup; the hash covers path, anchor and text', () => {
     expect(headingText('**Requirement 2**: `Lockout` [policy](x.md) ##')).toBe('Requirement 2: Lockout policy ##')
+    // the name of a job, a table or a setting stays one word
+    expect(headingText('Chain 1: `TENANT_USAGE_EXPORT` to COST_REPORT_MAIL')).toBe('Chain 1: TENANT_USAGE_EXPORT to COST_REPORT_MAIL')
     expect(hashChunk('a', { block: 1 }, 't')).not.toBe(hashChunk('a', { block: 2 }, 't'))
     expect(hashChunk('a', { x: 1, y: 2 }, 't')).toBe(hashChunk('a', { y: 2, x: 1 }, 't'))
   })

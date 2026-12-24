@@ -20,6 +20,7 @@
 import { createHash } from 'node:crypto'
 import { COMMENT_MENTION } from '@nexgile/platform-client'
 import { splitSpecBlocks, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { plainHeading } from '@nexgile/spec-model/plain-heading'
 import { breakTags as withBreaks } from '../../text-search/breaks.ts'
 
 /** At most this many characters in a document chunk. */
@@ -52,13 +53,9 @@ export function cleanSearchText(text: string): string {
   return text.replace(PRIVATE_MARKS, '')
 }
 
-/** A heading's words: no `#`, emphasis, code ticks or link targets. */
+/** A heading's words: no `#`, emphasis, code ticks or link targets. A name such as `TENANT_USAGE` stays whole. */
 export function headingText(raw: string): string {
-  return cleanSearchText(raw)
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/[*_`~]+/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
+  return plainHeading(cleanSearchText(raw))
 }
 
 export function hashChunk(headingPath: string | null, anchor: ChunkAnchor, text: string): string {
