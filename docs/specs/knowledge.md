@@ -1253,6 +1253,7 @@ are looked at, by words and by meaning.
 | `"a phrase"` in quotes | By words only, exactly as written |
 | `refund -deposit` | By words only, without passages that have the excluded word |
 | Only codes or numbers, such as `ERR-4711` | By words only |
+| A number of thousands, such as `1,200` | However it is written: `1200`, `1,200`, `1.200`, `1 200` or `1'200`, in quotes too |
 
 **Very many files.** Up to 10,000 passages (some 500 long files), every passage with your words is compared. Where you may
 read more, the search looks at the 10,000 most promising ones: those with the rarest words of your question, and those near

@@ -74,6 +74,8 @@ What a person types is read in two parts: the filters, then the words.
   is a phrase; `or` between words gives alternatives; `-email` leaves out chunks with the word, in any of its forms. Every character is
   text: nothing typed is ever a syntax error. A query with no word to search for (only stop words such as "the and of",
   punctuation, emoji, or only excluded words) finds nothing, without searching.
+- **A number of thousands** is found however it is written: `1200`, `1,200`, `1.200`, `"1 200"` and `1'200` find the same
+  passages, also inside a phrase. The question asks for each way (`text-search/numbers.ts`); the index stays as it is.
 - **Filters** are whole words `key:value` outside quotes. A key repeated gives alternatives (`status:ready
   status:blocked`); different keys all apply. An unknown key or value stays a word.
 

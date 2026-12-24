@@ -99,4 +99,31 @@ describe('knowledge_search (SAG-02)', () => {
     const [stored] = await t.admin`select text from knowledge_chunks where file_id = ${fileId}`
     expect(stored.text).toContain('<\u001FDatePicker>')
   })
+
+  test('a number of thousands is found however the question and the file write it', async () => {
+    const owner = f.people.owner.userId
+    const file = async (name: string, text: string) => {
+      const [row] = await t.admin`
+        insert into knowledge_files (id, org_id, project_id, name, kind, current_version, status, created_by)
+        values (gen_random_uuid(), ${f.orgA.id}, ${f.project.id}, ${name}, 'note', 1, 'ready', ${owner}) returning id`
+      const fileId = row.id as string
+      await t.db.withOrg(f.orgA.id, (tx) => replaceChunks(tx, { fileId, version: 1, projectId: f.project.id, chunks: [{ ordinal: 0, headingPath: [], headingText: '', text }] }), { userId: owner })
+      return name
+    }
+    const same = [
+      await file('plain.md', 'The gateway takes at most 1200 calls a second.'),
+      await file('comma.md', 'The gateway takes at most 1,200 calls a second.'),
+      await file('point.md', 'The gateway takes at most 1.200 calls a second.'),
+      await file('space.md', 'The gateway takes at most 1 200 calls a second.'),
+    ].sort()
+    await file('other.md', 'The gateway takes at most 12000 calls, 1 of them in 200 seconds.')
+    const retriever = createPgKnowledgeRetriever()
+    const editor = f.people.editor.userId
+    const find = async (query: string, match?: 'any') =>
+      [...new Set((await t.db.withOrg(f.orgA.id, (tx) => retriever.search(tx, { projectId: f.project.id, viewerId: editor, query, limit: 20, ...(match ? { match } : {}) }), { userId: editor })).map((h) => h.name))].sort()
+    for (const q of ['1200', '1,200', '1.200', "1'200", 'gateway 1,200 calls', '"at most 1200 calls"', '"at most 1,200 calls"', '"1 200 calls"']) expect([q, await find(q)]).toEqual([q, same])
+    // any of the words: the parts of `1,200` alone may find more, never less
+    for (const q of ['1200', '1,200', '1.200']) expect([q, (await find(q, 'any')).filter((name) => same.includes(name))]).toEqual([q, same])
+    expect(await find('12,000')).toEqual(['other.md'])
+  })
 })

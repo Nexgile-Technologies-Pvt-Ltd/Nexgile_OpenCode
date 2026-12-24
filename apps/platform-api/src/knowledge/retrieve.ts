@@ -61,6 +61,7 @@ import { stateMarksOf } from './states/read.ts'
 import { trustOf } from './trust/read.ts'
 import { validityMarksOf } from './validity/store.ts'
 import { hasWithdrawn, withdrawnOf } from './withdrawals/store.ts'
+import { numberMarks } from '../text-search/numbers.ts'
 import { anyWordQueries, questionQueries, type QuestionQueries } from '../text-search/store.ts'
 import { anyRun, plainWords, readQuestion } from '../text-search/words.ts'
 import { readingReportsOf } from './report-store.ts'
@@ -247,7 +248,7 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
     const { meaning } = options
     // the model reads the question while PostgreSQL looks for its words
     const asked = meaning?.enabled(tx.orgId) && asksForMeaning(query, any ? 'any' : 'all') && (await meaning.questions.ready(tx)) ? meaning.questions.read(query) : null
-    const questions = any ? await anyWordQueries(tx, breakTags(plainWords(query) ?? query), anyRun(query)) : await questionQueries(tx, readQuestion(query), { asWritten: false })
+    const questions = any ? await anyWordQueries(tx, breakTags(`${plainWords(query) ?? query} ${numberMarks(query).join(' ')}`), anyRun(query)) : await questionQueries(tx, readQuestion(query), { asWritten: false })
     const languages = options.languages?.(tx.orgId) ?? true
     const has: Record<SetAside, boolean> = { replaced: await hasReplaced(tx, scopes), withdrawn: await hasWithdrawn(tx, scopes) }
 

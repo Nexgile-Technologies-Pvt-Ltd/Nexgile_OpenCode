@@ -15,10 +15,12 @@
  * excluded is kept apart, since a text of one language read by another's rules would let an excluded word through.
  * A run that is typed is cut where Japanese changes its script ("請求書の保存期間" asks for 請求書 and 保存期間; the
  * particles between them are dropped), and more than four Han characters in a row into the two-character words most
- * Chinese and Japanese terms are made of; in quotes a run is asked for as it is.
+ * Chinese and Japanese terms are made of; in quotes a run is asked for as it is. A number of thousands is asked for in
+ * each way it is written (`numbers.ts`), as alternatives like those of an `or`.
  */
 
 import { breakAngles, breakTags } from './breaks.ts'
+import { foldNumbers, numberMarks, numberWays, type NumberWays } from './numbers.ts'
 
 /** Characters of the scripts written without spaces; the Japanese long vowel mark belongs to its word. */
 const RUN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}ー]+/gu
@@ -150,16 +152,21 @@ export function readQuestion(typed: string): Question {
   const marks: Question['marks'] = { words: [], runs: [] }
   let words: string[] = []
   let runs: string[] = []
+  /** The words again with each number in one of the ways it is written; null while there is no number of thousands. */
+  let ways: Record<keyof NumberWays, string[]> | null = null
   let group: QuestionGroup = { words: '', not: [], runs: null, not_runs: [] }
   const close = () => {
-    group.words = words.join(' ')
     group.runs = runs.length > 0 ? runs.join(' & ') : null
-    if (group.words || group.runs || group.not.length > 0 || group.not_runs.length > 0) groups.push(group)
-    // a text stored before paths were broken holds `src/UserHandler.h` as one word
-    const asOne = breakAngles(group.words)
-    if (asOne !== group.words) groups.push({ ...group, words: asOne })
+    for (const asked of ways ? [ways.plain, ways.apart, ways.point] : [words]) {
+      group.words = asked.join(' ')
+      if (group.words || group.runs || group.not.length > 0 || group.not_runs.length > 0) groups.push({ ...group })
+      // a text stored before paths were broken holds `src/UserHandler.h` as one word
+      const asOne = breakAngles(group.words)
+      if (asOne !== group.words) groups.push({ ...group, words: asOne })
+    }
     words = []
     runs = []
+    ways = null
     group = { words: '', not: [], runs: null, not_runs: [] }
   }
   for (const m of text.matchAll(TERM)) {
@@ -182,8 +189,17 @@ export function readQuestion(typed: string): Question {
       continue
     }
     if (hasWords) {
-      words.push(phrase ? `"${plain}"` : plain)
-      marks.words.push(...(plain.match(/[\p{L}\p{N}]+/gu) ?? []))
+      const word = phrase ? `"${plain}"` : plain
+      const inWays = numberWays(plain)
+      if (inWays && !ways) ways = { plain: [...words], apart: [...words], point: [...words] }
+      if (ways) {
+        // in quotes the parser's two words of `1,200` stand beside each other
+        ways.plain.push(inWays ? (phrase ? `"${inWays.plain}"` : inWays.plain) : word)
+        ways.apart.push(inWays ? `"${inWays.apart}"` : word)
+        ways.point.push(inWays ? (phrase ? `"${inWays.point}"` : inWays.point) : word)
+      }
+      words.push(word)
+      marks.words.push(...(foldNumbers(plain).match(/[\p{L}\p{N}]+/gu) ?? []), ...numberMarks(plain))
     }
     runs.push(...terms.map(termQuery))
     marks.runs.push(...terms)
