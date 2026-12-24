@@ -19,7 +19,7 @@ export interface VisibleRepository {
   id: string
   fullName: string
   provider: SpecsRepositoryProvider
-  /** The repository was removed from the organisation's GitHub App installation (or the installation was). */
+  /** The repository was removed from the organisation's GitHub App installation or its connection of another Git host (or that was). */
   removed: boolean
   /** The project it was found through, and that project's connection to it (`spec_project_repositories.id`). */
   projectId: string

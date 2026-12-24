@@ -277,6 +277,9 @@ describe('get_code_index_status', () => {
     expect(removed.structuredContent.repositories.find((r: { repositoryId: string }) => r.repositoryId === gone.id)).toMatchObject({ removed: true, state: 'not_indexed' })
     expect(textOf(removed)).toContain(`- \`${gone.fullName}\`: removed from the organisation's GitHub App installation`)
     expect(removed.structuredContent.ready).toBe(false)
+    // of another host, the agent does not send an admin to the GitHub App
+    await w.t.admin`update repositories set provider = 'gitlab' where id = ${gone.id}`
+    expect(textOf(await statusOf(f.people.editor, indexed.key))).toContain(`- \`${gone.fullName}\`: removed from the organisation's GitLab connection, so it is not read: an organisation admin reconnects it, or a project admin takes it off the project`)
     await w.t.admin`delete from spec_project_repositories where git_repository_id = ${gone.id}`
 
     // a running workspace: its runner is asked and its answer kept; when it does not answer, the kept status (cached)

@@ -55,7 +55,8 @@ The agent reads the code through the code index of the project's agent workspace
 - **No repository is connected to the project.** It says so and that a project admin connects one in the project's
   settings (**Settings**, **Repositories**), with a link to that page.
 - **A connected repository is not indexed yet.** It names each repository that is still indexing, not indexed, failed
-  or was removed from the organisation's GitHub App installation, and stops. A repository connected after the project's
+  or was removed from the organisation's GitHub App installation or its connection of another Git host, and stops. One that
+  is gone for good is taken off the project under **Settings**, **Repositories**. A repository connected after the project's
   agent workspace was made is checked out at the project's next chat answer or agent job, then indexed.
 - **The code index is switched off** for the organisation (`specs.code_index`): no repository counts as ready.
 

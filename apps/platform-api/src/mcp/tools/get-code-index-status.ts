@@ -37,6 +37,7 @@ import { freshReadingRows, openingStep, readingRows, type KeptReading } from '..
 import { freshIndexRows } from '../../code-index/status.ts'
 import { answeredLeftOut, indexRows, workspaceState, type IndexRow, type KeptStatus } from '../../code-index/store.ts'
 import { opensOnDemand, readingSplit } from '../../specs/agent-jobs/project-repositories.ts'
+import { HOST_NAMES } from '../../specs/repo-sync/host-error-types.ts'
 import { agentTurnOf } from '../agent-turn.ts'
 import { defineSpecsTool } from './define.ts'
 import { codeSpan } from './code-span.ts'
@@ -125,10 +126,16 @@ const part = (r: CodeIndexStatusRepository) => ({ files: r.filesIndexed, total: 
 
 const sentence = (text: string) => (text ? ` ${text}` : '')
 
+/** Where a repository is no longer: people look for a GitLab one among the GitLab connections, not in the GitHub App. */
+function removedFrom(provider: CodeIndexStatusRepository['provider']): string {
+  const host = (HOST_NAMES as Partial<Record<string, string>>)[provider]
+  return provider === 'github' ? "removed from the organisation's GitHub App installation" : `removed from the organisation's ${host ?? 'Git'} connection`
+}
+
 /** One repository's line of the text answer. */
 function repositoryLine(r: CodeIndexStatusRepository): string {
   const name = codeSpan(r.fullName)
-  if (r.removed) return `- ${name}: removed from the organisation's GitHub App installation, so it is not read: an organisation admin reconnects it.`
+  if (r.removed) return `- ${name}: ${removedFrom(r.provider)}, so it is not read: an organisation admin reconnects it, or a project admin takes it off the project (project settings, Repositories).`
   if (r.onDemand) {
     switch (r.state) {
       case 'ready':
