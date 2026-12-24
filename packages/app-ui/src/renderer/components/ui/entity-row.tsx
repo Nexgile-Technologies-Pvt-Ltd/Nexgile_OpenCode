@@ -367,7 +367,7 @@ export function EntityRow({
             : "hover:bg-fill-hover",
           indentLevels > 0 && "pl-[calc(var(--gutter)+var(--row-indent))]",
           // Touch: the always-visible actions button sits at the right edge (its 36px box + 6px inset)
-          hasMoreButton && useCompactMenu && "pr-11",
+          hasMoreButton && (useCompactMenu ? "pr-11" : "@max-mobile/shell:pr-11"),
           (buttonProps as Record<string, unknown>)?.className as string | undefined,
         )}
         onMouseDown={wrappedOnMouseDown}
@@ -402,6 +402,8 @@ export function EntityRow({
                 className={cn(
                   "shrink-0 ml-auto pl-2 flex items-center text-label-sm text-tertiary tabular-nums whitespace-nowrap",
                   // The actions button replaces the meta on hover/focus (desktop) — never overlaps it
+                  // (on a phone the button has a place of its own beside it)
+                  hasMoreButton && !useCompactMenu && "@max-mobile/shell:visible!",
                   hasMoreButton && !useCompactMenu && (anyMenuOpen ? "invisible" : "group-hover:invisible group-focus-within:invisible"),
                 )}
               >
@@ -478,7 +480,8 @@ export function EntityRow({
       {overlay}
 
       {/* Actions button — a named sibling of the row button. Desktop: revealed on hover/focus or while its
-          menu is open, in the trailing meta's place. Compact (touch): always visible at the right edge. */}
+          menu is open, in the trailing meta's place. Compact (touch): always visible at the right edge, also for
+          a list without a drawer of its own (`compactMenu`), whose button opens the same menu as on desktop. */}
       {hasMoreButton && (
         <div
           data-touch-reveal="true"
@@ -486,7 +489,9 @@ export function EntityRow({
             "absolute z-10 flex items-center",
             // Either way the glyph lands 16px from the panel edge, on the gutter: 24px desktop button at 12px,
             // 36px touch button at 6px.
-            useCompactMenu ? "right-1.5 top-1/2 -translate-y-1/2" : "right-3 top-1.5",
+            useCompactMenu
+              ? "right-1.5 top-1/2 -translate-y-1/2"
+              : "right-3 top-1.5 @max-mobile/shell:right-1.5 @max-mobile/shell:top-1/2 @max-mobile/shell:-translate-y-1/2 @max-mobile/shell:pointer-events-auto",
             anyMenuOpen || useCompactMenu
               ? "opacity-100"
               : "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto",
@@ -515,7 +520,7 @@ export function EntityRow({
                   tabIndex={-1}
                   aria-hidden="true"
                   aria-label={moreLabel}
-                  className="inline-grid place-items-center size-6 rounded-sm text-secondary hover:bg-fill-pressed hover:text-foreground data-[state=open]:bg-fill-pressed data-[state=open]:text-foreground"
+                  className="inline-grid place-items-center size-6 @max-mobile/shell:size-9 rounded-sm text-secondary hover:bg-fill-pressed hover:text-foreground data-[state=open]:bg-fill-pressed data-[state=open]:text-foreground"
                 >
                   <MoreHorizontal className="size-4" />
                 </button>

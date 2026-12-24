@@ -2,7 +2,7 @@ import * as React from 'react'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Check, ChevronRight, CirclePause, CirclePlay, GitBranch, Play, Repeat, Search, Square, UserCheck, Workflow, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronRight, CirclePause, CirclePlay, GitBranch, Play, Repeat, Search, Square, UserCheck, Workflow, X } from 'lucide-react'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
@@ -128,10 +128,10 @@ export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; 
         </div>
       </PanelHeaderRow>
 
-      <div className="flex min-h-0 flex-1 gap-4 px-gutter py-4">
-        {/* Workflows, their runs, and recipes. The box scrolls, so it cuts what stands past its edge:
-            the inner margin keeps the shadow of a button at the right edge whole. */}
-        <div className="-m-1 flex w-82 shrink-0 flex-col gap-4 overflow-y-auto p-1" aria-label={t('workflows.title')} role="region">
+      <WorkflowPanes
+        runOpen={selected !== null}
+        onBack={() => navigate(routes.view.workflows())}
+        list={<>
           {workflows.length === 0 && (
             <p className="text-center text-label text-tertiary only:pane-empty">{query.trim() ? t('workflows.noMatches') : t('workflows.noWorkflows')}</p>
           )}
@@ -178,24 +178,55 @@ export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; 
               ))}
             </section>
           )}
-        </div>
+        </>}
+        run={detail ? (
+          <RunDetail
+            run={detail}
+            onPause={() => act(() => window.electronAPI.pauseTask(activeWorkspaceId!, detail.slug, detail.runId))}
+            onResume={() => act(() => window.electronAPI.resumeTask(activeWorkspaceId!, detail.slug, detail.runId))}
+            onStop={() => act(() => window.electronAPI.stopTask(activeWorkspaceId!, detail.slug, detail.runId))}
+            onDecide={(nodeId, decision) =>
+              act(() => window.electronAPI.decideWorkflowApproval(activeWorkspaceId!, detail.slug, detail.runId, nodeId, decision))
+            }
+            onOpenSession={(sessionId) => navigate(routes.view.allSessions(sessionId))}
+          />
+        ) : (
+          <div className="flex h-full items-center justify-center p-6 text-label text-tertiary">{t('workflows.selectRun')}</div>
+        )}
+      />
+    </div>
+  )
+}
 
+/**
+ * The workflows and the selected run side by side. Where there is no room for both (a phone, or the page beside an open
+ * editor) one of them has the whole width: the list, and an opened run with a way back to it.
+ */
+export function WorkflowPanes({ runOpen, onBack, list, run }: { runOpen: boolean; onBack: () => void; list: React.ReactNode; run: React.ReactNode }) {
+  const { t } = useTranslation()
+  return (
+    <div className="@container/workflows min-h-0 flex-1">
+      <div className="flex h-full gap-4 px-gutter py-4">
+        {/* Workflows, their runs, and recipes. The box scrolls, so it cuts what stands past its edge:
+            the inner margin keeps the shadow of a button at the right edge whole. */}
+        <div
+          className={cn('-m-1 flex w-82 shrink-0 flex-col gap-4 overflow-y-auto p-1 @max-2xl/workflows:flex-1 @max-2xl/workflows:shrink', runOpen && '@max-2xl/workflows:hidden')}
+          aria-label={t('workflows.title')}
+          role="region"
+        >
+          {list}
+        </div>
         {/* The selected run's step tree */}
-        <div className="flex min-w-0 flex-1 flex-col overflow-y-auto rounded-md border border-subtle">
-          {detail ? (
-            <RunDetail
-              run={detail}
-              onPause={() => act(() => window.electronAPI.pauseTask(activeWorkspaceId!, detail.slug, detail.runId))}
-              onResume={() => act(() => window.electronAPI.resumeTask(activeWorkspaceId!, detail.slug, detail.runId))}
-              onStop={() => act(() => window.electronAPI.stopTask(activeWorkspaceId!, detail.slug, detail.runId))}
-              onDecide={(nodeId, decision) =>
-                act(() => window.electronAPI.decideWorkflowApproval(activeWorkspaceId!, detail.slug, detail.runId, nodeId, decision))
-              }
-              onOpenSession={(sessionId) => navigate(routes.view.allSessions(sessionId))}
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center p-6 text-label text-tertiary">{t('workflows.selectRun')}</div>
+        <div className={cn('flex min-w-0 flex-1 flex-col overflow-y-auto rounded-md border border-subtle', !runOpen && '@max-2xl/workflows:hidden')}>
+          {runOpen && (
+            <div className="px-2 pt-2 @2xl/workflows:hidden">
+              <Button type="button" variant="ghost" size="sm" onClick={onBack}>
+                <ArrowLeft className="size-3.5" aria-hidden="true" />
+                {t('workflows.title')}
+              </Button>
+            </div>
           )}
+          {run}
         </div>
       </div>
     </div>
