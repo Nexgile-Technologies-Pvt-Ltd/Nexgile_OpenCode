@@ -503,7 +503,7 @@ if (orgPolicyFile) {
 // 7. The engine, loaded only now so CONFIG_DIR is the runner's.
 const [
   { bootstrapServer },
-  { SessionManager, setSessionPlatform, setSessionRuntimeHooks, setTurnTimeLimit },
+  { SessionManager, setSessionPlatform, setSessionRuntimeHooks, setTurnTimeLimit, watchIdleAgents },
   { initModelRefreshService, setFetcherPlatform, getModelRefreshService },
   { setSearchPlatform, setImageProcessor },
   { getCredentialManager },
@@ -1393,6 +1393,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     // ACC-5: a turn on Nexgile's own model is the platform's usage
     usage.connectionKindOf = (sessionId) => (sessionManager.sessions.get(sessionId)?.llmConnection === HOSTED_RUNNER_CONNECTION_SLUG ? 'platform' : 'byok')
     await sessionManager.initialize()
+    watchIdleAgents(sessionManager)
     runnerState.sessionManagerReady = true
   },
   cleanupSessionManager: async (sessionManager) => {

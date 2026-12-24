@@ -124,6 +124,15 @@ starts no new chat, thread or upload until less than 90% is used. Chats that are
 what takes the room, or look in the terminal (`du -sh /data/* | sort -h`), and delete it: build output and the caches of
 package managers are often the largest. For more room for good, make a new workspace with a larger size.
 
+## When the memory gets short
+
+A chat keeps its agent, and its tool servers, ready for your next message: 150 to 200 MB for each. When the workspace's
+memory gets short, the chats that nobody has used the longest give theirs back, and start again by themselves with their
+next message, with the whole conversation. A tool server that keeps something in its own memory begins afresh then, and
+so do commands you allowed for one chat only. A chat that works, waits with a message or has a command in the background
+is left alone. When work needs more than there is all the same, the system ends a process, and the chat says so: do less
+at the same time, or make a workspace with a larger size.
+
 ## Mentioning a file, a skill or a source
 
 Type `@` in the message box and go on typing: the menu lists the skills and sources of that name, and the files and

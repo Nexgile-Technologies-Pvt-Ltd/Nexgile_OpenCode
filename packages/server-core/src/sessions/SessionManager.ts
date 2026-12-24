@@ -66,6 +66,7 @@ import * as decisionLayer from './session-manager/decision-layer'
 import * as autoModel from './session-manager/auto-model'
 import * as miniCompletion from './session-manager/mini-completion'
 import * as reactions from './session-manager/reactions'
+import * as idleAgents from './session-manager/idle-agents'
 import * as automations from './session-manager/automations'
 import * as tasks from './session-manager/tasks'
 import * as browserClients from './session-manager/browser-clients'
@@ -890,6 +891,11 @@ export class SessionManager implements ISessionManager {
 
   disposeManagedAgentRuntime(managed: ManagedSession, reason: string): Promise<void> {
     return agentRuntime.disposeManagedAgentRuntime.call(this, managed, reason)
+  }
+
+  /** Ends the processes of idle chats when the runner's memory gets short (idle-agents.ts). */
+  releaseIdleAgents(options: idleAgents.ReleaseIdleAgentsOptions): Promise<string[]> {
+    return idleAgents.releaseIdleAgents.call(this, options)
   }
 
   tryRefreshAgentRuntime(managed: ManagedSession, reason: string): Promise<void> {

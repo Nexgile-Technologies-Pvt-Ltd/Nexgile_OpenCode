@@ -1,0 +1,84 @@
+/**
+ * When the runner's memory gets short, chats that nobody works in end their agent's process, the longest idle first,
+ * and one that works never does (idle-agents.ts): the kernel used to end the agent that was working instead.
+ */
+import { describe, expect, it } from 'bun:test'
+import { SessionManager, createManagedSession } from './SessionManager.ts'
+import { AGENT_SETTLE_MS, agentIsIdle, ROOM_FOR_TURN_MB, watchIdleAgents } from './session-manager/idle-agents.ts'
+
+const WORKSPACE = { id: 'ws-idle', name: 'Idle', rootPath: '/tmp/ws-idle', createdAt: 1 }
+const NOW = 1_800_000_000_000
+
+function manager(chats: Record<string, { idleMin: number; working?: boolean; background?: 'running' | 'completed'; queued?: boolean; agent?: boolean }>) {
+  const sm = new SessionManager()
+  const ended: string[] = []
+  for (const [id, chat] of Object.entries(chats)) {
+    const managed = createManagedSession({ id, name: id }, WORKSPACE as never, { messagesLoaded: true })
+    managed.lastMessageAt = NOW - chat.idleMin * 60_000
+    managed.isProcessing = !!chat.working
+    if (chat.agent !== false) managed.agent = { isProcessing: () => !!chat.working, dispose: () => { ended.push(id) } } as never
+    if (chat.background) managed.backgroundTaskRegistry.set('t1', { status: chat.background } as never)
+    if (chat.queued) managed.messageQueue.push({ message: 'and then?' } as never)
+    sm.sessions.set(id, managed)
+  }
+  return { sm, ended }
+}
+
+describe('releaseIdleAgents', () => {
+  it('ends the chats that are idle the longest, as many as the memory needs', async () => {
+    const { sm, ended } = manager({ newest: { idleMin: 1 }, oldest: { idleMin: 90 }, middle: { idleMin: 30 } })
+    // 260 MB are missing: two chats of 150 MB
+    expect(await sm.releaseIdleAgents({ roomMb: 400, freeMb: () => 140, now: NOW })).toEqual(['oldest', 'middle'])
+    expect(ended).toEqual(['oldest', 'middle'])
+    expect(sm.sessions.get('oldest')!.agent).toBeNull()
+    expect(sm.sessions.get('newest')!.agent).not.toBeNull()
+  })
+
+  it('never ends a chat that works, waits with a message, has work in the background or asks for the room', async () => {
+    const { sm, ended } = manager({
+      working: { idleMin: 90, working: true },
+      queued: { idleMin: 90, queued: true },
+      background: { idleMin: 90, background: 'running' },
+      asking: { idleMin: 90 },
+      asleep: { idleMin: 90, agent: false },
+      done: { idleMin: 5, background: 'completed' },
+    })
+    expect(await sm.releaseIdleAgents({ roomMb: 2_000, keep: 'asking', freeMb: () => 0, now: NOW })).toEqual(['done'])
+    expect(ended).toEqual(['done'])
+  })
+
+  it('ends nothing while there is room, and nothing on a machine whose limit is not known', async () => {
+    const { sm, ended } = manager({ idle: { idleMin: 90 } })
+    expect(await sm.releaseIdleAgents({ roomMb: 400, freeMb: () => 400, now: NOW })).toEqual([])
+    expect(await sm.releaseIdleAgents({ roomMb: 400, freeMb: () => null, now: NOW })).toEqual([])
+    expect(ended).toEqual([])
+  })
+
+  it('leaves a chat its process for some seconds after the answer', () => {
+    const { sm } = manager({ idle: { idleMin: 10 } })
+    const managed = sm.sessions.get('idle')!
+    managed.messages.push({ id: 'a', role: 'assistant', content: 'Done.', timestamp: NOW - 1_000 } as never)
+    expect(agentIsIdle(managed, NOW)).toBe(false)
+    expect(agentIsIdle(managed, NOW + AGENT_SETTLE_MS)).toBe(true)
+  })
+
+  it('is asked for room before a chat gets its agent', async () => {
+    const { sm } = manager({ starting: { idleMin: 0, agent: false } })
+    const asked: unknown[] = []
+    sm.releaseIdleAgents = async options => { asked.push(options); throw new Error('asked') }
+    await expect(sm.getOrCreateAgent(sm.sessions.get('starting')!)).rejects.toThrow('asked')
+    expect(asked).toEqual([{ roomMb: ROOM_FOR_TURN_MB, keep: 'starting' }])
+  })
+
+  it('looks again and again while the runner works, one look at a time', async () => {
+    let looks = 0
+    let open = () => {}
+    const stop = watchIdleAgents({ releaseIdleAgents: () => { looks++; return new Promise(resolve => { open = () => resolve([]) }) } }, 5)
+    await Bun.sleep(40)
+    expect(looks).toBe(1)
+    open()
+    await Bun.sleep(40)
+    expect(looks).toBeGreaterThan(1)
+    stop()
+  })
+})

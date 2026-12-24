@@ -1989,6 +1989,9 @@ The network bridge each `limited` sandbox runs first shares that cap, so the run
 while a bomb in another sandbox held the cap, and the idle command behind it ended too (#474). The runner logs
 `runner.sandbox_bridge` once with the runtime it found; without Node.js the bridge stays on Bun, a warning in
 development and an error in `staging` and `production`.
+When the cgroup has less than 400 MB left as a turn starts, or less than 200 MB at any time (a look every 5 s), the
+agents of idle chats are ended, the longest idle first (`watchIdleAgents` and `releaseIdleAgents` in server-core's
+`session-manager/idle-agents.ts`): without it the kernel's OOM killer picked the agent that was working.
 A checkout without the file gets the same chain inline (`prlimit`, `nice`,
 `sh`). At start the runner logs `runner.process_limits` once: the PID limit and where it was read
 (`pidsLimitFromHost` when the host set it), the caps, how

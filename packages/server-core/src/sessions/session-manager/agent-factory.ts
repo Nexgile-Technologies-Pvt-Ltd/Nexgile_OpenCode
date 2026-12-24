@@ -9,6 +9,7 @@ import { runSlashCommandForAgent } from './slash-command-files'
 import { runSecurityScanForAgent } from './security-scan-tool'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { createGoalHandler } from './editor-commands'
+import { ROOM_FOR_TURN_MB } from './idle-agents'
 import { BACKGROUND_SUBAGENT_REFUSAL, EXPLORE_MODE_SLUG, getModeBySlug, isPlanningModeSlug } from '@nexgile/shared/modes'
 import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
 import { resolveMemoryPolicyForSession, formatMemoryForAgent } from '@nexgile/shared/memory'
@@ -112,6 +113,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
   // the agent was created. May null out `managed.agent` if the in-place
   // refresh fails, in which case the create branch below rebuilds it.
   await this.tryRefreshAgentRuntime(managed, 'send-path refresh')
+  // Chats that nobody works in give their memory back before this one takes it
+  await this.releaseIdleAgents({ roomMb: ROOM_FOR_TURN_MB, keep: managed.id })
 
   const workspaceConfig = loadWorkspaceConfig(managed.workspace.rootPath)
   const backendContext = resolveBackendContext({
