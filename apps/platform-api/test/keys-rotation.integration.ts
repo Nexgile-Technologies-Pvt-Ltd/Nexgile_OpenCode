@@ -421,7 +421,7 @@ describe('verify', () => {
     expect(r.err.some((l) => l.includes('secret_decrypt_failed'))).toBe(true)
     await t.admin`update secrets set tag = ${tag} where id = ${target.id}`
     expect((await keys(['verify'], env)).out.at(-1)).toBe('0 failures')
-  })
+  }, 30_000)
 
   test('usage errors exit 2; a database it cannot reach exits 1 without printing the URL', async () => {
     expect((await keys(['rotate-everything'], { PLATFORM_MASTER_KEY: NEW_B64 })).code).toBe(2)

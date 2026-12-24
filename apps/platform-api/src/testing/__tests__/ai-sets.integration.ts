@@ -183,7 +183,7 @@ const criteria = async (projectId: string) => {
   for (const result of ['pass', 'fail', 'blocked', 'untested']) for (const { id } of await testCases(projectId, { result, status: 'active' })) for (const ref of (await readCase(id)).criteria) out.push(`${ref.ref} ${result}`)
   return out.sort()
 }
-const comments = async (testRunId: string) => ((await w.t.admin`select result, comment from test_executions where run_id = ${testRunId} order by comment`) as Array<{ result: string; comment: string }>).map((r) => `${r.result}: ${r.comment}`)
+const comments = async (testRunId: string) => ((await w.t.admin`select result, comment from test_executions where run_id = ${testRunId} order by comment collate "C"`) as Array<{ result: string; comment: string }>).map((r) => `${r.result}: ${r.comment}`)
 const audits = async (projectId: string) => ((await w.t.admin`select verb, data from spec_activity where org_id = ${A} and project_id = ${projectId} and verb like 'specs.ai_%' order by id`) as Array<{ verb: string; data: Record<string, unknown> }>).map((r): Record<string, unknown> => ({ ...r.data, verb: r.verb.replace('specs.ai_', '') }))
 
 test('the kinds of target and the verdicts are those of the spec model', () => {
