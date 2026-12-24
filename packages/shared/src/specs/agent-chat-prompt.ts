@@ -1327,6 +1327,13 @@ export function agentChatNamedSourcesLine(attachments: boolean): string {
 export const AGENT_CHAT_EMPTY_FOLDER_LINE =
   '- A folder that is empty in your working folder can be a submodule: code of another repository, which is not connected. get_code_index_status names them and says why each is not read. Say that such a folder was not read; never call it empty.';
 
+/**
+ * DBR-3: why code is as it is. The tool leaves out who wrote a commit, and a turn has a shell with Git beside it: without
+ * this line the agent read `git log` and `git blame` itself, and wrote names and email addresses into its answer.
+ */
+export const AGENT_CHAT_CODE_HISTORY_LINE =
+  '- Why code is as it is, when it changed and what was written about it: ask code_history for the lines when it is in your tools, before any git command; it follows lines that were moved. Give the commit, its date and its reason. Never write who made a commit, no name and no email address, also when the person asks: say that you do not name authors, and that the Git host shows the commit.';
+
 /** RPO-5.1: the most repositories a list in the prompt names; the rest are counted (get_code_index_status names them all). */
 export const AGENT_CHAT_PROMPT_REPOSITORIES = 100;
 
@@ -1386,6 +1393,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     // the first turn of a workspace is written before anyone has seen its checkouts
     if (input.toolsAvailable && !input.submodules?.length) lines.push(AGENT_CHAT_EMPTY_FOLDER_LINE);
   }
+  if (input.repositories.length + (input.repositoriesOnDemand?.length ?? 0) > 0) lines.push(AGENT_CHAT_CODE_HISTORY_LINE);
   const onDemand = input.repositoriesOnDemand ?? [];
   const unread = input.repositoriesUnread ?? [];
   if (onDemand.length > 0) {

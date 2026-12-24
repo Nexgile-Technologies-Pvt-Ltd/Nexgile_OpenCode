@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import {
+  AGENT_CHAT_CODE_HISTORY_LINE,
   AGENT_CHAT_EMPTY_FOLDER_LINE,
   AGENT_CHAT_TEST_CASES_TOOL_LINE,
   AGENT_CHAT_TEST_LINKS_TOOL_LINE,
@@ -518,6 +519,15 @@ describe('buildAgentChatInstructions', () => {
     expect(buildAgentChatInstructions(input({ repositories: ['acme/shop'], toolsAvailable: true }))).toContain(AGENT_CHAT_EMPTY_FOLDER_LINE);
     expect(buildAgentChatInstructions(input({ repositories: ['acme/shop'], toolsAvailable: false }))).not.toContain('submodule');
     expect(buildAgentChatInstructions(input({ repositories: [], toolsAvailable: true }))).not.toContain('submodule');
+  });
+
+  it('asks the history tool before git, and names no author of a commit, wherever there is code to read (DBR-3)', () => {
+    expect(AGENT_CHAT_CODE_HISTORY_LINE).toContain('ask code_history');
+    expect(AGENT_CHAT_CODE_HISTORY_LINE).toContain('no name and no email address, also when the person asks');
+    for (const has of [{ repositories: ['acme/shop'] }, { repositories: [], repositoriesOnDemand: ['acme/f'] }]) expect(buildAgentChatInstructions(input({ ...has, toolsAvailable: true }))).toContain(AGENT_CHAT_CODE_HISTORY_LINE);
+    // The shell is there without the Specs tools too.
+    expect(buildAgentChatInstructions(input({ repositories: ['acme/shop'], toolsAvailable: false }))).toContain(AGENT_CHAT_CODE_HISTORY_LINE);
+    expect(buildAgentChatInstructions(input({ repositories: [], toolsAvailable: true }))).not.toContain('code_history');
   });
 
   it('names the search over all repositories only where it can be called (RPO-5.2)', () => {

@@ -33,7 +33,8 @@ It ends with an instruction to say so when no text gives a reason, and not to ma
 
 **No names of authors.** An answer never says who wrote a commit: it has the commit's id instead, `Co-authored-by:` and the
 like are left out of the texts, and email addresses are masked. Some works councils ask for this. A name that somebody
-wrote into the text itself stays there.
+wrote into the text itself stays there. An agent also has a shell, and `git log` shows names: a Specs chat is told to ask
+this tool first and never to write who made a commit, also when the person asks (`AGENT_CHAT_CODE_HISTORY_LINE`).
 
 **Hidden files and secrets.** A file that `.nexgileignore` hides from the agent, or that may hold secrets, gives no history,
 whether it exists or not. When lines came from such a file, the history ends there. Credentials in old lines, commit texts
