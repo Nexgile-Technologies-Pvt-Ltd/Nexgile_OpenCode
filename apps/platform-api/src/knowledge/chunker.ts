@@ -22,22 +22,11 @@ export const CHUNK_MAX_CHARS = 1500
 export const CHUNK_OVERLAP_CHARS = 150
 
 /**
- * Written after each `<` of a chunk's text and heading text as they are stored (`breakTags`), and dropped again
- * wherever the text is read (`unbreakTags`). PostgreSQL's text search parser reads `<DatePicker>` or `List<Order>` as
- * an HTML tag and indexes no word of it; U+001F, an ASCII control character, is a space to the parser in any locale,
- * so the words after `<` are indexed. A stored chunk is at most twice `CHUNK_MAX_CHARS` (the column allows 4,000).
+ * A chunk's text and heading text are stored with breaks (`breakTags`), and read without them (`unbreakTags`), so that
+ * the words of a tag and of a path are found (text-search/breaks.ts). A stored chunk is at most twice `CHUNK_MAX_CHARS`
+ * (the column allows 4,000).
  */
-export const TAG_BREAK = '\u001F'
-
-/** The text as `knowledge_chunks` stores it (any U+001F of the file goes first). */
-export function breakTags(text: string): string {
-  return text.replaceAll(TAG_BREAK, '').replaceAll('<', `<${TAG_BREAK}`)
-}
-
-/** A stored chunk's text as the file has it. */
-export function unbreakTags(text: string): string {
-  return text.replaceAll(TAG_BREAK, '')
-}
+export { breakTags, TAG_BREAK, unbreakTags } from '../text-search/breaks.ts'
 
 export interface Chunk {
   ordinal: number

@@ -100,6 +100,15 @@ describe('a question', () => {
     expect(only('<DatePicker>').words).toBe('<\u001FDatePicker>')
   })
 
+  test('a path is asked for word by word, and as one word, as texts stored before hold it', () => {
+    expect(readQuestion('src/UserHandler.h -draft').groups).toEqual([
+      { words: 'src/\u001FUserHandler.\u001Fh', not: ['draft'], runs: null, not_runs: [] },
+      { words: 'src/UserHandler.h', not: ['draft'], runs: null, not_runs: [] },
+    ])
+    expect(readQuestion('src/UserHandler.h').marks.words).toEqual(['src', 'UserHandler', 'h'])
+    for (const one of ['1.5', 'v2.10', 'REQ-1.2', 'and. so', '1/ 2']) expect([one, readQuestion(one).groups.length]).toEqual([one, 1])
+  })
+
   test('marks: what was typed, without what is excluded', () => {
     expect(readQuestion('API設定 "late fee" -草稿 -old').marks).toEqual({ words: ['API', 'late', 'fee'], runs: ['設定'] })
   })

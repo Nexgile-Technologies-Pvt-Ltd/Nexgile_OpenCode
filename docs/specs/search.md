@@ -147,6 +147,14 @@ words typed the same way (`<DatePicker>` typed finds it), and `marks.ts` drops U
 carries it. Chunks written before this change are read the old way until a document changes or the rebuild below
 runs once.
 
+**Paths, addresses and names with a point.** The parser reads `socialNetwork/src/UserHandler.h` as one word, a file
+path, so neither `UserHandler.h` nor `UserHandler` or `src` finds the document that links it. The indexer therefore
+also writes U+001F after each `/` and backslash of a path or address and after the point of a name such as
+`UserHandler.h` (`text-search/breaks.ts`): each folder, the file and its ending are words of their own. A number keeps
+its point (`1.5`, `v2.10`). The words typed are cut the same way, so a path typed whole is a phrase of its parts. It is
+also looked for as the one word it was before: a document indexed earlier is still found by its whole path, and by its
+parts once it changes or the rebuild below ran.
+
 **Failures.** A search is never retried by the browser: the box and the page call the API with the platform client's
 `retry: false`. A search stopped at 3 s says "Search took too long. Try more specific words."
 (`specs.search.errors.timeout`) at once, and the next key press searches again. Any other failure says SPC-16's

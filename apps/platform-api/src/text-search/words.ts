@@ -18,14 +18,13 @@
  * Chinese and Japanese terms are made of; in quotes a run is asked for as it is.
  */
 
+import { breakAngles, breakTags } from './breaks.ts'
+
 /** Characters of the scripts written without spaces; the Japanese long vowel mark belongs to its word. */
 const RUN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}ー]+/gu
 /** The same before half-width forms are read as their usual ones: with the half-width long vowel and voicing marks. */
 const RAW_RUN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}ー\uFF70\uFF9E\uFF9F]+/gu
 const FULL_WIDTH = /[\uFF01-\uFF5E]/g
-/** Written after each `<`, so PostgreSQL's parser reads no HTML tag (knowledge/chunker.ts, specs/search/marks.ts). */
-const TAG_BREAK = '\u001F'
-const breakTags = (text: string): string => text.replaceAll(TAG_BREAK, '').replaceAll('<', `<${TAG_BREAK}`)
 
 /** Pairs kept of one text: a chunk has at most 2,000 characters, a comment or work item 60,000. */
 const MAX_PAIRS = 40_000
@@ -145,7 +144,7 @@ const TERM = /(-?)"([^"]*)(?:"|$)|(-?)([^\s"]+)/g
 
 /** A question as `search_query` takes it (see the file comment). */
 export function readQuestion(typed: string): Question {
-  // `<DatePicker>` typed finds the word, as the passages hold it
+  // `<DatePicker>` and `src/UserHandler.h` typed find the words, as the passages hold them
   const text = breakTags(halfWidth(typed))
   const groups: QuestionGroup[] = []
   const marks: Question['marks'] = { words: [], runs: [] }
@@ -156,6 +155,9 @@ export function readQuestion(typed: string): Question {
     group.words = words.join(' ')
     group.runs = runs.length > 0 ? runs.join(' & ') : null
     if (group.words || group.runs || group.not.length > 0 || group.not_runs.length > 0) groups.push(group)
+    // a text stored before paths were broken holds `src/UserHandler.h` as one word
+    const asOne = breakAngles(group.words)
+    if (asOne !== group.words) groups.push({ ...group, words: asOne })
     words = []
     runs = []
     group = { words: '', not: [], runs: null, not_runs: [] }

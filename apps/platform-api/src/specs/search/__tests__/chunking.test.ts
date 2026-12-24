@@ -45,6 +45,8 @@ describe('a document', () => {
   test('a title after front matter is still the title; a later H1 is a heading', () => {
     const md = `---\nname: x\n---\n# Product\n\nIntro.\n\n# Goals\n\nShip it.\n`
     expect(documentChunks(md, 'product').map((c) => c.headingPath)).toEqual([null, null, 'Goals'])
+    // as the product writes a design document: an empty line after the front matter
+    expect(documentChunks(md.replace('---\n#', '---\n\n#'), 'system_design').map((c) => c.headingPath)).toEqual([null, null, 'Goals'])
   })
 
   test(`at most ${SEARCH_CHUNK_CHARS} characters: blocks are grouped, and a long block is cut at line ends`, () => {
@@ -112,6 +114,12 @@ describe('angle brackets', () => {
     expect(c!.textHash).toBe(hashChunk(c!.headingPath, c!.anchor, c!.text))
     expect(workItemChunk({ key: 'NEX-1', title: 'Add <Badge>', purpose: '', acceptance: [], outOfScope: '', labels: [] }).text).toBe('NEX-1 Add <\u001FBadge>')
     expect(commentChunk({ body: 'See <b>this</b>', quote: null, threadId: 't', resolved: false })!.text).toBe('See <\u001Fb>this<\u001F/b>')
+  })
+
+  test('a path and an address are broken into their words, as a question is; the hash follows', () => {
+    const [c] = documentChunks('Code: #[[file:src/users/UserHandler.h]], 1.5 h\n', 'system_design')
+    expect(c!.text).toBe('Code: #[[file:src/\u001Fusers/\u001FUserHandler.\u001Fh]], 1.5 h\n')
+    expect(c!.textHash).toBe(hashChunk(c!.headingPath, c!.anchor, c!.text))
   })
 
   test('a U+001F typed in a source is removed first, and a long record stays within the column', () => {

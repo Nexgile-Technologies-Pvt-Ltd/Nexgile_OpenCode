@@ -619,6 +619,21 @@ describe('hostile queries (AC11)', () => {
     const rows = (await w.t.admin`select text from spec_search_chunks where project_id = ${m.projectId} and heading_path = 'Requirement 9'`) as Array<{ text: string }>
     expect(rows[0]!.text).toContain('<\u001FDatePicker>')
   })
+
+  test('the code that a document links is found by the name of its file, of its class and of a folder', async () => {
+    const m = await aProject()
+    await writeDoc(A, m.docs.requirements!, `${REQUIREMENTS}\n## Requirement 9\n\nCode: #[[file:media/src/UserService/UserHandler.h]], served at https://example.test/api/reviews.\n`, 'UserHandler')
+    for (const q of ['UserHandler.h', 'UserHandler', 'UserService', 'media/src', 'media/src/UserService/UserHandler.h', 'src/UserService', '"UserService/UserHandler.h"', 'reviews', 'example.test']) {
+      const hit = (await found(owner, q, { projectId: m.projectId })).items.find((r) => r.headingPath === 'Requirement 9')
+      expect([q, hit !== undefined, /\u001F/.test(hit?.snippet.text ?? '')]).toEqual([q, true, false])
+    }
+    // the snippet has the path as it was written
+    expect((await found(owner, 'UserHandler', { projectId: m.projectId })).items.map((r) => r.snippet.text).join('\n')).toContain('#[[file:media/src/UserService/UserHandler.h]]')
+    expect((await found(owner, 'UserService/OtherHandler.h', { projectId: m.projectId })).items).toEqual([])
+    // a chunk stored before holds the path as one word, and is found by the whole path as it was
+    await w.t.admin`update spec_search_chunks set text = replace(text, chr(31), '') where project_id = ${m.projectId} and heading_path = 'Requirement 9'`
+    expect((await found(owner, 'media/src/UserService/UserHandler.h', { projectId: m.projectId })).items.some((r) => r.headingPath === 'Requirement 9')).toBe(true)
+  })
 })
 
 describe('the timeout (AC13)', () => {
