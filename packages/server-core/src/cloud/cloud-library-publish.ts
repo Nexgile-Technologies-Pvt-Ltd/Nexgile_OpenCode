@@ -8,7 +8,7 @@
  * The desktop never imports `apps/platform-api`: the library's rules come from `@nexgile/shared/skills/library-bundle`.
  *
  * A cloud runner packs the same way for platform-api's `skills` service (`skills:exportBundle`, `exportSkillBundle`):
- * a workspace or project skill, its project folder only inside the workspace's folders.
+ * a skill of the workspace, its project folder only inside the workspace's folders.
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { realpathSync } from 'node:fs'
@@ -100,7 +100,7 @@ function isInside(root: string, child: string): boolean {
 }
 
 /**
- * `skills:exportBundle` on a cloud runner (SAG-03 step 4): a workspace or project skill as the library's tar, for
+ * `skills:exportBundle` on a cloud runner (SAG-03 step 4): a global, workspace or project skill as the library's tar, for
  * platform-api's `skills` service. Refuses with `skill_not_found` (no such skill, or a project folder that is neither
  * in the workspace's folder nor one of `projectFolders`), `bundle_too_large` (over 10 MB: nothing is sent) or
  * `bundle_invalid` (a bundle rule), before anything is sent.
@@ -110,7 +110,7 @@ function isInside(root: string, child: string): boolean {
  */
 export async function exportSkillBundle(workspaceRoot: string, request: SkillExportBundleRequest, projectFolders: readonly string[] = []): Promise<SkillExportedBundle> {
   const { slug, source, workingDirectory } = (request ?? {}) as Partial<SkillExportBundleRequest>
-  if (typeof slug !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(slug) || (source !== 'workspace' && source !== 'project')) {
+  if (typeof slug !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(slug) || typeof source !== 'string' || !SOURCES.has(source)) {
     throw exportRefusal('skill_not_found', 'There is no such skill here.')
   }
   if (workingDirectory !== undefined) {

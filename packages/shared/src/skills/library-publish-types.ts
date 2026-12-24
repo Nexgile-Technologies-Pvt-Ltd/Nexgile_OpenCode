@@ -69,7 +69,7 @@ export type SkillPublishResult =
  */
 export interface SkillExportBundleRequest {
   slug: string;
-  source: 'workspace' | 'project';
+  source: SkillPublishSource;
   /** For a project skill: the project folder, inside the workspace's folders. */
   workingDirectory?: string;
 }

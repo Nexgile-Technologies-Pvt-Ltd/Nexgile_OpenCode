@@ -2,8 +2,8 @@
  * SAG-03 step 4: Publish to organisation in a cloud workspace. The skill page's `publishSkillToLibrary` is the web
  * host's: it calls `skills.library.publishFromWorkspace` for the page's own workspace and organisation, with one
  * Idempotency-Key per press, and answers the skill page's `SkillPublishResult`. Nothing is sent on the development
- * runner, to another organisation, or for a global skill. Each refusal is worded from its code (with the rule and file
- * of `bundle_invalid` and the findings of `scan_blocked`), never the API's English message.
+ * runner, to another organisation, or for a skill of another source. Each refusal is worded from its code (with the
+ * rule and file of `bundle_invalid` and the findings of `scan_blocked`), never the API's English message.
  */
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type LibraryPublishResult, type PlatformErrorCode } from '@nexgile/platform-client'
@@ -80,12 +80,18 @@ describe('Publish to organisation in a cloud workspace', () => {
     expect((calls[1]!.input as { body: unknown }).body).toEqual({ slug: 'release-notes', source: 'workspace' })
   })
 
-  test('nothing is sent on the development runner, to another organisation or for a global skill', async () => {
+  test('a skill that somebody saved for themselves, in the global folder of the workspace, goes too', async () => {
+    const { calls, publish } = setup()
+    expect((await publish('runner-ws', { slug: 'java-without-jdk', source: 'global', orgId: ORG })).ok).toBe(true)
+    expect((calls[0]!.input as { body: unknown }).body).toEqual({ slug: 'java-without-jdk', source: 'global' })
+  })
+
+  test('nothing is sent on the development runner, to another organisation or for a skill of Nexgile', async () => {
     const dev = setup({ platform: null })
     expect(await dev.publish('ws', { slug: 'x', source: 'workspace', orgId: ORG })).toEqual({ ok: false, code: 'not_found', message: t('specs.skillsLibrary.publish.noCloudWorkspace') })
     const cloud = setup()
     expect(await cloud.publish('ws', { slug: 'x', source: 'workspace', orgId: OTHER_ORG })).toEqual({ ok: false, code: 'not_found', message: t('specs.skillsLibrary.publish.otherOrganisation') })
-    expect((await cloud.publish('ws', { slug: 'x', source: 'global', orgId: ORG })).ok).toBe(false)
+    expect((await cloud.publish('ws', { slug: 'x', source: 'builtin' as never, orgId: ORG })).ok).toBe(false)
     expect(dev.calls).toEqual([])
     expect(cloud.calls).toEqual([])
   })

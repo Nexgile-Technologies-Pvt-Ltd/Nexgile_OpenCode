@@ -707,7 +707,7 @@ Works in the cloud:
 | `skills:orgAdd` | Served by runner | owner and up | As on the desktop. |
 | `skills:orgRemove` | Served by runner | owner and up | As on the desktop. |
 | `skills:publishToLibrary` | Served by web host | any signed-in member | Publish to organisation (SAG-03): the web app sends the platform's publish route for the workspace, whose runner packs the skill (skills:exportBundle); the desktop app sends it with its own cloud sign-in. |
-| `skills:exportBundle` | Served by runner | platform services only | SAG-03: a workspace or project skill as the Skills Library's tar (at most 10 MB), from platform-api's skills service acting for the person publishing. The project folder only inside the workspace's folders. |
+| `skills:exportBundle` | Served by runner | platform services only | SAG-03: a global, workspace or project skill as the Skills Library's tar (at most 10 MB), from platform-api's skills service acting for the person publishing. The project folder only inside the workspace's folders. |
 | `skills:syncLibrary` | Served by runner | platform services only | SAG-03: loads the organisation's Skills Library again after a change, from platform-api's skills service (runner only). |
 | `skills:mcpList` | Served by runner | viewer and up | As on the desktop. |
 | `skills:mcpDecide` | Served by runner | owner and up | Approves an MCP server a skill brings, for every member. |

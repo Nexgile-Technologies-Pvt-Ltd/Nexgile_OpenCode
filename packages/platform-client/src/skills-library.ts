@@ -51,8 +51,8 @@ export const LIBRARY_REVIEW_STATES = ['pending', 'approved', 'rejected'] as cons
 export const LIBRARY_SCAN_LEVELS = ['block-high', 'warn'] as const
 /** Which skill folder of the desktop app a publish comes from. */
 export const LIBRARY_PUBLISH_SOURCES = ['global', 'workspace', 'project'] as const
-/** Which skill folder of a cloud workspace a publish comes from. */
-export const LIBRARY_WORKSPACE_SOURCES = ['workspace', 'project'] as const
+/** Which skill folder of a cloud workspace a publish comes from; `global` holds what a person saved with **Save for me**. */
+export const LIBRARY_WORKSPACE_SOURCES = ['global', 'workspace', 'project'] as const
 /**
  * Where a version came from: a person's desktop app or cloud workspace, or `nexgile` for a skill Nexgile ships, which
  * platform-api publishes into each new organisation's library (CAG-2's `nexgile-work-item`, source `global`, with no

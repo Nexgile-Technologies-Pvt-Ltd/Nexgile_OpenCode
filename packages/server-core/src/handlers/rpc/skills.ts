@@ -271,7 +271,7 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
   })
 
   // The Skills Library on a cloud runner (SAG-03), for platform-api's skills service only (the cloud table's callers):
-  // a workspace or project skill as the library's tar for a person publishing it, and a sync after a change
+  // a skill of the workspace as the library's tar for a person publishing it, and a sync after a change
   server.handle(RPC_CHANNELS.skills.EXPORT_BUNDLE, async (_ctx, workspaceId: string, request: SkillExportBundleRequest): Promise<SkillExportedBundle> => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     const { exportSkillBundle } = await import('../../cloud/cloud-library-publish')

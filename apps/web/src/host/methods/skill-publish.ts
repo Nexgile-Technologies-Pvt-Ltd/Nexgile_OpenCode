@@ -5,13 +5,12 @@
  * has the workspace's runner pack the folder (`skills:exportBundle`, PLT-15's `callRunner` with `service: 'skills'`)
  * and stores the new version. The page's runner workspace id is not sent: the platform workspace stands for it.
  *
- * - Only a workspace or project skill (a cloud workspace has none of the person's global skills), and only to the
- *   workspace's own organisation; the development runner has no platform behind it, so nothing is sent there.
+ * - A global (**Save for me** puts one there), workspace or project skill, and only to the workspace's own organisation; the development runner has no platform behind it, so nothing is sent there.
  * - One `Idempotency-Key` per press, so the client's retries make one version (PLT-13).
  * - The answer is the skill page's `SkillPublishResult`; a refusal is worded from its code (never the API's English
  *   message), with the rule and file of `bundle_invalid` and the findings of `scan_blocked`.
  */
-import { createIdempotencyKey, PlatformApiError, type PlatformClient } from '@nexgile/platform-client'
+import { createIdempotencyKey, LIBRARY_WORKSPACE_SOURCES, PlatformApiError, type PlatformClient } from '@nexgile/platform-client'
 import type { SkillPublishRequest, SkillPublishResult } from '@nexgile/shared/skills/library-publish-types'
 import { isBundleRule, RULE_KEYS } from '../../specs/skills-library/rule-keys'
 import type { PlatformWorkspace } from '../files/large-files'
@@ -92,7 +91,7 @@ export function createSkillPublish(deps: SkillPublishDeps): Pick<import('@nexgil
       const target = deps.target()
       if (!target) return { ok: false, code: 'not_found', message: deps.t('specs.skillsLibrary.publish.noCloudWorkspace') }
       if (request.orgId !== target.orgId) return { ok: false, code: 'not_found', message: deps.t('specs.skillsLibrary.publish.otherOrganisation') }
-      if (request.source !== 'workspace' && request.source !== 'project') return { ok: false, code: 'not_found', message: deps.t('specs.skillsLibrary.publish.notFound') }
+      if (!(LIBRARY_WORKSPACE_SOURCES as readonly string[]).includes(request.source)) return { ok: false, code: 'not_found', message: deps.t('specs.skillsLibrary.publish.notFound') }
       try {
         const { skill, version } = await deps.platform.call(
           'skills.library.publishFromWorkspace',

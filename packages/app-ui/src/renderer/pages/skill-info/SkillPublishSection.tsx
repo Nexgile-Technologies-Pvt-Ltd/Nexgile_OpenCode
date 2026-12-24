@@ -5,7 +5,7 @@
  * - **Desktop** (step 5): while this computer is signed in to Nexgile Cloud (HND-03), a workspace, project or global
  *   skill goes to one of the account's organisations (with more than one, the person picks which). The main process
  *   packs and sends the folder (`skills:publishToLibrary`).
- * - **Web app** (step 4): in a cloud workspace, a workspace or project skill goes to the workspace's own organisation,
+ * - **Web app** (step 4): in a cloud workspace, such a skill goes to the workspace's own organisation,
  *   which the web host names (`libraryOrganisation`, set only for people who may publish there). The web host calls
  *   the platform's publish route, which has the workspace's runner pack the folder (`skills:exportBundle`).
  */
@@ -18,8 +18,6 @@ import { useHostCapabilities, useLibraryOrganisation } from '@/host'
 import type { SkillPublishResult, SkillPublishSource } from '@nexgile/shared/skills/library-publish-types'
 
 const PUBLISHABLE: ReadonlySet<string> = new Set<SkillPublishSource>(['global', 'workspace', 'project'])
-/** A cloud workspace has no global skills folder of the person's (the runner's is not theirs). */
-const WEB_PUBLISHABLE: ReadonlySet<string> = new Set<SkillPublishSource>(['workspace', 'project'])
 
 type Organisation = { id: string; name: string }
 
@@ -38,7 +36,7 @@ export function SkillPublishSection({ workspaceId, slug, source, workingDirector
   const [busy, setBusy] = React.useState(false)
   const [result, setResult] = React.useState<SkillPublishResult | null>(null)
   const pickerId = React.useId()
-  const publishable = (onWeb ? WEB_PUBLISHABLE : PUBLISHABLE).has(source)
+  const publishable = PUBLISHABLE.has(source)
     && typeof window.electronAPI.publishSkillToLibrary === 'function'
     && capabilities.isMethodAvailable('publishSkillToLibrary')
 

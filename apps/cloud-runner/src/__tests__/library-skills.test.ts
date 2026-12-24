@@ -287,7 +287,7 @@ describe('the runner\'s Skills Library (SAG-03)', () => {
     await expect(client.bundle('pdf-forms', 7)).rejects.toMatchObject({ status: 404, code: 'not_found' })
   })
 
-  it('skills:exportBundle packs a workspace or project skill for platform-api\'s skills service; over 10 MB is bundle_too_large before anything is sent', async () => {
+  it('skills:exportBundle packs a global, workspace or project skill for platform-api\'s skills service; over 10 MB is bundle_too_large before anything is sent', async () => {
     const handler = (await runnerHandlers()).get('skills:exportBundle')!
     const { addWorkspace, CONFIG_DIR } = await import('@nexgile/shared/config')
     const { addTrustedFolder, removeTrustedFolder } = await import('@nexgile/shared/config')
@@ -318,6 +318,16 @@ describe('the runner\'s Skills Library (SAG-03)', () => {
       expect(readLibraryBundle(tar).name).toBe('pdf-forms')
       const fromProject = await handler(skills, workspace.id, { slug: 'release-notes', source: 'project', workingDirectory: 'projects/app' }) as { name: string }
       expect(fromProject.name).toBe('release-notes')
+      // what **Save for me** keeps of an agent's suggestion is in the runner's own folder of skills
+      const mine = skillAt(join(CONFIG_DIR, 'skills'), 'java-without-jdk')
+      try {
+        shared.invalidateSkillsCache()
+        const saved = await handler(skills, workspace.id, { slug: 'java-without-jdk', source: 'global' }) as { name: string }
+        expect(saved.name).toBe('java-without-jdk')
+      } finally {
+        rmSync(mine, { recursive: true, force: true })
+        shared.invalidateSkillsCache()
+      }
 
       // Past 10 MB: refused from the folder's sizes, before a byte is read or sent
       const big = skillAt(join(workspace.rootPath, 'skills'), 'big-data')

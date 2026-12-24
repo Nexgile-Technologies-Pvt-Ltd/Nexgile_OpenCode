@@ -26,8 +26,8 @@ and Owners publish; the view-only role cannot.
   account's sign-in.
 - **From a cloud workspace in the web app:** open the skill's page from **Toolkit → Skills** and press **Publish to
   organisation**. A folder skill (in a repository's `.agents/skills` or `.nexgile/skills`) is listed while a chat in
-  that repository's folder is open. It goes to the workspace's own organisation; the workspace's runner packs the
-  folder.
+  that repository's folder is open. What an agent suggested and you kept with **Save for me** is listed always, as
+  **Global**. It goes to the workspace's own organisation; the workspace's runner packs the folder.
 
 The page answers with the version and whether it waits for review, or why it was refused:
 
