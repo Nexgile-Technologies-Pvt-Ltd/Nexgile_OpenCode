@@ -7,7 +7,6 @@
 
 // Registers the Vertex credentials-file writer resolveAuthEnvVars uses (PRV-01).
 import '@nexgile/shared/config/provider-credentials'
-import { basename } from 'path'
 import type { AuthRequest, AuthResult, CredentialAuthRequest } from '@nexgile/shared/agent'
 import { resetManagedAnthropicAuthEnvVars } from '@nexgile/shared/config'
 import { serializeHeaderCredential } from '@nexgile/shared/sources'
@@ -15,6 +14,7 @@ import { getCredentialManager } from '@nexgile/shared/credentials'
 import { generateMessageId } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
 import { resetSummarizationClient } from '@nexgile/shared/utils'
+import { workspaceFolderName } from '@nexgile/shared/utils/workspace-slug'
 import { sessionLog, sessionRuntimeHooks } from './runtime'
 import type { ManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
@@ -242,10 +242,10 @@ export async function handleCredentialInput(
   }
 
   try {
-    // Store credentials using existing workspace ID extraction pattern
     const credManager = getCredentialManager()
-    // Extract workspace ID from root path (last segment of path)
-    const wsId = basename(managed.workspace.rootPath) || managed.workspace.id
+    // The name a source looks its credential up by. The last segment of the path alone is `.nexgile` in every
+    // workspace that has its data folder inside its folder, and a key saved under that was never found again.
+    const wsId = workspaceFolderName(managed.workspace.rootPath) || managed.workspace.id
 
     if (request.mode === 'basic') {
       // Store value as JSON string {username, password} - credential-manager.ts parses it for basic auth

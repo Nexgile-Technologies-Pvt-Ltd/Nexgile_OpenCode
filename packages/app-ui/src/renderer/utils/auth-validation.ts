@@ -54,6 +54,15 @@ export function getPasswordLabel(
 }
 
 /**
+ * "Enter API key", "Enter bearer token": a label in the middle of a sentence. A word in capitals is an abbreviation and
+ * stays as it is, unless the whole label is in capitals.
+ */
+export function getFieldPlaceholder(label: string): string {
+  const shouted = label === label.toUpperCase()
+  return `Enter ${shouted ? label.toLowerCase() : label.replace(/\b[A-Z][a-z]+/g, word => word.toLowerCase())}`
+}
+
+/**
  * Get the password placeholder text
  *
  * @param baseLabel - The base label (e.g., "Password")
@@ -65,6 +74,6 @@ export function getPasswordPlaceholder(
   passwordRequired: boolean = true
 ): string {
   return passwordRequired
-    ? `Enter ${baseLabel.toLowerCase()}`
+    ? getFieldPlaceholder(baseLabel)
     : 'Optional - leave blank'
 }

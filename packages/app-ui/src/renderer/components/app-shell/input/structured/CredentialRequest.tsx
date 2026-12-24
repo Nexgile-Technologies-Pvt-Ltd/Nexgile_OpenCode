@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import type { CredentialRequest as CredentialRequestType, CredentialResponse } from '../../../../../shared/types'
-import { validateBasicAuthCredentials, getPasswordValue, getPasswordLabel, getPasswordPlaceholder } from '@/utils/auth-validation'
+import { validateBasicAuthCredentials, getPasswordValue, getPasswordLabel, getPasswordPlaceholder, getFieldPlaceholder } from '@/utils/auth-validation'
 import {
   DECISION_ACTION,
   DecisionActions,
@@ -164,7 +164,7 @@ export function CredentialRequest({ request, onResponse, unstyled = false }: Cre
                       onChange={(e) => setUsername(e.target.value)}
                       onKeyDown={handleKeyDown}
                       className="pl-9"
-                      placeholder={`Enter ${usernameLabel.toLowerCase()}`}
+                      placeholder={getFieldPlaceholder(usernameLabel)}
                       autoFocus
                     />
                   </div>
@@ -259,7 +259,7 @@ export function CredentialRequest({ request, onResponse, unstyled = false }: Cre
                     onChange={(e) => setValue(e.target.value)}
                     onKeyDown={handleKeyDown}
                     className="pl-9 pr-9"
-                    placeholder={`Enter ${credentialLabel.toLowerCase()}`}
+                    placeholder={getFieldPlaceholder(credentialLabel)}
                     autoFocus
                   />
                   <button

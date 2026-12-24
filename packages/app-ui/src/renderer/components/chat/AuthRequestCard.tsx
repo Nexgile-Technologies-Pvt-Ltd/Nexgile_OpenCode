@@ -12,7 +12,7 @@ import { ContinueSignInLink, SharedSignInNotice } from '@/components/sources/Sou
 import { authRequestSignInKey, runSignIn, useSignInRun } from '@/components/sources/sign-in-runs'
 import type { Message, CredentialResponse } from '../../../shared/types'
 import type { AuthRequestType } from '@nexgile/core/types'
-import { validateBasicAuthCredentials, getPasswordValue, getPasswordLabel, getPasswordPlaceholder } from '@/utils/auth-validation'
+import { validateBasicAuthCredentials, getPasswordValue, getPasswordLabel, getPasswordPlaceholder, getFieldPlaceholder } from '@/utils/auth-validation'
 import {
   DECISION_ACTION,
   DecisionActions,
@@ -396,7 +396,7 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
                   onChange={(e) => setUsername(e.target.value)}
                   onKeyDown={handleKeyDown}
                   className="pl-9"
-                  placeholder={`Enter ${usernameLabel.toLowerCase()}`}
+                  placeholder={getFieldPlaceholder(usernameLabel)}
                   autoFocus
                   disabled={isSubmitting}
                 />
@@ -494,7 +494,7 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
                 onChange={(e) => setValue(e.target.value)}
                 onKeyDown={handleKeyDown}
                 className="pl-9 pr-9"
-                placeholder={`Enter ${credentialLabel.toLowerCase()}`}
+                placeholder={getFieldPlaceholder(credentialLabel)}
                 autoFocus
                 disabled={isSubmitting}
               />

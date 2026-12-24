@@ -10,6 +10,7 @@ import {
   getPasswordValue,
   getPasswordLabel,
   getPasswordPlaceholder,
+  getFieldPlaceholder,
 } from '../auth-validation'
 
 // ============================================================================
@@ -341,5 +342,15 @@ describe('integration: complete auth flow simulation', () => {
     // Submit value should be empty string, not the auto-filled value!
     const submitPassword = getPasswordValue(password, passwordRequired)
     expect(submitPassword).toBe('')
+  })
+})
+
+describe('getFieldPlaceholder', () => {
+  it('writes a label in the middle of a sentence, and leaves abbreviations as they are', () => {
+    expect(getFieldPlaceholder('API Key')).toBe('Enter API key')
+    expect(getFieldPlaceholder('API key')).toBe('Enter API key')
+    expect(getFieldPlaceholder('Bearer Token')).toBe('Enter bearer token')
+    expect(getFieldPlaceholder('Username')).toBe('Enter username')
+    expect(getPasswordPlaceholder('API Secret')).toBe('Enter API secret')
   })
 })
