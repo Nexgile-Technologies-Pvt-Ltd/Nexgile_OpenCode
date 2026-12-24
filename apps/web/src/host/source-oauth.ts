@@ -4,10 +4,10 @@
  * hosted callback (`/api/v1/oauth/source-callback`, the runner accepts no other), which hands the code to the runner;
  * this tab only starts the sign-in, opens the provider and waits for the runner to say how it ended.
  *
- * 1. A popup (`nexgile-source-sign-in`) is opened on `about:blank` before anything is awaited: a browser allows a
- *    `window.open` only within the person's click (HTML, "Tracking user activation").
+ * 1. A popup (`nexgile-source-sign-in`) is opened empty before anything is awaited: a browser allows a `window.open`
+ *    only within the person's click (HTML, "Tracking user activation"). One that is still open is used again.
  * 2. `oauth:start` with the hosted callback on this tab's origin (`joinLive`: a sign-in already running for the source
- *    is joined, and the popup closes again).
+ *    is joined, and a popup that was opened for it now closes again).
  * 3. The popup goes to the provider. Blocked (`window.open` gave nothing): the card that asked shows a "Continue
  *    sign-in" link to the provider (`onSignInLink`), or else a notice with that button.
  * 4. The tab waits with `oauth:status`, raced against a pasted code (`submitOAuthCode`, for a provider that shows the
@@ -48,11 +48,13 @@ export const SIGN_IN_LINK_TOAST_ID = 'source-sign-in-link'
 export interface SignInPopup {
   location: { href: string }
   close(): void
+  /** It was open before this click: the window of a sign-in that was started over, or that this page began before a reload */
+  reused?: boolean
 }
 
 export interface SourceOAuthDeps {
   invoke(channel: string, ...args: unknown[]): Promise<any>
-  /** `window.open('about:blank', name, features)`; null when the browser blocked it */
+  /** `window.open('', name, features)`; null when the browser blocked it */
   openPopup(): SignInPopup | null
   /** The tab's origin (`location.origin`) */
   origin(): string
@@ -82,10 +84,28 @@ function providerUrl(url: unknown): string | null {
   }
 }
 
-/** The browser's popup, opened at once (in the click). */
+/** Whether a window shows a page: what it shows of another site cannot be read. */
+function showsPage(popup: Window): boolean {
+  try {
+    return popup.location.href !== 'about:blank'
+  } catch {
+    return true
+  }
+}
+
+/**
+ * The browser's popup, opened at once (in the click). It is opened without an address, so that a window of its name that
+ * is still open keeps its page until the provider's address comes. `about:blank` would take the app's
+ * `Cross-Origin-Opener-Policy` with it, by which the browser cuts such a window off from this tab: the provider's
+ * address never reached it, and it stayed empty after **Start over**.
+ */
 export function browserSignInPopup(): SignInPopup | null {
   try {
-    return window.open('about:blank', SIGN_IN_POPUP_NAME, SIGN_IN_POPUP_FEATURES)
+    const popup = window.open('', SIGN_IN_POPUP_NAME, SIGN_IN_POPUP_FEATURES)
+    if (!popup) return null
+    const reused = showsPage(popup)
+    if (reused) popup.focus()
+    return { location: popup.location, close: () => { popup.close() }, reused }
   } catch {
     return null
   }
@@ -131,7 +151,8 @@ export function createWebSourceOAuth(deps: SourceOAuthDeps): WebSourceOAuth {
       })
       const timeoutMs = start.expiresInMs ?? DEFAULT_OAUTH_FLOW_TTL_MS
       if (start.joined) {
-        closePopup()
+        // The window that was open already is the one this sign-in goes on in
+        if (!popup?.reused) closePopup()
         if (signal.aborted) return SIGN_IN_RESTARTED
         return await waitForJoinedOAuthFlow(deps.invoke, start.flowId, { timeoutMs, signal, pollIntervalMs: deps.pollIntervalMs })
       }

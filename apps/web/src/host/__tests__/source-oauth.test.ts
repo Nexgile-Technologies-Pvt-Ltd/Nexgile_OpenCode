@@ -4,11 +4,11 @@
  * restart, and `/oauth/done`'s message, which makes the next status check run at once (ok) or ends the wait with its
  * words (anything else).
  */
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import { SIGN_IN_RESTARTED, SIGN_IN_TIMED_OUT } from '@nexgile/app-ui/transport/source-oauth'
 import { i18n } from '@nexgile/shared/i18n'
 import type { BroadcastChannelLike, HostToast } from '../methods/types'
-import { createWebSourceOAuth, SIGN_IN_LINK_TOAST_ID, SOURCE_CALLBACK_PATH, type SignInPopup, type SourceOAuthDeps } from '../source-oauth'
+import { browserSignInPopup, createWebSourceOAuth, SIGN_IN_LINK_TOAST_ID, SIGN_IN_POPUP_FEATURES, SIGN_IN_POPUP_NAME, SOURCE_CALLBACK_PATH, type SignInPopup, type SourceOAuthDeps } from '../source-oauth'
 import { SOURCE_OAUTH_CHANNEL, SOURCE_OAUTH_DONE } from '../source-oauth-message'
 
 const AUTH_URL = 'https://provider.example/authorize?client_id=c&state=s1'
@@ -132,6 +132,18 @@ describe('performOAuth in the browser', () => {
     h.status = { live: false, outcome: { success: true } }
     expect(await running).toEqual({ success: true })
     expect(h.calls.filter(([channel]) => channel === 'oauth:status').every(([, args]) => (args as { flowId: string }).flowId === 'f0')).toBe(true)
+  })
+
+  test('the window of a running sign-in that was open before the page was reloaded stays open (#1115)', async () => {
+    const h = harness({ start: { joined: true, flowId: 'f0', expiresInMs: 60_000 } })
+    const popup = Object.assign(new Popup(), { reused: true })
+    h.deps.openPopup = () => popup
+    const { performOAuth } = createWebSourceOAuth(h.deps)
+    const running = performOAuth({ sourceSlug: 'fake' })
+    await tick(5)
+    expect(popup.closed).toBe(0)
+    h.status = { live: false, outcome: { success: true } }
+    expect(await running).toEqual({ success: true })
   })
 
   test('a blocked popup gives the card its "Continue sign-in" link, and the wait goes on', async () => {
@@ -258,5 +270,39 @@ describe('performOAuth in the browser', () => {
     expect(await performOAuth({ sourceSlug: 'fake' })).toEqual({ success: false, error: 'Unsupported callback URL' })
     expect(h.popups[0]!.closed).toBe(1)
     expect(channelsOf(h)).toEqual(['oauth:start'])
+  })
+})
+
+describe("the browser's sign-in window (#1115)", () => {
+  const realWindow = globalThis.window
+  afterEach(() => { globalThis.window = realWindow })
+
+  /** A page whose `window.open` answers with `popup`; what it was asked for is in `asked`. */
+  function pageWith(popup: unknown): { asked: unknown[][] } {
+    const asked: unknown[][] = []
+    globalThis.window = { open: (...args: unknown[]) => { asked.push(args); return popup } } as unknown as typeof globalThis.window
+    return { asked }
+  }
+
+  test('is opened without an address, so that one that is still open keeps its page until the provider comes', () => {
+    let focused = 0
+    // A page of another site: its address can be set and not read
+    const location = Object.defineProperty({ went: '' }, 'href', {
+      get() { throw new DOMException('Blocked a frame', 'SecurityError') },
+      set(this: { went: string }, to: string) { this.went = to },
+    }) as unknown as { href: string; went: string }
+    const page = pageWith({ location, close: () => {}, focus: () => { focused++ } })
+    const popup = browserSignInPopup()!
+    expect(page.asked).toEqual([['', SIGN_IN_POPUP_NAME, SIGN_IN_POPUP_FEATURES]])
+    expect([popup.reused, focused]).toEqual([true, 1])
+    popup.location.href = AUTH_URL
+    expect(location.went).toBe(AUTH_URL)
+  })
+
+  test('is new when it shows no page yet, and nothing when the browser blocked it', () => {
+    pageWith({ location: { href: 'about:blank' }, close: () => {}, focus: () => {} })
+    expect(browserSignInPopup()!.reused).toBe(false)
+    pageWith(null)
+    expect(browserSignInPopup()).toBeNull()
   })
 })

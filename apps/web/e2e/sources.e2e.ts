@@ -395,6 +395,17 @@ test.describe('signing a source in from the browser (WEB-16)', () => {
       await axeAtBothWidths(editor)
       await expect(panel.getByTestId('source-sign-in-error')).toBeVisible()
 
+      // Sign in again and start over with the window still open: the same window comes to the provider's page of the new sign-in
+      const openedAgain = editor.waitForEvent('popup')
+      await panel.getByTestId('source-sign-in-button').click()
+      const kept = await openedAgain
+      await kept.waitForURL(url => url.pathname === '/authorize', { timeout: 60_000 })
+      const firstAddress = kept.url()
+      await panel.getByTestId('source-sign-in-restart').click()
+      await kept.waitForURL(url => url.pathname === '/authorize' && url.href !== firstAddress, { timeout: 30_000 })
+      await kept.getByRole('button', { name: 'Deny' }).click()
+      await expect(panel.getByTestId('source-sign-in-error')).toBeVisible({ timeout: 30_000 })
+
       // Sign in again, close the window, Start over: a new window, and this one connects
       const lostOpened = editor.waitForEvent('popup')
       await panel.getByTestId('source-sign-in-button').click()

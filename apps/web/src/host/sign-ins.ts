@@ -4,7 +4,7 @@
  * RUN-11's policy lists it in `enabledSignIns` (the screens ask `providerAvailability`); while it is not, the runner
  * refuses its channels with `NOT_OFFERED_IN_CLOUD`, which a sign-in that was open shows as `web.flags.disabled`.
  *
- * - **Claude:** a popup is opened on `about:blank` before anything is awaited (a browser allows `window.open` only
+ * - **Claude:** a popup is opened empty before anything is awaited (a browser allows `window.open` only
  *   within the person's click), then `onboarding:startClaudeOAuth` gives the address it goes to. The person pastes the
  *   code the page shows into the code field, which `exchangeClaudeCode` sends as on the desktop (a refusal in the
  *   person's words).
@@ -37,7 +37,7 @@ type SignInResult = { success: boolean; error?: string }
 
 export interface ProviderSignInDeps {
   invoke(channel: string, ...args: unknown[]): Promise<any>
-  /** `window.open('about:blank', …)` within the click; null when the browser blocked it */
+  /** `window.open('', …)` within the click; null when the browser blocked it */
   openPopup(): SignInPopup | null
   toast(toast: HostToast): void
   /** Opens an address in a new tab with no opener (the notice's button, within the person's click) */
