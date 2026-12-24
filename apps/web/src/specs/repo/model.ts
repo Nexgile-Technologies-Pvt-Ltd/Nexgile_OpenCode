@@ -10,6 +10,7 @@ import { diffLines, sideBySideRows, type SideBySideRow } from '@nexgile/shared/a
 import { isAzurePullRequestUrl, isMergeRequestUrl } from '@nexgile/shared/threads/pull-requests'
 import { codeOf, detailString, detailsOf, invalidFields, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { hostProblem } from './host-words'
 
 export const shortSha = (sha: string): string => sha.slice(0, 7)
 
@@ -90,44 +91,19 @@ const CODE_KEYS: Readonly<Record<string, string>> = {
   limit_reached: 'specs.repo.errors.limitReached',
 }
 
+/** What only somebody meets who sends something to a repository; the rest of a host's reasons are in `./host-words`. */
 const REASON_KEYS: Readonly<Record<string, string>> = {
-  installation_suspended: 'specs.repo.errors.installationSuspended',
-  installation_removed: 'specs.repo.errors.installationRemoved',
-  provider_not_supported: 'specs.repo.errors.providerNotSupported',
   nothing_to_export: 'specs.repo.errors.nothingToExport',
-  repository_not_there: 'specs.repo.errors.repositoryNotThere',
   github_refused: 'specs.repo.errors.githubRefused',
-  github_rate_limited: 'specs.repo.errors.githubUnavailable',
-  github_unavailable: 'specs.repo.errors.githubUnavailable',
-  github_app_not_configured: 'specs.repo.errors.githubNotConfigured',
   api_scope_missing: 'specs.repo.errors.apiScopeMissing',
-  gitlab_access_unavailable: 'specs.repo.errors.gitlabAccessUnavailable',
   gitlab_refused: 'specs.repo.errors.gitlabRefused',
-  gitlab_rate_limited: 'specs.repo.errors.gitlabUnavailable',
-  gitlab_unavailable: 'specs.repo.errors.gitlabUnavailable',
-  azure_devops_access_unavailable: 'specs.repo.errors.azureDevOpsAccessUnavailable',
   azure_devops_refused: 'specs.repo.errors.azureDevOpsRefused',
-  azure_devops_rate_limited: 'specs.repo.errors.azureDevOpsUnavailable',
-  azure_devops_unavailable: 'specs.repo.errors.azureDevOpsUnavailable',
-  bitbucket_access_unavailable: 'specs.repo.errors.bitbucketAccessUnavailable',
   bitbucket_refused: 'specs.repo.errors.bitbucketRefused',
-  bitbucket_rate_limited: 'specs.repo.errors.bitbucketUnavailable',
-  bitbucket_unavailable: 'specs.repo.errors.bitbucketUnavailable',
   relay_read_only: 'specs.repo.errors.relayReadOnly',
-  relay_credential_refused: 'specs.repo.errors.relayCredentialRefused',
-  relay_not_listed: 'specs.repo.errors.relayNotListed',
-  relay_unavailable: 'specs.repo.errors.relayUnavailable',
   path_taken: 'specs.repo.errors.pathTaken',
   branch_taken: 'specs.repo.errors.githubRefused',
   import_applied: 'specs.repo.errors.importApplied',
   import_discarded: 'specs.repo.errors.importDiscarded',
-}
-
-/** `repository_removed`: from which connection; GitHub's installation when it is not said. */
-const REMOVED_KEYS: Readonly<Record<string, string>> = {
-  gitlab: 'specs.repo.errors.repositoryRemovedGitLab',
-  azure_devops: 'specs.repo.errors.repositoryRemovedAzureDevOps',
-  bitbucket: 'specs.repo.errors.repositoryRemovedBitbucket',
 }
 
 const pathsOf = (error: unknown): string[] => {
@@ -162,15 +138,12 @@ export function repoProblem(error: unknown): RepoProblem {
   if (code === 'not_found' && reason === 'base_branch_not_found') return { key: detailsOf(error).isDefault === true ? 'specs.repo.errors.noDefaultBranch' : 'specs.repo.errors.baseBranchNotFound', values: { branch: detailString(error, 'branch') ?? '' } }
   if (code === 'not_found' && reason === 'ref_not_found') return { key: detailsOf(error).isDefault === true ? 'specs.repo.errors.noDefaultRef' : 'specs.repo.errors.refNotFound', values: { ref: detailString(error, 'ref') ?? '' } }
   if (invalidFields(error).some((field) => field === 'baseBranch' || field === 'ref')) return { key: 'specs.repo.errors.invalidBranch' }
-  if (reason === 'repository_removed') {
-    const provider = detailString(error, 'provider')
-    return { key: provider && Object.hasOwn(REMOVED_KEYS, provider) ? REMOVED_KEYS[provider]! : 'specs.repo.errors.repositoryRemoved' }
-  }
   // RPO-3.2: the permission by Azure DevOps' own name for it
   if (reason === 'azure_devops_permission_missing') return { key: 'specs.repo.errors.azureDevOpsPermissionMissing', values: { permission: detailString(error, 'scope') ?? '' } }
   if (reason === 'bitbucket_scope_missing') return { key: 'specs.repo.errors.bitbucketScopeMissing', values: { scope: detailString(error, 'scope') ?? '' } }
-  if ((reason === 'azure_devops_access_unavailable' || reason === 'bitbucket_access_unavailable') && detailString(error, 'cause') === 'turned_off') return { key: 'specs.repo.errors.disabled' }
   if (code === 'rate_limited') return { key: 'specs.repo.errors.rateLimited', values: { minutes: Math.max(1, Math.ceil(retryAfterOf(error) / 60)) }, retryable: true }
+  const host = hostProblem(error)
+  if (host) return host
   if (reason && Object.hasOwn(REASON_KEYS, reason)) {
     const retryable = code === 'unavailable' || statusOf(error) === 503
     return { key: REASON_KEYS[reason]!, ...(retryable ? { retryable } : {}) }

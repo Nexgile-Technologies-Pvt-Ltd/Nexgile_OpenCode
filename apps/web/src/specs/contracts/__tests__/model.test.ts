@@ -96,6 +96,8 @@ describe('a refused request', () => {
     expect(contractProblem(refused(409, 'limit_reached', { limit: 'contracts_per_spec', max: 10 }))).toEqual({ key: 'specs.contracts.errors.tooMany', values: { max: 10 } })
     expect(contractProblem(refused(413, 'limit_reached', { limit: 'document_bytes' }))).toEqual({ key: 'specs.contracts.file.tooLarge', values: { max: 2 }, field: 'text' })
     expect(contractProblem(refused(409, 'limit_reached', { limit: 'contract_references' }))).toEqual({ key: 'specs.contracts.errors.tooManyReferences' })
+    // #1327: the changes against the repository's file, when its host refuses the connection
+    expect(contractProblem(refused(409, 'conflict', { reason: 'azure_devops_access_unavailable', cause: 'token_refused' }))).toEqual({ key: 'specs.repo.errors.azureDevOpsAccessUnavailable' })
     expect(contractProblem(refused(404, 'not_found', { reason: 'repository_file_missing', path: 'api/a.yaml', branch: 'main' }))).toEqual({ key: 'specs.contracts.errors.fileMissing', values: { path: 'api/a.yaml', branch: 'main' }, field: 'path' })
   })
 

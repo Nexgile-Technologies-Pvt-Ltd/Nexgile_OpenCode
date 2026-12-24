@@ -8,6 +8,7 @@
 import { ERROR_CODES } from '@nexgile/platform-client'
 import { codeOf, detailNumber, detailString, invalidFields, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
 import { personalDataErrorKey } from './personal-data/model'
+import { hostProblem } from './repo/host-words'
 
 export interface SpecsProblem {
   key: string
@@ -94,6 +95,9 @@ export function specsProblem(error: unknown): SpecsProblem {
     const source = detailString(error, 'source')
     return source ? { key: 'specs.knowledge.readers.notChecked', values: { source }, retryable: true } : { key: 'specs.knowledge.readers.notCheckedAny', retryable: true }
   }
+  // the Git host said no, or its connection: nobody changed anything, and a try again alone may not help
+  const host = hostProblem(error)
+  if (host) return host
   if (code === 'unavailable' || status === 503) return { key: 'specs.project.errors.unavailable', retryable: true }
   if (code === 'rate_limited' || status === 429) {
     const seconds = retryAfterOf(error)

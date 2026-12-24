@@ -100,6 +100,18 @@ describe('specsProblem', () => {
     expect(specsProblem(error(418, 'teapot', { requestId: '' }))).toEqual({ key: 'specs.project.errors.unexpected', retryable: false })
   })
 
+  // #1327: a refused sign-in of a Git connection read "Someone changed something here at the same time"
+  test('a Git host that refuses or does not answer is named, on every page', () => {
+    expect(specsProblem(error(409, 'conflict', { details: { reason: 'azure_devops_access_unavailable', cause: 'token_refused' } }))).toEqual({ key: 'specs.repo.errors.azureDevOpsAccessUnavailable' })
+    expect(specsProblem(error(409, 'conflict', { details: { reason: 'repository_removed', provider: 'gitlab' } }))).toEqual({ key: 'specs.repo.errors.repositoryRemovedGitLab' })
+    expect(specsProblem(error(409, 'conflict', { details: { reason: 'installation_suspended' } }))).toEqual({ key: 'specs.repo.errors.installationSuspended' })
+    expect(specsProblem(error(503, 'unavailable', { details: { reason: 'github_unavailable' } }))).toEqual({ key: 'specs.repo.errors.githubUnavailable', retryable: true })
+    expect(specsProblem(error(503, 'unavailable', { details: { reason: 'relay_unavailable' } }))).toEqual({ key: 'specs.repo.errors.relayUnavailable', retryable: true })
+    // what is not the host's stays as it was
+    expect(specsProblem(error(409, 'conflict', { details: { reason: 'something_new' } }))).toEqual({ key: 'specs.project.errors.conflict' })
+    expect(specsProblem(error(503, 'unavailable'))).toEqual({ key: 'specs.project.errors.unavailable', retryable: true })
+  })
+
   test('the English message of the server is never the sentence', () => {
     for (const status of [400, 403, 404, 409, 422, 429, 500, 503]) {
       const problem = specsProblem(error(status, 'whatever'))
