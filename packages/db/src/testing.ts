@@ -106,13 +106,17 @@ export async function createTestDatabase(options: TestDatabaseOptions = {}): Pro
         const tpl = `${templateName(dir)}${(await readVectorSupport(conn)).state === 'not_installed' ? '' : '_v'}`
         const exists = (await conn`select 1 from pg_database where datname = ${tpl}`).length > 0
         if (!exists) {
-          await conn.unsafe(`create database "${tpl}"`)
+          // it gets its name once every migration ran: a run that was stopped halfway leaves no template that lacks some
+          const making = `${tpl}_making`
+          await conn.unsafe(`drop database if exists "${making}" with (force)`)
+          await conn.unsafe(`create database "${making}"`)
           const lines: string[] = []
-          const result = await runMigrations({ url: withCredentials(adminUrl, { database: tpl }), dir, env: 'test', print: (l) => lines.push(l) })
+          const result = await runMigrations({ url: withCredentials(adminUrl, { database: making }), dir, env: 'test', print: (l) => lines.push(l) })
           if (result.code !== 0) {
-            await conn.unsafe(`drop database if exists "${tpl}" with (force)`)
+            await conn.unsafe(`drop database if exists "${making}" with (force)`)
             throw new Error(`could not migrate the test template:\n${lines.join('\n')}`)
           }
+          await conn.unsafe(`alter database "${making}" rename to "${tpl}"`)
         }
         // runMigrations closed its connection; nothing else may be connected while the template is copied.
         const started = performance.now()

@@ -122,9 +122,9 @@ export interface CommitInfo {
   committer: { name: string; email: string; date: string }
 }
 
-/** The newest `limit` commits reachable from `ref`, newest first. */
-export function commits(gitDir: string, ref: string, limit = 20): CommitInfo[] {
-  const r = git(['log', `-${limit}`, '--format=%H%x1f%T%x1f%P%x1f%an%x1f%ae%x1f%aI%x1f%cn%x1f%ce%x1f%cI%x1f%B%x1e', ref, '--'], { cwd: gitDir })
+/** The newest `limit` commits reachable from `ref` after the first `skip`, newest first. */
+export function commits(gitDir: string, ref: string, limit = 20, skip = 0): CommitInfo[] {
+  const r = git(['log', `-${limit}`, `--skip=${skip}`, '--format=%H%x1f%T%x1f%P%x1f%an%x1f%ae%x1f%aI%x1f%cn%x1f%ce%x1f%cI%x1f%B%x1e', ref, '--'], { cwd: gitDir })
   if (r.code !== 0) return []
   return r.stdout.split('\x1e').map(s => s.trim()).filter(Boolean).map((entry) => {
     const [sha, tree, parents, an, ae, ad, cn, ce, cd, message] = entry.split('\x1f')

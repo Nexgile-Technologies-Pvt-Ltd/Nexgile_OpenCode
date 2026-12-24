@@ -4,6 +4,7 @@
  * create the extension, so that is the state of each such database until its admin has done so.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { SQL } from 'bun'
 import { randomBytes } from 'node:crypto'
 import { readMigrationFiles, runMigrations, type MigrationEvent } from '../src/migrate.ts'
 import { createTestDatabase, type TestDatabase } from '../src/testing.ts'
@@ -34,9 +35,10 @@ async function ownedByMigrator() {
   await e.admin.unsafe(`alter schema public owner to ${role}`)
   await e.admin.unsafe(`grant create on database "${new URL(e.url).pathname.slice(1)}" to ${role}`)
   cleanups.push(async () => {
-    await e.admin.unsafe(`drop owned by ${role} cascade`)
-    await e.admin.unsafe(`drop role ${role}`)
+    // the database goes first: "drop owned by" locks every table and index it has at once, more than a server allows
     await e.drop()
+    const admin = new SQL(migrated.url, { max: 1 })
+    await admin.unsafe(`drop role ${role}`).finally(() => admin.close())
   })
   return { ...e, migratorUrl: withCredentials(e.url, { user: role, password }) }
 }

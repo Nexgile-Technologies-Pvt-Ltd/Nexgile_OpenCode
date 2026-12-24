@@ -14,6 +14,7 @@
  */
 import { createHash } from 'node:crypto'
 import { FakeGitRepository, type TreeChange, type TreeEntry } from './git-repository.ts'
+import type { CommitInfo } from '../../../../infra/dev/fake-github/repos.ts'
 import { countOf, type SourceAnswer, type SourceRequest } from './source-server.ts'
 
 export interface AzurePullRequestSeed {
@@ -180,10 +181,9 @@ export function answerGit(c: GitContext, who: GitCaller, request: SourceRequest,
   const get = request.method === 'GET'
   const input = (): Record<string, any> => JSON.parse(Buffer.from(request.body).toString() || '{}')
 
-  const commitJson = (sha: string) => {
-    const info = git.commit(sha)!
+  const commitJson = (info: CommitInfo) => {
     const when = at(info.committer.date)
-    return { commitId: sha, treeId: git.entry(sha, '')!.sha, author: { name: 'A Person', email: 'person@example.test', date: when }, committer: { name: 'A Person', email: 'person@example.test', date: when }, comment: info.message, parents: info.parents, url: `${c.url}/commits/${sha}`, remoteUrl: `${c.url}/commit/${sha}` }
+    return { commitId: info.sha, treeId: info.tree, author: { name: 'A Person', email: 'person@example.test', date: when }, committer: { name: 'A Person', email: 'person@example.test', date: when }, comment: info.message, parents: info.parents, url: `${c.url}/commits/${info.sha}`, remoteUrl: `${c.url}/commit/${info.sha}` }
   }
   const versionOf = (prefix: string): string | null => {
     const version = query.get(`${prefix}version`) ?? query.get(`${prefix}Version`) ?? ''
@@ -217,14 +217,14 @@ export function answerGit(c: GitContext, who: GitCaller, request: SourceRequest,
   if (area === 'commits' && get) {
     if (id) {
       const sha = /^[0-9a-f]{40}$/.test(id) ? git.commitOf(id) : null
-      return sha ? { status: 200, body: commitJson(sha) } : noObject(id)
+      return sha ? { status: 200, body: commitJson(git.commit(sha)!) } : noObject(id)
     }
     const from = versionOf('searchCriteria.itemVersion.')
     if (!from) return noObject(query.get('searchCriteria.itemVersion.version') ?? '')
-    if (!query.has('searchCriteria.itemPath')) return listOf(git.history(from, Number(query.get('searchCriteria.$top') ?? 100), Number(query.get('searchCriteria.$skip') ?? 0)).map((c) => commitJson(c.sha)))
+    if (!query.has('searchCriteria.itemPath')) return listOf(git.history(from, Number(query.get('searchCriteria.$top') ?? 100), Number(query.get('searchCriteria.$skip') ?? 0)).map(commitJson))
     const path = (query.get('searchCriteria.itemPath') ?? '/').replace(/^\//, '')
     const newest = git.lastCommitOf(from, path || '.')
-    return listOf(newest ? [commitJson(newest.sha)] : [])
+    return listOf(newest ? [commitJson(newest)] : [])
   }
 
   if (area === 'diffs' && id === 'commits' && get) {

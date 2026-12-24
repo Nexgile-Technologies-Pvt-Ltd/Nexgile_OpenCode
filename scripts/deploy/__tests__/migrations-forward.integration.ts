@@ -2,13 +2,16 @@
  * OPS-03's migrations-forward check against PostgreSQL 16 (`bun run test:platform`): the previous release's
  * schema, then this release's `migrate up`, then the previous release reading the newer schema.
  */
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { cpSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { MIGRATIONS_DIR, readMigrationFiles } from '../../../packages/db/src/migrate.ts'
 import { testAdminUrl } from '../../../packages/db/src/testing.ts'
 import { migrateForward, migrationsAt } from '../migrations-forward.ts'
+
+// every migration runs, and there are more of them each week
+setDefaultTimeout(60_000)
 
 const ADMIN_URL = testAdminUrl()
 const folders: string[] = []

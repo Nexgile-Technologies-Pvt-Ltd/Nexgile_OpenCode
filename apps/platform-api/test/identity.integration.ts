@@ -944,6 +944,8 @@ describe('logs', () => {
     // Nor any email address of the run (sign-in start carries one as `loginHint` in its query string).
     const emails = (await t.admin`select primary_email as e from users where primary_email is not null union select email from user_identities where email is not null`) as Array<{ e: string }>
     expect(emails.length).toBeGreaterThan(50)
-    expect(emails.map((r) => r.e).filter((e) => text.toLowerCase().includes(e.toLowerCase()))).toEqual([])
-  })
+    const lower = text.toLowerCase()
+    expect(emails.map((r) => r.e).filter((e) => lower.includes(e.toLowerCase()))).toEqual([])
+    // every value of the run is looked for in megabytes of log
+  }, 60_000)
 })

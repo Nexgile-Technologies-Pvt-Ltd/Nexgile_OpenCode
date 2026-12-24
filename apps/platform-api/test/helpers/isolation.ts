@@ -245,10 +245,17 @@ export async function valuesOfA(ctx: TwoOrgContext): Promise<string[]> {
   return [...new Set(rows.map((r) => r.v.toLowerCase()))]
 }
 
+/** Whether the text has the value. The fixtures number the names they make up: "a-secret-source-153" is not in "a-secret-source-1534". */
+function has(text: string, value: string): boolean {
+  if (!/-\d{1,6}$/.test(value)) return text.includes(value)
+  for (let at = text.indexOf(value); at >= 0; at = text.indexOf(value, at + 1)) if (!/\d/.test(text.charAt(at + value.length))) return true
+  return false
+}
+
 function leaked(answer: Answer, values: readonly string[]): string[] {
   // A redirect's target is part of the answer too (the install callback, PLT-05).
   const text = `${answer.text}\n${answer.headers.get('location') ?? ''}`.toLowerCase()
-  return values.filter((v) => text.includes(v))
+  return values.filter((v) => has(text, v))
 }
 
 async function check(

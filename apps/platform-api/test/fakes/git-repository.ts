@@ -111,7 +111,7 @@ export class FakeGitRepository {
 
   /** `ref` and the commits before it, the newest first. */
   history(ref: string, max: number, skip = 0): CommitInfo[] {
-    return this.git(['rev-list', `--max-count=${max}`, `--skip=${skip}`, ref]).split('\n').filter(Boolean).map((sha) => this.commit(sha)!)
+    return commits(this.dir, ref, max, skip)
   }
 
   /** The newest commit up to `ref` that changed `path`. */

@@ -7,7 +7,7 @@
  * stored row for card numbers (Luhn on 13 to 19 digit runs).
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { ROUTES } from '@nexgile/platform-client'
@@ -32,6 +32,9 @@ import { createCapturingLogger } from '../src/observability/logger.ts'
 import { MetricsRegistry } from '../src/observability/metrics.ts'
 import devPlans from './fixtures/plans/dev-plans.json'
 import { addMember, createOrg, orgsWorld, uniqueEmail, type Answer, type OrgRef, type OrgsWorld, type Person, type WorldApp } from './helpers/two-orgs.ts'
+
+// a test of the script starts it up to six times, each a process of its own
+setDefaultTimeout(60_000)
 
 const SECRET = 'billing-integration-test-secret'
 const ORIGIN = 'http://localhost:8080'
