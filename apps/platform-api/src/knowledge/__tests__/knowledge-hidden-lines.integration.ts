@@ -26,6 +26,7 @@ import { issueTestGrant } from '../../../test/helpers/oauth.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
+import { unbreakTags } from '../chunker.ts'
 import { processExtractor, type ExtractResult, type KnowledgeExtractor } from '../extractor.ts'
 import { conversionPlaces, createIngestHandler } from '../ingest.ts'
 import { createPageTextsHandler } from '../page-corrections.ts'
@@ -205,7 +206,7 @@ const detail = async (fileId: string) => {
 }
 const notes = async (fileId: string) => (await detail(fileId)).readingReport as Array<{ code: string; count: number; places: string[] }>
 const hiddenNote = (...places: string[]) => ({ code: 'hidden_lines', count: places.length, places })
-const chunksOf = async (fileId: string) => ((await w.t.admin`select text from knowledge_chunks where file_id = ${fileId} order by ordinal`) as Array<{ text: string }>).map((r) => r.text).join('\n')
+const chunksOf = async (fileId: string) => ((await w.t.admin`select text from knowledge_chunks where file_id = ${fileId} order by ordinal`) as Array<{ text: string }>).map((r) => unbreakTags(r.text)).join('\n')
 /** The file's text, each line once (its chunks overlap). */
 const textOf = async (fileId: string) => (await w.t.db.withOrg(A, (tx) => knowledgeFileText(tx, fileId)))?.markdown ?? ''
 const count = (haystack: string, needle: string) => haystack.split(needle).length - 1

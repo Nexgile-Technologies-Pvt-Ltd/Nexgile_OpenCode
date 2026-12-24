@@ -21,6 +21,7 @@ import { serveSources, type SourceServer } from '../../../test/fakes/source-serv
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../specs/store.ts'
+import { unbreakTags } from '../chunker.ts'
 import { FAKE_DOCUMENT_HOSTS } from '../connections/development.ts'
 import { noteConnection, type ConnectionDeps } from '../connections/service.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG } from '../config.ts'
@@ -198,7 +199,7 @@ async function convert(sourceId: string): Promise<void> {
   }
 }
 /** The file's text as it is searched. */
-const textIn = async (fileId: string) => ((await w.t.admin`select text from knowledge_chunks where file_id = ${fileId} order by ordinal`) as Array<{ text: string }>).map((r) => r.text).join('\n')
+const textIn = async (fileId: string) => ((await w.t.admin`select text from knowledge_chunks where file_id = ${fileId} order by ordinal`) as Array<{ text: string }>).map((r) => unbreakTags(r.text)).join('\n')
 
 /** Each file with its confidentiality labels and the rule that holds (SRC-15), as the app shows them. */
 const labelled = async (sourceId: string): Promise<Record<string, string>> => {

@@ -21,6 +21,7 @@ import { serveSources, type SourceServer } from '../../../test/fakes/source-serv
 import type { Person, WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { MemoryRateLimitStore } from '../../http/middleware/rate-limit.ts'
+import { unbreakTags } from '../chunker.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG } from '../config.ts'
 import type { ConnectionDeps } from '../connections/service.ts'
 import { ConnectorRegistry } from '../connectors/connector.ts'
@@ -173,7 +174,7 @@ async function convert(sourceId: string): Promise<void> {
   }
 }
 const textIn = async (sourceId: string, name: string) =>
-  ((await w.t.admin`select c.text from knowledge_chunks c join knowledge_files f on f.id = c.file_id where f.source_id = ${sourceId} and f.name = ${name} order by c.ordinal`) as Array<{ text: string }>).map((r) => r.text).join('\n')
+  ((await w.t.admin`select c.text from knowledge_chunks c join knowledge_files f on f.id = c.file_id where f.source_id = ${sourceId} and f.name = ${name} order by c.ordinal`) as Array<{ text: string }>).map((r) => unbreakTags(r.text)).join('\n')
 
 describe('connecting', () => {
   test('with a key file: the drives it is a member of are found, and the key is in no answer, audit row or plain column', async () => {

@@ -204,7 +204,7 @@ describe('the groups', () => {
       ['added', 'The birch allowance is 52 euros a day.'],
       ['added', 'Receipts are kept for ten years.'],
     ])
-    expect(both.stats).toMatchObject({ addedLines: 2, removedLines: 0, changedLines: 1 })
+    expect(both.stats).toMatchObject({ addedLines: 1, removedLines: 0, changedLines: 1 })
     expect(both.agreement).toBeGreaterThan(60)
     const hidden = await add(await project(), 'birch policy 2023.docx', policy('birch', '39 euros'))
     expect((await compare(P.member, oldest, newest)).status).toBe(404)

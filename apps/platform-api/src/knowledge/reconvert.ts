@@ -192,7 +192,8 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
       let out = files.length < batch
       for (const file of files) {
         ctx.signal.throwIfAborted()
-        if (performance.now() - started > runMs || !d.enabled(orgId)) {
+        // each run reads one file at least: one that only looked for files on a busy database would start itself again for ever
+        if ((read > 0 && performance.now() - started > runMs) || !d.enabled(orgId)) {
           out = false
           break
         }
