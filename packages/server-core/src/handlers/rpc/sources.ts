@@ -6,7 +6,7 @@ import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { adoptServerSignIn, expandSourceMcpEnv, getSourceCredentialManager, getSourceServerBuilder, loadWorkspaceSources, TokenRefreshManager, type LoadedSource } from '@nexgile/shared/sources'
 import { safeJsonParse } from '@nexgile/shared/utils/files'
 import { getCredentialManager } from '@nexgile/shared/credentials'
-import type { RpcServer } from '@nexgile/server-core/transport'
+import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 
 /** What the source's page looks for: it then offers the sign-in instead of an error. */
@@ -335,6 +335,7 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
       const { addTrustedFolder } = await import('@nexgile/shared/config')
       const folders = addTrustedFolder(path)
       log.info(`Trusted folder added: ${path}`)
+      pushTyped(server, RPC_CHANNELS.trust.CHANGED, { to: 'all' })
       return { success: true, folders }
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : String(error) }
@@ -345,6 +346,7 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
       const { removeTrustedFolder } = await import('@nexgile/shared/config')
       const folders = removeTrustedFolder(path)
       log.info(`Trusted folder removed: ${path}`)
+      pushTyped(server, RPC_CHANNELS.trust.CHANGED, { to: 'all' })
       return { success: true, folders }
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : String(error) }

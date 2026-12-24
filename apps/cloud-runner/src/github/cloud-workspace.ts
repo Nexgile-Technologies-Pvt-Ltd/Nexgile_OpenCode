@@ -37,7 +37,11 @@ export function registerCloudWorkspaceHandlers(server: RpcServer): void {
   server.handle(RPC_CHANNELS.cloudWorkspace.SYNC_REPOSITORIES, () => service?.sync() ?? EMPTY)
 }
 
-/** Sends the status to every client (the channel guard keeps it to members of the workspace). */
+/**
+ * Sends the status to every client (the channel guard keeps it to members of the workspace). A folder's trust follows
+ * from it, the checkouts' own and that of the folder above them, so the pages ask for it again.
+ */
 export function pushCloudWorkspaceStatus(status: CloudWorkspaceStatus): void {
   pushTo?.push(RPC_CHANNELS.cloudWorkspace.STATUS_CHANGED, { to: 'all' }, status)
+  pushTo?.push(RPC_CHANNELS.trust.CHANGED, { to: 'all' })
 }

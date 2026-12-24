@@ -1,7 +1,7 @@
 import { useInputSettings } from '@/hooks/useInputSettings'
 import * as React from 'react'
 import { workflowsEnabledAtom } from '@/atoms/workflows'
-import { hostOffersMethod, useRoleAllows } from '@/host'
+import { useRoleAllows } from '@/host'
 import { useTranslation } from "react-i18next"
 import { toast } from 'sonner'
 import { checkAttachmentSizes, DEFAULT_MAX_MESSAGE_BYTES, formatAttachmentBytes, type AttachmentSizeInput, type AttachmentSizeProblem } from '@nexgile/shared/protocol'
@@ -81,6 +81,7 @@ import { AttachmentPreview } from '../AttachmentPreview'
 import { ImageSupportWarningBanner } from './ImageSupportWarningBanner'
 import { takeFile } from './take-file'
 import { FolderTrustBanner } from './FolderTrustBanner'
+import { useFolderTrusted } from '@/hooks/useFolderTrusted'
 import { useTrustFolder } from '@/hooks/useTrustFolder'
 import { HookReviewBanner } from './HookReviewBanner'
 import { NoConnectionNotice } from './NoConnectionNotice'
@@ -924,19 +925,8 @@ export function FreeFormInput({
   const hasWorkingFolder = !!workingDirectory && workingDirectory !== sessionFolderPath
 
   // Workspace trust (issue #15): until the session's folder is trusted, a banner offers to trust it.
-  const [folderTrusted, setFolderTrusted] = React.useState(true)
-  React.useEffect(() => {
-    if (!hasWorkingFolder || !workingDirectory || !window.electronAPI?.isFolderTrusted || !hostOffersMethod('isFolderTrusted')) {
-      setFolderTrusted(true)
-      return
-    }
-    let cancelled = false
-    window.electronAPI.isFolderTrusted(workingDirectory)
-      .then((trusted) => { if (!cancelled) setFolderTrusted(trusted) })
-      .catch(() => { if (!cancelled) setFolderTrusted(true) })
-    return () => { cancelled = true }
-  }, [hasWorkingFolder, workingDirectory])
-  const { busy: trustingFolder, trust: trustFolder } = useTrustFolder(React.useCallback(() => setFolderTrusted(true), []))
+  const { trusted: folderTrusted, setTrusted: setFolderTrusted } = useFolderTrusted(hasWorkingFolder ? workingDirectory : undefined)
+  const { busy: trustingFolder, trust: trustFolder } = useTrustFolder(React.useCallback(() => setFolderTrusted(true), [setFolderTrusted]))
   const workflowsEnabled = useAtomValue(workflowsEnabledAtom)
   // Skills, plugin commands and steering files for the `/` menu (E8-6)
   const slashSources = useSlashMenuSources(workspaceId, workingDirectory, folderTrusted)

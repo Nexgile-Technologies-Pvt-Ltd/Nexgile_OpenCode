@@ -61,6 +61,7 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.statuses.CHANGED]: [workspaceId: string]
   [RPC_CHANNELS.automations.CHANGED]: [workspaceId: string]
   [RPC_CHANNELS.hooks.CHANGED]: [workspaceId: string]
+  [RPC_CHANNELS.trust.CHANGED]: []
   [RPC_CHANNELS.skills.CHANGED]: [workspaceId: string, skills: LoadedSkill[]]
   // The install scan's progress line (SKL-04), by the request that runs it
   [RPC_CHANNELS.skills.MARKETPLACE_SCAN_PROGRESS]: [event: SkillScanProgressEvent]

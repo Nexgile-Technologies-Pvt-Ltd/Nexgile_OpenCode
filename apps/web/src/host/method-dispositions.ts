@@ -472,11 +472,12 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   getComputerUseSettings: DESKTOP_ONLY,
   setComputerUseSettings: DESKTOP_ONLY,
   getComputerUseStatus: DESKTOP_ONLY,
-  // trust (4)
+  // trust (5)
   listTrustedFolders: RUNNER,
   addTrustedFolder: RUNNER,
   removeTrustedFolder: RUNNER,
   isFolderTrusted: RUNNER,
+  onTrustChanged: RUNNER,
   // update (11): the tab answers the version question (no update, the web release); the rest is the desktop's
   checkForUpdates: DESKTOP_ONLY,
   getUpdateInfo: BROWSER,

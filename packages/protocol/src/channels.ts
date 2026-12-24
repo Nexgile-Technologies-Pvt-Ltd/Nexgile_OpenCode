@@ -389,6 +389,8 @@ export const RPC_CHANNELS = {
     ADD: 'trust:add',
     REMOVE: 'trust:remove',
     CHECK: 'trust:check',
+    /** Push: a folder was trusted, or is no longer; ask again (no payload) */
+    CHANGED: 'trust:changed',
   },
   skills: {
     GET: 'skills:get',

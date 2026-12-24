@@ -29,6 +29,7 @@ export function TrustedFoldersSettings() {
 
   useEffect(() => {
     void load()
+    return window.electronAPI.onTrustChanged?.(() => void load())
   }, [load])
 
   /** The list after a change, or why it was refused: in the cloud a folder that is no connected repository throws. */

@@ -749,6 +749,8 @@ export interface ElectronAPI {
   addTrustedFolder(path: string): Promise<{ success: boolean; error?: string; folders?: Array<{ path: string; addedAt: string }> }>
   removeTrustedFolder(path: string): Promise<{ success: boolean; error?: string; folders?: Array<{ path: string; addedAt: string }> }>
   isFolderTrusted(path: string): Promise<boolean>
+  /** A folder was trusted, or is no longer, here or on another member's page */
+  onTrustChanged(callback: () => void): () => void
   /** Workspace permission preset (issue #13), or null for none */
   setPermissionPreset(workspaceId: string, preset: 'strict' | 'balanced' | 'trusted' | null): Promise<{ success: boolean; error?: string }>
   removePermissionRule(workspaceId: string, rule: import('@nexgile/shared/agent/modes').PermissionRule): Promise<{ success: boolean; error?: string }>

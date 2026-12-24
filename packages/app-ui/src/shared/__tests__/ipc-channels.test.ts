@@ -896,6 +896,7 @@ const EXPECTED_CHANNELS: string[] = [
   'transfer:commit',
   'transfer:start',
   'trust:add',
+  'trust:changed',
   'trust:check',
   'trust:list',
   'trust:remove',
