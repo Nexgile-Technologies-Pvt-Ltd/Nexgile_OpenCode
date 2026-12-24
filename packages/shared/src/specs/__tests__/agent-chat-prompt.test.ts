@@ -1912,6 +1912,14 @@ describe('LNG-3: the language of the documents', () => {
     expect(agentChatDocumentSections('---\r\nlanguage: de\r\n---\r\n\r\nNur ein Absatz.\r\n')).toEqual(['Nur ein Absatz.']);
     // any other line of dashes is the text it always was
     expect(agentChatDocumentSections('---\n\nText')).toEqual(['---\n\nText']);
+    expect(agentChatDocumentSections('---\nWhat follows: a rule and text.\n---\n\nText')).toHaveLength(1);
+  });
+
+  it('nor is any other front matter: the title after it is the title, and the text has its sections', () => {
+    const text = '# Seller\n\nWhat it is.\n\n## Overview\n\nThree classes.\n\n## Testing Strategy\n\nNone.';
+    const sections = ['What it is.', '## Overview\n\nThree classes.', '## Testing Strategy\n\nNone.'];
+    for (const front of ['inclusion: manual\nkind: system-design\nscope: module', 'inclusion: fileMatch\nfileMatchPattern:\n  - "src/**"\n- "lib/**"\n# of the service\n\ntitle: 卖家'])
+      expect(agentChatDocumentSections(`---\n${front}\n---\n\n${text}\n`)).toEqual(sections);
   });
 
   it('an English project and document add nothing to the instructions', () => {

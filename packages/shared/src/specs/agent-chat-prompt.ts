@@ -39,7 +39,7 @@
 import type { Submodule } from '../codebase-index/git-pointers.ts';
 import { submodulesText } from '../codebase-index/submodule-text.ts';
 import { escapeUntrustedData, KNOWLEDGE_TRUST_RULES, KNOWLEDGE_VALIDITY_RULES, knowledgeOriginLine, knowledgeStateLine, knowledgeTrustAttrs, LONG_KNOWLEDGE_FILE_RULES, translatedFormsGuide, untrustedAttr, type SpecAgentFileState, type SpecAgentKnowledgeOrigin, type SpecAgentTrustLevel } from '@nexgile/spec-model';
-import { EARS_LANGUAGES, writtenLanguage, type SpecLanguage } from '@nexgile/spec-model/ears-languages';
+import { EARS_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-languages';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
 
 export const AGENT_CHAT_CITATION_KINDS = ['doc', 'kb', 'code', 'item', 'file', 'web'] as const;
@@ -397,16 +397,27 @@ const HEADING_LINE = /^ {0,3}(#{1,6})(?:[ \t]+|$)/;
 /** The opening or closing line of a fenced code block, and its fence. */
 const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})/;
 
+/** A line of front matter: a key with its value, what belongs to the key above it, a comment or a blank line. */
+const FRONT_MATTER_LINE = /^(?:[a-z][\w-]*:(?:[ \t].*)?|[ \t]+.*|- .*|#.*|)$/;
+
+/** How many lines front matter takes at the top of a text; 0 without any (a text can start with a rule, `---`, too). */
+function frontMatterLines(lines: readonly string[]): number {
+  if (!/^\ufeff?---[ \t]*$/.test(lines[0] ?? '')) return 0;
+  const end = lines.findIndex((l, i) => i > 0 && (/^---[ \t]*$/.test(l) || !FRONT_MATTER_LINE.test(l)));
+  return end > 1 && lines[end]!.startsWith('---') && /^[a-z]/.test(lines[1]!) ? end + 1 : 0;
+}
+
 /**
  * AGT-2: the top-level sections of the Markdown a new document is proposed with, each to become one suggestion: the
  * text is cut before each heading of the highest level it uses (outside code blocks). A lone heading of that level on
  * the first line does not count: its next level is the top then. When it is a `#`, it is the document's title, which
  * the document has already: it is left out. Text before the first such heading is a section of its own; blank sections
  * are left out. At most `max` sections: the rest joins the last one.
- * LNG-3: front matter that says the document's language is no section: the document has its own.
+ * Front matter is no section: the document has its own, with what the proposal says of its kind, scope and language.
  */
 export function agentChatDocumentSections(markdown: string, max: number = Number.POSITIVE_INFINITY): string[] {
-  const lines = markdown.replace(/\r\n?/g, '\n').split('\n').slice(writtenLanguage(markdown)?.endLine ?? 0);
+  const lines = markdown.replace(/\r\n?/g, '\n').split('\n');
+  lines.splice(0, frontMatterLines(lines));
   const levels: Array<number | null> = [];
   let fence: string | null = null;
   for (const line of lines) {
