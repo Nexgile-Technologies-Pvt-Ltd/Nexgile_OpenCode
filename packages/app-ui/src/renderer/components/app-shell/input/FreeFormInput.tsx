@@ -476,6 +476,10 @@ export function FreeFormInput({
   }, [transportState?.maxMessageBytes])
 
   const showAttachmentSizeProblem = React.useCallback((problem: AttachmentSizeProblem) => {
+    if (problem.kind === 'empty') {
+      toast.error(t('toast.attachmentEmpty', { name: problem.name }), { description: t('toast.attachmentEmptyDescription') })
+      return
+    }
     const size = formatAttachmentBytes(problem.size)
     const limit = formatAttachmentBytes(problem.limit)
     if (problem.kind === 'file') {
@@ -486,9 +490,9 @@ export function FreeFormInput({
   }, [t])
 
   /** Refuse a file that can never be sent, before reading it (reading a huge file can freeze the window). */
-  const refuseOversizedAttachment = React.useCallback((attachment: AttachmentSizeInput): boolean => {
+  const refuseUnsendableAttachment = React.useCallback((attachment: AttachmentSizeInput): boolean => {
     const problem = checkAttachmentSizes([attachment], maxMessageBytesRef.current)
-    if (problem?.kind !== 'file') return false
+    if (!problem || problem.kind === 'total') return false
     showAttachmentSizeProblem(problem)
     return true
   }, [showAttachmentSizeProblem])
@@ -642,12 +646,12 @@ export function FreeFormInput({
       const targetSessionId = e.detail?.sessionId
       if (!shouldHandleScopedInputEvent({ sessionId, isFocusedPanel, targetSessionId })) return
       const incoming = Array.isArray(e.detail?.attachments) ? e.detail.attachments : []
-      const accepted = incoming.filter(attachment => !refuseOversizedAttachment(attachment))
+      const accepted = incoming.filter(attachment => !refuseUnsendableAttachment(attachment))
       if (accepted.length > 0) setAttachments(prev => [...prev, ...accepted])
     }
     window.addEventListener('craft:add-attachments', handleAddAttachments as EventListener)
     return () => window.removeEventListener('craft:add-attachments', handleAddAttachments as EventListener)
-  }, [sessionId, isFocusedPanel, refuseOversizedAttachment])
+  }, [sessionId, isFocusedPanel, refuseUnsendableAttachment])
 
   const clearInputDraft = React.useCallback(() => {
     setInput('')
@@ -851,7 +855,7 @@ export function FreeFormInput({
 
       for (let i = 0; i < files.length; i++) {
         const file = files[i]!
-        if (refuseOversizedAttachment({ name: fileNames[i]!, size: file.size, type: file.type.startsWith('image/') ? 'image' : undefined })) {
+        if (refuseUnsendableAttachment({ name: fileNames[i]!, size: file.size, type: file.type.startsWith('image/') ? 'image' : undefined })) {
           setLoadingCount(prev => prev - 1)
           continue
         }
@@ -872,7 +876,7 @@ export function FreeFormInput({
 
     window.addEventListener('craft:paste-files', handlePasteFiles as unknown as EventListener)
     return () => window.removeEventListener('craft:paste-files', handlePasteFiles as unknown as EventListener)
-  }, [disabled, sessionId, isFocusedPanel, richInputRef, refuseOversizedAttachment])
+  }, [disabled, sessionId, isFocusedPanel, richInputRef, refuseUnsendableAttachment])
 
   // Build active commands list for slash command menu
   const activeCommands = React.useMemo(() => {
@@ -1159,7 +1163,7 @@ export function FreeFormInput({
 
   // Shared helper: read a File, add as attachment, decrement loading count
   const processFileAttachment = async (file: File, overrideName?: string) => {
-    if (refuseOversizedAttachment({ name: overrideName || file.name, size: file.size, type: file.type.startsWith('image/') ? 'image' : undefined })) {
+    if (refuseUnsendableAttachment({ name: overrideName || file.name, size: file.size, type: file.type.startsWith('image/') ? 'image' : undefined })) {
       setLoadingCount(prev => prev - 1)
       return
     }
@@ -1336,11 +1340,11 @@ export function FreeFormInput({
       text: text,
       size: new Blob([text]).size,
     }
-    if (refuseOversizedAttachment(attachment)) return
+    if (refuseUnsendableAttachment(attachment)) return
     setAttachments(prev => [...prev, attachment])
     // Focus input after adding attachment
     richInputRef.current?.focus()
-  }, [refuseOversizedAttachment])
+  }, [refuseUnsendableAttachment])
 
   const handleDrop = async (e: React.DragEvent) => {
     e.preventDefault()

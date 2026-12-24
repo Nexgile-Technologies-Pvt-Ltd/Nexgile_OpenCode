@@ -228,7 +228,7 @@ export function MessageBubble({
         <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-info" />
         <div className="min-w-0 flex-1 break-words">
           <div className="text-label font-semibold text-info">{t('chat.warning')}</div>
-          <p className="mt-0.5 text-label leading-5 text-foreground">{message.content}</p>
+          <p className="mt-0.5 whitespace-pre-line text-label leading-5 text-foreground">{message.content}</p>
         </div>
       </div>
     )

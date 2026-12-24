@@ -35,6 +35,10 @@ describe('checkAttachmentSizes', () => {
     expect(checkAttachmentSizes([pdf('scan.pdf', 15_000_000)], BUN_WS_MAX_MESSAGE_BYTES)).toMatchObject({ kind: 'file' })
   })
 
+  it('names an empty file, which the server does not store', () => {
+    expect(checkAttachmentSizes([pdf('a.pdf', 1_000), { name: 'empty.txt', size: 0, type: 'text' }], BUN_WS_MAX_MESSAGE_BYTES)).toEqual({ kind: 'empty', name: 'empty.txt' })
+  })
+
   it('counts images at their resized size, since big ones are resized before sending', () => {
     const photos = [image('a.jpg', 8_000_000), image('b.jpg', 8_000_000)]
     expect(checkAttachmentSizes(photos, BUN_WS_MAX_MESSAGE_BYTES)).toBeNull()

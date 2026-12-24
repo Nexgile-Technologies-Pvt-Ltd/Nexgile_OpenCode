@@ -50,12 +50,13 @@ export interface AttachmentSizeInput {
 }
 
 export type AttachmentSizeProblem =
+  | { kind: 'empty'; name: string }
   | { kind: 'file'; name: string; size: number; limit: number }
   | { kind: 'total'; size: number; limit: number }
 
 /**
  * Whether these attachments can be sent in one message to a server with this
- * limit. Every file must fit on its own (it is uploaded in one call), and
+ * limit. A file of no bytes is never stored, and every other file must fit on its own (it is uploaded in one call), and
  * together they must fit (they are sent in one call); images count at most
  * their resized size.
  */
@@ -64,6 +65,8 @@ export function checkAttachmentSizes(
   maxMessageBytes: number,
 ): AttachmentSizeProblem | null {
   const limit = maxAttachmentBytes(maxMessageBytes)
+  const empty = attachments.find(attachment => attachment.size === 0)
+  if (empty) return { kind: 'empty', name: empty.name }
   const tooBig = attachments.find(attachment => attachment.size > limit)
   if (tooBig) return { kind: 'file', name: tooBig.name, size: tooBig.size, limit }
   const total = attachments.reduce(

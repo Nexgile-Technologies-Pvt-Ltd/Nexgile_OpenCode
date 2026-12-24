@@ -109,6 +109,7 @@ import {
   markBackgroundTaskSignal,
   markLiveBackgroundTasksOrphaned,
 } from '@/components/app-shell/background-task-chip-state'
+import { attachmentsNotSentText } from '@/lib/attachments-not-sent'
 import { filesAreHere, showFileLabel } from '@/lib/file-place'
 import { getFileManagerName } from '@/lib/platform'
 import { rendererLog } from '@/lib/logger'
@@ -1503,20 +1504,14 @@ export default function App() {
           }
         })
 
-        // Notify user about failed attachments
-        const failedCount = storeResults.filter(r => r.status === 'rejected').length
-        if (failedCount > 0) {
-          console.warn(`${failedCount} attachment(s) failed to store`)
-          // Add warning message to session so user knows some attachments weren't included
-          const failedNames = attachments
-            .filter((_, i) => storeResults[i].status === 'rejected')
-            .map(a => a.name)
-            .join(', ')
+        // The message goes without the files that were not stored: the chat names each, with the reason
+        const failed = storeResults.flatMap((result, i) => (result.status === 'rejected' ? [{ name: attachments[i].name, error: result.reason as unknown }] : []))
+        if (failed.length > 0) {
           updateSessionById(sessionId, (s) => ({
             messages: [...s.messages, {
               id: generateMessageId(),
               role: 'warning' as const,
-              content: `⚠️ ${failedCount} attachment(s) could not be stored and will not be sent: ${failedNames}`,
+              content: attachmentsNotSentText(failed.map(f => f.name), failed.map(f => f.error), t),
               timestamp: Date.now()
             }]
           }))
