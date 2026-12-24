@@ -84,7 +84,7 @@ test('MCP-11: a skill\'s server starts in the session that loads it, after appro
   await expect(dialog).toBeVisible()
   await expect(dialog).toContainText('db-tools')
   await expect(dialog.locator('[data-skill-mcp-command]')).toHaveText(`node ${join(profile.configDir, 'skills', 'db-tools')}/server.mjs`)
-  await expect(dialog.getByTestId('skill-mcp-review-scope')).toContainText('remembered on this computer')
+  await expect(dialog.getByTestId('skill-mcp-review-scope')).toContainText('remembered here for exactly this definition')
   if (shots) await window.screenshot({ path: join(shots, 'mcp11-review-global.png') })
   await dialog.getByTestId('skill-mcp-review-approve').click()
   await expect(dialog).toBeHidden()
