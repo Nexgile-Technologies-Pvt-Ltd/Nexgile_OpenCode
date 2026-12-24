@@ -64,6 +64,7 @@ import { JobRegistry } from '../../../jobs/registry.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from '../../../modules/oauth/internal-agent.ts'
 import { createOAuthVerifier } from '../../../modules/oauth/verify.ts'
 import { RunnerCallError } from '../../../modules/runners/call-runner.ts'
+import { DbStatementTimeoutError } from '@nexgile/db'
 import { quotaExceeded, WorkspaceUnavailableError } from '../../../modules/runners/errors.ts'
 import { insertItem as insertFeedbackItem, insertTheme, writeItemTriage } from '../../../feedback/store.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
@@ -1737,6 +1738,55 @@ describe('a runner that fails', () => {
     await until(() => message(s.messageId), (m) => m.text === 'Before the drop', 5000, 'the first text')
     runner.end('specs:agentChatEvent')
     expect(await ended(s.messageId)).toMatchObject({ status: 'failed', errorCode: 'runner_unavailable', text: 'Before the drop' })
+  })
+
+  describe('a database that does not answer for a moment (#1179)', () => {
+    type WithOrg = typeof w.t.db.withOrg
+    /** While `away()`, the named transactions of a turn end as the data layer ends them when PostgreSQL is too slow. */
+    const withDbAway = async (away: (name: string) => boolean, run: () => Promise<void>) => {
+      const db = w.t.db as { withOrg: WithOrg }
+      const real = db.withOrg
+      const refused: string[] = []
+      db.withOrg = ((orgId: string, fn: never, opts?: { name?: string }) => {
+        const name = opts?.name ?? ''
+        if (!away(name)) return real.call(w.t.db, orgId, fn, opts as never)
+        refused.push(name)
+        return Promise.reject(new DbStatementTimeoutError(name))
+      }) as unknown as WithOrg
+      try {
+        await run()
+      } finally {
+        db.withOrg = real
+      }
+      return refused
+    }
+
+    test('the answer goes on: its state is read again, its text is written later, and its end is tried until it is stored', async () => {
+      let away = false
+      let end = (): void => {}
+      script = (t) => {
+        t.push({ kind: 'delta', text: 'Before. ' })
+        end = () => {
+          t.push({ kind: 'delta', text: 'Meanwhile. ' })
+          setTimeout(() => t.push({ kind: 'done', text: 'Before. Meanwhile. The end.', usage: { inputTokens: 100, outputTokens: 20, costUsd: 0.04, toolCalls: 3 } }), 2_500)
+        }
+      }
+      const chatId = await newChat(P.editor)
+      const told = cancels.filter((x) => x === chatId).length
+      const refused = await withDbAway((name) => away && /^specs\.agent_chat\.(status|append|finish)$/.test(name), async () => {
+        const s = await sent(P.editor, chatId, 'A question while the database is slow.')
+        await until(() => message(s.messageId), (m) => m.text === 'Before. ', 5000, 'the first text')
+        away = true
+        end()
+        await Bun.sleep(3_500)
+        expect((await message(s.messageId)).status).toBe('streaming')
+        away = false
+        expect(await ended(s.messageId, 8_000)).toMatchObject({ status: 'done', text: 'Before. Meanwhile. The end.' })
+        expect(Number((await message(s.messageId)).costUsd)).toBe(0.04)
+      })
+      expect(new Set(refused)).toEqual(new Set(['specs.agent_chat.status', 'specs.agent_chat.append', 'specs.agent_chat.finish']))
+      expect(cancels.filter((x) => x === chatId).length, 'the runner was not told to stop').toBe(told)
+    })
   })
 
   test('a runner that still clones the project\'s code: the answer waits, says so, and gets its whole time afterwards', async () => {

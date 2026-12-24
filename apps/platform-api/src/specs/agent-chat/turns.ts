@@ -32,7 +32,7 @@
  * - AGT-9: in the conversation a new session gets, a message that waits or could not start is left out, and a steer
  *   comes right before the answer that read it.
  */
-import { asReader, forModel, withoutFiles, type ModelReader, type OrgTx } from '@nexgile/db'
+import { asReader, forModel, isDbUnavailable, withoutFiles, type ModelReader, type OrgTx } from '@nexgile/db'
 import { checkoutSubmodules } from '../../code-index/submodules.ts'
 import { AGENT_CHAT_LIMITS, type AgentChatCodeRead, type RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
@@ -120,6 +120,8 @@ import { registerAgentChatQueueJob } from './queue.ts'
 export const AGENT_CHAT_EVENT = 'specs:agentChatEvent'
 /** The holding instance's deadline is the turn's timeout plus this. */
 export const TURN_GRACE_MS = 30_000
+/** How long the end of an answer is tried to be written while the database does not answer. */
+const DB_AWAY_MS = 60_000
 /** An answer that waits longer than this for the project's code says so. */
 export const WAIT_SHOWN_AFTER_MS = 6_000
 /** Documents the prompt names at most (the context document first). */
@@ -913,6 +915,7 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     await end({ status: 'failed', errorCode: unreachableCode(err), usage })
   }
   let token: string | null = null
+  let runner: { target: RunnerCallTarget; runnerWsId: string } | null = null
   const lease = turn.recovery ? keepLease(env, turn, self) : null
   try {
     const p = await prepare(env, deps, turn)
@@ -1027,6 +1030,7 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         .catch((err: unknown) => env.logger.warn('Ask the agent: the chosen skill was not recorded on the answer', { event: 'specs.agent_chat.skill_not_recorded', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, error: err instanceof Error ? err.name : 'error' }))
     }
     self.began = true
+    runner = { target, runnerWsId }
     await lease?.renew()
     const cancel = async () => {
       self.usage = await cancelOnRunner(env, deps, target, runnerWsId, turn)
@@ -1039,7 +1043,9 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     await hold(env, deps, turn, self, { it, first, abort, deadline }, cancel)
   } catch (err) {
     env.logger.error('Ask the agent turn failed', { event: 'specs.agent_chat.turn_error', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, error: err instanceof Error ? err.name : 'error' })
-    await end({ status: 'failed', errorCode: 'turn_failed' }).catch(() => {})
+    // the agent does not work on for nobody, and what it used counts
+    const usage = runner && !self.usage ? await cancelOnRunner(env, deps, runner.target, runner.runnerWsId, turn) : self.usage
+    await whenDbAnswers(env, () => end({ status: 'failed', errorCode: 'turn_failed', usage })).catch(() => {})
   } finally {
     lease?.stop()
     abort.abort()
@@ -1175,6 +1181,20 @@ function endOfError(e: SpecAgentChatEvent): Omit<FinishTurnInput, 'orgId' | 'mes
   return { status: 'failed', errorCode: 'turn_failed', ...common }
 }
 
+/** The end of an answer is written once: while the database does not answer, for a minute, it is tried again. */
+async function whenDbAnswers<T>(env: AgentChatEnv, write: () => Promise<T>): Promise<T> {
+  const until = Date.now() + DB_AWAY_MS
+  for (let wait = 250; ; wait = Math.min(wait * 2, 5_000)) {
+    try {
+      return await write()
+    } catch (err) {
+      if (!isDbUnavailable(err) || Date.now() + wait > until) throw err
+      env.logger.warn('Ask the agent: the end of an answer was not written; it is tried again', { event: 'specs.agent_chat.end_not_written', reason: err.reason })
+      await sleep(wait)
+    }
+  }
+}
+
 async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart, self: HeldTurn, sub: Held, cancel: () => Promise<TurnUsage | null>): Promise<void> {
   const flushMs = deps.flushMs ?? 250
   const statusPollMs = deps.statusPollMs ?? 2_000
@@ -1190,7 +1210,12 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
   let next = sub.first
   const finish = async (input: Omit<FinishTurnInput, 'orgId' | 'messageId'>) => {
     sub.abort.abort()
-    await finishTurn(env, { orgId: turn.orgId, messageId: turn.messageId, ...input })
+    await whenDbAnswers(env, () => finishTurn(env, { orgId: turn.orgId, messageId: turn.messageId, ...input }))
+  }
+  /** A database that does not answer for a moment ends no answer: the agent works on, and what was read or written is tried again. */
+  const dbAway = (err: unknown, what: 'status' | 'text') => {
+    if (!isDbUnavailable(err)) throw err
+    log.warn('Ask the agent: the database did not answer during a turn; it is asked again', { event: 'specs.agent_chat.db_away', ...ids, what, reason: err.reason })
   }
   /** Writes what is pending; false when the answer ended elsewhere (canceled, deleted, the watchdog). */
   const flush = async (): Promise<boolean> => {
@@ -1198,7 +1223,21 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
     const text = pending
     pending = ''
     lastFlush = Date.now()
-    return (await appendText(env, turn, text)) !== null
+    try {
+      return (await appendText(env, turn, text)) !== null
+    } catch (err) {
+      dbAway(err, 'text')
+      pending = text + pending
+      return true
+    }
+  }
+  const streams = async (): Promise<boolean> => {
+    try {
+      return await stillStreaming(env, turn)
+    } catch (err) {
+      dbAway(err, 'status')
+      return true
+    }
   }
   const endedElsewhere = async () => {
     sub.abort.abort()
@@ -1225,7 +1264,7 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
     }
     if (now - lastStatus >= statusPollMs) {
       lastStatus = now
-      if (!(await stillStreaming(env, turn))) return void (await endedElsewhere())
+      if (!(await streams())) return void (await endedElsewhere())
     }
     if (pending && now - lastFlush >= flushMs && !(await flush())) return void (await endedElsewhere())
     const wait = Math.min(pending ? Math.max(0, flushMs - (Date.now() - lastFlush)) : statusPollMs, sub.deadline - Date.now(), flagPollMs)
