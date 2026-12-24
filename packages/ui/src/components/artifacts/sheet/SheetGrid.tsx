@@ -43,6 +43,7 @@ import {
   type SheetContent,
   type SheetFormat,
 } from '@nexgile/shared/artifact-types/sheet'
+import { COMMON_CURRENCIES, currencyPrefix, DEFAULT_CURRENCY } from '@nexgile/shared/utils/currency'
 import { cn } from '../../../lib/utils'
 import { TurnIconButton } from '../../chat/turn/TurnIconButton'
 
@@ -111,7 +112,7 @@ const SheetRow = React.memo(function SheetRow({
     const value = values?.get(key)
     const selected = col >= selStart && col <= selEnd
     const isFocus = col === focusCol
-    const text = formatCellValue(value, cell?.fmt, locale ? { locale } : undefined)
+    const text = formatCellValue(value, cell?.fmt, { locale, currency: cell?.cur })
     items.push(
       <div
         key={col}
@@ -498,6 +499,9 @@ export function SheetGrid({
 
   const activeCell = sheet.cells[cellKey(focus.row, focus.col)]
   const activeFormat: SheetFormat = activeCell?.fmt ?? 'general'
+  const activeCurrency = activeCell?.cur ?? DEFAULT_CURRENCY
+  // The ones to pick from, and the cell's own when it is another
+  const currencies = [...new Set<string>([...COMMON_CURRENCIES, activeCurrency])]
   const sort = (direction: 'asc' | 'desc') => change(sortByColumn(content, activeIndex, focus.col, direction, computed))
   const onAddSheet = () => {
     const next = addSheet(content)
@@ -596,14 +600,23 @@ export function SheetGrid({
             <select
               aria-label={t('sheet.numberFormat')}
               className="h-7 rounded-sm border border-subtle bg-transparent px-1 text-[12px]"
-              value={activeFormat}
-              onChange={(e) => change(setRangeFormat(content, activeIndex, selection, e.target.value as SheetFormat))}
+              value={activeFormat === 'currency' ? activeCurrency : activeFormat}
+              onChange={(e) => {
+                const isCurrency = currencies.includes(e.target.value)
+                change(isCurrency ? setRangeFormat(content, activeIndex, selection, 'currency', e.target.value) : setRangeFormat(content, activeIndex, selection, e.target.value as SheetFormat))
+              }}
             >
-              {SHEET_FORMATS.map((fmt) => (
-                <option key={fmt} value={fmt}>
-                  {t(`sheet.format.${fmt}`)}
-                </option>
-              ))}
+              {SHEET_FORMATS.map((fmt) => fmt === 'currency'
+                ? currencies.map((code) => (
+                    <option key={code} value={code}>
+                      {t('sheet.format.currency', { currency: currencyPrefix(code).trim() })}
+                    </option>
+                  ))
+                : (
+                    <option key={fmt} value={fmt}>
+                      {t(`sheet.format.${fmt}`)}
+                    </option>
+                  ))}
             </select>
             <TurnIconButton aria-label={t('sheet.sortAscending')} tooltip icon={<ArrowDownAZ />} onClick={() => sort('asc')} />
             <TurnIconButton aria-label={t('sheet.sortDescending')} tooltip icon={<ArrowDownZA />} onClick={() => sort('desc')} />

@@ -11,6 +11,7 @@
 import { strFromU8, unzipSync } from 'fflate'
 import { cellKey, parseCellKey, SHEET_MAX_COLS, SHEET_MAX_ROWS } from './refs.ts'
 import type { SheetCell, SheetContent, SheetTab } from './sheet.ts'
+import { currencyOfFormatCode, DEFAULT_CURRENCY } from '../../utils/currency.ts'
 import { cellFormats, sharedStrings, sheetFormatOf, storedCells, xmlAttribute as attr } from './xlsx-parts.ts'
 
 export { sheetFormatOf }
@@ -66,7 +67,11 @@ export function xlsxToSheetContent(bytes: Uint8Array): XlsxImport {
     throw new XlsxImportError('The file is not an Excel workbook (it is not a zip package).')
   }
   const shared = files['xl/sharedStrings.xml'] ? sharedStrings(strFromU8(files['xl/sharedStrings.xml'])) : []
-  const formats = files['xl/styles.xml'] ? cellFormats(strFromU8(files['xl/styles.xml'])).map(({ id, code }) => sheetFormatOf(id, code)) : []
+  const formats = files['xl/styles.xml'] ? cellFormats(strFromU8(files['xl/styles.xml'])).map(({ id, code }) => {
+    const fmt = sheetFormatOf(id, code)
+    const cur = fmt === 'currency' && code ? currencyOfFormatCode(code) : undefined
+    return { fmt, ...(cur && cur !== DEFAULT_CURRENCY ? { cur } : {}) }
+  }) : []
   const dropped = new Set<string>()
   const list = workbookSheets(files)
   if (list.length === 0) throw new XlsxImportError('The workbook has no sheets.')
@@ -94,7 +99,6 @@ export function xlsxToSheetContent(bytes: Uint8Array): XlsxImport {
         dropped.add('cells past the sheet size limit')
         continue
       }
-      const fmt = formats[style] ?? 'general'
       const cell: SheetCell = {}
       if (formula?.text) cell.f = formula.text
       else if (formula?.shared) sharedFormulas = true
@@ -105,7 +109,8 @@ export function xlsxToSheetContent(bytes: Uint8Array): XlsxImport {
         else if (type === 'e') cell.v = value ?? ''
         else if (value !== undefined && value !== '' && Number.isFinite(Number(value))) cell.v = Number(value)
       }
-      if (fmt !== 'general') cell.fmt = fmt
+      const format = formats[style]
+      if (format && format.fmt !== 'general') Object.assign(cell, format)
       if (cell.v === undefined && cell.f === undefined) continue
       cells[cellKey(at.row, at.col)] = cell
     }

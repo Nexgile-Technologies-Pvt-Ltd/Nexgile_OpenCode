@@ -7,6 +7,7 @@
 
 import { zipSync } from 'fflate'
 import { spreadsheetText } from '@nexgile/shared/audit/csv'
+import { currencyCode, currencyFormatCode, DEFAULT_CURRENCY } from '@nexgile/shared/utils/currency'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -14,6 +15,8 @@ export interface ExportColumn {
   key: string
   label: string
   type?: string
+  /** The money of a `currency` column, as its ISO code (`EUR`); US dollars without one. */
+  currency?: string
 }
 
 // ── Markdown ─────────────────────────────────────────────────────────────────
@@ -114,13 +117,18 @@ const WORKBOOK_RELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 //   9 = badge success (green)
 //  10 = badge error   (red)
 //  11 = badge default (gray)
+//  12 and on = the table's other currencies, in the order of `otherCurrencies`
 
-const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+/** How many styles every table has. */
+const FIXED_STYLES = 12
+
+const stylesXml = (currencies: string[]) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <numFmts count="3">
+  <numFmts count="${3 + currencies.length}">
     <numFmt numFmtId="164" formatCode="$#,##0"/>
     <numFmt numFmtId="165" formatCode="0.0%"/>
-    <numFmt numFmtId="166" formatCode="#,##0"/>
+    <numFmt numFmtId="166" formatCode="#,##0"/>${currencies.map((currency, i) => `
+    <numFmt numFmtId="${167 + i}" formatCode="${xmlEscape(currencyFormatCode(currency, { whole: true }))}"/>`).join('')}
   </numFmts>
   <fonts count="5">
     <font><sz val="11"/><name val="Calibri"/></font>
@@ -139,7 +147,7 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
   <cellStyleXfs count="1">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
   </cellStyleXfs>
-  <cellXfs count="12">
+  <cellXfs count="${FIXED_STYLES + currencies.length}">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
     <xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
     <xf numFmtId="165" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>
@@ -151,11 +159,16 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
     <xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/>
     <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
     <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
-    <xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+    <xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/>${currencies.map((_, i) => `
+    <xf numFmtId="${167 + i}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>`).join('')}
   </cellXfs>
 </styleSheet>`
 
-/** Style index constants matching cellXfs order in STYLES */
+/** The currencies of a table's columns that have no fixed style. */
+const otherCurrencies = (columns: ExportColumn[]): string[] =>
+  [...new Set(columns.filter(col => col.type === 'currency').map(col => currencyCode(col.currency)))].filter(code => code !== DEFAULT_CURRENCY)
+
+/** Style index constants matching cellXfs order in `stylesXml` */
 const S = {
   DEFAULT: 0,
   CURRENCY: 1,
@@ -171,10 +184,12 @@ const S = {
   BADGE_DEFAULT: 11,
 } as const
 
-function getCellStyle(col: ExportColumn, val: unknown): number {
+function getCellStyle(col: ExportColumn, val: unknown, currencies: string[]): number {
   switch (col.type) {
-    case 'currency':
-      return S.CURRENCY
+    case 'currency': {
+      const other = currencies.indexOf(currencyCode(col.currency))
+      return other < 0 ? S.CURRENCY : FIXED_STYLES + other
+    }
     case 'percent': {
       const n = typeof val === 'number' ? val : Number(val)
       if (isNaN(n) || n === 0) return S.PERCENT_ZERO
@@ -197,6 +212,7 @@ function getCellStyle(col: ExportColumn, val: unknown): number {
 }
 
 function buildSheetXml(columns: ExportColumn[], rows: Record<string, unknown>[]): string {
+  const currencies = otherCurrencies(columns)
   let xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
   xml += '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
   xml += '<sheetData>'
@@ -217,7 +233,7 @@ function buildSheetXml(columns: ExportColumn[], rows: Record<string, unknown>[])
       const ref = `${colIndexToLetter(ci)}${rowNum}`
       const val = row[col.key]
       if (val === null || val === undefined) return
-      const style = getCellStyle(col, val)
+      const style = getCellStyle(col, val, currencies)
       const sAttr = style ? ` s="${style}"` : ''
 
       if (typeof val === 'number' && isFinite(val)) {
@@ -237,19 +253,23 @@ function buildSheetXml(columns: ExportColumn[], rows: Record<string, unknown>[])
   return xml
 }
 
-export function tableToXlsx(columns: ExportColumn[], rows: Record<string, unknown>[], filename: string): void {
+/** The bytes of a workbook with the table on its one sheet. */
+export function tableXlsxBytes(columns: ExportColumn[], rows: Record<string, unknown>[]): Uint8Array {
   const enc = new TextEncoder()
   const sheetXml = buildSheetXml(columns, rows)
 
-  const zipData = zipSync({
+  return zipSync({
     '[Content_Types].xml': enc.encode(CONTENT_TYPES),
     '_rels/.rels': enc.encode(RELS),
     'xl/workbook.xml': enc.encode(WORKBOOK),
     'xl/_rels/workbook.xml.rels': enc.encode(WORKBOOK_RELS),
     'xl/worksheets/sheet1.xml': enc.encode(sheetXml),
-    'xl/styles.xml': enc.encode(STYLES),
+    'xl/styles.xml': enc.encode(stylesXml(otherCurrencies(columns))),
   })
+}
 
+export function tableToXlsx(columns: ExportColumn[], rows: Record<string, unknown>[], filename: string): void {
+  const zipData = tableXlsxBytes(columns, rows)
   const blob = new Blob([zipData.buffer as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')

@@ -21,6 +21,7 @@ import {
   type Scalar,
   type SheetErrorCode,
 } from './formula.ts'
+import { currencyFormatCode, DEFAULT_CURRENCY, formatMoney, parseMoney, parseTypedNumber } from '../../utils/currency.ts'
 import { cellKey, columnLetter, parseCellKey, SHEET_MAX_COLS, SHEET_MAX_ROWS, type CellAddress, type CellRange } from './refs.ts'
 
 // ── Content ──────────────────────────────────────────────────────────────────
@@ -33,6 +34,8 @@ export interface SheetCell {
   /** A formula without the leading `=` (a leading `=` is accepted and dropped). */
   f?: string
   fmt?: SheetFormat
+  /** The currency of a `currency` cell, as its ISO code (`EUR`); US dollars without one. */
+  cur?: string
 }
 
 export interface SheetFrozen {
@@ -59,6 +62,7 @@ const cellSchema = z
     v: scalar.optional(),
     f: z.string().max(8_000).optional(),
     fmt: z.enum(SHEET_FORMATS).optional(),
+    cur: z.string().regex(/^[A-Z]{3}$/, 'cur is a currency code like "EUR"').optional(),
   })
   .strict()
 
@@ -146,16 +150,14 @@ export interface SheetFormatOptions {
 const numberFormats = new Map<string, Intl.NumberFormat>()
 
 /** One formatter per locale and format: a grid formats thousands of cells per frame. */
-function numberFormat(locale: string | undefined, kind: 'number' | 'currency' | 'percent', currency = 'USD'): Intl.NumberFormat {
-  const key = `${locale ?? ''}|${kind}|${currency}`
+function numberFormat(locale: string | undefined, kind: 'number' | 'percent'): Intl.NumberFormat {
+  const key = `${locale ?? ''}|${kind}`
   let format = numberFormats.get(key)
   if (!format) {
     const options: Intl.NumberFormatOptions =
       kind === 'number'
         ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
-        : kind === 'currency'
-          ? { style: 'currency', currency }
-          : { style: 'percent', maximumFractionDigits: 2 }
+        : { style: 'percent', maximumFractionDigits: 2 }
     format = new Intl.NumberFormat(locale, options)
     numberFormats.set(key, format)
   }
@@ -173,7 +175,7 @@ export function formatCellValue(value: CellValue | undefined, fmt: SheetFormat =
     case 'number':
       return numberFormat(locale, 'number').format(value)
     case 'currency':
-      return numberFormat(locale, 'currency', options.currency ?? 'USD').format(value)
+      return formatMoney(value, options.currency, { locale })
     case 'percent':
       return numberFormat(locale, 'percent').format(value)
     case 'date': {
@@ -197,27 +199,27 @@ export function cellInputText(cell: SheetCell | undefined): string {
 
 /**
  * What a person typed into a cell, read as a cell: `=…` a formula, numbers (with `,`,
- * a currency sign or a trailing % that also sets the format), TRUE/FALSE, ISO dates,
- * else text. An empty input clears the cell (undefined). Keeps the cell's format.
+ * a currency's sign or code or a trailing % that also sets the format), TRUE/FALSE, ISO dates,
+ * else text. An empty input clears the cell (undefined). Keeps the cell's format; a typed sign
+ * says which money a currency cell holds.
  */
 export function cellFromInput(text: string, previous?: SheetCell): SheetCell | undefined {
   const fmt = previous?.fmt
-  const keep = (cell: SheetCell): SheetCell => (fmt && !cell.fmt ? { ...cell, fmt } : cell)
-  if (text === '') return fmt ? { fmt } : undefined
+  const format = fmt ? { fmt, ...(previous?.cur ? { cur: previous.cur } : {}) } : undefined
+  const keep = (cell: SheetCell): SheetCell => ({ ...cell, ...format })
+  if (text === '') return format
   if (fmt === 'text') return { v: text, fmt }
   if (text.startsWith('=') && text.length > 1) return keep({ f: text.slice(1) })
   const trimmed = text.trim()
   const upper = trimmed.toUpperCase()
   if (upper === 'TRUE' || upper === 'FALSE') return keep({ v: upper === 'TRUE' })
-  const pct = /^(-?[\d,]*\.?\d+)\s*%$/.exec(trimmed)
-  if (pct) {
-    const n = Number(pct[1]!.replace(/,/g, ''))
-    if (Number.isFinite(n)) return { v: n / 100, fmt: fmt ?? 'percent' }
-  }
-  const money = /^(-?)[$€£¥]\s?([\d,]*\.?\d+)$/.exec(trimmed)
+  const pct = /^(-?)([\d.,]+)\s*%$/.exec(trimmed)
+  const share = pct ? parseTypedNumber(pct[2]!) : undefined
+  if (pct && share !== undefined) return keep({ v: (pct[1] ? -share : share) / 100, fmt: 'percent' })
+  const money = parseMoney(trimmed)
   if (money) {
-    const n = Number(`${money[1]}${money[2]!.replace(/,/g, '')}`)
-    if (Number.isFinite(n)) return { v: n, fmt: fmt ?? 'currency' }
+    if (fmt && fmt !== 'currency') return keep({ v: money.value })
+    return { v: money.value, fmt: 'currency', ...(money.currency === DEFAULT_CURRENCY ? {} : { cur: money.currency }) }
   }
   if (/^-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?(e[+-]?\d+)?$/i.test(trimmed) || /^-?\.\d+$/.test(trimmed)) {
     return keep({ v: Number(trimmed.replace(/,/g, '')) })
@@ -365,21 +367,18 @@ export function clearRange(content: SheetContent, sheetIndex: number, range: Cel
   return withSheet(content, sheetIndex, { ...sheet, cells })
 }
 
-export function setRangeFormat(content: SheetContent, sheetIndex: number, range: CellRange, fmt: SheetFormat): SheetContent {
+/** Gives a range one format; `cur` is the currency of the `currency` format (US dollars without one). */
+export function setRangeFormat(content: SheetContent, sheetIndex: number, range: CellRange, fmt: SheetFormat, cur?: string): SheetContent {
   const sheet = content.sheets[sheetIndex]
   if (!sheet) return content
   const cells = { ...sheet.cells }
   for (let r = range.start.row; r <= range.end.row; r++) {
     for (let c = range.start.col; c <= range.end.col; c++) {
       const key = cellKey(r, c)
-      const cell = cells[key]
-      if (fmt === 'general') {
-        if (cell) {
-          const { fmt: _drop, ...rest } = cell
-          if (rest.v === undefined && rest.f === undefined) delete cells[key]
-          else cells[key] = rest
-        }
-      } else cells[key] = { ...(cell ?? {}), fmt }
+      const { fmt: _fmt, cur: _cur, ...rest } = cells[key] ?? {}
+      if (fmt !== 'general') cells[key] = { ...rest, fmt, ...(fmt === 'currency' && cur && cur !== DEFAULT_CURRENCY ? { cur } : {}) }
+      else if (rest.v === undefined && rest.f === undefined) delete cells[key]
+      else cells[key] = rest
     }
   }
   return withSheet(content, sheetIndex, { ...sheet, cells })
@@ -535,7 +534,7 @@ export function applySheetToolEdits(content: SheetContent, edits: readonly { old
         return { ok: false, error: `${key}: new starts with "{" but is not JSON; give a cell like {"v": 120} or what a person types` }
       }
       const parsed = cellSchema.safeParse(raw)
-      if (!parsed.success) return { ok: false, error: `${key}: ${parsed.error.issues[0]!.message} (a cell is {"v"?, "f"?, "fmt"?})` }
+      if (!parsed.success) return { ok: false, error: `${key}: ${parsed.error.issues[0]!.message} (a cell is {"v"?, "f"?, "fmt"?, "cur"?})` }
       cell = parsed.data
     } else {
       cell = cellFromInput(text, previous)
@@ -572,7 +571,7 @@ export function describeSheetForAgent(content: SheetContent, maxCells = 2_000): 
         break
       }
       const cell = sheet.cells[key]!
-      const value = formatCellValue(values?.get(key), cell.fmt)
+      const value = formatCellValue(values?.get(key), cell.fmt, { currency: cell.cur })
       lines.push(cell.f !== undefined ? `${key} =${cell.f} → ${value}` : `${key} ${value}${cell.fmt && cell.fmt !== 'general' ? ` (${cell.fmt})` : ''}`)
     }
   }
@@ -650,7 +649,8 @@ export function sheetToXlsxSpec(content: SheetContent): { sheets: Array<Record<s
     sheets: content.sheets.map((sheet) => {
       const cells: Record<string, unknown> = {}
       for (const [key, cell] of Object.entries(sheet.cells)) {
-        const style = cell.fmt && cell.fmt !== 'general' ? { number_format: XLSX_NUMBER_FORMATS[cell.fmt] } : {}
+        const style = !cell.fmt || cell.fmt === 'general' ? {}
+          : { number_format: cell.fmt === 'currency' && cell.cur ? currencyFormatCode(cell.cur) : XLSX_NUMBER_FORMATS[cell.fmt] }
         if (cell.f !== undefined) cells[key] = { value: `=${cell.f}`, type: 'formula', ...style }
         else if (cell.fmt === 'date' && typeof cell.v === 'number') cells[key] = { value: formatCellValue(cell.v, 'date'), type: 'date' }
         else if (cell.fmt === 'text') cells[key] = { value: cell.v === null || cell.v === undefined ? '' : String(cell.v), type: 'text' }

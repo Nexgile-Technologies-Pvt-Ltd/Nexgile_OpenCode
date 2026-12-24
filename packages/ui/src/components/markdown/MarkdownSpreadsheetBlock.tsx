@@ -39,6 +39,7 @@ import {
 import { SaveBlockAsArtifactAction } from './save-as-artifact'
 import { usePlatform } from '../../context/PlatformContext'
 import { useTranslation } from 'react-i18next'
+import { formatMoney } from '@nexgile/shared/utils/currency'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -46,6 +47,8 @@ interface ColumnDef {
   key: string
   label: string
   type?: 'text' | 'number' | 'currency' | 'percent' | 'formula'
+  /** The money of a `currency` column, as its ISO code (`EUR`); US dollars without one. */
+  currency?: string
 }
 
 interface SpreadsheetData {
@@ -65,13 +68,13 @@ interface SpreadsheetSpec {
 
 // ── Cell formatting ──────────────────────────────────────────────────────────
 
-function formatCell(value: unknown, type?: ColumnDef['type']): React.ReactNode {
+function formatCell(value: unknown, type?: ColumnDef['type'], currency?: string): React.ReactNode {
   if (value === null || value === undefined) return <span className="text-tertiary">—</span>
   switch (type) {
     case 'currency': {
       const num = typeof value === 'number' ? value : Number(value)
       if (isNaN(num)) return String(value)
-      return <span className="tabular-nums">{num.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 0 })}</span>
+      return <span className="tabular-nums">{formatMoney(num, currency, { locale: 'en-US', whole: true })}</span>
     }
     case 'percent': {
       const pct = typeof value === 'number' ? value : Number(value)
@@ -270,7 +273,7 @@ export function MarkdownSpreadsheetBlock({ code, className }: MarkdownSpreadshee
                     numeric && 'text-right',
                     col.type === 'formula' && 'text-info',
                   )}>
-                    {formatCell(val, col.type)}
+                    {formatCell(val, col.type, col.currency)}
                   </td>
                 )
               })}

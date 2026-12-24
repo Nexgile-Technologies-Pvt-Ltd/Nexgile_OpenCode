@@ -3,6 +3,7 @@
  * converter of knowledge files (DRD-3): texts, shared strings, cells as they are stored, and number formats. OOXML is
  * regular enough to read with expressions, which a workbook of 100,000 cells needs: a tree of it would not fit. Pure.
  */
+import { currencyOfFormatCode } from '../../utils/currency.ts'
 import type { SheetFormat } from './sheet.ts'
 
 export function unescapeXml(text: string): string {
@@ -118,7 +119,7 @@ export function sheetFormatOf(numFmtId: number, formatCode: string | undefined):
   // Literal text and bracketed parts ([Red], [$-409]) say nothing about the kind of number.
   const code = formatCode.replace(/"[^"]*"|\\./g, '').replace(/\[[^\]]*\]/g, '')
   if (/%/.test(code)) return 'percent'
-  if (/[$€£¥₹]/.test(formatCode)) return 'currency'
+  if (currencyOfFormatCode(formatCode)) return 'currency'
   if (/[dy]|m{3,}|h:|:s/i.test(code) && !/0/.test(code)) return 'date'
   if (/[0#]/.test(code)) return 'number'
   return 'general'

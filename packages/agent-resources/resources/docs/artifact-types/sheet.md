@@ -26,7 +26,7 @@ JSON with one or more sheets; each cell is keyed by its A1 address:
 }
 ```
 
-- `v` is a number, text, `true`/`false` or `null`; `f` is a formula without the `=`; `fmt` is `general`, `number`, `currency`, `percent` (0.12 shows 12%), `date` (a serial day number, or write the cell as `"2026-11-19"` with an edit) or `text`.
+- `v` is a number, text, `true`/`false` or `null`; `f` is a formula without the `=`; `fmt` is `general`, `number`, `currency` (US dollars; for other money add its ISO code, `{"v": 1200, "fmt": "currency", "cur": "EUR"}`), `percent` (0.12 shows 12%), `date` (a serial day number, or write the cell as `"2026-11-19"` with an edit) or `text`.
 - Functions: `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `COUNTA`, `IF`, `AND`, `OR`, `ROUND`, `ABS`, `CONCAT`, `TODAY`; ranges (`B2:B10`), other sheets (`Inputs!B2`, `'Q1 plan'!C3`), `+ - * / ^ &` and comparisons. Errors show in the cell: `#REF!`, `#DIV/0!`, `#NAME?`, `#VALUE!`, and `#CIRC!` for a circular reference.
 - `colWidths` are pixels by column letter; `frozen.rows` keeps header rows in view.
 

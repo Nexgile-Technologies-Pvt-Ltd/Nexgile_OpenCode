@@ -238,6 +238,7 @@
     "./utils/icon": "./src/utils/icon.ts",
     "./icons": "./src/icons/index.ts",
     "./colors": "./src/colors/index.ts",
+    "./utils/currency": "./src/utils/currency.ts",
     "./utils/icon-constants": "./src/utils/icon-constants.ts",
     "./utils/url-safety": "./src/utils/url-safety.ts",
     "./utils/open-url": "./src/utils/open-url.ts",

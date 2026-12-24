@@ -114,6 +114,13 @@ describe('blocks', () => {
   })
 })
 
+describe('a table with money', () => {
+  it('keeps the currency of each column', () => {
+    const columns = [{ key: 'a', type: 'currency', currency: 'EUR' }, { key: 'b', type: 'currency' }]
+    expect(tableBlockToSheet({ columns, rows: [{ a: 12.5, b: 3 }] }).sheets[0]!.cells).toMatchObject({ A2: { v: 12.5, fmt: 'currency', cur: 'EUR' }, B2: { v: 3, fmt: 'currency' } })
+  })
+})
+
 describe('the same answer or block', () => {
   it('is found by the chat, the message and the block', () => {
     const list = [

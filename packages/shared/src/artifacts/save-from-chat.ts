@@ -15,6 +15,7 @@
 
 import type { ArtifactConfig, ArtifactSavedFrom, ArtifactType } from '@nexgile/core/types';
 import { cellKey } from '../artifact-types/sheet/refs.ts';
+import { currencyCode, DEFAULT_CURRENCY } from '../utils/currency.ts';
 import type { SheetCell, SheetContent } from '../artifact-types/sheet/sheet.ts';
 import { inlineChartToChartSpec, parseInlineVisual, type InlineTable, type InlineVisual } from '../artifact-types/inline-visual/inline-visual.ts';
 
@@ -162,15 +163,18 @@ export function blockTitle(kind: SavableBlockKind, code: string): string | undef
 
 /** A table block's columns and rows (datatable and spreadsheet share this shape). */
 export interface TableBlockData {
-  columns: ReadonlyArray<{ key: string; label?: string; type?: string }>;
+  columns: ReadonlyArray<{ key: string; label?: string; type?: string; currency?: string }>;
   rows: ReadonlyArray<Record<string, unknown>>;
   title?: string;
 }
 
-function cellFor(value: unknown, columnType: string | undefined): SheetCell | undefined {
+function cellFor(value: unknown, columnType: string | undefined, currency: string | undefined): SheetCell | undefined {
   if (value === null || value === undefined || value === '') return undefined;
   if (typeof value === 'number' && Number.isFinite(value)) {
-    if (columnType === 'currency') return { v: value, fmt: 'currency' };
+    if (columnType === 'currency') {
+      const cur = currencyCode(currency);
+      return { v: value, fmt: 'currency', ...(cur === DEFAULT_CURRENCY ? {} : { cur }) };
+    }
     if (columnType === 'percent') return { v: value, fmt: 'percent' };
     return { v: value };
   }
@@ -187,7 +191,7 @@ export function tableBlockToSheet(data: TableBlockData, sheetName = 'Sheet1'): S
   });
   data.rows.forEach((row, r) => {
     data.columns.forEach((column, c) => {
-      const cell = cellFor(row[column.key], column.type);
+      const cell = cellFor(row[column.key], column.type, column.currency);
       if (cell) cells[cellKey(r + 1, c)] = cell;
     });
   });

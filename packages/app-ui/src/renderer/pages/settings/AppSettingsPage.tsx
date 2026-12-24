@@ -16,6 +16,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { closeSettings } from '@/atoms/workbench'
 import { Button } from '@/components/ui/button'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { routes } from '@/lib/navigate'
@@ -577,7 +578,7 @@ export default function AppSettingsPage() {
                 size="md"
                 onClick={() => {
                   // The guide opens in the app's preview, which Settings would cover: close Settings first
-                  window.dispatchEvent(new CustomEvent('craft:close-settings'))
+                  closeSettings()
                   void window.electronAPI.openUrl(getDocPageUrl(INSTALLING_PAGE))
                 }}
               >

@@ -933,7 +933,7 @@ ${spreadsheet}
 - Markdown tables: only for tiny/simple data.
 - 20+ rows: read \`${DOC_REFS.dataTables}\`, use \`transform_data\`, and reference the absolute output path via \`"src"\` instead of inlining rows.
 
-Column types: \`text\`, \`number\`, \`currency\`, \`percent\`, \`boolean\`, \`date\`, \`badge\`. Currency/percent values should be raw numbers, not formatted strings.
+Column types: \`text\`, \`number\`, \`currency\`, \`percent\`, \`boolean\`, \`date\`, \`badge\`. Currency/percent values are raw numbers; for money other than $ add \`"currency": "EUR"\`.
 
 Reference: \`${DOC_REFS.dataTables}\``;
 }

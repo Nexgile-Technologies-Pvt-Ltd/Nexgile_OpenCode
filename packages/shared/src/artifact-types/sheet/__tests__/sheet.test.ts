@@ -13,7 +13,9 @@ import {
   sheetFormulaErrors,
   pasteTsv,
   rangeToTsv,
+  setRangeFormat,
   sheetToCsv,
+  sheetToXlsxSpec,
   sortByColumn,
   type SheetContent,
 } from '../sheet.ts'
@@ -79,6 +81,41 @@ describe('input and display', () => {
     expect(formatCellValue(1234.5, 'number', { locale: 'en-US' })).toBe('1,234.50')
     expect(formatCellValue(46345, 'date')).toBe('2026-11-19')
     expect(formatCellValue(0.1 + 0.2)).toBe('0.3')
+  })
+})
+
+describe('the currency of an amount', () => {
+  const sheet = (cells: SheetContent['sheets'][number]['cells']): SheetContent => ({ sheets: [{ name: 'S', cells }] })
+
+  it('is the one that was typed, and stays when only the number changes', () => {
+    expect(cellFromInput('€12.50')).toEqual({ v: 12.5, fmt: 'currency', cur: 'EUR' })
+    expect(cellFromInput('12,50 €')).toEqual({ v: 12.5, fmt: 'currency', cur: 'EUR' })
+    expect(cellFromInput('20', { v: 12.5, fmt: 'currency', cur: 'EUR' })).toEqual({ v: 20, fmt: 'currency', cur: 'EUR' })
+    expect(cellFromInput('=A1*2', { v: 12.5, fmt: 'currency', cur: 'EUR' })).toEqual({ f: 'A1*2', fmt: 'currency', cur: 'EUR' })
+    expect(cellFromInput('', { v: 12.5, fmt: 'currency', cur: 'EUR' })).toEqual({ fmt: 'currency', cur: 'EUR' })
+    expect(cellFromInput('$20', { v: 12.5, fmt: 'currency', cur: 'EUR' })).toEqual({ v: 20, fmt: 'currency' })
+    expect(cellFromInput('£5', { v: 1, fmt: 'number' })).toEqual({ v: 5, fmt: 'number' })
+    expect(cellFromInput('1,5%')).toEqual({ v: 0.015, fmt: 'percent' })
+    expect(cellFromInput('ICE 501')).toEqual({ v: 'ICE 501' })
+  })
+
+  it('is shown, told to the agent and written into the workbook', () => {
+    const content = sheet({ A1: { v: 146.75, fmt: 'currency', cur: 'EUR' }, A2: { f: 'A1*2', fmt: 'currency', cur: 'EUR' }, A3: { v: 2, fmt: 'currency' } })
+    expect(formatCellValue(146.75, 'currency', { locale: 'en-US', currency: 'EUR' })).toBe('€146.75')
+    expect(describeSheetForAgent(content)).toContain('A2 =A1*2 → €293.50')
+    const cells = sheetToXlsxSpec(content).sheets[0]!.cells as Record<string, { number_format?: string }>
+    expect([cells.A1!.number_format, cells.A3!.number_format]).toEqual(['"€"#,##0.00', 'currency'])
+    expect(parseSheetContent(JSON.stringify(content))).toEqual({ ok: true, content })
+    expect(parseSheetContent(JSON.stringify(sheet({ A1: { v: 1, fmt: 'currency', cur: 'euro' } }))).ok).toBe(false)
+  })
+
+  it('is given to a range and taken away with the format', () => {
+    const range = { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }
+    const euros = setRangeFormat(sheet({ A1: { v: 5 } }), 0, range, 'currency', 'EUR')
+    expect(euros.sheets[0]!.cells).toEqual({ A1: { v: 5, fmt: 'currency', cur: 'EUR' }, A2: { fmt: 'currency', cur: 'EUR' } })
+    expect(setRangeFormat(euros, 0, range, 'currency', 'USD').sheets[0]!.cells.A1).toEqual({ v: 5, fmt: 'currency' })
+    expect(setRangeFormat(euros, 0, range, 'percent').sheets[0]!.cells.A1).toEqual({ v: 5, fmt: 'percent' })
+    expect(setRangeFormat(euros, 0, range, 'general').sheets[0]!.cells).toEqual({ A1: { v: 5 } })
   })
 })
 

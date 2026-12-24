@@ -121,7 +121,7 @@ function sheetCellsTable(raw: unknown): { columns: Array<{ key: string; label: s
       const key = `${columnLetter(c)}${r + 1}`
       const cell = sheet.cells[key]
       if (!computed && cell?.f !== undefined && cell.v === undefined) return `=${cell.f}`
-      return formatCellValue(computed ? computed.get(key) : cell?.v, cell?.fmt)
+      return formatCellValue(computed ? computed.get(key) : cell?.v, cell?.fmt, { currency: cell?.cur })
     }),
   )
   return { columns, rows }

@@ -13,6 +13,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { closeSettings } from '@/atoms/workbench'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { routes } from '@/lib/navigate'
 import { Spinner } from '@nexgile/ui'
@@ -114,7 +115,7 @@ export default function PreferencesPage() {
         <div className="flex gap-2">
           <Button variant="secondary" size="md" onClick={() => { void load() }}>{t('common.retry')}</Button>
           {preferencesPath && (
-            <Button variant="secondary" size="md" onClick={() => { openFileInWorkbench(preferencesPath) }}>{t('common.editFile')}</Button>
+            <Button variant="secondary" size="md" onClick={() => { openFileInWorkbench(preferencesPath); closeSettings() }}>{t('common.editFile')}</Button>
           )}
         </div>
       </SettingsPage>

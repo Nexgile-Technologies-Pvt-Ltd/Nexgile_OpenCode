@@ -276,7 +276,7 @@ function cellText(cell: unknown): string | undefined {
   const parts: string[] = []
   if (typeof cell.f === 'string' && cell.f) parts.push(`=${cell.f.replace(/^=/, '')}`)
   else if (cell.v !== undefined && cell.v !== null) parts.push(String(cell.v))
-  if (typeof cell.fmt === 'string' && cell.fmt !== 'general') parts.push(`(${cell.fmt})`)
+  if (typeof cell.fmt === 'string' && cell.fmt !== 'general') parts.push(typeof cell.cur === 'string' ? `(${cell.fmt} ${cell.cur})` : `(${cell.fmt})`)
   return parts.join(' ')
 }
 

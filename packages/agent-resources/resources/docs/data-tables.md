@@ -64,14 +64,14 @@ For datasets under 20 rows, inline the data directly in the markdown block:
 |------|-------------|-------------|---------------|----------------|
 | `text` | Any string | Plain text | `"John Doe"` | John Doe |
 | `number` | Number | Formatted number | `1500000` | 1,500,000 |
-| `currency` | Raw number (not formatted) | Dollar amount | `4200000` | $4,200,000 |
+| `currency` | Raw number (not formatted) | Amount of money, US dollars unless the column names another `currency` | `4200000` | $4,200,000 |
 | `percent` | Decimal (0-1 range) | Percentage with color | `0.152` | +15.2% (green) |
 | `boolean` | `true`/`false` | Yes/No | `true` | Yes |
 | `date` | Date string | Formatted date | `"2025-01-15"` | Jan 15, 2025 |
 | `badge` | String | Colored status pill | `"Active"` | Active (badge) |
 
 **Important notes:**
-- `currency` — Pass the raw number, NOT a formatted string. `4200000` renders as `$4,200,000`.
+- `currency` — Pass the raw number, NOT a formatted string. `4200000` renders as `$4,200,000`. For other money give the column its ISO code: `{ "key": "price", "label": "Price", "type": "currency", "currency": "EUR" }` renders `€4,200,000`.
 - `percent` — Pass as decimal. `0.152` renders as `+15.2%`. Positive values are green, negative are red.
 - `boolean` — Use actual `true`/`false`, not strings.
 

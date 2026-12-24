@@ -24,6 +24,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAtomValue } from 'jotai'
 import { ArrowLeft, BadgeCheck, CheckCircle2, ExternalLink, FolderGit2, Link2, PenLine, RefreshCw, Search, ShieldCheck, Star, Users, WifiOff, Zap } from 'lucide-react'
+import { closeSettings } from '@/atoms/workbench'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -65,7 +66,7 @@ const SEARCH_DELAY_MS = 300
 
 /** Leave the Settings modal (this page opens in it) before going to the Skills view */
 function leaveSettingsFor(route: Parameters<typeof navigate>[0]) {
-  window.dispatchEvent(new CustomEvent('craft:close-settings'))
+  closeSettings()
   navigate(route)
 }
 

@@ -55,6 +55,7 @@ import {
   StyledDropdownMenuSubContent,
 } from '../ui/StyledDropdown'
 import { useTranslation } from 'react-i18next'
+import { currencyPrefix, formatMoney } from '@nexgile/shared/utils/currency'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -62,6 +63,8 @@ interface ColumnDef {
   key: string
   label: string
   type?: 'text' | 'number' | 'currency' | 'percent' | 'boolean' | 'date' | 'badge'
+  /** The money of a `currency` column, as its ISO code (`EUR`); US dollars without one. */
+  currency?: string
   align?: 'left' | 'center' | 'right'
 }
 
@@ -85,13 +88,13 @@ type SortDir = 'asc' | 'desc' | null
 /** Badge chips: 20px, radius-xs, label-sm on a status tint (same chips as the transcript). */
 const BADGE_CHIP = 'inline-flex h-5 items-center whitespace-nowrap rounded-xs px-1.5 align-middle text-label-sm'
 
-function formatCell(value: unknown, type: ColumnDef['type'] | undefined, labels: { yes: string; no: string }): React.ReactNode {
+function formatCell(value: unknown, type: ColumnDef['type'] | undefined, labels: { yes: string; no: string }, currency?: string): React.ReactNode {
   if (value === null || value === undefined) return <span className="text-tertiary">—</span>
   switch (type) {
     case 'currency': {
       const num = typeof value === 'number' ? value : Number(value)
       if (isNaN(num)) return String(value)
-      return <span className="tabular-nums">{num.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 0 })}</span>
+      return <span className="tabular-nums">{formatMoney(num, currency, { locale: 'en-US', whole: true })}</span>
     }
     case 'percent': {
       const pct = typeof value === 'number' ? value : Number(value)
@@ -170,7 +173,7 @@ function formatCompact(n: number): string {
   return String(n)
 }
 
-function computeNumericGranularities(values: number[], type: 'number' | 'currency' | 'percent'): GranularityOption[] {
+function computeNumericGranularities(values: number[], type: 'number' | 'currency' | 'percent', currency?: string): GranularityOption[] {
   if (values.length < 2) return []
   const min = Math.min(...values)
   const max = Math.max(...values)
@@ -191,7 +194,7 @@ function computeNumericGranularities(values: number[], type: 'number' | 'currenc
     if (type === 'percent') {
       label = formatCompact(step * 100) + '%'
     } else if (type === 'currency') {
-      label = '$' + formatCompact(step)
+      label = currencyPrefix(currency) + formatCompact(step)
     } else {
       label = formatCompact(step)
     }
@@ -232,7 +235,7 @@ function computeGranularityOptions(data: DatatableData): Map<string, Granularity
       const nums = data.rows
         .map((r) => typeof r[col.key] === 'number' ? r[col.key] as number : Number(r[col.key]))
         .filter((n) => !isNaN(n))
-      const opts = computeNumericGranularities(nums, col.type)
+      const opts = computeNumericGranularities(nums, col.type, col.currency)
       if (opts.length > 0) result.set(col.key, opts)
     }
     // text, badge, boolean → no entry → no sub-menu
@@ -240,7 +243,7 @@ function computeGranularityOptions(data: DatatableData): Map<string, Granularity
   return result
 }
 
-function bucketValue(value: unknown, type: ColumnDef['type'], granularity: string): string {
+function bucketValue(value: unknown, type: ColumnDef['type'], granularity: string, currency?: string): string {
   if (value === null || value === undefined) return '—'
 
   if (type === 'date') {
@@ -258,7 +261,7 @@ function bucketValue(value: unknown, type: ColumnDef['type'], granularity: strin
     const n = typeof value === 'number' ? value : Number(value)
     if (isNaN(n)) return String(value)
     if (granularity === 'exact') {
-      if (type === 'currency') return '$' + n.toLocaleString()
+      if (type === 'currency') return currencyPrefix(currency) + n.toLocaleString()
       if (type === 'percent') return (n * 100).toFixed(1) + '%'
       return n.toLocaleString()
     }
@@ -267,7 +270,7 @@ function bucketValue(value: unknown, type: ColumnDef['type'], granularity: strin
     const lo = Math.floor(n / size) * size
     const hi = lo + size
     if (type === 'percent') return `${(lo * 100).toFixed(0)}%–${(hi * 100).toFixed(0)}%`
-    if (type === 'currency') return `$${formatCompact(lo)}–$${formatCompact(hi)}`
+    if (type === 'currency') return `${currencyPrefix(currency)}${formatCompact(lo)}–${currencyPrefix(currency)}${formatCompact(hi)}`
     return `${formatCompact(lo)}–${formatCompact(hi)}`
   }
 
@@ -423,7 +426,7 @@ export function MarkdownDatatableBlock({ code, className }: MarkdownDatatableBlo
     const map = new Map<string, Record<string, unknown>[]>()
     for (const row of processedRows) {
       const val = hasGranularity
-        ? bucketValue(row[groupKey], col?.type, groupGranularity)
+        ? bucketValue(row[groupKey], col?.type, groupGranularity, col?.currency)
         : String(row[groupKey] ?? '—')
       if (!map.has(val)) { map.set(val, []); groups.push({ value: val, rows: map.get(val)! }) }
       map.get(val)!.push(row)
@@ -489,7 +492,7 @@ export function MarkdownDatatableBlock({ code, className }: MarkdownDatatableBlo
       <tr key={i} className="border-b border-subtle last:border-0 transition-colors duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant">
         {parsed.columns.map((col) => (
           <td key={col.key} className={cn('py-2 px-3 whitespace-nowrap', colAlign(col.type, col.align))}>
-            {formatCell(row[col.key], col.type, booleanLabels)}
+            {formatCell(row[col.key], col.type, booleanLabels, col.currency)}
           </td>
         ))}
       </tr>
