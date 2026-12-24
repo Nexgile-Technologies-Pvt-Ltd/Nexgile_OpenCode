@@ -325,3 +325,14 @@ describe('a path with a line', () => {
     expect(isFilePathTarget('example.test:3000')).toBe(false)
   })
 })
+
+describe('HTML in a message', () => {
+  it('leaves the addresses inside tags and autolinks as they are, and links those beside them', () => {
+    const pasted = '<img alt="web" src="https://example.com/x.png"><a href="/docs/guide.html">guide</a><br/>'
+    expect(preprocessLinks(pasted)).toBe(pasted)
+    expect(preprocessLinks('<https://example.com/a>')).toBe('<https://example.com/a>')
+    expect(preprocessLinks('<b>https://example.com/a</b>')).toBe('<b>[https://example.com/a](https://example.com/a)</b>')
+    expect(preprocessLinks('a < b, see https://example.com/a > c')).toBe('a < b, see [https://example.com/a](https://example.com/a) > c')
+    expect(preprocessLinks('in <src/main.ts>')).toBe('in <[src/main.ts](src/main.ts)>')
+  })
+})

@@ -115,6 +115,14 @@ function findMarkdownLinkRanges(text: string): CodeRange[] {
 }
 
 /**
+ * Find the HTML tags (`<img src="https://…">`) and the autolinks (`<https://…>`) in text. A link put into a tag
+ * would show the page or template somebody pasted with brackets it does not have; an autolink is a link already.
+ */
+function findTagRanges(text: string): CodeRange[] {
+  return Array.from(text.matchAll(/<(?:[a-z][\w-]*(?:\s[^<>]*)?|https?:\/\/[^<>\s]*)>/gi), tag => ({ start: tag.index, end: tag.index + tag[0].length }))
+}
+
+/**
  * Check if a position falls inside any markdown link range
  */
 function isInsideMarkdownLink(pos: number, ranges: CodeRange[]): boolean {
@@ -257,7 +265,7 @@ export function preprocessLinks(text: string): string {
   }
 
   const codeRanges = findCodeRanges(text)
-  const markdownLinkRanges = findMarkdownLinkRanges(text)
+  const markdownLinkRanges = [...findMarkdownLinkRanges(text), ...findTagRanges(text)]
   const links = detectLinks(text)
 
   if (links.length === 0) return text
@@ -270,7 +278,7 @@ export function preprocessLinks(text: string): string {
     // Skip if inside code block
     if (isInsideCode(link.start, codeRanges)) continue
 
-    // Skip if inside an existing markdown link (text or href portion)
+    // Skip if inside an existing markdown link (text or href portion) or an HTML tag
     if (isInsideMarkdownLink(link.start, markdownLinkRanges)) continue
 
     // Add text before this link
