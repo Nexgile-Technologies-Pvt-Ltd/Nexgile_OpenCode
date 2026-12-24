@@ -140,6 +140,8 @@ test('ART-21: cards for created and updated artifacts, kept across reload and re
   await expect(lastTurnCards.nth(0).getByTestId('artifact-card-name')).toHaveText('Release script')
   await expect(lastTurnCards.nth(1).getByTestId('artifact-card-name')).toHaveText('Release flow')
   await expect(lastTurnCards.nth(0).getByTestId('artifact-card-status')).toHaveText('Code · Created')
+  // The answer is complete before the app is closed below: a stopped answer keeps only the cards it had saved
+  await expect(window.getByRole('paragraph').filter({ hasText: 'Done. The artifact is below.' })).toHaveCount(3, { timeout: 30_000 })
   await shot(window, 'art21-two-cards')
   if (process.env.ART21_SHOTS) {
     await running.app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'dark' })
