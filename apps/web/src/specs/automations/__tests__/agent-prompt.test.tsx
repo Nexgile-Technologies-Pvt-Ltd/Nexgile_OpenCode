@@ -570,6 +570,9 @@ describe('the run page of an agent prompt', () => {
     expect(permissionLines(PERMISSIONS, tr, () => null, true).at(-1)?.value).toBe('Search the knowledge base, Comment on work items, Create system design documents, Write the page about the week, which a person sends')
     const allAllowed = permissionLines({ ...PERMISSIONS, agentTools: Object.fromEntries(AGENT_TOOLS.map((t) => [t, 'allow'])) }, tr, () => null).slice(-2)
     expect(allAllowed.map((l) => l.value)).toEqual(['None', 'None'])
+    // the server leaves a tool that must be named out of the run's tools: it was Deny, and the page says so
+    const { propose_document: _p, write_programme_week: _w, ...named } = PERMISSIONS.agentTools!
+    expect(permissionLines({ ...PERMISSIONS, agentTools: named }, tr, () => null).at(-1)?.value).toBe('Search the knowledge base, Comment on work items, Create system design documents')
     // a run of another action names none of these
     const { mayRunAgentPrompt: _a, agentTools: _b, ...older } = PERMISSIONS
     expect(permissionLines(older, tr, () => null).map((l) => l.key)).not.toContain('specs.automations.run.permToolsConfirm')

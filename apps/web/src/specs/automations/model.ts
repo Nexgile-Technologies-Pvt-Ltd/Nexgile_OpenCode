@@ -669,6 +669,10 @@ export interface PermissionLine {
   value: string
 }
 
+/** A tool's policy in a run. One that must be named to be there (creating system design documents) is left out of the run's tools when it was not: it was Deny. */
+const runToolPolicy = (tools: AutomationEffectivePermissions['agentTools'], tool: string): string | undefined =>
+  tools && !Object.hasOwn(tools, tool) && (AGENT_PROMPT_NAMED_ONLY_TOOL_NAMES as readonly string[]).includes(tool) ? 'deny' : tools?.[tool]
+
 /**
  * What a run was allowed, line by line: the run-as person's role then, each action yes or no, the cloud task's mode,
  * the cost limit, the webhook hosts and the knowledge sources ("None" for none named: a run reaches no host and uses no
@@ -693,7 +697,7 @@ export function permissionLines(p: AutomationEffectivePermissions, t: (key: stri
     ...(p.mayRunAgentPrompt === undefined ? [] : [{ key: 'specs.automations.run.permAgentPrompt', value: yesNo(p.mayRunAgentPrompt) }]),
     ...(p.agentTools
       ? (['confirm', 'deny'] as const).map((policy) => {
-          const tools = AGENT_TOOLS.filter((tool) => p.agentTools?.[tool] === policy && (programme || !isProgrammeTool(tool)))
+          const tools = AGENT_TOOLS.filter((tool) => runToolPolicy(p.agentTools, tool) === policy && (programme || !isProgrammeTool(tool)))
           return { key: policy === 'confirm' ? 'specs.automations.run.permToolsConfirm' : 'specs.automations.run.permToolsDeny', value: tools.length ? tools.map((tool) => toolWords(tool, t)).join(', ') : t('specs.automations.run.noTools') }
         })
       : []),
