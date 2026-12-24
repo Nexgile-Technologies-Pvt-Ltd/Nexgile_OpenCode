@@ -224,10 +224,11 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
       }
 
       // Resolve tool display metadata (icon, displayName) for skills/sources
-      // Only resolve when we have input (second event for SDK dual-event pattern)
+      // Only resolve when we have input (second event for SDK dual-event pattern),
+      // or for a source's tool, whose name says enough: many take no input at all
       const workspaceRootPath = managed.workspace.rootPath
       let toolDisplayMeta: ToolDisplayMeta | undefined
-      if (formattedToolInput && Object.keys(formattedToolInput).length > 0) {
+      if ((formattedToolInput && Object.keys(formattedToolInput).length > 0) || event.toolName.startsWith('mcp__')) {
         const allSources = loadAllSources(workspaceRootPath)
         toolDisplayMeta = await resolveToolDisplayMeta(event.toolName, formattedToolInput, workspaceRootPath, allSources)
       }

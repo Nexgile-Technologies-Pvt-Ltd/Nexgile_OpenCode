@@ -43,6 +43,12 @@ function repeatsCommand(request: PermissionRequestType): boolean {
   ].includes(request.description)
 }
 
+/** A rule's line ends with the tool's raw name ("Always asks (…) · mcp__memory__read_graph"): the line above names it. */
+function withoutToolName(request: PermissionRequestType): string {
+  const raw = ` · ${request.toolName}`
+  return request.description.endsWith(raw) ? request.description.slice(0, -raw.length) : request.description
+}
+
 const CHANGE_LINE = {
   added: { sign: '+', className: 'bg-success/10 text-foreground' },
   removed: { sign: '−', className: 'bg-destructive/10 text-foreground' },
@@ -172,7 +178,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
           <p className="break-words text-label text-secondary">
             <span className="font-medium text-foreground">{t('chat.permissionTool')}</span>{' '}
             <span className="font-mono text-mono-ui text-foreground" title={request.toolName}>{permissionToolName(request.toolName)}</span>
-            {!repeatsCommand(request) && <><br />{request.description}</>}
+            {!repeatsCommand(request) && <><br />{withoutToolName(request)}</>}
           </p>
           {risks.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1" title={t('chat.permissionRiskHint')}>

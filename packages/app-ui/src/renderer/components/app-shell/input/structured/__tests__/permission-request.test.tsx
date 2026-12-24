@@ -35,6 +35,13 @@ describe('the permission card (#1113)', () => {
     expect(times(card({ command: '/work/a.md', description: 'Write: /work/a.md' }), '/work/a.md')).toBe(1)
   })
 
+  it("names a connection's tool once, with the connection, and keeps the rule that asks", () => {
+    const html = card({ toolName: 'mcp__memory__search_nodes', command: 'query: orca', description: 'Always asks (rule: ask mcp memory) · mcp__memory__search_nodes' })
+    expect(html).toContain('title="mcp__memory__search_nodes">search_nodes (memory)<')
+    expect(times(html, 'mcp__memory__search_nodes')).toBe(1)
+    expect(html).toContain('Always asks (rule: ask mcp memory)<')
+  })
+
   it('keeps a description that says more than the command', () => {
     expect(card({ toolName: 'Bash', command: 'npm publish', description: 'Untrusted folder · npm publish' })).toContain('Untrusted folder · npm publish')
   })
