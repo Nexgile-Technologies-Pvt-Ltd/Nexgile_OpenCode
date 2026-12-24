@@ -72,7 +72,8 @@ export function mcpEntryToSourceConfig(
     : {
         transport: entry.type === 'sse' ? 'sse' : 'http',
         url: expand(entry.url ?? ''),
-        authType: entry.authType ?? 'none',
+        // Not said: the server tells, with a 401 that names where to sign in (sources/server-sign-in.ts)
+        ...(entry.authType ? { authType: entry.authType } : {}),
         ...(entry.headers ? { headers: expandRecord(entry.headers) } : {}),
       };
 

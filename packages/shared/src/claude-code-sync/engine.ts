@@ -24,6 +24,7 @@ import { getPluginSkillRoots, readPluginManifest } from '../plugins/manifest.ts'
 import { getPluginPath, isValidPluginName } from '../plugins/paths.ts';
 import { listPluginFolders } from '../plugins/roots.ts';
 import { mcpEntryToSourceConfig } from '../plugins/sources.ts';
+import { keepSignIn } from '../sources/server-sign-in.ts';
 import {
   deleteSource,
   generateSourceSlug,
@@ -449,6 +450,7 @@ async function importEntry(apply: ApplyContext, entry: SyncEntry, backup: boolea
     saveSourceConfig(workspaceRoot, {
       ...(existing ?? {}),
       ...built,
+      ...keepSignIn(workspaceRoot, existing ?? undefined, built),
       id: existing?.id ?? built.id,
       enabled: existing?.enabled ?? true,
       createdAt: existing?.createdAt ?? built.createdAt,

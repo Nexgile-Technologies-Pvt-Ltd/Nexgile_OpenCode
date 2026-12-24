@@ -17,7 +17,11 @@ export interface ServerErrorSummary {
   detail: string
 }
 
+/** Added to the words of a server that answers 401 and publishes no sign-in: Authenticate cannot help there. */
+export const NO_SIGN_IN_FOUND = 'No sign-in was found for this server. If it wants a key, add it under "headers" where the server is declared.'
+
 export type ServerErrorKey =
+  | 'keyNeeded'
   | 'unauthorized'
   | 'forbidden'
   | 'rateLimited'
@@ -51,7 +55,9 @@ const PATTERNS: { key: ServerErrorKey; matches: (text: string) => boolean }[] = 
     matches: (text) =>
       text.includes('x-nexgile-egress-reason') ||
       text.includes('proxy response (403)') ||
-      text.includes('proxy refused to open a tunnel: 403'),
+      text.includes('proxy refused to open a tunnel: 403') ||
+      // The answer to a plain http:// request (`sandbox/egress-proxy.ts`)
+      text.includes('blocked by the nexgile sandbox network policy'),
   },
   {
     // The sandbox's own words when the server's program is not there (`sandbox/bridge-script.ts`).
@@ -62,6 +68,10 @@ const PATTERNS: { key: ServerErrorKey; matches: (text: string) => boolean }[] = 
     // A local server that ended before it answered. What it wrote to stderr follows and names codes of its own.
     key: 'stopped',
     matches: (text) => text.startsWith('mcp error -32000: connection closed') && !/\((executable not found|spawn |enoent)/.test(text),
+  },
+  {
+    key: 'keyNeeded',
+    matches: (text) => text.includes(NO_SIGN_IN_FOUND.toLowerCase()),
   },
   {
     // The one with a button attached, so it is worth naming precisely.
@@ -173,5 +183,6 @@ const SIGN_IN_MARKERS = ['401', 'unauthorized', 'unauthenticated', 'invalid_toke
 
 export function isSignInError(error: string | undefined): boolean {
   const text = (error ?? '').toLowerCase()
+  if (text.includes(NO_SIGN_IN_FOUND.toLowerCase())) return false
   return SIGN_IN_MARKERS.some((marker) => text.includes(marker))
 }

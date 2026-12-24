@@ -22,6 +22,7 @@ import { dirname, join } from 'node:path'
 import { CONFIG_DIR } from '../config/paths.ts'
 import { stripJsonComments } from '../keybindings/format.ts'
 import { mcpEntryToSourceConfig } from '../plugins/sources.ts'
+import { keepSignIn } from '../sources/server-sign-in.ts'
 import type { PluginMcpServerEntry } from '../plugins/types.ts'
 import {
   deleteSource,
@@ -129,6 +130,7 @@ export function syncMcpJsonSources(workspaceRoot: string, options: { userConfigP
     const next: FolderSourceConfig = {
       ...(current ?? {}),
       ...built,
+      ...keepSignIn(workspaceRoot, current, built),
       id: current?.id ?? built.id,
       createdAt: current?.createdAt ?? built.createdAt,
       plugin: undefined,
@@ -179,7 +181,7 @@ export function serializeServerEntry(entry: PluginMcpServerEntry): Record<string
   if (entry.command) {
     return { command: entry.command, ...(entry.args?.length ? { args: entry.args } : {}), ...(entry.env && Object.keys(entry.env).length ? { env: entry.env } : {}) }
   }
-  return { ...(entry.type === 'sse' ? { type: 'sse' } : { type: 'http' }), url: entry.url, ...(entry.headers && Object.keys(entry.headers).length ? { headers: entry.headers } : {}) }
+  return { ...(entry.type === 'sse' ? { type: 'sse' } : { type: 'http' }), url: entry.url, ...(entry.headers && Object.keys(entry.headers).length ? { headers: entry.headers } : {}), ...(entry.authType ? { authType: entry.authType } : {}) }
 }
 
 function decodeBase64Json(text: string): unknown {

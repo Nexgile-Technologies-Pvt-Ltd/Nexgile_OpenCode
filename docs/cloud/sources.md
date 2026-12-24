@@ -33,6 +33,12 @@ only, without **Sign in**. Organisation owners and admins have no workspace role
 4. The popup lands on `/oauth/done`, which says how it ended and closes itself; the source shows as connected and is on
    (also one the agent left off because it could not reach it yet), and a chat that asked for the sign-in carries on.
 
+A remote MCP server that a folder's `mcp.json` (or a plugin) declares needs no word about its sign-in there: when the
+server answers 401 and publishes where to sign in, the source shows **Sign in** like any other
+(`packages/shared/src/sources/server-sign-in.ts`). `"authType": "oauth"`, `"bearer"` or `"none"` beside the `url` says it
+beforehand. A server that refuses and publishes no sign-in wants a key: add it under `headers`. A sign-in belongs to the
+server's address: another address under the same name, or a source that was deleted, starts without one.
+
 If your browser blocks the popup, the page shows **Continue sign-in** instead: it opens the provider's page in a new
 tab, and the source connects the same way (the tab then says you can close it). **Start over** replaces a sign-in
 whose window you closed or lost. A provider that shows a code instead of sending you back takes the code pasted on the

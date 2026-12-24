@@ -123,6 +123,34 @@ describe('McpServersService', () => {
     expect(summariseServerError(rowOf('remote').error)?.key).toBe('unauthorized')
   })
 
+  it('a remote server of an mcp.json that refuses gets the sign-in it offers, or the hint to give it a key', async () => {
+    let offersSignIn = true
+    const server = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      fetch(request) {
+        const { pathname, origin } = new URL(request.url)
+        if (pathname === '/.well-known/oauth-authorization-server' && offersSignIn) return Response.json({ authorization_endpoint: `${origin}/authorize`, token_endpoint: `${origin}/token` })
+        return new Response(null, { status: pathname.startsWith('/.well-known/') ? 404 : 401 })
+      },
+    })
+    try {
+      writeWorkspaceMcp({ remote: { url: `http://127.0.0.1:${server.port}/mcp` }, keyed: { url: `http://127.0.0.1:${server.port}/keyed` } })
+      expect((await service.start(workspace, 'remote')).ok).toBe(false)
+      expect(rowOf('remote')).toMatchObject({ status: 'disconnected', signIn: 'oauth' })
+      expect(isSignInError(rowOf('remote').error)).toBe(true)
+      expect(loadSource(workspace, 'remote')!.config).toMatchObject({ mcp: { authType: 'oauth' }, connectionStatus: 'needs_auth' })
+
+      // No sign-in to offer: Authenticate would open nothing
+      offersSignIn = false
+      await service.start(workspace, 'keyed')
+      expect(summariseServerError(rowOf('keyed').error)?.key).toBe('keyNeeded')
+      expect(isSignInError(rowOf('keyed').error)).toBe(false)
+    } finally {
+      void server.stop(true)
+    }
+  })
+
   it('offers sign-in only where it can help (MCP-06)', () => {
     expect(signInOf('http', 'oauth')).toBe('oauth')
     expect(signInOf('sse', undefined)).toBe('oauth')

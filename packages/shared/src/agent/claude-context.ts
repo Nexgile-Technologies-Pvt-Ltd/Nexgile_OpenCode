@@ -53,7 +53,7 @@ import {
   getSourcePath,
 } from '../sources/storage.ts';
 import type { FolderSourceConfig, LoadedSource as SharedLoadedSource } from '../sources/types.ts';
-import { getSourceCredentialManager } from '../sources/index.ts';
+import { adoptServerSignIn, getSourceCredentialManager, loadSource } from '../sources/index.ts';
 import { expandSourceMcpEnv } from '../sources/mcp-env.ts';
 import { sourcePlace } from '../sources/place.ts';
 import {
@@ -183,10 +183,15 @@ export function createClaudeContext(options: ClaudeContextOptions): SessionToolC
         slug: config.slug,
         name: config.name,
       });
+      const needsAuth = result.errorType === 'needs-auth';
+      // An mcp.json has no word for a sign-in: the server's refusal says that it needs one, and where
+      const asked = needsAuth && config.slug ? loadSource(workspacePath, config.slug) : null;
+      const signInFound = asked ? (await adoptServerSignIn(asked, result.error)) === 'found' : false;
       return {
         success: result.success,
         error: result.error,
-        needsAuth: result.errorType === 'needs-auth',
+        needsAuth,
+        ...(signInFound ? { signInFound } : {}),
         toolCount: result.tools?.length,
         toolNames: result.tools,
         serverName: result.serverInfo?.name,

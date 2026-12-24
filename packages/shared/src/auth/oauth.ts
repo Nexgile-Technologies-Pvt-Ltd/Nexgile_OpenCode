@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'http';
 import { URL } from 'url';
 import { randomBytes, createHash } from 'crypto';
+import { NO_SIGN_IN_FOUND } from '../mcp-config/server-error.ts';
 import { openUrl } from '../utils/open-url.ts';
 import { generateCallbackPage } from './callback-page.ts';
 import { type OAuthSessionContext, buildOAuthDeeplinkUrl } from './types.ts';
@@ -591,7 +592,7 @@ export async function prepareMcpOAuth(
 ): Promise<PreparedOAuthFlow> {
   const metadata = await discoverOAuthMetadata(mcpUrl);
   if (!metadata) {
-    throw new Error(`No OAuth metadata found for ${mcpUrl}`);
+    throw new Error(NO_SIGN_IN_FOUND);
   }
 
   const pkce = generatePKCE();

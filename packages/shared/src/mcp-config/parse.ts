@@ -85,9 +85,11 @@ export function normalizeServerEntry(rawName: string, value: unknown): Normalize
     return { ok: false, error: `"${name}": "timeout" must be a number of seconds from ${MCP_TIMEOUT_MIN_SECONDS} to ${MCP_TIMEOUT_MAX_SECONDS}` }
   }
 
+  // Not every tool knows the word, so one we do not know counts as not said: the server's 401 then tells
+  const authType = v.authType === 'oauth' || v.authType === 'bearer' || v.authType === 'none' ? v.authType : undefined
   const entry: PluginMcpServerEntry = command
     ? { type: 'stdio', command, ...(args ? { args } : {}), ...(env ? { env } : {}) }
-    : { type: type === 'sse' ? 'sse' : 'http', url: url!, ...(headers ? { headers } : {}) }
+    : { type: type === 'sse' ? 'sse' : 'http', url: url!, ...(headers ? { headers } : {}), ...(authType ? { authType } : {}) }
   return {
     ok: true,
     server: {

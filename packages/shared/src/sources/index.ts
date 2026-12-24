@@ -33,6 +33,9 @@ export {
   isRefreshableSource,
 } from './types.ts';
 
+// The sign-in of a server an mcp.json declares
+export { adoptServerSignIn, keepSignIn, type ServerSignInAnswer } from './server-sign-in.ts';
+
 // Storage functions
 export {
   // Directory utilities
@@ -61,6 +64,7 @@ export {
   generateSourceSlug,
   createSource,
   deleteSource,
+  deleteCredentialBestEffort,
   sourceExists,
   // Parsing utilities
   parseGuideMarkdown,

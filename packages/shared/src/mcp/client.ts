@@ -129,6 +129,18 @@ export interface PoolCallToolOptions extends PoolRequestOptions {
   answerOnly?: boolean;
 }
 
+/**
+ * The SDK keeps an HTTP answer's status beside its message, which then holds the answer's body alone. The status says
+ * more than most bodies ("401" is a sign-in, "404" a wrong address), so it goes back into the words.
+ */
+export function withHttpStatus(error: unknown): unknown {
+  const status = (error as { code?: unknown } | null | undefined)?.code;
+  if (error instanceof Error && typeof status === 'number' && status >= 400 && status <= 599 && !error.message.includes(String(status))) {
+    error.message = `HTTP ${status}: ${error.message}`;
+  }
+  return error;
+}
+
 function toRequestOptions(options?: PoolRequestOptions): RequestOptions {
   return {
     ...(options?.signal ? { signal: options.signal } : {}),
@@ -437,13 +449,14 @@ export class CraftMcpClient implements PoolClient {
     try {
       await this.client.connect(this.transport!);
     } catch (error) {
-      throw await this.withSpawnError(error);
+      throw withHttpStatus(await this.withSpawnError(error));
     }
 
     // Verify connection works by listing tools
     try {
       await this.client.listTools();
-    } catch (error) {
+    } catch (cause) {
+      const error = withHttpStatus(cause);
       await this.client.close();
       throw new Error(
         `MCP connection failed health check: ${error instanceof Error ? error.message : String(error)}`

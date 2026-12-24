@@ -170,6 +170,9 @@ export class SourceCredentialManager {
     // For MCP sources, try both OAuth and bearer credentials
     // (stdio transport doesn't need credentials)
     if (source.config.type === 'mcp' && source.config.mcp?.transport !== 'stdio' && source.config.mcp?.authType !== 'none') {
+      // A server that never said how one signs in, and that nobody signed in to: what the store holds under this
+      // name was another server's
+      if (source.config.mcp?.authType === undefined && source.config.isAuthenticated !== true) return null;
       return this.loadMcpCredential(source);
     }
 

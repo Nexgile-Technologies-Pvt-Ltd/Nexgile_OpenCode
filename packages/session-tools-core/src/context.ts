@@ -1869,6 +1869,8 @@ export interface McpValidationResult {
   success: boolean;
   error?: string;
   needsAuth?: boolean;
+  /** Nobody had said how one signs in; the server did, and its source is an OAuth source from now on. */
+  signInFound?: boolean;
   toolCount?: number;
   toolNames?: string[];
   serverName?: string;

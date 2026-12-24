@@ -53,6 +53,7 @@ import {
   type McpServerStatus,
   type McpServersView,
 } from '@nexgile/shared/mcp-config/servers'
+import { NO_SIGN_IN_FOUND } from '@nexgile/shared/mcp-config/server-error'
 import { resetMcpServerSettingsCache } from '@nexgile/shared/mcp-config/server-settings'
 import { loadRawSourcePermissions, setConnectorToolRule } from '@nexgile/shared/agent'
 import { getOutputLogStore } from '@nexgile/shared/output-logs'
@@ -64,6 +65,7 @@ import {
   loadSource,
   loadWorkspaceSources,
   saveSourceConfig,
+  adoptServerSignIn,
   type LoadedSource,
   type McpServerSettings,
 } from '@nexgile/shared/sources'
@@ -199,8 +201,18 @@ export class McpServersService {
         if (!workspaceRootPath || pool.isSkillServer(slug)) return
         this.errors.set(key(workspaceRootPath, slug), error)
         this.onChanged(workspaceRootPath)
+        void this.learnSignIn(workspaceRootPath, slug, error)
       },
     })
+  }
+
+  /** A server from an mcp.json that refuses with a 401 may offer a sign-in: its source then needs it, here and in chats. */
+  private async learnSignIn(workspaceRootPath: string, slug: string, error: string): Promise<void> {
+    const source = loadSource(workspaceRootPath, slug)
+    const offered = source ? await adoptServerSignIn(source, error) : null
+    if (!offered) return
+    if (offered === 'none') this.errors.set(key(workspaceRootPath, slug), `${error}\n${NO_SIGN_IN_FOUND}`)
+    this.onChanged(workspaceRootPath)
   }
 
   /** Stop watching and stop every server the page started. */
@@ -352,6 +364,7 @@ export class McpServersService {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       this.errors.set(k, message)
+      await this.learnSignIn(workspaceRootPath, slug, message)
       this.log.warn(`Could not start MCP server "${slug}": ${message}`)
       return { ok: false, error: message }
     } finally {

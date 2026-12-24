@@ -912,8 +912,12 @@ async function testMcpConnection(
         } else if (result.needsAuth) {
           needsAuth = true;
           lines.push(`⚠ MCP server requires authentication`);
+          // Kept in the config this test saves, and read by the check of the sign-in below
+          if (result.signInFound) source.mcp = { ...source.mcp, authType: 'oauth' };
           if (source.mcp.authType === 'oauth') {
             lines.push('  Use source_oauth_trigger to authenticate');
+          } else if (source.mcp.authType === undefined) {
+            lines.push('  No sign-in was found for it. If it wants a key, add it under "headers" where the server is declared.');
           }
           success = true; // Server is reachable, just needs auth
         } else {

@@ -12,6 +12,7 @@ import { readdirSync } from 'node:fs'
 import { loadRawSourcePermissions, setConnectorToolRule } from '../agent/permissions-config.ts'
 import { normalizeFolderPath } from '../config/trusted-folders.ts'
 import { mcpEntryToSourceConfig } from '../plugins/sources.ts'
+import { keepSignIn } from '../sources/server-sign-in.ts'
 import {
   deleteSource,
   generateSourceSlug,
@@ -82,6 +83,7 @@ export function syncProjectMcpSources(workspaceRoot: string, projectRootInput: s
     const next: FolderSourceConfig = {
       ...(current ?? {}),
       ...built,
+      ...keepSignIn(workspaceRoot, current, built),
       id: current?.id ?? built.id,
       createdAt: current?.createdAt ?? built.createdAt,
       plugin: undefined,

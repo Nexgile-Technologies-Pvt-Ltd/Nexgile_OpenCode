@@ -39,6 +39,7 @@ describe('summariseServerError', () => {
     ['HTTP 502 Bad Gateway', 'serverProblem'],
     // The proxy's refusal read as "Your account does not have access to this server"
     ['Proxy refused to open a tunnel: 403 Forbidden', 'blockedByPolicy'],
+    ['Streamable HTTP error: Error POSTing to endpoint: Blocked by the Nexgile sandbox network policy: this host is not on the allow-list.', 'blockedByPolicy'],
     ['MCP error -32000: Connection closed', 'stopped'],
     ['MCP error -32000: Connection closed\nnpm error 404 Not Found - GET https://registry.npmjs.org/x', 'stopped'],
     ['MCP error -32000: Connection closed (spawn npx ENOENT)', 'commandMissing'],

@@ -1,9 +1,9 @@
 import { isProjectMcpApproved } from '@nexgile/shared/mcp-config/project-files'
 import { withMarketplaceSecrets } from '@nexgile/shared/mcp-config/marketplace'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
-import { isSignInError } from '@nexgile/shared/mcp-config/server-error'
+import { isSignInError, NO_SIGN_IN_FOUND } from '@nexgile/shared/mcp-config/server-error'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
-import { expandSourceMcpEnv, getSourceCredentialManager, loadWorkspaceSources, TokenRefreshManager, type LoadedSource } from '@nexgile/shared/sources'
+import { adoptServerSignIn, expandSourceMcpEnv, getSourceCredentialManager, getSourceServerBuilder, loadWorkspaceSources, TokenRefreshManager, type LoadedSource } from '@nexgile/shared/sources'
 import { safeJsonParse } from '@nexgile/shared/utils/files'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import type { RpcServer } from '@nexgile/server-core/transport'
@@ -176,6 +176,8 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
     let envMessage = ''
     // The source whose own sign-in the request carries, once it does
     let signedInSource: LoadedSource | null = null
+    // A source whose server may still say, with its 401, that it needs a sign-in
+    let askedSource: LoadedSource | null = null
     try {
       const sources = await loadWorkspaceSources(workspace.rootPath)
       const source = sources.find(s => s.config.slug === sourceSlug)
@@ -223,20 +225,31 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
           return { success: false, error: 'MCP source URL is required for HTTP/SSE transport' }
         }
 
-        let accessToken: string | undefined
+        let accessToken: string | null = null
         if (source.config.mcp.authType === 'oauth' || source.config.mcp.authType === 'bearer') {
+          // Not signed in to this server (a token left from another one of its name is not for it)
+          if (source.config.isAuthenticated !== true) return { success: false, error: SOURCE_NEEDS_SIGN_IN }
           // Renewed first when it ran out, as before a message in a chat
           const token = await new TokenRefreshManager(getSourceCredentialManager(), { log: message => log.debug(message) }).ensureFreshToken(source)
           if (!token.token) return { success: false, error: SOURCE_NEEDS_SIGN_IN }
           accessToken = token.token
           signedInSource = source
+        } else {
+          askedSource = source
         }
 
         log.info(`Fetching MCP tools from ${mcp.url}`)
+        // As a chat asks it: with the headers of its file and its stored keys, beside the sign-in
+        const server = getSourceServerBuilder().buildMcpServer(
+          { ...source, config: { ...source.config, mcp: withSecrets } },
+          accessToken,
+          await getSourceCredentialManager().getApiCredential(source),
+        )
+        if (server?.type === 'stdio' || !server) return { success: false, error: SOURCE_NEEDS_SIGN_IN }
         client = new CraftMcpClient({
           transport: 'http',
-          url: mcp.url,
-          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+          url: server.url,
+          headers: server.headers,
         }, { logSource: sourceSlug, serverName: source.config.name })
       }
 
@@ -282,6 +295,10 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
         getSourceCredentialManager().markSourceNeedsReauth(signedInSource, 'The server refused the sign-in')
         return { success: false, error: SOURCE_NEEDS_SIGN_IN }
       }
+      // An mcp.json has no word for a sign-in: the server's refusal says that it needs one, and where
+      const offered = askedSource ? await adoptServerSignIn(askedSource, errorMessage) : null
+      if (offered === 'found') return { success: false, error: SOURCE_NEEDS_SIGN_IN }
+      if (offered === 'none') return { success: false, error: withEnv(`${errorMessage}\n${NO_SIGN_IN_FOUND}`) }
       // A refused token often comes with the server's words alone: {"error":"invalid_token"}, without its 401
       if (isSignInError(errorMessage) || errorMessage.includes('403')) {
         return { success: false, error: withEnv('Authentication failed. Please re-authenticate with this source.') }

@@ -8,6 +8,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadStoredConfig, saveConfig } from '@nexgile/shared/config/storage'
+import { NO_SIGN_IN_FOUND } from '@nexgile/shared/mcp-config/server-error'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getSourceCredentialManager, loadSource, saveSourceConfig, type FolderSourceConfig } from '@nexgile/shared/sources'
 import { registerSourcesHandlers } from '../sources'
@@ -22,6 +23,9 @@ let getTools: (ctx: unknown, workspaceId: string, slug: string) => Promise<Tools
 /** The tokens the server takes, and what it answers instead of 401 when it is out of order. */
 const accepted = new Set<string>()
 let broken = false
+/** Whether the server publishes where one signs in to it, and the headers of the last request to its MCP address. */
+let offersSignIn = false
+let lastHeaders = new Headers()
 
 beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), 'source-tools-'))
@@ -31,6 +35,13 @@ beforeAll(() => {
     port: 0,
     hostname: '127.0.0.1',
     async fetch(request) {
+      const { pathname, origin } = new URL(request.url)
+      if (pathname.startsWith('/.well-known/')) {
+        return offersSignIn && pathname === '/.well-known/oauth-authorization-server'
+          ? Response.json({ authorization_endpoint: `${origin}/authorize`, token_endpoint: `${origin}/token` })
+          : new Response(null, { status: 404 })
+      }
+      lastHeaders = request.headers
       if (broken) return new Response('out of order', { status: 500 })
       if (!accepted.has((request.headers.get('authorization') ?? '').replace('Bearer ', ''))) {
         return Response.json({ error: 'invalid_token', error_description: 'The access token is unknown' }, { status: 401 })
@@ -54,6 +65,7 @@ beforeAll(() => {
 beforeEach(() => {
   accepted.clear()
   broken = false
+  offersSignIn = false
 })
 
 afterAll(() => {
@@ -97,5 +109,42 @@ describe('the tools of a source one signed in to', () => {
     expect(answer.success).toBe(false)
     expect(answer.error).not.toBe(NEEDS_SIGN_IN)
     expect(stateOf('handbook-broken')).toEqual({ isAuthenticated: true, connectionStatus: 'connected' })
+  })
+})
+
+describe('the tools of a server that an mcp.json declares', () => {
+  const declared = (slug: string, own: Partial<NonNullable<FolderSourceConfig['mcp']>> = {}) => saveSourceConfig(root, {
+    id: slug, name: slug, slug, enabled: true, provider: 'mcp.json', type: 'mcp', mcpJson: { scope: 'workspace', name: slug },
+    mcp: { transport: 'http', url: `http://127.0.0.1:${mcp.port}/mcp`, ...own },
+  } as FolderSourceConfig)
+
+  it('need a sign-in when the server refuses and offers one: the page shows Sign in, not “Connected”', async () => {
+    offersSignIn = true
+    declared('declared-oauth')
+    expect(await getTools({}, WORKSPACE, 'declared-oauth')).toEqual({ success: false, error: NEEDS_SIGN_IN })
+    expect(stateOf('declared-oauth')).toEqual({ isAuthenticated: false, connectionStatus: 'needs_auth' })
+    expect(loadSource(root, 'declared-oauth')!.config.mcp?.authType).toBe('oauth')
+  })
+
+  it('are said to want a key when it offers none, and come with the key its file gives', async () => {
+    declared('declared-key')
+    const answer = await getTools({}, WORKSPACE, 'declared-key')
+    expect(answer.error).toContain('HTTP 401')
+    expect(answer.error).toContain(NO_SIGN_IN_FOUND)
+
+    accepted.add('from-the-file')
+    declared('declared-key', { headers: { Authorization: 'Bearer from-the-file', 'X-Shop': 'jade' } })
+    expect((await getTools({}, WORKSPACE, 'declared-key')).tools?.map((tool) => tool.name)).toEqual(['read_page'])
+    expect(lastHeaders.get('x-shop')).toBe('jade')
+  })
+
+  it('never get a token that was kept for another server of the same name', async () => {
+    accepted.add('of-another-server')
+    await signedIn('declared-again', { value: 'of-another-server' })
+    declared('declared-again', { authType: 'oauth' })
+    expect(await getTools({}, WORKSPACE, 'declared-again')).toEqual({ success: false, error: NEEDS_SIGN_IN })
+    declared('declared-again')
+    expect((await getTools({}, WORKSPACE, 'declared-again')).success).toBe(false)
+    expect(lastHeaders.get('authorization')).toBeNull()
   })
 })

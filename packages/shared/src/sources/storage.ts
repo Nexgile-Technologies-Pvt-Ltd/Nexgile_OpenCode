@@ -118,7 +118,11 @@ export function markSourceAuthenticated(
   config.isAuthenticated = true;
   config.connectionStatus = 'connected';
   config.connectionError = undefined;
-  if (signedIn) config.enabled = true;
+  if (signedIn) {
+    config.enabled = true;
+    // A server that never said how one signs in: this is how, so its token is renewed and revoked like any other
+    if (config.type === 'mcp' && config.mcp && config.mcp.authType === undefined) config.mcp = { ...config.mcp, authType: 'oauth' };
+  }
 
   saveSourceConfig(workspaceRootPath, config);
   debug(`[markSourceAuthenticated] Marked ${sourceSlug} as authenticated`);
@@ -165,15 +169,15 @@ export function saveSourceConfig(
   // 'query' to the same source_apikey slot, so a stored value can silently
   // override defaultHeaders on a future config change. Delete it here.
   if (storageConfig.type === 'api' && storageConfig.api?.authType === 'none') {
-    deleteApiKeyCredentialBestEffort(workspaceRootPath, storageConfig);
+    deleteCredentialBestEffort(workspaceRootPath, storageConfig);
   }
 }
 
 /**
- * Best-effort delete of the source_apikey credential slot for an API source.
+ * Best-effort delete of the credential a source's config points at (its key, token or sign-in).
  * Never throws — credential cleanup must not block config saves.
  */
-function deleteApiKeyCredentialBestEffort(
+export function deleteCredentialBestEffort(
   workspaceRootPath: string,
   config: FolderSourceConfig
 ): void {
@@ -189,7 +193,7 @@ function deleteApiKeyCredentialBestEffort(
     };
     cm.deleteSync(source);
   } catch (err) {
-    debug('[saveSourceConfig] orphan credential cleanup threw:', err);
+    debug('[sources] credential cleanup threw:', err);
   }
 }
 
@@ -602,6 +606,9 @@ export async function createSource(
  */
 export function deleteSource(workspaceRootPath: string, sourceSlug: string): void {
   const dir = getSourcePath(workspaceRootPath, sourceSlug);
+  // Its key or sign-in goes with it: kept, it would be the next source's of that name
+  const config = loadSourceConfig(workspaceRootPath, sourceSlug);
+  if (config && config.type !== 'local' && config.mcp?.transport !== 'stdio') deleteCredentialBestEffort(workspaceRootPath, config);
   if (existsSync(dir)) {
     rmSync(dir, { recursive: true });
   }

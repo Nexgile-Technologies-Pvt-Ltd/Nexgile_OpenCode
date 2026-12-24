@@ -484,8 +484,8 @@ const McpSourceConfigSchema = z.object({
       // Stdio transport requires command
       return !!data.command;
     } else {
-      // HTTP/SSE transport (default) requires url and authType
-      return !!data.url && !!data.authType;
+      // HTTP/SSE transport (default) requires url, and authType (checked with the source it belongs to)
+      return !!data.url;
     }
   },
   {
@@ -588,6 +588,12 @@ export const FolderSourceConfigSchema = z.object({
     }
   },
   { message: 'Config must include type-specific configuration (mcp, api, or local)' }
+).refine(
+  // Whoever writes a source says how one signs in. A server's own file (an mcp.json, a plugin, Claude Code) has no
+  // word for it: there the server's 401 tells (`sources/server-sign-in.ts`).
+  (data) => data.type !== 'mcp' || !data.mcp || data.mcp.transport === 'stdio' || !!data.mcp.authType
+    || !!(data.mcpJson || data.projectMcp || data.plugin || data.claudeCode),
+  { path: ['mcp'], message: 'MCP config requires either (url + authType) for HTTP/SSE or (command) for stdio transport' }
 );
 
 /**

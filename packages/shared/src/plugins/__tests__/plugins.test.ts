@@ -156,7 +156,8 @@ describe('install', () => {
     // `${CLAUDE_PLUGIN_ROOT}` is replaced as text (as Claude Code does): the rest stays as the plugin wrote it
     expect(local.mcp?.command).toBe(`${pluginDir}/bin/server`);
     expect(local.mcp?.args).toEqual(['--root', pluginDir]);
-    expect(loadSourceConfig(workspaceRoot, 'gh-remote')?.mcp).toMatchObject({ transport: 'http', url: 'https://example.com/mcp', authType: 'none' });
+    // The file does not say how one signs in, so nobody claims that it needs none: the server tells
+    expect(loadSourceConfig(workspaceRoot, 'gh-remote')?.mcp).toEqual({ transport: 'http', url: 'https://example.com/mcp' });
     const api = loadSourceConfig(workspaceRoot, 'gh-api')!;
     expect(api.type).toBe('api');
     expect(api.plugin).toBe('github-tools');
