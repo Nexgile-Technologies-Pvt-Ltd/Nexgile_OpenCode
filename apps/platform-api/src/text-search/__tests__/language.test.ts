@@ -37,6 +37,13 @@ describe('detectLanguage', () => {
     expect(detectLanguage('Como cliente quero enviar a fatura a um colega, para que a receba a tempo')).toBe('pt')
   })
 
+  test('a short English page about a tariff "Plus" is not French, and one word said often is no language', () => {
+    expect(detectLanguage('A paused contract costs 2.50 euros a month.\n| Tariff | Longest |\n| --- | --- |\n| Plus | 90 days |')).not.toBe('fr')
+    expect(detectLanguage('Plus tariff, 20 euros. Plus tariff XL, 30 euros. Plus family.')).toBeNull()
+    expect(detectLanguage('Tariff A, 10 GB. Tariff A, 20 GB. Tariff A, 30 GB.')).toBeNull()
+    expect(detectLanguage('Une pause coûte plus cher après trois mois.')).toBe('fr')
+  })
+
   test('paths and names of code between English words do not count', () => {
     const text =
       '- #[[file:shop/billing//apps/api/src/orders/a/i/store.go]] keeps the orders in `orders`.\n- The S6a client in apps/i/di/la/src/s6a_relay.py sends a request with read_all_i and v2 to s6a_proxy.\n- lte/cloud/go/services/x/del/y.go answers the caller.'

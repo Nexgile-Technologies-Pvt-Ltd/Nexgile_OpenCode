@@ -21,7 +21,7 @@ const words = (list: string): string[] => list.split(' ')
 /** Words that make sentences, by language: articles, pronouns, prepositions, conjunctions, auxiliaries. */
 const FUNCTION_WORDS: Readonly<Record<'en' | 'de' | 'fr' | 'es' | 'it' | 'nl' | 'pt', readonly string[]>> = {
   en: words(
-    'the of and to in is that for it as with be by on not are this from or an at which have has had was were will would can could should must may all any each only their they them he she his her we our you your its but if when where who what how there these those been being than then into out up no do does after before under over between within without about also more most other such per one two a i am so me my',
+    'the of and to in is that for it as with be by on not are this from or an at which have has had was were will would can could should must may all any each only their they them he she his her we our you your its but if when where who what how there these those been being than then into out up no do does after before under over between within without about also more most other such per plus one two a i am so me my',
   ),
   de: words(
     'der die das den dem des und ist in zu mit von für auf im nicht ein eine einen einem einer eines als auch es an werden wird wurde sind war aus bei nach oder kann können muss müssen soll sollen darf dürfen hat haben sich durch über unter wenn wie nur noch vor bis zum zur am vom ohne sowie jeder jede jedes alle aller diese dieser dieses sein seine ihr ihre wir sie er man dass aber so um gegen zwischen innerhalb mehr keine kein nach',
@@ -68,6 +68,8 @@ const MIN_SHARE = 0.2
 const MIN_LEAD = 1.25
 /** Fewer words than this say nothing. */
 const MIN_WORDS = 4
+/** So many different words must speak for a language: "a" three times (a word of five of them) says nothing. */
+const MIN_DIFFERENT = 2
 
 const KANA = /[\u3041-\u309F\u30A0-\u30FF\uFF66-\uFF9F]/gu
 const HAN = /\p{Script=Han}/gu
@@ -108,14 +110,18 @@ export function detectLanguage(text: string): TextLanguage | null {
   const found = prose.toLowerCase().match(LATIN_WORD) ?? []
   if (found.length < MIN_WORDS) return null
   const score = new Map<keyof typeof FUNCTION_WORDS, number>()
-  const add = (language: keyof typeof FUNCTION_WORDS, n: number) => score.set(language, (score.get(language) ?? 0) + n)
+  const spoke = new Map<keyof typeof FUNCTION_WORDS, Set<string>>()
+  const add = (language: keyof typeof FUNCTION_WORDS, n: number, word: string) => {
+    score.set(language, (score.get(language) ?? 0) + n)
+    spoke.set(language, (spoke.get(language) ?? new Set()).add(word))
+  }
   for (const word of found) {
     const languages = LANGUAGE_OF_WORD.get(word)
-    if (languages) for (const language of languages) add(language, 1)
-    else for (const language of Object.keys(LETTERS) as Array<keyof typeof FUNCTION_WORDS>) if (LETTERS[language]?.test(word)) add(language, 0.5)
+    if (languages) for (const language of languages) add(language, 1, word)
+    else for (const language of Object.keys(LETTERS) as Array<keyof typeof FUNCTION_WORDS>) if (LETTERS[language]?.test(word)) add(language, 0.5, word)
   }
   const [first, second] = [...score.entries()].sort((a, b) => b[1] - a[1])
-  if (!first || first[1] / found.length < MIN_SHARE || first[1] < 2) return null
+  if (!first || first[1] / found.length < MIN_SHARE || first[1] < 2 || spoke.get(first[0])!.size < MIN_DIFFERENT) return null
   if (second && first[1] < second[1] * MIN_LEAD) return null
   return first[0]
 }
