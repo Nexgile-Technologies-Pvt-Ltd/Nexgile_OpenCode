@@ -356,6 +356,7 @@ describe('no answer yet', () => {
       [{ state: 'building', phase: 'resolving', current: 30, total: 70_153 }, { state: 'building', current: 0, total: 0 }],
       [{ state: 'failed', code: 'memory' }, { state: 'no_graph', reason: 'memory' }],
       [{ state: 'failed', code: 'off' }, { state: 'no_graph', reason: 'off' }],
+      [{ state: 'failed', code: 'fetch_failed' }, { state: 'no_graph', reason: 'fetch_failed' }],
       [{ state: 'failed', code: 'a_newer_word' }, { state: 'no_graph', reason: 'engine_error' }],
       [{ state: 'error', code: 'timeout' }, { state: 'unavailable', reason: 'timeout' }],
       [{ state: 'error', code: 'engine_error' }, { state: 'unavailable', reason: 'no_answer' }],

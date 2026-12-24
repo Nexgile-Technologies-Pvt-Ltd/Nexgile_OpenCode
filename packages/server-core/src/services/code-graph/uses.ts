@@ -32,6 +32,7 @@ type AskedAnswer<T> = { state: 'answered'; found: T; graph: { commit: string | n
 /** Asks the graph of a repository for data (`uses`, `reach`, `settings`, `flags`, `unused`, `jobs`), with the files left out that the agent may not see. */
 export async function askForData<T>(access: CodeGraphAccess, tool: 'uses' | 'reach' | 'settings' | 'flags' | 'unused' | 'jobs', args: object, { repository, folder, workspaceRootPath }: { repository: string; folder: string; workspaceRootPath: string }): Promise<AskedAnswer<T>> {
   const place = access.locate(folder, repository)
+  if (place === 'fetch_failed') return { state: 'failed', code: 'fetch_failed' }
   if (place === 'preparing') return { state: 'building', phase: 'waiting', current: 0, total: 0 }
   if (!place || 'choose' in place) return { state: 'failed', code: 'not_available' }
   const { root, view } = place

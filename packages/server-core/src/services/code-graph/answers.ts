@@ -16,10 +16,10 @@ export interface CodeGraphAccess {
   graphs: CodeGraphs
   /**
    * The repository a chat's folder belongs to and the checkout its files are read from; null when it has no graph, and
-   * `preparing` while the host is still getting the folder its graph is built from. A folder above several repositories
-   * has the one `repository` names; without that, `choose` lists them.
+   * `preparing` while the host is still getting the folder its graph is built from, and `fetch_failed` when it could not
+   * get it. A folder above several repositories has the one `repository` names; without that, `choose` lists them.
    */
-  locate(folder: string, repository?: string): { root: CodeGraphRoot; view: string } | { choose: string[] } | 'preparing' | null
+  locate(folder: string, repository?: string): { root: CodeGraphRoot; view: string } | { choose: string[] } | 'preparing' | 'fetch_failed' | null
 }
 
 export interface CodeGraphQuestion {
@@ -138,6 +138,7 @@ export async function answerCodeGraph(access: CodeGraphAccess, question: CodeGra
   const place = question.folder ? access.locate(question.folder, text(question.args.repository)) : null
   if (!question.folder || !place) return `This chat's folder has no code graph. ${INSTEAD}`
   if (typeof place === 'object' && 'choose' in place) return `This chat's folder holds several repositories, each with its own code graph. Ask again with \`repository\` set to one of them: ${place.choose.join(', ')}.`
+  if (place === 'fetch_failed') return "The code of this repository could not be fetched from its Git host, so it is not here and has no code graph. Say so in your answer, and that a person has to look at the repository's connection."
   if (place === 'preparing') return `The code graph of this repository is being prepared. ${INSTEAD} Ask again later in this chat.`
 
   // Twice: the graph may be replaced by a newer one between the answer and the list of its files

@@ -33,15 +33,18 @@ const Answer = z.discriminatedUnion('state', [
     readers: z.array(Reader).max(L.readers),
   }),
   z.object({ state: z.literal('building') }),
+  z.object({ state: z.literal('failed') }),
 ])
 
-export type CallsAnswer = { state: 'building' } | { state: 'answered'; commit: string; files: number; isCut: boolean; calls: StoredCall[]; readers: StoredReader[]; more: number }
+/** `fetch_failed`: the agent's machine could not get the code from the Git host. */
+export type CallsAnswer = { state: 'building' | 'fetch_failed' } | { state: 'answered'; commit: string; files: number; isCut: boolean; calls: StoredCall[]; readers: StoredReader[]; more: number }
 
 /** `routes`: the keys of the routes that were asked for, in their order; a call of another one is none. */
 export function callsAnswer(raw: unknown, routes: readonly string[]): CallsAnswer | null {
   const read = Answer.safeParse(raw)
   if (!read.success) return null
   if (read.data.state === 'building') return { state: 'building' }
+  if (read.data.state === 'failed') return { state: 'fetch_failed' }
   const { commit, files, isCut, calls, more, readers } = read.data
   return {
     state: 'answered',

@@ -75,6 +75,8 @@ export type ApiCallsAnswer =
   }
   /** The repository's files are not there yet. */
   | { state: 'building' }
+  /** The repository's clone failed, so there are no files. The next sync tries again. */
+  | { state: 'failed'; code: 'fetch_failed' }
 
 function list(value: unknown, name: string, max: number): unknown[] {
   if (!Array.isArray(value) || value.length > max) throw new CodeIndexRequestError('invalid_argument', `${name} must be a list of at most ${max}.`)

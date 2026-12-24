@@ -74,7 +74,7 @@ export const API_CALL_WAYS = ['address', 'configured', 'generated'] as const
 export type ApiCallWay = (typeof API_CALL_WAYS)[number]
 
 /** Why nothing is known of a repository's code, or of nothing new. */
-export const API_LOOK_MISSING = ['asleep', 'starting', 'not_fetched', 'building', 'timeout', 'no_answer', 'old_version', 'start_failed', 'too_many_repositories', 'repository_removed', 'no_repository', 'no_routes'] as const
+export const API_LOOK_MISSING = ['asleep', 'starting', 'not_fetched', 'fetch_failed', 'building', 'timeout', 'no_answer', 'old_version', 'start_failed', 'too_many_repositories', 'repository_removed', 'no_repository', 'no_routes'] as const
 export type ApiLookMissing = (typeof API_LOOK_MISSING)[number]
 
 export const ApiCallerRoute = z.strictObject({

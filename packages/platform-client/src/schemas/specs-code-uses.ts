@@ -44,8 +44,8 @@ export const CODE_USES_LIMITS = {
 export const CODE_USE_KINDS = ['writes', 'reads', 'calls', 'runs', 'uses'] as const
 export type CodeUseKind = (typeof CODE_USE_KINDS)[number]
 
-/** Why the repository has no graph. `off`: a person switched it off on the agent's machine. */
-export const CODE_USES_NO_GRAPH = ['memory', 'too_large', 'no_memory', 'interrupted', 'timeout', 'disk_full', 'not_writable', 'unsafe_folder', 'folder_in_use', 'engine_error', 'not_available', 'off'] as const
+/** Why the repository has no graph. `fetch_failed`: its Git host did not give the code; `off`: a person switched it off on the agent's machine. */
+export const CODE_USES_NO_GRAPH = ['memory', 'too_large', 'no_memory', 'interrupted', 'timeout', 'disk_full', 'not_writable', 'unsafe_folder', 'folder_in_use', 'engine_error', 'not_available', 'fetch_failed', 'off'] as const
 export type CodeUsesNoGraph = (typeof CODE_USES_NO_GRAPH)[number]
 
 /** One line of text. */

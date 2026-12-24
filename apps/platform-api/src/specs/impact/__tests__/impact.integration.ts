@@ -536,6 +536,7 @@ describe('a machine or a graph that is not there', () => {
     expect(await said(() => ({ state: 'building', phase: 'parsing', current: 3, total: 9 }))).toEqual(['building'])
     expect(await said(() => ({ state: 'failed', code: 'too_large' }))).toEqual(['too_large'])
     expect(await said(() => ({ state: 'failed', code: 'off' }))).toEqual(['off'])
+    expect(await said(() => ({ state: 'failed', code: 'fetch_failed' }))).toEqual(['fetch_failed'])
     expect(await said(() => ({ state: 'error', code: 'timeout' }))).toEqual(['timeout'])
     expect(await said(() => ({ state: 'error', code: 'engine_error' }))).toEqual(['no_answer'])
     expect(await said(() => ({ state: 'answered', odd: true }))).toEqual(['no_answer'])

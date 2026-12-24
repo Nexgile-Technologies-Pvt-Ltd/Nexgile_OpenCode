@@ -68,7 +68,7 @@ async function ask(env: ApiLookEnv, orgId: string, look: { askedBy: string | nul
     env.logger.warn('The runner answered who calls an API in a form that does not read', { event: 'specs.api_callers.bad_answer', org_id: orgId, project_id: look.projectId })
     return 'no_answer'
   }
-  return answer.state === 'building' ? 'building' : answer
+  return answer.state === 'answered' ? answer : answer.state
 }
 
 /** `waiting`: the machine was woken and is not ready. `gone`: nobody waits for this look any more. */

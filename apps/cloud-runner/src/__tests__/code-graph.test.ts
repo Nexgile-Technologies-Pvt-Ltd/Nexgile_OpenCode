@@ -170,12 +170,22 @@ describe.skipIf(!found.ok)('the runner\'s code graphs', () => {
   })
 
   it('has no graph for a folder that is not a connected repository, and says so while one is being prepared', async () => {
-    connect('acme-dev/shop', { noWorktree: true })
+    const root = connect('acme-dev/shop', { noWorktree: true })
     const other = join(workspace, 'scratch')
     mkdirSync(other)
     expect(getCodeGraphAccess()!.locate(other)).toBeNull()
     expect(getCodeGraphAccess()!.locate(join(workspace, 'acme-dev/shop'))).toBe('preparing')
     expect(await explore(join(workspace, 'acme-dev/shop'))).toContain('is being prepared')
+
+    // Its clone failed (#1213): nobody is told to come back later
+    root.failed = true
+    const uses = async () => await runner.uses({ repository: 'acme-dev/shop', symbol: 'x', steps: 1, tests: true, offset: 0, limit: 10 }, workspace)
+    expect(await uses()).toEqual({ state: 'failed', code: 'fetch_failed' })
+    const said = await explore(join(workspace, 'acme-dev/shop'))
+    expect(said).toContain('could not be fetched from its Git host')
+    expect(said).not.toContain('later')
+    delete root.failed
+    expect(await uses()).toMatchObject({ state: 'building' })
   })
 
   it('stops and deletes everything when the platform switches it off, and builds again when it is back on', async () => {

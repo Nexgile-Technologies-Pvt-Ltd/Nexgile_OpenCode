@@ -177,6 +177,7 @@ describe('a machine that is not there', () => {
       throw new RunnerCallError(reason, 'x', detail)
     }
     expect(await answers((r) => (r === 'shop/web' ? { state: 'building' } : none))).toEqual([['shop/web building'], 2])
+    expect(await answers((r) => (r === 'shop/web' ? { state: 'failed', code: 'fetch_failed' } : none))).toEqual([['shop/web fetch_failed'], 2])
     expect(await answers(refuse('timeout'))).toEqual([['shop/invoicing timeout', 'shop/orders timeout', 'shop/web timeout'], 2])
     expect(await answers(refuse('refused', 'CHANNEL_NOT_FOUND'))).toEqual([['shop/invoicing old_version', 'shop/orders old_version', 'shop/web old_version'], 2])
     expect(await answers(() => ({ state: 'answered', odd: true }))).toEqual([['shop/invoicing no_answer', 'shop/orders no_answer', 'shop/web no_answer'], 2])

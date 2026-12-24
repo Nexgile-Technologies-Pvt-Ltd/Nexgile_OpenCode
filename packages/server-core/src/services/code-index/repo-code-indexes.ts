@@ -80,6 +80,8 @@ export interface CodeIndexRoot {
   ownClone?: boolean
   /** RPO-11: the submodules of the checkout, for the status. */
   submodules?: readonly Submodule[]
+  /** The clone failed, so there are no files. The next sync tries again. */
+  failed?: boolean
   /** The newest fetch of the clone failed: its default branch may not have what was pushed since. */
   behind?: boolean
   /** RPO-10: the commit to index instead of the default branch's head; the files of `path` are at it. */
@@ -417,7 +419,7 @@ export class RepoCodeIndexes {
 
   /**
    * IMP-4: who calls an API, from the files of the repository's index (`api-calls.ts`). A repository that is not there yet
-   * gets its job and answers `building`. A job that moves the files meanwhile has them read once more, from its commit.
+   * gets its job and answers `building`, and one whose clone failed `failed`. A job that moves the files meanwhile has them read once more, from its commit.
    */
   async apiCalls({ repository, ...asked }: ApiCallsRequest): Promise<ApiCallsAnswer> {
     const repo = this.repo(repository)
@@ -426,7 +428,7 @@ export class RepoCodeIndexes {
     for (let again = 0; ; again++) {
       const settled = await this.waitIdle(repo, API_CALLS_WAIT_MS)
       const { commit } = repo
-      if (!root || !repo.index || commit === '') return { state: 'building' }
+      if (!root || !repo.index || commit === '') return root?.failed ? { state: 'failed', code: 'fetch_failed' } : { state: 'building' }
       const got = await apiCallsIn({ path: root.path, codeRules: root.codeRules, areas: root.areas?.first }, asked, this.now)
       if (repo.commit !== commit && again === 0) continue
       return { state: 'answered', commit, files: got.files, isCut: got.isCut, newer: !settled || repo.commit !== commit, calls: got.calls, more: got.more, readers: got.readers }

@@ -11310,6 +11310,8 @@
   "specs.codeUses.newer": "The code is newer than this: the last push is not in it yet.",
   "specs.codeUses.noGraph.diskFull": "This repository has no code graph, because the disk of the agent's machine is full.",
   "specs.codeUses.noGraph.failed": "This repository has no code graph, because making it failed.",
+  "specs.codeUses.noGraph.fetchFailed": "The agent could not get the code of this repository from its Git host. Check its connection in the organisation's Git settings.",
+  "specs.codeUses.noGraph.fetchFailed_personalSpace": "The agent could not get the code of this repository from its Git host. Check its connection in your personal space's Git settings.",
   "specs.codeUses.noGraph.folder": "This repository has no code graph, because its folder on the agent's machine cannot hold one.",
   "specs.codeUses.noGraph.interrupted": "The code graph of this repository was stopped, because the agent needed the memory. Try again later.",
   "specs.codeUses.noGraph.memory": "This repository has no code graph, because the agent's machine has too little memory for one. An admin can give it a larger size in Settings > Workspaces, under Specs agent.",

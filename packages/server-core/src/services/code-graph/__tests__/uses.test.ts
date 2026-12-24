@@ -89,6 +89,8 @@ describe('a question about uses', () => {
     expect(await reply({ state: 'error', code: 'timeout' })).toEqual({ state: 'error', code: 'timeout' })
     expect(await answerCodeUses({ ...access([answered()], [manifest()]), locate: () => 'preparing' }, question())).toEqual({ state: 'building', phase: 'waiting', current: 0, total: 0 })
     expect(await answerCodeUses({ ...access([answered()], [manifest()]), locate: () => null }, question())).toEqual({ state: 'failed', code: 'not_available' })
+    // its clone failed: waiting brings nothing
+    expect(await answerCodeUses({ ...access([answered()], [manifest()]), locate: () => 'fetch_failed' }, question())).toEqual({ state: 'failed', code: 'fetch_failed' })
   })
 })
 

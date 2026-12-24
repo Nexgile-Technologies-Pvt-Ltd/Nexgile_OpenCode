@@ -8,7 +8,7 @@ export async function answerCodeJobs(access: CodeGraphAccess, { request, folder,
   const answer = await askForData<JobsOfCode>(access, 'jobs', { names: request.names }, { repository: request.repository, folder, workspaceRootPath })
   if (answer.state !== 'answered') return answer
   const place = access.locate(folder, request.repository)
-  if (!place || place === 'preparing' || 'choose' in place) return { state: 'failed', code: 'not_available' }
+  if (!place || typeof place !== 'object' || 'choose' in place) return { state: 'failed', code: 'not_available' }
   const { jobs, found, cut } = answer.found
   // a script that the graph does not have was not in the list of what the agent may not see
   const hidden = mayNotSee(found.filter(one => !one.listed).map(one => one.file), place.view, { folder, workspaceRootPath })

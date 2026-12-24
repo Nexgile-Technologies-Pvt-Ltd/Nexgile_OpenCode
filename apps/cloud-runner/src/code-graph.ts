@@ -130,7 +130,7 @@ export function startRunnerCodeGraphs(opts: RunnerCodeGraphOptions): RunnerCodeG
     if (commit && isOn()) graphs.follow({ path: root.path, label: root.repository, commit })
   }
   const graphOf = (index: CodeIndexRoot, view: string): ReturnType<CodeGraphAccess['locate']> => {
-    if (!existsSync(join(index.path, '.git'))) return 'preparing'
+    if (!existsSync(join(index.path, '.git'))) return index.failed ? 'fetch_failed' : 'preparing'
     // No commit until the code index's first job of this process ended: a graph of an earlier run answers as it is
     const commit = index.pinned ?? opts.commitOf(index.repository)
     return { root: { path: index.path, label: index.repository, ...(commit ? { commit } : {}) }, view }

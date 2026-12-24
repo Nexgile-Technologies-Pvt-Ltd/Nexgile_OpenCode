@@ -161,6 +161,7 @@ export const NO_GRAPH_KEYS: Readonly<Record<CodeUsesNoGraph, string>> = {
   folder_in_use: 'specs.codeUses.noGraph.folder',
   engine_error: 'specs.codeUses.noGraph.failed',
   not_available: 'specs.codeUses.noGraph.notAvailable',
+  fetch_failed: 'specs.codeUses.noGraph.fetchFailed',
   off: 'specs.codeUses.noGraph.off',
 }
 

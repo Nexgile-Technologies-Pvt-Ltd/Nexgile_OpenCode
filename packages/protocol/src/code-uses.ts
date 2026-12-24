@@ -80,9 +80,12 @@ export interface CodeUse {
   test: boolean
 }
 
-/** Why there is no graph to ask: the reasons a build ends with, and `off` (a person switched it off in the workspace). */
+/**
+ * Why there is no graph to ask: the reasons a build ends with, `fetch_failed` (the repository's clone failed, so there is no
+ * code; the next sync tries again), and `off` (a person switched it off in the workspace).
+ */
 export type CodeUsesFailure = 'memory' | 'too_large' | 'no_memory' | 'interrupted' | 'timeout' | 'disk_full' | 'not_writable' | 'unsafe_folder' | 'folder_in_use'
-  | 'engine_error' | 'not_available' | 'off'
+  | 'engine_error' | 'not_available' | 'fetch_failed' | 'off'
 
 export type CodeUsesAnswer =
   | {

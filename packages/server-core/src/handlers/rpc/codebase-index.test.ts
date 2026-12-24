@@ -462,6 +462,18 @@ describe('who calls an API', () => {
     expect(await calls(h, { repository: 'acme/app', ...ORDERS })).toMatchObject({ state: 'answered', files: 3, calls: [] })
   }, 20_000)
 
+  it('says of a repository whose clone failed that its code is not there, until a sync brings it (#1213)', async () => {
+    const { root } = fixture()
+    const gone: CodeIndexRoot = { ...root, mountPath: join(tmp, 'no-clone'), failed: true }
+    const roots = [gone]
+    const h = harness(roots)
+    const request = { repository: 'acme/app', ...ORDERS }
+    expect(await calls(h, request)).toEqual({ state: 'failed', code: 'fetch_failed' })
+    // the next sync clones it
+    roots[0] = root
+    expect(await calls(h, request)).toMatchObject({ state: 'answered', files: 3 })
+  }, 20_000)
+
   it('refuses what is no description of an API, and a repository that is not connected', async () => {
     const h = harness([fixture().root])
     const repository = 'acme/app'

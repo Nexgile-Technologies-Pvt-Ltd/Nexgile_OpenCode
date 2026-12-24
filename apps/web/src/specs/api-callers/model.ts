@@ -108,6 +108,7 @@ const MISSING_KEYS: Readonly<Record<ApiLookMissing, string>> = {
   starting: CODE_MISSING_KEYS.starting,
   building: CODE_MISSING_KEYS.building,
   not_fetched: CODE_MISSING_KEYS.not_fetched,
+  fetch_failed: CODE_MISSING_KEYS.fetch_failed,
   timeout: 'specs.apiCallers.missing.timeout',
   no_answer: CODE_MISSING_KEYS.no_answer,
   old_version: CODE_MISSING_KEYS.old_version,
