@@ -683,9 +683,10 @@ describe('skills (SSK-1)', () => {
     // the export writes it back byte for byte (its name is right now): nothing to change
     const { exportId } = await startExport(exportEnv(), { orgId: A, projectId: m.projectId, actor: { userId: P.editor.userId, source: 'person' }, body: { repositoryId: m.repositoryId, includeProjectDocuments: true } as never })
     await runExport(exportEnv(), A, exportId)
-    const [row] = await w.t.admin`select branch, files from spec_exports where id = ${exportId}`
-    expect(host.fileAt((row as { branch: string }).branch, path)).toBe(changed)
-    expect(host.fileAt((row as { branch: string }).branch, '.nexgile/skills/write-api-errors/scripts/check.sh')).toBe('echo ok\n')
+    const [row] = await w.t.admin`select status, error, error_details ->> 'reason' as reason from spec_exports where id = ${exportId}`
+    expect(row).toEqual({ status: 'failed', error: 'conflict', reason: 'already_in_repository' })
+    expect(host.fileAt('main', path)).toBe(changed)
+    expect(host.fileAt('main', '.nexgile/skills/write-api-errors/scripts/check.sh')).toBe('echo ok\n')
 
     // the other project deletes its copy: for its 30 days the name is reserved, so the preview refuses the file
     // (applying it would fail on the name and stop the import there), and the rest of the import still applies
