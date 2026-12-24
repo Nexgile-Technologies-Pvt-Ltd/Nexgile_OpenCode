@@ -135,7 +135,7 @@ export function recordingClock(recording: { startedAt: number; pausedAt: number 
 /** A file name from a hint: the page's title or the agent's name for it (the desktop's). */
 export function recordingFileName(now: number, hint: string | undefined, format: BrowserRecordingFormat): string {
   const stamp = new Date(now).toISOString().replace(/[:.]/g, '-')
-  const name = (hint ?? '').normalize('NFKD').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/\.(gif|webm)$/i, '')
+  const name = (hint ?? '').normalize('NFKD').replace(/\p{M}+/gu, '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/\.(gif|webm)$/i, '')
   return `${stamp}${name ? `-${name}` : ''}.${format}`
 }
 

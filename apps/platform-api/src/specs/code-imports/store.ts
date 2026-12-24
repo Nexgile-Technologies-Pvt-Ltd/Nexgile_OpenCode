@@ -487,6 +487,7 @@ export async function somePaths(tx: OrgTx, importId: string, treeSha: string, ma
 export function repositoryName(name: string, kind: CodeImportKind = 'database'): string {
   const safe = name
     .normalize('NFKD')
+    .replace(/\p{M}+/gu, '')
     .replace(/[^A-Za-z0-9_-]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 60)

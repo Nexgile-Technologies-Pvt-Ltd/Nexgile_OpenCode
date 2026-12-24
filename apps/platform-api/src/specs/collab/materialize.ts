@@ -100,6 +100,17 @@ export interface MaterializeInput {
 
 const sha256Hex = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
 
+/**
+ * Moves the spec's `updated_at` to now: a spec changed when its text did, and the lists show the one last worked on
+ * first. It never waits for the spec's row, as `touchProject` never does: the caller holds a document's row by now, and
+ * somebody who holds the spec's (an approval, a rename) may be waiting for that very row, and writes the time too.
+ */
+async function touchSpecInTx(tx: OrgTx, specId: string): Promise<void> {
+  await tx.named('specs.collab.materialize.touch_spec')`
+    update specs set updated_at = greatest(updated_at, now())
+    where org_id = ${tx.orgId} and id = (select id from specs where org_id = ${tx.orgId} and id = ${specId} for no key update skip locked)`
+}
+
 /** Writes the Markdown of a document when it changed (one row lock, `for update`), in the caller's transaction. */
 export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: MaterializeInput): Promise<MaterializeOutcome> {
   const [row] = await tx.named('specs.collab.materialize.read')<{ projectId: string; specId: string | null; kind: SpecDocumentKind; sha: string; revision: string; size: number; deleted: boolean; previous: string | null; sourced: string | null; linked: string | null; demanded: string | null; scoped: string | null; goaled: string | null; shared: string | null }>`
@@ -133,6 +144,7 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
     where id = ${input.documentId} and org_id = ${tx.orgId}
     returning revision::text as revision`
   const revision = Number(updated?.revision ?? current + 1)
+  if (row.specId) await touchSpecInTx(tx, row.specId)
   if (row.sourced !== null) await followSourcesInTx(tx, { documentId: input.documentId, kind: row.kind, previous: row.sourced, markdown: input.markdown })
   if (row.linked !== null && row.specId && hasLinkedCriteria(row.kind)) await followRuleChangesInTx(tx, { specId: row.specId, kind: row.kind, previous: row.linked, markdown: input.markdown })
   const who = { source: input.actorUserId ? ('person' as const) : ('system' as const), actorUserId: input.actorUserId }

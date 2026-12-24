@@ -434,6 +434,7 @@ describe('recordings of the cloud browser (RUN-18)', () => {
   test('file names and the words for a stop on its own', () => {
     expect(recordingFileName(Date.UTC(2026, 10, 30, 12, 0, 0), 'Sign in / Staging: “admin”', 'gif')).toBe('2026-11-30T12-00-00-000Z-Sign-in-Staging-admin.gif')
     expect(recordingFileName(0, 'demo.webm', 'webm')).toBe('1970-01-01T00-00-00-000Z-demo.webm')
+    expect(recordingFileName(0, 'Über die Bücher', 'gif')).toBe('1970-01-01T00-00-00-000Z-Uber-die-Bucher.gif')
     expect(recordingFileName(0, undefined, 'gif')).toBe('1970-01-01T00-00-00-000Z.gif')
     const summary = { path: '/x.gif', sidecarPath: '/x.gif.json', format: 'gif' as const, bytes: 0, durationMs: 600_000, frames: 0, width: 0, height: 0, chapters: 0, error: 'disk full' }
     expect(stoppedOnItsOwn(summary, 'time')).toBe('The GIF recording stopped at 10 minutes, the longest a recording runs in the cloud, and it could not be saved: disk full')

@@ -1869,6 +1869,7 @@ describe('BrowserPaneManager', () => {
     const at = Date.UTC(2026, 10, 10, 9, 30, 5, 123)
     expect(recordingFileName(at, 'Checkout: pay / "now"', 'gif')).toBe('2026-11-10T09-30-05-123Z-Checkout-pay-now.gif')
     expect(recordingFileName(at, 'demo.webm', 'webm')).toBe('2026-11-10T09-30-05-123Z-demo.webm')
+    expect(recordingFileName(at, 'Über die Bücher', 'gif')).toBe('2026-11-10T09-30-05-123Z-Uber-die-Bucher.gif')
     expect(recordingFileName(at, undefined, 'gif')).toBe('2026-11-10T09-30-05-123Z.gif')
     expect(describeRecording({ path: '/a.gif', sidecarPath: '/a.gif.json', format: 'gif', bytes: 10, durationMs: 4_250, frames: 9, width: 800, height: 600, chapters: 0 })).toBe('animated GIF, 4.3 s, 800×600')
     expect(describeRecording({ path: '/a.webm', sidecarPath: '/a.webm.json', format: 'webm', bytes: 10, durationMs: 12_000, frames: 120, width: 1280, height: 720, chapters: 2 })).toBe('WebM video, 12.0 s, 1280×720, 2 chapters')

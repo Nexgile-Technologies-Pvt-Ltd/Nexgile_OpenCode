@@ -47,6 +47,6 @@ export function releaseCsv(view: ProgrammeReleaseView, words: Words = englishWor
 
 /** `ONE-release-June-2027.csv`: the name with what a file name may not hold left out. */
 export const releaseFileName = (programmeKey: string, name: string): string => {
-  const plain = name.normalize('NFKD').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)
+  const plain = name.normalize('NFKD').replace(/\p{M}+/gu, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)
   return `${programmeKey}-release${plain ? `-${plain}` : ''}.csv`
 }

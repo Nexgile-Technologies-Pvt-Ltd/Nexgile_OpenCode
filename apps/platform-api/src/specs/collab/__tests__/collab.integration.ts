@@ -571,6 +571,12 @@ describe('the Markdown copy, versions and server changes', () => {
     })
     try {
       const before = await row(doc.id)
+      // The lists of specs say when a spec last changed and show the newest first: writing in one counts.
+      const spec = async () =>
+        ((await w.t.admin`select s.updated_at as at, (select l.id from specs l where l.org_id = s.org_id and l.project_id = s.project_id and l.deleted_at is null order by l.updated_at desc, l.id desc limit 1) = s.id as newest
+          from specs s join spec_documents d on d.spec_id = s.id where d.id = ${doc.id}`) as Array<{ at: Date; newest: boolean }>)[0]!
+      await w.t.admin`update specs set updated_at = now() - interval '1 day' where id = (select spec_id from spec_documents where id = ${doc.id})`
+      expect((await spec()).newest).toBe(false)
       const a = provider(P.editor, doc.id, doc.kind)
       const b = provider(P.owner, doc.id, doc.kind)
       await until(() => a.status() === 'synced' && b.status() === 'synced', 'both synced')
@@ -583,6 +589,8 @@ describe('the Markdown copy, versions and server changes', () => {
       expect(after.revision).toBeGreaterThan(before.revision)
       expect(after.sha).toBe(new Bun.CryptoHasher('sha256').update(final).digest('hex'))
       expect(after.size).toBe(Buffer.byteLength(final))
+      expect((await spec()).newest).toBe(true)
+      expect(Date.now() - (await spec()).at.getTime()).toBeLessThan(60_000)
       const activity = (await w.t.admin`select data, source, actor_user_id::text as actor from spec_activity where object_id = ${doc.id} and verb = 'specs.document.changed' order by id`) as Array<{
         data: Record<string, unknown>
         source: string
