@@ -121,6 +121,12 @@ describe('analyzeRequirements', () => {
     expect(msgs.some((m) => m.startsWith('missing-edge-case|2|') && m.includes('without permission'))).toBe(true);
   });
 
+  it('#1121: a second requirement of the template is not called a copy of the first', () => {
+    const same = (criterion: string) => analyzeRequirements(`# Requirements\n\n### Requirement 1: One\n\n#### Acceptance Criteria\n\n1. ${criterion}\n\n### Requirement 2: Two\n\n#### Acceptance Criteria\n\n1. ${criterion}\n`).findings.map((f) => f.message).filter((m) => m.includes('say the same thing'));
+    expect(same('WHEN <trigger> THEN THE <system> SHALL <response>')).toEqual([]);
+    expect(same('WHEN the water is off THEN THE town SHALL say so')).toEqual(['Criteria 1.1 and 2.1 say the same thing.']);
+  });
+
   it('takes nothing from the words of a template that nobody filled in', () => {
     const template = builtInTemplate('spec-requirements');
     expect(template).toContain('As a <role>');

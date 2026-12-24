@@ -427,6 +427,19 @@ describe('the analysis', () => {
     expect(covered.findings.filter((f) => f.category === 'missing-edge-case')).toEqual([]);
   });
 
+  // #1121: "IF the mail server does not answer" was called a requirement without a criterion for a failure
+  test.each([
+    ['en', 'WHEN the street is chosen THEN THE service SHALL send the text to the officer with the role of the town', 'IF the mail server does not answer THEN THE service SHALL keep the text', 'IF a person does not have the role of the town THEN THE service SHALL say so'],
+    ['de', 'WENN die Straße gewählt ist, MUSS der Dienst den Text an die Person mit der Rolle der Stadt senden', 'FALLS der Dienst der Post nicht antwortet, DANN MUSS der Dienst den Text behalten', 'FALLS eine Person keine Rolle der Stadt hat, DANN MUSS der Dienst es sagen'],
+    ['fr', 'QUAND la rue est choisie, le service DOIT envoyer le texte à la personne qui a le rôle de la ville', 'SI le serveur ne répond pas, ALORS le service DOIT garder le texte', "SI une personne n'a pas le rôle de la ville, ALORS le service DOIT le dire"],
+  ] as const)('a server that does not answer and a person without the role cover their cases (%s)', (language, expected, failure, permission) => {
+    const missing = (criteria: string[]) => analyzeRequirements(documentOf(language, criteria)).findings.filter((f) => f.category === 'missing-edge-case').map((f) => (f.message.includes('failure or timeout') ? 'failure' : f.message.includes('without permission') ? 'permission' : 'other')).filter((f) => f !== 'other');
+    expect(missing([expected])).toEqual(['failure', 'permission']);
+    expect(missing([expected, failure])).toEqual(['permission']);
+    expect(missing([expected, permission])).toEqual(['failure']);
+    expect(missing([expected, failure, permission])).toEqual([]);
+  });
+
   test('a user story, a pronoun and two behaviours are judged in the language', () => {
     expect(german(['Das System MUSS die Datei speichern und den Kunden benachrichtigen']).findings.some((f) => f.message.includes('more than one behaviour'))).toBe(true);
     expect(german(['WENN der Kunde bestellt, MUSS es eine Nachricht senden']).findings.some((f) => f.message === 'Criterion 1.1 refers to "es" without saying what.')).toBe(true);

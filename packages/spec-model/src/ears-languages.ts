@@ -319,7 +319,7 @@ const en: EarsLanguage = {
       },
       failure: {
         when: /\b(save|saves|sync|send|sends|request|api|server|network|download|upload|fetch|load|loads|connect|payment|email|notification|database|store|stores)\b/i,
-        covered: /\b(fail(s|ed|ure)?|error|errors|timeout|times out|unavailable|offline|retry|retries|lost|cannot|can't|unable)\b/i,
+        covered: /\b(fail(s|ed|ing|ures?)?|errors?|time-?outs?|times out|unavailable|unreachable|offline|retry|retries|lost|interrupted|cannot|can't|unable|(does|do|did) not (answer|respond|reply|arrive)|not (reachable|available|responding|delivered)|no (answer|response|reply|connection)|is down)\b/i,
         suggestion: 'IF the <operation> fails or times out THEN THE system SHALL <keep the data and show a retry option>',
       },
       'empty-state': {
@@ -334,7 +334,7 @@ const en: EarsLanguage = {
       },
       permissions: {
         when: /\b(admin|administrator|role|roles|permission|permissions|owner|authori[sz]ed|signed[- ]in|logged[- ]in|account|private|access)\b/i,
-        covered: /\b(unauthori[sz]ed|not (signed|logged) in|without (permission|access)|forbidden|denied|deny|not allowed|lacks?|anonymous|guest)\b/i,
+        covered: /\b(unauthori[sz]ed|not (signed|logged) in|without (the |a |an )?(permission|access|right|rights|role)|(does|do) not have (the |a |an )?(permission|access|right|rights|role)|who (is|are) not|forbidden|denied|deny|not allowed|lacks?|anonymous|guest)\b/i,
         suggestion: 'IF a user without <permission> attempts <action> THEN THE system SHALL <deny it and explain why>',
       },
       concurrency: {
@@ -465,7 +465,7 @@ const de: EarsLanguage = {
       },
       failure: {
         when: stem('speicher|synchronis|sende|anfrage|schnittstelle|server|netzwerk|herunterlad|hochlad|hochgelad|lädt|verbind|zahlung|e-mail|benachrichtig|datenbank|(?<![\\p{L}])api(?![\\p{L}])'),
-        covered: stem('fehlschl|fehlgeschl|fehler(?!haft)|scheiter|zeitüberschreitung|timeout|nicht (?:erreichbar|verfügbar|möglich)|offline|ausfall|ausgefallen|ausfällt|erneut|wiederhol|verloren'),
+        covered: stem('fehlschl|fehlgeschl|fehler(?!haft)|scheiter|zeitüberschreitung|timeout|nicht (?:erreichbar|verfügbar|möglich)|antwort(?:et|en)? nicht|nicht antwort|keine (?:antwort|verbindung)|offline|ausfall|ausgefallen|ausfällt|erneut|wiederhol|verloren'),
         suggestion: 'FALLS <der Vorgang> fehlschlägt oder zu lange dauert, DANN MUSS das System <die Daten behalten und einen neuen Versuch anbieten>',
       },
       'empty-state': {
@@ -480,7 +480,7 @@ const de: EarsLanguage = {
       },
       permissions: {
         when: stem('admin|rolle|berechtig|eigentümer|inhaber|angemeldet|konto|privat|zugriff|zugang'),
-        covered: stem('unberechtigt|unbefugt|nicht (?:angemeldet|berechtigt|befugt)|ohne (?:berechtigung|zugriff|zugang|recht|anmeldung)|verweiger|ablehn|abgelehnt|gast|anonym|verboten'),
+        covered: stem('unberechtigt|unbefugt|nicht (?:angemeldet|berechtigt|befugt)|ohne (?:die |das )?(?:berechtigung|zugriff|zugang|recht|rolle|anmeldung)|kein(?:e|en)? (?:berechtigung|zugriff|zugang|recht|rolle)|verweiger|ablehn|abgelehnt|gast|anonym|verboten'),
         suggestion: 'FALLS ein Benutzer ohne <Berechtigung> <die Aktion> versucht, DANN MUSS das System <sie ablehnen und den Grund nennen>',
       },
       concurrency: {
@@ -610,7 +610,7 @@ const fr: EarsLanguage = {
       },
       failure: {
         when: word("enregistre(?:r|nt)?|synchronis(?:e|er|ation)|envo(?:ie|ient|yer|i)|requêtes?|api|serveurs?|réseaux?|télécharge(?:r|nt|ment)?|charge(?:r|nt)?|connecte(?:r|nt)?|paiements?|e-mails?|courriels?|notifications?|bases? de données"),
-        covered: word("échou(?:e|ent|er|é)|échecs?|erreurs?|délai dépassé|expir(?:e|é|ation)|indisponibles?|injoignables?|hors ligne|réessa(?:ie|yer)|nouvel essai|perdue?s?|impossible|ne peu(?:t|vent) pas"),
+        covered: word("échou(?:e|ent|er|é)|échecs?|erreurs?|délai dépassé|expir(?:e|é|ation)|indisponibles?|injoignables?|hors ligne|réessa(?:ie|yer)|nouvel essai|perdue?s?|impossible|ne peu(?:t|vent) pas|ne répond(?:ent)? pas|(?:pas de|aucune) (?:réponse|connexion)"),
         suggestion: "SI <l'opération> échoue ou dure trop longtemps, ALORS le système DOIT <garder les données et proposer un nouvel essai>",
       },
       'empty-state': {
@@ -625,7 +625,7 @@ const fr: EarsLanguage = {
       },
       permissions: {
         when: word("admin(?:istrateur|istratrice)?s?|rôles?|autorisations?|droits?|propriétaires?|connectée?s?|comptes?|privée?s?|accès"),
-        covered: word("non autorisée?s?|non connectée?s?|sans (?:autorisation|accès|droit|être connectée?)|interdite?s?|refus(?:e|er|é|ée)|invitée?s?|anonymes?|n['’]a pas (?:le droit|accès)"),
+        covered: word("non autorisée?s?|non connectée?s?|sans (?:l['’]|le )?(?:autorisation|accès|droit|rôle|être connectée?)|interdite?s?|refus(?:e|er|é|ée)|invitée?s?|anonymes?|n['’]a pas (?:le (?:droit|rôle)|l['’]autorisation|accès)"),
         suggestion: "SI un utilisateur sans <autorisation> tente <l'action>, ALORS le système DOIT <la refuser et dire pourquoi>",
       },
       concurrency: {

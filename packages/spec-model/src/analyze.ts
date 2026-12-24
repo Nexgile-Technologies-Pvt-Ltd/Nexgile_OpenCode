@@ -164,6 +164,9 @@ function holdTogether(a: PreparedCriterion, b: PreparedCriterion): boolean {
   return !(saysMore(a.condition, b.condition) && saysMore(b.condition, a.condition));
 }
 
+/** Whether a criterion still has a placeholder of its template, such as `<trigger>`. */
+const unfilled = (criterion: { text: string }): boolean => /<[^>]+>/.test(criterion.text);
+
 /** What the pair checks read of a criterion, worked out once. */
 export interface PreparedCriterion {
   /** The normalised text: equal texts say the same thing. */
@@ -457,7 +460,7 @@ export function analyzeRequirements(
       add({ category: 'structure', severity: 'error', requirementId: req.id, line: req.line, message: `Requirement ${req.id} has no acceptance criteria.` });
     }
     for (const c of req.criteria) {
-      if (/<[^>]+>/.test(c.text)) {
+      if (unfilled(c)) {
         add({ category: 'ambiguity', severity: 'error', requirementId: req.id, criterionId: c.id, line: c.line, message: `Criterion ${c.id} still has template placeholders.` });
       }
     }
@@ -525,7 +528,8 @@ export function analyzeRequirements(
     const where = first.where && second.where ? [...first.where].filter((v) => second.where!.has(v)) : [];
     if (span && where.length === 0) continue;
     const relation = judgePair({ criterion: first.c, prepared: prepared[i]! }, { criterion: second.c, prepared: prepared[j]! }, documentLanguage);
-    if (!relation) continue;
+    // two lines of the template say the same until somebody fills them in, which each of them is told already
+    if (!relation || (relation === 'same' && unfilled(first.c) && unfilled(second.c))) continue;
     const key = `${first.of} ${second.of} ${relation}`;
     const known = found.get(key);
     if (known) for (const v of where) known.where.add(v);
