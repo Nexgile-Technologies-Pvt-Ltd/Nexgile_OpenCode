@@ -62,7 +62,7 @@ import {
 import { skillInstructionsOf, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { termsPromptLines } from '@nexgile/spec-model/terms'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
-import { SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
 import { keptAmong, keptNotes, noteFiles } from '../../knowledge/labels/kept.ts'
@@ -992,15 +992,20 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const reads = p.skillReads
       await env.db.withOrg(turn.orgId, (tx) => recordSkillReads(tx, turn, reads), { name: 'specs.agent_chat.skill_reads' })
     }
-    if (p.tools) {
+    /** The request with a token that is new: one that waited for the code would not have its whole time any more. */
+    const requestNow = async (): Promise<SpecAgentChatRequest> => {
+      if (!p.tools) return p.request
+      const before = token
       const ttlSeconds = Math.min(INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, Math.ceil(turnTimeoutMs(env, turn) / 1000) + 60)
       // AGT-2: with specs.agent_writes on, the token may also suggest, comment and propose, bound to this turn
       const scopes = p.writes ? ['specs:read', 'specs:write'] : ['specs:read']
       // bound to the turn in every case: the turn's own tools (AGT-2.2's proposals, GRN-2's questions) are listed only
       // for a token bound to a turn, and each checks that turn's answer
       token = (await issueInternalAgentToken(env.db, { userId: turn.userId, orgId: turn.orgId, projectId: turn.projectId, scopes, ttlSeconds, now: new Date(env.now()), turn: { chatId: turn.chatId, messageId: turn.messageId }, model: p.model })).accessToken
+      if (before) await revokeInternalAgentToken(env.db, before, new Date(env.now()))
+      return { ...p.request, mcp: { url: deps.mcpUrl, token } }
     }
-    const request: SpecAgentChatRequest = { ...p.request, ...(token ? { mcp: { url: deps.mcpUrl, token } } : {}) }
+    const request = await requestNow()
     // The subscription is opened before the call, so no event can come before it.
     const it = deps.runnerCalls.subscribeRunner(target, AGENT_CHAT_EVENT, { service: SERVICE, actingFor: actingForOf(turn), signal: abort.signal })[Symbol.asyncIterator]()
     const first = it.next()
@@ -1009,7 +1014,10 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     if (self.stopped) return
     self.sent = true
     try {
-      start = await sendToRunner(deps, target, runnerWsId, request, turn, self)
+      // a repository that was connected since the runner started is cloned with the first turn that reads it
+      const sent = await sendToRunner(env, deps, target, runnerWsId, request, turn, self, { repositories: p.repositoryIds.length, request: requestNow })
+      start = sent.start
+      if (sent.waited) deadline = Date.now() + turnTimeoutMs(env, turn) + (deps.graceMs ?? TURN_GRACE_MS)
     } catch (err) {
       abort.abort()
       if (self.stopped) return
@@ -1115,17 +1123,31 @@ function tellWait(env: AgentChatEnv, turn: AgentChatTurnStart, repositories: num
 
 /**
  * `specs:agentChatSend`; AGT-9: sent again while the runner says the chat's turn before is still ending (it was stopped
- * a moment ago, and the message that waited for it starts now), at most `SEND_BUSY_TRIES` times.
+ * a moment ago, and the message that waited for it starts now), at most `SEND_BUSY_TRIES` times. RPO-7.2: and while it
+ * still fetches the repository that the turn reads, for as long as a first clone may take: `waited` then, and the answer
+ * says so meanwhile.
  */
-async function sendToRunner(deps: AgentChatTurnsDeps, target: RunnerCallTarget, runnerWsId: string, request: SpecAgentChatRequest, turn: AgentChatTurnStart, self: HeldTurn): Promise<SpecAgentChatStart> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await deps.runnerCalls.callRunner<SpecAgentChatStart>(target, 'specs:agentChatSend', [runnerWsId, request], { service: SERVICE, actingFor: actingForOf(turn), timeoutMs: SEND_CALL_TIMEOUT_MS })
-    } catch (err) {
-      if (!(err instanceof RunnerCallError) || err.reason !== 'runner_error' || !SEND_BUSY.test(err.message) || attempt >= SEND_BUSY_TRIES || self.stopped) throw err
-      await sleep(deps.busyRetryMs ?? SEND_BUSY_RETRY_MS)
-      if (self.stopped) throw err
+async function sendToRunner(env: AgentChatEnv, deps: AgentChatTurnsDeps, target: RunnerCallTarget, runnerWsId: string, first: SpecAgentChatRequest, turn: AgentChatTurnStart, self: HeldTurn, again: { repositories: number; request: () => Promise<SpecAgentChatRequest> }): Promise<{ start: SpecAgentChatStart; waited: boolean }> {
+  const until = Date.now() + MAX_STARTING_MS
+  let request = first
+  let wait: ReturnType<typeof tellWait> | null = null
+  let busy = 0
+  try {
+    for (;;) {
+      try {
+        const start = await deps.runnerCalls.callRunner<SpecAgentChatStart>(target, 'specs:agentChatSend', [runnerWsId, request], { service: SERVICE, actingFor: actingForOf(turn), timeoutMs: SEND_CALL_TIMEOUT_MS })
+        return { start, waited: wait !== null }
+      } catch (err) {
+        if (!(err instanceof RunnerCallError) || err.reason !== 'runner_error' || self.stopped) throw err
+        if (err.message.includes(SPEC_AGENT_CHAT_CODE_COMING) && Date.now() < until) wait ??= tellWait(env, turn, again.repositories, 0)
+        else if (!SEND_BUSY.test(err.message) || ++busy >= SEND_BUSY_TRIES) throw err
+        await sleep(deps.busyRetryMs ?? SEND_BUSY_RETRY_MS)
+        if (self.stopped) throw err
+        if (wait) request = await again.request()
+      }
     }
+  } finally {
+    await wait?.over()
   }
 }
 

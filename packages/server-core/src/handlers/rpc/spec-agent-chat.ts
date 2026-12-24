@@ -36,7 +36,8 @@
  *   turn used, also when the turn had ended already: the platform may have stopped listening before the event came.
  * - RPO-7.2: with `reads` the session is kept to those places of one repository for this turn
  *   (`setSessionReadScope`): one area of a long recovery run never reads another area's code. When that repository is
- *   not here, since its clone failed, the turn is refused before the model is asked (`SPEC_AGENT_CHAT_CODE_MISSING`).
+ *   not here, since its clone failed, the turn is refused before the model is asked (`SPEC_AGENT_CHAT_CODE_MISSING`), and
+ *   with other words while the clone still goes on (`SPEC_AGENT_CHAT_CODE_COMING`): the platform sends it again.
  * - AGT-9: `specs:agentChatSteer` (workspaceId, SpecAgentChatSteer) → `{ steered }` gives a message the person sent
  *   while the answer streams to the running turn's session (the engine's `steer`). The engine delivers it into the
  *   turn, or, when the turn cannot take it now, reads it in the same session right after; either way the answer ends
@@ -57,6 +58,7 @@ import {
   checkSpecAgentChatRequest,
   checkSpecAgentChatSteer,
   isSpecAgentChatAskTool,
+  SPEC_AGENT_CHAT_CODE_COMING,
   SPEC_AGENT_CHAT_CODE_MISSING,
   SPEC_AGENT_CHAT_IDLE_MS,
   SPEC_AGENT_CHAT_LAST_WORDS,
@@ -290,29 +292,31 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
   })
 
   /**
-   * RPO-7.2: whether the code that a turn may read is here. What failed before is tried again, for a moment: the clone of
-   * a repository that the workspace keeps, or that of one it opens on demand; the agent itself waits for one that takes longer.
+   * RPO-7.2: why a turn cannot read its code, or null when the code is here. What failed before is tried again, for a
+   * moment: the clone of a repository that the workspace keeps (a large one takes minutes: it is still coming then), or that
+   * of one it opens on demand; the agent itself waits for one of those that takes longer.
    */
-  async function codeIsHere(req: SpecAgentChatRequest): Promise<boolean> {
+  async function codeNotHere(req: SpecAgentChatRequest): Promise<string | null> {
     const folder = checkoutOf(req)
-    if (!folder || isFolder(folder)) return true
+    if (!folder || isFolder(folder)) return null
     const soon = <T>(work: Promise<T>): Promise<T | 'later'> => {
       work.catch(() => {})
       return Promise.race([work, new Promise<'later'>((resolve) => setTimeout(() => resolve('later'), codeWaitMs).unref?.())])
     }
     try {
       const opened = deps.codeReading ? await soon(deps.codeReading.openAt(folder, readingSession(req.chatId))) : null
-      if (opened) return opened === 'later' || opened.ok
-      if (deps.specAgentCheckouts?.refresh) await soon(deps.specAgentCheckouts.refresh())
+      if (opened) return opened === 'later' || opened.ok ? null : SPEC_AGENT_CHAT_CODE_MISSING
+      if (deps.specAgentCheckouts?.refresh && (await soon(deps.specAgentCheckouts.refresh())) === 'later' && !isFolder(folder)) return SPEC_AGENT_CHAT_CODE_COMING
     } catch (err) {
       log.warn(`SPECS_AGENT_CHAT: chat ${req.chatId} its repository was not fetched: ${errName(err)}`)
     }
-    return isFolder(folder)
+    return isFolder(folder) ? null : SPEC_AGENT_CHAT_CODE_MISSING
   }
 
   async function startTurn(clientId: string, engineWorkspaceId: string, root: string, workspaceId: string, req: SpecAgentChatRequest): Promise<SpecAgentChatStart> {
     await sweep(root)
-    if (!(await codeIsHere(req))) throw new Error(SPEC_AGENT_CHAT_CODE_MISSING)
+    const missing = await codeNotHere(req)
+    if (missing) throw new Error(missing)
     const reachable = req.mcp ? await probe(req.mcp, AGENT_CHAT_PROBE_MS) : false
     const canceled = () => new Error('The chat turn was canceled before it started.')
     if (canceledWhileStarting.has(req.chatId)) throw canceled()

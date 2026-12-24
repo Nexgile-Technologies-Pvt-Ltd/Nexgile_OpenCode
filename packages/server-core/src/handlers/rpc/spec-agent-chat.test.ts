@@ -25,7 +25,7 @@ import { readMcpServerSettings } from '@nexgile/shared/mcp-config/server-setting
 import { getSourceCredentialManager, loadSource, saveSourceConfig } from '@nexgile/shared/sources'
 import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
 import { getSessionReadScope, isSpecsAgentSession, isUnwatchedSession, isVerbatimSession } from '@nexgile/shared/agent'
-import { isSpecAgentChatAskTool, SPEC_AGENT_CHAT_ASK_TOOL, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_LAST_WORDS, SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
+import { isSpecAgentChatAskTool, SPEC_AGENT_CHAT_ASK_TOOL, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_LAST_WORDS, SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { AGENT_CHAT_COST_POLL_MS, HANDLED_CHANNELS, probeSpecsMcp, readGitCommit, registerSpecAgentChatHandlers, specAgentChatSessions, type McpProbe } from './spec-agent-chat'
@@ -774,14 +774,17 @@ describe('specs:agentChatSend', () => {
         .then(async () => (await h.ended(id.messageId)).kind, (err: Error) => err.message)
     const answers = (t: FakeTurn) => void setTimeout(() => t.finish('Done.'), 5)
 
-    // its clone failed and fails again, or takes too long: nothing is made, asked or paid
+    // its clone failed and fails again, or goes on for longer: nothing is made, asked or paid
     let refreshed = 0
     const gone = harness(answers, { refresh: async () => { refreshed++; throw new Error('SECRET-REMOTE refused') } })
     expect(await send(gone, 'web')).toBe(SPEC_AGENT_CHAT_CODE_MISSING)
     expect([refreshed, gone.created, gone.sent]).toEqual([1, [], []])
     expect(gone.logs.join('\n')).not.toContain('SECRET-REMOTE')
     const slow = harness(answers, { refresh: () => new Promise(() => {}), codeWaitMs: 20 })
-    expect(await send(slow, 'web')).toBe(SPEC_AGENT_CHAT_CODE_MISSING)
+    expect(await send(slow, 'web')).toBe(SPEC_AGENT_CHAT_CODE_COMING)
+    expect([slow.created, slow.sent]).toEqual([[], []])
+    // a platform from before this refusal takes it for the other one
+    expect(SPEC_AGENT_CHAT_CODE_COMING).toStartWith(SPEC_AGENT_CHAT_CODE_MISSING)
     expect(await send(harness(answers), 'web')).toBe(SPEC_AGENT_CHAT_CODE_MISSING)
 
     // the host takes the token again

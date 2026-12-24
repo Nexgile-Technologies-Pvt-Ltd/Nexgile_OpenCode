@@ -54,7 +54,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { AgentChatDeltaEvent, AgentChatDoneEvent, AgentChatQuestions, SentAgentChatMessage, type AgentChatCodeRead, type AgentChatMessage } from '@nexgile/platform-client'
 import { AGENT_CHAT_FEATURE_TREE_NOTE, AGENT_CHAT_KEPT_ANSWER_NOTE, AGENT_CHAT_QUESTIONS_INSTRUCTIONS, AGENT_CHAT_RETIRED_NOTE, AGENT_CHAT_TOOLS_UNREACHABLE_NOTE, AGENT_CHAT_WEB_OFF_LINE, AGENT_CHAT_WEB_UNREACHABLE_LINE } from '@nexgile/shared/specs/agent-chat-prompt'
-import { checkSpecAgentChatRequest, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatEvent, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
+import { checkSpecAgentChatRequest, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatEvent, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { forgetRunnerWorkspace } from '../../agent-jobs/runner-workspace.ts'
 import { whileDbAway } from '../../../../test/helpers/db-away.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls, type FakeRunnerHandler } from '../../../../test/helpers/fake-runner-calls.ts'
@@ -1900,6 +1900,45 @@ describe('a runner that fails', () => {
     } finally {
       cloned()
       runner.onCall('workspaces:get', () => workspaces)
+    }
+  })
+
+  test('a repository that was connected since the runner started: the turn is sent again until its first clone is over, with a new token and its whole time', async () => {
+    turnDeps.graceMs = 200
+    cfg.chatTimeoutMs = 1000
+    const play = runnerSendHandler()
+    const tokens: string[] = []
+    let cloned = false
+    runner.onCall('specs:agentChatSend', (args, call) => {
+      tokens.push(kept((args[1] as SpecAgentChatRequest).mcp!.token))
+      if (!cloned) throw new RunnerCallError('runner_error', SPEC_AGENT_CHAT_CODE_COMING, 'handler_error')
+      return play(args, call)
+    })
+    try {
+      const chatId = await newChat(P.editor)
+      const s = await sent(P.editor, chatId, 'Asked while the new repository is cloned.')
+      expect(await until(() => message(s.messageId), (m) => m.codeRead?.wait?.state === 'getting', 5000, 'the answer to say that it waits')).toMatchObject({ status: 'streaming', codeRead: { main: 1 } })
+      // longer than the turn may take: its own time begins once the code is there
+      await Bun.sleep(1300)
+      script = (t) => setTimeout(() => t.push({ kind: 'done', text: 'With the code.', usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001, toolCalls: 0 } }), 500)
+      cloned = true
+      expect(await ended(s.messageId)).toMatchObject({ status: 'done', text: 'With the code.' })
+      expect(tokens.length).toBeGreaterThan(3)
+      expect(new Set(tokens).size).toBe(tokens.length)
+      for (const t of tokens) await until(() => tokenOutcome(t), (o) => o === 'revoked', 5000, 'each token to be revoked')
+
+      // stopped meanwhile: it is not sent again
+      cloned = false
+      const s2 = await sent(P.editor, chatId, 'Stopped while the repository is cloned.')
+      await until(() => message(s2.messageId), (m) => m.codeRead?.wait?.state === 'getting', 5000, 'the second answer to wait')
+      expect((await api.call(P.editor, 'POST', `${chatPath(chatId)}/cancel`)).status).toBe(200)
+      expect(await ended(s2.messageId)).toMatchObject({ status: 'canceled' })
+      await Bun.sleep(150)
+      const sends = tokens.length
+      await Bun.sleep(200)
+      expect(tokens).toHaveLength(sends)
+    } finally {
+      runner.onCall('specs:agentChatSend', runnerSendHandler())
     }
   })
 

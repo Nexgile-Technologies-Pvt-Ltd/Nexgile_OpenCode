@@ -108,6 +108,9 @@ started again in the middle), `no_documents` (it proposed nothing), `tools_unrea
 workspace could not get the repository, most often because its sign-in no longer works: no model is asked, so nothing is spent),
 `repository_removed` (the repository is no longer connected). What an earlier try proposed stays, and the next one is told of it.
 
+A repository that the workspace is still copying for the first time is no failure: the area waits for it, up to 11 minutes, and its
+own time counts from then on.
+
 After a try that failed nothing new starts for a minute, after two in a row for two minutes, and so on. When the service is
 started again or an instance dies, the areas it worked on are tried again as soon as it is sure that nobody works on them any more
 (3 minutes).

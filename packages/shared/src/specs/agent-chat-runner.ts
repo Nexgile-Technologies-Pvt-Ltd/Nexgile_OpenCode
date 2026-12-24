@@ -87,6 +87,11 @@ export interface SpecAgentChatReads {
  * asked anything: whoever sent the turn tells this refusal from any other by it.
  */
 export const SPEC_AGENT_CHAT_CODE_MISSING = 'The code of the repository that the turn reads is not on this runner.';
+/**
+ * The same while its first clone still goes on: whoever sent the turn sends it again. It begins as the other one, so that a
+ * platform from before this one takes it for that.
+ */
+export const SPEC_AGENT_CHAT_CODE_COMING = `${SPEC_AGENT_CHAT_CODE_MISSING} It is still being fetched.`;
 
 /** Places of one turn's `reads`, and the length of one. */
 export const SPEC_AGENT_CHAT_READS_MAX = 1_000;
