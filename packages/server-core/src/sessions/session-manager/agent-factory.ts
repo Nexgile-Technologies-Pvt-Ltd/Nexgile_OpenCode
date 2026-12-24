@@ -99,6 +99,9 @@ import { checkAttemptCompletion, completeTopLevelTask } from './attempt-completi
 import { windowsVisibleTo } from './browser-window-scope'
 import { sourceIsOn, toolsAvailable } from './source-activation'
 
+/** What the tools of a workstream answer in a session outside one. Told only "not bound", an agent searched the disk for a way in. */
+const NO_WORKSTREAM = 'This session is in no workstream (project). Tell the person: they can put it into one from the session\'s menu, under Workstreams, and ask again. Do not write to the workstream\'s own files instead.'
+
 /**
  * Get or create agent for a session (lazy loading)
  * Creates the appropriate backend agent based on LLM connection.
@@ -1506,7 +1509,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // session-start snapshot did). The project is read at call time.
       // The note's type (decision, convention, …) goes in the heading so the memory view shows it.
       appendProjectMemoryFn: async (input) => {
-        if (!managed.projectId) throw new Error('This session is not bound to a project.')
+        if (!managed.projectId) throw new Error(NO_WORKSTREAM)
         const { loadProjectById, appendProjectMemoryEntry } = await import('@nexgile/shared/projects')
         const { formatProjectMemoryHeading } = await import('@nexgile/shared/memory')
         const project = loadProjectById(managed.workspace.rootPath, managed.projectId)
@@ -1517,7 +1520,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // project_library_save (PRJ-05) — a file the session made, copied into its project's
       // Library with the session's name. Only from where the session works or its own folder.
       saveToProjectLibraryFn: async (input) => {
-        if (!managed.projectId) throw new Error('This session is not bound to a project.')
+        if (!managed.projectId) throw new Error(NO_WORKSTREAM)
         const { loadProjectById, saveSessionOutputToLibrary } = await import('@nexgile/shared/projects')
         const project = loadProjectById(managed.workspace.rootPath, managed.projectId)
         if (!project) throw new Error(`Project ${managed.projectId} not found.`)

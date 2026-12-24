@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronDown, Sparkles, Plus, Trash2, Check, X, ExternalLin
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
+import { getPathBasename } from '@/lib/platform'
 import { Spinner, LoadingIndicator, Markdown } from '@nexgile/ui'
 import { ANTHROPIC_MODELS, DEFAULT_MODEL, getModelShortName } from '@config/models'
 import { useAtomValue, useStore } from 'jotai'
@@ -346,14 +347,17 @@ function SkillsField({
 /**
  * Working-directory picker — reuses the chat input's folder selector
  * (WorkingDirectorySelector: recent folders, filter, Choose Folder) behind the
- * form's SelectButton trigger.
+ * form's SelectButton trigger. While none is chosen it names the workstream's
+ * own folder, which the task then runs in.
  */
 function FolderField({
   cwd,
+  inherited,
   onChange,
   workspaceId,
 }: {
   cwd: string
+  inherited: string | undefined
   onChange: (path: string) => void
   workspaceId: string
 }) {
@@ -366,10 +370,10 @@ function FolderField({
       side="bottom"
       align="start"
       renderTrigger={({ hasFolder, folderName }) => (
-        <SelectButton style={{ width: 168 }} title={t('tasks.workingDirectoryHint')}>
+        <SelectButton style={{ width: 168 }} title={cwd || inherited || t('tasks.workingDirectoryHint')}>
           <Folder className="size-3.5 shrink-0 text-tertiary" strokeWidth={2} />
           <span className={cn('min-w-0 flex-1 truncate text-left', !hasFolder && 'text-tertiary')}>
-            {folderName ?? t('chat.workInFolder')}
+            {folderName ?? (inherited ? getPathBasename(inherited) : t('chat.workInFolder'))}
           </span>
         </SelectButton>
       )}
@@ -1187,7 +1191,7 @@ export function TaskEditor({
             )}
 
             <FieldRow label={t('tasks.workingDirectory')}>
-              <FolderField cwd={cwd} onChange={setCwd} workspaceId={workspaceId} />
+              <FolderField cwd={cwd} inherited={project?.config.workingDirectory} onChange={setCwd} workspaceId={workspaceId} />
             </FieldRow>
 
             <FieldRow label={t('tasks.maxRepairs')}>

@@ -237,37 +237,31 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
                     <span className="truncate text-label text-foreground">{entry.name}</span>
                     <LibraryVersionBadge entry={entry} />
                   </div>
-                  <div className="truncate text-label-sm text-tertiary tabular-nums">
+                  <div className="text-label-sm text-tertiary tabular-nums">
                     {entry.origin === 'produced' && entry.threadId ? (
-                      <>
-                        {threadsEnabled ? (
-                          <button
-                            type="button"
-                            className="underline-offset-2 hover:text-foreground hover:underline"
-                            aria-label={t('projectLibrary.openThread', { title: entry.threadTitle ?? entry.threadId })}
-                            onClick={() => openThread(entry.threadId!)}
-                            data-testid="library-from-thread"
-                          >
-                            {t('projectLibrary.fromThread', { title: entry.threadTitle ?? entry.threadId })}
-                          </button>
-                        ) : (
-                          <span data-testid="library-from-thread">{t('projectLibrary.fromThread', { title: entry.threadTitle ?? entry.threadId })}</span>
-                        )}
-                        {' · '}
-                      </>
-                    ) : entry.origin === 'produced' && entry.sessionId ? (
-                      <>
+                      threadsEnabled ? (
                         <button
                           type="button"
-                          className="underline-offset-2 hover:text-foreground hover:underline"
-                          onClick={() => navigate(routes.view.allSessions(entry.sessionId!))}
+                          className="block max-w-full truncate underline-offset-2 hover:text-foreground hover:underline"
+                          aria-label={t('projectLibrary.openThread', { title: entry.threadTitle ?? entry.threadId })}
+                          onClick={() => openThread(entry.threadId!)}
+                          data-testid="library-from-thread"
                         >
-                          {t('projectLibrary.fromSession', { name: entry.sessionName ?? entry.sessionId })}
+                          {t('projectLibrary.fromThread', { title: entry.threadTitle ?? entry.threadId })}
                         </button>
-                        {' · '}
-                      </>
+                      ) : (
+                        <span className="block truncate" data-testid="library-from-thread">{t('projectLibrary.fromThread', { title: entry.threadTitle ?? entry.threadId })}</span>
+                      )
+                    ) : entry.origin === 'produced' && entry.sessionId ? (
+                      <button
+                        type="button"
+                        className="block max-w-full truncate underline-offset-2 hover:text-foreground hover:underline"
+                        onClick={() => navigate(routes.view.allSessions(entry.sessionId!))}
+                      >
+                        {t('projectLibrary.fromSession', { name: entry.sessionName ?? entry.sessionId })}
+                      </button>
                     ) : null}
-                    {details.join(' · ')}
+                    <div className="truncate">{details.join(' · ')}</div>
                   </div>
                   {entry.leftOut ? (
                     <div className="text-label-sm text-tertiary" data-testid="library-left-out">{t('projectLibrary.leftOut', { count: entry.leftOut })}</div>
@@ -290,6 +284,17 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
                     onOpen={(version) => onOpenDeliverable(version.path)}
                     onRestore={(version) => restoreVersion(entry, version.n)}
                   />
+                  {/* An uploaded file has no original here whose changes could be noticed */}
+                  {entry.origin === 'added' && entry.kind === 'file' && !entry.source && (
+                    <IconButton
+                      size="sm"
+                      aria-label={t('projectLibrary.replaceEntry', { name: entry.name })}
+                      tooltip
+                      disabled={busy}
+                      icon={<Replace className="size-3.5" />}
+                      onClick={() => { void replace(entry) }}
+                    />
+                  )}
                   <IconButton
                     size="sm"
                     aria-label={t('projectLibrary.openEntry', { name: entry.name })}

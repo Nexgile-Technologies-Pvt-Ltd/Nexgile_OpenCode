@@ -4162,6 +4162,7 @@
   "projectLibrary.removeEntry": "Remove {{name}}",
   "projectLibrary.removeFailed": "Couldn't remove the file: {{error}}",
   "projectLibrary.replace": "Replace",
+  "projectLibrary.replaceEntry": "Replace {{name}} with a newer file",
   "projectLibrary.replaceFailed": "Couldn't replace the file: {{error}}",
   "projectLibrary.replaced": "Replaced \"{{name}}\"",
   "projectLibrary.restore": "Restore",
