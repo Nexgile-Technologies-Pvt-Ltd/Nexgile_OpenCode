@@ -915,7 +915,13 @@ function openPointsSection(tools: boolean, trust: boolean): string[] {
     'Write the place that rests on it as far as it is settled, and name the question where the answer belongs, in the same sentence: [open: <what has to be decided>, #1], with a number of your own for each question.',
     // SRC-16: people still see that the other file says something else
     ...(trust ? ['When one of the two files is approved and the other is not, write what the approved one says, without [open: …], and still name the question in the block below, with "The document goes by the approved file." in its note.'] : []),
-    ...(tools ? ['When list_open_points has the question already, write its key instead of a number, as [open: <what has to be decided>, OP-4], and leave it out of the block below; follow what was decided.'] : []),
+    ...(tools
+      ? [
+          'Ask list_open_points for the questions of the project that are open, and with state decided for those that are not any more.',
+          'When it has your question and it is open or proposed, write its key instead of a number, as [open: <what has to be decided>, OP-4], and leave it out of the block below.',
+          'When it was decided, it is no question any more: write what was decided, without [open: …], and leave it out of the block below.',
+        ]
+      : []),
     `After the markdown block, add one fenced code block tagged \`${SPEC_AGENT_OPEN_POINTS_LANGUAGE}\` with one JSON object a line, at most ${SPEC_AGENT_OPEN_POINTS_MAX}:`,
     `{"n": 1, "title": "<what has to be decided, as a question>", "sides": [{"fileId": "<the file's id>", "section": "<the heading the words are under>", "quote": "<what this source says, word for word>"}, {"fileId": "<the other file's id>", "section": "<its heading>", "quote": "<what that one says, word for word>"}], "note": "<what depends on it, one sentence>"}`,
     `A side that is a document of the project has "documentId" in place of "fileId". Each quote is copied exactly, at most ${SOURCE_QUOTE_MAX_CHARS.toLocaleString('en-US')} characters: one whole sentence, or one row of a table. Each is looked for in its source, and a question with a quote that is not there is not kept, so never write one from memory.`,

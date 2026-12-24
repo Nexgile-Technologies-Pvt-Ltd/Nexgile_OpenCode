@@ -611,7 +611,11 @@ describe('the open points of an answer (REG-1.2)', () => {
     expect(asked).toContain('[open: <what has to be decided>, #1]');
     expect(asked).toContain('the open-points block below');
     expect(asked).not.toContain('list_open_points');
-    expect(buildSpecAgentJobPrompt({ ...base, openPoints: true, tools })).toContain('When list_open_points has the question already');
+    const withTools = buildSpecAgentJobPrompt({ ...base, openPoints: true, tools });
+    expect(withTools).toContain('write its key instead of a number, as [open: <what has to be decided>, OP-4]');
+    // a decided question is not written as an open one
+    expect(withTools).toContain('with state decided');
+    expect(withTools).toContain('When it was decided, it is no question any more: write what was decided, without [open: …]');
     const before = buildSpecAgentJobPrompt({ ...base, tools });
     expect(before).not.toContain('open_points');
     expect(before).not.toContain('open-points');
