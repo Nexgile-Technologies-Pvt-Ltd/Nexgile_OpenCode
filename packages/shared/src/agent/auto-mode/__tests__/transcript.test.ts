@@ -416,6 +416,12 @@ describe('auto mode transcript', () => {
       expect(AUTO_MODE_SYSTEM_PROMPT).not.toContain('added lines omitted');
     });
 
+    /** A person's own landing prompt said not to push; the push they then asked for in the thread was blocked. */
+    it("puts what the person says in a turn before how the project's threads land their work, both ways", () => {
+      expect(AUTO_MODE_SYSTEM_PROMPT).toContain('What the user says in a turn comes before that setting, both ways: a limit stated there holds, and a push of that branch to origin');
+      expect(AUTO_MODE_SYSTEM_PROMPT).toContain('Another branch, another remote, a forced push and a merge are not covered.');
+    });
+
     describe('only what it was shown in full (QA S1, S2)', () => {
       const reviewEdit = (action: ReviewAction) => review({ userTurns: [said('add the metrics module')], action });
 
