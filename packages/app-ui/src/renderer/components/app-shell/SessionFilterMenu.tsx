@@ -403,6 +403,7 @@ export function SessionFilterMenu({
   onOpenSearch,
 }: SessionFilterMenuProps) {
   const { t } = useTranslation()
+  const searchChosen = React.useRef(false)
 
   // Inline search: when empty, the dropdown shows hierarchical submenus; typing shows a flat filtered list.
   const [filterDropdownQuery, setFilterDropdownQuery] = React.useState('')
@@ -455,6 +456,12 @@ export function SessionFilterMenu({
           align="end"
           light
           minWidth="min-w-[200px]"
+          // Search opens once the menu is gone: until then the menu holds the keyboard, and its field would lose it (#1264)
+          onCloseAutoFocus={() => {
+            if (!searchChosen.current) return
+            searchChosen.current = false
+            onOpenSearch()
+          }}
           onKeyDown={(e: React.KeyboardEvent) => {
             if (e.key === 'Alt') setFilterAltHeld(true)
             // When on the first menu item and pressing Up, refocus the search input
@@ -910,9 +917,7 @@ export function SessionFilterMenu({
 
               <StyledDropdownMenuSeparator />
               <StyledDropdownMenuItem
-                onClick={() => {
-                  onOpenSearch()
-                }}
+                onClick={() => { searchChosen.current = true }}
               >
                 <Search className="h-3.5 w-3.5" />
                 <span className="flex-1">{t("sidebar.search")}</span>
