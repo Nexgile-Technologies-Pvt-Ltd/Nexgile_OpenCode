@@ -180,7 +180,7 @@ describe('what is wrong before anything is sent', () => {
     expect(said(' ')).toEqual([['keyFile', 'Choose the key file, or paste its text.']])
     const secrets = JSON.stringify({ installed: { client_id: 'x', client_secret: 'y' } })
     for (const other of [KEY, 'key.p12', '[]', 'null', '"text"', secrets, KEY_FILE.replace('private_key"', 'other"'), KEY_FILE.replace('service_account', 'authorized_user'), KEY_FILE.replace('}', `,"x":"${'x'.repeat(KNOWLEDGE_CONNECTION_LIMITS.keyFileChars)}"}`)]) {
-      expect([other.slice(0, 60), said(other)]).toEqual([other.slice(0, 60), [['keyFile', 'This is not the key file of a service account. It is a JSON file, and it says "type": "service_account".']]])
+      expect([other.slice(0, 60), said(other)]).toEqual([other.slice(0, 60), [['keyFile', 'This is not the key file of a service account. It is a JSON file whose "type" is "service_account".']]])
     }
   })
 

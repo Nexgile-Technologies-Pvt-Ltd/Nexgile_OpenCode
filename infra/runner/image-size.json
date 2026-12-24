@@ -4,7 +4,7 @@
     "linux/amd64": {
       "bytes": 4370436096,
       "recorded": "2026-12-24",
-      "revision": "dc969a4886427eb61857379938d28eb459e7516b"
+      "revision": "b61c3d71238d31b07a28e2a4a35039fbe5b69d9b"
     },
     "linux/arm64": {
       "bytes": 3701015122,

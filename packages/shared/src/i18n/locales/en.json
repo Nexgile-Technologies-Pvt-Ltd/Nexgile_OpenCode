@@ -32016,7 +32016,7 @@
   "web.settings.connections.google.key": "Key file",
   "web.settings.connections.google.keyChoose": "Choose the file",
   "web.settings.connections.google.keyHint": "The JSON file that Google gave your IT for the service account. Choose the file or paste its whole text. It is stored encrypted and never shown again.",
-  "web.settings.connections.google.keyInvalid": "This is not the key file of a service account. It is a JSON file, and it says \"type\": \"service_account\".",
+  "web.settings.connections.google.keyInvalid": "This is not the key file of a service account. It is a JSON file whose \"type\" is \"service_account\".",
   "web.settings.connections.google.keyMissing": "Choose the key file, or paste its text.",
   "web.settings.connections.google.keyRefused": "Google refused this key. It may be deleted or turned off. Ask your IT for a new one.",
   "web.settings.connections.google.noAccess": "No access to shared drive {{name}}",
