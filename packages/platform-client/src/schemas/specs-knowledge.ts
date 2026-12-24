@@ -1179,7 +1179,7 @@ export const KnowledgeCopy = z.strictObject({
   /** null: one of the organisation's own files. */
   projectId: Id.nullable(),
   name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS),
-  contentType: KnowledgeContentTypeSchema,
+  contentType: KnowledgeFileContentTypeSchema,
   sizeBytes: z.number().int().min(0),
   /** When the original was changed, where its source says that, or when its current version was added. */
   changedAt: Timestamp,

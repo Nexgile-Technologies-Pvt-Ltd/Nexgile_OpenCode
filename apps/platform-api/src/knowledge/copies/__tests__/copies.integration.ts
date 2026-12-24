@@ -149,6 +149,22 @@ describe('the groups', () => {
     expect(kept!.n).toBe(0)
   })
 
+  test('two recordings of one meeting are one, with the type of their files', async () => {
+    const at = await project()
+    for (const [i, name] of ['Meeting.mp3', 'Meeting (2).mp3'].entries()) {
+      const id = await add(at, name, policy('hazel', '20 euros'), i + 1)
+      await w.t.admin`update knowledge_versions set content_type = 'audio/mpeg' where file_id = ${id}`
+    }
+    await run()
+    const copies = await list(P.viewer, at)
+    expect(copies.groups.map((g) => g.files.map((f) => [f.name, f.contentType]))).toEqual([
+      [
+        ['Meeting (2).mp3', 'audio/mpeg'],
+        ['Meeting.mp3', 'audio/mpeg'],
+      ],
+    ])
+  })
+
   test('follow a new version, a move and a deletion, and say while files wait', async () => {
     const at = await project()
     const other = await project()

@@ -13,14 +13,13 @@
  * - Audit rows carry the decision and how many files it is about, never a name.
  */
 import type { OrgTx } from '@nexgile/db'
-import { KNOWLEDGE_COMPARE_MAX_CHARS, KNOWLEDGE_COPY_FILES_MAX, KNOWLEDGE_COPY_GROUPS_MAX, type KnowledgeComparison, type KnowledgeCopies, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFileRef } from '@nexgile/platform-client'
+import { KNOWLEDGE_COMPARE_MAX_CHARS, KNOWLEDGE_COPY_FILES_MAX, KNOWLEDGE_COPY_GROUPS_MAX, type KnowledgeComparison, type KnowledgeCopies, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFileContentType, type KnowledgeFileRef } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { compareMarkdown } from '../../specs/versions/compare.ts'
 import { knowledgeActionsAt, knowledgeReadScopes, readableKnowledgeFiles } from '../authz.ts'
 import { changeAuditActor, lockKnowledge, placeIs, replacesIt, type KnowledgeActor } from '../files.ts'
-import type { KnowledgeContentType } from '../limits.ts'
 import { filesInProject, inScopes, type KnowledgeReadScopes } from '../shared/rule.ts'
 import { knowledgeFileText } from '../text.ts'
 import { agreementOf, FINGERPRINT_VERSION } from './fingerprint.ts'
@@ -79,7 +78,7 @@ interface Member {
   id: string
   projectId: string | null
   name: string
-  contentType: KnowledgeContentType
+  contentType: KnowledgeFileContentType
   sizeBytes: number
   changedAt: Date
   replacedAt: Date | null
