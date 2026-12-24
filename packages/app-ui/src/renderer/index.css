@@ -767,9 +767,25 @@ html.dark[data-scenic] .fullscreen-overlay-background {
   background-color: color-mix(in oklab, var(--accent, #3b82f6) 28%, transparent);
 }
 
-/* The app's own editor themes leave the editor's background transparent (workbench/monaco.ts), so the lines Monaco
-   keeps in view at the top (the function a scrolled line is in) need a background of their own, or the line beneath
-   shows through them. A color theme from an extension brings its own. */
-:root:not([data-extension-editor-theme]) .monaco-editor .sticky-widget {
+/* The app's own editor themes leave the editor's background transparent (workbench/monaco.ts), so what Monaco draws
+   over the text needs a background of its own, or a long line shows through it: the lines kept in view at the top (the
+   function a scrolled line is in), the overview of the file at the right, and the scroll bar beside it. A color theme
+   from an extension brings its own. */
+:root:not([data-extension-editor-theme]) .monaco-editor :is(.sticky-widget, .minimap) {
   background-color: var(--surface-paper);
+}
+
+:root:not([data-extension-editor-theme]) .monaco-editor .editor-scrollable::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  width: 14px; /* Monaco's scroll bar */
+  background-color: var(--surface-paper);
+  pointer-events: none;
+}
+
+/* above the strip: the scroll thumbs and the marks beside them */
+:root:not([data-extension-editor-theme]) .monaco-editor .editor-scrollable > :is(.scrollbar, .decorationsOverviewRuler) {
+  z-index: 1;
 }

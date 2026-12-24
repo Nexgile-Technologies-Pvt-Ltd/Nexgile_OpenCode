@@ -185,7 +185,7 @@ test.describe('the connection', () => {
     await screen.getByRole('button', { name: en('web.shell.retry') }).click()
     await expect(screen).toHaveCount(0)
     await expect(projectHeading(page)).toBeVisible()
-    await expect(page.getByText(en('transport.reconnecting'))).toHaveCount(0, { timeout: 15_000 })
+    await expect(page.getByText(en('transport.cloud.reconnecting'))).toHaveCount(0, { timeout: 15_000 })
   })
 
   test('4106 lands on sign-in with this page as returnTo, and makes no further attempt', async ({ page, org, fakeGithub, fakeModel }) => {
@@ -288,13 +288,13 @@ test.describe('a refused upgrade', () => {
     const before = sockets.attempts
     sockets.refuse(1006)
     await sockets.closeOpen(4108, 'gateway_restarting')
-    await expect(page.getByText(en('transport.reconnecting'))).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText(en('transport.cloud.reconnecting'))).toBeVisible({ timeout: 15_000 })
     await expect.poll(() => sockets.attempts - before, { timeout: 10_000 }).toBeGreaterThan(1)
     await holds(() => sockets.attempts - before <= 10, true, 60_000, 'at most 10 attempts in the first minute')
     expect(sockets.attempts - before).toBeGreaterThanOrEqual(4)
 
     sockets.refuse(null)
-    await expect(page.getByText(en('transport.reconnecting'))).toHaveCount(0, { timeout: 60_000 })
+    await expect(page.getByText(en('transport.cloud.reconnecting'))).toHaveCount(0, { timeout: 60_000 })
     await expect(projectHeading(page)).toBeVisible()
   })
 })
@@ -471,7 +471,7 @@ test.describe('the task kill switch', () => {
       await expect(input).toHaveValue(text)
       await expect(sent).toHaveCount(0)
       expect(app.closed).toBe(false)
-      await expect(page.getByText(en('transport.reconnecting'))).toHaveCount(0)
+      await expect(page.getByText(en('transport.cloud.reconnecting'))).toHaveCount(0)
       await expect(overlay(page, 'protocol-error')).toHaveCount(0)
     } finally {
       await setFlag('cloud.tasks.start', '--remove-deny-org', org.slug)
@@ -512,7 +512,7 @@ test.describe('the task kill switch', () => {
       await expect(turn).toHaveCount(0)
       await expect(page.getByText(/^Failed to send message/)).toHaveCount(0)
       expect(app.closed).toBe(false)
-      await expect(page.getByText(en('transport.reconnecting'))).toHaveCount(0)
+      await expect(page.getByText(en('transport.cloud.reconnecting'))).toHaveCount(0)
     } finally {
       await setFlag('cloud.tasks.start', '--remove-deny-org', org.slug)
     }
@@ -545,7 +545,7 @@ test.describe('with a real model @nightly', () => {
     await sockets.closeOpen(4108, 'gateway_restarting')
     const answer = page.locator('[data-chat-kind="coordinator"]').filter({ hasText: /pong/i })
     await expect(answer).toHaveCount(1, { timeout: 180_000 })
-    await expect(page.getByText(en('transport.reconnecting'))).toHaveCount(0, { timeout: 30_000 })
+    await expect(page.getByText(en('transport.cloud.reconnecting'))).toHaveCount(0, { timeout: 30_000 })
     expect(realModel.proxy.responses.length).toBeGreaterThan(0)
     expect(realModel.proxy.responses.every(r => r.status === 200)).toBe(true)
     // After a reload the chat still has one question and one answer
@@ -577,7 +577,7 @@ for (const width of [1280, 390]) {
 
       sockets.refuse(4101)
       await sockets.closeOpen(4101, 'workspace_starting')
-      await expect(overlay(page, 'waking').getByRole('status')).toContainText(en('cloud.connect.waking'))
+      await expect(overlay(page, 'waking').getByRole('status')).toContainText(en('cloud.connect.starting'))
       await expectNoSeriousViolations(page)
       await shot('waking')
 
@@ -591,7 +591,7 @@ for (const width of [1280, 390]) {
       sockets.refuse(null)
       await overlay(page, 'limited').getByRole('button', { name: en('web.shell.retry') }).click()
       await expect(overlay(page, 'limited')).toHaveCount(0)
-      await expect(page.getByText(en('transport.reconnecting'))).toHaveCount(0, { timeout: 15_000 })
+      await expect(page.getByText(en('transport.cloud.reconnecting'))).toHaveCount(0, { timeout: 15_000 })
       await sockets.closeOpen(4104, 'protocol_violation')
       await expect(overlay(page, 'protocol-error').getByRole('button', { name: en('web.shell.retry') })).toBeFocused()
       await expectNoSeriousViolations(page)
@@ -631,7 +631,7 @@ function recordSentChannels(page: Page): string[] {
 
 const chatTurns = (page: Page, kind: 'user' | 'coordinator', text: string) => page.locator(`[data-chat-kind="${kind}"]`).filter({ hasText: text })
 /** The shared app's transport banner, while it reconnects or after it gave a try up. */
-const transportBanner = (page: Page) => page.getByText(new RegExp(`^(${en('transport.reconnecting')}|${en('transport.disconnected')})$`))
+const transportBanner = (page: Page) => page.getByText(new RegExp(`^(${en('transport.cloud.reconnecting')}|${en('transport.cloud.failed')})$`))
 const workspaceAddress = (org: TestOrg, workspaceId: string, route: string) => `/o/${org.slug}/agents/w/${workspaceId}?route=${encodeURIComponent(route)}`
 
 test.describe('coming back', () => {

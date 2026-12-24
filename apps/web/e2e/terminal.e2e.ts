@@ -117,7 +117,7 @@ function gatewayClosesSince(from: number, workspaceId: string): number[] {
 const logSize = () => statSync(PLATFORM_API_LOG).size
 
 /** The shared app's "reconnecting" banner (WEB-05). */
-const transportBanner = (page: Page) => page.getByText(new RegExp(`^(${en('transport.reconnecting')}|${en('transport.disconnected')})$`))
+const transportBanner = (page: Page) => page.getByText(new RegExp(`^(${en('transport.cloud.reconnecting')}|${en('transport.cloud.failed')})$`))
 
 test.describe('the terminal in the web app (WEB-08)', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)

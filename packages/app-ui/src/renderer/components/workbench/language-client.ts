@@ -154,6 +154,9 @@ function updateBuiltInDiagnostics(): void {
   for (const defaults of [monaco.languages.typescript.typescriptDefaults, monaco.languages.typescript.javascriptDefaults]) {
     defaults.setDiagnosticsOptions({ ...defaults.getDiagnosticsOptions(), noSyntaxValidation: tsRunning })
   }
+  // The change ends Monaco's TypeScript worker, and what the old one was asked is never answered: a file whose
+  // symbols were on their way kept no function in view at the top. A new provider makes the editors ask again.
+  monaco.languages.registerDocumentSymbolProvider('nexgile-ask-again', { provideDocumentSymbols: () => [] }).dispose()
 }
 
 // ── Documents

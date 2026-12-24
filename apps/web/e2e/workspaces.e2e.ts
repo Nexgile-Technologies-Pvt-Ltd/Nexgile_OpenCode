@@ -196,7 +196,7 @@ test.describe('with a workspace', () => {
     await expect(page.getByRole('alert')).toHaveText(en('cloud.common.notAllowed'))
   })
 
-  test('an admin who was not added sees the workspace under Other workspaces with Stop and Delete, without Open', async ({ page, org, addMember, signInAs }) => {
+  test('an admin who was not added sees the workspace under Other workspaces with Stop, Settings and Delete, without Open', async ({ page, org, addMember, signInAs }) => {
     test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
     const ws = await createWorkspace(org, installed)
     await addMember(org, 'admin@acme.test', 'admin')
@@ -204,7 +204,7 @@ test.describe('with a workspace', () => {
     const other = page.locator('[data-group="other"]')
     await expect(other.getByRole('heading', { name: en('cloud.agents.group.other') })).toBeVisible()
     await expect(stateOf(page, ws.id)).toHaveText(en('cloud.workspace.state.running'), { timeout: 60_000 })
-    await expect(row(page, ws.id).getByRole('button')).toHaveText([en('cloud.agents.action.stop'), en('cloud.agents.action.delete')])
+    await expect(row(page, ws.id).getByRole('button')).toHaveText([en('cloud.agents.action.stop'), en('cloud.agents.action.settings'), en('cloud.agents.action.delete')])
     await expect(page.locator('[data-group="yours"]')).toHaveCount(0)
     await expectNoSeriousViolations(page)
   })

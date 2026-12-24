@@ -124,12 +124,12 @@ test.describe('who can open a workspace', () => {
     await expect(page.locator('[data-settings-table="workspaces"]')).toContainText(en('web.settings.workspaces.empty'))
   })
 
-  test('an admin who was not added sees the workspace with Code index, Stop and Delete and no access list; Stop, then Delete from Settings', async ({ page, org, addMember, signInAs }) => {
+  test('an admin who was not added sees the workspace with Code index, Settings, Stop and Delete and no access list; Stop, then Delete from Settings', async ({ page, org, addMember, signInAs }) => {
     const ws = await createWorkspace(org, installed)
     await addMember(org, 'admin@acme.test', 'admin')
     await signInAs(page, 'admin@acme.test', settings(org))
     const buttons = row(page, ws.id).getByRole('button')
-    await expect(buttons).toHaveText([en('specs.codeIndex.control'), en('cloud.agents.action.stop'), en('cloud.agents.action.delete')])
+    await expect(buttons).toHaveText([en('specs.codeIndex.control'), en('cloud.agents.action.settings'), en('cloud.agents.action.stop'), en('cloud.agents.action.delete')])
 
     await row(page, ws.id).getByRole('button', { name: en('web.settings.workspaces.stopOf', { name: ws.name }) }).click()
     await expect.poll(async () => (await asOwner(org, c => c.call('workspaces.get', { params: { orgId: org.id, workspaceId: ws.id } }))).workspace.desiredState).toBe('stopped')

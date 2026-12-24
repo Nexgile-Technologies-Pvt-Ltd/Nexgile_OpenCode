@@ -4,7 +4,7 @@
  *
  * - the editor's panel ends at the window's edge and starts where the chat ends (#1161);
  * - in a long file the bar at its right shows the scroll thumb on the editor's own background, and the lines kept in
- *   view at the top cover the line beneath them (#1161);
+ *   view at the top cover the line beneath them (#1161); a long line ends where the overview begins (#1190);
  * - a change saved with Ctrl+S is in the runner's file, every character of it, and Source Control's diff of it has
  *   the file's path in its title from the first slash to the last letter (#1162);
  * - who may only view the workspace reads the file, cannot type into it, and is not offered to replace in files.
@@ -66,6 +66,10 @@ test.describe('the editor in the web app', () => {
     await expect(kept).toContainText('refund')
     const alphaOf = (color: string) => (/^rgba\(.*,\s*([\d.]+)\)$/.exec(color) ? Number(/([\d.]+)\)$/.exec(color)![1]) : 1)
     expect(alphaOf(await kept.evaluate(el => getComputedStyle(el).backgroundColor)), 'the kept lines cover the line beneath').toBe(1)
+    // A line that is longer than the editor is wide ends where the overview of the file and the scroll bar begin
+    const overview = editor.locator('.minimap').first()
+    expect(alphaOf(await overview.evaluate(el => getComputedStyle(el).backgroundColor)), 'the overview covers the end of a long line').toBe(1)
+    expect(alphaOf(await editor.locator('.editor-scrollable').first().evaluate(el => getComputedStyle(el, '::after').backgroundColor)), 'so does the scroll bar').toBe(1)
     // Where the bar has no mark it is clear: the scroll thumb behind it can be seen
     const clear = await editor.locator('canvas.decorationsOverviewRuler').evaluate((canvas: HTMLCanvasElement) => {
       const { data } = canvas.getContext('2d')!.getImageData(Math.floor(canvas.width / 2), 0, 1, canvas.height)

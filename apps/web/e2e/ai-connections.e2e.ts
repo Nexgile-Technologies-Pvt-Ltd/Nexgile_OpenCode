@@ -245,7 +245,7 @@ async function send(page: Page, text: string): Promise<void> {
 const answer = (page: Page, text: string | RegExp) => page.locator('[data-message-id]').filter({ hasText: text })
 
 /** The shared app's transport banner, while it reconnects or after it gave a try up. */
-const transportBanner = (page: Page) => page.getByText(new RegExp(`^(${en('transport.reconnecting')}|${en('transport.disconnected')})$`))
+const transportBanner = (page: Page) => page.getByText(new RegExp(`^(${en('transport.cloud.reconnecting')}|${en('transport.cloud.failed')})$`))
 
 /**
  * Routes the page's runner sockets through the test, each forwarded to the gateway. `runnerAway` closes the open ones
