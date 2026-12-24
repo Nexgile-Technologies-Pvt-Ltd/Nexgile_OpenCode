@@ -40,6 +40,8 @@ describe('the second attempt after refused credentials', () => {
       forceAbort: () => {},
       chat: async function* () {
         turns += 1
+        // A new agent of the second attempt takes a moment to start
+        if (turns === 2) await Bun.sleep(30)
         yield { type: 'typed_error', error: createAgentError('invalid_api_key', '401 invalid') }
         yield { type: 'complete' }
       },
@@ -59,6 +61,24 @@ describe('the second attempt after refused credentials', () => {
     expect(progress[0]).toMatchObject({ phase: 'backoff', message: 'The provider refused the credentials. Trying once more...' })
     expect(events.filter(e => e.type === 'info')).toEqual([])
     expect(managed.messages.map(m => m.role)).toEqual(['user', 'error'])
+  })
+
+  it('says the second refusal also when the first attempt ends after the second began', async () => {
+    // The last event of an attempt counts its cost, which takes a moment: the second attempt had the chat by then, the
+    // first one ended it, and the refusal that came next was thrown away. The chat stayed without a word.
+    const process = (sm as any).processEvent.bind(sm)
+    ;(sm as any).processEvent = async (managed: { processingGeneration: number }, event: { type: string }) => {
+      const attempt = managed.processingGeneration
+      await process(managed, event)
+      while (event.type === 'complete' && turns === 1 && managed.processingGeneration === attempt) await Bun.sleep(1)
+    }
+    const managed = await refusedChat('api_key')
+    expect(turns).toBe(2)
+    expect(managed.messages.map(m => m.role)).toEqual(['user', 'error'])
+    const ended = () => events.filter(e => e.type === 'complete')
+    const end = Date.now() + 2_000
+    while (ended().length === 0 && Date.now() < end) await Bun.sleep(5)
+    expect(ended()).toHaveLength(1)
   })
 
   it('names the sign-in where the connection has one', async () => {

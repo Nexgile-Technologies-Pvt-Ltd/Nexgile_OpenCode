@@ -957,6 +957,13 @@ export async function sendAdmittedMessage(
 
       // Process the event first
       await this.processEvent(managed, event)
+      // The same while the event was worked through: counting the cost of a refused attempt takes a moment, and the
+      // second attempt has the chat by then. This one must not end it: the outcome of the second would be thrown away.
+      if (managed.processingGeneration !== myGeneration) {
+        sendSpan.mark('chat.superseded')
+        sendSpan.end()
+        return
+      }
 
       // Fallback: Capture SDK session ID if the onSdkSessionIdUpdate callback didn't fire.
       // Primary capture happens in getOrCreateAgent() via onSdkSessionIdUpdate callback,
