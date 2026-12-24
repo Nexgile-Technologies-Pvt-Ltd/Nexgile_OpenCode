@@ -1,9 +1,10 @@
 /**
  * A thread's app, screenshots and recordings (THR-14, issue #155).
  *
- * - The card's **Run** (when the project has a run command) starts the project's run command where
+ * - The card's **Run app** (when the project has a run command) starts the project's run command where
  *   the thread works, on its own port; while it runs the card reads "App running on port N" with
- *   **Stop** and the app's output. A thread starts it too, with `run_app`.
+ *   **Stop** and the app's output. A thread starts it too, with `run_app`. A queued thread works nowhere
+ *   yet, so its card has no such button.
  * - A report's screenshots show as thumbnails (a click opens the picture); its recordings (the
  *   journeys its own reruns passed) play as animated thumbnails, with **Watch** (the animation) and **Open trace** (the
  *   Playwright Trace Viewer), or "Recording no longer kept".
@@ -19,6 +20,7 @@ import { useFileThumbnail } from '@/lib/file-thumbnail'
 import { useMarkdownLinks, usePlatform } from '@nexgile/ui'
 import { wasStopped } from '@nexgile/shared/dev-servers/exit-code'
 import type { ThreadAppStatus } from '@nexgile/shared/threads/apps'
+import { threadState } from '@nexgile/shared/threads/state'
 import type { ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { useThreadDesktopActions } from './desktop-only'
 
@@ -69,7 +71,7 @@ export function ThreadAppsProvider({ workspaceId, projectSlug, available, childr
   return <ThreadAppsContext.Provider value={value}>{children}</ThreadAppsContext.Provider>
 }
 
-/** **Run** / "App running on port N" with **Stop** and the app's output, on a thread's card. */
+/** **Run app** / "App running on port N" with **Stop** and the app's output, on a thread's card. */
 export function ThreadAppLine({ thread }: { thread: ThreadRecord }) {
   const { t } = useTranslation()
   const { onUrlClick } = useMarkdownLinks()
@@ -79,6 +81,8 @@ export function ThreadAppLine({ thread }: { thread: ThreadRecord }) {
   if (!context?.available || thread.resolvedAt) return null
   const { apps, reload, workspaceId, projectSlug } = context
   const app = apps.get(thread.id)
+  // Next to "Queued" a run button also reads as starting the thread, and it would run the project's own folder
+  if (!app && threadState(thread) === 'queued') return null
 
   const act = async (what: 'run' | 'stop') => {
     setBusy(true)

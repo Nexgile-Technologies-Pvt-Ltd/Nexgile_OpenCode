@@ -29491,7 +29491,7 @@
   "threads.app.moved": "(its own port {{port}} was taken)",
   "threads.app.open": "Open",
   "threads.app.output": "Output",
-  "threads.app.run": "Run",
+  "threads.app.run": "Run app",
   "threads.app.runFailed": "Couldn't run the app",
   "threads.app.running": "App running on port {{port}}",
   "threads.app.stop": "Stop",
