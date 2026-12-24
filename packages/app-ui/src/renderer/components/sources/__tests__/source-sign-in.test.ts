@@ -4,7 +4,7 @@
  * egress check, which only a cloud runner offers.
  */
 import { afterEach, describe, expect, it } from 'bun:test'
-import { CHECK_EGRESS_CHANNEL, hostOf, isOAuthSource, refusedHosts, signInLinkHref, sourceHosts, sourcesNotAllowed } from '../source-hosts'
+import { CHECK_EGRESS_CHANNEL, hostOf, isOAuthSource, refusedHosts, signInLinkHref, sourceHosts, sourcesNotAllowed, watchRefusedHosts } from '../source-hosts'
 import { PROVIDER_SIGN_IN_HOSTS } from '../provider-hosts'
 
 type Config = Parameters<typeof sourceHosts>[0]
@@ -89,6 +89,27 @@ describe('refusedHosts (cloud-workspace:check-egress)', () => {
     expect(await refusedHosts([])).toEqual([])
     runner(async () => { throw new Error('runner gone') })
     expect(await refusedHosts(['x.example.com'])).toEqual([])
+  })
+
+  it('asks again when the window came back to its runner: the workspace started with the list an admin changed', async () => {
+    let allowed = false
+    const asked = runner(async hosts => ({ allowed: allowed ? hosts : [], refused: allowed ? [] : hosts }))
+    let reconnected: (() => void) | undefined
+    ;(globalThis as unknown as { window: { electronAPI: Record<string, unknown> } }).window.electronAPI.onReconnected = (callback: () => void) => {
+      reconnected = callback
+      return () => { reconnected = undefined }
+    }
+    const answers: string[][] = []
+    const stop = watchRefusedHosts(['search.example.com'], refused => answers.push(refused))
+    await Bun.sleep(0)
+    expect(answers).toEqual([['search.example.com']])
+    allowed = true
+    reconnected!()
+    await Bun.sleep(0)
+    expect(answers).toEqual([['search.example.com'], []])
+    stop()
+    expect(reconnected).toBeUndefined()
+    expect(asked).toHaveLength(2)
   })
 })
 

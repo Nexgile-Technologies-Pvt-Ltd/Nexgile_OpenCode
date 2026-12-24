@@ -75,6 +75,24 @@ export async function refusedHosts(hosts: readonly (string | null | undefined)[]
   }
 }
 
+/**
+ * `refusedHosts` for a page that stays open: asks now, and again each time the window came back to its runner, since a
+ * workspace gets a changed allow-list when it starts again. Returns what ends it.
+ */
+export function watchRefusedHosts(hosts: readonly string[], answered: (refused: string[]) => void): () => void {
+  let asked = 0
+  const ask = () => {
+    const mine = ++asked
+    void refusedHosts(hosts).then(refused => { if (mine === asked) answered(refused) })
+  }
+  ask()
+  const off = window.electronAPI?.onReconnected?.(ask)
+  return () => {
+    asked = -1
+    off?.()
+  }
+}
+
 /** Of the registries that did not answer, those whose host is among the hosts the workspace's allow-list refuses. */
 export function sourcesNotAllowed<T extends { host?: string }>(failed: readonly T[], refused: readonly string[]): T[] {
   return failed.filter(source => !!source.host && refused.includes(source.host.toLowerCase()))

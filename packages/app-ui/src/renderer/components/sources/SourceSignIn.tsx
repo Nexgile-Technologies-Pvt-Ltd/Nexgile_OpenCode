@@ -23,7 +23,7 @@ import { Info_Alert, Info_Section } from '@/components/info'
 import { deriveConnectionStatus } from '@/components/ui/source-status-indicator'
 import { peekAppHost, useRoleAllows, useSharedWorkspace } from '@/host'
 import type { LoadedSource } from '../../../shared/types'
-import { CHECK_EGRESS_CHANNEL, CHECK_EGRESS_MAX_HOSTS, isOAuthSource, signInLinkHref } from './source-hosts'
+import { CHECK_EGRESS_MAX_HOSTS, isOAuthSource, signInLinkHref, watchRefusedHosts } from './source-hosts'
 import { runSignIn, sourceSignInKey, useSignInRun } from './sign-in-runs'
 
 export { CHECK_EGRESS_CHANNEL, hostOf, isOAuthSource, refusedHosts, signInLinkHref, sourceHosts, sourcesNotAllowed } from './source-hosts'
@@ -65,16 +65,7 @@ export function SharedSignInNotice({ className }: { className?: string }) {
 export function useEgressCheck(hosts: readonly string[]): string[] {
   const key = [...new Set(hosts.map(host => host.toLowerCase()))].sort().slice(0, CHECK_EGRESS_MAX_HOSTS).join('\n')
   const [refused, setRefused] = React.useState<{ key: string; hosts: string[] }>({ key: '', hosts: [] })
-  React.useEffect(() => {
-    if (!key) return
-    const api = window.electronAPI
-    if (typeof api?.isChannelAvailable !== 'function' || !api.isChannelAvailable(CHECK_EGRESS_CHANNEL)) return
-    let current = true
-    api.checkEgress({ hosts: key.split('\n') })
-      .then(answer => { if (current) setRefused({ key, hosts: answer.refused }) })
-      .catch(() => { if (current) setRefused({ key, hosts: [] }) })
-    return () => { current = false }
-  }, [key])
+  React.useEffect(() => key ? watchRefusedHosts(key.split('\n'), hosts => setRefused({ key, hosts })) : undefined, [key])
   return refused.key === key ? refused.hosts : []
 }
 
