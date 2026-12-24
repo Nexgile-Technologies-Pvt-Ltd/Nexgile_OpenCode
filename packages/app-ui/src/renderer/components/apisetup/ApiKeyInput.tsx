@@ -569,6 +569,11 @@ export function ApiKeyInput({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePreset])
 
+  // Why the models could not be listed holds for the key and address they were asked with
+  useEffect(() => {
+    setRefreshState(state => state.status === 'error' ? { status: 'idle' } : state)
+  }, [apiKey, baseUrl])
+
   // Whether to show 3 tier dropdowns instead of text input
   const hasPiModels = isPiApiKeyFlow && piModels.length > 0 && !isDefaultProviderPreset && activePreset !== 'custom' && !isBedrock
 

@@ -177,7 +177,7 @@
   "apiSetup.provider.qwenSetupInstructions": "Setup Instructions",
   "apiSetup.provider.qwenSteps": "To get started:\n1. Install the official Qwen client\n2. Authenticate using your account\n3. OAuth credentials will be stored automatically",
   "apiSetup.provider.refreshModels": "Refresh Models",
-  "apiSetup.provider.refreshModelsError": "Failed to refresh models list. Please try again.",
+  "apiSetup.provider.refreshModelsError": "The models could not be listed.",
   "apiSetup.provider.refreshModelsLoading": "Refreshing models list...",
   "apiSetup.provider.refreshModelsSuccess": "Models list refreshed successfully!",
   "apiSetup.provider.removeHeader": "Remove header",
