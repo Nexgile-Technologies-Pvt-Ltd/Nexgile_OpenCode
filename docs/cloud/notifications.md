@@ -153,7 +153,7 @@ only lets a person see their own rows.
 | `notifications` | One row per person per notification: type, payload, actor, resource, read and archive times, dedupe key. |
 | `notification_preferences` | The switches. |
 | `email_outbox` | Emails to send and sent, one per address and template: status, attempts, the last error, the provider's message id; insert and read only for the app role (the `email.send` job updates them). |
-| `email_suppressions` | Addresses that must not get email (a hard bounce, a complaint, an unsubscribe from everything). Global: the app role has no access. |
+| `email_suppressions` | Addresses that must not get email (a hard bounce, a complaint). Global: the app role has no access. |
 
 ## Email
 
@@ -280,7 +280,8 @@ interface EmailProvider {
 ### Suppressions
 
 `email_suppressions` holds the SHA-256 of each lower-cased address that must not get email, with the reason
-(`bounce`, `complaint`, `unsubscribed_all`). A queued email to such an address ends `suppressed`. It is global: only
+(`bounce`, `complaint`, or `unsubscribed_all` from before "all emails" meant one organisation, which holds back no
+mandatory email). A queued email to such an address ends `suppressed`. It is global: only
 `Db.system('email.send')` reaches it. Until D9's adapter reports bounces itself, an operator records one the provider
 reported:
 
@@ -296,7 +297,7 @@ platform chain (`email.suppressed`, `email.unsuppressed`) with the address hash 
 The daily `notifications.retention` job deletes notifications older than 90 days and sent, failed, cancelled and
 suppressed outbox rows older than 30 days (`to_address` is personal data). An outbox row still unsent after 7 days
 ends `cancelled` (`expired`), and every row's `data` and `data_encrypted` are cleared after 7 days at the latest (at
-once when it is sent). Suppressions are kept until an operator removes them or, for `unsubscribed_all`, the person
+once when it is sent). Suppressions are kept until an operator removes them or, for an old `unsubscribed_all`, the person
 turns email back on.
 
 ## Metrics
@@ -323,8 +324,9 @@ out; compared in constant time). The scopes:
 
 - `type`: email of that type in that organisation (a single email's link);
 - `digest`: email of every batched type in that organisation (a digest's link);
-- `all`: every email to the person's address. It adds `unsubscribed_all` to the suppression list, which is lifted when
-  the person turns an email back on in their settings (audit `email.unsuppressed`, source `preferences`).
+- `all`: email of every type that is not mandatory, in that organisation. It writes the switches, so the person's
+  settings show what is off; another organisation's emails and the mandatory ones still arrive. A type added to the
+  catalogue later starts with its default.
 
 Where the links are:
 

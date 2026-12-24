@@ -2,7 +2,7 @@
  * One-click unsubscribe against PostgreSQL (PLT-12 M3, RFC 8058): the List-Unsubscribe headers of the emails the job
  * sends, the one-click POST from a mail client (multipart/form-data and urlencoded, no cookie, no redirect), the
  * page's JSON form, describe, a changed token, an expired one, a previous key, the digest and "all emails" scopes
- * (the suppression list, lifted when the person turns email back on), GET 405, the body limit and 30 a minute.
+ * (of one organisation, never a mandatory email), GET 405, the body limit and 30 a minute.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
@@ -13,6 +13,7 @@ import { MemoryEmailProvider } from '../src/notifications/email/providers/memory
 import { createEmailSender } from '../src/notifications/email/sender.ts'
 import { addressHash } from '../src/notifications/email/suppressions.ts'
 import { createNotifier, type Notifier } from '../src/notifications/notify.ts'
+import { OPTIONAL_TYPES } from '../src/notifications/unsubscribe.ts'
 import { signUnsubscribeToken, type UnsubscribeScope } from '../src/notifications/unsubscribe-token.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { BASE, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from './helpers/two-orgs.ts'
@@ -75,6 +76,9 @@ async function workspace(owner: Person): Promise<string> {
   return id
 }
 
+const send = (publicUrl: string) =>
+  createEmailSender({ db: w.t.db, provider, authorizer, decryptForOrg: (tx, c, v) => w.deps.keys.decryptForOrg(tx, c, v), auditSink: w.deps.auditSink, log: createCapturingLogger().logger, from: 'n@nexgile.example', replyTo: null, publicUrl, maxPerMinute: 600, now, unsubscribeKey: key() }).run()
+
 describe('the headers of the emails', () => {
   test('a non-mandatory email has one https List-Unsubscribe URI and List-Unsubscribe-Post; the invitation has neither; an http public URL gives footer links only', async () => {
     const owner = ctx.members.A.owner
@@ -93,8 +97,6 @@ describe('the headers of the emails', () => {
     )
     // the invitation row is not checked against a real invitation here: render only what the headers need
     await w.t.admin`update email_outbox set status = 'cancelled' where template = 'invitation.received'`
-    const send = (publicUrl: string) =>
-      createEmailSender({ db: w.t.db, provider, authorizer, decryptForOrg: (tx, c, v) => w.deps.keys.decryptForOrg(tx, c, v), auditSink: w.deps.auditSink, log: createCapturingLogger().logger, from: 'n@nexgile.example', replyTo: null, publicUrl, maxPerMinute: 600, now, unsubscribeKey: key() }).run()
     expect((await send(HTTPS)).sent).toBe(1)
     const msg = provider.messages[0]!
     expect(msg.headers['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click')
@@ -183,15 +185,32 @@ describe('notifications.unsubscribe', () => {
     expect(d.body).toEqual({ orgName: 'Personal', personal: true, type: null, typeTitleKey: null, scope: 'all', expired: false })
   })
 
-  test('digest scope turns off every batched type; all scope suppresses the address until the person turns an email back on', async () => {
+  test('digest scope turns off every batched type; all scope every type that has a switch, in that organisation only', async () => {
     const admin = ctx.members.A.admin
     expect((await oneClick(tokenFor(admin, 'digest'))).status).toBe(200)
     expect((await emailSwitches(admin)).map((r) => r.type)).toEqual(['member.joined', 'specs.comment.replied', 'specs.suggestion.decided', 'specs.suggestion.proposed', 'thread.finished', 'thread.turn_finished'])
     expect((await oneClick(tokenFor(admin, 'all'))).status).toBe(200)
-    const hash = addressHash(admin.email)
-    expect((await w.t.admin`select reason from email_suppressions where address_hash = ${hash}`) as unknown).toEqual([{ reason: 'unsubscribed_all' }])
+    const off = await w.t.admin`select org_id, type from notification_preferences where user_id = ${admin.userId} and channel = 'email' and not enabled order by type`
+    expect(off.map((r: { type: string }) => r.type)).toEqual([...OPTIONAL_TYPES].sort())
+    expect(new Set(off.map((r: { org_id: string }) => r.org_id))).toEqual(new Set([A()]))
+    // the address itself is not held back: another organisation, and the emails the account needs, still reach it
+    expect((await w.t.admin`select reason from email_suppressions where address_hash = ${addressHash(admin.email)}`) as unknown).toEqual([])
     expect((await unsubscribedAudit(admin)).map((r) => (r.details as { scope: string }).scope)).toEqual(['digest', 'all'])
-    // turning an email back on in the settings lifts it (audit email.unsuppressed, source preferences)
+    expect((await oneClick(tokenFor(admin, 'all'))).status).toBe(200)
+    expect(await unsubscribedAudit(admin)).toHaveLength(2)
+  })
+
+  test('an address suppressed by an earlier "all emails" still gets the emails its account needs, and turning one on lifts it', async () => {
+    const admin = ctx.members.A.admin
+    const hash = addressHash(admin.email)
+    await w.t.admin`insert into email_suppressions (address_hash, reason) values (${hash}, 'unsubscribed_all')`
+    const ws = await workspace(admin)
+    await w.t.db.withOrg(A(), async (tx) => {
+      await notifier.notify(tx, { type: 'api_token.expiring', orgId: A(), recipients: [admin.userId], payload: { id: Bun.randomUUIDv7(), name: 'CI', kind: 'personal', expiresAt: now().toISOString() }, dedupeKey: Bun.randomUUIDv7() })
+      await notifier.notify(tx, { type: 'workspace.failed', orgId: A(), recipients: [admin.userId], payload: { workspaceId: ws, workspaceName: 'ws', reason: 'crashed' }, dedupeKey: Bun.randomUUIDv7() })
+    })
+    expect(await send(HTTPS)).toMatchObject({ sent: 1, suppressed: 1 })
+    expect(provider.messages.map((m) => m.to)).toEqual([admin.email])
     const put = await w.call(admin, 'PUT', '/api/v1/me/notification-preferences', { items: [{ orgId: A(), type: 'thread.finished', channel: 'email', enabled: true }] })
     expect(put.status).toBe(200)
     expect((await w.t.admin`select reason from email_suppressions where address_hash = ${hash}`) as unknown).toEqual([])

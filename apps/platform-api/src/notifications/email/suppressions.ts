@@ -5,7 +5,9 @@
  * - `recordEmailEvent` is what a provider adapter calls for a bounce or complaint its (signature-checked) webhook
  *   reports, and what an operator's `scripts/emails.ts suppress` calls until one exists;
  * - the sending job suppresses an address whose send ended in `EmailPermanentError('bounced')`;
- * - M3's unsubscribe from every email adds `unsubscribed_all`, and turning email back on removes it.
+ * - `unsubscribed_all` is of the time when "Unsubscribe from all emails" suppressed the address; it writes the switches
+ *   of its organisation now (`unsubscribe.ts`). A row that is left holds back only emails that have a switch, and
+ *   turning email back on removes it.
  *
  * Every change is audited on the platform chain (`email.suppressed`, `email.unsuppressed`), with the address hash
  * as the target id.

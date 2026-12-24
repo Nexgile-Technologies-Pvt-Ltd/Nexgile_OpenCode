@@ -10,9 +10,9 @@
  *   off, so the page can ask first; changes nothing.
  *
  * Scope `type` writes the person's email switch of that type in that organisation; `digest` the switches of every
- * batched type; `all` adds the address to the suppression list (`unsubscribed_all`, removed when the person turns an
- * email back on). Audited `email.unsubscribed` in the organisation's chain, with the person as the actor, when
- * something changed. 30 requests a minute per IP address.
+ * batched type; `all` those of every type that is not mandatory, so it stops what its page names ("Stop all emails from
+ * Acme?") and neither another organisation's emails nor the ones the account needs. Audited `email.unsubscribed` in the
+ * organisation's chain, with the person as the actor, when something changed. 30 requests a minute per IP address.
  */
 import type { Db, Tx } from '@nexgile/db'
 import type { ROUTES } from '@nexgile/platform-client'
@@ -23,7 +23,6 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { NOTIFICATION_TYPES, notificationTypeSpec, titleKey, type NotificationType } from './catalogue.ts'
-import { suppressIn } from './email/suppressions.ts'
 import { verifyUnsubscribeToken, type UnsubscribeClaims } from './unsubscribe-token.ts'
 
 type Routes = typeof ROUTES
@@ -31,8 +30,17 @@ type Routes = typeof ROUTES
 const PER_IP: RateLimitRule = { key: 'ip', limit: 30, windowSeconds: 60 }
 const REASON = 'RFC 8058 one-click unsubscribe from mail clients'
 
+/** The types an `all` token turns off: every one whose email has a switch (a mandatory one has none). */
+export const OPTIONAL_TYPES = (Object.keys(NOTIFICATION_TYPES) as NotificationType[]).filter((t) => !notificationTypeSpec(t).mandatory)
+
 /** The batched types a `digest` token turns off. */
-export const DIGEST_TYPES = (Object.keys(NOTIFICATION_TYPES) as NotificationType[]).filter((t) => notificationTypeSpec(t).batch === true && !notificationTypeSpec(t).mandatory)
+export const DIGEST_TYPES = OPTIONAL_TYPES.filter((t) => notificationTypeSpec(t).batch === true)
+
+function typesOf(c: UnsubscribeClaims): readonly NotificationType[] {
+  if (c.scope === 'all') return OPTIONAL_TYPES
+  if (c.scope === 'digest') return DIGEST_TYPES
+  return OPTIONAL_TYPES.filter((t) => t === c.type)
+}
 
 export interface UnsubscribeDeps {
   db: Db
@@ -59,35 +67,18 @@ export async function applyUnsubscribe(deps: UnsubscribeDeps, c: UnsubscribeClai
       tx,
     )
 
-  if (c.scope === 'all') {
-    const added = await deps.db.system(
-      'email.send',
-      async (tx) => {
-        const [person] = await tx.named('email.unsubscribe_person')<{ primary_email: string | null }>`select primary_email::text as primary_email from users where id = ${c.userId} and deleted_at is null`
-        if (!person?.primary_email) return false
-        return suppressIn(tx, deps.auditSink, person.primary_email, 'unsubscribed_all', 'unsubscribe', { type: 'user', id: c.userId })
-      },
-      { name: 'email.unsubscribe_all' },
-    )
-    if (added) await deps.db.withOrg(c.orgId, (tx) => audit(tx), { name: 'email.unsubscribed' }).catch(() => undefined)
-    return added
-  }
-
-  const types = c.scope === 'digest' ? DIGEST_TYPES : c.type && !notificationTypeSpec(c.type).mandatory ? [c.type] : []
+  const types = typesOf(c)
   if (types.length === 0) return false
   return deps.db.withOrg(
     c.orgId,
     async (tx) => {
-      let changed = false
-      for (const type of types) {
-        const rows = await tx.named('email.unsubscribe_pref')`
-          insert into notification_preferences (user_id, org_id, type, channel, enabled, updated_at)
-          values (${c.userId}, ${c.orgId}, ${type}, 'email', false, ${at})
-          on conflict (user_id, coalesce(org_id, '00000000-0000-0000-0000-000000000000'::uuid), type, channel)
-          do update set enabled = false, updated_at = excluded.updated_at where notification_preferences.enabled
-          returning 1`
-        if (rows.length > 0) changed = true
-      }
+      const rows = await tx.named('email.unsubscribe_pref')`
+        insert into notification_preferences (user_id, org_id, type, channel, enabled, updated_at)
+        select ${c.userId}, ${c.orgId}, t, 'email', false, ${at} from jsonb_array_elements_text(${JSON.stringify(types)}::text::jsonb) t
+        on conflict (user_id, coalesce(org_id, '00000000-0000-0000-0000-000000000000'::uuid), type, channel)
+        do update set enabled = false, updated_at = excluded.updated_at where notification_preferences.enabled
+        returning 1`
+      const changed = rows.length > 0
       if (changed) await audit(tx)
       return changed
     },

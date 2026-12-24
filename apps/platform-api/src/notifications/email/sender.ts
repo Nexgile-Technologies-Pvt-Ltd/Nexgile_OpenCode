@@ -301,7 +301,8 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
 
     // 1. the suppression list, then the checks of the row in its organisation
     const suppressed = await system('email.suppression_check', (tx) => suppressionOf(tx, row.to_address))
-    if (suppressed) {
+    // somebody who wanted no more emails still gets the ones their account needs
+    if (suppressed && !(suppressed === 'unsubscribed_all' && notificationTypeSpec(type).mandatory)) {
       await finish([row.id], 'suppressed', { lastError: `suppressed: ${suppressed}`, at: now })
       summary.suppressed++
       count(type, 'suppressed')

@@ -7,7 +7,7 @@
  */
 import { WORKSPACE_FAILURE_REASONS, type RecoveryPause } from '@nexgile/platform-client'
 import { plainDate } from '@nexgile/spec-model/urgent-fix'
-import { NOTIFICATION_TYPES, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
+import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
 import { inSpaceWording, renderBody, type EmailBody, type Msg, type RenderContext, type RenderedEmail } from './layout.ts'
 
 const P = 'web.notifications.email'
@@ -38,7 +38,10 @@ const enc = encodeURIComponent
 const orgPath = (ctx: RenderContext) => `/o/${enc(ctx.orgSlug)}`
 /** The guests of a project, for those who invite them. */
 const guestsOf = (ctx: RenderContext, projectKey: string) => `${orgPath(ctx)}/specs/${enc(projectKey)}/settings/guests`
-const reason = (ctx: RenderContext): Msg => ({ key: ctx.guest ? `${P}.layout.reason_guest` : `${P}.layout.reason`, params: { orgName: ctx.orgName } })
+const reason = (ctx: RenderContext): Msg => ({
+  key: ctx.mandatory ? `${P}.layout.reason_mandatory` : ctx.guest ? `${P}.layout.reason_guest` : `${P}.layout.reason`,
+  params: { orgName: ctx.orgName },
+})
 /** A guest's page of the organisation, or one of their documents there (SGN-2). */
 const guestPath = (ctx: RenderContext, documentId?: string) => `/shared/${enc(ctx.orgSlug)}${documentId ? `/${enc(documentId)}` : ''}`
 
@@ -1151,7 +1154,7 @@ export function templateFor<T extends NotificationType>(type: T): EmailTemplate<
  */
 export function renderEmail<T extends NotificationType>(type: T, data: unknown, given: RenderContext): RenderedEmail {
   const payload = NOTIFICATION_TYPES[type].payload.parse(data) as NotificationPayload<T>
-  const ctx = inSpaceWording(given)
+  const ctx = { ...inSpaceWording(given), mandatory: notificationTypeSpec(type).mandatory === true }
   return renderBody(templateFor(type)(payload, ctx), ctx)
 }
 

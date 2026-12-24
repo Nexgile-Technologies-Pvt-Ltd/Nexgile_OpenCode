@@ -5,7 +5,7 @@
  *
  * - scope `type`: email of that type in that organisation;
  * - scope `digest`: email of every batched type in that organisation (the List-Unsubscribe of a digest);
- * - scope `all`: every email to the person's address (adds `unsubscribed_all` to the suppression list).
+ * - scope `all`: email of every type that has a switch in that organisation.
  *
  * Signed with `PLATFORM_UNSUBSCRIBE_KEY`; a token signed with a key of `PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS` still
  * verifies (rotation). Compared in constant time. A token is valid 90 days.

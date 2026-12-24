@@ -79,7 +79,7 @@ Only at the request of the address's owner, verified (they write from that addre
 cd apps/platform-api && bun scripts/emails.ts unsuppress <address>
 ```
 
-A person who unsubscribed from everything (`unsubscribed_all`) turns email back on themselves in their account's
+A person who unsubscribed from everything before that meant one organisation (`unsubscribed_all`) turns email back on themselves in their account's
 notification settings; do not remove that suppression for them.
 
 ## When to escalate

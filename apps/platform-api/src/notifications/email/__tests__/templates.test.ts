@@ -174,6 +174,14 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
 }
 
 describe('what a guest of an organisation is sent (SGN-2)', () => {
+  test('the footer of an email that is always sent does not say that a notification setting brought it', () => {
+    const { ctx } = ctxRecording()
+    const footer = (type: NotificationType) => renderEmail(type, SAMPLE_PAYLOADS[type], ctx).text.split('\n-- \n')[1]!
+    expect(footer('workspace.failed')).toContain('because of your notification settings')
+    for (const type of TYPES.filter((x) => notificationTypeSpec(x).mandatory)) expect(footer(type), type).not.toContain('because of your notification settings')
+    expect(footer('api_token.expiring')).toContain(`This email from ${SAMPLE_ORG.name} is always sent, because your account needs it.`)
+  })
+
   test('leads to their own page of it, and says neither the project, the spec nor a comment', () => {
     expect([...FOR_GUESTS].sort()).toEqual([
       'guest.document_added',

@@ -5,9 +5,11 @@ the app and by email, unsubscribing from an email, and the personal API tokens s
 (`apps/web/src/account/` and `apps/web/src/notifications/`); the server side is PLT-12
 ([notifications.md](notifications.md)) and PLT-14 ([api-tokens.md](api-tokens.md)).
 
-Your settings are under **Account** (`/account`): **Profile and sessions**, **Notifications**, **API tokens** and
-**Data and privacy** (OPS-07, [below](#data-and-privacy)), each with its own address (`/account/notifications`,
-`/account/api-tokens`, `/account/privacy`), so you can keep a link to one. On a wide screen
+Your settings are under **Account** (`/account`): **Profile and sessions**, **Notifications**, **Deputies**
+([deputies.md](../specs/deputies.md)), **API tokens**, **Connected apps** ([oauth.md](oauth.md)), **Git accounts**
+([github-app.md](github-app.md#a-persons-github-account)) and **Data and privacy** (OPS-07,
+[below](#data-and-privacy)), each with its own address (`/account/notifications`, `/account/api-tokens`,
+`/account/privacy`), so you can keep a link to one. On a wide screen
 the tabs are a row (arrow keys, Home and End move between them); on a phone, pick one from the list at the top.
 
 ## The bell and the inbox
@@ -53,9 +55,9 @@ settings.
 ## Unsubscribing from an email
 
 Every notification email ends with two links: **Unsubscribe from these emails** (this kind, from this organisation)
-and **Unsubscribe from all emails** (from this organisation). A link opens a page that asks first, for example "Stop
-emails about “A thread failed” from Acme?", and changes nothing until you press **Unsubscribe**; **Cancel** leaves
-everything as it was. You do not need to be signed in. The page takes the link's code out of the address bar at once.
+and **Unsubscribe from all emails** (from this organisation; the ones your account needs still come). A link opens a
+page that asks first, for example "Stop emails about “A thread failed” from Acme?", and changes nothing until you
+press **Unsubscribe**; **Cancel** leaves everything as it was. You do not need to be signed in. The page takes the link's code out of the address bar at once.
 
 A link that is too old, or was changed, says it has expired: sign in and use **Account → Notifications** instead.
 Unsubscribing changes only the settings of the person the email was sent to, whoever is signed in.
