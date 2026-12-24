@@ -6,7 +6,8 @@
  *   organisation, the address bar shows `/unsubscribe` without the token, and nothing changes until "Unsubscribe" is
  *   pressed (no call to PLT-12's unsubscribe route, no preference row); after it that type's email is off and the
  *   next one is not sent. The same link with one character changed says the link has expired and changes nothing.
- * - The "all emails" link and Cancel: nothing changes.
+ * - The "all emails" link and Cancel: nothing changes. Unsubscribe turns off every email of that organisation but those
+ *   the account needs, and the settings page shows it.
  * - Signed in as one person, another person's link changes only that person's preference. That person is new too:
  *   PLT-12 sends a person at most 20 emails an hour and puts the rest in a digest, which a seeded person that every
  *   test writes to soon reaches.
@@ -123,6 +124,12 @@ test('the "all emails" link, then Cancel: nothing changes', async ({ page, org, 
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-unsubscribe-done]')).toBeVisible()
   expect(calls.unsubscribes).toBe(1)
+  // This organisation's switches, and no other: what the settings page shows is what arrives
+  const off = await emailPreferencesOf(email)
+  expect(off.map(p => p.type)).toEqual(expect.arrayContaining(['quota.warning', 'thread.failed']))
+  expect(off.every(p => p.orgId === org.id && !p.enabled)).toBe(true)
+  expect(off.map(p => p.type)).not.toContain('api_token.expiring')
+  expect(await devNotify(org, email, 'quota.warning')).toMatchObject({ created: 1, queuedEmails: 0 })
 })
 
 test('signed in, another person\'s link changes only that person\'s preference', async ({ page, org, addMember }) => {

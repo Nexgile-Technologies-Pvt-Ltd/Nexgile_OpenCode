@@ -17,7 +17,7 @@ import type { Db, Tx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
 
 export type SuppressionReason = 'bounce' | 'complaint' | 'unsubscribed_all'
-export type SuppressionSource = 'provider' | 'send' | 'operator' | 'unsubscribe'
+export type SuppressionSource = 'provider' | 'send' | 'operator'
 
 export function addressHash(address: string): Uint8Array {
   return new Uint8Array(createHash('sha256').update(address.trim().toLowerCase(), 'utf8').digest())

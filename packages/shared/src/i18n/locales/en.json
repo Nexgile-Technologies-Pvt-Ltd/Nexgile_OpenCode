@@ -31300,7 +31300,7 @@
   "web.notifications.unsubscribe.expired": "This link has expired. Sign in to change your email settings.",
   "web.notifications.unsubscribe.failed": "Something went wrong. Try again, or sign in to change your email settings.",
   "web.notifications.unsubscribe.question.all": "Stop all emails from {{org}}? The ones your account needs, such as an API token about to expire, still come.",
-  "web.notifications.unsubscribe.question.allNoOrg": "Stop all emails from Nexgile?",
+  "web.notifications.unsubscribe.question.allNoOrg": "Stop all of these emails? The ones your account needs, such as an API token about to expire, still come.",
   "web.notifications.unsubscribe.question.all_personalSpace": "Stop all emails from your personal space? The ones your account needs, such as an API token about to expire, still come.",
   "web.notifications.unsubscribe.question.digest": "Stop the summary emails from {{org}}?",
   "web.notifications.unsubscribe.question.digestNoOrg": "Stop the summary emails?",

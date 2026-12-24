@@ -41,8 +41,9 @@ them; do not paste addresses into tickets' public replies or logs either.
      `address_not_verified`, `email_turned_off` (their own email switches for that type), `no_access`,
      `invitation_closed`, `invitation_resent` (only the newest invitation is sent), `daily_invitation_limit` (3
      invitations to one address a day), `expired` (unsent after 7 days).
-   - `suppressed`: the address is on the suppression list (a bounce, a complaint, or they unsubscribed from
-     everything). See below.
+   - `suppressed`: the address is on the suppression list (a bounce, a complaint, or a link that stopped every email before
+     2026-12-24). See below. "Unsubscribe from all emails" now turns off the person's switches in that organisation, so
+     nothing is queued for them there.
    - `pending` with attempts: the provider is refusing for now; it retries with backoff for 8 attempts.
    - `failed`: the provider refused it for good (`invalid_address`, `rejected`, `bounced`).
 3. Rows older than 30 days are deleted (retention): for an older email there is nothing to find.
