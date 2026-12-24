@@ -78,4 +78,13 @@ describe('the coordinator\'s ENVIRONMENT SETUP', () => {
     expect(COORDINATOR_PROMPT).toContain('Never approve anything for a thread and never ask the person to approve, in the chat, something only the thread can ask')
     expect(ENVIRONMENT_SETUP_SECTION).not.toMatch(/approve it here|approve in the chat/i)
   })
+
+  it('a step the person wants to be asked about waits for their answer, and nobody writes of an approval that was not given', () => {
+    // Live: "ask me before the command" ran at once in Auto, and was reported as "after your approval"
+    const thread = buildThreadFirstMessage(input)
+    expect(thread).toContain('when your task says to ask the person before a step, do not take the step; report "blocked" with `question` first')
+    expect(thread).toContain('Never write that the person approved something when no answer of theirs says so')
+    expect(COORDINATOR_PROMPT).toContain('never write that the person approved a step unless the thread\'s report says that they answered')
+    expect(COORDINATOR_PROMPT).toContain('write in the task that the thread reports "blocked" with that question before it takes the step')
+  })
 })
