@@ -11,7 +11,7 @@
  */
 
 import { parseBash } from '../bash-parse.ts';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { basename, isAbsolute, resolve, join } from 'node:path';
 import { expandPath } from './path-processor.ts';
 import { getBrowserToolEnabled } from '../../config/storage.ts';
@@ -298,6 +298,15 @@ function toReadPath(operand: string): string | null {
   return isAbsolute(operand) || HOME_PREFIX.test(operand) ? expandPath(operand) : null;
 }
 
+/** The file a path leads to through symbolic links; the path itself when there is no such file. */
+function realPath(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return path;
+  }
+}
+
 // ============================================================
 // PrerequisiteManager
 // ============================================================
@@ -426,6 +435,12 @@ export class PrerequisiteManager {
   /** Add a file to the read set and clear its skill prerequisite. */
   private markRead(path: string, via: 'Read' | 'Bash'): void {
     this.readFiles.add(path);
+    // The same file by its real place: a cloud runner's ~/.nexgile-opencode is a link to its config folder
+    const real = realPath(path);
+    if (real !== path) {
+      this.readFiles.add(real);
+      this.pendingSkillPaths.delete(real);
+    }
     if (this.pendingSkillPaths.delete(path)) {
       this.onDebug?.(`Prerequisite: cleared skill prerequisite via ${via}: ${path}`);
     }

@@ -13,9 +13,18 @@ import { PrerequisiteManager } from '../prerequisite-manager.ts';
 // Mock existsSync to control guide.md existence
 const originalExistsSync = existsSync;
 let mockExistsPaths: Set<string> = new Set();
+/** Links: a path and the real one it leads to; any other path is no file. */
+let mockRealPaths: Map<string, string> = new Map();
 
 mock.module('node:fs', () => ({
   existsSync: (path: string) => mockExistsPaths.has(path),
+  realpathSync: {
+    native: (path: string) => {
+      const real = mockRealPaths.get(path);
+      if (!real) throw new Error('ENOENT');
+      return real;
+    },
+  },
   // Re-export anything else the module needs
   readFileSync: originalExistsSync,
 }));
@@ -56,11 +65,21 @@ describe('PrerequisiteManager', () => {
   beforeEach(() => {
     debugMessages = [];
     mockExistsPaths = new Set();
+    mockRealPaths = new Map();
     mockBrowserToolEnabled = true;
     manager = new PrerequisiteManager({
       workspaceRootPath: WORKSPACE_ROOT,
       onDebug: (msg) => debugMessages.push(msg),
     });
+  });
+
+  it('a guide read through a link counts (the ~/.nexgile-opencode of a cloud runner leads to its config folder)', () => {
+    mockExistsPaths.add(browserDocPath());
+    const linked = join(homedir(), 'linked-app-folder', 'docs', 'browser-tools.md');
+    expect(manager.checkPrerequisites('browser_tool').allowed).toBe(false);
+    mockRealPaths.set(linked, browserDocPath());
+    manager.trackReadTool({ file_path: '~/linked-app-folder/docs/browser-tools.md' });
+    expect(manager.checkPrerequisites('browser_tool').allowed).toBe(true);
   });
 
   // ============================================================

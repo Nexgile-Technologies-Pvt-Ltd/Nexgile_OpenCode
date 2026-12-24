@@ -5,6 +5,7 @@ import { join, basename } from 'node:path'
 import { lockHolderMatchesLock, parseProcBootTime, parseProcStatStartTicks, parseTasklistImageName, startedAfterLock, type LockIdentity } from './lock-identity.ts'
 import { OAuthFlowStore } from '@nexgile/shared/auth'
 import { ensureConfigDir, loadStoredConfig, saveConfig } from '@nexgile/shared/config'
+import { ensureDefaultPermissions } from '@nexgile/shared/agent/permissions-config'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getBundledAssetsDir, setBundledAssetsRoot } from '@nexgile/shared/utils'
 import { WsRpcServer, type WsRpcTlsOptions } from '../transport/server'
@@ -349,6 +350,8 @@ export function releaseServerLock(): void {
 
 function bootstrapConfigArtifacts(platform: PlatformServices): void {
   ensureConfigDir()
+  // The commands that only read (`git log`, `ls`, …): without this file Plan and Manual ask for each of them
+  ensureDefaultPermissions()
   platform.logger.info('[bootstrap] Config artifacts initialized')
 }
 

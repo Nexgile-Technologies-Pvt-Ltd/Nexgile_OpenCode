@@ -29,6 +29,7 @@ export type RunnerLogEvent =
   | 'runner.credential'
   | 'runner.tool_env'
   | 'runner.uv_cache'
+  | 'runner.app_folder'
   | 'runner.tool_folder'
   | 'runner.events_outbox'
   | 'runner.upgrade_refused'

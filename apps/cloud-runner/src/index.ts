@@ -247,6 +247,13 @@ process.env.HOME = cfg.homeDir
 process.env.NEXGILE_WORKSPACE_ROOT = cfg.workspaceRoot
 process.env.NEXGILE_BUNDLED_ASSETS_ROOT = cfg.bundledAssetsRoot
 process.env.NEXGILE_VERSION = version
+// The engine writes its guides, icons and permission defaults into the config folder on first use, which is before
+// `bootstrapServer` names the folder they come from: without this they would be missing for the runner's whole life
+;(await import('@nexgile/shared/utils')).setBundledAssetsRoot(cfg.bundledAssetsRoot)
+const appFolder = (await import('./app-folder')).linkAppFolder(cfg.homeDir, cfg.configDir)
+if (appFolder === 'folder' || appFolder === 'failed') {
+  logEvent('runner.app_folder', { result: appFolder, effect: 'the paths the app names under ~/.nexgile-opencode do not lead to its folder' }, 'warn')
+}
 const toolEnv = buildToolEnv(
   {
     resourcesBase: cfg.bundledAssetsRoot,

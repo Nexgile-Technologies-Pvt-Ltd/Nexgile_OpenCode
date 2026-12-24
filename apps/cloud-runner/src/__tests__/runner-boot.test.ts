@@ -139,6 +139,15 @@ describe('dev mode', () => {
     expect(answered.every(t => t.health === 200)).toBe(true)
   })
 
+  it('has the app\'s guides, icons and permission defaults, and the agent finds them where the prompt says (#1123)', () => {
+    const folder = join(runner.dirs.home, '.nexgile-opencode')
+    for (const file of ['docs/skills.md', 'docs/browser-tools.md', 'permissions/default.json', 'tool-icons/tool-icons.json']) {
+      expect(existsSync(join(runner.dirs.config, file)), file).toBe(true)
+      expect(existsSync(join(folder, file)), `~/.nexgile-opencode/${file}`).toBe(true)
+    }
+    expect(events(runner.output(), 'runner.app_folder')).toEqual([])
+  })
+
   it('logs the working folder apps/cloud-runner, skips the platform once, and listens on 127.0.0.1 only', async () => {
     const start = events(runner.output(), 'runner.start')
     expect(String(start[0]!.workingFolder)).toMatch(/[/\\]apps[/\\]cloud-runner$/)
