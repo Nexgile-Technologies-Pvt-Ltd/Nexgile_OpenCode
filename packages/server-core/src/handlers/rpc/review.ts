@@ -31,6 +31,7 @@ function isReviewAction(value: unknown): value is ReviewAction {
   if (!value || typeof value !== 'object') return false
   const action = value as Record<string, unknown>
   if (action.type !== 'accept' && action.type !== 'reject') return false
+  if (action.seen !== undefined && (!action.seen || typeof action.seen !== 'object' || Object.values(action.seen).some(file => typeof file !== 'string'))) return false
   if (action.scope === 'all') return true
   if (action.scope === 'file') return typeof action.filePath === 'string'
   if (action.scope === 'hunk') return typeof action.filePath === 'string' && typeof action.hunkId === 'string'

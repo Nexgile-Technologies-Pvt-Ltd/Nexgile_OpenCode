@@ -45,6 +45,11 @@ export interface CheckpointFileEntry {
   sha256?: string
   /** Set when the original content could not be kept; restore leaves such a file alone. */
   skipped?: CheckpointSkipReason
+  /**
+   * What the turn left (`sealCheckpointTurn`): the sha256 of the file, or `absent`. Missing while the turn runs, and for
+   * a file that could not be read. A file that is different now was changed by somebody after the turn.
+   */
+  after?: string
   /** Tool that first touched the file in this turn. */
   tool: string
   capturedAt: number
@@ -82,6 +87,8 @@ export interface CheckpointRestoreEntry {
   turnId: string
   existed: boolean
   action: CheckpointRestoreAction
+  /** The file is no longer as the last of the turns left it: putting it back throws those changes away too. */
+  changedSince?: true
   skipped?: CheckpointSkipReason
 }
 
@@ -194,7 +201,15 @@ export function captureFileBeforeEdit(
 ): Promise<'captured' | 'already' | 'skipped'> {
   return withSessionLock(sessionPath, async () => {
     const manifest = (await readCheckpointManifest(sessionPath, turnId)) ?? newManifest(turnId)
-    if (manifest.files.some(f => f.path === absPath)) return 'already'
+    const known = manifest.files.find(f => f.path === absPath)
+    if (known) {
+      // The turn goes on (a retry) and changes the file again: what it leaves is noted anew
+      if (known.after) {
+        delete known.after
+        await saveManifest(sessionPath, manifest)
+      }
+      return 'already'
+    }
 
     const maxBytes = options.maxBytes ?? MAX_CHECKPOINT_FILE_BYTES
     const entry: CheckpointFileEntry = { path: absPath, existed: false, tool, capturedAt: Date.now() }
@@ -235,6 +250,35 @@ export function captureFileBeforeEdit(
     await saveManifest(sessionPath, manifest)
     return entry.skipped ? 'skipped' : 'captured'
   })
+}
+
+/** What a file holds now, to compare with later: its sha256, `absent`, or undefined when it cannot be read whole. */
+async function fingerprint(path: string, maxBytes = MAX_CHECKPOINT_FILE_BYTES): Promise<string | undefined> {
+  try {
+    const stat = await lstat(path)
+    return stat.isFile() && stat.size <= maxBytes ? sha256(await readFile(path)) : undefined
+  } catch (error) {
+    return isEnoent(error) ? 'absent' : undefined
+  }
+}
+
+/** The turn is over: note what it left in each file it touched. */
+export function sealCheckpointTurn(sessionPath: string, turnId: string): Promise<void> {
+  return withSessionLock(sessionPath, async () => {
+    const manifest = await readCheckpointManifest(sessionPath, turnId)
+    const open = manifest?.files.filter(f => !f.after && !f.skipped) ?? []
+    if (!manifest || open.length === 0) return
+    for (const file of open) {
+      const after = await fingerprint(file.path)
+      if (after) file.after = after
+    }
+    await saveManifest(sessionPath, manifest)
+  })
+}
+
+/** Resolves once every capture and seal asked for so far is written. */
+export function checkpointsSettled(sessionPath: string): Promise<void> {
+  return withSessionLock(sessionPath, async () => {})
 }
 
 /** The files a turn touched, in the order it first touched them. */
@@ -304,9 +348,11 @@ async function currentMatches(path: string, baseline: TurnBaseline): Promise<boo
  */
 export async function planCheckpointRestore(sessionPath: string, turnIds: string[]): Promise<CheckpointRestoreEntry[]> {
   const chosen = new Map<string, { turnId: string; entry: CheckpointFileEntry }>()
+  const left = new Map<string, string | undefined>()
   for (const turnId of turnIds) {
     for (const entry of await listTurnFiles(sessionPath, turnId)) {
       if (!chosen.has(entry.path)) chosen.set(entry.path, { turnId, entry })
+      left.set(entry.path, entry.after)
     }
   }
 
@@ -317,11 +363,14 @@ export async function planCheckpointRestore(sessionPath: string, turnIds: string
     if ('skipped' in baseline) action = 'skip'
     else if (await currentMatches(entry.path, baseline)) action = 'none'
     else action = baseline.existed ? 'write' : 'delete'
+    const after = left.get(entry.path)
+    const changedSince = (action === 'write' || action === 'delete') && !!after && await fingerprint(entry.path) !== after
     plan.push({
       path: entry.path,
       turnId,
       existed: entry.existed,
       action,
+      ...(changedSince ? { changedSince } : {}),
       ...('skipped' in baseline ? { skipped: baseline.skipped } : {}),
     })
   }

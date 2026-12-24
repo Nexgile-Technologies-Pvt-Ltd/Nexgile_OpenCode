@@ -3,6 +3,7 @@
  * Reject actions on it (#34). Feeds MultiDiffPreviewOverlay's review mode.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { seenReview } from '@nexgile/shared/review/seen'
 import type { AskAboutHunkRequest, TurnReview, TurnReviewAction, TurnReviewControls } from '@nexgile/ui'
 
 function errorText(error: unknown): string {
@@ -45,7 +46,10 @@ export function useTurnReview(options: {
     const requestKey = keyRef.current
     setError(null)
     try {
-      const updated = await window.electronAPI.applyTurnReviewAction(sessionId, toolCallIds, action)
+      // A whole file or turn: only as it is shown here (a hunk's id says that by itself)
+      const updated = await window.electronAPI.applyTurnReviewAction(sessionId, toolCallIds, action.scope === 'hunk' || !review
+        ? action
+        : { ...action, seen: seenReview(review.files) })
       if (keyRef.current === requestKey) setReview(updated)
     } catch (err) {
       if (keyRef.current !== requestKey) return
@@ -54,7 +58,7 @@ export function useTurnReview(options: {
       const refreshed = await window.electronAPI.getTurnReview(sessionId, toolCallIds).catch(() => null)
       if (refreshed && keyRef.current === requestKey) setReview(refreshed)
     }
-  }, [sessionId, toolCallIds])
+  }, [sessionId, toolCallIds, review])
 
   if (!key) return undefined
   return { review, loading, error, onAction, onAskAboutHunk }

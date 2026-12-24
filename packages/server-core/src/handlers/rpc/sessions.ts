@@ -683,7 +683,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
       case 'editCheckpointMessage':
         return sessionManager.editCheckpointMessage(sessionId, command.messageId, command.text, authorOf(ctx.principal))
       case 'revertLatestTurn':
-        return sessionManager.revertLatestTurn(sessionId)
+        return sessionManager.revertLatestTurn(sessionId, { includeLater: command.includeLater === true })
       case 'editorCommand':
         if (!command.request || typeof command.request.kind !== 'string') {
           throw new Error('editorCommand needs a request')

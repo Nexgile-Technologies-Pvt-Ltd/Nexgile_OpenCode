@@ -867,8 +867,12 @@ export type SessionCommand =
   | { type: 'restoreCheckpoint'; messageId: string }
   /** Edit this user message: restore to before it, then send `text` in its place. Returns `CheckpointRestoreOutcome`. */
   | { type: 'editCheckpointMessage'; messageId: string; text: string }
-  /** Undo the file changes of the latest turn, keeping the conversation (KR-108). Returns `CheckpointRestoreOutcome`. */
-  | { type: 'revertLatestTurn' }
+  /**
+   * Undo the file changes of the latest turn, keeping the conversation (KR-108). Returns `CheckpointRestoreOutcome`. When
+   * somebody changed one of the files after the turn, nothing is undone and `changedSince` names them, unless
+   * `includeLater` says that those changes may go too.
+   */
+  | { type: 'revertLatestTurn'; includeLater?: true }
   /** Editor commands (MSH-09: `/btw`, `/context`, `/goal`, `/batch`, `/import`, `/migrate-to-skills`). Returns `EditorCommandResultMap[kind]`. */
   | { type: 'editorCommand'; request: import('./editor-commands').EditorCommandRequest }
 
@@ -906,6 +910,8 @@ export interface CheckpointRestoreChange {
   displayPath: string
   /** write: put the original back; delete: the file did not exist; skip: no snapshot was kept. */
   action: 'write' | 'delete' | 'skip'
+  /** The file was changed after the agent's turn: those changes are lost as well. */
+  changedSince?: true
 }
 
 export interface CheckpointRestorePreview {
@@ -921,6 +927,8 @@ export interface CheckpointRestoreOutcome {
   deleted: string[]
   skipped: string[]
   failed: Array<{ path: string; error: string }>
+  /** Revert only: nothing was undone, because these files were changed after the turn. */
+  changedSince?: CheckpointRestoreChange[]
   /** Restore only: the prompt that was taken out of the conversation, for the composer. */
   restoredPrompt?: string
 }

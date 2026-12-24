@@ -23,6 +23,7 @@ import { getSessionPath as getSessionStoragePath } from '@nexgile/shared/session
 import {
   applyCheckpointRestore,
   beginCheckpointTurn,
+  checkpointsSettled,
   clearActiveCheckpointTurn,
   deleteCheckpointTurns,
   getActiveCheckpointTurn,
@@ -33,6 +34,7 @@ import {
   markCheckpointTurnReverted,
   planCheckpointRestore,
   readCheckpointManifest,
+  sealCheckpointTurn,
   setActiveCheckpointTurn,
   type CheckpointFileEntry,
   type CheckpointRestoreEntry,
@@ -158,6 +160,14 @@ export async function beginTurnCheckpoint(this: SessionManager, managed: Managed
   }
 }
 
+/** The turn is over: note what it left, so that Undo and Restore can tell when somebody changed a file afterwards. */
+export function sealTurnCheckpoint(managed: ManagedSession): void {
+  const active = getActiveCheckpointTurn(managed.id)
+  if (!active) return
+  sealCheckpointTurn(active.sessionPath, active.turnId).catch(error =>
+    sessionLog.warn(`Could not finish checkpoint for session ${managed.id}:`, error))
+}
+
 /** The session's checkpoints in transcript order, for the Restore and Revert actions. */
 export async function listSessionCheckpoints(this: SessionManager, sessionId: string): Promise<SessionCheckpoint[]> {
   const managed = getManaged.call(this, sessionId)
@@ -189,6 +199,7 @@ async function restorePlanFor(managed: ManagedSession, messageId: string): Promi
   const index = managed.messages.findIndex(m => m.id === messageId && m.role === 'user')
   if (index === -1) throw new Error('That message is no longer in this conversation.')
   const sessionPath = sessionFolder(managed)
+  await checkpointsSettled(sessionPath)
   const turnIds = await checkpointTurnsInOrder(sessionPath, managed.messages.slice(index))
   if (turnIds[0] !== messageId) throw new Error('This message has no checkpoint to restore.')
   return { index, plan: await planCheckpointRestore(sessionPath, turnIds), turnIds }
@@ -197,7 +208,7 @@ async function restorePlanFor(managed: ManagedSession, messageId: string): Promi
 function changesOf(managed: ManagedSession, plan: CheckpointRestoreEntry[]): CheckpointRestorePreview['changes'] {
   return plan
     .filter((p): p is CheckpointRestoreEntry & { action: 'write' | 'delete' | 'skip' } => p.action !== 'none')
-    .map(p => ({ path: p.path, displayPath: displayPathFor(managed, p.path), action: p.action }))
+    .map(p => ({ path: p.path, displayPath: displayPathFor(managed, p.path), action: p.action, ...(p.changedSince ? { changedSince: p.changedSince } : {}) }))
 }
 
 /** What Restore at this prompt would change, for the confirmation dialog. */
@@ -426,8 +437,11 @@ async function rewindBackendContext(
   seedFromTranscript()
 }
 
-/** KR-108: undo the latest turn's file changes; the conversation stays. */
-export async function revertLatestTurn(this: SessionManager, sessionId: string): Promise<CheckpointRestoreOutcome> {
+/**
+ * KR-108: undo the latest turn's file changes; the conversation stays. Lines that somebody typed into one of the files
+ * after the turn went with them, without a word: such files are named first, and `includeLater` undoes them too.
+ */
+export async function revertLatestTurn(this: SessionManager, sessionId: string, options?: { includeLater?: boolean }): Promise<CheckpointRestoreOutcome> {
   const managed = getManaged.call(this, sessionId)
   assertIdle(managed, 'revert changes')
   await this.ensureMessagesLoaded(managed)
@@ -437,7 +451,12 @@ export async function revertLatestTurn(this: SessionManager, sessionId: string):
     throw new Error('The latest turn has no checkpoint to revert.')
   }
 
+  await checkpointsSettled(sessionPath)
   const plan = await planCheckpointRestore(sessionPath, [latest.id])
+  const later = plan.filter(p => p.changedSince)
+  if (later.length > 0 && !options?.includeLater) {
+    return { written: [], deleted: [], skipped: [], failed: [], changedSince: changesOf(managed, later) }
+  }
   const result = await applyCheckpointRestore(sessionPath, plan.filter(p => p.action !== 'none'))
   await markCheckpointTurnReverted(sessionPath, latest.id)
 

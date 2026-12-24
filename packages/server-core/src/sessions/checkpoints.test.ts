@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { saveSession } from '../../../shared/src/sessions/storage.ts'
-import { captureCheckpointForToolUse, listCheckpointTurnIds } from '@nexgile/shared/checkpoints'
+import { getSessionPath, saveSession } from '../../../shared/src/sessions/storage.ts'
+import { captureCheckpointForToolUse, checkpointsSettled, listCheckpointTurnIds } from '@nexgile/shared/checkpoints'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
 import { getClaudeTurnAnchor } from './session-manager/turn-anchors.ts'
 
@@ -103,6 +103,36 @@ describe('session checkpoints', () => {
     expect(events.some(e => e.type === 'info' && /Reverted/.test(e.message))).toBe(true)
     const latest = (await sm.listSessionCheckpoints(managed.id)).find(c => c.isLatest)
     expect(latest?.revertedAt).toBeGreaterThan(0)
+  })
+
+  // One press on Undo took the lines away that a colleague had typed into the file after the agent's turn (#1113)
+  it('names files that were changed after the turn before it undoes them too', async () => {
+    const managed = await session('changed-since')
+    await sm.sendMessage(managed.id, 'write a.txt one')
+    await sm.sendMessage(managed.id, 'write a.txt two')
+    await checkpointsSettled(getSessionPath(tmpRoot, managed.id))
+    writeFileSync(file('a.txt'), 'two, and a line by hand')
+    const messageCount = managed.messages.length
+
+    const asked = await sm.revertLatestTurn(managed.id)
+    expect(asked).toEqual({ written: [], deleted: [], skipped: [], failed: [], changedSince: [{ path: file('a.txt'), displayPath: 'a.txt', action: 'write', changedSince: true }] })
+    expect(readFileSync(file('a.txt'), 'utf-8')).toBe('two, and a line by hand')
+    expect(managed.messages).toHaveLength(messageCount)
+    // Restore's dialog says the same of the file
+    const [first] = userIds(managed)
+    expect((await sm.previewCheckpointRestore(managed.id, first!)).changes).toEqual([{ path: file('a.txt'), displayPath: 'a.txt', action: 'delete', changedSince: true }])
+
+    expect((await sm.revertLatestTurn(managed.id, { includeLater: true })).written).toEqual([file('a.txt')])
+    expect(readFileSync(file('a.txt'), 'utf-8')).toBe('one')
+  })
+
+  it('asks nothing when only the agent changed the files, or somebody already put one back', async () => {
+    const managed = await session('only-the-agent')
+    await sm.sendMessage(managed.id, 'write a.txt one')
+    const [first] = userIds(managed)
+    expect((await sm.previewCheckpointRestore(managed.id, first!)).changes).toEqual([{ path: file('a.txt'), displayPath: 'a.txt', action: 'delete' }])
+    rmSync(file('a.txt'))
+    expect((await sm.revertLatestTurn(managed.id)).changedSince).toBeUndefined()
   })
 
   // "How much time will it take?" sent while a turn ran was steered into it: as the latest visible

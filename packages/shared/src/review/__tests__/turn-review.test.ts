@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { captureFileBaselineForTool, readFileBaseline, resolveToolFilePath } from '../file-baselines.ts'
 import { getSessionPath } from '../../sessions/storage.ts'
 import { applyReviewAction, getTurnReview, ReviewActionError } from '../turn-review.ts'
+import { seenReview } from '../seen.ts'
 
 let root: string
 let workspace: string
@@ -156,6 +157,39 @@ describe('turn review', () => {
       .rejects.toBeInstanceOf(ReviewActionError)
     await expect(applyReviewAction(request(['c1']), { type: 'reject', scope: 'file', filePath: '/etc/passwd' }))
       .rejects.toBeInstanceOf(ReviewActionError)
+  })
+})
+
+describe('a review that is no longer what the person saw (#1113)', () => {
+  const file = () => join(project, 'late.md')
+  const refused = /Nothing was accepted or rejected/
+
+  it('keeps lines that somebody typed into the file after the review was opened', async () => {
+    writeFileSync(file(), 'one\n')
+    await agentWrites('call-1', 'late.md', 'one\nagent\n')
+    const seen = seenReview((await getTurnReview(request(['call-1']))).files)
+    writeFileSync(file(), 'one\nagent\nby hand\n')
+    for (const action of [{ type: 'reject', scope: 'file', filePath: file(), seen }, { type: 'reject', scope: 'all', seen }, { type: 'accept', scope: 'all', seen }] as const) {
+      await expect(applyReviewAction(request(['call-1']), action)).rejects.toThrow(refused)
+    }
+    expect(read('late.md')).toBe('one\nagent\nby hand\n')
+    // Shown again as it is now, the same button does its work
+    const shown = seenReview((await getTurnReview(request(['call-1']))).files)
+    await applyReviewAction(request(['call-1']), { type: 'reject', scope: 'file', filePath: file(), seen: shown })
+    expect(read('late.md')).toBe('one\n')
+  })
+
+  it('says so when another person accepted the change first', async () => {
+    await agentWrites('call-1', 'late.md', '')
+    await agentWrites('call-2', 'other.md', 'same\n')
+    const calls = request(['call-1', 'call-2'])
+    const seen = seenReview((await getTurnReview(calls)).files)
+    await applyReviewAction(calls, { type: 'accept', scope: 'file', filePath: file(), seen })
+    await expect(applyReviewAction(calls, { type: 'reject', scope: 'file', filePath: file(), seen })).rejects.toThrow(refused)
+    expect(existsSync(file())).toBe(true)
+    // The other file is still as it was shown
+    await applyReviewAction(calls, { type: 'reject', scope: 'file', filePath: join(project, 'other.md'), seen })
+    expect(existsSync(join(project, 'other.md'))).toBe(false)
   })
 })
 

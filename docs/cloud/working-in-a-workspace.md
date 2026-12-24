@@ -159,7 +159,9 @@ They work in it the same way, each with their own role:
 
 What you write in a chat's message box is yours until you send it: the others do not see it, and it is there again when
 you come back. A message that still waits for its turn when somebody presses **Stop** goes back into the box of the person
-who wrote it, and **Restore** puts the old message into the box of the person who restores. A new chat that you leave without writing anything goes away; somebody else's stays.
+who wrote it, and **Restore** puts the old message into the box of the person who restores. A new chat that you leave without writing anything goes away; somebody else's stays. **Undo** under an answer, and **Reject** in a review of
+the agent's changes, never take a colleague's work unasked: when a file was changed after the agent's turn, Undo names it and asks first, and a review that is out of date
+is shown again before anything is accepted or rejected.
 
 If the owner changes your role while you have the workspace open, the page reloads at the same place with your new role.
 If they remove your access, the page shows "not found".

@@ -20,6 +20,7 @@ import type { SessionManager } from '../SessionManager'
 import { stopChainAbove, stopDelegationsOf } from './delegation'
 import { findUnprintedOutput } from './output-check'
 import { countOpenTurn } from './turn-usage-count'
+import { sealTurnCheckpoint } from './checkpoints'
 
 /**
  * Centralized setter for session processing state.
@@ -330,6 +331,7 @@ export async function onProcessingStopped(
   if (!managed) return
 
   sessionLog.info(`Processing stopped for session ${sessionId}: ${reason}`)
+  sealTurnCheckpoint(managed)
 
   // Backend recovery events precede complete; discard payloads already delivered.
   managed.acceptedSteers?.clear()

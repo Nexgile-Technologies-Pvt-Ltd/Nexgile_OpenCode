@@ -7,7 +7,7 @@
  * the composer, and the model's context no longer holds it); Restore at the first prompt removes
  * the file the conversation created and empties the transcript.
  */
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -65,7 +65,17 @@ test('restores files and conversation to a prompt and reverts the latest turn (K
   // KR-108: Revert undoes the latest turn's file change and keeps the conversation.
   // The turn's changes card ("Edited 1 file") carries the Undo
   await expect(window.getByRole('group', { name: 'Edited 1 file' })).toBeVisible()
+  // A line typed by hand after the turn: Undo names the file and asks before it takes that line too (#1113)
+  writeFileSync(notes, 'second version\nby hand\n')
   await window.getByRole('button', { name: 'Undo: revert changes' }).click()
+  const later = window.getByRole('dialog', { name: 'Undo later changes too?' })
+  await expect(later.getByRole('list', { name: 'Files that will change' })).toContainText('notes.txt')
+  await expect(later.getByText('Changed after the agent edited it: those changes are lost too')).toBeVisible()
+  await later.getByRole('button', { name: 'Cancel' }).click()
+  await expect(later).toBeHidden()
+  expect(readFileSync(notes, 'utf-8')).toBe('second version\nby hand\n')
+  await window.getByRole('button', { name: 'Undo: revert changes' }).click()
+  await later.getByRole('button', { name: 'Undo everything' }).click()
   await expect.poll(() => readFileSync(notes, 'utf-8')).toBe('first version\n')
   await expect(window.getByText(/Reverted the latest turn’s changes to 1 file/)).toBeVisible()
   await expect(window.getByRole('button', { name: 'Undo: revert changes' })).toBeHidden()

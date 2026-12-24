@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next"
 import { History, Undo2 } from "lucide-react"
 import { UserMessageAction, type UserMessageEdit } from "@nexgile/ui"
 import { toast } from "sonner"
-import type { CheckpointRestorePreview, CheckpointRestoreOutcome, SessionCheckpoint } from "@nexgile/shared/protocol"
+import type { CheckpointRestoreChange, CheckpointRestorePreview, CheckpointRestoreOutcome, SessionCheckpoint } from "@nexgile/shared/protocol"
 import { Button } from "@/components/ui/button"
 import { FilePath } from "@/components/ui/file-path"
 import {
@@ -53,6 +53,35 @@ export function useSessionCheckpoints(sessionId: string | undefined, reloadKey: 
 
 function failureDescription(outcome: CheckpointRestoreOutcome): string | undefined {
   return outcome.failed.length > 0 ? outcome.failed.map(f => `${f.path}: ${f.error}`).join("\n") : undefined
+}
+
+/** The files that go back, what happens to each, and which of them somebody changed after the agent's turn. */
+export function CheckpointChangeList({ changes }: { changes: readonly CheckpointRestoreChange[] }) {
+  const { t } = useTranslation()
+  const actionLabel = (action: CheckpointRestoreChange["action"]) =>
+    action === "write"
+      ? t("chat.checkpoint.fileWillRestore")
+      : action === "delete"
+        ? t("chat.checkpoint.fileWillDelete")
+        : t("chat.checkpoint.fileSkipped")
+  return (
+    <div className="space-y-1.5">
+      <p className="text-label font-medium">{t("chat.checkpoint.filesThatChange")}</p>
+      <ul aria-label={t("chat.checkpoint.filesThatChange")} className="max-h-60 space-y-1 overflow-y-auto">
+        {changes.map(change => (
+          <li key={change.path} className="text-label">
+            <div className="flex min-w-0 items-baseline justify-between gap-3">
+              <FilePath path={change.displayPath} title={change.path} className="font-mono text-caption" />
+              <span className={cn("shrink-0 text-label-sm", change.action === "delete" ? "text-destructive" : "text-secondary")}>
+                {actionLabel(change.action)}
+              </span>
+            </div>
+            {change.changedSince && <p className="text-label-sm text-warning" data-checkpoint-changed-since>{t("chat.checkpoint.changedSince")}</p>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
 }
 
 interface RestoreCheckpointActionProps {
@@ -105,13 +134,6 @@ function CheckpointRestoreDialog({ open, onOpenChange, sessionId, messageId, tit
     }
   }
 
-  const actionLabel = (action: "write" | "delete" | "skip") =>
-    action === "write"
-      ? t("chat.checkpoint.fileWillRestore")
-      : action === "delete"
-        ? t("chat.checkpoint.fileWillDelete")
-        : t("chat.checkpoint.fileSkipped")
-
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
       <DialogContent className="sm:max-w-lg">
@@ -126,19 +148,7 @@ function CheckpointRestoreDialog({ open, onOpenChange, sessionId, messageId, tit
         ) : preview.changes.length === 0 ? (
           <p className="text-label text-secondary">{t("chat.checkpoint.noFileChanges")}</p>
         ) : (
-          <div className="space-y-1.5">
-            <p className="text-label font-medium">{t("chat.checkpoint.filesThatChange")}</p>
-            <ul aria-label={t("chat.checkpoint.filesThatChange")} className="max-h-60 space-y-1 overflow-y-auto">
-              {preview.changes.map(change => (
-                <li key={change.path} className="flex min-w-0 items-baseline justify-between gap-3 text-label">
-                  <FilePath path={change.displayPath} title={change.path} className="font-mono text-caption" />
-                  <span className={cn("shrink-0 text-label-sm", change.action === "delete" ? "text-destructive" : "text-secondary")}>
-                    {actionLabel(change.action)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <CheckpointChangeList changes={preview.changes} />
         )}
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
@@ -259,6 +269,27 @@ export function useCheckpointEdit(target: { sessionId: string; messageId: string
   return { edit, dialog }
 }
 
+/** Undo found files that somebody changed after the agent's turn: it says which, and asks before those changes go too. */
+function UndoLaterChangesDialog({ changes, busy, onCancel, onConfirm }: { changes: CheckpointRestoreChange[]; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
+  const { t } = useTranslation()
+  useRegisterModal(true, onCancel)
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !busy) onCancel() }}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{t("chat.checkpoint.laterTitle")}</DialogTitle>
+          <DialogDescription className="pt-2 text-left">{t("chat.checkpoint.laterDescription")}</DialogDescription>
+        </DialogHeader>
+        <CheckpointChangeList changes={changes} />
+        <DialogFooter>
+          <Button variant="ghost" onClick={onCancel} disabled={busy}>{t("common.cancel")}</Button>
+          <Button variant="destructive" onClick={onConfirm} disabled={busy}>{t("chat.checkpoint.laterConfirm")}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 interface RevertTurnActionProps {
   sessionId: string
   checkpoint: SessionCheckpoint
@@ -271,12 +302,15 @@ interface RevertTurnActionProps {
 export function RevertTurnAction({ sessionId, checkpoint, disabled, variant = 'line' }: RevertTurnActionProps) {
   const { t } = useTranslation()
   const [reverting, setReverting] = React.useState(false)
+  /** Files somebody changed after the turn: Undo asks before it takes those changes too */
+  const [later, setLater] = React.useState<CheckpointRestoreChange[] | null>(null)
   const count = checkpoint.files.length
 
-  const handleRevert = async () => {
+  const handleRevert = async (includeLater?: true) => {
     setReverting(true)
     try {
-      const outcome = await window.electronAPI.sessionCommand(sessionId, { type: "revertLatestTurn" })
+      const outcome = await window.electronAPI.sessionCommand(sessionId, { type: "revertLatestTurn", ...(includeLater ? { includeLater } : {}) })
+      setLater(outcome.changedSince?.length ? outcome.changedSince : null)
       if (outcome.failed.length > 0) {
         toast.error(t("toast.checkpointRevertPartial"), { description: failureDescription(outcome) })
       }
@@ -289,8 +323,12 @@ export function RevertTurnAction({ sessionId, checkpoint, disabled, variant = 'l
     }
   }
 
+  const laterDialog = later && <UndoLaterChangesDialog changes={later} busy={reverting} onCancel={() => setLater(null)} onConfirm={() => void handleRevert(true)} />
+
   if (variant === 'button') {
     return (
+      <>
+      {laterDialog}
       <Button
         variant="ghost"
         size="sm"
@@ -299,16 +337,18 @@ export function RevertTurnAction({ sessionId, checkpoint, disabled, variant = 'l
         aria-label={t("chat.checkpoint.undoAria")}
         title={t("chat.checkpoint.revertTooltip")}
         disabled={disabled || reverting}
-        onClick={handleRevert}
+        onClick={() => void handleRevert()}
       >
         <Undo2 aria-hidden />
         {t("chat.checkpoint.undo")}
       </Button>
+      </>
     )
   }
 
   return (
     <div className="mt-1 flex min-w-0 items-center gap-2 text-label-sm text-tertiary">
+      {laterDialog}
       <span
         className="min-w-0 truncate"
         title={checkpoint.files.map(f => f.displayPath).join("\n")}
@@ -321,7 +361,7 @@ export function RevertTurnAction({ sessionId, checkpoint, disabled, variant = 'l
         aria-label={t("chat.checkpoint.revertAria")}
         title={t("chat.checkpoint.revertTooltip")}
         disabled={disabled || reverting}
-        onClick={handleRevert}
+        onClick={() => void handleRevert()}
       >
         <Undo2 aria-hidden />
         {t("chat.checkpoint.revert")}

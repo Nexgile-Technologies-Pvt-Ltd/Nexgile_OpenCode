@@ -19,6 +19,7 @@ import { dirname, join } from 'node:path'
 import { missingCharacters, readTextBytes, UTF8, writeTextBytes, type TextForm } from '../utils/text-file.ts'
 import { readFileBaseline, toolCallIdToFileName, type FileBaseline } from './file-baselines.ts'
 import { acceptHunk, computeHunks, hunkStats, revertHunk, type ReviewHunk } from './line-diff.ts'
+import { seenReview, type SeenReview } from './seen.ts'
 
 export type ReviewFileStatus = 'added' | 'modified' | 'deleted' | 'unchanged'
 
@@ -54,9 +55,10 @@ export interface TurnReview {
   pendingHunks: number
 }
 
+/** `seen`: the review the person decided on, so that an action never touches what they were not shown. */
 export type ReviewAction =
-  | { type: 'accept' | 'reject'; scope: 'all' }
-  | { type: 'accept' | 'reject'; scope: 'file'; filePath: string }
+  | { type: 'accept' | 'reject'; scope: 'all'; seen?: SeenReview }
+  | { type: 'accept' | 'reject'; scope: 'file'; filePath: string; seen?: SeenReview }
   | { type: 'accept' | 'reject'; scope: 'hunk'; filePath: string; hunkId: string }
 
 export interface TurnReviewRequest {
@@ -233,6 +235,19 @@ async function restoreFile(file: ReviewFile, content: string, existed: boolean, 
 }
 
 /**
+ * Refuse to accept or reject a whole file, or the whole turn, that is no longer what the person saw. "Reject file"
+ * restores the file as it was before the turn: it threw away lines that somebody had typed into it after the review was
+ * opened, and did nothing, without a word, after another person had accepted the change.
+ */
+function assertStillAsSeen(files: ReviewFile[], seen: SeenReview | undefined): void {
+  if (!seen) return
+  const now = seenReview(files)
+  if (files.some(file => file.reviewable && now[file.filePath] !== seen[file.filePath])) {
+    throw new ReviewActionError('Nothing was accepted or rejected: the file was changed, or somebody else decided, after this review was opened. It now shows how things stand.')
+  }
+}
+
+/**
  * Apply an Accept or Reject to a hunk, a file or the whole turn, then return
  * the updated review. Rejections change files on disk.
  */
@@ -258,6 +273,7 @@ export async function applyReviewAction(request: TurnReviewRequest, action: Revi
   }
 
   if (action.scope === 'all') {
+    assertStillAsSeen(review.files, action.seen)
     for (const file of review.files) {
       if (!hasPending(file)) continue
       if (action.type === 'accept') acceptWhole(file)
@@ -265,6 +281,7 @@ export async function applyReviewAction(request: TurnReviewRequest, action: Revi
     }
   } else if (action.scope === 'file') {
     const file = findFile(action.filePath)
+    assertStillAsSeen([file], action.seen)
     if (action.type === 'accept') acceptWhole(file)
     else await rejectWhole(file)
   } else {

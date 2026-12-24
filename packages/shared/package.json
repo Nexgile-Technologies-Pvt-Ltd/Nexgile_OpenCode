@@ -267,6 +267,7 @@
     "./search": "./src/search/index.ts",
     "./review": "./src/review/index.ts",
     "./review/line-diff": "./src/review/line-diff.ts",
+    "./review/seen": "./src/review/seen.ts",
     "./tools": "./src/tools/index.ts",
     "./mentions": "./src/mentions/index.ts",
     "./codebase-index": "./src/codebase-index/index.ts",

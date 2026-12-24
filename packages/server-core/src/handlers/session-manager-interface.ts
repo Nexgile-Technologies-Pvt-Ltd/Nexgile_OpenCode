@@ -310,7 +310,7 @@ export interface ISessionManager {
   /** THR-12: lets go of what an undo would need (the dropped turns' checkpoints too). */
   dropCheckpointRestoreUndo(sessionId: string): Promise<void>
   /** KR-108: undo the latest turn's file changes. */
-  revertLatestTurn(sessionId: string): Promise<import('@nexgile/shared/protocol').CheckpointRestoreOutcome>
+  revertLatestTurn(sessionId: string, options?: { includeLater?: boolean }): Promise<import('@nexgile/shared/protocol').CheckpointRestoreOutcome>
   updateMessageAnnotation(
     sessionId: string,
     messageId: string,
