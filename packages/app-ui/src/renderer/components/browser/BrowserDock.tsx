@@ -1144,7 +1144,9 @@ export function BrowserDock(props: BrowserDockProps) {
                 <BrowserToolbar
                   instanceInfo={activeInfo ?? null}
                   readOnly={watchOnly}
-                  onNavigate={(url) => { if (dock.active) void window.electronAPI.browserPane.navigate(dock.active, url).catch(tellRefusal) }}
+                  onNavigate={(url) => dock.active
+                    ? window.electronAPI.browserPane.navigate(dock.active, url).then(() => true, error => { tellRefusal(error); return false })
+                    : undefined}
                   onGoBack={() => { if (dock.active) void window.electronAPI.browserPane.goBack(dock.active).catch(tellRefusal) }}
                   onGoForward={() => { if (dock.active) void window.electronAPI.browserPane.goForward(dock.active).catch(tellRefusal) }}
                   onReload={() => { if (dock.active) void window.electronAPI.browserPane.reload(dock.active).catch(tellRefusal) }}

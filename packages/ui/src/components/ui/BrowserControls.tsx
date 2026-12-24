@@ -49,8 +49,8 @@ export interface BrowserControlsProps {
   canGoBack?: boolean
   /** Enable forward button */
   canGoForward?: boolean
-  /** Called when user submits a URL */
-  onNavigate?: (url: string) => void
+  /** Called when user submits a URL. A promise of false says that it was refused: the box then keeps what was typed */
+  onNavigate?: (url: string) => void | Promise<boolean>
   /** Back button click */
   onGoBack?: () => void
   /** Forward button click */
@@ -169,22 +169,30 @@ export function BrowserControls({
   const { t } = useTranslation()
   const [localUrl, setLocalUrl] = useState(readableUrl(controlledUrl ?? ''))
   const [isFocused, setIsFocused] = useState(false)
+  /** The address was sent and the page has not changed yet, or it was refused: the box shows what was typed */
+  const [keepsTyped, setKeepsTyped] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => setKeepsTyped(false), [controlledUrl])
 
   // Sync with controlled url when not focused
   useEffect(() => {
-    if (!isFocused && controlledUrl != null) {
+    if (!isFocused && !keepsTyped && controlledUrl != null) {
       setLocalUrl(controlledUrl === 'about:blank' ? '' : readableUrl(controlledUrl))
     }
-  }, [controlledUrl, isFocused])
+  }, [controlledUrl, isFocused, keepsTyped])
 
   const handleSubmit = useCallback(
     (e: React.FormEvent) => {
       e.preventDefault()
       const trimmed = localUrl.trim()
       if (trimmed) {
-        onNavigate?.(trimmed)
+        const asked = onNavigate?.(trimmed)
         inputRef.current?.blur()
+        if (asked) {
+          setKeepsTyped(true)
+          void asked.then(went => { if (went) setKeepsTyped(false) })
+        }
       }
     },
     [localUrl, onNavigate],
@@ -201,6 +209,7 @@ export function BrowserControls({
 
   const handleFocus = useCallback(() => {
     setIsFocused(true)
+    setKeepsTyped(false)
     // Chromium gives a field the focus when its text is selected: not after Enter has already sent the address and left it
     setTimeout(() => { if (document.activeElement === inputRef.current) inputRef.current?.select() }, 0)
   }, [])

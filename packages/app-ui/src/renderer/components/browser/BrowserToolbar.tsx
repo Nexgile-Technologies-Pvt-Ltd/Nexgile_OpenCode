@@ -12,7 +12,8 @@ import type { BrowserInstanceInfo } from '../../../shared/types'
 
 interface BrowserToolbarProps {
   instanceInfo: BrowserInstanceInfo | null
-  onNavigate: (url: string) => void
+  /** False: the address was refused, and stays in the box */
+  onNavigate: (url: string) => void | Promise<boolean>
   onGoBack: () => void
   onGoForward: () => void
   onReload: () => void
