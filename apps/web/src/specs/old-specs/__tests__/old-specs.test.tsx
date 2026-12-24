@@ -148,7 +148,7 @@ describe('the files', () => {
   test('"Mark as replaced" is for who may say so, once the file was compared, and only while it is not marked', () => {
     const compared = { verdict: 'agrees', comparedAt: T0, mayMark: true } as const
     expect(row(file(1, compared))).toContain('data-old-specs-replace')
-    expect(row(file(1, compared))).toContain('aria-label="Mark old-1.docx as replaced"')
+    expect(row(file(1, compared))).toContain('aria-label="Mark as replaced: old-1.docx"')
     expect(row(file(1, { ...compared, mayMark: false }))).not.toContain('data-old-specs-replace')
     expect(row(file(1, { ...compared, comparedAt: null, verdict: 'waiting' }))).not.toContain('data-old-specs-replace')
     const marked = row(file(1, { ...compared, replaced: true }))

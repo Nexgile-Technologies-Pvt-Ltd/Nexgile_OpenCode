@@ -83,7 +83,7 @@ describe('the line of a source', () => {
   })
 
   test('the button names the source for who hears it, and a name is text', () => {
-    expect(line(source())).toContain('aria-label="Copy the files from Team site again"')
+    expect(line(source())).toContain('aria-label="Copy the files again from Team site"')
     expect(line(source({ name: SCRIPT }))).not.toContain('<script>')
   })
 
@@ -132,13 +132,13 @@ describe('a file that is not here', () => {
     expect(html).toContain(`href="${URL}"`)
     expect(html).toContain('target="_blank"')
     expect(html).toMatch(/rel="[^"]*noopener[^"]*noreferrer/)
-    expect(html).toContain('aria-label="Open Rules.pdf in SharePoint, in a new tab"')
+    expect(html).toContain('aria-label="Open in SharePoint: Rules.pdf, in a new tab"')
   })
 
   test('one attached to an email leads to the email', () => {
     const attached = file({ source: null, attachedTo: { id: 'e', name: 'Offer.eml' } as never })
     expect(textOf(open(attached))).toBe('Open the email it is in')
-    expect(open(attached)).toContain('aria-label="Open Offer.eml, the email that Rules.pdf is attached to, in a new tab"')
+    expect(open(attached)).toContain('aria-label="Open the email it is in: Offer.eml, with Rules.pdf attached, in a new tab"')
     expect(textOf(open(file({ source: null, attachedTo: { id: 'e', name: 'Offer.eml' } as never, atSource: { url: null } })))).toBe('The file is in the email Offer.eml, at its source.')
   })
 

@@ -95,7 +95,7 @@ describe('the board', () => {
   })
 
   test('each card has its two buttons with the requirement in their names; a reader has none', () => {
-    expect(card(html, '1')).toContain('aria-label="Move Requirement 1 to…"')
+    expect(card(html, '1')).toContain('aria-label="Move to… Requirement 1"')
     expect(card(html, '1')).toContain('aria-label="Change Requirement 1"')
     const read = columnsHtml(b, false)
     expect(read).not.toContain('data-scope-move=')

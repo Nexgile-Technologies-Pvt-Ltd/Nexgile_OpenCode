@@ -29,7 +29,7 @@ describe('the page', () => {
     expect(text).toContain('the right User.Read.All')
     expect(text).toContain("1 file: We can't tell who has access at the source.")
     expect(html).toContain('href="/o/acme%20dev/specs/SHOP/knowledge#sources" class')
-    expect(html).toContain('aria-label="Change who can read the files of Handbook"')
+    expect(html).toContain('aria-label="Change who can read them: files of Handbook"')
     // each button says which files it shows, and nothing is read before somebody asks
     expect([...html.matchAll(/aria-expanded="false"[^>]*aria-label="([^"]+)"/g)].map((m) => m[1])).toEqual([
       'Show these files of Handbook: Shared only by a link that anyone can use. That is no list of people.', 'Show these files of Handbook: Shared with the whole company, and we are not told who that is.', 'Show these files of Handbook: We can&#x27;t tell who has access at the source.',

@@ -80,7 +80,7 @@ test('an Admin deletes a file for legal reasons and sees which document still qu
     await expect(admin.locator('[data-knowledge-erase]')).toHaveCount(0)
     await file(admin, FILE).getByRole('button', { name: `Delete ${FILE}` }).click()
     const open = admin.locator('[data-knowledge-erase]')
-    await expect(open).toHaveAccessibleName(`Delete ${FILE} for legal reasons…`)
+    await expect(open).toHaveAccessibleName(`Delete for legal reasons… ${FILE}`)
     await fits320(admin)
     await open.focus()
     await admin.keyboard.press('Enter')

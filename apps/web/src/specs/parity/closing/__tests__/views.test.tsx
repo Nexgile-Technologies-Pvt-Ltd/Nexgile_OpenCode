@@ -37,7 +37,7 @@ describe('the points', () => {
   test('the second person is asked, never the one who gave the proof', () => {
     const waits = points([point({ proof: proof({ by: OTHER }) })])
     expect(waits).toContain('data-closing-confirm')
-    expect(waits).toContain('aria-label="I checked Invoices"')
+    expect(waits).toContain('aria-label="I checked it: Invoices"')
     expect(textOf(waits)).toContain('Waits for a second person')
     expect(points([point({ proof: proof({ by: ME }) })])).not.toContain('data-closing-confirm')
     const done = points([point({ proof: proof({ by: ME }), second: { by: OTHER, at: AT }, done: true })])

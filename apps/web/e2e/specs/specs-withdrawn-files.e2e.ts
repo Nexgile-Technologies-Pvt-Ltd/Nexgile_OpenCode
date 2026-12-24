@@ -82,7 +82,7 @@ test('marked as withdrawn with a note by keyboard, last in the search, a reader 
 
   await test.step('the form: the first reason has the focus, Escape gives it back, over 500 characters cannot be saved', async () => {
     const open = row(page, OLD).locator('[data-knowledge-withdraw="open"]')
-    await expect(open).toHaveAccessibleName(`Mark ${OLD} as withdrawn`)
+    await expect(open).toHaveAccessibleName(`Mark as withdrawn: ${OLD}`)
     await press(open)
     const form = row(page, OLD).locator('[data-knowledge-withdraw-form]')
     await expect(form.locator('[data-knowledge-withdraw-reason]').first()).toBeFocused()

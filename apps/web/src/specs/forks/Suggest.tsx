@@ -45,7 +45,7 @@ export function Suggest({ detail: d, place, busy, onSuggest, finding, title, can
         <SecondaryButton
           className="w-fit max-w-full"
           disabled={busy}
-          aria-label={finding === null ? undefined : t('specs.forks.suggest.of', { title, name })}
+          aria-label={finding === null ? undefined : `${t('specs.forks.suggest.button', { name })}: ${title}`}
           onClick={once(() => {
             pressed.current = true
             onSuggest(finding)

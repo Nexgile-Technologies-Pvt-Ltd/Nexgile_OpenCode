@@ -91,7 +91,8 @@ describe('a thread in the list', () => {
     expect(textOf(markup)).toContain('2 replies')
     expect(textOf(markup)).toContain('lock the account')
     expect(textOf(markup)).toContain('Ask @Ben Ortiz about this')
-    expect(markup).toContain('aria-label="Open the comment by Ana Silva with 2 replies"')
+    // the button is named by what it shows, so that a screen reader reads the comment too
+    expect(markup).not.toMatch(/<button[^>]*aria-label="[^"]*Ana Silva/)
     expect(view([thread()])).not.toContain('data-comment-unread-dot')
     expect(plainSnippet('x'.repeat(200), 10)).toBe(`${'x'.repeat(9)}…`)
   })

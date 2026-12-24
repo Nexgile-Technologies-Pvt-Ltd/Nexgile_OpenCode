@@ -215,7 +215,7 @@ test('scans plugins and skills before install: clean passes, findings are review
   await expect(agentSwitch).not.toBeChecked()
   await expect(window.getByText('Security review needed', { exact: false })).toBeVisible()
   expect(installedPlugins(profile.configDir)['agent-helper']).toMatchObject({ enabled: false, review: 'pending' })
-  await window.getByRole('button', { name: 'Review the security findings of agent-helper' }).click()
+  await window.getByRole('button', { name: 'Review and turn on agent-helper' }).click()
   await expect(reviewDialog(window)).toContainText('Reads credential files or the system keychain')
   await reviewDialog(window).getByRole('button', { name: 'Turn on anyway' }).click()
   await expect(agentSwitch).toBeChecked()
@@ -266,7 +266,7 @@ test('an organization policy can forbid installing or turning on critical findin
 
   await openPluginsSettings(window)
   await expect(window.getByRole('switch', { name: 'Agent Helper' })).not.toBeChecked()
-  await window.getByRole('button', { name: 'Review the security findings of agent-helper' }).click()
+  await window.getByRole('button', { name: 'Review and turn on agent-helper' }).click()
   const approval = reviewDialog(window)
   await expect(approval).toContainText('Downloads a script and runs it')
   await expect(approval.getByRole('alert')).toContainText('does not allow turning on packages with critical findings')

@@ -423,7 +423,7 @@ describe('the organisation’s page', () => {
     const row = /data-entry-id="answer-time".*?<\/li><li|data-entry-id="answer-time".*/s.exec(html)![0]
     expect(row).toContain('data-entry-hidden="true"')
     expect(textOf(html)).toContain('Last changed by Adam Admin on')
-    expect(html).toContain('aria-label="Show Answer time again"')
+    expect(html).toContain('aria-label="Show again: Answer time"')
     expect(html).toContain('data-entries-add')
   })
 

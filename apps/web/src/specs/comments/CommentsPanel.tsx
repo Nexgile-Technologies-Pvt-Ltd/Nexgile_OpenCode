@@ -66,6 +66,7 @@ export interface CommentsPanelViewProps {
   onFromWord?: (() => void) | undefined
 }
 
+/** One thread of the list. Its button is named by all that it shows: who wrote, that it is unread, the words it is about and the comment. */
 function ThreadItem({ thread, placed, onOpen }: { thread: SpecCommentThread; placed: boolean; onOpen(id: string): void }) {
   const { t } = useTranslation()
   const first = thread.comments[0]
@@ -78,7 +79,6 @@ function ThreadItem({ thread, placed, onOpen }: { thread: SpecCommentThread; pla
         type="button"
         onClick={() => onOpen(thread.id)}
         className="flex w-full flex-col gap-0.5 px-2 py-2 text-left outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-accent"
-        aria-label={replies > 0 ? t('specs.comments.panel.openThreadReplies', { name: author, count: replies }) : t('specs.comments.panel.openThread', { name: author })}
       >
         <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-label-sm">
           {thread.unread && (

@@ -100,7 +100,7 @@ export function FileState({ file, busy, onSet, findFiles }: FileStateProps) {
             type="button"
             className={LINK}
             disabled={busy}
-            aria-label={t('specs.knowledge.state.changeOf', { name: file.name })}
+            aria-label={t('specs.knowledge.actionOf', { action: t(mark || reason || file.replacedBy ? 'specs.knowledge.state.change' : 'specs.knowledge.state.mark'), name: file.name })}
             onClick={() => {
               setError(null)
               setOpen(true)

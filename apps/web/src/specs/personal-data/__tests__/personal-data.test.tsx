@@ -185,7 +185,7 @@ describe("a file's row", () => {
     const versions = [version(2, 'listed'), version(1, 'listed')]
     const html = row({ expanded: true, versions })
     expect(html.match(/data-knowledge-version-delete="\d+"/g)).toEqual(['data-knowledge-version-delete="1"'])
-    expect(html).toContain('aria-label="Delete version 1 of customers.xlsx"')
+    expect(html).toContain('aria-label="Delete this version: 1 of customers.xlsx"')
     expect(textOf(html)).toContain('Holds personal data: 5 email addresses')
     expect(row({ expanded: true, versions, canManage: false })).not.toContain('data-knowledge-version-delete')
     expect(row({ expanded: true, versions: [version(2, null), version(1, 'kept')] })).not.toContain('data-knowledge-version-delete')

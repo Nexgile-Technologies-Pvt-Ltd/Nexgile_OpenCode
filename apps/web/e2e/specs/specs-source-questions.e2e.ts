@@ -186,7 +186,7 @@ test('an owner is named, asked and answers, and the answer becomes a source, by 
   await test.step('one press makes the answer a source: who said it and when, at the requirement', async () => {
     const use = page.locator('[data-comment-use-as-source]')
     await expect(use).toHaveCount(1)
-    await expect(use).toHaveAccessibleName(`Use the answer of ${name} as a source`)
+    await expect(use).toHaveAccessibleName(`Use as source: the answer of ${name}`)
     await expectNoSeriousViolations(page)
     await press(use)
     const taken = page.locator('[data-comment-taken]')

@@ -201,7 +201,7 @@ export function LimitedLists({ lists, mayEdit, onPeople }: { lists: readonly Lim
               </p>
               <p className="min-w-0 wrap-anywhere text-foreground/70"><PeopleNames people={list.people} /></p>
             </div>
-            {mayEdit && <SecondaryButton onClick={() => onPeople(list)} aria-label={t('specs.demands.people.title', { name: list.name })} data-limited-list-people="">{t('specs.demands.people.button')}</SecondaryButton>}
+            {mayEdit && <SecondaryButton onClick={() => onPeople(list)} aria-label={`${t('specs.demands.people.button')}: ${list.name}`} data-limited-list-people="">{t('specs.demands.people.button')}</SecondaryButton>}
           </li>
         ))}
       </ul>

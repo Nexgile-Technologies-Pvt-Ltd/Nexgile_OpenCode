@@ -425,7 +425,7 @@ test('DRD-1: a scan is Ready and says that no text was found; the details open b
   await expect(row(page, 'rate-limits.pdf').locator('[data-knowledge-reading]')).toHaveCount(0)
 
   // the details, by the keyboard alone
-  const toggle = scan.getByRole('button', { name: 'Show what was found in drawings.pdf' })
+  const toggle = scan.getByRole('button', { name: 'Details of what was found in drawings.pdf' })
   await toggle.focus()
   await page.keyboard.press('Enter')
   const details = scan.getByRole('list', { name: 'What was found in drawings.pdf' })
@@ -437,7 +437,7 @@ test('DRD-1: a scan is Ready and says that no text was found; the details open b
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await expectNoSeriousViolations(page)
   await page.setViewportSize({ width: 1280, height: 800 })
-  await scan.getByRole('button', { name: 'Hide what was found in drawings.pdf' }).press('Enter')
+  await scan.getByRole('button', { name: 'Hide details of what was found in drawings.pdf' }).press('Enter')
   await expect(details).toHaveCount(0)
 
   // the note stays after a reload, and a Viewer reads the same words

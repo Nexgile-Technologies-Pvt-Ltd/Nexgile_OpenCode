@@ -158,14 +158,14 @@ describe('the code', () => {
     const text = wordsOf(html)
     for (const part of ['cobol/old/ OLDTAX program cobol/old/OLDTAX.cbl:2 1,200 lines', 'Its file is left out of a run.', 'db/ pkg_tax.round_old procedure db/pkg_tax.pkb:40 12 lines', 'Its file stays in a run, since it also holds other code.', 'Top folder of the repository main', '1 to 3 of 3', 'Probably unused (1)']) expect(text).toContain(part)
     expect(html).toContain('href="https://github.com/octo-org/payroll/blob/c0ffee1/cobol/old/OLDTAX.cbl#L2"')
-    expect(html).toContain('aria-label="Put pkg_tax.round_old back into runs"')
+    expect(html).toContain('aria-label="Put back into runs: pkg_tax.round_old"')
   })
 
   test('is put back only by who may, and only what is probably unused', () => {
     expect(shown({ mayKeep: false })).not.toContain('data-unused-keep')
     for (const view of UNUSED_CODE_VIEWS) expect([view, shown({ view }).includes('data-unused-keep')]).toEqual([view, view === 'probably_unused' || view === 'kept'])
     const kept = shown({ view: 'kept', code: code({ items: [item({ leftOut: false, kept: { by: { id: REPOSITORY, name: 'Eddie Editor' }, at: '2026-07-02T10:00:00.000Z' } })] }) })
-    expect(kept).toContain('aria-label="Leave OLDTAX out of runs again"')
+    expect(kept).toContain('aria-label="Leave out again: OLDTAX"')
     expect(wordsOf(kept)).toContain('Put back by Eddie Editor')
     expect(wordsOf(kept)).not.toContain('Its file is left out')
   })

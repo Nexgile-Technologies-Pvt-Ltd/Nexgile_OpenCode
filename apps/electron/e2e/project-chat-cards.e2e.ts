@@ -196,7 +196,7 @@ test('a 5-thread request shows a Plan card with Waits for; Edit, then Start (THR
 
   // Edit: take Lint off the plan, then Done editing.
   await plan.getByRole('button', { name: 'Edit' }).click()
-  await plan.getByRole('button', { name: 'Take “Lint” off the plan' }).click()
+  await plan.getByRole('button', { name: 'Remove “Lint” from the plan' }).click()
   await plan.getByRole('button', { name: 'Done editing' }).click()
   await expect(plan.locator('[data-plan-key]')).toHaveCount(4)
 

@@ -101,7 +101,7 @@ test('a page header "DRAFT" is shown with its words, confirmed, taken back and r
   })
 
   await test.step('"not a draft" stays said', async () => {
-    await press(row(page, DRAFT).getByRole('button', { name: `Let ${DRAFT} count again` }))
+    await press(row(page, DRAFT).getByRole('button', { name: `Let it count again: ${DRAFT}` }))
     await expect(row(page, DRAFT).locator('[data-knowledge-replaced]')).toHaveCount(0)
     await press(state(page, DRAFT).getByRole('button', { name: 'Not a draft' }))
     await expect(badge(page, DRAFT)).toHaveCount(0)

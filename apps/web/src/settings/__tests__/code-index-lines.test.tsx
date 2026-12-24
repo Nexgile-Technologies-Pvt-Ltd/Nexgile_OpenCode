@@ -127,7 +127,7 @@ describe('the code index lines', () => {
   test('Rebuild index per repository for those who may, while the workspace runs', () => {
     const html = render({ repositories: [repo(1), repo(2)] })
     expect([...html.matchAll(/data-code-index-rebuild="([^"]+)"/g)].map(m => m[1])).toEqual(['acme/app-1', 'acme/app-2'])
-    expect(html).toContain('aria-label="Rebuild the index of acme/app-1"')
+    expect(html).toContain('aria-label="Rebuild index of acme/app-1"')
     expect(render({ manager: false })).not.toContain('data-code-index-rebuild')
     // A rebuild being asked: every button waits
     expect([...render({ repositories: [repo(1), repo(2)], rebuilding: repo(1).repositoryId }).matchAll(/<button[^>]*disabled=""/g)]).toHaveLength(2)

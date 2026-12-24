@@ -34,7 +34,7 @@ describe('asking about a release', () => {
     const five = release({ name: '<b>Five</b>', repositories: [at(1)] })
     const html = render(<AskAboutRelease orgId={uid(1)} release={five} of />)
     expect(textOf(html)).toBe('Ask about this release')
-    expect(html).toContain('aria-label="Ask about &lt;b&gt;Five&lt;/b&gt;"')
+    expect(html).toContain('aria-label="Ask about this release: &lt;b&gt;Five&lt;/b&gt;"')
     expect(render(<AskAboutRelease orgId={uid(1)} release={release()} />)).toBe('')
     expect(textOf(render(<CompareCode orgId={uid(1)} from={five} to={null} />))).toBe('Compare the code')
   })

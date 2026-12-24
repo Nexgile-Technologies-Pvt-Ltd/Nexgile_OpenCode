@@ -75,7 +75,7 @@ test('the days of a file by keyboard, what its text names as a question, the sea
   const field = (form: Locator, name: 'from' | 'to') => form.locator(`[data-knowledge-days-field="${name}"]`)
   await test.step('the form: the first day has the focus, Escape gives it back, an end before the start cannot be saved', async () => {
     const change = row(page, NOW).locator('[data-knowledge-days-change]')
-    await expect(change).toHaveAccessibleName(`Set from when until when ${NOW} is valid`)
+    await expect(change).toHaveAccessibleName(`Set from when until when it is valid: ${NOW}`)
     await press(change)
     const form = row(page, NOW).locator('[data-knowledge-days-form]')
     await expect(field(form, 'from')).toBeFocused()

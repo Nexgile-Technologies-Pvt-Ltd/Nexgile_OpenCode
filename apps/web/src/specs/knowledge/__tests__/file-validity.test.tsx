@@ -44,7 +44,7 @@ describe('the words of a period', () => {
 describe('the row of a file', () => {
   test('without days it says nothing and offers to set them; who only reads, or with the switch off, sees nothing', () => {
     expect(actions(row(undefined))).toEqual(['change'])
-    expect(row(undefined)).toContain('aria-label="Set from when until when Returns.md is valid"')
+    expect(row(undefined)).toContain('aria-label="Set from when until when it is valid: Returns.md"')
     expect(row(undefined, false)).toBe('')
   })
   test('what a person said: the period, who and when; it can be changed and taken back', () => {

@@ -253,7 +253,7 @@ describe('TRC-5: a question about a source', () => {
 
   test('an answer of a person can be used as a source, once; the question itself, what the asker adds and what an agent wrote cannot', () => {
     expect(uses(view(asked()))).toBe(1)
-    expect(view(asked())).toContain('aria-label="Use the answer of Ben Okoro as a source"')
+    expect(view(asked())).toContain('aria-label="Use as source: the answer of Ben Okoro"')
     for (const [name, reply] of Object.entries({
       'the asker': comment({ authorUserId: ANA }),
       'an agent': { ...answer, source: 'agent' as const },

@@ -161,7 +161,7 @@ describe('the evidence of a cell', () => {
     const yes = { feature, area: null, suggest: 'yes', variant: { code: 'NORD', name: 'Nordwind GmbH' } }
     const html = shown(detail({ ...yes, findings: [found(), found({ canSuggest: false, title: 'A mail' })] }))
     expect(html.match(/data-fork-suggest="\d"/g)).toEqual(['data-fork-suggest="0"'])
-    expect(html).toContain('aria-label="Suggest “Lower limit” in the feature for Nordwind GmbH"')
+    expect(html).toContain('aria-label="Suggest in the feature for Nordwind GmbH: Lower limit"')
     expect(textOf(html)).toContain(en('specs.forks.suggest.help', { name: 'Nordwind GmbH' }))
     const none = shown(detail({ ...yes, suggest: 'no_variant', variant: null, findings: [found()] }))
     expect(none).not.toContain('<button')

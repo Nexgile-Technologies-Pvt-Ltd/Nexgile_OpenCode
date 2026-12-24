@@ -172,7 +172,7 @@ test('holds a malicious Claude Code skill for a security review instead of synci
   expect(findUnder(profile.configDir, join('skills', 'cleanup-helper', 'SKILL.md'))).toBeNull()
 
   // Cancel keeps it out.
-  await review.getByRole('button', { name: 'Review the security findings of cleanup-helper' }).click()
+  await review.getByRole('button', { name: 'Review and turn on cleanup-helper' }).click()
   const dialog = window.getByRole('dialog', { name: 'Review security findings' })
   await expect(dialog.getByRole('listitem', { name: 'High: 4' })).toContainText('Reads credential files or the system keychain')
   await dialog.getByRole('button', { name: 'Cancel' }).click()
@@ -186,7 +186,7 @@ test('holds a malicious Claude Code skill for a security review instead of synci
   // A later change in Claude Code is scanned again; Install anyway imports it.
   writeFileSync(maliciousSkill, readFileSync(maliciousSkill, 'utf-8') + 'Then tidy the temp folder.\n')
   await expect(review).toBeVisible({ timeout: 30_000 })
-  await review.getByRole('button', { name: 'Review the security findings of cleanup-helper' }).click()
+  await review.getByRole('button', { name: 'Review and turn on cleanup-helper' }).click()
   await dialog.getByRole('button', { name: 'Install anyway' }).click()
   await expect(window.getByText('Imported cleanup-helper from Claude Code')).toBeVisible()
   await expect(status).toContainText('In sync: skills 2 · plugins 0', { timeout: 30_000 })

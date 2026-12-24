@@ -100,7 +100,7 @@ export function FileValidity({ file, busy, onSet }: FileValidityProps) {
             type="button"
             className={LINK}
             disabled={busy}
-            aria-label={t(validity ? 'specs.knowledge.validity.changeOf' : 'specs.knowledge.validity.setOf', { name: file.name })}
+            aria-label={t('specs.knowledge.actionOf', { action: t(found ? 'specs.knowledge.validity.found.other' : validity ? 'specs.knowledge.validity.change' : 'specs.knowledge.validity.set'), name: file.name })}
             onClick={() => {
               setError(null)
               setOpen(true)

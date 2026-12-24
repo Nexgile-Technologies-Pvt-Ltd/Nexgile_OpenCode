@@ -83,7 +83,7 @@ export function FileTrust({ file, busy, locale, isAdmin, onSet }: FileTrustProps
           </span>
         )}
         {change && !form.open && (
-          <button ref={form.button} type="button" className={LINK} disabled={busy} aria-label={t('specs.knowledge.trust.changeOf', { name: file.name })} onClick={form.ask} data-knowledge-trust-change="">
+          <button ref={form.button} type="button" className={LINK} disabled={busy} aria-label={why ? t('specs.knowledge.trust.changeOf', { name: file.name }) : t('specs.knowledge.actionOf', { action: t('specs.knowledge.trust.set'), name: file.name })} onClick={form.ask} data-knowledge-trust-change="">
             {t(why ? 'specs.knowledge.trust.change' : 'specs.knowledge.trust.set')}
           </button>
         )}

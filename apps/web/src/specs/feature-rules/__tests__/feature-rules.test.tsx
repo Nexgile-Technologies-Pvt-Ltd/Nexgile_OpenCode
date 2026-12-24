@@ -246,7 +246,7 @@ describe('the Rules tab', () => {
     expect(html).toContain('href="/s/raise-the-limit"')
     // a way back to its line, for the marked rule only
     expect(html.match(/data-rule-show=/g)).toHaveLength(1)
-    expect(html).toContain('aria-label="Show REQ-PAY-001 The system shall take cards up to 100 euros. in the text"')
+    expect(html).toContain('aria-label="Show in the text: REQ-PAY-001 The system shall take cards up to 100 euros."')
     for (const label of ['All rules (5)', 'What is live today (4)', 'Changing (1)', 'Retired (1)']) expect(text).toContain(label)
   })
 

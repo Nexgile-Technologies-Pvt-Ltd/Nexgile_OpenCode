@@ -237,7 +237,7 @@ describe('the tables that the code reads like settings', () => {
   test('each with why, where it is made and read, the query, and what the query leaves out', () => {
     const html = result(candidates())
     for (const part of ['1 of 30 tables looks like settings.', 'shop.T_LIMITS', 'The code reads it and never changes it.', 'Its name is that of settings.', 'Made in db/tables.sql:12', 'Read by 2 pieces of code:', 'CHECK_ORDER (db/orders.pkb:40)', 'FROM shop.T_LIMITS;', 'Left out of the query because of its name, it may be personal or secret: CHANGED_BY.', 'As of commit c0ffee1.']) expect(textOf(html)).toContain(part)
-    expect(html).toContain('aria-label="Import shop.T_LIMITS"')
+    expect(html).toContain('aria-label="Import this table: shop.T_LIMITS"')
     expect(html).toContain('aria-label="Copy the query for shop.T_LIMITS"')
     for (const reason of CONFIG_CANDIDATE_REASONS) expect(textOf(result(candidates({ items: [candidate({ why: [reason] })] })))).toMatch(/The code reads it|Its name|Its columns/)
   })

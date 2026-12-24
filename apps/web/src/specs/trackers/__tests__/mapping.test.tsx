@@ -194,7 +194,7 @@ describe('Import with the agent', () => {
   test('for people who may create work items, once tickets are copied', () => {
     expect((Object.keys(ALLOWED) as SpecsRole[]).filter((role) => button(role) !== '').sort()).toEqual((Object.keys(ALLOWED) as SpecsRole[]).filter((role) => ALLOWED[role].includes('workItem.write')).sort())
     expect(button('viewer')).toBe('')
-    expect(button('editor')).toContain('aria-label="Import the tickets of Shop with the agent"')
+    expect(button('editor')).toContain('aria-label="Import with the agent: the tickets of Shop"')
     expect([canImport({ tickets: 0 }), button('editor', 0)]).toEqual([false, ''])
   })
 })

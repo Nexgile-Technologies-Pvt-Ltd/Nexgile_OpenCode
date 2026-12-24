@@ -125,7 +125,7 @@ describe('the jobs in their order', () => {
     const html = table(jobs, { chains })
     for (const part of ['Longest way: A, B, …, 30 min. 1 of them has no duration.', 'Longest way: C, D.']) expect(wordsOf(html)).toContain(part)
     expect(wordsOf(html)).not.toContain('Ask the agent')
-    expect([...table(jobs, { chains, onAskAgent: noop }).matchAll(/aria-label="(Ask the agent[^"]*)"/g)].map((m) => m[1])).toEqual(['Ask the agent for the rules of chain 1', 'Ask the agent for the rules of chain 2'])
+    expect([...table(jobs, { chains, onAskAgent: noop }).matchAll(/aria-label="(Ask the agent[^"]*)"/g)].map((m) => m[1])).toEqual(['Ask the agent for its rules: chain 1', 'Ask the agent for its rules: chain 2'])
   })
 })
 

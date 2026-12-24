@@ -136,7 +136,7 @@ describe('on the rows and in the search', () => {
   test('a replaced file names the one that counts; people who may change it let it count again', () => {
     const line = (canManage: boolean) => render(<ReplacedLine file={{ name: 'Policy a.docx', replacedBy: by('c') }} canManage={canManage} busy={false} onCountAgain={none} />)
     expect(textOf(line(true))).toBe('Replaced by Policy c.docx Let it count again')
-    expect(line(true)).toContain('aria-label="Let Policy a.docx count again"')
+    expect(line(true)).toContain('aria-label="Let it count again: Policy a.docx"')
     expect(textOf(line(false))).toBe('Replaced by Policy c.docx')
     expect(render(<ReplacedLine file={{ name: 'Policy a.docx', replacedBy: null }} canManage busy={false} onCountAgain={none} />)).toBe('')
   })

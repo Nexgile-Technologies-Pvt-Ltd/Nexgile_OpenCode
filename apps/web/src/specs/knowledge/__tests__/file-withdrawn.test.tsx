@@ -36,7 +36,7 @@ describe('the row of a file', () => {
   })
 
   test('an uploaded file: a person marks it, and takes that back; the note is text, with who wrote it', () => {
-    expect(row({})).toContain('aria-label="Mark Refunds.md as withdrawn"')
+    expect(row({})).toContain('aria-label="Mark as withdrawn: Refunds.md"')
     const markup = row({ withdrawn: gone({ reason: 'no_longer_applies', note: '<b>See the new one</b>', byName: 'Ana Editor' }) })
     for (const part of ['It no longer applies.', 'Marked by Ana Editor.', 'It counts again']) expect(textOf(markup)).toContain(part)
     expect(markup).toContain('&lt;b&gt;See the new one&lt;/b&gt;')

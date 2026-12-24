@@ -40,7 +40,7 @@ export function FileOwner({ file, client, orgId, busy, onSet }: FileOwnerProps) 
           {by && <span className="min-w-0 break-words text-foreground/70" data-knowledge-owner-by="">{t(by.key, by.values)}</span>}
         </p>
         {onSet && !open && owner.by === 'person' && (
-          <button type="button" className={LINK} disabled={busy} aria-label={t('specs.knowledge.owner.undoOf', { name: file.name })} onClick={() => void save({ owner: null })} data-knowledge-owner-undo="">
+          <button type="button" className={LINK} disabled={busy} aria-label={t('specs.knowledge.actionOf', { action: owner.sourceName ? t('specs.knowledge.owner.undoTo', { name: owner.sourceName }) : t('specs.knowledge.owner.undo'), name: file.name })} onClick={() => void save({ owner: null })} data-knowledge-owner-undo="">
             {owner.sourceName ? t('specs.knowledge.owner.undoTo', { name: owner.sourceName }) : t('specs.knowledge.owner.undo')}
           </button>
         )}

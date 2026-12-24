@@ -194,7 +194,7 @@ describe('the create dialog', () => {
     expect(labelled(html)).toEqual({ unlabelled: [], dangling: [] })
     expect(html).toMatch(/aria-invalid="true"[^>]*data-case-title-input=""/)
     expect(textOf(html)).toContain(en('specs.tests.errors.required'))
-    expect(html).toContain('aria-label="Move step 1 up"')
+    expect(html).toContain('aria-label="Move up step 1"')
     expect(html).toContain('data-step-add=""')
   })
 })

@@ -231,7 +231,7 @@ describe('what projects ask for', () => {
     expect(textOf(html)).toContain('Library · Read through Group (contoso.example)')
     expect(textOf(html)).toContain('Library · Read through Group (fabrikam.example)')
     expect(html).not.toContain('<img')
-    expect(html).toContain('Share the source with Shop')
+    expect(html).toContain('Share it with Shop')
   })
 
   test('without one the way to one is said, and the question can still be put aside', () => {

@@ -51,7 +51,7 @@ export function FileLabels({ file, busy, locale, load, onSet }: FileLabelsProps)
         {labels?.labels.every((l) => l.from === 'attached_to') && <span className="text-foreground/70">{t('specs.knowledge.labels.fromParent')}</span>}
         {labels?.set && <span className="text-foreground/70">{t('specs.knowledge.labels.setBy', { name: labels.set.personName ?? t('specs.knowledge.someone'), date: formatDate(labels.set.at, { locale }) })}</span>}
         {load && onSet && !open && (
-          <button ref={button} type="button" className={LINK} disabled={busy} aria-label={t('specs.knowledge.labels.setOf', { name: file.name })} onClick={() => setOpen(true)} data-knowledge-file-label-change="">
+          <button ref={button} type="button" className={LINK} disabled={busy} aria-label={labels ? t('specs.knowledge.labels.changeOnFile', { name: file.name }) : t('specs.knowledge.actionOf', { action: t('specs.knowledge.labels.set'), name: file.name })} onClick={() => setOpen(true)} data-knowledge-file-label-change="">
             {t(labels ? 'specs.knowledge.labels.change' : 'specs.knowledge.labels.set')}
           </button>
         )}

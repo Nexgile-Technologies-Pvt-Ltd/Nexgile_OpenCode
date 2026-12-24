@@ -211,7 +211,7 @@ test('a repository with more files than there is room for: the numbers, the prop
   const cardOf = (fullName: string) => card(page).locator(`[data-code-areas-of="${fullName}"]`)
   await openShown(page, team, settings(team), cardOf(small.fullName))
   await expect(card(page).locator('[data-code-area]')).toHaveCount(0)
-  await cardOf(small.fullName).getByRole('button', { name: `Show the folders of ${small.fullName} to index first` }).click()
+  await cardOf(small.fullName).getByRole('button', { name: `Show folders of ${small.fullName} to index first` }).click()
   await expect(cardOf(small.fullName).locator('[data-code-areas-index]')).toHaveText(/^This repository has \d+ files? of code\. There is room for (all of them|it), so no folder has to come first\.$/)
   await expect(cardOf(small.fullName).locator('[data-code-areas-form]')).toHaveCount(0)
 
@@ -220,7 +220,7 @@ test('a repository with more files than there is room for: the numbers, the prop
   try {
     await expect.poll(async () => (await client.call('specs.codeAreas.get', { params: { ...params, repositoryId: connected.id } })).enabled, { timeout: 30_000 }).toBe(false)
     await reloadShown(page, team, cardOf(repo.fullName))
-    await cardOf(repo.fullName).getByRole('button', { name: `Show the folders of ${repo.fullName} to index first` }).click()
+    await cardOf(repo.fullName).getByRole('button', { name: `Show folders of ${repo.fullName} to index first` }).click()
     await expect(row(page, billing)).toBeVisible()
     await expect(card(page)).toContainText('Choosing the folders to index first is turned off for now. The list is kept.')
     await expect(card(page).locator('[data-code-areas-form], [data-code-area-remove], [data-code-areas-proposed]')).toHaveCount(0)

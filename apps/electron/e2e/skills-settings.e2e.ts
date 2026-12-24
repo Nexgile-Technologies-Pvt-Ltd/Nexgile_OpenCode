@@ -108,11 +108,11 @@ test('Settings → Skills: Name only, Slash only, Problems with Open file at the
   const problem = dialog.locator('[data-skill-problem="broken-skill"]')
   await expect(problem).toContainText('broken-skill — not loaded: its front matter is not valid YAML')
   await expect(problem).toContainText('line 4')
-  await expect(problem.getByRole('button', { name: 'Open SKILL.md at line 4' })).toBeVisible()
+  await expect(problem.getByRole('button', { name: 'Open file SKILL.md at line 4' })).toBeVisible()
   const folderProblem = dialog.locator('[data-skill-problem="folder-skill"]')
   await expect(folderProblem).toContainText('its SKILL.md is a folder, not a file')
   await expect(folderProblem.getByRole('button', { name: /^Open/ })).toHaveCount(0)
-  await folderProblem.getByRole('button', { name: 'Show SKILL.md in the file manager' }).click()
+  await folderProblem.getByRole('button', { name: 'Show folder of SKILL.md' }).click()
   await expect.poll(() => app.evaluate(() => (globalThis as { __shownInFolder?: string[] }).__shownInFolder ?? []))
     .toEqual([join(skillsDir, 'folder-skill', 'SKILL.md')])
 
@@ -136,7 +136,7 @@ test('Settings → Skills: Name only, Slash only, Problems with Open file at the
 
   // Open file: the editor opens SKILL.md (the Settings dialog closes)
   await problem.scrollIntoViewIfNeeded()
-  await problem.getByRole('button', { name: 'Open SKILL.md at line 4' }).click()
+  await problem.getByRole('button', { name: 'Open file SKILL.md at line 4' }).click()
   await expect(dialog).toBeHidden()
   await expect(window.getByRole('tab', { name: /SKILL\.md/ }).first()).toBeVisible({ timeout: 15_000 })
   await window.waitForTimeout(500)

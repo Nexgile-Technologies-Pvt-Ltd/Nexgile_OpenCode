@@ -132,7 +132,7 @@ describe("a file's labels on its row", () => {
   test('the names, what they let happen, and who gave one', () => {
     const html = row({ name: 'pay.md', labels: labels({ labels: [{ id: 'id-b', name: 'Board', from: 'person' }, { id: 'id-a', name: 'Secret', from: 'source' }], set: { personName: null, at: '2026-12-03T11:00:00.000Z' } } as never) })
     expect(textOf(html)).toBe('Board Secret Not for AI: people can find and read it, and the agent does not get it. Given by Someone on Dec 3, 2026. Change')
-    expect(html).toContain('aria-label="Give pay.md a confidentiality label"')
+    expect(html).toContain('aria-label="Change the confidentiality label of pay.md"')
     expect(givenLabel(labels({ labels: [{ id: 'id-b', name: 'Board', from: 'person' }] } as never))).toBe('id-b')
     expect([givenLabel(labels()), givenLabel(undefined)]).toEqual([null, null])
   })
