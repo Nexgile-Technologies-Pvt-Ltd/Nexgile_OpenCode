@@ -95,6 +95,10 @@ The page reconnects by itself and says what is going on:
 - **Stopped**: somebody pressed **Stop** on the workspace, or it was stopped for a reason such as a limit of the plan.
   The page says so and offers **Start**. It does not start the workspace by itself, so an open tab does not undo a Stop,
   and it goes on as soon as somebody starts the workspace.
+- **The workspace crashed**: it starts again by itself within seconds, at most three times in ten minutes; after that the
+  page says that it kept stopping, and offers **Try again**. An answer that was being written is not finished then: the chat
+  says so under it, and the project chat says that the coordinator could not answer and offers **Retry**. Threads are
+  resumed by themselves.
 - **Signed out**: if you signed out in another tab, or your session ended, the page goes to sign-in and back here after.
 
 A part of the app that is fetched when you first open it (the editor, the terminal, a PDF, a settings page) may not arrive: the

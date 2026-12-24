@@ -6,8 +6,8 @@
  * got to, and the model learns it with the person's next message. Without this the chat just ended after the last
  * command, as if the agent had nothing more to say.
  *
- * Threads and their coordinators have their own words for it and go on by themselves (`threads/`), and nobody reads a
- * hidden session, so neither gets the note.
+ * Threads and their coordinators have their own words for it (`threads/`: a thread is resumed, the project chat says that
+ * the coordinator was cut off and offers Retry), and nobody reads a hidden session, so neither gets the note.
  */
 import { isSandboxForced } from '@nexgile/shared/sandbox/settings'
 import { generateMessageId } from '@nexgile/shared/protocol'
@@ -38,12 +38,17 @@ function processRuns(pid: number): boolean {
   }
 }
 
+/** Whether what a stored process id ran has ended with it, asked by a process that does not run it itself. */
+export function processIsGone(pid: number, runs: (pid: number) => boolean = processRuns): boolean {
+  // A cloud runner's process has the same id after every start, so its own id says nothing
+  return pid === process.pid || !runs(pid)
+}
+
 /** Whether the stored turn was cut off: this process does not run it, and no other one can. */
 export function turnWasCutOff(managed: Pick<ManagedSession, 'turnInFlight' | 'isProcessing'>, runs: (pid: number) => boolean = processRuns): boolean {
   const turn = managed.turnInFlight
   if (!turn || managed.isProcessing) return false
-  // A cloud runner's process has the same id after every start, so its own id says nothing about the turn
-  return turn.pid === process.pid || !runs(turn.pid)
+  return processIsGone(turn.pid, runs)
 }
 
 /**

@@ -58,6 +58,7 @@ import {
   threadReportEventText,
   type ThreadRecord,
   type ThreadReport,
+  type ThreadsIndex,
 } from '@nexgile/shared/threads'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { isReactableEntry, setCoordinatorChatReaction, toggleChatReaction } from '@nexgile/shared/threads/chat-reactions'
@@ -108,6 +109,9 @@ import {
   type SetupOutcome,
 } from '@nexgile/shared/threads/setup'
 import type { SetupItem } from '@nexgile/shared/threads/types'
+import { isSandboxForced } from '@nexgile/shared/sandbox/settings'
+import { translated } from '../sessions/session-manager/project-usage'
+import { processIsGone } from '../sessions/session-manager/unfinished-turn'
 import type {
   AskPersonToolInput,
   RecommendSetupToolInput,
@@ -155,7 +159,6 @@ import { hiddenStatusBoardId, shownStatusBoard } from './status-board-id'
 import { coordinatorTurnArtifacts } from './coordinator-artifacts'
 import { newWorkRefusal } from '@nexgile/shared/utils/new-work-guard'
 import { OWNER_SETTINGS_REFUSAL } from '@nexgile/shared/agent/owner-settings-guard'
-import { isSandboxForced } from '@nexgile/shared/sandbox/settings'
 import { isWorkspaceOwner } from '../handlers/message-author'
 
 /** THR-20: a thread the Daily cap refused to start: a scheduled run is skipped with the reason, not failed. */
@@ -309,6 +312,8 @@ export class ProjectCoordinator {
   private readonly current = new Map<string, CurrentTurn>()
   /** THR-09: what a failed turn carried, per project, for **Retry**. */
   private readonly failed = new Map<string, CoordinatorWakeEvent[]>()
+  /** The projects whose messages an earlier process left unanswered were looked for already. */
+  private readonly takenUp = new Set<string>()
 
   constructor(
     private readonly host: CoordinatorHost,
@@ -536,6 +541,7 @@ export class ProjectCoordinator {
       if (left.length > 0) this.pending.set(key, left)
       else this.pending.delete(key)
     }
+    this.noteOwed(key, project)
     const turn = this.current.get(key)
     if (turn?.events.some(e => e.kind === 'person' && e.entry.id === entryId)) {
       turn.deleted.add(entryId)
@@ -562,7 +568,7 @@ export class ProjectCoordinator {
       ? carried.flatMap((e): CoordinatorWakeEvent[] => (e.kind !== 'person' ? [e] : alive.has(e.entry.id) ? [{ kind: 'person', entry: alive.get(e.entry.id)! }] : []))
       : unansweredMessages(chat).map(entry => ({ kind: 'person' as const, entry }))
     if (events.length === 0) throw new Error('The coordinator has nothing left to answer: send a message to go on.')
-    for (const event of events) this.enqueue(workspaceId, project, event)
+    this.enqueue(workspaceId, project, ...events)
   }
 
   /**
@@ -730,7 +736,73 @@ export class ProjectCoordinator {
   /** THR-24 (Threads: Resume): the coordinator goes on with what waited for it. */
   resume(workspaceId: string, projectIdOrSlug: string): void {
     const project = this.resolve(workspaceId, projectIdOrSlug)
+    this.takeUpOwed(workspaceId, project)
     this.run(workspaceId, project)
+  }
+
+  /**
+   * Writes down which of the person's messages the coordinator still owes an answer: those of the turn that runs and
+   * those that wait for one. What waits is only in memory, so a start after the app or the cloud workspace stopped
+   * reads it here (`takeUpOwed`).
+   */
+  private noteOwed(key: string, project: LoadedProject): void {
+    const { workspaceRootPath: root, config } = project
+    const turn = this.current.get(key)
+    const ids = (events: readonly CoordinatorWakeEvent[] | undefined) => (events ?? []).flatMap(e => (e.kind === 'person' && !turn?.deleted.has(e.entry.id) ? [e.entry.id] : []))
+    const messages = [...new Set([...ids(turn?.events), ...ids(this.pending.get(key))])]
+    try {
+      const before = readThreadsIndex(root, config.slug).coordinatorOwes
+      const next = messages.length > 0 ? { messages, ...(turn ? { answering: true } : {}), pid: process.pid } : undefined
+      if (JSON.stringify(before) === JSON.stringify(next)) return
+      updateThreadsIndex(root, config.slug, index => { index.coordinatorOwes = next })
+    } catch (error) {
+      this.host.log?.warn(`[threads] ${config.slug}: could not note what the coordinator still has to answer: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  /**
+   * After a start: the person's messages the process before left without an answer. Those a turn was answering when the
+   * app or the cloud workspace stopped stay where they are, and the chat says so with **Retry** (a turn that brought
+   * the workspace down must not start by itself again). Those that only waited, in a paused or archived project, wait
+   * again and are answered after Resume. Without this the chat ended with the person's message, as if it was answered.
+   */
+  private takeUpOwed(workspaceId: string, project: LoadedProject): void {
+    const { workspaceRootPath: root, config } = project
+    const key = `${workspaceId}:${config.id}`
+    if (this.takenUp.has(key)) return
+    let owed: ThreadsIndex['coordinatorOwes']
+    try {
+      owed = readThreadsIndex(root, config.slug).coordinatorOwes
+    } catch {
+      return
+    }
+    // Another process that still runs answers them
+    if (owed && owed.pid !== process.pid && !processIsGone(owed.pid)) return
+    this.takenUp.add(key)
+    if (!owed) return
+    const ids = new Set(owed.messages)
+    const events = unansweredMessages(readProjectChat(root, config.slug))
+      .filter(entry => ids.has(entry.id))
+      .map((entry): CoordinatorWakeEvent => ({ kind: 'person', entry }))
+    if (events.length > 0 && owed.answering) {
+      this.host.log?.info(`[threads] coordinator of ${config.slug} was cut off when the process that ran it stopped`)
+      this.failed.set(key, events)
+      const last = events.at(-1)!
+      appendProjectChatEntry(root, config.slug, {
+        id: newThreadsId('msg'),
+        at: new Date().toISOString(),
+        kind: 'event',
+        event: 'coordinator_failed',
+        detail: isSandboxForced()
+          ? translated('threads.chat.coordinatorCutOffCloud', 'the workspace stopped while it was working')
+          : translated('threads.chat.coordinatorCutOff', 'Nexgile stopped while it was working'),
+        ...(last.kind === 'person' ? { replyTo: last.entry.id } : {}),
+      })
+    } else if (events.length > 0) {
+      this.pending.set(key, [...events, ...(this.pending.get(key) ?? [])])
+    }
+    this.noteOwed(key, project)
+    this.host.changed(workspaceId, config.id)
   }
 
   /**
@@ -808,9 +880,11 @@ export class ProjectCoordinator {
 
   private enqueue(workspaceId: string, project: LoadedProject, ...events: CoordinatorWakeEvent[]): void {
     const key = `${workspaceId}:${project.config.id}`
+    this.takeUpOwed(workspaceId, project)
     const queue = this.pending.get(key) ?? []
     queue.push(...events)
     this.pending.set(key, queue)
+    this.noteOwed(key, project)
     this.run(workspaceId, project)
   }
 
@@ -862,6 +936,7 @@ export class ProjectCoordinator {
     const answeredMessage = () => persons.filter(e => !turn.deleted.has(e.entry.id)).at(-1)?.entry.id
     this.current.set(key, turn)
     this.failed.delete(key)
+    this.noteOwed(key, project)
     // THR-09: over 5 minutes on one turn, the chat offers Restart.
     const silentTimer = setTimeout(() => {
       turn.silent = true
@@ -962,6 +1037,7 @@ export class ProjectCoordinator {
     } finally {
       clearTimeout(silentTimer)
       if (this.current.get(key) === turn) this.current.delete(key)
+      this.noteOwed(key, project)
     }
     this.host.changed(workspaceId, config.id)
   }

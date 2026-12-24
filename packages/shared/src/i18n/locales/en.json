@@ -29458,6 +29458,8 @@
   "threads.chat.attachedFiles": "Attached files",
   "threads.chat.commands": "Commands",
   "threads.chat.coordinator": "Coordinator",
+  "threads.chat.coordinatorCutOff": "Nexgile stopped while it was working",
+  "threads.chat.coordinatorCutOffCloud": "the workspace stopped while it was working",
   "threads.chat.coordinatorFailed": "The coordinator could not answer: {{detail}}",
   "threads.chat.coordinatorRestarted": "The coordinator was restarted. Its reply in progress was lost; threads are not affected.",
   "threads.chat.coordinatorRestartedIdle": "The coordinator was restarted. It was writing no reply; threads are not affected.",

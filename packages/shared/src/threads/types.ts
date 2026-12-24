@@ -709,6 +709,12 @@ export const threadsIndexSchema = z.object({
    * stopped, and the project chat takes no message until Resume.
    */
   paused: z.object({ at: isoTime }).optional(),
+  /**
+   * The person's messages the coordinator has not answered yet, by entry id, while it answers them (`answering`) or
+   * they wait for it. A start that still finds them, with the process that held them (`pid`) gone, knows that nobody
+   * answers them any more.
+   */
+  coordinatorOwes: z.object({ messages: z.array(nonEmpty), answering: z.boolean().optional(), pid: z.number().int() }).optional(),
   /** THR-24: the chat this project continues (Continue This Chat as a Project). */
   continuedFrom: z.object({ sessionId: nonEmpty, title: z.string(), at: isoTime }).optional(),
   /**

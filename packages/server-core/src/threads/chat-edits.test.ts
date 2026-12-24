@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createProject, loadProject, loadProjectById } from '@nexgile/shared/projects'
-import { readProjectChat, readThreadsIndex, updateThreads } from '@nexgile/shared/threads'
+import { readProjectChat, readThreadsIndex, updateThreads, updateThreadsIndex } from '@nexgile/shared/threads'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import { PROJECT_SIDE_QUESTION_SYSTEM_PROMPT, SIDE_QUESTIONS_KEEP_MS } from '@nexgile/shared/threads/chat-edits'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
@@ -284,6 +284,70 @@ describe('Retry and Restart (THR-09)', () => {
     second.retry('ws', project.slug)
     await second.idle('ws', project.id)
     expect(sessions.wakes.at(-1)).toContain('Unanswered one')
+  })
+
+  it('a reply cut off when the app or the workspace stopped is said under its message after the start, once, with Retry', async () => {
+    const first = coordinatorWith()
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    first.postMessage('ws', project.slug, 'Hello')
+    await first.idle('ws', project.id)
+    // the process ends in the middle of this turn, with a second message waiting
+    sessions.script = held().script
+    first.postMessage('ws', project.slug, 'Which cache does it use?')
+    const waiting = first.postMessage('ws', project.slug, 'And how large is it?')
+    await Bun.sleep(10)
+    expect(sessions.wakes).toHaveLength(2)
+
+    // the next process: nothing of the first one goes on
+    sessions = new FakeSessions()
+    const second = coordinatorWith()
+    second.resume('ws', project.slug)
+    second.resume('ws', project.slug)
+    const after = readProjectChat(root, project.slug)
+    expect(after.at(-1)).toMatchObject({ kind: 'event', event: 'coordinator_failed', detail: 'Nexgile stopped while it was working', replyTo: waiting.id })
+    expect(after.filter(e => e.kind === 'event')).toHaveLength(1)
+    // a turn that brought the workspace down does not start again by itself
+    expect(sessions.wakes).toHaveLength(0)
+
+    sessions.script = async () => ({ text: 'Redis.' })
+    second.retry('ws', project.slug)
+    await second.idle('ws', project.id)
+    expect(sessions.wakes).toHaveLength(1)
+    expect(sessions.wakes[0]).toContain('Which cache does it use?')
+    expect(sessions.wakes[0]).toContain('And how large is it?')
+    expect(readThreadsIndex(root, project.slug).coordinatorOwes).toBeUndefined()
+
+    // nothing is said after a start that found everything answered, also when the answer was no reply
+    sessions.script = async () => ({ text: 'NO_REPLY' })
+    second.postMessage('ws', project.slug, 'Thanks')
+    await second.idle('ws', project.id)
+    const third = coordinatorWith()
+    const before = readProjectChat(root, project.slug)
+    third.resume('ws', project.slug)
+    expect(readProjectChat(root, project.slug)).toEqual(before)
+  })
+
+  it('a message that waited in a paused project is answered after Resume, also when the workspace was stopped meanwhile', async () => {
+    const first = coordinatorWith()
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    sessions.script = held().script
+    first.postMessage('ws', project.slug, 'Which cache does it use?')
+    await Bun.sleep(10)
+    updateThreadsIndex(root, project.slug, index => { index.paused = { at: new Date().toISOString() } })
+    await first.pause('ws', project.slug)
+    await first.idle('ws', project.id)
+    expect(sessions.wakes).toHaveLength(1)
+
+    const second = coordinatorWith()
+    second.resume('ws', project.slug)
+    expect(sessions.wakes).toHaveLength(1)
+    updateThreadsIndex(root, project.slug, index => { index.paused = undefined })
+    sessions.script = async () => ({ text: 'Redis.' })
+    second.resume('ws', project.slug)
+    await second.idle('ws', project.id)
+    expect(sessions.wakes).toHaveLength(2)
+    expect(sessions.wakes[1]).toContain('Which cache does it use?')
+    expect(readProjectChat(root, project.slug).some(e => e.kind === 'event')).toBe(false)
   })
 
   it('while its request is retried, the project state carries the retry line, until the session goes on', async () => {
