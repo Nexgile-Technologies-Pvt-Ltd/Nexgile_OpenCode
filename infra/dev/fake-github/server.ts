@@ -148,7 +148,7 @@ export interface FakeGitHub {
   /** Removes every fault: the repository faults and those of `fault()`. */
   clearFaults(): void
   /** The payload `POST /_dev/webhooks/:event` sends for an event, or an error naming what is missing. */
-  webhookPayload(event: string, opts?: { repo?: string; installation?: number; branch?: string; before?: string }): unknown
+  webhookPayload(event: string, opts?: { repo?: string; installation?: number; branch?: string; before?: string; number?: number }): unknown
   stop(): Promise<void>
 }
 
@@ -283,7 +283,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     }
   }
 
-  const webhookPayload = (name: string, o: { repo?: string; installation?: number; branch?: string; before?: string } = {}, b: Bases = { api: apiUrl, web: webUrl }): unknown => {
+  const webhookPayload = (name: string, o: { repo?: string; installation?: number; branch?: string; before?: string; number?: number } = {}, b: Bases = { api: apiUrl, web: webUrl }): unknown => {
     const { event, action } = splitEvent(name)
     const sender = fixtures.users[0] ? userJson(fixtures.users[0], b) : botJson(state, b)
     const installationFor = (repo?: string) => {
@@ -327,8 +327,9 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       }
     }
     if (event === 'pull_request') {
-      const pr = [...state.pullsOf(repo.fullName)].sort((x, y) => y.number - x.number)[0]
-      if (!pr) throw new FakeGitHubError(400, `${repo.fullName} has no pull request yet: open one first`)
+      // `number` names one; without it, the newest
+      const pr = [...state.pullsOf(repo.fullName)].filter((x) => o.number === undefined || x.number === o.number).sort((x, y) => y.number - x.number)[0]
+      if (!pr) throw new FakeGitHubError(400, `${repo.fullName} has no pull request ${o.number === undefined ? 'yet' : o.number}: open one first`)
       return { action: action ?? 'opened', number: pr.number, pull_request: pullJson(state, pr, b), repository: repoJson(state, repo, b), sender, ...(installation ? { installation } : {}) }
     }
     if (event === 'ping') return { zen: 'Keep it logically awesome.', hook_id: 1, hook: { type: 'App', id: 1, active: true, events: fixtures.app.events, app_id: fixtures.app.id }, sender }
@@ -548,10 +549,10 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     }
 
     if (method === 'POST' && seg[0] === '_dev' && seg[1] === 'webhooks' && seg.length === 3) {
-      const body = await req.json().catch(() => ({})) as { payload?: unknown; repo?: string; installation?: number; branch?: string; before?: string }
+      const body = await req.json().catch(() => ({})) as { payload?: unknown; repo?: string; installation?: number; branch?: string; before?: string; number?: number }
       let payload: unknown
       try {
-        payload = body.payload ?? webhookPayload(seg[2]!, { repo: body.repo ?? url.searchParams.get('repo') ?? undefined, installation: body.installation, branch: body.branch, before: body.before }, b)
+        payload = body.payload ?? webhookPayload(seg[2]!, { repo: body.repo ?? url.searchParams.get('repo') ?? undefined, installation: body.installation, branch: body.branch, before: body.before, number: body.number }, b)
       } catch (error) {
         if (error instanceof FakeGitHubError) return json({ message: error.message }, error.status)
         throw error

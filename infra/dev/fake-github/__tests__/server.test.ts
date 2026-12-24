@@ -174,6 +174,9 @@ describe('REST', () => {
       for (const n of ['2', '0', '01', 'abc', '1.5']) {
         expect({ n, status: (await fetch(`${own.apiUrl}/repos/acme-dev/hello-world/pulls/${n}`, { headers: { authorization: `token ${t.token}` } })).status }).toEqual({ n, status: 404 })
       }
+      // the event of one pull request: the one `number` names, else the newest
+      expect(own.webhookPayload('pull_request.closed', { number: 1 })).toMatchObject({ action: 'closed', number: 1 })
+      expect(() => own.webhookPayload('pull_request.closed', { number: 99 })).toThrow('acme-dev/hello-world has no pull request 99')
       expect((await fetch(`${own.apiUrl}/repos/acme-dev/hello-world/pulls/1`)).status).toBe(401)
       expect((await fetch(`${own.apiUrl}/repos/acme-dev/no-such-repo/pulls/1`, { headers: { authorization: `token ${t.token}` } })).status).toBe(404)
     } finally {
