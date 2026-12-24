@@ -110,7 +110,8 @@ export interface TreeCell {
 export type TreeTaskLine =
   /** `id` is its number as it is written, with its dot (`1.`, `1.2`). */
   | { type: 'task'; place: number; depth: number; state: TaskState; optional: boolean; id: string | null; inline: TreeInline[] }
-  | { type: 'meta'; place: number; depth: number; key: string; value: string }
+  /** `bullet`: it has a bullet of its own (`- _Requirements: 1.1_`), and otherwise it goes on with the line above it. */
+  | { type: 'meta'; place: number; depth: number; key: string; value: string; bullet: boolean }
   /** `mark` is what stands before it: a bullet, its number as it is written (`3.`), or nothing. */
   | { type: 'line'; place: number; depth: number; mark: string | null; inline: TreeInline[] }
   | { type: 'code'; depth: number; block: TreeBlock }
@@ -269,7 +270,7 @@ class TreeReader {
       open.push(indent)
       if (node.type === N.specCodeBlock) return { type: 'code', depth, block: this.code(node) }
       const place = this.places++
-      if (node.type === N.specMetaLine) return { type: 'meta', place, depth, key: textAttr(node, 'key'), value: textAttr(node, 'value') }
+      if (node.type === N.specMetaLine) return { type: 'meta', place, depth, key: textAttr(node, 'key'), value: textAttr(node, 'value'), bullet: textAttr(node, 'bullet') !== '' }
       if (node.type === N.specListLine) return { type: 'line', place, depth, mark: lineMark(textAttr(node, 'marker')), inline: inlineOf(node) }
       return {
         type: 'task',

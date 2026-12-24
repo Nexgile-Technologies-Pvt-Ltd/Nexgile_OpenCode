@@ -59,6 +59,14 @@ export function bannerStorage({ text, notice, link }: PageBanner): string {
   return `${macro('info', paragraph(`${escaped(text)} ${back}`))}${notice === null ? '' : macro('note', paragraph(`<strong>${escaped(notice)}</strong>`))}`
 }
 
+type TaskLines = Extract<TreeBlock, { type: 'tasks' }>['lines']
+
+/** The number a list of lines starts with, when each line is numbered and each number follows the one before (`3.`, `4.`). */
+function firstNumber(lines: TaskLines): number | null {
+  const numbers = lines.map((l) => (l.type === 'line' && l.mark !== null && /^\d+\.$/.test(l.mark) ? Number.parseInt(l.mark, 10) : Number.NaN))
+  return numbers.every((n, i) => n === numbers[0]! + i) ? numbers[0]! : null
+}
+
 class StorageWriter {
   readonly files = new Map<string, PageFile>()
   private readonly anchors: string[]
@@ -128,25 +136,33 @@ class StorageWriter {
     return `<table><tbody>${rows.map((row) => `<tr>${cells(row)}</tr>`).join('')}</tbody></table>`
   }
 
-  /** Lines indented under others as lists in lists. */
-  private tasks(lines: Extract<TreeBlock, { type: 'tasks' }>['lines']): string {
-    let out = ''
-    let depth = -1
+  /** Lines indented under others as lists in lists, and lines numbered one after another as a numbered list. */
+  private tasks(lines: TaskLines): string {
+    const items: { line: TaskLines[number]; under: TaskLines[number][] }[] = []
+    let top = Number.POSITIVE_INFINITY
     for (const line of lines) {
-      const to = Math.min(line.depth, depth + 1)
-      if (to > depth) out += '<ul>'
-      else out += `</li>${'</ul></li>'.repeat(depth - to)}`
-      depth = to
-      out += `<li>${this.taskLine(line)}`
+      const last = items.at(-1)
+      if (last && line.depth > top) last.under.push(line)
+      else items.push({ line, under: [] })
+      top = Math.min(top, line.depth)
     }
-    return depth < 0 ? '' : `${out}</li>${'</ul></li>'.repeat(depth)}</ul>`
+    if (items.length === 0) return ''
+    const start = firstNumber(items.map((i) => i.line))
+    const inside = items.map(({ line, under }) => {
+      // a line without a bullet of its own goes on with the item above it (`_Quality target: Answer time_`)
+      const own = under.findIndex((l) => !(l.type === 'meta' && !l.bullet))
+      const rest = own < 0 ? under.length : own
+      return `<li>${[line, ...under.slice(0, rest)].map((l) => this.taskLine(l, start !== null)).join('')}${this.tasks(under.slice(rest))}</li>`
+    })
+    return start === null ? `<ul>${inside.join('')}</ul>` : `<ol${start === 1 ? '' : ` start="${start}"`}>${inside.join('')}</ol>`
   }
 
-  private taskLine(line: Extract<TreeBlock, { type: 'tasks' }>['lines'][number]): string {
+  /** `numbered`: its list writes the number. */
+  private taskLine(line: TaskLines[number], numbered = false): string {
     if (line.type === 'code') return this.block(line.block)
     if (line.type === 'meta') return paragraph(`<em>${escaped(`${line.key}: ${line.value}`)}</em>`)
     // a list has its own bullets; a number is what other texts name the line by
-    if (line.type === 'line') return paragraph(`${line.mark !== null && /^\d/.test(line.mark) ? `${line.mark} ` : ''}${this.inline(line.inline)}`)
+    if (line.type === 'line') return paragraph(`${!numbered && line.mark !== null && /^\d/.test(line.mark) ? `${line.mark} ` : ''}${this.inline(line.inline)}`)
     const after = [{ open: '', queued: this.words.taskQueued, doing: this.words.taskDoing, done: '' }[line.state], line.optional ? this.words.taskOptional : ''].filter(Boolean)
     return paragraph(`${line.state === 'done' ? '☒' : '☐'} ${line.id ? `<strong>${escaped(line.id)}</strong> ` : ''}${this.inline(line.inline)}${after.length > 0 ? ` <em>(${escaped(after.join(', '))})</em>` : ''}`)
   }

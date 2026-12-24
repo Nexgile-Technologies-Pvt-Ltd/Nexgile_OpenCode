@@ -59,7 +59,7 @@ const CASES: Record<TreeBlockType, { markdown: string; block: unknown; kind?: 't
       lines: [
         { type: 'task', place: 0, depth: 0, state: 'done', optional: false, id: '1.', inline: [text('Build')] },
         { type: 'line', place: 1, depth: 1, mark: '•', inline: [text('Steps first')] },
-        { type: 'meta', place: 2, depth: 1, key: 'Requirements', value: '1.1' },
+        { type: 'meta', place: 2, depth: 1, key: 'Requirements', value: '1.1', bullet: true },
         { type: 'task', place: 3, depth: 1, state: 'doing', optional: true, id: '1.1', inline: [text('Part')] },
         { type: 'code', depth: 1, block: { type: 'code', place: 4, language: 'ts', text: 'x' } },
         { type: 'task', place: 5, depth: 0, state: 'queued', optional: false, id: null, inline: [text('Later')] },
@@ -88,7 +88,7 @@ describe('documentTree', () => {
   it('a numbered line of a list that is kept line by line has its number (SCP-10)', () => {
     const { doc } = parseSpecMarkdown('3) THE shop SHALL refund it\n   _Variants: DE_', 'requirements')
     expect(documentTree(doc)).toEqual([
-      { type: 'tasks', lines: [{ type: 'line', place: 0, depth: 0, mark: '3)', inline: [text('THE shop SHALL refund it')] }, { type: 'meta', place: 1, depth: 1, key: 'Variants', value: 'DE' }] },
+      { type: 'tasks', lines: [{ type: 'line', place: 0, depth: 0, mark: '3)', inline: [text('THE shop SHALL refund it')] }, { type: 'meta', place: 1, depth: 1, key: 'Variants', value: 'DE', bullet: false }] },
     ])
   })
 
