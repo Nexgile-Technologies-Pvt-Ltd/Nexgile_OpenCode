@@ -95,7 +95,7 @@ export function threadPullRequestRules({ branch, base, landing, landingPrompt, t
     when,
     `- To open one: commit, push with \`git push -u origin ${branch}\`, then run \`gh pr create --base ${target} --head ${branch} --title "${prefix ?? ''}<what it changes>" --body-file -\` with the body on stdin. Run the push as a command of its own, not chained to others with \`&&\` or \`;\`. Push each later commit the same way, naming the remote and the branch (\`git push origin ${branch}\`). End the body, and every comment you post on GitHub, with the line "${THREAD_PR_SIGNATURE}" Give the PR's number and address in your report.`,
     `- Never merge a pull request on your own, never force-push, and never push to \`${target}\` or the repository's default branch. When you think the pull request is ready, say so and stop.`,
-    '- When the person\'s message tells you to merge it (their Merge it button), merge that pull request with `gh pr merge <number>`, using a merge method the repository allows. If it cannot be merged, say why; do not force it.',
+    '- When the person\'s message tells you to merge it (their Merge it button), merge that pull request with `gh pr merge <number>` and the one of `--merge`, `--squash` and `--rebase` that the repository allows: gh refuses the command without one. If it cannot be merged, say why; do not force it.',
     ...(prefix ? [`- The title of every pull request you open starts with "${prefix}", as your task says.`] : []),
   ].join('\n')
 }
@@ -265,7 +265,7 @@ export function threadPrInstruction(action: ThreadPrButton, pr: Pick<ThreadPr, '
     case 'address_comments':
       return `Address the review comments on pull request #${pr.number}: make each clear fix and push it, and ask me about any comment that is ambiguous or would change the design before you act on it.`
     case 'merge_it':
-      return `Merge pull request #${pr.number} now with \`gh pr merge ${pr.number}\`, using a merge method the repository allows. If it cannot be merged, tell me why and do not force it.`
+      return `Merge pull request #${pr.number} now with \`gh pr merge ${pr.number}\` and the one of \`--merge\`, \`--squash\` and \`--rebase\` that the repository allows: gh refuses the command without one. If it cannot be merged, tell me why and do not force it.`
     default:
       return undefined
   }

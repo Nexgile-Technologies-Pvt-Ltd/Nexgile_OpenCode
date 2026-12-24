@@ -62,7 +62,7 @@ different without what only moved. It reads nothing else. It says of each rule t
 | --- | --- |
 | **still right** | Nothing. When its lines are others now, **Name the new lines** makes them the evidence of these rules in one go |
 | **changed** | A suggestion on the words of the rule, with the lines that show it. Once it is accepted these lines are the rule's evidence, in place of the ones that the push changed |
-| **gone** | A suggestion that puts a line in place of the rule, saying since which commit the code does not have it |
+| **gone** | A suggestion that puts a line in place of the rule, saying why the software does not do it any more |
 | **new** | A suggestion with a new rule in its section, with the next id |
 | it cannot tell | The rule is named, and the feature stays open until a person says that the rules are right |
 

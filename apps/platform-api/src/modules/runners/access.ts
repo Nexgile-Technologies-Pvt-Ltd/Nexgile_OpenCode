@@ -69,6 +69,16 @@ export async function workspaceRoleFor(tx: OrgTx, workspaceId: string, userId: s
   return effectiveRole(r.role, r.org_role)
 }
 
+/** Who may answer the agent in a workspace: its owner and its editors, without those who may only view (`effectiveRole`). */
+export async function workspaceWriters(tx: OrgTx, workspaceId: string): Promise<string[]> {
+  const rows = await tx.named('runners.access_writers')<{ user_id: string; role: WorkspaceRole; org_role: OrgRole }>`
+    select a.user_id, a.role, m.role as org_role
+    from workspace_access a join memberships m on m.org_id = a.org_id and m.user_id = a.user_id
+    where a.workspace_id = ${workspaceId} and a.org_id = ${tx.orgId}
+    order by a.user_id`
+  return rows.filter((r) => effectiveRole(r.role, r.org_role) !== 'viewer').map((r) => r.user_id)
+}
+
 /** `workspace.connect` for the owner, editors and viewers of an interactive workspace; `workspace.secret.manage` for the owner. */
 export const workspaceGrantResolver: ResourceGrantResolver = {
   type: 'workspace',

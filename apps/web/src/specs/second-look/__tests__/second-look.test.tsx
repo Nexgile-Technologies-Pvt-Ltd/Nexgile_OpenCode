@@ -94,7 +94,7 @@ describe('what was found', () => {
   })
   test('what was made of a rule: the suggestion with what became of it, the point with its state', () => {
     const waiting = view(done([more({ suggestion: { id: id(5), status: 'pending' }, may: [] })]))
-    expect(waiting).toMatch(/data-look-suggestion="pending"><a[^>]*href="\/o\/acme-dev\/specs\/NEX\/features\/refunds"/)
+    expect(waiting).toMatch(/data-look-suggestion="pending"><a[^>]*href="\/o\/acme-dev\/specs\/NEX\/features\/refunds\?suggestion=[0-9a-f-]{36}"/)
     expect(view(done([more({ suggestion: { id: id(5), status: 'accepted' }, may: [] })]))).not.toMatch(/data-look-suggestion="accepted"><a/)
     const asked = view(done([different({ point: { number: 12, state: 'proposed' }, may: ['suggestion'] })]))
     expect(asked).toMatch(/href="\/o\/acme-dev\/specs\/NEX\/open-points\/OP-12"/)

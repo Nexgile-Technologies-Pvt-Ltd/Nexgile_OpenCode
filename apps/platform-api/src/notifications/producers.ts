@@ -2,9 +2,10 @@
  * The callers of `notify()` that this issue adds to modules already on `main` (PLT-12 step 13), each in the
  * transaction of its event:
  *
- * - `notificationRunnerSink`: PLT-15's runner events `thread.needs_you`, `thread.failed`, `thread.finished`,
- *   `thread.turn_finished`, `thread.coordinator_posted` and `thread.reminder` → everyone with `workspace.connect` on
- *   the workspace (dedupe key `runner-event:<event id>`, so a runner that sends an event twice notifies once);
+ * - `notificationRunnerSink`: PLT-15's runner events `thread.failed`, `thread.finished`, `thread.turn_finished`,
+ *   `thread.coordinator_posted` and `thread.reminder` → everyone with `workspace.connect` on the workspace, and
+ *   `thread.needs_you` → those of them who may answer the agent, its owner and editors (dedupe key
+ *   `runner-event:<event id>`, so a runner that sends an event twice notifies once);
  * - `notifyWorkspaceFailed`: PLT-07's transition to `failed` → the workspace's owner and the organisation's owners and
  *   admins;
  * - `notifyInvitation`: PLT-04's invitation and its resend → an email to the invited address;
@@ -15,6 +16,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { WorkspaceFailureReason } from '@nexgile/platform-client'
 import type { RunnerEventSink } from '../modules/runners/event-sinks.ts'
+import { workspaceWriters } from '../modules/runners/access.ts'
 import type { WorkspaceRow } from '../modules/runners/store.ts'
 import type { NotificationPayload, NotificationType } from './catalogue.ts'
 import type { Notifier, NotifyInput, NotifyResult } from './notify.ts'
@@ -29,7 +31,8 @@ export function notificationRunnerSink(notifier: Notifier): RunnerEventSink {
     await notifier.notify(ctx.tx, {
       type,
       orgId: ctx.orgId,
-      recipients: { resource: { type: 'workspace', id: ctx.workspaceId, orgId: ctx.orgId } },
+      // "The agent is waiting for your answer" is for people who can give one: a viewer is shown the thread, no buttons.
+      recipients: type === 'thread.needs_you' ? await workspaceWriters(ctx.tx, ctx.workspaceId) : { resource: { type: 'workspace', id: ctx.workspaceId, orgId: ctx.orgId } },
       payload: { workspaceId: ctx.workspaceId, projectSlug: event.projectSlug ?? null, threadId: event.threadId ?? null, title: event.title ? event.title.slice(0, 200) : null },
       actorId: event.userId ?? null,
       dedupeKey: `runner-event:${event.id}`,

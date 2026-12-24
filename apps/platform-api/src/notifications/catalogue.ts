@@ -302,7 +302,8 @@ const threadType = (defaults: { inApp: boolean; email: boolean }, batch?: true):
   payload: ThreadNotificationPayload,
   defaults,
   ...(batch ? { batch } : {}),
-  // D11: everyone with workspace.connect on the workspace (its owner, editors and viewers).
+  // D11: everyone with workspace.connect on the workspace (its owner, editors and viewers); `thread.needs_you` is sent
+  // to those of them who may answer (producers.ts).
   resource: { action: 'workspace.connect', of: (p, orgId) => ({ type: 'workspace', id: p.workspaceId, orgId }) },
 })
 

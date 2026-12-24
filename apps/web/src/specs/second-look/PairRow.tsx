@@ -9,7 +9,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
 import { ruleLabel } from '../feature-rules/model'
 import { POINT_STATE_KEYS } from '../open-points/model'
-import { openPointPath } from '../paths'
+import { openPointPath, suggestionHref } from '../paths'
 import { SUGGESTION_WORDS } from '../what-changed/model'
 import { DIFFERENCE_WORDS } from './model'
 
@@ -74,7 +74,7 @@ export function PairRow({ pair, place, busy, onTake }: { pair: SecondLookPair; p
       {both && first.confirmed && <p className={WORDS} data-look-confirmed="">{t('specs.secondLook.row.confirmed')}</p>}
       {suggestion && (
         <p className={WORDS} data-look-suggestion={suggestion.status}>
-          {suggestion.status === 'pending' ? <ShellLink href={place.href} className={LINK}>{t(SUGGESTION_WORDS.pending)}</ShellLink> : t(SUGGESTION_WORDS[suggestion.status])}
+          {suggestion.status === 'pending' ? <ShellLink href={suggestionHref(place.href, suggestion.id)} className={LINK}>{t(SUGGESTION_WORDS.pending)}</ShellLink> : t(SUGGESTION_WORDS[suggestion.status])}
         </p>
       )}
       {point && (

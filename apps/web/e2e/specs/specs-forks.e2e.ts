@@ -220,6 +220,9 @@ test('RPO-15: naming the forks, the table, the evidence, the cost, a feature tha
     // it is decided in the document
     await shown.getByRole('link', { name: en('specs.whatChanged.suggestion.pending') }).click()
     await expect(editor).toHaveURL(new RegExp(`${pathOf(team, '/features/card-payments')}\\?suggestion=${items[0]!.id}$`))
+    // the document opens at it: the Suggestions tab beside its text, not the top of a document with many
+    await expect(editor.locator('[data-side-panel-body="suggestions"]')).toBeVisible()
+    await expect(editor.locator(`[data-suggestion-id="${items[0]!.id}"]`).first()).toBeInViewport()
     await clientOf(team).call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: items[0]!.id } })
     await untilStored(team, documents['card-payments']!, (md) => md.includes('_Variants: not HAFEN_'), 'the mark')
   })

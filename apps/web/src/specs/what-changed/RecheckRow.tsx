@@ -10,6 +10,7 @@ import { nameProps } from '../../shell/display'
 import { ChangedWords, wordings } from '../components/ChangedWords'
 import { ShellLink } from '../components/parts'
 import { shortSha } from '../design-docs/links-model'
+import { suggestionHref } from '../paths'
 import { codeWords, FINDING_WORDS, maySettle, stateKey, SUGGESTION_WORDS } from './model'
 
 export interface RowActions {
@@ -108,7 +109,7 @@ function Finding({ finding, href }: { finding: RecheckFinding; href: string }) {
       {asked.length > 0 && <p className={words} data-recheck-asked={asked.length}>{t('specs.whatChanged.finding.asked', { count: asked.length, names: formatList(asked.map(nameOf), { locale: i18n.language || 'en' }) })}</p>}
       {answered.map((p) => <p key={p.id} className={words} data-recheck-said={p.said}>{t(after === null && p.said === 'new' ? 'specs.whatChanged.said.gone' : SAID_WORDS[p.said], { name: nameOf(p) })}</p>)}
       <p className={words} data-recheck-suggestion={suggestion?.status ?? 'none'}>
-        {!suggestion ? t('specs.whatChanged.suggestion.none') : suggestion.status === 'pending' ? <ShellLink href={href} className="underline underline-offset-2">{t(SUGGESTION_WORDS.pending)}</ShellLink> : t(SUGGESTION_WORDS[suggestion.status])}
+        {!suggestion ? t('specs.whatChanged.suggestion.none') : suggestion.status === 'pending' ? <ShellLink href={suggestionHref(href, suggestion.id)} className="underline underline-offset-2">{t(SUGGESTION_WORDS.pending)}</ShellLink> : t(SUGGESTION_WORDS[suggestion.status])}
       </p>
     </li>
   )

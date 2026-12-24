@@ -52,6 +52,7 @@ import { Outline } from './Outline'
 import { PresenceBar } from './PresenceBar'
 import { createAnnouncer, nextAnnouncement, outlineOf, presentPeople, sectionAt, ANNOUNCE_EVERY_MS, type OutlineEntry, type PresentPerson } from './presence'
 import { eventsProjectOf, useSuggestModeController, type MentionPeopleFrom, type SpecDocumentContext, type SpecEditorMode } from './registries'
+import { useSuggestionOfAddress } from '../suggestions/in-view'
 import { installSuggestionMarks } from '../suggestions/marks-view'
 import { CheckAtCaret } from '../checks/ChecksPanel'
 import { InsertEarsHost } from '../checks/InsertEarsMenu'
@@ -287,6 +288,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   }, [editor, contentReady])
   // a shared document is not checked: the checks read its spec and project (EDT-7)
   useSpecChecks(checkedEditor === editor && !shared ? editor : null, { orgId, projectId, specId, documentId: documentInfo.id, kind: documentInfo.kind, part })
+  // a link that names one of the document's suggestions brings it into view (the sources to check, What changed, the variants)
+  useSuggestionOfAddress(kindIsSource(documentInfo.kind) ? null : editor)
   // TST-1.3: each acceptance criterion's count of Active test cases (the checks place the criteria); not on a shared one
   useCriterionTests(checkedEditor === editor && !outside ? editor : null, { orgId, projectId, specId: specId ?? undefined, orgSlug, projectKey, kind: documentInfo.kind })
   // IMP-3: which rules of a feature an open spec changes; not on a shared one (they name the project's specs)

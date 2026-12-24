@@ -41,7 +41,7 @@ Accepted as recommended: option (a), with exactly the role table above.
 
 ## Consequences
 
-- PLT-07 stores the access list; PLT-08 enforces RUN-10's `minRole` per call; RUN-01 refuses tokens without a valid `role`; notifications about a thread go to its owner, editors and viewers, never to an admin who cannot connect (PLT-12).
+- PLT-07 stores the access list; PLT-08 enforces RUN-10's `minRole` per call; RUN-01 refuses tokens without a valid `role`; notifications about a thread go to its owner, editors and viewers, never to an admin who cannot connect (PLT-12); the one that asks for an answer (`thread.needs_you`) goes to its owner and editors only, because a viewer cannot give one (#1117).
 - RUN-10's table is the only per-channel list of roles; no other issue keeps its own.
 - Per-person AI connections inside one runner are not possible with one config folder; if that is needed later, it needs a new decision and engine changes (plan §3.5).
 

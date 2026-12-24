@@ -36,8 +36,8 @@ an agent said or a credential.
 |---|---|---|---|---|---|---|
 | `invitation.received` | organization | PLT-04 | the invited address | off | on | Mandatory: the email cannot be turned off. The only type sent to an address that is not a member. |
 | `member.joined` | organization | PLT-04 | owners and admins | on | off | Batched. |
-| `thread.needs_you` | agents | PLT-15 | everyone with `workspace.connect` on the workspace | on | on | |
-| `thread.failed` | agents | PLT-15 | the same | on | on | |
+| `thread.needs_you` | agents | PLT-15 | the workspace's owner and editors | on | on | Not its viewers: they cannot answer the agent. |
+| `thread.failed` | agents | PLT-15 | everyone with `workspace.connect` on the workspace | on | on | |
 | `thread.finished` | agents | PLT-15 | the same | on | off | Batched. |
 | `thread.turn_finished` | agents | PLT-15 | the same | on | off | Batched. |
 | `thread.coordinator_posted` | agents | PLT-15 | the same | on | off | The coordinator posted in a project's chat. |

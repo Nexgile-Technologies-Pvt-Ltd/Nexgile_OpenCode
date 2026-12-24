@@ -181,6 +181,8 @@ describe('the PR card', () => {
     expect(threadPrInstruction('fix_ci', pr(), undefined)).toContain('Fix the failing checks on pull request #7')
     expect(threadPrInstruction('address_comments', pr(), 'main')).toContain('review comments on pull request #7')
     expect(threadPrInstruction('merge_it', pr(), 'main')).toContain('gh pr merge 7')
+    // gh refuses a merge without its method where nobody can be asked, and each try is one more push to approve.
+    expect(threadPrInstruction('merge_it', pr(), 'main')).toContain('`--merge`, `--squash` and `--rebase`')
     expect(threadPrInstruction('review_pr', pr(), 'main')).toBeUndefined()
   })
 

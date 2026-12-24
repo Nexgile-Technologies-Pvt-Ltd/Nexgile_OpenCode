@@ -5,35 +5,16 @@
  */
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Editor } from '@tiptap/core'
 import type { InsertedSharedRequirement } from '@nexgile/platform-client'
 import { showSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
-import { suggestionOf } from '../paths'
 import { goToPlace } from '../sources/useRequirementSources'
+import { whenThere } from '../suggestions/in-view'
 import { showSuggestion } from '../suggestions/SuggestionsPanel'
 import { requirementsIn } from './model'
 import { closeSharedDialog, useSharedDialog } from './open-state'
 
 const InsertDialog = lazy(() => import('./InsertDialog'))
 const PublishDialog = lazy(() => import('./PublishDialog'))
-
-/** How long the page waits for the text of what was inserted. */
-export const TEXT_WAIT_MS = 10_000
-
-/** Runs `show` with each change of the document until it answers true, or for `TEXT_WAIT_MS`; returns what stops it. */
-export function whenThere(editor: Pick<Editor, 'on' | 'off' | 'isDestroyed'>, show: () => boolean): () => void {
-  const stop = () => {
-    clearTimeout(timer)
-    editor.off('update', look)
-  }
-  const look = () => {
-    if (editor.isDestroyed || show()) stop()
-  }
-  const timer = setTimeout(stop, TEXT_WAIT_MS)
-  editor.on('update', look)
-  look()
-  return stop
-}
 
 export function SharedRequirementsHost({ ctx, orgSlug, projectKey }: { ctx: SpecDocumentContext; orgSlug: string | undefined; projectKey: string | undefined }) {
   const { t } = useTranslation()
@@ -52,14 +33,6 @@ export function SharedRequirementsHost({ ctx, orgSlug, projectKey }: { ctx: Spec
       return true
     })
   }, [editor, inserted])
-
-  // a link from the sources to check: the suggestion comes with the text
-  useEffect(() => {
-    const asked = editor ? suggestionOf(window.location.search) : null
-    if (!editor || !asked) return
-    showSpecSidePanel('suggestions')
-    return whenThere(editor, () => showSuggestion(editor, asked))
-  }, [editor])
 
   const close = () => closeSharedDialog(documentId)
   return (

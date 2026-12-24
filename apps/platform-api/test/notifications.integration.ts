@@ -84,23 +84,36 @@ describe('the producer', () => {
       { who: m.editor, role: 'editor' },
       { who: m.viewer, role: 'viewer' },
     ])
-    const key = await runnerEvent(ws, 'thread.needs_you', { userId: m.editor.userId })
+    const key = await runnerEvent(ws, 'thread.failed', { userId: m.editor.userId })
     const rows = await rowsOf(key)
     expect(rows.map((r) => r.user_id).sort()).toEqual([m.owner.userId, m.viewer.userId].sort())
     for (const r of rows) {
-      expect(r).toMatchObject({ type: 'thread.needs_you', resource_type: 'workspace', resource_id: ws, actor_id: m.editor.userId })
+      expect(r).toMatchObject({ type: 'thread.failed', resource_type: 'workspace', resource_id: ws, actor_id: m.editor.userId })
       expect(r.payload).toEqual({ workspaceId: ws, projectSlug: null, threadId: 't-1', title: 'Fix the login page' })
     }
     // the admin of A has no workspace_access row: nothing
     expect(rows.map((r) => r.user_id)).not.toContain(m.admin.userId)
-    // emails: thread.needs_you sends email by default, to the verified addresses of the same people
+    // emails: thread.failed sends email by default, to the verified addresses of the same people
     const mail = await outboxOf(key)
     expect(mail.map((e) => e.user_id).sort()).toEqual([m.owner.userId, m.viewer.userId].sort())
     for (const e of mail) {
-      expect(e).toMatchObject({ template: 'thread.needs_you', status: 'pending', data_encrypted: null, digest: false })
+      expect(e).toMatchObject({ template: 'thread.failed', status: 'pending', data_encrypted: null, digest: false })
       expect(e.ids).toBe(1)
       expect(e.to_address).toMatch(/@a\.test$/)
     }
+  })
+
+  test('"a thread needs you" goes to the people who can answer the agent: not to a viewer of the workspace, nor to an editor there who only views in the organisation', async () => {
+    const m = ctx.members.A
+    const ws = await workspace(m.owner, [
+      { who: m.editor, role: 'editor' },
+      { who: m.viewer, role: 'viewer' },
+    ])
+    const key = await runnerEvent(ws, 'thread.needs_you')
+    expect((await rowsOf(key)).map((r) => r.user_id).sort()).toEqual([m.owner.userId, m.editor.userId].sort())
+    expect((await outboxOf(key)).map((r) => r.user_id).sort()).toEqual([m.owner.userId, m.editor.userId].sort())
+    const capped = await workspace(m.owner, [{ who: m.viewer, role: 'editor' }])
+    expect((await rowsOf(await runnerEvent(capped, 'thread.needs_you'))).map((r) => r.user_id)).toEqual([m.owner.userId])
   })
 
   test('a thread event that names its project opens that project, not the first one of the workspace', async () => {
