@@ -12,6 +12,17 @@ const shown = (text: string, typed: string) => {
 }
 
 describe('markedSnippet', () => {
+  // found as "Open Data Office": a spec found by its name showed "equirements Document: Data sets with an end date"
+  test('a piece that would begin inside a word begins at the next word, and one without spaces where it did', () => {
+    expect(shown('# Requirements Document: Data sets with an end date\n\n', 'end date')).toEqual({ text: 'Document: Data sets with an end date', marked: ['end', 'date'] })
+    expect(shown('Short title with an end date', 'end date').text).toBe('Short title with an end date')
+    // a word longer than what is shown before a mark: nothing of it, never the mark cut off
+    expect(shown(`${'Donaudampfschifffahrtsgesellschaftskapitaensmuetze'.repeat(2)} end`, 'end').text).toBe('end')
+    const japanese = `${'経理部は請求書を受け取り'.repeat(6)}請求書を保存する`
+    expect(shown(japanese, '保存').text.endsWith('請求書を保存する')).toBe(true)
+    expect([...shown(japanese, '保存').text].length).toBeGreaterThan(40)
+  })
+
   test('marks the word inside a sentence, each time', () => {
     expect(shown('経理部は請求書を受け取り、請求書を十年間保存する。', '請求書')).toEqual({ text: '経理部は請求書を受け取り、請求書を十年間保存する。', marked: ['請求書', '請求書'] })
   })

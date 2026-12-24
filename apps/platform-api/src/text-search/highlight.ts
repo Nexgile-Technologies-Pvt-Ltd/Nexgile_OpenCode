@@ -68,6 +68,23 @@ export function findMarks(text: string, marks: { words: readonly string[]; runs:
 
 const boundary = (text: string, at: number): number => (at > 0 && at < text.length && /[\uDC00-\uDFFF]/.test(text[at]!) ? at - 1 : at)
 
+/** A letter or digit of a script that puts spaces between its words. */
+const SPACED = /[\p{L}\p{N}]/u
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u
+const inWord = (char: string | undefined): boolean => char !== undefined && SPACED.test(char) && !UNSPACED.test(char)
+
+/**
+ * Where a piece that would begin at `from` begins: at the next word when `from` is inside one ("# Requirements Document"
+ * cut 40 characters before its mark read "equirements Document"), never past `mark`.
+ */
+function wordStart(text: string, from: number, mark: number): number {
+  if (from <= 0 || !inWord(text[from - 1]) || !inWord(text[from])) return from
+  let at = from
+  while (at < mark && inWord(text[at])) at += 1
+  while (at < mark && !inWord(text[at]) && !UNSPACED.test(text[at]!)) at += 1
+  return at
+}
+
 /**
  * The text around the marks, at most `PIECES` pieces joined with " … ", with `start` and `end` written around each mark:
  * what `ts_headline` answers for other passages.
@@ -86,7 +103,7 @@ export function markedSnippet(text: string, marks: { words: readonly string[]; r
     // from the start of its sentence when that is near, else a little before the mark
     const near = text.slice(Math.max(0, at - BEFORE_CHARS), at)
     const sentence = Math.max(...['。', '！', '？', '\n', '. '].map((s) => (near.lastIndexOf(s) < 0 ? -1 : near.lastIndexOf(s) + s.length)))
-    const from = boundary(text, Math.max(last?.to ?? 0, sentence >= 0 ? at - near.length + sentence : at - near.length))
+    const from = boundary(text, Math.max(last?.to ?? 0, sentence >= 0 ? at - near.length + sentence : wordStart(text, at - near.length, at)))
     pieces.push({ from, to: boundary(text, Math.max(to, Math.min(text.length, from + PIECE_CHARS))) })
   }
   if (pieces.length === 0) return text.slice(0, boundary(text, Math.min(text.length, PIECE_CHARS)))
