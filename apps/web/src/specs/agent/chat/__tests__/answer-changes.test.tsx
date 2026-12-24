@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import type { AgentChat, AgentChatMessage, AgentChatTurnChange } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../../__tests__/fixtures'
-import { chatToOpen } from '../AskAgentPage'
+import { addressOfChat, chatToOpen } from '../AskAgentPage'
 import { AskAgentView } from '../AskAgentPanel'
 import { announceThreadJump, onSearchJump, type SearchJump } from '../../../search/jump'
 import { changeCounts, changeHref, changeLabel, changeThread, plainClick } from '../answer-changes'
@@ -196,5 +196,16 @@ describe("the Agent page's address", () => {
     expect(chatToOpen(`?chat=${CHAT}x`)).toBeNull()
     expect(chatToOpen('')).toBeNull()
     expect(chatToOpen('?other=1')).toBeNull()
+  })
+
+  test('it names the open chat, so that a reload or Back shows it again; a new chat has none', () => {
+    const page = 'https://app.test/o/acme/specs/NEX/ask'
+    expect(addressOfChat(page, CHAT)).toBe(`/o/acme/specs/NEX/ask?chat=${CHAT}`)
+    expect(addressOfChat(`${page}?other=1&chat=${CHAT}#end`, null)).toBe('/o/acme/specs/NEX/ask?other=1#end')
+    expect(addressOfChat(`${page}?chat=nonsense`, CHAT)).toBe(`/o/acme/specs/NEX/ask?chat=${CHAT}`)
+    expect(addressOfChat(`${page}?chat=nonsense`, null)).toBe('/o/acme/specs/NEX/ask')
+    // nothing to write
+    expect(addressOfChat(`${page}?chat=${CHAT}`, CHAT)).toBeNull()
+    expect(addressOfChat(page, null)).toBeNull()
   })
 })

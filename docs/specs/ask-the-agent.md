@@ -33,6 +33,9 @@ or its side panel's tab. The shortcut and the button put the focus in the questi
   chat opened on the Agent page is the one the drawer shows on the project's other pages, so you can start a chat
   there and go on with it beside a work item or a document. Both read the list again each time they open, so a chat
   started in another tab shows too.
+- The address of the Agent page names the chat that is open (`?chat=<id>`), so a reload, or Back from a document, shows
+  it again. That holds for a chat that the list leaves out too, such as the one of an area of a
+  [long recovery run](recovery-runs.md). The address opens nothing for anybody else.
 
 - Everyone with a role on the project may ask, Viewers included.
 - **Chats are yours alone.** Nobody else sees them: not other members, not project or organisation admins, and the

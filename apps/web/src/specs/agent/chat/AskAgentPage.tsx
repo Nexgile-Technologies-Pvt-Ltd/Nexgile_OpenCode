@@ -10,9 +10,10 @@
  * page, which shows the same chats in full.
  *
  * AGT-2.4: `?chat=<id>` (the Suggestions panel's **Open the chat** on a suggestion the person's agent made) opens that
- * chat; the address then loses it, so that a reload shows the chat the person opened last.
+ * chat. The address then names whichever chat is open, so that a reload, or Back from a document, shows it again: also one
+ * that is not in the list, such as the chat of an area of a long recovery run.
  */
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { platform } from '../../../shell/platform'
@@ -33,6 +34,15 @@ export function chatToOpen(search: string): string | null {
   return value && CHAT_ID.test(value) ? value.toLowerCase() : null
 }
 
+/** The page's address once `chatId` is open (null: a new chat), or null when it says so already. */
+export function addressOfChat(href: string, chatId: string | null): string | null {
+  const url = new URL(href)
+  if (chatId === null ? !url.searchParams.has('chat') : chatToOpen(url.search) === chatId.toLowerCase()) return null
+  if (chatId === null) url.searchParams.delete('chat')
+  else url.searchParams.set('chat', chatId)
+  return `${url.pathname}${url.search}${url.hash}`
+}
+
 export default function AskAgentPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient & ChatClient }) {
   return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ProjectChats key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
 }
@@ -45,16 +55,17 @@ function ProjectChats({ org, project, client }: { org: CurrentOrg; project: Spec
     if (store.snapshot().chats !== undefined) void store.load()
   }, [store])
   // AGT-2.4: `?chat=<id>` (Open the chat), also when it changes while this page is open
-  const search = useShellSearch()
+  const asked = chatToOpen(useShellSearch())
   useEffect(() => {
-    const asked = chatToOpen(search)
-    if (asked === null) return
     // a chat that is not the person's (or is gone) shows the chat's usual problem
-    void store.open(asked)
-    const url = new URL(window.location.href)
-    url.searchParams.delete('chat')
-    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
-  }, [store, search])
+    if (asked !== null && asked !== store.snapshot().chatId) void store.open(asked)
+  }, [store, asked])
+  // after the effect above, so that the address asks before it is told
+  const openChat = useSyncExternalStore(store.subscribe, () => store.snapshot().chatId)
+  useEffect(() => {
+    const address = addressOfChat(window.location.href, store.snapshot().chatId)
+    if (address !== null) window.history.replaceState(window.history.state, '', address)
+  }, [store, openChat])
   // ACC-2: the setup card instead of the question box while the agent has no AI connection it can use
   const readiness = useMemo(() => ({ client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id }), [client, org.orgId, org.slug, project.id])
   const place = useMemo(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])

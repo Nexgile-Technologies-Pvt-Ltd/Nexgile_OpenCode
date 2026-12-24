@@ -355,6 +355,12 @@ test.describe('A run, with runner containers', () => {
     await eva.locator('[data-recovery-create-close]').click()
     await row(eva, 'src/orders').locator('[data-recovery-area-chat]').click()
     await expect(eva).toHaveURL(/\/ask\?chat=/)
+    // the list does not have it: the address keeps it, for a reload and for Back
+    const asked = eva.locator('[data-chat-message="person"]').first()
+    await expect(asked).toBeVisible()
+    await eva.reload()
+    await expect(asked).toBeVisible()
+    await expect(eva).toHaveURL(/\/ask\?chat=/)
     expect((await client.call('specs.recovery.get', { params: { ...params, runId: plan.id } })).startedBy?.name).toContain('Eddie')
     expect(project.key).toBe(KEY)
   })
