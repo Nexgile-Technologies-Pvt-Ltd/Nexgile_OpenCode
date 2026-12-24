@@ -1,6 +1,6 @@
 ---
 skill: builtin/get-started
-version: 5
+version: 6
 points: 20
 pass: 15
 ---

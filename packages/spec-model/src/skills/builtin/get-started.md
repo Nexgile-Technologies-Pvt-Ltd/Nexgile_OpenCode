@@ -2,7 +2,7 @@
 name: get-started
 description: "Use when the person starts a new product in a project that has no specs yet, asks how to begin, or says \"continue Get started\": walks the team from the knowledge base and the product documents to the first release's features, their specs, the design and the work items. For a product that is partly built, partly new, and when they want to change the answers about its areas, asks what happens with each area and says its next step. Asks before each step and writes only suggestions and proposals."
 category: general
-version: 5
+version: 6
 ---
 
 # Get started
@@ -110,6 +110,8 @@ Save the state at step `work_items`, with each feature whose design you suggeste
 ## 6. The work items
 
 Only for a spec whose design the team approved: `list_spec_documents` shows it. For the others, say that their design waits for approval.
+
+Read the spec's tasks document first. When it has tasks, or you suggested some there, the work items come from these tasks: they are made when a person approves the tasks, or with **Create work items** above that document. Propose no items for such a spec, also not in other words, or each piece of work is there twice. Say how the items are made, ask nothing about phases and people yet, and offer to plan the phases once the items are there. The rest of this step is for a spec without tasks.
 
 Ask, in one card: which phases the work goes in (such as "Two phases: Build, then Launch", recommended, and "One phase"), and who takes the items of each phase: one question per phase, with `other: true`, asking for the people by name or email as the project knows them (members who may take work items: Editors, Admins and Owners). Then read the work item writing rules, and propose the items with `propose_work_items` in each spec:
 

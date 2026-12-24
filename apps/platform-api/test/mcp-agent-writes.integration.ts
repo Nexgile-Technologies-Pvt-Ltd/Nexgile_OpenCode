@@ -42,9 +42,10 @@ import { applyServerChange, startCollab, type CollabService } from '../src/specs
 import { createSpecsFixture, type SpecsFixture } from '../src/specs/__tests__/fixtures.ts'
 import { createNote, deleteFile } from '../src/knowledge/files.ts'
 import { createProjectDoc, createStarterSet } from '../src/specs/project-docs.ts'
-import { createProject, createSpec, putMember } from '../src/specs/store.ts'
+import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember } from '../src/specs/store.ts'
 import { readLiveDocument } from '../src/specs/collab/index.ts'
 import { decideSuggestion, suggestionsEnv } from '../src/specs/suggestions.ts'
+import { keyOf } from '../src/specs/work-items/records.ts'
 import { createWorkItem, updateWorkItem } from '../src/specs/work-items/service.ts'
 import { createPhase } from '../src/specs/work-items/views.ts'
 import { createTestRun } from '../src/testing/runs.ts'
@@ -919,6 +920,26 @@ describe('AGT-2.2: the proposal tools', () => {
     expect(texts[0]).toContain('write each path as #[[file:<path>]] or #[[folder:<path>]] in plain text, never in backticks')
     expect(texts[4]).toContain('(`src/billing/invoice.ts`)')
     expect((await proposalsOf(turn.messageId)).map((p) => p.documentType)).toEqual(['system_design', 'system_design', 'system_design', 'system_design', 'system_design', 'feature'])
+  })
+
+  test("what a spec's plan has as a task is not proposed as a work item too: a line without an item, and one whose item the plan made, also with its code between backticks; other work of the spec is", async () => {
+    const ctx = { audit: w.deps.auditSink, now: () => w.clock.now }
+    const owner = { userId: f.people.owner.userId, source: 'person' as const }
+    const plan = await f.inA((tx) => createSpec(tx, { ...ctx, limits: DEFAULT_SPECS_LIMITS }, owner, f.project.id, { name: `Planned ${Date.now().toString(36)}`, type: 'feature' }), f.people.owner.userId)
+    const tasksId = plan.documents.find((d) => d.kind === 'tasks')!.id
+    await w.t.admin`update spec_documents set markdown = ${'# Plan\n\n- [ ] 1. Keep the state in one file (`internal/state`)\n- [ ] 2. Read the contact list\n  - [ ] 2.1 Refuse a wrong address\n'} where id = ${tasksId}`
+    const made = await f.inA((tx) => createWorkItem(tx, ctx, owner, f.project.id, { title: 'Keep the state in one file (`internal/state`)', specId: plan.spec.id }, { source: 'tasks_md' }), f.people.owner.userId)
+    const turn = await turnOf(f.people.editor)
+    await withTurn(turn, async (c) => {
+      const ask = (...titles: string[]) => call(c, 'propose_work_items', { spec: plan.spec.slug, items: titles.map((title) => ({ title })), summary: 's' })
+      const twice = await ask('Keep the state in one file (internal/state)', 'Write the guide', 'refuse a  wrong address')
+      expect(codeOf(twice)).toBe('invalid_input')
+      expect(messageOf(twice)).toStartWith(`items[0] (${keyOf(made)}), items[2]: the spec's plan (tasks.md) has these tasks already.`)
+      expect(messageOf(twice)).toContain('Create work items')
+      const rest = await ask('Write the guide')
+      expect(rest.isError ? rest.structuredContent : null).toBeNull()
+    })
+    expect(await proposalsOf(turn.messageId)).toHaveLength(1)
   })
 
   test('GRN-1.3: work items in a phase, each with the member who takes it: a phase by its name in any case, or a new one; a member by email or name; a Viewer, an outsider or no one is refused', async () => {

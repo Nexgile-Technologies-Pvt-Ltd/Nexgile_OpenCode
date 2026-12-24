@@ -87,7 +87,7 @@ import { addContext } from '../work-items/context.ts'
 import type { ContractsEnv } from '../contracts/compare.ts'
 import { proposedText, type ContractProposal } from '../contracts/draft.ts'
 import { createContract } from '../contracts/store.ts'
-import { chatTitles, extractSourceOf, linkedTitles, lockExtraction, titleKey } from '../work-items/extract.ts'
+import { chatTitles, extractSourceOf, linkedTitles, lockExtraction, planMadeTitles, planTitleKey, titleKey } from '../work-items/extract.ts'
 import { lockImport, ticketsAt } from '../../trackers/groups.ts'
 import { createPhase } from '../work-items/views.ts'
 import { agentSpendToday, dailyCostDecision, dailyCostLimitUsd, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, refusePastHostedPlanCap, type AgentLimit } from '../agent-jobs/limits.ts'
@@ -1313,10 +1313,12 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
           const tickets = await ticketsAt(tx, chat.projectId, urls)
           // what an earlier card of this chat made: the same item proposed again is not made twice
           const fromChat = await chatTitles(tx, chat.projectId, chat.id, proposal.specId ?? null)
+          // and what the approval of the spec's plan made of its tasks since the proposal
+          const fromPlan = proposal.specId ? await planMadeTitles(tx, proposal.specId) : new Map<string, string>()
           const made: Array<{ id: string; key: string }> = []
           const duplicates: Array<{ key: string; title: string }> = []
           for (const item of proposal.items) {
-            const duplicate = linked?.get(titleKey(item.title)) ?? fromChat.get(titleKey(item.title)) ?? (item.link && tickets.get(item.link.url)?.workItem)
+            const duplicate = linked?.get(titleKey(item.title)) ?? fromChat.get(titleKey(item.title)) ?? fromPlan.get(planTitleKey(item.title)) ?? (item.link && tickets.get(item.link.url)?.workItem)
             if (duplicate) {
               duplicates.push({ key: duplicate, title: item.title })
               continue

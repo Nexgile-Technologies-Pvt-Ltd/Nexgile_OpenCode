@@ -1934,6 +1934,18 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     expect((await appliedOf(P.extract, elsewhere.chatId, 'p1'))!.workItems).toHaveLength(1)
   })
 
+  test("what the approval of the spec's plan made of its tasks since the proposal is not made twice: Create leaves it out and names its item", async () => {
+    const { specId: sid } = await designOf('Planned meanwhile')
+    const items: NewAgentChatProposal = { kind: 'work_items', summary: 'The work', specId: sid, phase: { id: null, name: 'Build' }, items: [{ title: 'Keep the state in one file (internal/state)' }, { title: 'Write the guide' }] }
+    const { chatId, messageId } = await proposed(P.extract, [items])
+    const planned = await inA((tx) => createWorkItem(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, owner(), projectId, { title: 'Keep the state in one file (`internal/state`)', specId: sid }, { source: 'tasks_md' }))
+    expect((await apply(P.extract, chatId, messageId, 'p1')).status).toBe(200)
+    const applied = await appliedOf(P.extract, chatId, 'p1')
+    expect(applied!.workItems).toHaveLength(1)
+    expect(applied!.duplicates).toEqual([{ key: keyOf(planned), title: 'Keep the state in one file (internal/state)' }])
+    expect(((await w.t.admin`select title from work_items where spec_id = ${sid} order by number`) as Array<{ title: string }>).map((r) => r.title)).toEqual(['Keep the state in one file (`internal/state`)', 'Write the guide'])
+  })
+
   test('WI-1: Create in two chats at once with the same item from one design makes it once; the later names it as left out', async () => {
     const { specId: sid, designId } = await designOf('Race')
     const one = await proposed(P.extract, [extracted(sid, designId, ['Pay with a gift card', 'Show the receipt'])])

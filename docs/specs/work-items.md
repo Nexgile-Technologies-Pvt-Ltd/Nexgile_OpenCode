@@ -124,6 +124,10 @@ whatever the team decides about the suggestion.
 Each new item takes the line's title, its parent from the nesting, its requirement ids, its detail lines as Purpose and
 its status from the checkbox (below; an empty box gives Ready). Making them again never makes an item twice.
 
+An agent does not make them a second time either. For a spec whose items came from its `tasks.md`, a chat's **Create** leaves
+out each proposed item whose title the plan has, and names it as already there; an agent of another program is refused
+with `invalid_input` when it proposes one.
+
 **On each task line** a chip shows the item's key, its status and the assignee's initials; choosing it opens the item.
 
 **Keeping them in step.** Changes go both ways within moments, for everyone who has the document or the item open:

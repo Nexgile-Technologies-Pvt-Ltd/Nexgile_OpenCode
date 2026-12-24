@@ -125,7 +125,7 @@ import { getSpecBySlug } from '../../specs/reads.ts'
 import { hasLetterOrDigit, liveSpecSlugWithTitle } from '../../specs/store.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
 import { claimDocument, proposedAgain } from '../../specs/recovery/work-store.ts'
-import { extractSourceOf, linkedTitles, titleKey } from '../../specs/work-items/extract.ts'
+import { extractSourceOf, linkedTitles, plannedTitles, planTitleKey, titleKey } from '../../specs/work-items/extract.ts'
 import { ticketsAt, type LinkedTicket } from '../../trackers/groups.ts'
 import { itemByRef, phaseByRef, planItems, projectPhases } from '../../specs/work-items/planning.ts'
 import { isProtectedDocument } from '../../specs/writing-rules.ts'
@@ -635,6 +635,20 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
         )
       }
       source = { documentId: found.id, title: [...found.label].slice(0, 300).join('') }
+    }
+    // the tasks of the spec's plan become its items by themselves: proposed too, they would be there twice
+    if (specId !== null) {
+      const planned = await plannedTitles(tx, specId)
+      const there = items.flatMap((item, n) => {
+        const key = planned.get(planTitleKey(item.title))
+        return key === undefined ? [] : [`items[${n}]${key ? ` (${key})` : ''}`]
+      })
+      if (there.length > 0) {
+        throw new McpToolFailure(
+          'invalid_input',
+          `${there.join(', ')}: the spec's plan (tasks.md) has ${there.length === 1 ? 'this task' : 'these tasks'} already. The tasks of a plan become work items when a person approves the plan, or with Create work items above it. Leave out what the plan has, also in other words. When nothing is left, propose nothing and tell the person how the items are made.`,
+        )
+      }
     }
     // GRN-1.3: an existing phase by its name, or a new one Create makes
     const phase = input.phase === undefined ? undefined : ((await phaseNamed(tx, place.projectId, input.phase)) ?? { id: null, name: input.phase })
