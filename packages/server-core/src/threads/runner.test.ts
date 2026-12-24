@@ -363,6 +363,7 @@ describe('reports', () => {
     expect(fallbackReport(th, { reason: 'complete' }, true).outcome).toBe('stopped')
     expect(fallbackReport(th, { reason: 'error' }, false).outcome).toBe('failed')
     expect(fallbackReport(th, { reason: 'timeout' }, false).outcome).toBe('failed')
+    expect(fallbackReport(th, { reason: 'error', errorText: 'Billing Error: Insufficient Balance' }, false)).toMatchObject({ outcome: 'failed', summary: 'Its turn failed before it reported. Billing Error: Insufficient Balance' })
     expect(fallbackReport(th, { reason: 'error', finalText: 'The cost limit is reached.', refused: true }, false)).toMatchObject({ outcome: 'failed', summary: 'The cost limit is reached.', did: '' })
   })
 })

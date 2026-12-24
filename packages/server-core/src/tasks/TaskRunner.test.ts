@@ -22,7 +22,7 @@ function specOf(raw: unknown): TaskSpec {
   return r.data;
 }
 
-type CompletionOpts = Pick<SessionCompletionEvent, 'finalText' | 'backgroundWorkRunning' | 'fromUser' | 'tokenUsage'> & { reason?: SessionCompletionEvent['reason'] };
+type CompletionOpts = Pick<SessionCompletionEvent, 'finalText' | 'errorText' | 'backgroundWorkRunning' | 'fromUser' | 'tokenUsage'> & { reason?: SessionCompletionEvent['reason'] };
 
 /** Mock host: records calls; the test drives completions via complete(). */
 class MockHost implements ConductorSessionHost {
@@ -92,6 +92,7 @@ class MockHost implements ConductorSessionHost {
       workspaceId: 'ws',
       reason: opts.reason ?? 'complete',
       finalText: opts.finalText,
+      errorText: opts.errorText,
       backgroundWorkRunning: opts.backgroundWorkRunning,
       fromUser: opts.fromUser,
       tokenUsage: opts.tokenUsage,
@@ -402,7 +403,7 @@ describe('TaskRunner (Conductor)', () => {
     runner.run('fail', { runId: 'r1' });
     await tick();
 
-    host.complete('a', { reason: 'error' });
+    host.complete('a', { reason: 'error', errorText: 'Billing Error: Insufficient Balance' });
     await tick();
 
     const snap = runner.getRunState('fail', 'r1')!;
@@ -413,7 +414,7 @@ describe('TaskRunner (Conductor)', () => {
     expect(host.statuses.some((s) => s.sessionId === 'sess-a' && s.status === 'needs-review')).toBe(true);
 
     const log = readRunLog(root, 'fail', 'r1');
-    expect(log.some((e) => e.kind === 'node-finished' && (e as { state?: string }).state === 'failed')).toBe(true);
+    expect(log.find((e) => e.kind === 'node-finished')).toMatchObject({ state: 'failed', reason: 'Billing Error: Insufficient Balance' });
     expect(log.some((e) => e.kind === 'run-failed')).toBe(true);
   });
 

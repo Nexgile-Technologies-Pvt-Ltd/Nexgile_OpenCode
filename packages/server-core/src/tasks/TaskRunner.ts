@@ -1048,8 +1048,8 @@ class ActiveRun {
     }
     const node = this.byId.get(nodeId)!;
     if (evt.reason === 'error') {
-      if (ref.index !== undefined) this.failItem(node, ref.index, 'error', evt.sessionId);
-      else this.failNode(nodeId, 'error', evt.sessionId);
+      if (ref.index !== undefined) this.failItem(node, ref.index, evt.errorText || 'error', evt.sessionId);
+      else this.failNode(nodeId, evt.errorText || 'error', evt.sessionId);
       return;
     }
 

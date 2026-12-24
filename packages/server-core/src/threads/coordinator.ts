@@ -1160,7 +1160,7 @@ export class ProjectCoordinator {
       cleanups.push(sessions.onSessionComplete((evt) => {
         if (evt.sessionId !== sessionId) return
         if (evt.reason !== 'complete') {
-          finish(() => reject(new Error((evt.refused && evt.finalText) || (evt.reason === 'error' ? 'the turn failed' : 'the turn was stopped'))))
+          finish(() => reject(new Error((evt.refused && evt.finalText) || (evt.reason === 'error' ? evt.errorText || 'the turn failed' : 'the turn was stopped'))))
           return
         }
         finish(() => resolve(evt.finalText ?? ''))

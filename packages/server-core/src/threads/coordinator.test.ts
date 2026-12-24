@@ -19,7 +19,7 @@ import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ProjectCoordinator, START_THREAD_REPLY_NOTE, type CoordinatorSessions } from './coordinator'
 
 /** What the fake coordinator model does with one wake. */
-type Script = (wake: string, sessionId: string) => Promise<{ text?: string; reason?: SessionCompletionEvent['reason']; refused?: boolean }>
+type Script = (wake: string, sessionId: string) => Promise<{ text?: string; reason?: SessionCompletionEvent['reason']; refused?: boolean; errorText?: string }>
 
 class FakeSessions {
   readonly created: CreateSessionOptions[] = []
@@ -46,8 +46,8 @@ class FakeSessions {
     getSession: async (id: string) => (this.ids.has(id) ? ({ id, ...this.ids.get(id) } as never) : null),
     sendMessage: async (sessionId: string, message: string) => {
       this.wakes.push(message)
-      const { text, reason = 'complete', refused } = await this.script(message, sessionId)
-      for (const listener of [...this.complete]) listener({ sessionId, workspaceId: 'ws', reason, finalText: text, ...(refused ? { refused } : {}) })
+      const { text, reason = 'complete', refused, errorText } = await this.script(message, sessionId)
+      for (const listener of [...this.complete]) listener({ sessionId, workspaceId: 'ws', reason, finalText: text, ...(refused ? { refused } : {}), ...(errorText ? { errorText } : {}) })
     },
     onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
       this.complete.add(listener)
@@ -317,6 +317,14 @@ describe('ProjectCoordinator', () => {
     await coordinator.idle('ws', project.id)
     const last = readProjectChat(root, project.slug).at(-1)
     expect(last).toMatchObject({ kind: 'event', event: 'coordinator_failed', detail: 'the turn failed' })
+  })
+
+  it('says why a turn failed, in the words of the provider', async () => {
+    const project = newProject()
+    sessions.script = async () => ({ reason: 'error', errorText: 'Billing Error: Insufficient Balance' })
+    coordinator.postMessage('ws', project.slug, 'Hello')
+    await coordinator.idle('ws', project.id)
+    expect(readProjectChat(root, project.slug).at(-1)).toMatchObject({ event: 'coordinator_failed', detail: 'Billing Error: Insufficient Balance' })
   })
 
   it('says why a turn was refused before it began: a project at its cost limit', async () => {

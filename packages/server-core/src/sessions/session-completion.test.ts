@@ -114,7 +114,8 @@ describe('session completion seam', () => {
     turnWith([emptyResponse, { type: 'complete' }])
     await sm.sendMessage(failed.id, 'Draw a flowchart of our refund process')
     await waitFor(() => completions.length === 1, 'the completion')
-    expect(completions[0]!.reason).toBe('error')
+    // A coordinator, a thread's report and a task step say why, in the words of this chat's error row
+    expect(completions[0]).toMatchObject({ reason: 'error', errorText: 'No reply from the model: The model ended its turn without a reply or a step. Retry to ask again.' })
     expect(failed.messages.at(-1)).toMatchObject({ role: 'error', errorCode: 'empty_response', errorCanRetry: true })
 
     const answered = session('answered-turn')
@@ -122,6 +123,7 @@ describe('session completion seam', () => {
     await sm.sendMessage(answered.id, 'Draw it again')
     await waitFor(() => completions.length === 2, 'the second completion')
     expect(completions[1]!.reason).toBe('complete')
+    expect(completions[1]).not.toHaveProperty('errorText')
   })
 
   it('an unpaid connection the organisation shares names who repairs it; the person\'s own one says so to them', async () => {

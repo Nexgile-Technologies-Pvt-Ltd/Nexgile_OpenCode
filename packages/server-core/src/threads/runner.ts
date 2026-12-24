@@ -349,7 +349,7 @@ export function threadModeSlug(mode: string | undefined): string {
  * looks. Only a later turn of a thread that already reported Finished (it answered the person's
  * question in its pane, say) keeps Finished, with its last message, as before.
  */
-export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick<ThreadRecord, 'lastReport'>>, evt: Pick<SessionCompletionEvent, 'reason' | 'finalText' | 'refused'>, stoppedByPerson: boolean): ThreadReport {
+export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick<ThreadRecord, 'lastReport'>>, evt: Pick<SessionCompletionEvent, 'reason' | 'finalText' | 'refused' | 'errorText'>, stoppedByPerson: boolean): ThreadReport {
   const text = evt.finalText?.trim() ?? ''
   const base = { asked: cutText(thread.task, 300), assumed: [], couldNotReach: [], doneWhen: [] }
   if (evt.reason === 'interrupted' || stoppedByPerson) {
@@ -358,7 +358,9 @@ export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick
   // Refused before it began (the project's cost limit): the reason is the report
   if (evt.refused && text) return { ...base, outcome: 'failed', summary: cutText(text, SUMMARY_MAX), did: '' }
   if (evt.reason === 'error' || evt.reason === 'timeout') {
-    return { ...base, outcome: 'failed', summary: evt.reason === 'timeout' ? 'Its turn timed out before it reported.' : 'Its turn failed before it reported.', did: text ? cutText(text, SUMMARY_MAX) : '' }
+    const failed = evt.reason === 'timeout' ? 'Its turn timed out before it reported.'
+      : cutText(['Its turn failed before it reported.', evt.errorText].filter(Boolean).join(' '), SUMMARY_MAX)
+    return { ...base, outcome: 'failed', summary: failed, did: text ? cutText(text, SUMMARY_MAX) : '' }
   }
   if (thread.lastReport?.report.outcome === 'finished') {
     return { ...base, outcome: 'finished', summary: text ? cutText(text, SUMMARY_MAX) : 'Finished without a summary.', did: '' }

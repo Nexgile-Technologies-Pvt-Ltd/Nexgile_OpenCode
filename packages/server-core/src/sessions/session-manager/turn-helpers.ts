@@ -58,6 +58,16 @@ export function lastUserMessageContent(messages: Message[]): string {
   return ''
 }
 
+/** The error row under the last message of a person: why the turn that just ended failed. */
+export function lastErrorText(messages: Message[]): string | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]
+    if (m.role === 'user') return undefined
+    if (m.role === 'error') return m.content?.trim() || undefined
+  }
+  return undefined
+}
+
 /**
  * The source-activation auto-retry. `plain` is the original request plus the `[<slug> activated]`
  * suffix (also what a legacy renderer's own retry sends, so it is the dedupe key). `retry` is what
@@ -108,6 +118,8 @@ export interface SessionCompletionEvent {
    * chat): `reason` is `error` and `finalText` says why, in the words of the chat's error row. Trying again does not help.
    */
   refused?: boolean
+  /** Why a turn with `reason` `error` failed, in the words of the chat's error row. */
+  errorText?: string
   /**
    * Background agents and Workflows the session launched that are still running after the turn.
    * Their completion wakes the session for another turn, so the work is not finished yet.
