@@ -178,6 +178,7 @@
         "@tanstack/react-table": "^8.21.3",
         "@xterm/addon-fit": "0.11.0",
         "@xterm/addon-serialize": "0.14.0",
+        "@xterm/addon-unicode11": "0.9.0",
         "@xterm/addon-web-links": "0.12.0",
         "@xterm/headless": "6.0.0",
         "@xterm/xterm": "6.0.0",
@@ -367,6 +368,7 @@
         "@sentry/react": "^10.36.0",
         "@tanstack/react-table": "^8.21.3",
         "@xterm/addon-fit": "0.11.0",
+        "@xterm/addon-unicode11": "0.9.0",
         "@xterm/addon-web-links": "0.12.0",
         "@xterm/xterm": "6.0.0",
         "chrono-node": "^2.9.0",
@@ -518,6 +520,7 @@
         "@nexgile/spec-model": "workspace:*",
         "@nexgile/ui": "workspace:*",
         "@xterm/addon-serialize": "0.14.0",
+        "@xterm/addon-unicode11": "0.9.0",
         "@xterm/headless": "6.0.0",
         "esbuild-wasm": "0.25.12",
         "fflate": "^0.8.2",
@@ -2080,6 +2083,8 @@
     "@xterm/addon-fit": ["@xterm/addon-fit@0.11.0", "", {}, "sha512-jYcgT6xtVYhnhgxh3QgYDnnNMYTcf8ElbxxFzX0IZo+vabQqSPAjC3c1wJrKB5E19VwQei89QCiZZP86DCPF7g=="],
 
     "@xterm/addon-serialize": ["@xterm/addon-serialize@0.14.0", "", {}, "sha512-uteyTU1EkrQa2Ux6P/uFl2fzmXI46jy5uoQMKEOM0fKTyiW7cSn0WrFenHm5vO5uEXX/GpwW/FgILvv3r0WbkA=="],
+
+    "@xterm/addon-unicode11": ["@xterm/addon-unicode11@0.9.0", "", {}, "sha512-FxDnYcyuXhNl+XSqGZL/t0U9eiNb/q3EWT5rYkQT/zuig8Gz/VagnQANKHdDWFM2lTMk9ly0EFQxxxtZUoRetw=="],
 
     "@xterm/addon-web-links": ["@xterm/addon-web-links@0.12.0", "", {}, "sha512-4Smom3RPyVp7ZMYOYDoC/9eGJJJqYhnPLGGqJ6wOBfB8VxPViJNSKdgRYb8NpaM6YSelEKbA2SStD7lGyqaobw=="],
 

@@ -21,6 +21,8 @@ interface SerializeAddonLike extends ITerminalAddon {
 }
 // A static require: the desktop's bundle still bundles the addon, Bun loads it as before
 const { SerializeAddon } = require('@xterm/addon-serialize') as { SerializeAddon: new () => SerializeAddonLike }
+// Required for the same reason. The view (TerminalPanel.tsx) uses the same table, so a line wraps at the same place in both
+const { Unicode11Addon } = require('@xterm/addon-unicode11') as { Unicode11Addon: new () => ITerminalAddon }
 
 /** Lines kept above the visible screen */
 export const SCROLLBACK_LINES = 5000
@@ -53,6 +55,8 @@ export class TerminalScreen {
       allowProposedApi: true,
     })
     this.term.loadAddon(this.serializer)
+    this.term.loadAddon(new Unicode11Addon())
+    this.term.unicode.activeVersion = '11'
   }
 
   write(data: string): void {

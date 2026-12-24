@@ -32,6 +32,7 @@ import { toast } from 'sonner'
 import { Eraser, RotateCcw, Square, SquareTerminal, Trash2, X } from 'lucide-react'
 import { Terminal, type ITerminalOptions } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
+import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
@@ -170,7 +171,8 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
     const term = new Terminal({
       ...terminalOptions(host, terminalSettingsFor(getEditorSettingsSnapshot().values)),
       ...(readOnly ? { disableStdin: true, cursorBlink: false } : {}),
-      allowProposedApi: false,
+      // For `term.unicode` below
+      allowProposedApi: true,
       theme: readTerminalTheme(host, isDark),
       // OSC 8 hyperlinks a program prints: the same rule as the links found in the text (xterm's own
       // handler would ask with `confirm()` and open any scheme in a new window)
@@ -179,6 +181,10 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
     const fit = new FitAddon()
     term.loadAddon(fit)
     term.loadAddon(new WebLinksAddon(openLink))
+    // An emoji takes two columns, as bash and every program counts it; xterm's own table is from 2010 and gives it one, so
+    // it covered the next character and the cursor was off behind it (terminal-screen.ts has the same table)
+    term.loadAddon(new Unicode11Addon())
+    term.unicode.activeVersion = '11'
     term.open(host)
     termRef.current = term
     fitRef.current = fit

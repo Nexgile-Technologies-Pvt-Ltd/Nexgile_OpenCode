@@ -77,14 +77,38 @@ describe('terminal input', () => {
     expect(t.sent.map(s => [s.at, s.data])).toEqual([[1_000, 'a'], [1_050, 'b'], [1_110, 'c']])
   })
 
-  test('what waits goes out first when the next key would take a write over the runner\'s limit', () => {
+  test('no write is over the runner\'s limit in bytes, also when what waits and the next key are together', () => {
     const t = setup(WEB_TERMINAL_INPUT_INTERVAL_MS, 10)
     t.input.write('1')
     t.input.write('2345')
     t.input.write('é'.repeat(4))
-    expect(t.sent.map(s => s.data)).toEqual(['1', '2345'])
-    t.advance(50)
-    expect(t.sent.map(s => s.data)).toEqual(['1', '2345', 'éééé'])
+    t.advance(100)
+    expect(t.sent).toEqual([{ at: 1_000, data: '1' }, { at: 1_050, data: '2345éé' }, { at: 1_100, data: 'éé' }])
+  })
+
+  // 5,000 pasted lines are more than one write may carry: the runner refused them, and the terminal stayed empty without a word
+  test('a large paste goes out whole, in parts of at most the limit, 20 a second, and what is typed after it comes after it', () => {
+    const t = setup()
+    const paste = Array.from({ length: 5_000 }, (_, i) => `line ${i} äöü 😀 ${'x'.repeat(20)}`).join('\n')
+    t.input.write(paste)
+    t.input.write('\x04')
+    t.advance(5_000)
+    expect(t.sent.map(s => s.data).join('')).toBe(`${paste}\x04`)
+    expect(t.sent.length).toBeGreaterThan(2)
+    for (const [i, { at, data }] of t.sent.entries()) {
+      expect(new TextEncoder().encode(data).length).toBeLessThanOrEqual(64 * 1024)
+      expect(data.isWellFormed()).toBe(true)
+      expect(at).toBe(1_000 + i * WEB_TERMINAL_INPUT_INTERVAL_MS)
+    }
+    expect(t.timers.size).toBe(0)
+  })
+
+  test('a view that goes away in the middle of a large paste sends the rest at once', () => {
+    const t = setup(WEB_TERMINAL_INPUT_INTERVAL_MS, 4)
+    t.input.write('123456789')
+    t.input.dispose()
+    expect(t.sent.map(s => s.data)).toEqual(['1234', '5678', '9'])
+    expect(t.timers.size).toBe(0)
   })
 
   test('a paste is one write; dispose sends what waits, and nothing after', () => {

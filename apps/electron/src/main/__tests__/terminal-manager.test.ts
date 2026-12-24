@@ -307,6 +307,14 @@ describe('TerminalScreen', () => {
     screen.dispose()
   })
 
+  // As bash and vim count it: with one column, the emoji covered the next character and the cursor was off behind it
+  it('gives an emoji two columns', async () => {
+    const screen = new TerminalScreen({ cols: 10, rows: 4 })
+    screen.write('😀é\x1b[3Gx')
+    expect(await screen.lines()).toEqual(['😀x'])
+    screen.dispose()
+  })
+
   it('serializes the screen for replay', async () => {
     const screen = new TerminalScreen({ cols: 20, rows: 4 })
     screen.write('\x1b[31mred\x1b[0m text')
