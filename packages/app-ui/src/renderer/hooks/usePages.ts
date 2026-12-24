@@ -14,6 +14,7 @@ import { useCallback, useEffect } from 'react'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { pagesAtom } from '@/atoms/pages'
 import type { LoadedPage } from '@nexgile/shared/pages/types'
+import { useKeptRead } from './useKeptRead'
 
 export interface UsePagesResult {
   pages: LoadedPage[]
@@ -24,23 +25,19 @@ export function usePages(activeWorkspaceId: string | null | undefined): UsePages
   const pages = useAtomValue(pagesAtom)
   const setPages = useSetAtom(pagesAtom)
 
-  const refresh = useCallback(async () => {
-    if (!activeWorkspaceId) {
-      setPages([])
-      return
-    }
-    try {
-      const result = await window.electronAPI.getPages(activeWorkspaceId)
-      setPages(Array.isArray(result) ? result : [])
-    } catch (err) {
-      console.error('[usePages] Failed to load pages:', err)
-      setPages([])
-    }
-  }, [activeWorkspaceId, setPages])
+  const read = useCallback(async (workspaceId: string, isCurrent: () => boolean) => {
+    const result = await window.electronAPI.getPages(workspaceId)
+    if (isCurrent()) setPages(Array.isArray(result) ? result : [])
+  }, [setPages])
+  const showNone = useCallback((err: unknown) => {
+    console.error('[usePages] Failed to load pages:', err)
+    setPages([])
+  }, [setPages])
+  const refresh = useKeptRead(activeWorkspaceId, read, showNone)
 
   useEffect(() => {
-    refresh()
-  }, [refresh])
+    if (!activeWorkspaceId) setPages([])
+  }, [activeWorkspaceId, setPages])
 
   useEffect(() => {
     if (!activeWorkspaceId) return

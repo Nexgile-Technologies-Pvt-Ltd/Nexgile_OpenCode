@@ -10,6 +10,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import type { LabelConfig } from '@nexgile/shared/labels'
 import { flattenLabels } from '@nexgile/shared/labels'
+import { useKeptRead } from './useKeptRead'
 
 export interface UseLabelsResult {
   /** Label tree (root-level nodes with nested children) */
@@ -35,30 +36,24 @@ export function useLabels(workspaceId: string | null): UseLabelsResult {
   // Memoized flat version of the tree for lookups
   const flatLabels = useMemo(() => flattenLabels(labels), [labels])
 
-  const refresh = useCallback(async () => {
-    if (!workspaceId) {
-      setLabels([])
-      setIsLoading(false)
-      return
-    }
-
-    try {
-      setIsLoading(true)
-      const configs = await window.electronAPI.listLabels(workspaceId)
-      setLabels(configs)
-      setError(null)
-    } catch (err) {
-      console.error('[useLabels] Failed to load labels:', err)
-      setError(err instanceof Error ? err.message : 'Failed to load labels')
-    } finally {
-      setIsLoading(false)
-    }
-  }, [workspaceId])
-
   // Load labels when workspace changes
   useEffect(() => {
-    refresh()
-  }, [refresh])
+    if (!workspaceId) setLabels([])
+    setIsLoading(!!workspaceId)
+  }, [workspaceId])
+  const read = useCallback(async (id: string, isCurrent: () => boolean) => {
+    const configs = await window.electronAPI.listLabels(id)
+    if (!isCurrent()) return
+    setLabels(configs)
+    setError(null)
+    setIsLoading(false)
+  }, [])
+  const showFailure = useCallback((err: unknown, willRetry: boolean) => {
+    console.error('[useLabels] Failed to load labels:', err)
+    setError(err instanceof Error ? err.message : 'Failed to load labels')
+    setIsLoading(willRetry)
+  }, [])
+  const refresh = useKeptRead(workspaceId, read, showFailure)
 
   // Subscribe to live label changes (config file changes)
   useEffect(() => {

@@ -26,6 +26,7 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { useTheme } from '@/hooks/useTheme'
 import { useArtifactPaperTheme } from '@/hooks/useArtifactPaperTheme'
 import { artifactsAtom, artifactsLoadedAtom } from '@/atoms/artifacts'
+import { gotNoAnswer } from '@/lib/kept-read'
 import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import { Button, IconButton } from '@/components/ui/button'
@@ -115,7 +116,8 @@ function useCardArtifact(workspaceId: string | null | undefined, id: string): Ar
     window.electronAPI
       .getArtifact(workspaceId, id)
       .then(config => { if (!stale) setDirect(config ?? null) })
-      .catch(() => { if (!stale) setDirect(null) })
+      // No answer says nothing about the creation: read again once the list is there
+      .catch((err: unknown) => { if (!stale && !gotNoAnswer(err)) setDirect(null) })
     return () => { stale = true }
   }, [workspaceId, id, fromList, loaded, list.length])
   if (fromList) return fromList
