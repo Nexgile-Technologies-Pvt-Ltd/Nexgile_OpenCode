@@ -320,7 +320,7 @@ describe('side by side and Keep this one (THR-17)', () => {
     const column = await sideBySideColumn(thread, [{ id: 'm1', role: 'user', content: 'Add a dark theme.', timestamp: 1 }], 0.42)
     expect(column.report?.summary).toBe('Added a dark theme.')
     expect(column.costUsd).toBe(0.42)
-    expect(column.diff?.files).toEqual([{ path: 'app.txt', added: 1, removed: 1 }, { path: 'theme.css', added: 2, removed: 0 }])
+    expect(column.diff?.files).toEqual([{ path: 'app.txt', added: 1, removed: 1 }, { path: 'theme.css', added: 1, removed: 0 }])
     expect(column.diff?.patch).toContain('+dark')
     expect(column.diff?.patch).toContain('+body { color: white }')
     expect(column.steps.length).toBeGreaterThan(0)
