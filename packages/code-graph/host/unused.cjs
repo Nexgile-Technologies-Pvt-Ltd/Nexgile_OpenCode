@@ -39,8 +39,11 @@ const MAX_FILES = 50_000
 const MAX_BESIDE = 20_000
 /** A larger file, such as the dump of a database, is read in pieces of this size, after all the others. */
 const PIECE_BYTES = 1024 * 1024
-/** For reading the files, once the engine's reports are made: those take half a minute for 6,000 files. */
-const MAX_MS = 60_000
+/**
+ * For reading the files, once the engine's reports are made. 16,000 files take one minute on a machine that does nothing
+ * else and three beside other work, and what a file names that was not read would be claimed.
+ */
+const MAX_MS = 5 * 60_000
 const MAX_LINE_CHARS = 4_000
 /** Places of one name; what is named more often is used. */
 const MAX_MENTIONS = 50
@@ -354,7 +357,9 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
   }
   /** `tsx src/extract.ts` in a script, `filename: 'worker.ts'` in the settings of a build. */
   const lookForFiles = (line, file, at, known) => {
-    for (const [written] of line.matchAll(PATH_LIKE)) {
+    for (const [found] of line.matchAll(PATH_LIKE)) {
+      // `/js/menu.js?v=3`: a page asks for the file like this, so that no browser shows an old one
+      const written = found.replace(/[?#].*$/, '')
       const base = written.slice(written.lastIndexOf('/') + 1)
       for (const one of fileNames.get(base) ?? []) {
         if (one.at || one.file === file || !namesFile(written, base, one.file, file)) continue
@@ -430,6 +435,8 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
     for (const one of files) if (!later.has(one)) lookThrough(...one)
     for (const one of large) lookThrough(...one)
   }
+  // Single files are still read, to say how long they are
+  until = Infinity
 
   // ---------------------------------------------------------------------------------------------------------------
   // What is unused: what nothing uses, and what only such code uses

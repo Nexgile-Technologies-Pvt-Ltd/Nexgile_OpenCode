@@ -27712,7 +27712,7 @@
   "specs.unusedCode.look.files_one": "{{files}} file was looked at,",
   "specs.unusedCode.look.files_other": "{{files}} files were looked at,",
   "specs.unusedCode.look.first": "Look at the code",
-  "specs.unusedCode.look.going": "The agent looks through the whole repository. For thousands of files that takes a minute or two. What it finds shows here when it is done.",
+  "specs.unusedCode.look.going": "The agent looks through the whole repository. For thousands of files that takes a few minutes. What it finds shows here when it is done.",
   "specs.unusedCode.look.none": "Nobody has looked at the code of this repository yet. Look at it to see what nothing uses.",
   "specs.unusedCode.look.noneReader": "Nobody has looked at the code of this repository yet. People who edit the documents of this project can do that.",
   "specs.unusedCode.machine.asleep": "The project's agent is asleep, and only it can look at the code. Start it to look. That can take a few minutes, and it goes back to sleep by itself.",

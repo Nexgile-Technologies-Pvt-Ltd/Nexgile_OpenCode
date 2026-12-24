@@ -135,8 +135,8 @@ const USED_FILE = 'used'
 const DAY = 24 * 60 * 60_000
 /** A folder that could not be deleted is tried again after this long, then after twice as long each time. */
 const FIRST_DELETE_RETRY_MS = 50
-/** A minute for a repository of 6,000 files on a machine that does other work as well. */
-const LOOK_TIMEOUT_MS = 10 * 60_000
+/** A minute for a repository of 6,000 files on a machine that does other work as well, five for one of 16,000. */
+const LOOK_TIMEOUT_MS = 20 * 60_000
 /** Looks are rare, and the memory of their process is needed for other work. */
 const LOOKER_IDLE_MS = 10_000
 const LAST_DELETE_RETRY_MS = 15_000

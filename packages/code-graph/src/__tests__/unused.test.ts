@@ -1,7 +1,7 @@
 /** Code that nothing uses (`../host/unused.cjs`, DBR-8), from a graph that the packed engine built of a made-up system. */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { ENGINE, graphDatabase, hostFlags, readGraphManifest, type UnusedCode } from '../index.ts'
@@ -12,6 +12,32 @@ const temp = realpathSync(mkdtempSync(join(tmpdir(), 'code-graph-unused-')))
 const root = join(temp, 'system')
 const store = join(temp, 'store')
 afterAll(() => rmSync(temp, { recursive: true, force: true }))
+
+/**
+ * The answer beside reports that are not the engine's own: they take `reportMs`, or say of the files `unreached` that nothing
+ * reaches them, as they do in a repository of more files than the engine reads for that. Each look at the clock finds it
+ * `stepMs` later.
+ */
+function lookWith(store: string, root: string, { reportMs = 0, stepMs = 0, unreached = null, args = {} }: { reportMs?: number; stepMs?: number; unreached?: string[] | null; args?: object }): UnusedCode {
+  const script = `
+    const path = require('node:path')
+    const load = require('node:module').createRequire(process.argv[1])
+    const engine = path.dirname(load.resolve(process.argv[2] + '/package.json'))
+    const lib = load(engine)
+    const reports = load(path.join(engine, 'dist', 'graph', 'dead-code.js'))
+    const late = report => (...args) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${reportMs}); return report(...args) }
+    const unreached = ${JSON.stringify(unreached)}
+    const files = unreached && (() => ({ files: unreached.map(filePath => ({ filePath, category: 'unreferenced', language: 'javascript', symbols: [] })) }))
+    const connection = lib.DatabaseConnection.open(process.argv[3], { readOnly: true })
+    const graph = lib.default.fromReadOnly(connection, process.argv[4], { mode: 'shared', readOnly: true })
+    const now = Date.now
+    let passed = 0
+    if (${stepMs} > 0) Date.now = () => now() + (passed += ${stepMs})
+    const found = load('./unused.cjs').unusedOf({ graph, db: connection.getDb() }, process.argv[4], ${JSON.stringify(args)}, { buildDeadCodeReport: late(reports.buildDeadCodeReport), buildUnreachedFilesReport: files || reports.buildUnreachedFilesReport })
+    process.stdout.write(JSON.stringify(found))`
+  const run = spawnSync('node', [...hostFlags(512), '-e', script, host, ENGINE.package, graphDatabase(store, readGraphManifest(store)!), root], { encoding: 'utf8', env: { ...process.env, NXGRAPH_WASM_RELAUNCHED: '1', NXGRAPH_NO_DAEMON: '1', NXGRAPH_NO_WATCH: '1' } })
+  return JSON.parse(run.stdout) as UnusedCode
+}
 
 describe.if(hasNode)('code that nothing uses', () => {
   let answer: UnusedCode
@@ -113,21 +139,17 @@ describe.if(hasNode)('code that nothing uses', () => {
   })
 
   it('still looks through the files when the reports of a large repository took long: what is named there is not claimed', () => {
-    const slowReports = `
-      const path = require('node:path')
-      const load = require('node:module').createRequire(process.argv[1])
-      const engine = path.dirname(load.resolve(process.argv[2] + '/package.json'))
-      const lib = load(engine)
-      const reports = load(path.join(engine, 'dist', 'graph', 'dead-code.js'))
-      const late = report => (...args) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2_000); return report(...args) }
-      const connection = lib.DatabaseConnection.open(process.argv[3], { readOnly: true })
-      const graph = lib.default.fromReadOnly(connection, process.argv[4], { mode: 'shared', readOnly: true })
-      const found = load('./unused.cjs').unusedOf({ graph, db: connection.getDb() }, process.argv[4], { maxMs: 1_900 }, { buildDeadCodeReport: late(reports.buildDeadCodeReport), buildUnreachedFilesReport: reports.buildUnreachedFilesReport })
-      process.stdout.write(JSON.stringify(found))`
-    const run = spawnSync('node', [...hostFlags(512), '-e', slowReports, host, ENGINE.package, graphDatabase(store, readGraphManifest(store)!), root], { encoding: 'utf8', env: { ...process.env, NXGRAPH_WASM_RELAUNCHED: '1', NXGRAPH_NO_DAEMON: '1', NXGRAPH_NO_WATCH: '1' } })
-    const late = JSON.parse(run.stdout) as UnusedCode
+    const late = lookWith(store, root, { reportMs: 2_000, args: { maxMs: 1_900 } })
     expect(late.cut).toBe(false)
     expect(late.found.map(one => one.name.toLowerCase())).not.toContain('from_the_loader')
+  }, 30_000)
+
+  it('has minutes for the files of a large repository on a busy machine, since what it does not read is claimed without need', () => {
+    const files = readdirSync(root, { recursive: true, withFileTypes: true }).filter(file => file.isFile()).length
+    // Two minutes for all of them
+    const busy = lookWith(store, root, { stepMs: Math.ceil(120_000 / files) })
+    expect(busy.cut).toBe(false)
+    expect(busy.found.map(one => one.name.toLowerCase())).not.toContain('from_the_loader')
   }, 30_000)
 })
 
@@ -147,6 +169,9 @@ describe.if(hasNode)('files of a web application that nothing imports', () => {
     'src/login/entry.ts': `export function enter() { return 3 }\n`,
     // A plain name that somebody else's file may have too
     'src/leftover.ts': `export function leftover() { return 4 }\n`,
+    'views/start.jsp': `<script\n  src="<cdn:url value='/resources/js/menu.js?rnd=\${release}'/>"></script>\n`,
+    'webapp/resources/js/menu.js': `function openMenu() { return 6 }\n`,
+    'webapp/resources/js/old-menu.js': `function openOldMenu() {\n  return 7\n}\n`,
     // Found by a tool and by the compiler
     '.preview/main.ts': `export const preview = () => 5\n`,
     'src/window.d.ts': `interface Window { shop: string }\n`,
@@ -160,12 +185,21 @@ describe.if(hasNode)('files of a web application that nothing imports', () => {
     const webStore = join(temp, 'web-store')
     expect(build({ root: web, store: webStore }).last.type).toBe('done')
     const answer = JSON.parse((await ask(webStore, web, [['unused', {}]]))[0]!) as UnusedCode
-    expect(answer.found.map(one => one.name)).toEqual(['leftover.ts', 'old-texts.ts'])
+    expect(answer.found.map(one => one.name)).toEqual(['leftover.ts', 'old-texts.ts', 'old-menu.js'])
     expect(answer.named.map(one => [one.name, one.at])).toEqual([
       ['extract-texts.ts', { file: 'texts.sh', line: 3 }],
       ['sync-worker.ts', { file: 'build.config.ts', line: 1 }],
       ['entry.ts', { file: 'build.config.ts', line: 1 }],
     ])
+    // A page asks for its script with the number of the release behind the path, so that no browser shows an old one. The graph has no pages,
+    // so no place is said
+    const large = lookWith(webStore, web, { unreached: ['webapp/resources/js/menu.js', 'webapp/resources/js/old-menu.js'] })
+    expect(large.found.map(one => one.name)).toEqual(['old-menu.js'])
+    expect(large.named.map(one => [one.name, one.at])).toEqual([['menu.js', { file: null, line: null }]])
+    // How long a file is stays right when the time for all the files was over
+    const cut = lookWith(webStore, web, { unreached: ['webapp/resources/js/old-menu.js'], args: { maxMs: -1 } })
+    expect(cut.cut).toBe(true)
+    expect(cut.found.map(one => [one.name, one.lines])).toEqual([['old-menu.js', 3]])
   }, 60_000)
 })
 
