@@ -17,8 +17,10 @@
  * with the domains). The client secret is stored only encrypted and never answered (`hasClientSecret`). A new issuer,
  * client id or secret (OIDC), or a new entity id, SSO URL or certificate list (SAML), makes a tested provider a draft
  * again; for the active provider it is refused (409 `provider_active`: disable it first), except a certificate list
- * that keeps one of the current certificates (a rotation). Of two activations at once the partial unique index lets
- * one through (409 `active_provider_exists`); a SAML provider with a certificate that expires within 7 days is not
+ * that keeps one of the current certificates (a rotation). Metadata of the same entity id and SSO URL that names only
+ * new certificates adds them to those the active provider has: most identity providers name one certificate at a time,
+ * and with both nobody is locked out while it changes over. Of two activations at once the partial unique index lets
+ * one through (409 `active_provider_exists`); a SAML provider whose last certificate expires within 7 days is not
  * activated (409 `certificate_expiring`). A SAML provider comes from the identity provider's metadata XML or from its
  * entity id, SSO URL and certificates (saml.ts: no `DOCTYPE`, `https:` outside development and test, certificates
  * valid PEM and not expired, else 400 `validation_failed`). Test reads an OIDC issuer's discovery document and checks
@@ -31,7 +33,7 @@
  * `no_verified_domain`). Disabling or removing the provider turns enforcement off with it (`setState`, the row's
  * deletion), so activating a provider again never enforces it by itself.
  */
-import { SSO_PROVIDERS_MAX, SSO_SAML_CERTIFICATE_MIN_DAYS, type ROUTES, type SsoProvider, type SsoSettings } from '@nexgile/platform-client'
+import { SSO_PROVIDERS_MAX, SSO_SAML_CERTIFICATE_MIN_DAYS, SSO_SAML_CERTIFICATES_MAX, type ROUTES, type SsoProvider, type SsoSettings } from '@nexgile/platform-client'
 import { normalizeIssuer } from '@nexgile/server-core/account/oidc'
 import { sqlState, type OrgTx } from '@nexgile/db'
 import { auditActor } from '../../audit/route-hook.ts'
@@ -63,7 +65,7 @@ import {
   type ProviderRow,
   type SettingsChanges,
 } from './providers-store.ts'
-import { readCertificates, readIdpMetadata, SamlConfigError, samlEndpoints, type StoredCertificate } from './saml.ts'
+import { lastCertificate, readCertificates, readIdpMetadata, readMetadataCertificates, SamlConfigError, samlEndpoints, type StoredCertificate } from './saml.ts'
 import { decryptClientSecret, encryptClientSecret, oidcClientFor, requireSsoFeature, samlClientFor, type OrgProviderClient } from './service.ts'
 import { ssoCallbackUrl, startOrgSignIn } from './sign-in.ts'
 
@@ -170,7 +172,7 @@ async function samlConnectionOf(
         throw invalid('samlMetadataXml', 'give the metadata, or the entity id, SSO URL and certificates, not both')
       }
       const meta = await readIdpMetadata(body.samlMetadataXml)
-      return { samlIdpEntityId: meta.entityId, samlSsoUrl: ssoUrlOf(meta.ssoUrl, env), samlCertificates: readCertificates(meta.certificates, nowMs) }
+      return { samlIdpEntityId: meta.entityId, samlSsoUrl: ssoUrlOf(meta.ssoUrl, env), samlCertificates: readMetadataCertificates(meta.certificates, nowMs) }
     }
     return {
       ...(body.samlIdpEntityId !== undefined ? { samlIdpEntityId: body.samlIdpEntityId } : {}),
@@ -187,6 +189,16 @@ const OIDC_FIELDS = ['oidcIssuer', 'oidcClientId', 'oidcClientSecret'] as const
 const SAML_FIELDS = ['samlMetadataXml', 'samlIdpEntityId', 'samlSsoUrl', 'samlCertificates'] as const
 const sameCertificates = (a: readonly StoredCertificate[] | null, b: readonly StoredCertificate[]) =>
   a !== null && a.length === b.length && a.every((c) => b.some((d) => d.fingerprint === c.fingerprint))
+
+/**
+ * New certificates beside the current ones, unless one of the current is among the new: then the new list is the whole
+ * one. An expired one stays too (a sign-in is checked against the key, whatever its date), unless there are too many.
+ */
+function besideCurrent(current: readonly StoredCertificate[], next: StoredCertificate[]): StoredCertificate[] {
+  if (next.some((c) => current.some((d) => d.fingerprint === c.fingerprint))) return next
+  const newestFirst = [...current].sort((a, b) => Date.parse(b.notAfter) - Date.parse(a.notAfter))
+  return [...newestFirst.slice(0, Math.max(1, SSO_SAML_CERTIFICATES_MAX - next.length)), ...next]
+}
 
 export function ssoProviderHandlers(deps: AppDeps): {
   'sso.providers.list': HandlerDef<Routes['sso.providers.list']>
@@ -335,6 +347,7 @@ export function ssoProviderHandlers(deps: AppDeps): {
         if (body.oidcClientId !== undefined) (changes.oidcClientId = body.oidcClientId), fields.push('oidc_client_id')
         if (body.oidcClientSecret !== undefined) (changes.oidcClientSecretEnc = await encryptClientSecret(deps.keys, tx, row.id, body.oidcClientSecret)), fields.push('oidc_client_secret')
         const saml = row.kind === 'saml' ? await samlConnectionOf(body, config.env, deps.now()) : {}
+        if (row.state === 'active' && body.samlMetadataXml !== undefined && saml.samlCertificates) saml.samlCertificates = besideCurrent(row.samlCertificates ?? [], saml.samlCertificates)
         if (saml.samlIdpEntityId !== undefined && saml.samlIdpEntityId !== row.samlIdpEntityId) (changes.samlIdpEntityId = saml.samlIdpEntityId), fields.push('saml_idp_entity_id')
         if (saml.samlSsoUrl !== undefined && saml.samlSsoUrl !== row.samlSsoUrl) (changes.samlSsoUrl = saml.samlSsoUrl), fields.push('saml_sso_url')
         if (saml.samlCertificates !== undefined && !sameCertificates(row.samlCertificates, saml.samlCertificates)) (changes.samlCertificates = saml.samlCertificates), fields.push('saml_certificates')
@@ -439,9 +452,9 @@ export function ssoProviderHandlers(deps: AppDeps): {
               const current = await found(ctx, tx, params.providerId, true, true)
               if (current.state !== 'tested') throw conflict('not_tested', 'Only a tested provider can be activated: test it first.')
               const soon = deps.now() + SSO_SAML_CERTIFICATE_MIN_DAYS * DAY_MS
-              const expiring = (current.samlCertificates ?? []).find((c) => Date.parse(c.notAfter) <= soon)
-              if (expiring) {
-                throw conflict('certificate_expiring', `A certificate of the provider expires on ${expiring.notAfter}, within ${SSO_SAML_CERTIFICATE_MIN_DAYS} days: update the certificates first.`)
+              const last = lastCertificate(current.samlCertificates)
+              if (last && Date.parse(last.notAfter) <= soon) {
+                throw conflict('certificate_expiring', `The provider's certificate expires on ${last.notAfter}, within ${SSO_SAML_CERTIFICATE_MIN_DAYS} days: update the certificates first.`)
               }
               const updated = await setState(tx, current.id, 'active', new Date(deps.now()))
               await audit(ctx, tx, 'sso.provider.activated', current.id, {})

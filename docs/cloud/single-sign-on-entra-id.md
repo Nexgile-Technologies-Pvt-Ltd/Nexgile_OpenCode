@@ -125,11 +125,10 @@ Sign-ins start at Nexgile. A sign-in that Entra starts itself (from My Apps, or 
 you in directly) is refused, because Nexgile cannot tie it to a sign-in it started; test from Nexgile's settings page
 instead.
 
-Entra's signing certificate expires; the owners get a notification 30 and 7 days before it does. Add the new
-certificate to the provider before then, while the old one still works, and remove the old one once Entra signs with
-the new. The settings page cannot change a provider's certificates yet: use
-`PATCH /api/v1/orgs/<org id>/sso/providers/<provider id>` with both certificates in `samlCertificates`
-([SAML providers](single-sign-on.md#saml-providers)). Sign-in keeps working throughout.
+Entra's signing certificate expires; the owners get a notification 30 and 7 days before it does. Make the new
+certificate at Entra before then, download the metadata again, and save it with **Update metadata** on the provider in
+**Settings → Single sign-on**. Nexgile then takes both certificates, so sign-in keeps working while Entra changes over. Once
+Entra signs with the new one, save the same metadata again, which removes the old one ([certificates](single-sign-on.md#certificates)).
 
 ## Signatures
 

@@ -13,7 +13,9 @@ import {
   NAMEID_PERSISTENT,
   OrgSamlProvider,
   readCertificate,
+  lastCertificate,
   readCertificates,
+  readMetadataCertificates,
   readIdpMetadata,
   reasonOf,
   requestIdOf,
@@ -326,6 +328,18 @@ describe("the identity provider's metadata and certificates", () => {
     expect(() => readCertificate(idp.keys.cert, Date.parse(a.notAfter) + 1)).toThrow(/expired/)
     // one per fingerprint
     expect(readCertificates([idp.keys.cert, certBody(idp.keys.cert), other.cert], now)).toHaveLength(2)
+  })
+
+  test('metadata that still names the old, expired certificate gives the new one; only expired ones are refused; the last to expire', () => {
+    const now = Date.now()
+    const short = makeKeyPair({ days: 1, cn: 'Old' })
+    const later = now + 2 * 86_400_000
+    expect(readMetadataCertificates([certBody(short.cert), certBody(other.cert)], later).map((c) => c.fingerprint)).toEqual([readCertificate(other.cert, now).fingerprint])
+    expect(readMetadataCertificates([short.cert, other.cert], now)).toHaveLength(2)
+    expect(() => readMetadataCertificates([short.cert], later)).toThrow(/expired/)
+    expect(() => readMetadataCertificates([short.cert, 'not a certificate'], now)).toThrow(SamlConfigError)
+    expect(lastCertificate(readCertificates([other.cert, short.cert], now))?.fingerprint).toBe(readCertificate(other.cert, now).fingerprint)
+    expect(lastCertificate(null)).toBeNull()
   })
 })
 

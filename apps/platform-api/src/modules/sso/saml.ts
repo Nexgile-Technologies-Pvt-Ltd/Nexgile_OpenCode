@@ -170,6 +170,13 @@ export function readCertificate(value: string, nowMs: number): StoredCertificate
   }
 }
 
+/** The certificates metadata names: one that has expired is left out while it names another, as identity providers keep the old one there for a while. */
+export function readMetadataCertificates(values: readonly string[], nowMs: number): StoredCertificate[] {
+  const all = values.map((value) => readCertificate(value, Number.NEGATIVE_INFINITY))
+  const valid = all.filter((cert) => Date.parse(cert.notAfter) > nowMs)
+  return readCertificates((valid.length > 0 ? valid : all).map((cert) => cert.pem), nowMs)
+}
+
 /** The certificates of a provider as stored, one per fingerprint. */
 export function readCertificates(values: readonly string[], nowMs: number): StoredCertificate[] {
   const out = new Map<string, StoredCertificate>()
@@ -178,6 +185,11 @@ export function readCertificates(values: readonly string[], nowMs: number): Stor
     out.set(cert.fingerprint, cert)
   }
   return [...out.values()]
+}
+
+/** The certificate that expires last: while it is good, one beside it that expires is only waiting to be removed. */
+export function lastCertificate(certificates: readonly StoredCertificate[] | null): StoredCertificate | null {
+  return (certificates ?? []).reduce<StoredCertificate | null>((last, cert) => (last && Date.parse(last.notAfter) >= Date.parse(cert.notAfter) ? last : cert), null)
 }
 
 // ---- the identity provider's metadata ----

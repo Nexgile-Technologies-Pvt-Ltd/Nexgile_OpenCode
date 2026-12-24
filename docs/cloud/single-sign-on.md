@@ -283,7 +283,8 @@ sessions made afterwards.
   of its last test with the attributes the provider sent (kept 10 minutes), and the buttons its state allows: Test
   sign-in (the owner signs in at the provider and comes back with `?test=succeeded` or `?test=failed&reason=<code>`),
   Turn on, Turn off and Remove (both confirmed). A SAML provider has **Update metadata** too, for its next signing certificate
-  ([certificates](#certificates)): while it is on, the new metadata has to name one of the certificates it has now.
+  ([certificates](#certificates)). While it is on, the metadata has to be of the same identity provider: its entity id and
+  sign-in address.
 - **Enforcement and sign-in**: the enforcement switch with its warning and the break-glass explanation, "Add people on
   their first sign-in" with the role for new members, and the session length in hours.
 
@@ -335,8 +336,10 @@ The life of a SAML provider is that of an OpenID Connect one (`draft` → `teste
 - **Update** of the entity id, the SSO URL or the certificates makes a tested provider a draft again. For the active
   provider the entity id and SSO URL cannot change (409 `provider_active`), but the certificates can, as long as the
   new list keeps at least one of the current ones: a rotation adds the new certificate, waits until the identity
-  provider signs with it, then removes the old one, and sign-in never stops.
-- **Activate** is refused with 409 `certificate_expiring` while any certificate expires within 7 days.
+  provider signs with it, then removes the old one, and sign-in never stops. Metadata (`samlMetadataXml`) of the same entity
+  id and SSO URL that names only new certificates adds them to the current ones, because most identity providers name one
+  certificate at a time. Metadata's expired certificates are left out while it names one that is not.
+- **Activate** is refused with 409 `certificate_expiring` while the certificate that expires last does so within 7 days.
 
 ### What the service checks
 
@@ -395,14 +398,15 @@ reason, and in `auth.sign_in.failed`:
 ### Certificates
 
 The daily job `sso.certificates.check` looks at every SAML provider that is not disabled and tells the
-organisation's owners (in the app and by email, notification type `sso.certificate_expiring`) when a certificate
-has 30 days left and again at 7 days, once each per certificate; the provider row remembers which warnings went out
-(`saml_certificate_warnings`), and new certificates start again. Each warning is also logged at `warn`
+organisation's owners (in the app and by email, notification type `sso.certificate_expiring`) when the certificate that
+expires last has 30 days left and again at 7 days, once each; the provider row remembers which warnings went out
+(`saml_certificate_warnings`), and new certificates start again. An old certificate beside the next one needs no warning. Each warning is also logged at `warn`
 (`sso_certificate_expiring`).
 
-To change over without a break: when the identity provider has the new certificate beside the old one, an owner presses
-**Update metadata** on the settings page and saves its metadata, which names both. Once the identity provider signs with the new
-one, they save the metadata again, which removes the old one.
+To change over without a break, an owner makes the new certificate at the identity provider, presses **Update metadata** on the
+settings page and saves the metadata that names it: with the old one or alone, both work from then on. Once the identity
+provider signs with the new one, they save the metadata again, which removes the old one. A sign-in is checked against the
+certificates listed here, not against their dates: an identity provider that goes on signing with an expired one still works.
 
 ## The SAML library
 

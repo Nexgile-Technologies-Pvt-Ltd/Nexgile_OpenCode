@@ -14,9 +14,9 @@
  *   - DNS did not answer: nothing changes, so an outage never lapses a domain.
  * - `sso.certificates.check` (every 24 hours) lists the SAML providers that are not disabled through
  *   the system task `sso.certificates` (ids only) and, in each organisation, sends the owners one
- *   `sso.certificate_expiring` per certificate when it comes within 30 days of its `notAfter`, and one more within 7
- *   (`saml_certificate_warnings` remembers which were sent; new certificates start over). Several certificates are
- *   listed during a rotation, and each is warned about on its own.
+ *   `sso.certificate_expiring` when the certificate that expires last comes within 30 days of its `notAfter`, and one
+ *   more within 7 (`saml_certificate_warnings` remembers which were sent; new certificates start over). Several are
+ *   listed during a rotation: once the next one is there, the old one needs no warning.
  * - `sso.cleanup` (hourly) clears test attributes past their 10 minutes and deletes SAML replay rows past their expiry.
  */
 import type { Db } from '@nexgile/db'
@@ -28,6 +28,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { KeyServices } from '../keys/index.ts'
 import { checkDomain, decryptDomainToken, type SsoServices } from './service.ts'
 import { clearExpiredTests, getProvider, orgsWithExpiredTests } from './providers-store.ts'
+import { lastCertificate } from './saml.ts'
 import { deleteExpiredAssertions, samlProvidersToCheck } from './saml-store.ts'
 import { getDomain, markLapsed, ownersOf, recordFound, recordMissing } from './store.ts'
 
@@ -128,7 +129,7 @@ export function warningDue(daysLeft: number, sent: number | undefined): number |
 }
 
 /**
- * `sso.certificates.check`, daily (see the file comment). Returns how many warnings were sent (one per certificate and
+ * `sso.certificates.check`, daily (see the file comment). Returns how many warnings were sent (one per provider and
  * threshold, to every owner).
  */
 export async function checkCertificates(deps: SsoJobDeps & { db: Db; now: () => Date }): Promise<number> {
@@ -140,40 +141,34 @@ export async function checkCertificates(deps: SsoJobDeps & { db: Db; now: () => 
         const row = await getProvider(tx, providerId, { lock: true })
         if (!row || row.kind !== 'saml' || row.state === 'disabled') return 0
         const at = deps.now()
-        const warnings = { ...row.samlCertificateWarnings }
-        const due: Array<{ fingerprint: string; notAfter: string; days: number }> = []
-        for (const cert of row.samlCertificates ?? []) {
-          const days = warningDue((Date.parse(cert.notAfter) - at.getTime()) / DAY_MS, warnings[cert.fingerprint])
-          if (days === null) continue
-          warnings[cert.fingerprint] = days
-          due.push({ fingerprint: cert.fingerprint, notAfter: cert.notAfter, days })
-        }
-        if (due.length === 0) return 0
+        // The one that expires last: an owner who has added the next certificate has nothing left to do
+        const cert = lastCertificate(row.samlCertificates)
+        const days = cert && warningDue((Date.parse(cert.notAfter) - at.getTime()) / DAY_MS, row.samlCertificateWarnings[cert.fingerprint])
+        if (!cert || days === null) return 0
+        const warnings = { ...row.samlCertificateWarnings, [cert.fingerprint]: days }
         await tx.named('sso.certificates.warned')`update org_identity_providers set saml_certificate_warnings = ${warnings}::jsonb where org_id = ${tx.orgId} and id = ${row.id}`
         const owners = await ownersOf(tx)
-        for (const d of due) {
-          if (owners.length > 0 && deps.notifier) {
-            await deps.notifier.notify(tx, {
-              type: 'sso.certificate_expiring',
-              orgId: tx.orgId,
-              recipients: owners,
-              payload: { providerId: row.id, providerName: row.displayName, fingerprint: d.fingerprint, notAfter: d.notAfter, days: d.days },
-              dedupeKey: `sso-certificate-expiring:${row.id}:${d.fingerprint}:${d.days}`,
-            })
-          }
-          // OPS-04's ticket: an active provider's certificate within 7 days (besides the owners' notice)
-          if (row.state === 'active' && d.days <= SSO_SAML_CERTIFICATE_MIN_DAYS) deps.sso.metrics.certificatesExpiring.inc()
-          deps.logger.warn('A SAML certificate of an identity provider expires soon', {
-            event: 'sso_certificate_expiring',
-            org_id: orgId,
-            provider_id: row.id,
-            provider_state: row.state,
-            fingerprint: d.fingerprint,
-            not_after: d.notAfter,
-            days: d.days,
+        if (owners.length > 0 && deps.notifier) {
+          await deps.notifier.notify(tx, {
+            type: 'sso.certificate_expiring',
+            orgId: tx.orgId,
+            recipients: owners,
+            payload: { providerId: row.id, providerName: row.displayName, fingerprint: cert.fingerprint, notAfter: cert.notAfter, days },
+            dedupeKey: `sso-certificate-expiring:${row.id}:${cert.fingerprint}:${days}`,
           })
         }
-        return due.length
+        // OPS-04's ticket: an active provider's certificate within 7 days (besides the owners' notice)
+        if (row.state === 'active' && days <= SSO_SAML_CERTIFICATE_MIN_DAYS) deps.sso.metrics.certificatesExpiring.inc()
+        deps.logger.warn('A SAML certificate of an identity provider expires soon', {
+          event: 'sso_certificate_expiring',
+          org_id: orgId,
+          provider_id: row.id,
+          provider_state: row.state,
+          fingerprint: cert.fingerprint,
+          not_after: cert.notAfter,
+          days,
+        })
+        return 1
       },
       { name: 'sso.certificates.check' },
     )

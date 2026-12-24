@@ -382,6 +382,17 @@ describe('provider settings for SAML', () => {
     expect((await orgAudit(o.org.id, 'sso.provider.updated')).at(-1)?.details).toEqual({ fields: ['saml_certificates'], reset: false })
     expect(error(await app.call(o.owner, 'PATCH', path, { samlCertificates: [makeKeyPair().cert] }))).toEqual([409, 'conflict', 'provider_active'])
     expect(error(await app.call(o.owner, 'PATCH', path, { samlIdpEntityId: 'https://elsewhere.test' }))).toEqual([409, 'conflict', 'provider_active'])
+    // metadata names one certificate at a time at most identity providers: the new one goes beside the ones in use, and
+    // the same metadata again, once the identity provider signs with it, takes the old ones away
+    const next = makeKeyPair({ cn: 'Next' })
+    const nextMetadata = createTestIdp({ entityId: idp.entityId, ssoUrl: idp.ssoUrl, keys: next }).metadata()
+    const added = await app.call(o.owner, 'PATCH', path, { samlMetadataXml: nextMetadata })
+    expect([added.status, added.body.state, added.body.saml.certificates.length]).toEqual([200, 'active', 3])
+    const old = await startAt(o)
+    expect((await post(idp.response(spOf(p), { inResponseTo: old.requestId, attributes: { email: `dev@${o.domain}` } }), old.relayState, old.binding)).headers.get('location')).toBe('/api/v1/me')
+    const again = await app.call(o.owner, 'PATCH', path, { samlMetadataXml: nextMetadata })
+    expect([again.status, again.body.state, again.body.saml.certificates.length]).toEqual([200, 'active', 1])
+    expect(error(await app.call(o.owner, 'PATCH', path, { samlMetadataXml: createTestIdp({ entityId: 'https://elsewhere.test', ssoUrl: idp.ssoUrl, keys: next }).metadata() }))).toEqual([409, 'conflict', 'provider_active'])
     // a tested provider with new certificates is a draft again
     const q = await created(o)
     expect(await runTest(o, q)).toContain('test=succeeded')
@@ -397,6 +408,12 @@ describe('provider settings for SAML', () => {
     const s = started(answer.body.url, answer.headers)
     expect((await post(soonIdp.response(spOf(p), { inResponseTo: s.requestId, attributes: { email: o.owner.email } }), s.relayState, s.binding)).headers.get('location')).toContain('test=succeeded')
     expect(error(await app.call(o.owner, 'POST', `${providers(o)}/${p.id}/activate`, undefined))).toEqual([409, 'conflict', 'certificate_expiring'])
+    // with the next certificate beside it nothing stops when this one expires
+    const both = await created(o, { samlMetadataXml: soonIdp.metadata([other.cert]) })
+    const test2 = await app.call(o.owner, 'POST', `${providers(o)}/${both.id}/test`, undefined)
+    const s2 = started(test2.body.url, test2.headers)
+    expect((await post(soonIdp.response(spOf(both), { inResponseTo: s2.requestId, attributes: { email: o.owner.email } }), s2.relayState, s2.binding)).headers.get('location')).toContain('test=succeeded')
+    expect((await app.call(o.owner, 'POST', `${providers(o)}/${both.id}/activate`, undefined)).body.state).toBe('active')
   })
 })
 
@@ -412,6 +429,9 @@ describe('jobs: certificate warnings and replay cleanup', () => {
     const o2 = await ssoOrg()
     const monthIdp = createTestIdp({ entityId: idp.entityId, ssoUrl: idp.ssoUrl, keys: month })
     const p2 = await created(o2, { samlMetadataXml: monthIdp.metadata() })
+    // and a provider that has its next certificate already: nothing to tell its owners
+    const o3 = await ssoOrg()
+    await created(o3, { samlMetadataXml: monthIdp.metadata([other.cert]) })
     const tested = await app.call(o2.owner, 'POST', `${providers(o2)}/${p2.id}/test`, undefined)
     const s2 = started(tested.body.url, tested.headers)
     expect((await post(monthIdp.response(spOf(p2), { inResponseTo: s2.requestId, attributes: { email: o2.owner.email } }), s2.relayState, s2.binding)).headers.get('location')).toContain('test=succeeded')
@@ -431,6 +451,7 @@ describe('jobs: certificate warnings and replay cleanup', () => {
       await checkCertificates(deps())
     })
     expect((await notices()).map((n) => n[1])).toEqual([30, 30, 7, 7])
+    expect((await w.t.admin`select count(*)::int as n from notifications where org_id = ${o3.org.id} and type = 'sso.certificate_expiring'`)[0].n).toBe(0)
     // the draft's 7-day warning is not counted, the active provider's is (once)
     expect(ssoMetrics.certificatesExpiring.get({}) - expiringBefore).toBe(1)
     // (the job looks at every SAML provider of the database: other tests' providers are left out here)
