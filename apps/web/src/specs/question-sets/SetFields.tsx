@@ -2,7 +2,7 @@
  * The form of a set of questions that is not sent yet (SCP-6): what it is called and whom it is for, the introduction,
  * the questions in their order, the people, and the last day of an answer. A new set and a draft share it.
  */
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react'
 import { ANSWER_PLACE, QUESTION_SET_LIMITS, type Member, type QuestionKind, type QuestionSetList } from '@nexgile/platform-client'
@@ -39,12 +39,19 @@ export function SetFields({ form, faults, busy, at, people, around, onChange }: 
   const { t } = useTranslation()
   const id = useId()
   const [days] = useState(() => daysToAnswer(Date.now()))
-  const list = useRef<HTMLOListElement>(null)
   const say = (fault: Fault | undefined) => (fault ? t(fault.key, fault.values) : null)
   const put = (over: Partial<SetForm>) => onChange({ ...form, ...over })
   const change = (key: string, over: Partial<QuestionForm>) => put({ questions: form.questions.map((q) => (q.key === key ? { ...q, ...over } : q)) })
-  /** The focus goes along with a question that is added or moved, and to a neighbour of one that is taken out. */
-  const focus = (key: string | undefined, what: string) => requestAnimationFrame(() => (key ? list.current?.querySelector<HTMLElement>(`[data-question="${key}"] ${what}`) : document.querySelector<HTMLElement>('[data-question-add]'))?.focus())
+  /** The focus goes along with a question that is added or moved, and to a neighbour of one that is taken out, with the render that shows it. */
+  const goTo = useRef<string | null>(null)
+  const focus = (key: string | undefined, what: string) => {
+    goTo.current = key ? `[data-question="${key}"] ${what}` : '[data-question-add]'
+  }
+  useEffect(() => {
+    if (goTo.current === null) return
+    document.querySelector<HTMLElement>(goTo.current)?.focus()
+    goTo.current = null
+  })
   const add = () => {
     const q = newQuestion(form.questions.length > 0 ? { kind: form.questions.at(-1)!.kind } : {})
     put({ questions: [...form.questions, q] })
@@ -79,7 +86,7 @@ export function SetFields({ form, faults, busy, at, people, around, onChange }: 
       <section aria-labelledby={`${id}-questions`} className="flex min-w-0 flex-col gap-3">
         <h3 id={`${id}-questions`} className="text-label-lg font-semibold">{t('specs.questionSets.form.questions')}</h3>
         <p className="text-label-sm text-foreground/70">{t('specs.questionSets.form.questionsHint')}</p>
-        <ol ref={list} className="flex min-w-0 flex-col gap-3" data-set-questions={form.questions.length}>
+        <ol className="flex min-w-0 flex-col gap-3" data-set-questions={form.questions.length}>
           {form.questions.map((q, index) => (
             <QuestionFields
               key={q.key}
@@ -209,6 +216,7 @@ const OUTSIDE_WORDS: Readonly<Record<Exclude<QuestionSetList['outside'], 'yes'>,
 export function PeopleFields({ people, members, outside, busy, onChange }: PeopleFieldsProps) {
   const { t } = useTranslation()
   const id = useId()
+  const title = useRef<HTMLHeadingElement>(null)
   const known = new Set(people.map(personKey))
   const nameOf = (p: FormPerson) => {
     if (p.kind === 'outside') return p.email
@@ -218,7 +226,7 @@ export function PeopleFields({ people, members, outside, busy, onChange }: Peopl
   const full = people.length >= L.people
   return (
     <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-3" data-set-people={people.length}>
-      <h3 id={`${id}-title`} tabIndex={-1} className="text-label-lg font-semibold outline-none" data-set-people-title="">{t('specs.questionSets.people.title')}</h3>
+      <h3 ref={title} id={`${id}-title`} tabIndex={-1} className="text-label-lg font-semibold outline-none" data-set-people-title="">{t('specs.questionSets.people.title')}</h3>
       <p className="text-label-sm text-foreground/70">{t('specs.questionSets.people.hint')}</p>
       {people.length > 0 && (
         <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" aria-labelledby={`${id}-title`}>
@@ -231,7 +239,7 @@ export function PeopleFields({ people, members, outside, busy, onChange }: Peopl
                 aria-label={t('specs.questionSets.people.removeOf', { name: nameOf(p) })}
                 onClick={() => {
                   onChange(people.filter((x) => personKey(x) !== personKey(p)))
-                  requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-set-people-title]')?.focus())
+                  title.current?.focus()
                 }}
               >
                 {t('specs.questionSets.people.remove')}

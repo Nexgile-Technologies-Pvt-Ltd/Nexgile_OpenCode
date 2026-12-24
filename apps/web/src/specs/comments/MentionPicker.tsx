@@ -4,7 +4,7 @@
  * one of the organisation's own knowledge notes) whose name has a word starting with what follows the `@`. Arrow keys move in it, Enter or Tab picks (the body gets `@[Name](user:<id>)`), Escape closes
  * it. Ctrl+Enter (Cmd+Enter on macOS) sends. Personal data in the text is said under it before it is sent (DSI-6). The draft is kept per thread in `sessionStorage` until it is sent.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { COMMENT_LIMITS, type PlatformClient } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -144,15 +144,21 @@ export function CommentComposer(props: CommentComposerProps) {
     [draftKey, drafts, props.initial],
   )
 
+  // after a pick the caret goes behind the name, with the render that shows it: a key pressed next finds it there
+  const caretTo = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    if (caretTo.current === null) return
+    box.current?.focus()
+    box.current?.setSelectionRange(caretTo.current, caretTo.current)
+    caretTo.current = null
+  })
+
   const pick = useCallback(
     (person: MentionCandidate) => {
       if (!query) return
       const next = insertMention(text, query.start, caret, person)
       update(next.text, next.caret)
-      requestAnimationFrame(() => {
-        box.current?.focus()
-        box.current?.setSelectionRange(next.caret, next.caret)
-      })
+      caretTo.current = next.caret
     },
     [caret, query, text, update],
   )

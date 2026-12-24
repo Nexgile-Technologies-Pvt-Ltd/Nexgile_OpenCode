@@ -9,7 +9,7 @@
  * its own that Tab reaches (it scrolls, so a keyboard must be able to reach it): the same keys work there, and Escape
  * or a choice brings the focus back to the box. Its options never take the focus.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type Ref, type SyntheticEvent } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SkillCategoryName } from '@nexgile/platform-client'
 import { SKILL_CATEGORY_KEYS } from '../../skills/skills-model'
@@ -251,19 +251,25 @@ export function QuestionBox({ id, hintId, value, placeholder, tooLong, onDraft, 
     })
   }
 
+  // after a choice the caret goes where the "/…" was, with the render that shows the new text: a key pressed next
+  // finds it there
+  const caretTo = useRef<{ text: string; caret: number } | null>(null)
+  useLayoutEffect(() => {
+    const to = caretTo.current
+    const node = box.current
+    if (!to || !node || to.text !== value) return
+    caretTo.current = null
+    node.focus()
+    node.setSelectionRange(to.caret, to.caret)
+  })
+
   const choose = (skill: ChatSkill) => {
     if (!offer || !menu || !onChoose) return
     const next = withoutSlash(value, menu.query)
     setMenu(null)
     onDraft(next.draft, null)
     onChoose(skill)
-    // the caret goes where the "/…" was once the box shows the new text
-    requestAnimationFrame(() => {
-      const node = box.current
-      if (!node) return
-      node.focus()
-      node.setSelectionRange(next.caret, next.caret)
-    })
+    caretTo.current = { text: next.draft, caret: next.caret }
   }
 
   // the menu's keys, from the box or from the list (`inList`: Escape and a choice bring the focus back to the box)

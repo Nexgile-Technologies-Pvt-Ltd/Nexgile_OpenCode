@@ -1417,8 +1417,8 @@ export default function App() {
   const handleSetActiveViewingSession = useCallback((sessionId: string) => {
     // Optimistic UI update: clear hasUnread immediately
     updateSessionById(sessionId, { hasUnread: false })
-    // Tell main process user is viewing this session
-    window.electronAPI.sessionCommand(sessionId, { type: 'setActiveViewing', workspaceId: windowWorkspaceId ?? '' })
+    // Tell main process user is viewing this session (a cloud workspace refuses it from a viewer, who keeps no unread state)
+    window.electronAPI.sessionCommand(sessionId, { type: 'setActiveViewing', workspaceId: windowWorkspaceId ?? '' }).catch(() => {})
   }, [updateSessionById, windowWorkspaceId])
 
   const handleMarkSessionRead = useCallback((sessionId: string) => {
@@ -1433,7 +1433,7 @@ export default function App() {
         ...(lastFinalId ? { lastReadMessageId: lastFinalId } : {}),
       }
     })
-    window.electronAPI.sessionCommand(sessionId, { type: 'markRead' })
+    window.electronAPI.sessionCommand(sessionId, { type: 'markRead' }).catch(() => {})
   }, [updateSessionById])
 
   const handleMarkSessionUnread = useCallback((sessionId: string) => {

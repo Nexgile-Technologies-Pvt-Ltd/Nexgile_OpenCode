@@ -613,6 +613,8 @@ test.describe('who may do what in the Browser panel and the terminal (WEB-08)', 
     try {
       const v = viewer.page
       await expect(v.locator('[data-view-only]')).toBeVisible()
+      // The chat that opens is no change of the viewer's: nothing says one was refused
+      await holds(() => v.locator('[data-sonner-toast]').count(), 0, 3_000, 'the toasts after the chat opened')
 
       // The Browser panel shows the chat's browser, watch-only: nothing opened for the viewer, nothing to take over,
       // no New tab, the address as text, and no input sent

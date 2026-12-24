@@ -420,6 +420,25 @@ describe('a call refused for the workspace role', () => {
     }
   })
 
+  test('a chat that opens tells a viewer nothing: its screens\' own commands and reads show no toast, a change does', async () => {
+    const page = new FakePage()
+    const { api, client } = setupHost({ kind: 'cloud-runner', page })
+    client.invoke = (() => Promise.reject(refusal('FORBIDDEN_ROLE'))) as typeof client.invoke
+    for (const send of [
+      () => api.sessionCommand('s', { type: 'setActiveViewing', workspaceId: 'w' }),
+      () => api.sessionCommand('s', { type: 'markRead' }),
+      () => api.sessionCommand('s', { type: 'listCheckpoints' }),
+      () => api.sessionCommand('s', { type: 'editorCommand', request: { kind: 'goalGet' } }),
+      () => api.sessionCommand('s', { type: 'editorCommand', request: { kind: 'mcpPrompts' } }),
+    ]) {
+      await expect(send()).rejects.toMatchObject({ code: 'FORBIDDEN_ROLE' })
+    }
+    expect(page.toasts).toEqual([])
+    await expect(api.sessionCommand('s', { type: 'rename', name: 'New' })).rejects.toMatchObject({ code: 'FORBIDDEN_ROLE' })
+    await expect(api.sessionCommand('s', { type: 'editorCommand', request: { kind: 'goalClear' } })).rejects.toMatchObject({ code: 'FORBIDDEN_ROLE' })
+    expect(page.toasts).toHaveLength(2)
+  })
+
   test('other refusals and failures show no toast', async () => {
     const page = new FakePage()
     const { api, client } = setupHost({ kind: 'cloud-runner', page })
