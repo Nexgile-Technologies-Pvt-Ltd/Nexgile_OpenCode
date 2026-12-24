@@ -13,6 +13,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { createAuditSink } from '../src/audit/sink.ts'
 import { decide } from '../src/authz/authorize.ts'
 import { testConfig, type PlatformConfig } from '../src/config.ts'
+import { startHandover } from '../src/handover/index.ts'
 import type { Principal } from '../src/http/context.ts'
 import { runRepositoriesRemovedHooks } from '../src/modules/git/hooks.ts'
 import { orgDeletedHooks } from '../src/modules/orgs/hooks.ts'
@@ -915,7 +916,9 @@ describe('members who leave, and transfers', () => {
 
     // An admin removes the owner: the workspace is asked to stop (owner_left) with a reconcile queued.
     const admin = ctx.members.A.admin
+    const stopHandover = startHandover(w.deps, captured.logger)
     expect((await app.call(admin, 'DELETE', `/api/v1/orgs/${A()}/members/${owner.userId}`)).status).toBe(204)
+    stopHandover()
     const r = await row(ws.id)
     expect([r.desired_state, r.desired_reason, r.owner_user_id]).toEqual(['stopped', 'owner_left', owner.userId])
     expect((await auditOf(A(), 'workspace.stopped', ws.id)).at(-1)).toMatchObject({ actor_id: admin.userId, details: { reason: 'owner_left', from_state: 'running' } })
@@ -924,7 +927,12 @@ describe('members who leave, and transfers', () => {
     await settle(ws.id)
     expect([(await row(ws.id)).state, (await row(ws.id)).state_reason]).toEqual(['stopped', 'owner_left'])
     const seen = await app.call(admin, 'GET', wsPath(A(), ws.id))
-    expect(seen.body.workspace.owner).toMatchObject({ userId: owner.userId, left: true })
+    // Whoever passes it on reads whose it was, on its page and in the list
+    const [{ name }] = (await w.t.admin`select display_name as name from users where id = ${owner.userId}`) as Array<{ name: string }>
+    expect(name).toBeTruthy()
+    expect(seen.body.workspace.owner).toEqual({ userId: owner.userId, displayName: name, left: true })
+    const listed = await app.call(admin, 'GET', `/api/v1/orgs/${A()}/workspaces?limit=100`)
+    expect(listed.body.items.find((x: { id: string }) => x.id === ws.id).owner).toEqual({ userId: owner.userId, displayName: name, left: true })
 
     // It does not start while nobody owns it.
     const start = await app.call(admin, 'POST', wsPath(A(), ws.id, '/start'))

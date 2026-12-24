@@ -119,8 +119,8 @@ The table lists the workspaces you can see, with their repositories, owner, stat
   organisation owners and admins can **Rebuild index** while the workspace runs ([code index](code-index.md)).
 - **Settings** (name, size, idle time and time zone), **Stop** and **Delete**: the workspace's owner, and organisation
   owners and admins for any workspace.
-- **Transfer** (organisation owners and admins): shown only when a workspace's owner has left the organisation. Pick a
-  member who is an owner, admin or editor.
+- **Transfer** (organisation owners and admins): shown only when a workspace's owner has left the organisation. The list
+  still names that person, with "(left the organisation)". Pick a member who is an owner, admin or editor.
 - **Specs agent workspaces** (organisation owners and admins): the workspaces the Specs agent works in. Nobody opens
   them, so they have Code index, Settings, Stop and Delete only.
 

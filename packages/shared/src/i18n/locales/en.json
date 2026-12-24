@@ -15517,7 +15517,7 @@
   "specs.handover.kinds.workItem_other": "{{count}} work items",
   "specs.handover.kinds.workspace_one": "{{count}} workspace",
   "specs.handover.kinds.workspace_other": "{{count}} workspaces",
-  "specs.handover.leaving": "What you look after, such as specs and work items, then waits for somebody on the home page of its project. The project's Owners and Admins are told.",
+  "specs.handover.leaving": "What you look after, such as specs and work items, then waits for somebody on the home page of its project. The project's Owners and Admins are told. Your workspaces stop until an admin gives them to somebody.",
   "specs.handover.left.description": "Things of people who left, or that were given to nobody. They wait here until somebody takes them.",
   "specs.handover.left.passOnOf": "Pass on what was with {{name}}",
   "specs.handover.left.since": "Since {{date}}",

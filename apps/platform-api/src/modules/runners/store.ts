@@ -449,10 +449,18 @@ function viewOf(r: RawView, orgRole: OrgRole): WorkspaceView {
   }
 }
 
+/**
+ * The name of a workspace's owner. The organisation no longer reads the account of somebody who left it; the name they
+ * had is kept with what they looked after (`handover_things`, docs/specs/handover.md), so whoever passes the workspace on
+ * knows whose it was.
+ */
+const ownerName = (tx: OrgTx) => tx.fragment`coalesce(u.display_name, (select h.from_name from handover_things h
+        where h.org_id = w.org_id and h.kind = 'workspace' and h.object_id = w.id::text and h.from_user_id = w.owner_user_id))`
+
 /** A workspace as the API shows it to `viewerId` (null when the organisation has no such workspace, or it is deleted). */
 export async function workspaceView(tx: OrgTx, workspaceId: string, viewerId: string, orgRole: OrgRole): Promise<WorkspaceView | null> {
   const rows = await tx.named('runners.workspace_view')<RawView>`
-    select w.*, u.display_name as owner_display_name, '0' as us,
+    select w.*, ${ownerName(tx)} as owner_display_name, '0' as us,
       exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id) as owner_member,
       (select json_agg(json_build_object('id', r.id, 'full_name', r.full_name, 'removed', r.removed_at is not null) order by wr.position)
          from workspace_repositories wr join repositories r on r.id = wr.repository_id where wr.workspace_id = w.id and not wr.reading) as repositories,
@@ -473,7 +481,7 @@ export async function listWorkspaceViews(
   const all = ADMIN_ROLES.includes(q.orgRole)
   const after = q.cursor
   const rows = await tx.named('runners.workspaces_list')<RawView>`
-    select w.*, u.display_name as owner_display_name, (extract(epoch from w.created_at) * 1000000)::bigint::text as us,
+    select w.*, ${ownerName(tx)} as owner_display_name, (extract(epoch from w.created_at) * 1000000)::bigint::text as us,
       exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id) as owner_member,
       (select json_agg(json_build_object('id', r.id, 'full_name', r.full_name, 'removed', r.removed_at is not null) order by wr.position)
          from workspace_repositories wr join repositories r on r.id = wr.repository_id where wr.workspace_id = w.id and not wr.reading) as repositories,
