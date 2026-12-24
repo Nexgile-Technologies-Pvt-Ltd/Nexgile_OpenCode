@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test'
-import { computeCollapsedPagination, paginateFamilies } from '../useSessionSearch'
+import { computeCollapsedPagination, paginateFamilies, titleMatches } from '../useSessionSearch'
 import { buildSessionFamilies } from '@/utils/session-tree'
 import type { SessionMeta } from '@/atoms/sessions'
 
@@ -12,6 +12,14 @@ function makeSession(id: string, opts: Partial<SessionMeta> = {}): SessionMeta {
     ...opts,
   }
 }
+
+describe('titleMatches', () => {
+  it('finds a chat by its name, also by a word in another script or by the starts of its words', () => {
+    const title = 'Freeze list ✱ 日本語'
+    for (const query of ['freeze', 'LIST ✱', '日本語', 'fre li', 'list ']) expect(titleMatches(title, query)).toBe(true)
+    for (const query of ['list freeze x', 'frost', 'fz']) expect(titleMatches(title, query)).toBe(false)
+  })
+})
 
 describe('computeCollapsedPagination', () => {
   it('does not hide items when current view has only one group and that group is collapsed', () => {

@@ -100,7 +100,7 @@ export function SessionSearchHeader({
           ) : isUnavailable ? (
             <span className="text-destructive">{t('session.searchUnavailable')}</span>
           ) : (
-            <span>{t('session.results', { count: exceededLimit ? '100+' : (resultCount ?? 0) })}</span>
+            <span>{exceededLimit ? t('session.resultsMoreThan', { count: 100 }) : t('session.results', { count: resultCount ?? 0 })}</span>
           )}
         </div>
       )}

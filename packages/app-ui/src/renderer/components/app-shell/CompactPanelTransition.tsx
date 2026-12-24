@@ -60,6 +60,8 @@ export function CompactPanelTransition({
         pointerEvents: isOffscreen ? 'none' : 'auto',
       }}
       aria-hidden={isOffscreen || undefined}
+      // React 18 has no type for it: without it the Tab key went through every button of the slot nobody sees
+      {...{ inert: isOffscreen ? '' : undefined }}
       initial={false}
       animate={{ x: isOffscreen ? offscreenX : '0%' }}
       transition={SPRING.panel}

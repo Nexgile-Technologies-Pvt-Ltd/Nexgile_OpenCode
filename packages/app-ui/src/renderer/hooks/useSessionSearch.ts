@@ -226,6 +226,11 @@ export function paginateFamilies(
   return { rows, hasMore, collapsedGroupsMeta }
 }
 
+/** The title holds the query as typed, or its words in their order ("fre gate" finds "Freeze the gate"). */
+export function titleMatches(title: string, query: string): boolean {
+  return title.toLowerCase().includes(query.trim().toLowerCase()) || fuzzyScore(title, query) > 0
+}
+
 interface FilterMatchOptions {
   evaluateViews?: (meta: SessionMeta) => ViewConfig[]
   statusFilter?: Map<string, 'include' | 'exclude'>
@@ -434,7 +439,7 @@ export function useSessionSearch({
     }
 
     return sortedItems
-      .filter(item => contentSearchResults.has(item.id))
+      .filter(item => contentSearchResults.has(item.id) || titleMatches(getSessionTitle(item), searchQuery))
       .sort((a, b) => {
         const aScore = fuzzyScore(getSessionTitle(a), searchQuery)
         const bScore = fuzzyScore(getSessionTitle(b), searchQuery)

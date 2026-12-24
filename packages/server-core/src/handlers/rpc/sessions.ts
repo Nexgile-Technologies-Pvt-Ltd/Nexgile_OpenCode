@@ -724,9 +724,9 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
   // ============================================================
 
   // Search session content using ripgrep
-  server.handle(RPC_CHANNELS.sessions.SEARCH_CONTENT, async (_ctx, workspaceId: string, query: string, searchId?: string) => {
+  server.handle(RPC_CHANNELS.sessions.SEARCH_CONTENT, async (ctx, workspaceId: string, query: string, searchId?: string) => {
     const id = searchId || Date.now().toString(36)
-    log.info('[search]','ipc:request', { searchId: id, query })
+    log.info('[search]','ipc:request', { searchId: id, queryLength: query.length })
 
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) {
@@ -738,13 +738,14 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
     const { getWorkspaceSessionsPath } = await import('@nexgile/shared/workspaces')
 
     const sessionsDir = getWorkspaceSessionsPath(workspace.rootPath)
-    log.debug(`SEARCH_SESSIONS: Searching "${query}" in ${sessionsDir}`)
+    log.debug(`SEARCH_SESSIONS: Searching in ${sessionsDir}`)
 
     const results = await searchSessions(query, sessionsDir, {
       timeout: 5000,
       maxMatchesPerSession: 3,
       maxSessions: 50,
       searchId: id,
+      callerId: ctx.clientId,
     })
 
     // Filter out hidden sessions (e.g., mini edit sessions)

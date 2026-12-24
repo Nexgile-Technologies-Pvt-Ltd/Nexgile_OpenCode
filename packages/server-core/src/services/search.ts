@@ -7,6 +7,8 @@
 
 import { spawn, ChildProcess } from 'child_process';
 import { existsSync } from 'fs';
+import { StringDecoder } from 'string_decoder';
+import type { StoredMessage } from '@nexgile/core/types';
 import { resolveBackendHostTooling } from '@nexgile/shared/agent/backend';
 import { createScopedLogger, CONSOLE_LOGGER, type PlatformServices, type Logger } from '../runtime/platform';
 
@@ -21,8 +23,15 @@ export class SearchUnavailableError extends Error {
   }
 }
 
-// Track current search process to cancel on new search
-let currentSearchProcess: ChildProcess | null = null;
+/**
+ * The search each caller has running, stopped when the same caller searches again (they typed on). One per
+ * caller: several people share a cloud workspace's server, and one of them typing must not empty another's results.
+ */
+const runningSearches = new Map<string, ChildProcess>();
+const ONLY_CALLER = '';
+
+/** Lines read per chat: enough to find it and to tell a chat about the query from one that names it once */
+const MAX_LINES_PER_SESSION = 25;
 
 // Module-level platform ref — set once during init via setSearchPlatform()
 let _platform: PlatformServices | null = null;
@@ -76,6 +85,8 @@ export interface SearchOptions {
   ignoreCase?: boolean;
   /** Search ID for correlating logs across stages */
   searchId?: string;
+  /** Who searches: a new search stops the one the same caller still has running. Default: one caller */
+  callerId?: string;
 }
 
 /**
@@ -102,84 +113,53 @@ function escapeRegex(str: string): string {
 }
 
 /**
- * Extract a snippet from raw JSON line without full parsing.
- * Uses regex to extract content field and a window around the match.
- * This avoids expensive JSON.parse() on large message lines.
+ * The ripgrep pattern for a line that may be a message with `query` in its words: the query as the file spells
+ * it (JSON escapes quotes and backslashes), inside the "content" string, on a line of a person's or the
+ * assistant's message. Other lines (tool results are huge) never reach this process.
  */
-function extractSnippetFast(rawLine: string, matchText: string, maxLength = 150): string {
-  try {
-    // Extract the "content" field value using regex
-    // Handles both string content and the start of array content
-    const contentMatch = rawLine.match(/"content"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+function messagePattern(query: string): string {
+  const words = escapeRegex(JSON.stringify(query).slice(1, -1));
+  const content = `"content":"(?:[^"\\\\]|\\\\.)*?${words}`;
+  const type = '"type":"(?:user|assistant)"';
+  // The position of "type" varies: messageToStored() spreads the message before it adds the field
+  return `${content}.*${type}|${type}.*${content}`;
+}
 
-    if (contentMatch) {
-      // Simple string content - unescape and extract window around match
-      const content = contentMatch[1]
-        .replace(/\\n/g, ' ')
-        .replace(/\\"/g, '"')
-        .replace(/\\\\/g, '\\');
+function stopSearch(search: ChildProcess): void {
+  // SIGTERM doesn't exist on Windows
+  if (process.platform === 'win32') search.kill();
+  else search.kill('SIGTERM');
+}
 
-      const lowerContent = content.toLowerCase();
-      const lowerMatch = matchText.toLowerCase();
-      const matchPos = lowerContent.indexOf(lowerMatch);
+/** The message's words, when it is one the chat shows: not a step's remark, nor a message only the model gets. */
+function shownContent(rawLine: string): string | null {
+  const message = JSON.parse(rawLine) as Partial<StoredMessage>;
+  if (message.type !== 'user' && message.type !== 'assistant') return null;
+  if (message.isIntermediate || message.hidden || typeof message.content !== 'string') return null;
+  return message.content;
+}
 
-      if (matchPos >= 0) {
-        const halfLength = Math.floor(maxLength / 2);
-        const start = Math.max(0, matchPos - halfLength);
-        const end = Math.min(content.length, start + maxLength);
+/** Where `query` stands in `content`, whatever its case */
+function findOccurrences(content: string, query: string, ignoreCase: boolean): number[] {
+  const text = ignoreCase ? content.toLowerCase() : content;
+  const words = ignoreCase ? query.toLowerCase() : query;
+  const positions: number[] = [];
+  for (let at = text.indexOf(words); at >= 0; at = text.indexOf(words, at + words.length)) positions.push(at);
+  return positions;
+}
 
-        let snippet = content.slice(start, end);
-        if (start > 0) snippet = '...' + snippet;
-        if (end < content.length) snippet = snippet + '...';
-        return snippet;
-      }
-
-      // Match not in content field, return start of content
-      if (content.length > maxLength) {
-        return content.slice(0, maxLength) + '...';
-      }
-      return content;
-    }
-
-    // Content might be an array (Claude format) - extract first text block
-    const textBlockMatch = rawLine.match(/"type"\s*:\s*"text"\s*,\s*"text"\s*:\s*"((?:[^"\\]|\\.)*)"/);
-    if (textBlockMatch) {
-      const text = textBlockMatch[1]
-        .replace(/\\n/g, ' ')
-        .replace(/\\"/g, '"')
-        .replace(/\\\\/g, '\\');
-
-      if (text.length > maxLength) {
-        return text.slice(0, maxLength) + '...';
-      }
-      return text;
-    }
-
-    // Fallback: extract a window around the match from raw line
-    const lowerLine = rawLine.toLowerCase();
-    const lowerMatch = matchText.toLowerCase();
-    const matchPos = lowerLine.indexOf(lowerMatch);
-
-    if (matchPos >= 0) {
-      const halfLength = Math.floor(maxLength / 2);
-      const start = Math.max(0, matchPos - halfLength);
-      const end = Math.min(rawLine.length, start + maxLength);
-      let snippet = rawLine.slice(start, end).replace(/\\n/g, ' ');
-      if (start > 0) snippet = '...' + snippet;
-      if (end < rawLine.length) snippet = snippet + '...';
-      return snippet;
-    }
-
-    return '';
-  } catch {
-    return '';
-  }
+/** One line of the message around the match */
+function snippetAround(content: string, position: number, maxLength = 150): string {
+  const start = Math.max(0, position - Math.floor(maxLength / 2));
+  const end = Math.min(content.length, start + maxLength);
+  const snippet = content.slice(start, end).replace(/\s+/g, ' ');
+  return `${start > 0 ? '...' : ''}${snippet}${end < content.length ? '...' : ''}`;
 }
 
 /**
- * Search session content using ripgrep.
+ * Search the words of the messages people see in their chats, using ripgrep.
  *
- * @param query - Search query (plain text, will be escaped)
+ * @param query - Search query (plain text)
  * @param sessionsDir - Path to the sessions directory
  * @param options - Search options
  * @returns Promise resolving to array of session search results
@@ -195,6 +175,7 @@ export async function searchSessions(
     maxSessions = 50,
     ignoreCase = true,
     searchId = Date.now().toString(36),
+    callerId = ONLY_CALLER,
   } = options;
 
   if (!query.trim()) {
@@ -202,7 +183,8 @@ export async function searchSessions(
   }
 
   const startTime = Date.now();
-  searchLog.info('ripgrep:start', { searchId, query });
+  // Never the query itself: a log is read by others than the person who searched
+  searchLog.info('ripgrep:start', { searchId, queryLength: query.length });
 
   const rgPath = getRipgrepPath();
   handlerLog.debug('[search] Ripgrep path:', rgPath);
@@ -220,11 +202,13 @@ export async function searchSessions(
   return new Promise((resolve) => {
     const results = new Map<string, SessionSearchResult>();
     let buffer = '';
+    // A chunk may end inside a character of several bytes
+    const decoder = new StringDecoder('utf8');
 
     // Build ripgrep arguments
     const args = [
       '--json',           // JSON output format (NDJSON)
-      '--max-count', '10', // Limit matches per file to prevent huge results
+      '--max-count', String(MAX_LINES_PER_SESSION),
       '-g', '**/session.jsonl', // Only search session.jsonl files
     ];
 
@@ -232,47 +216,27 @@ export async function searchSessions(
       args.push('-i');
     }
 
-    // Use regex pattern that:
-    // 1. Only matches user/assistant message lines (skips huge tool_result lines)
-    // 2. Requires the query to appear somewhere in the line
-    // This filters at ripgrep level, avoiding 70x more data being sent to Node.js
-    //
-    // Note: "type" field position varies — messageToStored() uses rest-spread before
-    // adding type, so "type" can appear anywhere in the JSON line, not just after "id".
-    const escapedQuery = escapeRegex(query);
-    args.push('-e', `"type":"(user|assistant)".*${escapedQuery}|${escapedQuery}.*"type":"(user|assistant)"`);
+    args.push('-e', messagePattern(query));
     args.push(sessionsDir);
 
-    // Cancel previous search if still running (user typed new query)
-    if (currentSearchProcess) {
-      // Platform-aware termination (SIGTERM doesn't exist on Windows)
-      if (process.platform === 'win32') {
-        currentSearchProcess.kill();
-      } else {
-        currentSearchProcess.kill('SIGTERM');
-      }
-      currentSearchProcess = null;
-    }
+    // The same caller typed on: their previous search is no longer wanted
+    const previous = runningSearches.get(callerId);
+    if (previous) stopSearch(previous);
 
     const rg = spawn(rgPath, args, {
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout,
     });
-    currentSearchProcess = rg;
+    runningSearches.set(callerId, rg);
 
     // Set up timeout
     const timeoutHandle = setTimeout(() => {
-      // Platform-aware termination (SIGTERM doesn't exist on Windows)
-      if (process.platform === 'win32') {
-        rg.kill();
-      } else {
-        rg.kill('SIGTERM');
-      }
+      stopSearch(rg);
       handlerLog.warn('[search] Search timed out after', timeout, 'ms');
     }, timeout);
 
     rg.stdout.on('data', (chunk: Buffer) => {
-      buffer += chunk.toString();
+      buffer += decoder.write(chunk);
 
       // Process complete lines
       const lines = buffer.split('\n');
@@ -303,17 +267,10 @@ export async function searchSessions(
           const lineNumber = data.line_number;
           if (lineNumber === 1) continue;
 
-          // Get the raw line content
-          const rawLine = data.lines?.text || '';
-
-          // Skip intermediate messages using fast string search (no JSON.parse needed)
-          // This is much faster than parsing the entire message JSON
-          if (rawLine.includes('"isIntermediate":true')) continue;
-
-          // Skip messages with base64-encoded content (images, attachments)
-          // The query can match inside base64 noise, producing false positives.
-          // Covers both content blocks ("type":"base64") and attachment thumbnails.
-          if (rawLine.includes('base64')) continue;
+          const content = shownContent(data.lines?.text || '');
+          if (content === null) continue;
+          const positions = findOccurrences(content, query, ignoreCase);
+          if (positions.length === 0) continue;
 
           // Get or create session result
           let sessionResult = results.get(sessionId);
@@ -326,19 +283,16 @@ export async function searchSessions(
             results.set(sessionId, sessionResult);
           }
 
-          sessionResult.matchCount += data.submatches?.length || 1;
+          sessionResult.matchCount += positions.length;
 
-          // Only extract snippets for first maxSessions (skip expensive work for the rest)
-          // ripgrep continues to count total sessions for "showing X of Y" display
+          // Only keep snippets for the first maxSessions; the rest are still counted
           if (results.size <= maxSessions && sessionResult.matches.length < maxMatchesPerSession) {
-            const matchText = data.submatches?.[0]?.match?.text || query;
-
-            // Use fast snippet extraction (no JSON.parse)
+            const position = positions[0]!;
             sessionResult.matches.push({
               sessionId,
               lineNumber,
-              snippet: extractSnippetFast(rawLine, matchText),
-              matchText,
+              snippet: snippetAround(content, position),
+              matchText: content.slice(position, position + query.length),
             });
           }
         } catch (e) {
@@ -352,15 +306,10 @@ export async function searchSessions(
       handlerLog.warn('[search] ripgrep stderr:', data.toString());
     });
 
-    // Log the command being executed
-    handlerLog.debug('[search] Running ripgrep:', rgPath, args.join(' '));
-
     rg.on('close', (code) => {
       clearTimeout(timeoutHandle);
       // Clear reference if this is still the current search
-      if (currentSearchProcess === rg) {
-        currentSearchProcess = null;
-      }
+      if (runningSearches.get(callerId) === rg) runningSearches.delete(callerId);
 
       if (code !== 0 && code !== 1) {
         // Exit code 1 means no matches found (not an error)

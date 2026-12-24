@@ -473,6 +473,8 @@ export function PanelStackContainer({
               // Flush to the window edges like the content panels (desktop)
               borderRadius: 0,
             }}
+            // Folded away it keeps its content (it slides), which nobody sees: neither the Tab key nor a screen reader goes in
+            {...{ inert: hasNavigator ? undefined : '' }}
           >
             <div className="h-full" style={{ width: navigatorWidth }}>
               <PanelRightEdgeProvider value={layout.rightmost === 'navigator'}>
