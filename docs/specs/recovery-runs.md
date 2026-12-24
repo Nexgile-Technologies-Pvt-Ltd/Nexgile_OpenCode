@@ -168,6 +168,11 @@ create a document from a chat. When a part of a text did not arrive, the documen
 is in the chat of the area. A name that is in use by now is named, and the others are created; another refusal ends it, and
 pressing the button again goes on from there. To read a proposal first, or to answer the questions, open the chat of the area.
 
+**In the chat of an area you go on as in any other chat.** Once you write there, the limits of the run hold no more: the agent has its usual
+tools and reads the rest of the code too. It is told which of its documents are in the project and which nobody created yet. What you
+answer to its questions it suggests in the document that is in the project; one that is still a proposal it proposes again under the
+same name, and from then on this page creates the later text.
+
 Two areas can be created in any order. A feature that goes under one of an area that is created later is at the top until then, and
 moves under it when that one is created, unless somebody moved it meanwhile.
 

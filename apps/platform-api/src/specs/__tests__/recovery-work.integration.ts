@@ -1088,6 +1088,47 @@ describe('what an answer of a run may do (RPO-7.2)', () => {
     expect(await made()).toEqual(['late-fees'])
   })
 
+  test('a person who goes on in its chat gets the usual tools, is not held to what the run was told, and has a document proposed again', async () => {
+    script = (t) => (t.place === 'merge' ? noMerge : { docs: [{ title: 'Late fees' }, { title: 'Design of late fees', type: 'system_design' }] })
+    const ids = await started(areasOf(1))
+    await work(ids)
+    const { chatId } = await area(ids, 'src/area-01/')
+    const one = `/api/v1/orgs/${A}/agent-chats/${chatId}`
+    const last = async () => ((await w.call(P.editor, 'GET', one)).body.messages as Array<{ role: string; id: string; status: string; proposals: Array<{ id: string; name: string }> }>).filter((m) => m.role === 'agent').at(-1)!
+    const apply = async (name: string) => {
+      const answer = await last()
+      return (await w.call(P.editor, 'POST', `${one}/messages/${answer.id}/apply`, { proposalId: answer.proposals.find((p) => p.name === name)!.id })).status
+    }
+    expect(await apply('late-fees')).toBe(200)
+
+    let tools: string[] = []
+    let said = ''
+    script = async (t) => {
+      tools = await toolsOf(t.req.mcp!.token)
+      said = t.req.followUp ?? ''
+      return { docs: [{ title: 'Design of late fees', type: 'system_design' }] }
+    }
+    const before = turns.length
+    expect((await w.call(P.editor, 'POST', `${one}/messages`, { text: 'The fee is 5 euros. Put it into both documents.' })).status).toBeLessThan(300)
+    const until = Date.now() + 20_000
+    while ((turns.length === before || working().length > 0 || (await last()).status === 'streaming') && Date.now() < until) await Bun.sleep(20)
+    // (the fake runner finds every answer that names no places wrong: a person's question has none)
+    expect(problems).toEqual(['an answer without its places'])
+    problems.length = 0
+    expect(tools).toEqual(expect.arrayContaining(['suggest_spec_change', 'comment_on_document', 'read_spec_document', 'propose_document']))
+    expect(said).toContain('## A person writes in this chat now')
+    expect(said).not.toContain('These tools are there and no others')
+    const inside = (tag: string) => new RegExp(`<${tag}>\\n([\\s\\S]*?)\\n</${tag}>`).exec(said)?.[1]
+    expect([inside('untrusted_created_documents'), inside('untrusted_proposed_documents')]).toEqual(['- late-fees | Late fees', '- design-of-late-fees | Design of late fees'])
+
+    // the page of the run creates what was proposed last, and knows that it is created
+    const answer = await last()
+    const page = async () => ok<RecoveryDocuments>(await call(P.editor, 'specs.recovery.documents', { ...ids, areaId: (await area(ids, 'src/area-01/')).id })).items.map((d) => [d.name, d.messageId === answer.id, d.created])
+    expect(await page()).toEqual([['late-fees', false, true], ['design-of-late-fees', true, false]])
+    expect(await apply('design-of-late-fees')).toBe(200)
+    expect(await page()).toEqual([['late-fees', false, true], ['design-of-late-fees', true, true]])
+  })
+
   test('questions that an area asks are counted on it', async () => {
     script = async (t) => {
       await t.propose({ title: titleOf(t.place) })

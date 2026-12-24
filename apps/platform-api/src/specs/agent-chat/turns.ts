@@ -93,7 +93,8 @@ import { configuredAgentChatEnv } from './env.ts'
 import { choiceOfChat, connectionOfTurn, type TurnConnection } from './models.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, startNext, watchdogOf, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput, type TurnUsage } from './service.ts'
 import { lockMessageAndChat, notifyAnswer, readChat, readMessage, readMessages, steersBeforeTheirAnswers, type AgentChatMessageRow } from './store.ts'
-import { LEASE_RENEW_MS, recoveryTurnOf, renewLease } from '../recovery/work-store.ts'
+import { afterRunLines } from '../recovery/prompt.ts'
+import { LEASE_RENEW_MS, recoveryTurnOf, renewLease, runDocumentsOfChat } from '../recovery/work-store.ts'
 import { readPlans as readCutoverPlans } from '../cutover/store.ts'
 import { hasGoals } from '../goals/store.ts'
 import { hasPlaces } from '../places/store.ts'
@@ -628,6 +629,9 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       // TRC-9: what became of the texts that waited for the person when they wrote this question
       const texts = before ? await decidedSince(tx, chat.id, before.createdAt) : null
       const heldLines = texts ? agentChatHeldTextLines(texts.decided, texts.waiting) : []
+      // RPO-7.2: a person writes in a chat that worked on a long recovery run: what that work was told holds no more
+      const ofRun = await runDocumentsOfChat(tx, chat.id)
+      const runLines = (withTools: boolean) => (ofRun ? afterRunLines(ofRun, { writes: writes && withTools }) : [])
       // AGT-8: a person's turn searches the web while the kill switch and the organisation's setting are on (an
       // automation's run does not: its run is read by nobody, and nobody asked it to reach out)
       const webSearch = webFlag && chat.automationMessageId !== turn.messageId && (await orgWebSearchOn(tx)) ? 'on' : 'off'
@@ -662,8 +666,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         impact: impactOn && !narrow,
         ruleFiles: ruleFilesOn && !narrow,
         messages,
-        skill: (withTools) => [...partLines, ...agentChatLanguageLines({ project: language, document: about }), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...heldLines, ...carryOutLines(withTools)],
-        followUpSkill: [...partLines, ...agentChatLanguageLines({ project: language, document: about }, contextNow === null), ...newTerms, ...followUpLines, ...planLines(true), ...heldLines, ...carryOutLines(true)],
+        skill: (withTools) => [...partLines, ...agentChatLanguageLines({ project: language, document: about }), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...runLines(withTools), ...heldLines, ...carryOutLines(withTools)],
+        followUpSkill: [...partLines, ...agentChatLanguageLines({ project: language, document: about }, contextNow === null), ...newTerms, ...followUpLines, ...planLines(true), ...runLines(true), ...heldLines, ...carryOutLines(true)],
         references: referenceLines,
         contextNow,
         maxChars: Math.min(deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),

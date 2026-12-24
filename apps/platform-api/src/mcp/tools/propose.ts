@@ -124,7 +124,7 @@ import { coverageEnv } from '../../specs/design-docs/routes.ts'
 import { getSpecBySlug } from '../../specs/reads.ts'
 import { hasLetterOrDigit, liveSpecSlugWithTitle } from '../../specs/store.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
-import { claimDocument } from '../../specs/recovery/work-store.ts'
+import { claimDocument, proposedAgain } from '../../specs/recovery/work-store.ts'
 import { extractSourceOf, linkedTitles, titleKey } from '../../specs/work-items/extract.ts'
 import { ticketsAt, type LinkedTicket } from '../../trackers/groups.ts'
 import { itemByRef, phaseByRef, planItems, projectPhases } from '../../specs/work-items/planning.ts'
@@ -485,7 +485,13 @@ export function takenInRun(kind: 'feature' | 'system_design', name: string, whos
  */
 async function keepInCommonList(deps: McpToolDeps, tx: OrgTx, turn: AgentTurnRef, made: AgentChatProposal): Promise<void> {
   const area = turn.recovery?.area
-  if (!turn.recovery) return
+  if (!turn.recovery) {
+    // a person goes on in the chat of an area: the run's page creates what was proposed last
+    if (made.kind === 'document' && (made.documentType === 'feature' || made.documentType === 'system_design') && made.name !== null) {
+      await proposedAgain(tx, turn.chatId, { kind: made.documentType, name: made.name, title: made.title, parent: made.parent ?? null, messageId: turn.messageId, proposalId: made.id }, new Date(deps.app.now()))
+    }
+    return
+  }
   if (!area || made.kind !== 'document' || (made.documentType !== 'feature' && made.documentType !== 'system_design') || made.name === null) throw new McpToolFailure('invalid_input', 'type: an area of a long recovery run proposes feature and system_design documents only.')
   const kind = made.documentType
   const taken = (name: string, whose: string) => new McpToolFailure('invalid_input', takenInRun(kind, name, whose))

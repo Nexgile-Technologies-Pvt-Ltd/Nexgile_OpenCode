@@ -147,6 +147,21 @@ export async function recoveryTurnOf(tx: OrgTx, messageId: string): Promise<Reco
   return { ...job, area: areaId === null ? null : { id: areaId, name, repositoryId, repositoryName, paths, files } }
 }
 
+/** A document that a chat proposed for a long run, and what became of it: a proposal still, in the project, or deleted from it. */
+export type ChatDocument = Pick<DocumentRow, 'name' | 'title'> & { state: 'proposed' | 'created' | 'deleted' }
+
+/** What the answers of a chat proposed for a long run, with the names it has now; null: a chat of no run. */
+export async function runDocumentsOfChat(tx: OrgTx, chatId: string): Promise<ChatDocument[] | null> {
+  const [job] = await tx.named('specs.recovery.chat')<{ one: number }>`select 1 as one from recovery_jobs where org_id = ${tx.orgId} and chat_id = ${chatId} limit 1`
+  if (!job) return null
+  return tx.named('specs.recovery.chat_documents')<ChatDocument>`
+    select coalesce(s.name, d.name) as name, coalesce(s.title, d.title) as title,
+      case when d.document_id is null then 'proposed' when s.id is null or s.deleted_at is not null then 'deleted' else 'created' end as state
+    from recovery_documents d join spec_agent_chat_messages m on m.org_id = d.org_id and m.id = d.message_id
+      left join spec_documents s on s.org_id = d.org_id and s.id = d.document_id
+    where d.org_id = ${tx.orgId} and m.chat_id = ${chatId} order by d.created_at, d.id`
+}
+
 /** Whoever works on the answer is still there; `began`: the agent took it, so from now on it may cost something. */
 export async function renewLease(tx: OrgTx, messageId: string, at: Date, began: boolean): Promise<void> {
   await tx.named('specs.recovery.lease')`
@@ -269,6 +284,23 @@ export async function claimDocument(
     update recovery_documents set title = ${doc.title}, title_key = ${key}, parent = ${doc.parent}, message_id = ${doc.messageId}, proposal_id = ${doc.proposalId}, document_id = null, updated_at = ${at}
     where org_id = ${tx.orgId} and run_id = ${doc.runId} and area_id = ${doc.areaId} and kind = ${doc.kind} and name = ${doc.name}`
   return { taken: null }
+}
+
+/**
+ * A person had an area's chat propose one of its documents again, before anybody created it: from now on the run's page
+ * creates this text, not the one before. A title that another document of the run has leaves the row's own.
+ */
+export async function proposedAgain(tx: OrgTx, chatId: string, doc: Omit<DocumentRow, 'areaId' | 'documentId'>, at: Date): Promise<void> {
+  const key = titleKey(doc.title)
+  await tx.named('specs.recovery.document_proposed_again')`
+    with own as (
+      select d.id, not exists (select 1 from recovery_documents o where o.org_id = d.org_id and o.run_id = d.run_id and o.kind = d.kind and o.title_key = ${key} and o.id <> d.id) as free
+      from recovery_documents d join spec_agent_chat_messages m on m.org_id = d.org_id and m.id = d.message_id
+      where d.org_id = ${tx.orgId} and m.chat_id = ${chatId} and d.kind = ${doc.kind} and d.name = ${doc.name} and d.document_id is null
+    )
+    update recovery_documents d set message_id = ${doc.messageId}, proposal_id = ${doc.proposalId}, parent = ${doc.parent}, updated_at = ${at},
+      title = case when own.free then ${doc.title} else d.title end, title_key = case when own.free then ${key} else d.title_key end
+    from own where d.org_id = ${tx.orgId} and d.id = own.id`
 }
 
 /** Two areas became one: what they proposed is of the one that stays. */
