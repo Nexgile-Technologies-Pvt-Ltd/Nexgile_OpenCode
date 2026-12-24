@@ -64,6 +64,7 @@ import {
 } from '@/components/ui/styled-dropdown'
 import { RenameDialog } from '@/components/ui/rename-dialog'
 import { useAppShellContext } from '@/context/AppShellContext'
+import { showChatNotStarted } from '@/lib/chat-not-started'
 import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import { CHAT_LAYOUT } from '@/config/layout'
@@ -333,8 +334,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
       const session = await onCreateSession(workspaceId, { projectId: project.config.id })
       if (session?.id) navigate(routes.view.allSessions(session.id))
     } catch (err) {
-      console.error('[ProjectWorkspace] Failed to create session:', err)
-      toast.error(t('projectInfo.newSessionFailed'))
+      showChatNotStarted(t, err)
     }
   }, [onCreateSession, workspaceId, project.config.id, t])
 

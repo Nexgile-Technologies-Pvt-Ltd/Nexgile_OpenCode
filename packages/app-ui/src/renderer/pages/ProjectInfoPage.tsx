@@ -20,6 +20,7 @@ import { useAtom, useAtomValue } from 'jotai'
 import { Archive, ArchiveRestore, ExternalLink, FolderOpen, Plus, Target, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useActiveWorkspace, useAppShellContext } from '@/context/AppShellContext'
+import { showChatNotStarted } from '@/lib/chat-not-started'
 import { navigate, routes } from '@/lib/navigate'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import {
@@ -171,8 +172,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
         navigate(routes.view.allSessions(session.id))
       }
     } catch (err) {
-      console.error('[ProjectInfoPage] Failed to create session:', err)
-      toast.error(t('projectInfo.newSessionFailed'))
+      showChatNotStarted(t, err)
     }
   }, [workspaceId, project, onCreateSession, t])
 

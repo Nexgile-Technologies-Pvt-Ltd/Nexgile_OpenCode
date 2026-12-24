@@ -79,6 +79,13 @@ The page reconnects by itself and says what is going on:
 
 If sending is turned off for a while (an operator's switch), a message says so and your text stays in the box.
 
+## When the disk is full
+
+A workspace's disk has the size it was made with. Once it is 95% full, a notice above the app says so, and the workspace
+starts no new chat, thread or upload until less than 90% is used. Chats that are there go on, so you can ask the agent
+what takes the room, or look in the terminal (`du -sh /data/* | sort -h`), and delete it: build output and the caches of
+package managers are often the largest. For more room for good, make a new workspace with a larger size.
+
 ## Several tabs and several people
 
 Open the same workspace in as many tabs as you like, on one computer or several. Every tab can send; each shows what the

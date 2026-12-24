@@ -8,6 +8,7 @@ import { sessionMetaMapAtom, updateSessionMetaAtom, type SessionMeta } from '@/a
 import { projectsAtom } from '@/atoms/projects'
 import { kanbanProjectFilterAtom, kanbanColumnStatusAtom, kanbanEditorTargetAtom } from '@/atoms/kanban'
 import { useNavigation } from '@/contexts/NavigationContext'
+import { showChatNotStarted } from '@/lib/chat-not-started'
 import { cn } from '@/lib/utils'
 import { PanelHeaderButton, PanelHeaderOverflowMenu, PanelHeaderRow, HEADER_HIDE_BELOW } from '../PanelHeaderRow'
 import { useProjectColorTreatment } from '@/hooks/useProjectColorTreatment'
@@ -326,10 +327,12 @@ export function KanbanBoardContainer() {
         ...(llmConnection ? { llmConnection } : {}),
         name: title,
         applyTaskLabel: true,
-      })
-      setExpandedTaskIds(prev => new Set(prev).add(taskId))
+      }).then(
+        () => setExpandedTaskIds(prev => new Set(prev).add(taskId)),
+        error => showChatNotStarted(t, error),
+      )
     },
-    [activeWorkspaceId, modelToConnection, onCreateSession]
+    [activeWorkspaceId, modelToConnection, onCreateSession, t]
   )
 
   // Tile Play. Spec-backed tasks start a Conductor run of the whole DAG (tasks:run —
@@ -378,9 +381,9 @@ export function KanbanBoardContainer() {
         sessionStatus: 'todo',
         ...(boundProjectId ? { projectId: boundProjectId } : {}),
         applyTaskLabel: true,
-      })
+      }).catch(error => showChatNotStarted(t, error))
     },
-    [activeWorkspaceId, onCreateSession, projectFilter]
+    [activeWorkspaceId, onCreateSession, projectFilter, t]
   )
 
   // Change a task's status badge directly (independent from its column). Mirrors

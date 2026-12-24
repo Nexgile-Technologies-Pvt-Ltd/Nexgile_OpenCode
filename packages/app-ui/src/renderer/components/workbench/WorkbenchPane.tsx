@@ -19,6 +19,7 @@ import type { ShellSide } from '@/components/app-shell/shell-layout'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { PanelRightEdgeProvider } from '@/context/PanelEdgeContext'
 import { addPendingContext } from '@/lib/chat-context'
+import { showChatNotStarted } from '@/lib/chat-not-started'
 import { getActiveEditor, selectionContextItem } from '@/lib/workbench-bridge'
 import { dispatchFocusInputEvent } from '@/components/app-shell/input/focus-input-events'
 import { navigate, routes } from '@/lib/navigate'
@@ -137,8 +138,8 @@ export function WorkbenchPane({
       addPendingContext(session.id, item)
       navigate(routes.view.allSessions(session.id))
       setTimeout(() => dispatchFocusInputEvent({ sessionId: session.id }), 50)
-    })
-  }, { enabled: hasSelection }, [activeWorkspaceId, onCreateSession])
+    }, error => showChatNotStarted(t, error))
+  }, { enabled: hasSelection }, [activeWorkspaceId, onCreateSession, t])
 
   useAction('editor.splitRight', () => {
     const tab = getActiveTab(state)

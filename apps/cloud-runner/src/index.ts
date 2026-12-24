@@ -522,7 +522,7 @@ const [
   { refuseScriptFrontMatter },
   { TrustService },
   { setTrustService },
-  { pushCloudWorkspaceStatus },
+  { pushCloudWorkspaceStatus, setDiskFullSource },
   { worktreeTrustRule },
   { workspaceRootTrustRule },
   { createHeadlessBrowserHost },
@@ -591,6 +591,7 @@ const [
   import('./web-reader.ts'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
+setDiskFullSource(() => disk.state().full)
 // OPS-13: a turn longer than NEXGILE_RUNNER_MAX_TURN_MINUTES is stopped, with the `cloud.task.durationLimit` notice
 setTurnTimeLimit(cfg.maxTurnMinutes * 60_000)
 logEvent('runner.turn_time_limit', { minutes: cfg.maxTurnMinutes, from: process.env.NEXGILE_RUNNER_MAX_TURN_MINUTES ? 'NEXGILE_RUNNER_MAX_TURN_MINUTES' : 'default' })

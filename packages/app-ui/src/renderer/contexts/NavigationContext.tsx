@@ -84,6 +84,7 @@ import {
 } from '../../shared/types'
 import { sessionMetaMapAtom, updateSessionMetaAtom, type SessionMeta } from '@/atoms/sessions'
 import { sourcesAtom } from '@/atoms/sources'
+import { showChatNotStarted } from '@/lib/chat-not-started'
 import { MCP_INSTALL_ACTION, requestMcpInstall } from '@/lib/mcp-install-request'
 import { OPEN_SHARED_ARTIFACT_ACTION, requestOpenSharedArtifact } from '@/components/artifacts/artifact-share'
 import { skillsAtom } from '@/atoms/skills'
@@ -738,7 +739,13 @@ export function NavigationProvider({
           // Where the focused panel is now: if the person goes elsewhere while the session is being
           // made (a slow start, a click on Artifacts), that newer choice wins over this one (#287)
           const routeBefore = store.get(focusedPanelRouteAtom)
-          const session = await onCreateSession(workspaceId, createOptions)
+          let session: Awaited<ReturnType<typeof onCreateSession>>
+          try {
+            session = await onCreateSession(workspaceId, createOptions)
+          } catch (error) {
+            showChatNotStarted(t, error)
+            return
+          }
 
           if (parsed.params.name) {
             await window.electronAPI.sessionCommand(session.id, { type: 'rename', name: parsed.params.name })
@@ -885,7 +892,7 @@ export function NavigationProvider({
           console.warn('[Navigation] Unknown action:', parsed.name)
       }
     },
-    [workspaceId, onCreateSession, onInputChange, pushPanel, store, updateSessionMeta]
+    [workspaceId, onCreateSession, onInputChange, pushPanel, store, updateSessionMeta, t]
   )
 
   // =========================================================================

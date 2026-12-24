@@ -23,6 +23,8 @@
  *    once per workspace (WEB-12, `TimeZoneNotice`), to the workspace's owner (the runner takes its preferences from
  *    nobody else), not in a creation's tab.
  *
+ * 7. While the workspace's disk is full, a notice says that no chat, thread or upload starts (RUN-09, `DiskFullNotice`).
+ *
  * `document.title` is `<workspace name> · <organisation name>`.
  *
  * `/o/:orgSlug/agents/w/:workspaceId/creation` is the same page with `view="creation"` (`WorkspaceCreationPage`): a
@@ -62,6 +64,7 @@ import type { AgentsProblem } from './agents-errors'
 import { agentsGonePath, agentsPath } from './agents-model'
 import { firstScreenRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
+import { DiskFullNotice } from './DiskFullNotice'
 import { TimeZoneNotice } from './TimeZoneNotice'
 import { mayKeepTimeZone } from './timezone-notice'
 import { createWorkspaceMenu } from './workspace-menu'
@@ -407,6 +410,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
     return (
       <div className="relative flex h-full w-full flex-col">
         {access === 'viewer' && <ViewOnlyBanner />}
+        <DiskFullNotice runner={startupRunner} />
         {mayKeepTimeZone(access) && !creation && <TimeZoneNotice api={host.api} workspaceId={workspaceId} clock={workspace?.timeZone} />}
         <AppBox covered={overlay !== null}>
           <WorkspaceAppPage

@@ -46,6 +46,11 @@ export interface CloudWorkspaceStatus {
   repositories: CloudRepositoryStatus[]
   /** When the current Git token expires (ISO), or null when the runner has none */
   tokenExpiresAt: string | null
+  /**
+   * The volume is full, so no chat or thread starts until files are deleted (RUN-09). In the answer of `get-status`;
+   * when it changes, `status-changed` carries it alone.
+   */
+  diskFull?: boolean
 }
 
 /** A trusted checkout's record (RUN-05): `by` is the person's `sub`. */
