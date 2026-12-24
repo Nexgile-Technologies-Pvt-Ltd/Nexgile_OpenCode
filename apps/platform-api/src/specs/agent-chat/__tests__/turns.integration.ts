@@ -52,9 +52,10 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { AgentChatDeltaEvent, AgentChatDoneEvent, AgentChatQuestions, SentAgentChatMessage, type AgentChatMessage } from '@nexgile/platform-client'
+import { AgentChatDeltaEvent, AgentChatDoneEvent, AgentChatQuestions, SentAgentChatMessage, type AgentChatCodeRead, type AgentChatMessage } from '@nexgile/platform-client'
 import { AGENT_CHAT_FEATURE_TREE_NOTE, AGENT_CHAT_KEPT_ANSWER_NOTE, AGENT_CHAT_QUESTIONS_INSTRUCTIONS, AGENT_CHAT_RETIRED_NOTE, AGENT_CHAT_TOOLS_UNREACHABLE_NOTE, AGENT_CHAT_WEB_OFF_LINE, AGENT_CHAT_WEB_UNREACHABLE_LINE } from '@nexgile/shared/specs/agent-chat-prompt'
 import { checkSpecAgentChatRequest, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatEvent, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
+import { forgetRunnerWorkspace } from '../../agent-jobs/runner-workspace.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls, type FakeRunnerHandler } from '../../../../test/helpers/fake-runner-calls.ts'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -104,7 +105,7 @@ const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
 const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true, security: true, terms: true, quality: true, demands: true, topics: true, questionSets: true, goals: true, parity: true, cutover: true, closing: true, productMerge: true, places: true, programmes: true }
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
-const turnDeps: { graceMs: number; promptMaxChars: number | undefined } = { graceMs: 30_000, promptMaxChars: undefined }
+const turnDeps: { graceMs: number; promptMaxChars: number | undefined; waitShownAfterMs: number | undefined } = { graceMs: 30_000, promptMaxChars: undefined, waitShownAfterMs: undefined }
 const created: string[] = []
 /** The calls to `setAgentWorkspaceRepositories` (SAG-01 follow-up: the agent workspace follows the project's repositories). */
 const following: Array<{ workspaceId: string; repositoryIds: string[] }> = []
@@ -281,6 +282,9 @@ beforeAll(async () => {
     get promptMaxChars() {
       return turnDeps.promptMaxChars
     },
+    get waitShownAfterMs() {
+      return turnDeps.waitShownAfterMs
+    },
   }
   const turns = agentChatTurns(deps)
   envApp = api
@@ -339,6 +343,7 @@ beforeEach(() => {
   flags.web = true
   turnDeps.graceMs = 30_000
   turnDeps.promptMaxChars = undefined
+  turnDeps.waitShownAfterMs = undefined
   cfg.chatTimeoutMs = 60_000
   cfg.chatWorkflowTimeoutMs = 900_000
   cfg.orgDailyCostUsd = 1000
@@ -370,10 +375,10 @@ async function sent(who: Person, chatId: string, text: string, app = api, extra:
   return SentAgentChatMessage.parse(res.body)
 }
 
-async function message(messageId: string): Promise<{ status: string; text: string; errorCode: string | null; seq: number; costUsd: string | null; toolsUnreachable: boolean; proposals: unknown[]; citations: unknown[] }> {
+async function message(messageId: string): Promise<{ status: string; text: string; errorCode: string | null; seq: number; costUsd: string | null; toolsUnreachable: boolean; proposals: unknown[]; citations: unknown[]; codeRead: AgentChatCodeRead | null }> {
   const [row] = (await w.t.admin`
-    select status, text, error_code as "errorCode", seq, cost_usd::text as "costUsd", tools_unreachable as "toolsUnreachable", proposals, citations
-    from spec_agent_chat_messages where id = ${messageId}`) as Array<{ status: string; text: string; errorCode: string | null; seq: number; costUsd: string | null; toolsUnreachable: boolean; proposals: unknown[]; citations: unknown[] }>
+    select status, text, error_code as "errorCode", seq, cost_usd::text as "costUsd", tools_unreachable as "toolsUnreachable", proposals, citations, code_read as "codeRead"
+    from spec_agent_chat_messages where id = ${messageId}`) as Array<Awaited<ReturnType<typeof message>>>
   if (!row) throw new Error('no such message')
   return row
 }
@@ -1721,6 +1726,64 @@ describe('a runner that fails', () => {
     await until(() => message(s.messageId), (m) => m.text === 'Before the drop', 5000, 'the first text')
     runner.end('specs:agentChatEvent')
     expect(await ended(s.messageId)).toMatchObject({ status: 'failed', errorCode: 'runner_unavailable', text: 'Before the drop' })
+  })
+
+  test('a runner that still clones the project\'s code: the answer waits, says so, and gets its whole time afterwards', async () => {
+    const workspaces = [{ id: ENGINE_WS, rootPath: '/data/config/workspaces/cloud' }]
+    turnDeps.waitShownAfterMs = 50
+    turnDeps.graceMs = 200
+    cfg.chatTimeoutMs = 1000
+    forgetRunnerWorkspace(workspaceId)
+    let cloned = () => {}
+    runner.onCall('workspaces:get', () => new Promise((resolve) => (cloned = () => resolve(workspaces))))
+    try {
+      const chatId = await newChat(P.editor)
+      const s = await sent(P.editor, chatId, 'Asked before the code is there.')
+      const waiting = await until(() => message(s.messageId), (m) => m.codeRead?.wait?.state === 'getting', 5000, 'the answer to say that it waits')
+      expect(waiting).toMatchObject({ status: 'streaming', codeRead: { main: 1 } })
+      expect(runner.calls.findLast((c) => c.channel === 'workspaces:get')!.startingMs).toBeGreaterThanOrEqual(600_000)
+
+      // an instance that went away meanwhile: the watchdog waits too, and ends the answer once the clone had its time
+      const registry = new JobRegistry()
+      registerAgentChatTurnJobs(registry)
+      const queued: Array<{ payload: unknown; runAt?: Date; dedupeKey?: string }> = []
+      const ctx = { jobId: 'j', kind: AGENT_CHAT_WATCHDOG_JOB, orgId: A, attempt: 1, maxAttempts: 3, log: w.deps.logger, signal: new AbortController().signal, db: w.t.db, queue: { enqueue: async (job: (typeof queued)[number]) => void queued.push(job) } as never, now: () => new Date() }
+      await registry.get(AGENT_CHAT_WATCHDOG_JOB)!.handler({ messageId: s.messageId, timeoutMs: 1000 }, ctx)
+      expect((await message(s.messageId)).status).toBe('streaming')
+      expect(queued).toHaveLength(1)
+      expect(queued[0]).toMatchObject({ payload: { messageId: s.messageId, timeoutMs: 1000 } })
+      expect(queued[0]!.runAt!.getTime()).toBeGreaterThan(Date.now())
+
+      // longer than the turn may take: its own time begins now
+      await Bun.sleep(1300)
+      script = (t) => {
+        t.push({ kind: 'delta', text: 'With the ' })
+        setTimeout(() => t.push({ kind: 'done', text: 'With the code.', usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001, toolCalls: 0 } }), 500)
+      }
+      cloned()
+      expect((await until(() => message(s.messageId), (m) => m.codeRead?.wait?.state !== 'getting', 5000, 'the wait to end')).status).toBe('streaming')
+      const done = await ended(s.messageId)
+      expect(done).toMatchObject({ status: 'done', text: 'With the code.' })
+      // what is kept of the answer does not tell of a wait that is over
+      expect(done.codeRead ?? null).toBeNull()
+
+      // stopped while it waits: ended at once, without a call to the runner, and no turn starts when the code is there
+      forgetRunnerWorkspace(workspaceId)
+      const s2 = await sent(P.editor, chatId, 'Stopped before the code is there.')
+      await until(() => message(s2.messageId), (m) => m.codeRead?.wait?.state === 'getting', 5000, 'the second answer to wait')
+      const calls = runner.calls.length
+      expect((await api.call(P.editor, 'POST', `${chatPath(chatId)}/cancel`)).status).toBe(200)
+      expect(runner.calls).toHaveLength(calls)
+      expect(await ended(s2.messageId)).toMatchObject({ status: 'canceled' })
+      const sends = requests.length
+      cloned()
+      await Bun.sleep(300)
+      expect(requests).toHaveLength(sends)
+      expect((await message(s2.messageId)).status).toBe('canceled')
+    } finally {
+      cloned()
+      runner.onCall('workspaces:get', () => workspaces)
+    }
   })
 
   test('the watchdog ends an answer no instance holds (lost), and leaves a finished one alone', async () => {

@@ -65,6 +65,12 @@ export interface RunningRunner {
   runnerInstanceId: string
   /** When the instance passed its readiness checks (`runner_instances.ready_at`). */
   readyAt: Date | null
+  /**
+   * Whether the instance is still starting: it has sent no heartbeat, or the last one says that it clones repositories.
+   * It takes connections once the first clone of each is there, which takes minutes for a very large one. Not set for a
+   * provider whose runners do not register.
+   */
+  starting?: boolean
 }
 /** The actor of the `workspace.started` rows `ensureRunning` and `wake` write when the caller names none. */
 export const ENSURE_RUNNING_ACTOR: StartActor = { type: 'system', id: 'runners.ensure_running' }
@@ -350,11 +356,14 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     if (status?.phase !== 'running' || !status.endpoint) return null
     const instance = await db.withOrg(
       orgId,
-      (tx) => tx.named('runners.ensure_running_instance')<{ id: string; ready_at: Date | string | null }>`select id, ready_at from runner_instances where workspace_id = ${ws.id} and stopped_at is null`,
+      (tx) => tx.named('runners.ensure_running_instance')<{ id: string; ready_at: Date | string | null; starting: boolean }>`
+        select i.id, i.ready_at, h.runner_instance_id is null or 'clone' = any (h.busy_reasons) as starting
+        from runner_instances i left join runner_heartbeats h on h.runner_instance_id = i.id and h.org_id = i.org_id
+        where i.workspace_id = ${ws.id} and i.stopped_at is null`,
       { name: 'runners.ensure_running_instance' },
     )
     const row = instance[0]
-    return row ? { endpoint: status.endpoint, runnerInstanceId: row.id, readyAt: row.ready_at === null ? null : new Date(row.ready_at) } : null
+    return row ? { endpoint: status.endpoint, runnerInstanceId: row.id, readyAt: row.ready_at === null ? null : new Date(row.ready_at), ...((provider.registers ?? true) ? { starting: row.starting } : {}) } : null
   }
 
   const services: RunnerServices = {

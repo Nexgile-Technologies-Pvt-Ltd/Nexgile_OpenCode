@@ -68,9 +68,29 @@ describe('POST /_dev/faults', () => {
     expect((await infoRefs('acme-dev/specs-demo')).status).toBe(429)
   })
 
+  it('with a delay, Git answers later: as usual with status 0, and the other repositories at once', async () => {
+    const took = async (repo: string) => {
+      const t0 = performance.now()
+      const res = await infoRefs(repo)
+      return { status: res.status, ms: performance.now() - t0 }
+    }
+    const set = await setFault({ kind: 'git', repository: 'acme-dev/hello-world', status: 0, delayMs: 400 })
+    expect(await set.json()).toEqual({ faults: [{ kind: 'git', repository: 'acme-dev/hello-world', status: 0, delayMs: 400 }] })
+    const [slow, other] = await Promise.all([took('acme-dev/hello-world'), took('acme-dev/specs-demo')])
+    expect(slow.status).toBe(200)
+    expect(slow.ms).toBeGreaterThan(390)
+    expect(other.status).toBe(200)
+    expect(other.ms).toBeLessThan(slow.ms)
+    await setFault({ kind: 'git', repository: 'acme-dev/hello-world', status: 503, delayMs: 300 })
+    const failed = await took('acme-dev/hello-world')
+    expect(failed.status).toBe(503)
+    expect(failed.ms).toBeGreaterThan(290)
+  })
+
   it('refuses a body that is not a repository fault (400) and changes nothing', async () => {
     for (const body of [null, 'text', {}, { kind: 'api', repository: 'acme-dev/hello-world', status: 503 }, { kind: 'git', repository: 'hello-world', status: 503 }, { kind: 'git', repository: '../x/y', status: 503 },
-      { kind: 'git', repository: 'acme-dev/hello-world', status: 200 }, { kind: 'git', repository: 'acme-dev/hello-world', status: 600 }, { kind: 'git', repository: 'acme-dev/hello-world', status: 503.5 }, { kind: 'git', repository: 'acme-dev/hello-world', status: '503' }]) {
+      { kind: 'git', repository: 'acme-dev/hello-world', status: 200 }, { kind: 'git', repository: 'acme-dev/hello-world', status: 600 }, { kind: 'git', repository: 'acme-dev/hello-world', status: 503.5 }, { kind: 'git', repository: 'acme-dev/hello-world', status: '503' },
+      { kind: 'git', repository: 'acme-dev/hello-world', status: 0 }, { kind: 'git', repository: 'acme-dev/hello-world', status: 0, delayMs: 0 }, { kind: 'git', repository: 'acme-dev/hello-world', status: 0, delayMs: 600_001 }]) {
       const res = await setFault(body)
       expect(res.status).toBe(400)
       expect(((await res.json()) as { message: string }).message).toBeString()

@@ -112,8 +112,10 @@ export interface FakeGitHubRepositoryFault {
   kind: 'git'
   /** `<owner>/<repo>`. */
   repository: string
-  /** 400 to 599. */
+  /** 400 to 599; 0 with `delayMs`: it answers as usual, only later. */
   status: number
+  /** Each Git request waits this long before it is answered (a slow host): 1 to 600000. */
+  delayMs?: number
 }
 
 export interface FakeGitHub {
@@ -170,7 +172,9 @@ export function repositoryFaultProblem(body: unknown): string | null {
   if (!f || typeof f !== 'object') return 'the body is not a JSON object'
   if (f.kind !== 'git') return 'kind must be "git"'
   if (typeof f.repository !== 'string' || !/^[\w.-]+\/[\w.-]+$/.test(f.repository)) return 'repository must be <owner>/<repo>'
-  if (typeof f.status !== 'number' || !Number.isInteger(f.status) || f.status < 400 || f.status > 599) return 'status must be a whole number from 400 to 599'
+  if (f.delayMs !== undefined && (!Number.isInteger(f.delayMs) || f.delayMs < 1 || f.delayMs > 600_000)) return 'delayMs must be a whole number from 1 to 600000'
+  if (f.delayMs !== undefined && f.status === 0) return null
+  if (typeof f.status !== 'number' || !Number.isInteger(f.status) || f.status < 400 || f.status > 599) return 'status must be a whole number from 400 to 599 (or 0 with delayMs)'
   return null
 }
 
@@ -487,8 +491,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         const problem = repositoryFaultProblem(body)
         if (problem) return json({ message: problem }, 400)
         const f = body as FakeGitHubRepositoryFault
-        repositoryFaults.set(f.repository.toLowerCase(), { kind: 'git', repository: f.repository, status: f.status })
-        log(`fault: Git for ${f.repository} answers ${f.status}`)
+        repositoryFaults.set(f.repository.toLowerCase(), { kind: 'git', repository: f.repository, status: f.status, ...(f.delayMs ? { delayMs: f.delayMs } : {}) })
+        log(`fault: Git for ${f.repository} answers ${f.status || 'as usual'}${f.delayMs ? ` after ${f.delayMs} ms` : ''}`)
         return json({ faults: [...repositoryFaults.values()] }, 201)
       }
       if (method === 'DELETE') {
@@ -748,10 +752,12 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       const gitPath = parseGitPath(url.pathname)
       if (fault) fault.left -= 1
       if (fault?.delayMs) await Bun.sleep(fault.delayMs)
+      const onRepository = gitPath && !fault ? repositoryFaults.get(gitPath.fullName.toLowerCase()) : undefined
+      if (onRepository?.delayMs) await Bun.sleep(onRepository.delayMs)
       if (fault && fault.status !== 0) {
         res = json(fault.body ?? { message: `fault ${fault.status}`, documentation_url: 'https://docs.github.com/rest' }, fault.status, fault.headers ?? {})
-      } else if (gitPath && repositoryFaults.has(gitPath.fullName.toLowerCase())) {
-        const f = repositoryFaults.get(gitPath.fullName.toLowerCase())!
+      } else if (gitPath && onRepository?.status) {
+        const f = onRepository
         res = new Response(`fault ${f.status} for ${f.repository} (POST /_dev/faults; DELETE /_dev/faults clears it)\n`, { status: f.status, headers: { 'content-type': 'text/plain' } })
       } else if (gitPath) res = await serveGit(req, url, gitPath, auth)
       else if (req.method === 'POST' && (path === '/graphql' || url.pathname === '/api/graphql')) {

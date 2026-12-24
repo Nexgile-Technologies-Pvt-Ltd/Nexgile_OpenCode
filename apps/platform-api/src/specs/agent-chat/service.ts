@@ -146,6 +146,10 @@ export interface AgentChatMetrics {
 export const AGENT_CHAT_WATCHDOG_JOB = 'agent_chat.watchdog'
 /** The watchdog runs this long after the turn's timeout (the holding instance ends it 30 s after the timeout itself). */
 export const WATCHDOG_GRACE_MS = 120_000
+/** Such a job for an answer whose turn started, or goes on, at `fromMs` and may take `timeoutMs`. */
+export function watchdogOf(messageId: string, fromMs: number, timeoutMs: number, again = '') {
+  return { kind: AGENT_CHAT_WATCHDOG_JOB, payload: { messageId, timeoutMs }, dedupeKey: `agent-chat-watchdog:${messageId}${again}`, maxAttempts: 3, runAt: new Date(fromMs + timeoutMs + WATCHDOG_GRACE_MS) }
+}
 
 /** The watchdog is enqueued only in the transaction that stores the answer, so this queue never connects itself. */
 const IN_TX = createJobQueue(
@@ -446,7 +450,7 @@ export async function storeAnswer(env: AgentChatEnv, tx: OrgTx, chatId: string, 
   if (env.startTurn) {
     // ends the answer `lost` if the instance that holds the turn goes away before it ends it
     await IN_TX.enqueue(
-      { kind: AGENT_CHAT_WATCHDOG_JOB, payload: { messageId: answerId }, dedupeKey: `agent-chat-watchdog:${answerId}`, maxAttempts: 3, runAt: new Date(nowMs + caps.timeoutMs + WATCHDOG_GRACE_MS) },
+      watchdogOf(answerId, nowMs, caps.timeoutMs),
       tx,
     )
   }
@@ -661,7 +665,7 @@ export async function storeAutomationTurn(env: AgentChatEnv, tx: OrgTx, input: A
     values (${answerId}, ${tx.orgId}, ${chatId}, 'agent', '', 'streaming', ${input.maxCostUsd}, ${at})`
   if (env.startTurn) {
     await IN_TX.enqueue(
-      { kind: AGENT_CHAT_WATCHDOG_JOB, payload: { messageId: answerId }, dedupeKey: `agent-chat-watchdog:${answerId}`, maxAttempts: 3, runAt: new Date(nowMs + env.config.chatTimeoutMs + WATCHDOG_GRACE_MS) },
+      watchdogOf(answerId, nowMs, env.config.chatTimeoutMs),
       tx,
     )
   }
@@ -722,7 +726,7 @@ export async function storeAutomationContinuation(env: AgentChatEnv, tx: OrgTx, 
     update spec_agent_chats set automation_message_id = ${answerId}, updated_at = ${at} where id = ${chat.id} and org_id = ${tx.orgId}`
   if (env.startTurn) {
     await IN_TX.enqueue(
-      { kind: AGENT_CHAT_WATCHDOG_JOB, payload: { messageId: answerId }, dedupeKey: `agent-chat-watchdog:${answerId}`, maxAttempts: 3, runAt: new Date(nowMs + env.config.chatTimeoutMs + WATCHDOG_GRACE_MS) },
+      watchdogOf(answerId, nowMs, env.config.chatTimeoutMs),
       tx,
     )
   }
@@ -919,7 +923,8 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   const errorCode = input.status === 'failed' ? (input.errorCode ?? 'turn_failed') : input.status === 'canceled' && input.errorCode === 'feature_disabled' ? 'feature_disabled' : null
   // RPO-5.1: with the repositories an earlier question opened and this answer read too; RPO-10: and such a release it cites
   const releasesCited = await citedReleases(tx, chat.id, message.codeRead, citations, input.commits)
-  const codeRead = releasesCited ? JSON.stringify(await finalCodeRead(tx, message.id, releasesCited, input.commits)) : null
+  const finalRead = releasesCited && (await finalCodeRead(tx, message.id, releasesCited, input.commits))
+  const codeRead = finalRead ? JSON.stringify(finalRead) : null
   // TRC-8: the chapters it read of each long file, and those it did not
   const knowledgeRead = outlinesOn(tx.orgId) ? await tx.readFilesAs({ userId: chat.userId }, () => readsOf(tx, { messageId: message.id })) : []
   await forgetReader(tx, { messageId: message.id })

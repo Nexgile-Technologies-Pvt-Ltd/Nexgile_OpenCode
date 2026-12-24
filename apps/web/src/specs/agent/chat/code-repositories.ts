@@ -232,7 +232,7 @@ export function namesInSentence(names: readonly string[], t: T, locale: string):
 }
 
 export interface AnswerCodeLine {
-  kind: 'searching' | 'searched' | 'searchReading' | 'searchFailed' | 'opening' | 'opened' | 'stillOpening' | 'failed' | 'notOpened' | 'release' | 'releaseOpening' | 'releaseStillOpening' | 'releaseFailed'
+  kind: 'getting' | 'searching' | 'searched' | 'searchReading' | 'searchFailed' | 'opening' | 'opened' | 'stillOpening' | 'failed' | 'notOpened' | 'release' | 'releaseOpening' | 'releaseStillOpening' | 'releaseFailed'
   text: string
 }
 
@@ -260,9 +260,15 @@ function releaseLine(r: AgentChatOpenedRelease, streaming: boolean, t: T, locale
   return { kind: 'releaseOpening', text: t('specs.agent.chat.code.answer.releaseOpening', { ...of, step: stepWords(r.step, null, t, locale) }) }
 }
 
+/** Whether the answer still waits for the project's code to arrive in the agent's workspace. */
+export const isGettingCode = (message: Pick<AgentChatMessage, 'status' | 'codeRead'>): boolean => message.status === 'streaming' && message.codeRead?.wait?.state === 'getting'
+
+const gettingWords = (read: AgentChatCodeRead, t: T): string => (read.main > 0 ? t('specs.agent.chat.code.answer.getting', { count: read.main }) : t('specs.agent.chat.code.answer.starting'))
+
 /** What an answer says of the releases it read, and of the repositories it searched, opened, was opening, could not open, and left alone. */
 export function answerCodeLines(read: AgentChatCodeRead | null | undefined, streaming: boolean, t: T, locale: string): AnswerCodeLine[] {
   if (!read) return []
+  if (streaming && read.wait?.state === 'getting') return [{ kind: 'getting', text: gettingWords(read, t) }]
   const releases = (read.releases ?? []).map((r) => releaseLine(r, streaming, t, locale))
   return [...releases, ...repositoryLines(read, streaming, t, locale)]
 }
@@ -284,6 +290,7 @@ function repositoryLines(read: AgentChatCodeRead, streaming: boolean, t: T, loca
 /** What a screen reader hears while an answer searches or opens repositories: which one, once, without the per cents. */
 export function openingLiveWords(messages: readonly AgentChatMessage[], t: T): string {
   const last = messages.findLast((m) => m.role === 'agent')
+  if (last?.codeRead && isGettingCode(last)) return gettingWords(last.codeRead, t)
   const opening = last?.status === 'streaming' ? last.codeRead?.opened.findLast((r) => r.state === 'opening') : undefined
   if (opening) return t('specs.agent.chat.code.answer.openingLive', { repository: opening.fullName })
   const release = last?.status === 'streaming' ? last.codeRead?.releases?.findLast((r) => r.state === 'opening') : undefined

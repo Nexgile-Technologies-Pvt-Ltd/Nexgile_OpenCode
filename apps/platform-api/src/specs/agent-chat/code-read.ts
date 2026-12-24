@@ -4,7 +4,8 @@
  * opened. Written when the turn starts (turns.ts), by `open_repository` while a repository is opened (each change moves
  * the answer's `seq` and wakes its streams, so the person sees the progress), and once more when the answer ends, with
  * the repositories an earlier question of the chat had opened and this one read too (service.ts). RPO-5.2: also how many
- * of the project's repositories `search_code_all` searched. RPO-10: and the releases whose code it read.
+ * of the project's repositories `search_code_all` searched. RPO-10: and the releases whose code it read. An answer that
+ * waits for the first clone of the project's repositories says so (`wait`), and when that ended.
  */
 import type { OrgTx } from '@nexgile/db'
 import { CODE_RELEASES_OPENED_MAX, CODE_REPOSITORIES_OPENED_MAX, type AgentChatCitation, type AgentChatCodeRead, type AgentChatCodeSearch, type AgentChatOpenedRelease, type AgentChatOpenedRepository } from '@nexgile/platform-client'
@@ -87,6 +88,21 @@ export async function chatReleases(tx: OrgTx, chatId: string): Promise<Map<strin
   return new Map(rows.flatMap((r) => (codeReadOf(r.codeRead)?.releases ?? []).filter((x) => x.state === 'open').map((x) => [x.name.toLowerCase(), x] as const)))
 }
 
+/** The agent's workspace still gets the project's code (`main` repositories), or has it now. */
+export const noteWait = (tx: OrgTx, turn: { chatId: string; messageId: string }, main: number, wait: NonNullable<AgentChatCodeRead['wait']>): Promise<boolean> => noteCodeRead(tx, turn, (read) => ({ ...read, main, wait }))
+
+/** `read` without its wait, which only a streaming answer tells of: null when it says nothing else. */
+export function withoutWait({ wait, ...read }: AgentChatCodeRead): AgentChatCodeRead | null {
+  return wait && read.onDemand === 0 && read.opened.length === 0 && !read.search && !read.releases ? null : read
+}
+
+/** When the time of an answer that waited for the code counts from, or null for one that did not wait (or whose wait began `startingMs` ago). */
+export function waitedUntil(read: AgentChatCodeRead | null, nowMs: number, startingMs: number): number | null {
+  if (!read?.wait) return null
+  const at = Date.parse(read.wait.at)
+  return read.wait.state === 'over' ? at : Math.min(nowMs, at + startingMs)
+}
+
 async function noteCodeRead(tx: OrgTx, turn: { chatId: string; messageId: string }, change: (read: AgentChatCodeRead) => AgentChatCodeRead): Promise<boolean> {
   const held = await lockCodeRead(tx, turn.messageId)
   if (!held) return false
@@ -103,7 +119,9 @@ async function noteCodeRead(tx: OrgTx, turn: { chatId: string; messageId: string
  * What the ended answer's note says: `read`, and the repositories opened on demand that the runner's session held at
  * the end (`commits`, by `owner/name` in lower case) which this answer did not open itself.
  */
-export async function finalCodeRead(tx: OrgTx, messageId: string, read: AgentChatCodeRead, commits: ReadonlyMap<string, string> | undefined): Promise<AgentChatCodeRead> {
+export async function finalCodeRead(tx: OrgTx, messageId: string, streamed: AgentChatCodeRead, commits: ReadonlyMap<string, string> | undefined): Promise<AgentChatCodeRead | null> {
+  const read = withoutWait(streamed)
+  if (!read) return null
   if (!commits || commits.size === 0 || read.onDemand === 0) return read
   const rows = await tx.named('specs.agent_chat.code_read_held')<{ id: string; fullName: string }>`
     select r.id, r.full_name as "fullName"

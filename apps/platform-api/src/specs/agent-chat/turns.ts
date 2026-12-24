@@ -71,7 +71,7 @@ import { validityOn } from '../../knowledge/validity/switch.ts'
 import { readingNoteTexts } from '../../knowledge/reading-report.ts'
 import { ticketExportField } from '../../trackers/exports.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
-import { RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
+import { MAX_STARTING_MS, RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import type { RunnerServices } from '../../modules/runners/index.ts'
 import { followProjectRepositories, projectRunnerFacts } from '../agent-jobs/dispatcher.ts'
@@ -84,12 +84,13 @@ import { inTreeOrder } from '../feature-tree.ts'
 import { openRuleSpecs, type OpenSpecState } from '../feature-rules-agent.ts'
 import { promptContextOf, sameContext, type ContextReader, type LoadedContext, type MessageContext } from './context.ts'
 import { questionAttachments } from './attachments.ts'
+import { noteWait, waitedUntil } from './code-read.ts'
 import { promptReferencesOf, referenceLabelsOf, type StoredReference } from './references.ts'
 import { recordSkillReads, ruleSkillsOf, turnSkillReads } from './skill-rules.ts'
 import { promptChosenSkill, promptSkillsOf, readablePlanSkill, readableSkill, recordChosenSkill, skillFactsOf, type SkillWithText } from './skills.ts'
 import { configuredAgentChatEnv } from './env.ts'
 import { choiceOfChat, connectionOfTurn, type TurnConnection } from './models.ts'
-import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, startNext, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput, type TurnUsage } from './service.ts'
+import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, startNext, watchdogOf, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput, type TurnUsage } from './service.ts'
 import { lockMessageAndChat, notifyAnswer, readChat, readMessage, readMessages, steersBeforeTheirAnswers, type AgentChatMessageRow } from './store.ts'
 import { LEASE_RENEW_MS, recoveryTurnOf, renewLease } from '../recovery/work-store.ts'
 import { readPlans as readCutoverPlans } from '../cutover/store.ts'
@@ -118,6 +119,8 @@ import { registerAgentChatQueueJob } from './queue.ts'
 export const AGENT_CHAT_EVENT = 'specs:agentChatEvent'
 /** The holding instance's deadline is the turn's timeout plus this. */
 export const TURN_GRACE_MS = 30_000
+/** An answer that waits longer than this for the project's code says so. */
+export const WAIT_SHOWN_AFTER_MS = 6_000
 /** Documents the prompt names at most (the context document first). */
 export const PROMPT_DOCUMENTS_MAX = 200
 /** How long `specs:agentChatSend` may take: the runner checks `/mcp` (5 s) and makes the session first. */
@@ -150,6 +153,8 @@ export interface AgentChatTurnsDeps {
   flagPollMs?: number
   /** The holding instance's deadline after the turn's timeout (default TURN_GRACE_MS). */
   graceMs?: number
+  /** When an answer says that it waits for the project's code (default WAIT_SHOWN_AFTER_MS). */
+  waitShownAfterMs?: number
   /** Characters of each message the runner takes (default SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, which the runner checks; tests lower it). */
   promptMaxChars?: number
   /** How long the runner keeps the chat's session after a turn (default its own, 30 minutes). */
@@ -175,6 +180,8 @@ interface HeldTurn {
   stop(): void
   /** RPO-7.2: the agent took the turn, so it may have cost something. */
   began: boolean
+  /** The turn went out to its runner: a stop has to be told to it. */
+  sent: boolean
   /** What the turn used, once its runner was told to stop it. */
   usage: TurnUsage | null
 }
@@ -842,6 +849,8 @@ export function agentChatTurns(deps: AgentChatTurnsDeps): {
     async stop(env, turn) {
       const here = held.get(turn.messageId)
       here?.stop()
+      // still on its way to the runner (its code is cloned, say): there is nothing to stop there, and it will not be sent
+      if (here && !here.sent) return null
       // the runner is told here too: the instance that holds the turn may be another one (it also sees the answer
       // end at its next status read, within 2 s), or gone
       const runner = await runnerOf(env, turn, 10_000)
@@ -879,13 +888,14 @@ const turnTimeoutMs = (env: AgentChatEnv, turn: Pick<AgentChatTurnStart, 'timeou
 
 
 async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart): Promise<void> {
-  const deadline = Date.now() + turnTimeoutMs(env, turn) + (deps.graceMs ?? TURN_GRACE_MS)
+  let deadline = Date.now() + turnTimeoutMs(env, turn) + (deps.graceMs ?? TURN_GRACE_MS)
   const abort = new AbortController()
   const self: HeldTurn = {
     turn,
     stopped: false,
     lost: false,
     began: false,
+    sent: false,
     usage: null,
     stop: () => {
       self.stopped = true
@@ -951,10 +961,15 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     }
     const target: RunnerCallTarget = { orgId: turn.orgId, workspaceId }
     let runnerWsId: string
+    // the first clone of a very large repository takes minutes: the answer says that it waits, and its time counts after it
+    const wait = tellWait(env, turn, p.repositoryIds.length, deps.waitShownAfterMs ?? WAIT_SHOWN_AFTER_MS)
     try {
-      runnerWsId = (await runnerWorkspaceId(deps.runnerCalls, target, { service: SERVICE, actingFor: actingForOf(turn) })).id
+      runnerWsId = (await runnerWorkspaceId(deps.runnerCalls, target, { service: SERVICE, actingFor: actingForOf(turn), startingMs: MAX_STARTING_MS, signal: abort.signal })).id
     } catch (err) {
+      if (self.stopped || self.lost) return
       return void (await unavailable(detailOf(err)))
+    } finally {
+      if (await wait.over()) deadline = Date.now() + turnTimeoutMs(env, turn) + (deps.graceMs ?? TURN_GRACE_MS)
     }
     if (self.stopped) return
     // SSK-2.2: the writing rules the prompt carries whole are read for this answer, before the agent can write
@@ -976,6 +991,8 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     const first = it.next()
     first.catch(() => {})
     let start: SpecAgentChatStart
+    if (self.stopped) return
+    self.sent = true
     try {
       start = await sendToRunner(deps, target, runnerWsId, request, turn, self)
     } catch (err) {
@@ -1051,6 +1068,31 @@ function keepLease(env: AgentChatEnv, turn: AgentChatTurnStart, self: Pick<HeldT
   const timer = setInterval(() => void renew(), LEASE_RENEW_MS)
   timer.unref?.()
   return { renew, stop: () => clearInterval(timer) }
+}
+
+/**
+ * Notes on the answer that the agent's workspace still gets the project's code, when that takes longer than `afterMs`;
+ * `over()` notes that it is there and answers whether the answer waited that long.
+ */
+function tellWait(env: AgentChatEnv, turn: AgentChatTurnStart, repositories: number, afterMs: number): { over: () => Promise<boolean> } {
+  const note = (state: 'getting' | 'over') =>
+    env.db
+      .withOrg(turn.orgId, (tx) => noteWait(tx, turn, repositories, { state, at: new Date(env.now()).toISOString() }), { name: 'specs.agent_chat.wait' })
+      .then(() => undefined, (err: unknown) => env.logger.warn('Ask the agent: the wait for the code was not noted on the answer', { event: 'specs.agent_chat.wait_not_noted', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, error: err instanceof Error ? err.name : 'error' }))
+  let noted: Promise<void> | null = null
+  const timer = setTimeout(() => {
+    env.logger.info('Ask the agent: the answer waits for the code of its project', { event: 'specs.agent_chat.waits_for_code', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId })
+    noted = note('getting')
+  }, afterMs)
+  return {
+    async over() {
+      clearTimeout(timer)
+      if (!noted) return false
+      await noted
+      await note('over')
+      return true
+    },
+  }
 }
 
 /**
@@ -1230,13 +1272,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * The worker's `agent_chat.watchdog`: an answer still streaming at its time is ended `failed` / `lost` (and AGT-9's
- * message that waited for it starts); and queue.ts's `agent_chat.start_queued`.
+ * message that waited for it starts); one that waited for the project's code gets its time from when that ended; and queue.ts's `agent_chat.start_queued`.
  */
 export function registerAgentChatTurnJobs(registry: JobRegistry): void {
   registerAgentChatQueueJob(registry, agentChatTurnsShuttingDown)
   if (registry.has(AGENT_CHAT_WATCHDOG_JOB)) return
   registry.register(AGENT_CHAT_WATCHDOG_JOB, {
-    samplePayload: { messageId: '01a2273d-97a2-7000-9e62-918f72541c99' },
+    samplePayload: { messageId: '01a2273d-97a2-7000-9e62-918f72541c99', timeoutMs: 180_000 },
     maxAttempts: 3,
     async handler(payload, ctx) {
       const messageId = String(payload.messageId ?? '').toLowerCase()
@@ -1247,7 +1289,14 @@ export function registerAgentChatTurnJobs(registry: JobRegistry): void {
         ctx.orgId,
         async (tx) => {
           const message = await lockMessageAndChat(tx, messageId)
-          return message && message.status === 'streaming' ? finishTurnIn(env, tx, message, { status: 'failed', errorCode: 'lost' }) : null
+          if (message?.status !== 'streaming') return null
+          const from = waitedUntil(message.codeRead, env.now(), MAX_STARTING_MS)
+          const again = from === null ? null : watchdogOf(messageId, from, typeof payload.timeoutMs === 'number' ? payload.timeoutMs : env.config.chatTimeoutMs, `:${from}`)
+          if (again && again.runAt.getTime() > env.now()) {
+            await ctx.queue.enqueue(again, tx)
+            return null
+          }
+          return finishTurnIn(env, tx, message, { status: 'failed', errorCode: 'lost' })
         },
         { name: 'specs.agent_chat.watchdog' },
       )

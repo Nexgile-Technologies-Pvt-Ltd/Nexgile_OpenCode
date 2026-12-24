@@ -18,6 +18,9 @@
  *    moment after it registers and answers health (the real runner loads its engine first, about a second), so while
  *    the instance is warming up (less than 30 s since it became ready) a connection refused before the handshake is
  *    opened again, with a new token and a short backoff: nothing was sent yet;
+ *    A runner whose repositories are cloned for the first time opens its listener only when they are there, which takes
+ *    minutes for a very large one. A caller that can wait says how long (`startingMs`): the connection is then opened
+ *    again until the instance takes it or its heartbeat says that the clone is over, and `timeoutMs` counts from there;
  * 4. answers within `timeoutMs` (default 30 s, counted from when the runner is reached) or rejects with
  *    `RunnerCallError`. A call is never sent after its time is up.
  *
@@ -67,6 +70,10 @@ export const CONNECT_TIMEOUT_MS = 10_000
 export const RUNNER_WARMUP_MS = 30_000
 const WARMUP_RETRY_FIRST_MS = 100
 const WARMUP_RETRY_MAX_MS = 1_000
+/** The longest `startingMs` a call may ask for: the first clone of a repository ends after 10 minutes (NEXGILE_GIT_CLONE_TIMEOUT_MS). */
+export const MAX_STARTING_MS = 660_000
+const STARTING_RETRY_FIRST_MS = 250
+const STARTING_RETRY_MAX_MS = 2_000
 /** Pushes a subscription keeps while its reader is behind; older ones are dropped (and logged once). */
 export const SUBSCRIPTION_BUFFER = 1000
 
@@ -101,9 +108,13 @@ export interface RunnerCallOptions {
   timeoutMs?: number
   /** Start a stopped workspace first (default true). */
   wake?: boolean
+  /** How long to wait, before `timeoutMs` counts, for a runner that still gets its repositories (default 0, at most 11 minutes). */
+  startingMs?: number
+  /** Ends that wait: the call rejects with `disconnected` (`stopped`). */
+  signal?: AbortSignal
 }
 
-export interface SubscribeRunnerOptions extends Omit<RunnerCallOptions, 'timeoutMs'> {
+export interface SubscribeRunnerOptions extends Omit<RunnerCallOptions, 'timeoutMs' | 'startingMs'> {
   /** Ends the subscription. */
   signal?: AbortSignal
   /** For opening the connection (default 30 s). */
@@ -218,6 +229,19 @@ interface Connection {
   /** Told when the connection ends (subscriptions end `disconnected`). */
   onClose: Set<(error: RunnerCallError) => void>
 }
+
+/** Resolves after `ms`, or as soon as `signal` aborts. */
+const sleepUnless = (ms: number, signal: AbortSignal | undefined): Promise<void> =>
+  new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', done)
+      resolve()
+    }
+    const timer = setTimeout(done, ms)
+    if (signal?.aborted) done()
+    else signal?.addEventListener('abort', done)
+  })
 
 export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
   const now = o.now ?? Date.now
@@ -389,6 +413,29 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
     }
   }
 
+  /**
+   * `reach`, and with `startingMs` the wait for an instance that is still starting: its connection is opened again
+   * until it answers, has started, stops, or the time is up. Nothing is sent meanwhile; the call that follows uses the
+   * connection, or meets the same refusal.
+   */
+  async function reachStarted(target: RunnerCallTarget, service: string, actSub: string, opts: RunnerCallOptions): Promise<RunningRunner> {
+    let running = await reach(target, service, opts.wake ?? true)
+    const end = performance.now() + Math.min(opts.startingMs ?? 0, MAX_STARTING_MS)
+    for (let delay = STARTING_RETRY_FIRST_MS; running.starting === true && performance.now() < end; delay = Math.min(delay * 2, STARTING_RETRY_MAX_MS)) {
+      try {
+        await (await open(target, running, service, actSub)).ready
+        break
+      } catch (err) {
+        const e = runnerCallErrorOf(err, 'the connection')
+        if (e.reason !== 'disconnected' || e.detail !== 'network') throw e
+      }
+      await sleepUnless(delay, opts.signal)
+      if (opts.signal?.aborted) throw new RunnerCallError('disconnected', 'The caller stopped waiting for the runner to start', 'stopped')
+      running = await reach(target, service, false)
+    }
+    return running
+  }
+
   /** Rejects with `timeout` after `ms`, unless `work` settles first; `work` is told when the time is up. */
   async function within<T>(ms: number, channel: string, work: (expired: () => boolean) => Promise<T>): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -414,7 +461,7 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
     try {
       actSub = checkPlatformCall(services, service, channel, 'channel', opts.actingFor).actSub
       const timeoutMs = callTimeoutOf(opts.timeoutMs)
-      const running = await reach(target, service, opts.wake ?? true)
+      const running = await reachStarted(target, service, actSub, opts)
       runnerInstanceId = running.runnerInstanceId
       const result = await within(timeoutMs, channel, async (expired) => {
         const conn = await connect(target, running, service, actSub!, expired)

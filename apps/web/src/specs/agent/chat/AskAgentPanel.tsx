@@ -77,7 +77,7 @@ import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
 import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, messageRefLabel, referenceKindKey, refOfMember, refOfTarget } from './references'
 import { filesBusy, steerable, streamingAnswer, waitingMessages, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
-import { codeReadKey, namesInSentence, openingLiveWords, useCodeRepositories, type CodeRepositoriesState } from './code-repositories'
+import { codeReadKey, isGettingCode, namesInSentence, openingLiveWords, useCodeRepositories, type CodeRepositoriesState } from './code-repositories'
 import { AnswerCode, CodeRepositoriesLine } from './CodeRepositories'
 import { KnowledgeRead } from './KnowledgeRead'
 import { ChatHistoryList, ChatMenu, RenameChatDialog, type ChatAction, type ChatMenuItem } from './ChatHistory'
@@ -852,7 +852,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
       <span className="sr-only">{t('specs.agent.chat.agent')}</span>
       {text.trim() ? (
         <AnswerMarkdown text={text} citations={streaming ? [] : message.citations} place={props.place} diagrams={!streaming} {...(props.onCiteHere ? { onCiteHere: props.onCiteHere } : {})} />
-      ) : streaming ? (
+      ) : streaming && !isGettingCode(message) ? (
         <p className="text-label-sm text-foreground/60">{t('specs.agent.chat.thinking')}</p>
       ) : null}
       {message.status === 'canceled' && !problem && <p className="text-label-sm text-foreground/60">{t('specs.agent.chat.canceled')}</p>}

@@ -586,7 +586,7 @@ and 1003, and the three Globex people installation 1002 as well.
 | `POST /_dev/repos/:owner/:repo/template` `{ template }`, `.../protected-branches` `{ branches }`, `POST /_dev/accounts/:login/repository-creation` `{ allowed }` | No auth (SCP-9). Marks the repository as a template or not (`is_template`); sets which branches answer `protected: true`; and lets the page `/new` create repositories in the account or refuse. |
 | `POST /_dev/repos/:owner/:repo/visibility` `{ private }` | No auth (SAG-06). Makes the repository public or private (private by default); its webhooks' `repository.private` and REST answers follow, so the public-repository rule of drift checks can be tested. |
 | `POST /_dev/pulls/:owner/:repo/:n/checks` `{ conclusion }`, `.../reviews` `{ state }` | No auth (SPC-12). Sets the check run `ci` on its head (`pending`, `success` or `failure`; GraphQL's rollup follows) and sends `check_suite` `requested` or `completed` naming the pull request; or adds a review (`APPROVED` or `CHANGES_REQUESTED`, by `acme-owner`) and sends `pull_request_review` `submitted`. |
-| `POST`, `GET`, `DELETE /_dev/faults` | Repository faults (WEB-04): `POST` `{ "kind": "git", "repository": "<owner>/<repo>", "status": 503 }` makes Git smart HTTP for that repository (clone, fetch, push) answer the status, 400 to 599, until cleared; a second fault for the same repository replaces the first. `GET` lists them; `DELETE` clears every fault. The API (`/repos/...`) is not touched. Tests started with `startFakeGitHub` use `setFault()` and `clearFaults()`. |
+| `POST`, `GET`, `DELETE /_dev/faults` | Repository faults (WEB-04): `POST` `{ "kind": "git", "repository": "<owner>/<repo>", "status": 503 }` makes Git smart HTTP for that repository (clone, fetch, push) answer the status, 400 to 599, until cleared; a second fault for the same repository replaces the first. With `"delayMs": 45000` each Git request waits that long first, and with `"status": 0` it is then answered as usual (a slow host, or a very large repository). `GET` lists them; `DELETE` clears every fault. The API (`/repos/...`) is not touched. Tests started with `startFakeGitHub` use `setFault()` and `clearFaults()`. |
 
 Every `/api/v3` and GraphQL request without a `token` or `bearer` header answers 401, and an
 expired or unknown token answers 401 "Bad credentials".
@@ -618,6 +618,8 @@ again), switch on a fault before creating the workspace and clear it afterwards:
 ```bash
 curl -X POST http://127.0.0.1:4110/_dev/faults -H 'content-type: application/json' \
   -d '{"kind":"git","repository":"e2e-0a1b2c/hello-world","status":503}'
+curl -X POST http://127.0.0.1:4110/_dev/faults -H 'content-type: application/json' \
+  -d '{"kind":"git","repository":"e2e-0a1b2c/hello-world","status":0,"delayMs":45000}'
 curl -X DELETE http://127.0.0.1:4110/_dev/faults
 ```
 

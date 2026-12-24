@@ -269,6 +269,62 @@ describe('callRunner', () => {
     }
   })
 
+  describe('a runner that still clones its repositories', () => {
+    /** Still starting and past the warm-up, on a port nothing listens on. */
+    const cloning = async (over: () => Partial<RunningRunner> | null = () => ({})) => {
+      const port = await freePort()
+      const h = harness({
+        running: () => {
+          const now = over()
+          return now && { endpoint: { rpcUrl: `ws://127.0.0.1:${port}`, healthUrl: '' }, runnerInstanceId: RID, readyAt: new Date(Date.now() - 31_000), starting: true, ...now }
+        },
+      })
+      return { h, port }
+    }
+
+    it('is waited for as long as the caller says, and the time of the call counts from there', async () => {
+      const { h, port } = await cloning()
+      const call = h.calls.callRunner(target, 'test:echo', ['there'], { ...asUser, startingMs: 10_000, timeoutMs: 600 })
+      await Bun.sleep(1200)
+      const late = await startTestRunner({ port })
+      try {
+        expect(await call).toEqual(['there'])
+        expect(late.tokens).toHaveLength(1)
+        expect(h.lines()).toMatchObject([{ outcome: 'ok', channel: 'test:echo' }])
+        // woken once; the looks after that wake nothing
+        expect(h.ensured).toHaveLength(1)
+        expect(h.looked).toBeGreaterThan(0)
+      } finally {
+        late.close()
+      }
+    })
+
+    it('is disconnected at once for a caller that does not wait, and when the wait is over', async () => {
+      const { h } = await cloning()
+      expect(await failure(h.calls.callRunner(target, 'test:echo', [], asUser))).toMatchObject({ reason: 'disconnected', detail: 'network' })
+      const t0 = performance.now()
+      expect(await failure(h.calls.callRunner(target, 'test:echo', [], { ...asUser, startingMs: 600 }))).toMatchObject({ reason: 'disconnected', detail: 'network' })
+      expect(performance.now() - t0).toBeGreaterThan(550)
+    })
+
+    it('is given up when the caller stops waiting, when the workspace stops, and when it has started and still does not listen', async () => {
+      const stop = new AbortController()
+      const { h } = await cloning()
+      setTimeout(() => stop.abort(), 100)
+      const t0 = performance.now()
+      expect(await failure(h.calls.callRunner(target, 'test:echo', [], { ...asUser, startingMs: 10_000, signal: stop.signal }))).toMatchObject({ reason: 'disconnected', detail: 'stopped' })
+      expect(performance.now() - t0).toBeLessThan(1000)
+
+      let looks = 0
+      const gone = await cloning(() => (looks++ === 0 ? {} : null))
+      expect(await failure(gone.h.calls.callRunner(target, 'test:echo', [], { ...asUser, startingMs: 10_000 }))).toMatchObject({ reason: 'workspace_unavailable', detail: 'not_running' })
+
+      looks = 0
+      const broken = await cloning(() => ({ starting: looks++ === 0 }))
+      expect(await failure(broken.h.calls.callRunner(target, 'test:echo', [], { ...asUser, startingMs: 10_000 }))).toMatchObject({ reason: 'disconnected', detail: 'network' })
+    })
+  })
+
   it('stops opening at the call timeout during the warm-up, and never sends the call late', async () => {
     const port = await freePort()
     const h = harness({ running: () => ({ endpoint: { rpcUrl: `ws://127.0.0.1:${port}`, healthUrl: '' }, runnerInstanceId: RID, readyAt: new Date() }) })

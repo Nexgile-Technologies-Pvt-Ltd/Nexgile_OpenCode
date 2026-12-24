@@ -10,7 +10,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id } from './common.ts'
+import { Id, Timestamp } from './common.ts'
 import { REPOSITORY_NOT_READ_REASONS } from './git-identities.ts'
 
 /** Why a repository could not be opened (the runner's codes, protocol/code-reading.ts; a test there keeps the two equal). */
@@ -90,6 +90,11 @@ export const AgentChatCodeRead = z.strictObject({
   search: AgentChatCodeSearch.optional(),
   /** RPO-10: absent while the answer read no release. */
   releases: z.array(AgentChatOpenedRelease).max(CODE_RELEASES_OPENED_MAX).optional(),
+  /**
+   * While the answer streams: the agent's workspace is `getting` the project's code (since `at`), or has it since `at`.
+   * Absent for an answer that did not have to wait, and once it ended.
+   */
+  wait: z.strictObject({ state: z.enum(['getting', 'over']), at: Timestamp }).optional(),
 })
 export type AgentChatCodeRead = z.infer<typeof AgentChatCodeRead>
 

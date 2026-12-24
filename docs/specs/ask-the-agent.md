@@ -43,6 +43,11 @@ or its side panel's tab. The shortcut and the button put the focus in the questi
 - Type the question and press **Ask** (or Ctrl+Enter, Cmd+Enter on a Mac). The answer appears as the agent writes it.
   **Cancel** stops it within seconds; the text written so far stays. **Delete chat** asks first, then removes the chat
   and its answers.
+- **The first question of a project** makes the agent's workspace and copies the project's repositories into it. When
+  that takes longer than a few seconds, the answer says "Getting the project's code ready. For a large repository this
+  takes a few minutes the first time, then the answer starts." You can leave the page, or press **Cancel**. The time an
+  answer may take counts from when the code is there. After 11 minutes without it the answer ends with "The agent could
+  not be reached. Try again in a few minutes."
 - Screen readers hear the answer one whole sentence at a time (a polite live region), then that it ended or why not.
   While an answer is written, Tab reaches **Cancel**.
 

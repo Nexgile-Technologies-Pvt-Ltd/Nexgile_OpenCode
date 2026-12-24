@@ -28,7 +28,7 @@ export function forgetRunnerWorkspace(workspaceId?: string): void {
 export async function runnerWorkspaceId(
   calls: Pick<RunnerCallDeps, 'callRunner'>,
   target: RunnerCallTarget,
-  opts: { service: string; actingFor: PlatformCallActingFor; wake?: boolean; timeoutMs?: number; now?: () => number },
+  opts: { service: string; actingFor: PlatformCallActingFor; wake?: boolean; timeoutMs?: number; startingMs?: number; signal?: AbortSignal; now?: () => number },
 ): Promise<RunnerWorkspace> {
   const now = opts.now ?? Date.now
   const key = target.workspaceId.toLowerCase()
@@ -39,6 +39,8 @@ export async function runnerWorkspaceId(
     actingFor: opts.actingFor,
     ...(opts.wake !== undefined ? { wake: opts.wake } : {}),
     ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
+    ...(opts.startingMs !== undefined ? { startingMs: opts.startingMs } : {}),
+    ...(opts.signal ? { signal: opts.signal } : {}),
   })
   const first = Array.isArray(listed) ? (listed[0] as { id?: unknown; rootPath?: unknown } | undefined) : undefined
   if (!first || typeof first.id !== 'string' || !first.id) throw new RunnerCallError('runner_error', 'The runner lists no workspace', 'no_workspace')

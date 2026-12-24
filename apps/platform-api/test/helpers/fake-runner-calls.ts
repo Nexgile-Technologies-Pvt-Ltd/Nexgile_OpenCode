@@ -36,6 +36,8 @@ export interface RecordedCall {
   actingFor: PlatformCallActingFor
   wake: boolean
   timeoutMs: number
+  /** How long the call would wait for a runner that still clones its repositories (only when it asked to). */
+  startingMs?: number
 }
 
 export type FakeRunnerHandler = (args: unknown[], call: RecordedCall) => unknown
@@ -79,6 +81,7 @@ export function createFakeRunnerCalls(options: { services?: Readonly<Record<stri
       actingFor: { ...opts.actingFor },
       wake: opts.wake ?? true,
       timeoutMs: callTimeoutOf(opts.timeoutMs),
+      ...(opts.startingMs !== undefined ? { startingMs: opts.startingMs } : {}),
     }
     calls.push(call)
     const handler = handlers.get(channel)

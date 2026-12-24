@@ -167,6 +167,19 @@ describe('under an answer', () => {
     expect(namesInSentence(['a'], en, 'en')).toBe('a')
   })
 
+  test('while the workspace gets the code: only that, to the eye and to a screen reader, until it is there', () => {
+    const read = (state: 'getting' | 'over', main = 1): AgentChatCodeRead => ({ main, onDemand: 0, opened: [], wait: { state, at: '2026-12-24T06:00:00.000Z' } })
+    const one = "Getting the project's code ready. For a large repository this takes a few minutes the first time, then the answer starts."
+    expect(lines(read('getting'), true)).toEqual([['getting', one]])
+    expect(lines(read('getting', 3), true)).toEqual([['getting', "Getting the code of the project's 3 repositories ready. For large ones this takes a few minutes the first time, then the answer starts."]])
+    expect(lines(read('getting', 0), true)).toEqual([['getting', 'The agent is starting. This can take a minute, then the answer starts.']])
+    expect(lines(read('over'), true)).toEqual([])
+    expect(lines(read('getting'))).toEqual([])
+    expect(openingLiveWords([answer({ status: 'streaming', codeRead: read('getting') })], en)).toBe(one)
+    expect(openingLiveWords([answer({ status: 'streaming', codeRead: read('over') })], en)).toBe('')
+    expect(openingLiveWords([answer({ status: 'failed', codeRead: read('getting') })], en)).toBe('')
+  })
+
   test('a screen reader hears which one is being opened once, without the per cents, and nothing after the answer', () => {
     const at = (percent: number, status: AgentChatMessage['status'] = 'streaming') => openingLiveWords([answer({ status, codeRead: { main: 5, onDemand: 7, opened: [opened(9, { state: 'opening', step: 'cloning', percent })] } })], en)
     expect(at(10)).toBe('Opening acme/service-9')
