@@ -41,6 +41,22 @@ export function enforcementBlocker(providers: readonly SsoProvider[], domains: r
   return null
 }
 
+/**
+ * What enforcement does right now. A provider keeps `enforced` when the last verified domain is removed or lapses, but
+ * only the people at verified domains have to use it: `on_for_nobody` says so, instead of a promise that nothing keeps.
+ */
+export function enforcementState(provider: Pick<SsoProvider, 'enforced'>, domains: readonly Pick<SsoDomain, 'state'>[]): 'on' | 'on_for_nobody' | 'off' {
+  if (!provider.enforced) return 'off'
+  return domains.some(d => d.state === 'verified') ? 'on' : 'on_for_nobody'
+}
+
+/** What the page says for each. */
+export const ENFORCEMENT_STATE_KEYS = {
+  on: 'web.sso.enforcement.on',
+  on_for_nobody: 'web.sso.enforcement.onForNobody',
+  off: 'web.sso.enforcement.off',
+} as const
+
 export type TestOutcome = { outcome: 'succeeded' } | { outcome: 'failed'; reason: string }
 
 /** The test that brought the owner back to the page (`?test=…`), or null. An unknown reason reads as `unknown`. */

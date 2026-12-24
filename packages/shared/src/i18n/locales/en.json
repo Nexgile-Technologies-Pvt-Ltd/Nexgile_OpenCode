@@ -33346,6 +33346,7 @@
   "web.sso.enforcement.needsActive": "Turn on a provider to change these settings.",
   "web.sso.enforcement.off": "Enforcement is off: members can sign in either way. {{name}} is ready.",
   "web.sso.enforcement.on": "Enforcement is on: members must sign in through {{name}}.",
+  "web.sso.enforcement.onForNobody": "Enforcement is on, but nobody has to sign in through {{name}} right now, because none of your domains is verified. Verify a domain to require it again.",
   "web.sso.enforcement.title": "Enforcement and sign-in",
   "web.sso.enforcement.turnOff": "Turn off enforcement",
   "web.sso.enforcement.turnOn": "Turn on enforcement",

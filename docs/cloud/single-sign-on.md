@@ -286,7 +286,8 @@ sessions made afterwards.
   ([certificates](#certificates)). While it is on, the metadata has to be of the same identity provider: its entity id and
   sign-in address.
 - **Enforcement and sign-in**: the enforcement switch with its warning and the break-glass explanation, "Add people on
-  their first sign-in" with the role for new members, and the session length in hours.
+  their first sign-in" with the role for new members, and the session length in hours. While enforcement is on and no
+  domain is verified (the last one was removed or lapsed), the page says that nobody has to sign in through the provider.
 
 The strings are `web.sso.*`. On the sign-in page, "Continue with work email" asks `discover` about the typed address,
 says when it goes to the company's sign-in, and starts the sign-in with the address as its hint

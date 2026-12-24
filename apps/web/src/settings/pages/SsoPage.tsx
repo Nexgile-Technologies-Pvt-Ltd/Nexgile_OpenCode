@@ -34,6 +34,8 @@ import {
   draftFaults,
   EMPTY_DRAFT,
   enforcementBlocker,
+  enforcementState,
+  ENFORCEMENT_STATE_KEYS,
   isMetadata,
   metadataProblem,
   PROVIDER_STATE_KEYS,
@@ -579,7 +581,7 @@ function EnforcementSection({ data, onChange }: { data: SsoData; onChange(): voi
       {active && (
         <div className="flex flex-wrap items-center gap-3" data-sso-enforcement={active.enforced ? 'on' : 'off'}>
           <div className="flex min-w-0 flex-1 basis-64 flex-col gap-2">
-            <p className="text-label font-medium">{t(active.enforced ? 'web.sso.enforcement.on' : 'web.sso.enforcement.off', { name: active.displayName })}</p>
+            <p className="text-label font-medium">{t(ENFORCEMENT_STATE_KEYS[enforcementState(active, data.domains)], { name: active.displayName })}</p>
             {!active.enforced && blocker === 'no_verified_domain' && <p className="text-label-sm text-secondary">{t('web.sso.conflict.no_verified_domain')}</p>}
           </div>
           {active.enforced

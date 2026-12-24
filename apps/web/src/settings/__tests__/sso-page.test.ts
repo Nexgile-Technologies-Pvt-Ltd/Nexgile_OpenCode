@@ -14,6 +14,8 @@ import {
   draftFaults,
   EMPTY_DRAFT,
   enforcementBlocker,
+  enforcementState,
+  ENFORCEMENT_STATE_KEYS,
   metadataProblem,
   providerActions,
   PROVIDER_STATE_KEYS,
@@ -73,6 +75,16 @@ describe('enforcementBlocker', () => {
     expect(enforcementBlocker([active], [])).toBe('no_verified_domain')
     expect(enforcementBlocker([active], [{ state: 'pending' }, { state: 'lapsed' }])).toBe('no_verified_domain')
     expect(enforcementBlocker([active], [{ state: 'lapsed' }, { state: 'verified' }])).toBeNull()
+  })
+})
+
+describe('enforcementState', () => {
+  test('enforcement without a verified domain holds nobody, and the page says so', () => {
+    expect(enforcementState({ enforced: false }, [{ state: 'verified' }])).toBe('off')
+    expect(enforcementState({ enforced: true }, [{ state: 'lapsed' }, { state: 'verified' }])).toBe('on')
+    expect(enforcementState({ enforced: true }, [{ state: 'pending' }, { state: 'lapsed' }])).toBe('on_for_nobody')
+    expect(enforcementState({ enforced: true }, [])).toBe('on_for_nobody')
+    for (const key of Object.values(ENFORCEMENT_STATE_KEYS)) expect(en).toHaveProperty([key])
   })
 })
 
