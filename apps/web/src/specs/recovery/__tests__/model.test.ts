@@ -3,10 +3,18 @@ import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, RECOVERY_AREA_STATES, RECOVERY_ERRORS, RECOVERY_LEFT_OUT_REASONS, RECOVERY_PAUSES, RECOVERY_REFUSALS, RECOVERY_RUN_STATES, type RecoveryDocument } from '@nexgile/platform-client'
 import { en, i18n } from '../../__tests__/fixtures'
 import { EDDIE, OLIVIA, uid } from '../../parity/__tests__/fixtures'
-import { amountOf, AREA_FILTERS, AREA_STATE_KEYS, areaErrorKey, areasOf, canJoin, chosenFirst, createDocuments, createProblem, documentKey, FILTER_KEYS, isComparing, kept, leftOutWords, PAUSE_KEYS, readRecoveryQuery, recoveryProblem, recoverySearch, REPOSITORY_ERROR_KEYS, RUN_STATE_KEYS, shownAreas, timeWords, tookWords, versionsSeen, waitsForReview, wholeOf, withoutPrice, type CreateResult } from '../model'
+import { amountOf, AREA_FILTERS, AREA_STATE_KEYS, areaErrorKey, areasOf, canJoin, chosenFirst, createDocuments, createProblem, documentKey, FILTER_KEYS, isComparing, kept, leftOutWords, openedRun, PAUSE_KEYS, readRecoveryQuery, recoveryProblem, recoverySearch, REPOSITORY_ERROR_KEYS, RUN_STATE_KEYS, shownAreas, timeWords, tookWords, versionsSeen, waitsForReview, wholeOf, withoutPrice, type CreateResult } from '../model'
 import { area, BANK, document, done, run } from './fixtures'
 
 const refused = (code: string, status = 409, details: Record<string, unknown> = {}) => new PlatformApiError({ code, status, message: 'for the log', details, requestId: 'r' } as never)
+
+test('a plan that was discarded hides no run that did something', () => {
+  const [gone, did, old] = [run({ id: uid(3), state: 'stopped', startedAt: null }), run({ id: uid(2), state: 'stopped' }), run({ id: uid(1), state: 'done' })]
+  expect(openedRun([gone, did, old])).toBe(did.id)
+  expect(openedRun([run({ id: uid(4), state: 'planned', startedAt: null }), gone, did])).toBe(uid(4))
+  expect(openedRun([gone])).toBe(gone.id)
+  expect(openedRun([])).toBeNull()
+})
 
 describe('the address', () => {
   test('names the run, the filter and the repository, and keeps what is not its own', () => {

@@ -71,6 +71,12 @@ export const RUN_STATE_KEYS = {
   failed: 'specs.recovery.state.failed',
 } as const satisfies Record<RecoveryRunState, string>
 
+/** A plan that somebody discarded: the run ended before it started, and nothing was read or proposed. */
+export const wasDiscarded = (run: Pick<RecoveryRun, 'state' | 'startedAt'>): boolean => run.state === 'stopped' && run.startedAt === null
+
+/** The run the page opens with, of the newest first: the one that goes on, if one does; a discarded plan hides no run that did something. */
+export const openedRun = (runs: ReadonlyArray<Pick<RecoveryRun, 'id' | 'state' | 'startedAt'>>): string | null => (runs.find((r) => !wasDiscarded(r)) ?? runs[0])?.id ?? null
+
 export const PAUSE_KEYS = {
   person: 'specs.recovery.pause.person',
   budget: 'specs.recovery.pause.budget',

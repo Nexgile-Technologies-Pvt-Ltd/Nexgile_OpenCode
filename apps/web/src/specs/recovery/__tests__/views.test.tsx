@@ -28,6 +28,8 @@ describe('where a run is', () => {
     expect(said({ state: 'planning' })).toBe(en('specs.recovery.now.planning'))
     expect(said({ state: 'planned', allowed: ['plan', 'start', 'stop'] })).toContain('then start the run')
     expect(said({ state: 'planned', allowed: [] })).toContain('nobody started the run yet')
+    expect(said({ state: 'stopped' })).toContain('Somebody stopped the run')
+    expect(said({ state: 'stopped', startedAt: null })).toContain('discarded before the run started')
     expect(said({ state: 'planned', budgetUsd: null, allowed: ['plan', 'start', 'budget'] })).toContain('Say what the run may cost')
     expect(said({ state: 'planned', budgetUsd: null, allowed: ['plan', 'start'] })).toContain('An owner or admin of the project says first')
     expect(said({})).toBe('The agent works on 1 area.')
@@ -186,5 +188,8 @@ describe('the rest of the page', () => {
     expect(textOf(html)).toContain('3 of 6 areas done, $4.50')
     expect(html).toContain(`href="?run=${uid(1)}"`)
     expect(render(createElement(Runs, { runs: [], hrefOf: () => '' }))).toBe('')
+    // two of one day are told apart, and a plan that nobody started was not stopped
+    expect(textOf(html)).toMatch(/Run of \w+ \d+, 2026, \d+:\d\d/)
+    expect(textOf(render(createElement(Runs, { runs: [{ ...summary, startedAt: null } as never], hrefOf: () => '' })))).toContain('Discarded')
   })
 })

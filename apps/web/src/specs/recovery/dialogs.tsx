@@ -212,7 +212,10 @@ export function StepDialog({ client, params, step, run, onClose, onStale, onSave
   const words = {
     start: { title: t('specs.recovery.start.title'), text: t('specs.recovery.start.text', { count: run.areas.waiting, areas: formatNumber(run.areas.waiting), budget: usd(run.budgetUsd ?? 0) }), save: t('specs.recovery.start.save') },
     continue: { title: t('specs.recovery.continue.title'), text: t('specs.recovery.continue.text'), save: t('specs.recovery.continue.save') },
-    stop: { title: t('specs.recovery.stop.title'), text: t(run.state === 'planned' || run.state === 'planning' ? 'specs.recovery.stop.textPlanned' : 'specs.recovery.stop.text'), save: t('specs.recovery.stop.save') },
+    stop:
+      run.state === 'planned' || run.state === 'planning'
+        ? { title: t('specs.recovery.stop.titlePlanned'), text: t('specs.recovery.stop.textPlanned'), save: t('specs.recovery.stop.discard') }
+        : { title: t('specs.recovery.stop.title'), text: t('specs.recovery.stop.text'), save: t('specs.recovery.stop.save') },
   }[step]
   return (
     <SettingsDialog

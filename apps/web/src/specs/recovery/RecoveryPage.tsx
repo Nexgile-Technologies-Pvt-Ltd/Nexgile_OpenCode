@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Layers, Plus } from 'lucide-react'
 import type { RecoveryRunList, SpecProjectDetail } from '@nexgile/platform-client'
-import { formatDate, formatNumber } from '../../format'
+import { formatDateTime, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -21,7 +21,7 @@ import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { designPath, recoveryPath } from '../paths'
 import { PlanDialog } from './dialogs'
-import { areasOf, isOver, readRecoveryQuery, recoveryProblem, recoverySearch, usd, type RecoveryProblem, type RecoveryQuery } from './model'
+import { areasOf, isOver, openedRun, readRecoveryQuery, recoveryProblem, recoverySearch, usd, type RecoveryProblem, type RecoveryQuery } from './model'
 import { Boxed, RunBadge } from './parts'
 import { RunView } from './RunView'
 
@@ -34,8 +34,8 @@ export function Runs({ runs, hrefOf }: { runs: RecoveryRunList['items']; hrefOf(
       <ul className="flex min-w-0 flex-col divide-y divide-border border-t border-border">
         {runs.map((r) => (
           <li key={r.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-label-sm">
-            <ShellLink href={hrefOf(r.id)} className="inline-flex min-h-11 items-center font-medium underline underline-offset-2 hover:text-accent" data-recovery-run-link={r.id}>{t('specs.recovery.runOf', { date: formatDate(r.createdAt) })}</ShellLink>
-            <RunBadge state={r.state} />
+            <ShellLink href={hrefOf(r.id)} className="inline-flex min-h-11 items-center font-medium underline underline-offset-2 hover:text-accent" data-recovery-run-link={r.id}>{t('specs.recovery.runOf', { date: formatDateTime(r.createdAt) })}</ShellLink>
+            <RunBadge run={r} />
             <span className="text-foreground/70">{t('specs.recovery.runs.areas', { count: areasOf(r), done: formatNumber(r.areas.done), areas: formatNumber(areasOf(r)), cost: usd(r.spentUsd) })}</span>
           </li>
         ))}
@@ -82,8 +82,7 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
   const path = recoveryPath(org.slug, project.key)
   const onQuery = useCallback((next: Partial<RecoveryQuery>) => navigateShell(`${path}${recoverySearch({ ...readRecoveryQuery(window.location.search), ...next }, window.location.search)}`, { replace: true }), [path])
   const runs = data?.items ?? []
-  // the newest run is the one that goes on, if one does
-  const shown = query.run ?? runs[0]?.id ?? null
+  const shown = query.run ?? openedRun(runs)
   const goesOn = runs.some((r) => !isOver(r))
   const mayPlan = data !== null && data.enabled && data.mayPlan && !goesOn
   const others = runs.filter((r) => r.id !== shown)

@@ -70,7 +70,7 @@ The estimate is a range for the whole run, with what is spent in it, and says wh
 | planned | the plan is there; nobody started the run |
 | running | |
 | paused | by a person, or by the run itself ([below](#when-it-pauses-by-itself)) |
-| done, stopped, failed | ended |
+| done, stopped, failed | ended; a plan that somebody gave up before the run started is shown as **Discarded**, and the page opens with the last run that did something |
 
 An area waits, is worked on, is done, failed, or is left out. When a run has ended, each area that is done says **how many of
 its files changed** since the run read them: changed, new or gone. Nothing is said when the host cannot tell.

@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RecoveryArea, RecoveryRepository, RecoveryRun, SpecProjectDetail } from '@nexgile/platform-client'
-import { formatDate, formatNumber } from '../../format'
+import { formatDateTime, formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useFlag } from '../../shell/flags'
@@ -24,7 +24,7 @@ import { ProgressBar } from '../rule-checks/ProgressBar'
 import { AreaList, areaRowId, type AreaAsk } from './AreaList'
 import { CreateAreaDialog } from './CreateArea'
 import { AreaDialog, BudgetDialog, StepDialog, type RunParams, type RunStep } from './dialogs'
-import { areasOf, isComparing, isOver, kept, leftOutWords, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
+import { areasOf, isComparing, isOver, kept, leftOutWords, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, wasDiscarded, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
 import { Boxed, RunBadge, usePersonName, useSend } from './parts'
 
 /** How often a run is read again while the agent works, and otherwise. */
@@ -113,7 +113,7 @@ export function useStateText(userId: string) {
     if (state === 'paused') return [t(PAUSE_KEYS[run.pause ?? 'person']), ...(areas.running > 0 ? [t('specs.recovery.now.finishing', { count: areas.running, areas: formatNumber(areas.running) })] : [])].join(' ')
     if (state === 'running') return isComparing(run) ? t('specs.recovery.now.comparing') : [areas.running > 0 ? t('specs.recovery.now.running', { count: areas.running, areas: formatNumber(areas.running) }) : t('specs.recovery.now.next'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')
     if (state === 'done') return t('specs.recovery.now.done')
-    if (state === 'stopped') return t('specs.recovery.now.stopped')
+    if (state === 'stopped') return t(wasDiscarded(run) ? 'specs.recovery.now.discarded' : 'specs.recovery.now.stopped')
     return t(REPOSITORY_ERROR_KEYS[run.error ?? 'internal'])
   }
 }
@@ -298,8 +298,8 @@ export function RunView({ org, project, client, runId, userId, seq, query, onQue
       <section aria-labelledby="recovery-run-title" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 px-4 py-4 sm:px-5`} data-recovery-run={run.id} data-recovery-run-state={run.state}>
         <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <h2 ref={heading} id="recovery-run-title" tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none">{t('specs.recovery.runOf', { date: formatDate(run.createdAt) })}</h2>
-            <RunBadge state={run.state} />
+            <h2 ref={heading} id="recovery-run-title" tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none">{t('specs.recovery.runOf', { date: formatDateTime(run.createdAt) })}</h2>
+            <RunBadge run={run} />
           </div>
           <div className="flex min-w-0 flex-wrap gap-2">
             {may('start') && run.budgetUsd !== null && <PrimaryButton onClick={() => setOpen({ dialog: 'start' })} disabled={busy} data-recovery-press="start">{t('specs.recovery.start.save')}</PrimaryButton>}
