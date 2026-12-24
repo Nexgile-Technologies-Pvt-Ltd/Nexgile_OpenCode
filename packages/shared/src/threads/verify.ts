@@ -185,7 +185,7 @@ export interface ThreadGitState {
   uncommitted: readonly string[]
   /** Whether the remote has its last commit; undefined: not known. */
   pushed?: boolean
-  /** `#1 (open)` */
+  /** `#1 (open)` (`verifyPullRequest`) */
   pullRequest?: string
 }
 
@@ -201,6 +201,14 @@ export interface ThreadVerifyCheck {
   git?: ThreadGitState
   /** Its own account: its report's summary and what it did, or its last message. */
   lastMessage: string
+}
+
+/**
+ * The thread's pull request as the check is told it. One the person opened themselves is said to be theirs: a thread
+ * told "open no pull request" was sent back, and its lines marked as not met, for the one its person had opened from its card.
+ */
+export function verifyPullRequest(pr: { number: number; state: string }, byPerson: boolean): string {
+  return `#${pr.number} (${pr.state})${byPerson ? ', opened by the person themselves in the app, not by the thread' : ''}`
 }
 
 /** `text` with no tag of `tag` left in it: a section cannot be ended or forged from inside. */

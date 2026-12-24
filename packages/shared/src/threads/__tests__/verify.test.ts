@@ -18,6 +18,7 @@ import {
   secondOpinionQuestion,
   SECOND_OPINION_DIFF_MAX,
   verificationLine,
+  verifyPullRequest,
   verifyQuestion,
   verifyRoundsLeft,
   verifySentBackMessage,
@@ -66,6 +67,11 @@ describe('Verify threads', () => {
     expect(q).toContain('- sum.js +2 -1')
     expect(q.match(/<\/thread_account>/g)).toHaveLength(1)
     expect(verifyQuestion({ asked: 'a', doneWhen: ['b'], files: [], lastMessage: '' })).toContain('Its folder shows no changed files.')
+  })
+
+  it('says whose pull request it is where the person opened it with Create PR', () => {
+    expect(verifyPullRequest({ number: 1, state: 'open' }, false)).toBe('#1 (open)')
+    expect(verifyPullRequest({ number: 1, state: 'open' }, true)).toBe('#1 (open), opened by the person themselves in the app, not by the thread')
   })
 
   it('tells the check what Git says, which it cannot ask, and nothing where that is not known', () => {

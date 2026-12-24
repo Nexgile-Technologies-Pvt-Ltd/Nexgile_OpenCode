@@ -453,8 +453,14 @@ describe('checks (THR-06)', () => {
     await until(() => sessions.sent.get('s1')?.includes('(1 of 2)') ?? false)
     expect(threadStateLabelKey(thread(project.slug, 'Count'))).toBe('threads.state.working')
     asked = ''
+    // Its person opens a pull request from its card meanwhile: the check hears whose it is
+    updateThreads(root, project.slug, threads => {
+      threads[0]!.pr = { number: 7, url: 'https://github.com/acme/shop/pull/7', repo: 'acme/shop', state: 'open', checks: 'none', review: 'none', at: 'now' }
+    })
+    appendProjectChatEntry(root, project.slug, { id: 'msg_pr7', at: new Date().toISOString(), kind: 'pr_card', threadId: thread(project.slug, 'Count').id, number: 7, url: 'https://github.com/acme/shop/pull/7', by: 'person' })
     await finishTurn('s1', 'Committed.')
     await until(() => asked !== '')
+    expect(asked).toContain('Pull request: #7 (open), opened by the person themselves in the app, not by the thread')
     answer('{"tool": "verdict", "ok": true}')
     await until(() => thread(project.slug, 'Count').lastReport !== undefined)
     await Bun.sleep(20)

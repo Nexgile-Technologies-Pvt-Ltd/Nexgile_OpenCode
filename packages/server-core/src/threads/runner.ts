@@ -97,6 +97,7 @@ import {
   notVerifiedCheckNote,
   threadLineMet,
   secondOpinionMessage,
+  verifyPullRequest,
   verifyRoundsLeft,
   verifySentBackMessage,
   withAppCheck,
@@ -2631,6 +2632,11 @@ export class ThreadRunner {
     return saved
   }
 
+  /** Whether the person opened the thread's pull request with **Create PR**: its card in the chat keeps it (`by`). */
+  private openedByPerson(root: string, slug: string, threadId: string, number: number): boolean {
+    return readProjectChat(root, slug).some(e => e.kind === 'pr_card' && e.threadId === threadId && !e.repo && e.number === number && e.by === 'person')
+  }
+
   /**
    * The person's click on one of a thread's PR buttons. A button the thread does not show now (a
    * stale card) is refused. **Review PR** gives the address to open; **Create PR** opens the PR
@@ -3876,7 +3882,7 @@ export class ThreadRunner {
           doneWhen: thread.doneWhen,
           ...(thread.personSaid?.length ? { said: thread.personSaid.map(words => words.text) } : {}),
           files: (await folderChanges(folder, threadWorkBase(thread)?.base))?.files,
-          ...(git ? { git: { ...git, ...(pr ? { pullRequest: `#${pr.number} (${pr.state})` } : {}) } } : {}),
+          ...(git ? { git: { ...git, ...(pr ? { pullRequest: verifyPullRequest(pr, this.openedByPerson(root, config.slug, thread.id, pr.number)) } : {}) } } : {}),
           lastMessage: account,
         }, folder)
         : { state: 'unchecked' as const, note: 'the check could not be set up.' }
