@@ -208,7 +208,7 @@ test('AC3: with 2 approvals needed the first is "1 of 2" and does not lock; the 
   await expect(admin.locator('[data-approved-banner]')).toContainText(names, { timeout: 5_000 })
 })
 
-test('AC6: accepting a suggestion on an approved document asks first, then reopens the phase and accepts it', async ({ browser, specsTeam }) => {
+test('AC6: on an approved document, rejecting a suggestion keeps the approval; accepting one asks first, then reopens the phase', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const target = await setUp(team, { [EDITOR]: 'editor' })
   const owner = team.owner.page
@@ -224,6 +224,17 @@ test('AC6: accepting a suggestion on an approved document asks first, then reope
   await openDocument(owner, team, target, 'requirements')
   await expect(owner.locator('[data-approved-banner]')).toBeVisible()
   await owner.locator('[data-side-panel-tab="suggestions"]').click()
+  // refusing one asks nothing and leaves the approval (#1301)
+  const refused = await clientOf(team, team.people[EDITOR]!).call('specs.suggestions.create', {
+    params: { orgId: team.orgId, documentId },
+    body: { kind: 'delete', anchor: { quote: { exact: '15 minutes' } } },
+  })
+  await owner.locator(`[data-suggestion-id="${refused.id}"] [data-suggestion-reject]`).click()
+  await expect(owner.locator(`[data-suggestion-id="${refused.id}"] [data-suggestion-reject]`)).toHaveCount(0)
+  expect((await clientOf(team).call('specs.suggestions.get', { params: { orgId: team.orgId, suggestionId: refused.id } })).status).toBe('rejected')
+  expect((await approvalsOf(team, target)).phases[0]!.state).toBe('approved')
+  await expect(owner.locator('[data-approved-banner]')).toBeVisible()
+
   await owner.locator('[data-suggestion-accept]').first().click()
   const ask = owner.locator('[data-suggestions-reopen="accept"]')
   await expect(ask).toContainText(en('specs.suggestions.panel.reopenOnAccept', { file: 'requirements.md' }))

@@ -4,6 +4,7 @@
  * (`renderInlineMermaidSvg`: `beautiful-mermaid`, then DOMPurify with its SVG profiles, loaded the first time a
  * diagram shows). A syntax error keeps the last drawing and shows the error under it; a diagram type that
  * `beautiful-mermaid` does not draw shows "Shown on GitHub; no preview here"; a diagram over 50 KB is not previewed.
+ * **Show large** opens the drawing in its own size (`mermaid-large.ts`): beside the source a big one cannot be read.
  *
  * The source stays the node's own text (the editor's `contentDOM`): the preview only reads it, so the stored fence is
  * what was typed, byte for byte (SPC-15). Other fences keep the schema's own `pre`.
@@ -11,6 +12,7 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorView, NodeView, ViewMutationRecord } from '@tiptap/pm/view'
 import { createDesignBlockView, isDesignBlockFence } from './DesignBlockView'
+import { openLargeDiagram } from './mermaid-large'
 import { MERMAID_PREVIEW_DEBOUNCE_MS, nextShown, previewOf } from './mermaid-preview'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -32,6 +34,7 @@ export class MermaidBlockView implements NodeView {
   private readonly preview: HTMLElement
   private readonly drawing: HTMLElement
   private readonly message: HTMLElement
+  private readonly large: HTMLButtonElement
   private timer: ReturnType<typeof setTimeout> | null = null
   private shown: { svg: string | null } = { svg: null }
   private drawnText: string | null = null
@@ -57,7 +60,16 @@ export class MermaidBlockView implements NodeView {
     this.message = document.createElement('figcaption')
     this.message.className = 'spec-mermaid-message'
     this.message.setAttribute('aria-live', 'polite')
-    this.preview.append(this.drawing, this.message)
+    this.large = document.createElement('button')
+    this.large.type = 'button'
+    this.large.className = 'spec-mermaid-button'
+    this.large.textContent = t('specs.designDocs.mermaid.showLarge')
+    this.large.hidden = true
+    this.large.addEventListener('click', () => {
+      const drawing = this.drawing.firstElementChild
+      if (drawing) openLargeDiagram(drawing, t)
+    })
+    this.preview.append(this.drawing, this.large, this.message)
     this.dom.append(pre, this.preview)
     this.schedule(0)
   }
@@ -87,6 +99,7 @@ export class MermaidBlockView implements NodeView {
     const root = svg === null ? null : new DOMParser().parseFromString(svg, 'text/html').body.firstElementChild
     if (root && root.localName === 'svg') this.drawing.replaceChildren(document.importNode(root, true))
     else this.drawing.replaceChildren()
+    this.large.hidden = !this.drawing.firstElementChild
   }
 
   private async draw(): Promise<void> {

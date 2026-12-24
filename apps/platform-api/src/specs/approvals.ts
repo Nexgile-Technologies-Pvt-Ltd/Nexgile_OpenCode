@@ -22,8 +22,9 @@
  *   withdrawn (`reopened`), their documents unlock, the approvers are told (`specs.phase.reopened`).
  * - Review requests: editors and up ask people who may approve the current phase; one request per phase in 10
  *   minutes (429), and the notification's dedupe key is the 10-minute window.
- * - On an approved document SPC-04 asks `canDecideOnLocked` (registered by `startApprovals`): a person who may reopen
- *   the phase reopens it in the check's own transaction, which commits before the decision; anyone else gets 403.
+ * - On an approved document SPC-04 asks `canDecideOnLocked` (registered by `startApprovals`): accepting reopens the
+ *   phase in the check's own transaction, which commits before the decision, for a person who may reopen it; anyone
+ *   else gets 403. Rejecting leaves the approved text as it is and reopens nothing.
  *
  * - Steps (SGN-1; the pure rules are @nexgile/spec-model's `approval-steps`): a policy, or one phase of it, may have
  *   ordered groups. `standingOf` reads where a phase is: an approval counts in the step it was given in, and only while
@@ -141,7 +142,7 @@ import { offDocumentMaterialized, onDocumentMaterialized, runMaterializedHandler
 import { notifyRightsChanged } from './collab/rights.ts'
 import { writeDocumentVersion } from './collab/versions.ts'
 import { checkBody, checkCommentRate, commentsEnv, insertThread, type CommentsEnv } from './comments.ts'
-import { finishRequestsOf, gateOf, NO_WARRANT, warrantOfReopen, warrantOfSuggestions, type Warrant } from './change-requests/gate.ts'
+import { finishRequestsOf, warrantOfReopen, warrantOfSuggestions, type Warrant } from './change-requests/gate.ts'
 import { approvedPlan, plansForApproval, requirePlans, type PlansOfSpec } from './api-callers/spec.ts'
 import { API_CALLERS_FLAG } from './api-callers/store.ts'
 import { approvedContracts, contractsForApproval, lockContracts } from './contracts/approval.ts'
@@ -1345,10 +1346,11 @@ export async function reopenPhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor, 
 }
 
 /**
- * SPC-04's check on an approved document (step 6), in its own transaction that commits before the decision: a
- * person who may reopen the document's phase reopens it (`reopen_then_decide`); anyone else gets 403. SCP-3: where a
- * reopen needs a change request, suggestions are accepted for the request, or the urgent fix, that named them; rejecting
- * one changes nothing of the approved text, so it reopens nothing (`decide_locked`).
+ * SPC-04's check on an approved document (step 6), in its own transaction that commits before the decision: only a
+ * person who may reopen the document's phase decides; anyone else gets 403. Accepting changes the approved text, so it
+ * reopens the phase (`reopen_then_decide`). Rejecting changes nothing of that text, so it reopens nothing and the
+ * approvals stay (`decide_locked`). SCP-3: where a reopen needs a change request, suggestions are accepted for the
+ * request, or the urgent fix, that named them.
  */
 export function lockedDecisionCheck(env: ApprovalsEnv): LockedDecisionCheck {
   return async (tx, actor, suggestion, about) => {
@@ -1369,8 +1371,8 @@ export function lockedDecisionCheck(env: ApprovalsEnv): LockedDecisionCheck {
       await notifyRightsChanged(tx, spec.projectId)
       return 'reopen_then_decide'
     }
-    if (about.decision === 'reject' && (await gateOf(tx, env, actor.userId, spec)).required) return 'decide_locked'
-    const warrant = about.decision === 'accept' ? await warrantOfSuggestions(tx, env, actor.userId, spec, about.ids) : NO_WARRANT
+    if (about.decision === 'reject') return 'decide_locked'
+    const warrant = await warrantOfSuggestions(tx, env, actor.userId, spec, about.ids)
     await reopenInTx(env, tx, actor, spec, phase, { cause: 'suggestion', reason: null, warrant, ...may })
     return 'reopen_then_decide'
   }

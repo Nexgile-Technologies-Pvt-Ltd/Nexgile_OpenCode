@@ -287,16 +287,17 @@ describe('filters and bulk decisions', () => {
     expect(textOf(render(<SuggestionsPanelView {...props({ confirming: 'accept', pending: [record(1)] })} />))).toContain('Accept this suggestion? Accept Cancel')
   })
 
-  test('on an approved document (SPC-07) each decision asks first: deciding reopens the phase (AC6)', () => {
-    const one = render(<SuggestionsPanelView {...props({ lockedFile: 'requirements.md', reopening: { id: id(2), decision: 'accept' } })} />)
+  test('on an approved document (SPC-07) accepting asks first: it reopens the phase (AC6); rejecting keeps the approvals (#1301)', () => {
+    const one = render(<SuggestionsPanelView {...props({ lockedFile: 'requirements.md', reopening: { id: id(2) } })} />)
     expect(one).toContain('data-suggestions-reopen="accept"')
     expect(textOf(one)).toContain('requirements.md is approved. Accepting reopens it and every later phase, and withdraws their approvals. Reopen and accept Cancel')
-    const reject = render(<SuggestionsPanelView {...props({ lockedFile: 'requirements.md', reopening: { id: id(2), decision: 'reject' } })} />)
-    expect(textOf(reject)).toContain('requirements.md is approved. Rejecting reopens it and every later phase, and withdraws their approvals. Reopen and reject Cancel')
+    const reject = render(<SuggestionsPanelView {...props({ lockedFile: 'requirements.md', confirming: 'reject' })} />)
+    expect(textOf(reject)).toContain('Reject these 5 suggestions? Reject Cancel')
+    expect(textOf(reject)).not.toContain('is approved')
     const bulk = render(<SuggestionsPanelView {...props({ lockedFile: 'design.md', confirming: 'accept' })} />)
     expect(textOf(bulk)).toContain('Accept these 5 suggestions? design.md is approved. Accepting reopens it and every later phase, and withdraws their approvals. Reopen and accept Cancel')
     // not approved: no reopen sentence
-    expect(textOf(render(<SuggestionsPanelView {...props({ reopening: { id: id(2), decision: 'accept' } })} />))).not.toContain('is approved')
+    expect(textOf(render(<SuggestionsPanelView {...props({ reopening: { id: id(2) } })} />))).not.toContain('is approved')
   })
 
   test('what a bulk accept did; a skipped one shows "Changed after it was proposed" (AC13)', () => {

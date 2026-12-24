@@ -18,8 +18,9 @@
  * (`specs.suggestions.errors.*`, `notApplied` for a 5xx) with Retry, and nothing is half applied (the server decides
  * all or none).
  *
- * On an approved document (SPC-07) each decision asks first, naming the file: deciding reopens its phase and every
- * later approved one, which the server does before the decision for people who may reopen (others get 403).
+ * On an approved document (SPC-07) accepting asks first, naming the file: it changes the approved text, so the server
+ * reopens the phase and every later approved one before it, for people who may reopen (others get 403). Rejecting leaves
+ * the text as it was approved: it asks nothing and reopens nothing.
  *
  * EDT-2: the filters (author, source, and the address's chat and drift check) are the review bar's too
  * (`review-state.ts`): a change in one shows in the other and in the address. When the author or source chosen has
@@ -100,11 +101,11 @@ export interface SuggestionsPanelViewProps {
   changed: ReadonlySet<string>
   /** A bulk decision waiting for its confirmation. */
   confirming: Decision | null
-  /** The document's file name when it is approved (SPC-07): deciding reopens its phase, so each decision asks first. */
+  /** The document's file name when it is approved (SPC-07): accepting reopens its phase, so it asks first. */
   lockedFile?: string | null
-  /** A decision on one suggestion of an approved document, waiting for its confirmation. */
-  reopening?: { id: string; decision: Decision } | null
-  onReopen?(target: { id: string; decision: Decision } | null): void
+  /** The suggestion of an approved document that is accepted once the person confirms the reopening. */
+  reopening?: { id: string } | null
+  onReopen?(target: { id: string } | null): void
   /** The sentence of the last failure (an i18n key), shown with Retry. */
   error: string | null
   /** What helps instead of Retry, for a failure that another try does not. */
@@ -249,10 +250,10 @@ function PendingItem({ record, props }: { record: Suggestion; props: Suggestions
       )}
       {props.canDecide && (
         <div className="flex gap-1.5">
-          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} aria-label={t('specs.suggestions.panel.acceptOne', { name: author })} onClick={() => (props.lockedFile && props.onReopen ? props.onReopen({ id: record.id, decision: 'accept' }) : props.onDecide(record.id, 'accept'))} data-suggestion-accept="">
+          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} aria-label={t('specs.suggestions.panel.acceptOne', { name: author })} onClick={() => (props.lockedFile && props.onReopen ? props.onReopen({ id: record.id }) : props.onDecide(record.id, 'accept'))} data-suggestion-accept="">
             {t('specs.suggestions.panel.accept')}
           </SecondaryButton>
-          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} aria-label={t('specs.suggestions.panel.rejectOne', { name: author })} onClick={() => (props.lockedFile && props.onReopen ? props.onReopen({ id: record.id, decision: 'reject' }) : props.onDecide(record.id, 'reject'))} data-suggestion-reject="">
+          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} aria-label={t('specs.suggestions.panel.rejectOne', { name: author })} onClick={() => props.onDecide(record.id, 'reject')} data-suggestion-reject="">
             {t('specs.suggestions.panel.reject')}
           </SecondaryButton>
         </div>
@@ -392,11 +393,11 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
             <div className="flex flex-col gap-1.5 rounded-md border border-border p-2" role="group" aria-labelledby="spec-suggestions-confirm" data-suggestions-confirm={props.confirming}>
               <p id="spec-suggestions-confirm" className="text-label-sm">
                 {t(props.confirming === 'accept' ? 'specs.suggestions.panel.confirmAccept' : 'specs.suggestions.panel.confirmReject', { count: shown.length })}
-                {props.lockedFile && <> {t(props.confirming === 'accept' ? 'specs.suggestions.panel.reopenOnAccept' : 'specs.suggestions.panel.reopenOnReject', { file: props.lockedFile })}</>}
+                {props.lockedFile && props.confirming === 'accept' && <> {t('specs.suggestions.panel.reopenOnAccept', { file: props.lockedFile })}</>}
               </p>
               <div className="flex gap-1.5">
                 <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={() => props.onBulk(props.confirming!, shown.map((r) => r.id))} data-suggestions-confirm-yes="">
-                  {t(props.lockedFile ? (props.confirming === 'accept' ? 'specs.suggestions.panel.reopenAndAccept' : 'specs.suggestions.panel.reopenAndReject') : props.confirming === 'accept' ? 'specs.suggestions.panel.accept' : 'specs.suggestions.panel.reject')}
+                  {t(props.confirming === 'reject' ? 'specs.suggestions.panel.reject' : props.lockedFile ? 'specs.suggestions.panel.reopenAndAccept' : 'specs.suggestions.panel.accept')}
                 </SecondaryButton>
                 <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={() => props.onConfirm(null)} data-suggestions-confirm-no="">
                   {t('specs.suggestions.panel.cancel')}
@@ -407,13 +408,13 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
         </div>
       )}
       {props.lockedFile && props.reopening && (
-        <div className="flex flex-col gap-1.5 rounded-md border border-border p-2" role="group" aria-labelledby="spec-suggestions-reopen" data-suggestions-reopen={props.reopening.decision}>
+        <div className="flex flex-col gap-1.5 rounded-md border border-border p-2" role="group" aria-labelledby="spec-suggestions-reopen" data-suggestions-reopen="accept">
           <p id="spec-suggestions-reopen" className="text-label-sm">
-            {t(props.reopening.decision === 'accept' ? 'specs.suggestions.panel.reopenOnAccept' : 'specs.suggestions.panel.reopenOnReject', { file: props.lockedFile })}
+            {t('specs.suggestions.panel.reopenOnAccept', { file: props.lockedFile })}
           </p>
           <div className="flex gap-1.5">
-            <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} autoFocus onClick={() => props.onDecide(props.reopening!.id, props.reopening!.decision)} data-suggestions-reopen-yes="">
-              {t(props.reopening.decision === 'accept' ? 'specs.suggestions.panel.reopenAndAccept' : 'specs.suggestions.panel.reopenAndReject')}
+            <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} autoFocus onClick={() => props.onDecide(props.reopening!.id, 'accept')} data-suggestions-reopen-yes="">
+              {t('specs.suggestions.panel.reopenAndAccept')}
             </SecondaryButton>
             <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={() => props.onReopen?.(null)} data-suggestions-reopen-no="">
               {t('specs.suggestions.panel.cancel')}
@@ -548,7 +549,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const [asked, setAsked] = useState<{ decision: Decision; under: string } | null>(null)
   const confirming = asked !== null && asked.under === filtersKey ? asked.decision : null
   const setConfirming = useCallback((decision: Decision | null) => setAsked(decision === null ? null : { decision, under: filtersKey }), [filtersKey])
-  const [reopening, setReopening] = useState<{ id: string; decision: Decision } | null>(null)
+  const [reopening, setReopening] = useState<{ id: string } | null>(null)
   const [error, setError] = useState<{ key: string; ids: readonly string[]; retry: () => void } | null>(null)
   const [outcome, setOutcome] = useState<ReadonlyArray<{ key: string; values: Record<string, unknown> }>>([])
   const [now, setNow] = useState(() => Date.now())

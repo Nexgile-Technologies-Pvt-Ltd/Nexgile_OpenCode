@@ -441,7 +441,7 @@ describe('reopen', () => {
   })
 })
 
-describe('accepting a suggestion on an approved document', () => {
+describe('deciding a suggestion on an approved document', () => {
   test('an approver reopens and accepts in one step; an Editor without approval rights gets 403 and nothing changes (AC6, C6)', async () => {
     const spec = await newSpec('requirements-first', { requirements: '# Requirements Document\n\n## Introduction\n\nSessions last 15 minutes.\n' })
     const reqId = spec.docs.requirements as string
@@ -470,6 +470,35 @@ describe('accepting a suggestion on an approved document', () => {
     expect(md.text).toContain('Sessions last 30 minutes.')
     // the owner, who approved, is told it was reopened
     expect((await notificationsOf(P.owner.userId, 'specs.phase.reopened')).some((n) => n.payload.documentId === reqId)).toBe(true)
+  })
+
+  test('rejecting one changes nothing of the approved text, so every approval stays (#1301)', async () => {
+    const spec = await newSpec('requirements-first', { requirements: '# Requirements Document\n\n## Introduction\n\n会话保留 15 minutes。\n' })
+    const reqId = spec.docs.requirements as string
+    expect((await approve(P.owner, spec, 'requirements')).status).toBe(200)
+    expect((await approve(P.owner, spec, 'design')).status).toBe(200)
+    const approvals = (await workflowOf(spec.id)).approvals
+    expect(Object.keys(approvals).sort()).toEqual(['design', 'requirements'])
+    const before = (await w.call(P.owner, 'GET', `/api/v1/orgs/${A}/documents/${reqId}/markdown`)).text
+    const suggest = async (kind: 'replace' | 'delete') => {
+      const made = await w.call(P.commenter, 'POST', `/api/v1/orgs/${A}/documents/${reqId}/suggestions`, { kind, anchor: { quote: { exact: '15 minutes' } }, ...(kind === 'replace' ? { text: '30 minutes' } : {}) })
+      expect(made.status).toBe(201)
+      return made.body.id as string
+    }
+    const one = await suggest('replace')
+    // an Editor without approval rights still decides nothing on it
+    expect((await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/suggestions/${one}/reject`, {})).status).toBe(403)
+    const rejected = await w.call(P.admin, 'POST', `/api/v1/orgs/${A}/suggestions/${one}/reject`, {})
+    expect([rejected.status, rejected.body.status]).toEqual([200, 'rejected'])
+    // several at once
+    const many = [await suggest('delete')]
+    expect((await w.call(P.admin, 'POST', `/api/v1/orgs/${A}/documents/${reqId}/suggestions/decide`, { decision: 'reject', ids: many })).status).toBe(200)
+
+    expect((await expectValidWorkflow(spec.id)).approvals).toEqual(approvals)
+    expect([await lockOf(reqId), await lockOf(spec.docs.design as string)]).toEqual(['approved', 'approved'])
+    expect((await allRows(spec.id)).filter((r) => r.reason !== null)).toEqual([])
+    expect(((await w.t.admin`select count(*)::int as n from spec_phase_reopens where spec_id = ${spec.id}`) as Array<{ n: number }>)[0]!.n).toBe(0)
+    expect((await w.call(P.owner, 'GET', `/api/v1/orgs/${A}/documents/${reqId}/markdown`)).text).toBe(before)
   })
 })
 

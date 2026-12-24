@@ -240,7 +240,7 @@ function props(overrides: Partial<ReviewBarViewProps> = {}): ReviewBarViewProps 
     busy: false,
     mac: false,
     lockedFile: null,
-    confirming: null,
+    confirming: false,
     error: null,
     retryable: false,
     announcement: '',
@@ -319,8 +319,8 @@ describe('the bar', () => {
     expect(markup).toContain('data-review-drift-clear')
   })
 
-  test('an approved document asks first, naming the file; a failure shows its sentence, with Retry only where trying again can work', () => {
-    const asking = render(<ReviewBarView {...props({ lockedFile: 'requirements.md', confirming: 'accept' })} />)
+  test('accepting on an approved document asks first, naming the file; a failure shows its sentence, with Retry only where trying again can work', () => {
+    const asking = render(<ReviewBarView {...props({ lockedFile: 'requirements.md', confirming: true })} />)
     expect(textOf(asking)).toContain('requirements.md is approved. Accepting reopens it')
     expect(textOf(asking)).toContain('Reopen and accept')
     // two tabs decided the same suggestion: the second is told, and Retry would only be refused again

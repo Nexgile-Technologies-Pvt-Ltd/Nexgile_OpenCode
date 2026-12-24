@@ -11,7 +11,7 @@
  *   also move only from a suggestion while the document can be typed in.
  * - Each move and decision is said aloud: "Suggestion 2 of 9, by Spec agent, replaces “15 minutes” with “30 minutes”."
  * - Decisions go through SPC-04's routes, one at a time (a second press while one runs does nothing); a failure shows
- *   its sentence with Retry. On an approved document (SPC-07) each decision asks first, as the panel's do.
+ *   its sentence with Retry. On an approved document (SPC-07) Accept asks first, as the panel's does.
  * - With nothing left to review in a document that waits for approval, the bar offers **Approve** to those who may: the
  *   workflow bar that has it is out of sight at the top of the page by then. On an approved document it goes away.
  * - People who may not decide (`suggestion.decide`) step, filter and move between documents only. On a document shared
@@ -77,10 +77,10 @@ export interface ReviewBarViewProps {
   canDecide: boolean
   busy: boolean
   mac: boolean
-  /** The document's file name when it is approved (SPC-07): each decision asks first. */
+  /** The document's file name when it is approved (SPC-07): Accept asks first. */
   lockedFile: string | null
-  /** A decision waiting for its confirmation (an approved document). */
-  confirming: Decision | null
+  /** Whether accepting the suggestion shown waits for its confirmation (an approved document). */
+  confirming: boolean
   /** The sentence of the last failure (an i18n key), with Retry. */
   error: string | null
   /** The way on after the failure, when there is one (SCP-3's form of a change request). */
@@ -98,7 +98,7 @@ export interface ReviewBarViewProps {
   onStep(delta: 1 | -1): void
   onDecide(decision: Decision): void
   /** The confirmation's Reopen and accept (or reject). */
-  onConfirmed(decision: Decision): void
+  onConfirmed(): void
   /** Cancel of the confirmation. */
   onCancel(): void
   onFilter(filter: PanelFilter): void
@@ -264,13 +264,13 @@ export function ReviewBarView(props: ReviewBarViewProps) {
         </div>
       )}
       {props.lockedFile && props.confirming && (
-        <div className="flex flex-col gap-1.5 rounded-md border border-border p-2" role="group" aria-labelledby="spec-review-reopen" data-review-reopen={props.confirming}>
+        <div className="flex flex-col gap-1.5 rounded-md border border-border p-2" role="group" aria-labelledby="spec-review-reopen" data-review-reopen="accept">
           <p id="spec-review-reopen" className="text-label-sm">
-            {t(props.confirming === 'accept' ? 'specs.suggestions.panel.reopenOnAccept' : 'specs.suggestions.panel.reopenOnReject', { file: props.lockedFile })}
+            {t('specs.suggestions.panel.reopenOnAccept', { file: props.lockedFile })}
           </p>
           <div className="flex flex-wrap gap-1.5">
-            <SecondaryButton className={`h-7 px-2 text-label-sm ${props.busy ? OFF : ''}`} aria-disabled={props.busy || undefined} autoFocus onClick={() => props.onConfirmed(props.confirming!)} data-review-reopen-yes="">
-              {t(props.confirming === 'accept' ? 'specs.suggestions.panel.reopenAndAccept' : 'specs.suggestions.panel.reopenAndReject')}
+            <SecondaryButton className={`h-7 px-2 text-label-sm ${props.busy ? OFF : ''}`} aria-disabled={props.busy || undefined} autoFocus onClick={props.onConfirmed} data-review-reopen-yes="">
+              {t('specs.suggestions.panel.reopenAndAccept')}
             </SecondaryButton>
             <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onCancel} data-review-reopen-no="">
               {t('specs.suggestions.panel.cancel')}
@@ -356,7 +356,7 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
   const canDecide = ctx.allowed.includes('suggestion.decide')
   const lockedFile = ctx.locked && ctx.specId && Object.hasOwn(SPEC_DOC_FILE_NAMES, ctx.kind) ? SPEC_DOC_FILE_NAMES[ctx.kind as SpecDocKind] : null
   const [busy, setBusy] = useState(false)
-  const [confirming, setConfirming] = useState<{ decision: Decision; id: string } | null>(null)
+  const [confirming, setConfirming] = useState<{ id: string } | null>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
   // Retry only where trying again can work: someone else's decision, an outdated suggestion or a lost right stay so
   const [error, setError] = useState<{ key: string; retry: (() => void) | null; id?: string } | null>(null)
@@ -466,10 +466,10 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
   const decide = useCallback(
     (decision: Decision, focus: boolean, target: Suggestion | null = shown, confirmed = false) => {
       if (!canDecide || busy || target === null) return
-      if (lockedFile && !confirmed) {
+      if (decision === 'accept' && lockedFile && !confirmed) {
         // the confirmation takes the focus; it goes back where it was when the confirmation closes
         returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-        setConfirming({ decision, id: target.id })
+        setConfirming({ id: target.id })
         return
       }
       setConfirming(null)
@@ -639,7 +639,7 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
         busy={busy}
         mac={mac}
         lockedFile={lockedFile}
-        confirming={confirming !== null && confirming.id === shownId ? confirming.decision : null}
+        confirming={confirming !== null && confirming.id === shownId}
         error={error?.key ?? null}
         errorAction={error?.id ? <WriteRequestLink errorKey={error.key} suggestionIds={[error.id]} documentId={ctx.documentId} /> : null}
         retryable={error?.retry != null}
@@ -653,15 +653,15 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
         onStep={(delta) => step(delta, false)}
         started={current !== null}
         onDecide={(decision) => decide(decision, false)}
-        onConfirmed={(decision) => {
+        onConfirmed={() => {
           const back = returnFocus.current
           const fromDocument = !!(back && editor && !editor.isDestroyed && editor.view.dom.contains(back))
-          decide(decision, fromDocument, shown, true)
-          if (!fromDocument) focusBack(back, decision)
+          decide('accept', fromDocument, shown, true)
+          if (!fromDocument) focusBack(back, 'accept')
         }}
         onCancel={() => {
           setConfirming(null)
-          focusBack(returnFocus.current, confirming?.decision ?? 'accept')
+          focusBack(returnFocus.current, 'accept')
         }}
         onFilter={(f) => {
           review.store.set({ author: f.author, source: f.source }, f.author === null ? null : (options.authors.find((a) => a.id === f.author)?.name ?? null))

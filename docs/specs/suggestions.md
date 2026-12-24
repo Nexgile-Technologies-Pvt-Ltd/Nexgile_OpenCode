@@ -79,7 +79,8 @@ pending suggestions, or when the address names a filter, and stays at the top of
   colour and scroll it to the middle of the view. They stop at either end; **Next document** follows.
 - **Accept** and **Reject** decide the suggestion shown and move to the next one, saying what happened ("Accepted.
   Suggestion 2 of 8, …"). They are for project Editors and above; Commenters and Viewers step through and filter only.
-  On an approved document they ask first, naming the file, as the panel does.
+  On an approved document **Accept** asks first, naming the file, as the panel does: it changes the approved text and
+  reopens its phase. **Reject** leaves the text and its approvals as they are.
 - **Author** and **Source** are the panel's filters: a filter chosen in one is chosen in the other, and it stays in
   the address (`?author=`, `?source=`), so a reload, a link or Back keeps it. A chat's or a drift check's filter
   (`?chat=`, `?drift=`) shows with **Show all**. When the author or source chosen has nothing pending left in the
