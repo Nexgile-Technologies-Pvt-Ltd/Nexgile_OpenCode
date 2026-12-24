@@ -6,6 +6,8 @@
  *
  * A folder is one reference, `#[[folder:src/refunds]]`, with the repository's name in front when the document's links go
  * to another repository (RPO-1). Files at the root of a repository are named one by one, since no folder holds them.
+ *
+ * Where the same link waits in the document already, there is no second one: whoever may edit has that one accepted.
  */
 import { CODE_REFERENCE_PATTERN, isRepositoryName, repositoryReference, repositoryReferenceOf } from '@nexgile/spec-model/code-reference'
 import { NEW_CODE_LIMITS } from '@nexgile/platform-client'
@@ -51,6 +53,8 @@ interface Prepared {
   text: string
   /** Whether the text goes in at once. */
   accept: boolean
+  /** The suggestion of this very text that waits in the document already. */
+  waiting: string | null
 }
 
 async function prepare(tx: OrgTx, userId: string, projectId: string, folderId: string, documentId: string): Promise<Prepared> {
@@ -69,7 +73,9 @@ async function prepare(tx: OrgTx, userId: string, projectId: string, folderId: s
   if (text === null) throw refused('not_linkable', 'The name of this folder cannot be written as a link. Link it from the document by hand.')
   const project = await findLiveProject(tx, projectId)
   const mayEdit = project !== null && (await allowedSpecsActions(tx, { userId }, project)).allowed.includes('document.edit')
-  return { row, targets, text, accept: mayEdit && !doc.approved }
+  const [waiting] = await tx.named('specs.new_code.waiting')<{ id: string }>`
+    select id from spec_suggestions where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'pending' and kind = 'insert' and after_text = ${text} and not truncated order by created_at, id limit 1`
+  return { row, targets, text, accept: mayEdit && !doc.approved, waiting: waiting?.id ?? null }
 }
 
 export interface LinkedFolder {
@@ -82,18 +88,28 @@ export interface LinkedFolder {
 
 /** Writes the links into the document (see the file comment). */
 export async function linkFolder(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, input: { projectId: string; folderId: string; documentId: string }): Promise<LinkedFolder> {
-  const { row, targets, text, accept } = await env.db.withOrg(orgId, (tx) => prepare(tx, actor.userId, input.projectId, input.folderId, input.documentId), { userId: actor.userId, name: 'specs.new_code.link' })
+  const { row, targets, text, accept, waiting } = await env.db.withOrg(orgId, (tx) => prepare(tx, actor.userId, input.projectId, input.folderId, input.documentId), { userId: actor.userId, name: 'specs.new_code.link' })
+  const suggested = (suggestionId: string): LinkedFolder => ({ result: 'suggested', suggestionId, links: [], repositoryId: row.repositoryId })
+  const linked = (suggestionId: string): LinkedFolder => ({ ...suggested(suggestionId), result: 'linked', links: targets.map((t) => ({ documentId: input.documentId, targetPath: t.path, repositoryId: row.repositoryId })) })
+  if (waiting !== null) {
+    if (!accept) return suggested(waiting)
+    try {
+      await decideSuggestion(env, actor, orgId, waiting, 'accept')
+      return linked(waiting)
+    } catch (err) {
+      // decided or taken out of the text meanwhile: the link is written anew
+      if (!(err instanceof ApiError)) throw err
+    }
+  }
   const made = await createBlockSuggestion(env, actor, orgId, input.documentId, { place: (doc) => ({ from: doc.content.size, to: doc.content.size, markdown: text }) })
   if ('skipped' in made) throw refused('not_linkable', 'The links could not be written at the end of the document. Link the folder from the document by hand.')
-  const suggestionId = made.row.id
-  const suggested: LinkedFolder = { result: 'suggested', suggestionId, links: [], repositoryId: row.repositoryId }
-  if (!accept) return suggested
+  if (!accept) return suggested(made.row.id)
   try {
-    await decideSuggestion(env, actor, orgId, suggestionId, 'accept')
+    await decideSuggestion(env, actor, orgId, made.row.id, 'accept')
   } catch (err) {
     // approved meanwhile
-    if (err instanceof ApiError && err.code === 'document_locked') return suggested
+    if (err instanceof ApiError && err.code === 'document_locked') return suggested(made.row.id)
     throw err
   }
-  return { ...suggested, result: 'linked', links: targets.map((t) => ({ documentId: input.documentId, targetPath: t.path, repositoryId: row.repositoryId })) }
+  return linked(made.row.id)
 }

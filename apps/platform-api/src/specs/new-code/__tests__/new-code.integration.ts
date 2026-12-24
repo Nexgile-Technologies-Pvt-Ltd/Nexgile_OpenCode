@@ -603,6 +603,30 @@ describe('what people do with a folder', () => {
     expect((await w.t.admin`select lock from spec_documents where id = ${other}`)[0]).toEqual({ lock: 'approved' })
   })
 
+  test('a link that waits already is not suggested twice, and an Editor who links the folder accepts it (#1310)', async () => {
+    const s = await scene('github')
+    await push('github', some(`${s.dir}/refunds`, 2))
+    const [folder] = (await list(s)).folders
+    const link = async (person: typeof P.commenter) => LinkedNewCode.parse((await change(s, person, folder!.id, 'link', { documentId: s.designId })).body)
+    const first = await link(P.commenter)
+    expect(await link(P.commenter)).toMatchObject({ result: 'suggested', suggestionId: first.suggestionId })
+    expect(await link(P.editor)).toMatchObject({ result: 'linked', suggestionId: first.suggestionId, newCode: { folders: [] } })
+    const kept = (await w.t.admin`select status from spec_suggestions where document_id = ${s.designId}`) as Array<{ status: string }>
+    expect(kept).toEqual([{ status: 'accepted' }])
+    expect((await textOf(s.designId)).match(/refunds]]/g)?.length).toBe(1)
+  })
+
+  test('one that was rejected does not count: the link is written anew (#1310)', async () => {
+    const s = await scene('github')
+    await push('github', some(`${s.dir}/refunds`, 2))
+    const [folder] = (await list(s)).folders
+    const first = LinkedNewCode.parse((await change(s, P.commenter, folder!.id, 'link', { documentId: s.designId })).body)
+    expect((await app.call(P.editor, 'POST', `${org()}/suggestions/${first.suggestionId}/reject`, {})).status).toBe(200)
+    const again = LinkedNewCode.parse((await change(s, P.commenter, folder!.id, 'link', { documentId: s.designId })).body)
+    expect(again.result).toBe('suggested')
+    expect(again.suggestionId).not.toBe(first.suggestionId)
+  })
+
   test('a folder of another repository gets its name in the link; files at the root are linked one by one', async () => {
     const s = await scene(['github', 'gitlab'])
     await push('gitlab', { [`${s.dir}/mobile/pay.ts`]: code('pay'), [`root-${n}-a.ts`]: code('ra'), [`root-${n}-b.ts`]: code('rb') })

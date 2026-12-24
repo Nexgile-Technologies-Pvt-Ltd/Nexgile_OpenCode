@@ -42,7 +42,8 @@ once a document links the code it describes, the pushes after that are looked at
   nothing is made until you accept it. For Editors and above, while the agent, its writes and its skills are on.
 - **Link to a document** writes a link to the folder at the end of a system design document that you pick. If you may only
   suggest changes, or the document is approved, the link waits there as a suggestion and the folder stays on the list
-  until somebody accepts it. For Commenters and above.
+  until somebody accepts it. The same link waits only once: an Editor who links the folder accepts the one that waits. For Commenters and
+  above.
 - **Leave out** takes the folder off the list for good, with a reason that everyone can read. Files added to it later do
   not bring it back. **Show folders left out** lists them, each with who left it out and why, and **Put back** brings
   one back. For Editors and above.
