@@ -103,7 +103,8 @@ function Overlay({ children, kind }: { children: ReactNode; kind: string }) {
     if (box.current && !box.current.contains(document.activeElement)) box.current.focus()
   }, [])
   return (
-    <div ref={box} tabIndex={-1} className="absolute inset-0 z-50 flex items-center justify-center bg-background/85 px-4 font-sans text-foreground outline-none backdrop-blur-sm" data-workspace-overlay={kind}>
+    // Above the shared app's title bar buttons (z-index 51), below its dialogs
+    <div ref={box} tabIndex={-1} className="absolute inset-0 z-dropdown flex items-center justify-center bg-background/85 px-4 font-sans text-foreground outline-none backdrop-blur-sm" data-workspace-overlay={kind}>
       {children}
     </div>
   )
