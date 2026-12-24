@@ -500,6 +500,20 @@ describe('rights and closes', () => {
     await until(() => md(server.doc).includes('Written after the reopen.'), 'the server has the edit')
   })
 
+  it('somebody who only reads hears that the document was approved, and reopened, though they stay read-only', async () => {
+    const server = new FakeServer()
+    server.access = 'read'
+    const told: Array<string | null> = []
+    const { provider } = start(server, { onStatus: (s) => s === 'read-only' && told.push(provider.readOnlyReason()) })
+    await until(() => provider.status() === 'read-only', 'read-only')
+    server.setAccess('read', 'locked')
+    await until(() => told.length === 2, 'told of the approval')
+    server.setAccess('read', 'locked')
+    server.setAccess('read', 'role')
+    await until(() => told.length === 3, 'told of the reopening')
+    expect(told).toEqual(['role', 'locked', 'role'])
+  })
+
   for (const [sent, seen] of [
     ['locked', 'locked'],
     ['role', 'role'],

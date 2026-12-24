@@ -401,13 +401,16 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
       // from the server's copy (edits it dropped after a lock arrive as close 4409 instead).
       access = 'read'
       const reason = decoding.hasContent(d) ? decoding.readVarString(d) : 'role'
+      const before = readReason
       readReason = (READ_ONLY_REASONS.includes(reason) ? reason : 'role') as CollabReadOnlyReason
       if (pending > 0) {
         closeSocket()
         void restartFromServer().then(() => connect())
         return
       }
-      setStatus('read-only')
+      // whoever only reads stays `read-only` when the document is approved or reopened: the reason is the news then
+      if (status === 'read-only' && readReason !== before) opts.onStatus?.(status)
+      else setStatus('read-only')
     }
   }
 
