@@ -2369,9 +2369,15 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
 
   /** The toolbar's Stop: the page stops loading. */
   stop(id: string): void {
-    const live = this.instances.get(id)?.live
-    if (!live) return
-    void live.scripts.send('Page.stopLoading').catch(() => {})
+    const instance = this.instances.get(id)
+    const live = instance?.live
+    if (!instance || !live) return
+    void live.scripts.send('Page.stopLoading').then(() => {
+      // A page that had begun to show sends no load event once it was stopped
+      if (instance.live !== live || !live.loading) return
+      live.loading = false
+      this.emitStateChange(instance)
+    }, () => {})
   }
 
   /** The cloud has no window to place a view in: the panel shows the live view instead. */

@@ -283,6 +283,33 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
   })
 
   // On the whole Chromium, as the runner's image has it: the headless shell has no error page and asks once
+  test('Stop on a page that began to show and does not end: the panel stops loading, and what came stays (#1116)', async () => {
+    const slow = createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/html' })
+      res.write('<title>Slow</title><h1>Slow</h1>')
+    })
+    await new Promise<void>(resolve => { slow.listen(0, '127.0.0.1', () => resolve()) })
+    const address = `http://127.0.0.1:${(slow.address() as { port: number }).port}/`
+    const id = await manager.createForSessionAsync('chat-stop')
+    const shown = () => manager.listInstances().find(info => info.id === id)!
+    try {
+      await manager.navigate(id, `${origin}/second`)
+      await manager.evaluate(id, `location.href = ${JSON.stringify(address)}`)
+      await waitFor(() => (shown().url === address ? true : null))
+      expect(shown().isLoading).toBe(true)
+      manager.stop(id)
+      expect(await waitFor(() => (shown().isLoading ? null : shown().url))).toBe(address)
+      expect(await manager.evaluate(id, 'document.querySelector("h1").textContent')).toBe('Slow')
+      // The next page loads as before
+      expect(await manager.navigate(id, `${origin}/second`)).toEqual({ url: `${origin}/second`, title: 'Second' })
+      await waitFor(() => (shown().isLoading ? null : true))
+    } finally {
+      manager.destroyForSession('chat-stop')
+      slow.closeAllConnections()
+      slow.close()
+    }
+  })
+
   test('a link that ends in no page: the panel stops loading for good, and the error page says why', async () => {
     const whole = (options: LaunchOptions) => chromium.launch({ ...options, channel: 'chromium', chromiumSandbox: probe.sandbox && options.chromiumSandbox })
     const there = await whole({ headless: true }).then(browser => browser.close().then(() => true), () => false)
