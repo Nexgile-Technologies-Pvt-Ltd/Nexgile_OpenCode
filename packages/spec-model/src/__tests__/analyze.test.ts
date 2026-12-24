@@ -44,6 +44,9 @@ describe('analyzeRequirements', () => {
     expect(msgs.some((m) => m.startsWith('inconsistency|1.2|') && m.includes('different limits'))).toBe(true);
     expect(msgs.some((m) => m.startsWith('inconsistency|2.2|') && m.includes('contradict'))).toBe(true);
     expect(msgs.some((m) => m.includes('name the system in 2 different ways'))).toBe(true);
+    // a template's `<system>` beside the name that a person wrote is no second name
+    const begun = analyzeRequirements('### Requirement 1: Replay\n#### Acceptance Criteria\n1. WHEN a run ends THEN THE bench SHALL write a report\n2. WHEN <trigger> THEN THE <system> SHALL <response>');
+    expect(begun.findings.some((f) => f.message.includes('name the system in'))).toBe(false);
   });
 
   it('finds ambiguities and EARS problems', () => {
@@ -83,13 +86,14 @@ describe('analyzeRequirements', () => {
       ['THE platform SHALL answer within 5.', 'within 5'],
       ['WHEN a device is silent for 15 THEN THE platform SHALL show it as silent', 'for 15'],
       ['WENN ein Gerät ausfällt, MUSS das System die Daten so schnell wie möglich sichern', 'so schnell wie möglich'],
-      ['WENN ein Gerät schweigt, MUSS das System nach 15 warnen', null],
+      ['WENN ein Gerät schweigt, MUSS das System nach 15 warnen', 'nach 15'],
+      ['WENN eine Zahlung kommt, MUSS das System sie innerhalb von 5 annehmen', 'innerhalb von 5'],
       ['WENN ein Gerät schweigt, MUSS das System die Person warnen, spätestens nach 15.', 'nach 15'],
       ['Das System MUSS schneller antworten als heute', 'schneller'],
       ["QUAND un appareil se tait, le système DOIT avertir la personne en moins de 5", 'en moins de 5'],
       ["Le système DOIT chiffrer les messages dans la mesure du possible", 'dans la mesure du possible'],
     ])('names what is open in "%s"', (criterion, word) => {
-      expect(said(criterion)).toEqual(word === null ? [] : [word]);
+      expect(said(criterion)).toEqual([word]);
     });
 
     it.each([
@@ -102,6 +106,9 @@ describe('analyzeRequirements', () => {
       'THE platform SHALL answer faster than 200 ms',
       'Das System MUSS zeigen, wie viele Geräte schweigen',
       'WENN die Person „Schnell löschen“ drückt, MUSS das System die Datei löschen',
+      'WENN eine Zahlung kommt, MUSS das System sie nach 5 Versuchen verwerfen',
+      'WENN eine Zahlung kommt, MUSS das System sie nach 5 min melden',
+      'WENN der Nachtlauf endet, MUSS das System alle 5 prüfen',
       'THE platform SHALL show „Schnell löschen“, «rapide» and `fast` as they are written',
     ])('says nothing of "%s"', (criterion) => {
       expect(said(criterion)).toEqual([]);

@@ -390,6 +390,8 @@ describe('the analysis', () => {
     expect(codes).toContain('EARS_FORM');
     expect(codes).toContain('EARS001');
     expect(codes).toContain('EARS005');
+    // "schneller" is a vague speed and a comparison without a number: it is named once
+    expect(lintEars('WENN eine Zahlung kommt, MUSS der Prüfstand schneller als der alte antworten', 'acceptance', 'de').find((f) => f.code === 'EARS005')?.message).toStartWith('Vague term: schneller. ');
     expect(codes).toContain('ANALYZE_AMBIGUITY');
   });
 
@@ -428,6 +430,9 @@ describe('the analysis', () => {
   test('a user story, a pronoun and two behaviours are judged in the language', () => {
     expect(german(['Das System MUSS die Datei speichern und den Kunden benachrichtigen']).findings.some((f) => f.message.includes('more than one behaviour'))).toBe(true);
     expect(german(['WENN der Kunde bestellt, MUSS es eine Nachricht senden']).findings.some((f) => f.message === 'Criterion 1.1 refers to "es" without saying what.')).toBe(true);
+    // the object can stand first: the clause before it says what "sie" is, and without one nothing does
+    expect(german(['WENN eine Zahlung kommt, MUSS der Prüfstand sie annehmen']).findings.filter((f) => f.message.includes('without saying what'))).toEqual([]);
+    expect(german(['Der Prüfstand MUSS sie annehmen']).findings.some((f) => f.message === 'Criterion 1.1 refers to "sie" without saying what.')).toBe(true);
     const story = analyzeRequirements(documentOf('fr', [FRENCH[0]![1]]).replace(/En tant que.*/, 'Le client veut payer'));
     expect(story.findings.map((f) => f.message)).toContain(`Requirement 1's user story is not in the "En tant que …, je veux …, afin de …" form.`);
     expect(analyzeRequirements(documentOf('fr', [FRENCH[0]![1]])).findings.filter((f) => f.message.includes('user story'))).toEqual([]);

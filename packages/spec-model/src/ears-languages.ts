@@ -92,16 +92,18 @@ function anyVague(language: SpecLanguage): RegExp {
   return any;
 }
 
-/** The words of a criterion that no test can check, the first of each kind. */
+/** The words of a criterion that no test can check, the first of each kind; a word of two kinds ("schneller") once. */
 export function vagueWords(text: string, language: SpecLanguage): Array<{ kind: VagueKind; word: string }> {
   const plain = withoutNames(text);
   const found: Array<{ kind: VagueKind; word: string }> = [];
+  const places = new Set<number>();
   if (!anyVague(language).test(plain)) return found;
   for (const [kind, words] of Object.entries(EARS_LANGUAGES[language].checks.vague ?? {}) as Array<[VagueKind, RegExp]>) {
     for (const match of plain.matchAll(new RegExp(words, `${words.flags}g`))) {
       const before = plain.slice(0, match.index);
       if (ASKED.test(before) || (kind === 'amount' && REPEATED.test(before))) continue;
-      found.push({ kind, word: match[0] });
+      if (!places.has(match.index)) found.push({ kind, word: match[0] });
+      places.add(match.index);
       break;
     }
   }
@@ -190,7 +192,12 @@ export interface EarsLanguage {
     /** Words that make a criterion untestable unless quantified, by the hint they get. */
     vague?: Readonly<Partial<Record<VagueKind, RegExp>>>;
     /** A response or a subject that starts with a word such as "it". */
-    pronoun?: { response: RegExp; subject: RegExp };
+    pronoun?: {
+      response: RegExp;
+      subject: RegExp;
+      /** The response starts with its object ("MUSS der Prüfstand sie annehmen"): the clause before it names what is meant. */
+      objectFirst: boolean;
+    };
     /** A second behaviour in one response. */
     compound?: RegExp;
     edgeCases?: Readonly<Record<EdgeCaseId, EdgeCaseWords>>;
@@ -301,7 +308,7 @@ const en: EarsLanguage = {
       todo: /\b(TODO|FIXME)\b/,
       verb: /\b(supports?|handles?|manages?)\b/i,
     },
-    pronoun: { response: /^(it|they|this|that|these|those)\b/i, subject: /^(it|they|this)\b/i },
+    pronoun: { response: /^(it|they|this|that|these|those)\b/i, subject: /^(it|they|this)\b/i, objectFirst: false },
     // Two behaviours in one criterion are hard to test separately.
     compound: /\b(and|also)\s+(?:then\s+)?(?:shall\s+)?(show|display|send|save|store|create|delete|update|notify|redirect|log|return|open|close|start|stop)\b/i,
     edgeCases: {
@@ -442,12 +449,13 @@ const de: EarsLanguage = {
       frequency: word('oft|häufig(?:e[rsnm]?)?|üblicherweise|normalerweise|in der regel|meist(?:ens)?|typischerweise|manchmal|gelegentlich(?:e[rsnm]?)?|regelmäßig(?:e[rsnm]?)?|selten(?:e[rsnm]?)?|periodisch(?:e[rsnm]?)?'),
       comparison: word('(?:schneller|langsamer|besser|schlechter|einfacher|leichter|günstiger)(?:e[rsnm]?)?(?! als \\d)|(?:weniger|mehr)(?: [\\p{L}-]+){1,2} als (?:heute|bisher|vorher|(?:der|die|das) (?:alte|bisherige|heutige))'),
       absolute: word('niemals? (?:ausfallen|abstürzen|fehlschlagen)|zu jeder zeit|jederzeit|100 ?% (?:verfügbar|der zeit)'),
-      unit: /(?<!\p{L})(?:innerhalb von|binnen|nach|für|alle|seit)\s+(?!(?:19|20)\d\d(?!\d))\d+(?:[.,]\d+)?(?=\s*(?:[;,]\s|[.;]?\s*$))/iu,
+      // the verb stands last ("innerhalb von 5 annehmen"): a small word in -en, as a unit such as "Sekunden" has a capital
+      unit: /(?<!\p{L})(?:(?:[Ii]nnerhalb von|[Bb]innen|[Nn]ach|[Ff]ür|[Aa]lle|[Ss]eit)\s+(?!(?:19|20)\d\d(?!\d))\d+(?:[.,]\d+)?(?=\s*(?:[;,]\s|[.;]?\s*$))|(?:[Ii]nnerhalb von|[Bb]innen|[Nn]ach)\s+(?!(?:19|20)\d\d(?!\d))\d+(?:[.,]\d+)?(?=\s+\p{Ll}+e[rl]?n\s*(?:[;,]\s|[.;]?\s*$)))/u,
       open: word('usw\\.?|etc\\.?|und so weiter|und/oder|TBD|noch (?:zu klären|offen|festzulegen)|wird noch (?:geklärt|festgelegt)|\\?{2,}'),
       todo: /\b(TODO|FIXME)\b/,
       verb: word('unterstütz(?:t|en)|behandel(?:t|n)|verwalte[tn]|handhab(?:t|en)'),
     },
-    pronoun: { response: /^(?:es|er|sie|ihn|ihm|ihnen|dies)(?![\p{L}\p{N}_-])/iu, subject: /^(?:es|er|sie|dies)(?![\p{L}\p{N}_-])/iu },
+    pronoun: { response: /^(?:es|er|sie|ihn|ihm|ihnen|dies)(?![\p{L}\p{N}_-])/iu, subject: /^(?:es|er|sie|dies)(?![\p{L}\p{N}_-])/iu, objectFirst: true },
     compound: word('(?:anzeigen|senden|speichern|anlegen|löschen|aktualisieren|benachrichtigen|weiterleiten|protokollieren|zurückgeben|öffnen|schließen|starten|stoppen|sperren|drucken) (?:und|sowie)'),
     edgeCases: {
       'invalid-input': {
@@ -592,7 +600,7 @@ const fr: EarsLanguage = {
       todo: /\b(TODO|FIXME)\b/,
       verb: word('gèrent?|gérer|prend en charge|prennent en charge|prendre en charge|supportent?|supporter'),
     },
-    pronoun: { response: /^(?:cela|ceci|ça)(?![\p{L}\p{N}_-])/iu, subject: /^(?:il|elle|ils|elles|cela|ceci|ça)(?![\p{L}\p{N}_-])/iu },
+    pronoun: { response: /^(?:cela|ceci|ça)(?![\p{L}\p{N}_-])/iu, subject: /^(?:il|elle|ils|elles|cela|ceci|ça)(?![\p{L}\p{N}_-])/iu, objectFirst: false },
     compound: word('(?:et|puis) (?:afficher|envoyer|enregistrer|créer|supprimer|mettre à jour|notifier|rediriger|journaliser|renvoyer|ouvrir|fermer|démarrer|arrêter|bloquer|imprimer)'),
     edgeCases: {
       'invalid-input': {

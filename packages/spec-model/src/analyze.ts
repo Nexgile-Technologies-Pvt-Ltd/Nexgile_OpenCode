@@ -493,7 +493,8 @@ export function analyzeRequirements(
       }
     }
     const response = c.ears?.response ?? c.text;
-    const pronoun = checks.pronoun?.response.exec(response.trim()) ?? checks.pronoun?.subject.exec((c.ears?.system ?? '').trim());
+    const named = checks.pronoun?.objectFirst && c.ears && (c.ears.trigger ?? c.ears.condition ?? c.ears.state ?? c.ears.feature) !== undefined;
+    const pronoun = (named ? null : checks.pronoun?.response.exec(response.trim())) ?? checks.pronoun?.subject.exec((c.ears?.system ?? '').trim());
     if (pronoun) {
       const said = (c.language ?? documentLanguage) === 'en' ? 'it/they/this' : pronoun[0];
       add({ category: 'ambiguity', severity: 'warning', requirementId: req.id, criterionId: c.id, line: c.line, message: `Criterion ${c.id} refers to "${said}" without saying what.` });
@@ -570,6 +571,8 @@ export function analyzeRequirements(
     // a criterion in another language names the system in that language; a quality target may be the help desk's
     if (c.language || c.quality) continue;
     const s = c.ears.system.toLowerCase().replace(SUBJECT_ARTICLE[documentLanguage], '');
+    // a template's `<system>` is no name yet
+    if (/^<[^<>]*>$/.test(s.trim())) continue;
     if (!subjects.has(s)) subjects.set(s, c.id);
   }
   if (subjects.size > 1 && subjects.size <= 6) {
