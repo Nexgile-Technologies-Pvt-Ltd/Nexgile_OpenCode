@@ -324,6 +324,7 @@ export function workspaceHandlers(deps: AppDeps): {
               fields.push('name')
             }
             if (body.resourceClass !== undefined && body.resourceClass !== ws.resourceClass) {
+              await runners().quota.beforeResize(tx, body.resourceClass)
               changes.resourceClass = body.resourceClass
               fields.push('resource_class')
             }

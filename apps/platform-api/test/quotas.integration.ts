@@ -154,7 +154,15 @@ describe('enforcement points', () => {
     await override(s, { 'runners.running.max': 100, 'runner.resource_classes': ['small'] })
     const medium = await create(s, s.owner, { resourceClass: 'medium' })
     expect([medium.status, medium.body.error?.details?.limitKey]).toEqual([402, 'runner.resource_classes'])
-    expect((await create(s, s.owner, { resourceClass: 'small' })).status).toBe(201)
+    const small = await create(s, s.owner, { resourceClass: 'small' })
+    expect(small.status).toBe(201)
+    // a workspace that has one is not given a size outside the list either, and keeps what it had
+    const resize = (resourceClass: string) => s.app.call(s.owner, 'PATCH', `/api/v1/orgs/${s.org.id}/workspaces/${small.body.workspace.id}`, { resourceClass })
+    const larger = await resize('large')
+    expect([larger.status, larger.body.error?.details?.limitKey]).toEqual([402, 'runner.resource_classes'])
+    expect((await resize('small')).body.workspace.resourceClass).toBe('small')
+    await override(s, { 'runners.running.max': 100, 'runner.resource_classes': ['small', 'large'] })
+    expect((await resize('large')).body.workspace.resourceClass).toBe('large')
     // the race: running.max = 2 with one running and two stopped
     const t = await setup()
     await override(t, { 'runners.running.max': 2 })

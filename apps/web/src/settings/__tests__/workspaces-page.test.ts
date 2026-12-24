@@ -48,13 +48,13 @@ function apiError(status: number, code: string, details?: unknown) {
 
 describe('row controls', () => {
   test("the owner: Who can open it and Secrets, Stop while it runs, Delete", () => {
-    expect(workspaceControls(ws())).toEqual(['access', 'secrets', 'stop', 'delete'])
-    expect(workspaceControls(ws({ state: 'stopped', desiredState: 'stopped' }))).toEqual(['access', 'secrets', 'delete'])
+    expect(workspaceControls(ws())).toEqual(['access', 'secrets', 'settings', 'stop', 'delete'])
+    expect(workspaceControls(ws({ state: 'stopped', desiredState: 'stopped' }))).toEqual(['access', 'secrets', 'settings', 'delete'])
   })
 
   test('an organisation owner or admin who was not added (manage): Stop and Delete; Transfer once the owner left', () => {
-    expect(workspaceControls(ws({ myAccess: 'manage' }))).toEqual(['stop', 'delete'])
-    expect(workspaceControls(ws({ myAccess: 'manage', state: 'stopped', desiredState: 'stopped', owner: { userId: id(9), displayName: 'Gone', left: true } }))).toEqual(['transfer', 'delete'])
+    expect(workspaceControls(ws({ myAccess: 'manage' }))).toEqual(['settings', 'stop', 'delete'])
+    expect(workspaceControls(ws({ myAccess: 'manage', state: 'stopped', desiredState: 'stopped', owner: { userId: id(9), displayName: 'Gone', left: true } }))).toEqual(['transfer', 'settings', 'delete'])
   })
 
   test('editors and viewers of a workspace get nothing here (they open it from the Agents home)', () => {
@@ -64,17 +64,17 @@ describe('row controls', () => {
 
   test('specs agent workspaces: Stop and Delete only, never an access list, secrets or Transfer', () => {
     const agent = ws({ kind: 'specs_agent', myAccess: 'manage', owner: { userId: id(9), displayName: null, left: true } })
-    expect(workspaceControls(agent)).toEqual(['stop', 'delete'])
-    expect(workspaceControls({ ...agent, myAccess: 'owner' })).toEqual(['stop', 'delete'])
+    expect(workspaceControls(agent)).toEqual(['settings', 'stop', 'delete'])
+    expect(workspaceControls({ ...agent, myAccess: 'owner' })).toEqual(['settings', 'stop', 'delete'])
   })
 
   test('Code index for anyone who sees a workspace with a repository (SAG-07), never for one being deleted', () => {
     const repositories = [{ id: id(50), fullName: 'acme/app', removed: false }] as Workspace['repositories']
-    expect(workspaceControls(ws({ repositories }))).toEqual(['access', 'secrets', 'codeIndex', 'stop', 'delete'])
-    expect(workspaceControls(ws({ repositories, myAccess: 'manage' }))).toEqual(['codeIndex', 'stop', 'delete'])
+    expect(workspaceControls(ws({ repositories }))).toEqual(['access', 'secrets', 'codeIndex', 'settings', 'stop', 'delete'])
+    expect(workspaceControls(ws({ repositories, myAccess: 'manage' }))).toEqual(['codeIndex', 'settings', 'stop', 'delete'])
     expect(workspaceControls(ws({ repositories, myAccess: 'editor' }))).toEqual(['codeIndex'])
     expect(workspaceControls(ws({ repositories, myAccess: 'viewer' }))).toEqual(['codeIndex'])
-    expect(workspaceControls(ws({ repositories, kind: 'specs_agent', myAccess: 'manage' }))).toEqual(['codeIndex', 'stop', 'delete'])
+    expect(workspaceControls(ws({ repositories, kind: 'specs_agent', myAccess: 'manage' }))).toEqual(['codeIndex', 'settings', 'stop', 'delete'])
     expect(workspaceControls(ws({ repositories: [{ ...repositories[0]!, removed: true }], myAccess: 'viewer' }))).toEqual([])
     expect(workspaceControls(ws({ repositories, myAccess: 'viewer', desiredState: 'deleted' }))).toEqual([])
     expect(workspaceControls(ws({ repositories, myAccess: null as never }))).toEqual([])

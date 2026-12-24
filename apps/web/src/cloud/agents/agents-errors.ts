@@ -30,11 +30,14 @@ export const QUOTA_KEYS = {
   'workspaces.max': 'cloud.agents.quota.workspaces',
   'runners.running.max': 'cloud.agents.quota.running',
 } as const
+/** The plan's list of workspace sizes has no number to name. */
+export const QUOTA_SIZE_KEY = 'cloud.agents.quota.size'
 export const QUOTA_OTHER_KEY = 'cloud.agents.quota.other'
 
 /** The words for a 402 `quota_exceeded`, with the limit when the answer has it. */
 export function quotaProblem(error: unknown): AgentsProblem {
   const limitKey = detailString(error, 'limitKey')
+  if (limitKey === 'runner.resource_classes') return { key: QUOTA_SIZE_KEY, usageLink: true }
   const limit = detailNumber(error, 'limit')
   const key = limitKey && Object.hasOwn(QUOTA_KEYS, limitKey) && limit !== undefined ? QUOTA_KEYS[limitKey as keyof typeof QUOTA_KEYS] : QUOTA_OTHER_KEY
   return { key, values: { limit: limit ?? 0, limitKey: limitKey ?? '' }, usageLink: true }

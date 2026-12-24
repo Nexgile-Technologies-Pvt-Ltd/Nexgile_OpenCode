@@ -8,6 +8,7 @@
  * | Open | owner, editor, viewer (a viewer's workspace page is read only, WEB-05) | not being deleted |
  * | Start | owner, editor, viewer, manage | stopped or failed, and not asked to run already |
  * | Stop | owner, editor, manage | asked to run: on its way to running, or running |
+ * | Settings | owner, manage | not being deleted |
  * | Delete | owner, manage | not being deleted |
  *
  * New workspace needs `workspace.create` (organisation owner, admin, editor); installing the GitHub App needs
@@ -15,13 +16,13 @@
  */
 import type { OrgRole, Workspace, WorkspaceAccessLevel } from '@nexgile/platform-client'
 
-export type WorkspaceAction = 'open' | 'start' | 'stop' | 'delete'
+export type WorkspaceAction = 'open' | 'start' | 'stop' | 'settings' | 'delete'
 
 const BY_ACCESS: Readonly<Record<WorkspaceAccessLevel, readonly WorkspaceAction[]>> = {
-  owner: ['open', 'start', 'stop', 'delete'],
+  owner: ['open', 'start', 'stop', 'settings', 'delete'],
   editor: ['open', 'start', 'stop'],
   viewer: ['open', 'start'],
-  manage: ['start', 'stop', 'delete'],
+  manage: ['start', 'stop', 'settings', 'delete'],
 }
 
 /** The actions the home shows for a workspace, in the order it shows them. */
@@ -37,6 +38,7 @@ export function workspaceActions(ws: Pick<Workspace, 'myAccess' | 'state' | 'des
         return ws.desiredState !== 'running' && (ws.state === 'stopped' || ws.state === 'failed')
       case 'stop':
         return ws.desiredState === 'running'
+      case 'settings':
       case 'delete':
         return true
     }

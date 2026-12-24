@@ -9,7 +9,7 @@
  * `wake` takes a full spec. A provider never logs the bootstrap token and puts only ids in names and labels: no
  * value a person typed (workspace or repository names) is ever passed to the provider's tooling.
  */
-import type { ResourceClassName } from '@nexgile/platform-client'
+import { RESOURCE_CLASS_SIZES, type ResourceClassName } from '@nexgile/platform-client'
 
 export type ResourceClass = ResourceClassName
 
@@ -20,11 +20,11 @@ export interface ResourceLimits {
   pids: number
 }
 
-/** Proposed sizes; OPS-08 measures them. */
+/** Proposed sizes; OPS-08 measures them. The web app shows them where a person chooses one. */
 export const RESOURCE_CLASSES: Readonly<Record<ResourceClass, Readonly<ResourceLimits>>> = Object.freeze({
-  small: Object.freeze({ cpus: 1, memoryMiB: 2048, diskGiB: 10, pids: 1024 }),
-  medium: Object.freeze({ cpus: 2, memoryMiB: 4096, diskGiB: 20, pids: 2048 }),
-  large: Object.freeze({ cpus: 4, memoryMiB: 8192, diskGiB: 40, pids: 4096 }),
+  small: Object.freeze({ ...RESOURCE_CLASS_SIZES.small, pids: 1024 }),
+  medium: Object.freeze({ ...RESOURCE_CLASS_SIZES.medium, pids: 2048 }),
+  large: Object.freeze({ ...RESOURCE_CLASS_SIZES.large, pids: 4096 }),
 })
 
 /** One volume per workspace, mounted at /data (RUN-04's layout below it: /data/config, /data/home, /data/workspace). */

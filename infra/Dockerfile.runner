@@ -284,7 +284,8 @@ COPY --chmod=0644 infra/runner/gitconfig /etc/gitconfig
 # What building a project needs besides the compiler above: npm, npx, yarn and pnpm, which Bun fetches at their first use
 # (infra/runner/bin/npm says why the image has none), Python under its usual names, and the PATH of a command's bash.
 COPY --chmod=0755 infra/runner/bin/npm /opt/nexgile/libexec/npm
-COPY --chmod=0644 infra/runner/etc/commands.sh /opt/nexgile/etc/commands.sh
+# 0755, since the folder made for it gets the same mode
+COPY --chmod=0755 infra/runner/etc/commands.sh /opt/nexgile/etc/commands.sh
 RUN set -eu; \
     for name in npm npx yarn yarnpkg pnpm pnpx; do ln -s /opt/nexgile/libexec/npm "/usr/local/bin/$name"; done; \
     python="$(uv python find "${PYTHON_VERSION}")"; \

@@ -10,7 +10,7 @@
  *    checkboxes (the first chosen is the main repository). "Add or change repositories on GitHub" (`git.install`) and
  *    "Refresh list" (`repositories.sync`). A suspended installation says so, with the way to fix it. Uploaded code the
  *    person may take (RPO-17) is chosen beside them, also without an installation (`UploadedCodeChoice.tsx`).
- * 2. Name (defaults to the first repository's name) and time zone (preset to the browser's), then Create: one
+ * 2. Name (defaults to the first repository's name), time zone (preset to the browser's) and size, then Create: one
  *    `workspaces.create` per click with the page's `Idempotency-Key`, then the workspace's page.
  *
  * Opened with `?repository=owner/name&returnTo=<path>` (HND-02's Run in cloud dialog), the repository is chosen when
@@ -21,7 +21,7 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FolderGit2, Github, LockKeyhole, RefreshCw, Search, Settings2, X, type LucideIcon } from 'lucide-react'
-import { createIdempotencyKey, WORKSPACE_REPOSITORIES_MAX, type GitInstallation, type Repository } from '@nexgile/platform-client'
+import { createIdempotencyKey, WORKSPACE_REPOSITORIES_MAX, type GitInstallation, type Repository, type ResourceClassName } from '@nexgile/platform-client'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
@@ -32,9 +32,9 @@ import { platform } from '../../shell/platform'
 import { relayProblem } from '../../shell/relay-state'
 import { navigateShell } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
-import { agentsProblem, type AgentsProblem } from './agents-errors'
+import { agentsProblem, QUOTA_SIZE_KEY, type AgentsProblem } from './agents-errors'
 import { agentsPath, canCreateWorkspace, canInstallApp, gitSettingsPath, workspacePath } from './agents-model'
-import { ProblemNotice } from './AgentsHomePage'
+import { ProblemNotice } from './ProblemNotice'
 import { CopyLinkButton } from './CopyLinkButton'
 import { RequestError } from '../../notifications/RequestError'
 import { InstallButton } from './InstallButton'
@@ -58,6 +58,8 @@ import {
   type NameState,
   type WorkspaceRepository,
 } from './new-workspace'
+import { sizeOptions } from './workspace-settings'
+import { Choice } from './WorkspaceSettingsDialog'
 import { workspacesStoreFor, type AgentsClient } from './workspaces-store'
 
 const SETUP_PANEL = 'rounded-2xl border border-border bg-raised shadow-lift-1'
@@ -266,6 +268,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
   const preset = useMemo(() => presetTimeZone(), [])
   const zones = useMemo(() => timeZoneChoices(preset), [preset])
   const [timeZone, setTimeZone] = useState(preset)
+  const [size, setSize] = useState<ResourceClassName>('small')
   const [form] = useState(() => new NewWorkspaceForm({ client, orgId: org.orgId, newKey: createIdempotencyKey }))
   const [creating, setCreating] = useState(false)
   const [problem, setProblem] = useState<CreateProblem | null>(null)
@@ -368,7 +371,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
     }
     setCreating(true)
     setProblem(null)
-    const outcome = await form.submit({ name: name.value, repositories: selection.items, timeZone })
+    const outcome = await form.submit({ name: name.value, repositories: selection.items, timeZone, size })
     // A second click while the first create is in flight: the first one's answer settles the page
     if (outcome.kind === 'busy') return
     if (outcome.kind === 'created') {
@@ -528,6 +531,18 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
                     <p id={`${id}-tz-hint`} className="text-label-sm text-muted-foreground">{t('cloud.newWorkspace.timeZone.hint')}</p>
                     {timeZoneError && <p id={`${id}-tz-error`} className="text-label-sm text-destructive">{timeZoneError}</p>}
                   </div>
+                  <Choice<ResourceClassName>
+                    id={`${id}-size`}
+                    label={t('cloud.workspace.size.label')}
+                    hint={t('cloud.newWorkspace.sizeHint')}
+                    className={FIELD_SIZE}
+                    value={size}
+                    options={sizeOptions(t, { disk: true })}
+                    onChange={(next) => {
+                      setSize(next)
+                      if (problem?.key === QUOTA_SIZE_KEY) setProblem(null)
+                    }}
+                  />
                 </div>
                 {problem && !problem.field && <ProblemNotice problem={problem} orgSlug={org.slug} />}
               </section>

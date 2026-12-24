@@ -10,7 +10,6 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FolderGit2, Plus } from 'lucide-react'
 import type { Workspace } from '@nexgile/platform-client'
-import { RequestError } from '../../notifications/RequestError'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
@@ -20,10 +19,12 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
-import { canCreateWorkspace, groupWorkspaces, newWorkspacePath, takeGoneNotice, usagePath, workspaceActions, workspacePath, type WorkspaceAction } from './agents-model'
+import { canCreateWorkspace, groupWorkspaces, newWorkspacePath, takeGoneNotice, workspaceActions, workspacePath, type WorkspaceAction } from './agents-model'
 import { DeleteWorkspaceDialog } from './DeleteWorkspaceDialog'
+import { ProblemNotice } from './ProblemNotice'
 import { relativeTime } from './relative-time'
 import { isPassingState, shownState, WORKSPACE_STATE_KEYS, workspaceErrorKey, workspaceReasonKey } from './state-labels'
+import { WorkspaceSettingsDialog } from './WorkspaceSettingsDialog'
 import { useWorkspaces, type AgentsClient } from './workspaces-store'
 
 const GROUP_KEYS = {
@@ -36,6 +37,7 @@ const ACTION_KEYS: Record<WorkspaceAction, string> = {
   open: 'cloud.agents.action.open',
   start: 'cloud.agents.action.start',
   stop: 'cloud.agents.action.stop',
+  settings: 'cloud.agents.action.settings',
   delete: 'cloud.agents.action.delete',
 }
 
@@ -66,24 +68,6 @@ export function NewWorkspaceButton({ orgSlug, enabled }: { orgSlug: string; enab
       </PrimaryButton>
       {!enabled && <p id="new-workspace-disabled" className="text-center text-label-sm text-muted-foreground">{t('web.flags.disabled')}</p>}
     </div>
-  )
-}
-
-export function ProblemNotice({ problem, orgSlug, inline = false }: { problem: AgentsProblem; orgSlug: string; inline?: boolean }) {
-  const { t } = useTranslation()
-  if (!inline && !problem.usageLink) return <RequestError problem={problem} />
-  return (
-    <Notice>
-      {t(problem.key, problem.values)}
-      {problem.usageLink && (
-        <>
-          {' '}
-          <a href={usagePath(orgSlug)} onClick={(event) => { event.preventDefault(); navigateShell(usagePath(orgSlug)) }} className="underline">
-            {t('cloud.agents.quota.usageLink')}
-          </a>
-        </>
-      )}
-    </Notice>
   )
 }
 
@@ -206,6 +190,8 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
   const [busyId, setBusyId] = useState<string | null>(null)
   const [problem, setProblem] = useState<AgentsProblem | null>(null)
   const [deleting, setDeleting] = useState<Workspace | null>(null)
+  const [changing, setChanging] = useState<Workspace | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   // WEB-05: the workspace page sends the person here when its workspace was deleted
   const [goneNotice] = useState(() => takeGoneNotice())
   const mayCreate = canCreateWorkspace(org.role)
@@ -214,8 +200,13 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
   const listProblem = status === 'error' ? agentsProblem(error) : null
 
   async function act(ws: Workspace, action: WorkspaceAction) {
+    setNotice(null)
     if (action === 'delete') {
       setDeleting(ws)
+      return
+    }
+    if (action === 'settings') {
+      setChanging(ws)
       return
     }
     setBusyId(ws.id)
@@ -248,6 +239,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
           {mayCreate && items.length > 0 && <NewWorkspaceButton orgSlug={org.slug} enabled={createOn} />}
         </div>
         {goneNotice && <div role="status"><Notice>{t('cloud.workspace.gone')}</Notice></div>}
+        {notice && <div role="status"><Notice tone="info">{notice}</Notice></div>}
         {retrying && <p role="status" className="text-label-sm text-muted-foreground">{t('cloud.agents.retrying')}</p>}
         {problem && <ProblemNotice problem={problem} orgSlug={org.slug} />}
         {status === 'loading' && <p role="status" className="text-label-sm text-muted-foreground">{t('cloud.agents.loading')}</p>}
@@ -272,6 +264,25 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
         <WorkspaceTable group="yours" title={t(GROUP_KEYS.yours)} items={groups.yours} {...tableProps} />
         <WorkspaceTable group="shared" title={t(GROUP_KEYS.shared)} items={groups.shared} {...tableProps} />
         <WorkspaceTable group="other" title={t(GROUP_KEYS.other)} items={groups.other} {...tableProps} />
+        {changing && (
+          <WorkspaceSettingsDialog
+            workspace={changing}
+            orgId={org.orgId}
+            orgSlug={org.slug}
+            client={client}
+            onClose={() => setChanging(null)}
+            onSaved={(answer, restart) => {
+              store.upsert(answer)
+              setChanging(null)
+              setNotice(restart ? t('cloud.workspace.settings.savedRestart', { name: answer.name }) : t('cloud.workspace.settings.saved', { name: answer.name }))
+            }}
+            onGone={() => {
+              store.remove(changing.id)
+              setChanging(null)
+              setProblem({ key: 'cloud.workspace.gone' })
+            }}
+          />
+        )}
         {deleting && (
           <DeleteWorkspaceDialog
             workspace={deleting}

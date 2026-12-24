@@ -38,6 +38,13 @@ export type WorkspaceKind = (typeof WORKSPACE_KINDS)[number]
 export const RESOURCE_CLASS_NAMES = ['small', 'medium', 'large'] as const
 export type ResourceClassName = (typeof RESOURCE_CLASS_NAMES)[number]
 
+/** What a workspace of each class gets: its processors, its memory, and the disk it is made with (which never grows). */
+export const RESOURCE_CLASS_SIZES: Readonly<Record<ResourceClassName, Readonly<{ cpus: number; memoryMiB: number; diskGiB: number }>>> = {
+  small: { cpus: 1, memoryMiB: 2048, diskGiB: 10 },
+  medium: { cpus: 2, memoryMiB: 4096, diskGiB: 20 },
+  large: { cpus: 4, memoryMiB: 8192, diskGiB: 40 },
+}
+
 /** The caller's access: a workspace role (D11), or `manage` for an organisation owner or admin who was not added. */
 export const WORKSPACE_ACCESS_LEVELS = ['owner', 'editor', 'viewer', 'manage'] as const
 export type WorkspaceAccessLevel = (typeof WORKSPACE_ACCESS_LEVELS)[number]

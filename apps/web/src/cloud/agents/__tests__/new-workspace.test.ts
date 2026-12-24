@@ -205,7 +205,7 @@ describe('creating', () => {
 
   test('POST with name, repository ids in order and time zone, the CSRF token and the idempotency key', async () => {
     const { f, requests } = form([{ status: 201, body: { workspace: created } }])
-    const outcome = await f.submit({ name: '  hello-world ', repositories: chosen, timeZone: 'Asia/Kolkata' })
+    const outcome = await f.submit({ name: '  hello-world ', repositories: chosen, timeZone: 'Asia/Kolkata', size: 'small' })
     expect(outcome).toEqual({ kind: 'created', workspace: created })
     expect(requests).toHaveLength(1)
     expect(requests[0]).toMatchObject({
@@ -220,9 +220,9 @@ describe('creating', () => {
   test('a second click while the first is in flight sends nothing', async () => {
     let release!: (a: Answer) => void
     const { f, requests } = form([() => new Promise<Answer>(resolve => (release = resolve))])
-    const first = f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC' })
+    const first = f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC', size: 'small' })
     expect(f.inFlight).toBe(true)
-    expect(await f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC' })).toEqual({ kind: 'busy' })
+    expect(await f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC', size: 'small' })).toEqual({ kind: 'busy' })
     // the request goes out once the client has its route (shell/api-routes.ts)
     while (requests.length === 0) await Bun.sleep(1)
     release({ status: 201, body: { workspace: created } })
@@ -234,49 +234,49 @@ describe('creating', () => {
   test('a retry after a lost answer sends the same key; a new key only after a success', async () => {
     const { f, requests } = form([errorAnswer(503, 'unavailable'), { status: 201, body: { workspace: created } }, { status: 201, body: { workspace: created } }])
     // The client itself retries an unsafe call that has a key: the 503 and the 201 are one submit
-    expect((await f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC' })).kind).toBe('created')
-    expect((await f.submit({ name: 'w2', repositories: chosen, timeZone: 'UTC' })).kind).toBe('created')
+    expect((await f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC', size: 'small' })).kind).toBe('created')
+    expect((await f.submit({ name: 'w2', repositories: chosen, timeZone: 'UTC', size: 'small' })).kind).toBe('created')
     expect(requests.map(r => r.headers['idempotency-key'])).toEqual(['key-1', 'key-1', 'key-2'])
   }, 10_000)
 
   test('a refusal keeps the key (the server released it), so a corrected retry reuses it', async () => {
     const { f, requests } = form([errorAnswer(400, 'validation_failed', [{ path: 'body.name', message: 'bad' }]), { status: 201, body: { workspace: created } }])
-    expect((await f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC' })).kind).toBe('failed')
-    expect((await f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC' })).kind).toBe('created')
+    expect((await f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC', size: 'small' })).kind).toBe('failed')
+    expect((await f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC', size: 'small' })).kind).toBe('created')
     expect(requests.map(r => r.headers['idempotency-key'])).toEqual(['key-1', 'key-1'])
   })
 
   test('invalid input sends nothing: no repository, an 81-character name, an empty name', async () => {
     const { f, requests } = form([])
-    expect(await f.submit({ name: 'w', repositories: [], timeZone: 'UTC' })).toEqual({ kind: 'invalid', repositories: 'none' })
-    expect(await f.submit({ name: 'a'.repeat(81), repositories: chosen, timeZone: 'UTC' })).toEqual({ kind: 'invalid', name: 'tooLong' })
-    expect(await f.submit({ name: ' ', repositories: [], timeZone: 'UTC' })).toEqual({ kind: 'invalid', name: 'required', repositories: 'none' })
+    expect(await f.submit({ name: 'w', repositories: [], timeZone: 'UTC', size: 'small' })).toEqual({ kind: 'invalid', repositories: 'none' })
+    expect(await f.submit({ name: 'a'.repeat(81), repositories: chosen, timeZone: 'UTC', size: 'small' })).toEqual({ kind: 'invalid', name: 'tooLong' })
+    expect(await f.submit({ name: ' ', repositories: [], timeZone: 'UTC', size: 'small' })).toEqual({ kind: 'invalid', name: 'required', repositories: 'none' })
     expect(requests).toHaveLength(0)
   })
 
   test('a time zone that is not an IANA name goes as UTC; more than 5 repositories go as the first 5', async () => {
     const many = ['a', 'b', 'c', 'd', 'e', 'f'].map(n => repo(`acme/${n}`))
     const { f, requests } = form([{ status: 201, body: { workspace: created } }])
-    await f.submit({ name: 'w', repositories: many, timeZone: '+05:30' })
-    expect(requests[0]!.body).toEqual({ name: 'w', repositoryIds: many.slice(0, 5).map(r => r.id), timeZone: 'UTC' })
+    await f.submit({ name: 'w', repositories: many, timeZone: '+05:30', size: 'small' })
+    expect(requests[0]!.body).toEqual({ name: 'w', repositoryIds: many.slice(0, 5).map(r => r.id), timeZone: 'UTC', resourceClass: 'small' })
   })
 
   test('a 429 holds the form for its Retry-After', async () => {
     const now = { value: 1_000_000 }
     const { f, requests } = form([errorAnswer(429, 'rate_limited', undefined, { 'retry-after': '20' }), { status: 201, body: { workspace: created } }], now)
-    const outcome = await f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC' })
+    const outcome = await f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC', size: 'small' })
     expect(outcome).toEqual({ kind: 'failed', problem: { key: 'web.common.rateLimited', values: { seconds: 20 }, retryAfterSeconds: 20 } })
     expect(f.heldSeconds()).toBe(20)
-    expect(await f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC' })).toEqual({ kind: 'busy' })
+    expect(await f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC', size: 'small' })).toEqual({ kind: 'busy' })
     now.value += 20_000
     expect(f.heldSeconds()).toBe(0)
-    expect((await f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC' })).kind).toBe('created')
+    expect((await f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC', size: 'small' })).kind).toBe('created')
     expect(requests).toHaveLength(2)
   }, 10_000)
 
   test('a 401 is the session’s to show', async () => {
     const { f } = form([errorAnswer(401, 'unauthenticated')])
-    expect(await f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC' })).toEqual({ kind: 'handled' })
+    expect(await f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC', size: 'small' })).toEqual({ kind: 'handled' })
   })
 })
 

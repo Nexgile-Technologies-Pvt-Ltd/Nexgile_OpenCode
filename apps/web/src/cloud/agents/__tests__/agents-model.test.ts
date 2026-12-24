@@ -27,44 +27,44 @@ function actions(myAccess: WorkspaceAccessLevel, state: WorkspaceState, desiredS
 
 describe('workspaceActions', () => {
   test('a stopped workspace: Open and Start for owner, editor and viewer; Start and Delete for manage; Delete for the owner', () => {
-    expect(actions('owner', 'stopped')).toEqual(['open', 'start', 'delete'])
+    expect(actions('owner', 'stopped')).toEqual(['open', 'start', 'settings', 'delete'])
     expect(actions('editor', 'stopped')).toEqual(['open', 'start'])
     expect(actions('viewer', 'stopped')).toEqual(['open', 'start'])
-    expect(actions('manage', 'stopped')).toEqual(['start', 'delete'])
+    expect(actions('manage', 'stopped')).toEqual(['start', 'settings', 'delete'])
   })
 
   test('a running workspace: Stop for owner, editor and manage, never for a viewer; Open never for manage', () => {
-    expect(actions('owner', 'running')).toEqual(['open', 'stop', 'delete'])
+    expect(actions('owner', 'running')).toEqual(['open', 'stop', 'settings', 'delete'])
     expect(actions('editor', 'running')).toEqual(['open', 'stop'])
     expect(actions('viewer', 'running')).toEqual(['open'])
-    expect(actions('manage', 'running')).toEqual(['stop', 'delete'])
+    expect(actions('manage', 'running')).toEqual(['stop', 'settings', 'delete'])
   })
 
   test('on its way to running (pending, provisioning, starting) it can be stopped, not started', () => {
     for (const state of ['pending', 'provisioning', 'starting'] as const) {
-      expect(actions('owner', state)).toEqual(['open', 'stop', 'delete'])
-      expect(actions('manage', state)).toEqual(['stop', 'delete'])
+      expect(actions('owner', state)).toEqual(['open', 'stop', 'settings', 'delete'])
+      expect(actions('manage', state)).toEqual(['stop', 'settings', 'delete'])
     }
   })
 
   test('stopping: no Start and no Stop', () => {
-    expect(actions('owner', 'stopping')).toEqual(['open', 'delete'])
+    expect(actions('owner', 'stopping')).toEqual(['open', 'settings', 'delete'])
     expect(actions('editor', 'stopping')).toEqual(['open'])
   })
 
   test('failed: Start (try again) and Delete', () => {
-    expect(actions('owner', 'failed')).toEqual(['open', 'start', 'delete'])
-    expect(actions('manage', 'failed')).toEqual(['start', 'delete'])
+    expect(actions('owner', 'failed')).toEqual(['open', 'start', 'settings', 'delete'])
+    expect(actions('manage', 'failed')).toEqual(['start', 'settings', 'delete'])
     expect(actions('viewer', 'failed')).toEqual(['open', 'start'])
   })
 
   test('a running workspace someone asked to stop shows no Stop', () => {
-    expect(actions('owner', 'running', 'stopped')).toEqual(['open', 'delete'])
+    expect(actions('owner', 'running', 'stopped')).toEqual(['open', 'settings', 'delete'])
   })
 
   test('a stopped or failed workspace someone asked to start shows Stop, no second Start', () => {
-    expect(actions('owner', 'stopped', 'running')).toEqual(['open', 'stop', 'delete'])
-    expect(actions('manage', 'failed', 'running')).toEqual(['stop', 'delete'])
+    expect(actions('owner', 'stopped', 'running')).toEqual(['open', 'stop', 'settings', 'delete'])
+    expect(actions('manage', 'failed', 'running')).toEqual(['stop', 'settings', 'delete'])
   })
 
   test('being deleted or deleted: nothing, for everyone', () => {
@@ -76,7 +76,7 @@ describe('workspaceActions', () => {
   })
 
   test('every access level and state gives a known, ordered subset', () => {
-    const order = ['open', 'start', 'stop', 'delete']
+    const order = ['open', 'start', 'stop', 'settings', 'delete']
     for (const access of WORKSPACE_ACCESS_LEVELS) {
       for (const state of WORKSPACE_STATES) {
         const got = actions(access, state)

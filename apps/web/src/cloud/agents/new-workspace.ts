@@ -19,7 +19,7 @@
  *   `workspace=<the new id>` added, once the workspace's page had them trust the repositories.
  */
 import { browserTimeZone, currentZoneName } from '../../format'
-import { createIdempotencyKey, isTimeZone, WORKSPACE_NAME_MAX, WORKSPACE_REPOSITORIES_MAX, type GitInstallation, type Repository, type Workspace } from '@nexgile/platform-client'
+import { createIdempotencyKey, isTimeZone, WORKSPACE_NAME_MAX, WORKSPACE_REPOSITORIES_MAX, type GitInstallation, type Repository, type ResourceClassName, type Workspace } from '@nexgile/platform-client'
 import { isAzureFullName } from '@nexgile/shared/threads/azure-devops'
 import { codeOf, invalidFields, isHandledBySession, reasonOf, retryAfterOf } from '../../shell/errors'
 import { hostNameKey } from '../../shell/git-host-name'
@@ -203,6 +203,7 @@ export interface CreateValues {
   name: string
   repositories: readonly WorkspaceRepository[]
   timeZone: string
+  size: ResourceClassName
 }
 
 export interface NewWorkspaceFormDeps {
@@ -250,6 +251,7 @@ export class NewWorkspaceForm {
         name: values.name.trim(),
         repositoryIds: values.repositories.slice(0, WORKSPACE_REPOSITORIES_MAX).map(r => r.id),
         timeZone: isTimeZone(values.timeZone) ? values.timeZone : 'UTC',
+        resourceClass: values.size,
       }
       const { workspace } = await this.deps.client.call('workspaces.create', { params: { orgId: this.deps.orgId }, body }, { idempotencyKey: this.key })
       this.key = this.newKey()

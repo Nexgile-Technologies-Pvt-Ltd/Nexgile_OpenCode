@@ -11,8 +11,10 @@
  *   workspace's own secrets (`SecretsPage` with the workspace's scope). A 404 there (the workspace was deleted) closes
  *   the dialog with `cloud.workspace.gone`.
  * - Transfer for an organisation owner or admin, when the workspace's owner left the organisation.
- * - Stop and Delete for the owner and for organisation owners and admins (`manage`), with WEB-04's delete dialog.
- * - Owners and admins also see "Specs agent workspaces" (`kind=specs_agent`, SAG-01's), with Code index, Stop and Delete.
+ * - Settings (name, size, idle time, time zone), Stop and Delete for the owner and for organisation owners and admins
+ *   (`manage`), with the Agents home's dialogs.
+ * - Owners and admins also see "Specs agent workspaces" (`kind=specs_agent`, SAG-01's), with Code index, Settings, Stop
+ *   and Delete.
  * - "Code index" for anyone who sees a workspace that checks out a repository (SAG-07): `CodeIndexDialog`.
  *
  * Names other people chose are React text, never HTML.
@@ -27,6 +29,7 @@ import { agentsProblem } from '../../cloud/agents/agents-errors'
 import { DeleteWorkspaceDialog } from '../../cloud/agents/DeleteWorkspaceDialog'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { isPassingState, shownState, WORKSPACE_STATE_KEYS, workspaceErrorKey, workspaceReasonKey } from '../../cloud/agents/state-labels'
+import { WorkspaceSettingsDialog } from '../../cloud/agents/WorkspaceSettingsDialog'
 import { POLL_FAST_MS, useWorkspaces } from '../../cloud/agents/workspaces-store'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
@@ -69,6 +72,7 @@ type Dialog =
   | { kind: 'access'; ws: Workspace; tab: OwnerTab }
   | { kind: 'transfer'; ws: Workspace }
   | { kind: 'codeIndex'; ws: Workspace }
+  | { kind: 'settings'; ws: Workspace }
   | { kind: 'delete'; ws: Workspace }
 
 const MEMBER_ROLE_KEYS: Record<WorkspaceMemberRole, string> = {
@@ -173,6 +177,24 @@ export default function WorkspacesPage() {
         <CodeIndexDialog
           ws={dialog.open.ws}
           onClose={() => setDialog(null)}
+          onGone={() => {
+            dialog.changes.drop(dialog.open.ws.id)
+            setDialog(null)
+            setProblem({ key: 'cloud.workspace.gone' })
+          }}
+        />
+      )}
+      {dialog?.open.kind === 'settings' && (
+        <WorkspaceSettingsDialog
+          workspace={dialog.open.ws}
+          orgId={org.orgId}
+          orgSlug={org.slug}
+          onClose={() => setDialog(null)}
+          onSaved={(ws, restart) => {
+            dialog.changes.put(ws)
+            setDialog(null)
+            setNotice(restart ? t('cloud.workspace.settings.savedRestart', { name: ws.name }) : t('cloud.workspace.settings.saved', { name: ws.name }))
+          }}
           onGone={() => {
             dialog.changes.drop(dialog.open.ws.id)
             setDialog(null)
@@ -298,6 +320,7 @@ const CONTROL_KEYS: Record<WorkspaceControl, { label: string; of: string }> = {
   secrets: { label: 'web.settings.workspaces.secrets', of: 'web.settings.workspaces.secretsOf' },
   transfer: { label: 'web.settings.workspaces.transfer', of: 'web.settings.workspaces.transferOf' },
   codeIndex: { label: 'specs.codeIndex.control', of: 'specs.codeIndex.controlOf' },
+  settings: { label: 'cloud.agents.action.settings', of: 'web.settings.workspaces.settingsOf' },
   stop: { label: 'cloud.agents.action.stop', of: 'web.settings.workspaces.stopOf' },
   delete: { label: 'cloud.agents.action.delete', of: 'web.settings.workspaces.deleteOf' },
 }
