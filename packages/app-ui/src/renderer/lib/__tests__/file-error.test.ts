@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import { fileErrorText, isConnectionLoss } from '../file-error'
+import { fileErrorText, isConnectionLoss, isNeverSent, wordConnectionLoss } from '../file-error'
 
 setupI18n()
 const say = (message: string) => fileErrorText(i18n.t, new Error(message), '/data/workspace/magma/a.proto')
@@ -21,6 +21,20 @@ describe('fileErrorText: why a file could not be read or written, for people (#1
     }
     // A sign-in that ended, or an app that is too old, is not solved by another try
     for (const code of ['WS_CLOSE_4005', 'WS_CLOSE_4004', 'AUTH_FAILED']) expect(isConnectionLoss(closed(code, 'offline'))).toBe(false)
+  })
+
+  test('what never left is told from what was under way, also after the error got its words', () => {
+    for (const [message, never] of [
+      ['Not connected (channel: sessions:sendMessage)', true], ['WebSocket error during connection setup', true],
+      ['Connection timeout after 10000ms', true], ['Connection lost before handshake', true],
+      ['Connection lost', false], ['Request timeout: sessions:sendMessage (30000ms)', false],
+    ] as const) {
+      const error = new Error(message)
+      expect([message, isNeverSent(error)]).toEqual([message, never])
+      wordConnectionLoss(error, 'The connection was interrupted.')
+      expect([message, isNeverSent(error)]).toEqual([message, never])
+    }
+    expect(isNeverSent(Object.assign(new Error('offline'), { code: 'WS_CLOSE_1006' }))).toBe(true)
   })
 
   test('Node\'s errors, also as Electron wraps them', () => {

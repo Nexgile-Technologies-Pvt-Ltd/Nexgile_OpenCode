@@ -585,6 +585,18 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     onAttachmentsChange(sessionId, attachments)
   }, [sessionId, onAttachmentsChange])
 
+  // The files of a message that did not reach the server: beside those attached meanwhile
+  React.useEffect(() => {
+    const handler = (e: Event) => {
+      const { sessionId: targetId, attachments } = (e as CustomEvent).detail ?? {}
+      if (targetId !== sessionId) return
+      e.preventDefault() // taken
+      handleAttachmentsChange([...attachmentsValue, ...attachments])
+    }
+    window.addEventListener('craft:restore-attachments', handler)
+    return () => window.removeEventListener('craft:restore-attachments', handler)
+  }, [sessionId, attachmentsValue, handleAttachmentsChange])
+
   // Session model change handler - persists per-session model and connection
   const handleModelChange = React.useCallback((model: string, connection?: string) => {
     if (activeWorkspaceId) {

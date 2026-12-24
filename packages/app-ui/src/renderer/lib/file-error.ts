@@ -16,14 +16,25 @@ export function isConnectionLoss(error: unknown): boolean {
 }
 
 /**
+ * Whether what was asked for never left: the connection was not there when it was to be sent. False for a call that was
+ * under way when the connection dropped, which the other side may have taken.
+ */
+export function isNeverSent(error: unknown): boolean {
+  if (!isConnectionLoss(error)) return false
+  const known = error as { connectionLoss?: boolean; neverSent?: boolean }
+  if (known.connectionLoss) return known.neverSent === true
+  const message = ipcErrorMessage(error)
+  return message === 'Connection lost before handshake' || !message.startsWith('Connection lost')
+}
+
+/**
  * Gives a connection's error words for people. Many screens show the message of the error they got under what they
  * could not do, and "WebSocket error during connection setup" tells nobody that trying again is all there is to do.
- * `isConnectionLoss` still knows the error afterwards.
+ * `isConnectionLoss` and `isNeverSent` still know the error afterwards.
  */
 export function wordConnectionLoss(error: unknown, message: string): void {
   if (!(error instanceof Error) || !isConnectionLoss(error)) return
-  error.message = message
-  ;(error as { connectionLoss?: boolean }).connectionLoss = true
+  Object.assign(error, { neverSent: isNeverSent(error), connectionLoss: true, message })
 }
 
 export function fileErrorText(t: TFunction, error: unknown, path: string): string {

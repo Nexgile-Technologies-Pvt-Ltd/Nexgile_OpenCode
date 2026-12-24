@@ -58,7 +58,7 @@ const RPC = /\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/rpc(\?|$)/
  * closes before it opens (what a refused upgrade looks like to a page). `attempts` counts them all.
  */
 async function routeRunnerSockets(page: Page) {
-  const state = { refuse: null as number | null, forwardServerCloses: true, attempts: 0, open: [] as WebSocketRoute[] }
+  const state = { refuse: null as number | null, forwardServerCloses: true, swallow: null as string | null, swallowed: 0, attempts: 0, open: [] as WebSocketRoute[] }
   await page.routeWebSocket(RPC, (ws) => {
     state.attempts++
     if (state.refuse !== null) {
@@ -68,6 +68,10 @@ async function routeRunnerSockets(page: Page) {
     const server = ws.connectToServer()
     server.onClose((code, reason) => {
       if (state.forwardServerCloses) void ws.close({ code, reason })
+    })
+    ws.onMessage((message) => {
+      if (state.swallow !== null && String(message).includes(state.swallow)) state.swallowed++
+      else server.send(message)
     })
     state.open.push(ws)
     ws.onClose(() => {
@@ -81,6 +85,13 @@ async function routeRunnerSockets(page: Page) {
     /** Every later socket closes with `code` before it opens; null forwards again. */
     refuse(code: number | null) {
       state.refuse = code
+    },
+    /** Every later message of the page with `text` in it is lost on its way; null forwards again. */
+    swallow(text: string | null) {
+      state.swallow = text
+    },
+    get swallowed() {
+      return state.swallowed
     },
     /** Whether a close from the gateway reaches the page (false: the test closes the page side itself). */
     forwardServerCloses(forward: boolean) {
@@ -337,7 +348,7 @@ test.describe('offline and other tabs', () => {
     await deleteWorkspaces(org)
   })
 
-  test('offline for 10 s: the reconnecting banner, no attempt while offline, connected within 5 s of coming back', async ({ page, context, org, fakeGithub, fakeModel, consoleGuard }) => {
+  test('offline for 10 s: the banner says so, no attempt while offline, connected within 5 s of coming back', async ({ page, context, org, fakeGithub, fakeModel, consoleGuard }) => {
     // The Agents data the switcher polls, and the bell's unread count, fail while offline. WebKit's words for a request
     // the offline browser fails are "WebKit encountered an internal error"
     consoleGuard.allow(/ERR_INTERNET_DISCONNECTED|Failed to fetch|NetworkError|network|WebKit encountered an internal error/i)
@@ -346,14 +357,16 @@ test.describe('offline and other tabs', () => {
     await context.setOffline(true)
     // A routed socket is not the network's: close it as going offline would
     await sockets.closeOpen(1001, 'offline')
-    await expect(page.getByText('Reconnecting to the cloud workspace', { exact: true })).toBeVisible({ timeout: 10_000 })
+    const banner = page.getByText(en('transport.cloud.offline'), { exact: true })
+    await expect(banner).toBeVisible({ timeout: 10_000 })
     const offlineAt = sockets.attempts
     await holds(() => sockets.attempts, offlineAt, 10_000, 'the connection attempts while offline')
 
     const back = Date.now()
     await context.setOffline(false)
     await expect.poll(() => sockets.attempts, { timeout: 5_000 }).toBeGreaterThan(offlineAt)
-    await expect(page.getByText('Reconnecting to the cloud workspace', { exact: true })).toHaveCount(0, { timeout: 5_000 })
+    await expect(banner).toHaveCount(0, { timeout: 5_000 })
+    await expect(page.getByText(en('transport.cloud.reconnecting'), { exact: true })).toHaveCount(0, { timeout: 5_000 })
     expect(Date.now() - back).toBeLessThan(5_000 + 1_000)
     await expect(projectHeading(page)).toBeVisible()
   })
@@ -698,6 +711,69 @@ test.describe('coming back', () => {
     await expect(replies).toHaveCount(1, { timeout: 60_000 })
     await expect(page.locator('[data-message-id]').filter({ hasText: reply })).toHaveCount(1)
     await expect(questions).toHaveCount(1)
+  })
+
+  test('a message that does not reach the workspace is back in the box, with its file: sent while there is no connection, and lost on its way', async ({ page, org, fakeGithub, scriptedModel, consoleGuard }) => {
+    test.setTimeout(300_000)
+    consoleGuard.allow(/Failed to send message/)
+    // What the page was still loading when the connection went: each says so once, and is asked again after the reconnect
+    consoleGuard.allow(/The connection to the workspace was interrupted/)
+    const model = await scriptedModel(body => (askedBy(body) === 'chat' && hasTools(body) ? { content: `Read: ${lastUserText(body).includes('two trains') ? 'the note' : 'the question'}.` } : undefined))
+    const sockets = await routeRunnerSockets(page)
+    await createReadyWorkspace(page, org, { fakeGithub, model })
+    await page.getByTestId('project-threads-button').click()
+    await page.getByTestId('threads-panel-new-chat').click()
+    const composer = page.locator('[contenteditable="true"]').first()
+    const send = page.getByRole('button', { name: en('shortcuts.sendMessage') })
+    const sent = page.getByTestId('user-message-time')
+    const notSent = page.getByText(en('chat.messageNotSent_one'), { exact: true })
+    const connected = () => expect(transportBanner(page)).toHaveCount(0, { timeout: 60_000 })
+
+    // The chat is there before the connection goes
+    await expect(page).toHaveURL(/session/, { timeout: 30_000 })
+    await expect(page.locator('input[type="file"]').first()).toBeAttached({ timeout: 30_000 })
+
+    // No connection: nothing leaves the page
+    sockets.refuse(4108)
+    await sockets.closeOpen(4108, 'gateway_restarting')
+    await expect(transportBanner(page)).toBeVisible({ timeout: 15_000 })
+    await page.locator('input[type="file"]').first().setInputFiles({ name: 'platform-note.txt', mimeType: 'text/plain', buffer: Buffer.from('two trains on platform 4') })
+    await composer.click()
+    await page.keyboard.type('What does the note say?')
+    await send.click()
+    await expect(notSent).toBeVisible()
+    await expect(composer).toContainText('What does the note say?')
+    await expect(page.getByText('platform-note.txt')).toHaveCount(1)
+    await expect(sent).toHaveCount(0)
+    sockets.refuse(null)
+    await connected()
+    await expect(composer).toContainText('What does the note say?')
+    await send.click()
+    await expect(page.getByText(/^Read: /)).toHaveCount(1, { timeout: 60_000 })
+    await expect(sent).toHaveCount(1)
+    await expect(page.getByText('platform-note.txt', { exact: true })).toHaveCount(1)
+    expect(model.requests.some(r => askedBy(r.body) === 'chat' && lastUserText(r.body).includes('platform-note.txt'))).toBe(true)
+
+    // Lost on its way: only the chat as the workspace has it tells, after the reconnect
+    const second = 'And on Sunday, with the replacement bus?'
+    sockets.swallow(second)
+    await composer.click()
+    await page.keyboard.type(second)
+    await send.click()
+    await expect.poll(() => sockets.swallowed).toBe(1)
+    sockets.refuse(4108)
+    await sockets.closeOpen(4108, 'gateway_restarting')
+    await expect(transportBanner(page)).toBeVisible({ timeout: 15_000 })
+    sockets.swallow(null)
+    sockets.refuse(null)
+    await connected()
+    await expect(composer).toContainText(second, { timeout: 30_000 })
+    await expect(sent).toHaveCount(1)
+    await send.click()
+    await expect(page.getByText(/^Read: /)).toHaveCount(2, { timeout: 60_000 })
+    await expect(sent).toHaveCount(2)
+    await page.reload()
+    await expect(sent).toHaveCount(2, { timeout: 60_000 })
   })
 
   test('a reload while the coordinator answers: still working after it, the project claimed again, and the answer once', async ({ page, org, fakeGithub, scriptedModel }) => {

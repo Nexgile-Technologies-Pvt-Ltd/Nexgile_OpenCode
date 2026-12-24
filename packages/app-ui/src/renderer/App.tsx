@@ -18,7 +18,8 @@ import { ReauthScreen } from '@/components/onboarding/ReauthScreen'
 import { ResetConfirmationDialog } from '@/components/ResetConfirmationDialog'
 import { SplashScreen } from '@/components/SplashScreen'
 import { TooltipProvider } from '@nexgile/ui'
-import { fileErrorText } from '@/lib/file-error'
+import { undelivered, type FailedSend } from '@/lib/failed-sends'
+import { fileErrorText, isConnectionLoss, isNeverSent } from '@/lib/file-error'
 import { FocusProvider } from '@/context/FocusContext'
 import { ModalProvider } from '@/context/ModalContext'
 import { ExtensionPrompts } from '@/components/extensions/ExtensionPrompts'
@@ -440,6 +441,10 @@ export default function App() {
   const sendQueuedMessageRef = useRef<((sessionId: string, message: QueuedMessage) => Promise<void> | void) | null>(null)
   // Set by the session events effect: puts text back into a chat's message box (a send the cloud refused, WEB-05)
   const restoreInputRef = useRef<((sessionId: string, text: string) => void) | null>(null)
+  // Set below, once the attachments of a draft can be kept: puts a message back that did not reach the server
+  const takeBackSendsRef = useRef<((sessionId: string, sends: FailedSend[]) => void) | null>(null)
+  // Sends that were under way when the connection dropped, by chat: the next copy from the server tells which arrived
+  const failedSendsRef = useRef<Map<string, FailedSend[]>>(new Map())
   // Credential requests per session (queue to handle multiple concurrent requests)
   const [pendingCredentials, setPendingCredentials] = useState<Map<string, CredentialRequest[]>>(new Map())
   // Draft composer state per session (text + attachment refs), preserved across mode
@@ -589,6 +594,12 @@ export default function App() {
       replaceLoadedSession(nextSession)
       syncSessionOptionsFromSession(nextSession)
       void reconcilePermissionModeState(sessionId)
+      const failedSends = failedSendsRef.current.get(sessionId)
+      if (failedSends && !preservedStaleMessages) {
+        failedSendsRef.current.delete(sessionId)
+        const lost = undelivered(failedSends, prevSession?.messages ?? [], fresh.messages)
+        if (lost.length > 0) takeBackSendsRef.current?.(sessionId, lost)
+      }
       return preservedStaleMessages ? 'preserved_stale_messages' : 'refreshed'
     } catch (err) {
       console.error(`[App] Failed to refresh session ${sessionId}:`, err)
@@ -1502,6 +1513,9 @@ export default function App() {
     // A reply the box handed over (taken before any await, so no other send can carry it)
     const replyTo = sendOptions?.replyTo ?? takeOutgoingReply(sessionId)
     let optimisticId: string | null = null
+    // What was handed to the connection; before that, nothing of the message can have left
+    let handedOver: string | null = null
+    let wasProcessing = false
     try {
       // Step 0: Attach chat context — editor selections added with Cmd/Ctrl+L and `#code`,
       // `#current`… tokens — as collapsed `<context>` blocks at the end of the message.
@@ -1519,6 +1533,7 @@ export default function App() {
       // returns status 'accepted', not 'queued').
       const sessionBeforeSend = store.get(sessionAtomFamily(sessionId))
       const sendingMidStream = sessionBeforeSend?.isProcessing === true
+      wasProcessing = sendingMidStream
       // Spec agent: the first message is the spec request; it carries the Feature / Bug choice
       // made in the composer's agent picker (the server creates the spec folder of that type)
       const specType = sessionBeforeSend?.agentId === SPEC_AGENT_ID && !sessionBeforeSend.messages.some(m => m.role === 'user')
@@ -1535,6 +1550,10 @@ export default function App() {
         const storeResults = await Promise.allSettled(
           attachments.map(a => window.electronAPI.storeAttachment(sessionId, a))
         )
+
+        // No connection: the message goes back into the box with its files, instead of on without them
+        const noConnection = storeResults.find(result => result.status === 'rejected' && isConnectionLoss(result.reason))
+        if (noConnection) throw (noConnection as PromiseRejectedResult).reason
 
         // Filter successful stores, warn about failures
         storedAttachments = []
@@ -1668,6 +1687,7 @@ export default function App() {
 
       // Step 6: Send to Claude with processed attachments + stored attachments for persistence
       const openArtifact = lookingAtArtifact(store.get(artifactPanelBySessionAtom)[sessionId])
+      handedOver = message
       await window.electronAPI.sendMessage(sessionId, message, processedAttachments, storedAttachments, {
         skillSlugs,
         badges: badges.length > 0 ? badges : undefined,
@@ -1689,6 +1709,15 @@ export default function App() {
         return
       }
       console.error('Failed to send message:', error)
+      if (isConnectionLoss(error)) {
+        const send: FailedSend = { messageId: optimisticId ?? '', content: handedOver ?? rawMessage, text: rawMessage, attachments, replyTo }
+        if (handedOver === null || isNeverSent(error)) {
+          updateSessionById(sessionId, (s) => ({ isProcessing: wasProcessing, messages: s.messages.filter(m => m.id !== optimisticId) }))
+          takeBackSendsRef.current?.(sessionId, [send])
+          return
+        }
+        failedSendsRef.current.set(sessionId, [...(failedSendsRef.current.get(sessionId) ?? []), send])
+      }
       updateSessionById(sessionId, (s) => ({
         isProcessing: false,
         messages: [
@@ -1869,6 +1898,20 @@ export default function App() {
     }
     schedulePersistDraft(sessionId)
   }, [schedulePersistDraft])
+
+  // Messages that did not reach the server: back into the box with their files and the message they answer
+  takeBackSendsRef.current = (sessionId: string, sends: FailedSend[]) => {
+    const files = sends.flatMap(send => send.attachments ?? [])
+    if (files.length > 0) {
+      // The chat on the screen adds them to its box and keeps them; another chat's draft is written here
+      const event = new CustomEvent('craft:restore-attachments', { detail: { sessionId, attachments: files }, cancelable: true })
+      if (window.dispatchEvent(event)) handleAttachmentsChange(sessionId, files)
+    }
+    for (const send of sends) restoreInputRef.current?.(sessionId, send.text)
+    const replyTo = sends.at(-1)?.replyTo
+    if (replyTo && !store.get(replyDraftsAtom)[sessionId]) store.set(replyDraftsAtom, drafts => withReplyDraft(drafts, sessionId, replyTo))
+    toast.error(t('chat.messageNotSent', { count: sends.length }), { description: t('chat.messageNotSentDescription') })
+  }
 
   // Open new chat - creates session and selects it
   // Used by components via AppShellContext and for programmatic navigation
