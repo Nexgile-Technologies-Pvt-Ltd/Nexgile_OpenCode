@@ -500,10 +500,10 @@ accepts.
   writes 12 rules with the lines of each row, and a run that sums it up is told; `brownfield-figures` (`figures-demo`) has a
   monthly figure that passes a load, a view and a report, and a run writes a rule in each of the three; `brownfield-exports`
   (`exports-demo`) has the rules of a made-up company in exports of ServiceNow, Power Platform and SAP, and a run writes the three of
-  the update set with their ids and its day, takes no rule from a layout or a translation, and names nobody. Another, `brownfield-payroll` (`payroll-demo`), has a real code graph built of its files: a run asks it about each table of its
-  monthly figure that passes a load, a view and a report, and a run writes a rule in each of the three. `brownfield-laden`
+  the update set with their ids and its day, takes no rule from a layout or a translation, and names nobody. `brownfield-laden`
   (`laden-demo`) and `brownfield-shop-ja` (`shop-ja-demo`) are the shop with German names and with Japanese comments, and one
-  list of rules measures the runs on all three ([Code in another language](#code-in-another-language)). A fifth, `brownfield-payroll` (`payroll-demo`), has a real code graph built of its files: a run asks it about each table of its
+  list of rules measures the runs on all three ([Code in another language](#code-in-another-language)). One more,
+  `brownfield-payroll` (`payroll-demo`), has a real code graph built of its files: a run asks it about each table of its
   features and names `HRFEED`, a COBOL program of another folder that writes `employees` past the package's limit; a run
   without the graph does not find it, and the check says so. A made-up shop
   (`apps/platform-api/test/skill-harness/tests-as-evidence.ts`, DBR-7) has a limit that only a test says, a skipped test and a test that
