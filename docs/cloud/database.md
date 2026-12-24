@@ -1828,7 +1828,8 @@ connection. PostgreSQL's `max_connections` must cover every instance, the migrat
   TEST_DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres bun run test:platform
   bun run test:platform migrate        # only files whose path contains "migrate"
   bun run test:platform --shard=1/4    # every fourth file, to divide them over four machines
-  bun run test:platform --jobs=3       # three files at a time; a test that measures a time can fail then
+  bun run test:platform --jobs=2       # two files at a time; a test that measures a time can fail then. A file opens about
+                                       # 25 connections and the running local stack 27, of the 100 that PostgreSQL allows
   bun packages/db/src/testing.ts --drop-all   # drop every nexgile_test_* database afterwards (development and test only)
   ```
 

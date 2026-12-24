@@ -5,8 +5,9 @@
  *   TEST_DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres bun run test:platform
  *   bun scripts/run-platform-integration-tests.ts --list      print the files it would run
  *   bun scripts/run-platform-integration-tests.ts <filter>    only files whose path contains <filter>
- *   ... --jobs=3       three files at a time (one without it), quicker on a machine of your own; a file's output is
- *                      printed once it is done, and a test that measures a time can fail beside others
+ *   ... --jobs=2       two files at a time (one without it), quicker on a machine of your own; a file's output is
+ *                      printed once it is done. A test that measures a time can fail beside others, and more than two
+ *                      need more connections than the local stack's PostgreSQL allows (docs/cloud/database.md)
  *   ... --shard=1/4    every fourth file, from the first, to divide the files over four machines
  *
  * Each file runs as `bun test ./<file>` (the leading `./` is needed: on Bun 1.3.10 a bare path is read as a name
