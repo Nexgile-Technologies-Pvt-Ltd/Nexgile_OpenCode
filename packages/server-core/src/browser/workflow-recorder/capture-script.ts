@@ -143,7 +143,12 @@ export function buildCaptureScript(signal: string): string {
     if (el && el.tagName && (isTextField(el) || el.isContentEditable)) editing.add(el)
   }, true)
 
+  // Enter in a form's field also clicks the form's button, and Enter on a button clicks it: the browser
+  // makes that click itself (no mouse press: detail 0). Enter is the step, or a replay sends the form twice.
+  let enterDown = false
+
   document.addEventListener('click', (event) => {
+    if (enterDown && event.detail === 0) return
     const start = origin(event)
     if (!start || !start.closest) return
     let el = start.closest(CLICKABLE)
@@ -181,12 +186,17 @@ export function buildCaptureScript(signal: string): string {
     if (el && el.isContentEditable) reportField(el)
   }, true)
 
+  document.addEventListener('keyup', () => { enterDown = false }, true)
+  document.addEventListener('pointerdown', () => { enterDown = false }, true)
+
   document.addEventListener('keydown', (event) => {
+    enterDown = false
     if (event.key !== 'Enter' || event.isComposing || event.shiftKey) return
     const el = origin(event)
     if (!el || !el.tagName || el.tagName === 'TEXTAREA' || el.isContentEditable) return
     flushFields(el)
     if (isTextField(el)) reportField(el)
+    enterDown = true
     send({ type: 'key', key: 'Enter', target: el === document.body ? undefined : target(el) })
   }, true)
 })()`
