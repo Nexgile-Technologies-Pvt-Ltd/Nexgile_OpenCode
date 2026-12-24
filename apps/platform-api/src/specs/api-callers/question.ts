@@ -64,6 +64,7 @@ export function questionOf(name: string, surfaces: Pick<ApiSurfaces, 'now' | 'be
         method: r.method as ApiCallsRequest['routes'][number]['method'],
         path: r.path,
         operationId: r.operationId === null ? null : (line(r.operationId, API_CALLS_LIMITS.nameChars)[0] ?? null),
+        ...(r.numbers ? { numbers: r.numbers.flatMap((n) => line(n, API_CALLS_LIMITS.nameChars)).slice(0, API_CALLS_LIMITS.numbers) } : {}),
       })),
       fields: unique(there.flatMap((s) => s.fields), API_CALLS_LIMITS.fields),
     },

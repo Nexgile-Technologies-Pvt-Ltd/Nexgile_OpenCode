@@ -8,7 +8,7 @@ import { UNKNOWN } from './routes.ts'
 import type { Settings } from './settings.ts'
 
 /** A piece of an address: words, a name to look up, the key of a setting, the nth value of a format, or nothing known. */
-export type Piece = { text: string; style?: 'colon' | 'angle' } | { name: string; isCall?: true; /** What the call is given, where it may give that back. */ given?: Piece[] } | { key: string; /** What the code itself takes where the setting is not set. */ given?: Piece[] } | { index: number | null } | null
+export type Piece = { text: string; style?: 'colon' | 'angle' } | { name: string; isCall?: true; /** What the call is given, where it may give that back. */ given?: Piece[]; /** What a function of the program is given, for its parameters. */ args?: Piece[][] } | { key: string; /** What the code itself takes where the setting is not set. */ given?: Piece[] } | { index: number | null } | null
 
 export interface Definition {
   name: string
@@ -20,6 +20,8 @@ export interface Definition {
   pieces: Piece[]
   /** The name is a function that gives this back. */
   isFunction: boolean
+  /** Its parameters in their order. */
+  readonly parameters?: readonly string[]
 }
 
 /** What tells a definition from another one, however it was read. */
@@ -160,11 +162,11 @@ export class Expressions {
       if (PASS_THROUGH.test(name) && args.length > 0) {
         // new URL('/orders', base)
         const isOnBase = /(?:^|\.)(?:URL|urljoin)$/.test(name) && args.length > 1
-        return this.after(isOnBase ? [...args[1]!, { text: '/' }, ...args[0]!] : name.includes('.') ? args[0]! : [{ name, isCall: true, given: args[0]! }], next, depth)
+        return this.after(isOnBase ? [...args[1]!, { text: '/' }, ...args[0]!] : name.includes('.') ? args[0]! : [{ name, isCall: true, given: args[0]!, args }], next, depth)
       }
       if (FILE_JOIN.test(name) && !startsAtAddress(args[0] ?? [])) return this.after([null], next, depth)
-      if (/(?:^|\.)(?:urljoin|joinPaths|path\.join|posixpath\.join|urlJoin|JoinPath|join|Combine)$/.test(name) && args.length > 1) return this.after(args.flatMap((a, n) => (n === 0 ? a : [{ text: '/' }, ...a])), next, depth)
-      return this.after([{ name, isCall: true }], next, depth)
+      if (/(?:^|\.)(?:urljoin|joinPaths|path\.join|posixpath\.join|urlJoin|JoinPath|join|Combine|(?:[cC]ombine|[jJ]oin)(?:Ur[il]|URL)s?|(?:[uU]r[il]|URL)Combine)$/.test(name) && args.length > 1) return this.after(args.flatMap((a, n) => (n === 0 ? a : [{ text: '/' }, ...a])), next, depth)
+      return this.after([args.length > 0 ? { name, isCall: true, args } : { name, isCall: true }], next, depth)
     }
     if (isSign(t, '[')) {
       const inner = this.tokens[at + 1]
@@ -207,6 +209,8 @@ export class Expressions {
       if (typeof p === 'string') return [{ text: p }]
       if ('index' in p) return [{ index: p.index }]
       if (p.style === 'colon' || p.style === 'angle') return [{ text: UNKNOWN, style: p.style }]
+      // `/api/{*rest}`, `/api/{**rest}`: whatever follows, which names no route
+      if (p.style === 'braces' && p.code.startsWith('*')) return [{ text: '**' }]
       if (p.style === 'braces' && !FILLS_BRACES.has(this.syntax.language)) return [null]
       // `${orders.url}` in Java, `${orders.url:http://localhost}`, `${ORDERS_URL}`: the key of a setting
       const key = /^([A-Za-z][\w.-]*)(?::(?!:)-?(.*))?$/.exec(p.code)
@@ -245,27 +249,37 @@ export interface Names {
   file: string
   /** The one value a name has where the code is, or in `within`, the definition that has the name in it; null when it has none, or several. */
   definitionOf(name: string, within: Definition | null): Definition | null
+  /** Names that are still followed for this address; `resolve` starts it. */
+  left?: { names: number }
 }
 
 const MAX_STEPS = 6
+/** So many names are followed for one address: `a = b + b + …`, `b = c + c + …` would be billions. */
+const MAX_NAMES = 2_000
 /** Longer addresses are compared by their first pieces. */
 const MAX_PIECES = 60
 
-/** The address as far as it is known, each unknown value as one `UNKNOWN`. */
-export function resolve(pieces: readonly Piece[], names: Names, within: Definition | null = null, seen: ReadonlySet<string> = new Set()): Resolved {
+/** The address as far as it is known, each unknown value as one `UNKNOWN`. `given`: what the function around it was called with. */
+export function resolve(pieces: readonly Piece[], names: Names, within: Definition | null = null, seen: ReadonlySet<string> = new Set(), given: (parameter: string) => Resolved | null = () => null): Resolved {
+  const left = (names.left ??= { names: MAX_NAMES })
   const out: Resolved = { text: '', isPattern: false, through: [], definitions: [] }
   const find = (key: string) => names.settings.find(key, within?.file ?? names.file)
-  const setting = (key: string, given?: readonly Piece[]): boolean => {
+  const add = (got: Resolved): void => {
+    // `let id = ''`, filled in later: a value stands there, not nothing
+    out.text += got.text === '' && out.text.endsWith('/') ? UNKNOWN : got.text
+    out.isPattern ||= got.isPattern
+    out.through.push(...got.through)
+    out.definitions.push(...got.definitions)
+  }
+  const setting = (key: string, instead?: readonly Piece[]): boolean => {
     const found = find(key)
     // `process.env.BILL_PATH || '/bills'`: one that is only spelled alike, `bill.path` of another service, says less than the code itself
-    if (given && found?.key !== key) {
-      const own = resolve(given, names, within, seen)
+    if (instead && found?.key !== key) {
+      const own = resolve(instead, names, within, seen, given)
       // a server alone names no route
       if (/[^/]/.test(own.text.replace(/^[a-z][\w+.-]*:\/\/[^/]*/i, '')) && own.text.includes('/')) {
-        out.text += own.text
-        out.isPattern ||= own.isPattern
-        out.through.push({ key, file: within?.file ?? null, line: within?.line ?? null }, ...own.through)
-        out.definitions.push(...own.definitions)
+        out.through.push({ key, file: within?.file ?? null, line: within?.line ?? null })
+        add(own)
         return true
       }
     }
@@ -284,14 +298,30 @@ export function resolve(pieces: readonly Piece[], names: Names, within: Definiti
       if (!setting(p.key, p.given)) out.text += UNKNOWN
     } else if (p.name.includes('.') && names.settings.has(p.name)) setting(p.name)
     else {
+      if (--left.names < 0) {
+        out.text += UNKNOWN
+        continue
+      }
+      const argument = p.isCall ? null : given(p.name)
+      if (argument) {
+        add(argument)
+        continue
+      }
       const definition = seen.size < MAX_STEPS ? names.definitionOf(p.name, within) : null
       const isOwn = definition !== null && definition.isFunction === (p.isCall ?? false) && !seen.has(`${definition.file}:${definition.at}`)
       if (isOwn || p.given) {
-        const got = isOwn ? resolve(definition.pieces, names, definition, new Set([...seen, `${definition.file}:${definition.at}`])) : resolve(p.given!, names, within, seen)
-        out.text += got.text
-        out.isPattern ||= got.isPattern
-        out.through.push(...got.through)
-        out.definitions.push(...(isOwn ? [definition] : []), ...got.definitions)
+        if (!isOwn) add(resolve(p.given!, names, within, seen, given))
+        else {
+          const { args } = p
+          // `itemsUrl(base)` for `itemsUrl(start) { … return start + "/items" }`: what the call has is the start, read where the call is
+          const parameters = args ? (definition.parameters ?? []) : []
+          const argument = (name: string): Resolved | null => {
+            const value = args?.[parameters.indexOf(name)]
+            return value ? resolve(value, names, within, seen, given) : null
+          }
+          out.definitions.push(definition)
+          add(resolve(definition.pieces, names, definition, new Set([...seen, `${definition.file}:${definition.at}`]), argument))
+        }
         continue
       }
       // settings.orders_url, options.OrdersUrl, props.getOrdersUrl: a setting by the name of its member

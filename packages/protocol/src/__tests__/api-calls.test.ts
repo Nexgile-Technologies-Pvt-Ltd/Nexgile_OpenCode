@@ -17,6 +17,9 @@ describe('codebaseIndex:apiCalls', () => {
       routes: [{ method: 'get', path: '/orders', operationId: null }],
     } as never)
     expect(checkApiCallsRequest(REQUEST, REPOSITORIES)).toStrictEqual(REQUEST as never)
+    // which of its parameters are numbers
+    const numbered = { ...REQUEST, routes: [{ method: 'get', path: '/orders/{id}', operationId: null, numbers: ['id'] }] }
+    expect(checkApiCallsRequest(numbered, REPOSITORIES)).toStrictEqual(numbered as never)
   })
 
   test.each([
@@ -24,6 +27,8 @@ describe('codebaseIndex:apiCalls', () => {
     ['no list of routes', { routes: undefined }, 'invalid_argument'],
     ['a method that is none', { routes: [{ method: 'connect', path: '/orders' }] }, 'invalid_argument'],
     ['a path without a slash', { routes: [{ method: 'get', path: 'orders' }] }, 'invalid_argument'],
+    ['a parameter that is no name', { routes: [{ method: 'get', path: '/orders/{id}', numbers: [1] }] }, 'invalid_argument'],
+    ['too many parameters', { routes: [{ method: 'get', path: '/orders/{id}', numbers: Array.from({ length: API_CALLS_LIMITS.numbers + 1 }, () => 'id') }] }, 'invalid_argument'],
     ['a path of two lines', { routes: [{ method: 'get', path: '/orders\n/x' }] }, 'invalid_argument'],
     ['a field that is too long', { fields: ['x'.repeat(API_CALLS_LIMITS.fieldChars + 1)] }, 'invalid_argument'],
     ['a field that is no text', { fields: [7] }, 'invalid_argument'],

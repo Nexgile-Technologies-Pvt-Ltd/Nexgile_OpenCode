@@ -22,6 +22,8 @@ export interface SurfaceRoute {
   deprecated: boolean;
   /** Places in the surface's `fields`: what the route takes and answers. Null where that is not known. */
   fields: number[] | null;
+  /** The parameters of its path that take only numbers, where there are any: a word in their place is another route. */
+  numbers?: string[];
 }
 
 export interface ApiSurface {
@@ -79,6 +81,27 @@ function fieldsOfRoute(resolver: ContractResolver, parts: readonly Json[], from:
   return into;
 }
 
+const NUMBER_TYPES: ReadonlySet<string> = new Set(['integer', 'number']);
+
+/** The parameters of a route's path that take only numbers. OpenAPI 3.1 can say `["integer", "string"]` with a pattern of digits. */
+function numbersOf(resolver: ContractResolver, lists: readonly (Json | undefined)[], from: string): string[] {
+  const out = new Map<string, boolean>();
+  for (const list of lists) {
+    for (const one of listOf(list) ?? []) {
+      const found = resolver.resolve(one, from);
+      const parameter = found.ok ? objectOf(found.value) : null;
+      const name = textOf(field(parameter, 'name'));
+      if (!found.ok || name === null || textOf(field(parameter, 'in')) !== 'path') continue;
+      const type = resolver.resolve(field(parameter, 'schema') ?? parameter, found.path);
+      const schema = type.ok ? objectOf(type.value) : null;
+      const written = field(schema, 'type');
+      const types = (listOf(written) ?? [written]).flatMap((t) => textOf(t) ?? []);
+      out.set(name, types.some((t) => NUMBER_TYPES.has(t)) && (!types.includes('string') || textOf(field(schema, 'pattern')) !== null));
+    }
+  }
+  return [...out].flatMap(([name, isNumber]) => (isNumber ? [name] : []));
+}
+
 /** The surface of the description at `path`; null when it cannot be read. */
 export function apiSurface(path: string, text: string, others: ContractTexts = new Map()): ApiSurface | null {
   const source = readContract(text);
@@ -105,7 +128,9 @@ export function apiSurface(path: string, text: string, others: ContractTexts = n
         const operation = objectOf(field(item, method));
         if (!operation) continue;
         const name = method.toUpperCase();
-        add({ id: `${name} ${at}`, key: `${name} ${pathTemplate(at)}`, method, path: at, operationId: textOf(field(operation, 'operationId')), deprecated: field(operation, 'deprecated') === true }, [operation, field(item, 'parameters') ?? null], found!.path);
+        // what the operation says of a parameter counts before what its path says
+        const numbers = at.includes('{') ? numbersOf(resolver, [field(item, 'parameters'), field(operation, 'parameters')], found!.path) : [];
+        add({ id: `${name} ${at}`, key: `${name} ${pathTemplate(at)}`, method, path: at, operationId: textOf(field(operation, 'operationId')), deprecated: field(operation, 'deprecated') === true, ...(numbers.length > 0 ? { numbers } : {}) }, [operation, field(item, 'parameters') ?? null], found!.path);
       }
     }
   } else for (const one of asyncOperations(resolver)) add({ id: one.label, key: pathTemplate(one.label), method: null, path: one.address, operationId: null, deprecated: false });

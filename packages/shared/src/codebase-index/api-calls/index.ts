@@ -144,9 +144,9 @@ function operationsOf(api: ApiDescription): Map<string, number> {
 /** The most of a route's path that is written without a value in it: `api/v1/orders` of `/api/v1/orders/{id}/lines`. */
 const longestRun = (path: string): string => path.split(/\/?\{[^{}]*\}\/?/).map(run => run.replace(/^\/|\/$/g, '')).reduce((a, b) => (b.length > a.length ? b : a), '')
 
-const alternatives = (words: Iterable<string>, before = '', after = ''): RegExp | null => {
+const alternatives = (words: Iterable<string>, before = '', after = '', flags = ''): RegExp | null => {
   const list = [...new Set(words)].filter(w => w.length > 0).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  return list.length > 0 ? new RegExp(`${before}(?:${list.join('|')})${after}`) : null
+  return list.length > 0 ? new RegExp(`${before}(?:${list.join('|')})${after}`, flags) : null
 }
 
 /** A name as its fields, getters and columns have it: `getTotalAmount`, `total_amount`, `totalAmount`. */
@@ -165,7 +165,7 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
   const isLate = () => (isCut ||= source.isLate?.() ?? false)
 
   // a word of a route as a part of an address: `/orders/`, `"orders"`, never the word in a sentence
-  const hasRoute = alternatives(routes.needles, '[/"\'`]', '(?=[/"\'`?#\\s{}$%:<\\\\]|$)')
+  const hasRoute = alternatives(routes.needles, '[/"\'`}]', '(?=[/"\'`?#\\s{}$%:<\\\\]|$)', 'i')
   const hasOperation = operations.size > 0 ? new RegExp(`(?:[.]|->|::)(?:${[...operations.keys()].map(k => [...k].join('_?')).join('|')})(?:Async|WithHttpInfo|WithResponse|Raw|_with_http_info|_async)?(?:<[^>\\n]*>)?\\s*(?:[(,;)\\]}]|$)`, 'im') : null
   const candidates = new Set<string>()
   /** What the generated clients of the repository say of an operation's name (#1303). */
@@ -317,15 +317,19 @@ function spellings(key: string): string[] {
   return [key, words.join('_').toUpperCase(), camel(words), ...(last.length > 6 ? [last, camel(last.split(/[-_]/).filter(Boolean))] : [])]
 }
 
+/** `(id: string, all = false) => `, `id => `. */
+const parametersOf = (head: string): string[] => head.replace(/^async\s+/, '').replace(/^\(([^()]*)\).*$|\s*=>.*$/s, '$1').split(',').map(p => /^\s*([\w$]*)/.exec(p)![1]!)
+
 function* definitionsIn(file: string, text: string): Generator<Definition> {
   const lines = new Lines(text)
   for (const m of text.matchAll(DEFINES)) {
     const value = m[2]!
-    const arrow = ARROW.exec(value)?.[0].length ?? 0
+    const head = ARROW.exec(value)?.[0] ?? ''
+    const arrow = head.length
     const { pieces } = expressionsOf(value.slice(arrow), file).value(0)
     if (pieces.length === 0 || pieces.every(p => p === null)) continue
     const at = m.index + m[0].indexOf(m[1]!)
-    yield { name: m[1]!, file, at, end: at + m[0].length, line: lines.at(at), pieces, isFunction: arrow > 0 }
+    yield { name: m[1]!, file, at, end: at + m[0].length, line: lines.at(at), pieces, isFunction: arrow > 0, parameters: arrow > 0 ? parametersOf(head) : [] }
   }
 }
 

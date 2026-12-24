@@ -12,6 +12,8 @@ export interface ApiRoute {
   method: string
   path: string
   operationId: string | null
+  /** The parameters of its path that take only numbers: `id` of `/items/{id}`. */
+  numbers?: readonly string[]
 }
 
 export interface ApiDescription {
@@ -55,6 +57,8 @@ interface PreparedRoute {
   index: number
   /** null: a parameter. */
   segments: Array<string | null>
+  /** The places in `segments` that take only a number. */
+  numbers: ReadonlySet<number>
   words: number
   /** Segments at its start that an address can leave to who calls it. */
   lead: number
@@ -119,6 +123,9 @@ function decoded(segment: string): string {
 /** A value written in the address where the route has a parameter: a number, an id, a short code. */
 const isValue = (segment: string): boolean => /\d/.test(segment) || segment.length <= 2 || segment.startsWith('{') || segment.startsWith('@')
 
+/** A word where the route takes a number: `/items/search` is not `/items/{id}` when `id` is one. */
+const isWord = (segment: string): boolean => !/\d/.test(segment) && !/^[{@]/.test(segment)
+
 export interface RouteMatch {
   route: number
   /** The address says all that the route's path says, and nothing speaks against it. */
@@ -136,14 +143,16 @@ export class Routes {
 
   constructor(private readonly api: ApiDescription) {
     this.prepared = api.routes.map((route, index) => {
-      const segments = route.path.replace(/[?#].*$/, '').split('/').filter(Boolean).map(s => (/\{[^{}]*\}/.test(s) ? null : s))
+      const written = route.path.replace(/[?#].*$/, '').split('/').filter(Boolean)
+      const segments = written.map(s => (/\{[^{}]*\}/.test(s) ? null : s))
+      const numbers = new Set(written.flatMap((s, i) => (route.numbers?.some(name => s === `{${name}}`) ? [i] : [])))
       const rest = segments.findIndex(s => s === null || !LEAD.test(s))
-      return { route, index, segments, words: segments.filter(s => s !== null).length, lead: Math.max(rest, 0) }
+      return { route, index, segments, numbers, words: segments.filter(s => s !== null).length, lead: Math.max(rest, 0) }
     })
     // a route of values only (`/{id}`) cannot be told from any other address
     for (const p of this.prepared) {
       if (p.words === 0) continue
-      const last = p.segments.at(-1) ?? UNKNOWN
+      const last = p.segments.at(-1)?.toLowerCase() ?? UNKNOWN
       this.byLast.set(last, [...(this.byLast.get(last) ?? []), p])
     }
     for (const server of api.servers) {
@@ -179,7 +188,7 @@ export class Routes {
     const { segments } = address
     const last = segments.at(-1)
     if (last === undefined) return []
-    const near = last === null ? this.prepared.filter(p => p.words > 0) : [...(this.byLast.get(last) ?? []), ...(this.byLast.get(UNKNOWN) ?? [])]
+    const near = last === null ? this.prepared.filter(p => p.words > 0) : [...(this.byLast.get(last.toLowerCase()) ?? []), ...(this.byLast.get(UNKNOWN) ?? [])]
     let best: Array<{ p: PreparedRoute; isWhole: boolean; isOwn: boolean; score: number }> = []
     // `call('/orders/1')`: the function that is called can add the host and `/api/2`, and only a guess is made of it
     const hasOpenStart = address.isRooted && (address.host === null || address.isOpen)
@@ -191,15 +200,21 @@ export class Routes {
       let same = 0
       let open = 0
       let odd = 0
+      // `/catalogBrands` for `/catalogbrands`: some servers take both, others do not
+      let bent = 0
+      const skipped = p.segments.length - wanted.length
       const fits = wanted.every((want, i) => {
         const has = segments[before + i]!
         if (want === null) {
+          if (has !== null && p.numbers.has(skipped + i) && isWord(has)) return false
           if (has !== null && !isValue(has)) odd++
           return true
         }
         if (has === null) open++
-        else if (has === want) same++
-        else return false
+        else if (has.toLowerCase() === want.toLowerCase()) {
+          same++
+          if (has !== want) bent++
+        } else return false
         return true
       })
       if (!fits || same === 0) continue
@@ -209,9 +224,9 @@ export class Routes {
       const front = this.front(segments.slice(0, before), address)
       if (front === null) continue
       // more words in common first; a route that is longer says more; what does not quite fit says less
-      const score = same * 100 + wanted.length * 10 - open * 45 - odd * 30 + (front.isOwn ? 5 : 0)
+      const score = same * 100 + wanted.length * 10 - open * 45 - odd * 30 - bent * 20 + (front.isOwn ? 5 : 0)
       const isAll = wanted.length === p.segments.length
-      const found = { p, score, isWhole: isAll && open === 0 && odd === 0 && front.isKnown, isOwn: front.isOwn }
+      const found = { p, score, isWhole: isAll && open === 0 && odd === 0 && bent === 0 && front.isKnown, isOwn: front.isOwn }
       if (best.length === 0 || score > best[0]!.score) best = [found]
       else if (score === best[0]!.score) best.push(found)
     }

@@ -30,7 +30,14 @@ to your Git host:
   is (`api.getAll()`), the call is **perhaps this route**. A method of the same name in another language than the client's (`AspectPersistence.getAll(…)` in
   Scala beside a client in TypeScript) is none, and neither is one of something that is no client (`new URLSearchParams(q).getAll("id")`).
 - An address with a word where the route has a value, and a value where the route has a word, is another route: `/records/inFull/{id}` is
-  no call of `/records/{id}/history`.
+  no call of `/records/{id}/history`. The same goes for a word where the contract says that the value is a number (`type: integer`):
+  `/items/newest` is no call of `/items/{id}`.
+- An address that differs from the route only in capitals (`/catalogBrands` for `/catalogbrands`) is **perhaps this route**: some servers
+  take both, others do not.
+- An address that a function of the program puts together (`itemsUrl(base, page)`) is read with what the function is called with, and listed
+  where the request is sent.
+- A gateway that hands a route on (`MapForwarder`, `AddRoute`) is a caller of it. A rule for whatever follows (`/api/{*any}`, `/api/**`) is
+  none: it names no route.
 - A program often calls the API through a function of its own that adds the start of the address: `call("GET", "/orders/" + id)` for
   `/api/2/orders/{id}`. Such a call is found too, and is marked **perhaps this route**. The start that may be left out is `api`, `rest` and the
   version, no other word.

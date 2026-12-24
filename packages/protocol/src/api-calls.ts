@@ -17,6 +17,8 @@ export const API_CALLS_LIMITS = {
   servers: 40,
   names: 10,
   nameChars: 300,
+  /** Parameters of one path that take only numbers. */
+  numbers: 20,
   fields: 5_000,
   fieldChars: 200,
   /** Calls of one answer; `more` counts the others. */
@@ -35,7 +37,7 @@ export interface ApiCallsRequest {
   /** What the API is called: the title and the file of its description. */
   names: string[]
   servers: string[]
-  routes: Array<{ method: (typeof API_CALL_METHODS)[number]; path: string; operationId: string | null }>
+  routes: Array<{ method: (typeof API_CALL_METHODS)[number]; path: string; operationId: string | null; /** The parameters of its path that take only numbers. */ numbers?: string[] }>
   /** Names of fields and parameters to look for near a call. */
   fields: string[]
 }
@@ -97,7 +99,8 @@ export function checkApiCallsRequest(raw: unknown, repositories: readonly string
       const method = API_CALL_METHODS.find(m => m === route.method)
       const path = line(route.path ?? null, 'path', API_CALLS_LIMITS.routeChars)!
       if (!method || !path.startsWith('/')) throw new CodeIndexRequestError('invalid_argument', 'Each route needs a method and a path that starts with a slash.')
-      return { method, path, operationId: route.operationId === null || route.operationId === undefined ? null : line(route.operationId, 'operationId', API_CALLS_LIMITS.nameChars)! }
+      const operationId = route.operationId === null || route.operationId === undefined ? null : line(route.operationId, 'operationId', API_CALLS_LIMITS.nameChars)!
+      return { method, path, operationId, ...(route.numbers === undefined ? {} : { numbers: lines(route.numbers, 'numbers', API_CALLS_LIMITS.numbers, API_CALLS_LIMITS.nameChars) }) }
     }),
     fields: lines(input.fields, 'fields', API_CALLS_LIMITS.fields, API_CALLS_LIMITS.fieldChars),
   }

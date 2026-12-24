@@ -58,7 +58,7 @@ const EXPLICIT = /^(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/
 const METHOD_NAME = /(?:^|\.)(?:HttpMethod|Method|RequestMethod|HTTPMethod|HttpMethods|http|Http|Verb)\.(?:Method)?(Get|Post|Put|Patch|Delete|Head|Options|GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|get|post|put|patch|delete)$/
 /** Calls that read when nothing else is said. */
 const READS = /(?:^|\.)(?:fetch|\$fetch|useFetch|useSWR|got|ky|axios|curl|wget|urlopen|urlretrieve|file_get_contents|getJSON|openStream|loads?|DownloadString|DownloadStringTaskAsync|readText|RestMethod|WebRequest|URLSession\.\w+\.(?:data|download|dataTask))$/
-const CALLS = /fetch|request|http|axios|ajax|curl|client|rest|ur[il]|exchange|send|call|swr|query|open|download|load|invoke|api|get|post|\bgot\b|\bky\b|^wrk$/i
+const CALLS = /fetch|request|forward|proxy|http|axios|ajax|curl|client|rest|ur[il]|exchange|send|call|swr|query|open|download|load|invoke|api|get|post|\bgot\b|\bky\b|^wrk$|^AddRoute$/i
 /** What is done with an address that is not called. */
 const NO_CALL =
   /^os\.path\.\w+$|(?:^|\.)(?:log|logger|logging|print\w*|console|debug|info|warn|warning|error|fatal|trace|echo|puts|throw|raise|panic|assert\w*|expect\w*|describe|it|test|equals?|equalsIgnoreCase|startsWith|starts_with|startswith|StartsWith|endsWith|endswith|EndsWith|includes|contains|Contains|matches|match|indexOf|split|navigate|push|replace|redirect\w*|sendRedirect|Redirect\w*|goto|visit|antMatchers|requestMatchers|mvcMatchers|pathMatchers|securityMatcher|excludePathPatterns|addPathPatterns|authorize|toBe\w*|toEqual\w*|toStrictEqual|toContain\w*|toHaveBeen\w*|toMatch\w*|Exception|Error)$|^(?:Link|NavLink|Route|Redirect|Navigate|Errorf?|fmt\.Errorf)$/
@@ -111,6 +111,9 @@ const WITHOUT_BRACKETS: ReadonlySet<string> = new Set(['Ruby', 'Groovy', 'Perl',
 const GOES_ON = /^(?:[.+\-*/%?:,=&|<>)\]}]|\|\||&&|\?\?|=>|->|<>|\+\+|\.\.|:=)$/
 const GOES_ON_AFTER = /^(?:[+*/%?:,=&|<([{\\`]|\|\||&&|\?\?|=>|->|<>|\+\+|\.\.|:=)$/
 
+/** Words of a path behind a host that is not known, from which on the address says what it is without a call around it. */
+const OPEN_WORDS = 3
+
 /** So many values that branches give one name are read, the last ones. */
 const MAX_BRANCHES = 8
 /** A routine is at most so long where they are looked for. */
@@ -120,6 +123,8 @@ const ROUTINE_TOKENS = 3_000
 const STATEMENT_TOKENS = 1_000
 
 const isSign = (t: Token | undefined, text: string): boolean => t?.kind === 'sign' && t.text === text
+/** `if isOld: return …`, `case 'new': return …`: what is behind the colon is no value of what is before it. */
+const isStatement = (t: Token | undefined): boolean => t?.kind === 'name' && /^(?:return|raise|throw)$/.test(t.text)
 const lastPart = (name: string): string => name.slice(name.lastIndexOf('.') + 1)
 /** What a member is a member of: `form.name` of `form.name.value`; null where nothing or the object itself is written. */
 const ownerOf = (name: string): string | null => {
@@ -152,7 +157,11 @@ export class Lines {
 /** A definition whose value is read when somebody asks for it: a file has thousands, and an address few. */
 class LazyDefinition implements Definition {
   private read: { pieces: Piece[]; end: number } | null = null
-  constructor(readonly name: string, /** `form.name` of `form.name.value = …`. */ readonly owner: string | null, readonly file: string, readonly at: number, readonly line: number, readonly isFunction: boolean, /** `url: …` in an object, not a variable. */ readonly isMember: boolean, readonly value: number, private readonly reads: () => { pieces: Piece[]; end: number }) {}
+  private names: string[] | null = null
+  constructor(readonly name: string, /** `form.name` of `form.name.value = …`. */ readonly owner: string | null, readonly file: string, readonly at: number, readonly line: number, readonly isFunction: boolean, /** `url: …` in an object, not a variable. */ readonly isMember: boolean, readonly value: number, private readonly reads: () => { pieces: Piece[]; end: number }, private readonly named: () => string[]) {}
+  get parameters(): string[] {
+    return (this.names ??= this.named())
+  }
   get pieces(): Piece[] {
     return (this.read ??= this.reads()).pieces
   }
@@ -162,6 +171,24 @@ class LazyDefinition implements Definition {
   get isKnown(): boolean {
     return this.pieces.some(p => p !== null)
   }
+}
+
+/** What can stand between the bracket that closes a function's parameters and the one that opens its body: `): Promise<string> {`. */
+const BEFORE_BODY = /^(?:=>|->|[:<>,[\]?&*|.])$/
+const NO_FUNCTION = /^(?:if|for|foreach|while|switch|catch|function|func|fn|using|lock|fixed|async|await|return|new|when|match|with|synchronized)$/
+/** A parameter that the caller does not write: `self`, C#'s `this HttpClient client`. */
+const isUnwritten = (parameter: readonly Token[]): boolean => parameter[0]?.kind === 'name' && /^(?:self|cls|this)$/.test(parameter[0].text)
+
+/** A function or a property of the program: where its parameters stand, -1 without. */
+interface Member {
+  name: string
+  at: number
+  parameters: number
+}
+/** One of Python, whose body is what is written further in. */
+interface Routine extends Member {
+  indent: number
+  body: number
 }
 
 /** What stands around a value: the calls it is given to, from the inside out, and the statement they make. */
@@ -198,22 +225,33 @@ export class SourceFile {
     this.facts = { file: path, imports: importsOf(text) }
   }
 
-  /** `const base = …`, `this.base = …`, `baseUrl: …`, `base := …`, `@Value("${orders.url}") String ordersUrl`. */
+  /** `const base = …`, `this.base = …`, `baseUrl: …`, `base := …`, `@Value("${orders.url}") String ordersUrl`, and what a function gives back. */
   private defined(): LazyDefinition[] {
     const out: LazyDefinition[] = []
     const { tokens } = this
-    const add = (name: string, at: number, i: number, isFunction = false): void => {
+    const add = (name: string, at: number, i: number, isFunction = false, /** Where its parameters stand. */ parameters = -1): void => {
       if (out.length >= 20_000 || !/^[$\w]/.test(name)) return
       out.push(new LazyDefinition(lastPart(name), ownerOf(name), this.path, at, this.lines.at(at), isFunction, isSign(tokens[i - 1], ':'), i, () => {
         const { pieces, next } = this.expressions.value(i)
         return { pieces, end: tokens[next - 1]?.end ?? at }
-      }))
+      }, () => (parameters < 0 ? [] : this.parametersAt(parameters))))
     }
+    /** The blocks that are open: a `return` belongs to the function whose own block it stands in, after whatever statements. */
+    const blocks: number[] = []
+    const routines: Routine[] = []
     for (let i = 0; i < tokens.length; i++) {
       const t = tokens[i]!
+      if (isSign(t, '{')) blocks.push(i)
+      else if (isSign(t, '}')) blocks.pop()
+      if (this.language === 'Python' && t.kind === 'name' && t.text === 'def') this.enter(routines, i)
       if (t.kind === 'name' && t.text === 'return') {
-        const name = this.functionAround(i)
-        if (name) add(name.name, name.at, i + 1, true)
+        const of = this.language === 'Python' ? this.routineOf(routines, i) : blocks.length > 0 ? this.functionBefore(blocks.at(-1)!) : null
+        if (of) add(of.name, of.at, i + 1, true, of.parameters)
+        continue
+      }
+      const member = isSign(t, '=>') || isSign(t, '=') ? this.memberBefore(i) : null
+      if (member) {
+        add(member.name, member.at, i + 1, member.parameters >= 0, member.parameters)
         continue
       }
       if (t.kind === 'name' && /^@(?:Value|ConfigProperty|Named)$/.test(t.text) && isSign(tokens[i + 1], '(')) {
@@ -225,12 +263,12 @@ export class SourceFile {
         if (name?.kind === 'name' && start > 0) add(name.text, t.at, i + start)
         continue
       }
-      if (t.kind !== 'sign' || (t.text !== '=' && t.text !== ':=' && t.text !== ':')) continue
+      if (t.kind !== 'sign' || (t.text !== '=' && t.text !== ':=' && t.text !== ':') || isStatement(tokens[i + 1])) continue
       let name = tokens[i - 1]
       if (t.text === '=') name = this.typedName(i) ?? name
       // orderUrl = (id: string) => `…`, orderUrl = id => `…`
       const arrow = this.arrowAfter(i + 1)
-      if (name?.kind === 'name' && arrow > 0) add(name.text, name.at, arrow + 1, true)
+      if (name?.kind === 'name' && arrow > 0) add(name.text, name.at, arrow + 1, true, i + 1)
       else if (name?.kind === 'name') add(name.text, name.at, i + 1)
       else if (name?.kind === 'text' && name.parts.length === 1 && typeof name.parts[0] === 'string' && /^\w+$/.test(name.parts[0])) add(name.parts[0], name.at, i + 1)
     }
@@ -247,24 +285,123 @@ export class SourceFile {
     return 0
   }
 
-  /** The function whose body starts with the `return` at `i`. */
-  private functionAround(i: number): { name: string; at: number } | null {
+  /** The bracket that opens the list closed at `i`; -1 where it is further away than a list of parameters. */
+  private opening(i: number): number {
+    let depth = 0
+    for (let j = i; j >= 0 && i - j < 300; j--) {
+      const t = this.tokens[j]!
+      if (t.kind !== 'sign') continue
+      if (t.text === ')') depth++
+      else if (t.text === '(' && --depth === 0) return j
+    }
+    return -1
+  }
+
+  /** The function whose body the bracket at `i` opens: `itemsUrl(base) {`, `itemsUrl(base): string {`, `itemsUrl = (base) => {`. */
+  private functionBefore(i: number): Member | null {
     const { tokens } = this
-    if (!isSign(tokens[i - 1], '{') && !isSign(tokens[i - 1], ':')) return null
-    // up to `): Promise<string> {`, `) -> str:`, `) throws X {`
-    for (let j = i - 2; j > 0 && i - j < 14; j--) {
-      if (!isSign(tokens[j], ')')) continue
-      let depth = 0
-      for (let k = j; k > 0; k--) {
-        if (isSign(tokens[k], ')')) depth++
-        else if (isSign(tokens[k], '(') && --depth === 0) {
-          const name = tokens[k - 1]
-          return name?.kind === 'name' && !/^(?:if|for|while|switch|catch|function)$/.test(name.text) ? { name: name.text, at: name.at } : null
-        }
-      }
-      return null
+    let j = i - 1
+    while (j > 0 && i - j < 14 && !isSign(tokens[j], ')')) {
+      const t = tokens[j]!
+      if (t.kind === 'sign' ? !BEFORE_BODY.test(t.text) : t.kind !== 'name' || /^(?:else|try|do|finally|loop|unsafe|default)$/.test(t.text)) return null
+      j--
+    }
+    if (!isSign(tokens[j], ')')) return null
+    const open = this.opening(j)
+    let before = open - 1
+    const isAsync = tokens[before]?.kind === 'name' && (tokens[before] as { text: string }).text === 'async'
+    if (isAsync) before--
+    if (isSign(tokens[before], '=') || isSign(tokens[before], ':')) before--
+    else if (isAsync) return null
+    const name = tokens[before]
+    return name?.kind === 'name' && !NO_FUNCTION.test(name.text) ? { name: name.text, at: name.at, parameters: open } : null
+  }
+
+  /**
+   * What a member without a block gives back, whose `=>` or `=` is at `i`: C#'s `string ItemsUrl(string start) => …` and
+   * `private string Base => …`, `fun itemsUrl(start: String) = …`, `def itemsUrl(start: String): String = …`.
+   */
+  private memberBefore(i: number): Member | null {
+    const { tokens } = this
+    const isArrow = isSign(tokens[i], '=>')
+    if (isArrow ? this.language !== 'C#' : this.language !== 'Kotlin' && this.language !== 'Scala') return null
+    let end = i - 1
+    if (!isArrow && tokens[end]?.kind === 'name' && isSign(tokens[end - 1], ':')) end -= 2
+    if (isSign(tokens[end], ')')) {
+      const open = this.opening(end)
+      const name = tokens[open - 1]
+      const type = tokens[open - 2]
+      if (name?.kind !== 'name' || NO_FUNCTION.test(name.text)) return null
+      const isMember = isArrow ? (type?.kind === 'name' && !NO_FUNCTION.test(type.text)) || (type?.kind === 'sign' && /^[>?\]]$/.test(type.text)) : type?.kind === 'name' && /^(?:fun|def)$/.test(type.text)
+      return isMember ? { name: name.text, at: name.at, parameters: open } : null
+    }
+    const name = tokens[end]
+    if (!isArrow || name?.kind !== 'name') return null
+    for (let j = end - 1; j > 0 && end - j < 8; j--) {
+      const t = tokens[j]!
+      if (t.kind === 'name' ? /^(?:public|private|protected|internal|static|override)$/.test(t.text) : t.kind !== 'sign' || !/^[<>,?[\]]$/.test(t.text)) return t.kind === 'name' ? { name: name.text, at: name.at, parameters: -1 } : null
     }
     return null
+  }
+
+  private indentAt(line: number): number {
+    return /^[ \t]*/.exec(this.text.slice(this.lines.start(line), this.lines.start(line) + 200))![0].length
+  }
+
+  /** The function of Python whose `def` is at `i`, with those around it. */
+  private enter(routines: Routine[], i: number): void {
+    const { tokens } = this
+    const name = tokens[i + 1]
+    if (name?.kind !== 'name' || !isSign(tokens[i + 2], '(')) return
+    let body = closing(tokens, i + 2, 300)
+    for (const to = body + 20; body < to && !isSign(tokens[body], ':'); ) body++
+    const first = tokens[body + 1]
+    if (!first) return
+    const indent = this.indentAt(this.lines.at(tokens[i]!.at))
+    while (routines.length > 0 && routines.at(-1)!.indent >= indent) routines.pop()
+    routines.push({ name: name.text, at: name.at, parameters: i + 2, indent, body: this.indentAt(this.lines.at(first.at)) })
+  }
+
+  /** The function that the `return` at `i` ends, and not one of its branches. */
+  private routineOf(routines: readonly Routine[], i: number): Member | null {
+    const indent = this.indentAt(this.lines.at(this.tokens[i]!.at))
+    const of = routines.findLast(r => r.indent < indent || r.indent === r.body)
+    return of && of.body === indent ? of : null
+  }
+
+  /** The names of the parameters whose list opens at `i`, or of the one that has no brackets (`id => …`). */
+  private parametersAt(i: number): string[] {
+    const { tokens } = this
+    const first = tokens[i]?.kind === 'name' && (tokens[i] as { text: string }).text === 'async' ? i + 1 : i
+    if (!isSign(tokens[first], '(')) return tokens[first]?.kind === 'name' ? [(tokens[first] as { text: string }).text] : []
+    const out: string[] = []
+    let depth = 0
+    let one: Token[] = []
+    const add = (): void => {
+      if (one.length === 0 || (out.length === 0 && isUnwritten(one) && one.length > 0)) return void (one = [])
+      const type = one.findIndex(t => isSign(t, ':'))
+      const given = one.findIndex(t => isSign(t, '='))
+      const own = type > 0 ? one.slice(0, type) : given > 0 ? one.slice(0, given) : one
+      const names = own.filter(t => t.kind === 'name')
+      // Go has the type behind the name, `(base string, id int)`; Java and C# in front of it
+      out.push((this.language === 'Go' ? names[0] : names.at(-1))?.text ?? '')
+      one = []
+    }
+    for (let j = first + 1; j < tokens.length && j - first < 300; j++) {
+      const t = tokens[j]!
+      if (t.kind === 'sign') {
+        if (/^[([{<]$/.test(t.text)) depth++
+        else if (depth > 0 && /^[)\]}>]$/.test(t.text)) depth--
+        else if (t.text === ')') break
+        else if (depth === 0 && t.text === ',') {
+          add()
+          continue
+        }
+      }
+      one.push(t)
+    }
+    add()
+    return out
   }
 
   /** The value of a name at a place: the last one before it, else the first after it. */
@@ -357,14 +494,18 @@ export class SourceFile {
     const places = new Set<number>()
     const wanted: number[] = []
     const byName = new Map<string, number[]>()
+    const noteName = (name: string, i: number): void => {
+      const known = byName.get(name)
+      if (known) known.push(i)
+      else byName.set(name, [i])
+    }
     for (const [i, t] of tokens.entries()) {
       if (t.kind === 'text') {
         if (isNear(this.text.slice(t.at, t.end))) wanted.push(i)
+        // `${BASE}/items`: the constant is named in the text alone
+        for (const p of t.parts) if (typeof p !== 'string' && 'code' in p && p.style !== 'colon' && p.style !== 'angle') for (const m of p.code.slice(0, 300).matchAll(/[A-Za-z_$][\w$]*/g)) noteName(m[0], i)
       } else if (t.kind === 'name') {
-        const last = lastPart(t.text)
-        const known = byName.get(last)
-        if (known) known.push(i)
-        else byName.set(last, [i])
+        noteName(lastPart(t.text), i)
         if (isNear(t.text)) wanted.push(i)
       }
     }
@@ -400,6 +541,8 @@ export class SourceFile {
     const hits: Array<{ call: FoundCall; definitions: Definition[]; within: Definition | null }> = []
     const offered = new Set<number>()
     const guarded = new Set<string>()
+    /** Addresses that were found as a whole: `join(base,\n  "/orders")` is not found once more by its second line. */
+    let covers: Array<{ route: number; line: number; end: number }> = []
     // the notes above the interface say what all of its routes start with, those in it name one each
     const type = client ? Math.max(0, this.tokens.findIndex(t => t.kind === 'name' && (t.text === 'interface' || t.text === 'class'))) : 0
     const prefix = client ? this.notePrefix(type, names) : ''
@@ -439,10 +582,12 @@ export class SourceFile {
           // `.antMatchers(HttpMethod.POST, orders).hasRole(…)`: who may call the server's own route
           if (GUARDS.test(around.calls[0] ?? '')) for (const d of got.definitions) guarded.add(definitionKey(d))
           const found = this.read(got, around, { client, prefix, bases, routes })
+          covers = covers.filter(c => c.end >= t.end)
           for (const { route, isSure, how, through, isOffered } of found) {
+            const line = this.lines.at(t.at)
             if (isOffered) offered.add(route)
-            else {
-              const line = this.lines.at(t.at)
+            else if (!covers.some(c => c.route === route && c.line !== line)) {
+              covers.push({ route, line, end: this.tokens[end - 1]!.end })
               hits.push({
                 call: { route, file: this.path, line, routine: null, how, isSure, through, isTest },
                 definitions: got.definitions,
@@ -528,7 +673,7 @@ export class SourceFile {
     let note: string | null = null
     let object: Around['object'] = null
     const before = tokens[i - 1]
-    if (before?.kind === 'sign' && (before.text === ':' || before.text === '=' || before.text === ':=')) key = this.keyBefore(i - 1)
+    if (before?.kind === 'sign' && (before.text === ':' || before.text === '=' || before.text === ':=') && !isStatement(tokens[i])) key = this.keyBefore(i - 1)
     let from = i
     let to = end
     let depth = 0
@@ -690,7 +835,8 @@ export class SourceFile {
     const methods = this.methodsOf(around)
     const isCall = isDeclared || methods !== null || around.calls.some(c => CALLS.test(lastPart(c)) || CALLS.test(c.split('.')[0]!))
     if (!isCall && !isOffered) {
-      const isWhole = address.host !== null || through !== null
+      // `host + "/api/shop/orders/" + id`: a host that is not known, and so much of the path that it is no other address
+      const isWhole = address.host !== null || through !== null || (address.isOpen && address.segments.filter(s => s !== null).length >= OPEN_WORDS)
       if (around.key === null ? !isWhole : PAGE_KEY.test(around.key) && !isWhole) return []
       if (around.calls.length > 0 && !isWhole) return []
     }

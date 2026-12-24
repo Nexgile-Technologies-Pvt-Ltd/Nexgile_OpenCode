@@ -552,6 +552,70 @@ describe('what is no call', () => {
   })
 })
 
+describe('a constant, a small function and a gateway (#1313)', () => {
+  test('a constant that is named in a text alone', async () => {
+    expect(await callsIn('a.ts', "const ROOT = 'https://api.shop.test/v2/orders'\nexport const one = (id: string) => fetch(`${ROOT}/${id}`)\nexport const lines = (id: string) => fetch(`${ROOT}//${id}/lines?all=1`)")).toEqual(['GET /orders/{orderId} address :2', 'GET /orders/{orderId}/lines address :3'])
+    expect(await callsIn('Orders.cs', 'class OrdersClient {\n  private const string Root = "v2/orders";\n  Task<Order> Get(int id) {\n    var uri = Uris.CombineUri(_settings.Gateway,\n      $"{Root}/{id}?{Version}");\n    return _http.GetAsync<Order>(uri);\n  }\n}')).toEqual(['GET /orders/{orderId} address :6'])
+  })
+
+  test.each([
+    ['A.cs', 'class A {\n  readonly string root = "v2/";\n  static string Uri(string start, int page, int[]? kinds) {\n    var filter = "";\n    if (kinds != null) { filter = string.Join(",", kinds); }\n    return $"{start}orders?kinds={filter}&page={page}";\n  }\n  Task<Orders> List(int page) {\n    var uri = Uri(root, page, null);\n    return http.GetFromJsonAsync<Orders>(uri);\n  }\n}', 'GET /orders address :10'],
+    ['A.java', 'class A {\n  String uri(final String start, String id) {\n    log.info("one order");\n    return start + "/orders/" + id;\n  }\n  Order get(String id) {\n    return rest.getForObject(uri("https://api.shop.test/v2", id), Order.class);\n  }\n}', 'GET /orders/{orderId} address :7'],
+    ['a.ts', "function uri(start: string, id = 'x'): string {\n  if (!start) throw new Error('no start')\n  return `${start}/orders/${id}`\n}\nfetch(uri('https://api.shop.test/v2', id))", 'GET /orders/{orderId} address :5'],
+    ['b.ts', "const uri = async (start: string, id: string) => {\n  await ready()\n  return `${start}/orders/${id}`\n}\nfetch(await uri('https://api.shop.test/v2', id))", 'GET /orders/{orderId} address :5'],
+    ['c.ts', "const uri = (start: string, id: string) => `${start}/orders/${id}`\nfetch(uri('https://api.shop.test/v2', id))", 'GET /orders/{orderId} address :2'],
+    ['a.py', 'def uri(start: str, order=None):\n    """One order."""\n    if order is None:\n        return start\n    order = str(order)\n    return f"{start}/orders/{order}"\n\n\nrequests.get(uri("https://api.shop.test/v2", 7))', 'GET /orders/{orderId} address :9'],
+    ['b.py', 'class Orders:\n    def uri(self, start, order):\n        order = str(order)\n        return start + "/orders/" + order\n\n    def one(self, order):\n        return requests.get(self.uri("https://api.shop.test/v2", order))', 'GET /orders/{orderId} address :7'],
+    ['a.go', 'func uri(start string, id string) string {\n\tid = url.PathEscape(id)\n\treturn start + "/orders/" + id\n}\n\nfunc one(id string) {\n\thttp.Get(uri("https://api.shop.test/v2", id))\n}', 'GET /orders/{orderId} address :7'],
+    ['A.kt', 'class A {\n  private fun uri(start: String, id: String): String = "$start/orders/$id"\n  fun one(id: String) = client.get(uri("https://api.shop.test/v2", id))\n}', 'GET /orders/{orderId} address :3'],
+    ['B.cs', 'class B {\n  private string Start => "https://api.shop.test/v2";\n  private static string Uri(string start, int id) => $"{start}/orders/{id}";\n  Task<Order> One(int id) => http.GetFromJsonAsync<Order>(Uri(Start, id));\n}', 'GET /orders/{orderId} address :4'],
+  ])('a function gives the address from what it is called with, whatever stands before its return: %s', async (path, text, call) => {
+    expect(await callsIn(path, text)).toEqual([call])
+  })
+
+  test('a return in a branch or in a function within says nothing of the function around it', async () => {
+    expect(await callsIn('a.ts', "function uri(start: string) {\n  if (isOld) {\n    return start + '/v2/orders'\n  }\n  return start + '/v2/parcels'\n}\nfetch(uri(base))")).toEqual([])
+    expect(await callsIn('a.ts', "function uri(start: string) {\n  const other = names.map(function (n) { return '/v2/orders' })\n  return start + '/v2/parcels'\n}\nfetch(uri(base))")).toEqual([])
+    expect(await callsIn('a.py', 'def uri(start):\n    if old:\n        return start + "/v2/orders"\n    return start + "/v2/parcels"\n\nrequests.get(uri(base))')).toEqual([])
+  })
+
+  test('capitals that differ make a guess of a call; the route written the same way counts first', async () => {
+    expect(await callsIn('A.cs', 'var a = await http.GetFromJsonAsync<Order[]>("https://api.shop.test/v2/Orders");')).toEqual(['GET /orders address? :1'])
+    const api = { ...ORDERS, routes: [...ORDERS.routes, { method: 'get', path: '/Orders', operationId: null }] }
+    expect(await callsIn('a.ts', "fetch('https://api.shop.test/v2/orders')\nfetch('https://api.shop.test/v2/Orders')", {}, api)).toEqual(['GET /orders address :1', 'GET /Orders address :2'])
+  })
+
+  test('an address with a host from elsewhere that a function gives back is one when it says enough', async () => {
+    expect(await callsIn('Pictures.cs', 'class Pictures {\n  public string Lines(int id) => $"{Program.Host}api/v2/orders/{id}/lines?x=1";\n}')).toEqual(['GET /orders/{orderId}/lines address? :2'])
+    // one word behind a value is a folder, a key or a topic as well
+    expect(await callsIn('a.ts', "export const place = (root: string) => root + '/orders'")).toEqual([])
+  })
+
+  test('a gateway hands a route on; what follows a star is no route', async () => {
+    expect(await callsIn('Program.cs', 'app.MapForwarder("/lines/{id}", "https+http://orders", "/v2/orders/{id}/lines");')).toEqual(['GET /orders/{orderId}/lines address :1'])
+    expect(await callsIn('Program.cs', 'yarp.AddRoute("/v2/orders/{id}/lines", orders);\nyarp.AddRoute("/v2/{*any}", orders);\nyarp.AddRoute("/v2/{**rest}", orders);')).toEqual(['GET /orders/{orderId}/lines address :1'])
+  })
+
+  test('a word is no number: where the route takes one, the address is of another route', async () => {
+    const numbers = { ...ORDERS, routes: ORDERS.routes.filter(r => !r.path.endsWith('/search')).map(r => ({ ...r, numbers: ['orderId'] })) }
+    const text = "fetch('/v2/orders/newest')\nfetch('/v2/orders/42')\nfetch(`/v2/orders/${id}`)\nfetch('/v2/orders/{id}')"
+    expect(await callsIn('a.ts', text, {}, numbers)).toEqual(['GET /orders/{orderId} address :2', 'GET /orders/{orderId} address :3', 'GET /orders/{orderId} address :4'])
+    // a parameter of any text can be the word
+    expect(await callsIn('a.ts', text, {}, { ...ORDERS, routes: numbers.routes.map(({ numbers: _, ...r }) => r) })).toContain('GET /orders/{orderId} address? :1')
+  })
+
+  test('a value that is filled in later is not left out of the address', async () => {
+    expect(await callsIn('a.ts', "let id = ''\nconst order = () => `https://api.shop.test/v2/orders/${id}`\nload(async () => { id = await newest() })\nfetch(`${order()}/lines`)")).toEqual(['GET /orders/{orderId}/lines address :4'])
+  })
+
+  test('names that lead to names without end are not followed for ever', async () => {
+    const sums = Array.from({ length: 7 }, (_, i) => `const a${i} = ${Array.from({ length: 40 }, () => `a${i + 1}`).join(' + ')}`).join('\n')
+    const from = performance.now()
+    await callsIn('a.ts', `${sums}\nconst a7 = '/v2/orders'\nfetch(a0 + '/orders/1')`)
+    expect(performance.now() - from).toBeLessThan(5_000)
+  }, 20_000)
+})
+
 describe('which route an address names', () => {
   test('the route with the most words of the address; a value never hides one', async () => {
     const at = (url: string) => callsIn('a.ts', `await fetch('${url}')`)

@@ -49,6 +49,29 @@ describe('the surface of an API', () => {
     expect(tree.routes[0]!.fields!.map((i) => tree.fields[i]).sort()).toEqual(['children', 'name', 'node']);
   });
 
+  test('the parameters of a path that take only numbers are named (#1313)', () => {
+    const got = surface(`openapi: 3.1.0
+paths:
+  /items/{id}:
+    parameters: [{$ref: "#/components/parameters/Id"}, {name: page, in: query, schema: {type: integer}}]
+    get: {}
+    delete: {parameters: [{name: id, in: path, schema: {type: string}}]}
+  /items/{id}/lines/{line}: {get: {parameters: [{name: id, in: path, schema: {$ref: "#/components/schemas/Key"}}, {name: line, in: path, schema: {type: string}}]}}
+  /items/by/{name}: {get: {parameters: [{name: name, in: path, schema: {type: [integer, string]}}]}}
+  /items: {get: {parameters: [{name: id, in: query, schema: {type: integer}}]}}
+components:
+  parameters: {Id: {name: id, in: path, schema: {$ref: "#/components/schemas/Key"}}}
+  schemas: {Key: {type: [integer, string], pattern: "^-?(?:0|[1-9]\\\\d*)$"}}
+`);
+    expect(got.routes.map((r) => [r.id, r.numbers])).toEqual([
+      ['GET /items/{id}', ['id']],
+      ['DELETE /items/{id}', undefined],
+      ['GET /items/{id}/lines/{line}', ['id']],
+      ['GET /items/by/{name}', undefined],
+      ['GET /items', undefined],
+    ]);
+  });
+
   test('the fields of a route are not known where too much stands below it', () => {
     const many = Array.from({ length: 25_000 }, (_, i) => `f${i}: {type: string}`).join(', ');
     const got = surface(`openapi: 3.1.0\npaths: {/big: {get: {responses: {"200": {content: {application/json: {schema: {properties: {${many}}}}}}}}}, /small: {get: {parameters: [{name: q, in: query}]}}}\n`);
