@@ -8,6 +8,7 @@ import { isOpenTo, NOBODY } from '../../knowledge/authz.ts'
 import { isShared } from '../../knowledge/shared/rule.ts'
 import { restrictedUnder } from '../restricted/marks.ts'
 import { versionSignatures, type PrintedSignature } from '../signatures/print.ts'
+import { isStarterText, type FirstText } from '../starter-text.ts'
 
 type Phase = SpecPublication['documents'][number]['kind']
 
@@ -117,11 +118,12 @@ export interface ApprovedPhase {
 /**
  * Of each phase of a spec, the last time that all its approvals were there, with how many people had approved it then:
  * what came later, a reopened phase or its next approvals, does not change that. An activity from before that number was
- * kept is counted by the approvals of its version.
+ * kept is counted by the approvals of its version. A phase that was skipped has no document to read: nobody wrote it, and
+ * the headings and hints of its template are for the people who write.
  */
 export async function approvedPhases(tx: OrgTx, specId: string): Promise<ApprovedPhase[]> {
-  const rows = await tx.named('specs.publishing.approved')<Omit<ApprovedPhase, 'revision' | 'approvals'> & { revision: number | null; approvals: number }>`
-    select x.phase, v.document_id as "documentId", v.id as "versionId", v.markdown, x.at as "approvedAt", (s.workflow -> 'approvals' ->> x.phase) is not null as current,
+  const rows = await tx.named('specs.publishing.approved')<Omit<ApprovedPhase, 'revision' | 'approvals'> & Omit<FirstText, 'markdown'> & { revision: number | null; approvals: number }>`
+    select x.phase, s.project_id as "projectId", s.title, s.type, v.document_id as "documentId", v.id as "versionId", v.markdown, x.at as "approvedAt", (s.workflow -> 'approvals' ->> x.phase) is not null as current,
       coalesce(v.revision, a.revision)::float8 as revision,
       coalesce(x.people, (select count(distinct coalesce(b.user_id, b.id)) from spec_phase_approvals b
         where b.org_id = s.org_id and b.spec_id = s.id and b.phase = x.phase and b.revision = coalesce(v.revision, a.revision) and (b.withdrawn_at is null or b.withdraw_reason = 'reopened')))::int as approvals
@@ -135,8 +137,10 @@ export async function approvedPhases(tx: OrgTx, specId: string): Promise<Approve
       left join lateral (select b.revision from spec_phase_approvals b where b.org_id = s.org_id and b.spec_id = s.id and b.version_id = v.id order by b.revision desc limit 1) a on true
     where s.org_id = ${tx.orgId} and s.id = ${specId} and s.deleted_at is null
     order by array_position(array['requirements', 'bugfix', 'design', 'tasks'], x.phase)`
-  const signatures = await versionSignatures(tx, rows.map((r) => r.versionId))
-  return rows.map((r) => ({ ...r, revision: Number(r.revision ?? 0), approvals: Number(r.approvals), signatures: signatures.get(r.versionId) }))
+  const written: typeof rows = []
+  for (const row of rows) if (Number(row.revision) !== 1 || !(await isStarterText(tx, row.phase, row))) written.push(row)
+  const signatures = await versionSignatures(tx, written.map((r) => r.versionId))
+  return written.map(({ projectId: _projectId, title: _title, type: _type, ...r }) => ({ ...r, revision: Number(r.revision ?? 0), approvals: Number(r.approvals), signatures: signatures.get(r.versionId) }))
 }
 
 /** Whether something of the spec was ever approved. */

@@ -47,6 +47,7 @@ and a PDF show the names of the people who signed the version, because a signatu
 ## When it is published
 
 - **After an approval**, usually within a minute. It is always the version that was approved, also when somebody typed meanwhile.
+  A phase that was [skipped](approvals.md#phases) has no page: nobody wrote its document.
 - **When a phase is opened again**, its page stays as it is and says "A newer version is being worked on." until the next approval.
 - **When a spec is renamed**, its pages get the new title with the next publication. A file keeps its name.
 - **When a spec is deleted or a project is archived**, nothing is changed there any more. The pages stay.

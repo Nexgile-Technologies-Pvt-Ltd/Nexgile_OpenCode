@@ -429,6 +429,26 @@ describe('what a project publishes', () => {
     expect(wikis.confluence_cloud.pageCount()).toBe(3)
   })
 
+  test('a phase that was skipped has no page: nobody reads the hints of its template', async () => {
+    await publishing()
+    const spec = await newSpec('Pay later', {})
+    await approve(spec)
+    expect(await run()).toEqual({ nothing: 1 })
+    expect(await pages(spec)).toEqual([])
+    expect(await publication(spec)).toMatchObject({ state: 'nothing', documents: [] })
+    // the design is written: it is published, and the skipped requirements are not listed beside it
+    await write(spec, '# Design\n\n## Overview\n\nThe falcon keeps the bill.\n', 'design')
+    await approve(spec, 'design')
+    expect(await run()).toEqual({ published: 1 })
+    expect((await pages(spec)).map((p) => p.phase)).toEqual([null, 'design'])
+    // the requirements are written after all
+    await reopen(spec)
+    await write(spec, TEXT)
+    await approve(spec)
+    expect(await run()).toEqual({ published: 1 })
+    expect((await pages(spec)).map((p) => p.phase)).toEqual([null, 'requirements', 'design'])
+  })
+
   test('chosen specs only: one that an Admin published is published after each approval, the others are not', async () => {
     const target = await addTarget()
     await publishTo(target.id, 'chosen')

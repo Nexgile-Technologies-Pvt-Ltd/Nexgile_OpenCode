@@ -103,11 +103,7 @@ import {
   type GivenApproval,
 } from '@nexgile/spec-model/approval-steps'
 import { approvePhase, currentPhase, flowPhases, isGatedFlow, isPhaseApproved, parseWorkflowState, reopenPhase, SpecGateError, type SpecWorkflowState } from '@nexgile/spec-model/flows'
-import { SPEC_LANGUAGES } from '@nexgile/spec-model/ears-languages'
-import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
-import { buildStarterDocument, SPEC_STARTERS } from '@nexgile/spec-model/starter-documents'
-import { hasOwnText } from '@nexgile/spec-model/starter-text'
-import type { SpecDocKind, SpecType } from '@nexgile/spec-model/types'
+import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { orgScope } from '../authz/authorize.ts'
 import { guestDocument, type GuestDocument } from '../authz/guest.ts'
 import type { FlagKey } from '../flags/registry.ts'
@@ -166,9 +162,9 @@ import { repoSyncHost } from './repo-sync/hosts.ts'
 import { draftSourcesOf, type RestsOn } from './requirement-sources.ts'
 import { changedSourcesOf } from './source-changes/rows.ts'
 import { coverageOn, missingInSpec } from './source-coverage.ts'
+import { isStarterText, type FirstText } from './starter-text.ts'
 import type { SpecsChangeActor } from './store.ts'
 import { registerLockedDecisionCheck, type LockedDecisionCheck } from './suggestions.ts'
-import { projectWritingStandard } from './templates.ts'
 
 /** Step 10: approve, withdraw, Finish and reopen, 30 a minute per person (each route its own count). */
 export const APPROVAL_CALLS: RateLimitRule = { key: 'user', limit: APPROVAL_LIMITS.perMinute, windowSeconds: 60 }
@@ -1859,21 +1855,11 @@ interface AlsoDeputies {
  * it first.
  */
 async function stillStarter(tx: OrgTx, specId: string, phase: string): Promise<boolean> {
-  const [doc] = await tx.named('specs.approvals.starter')<{ projectId: string; title: string; type: SpecType; markdown: string }>`
+  const [doc] = await tx.named('specs.approvals.starter')<FirstText>`
     select s.project_id as "projectId", s.title, s.type, left(d.markdown, 65536) as markdown
     from spec_documents d join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where d.org_id = ${tx.orgId} and d.spec_id = ${specId} and d.kind = ${phase} and d.deleted_at is null and d.revision = 1`
-  if (!doc) return false
-  if (findTemplatePlaceholders(doc.markdown).length > 0) return true
-  const kind = phase as SpecDocKind
-  // LNG-3: in every language, since the project's may have been another one when the spec was made
-  const starters = SPEC_LANGUAGES.map((language) => buildStarterDocument(kind, doc.title, undefined, doc.type, undefined, undefined, { language }))
-  // RPL-2, DSI-7: a spec that moves data or uses AI starts with criteria of its own, numbered as the project writes them
-  if (doc.type === 'feature') {
-    const standard = await projectWritingStandard(tx, doc.projectId)
-    for (const starter of SPEC_STARTERS) for (const language of SPEC_LANGUAGES) starters.push(buildStarterDocument(kind, doc.title, undefined, doc.type, undefined, undefined, { standard, language, starter }))
-  }
-  return !hasOwnText(doc.markdown, starters)
+  return doc !== undefined && isStarterText(tx, phase as SpecDocKind, doc)
 }
 
 /** The spec's approvals for the workflow bar and the Approvals panel (the caller's transaction); `openPoints`: with the open points that concern it; `coverage`: with the requirements without a source; `deputies`: the moment at which who stands in for whom counts. */
