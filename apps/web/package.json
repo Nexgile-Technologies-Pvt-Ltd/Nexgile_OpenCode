@@ -10,7 +10,7 @@
     "dev:app": "vite",
     "frames": "bun run frames/dev-server.ts",
     "build:frames": "bun run frames/build.ts",
-    "build": "vite build",
+    "build": "NODE_OPTIONS=--max-old-space-size=8192 vite build",
     "preview": "vite preview",
     "typecheck": "NODE_OPTIONS=--max-old-space-size=8192 tsc --noEmit",
     "lint": "eslint src/ frames/ e2e/",
