@@ -114,7 +114,9 @@ describe('the lists of the picker', () => {
     ])
     expect(calls.map((c) => c.route).sort()).toEqual(['specs.knowledge.org.list', 'specs.knowledge.project.list'])
     // one character is no search: the names are not filtered
-    expect((calls[0]!.input as { query: Record<string, unknown> }).query).toEqual({ limit: 20 })
+    const asked = Object.fromEntries(calls.map((c) => [c.route, (c.input as { query: Record<string, unknown> }).query]))
+    // SRC-8: of the organisation's files only those that count in this project
+    expect(asked).toEqual({ 'specs.knowledge.project.list': { limit: 20 }, 'specs.knowledge.org.list': { limit: 20, inProject: PROJECT } })
   })
 
   test("with a search: files by name, the project's documents (not the job's own) and work items, each once", async () => {

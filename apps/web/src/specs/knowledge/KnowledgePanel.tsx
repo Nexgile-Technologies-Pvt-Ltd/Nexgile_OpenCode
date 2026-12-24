@@ -1266,7 +1266,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     async (query) => {
       const page = { query, limit: 8 }
       const lists = await Promise.all([
-        client.call('specs.knowledge.org.list', { params: { orgId }, query: page }),
+        client.call('specs.knowledge.org.list', { params: { orgId }, query: projectId === null ? page : { ...page, inProject: projectId } }),
         ...(projectId === null ? [] : [client.call('specs.knowledge.project.list', { params: { orgId, projectId }, query: page })]),
       ])
       return lists.reverse().flatMap((l) => l.items.filter((f) => f.status === 'ready').map((f) => ({ id: f.id, name: f.name })))

@@ -50,7 +50,7 @@ import { comesBack, forgotten, WITHDRAWN_COLUMNS, withdrawnJson, type WithdrawnR
 import { IMAGE_MAX_BYTES, isKnowledgeContentType, isKnowledgeImageType, limitBreach, NOTE_MAX_BYTES, type KnowledgeContentType } from './limits.ts'
 import { ownerRefOf } from './object-ref.ts'
 import { accessColumns, accessOfNew, readersOfFile, restrictedFiles } from './readers/store.ts'
-import { countsInstead, ofProject } from './shared/rule.ts'
+import { countsIn, countsInstead, ofProject } from './shared/rule.ts'
 import { createNoteDocument, noteDocumentTitle } from './documents.ts'
 import { PERSONAL_DATA_RULE, setPersonalData, summaryOf, versionIsOpen, type PersonalDataColumns } from './personal-data/store.ts'
 import { countsOf } from './personal-data/policy.ts'
@@ -647,12 +647,14 @@ const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
  * A page of the live files of a project (or of the organisation's own files), by name. KB-2: `folderId` keeps the
  * files of one folder (not of the folders inside it), `none` the files in no folder. DSI-6: `personalData` keeps the
  * files whose personal data waits for a decision. TRC-5: `owner: none` keeps the files that nobody is known to keep. SRC-8:
- * `sourceId` keeps the files of one source, in a project also of one of the organisation's that is shared with it.
+ * `sourceId` keeps the files of one source, in a project also of one of the organisation's that is shared with it; `inProject`
+ * keeps those of the organisation's own that count in this project.
  */
-export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?: string; limit: number; cursor?: string; folderId?: string; personalData?: 'undecided'; owner?: 'none'; sourceId?: string }): Promise<{ items: KnowledgeFile[]; nextCursor: string | null }> {
+export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?: string; limit: number; cursor?: string; folderId?: string; personalData?: 'undecided'; owner?: 'none'; sourceId?: string; inProject?: string }): Promise<{ items: KnowledgeFile[]; nextCursor: string | null }> {
   const after = decodeCursor(q.cursor)
   // only the filters somebody asked for: with all of them in the statement, PostgreSQL plans for any and reads every file
   const place = projectId === null ? tx.fragment`f.project_id is null` : q.sourceId === undefined ? tx.fragment`f.project_id = ${projectId}` : ofProject(tx, projectId)
+  const counted = q.inProject === undefined ? tx.fragment`` : tx.fragment`and ${countsIn(tx, q.inProject)}`
   const ofSource = q.sourceId === undefined ? tx.fragment`` : tx.fragment`and f.source_id = ${q.sourceId}`
   const named = q.query === undefined ? tx.fragment`` : tx.fragment`and f.name ilike ${likePattern(q.query)}`
   const inFolder = q.folderId === undefined ? tx.fragment`` : q.folderId === 'none' ? tx.fragment`and f.folder_id is null` : tx.fragment`and f.folder_id = ${q.folderId}`
@@ -681,7 +683,7 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
       left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
       left join knowledge_files w on ${replacesIt(tx)}
       left join knowledge_connections c on c.id = s.connection_id and c.org_id = f.org_id
-    where f.org_id = ${tx.orgId} and ${place} and f.status <> 'deleted' ${named} ${inFolder} ${undecided} ${unowned} ${ofSource} ${further}
+    where f.org_id = ${tx.orgId} and ${place} and f.status <> 'deleted' ${named} ${inFolder} ${undecided} ${unowned} ${ofSource} ${counted} ${further}
     order by f.name, f.id
     limit ${q.limit + 1}`
   const page = rows.slice(0, q.limit)

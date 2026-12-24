@@ -66,7 +66,7 @@ export async function loadPickableSources(client: Pick<PlatformClient, 'call'>, 
     })
   const [projectFiles, orgFiles, found] = await Promise.all([
     orEmpty(client.call('specs.knowledge.project.list', { params: { orgId: ctx.orgId, projectId: ctx.projectId }, query: { limit: OPTIONS_PER_LIST, ...nameQuery } })),
-    orEmpty(client.call('specs.knowledge.org.list', { params: { orgId: ctx.orgId }, query: { limit: OPTIONS_PER_LIST, ...nameQuery } })),
+    orEmpty(client.call('specs.knowledge.org.list', { params: { orgId: ctx.orgId }, query: { limit: OPTIONS_PER_LIST, inProject: ctx.projectId, ...nameQuery } })),
     searching ? orEmpty(client.call('specs.search.query', { params: { orgId: ctx.orgId }, query: { q, projectId: ctx.projectId, limit: OPTIONS_PER_LIST } })) : Promise.resolve({ items: [] }),
   ])
   if (failed === (searching ? 3 : 2)) throw new Error('sources_unavailable')

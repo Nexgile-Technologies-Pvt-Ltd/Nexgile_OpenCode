@@ -1335,7 +1335,7 @@ export async function loadKnowledgeFileOptions(client: Pick<PlatformClient, 'cal
   const query = { limit: KNOWLEDGE_FILE_OPTIONS_PER_LIST }
   const [own, org] = await Promise.all([
     client.call('specs.knowledge.project.list', { params: { orgId, projectId }, query }).catch(() => null),
-    client.call('specs.knowledge.org.list', { params: { orgId }, query }).catch(() => null),
+    client.call('specs.knowledge.org.list', { params: { orgId }, query: { ...query, inProject: projectId } }).catch(() => null),
   ])
   if (!own && !org) return null
   const seen = new Set<string>()

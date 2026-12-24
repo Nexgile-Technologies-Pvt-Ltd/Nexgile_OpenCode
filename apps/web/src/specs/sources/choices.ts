@@ -54,7 +54,7 @@ export async function fileChoices(client: SourcesClient, at: { orgId: string; pr
   const q = query.trim() ? { query: query.trim().slice(0, 200) } : {}
   const lists = await Promise.allSettled([
     ...(at.projectId === null ? [] : [client.call('specs.knowledge.project.list', { params: { orgId: at.orgId, projectId: at.projectId }, query: { limit: PER_LIST, ...q } })]),
-    client.call('specs.knowledge.org.list', { params: { orgId: at.orgId }, query: { limit: PER_LIST, ...q } }),
+    client.call('specs.knowledge.org.list', { params: { orgId: at.orgId }, query: { limit: PER_LIST, ...(at.projectId === null ? {} : { inProject: at.projectId }), ...q } }),
   ])
   const read = lists.flatMap((l) => (l.status === 'fulfilled' ? [l.value] : []))
   if (read.length === 0) throw (lists[0] as PromiseRejectedResult).reason

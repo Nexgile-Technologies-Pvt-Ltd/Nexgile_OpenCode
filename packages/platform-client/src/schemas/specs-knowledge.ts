@@ -1044,6 +1044,11 @@ export const KnowledgeListQuery = PageQuery.extend({
 })
 export type KnowledgeListQuery = z.input<typeof KnowledgeListQuery>
 
+export const KnowledgeOrgListQuery = KnowledgeListQuery.extend({
+  /** SRC-8: only the files that count in this project: none of a source that is shared with other projects alone. */
+  inProject: Id.optional(),
+})
+
 export const KnowledgeFilePage = Page(KnowledgeFile)
 export type KnowledgeFilePage = z.infer<typeof KnowledgeFilePage>
 
@@ -1422,7 +1427,7 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/knowledge',
     params: OrgParams,
-    query: KnowledgeListQuery,
+    query: KnowledgeOrgListQuery,
     response: KnowledgeFilePage,
     auth: 'session_or_token',
     scopes: SEE_SCOPES,

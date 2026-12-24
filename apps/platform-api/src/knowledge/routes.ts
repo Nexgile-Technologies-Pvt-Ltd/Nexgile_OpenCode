@@ -263,7 +263,12 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: orgFiles },
       rateLimit: READS,
       audit: null,
-      async handle(ctx, { query }) {
+      async handle(ctx, { params, query }) {
+        const { inProject } = query
+        if (inProject) {
+          if (!(await authorize(ctx, 'knowledge.read', { orgId: params.orgId, resource: projectFiles({ params: { orgId: params.orgId, projectId: inProject } }) })).allow) throw new ApiError('not_found')
+          traceProject(ctx, inProject)
+        }
         return listFiles(orgScope(ctx).tx, null, query)
       },
     },
