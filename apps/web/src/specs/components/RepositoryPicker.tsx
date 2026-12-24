@@ -74,7 +74,7 @@ export function repositoryChoices<R extends Pick<Repository, 'id' | 'provider' |
 }
 
 /** What the search found, as the choice below it offers it: one that the project has already is counted by neither. */
-export function searchFinding<R extends Pick<Repository, 'id' | 'host' | 'fullName' | 'canPush'>>(found: readonly R[], hasMore: boolean, connected: ReadonlySet<string>): { key: string; count: number } {
+export function searchFinding<R extends Pick<Repository, 'id' | 'provider' | 'host' | 'fullName' | 'canPush'>>(found: readonly R[], hasMore: boolean, connected: ReadonlySet<string>): { key: string; count: number } {
   const count = repositoryChoices(found, connected).length
   if (found.length === 0) return { key: 'specs.project.repositories.searchNone', count }
   if (count === 0) return { key: hasMore ? 'specs.project.repositories.searchConnectedMore' : 'specs.project.repositories.searchConnected', count }
