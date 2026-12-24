@@ -200,7 +200,8 @@ export function BrowserControls({
 
   const handleFocus = useCallback(() => {
     setIsFocused(true)
-    setTimeout(() => inputRef.current?.select(), 0)
+    // Chromium gives a field the focus when its text is selected: not after Enter has already sent the address and left it
+    setTimeout(() => { if (document.activeElement === inputRef.current) inputRef.current?.select() }, 0)
   }, [])
 
   const handleBlur = useCallback(() => {

@@ -184,6 +184,24 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
     </div>
   )
 
+  const actions = (r: SpecProjectRepository, className: string) => (
+    <div className={`flex-wrap gap-1.5 ${className}`}>
+      {choosesReads && !r.removed && (
+        <SecondaryButton
+          aria-disabled={changing !== null}
+          onClick={() => void changeReads(r, r.agentReads === 'kept_open' ? 'when_needed' : 'kept_open')}
+          aria-label={t(r.agentReads === 'kept_open' ? 'specs.project.repositories.openWhenNeededOf' : 'specs.project.repositories.keepOpenOf', { name: r.fullName })}
+          data-agent-reads-change=""
+        >
+          {t(r.agentReads === 'kept_open' ? 'specs.project.repositories.openWhenNeeded' : 'specs.project.repositories.keepOpen')}
+        </SecondaryButton>
+      )}
+      <SecondaryButton onClick={() => setDisconnecting(r)} aria-label={t('specs.project.repositories.disconnectOf', { name: r.fullName })}>
+        {t('specs.project.repositories.disconnect')}
+      </SecondaryButton>
+    </div>
+  )
+
   const columns: SettingsColumn<SpecProjectRepository>[] = [
     {
       key: 'name',
@@ -198,8 +216,9 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
               {t(r.agentReads === 'kept_open' ? 'specs.project.repositories.keptOpen' : opensOthers ? 'specs.project.repositories.whenNeeded' : 'specs.project.repositories.notReadNow')}
             </span>
           )}
-          {/* on a phone the folders stand under the name: a column of their own broke them after every few letters */}
+          {/* on a phone the folders and the buttons stand under the name: beside it they broke it after every few letters */}
           {folders(r, 'flex md:hidden')}
+          {actions(r, 'mt-2 flex md:hidden')}
         </div>
       ),
     },
@@ -213,23 +232,8 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
       key: 'actions',
       header: <span className="sr-only">{t('specs.project.repositories.columnActions')}</span>,
       className: 'text-right',
-      cell: r => (
-        <div className="flex flex-wrap justify-end gap-1.5">
-          {choosesReads && !r.removed && (
-            <SecondaryButton
-              aria-disabled={changing !== null}
-              onClick={() => void changeReads(r, r.agentReads === 'kept_open' ? 'when_needed' : 'kept_open')}
-              aria-label={t(r.agentReads === 'kept_open' ? 'specs.project.repositories.openWhenNeededOf' : 'specs.project.repositories.keepOpenOf', { name: r.fullName })}
-              data-agent-reads-change=""
-            >
-              {t(r.agentReads === 'kept_open' ? 'specs.project.repositories.openWhenNeeded' : 'specs.project.repositories.keepOpen')}
-            </SecondaryButton>
-          )}
-          <SecondaryButton onClick={() => setDisconnecting(r)} aria-label={t('specs.project.repositories.disconnectOf', { name: r.fullName })}>
-            {t('specs.project.repositories.disconnect')}
-          </SecondaryButton>
-        </div>
-      ),
+      wideOnly: true,
+      cell: r => actions(r, 'flex justify-end'),
     },
   ]
 
