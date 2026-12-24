@@ -5,7 +5,7 @@
  * of the kinds of writing a skill's `rules` tie it to.
  */
 import { LIBRARY_SKILL_SOURCE_PREFIX, MAX_SKILLS_PER_PROJECT, PROJECT_DOC_DEVICE_NAME, PROJECT_DOC_NAME_PATTERN, SKILL_DESCRIPTION_MAX_CHARS, SKILL_MAX_BYTES, SKILL_RULE_ACTIONS, type CreateProjectDocBody, type SkillCategoryName, type SkillRuleActionName, type SkillSummary } from '@nexgile/platform-client'
-import { isSkillUploadFileName, skillNameFrom, skillTitleFromFileName, skillTitleOf } from '@nexgile/spec-model/skills'
+import { isSkillUploadFileName, readSkillFrontMatter, SKILL_FILE, skillNameFrom, skillTitleFromFileName, skillTitleOf } from '@nexgile/spec-model/skills'
 import { codeOf, detailString, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -103,10 +103,19 @@ export type UploadPlan = { file: string; ok: true; name: string; title: string }
 /** UTF-8 bytes of a text. */
 export const utf8Bytes = (text: string) => new TextEncoder().encode(text).length
 
-/** One file of an upload: `.md` or `.txt`, at most 256 KB, with a name made of its file name. */
-export function planUpload(file: { name: string; size: number }): UploadPlan {
+/** A skill's own file in its folder (`release-notes/SKILL.md`): every skill's is called that, so the name is inside it. */
+export const isSkillFolderFile = (fileName: string): boolean => fileName.toLowerCase() === SKILL_FILE.toLowerCase()
+
+/**
+ * One file of an upload: `.md` or `.txt`, at most 256 KB, with a name made of its file name. A `SKILL.md` has the name
+ * its front matter gives (`text`, the file as read), else the one of its file name too.
+ */
+export function planUpload(file: { name: string; size: number }, text?: string): UploadPlan {
   if (!isSkillUploadFileName(file.name)) return { file: file.name, ok: false, key: 'specs.skills.upload.wrongType' }
   if (file.size > SKILL_MAX_BYTES) return { file: file.name, ok: false, key: 'specs.skills.upload.tooLarge', values: { max: SKILL_MAX_BYTES / 1024 } }
+  const named = isSkillFolderFile(file.name) && text !== undefined ? readSkillFrontMatter(text).name : undefined
+  const own = named ? skillNameFrom(`${named}.md`) : null
+  if (own) return { file: file.name, ok: true, name: own, title: skillTitleFromFileName(`${own}.md`) }
   const name = skillNameFrom(file.name)
   if (!name) return { file: file.name, ok: false, key: 'specs.skills.upload.noName' }
   return { file: file.name, ok: true, name, title: skillTitleFromFileName(file.name) }
@@ -117,7 +126,7 @@ export function planUpload(file: { name: string; size: number }): UploadPlan {
  * category chosen for the upload, which the file's own front matter overrides on the server.
  */
 export function uploadBody(plan: Extract<UploadPlan, { ok: true }>, markdown: string, category: SkillCategoryName): CreateProjectDocBody {
-  return { kind: 'skill', name: plan.name, title: skillTitleOf(markdown, plan.file), category, markdown }
+  return { kind: 'skill', name: plan.name, title: skillTitleOf(markdown, isSkillFolderFile(plan.file) ? `${plan.name}.md` : plan.file), category, markdown }
 }
 
 /**

@@ -2037,7 +2037,8 @@ the name empty: type one.
 **Upload skills** takes `.md` and `.txt` files, one skill per file, up to 20 files at a time.
 
 - The skill's name is made from the file name (`Write API errors.md` becomes `write-api-errors`), its title from the
-  file's first `#` heading, else from the file name.
+  file's first `#` heading, else from the file name. A `SKILL.md`, as an export writes it and coding agents keep it, has
+  the name in its front matter, so several of them can be uploaded at once.
 - The file's text is the skill's text. Its own front matter keeps its description and category; the category chosen
   in the dialog is for the files whose front matter names none. The `name` line is set to the skill's name.
 - Each file is checked before it is sent and refused with a sentence: not `.md` or `.txt`, larger than 256 KB, a file

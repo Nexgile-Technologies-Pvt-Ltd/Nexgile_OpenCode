@@ -15,7 +15,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { SKILL_CATEGORIES, SKILL_DESCRIPTION_MAX_CHARS, type BuiltinSkillSummary, type CreateProjectDocBody, type LibrarySkillOffer, type MergeLibrarySkillResult, type ProjectDocumentSummary, type PublishSkillResult, type SkillCategoryName, type SkillSummary, type UpdateProjectDocBody } from '@nexgile/platform-client'
+import { SKILL_CATEGORIES, SKILL_DESCRIPTION_MAX_CHARS, SKILL_MAX_BYTES, type BuiltinSkillSummary, type CreateProjectDocBody, type LibrarySkillOffer, type MergeLibrarySkillResult, type ProjectDocumentSummary, type PublishSkillResult, type SkillCategoryName, type SkillSummary, type UpdateProjectDocBody } from '@nexgile/platform-client'
 import { skillFilePath } from '@nexgile/spec-model/skills'
 import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -26,7 +26,7 @@ import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
-import { checkNewSkill, isLibraryCopy, libraryCopyProblem, newSkillBody, planUpload, publishProblem, SKILL_CATEGORY_KEYS, skillProblem, TITLE_MAX, uploadBody, withTitle, type NewSkillField, type NewSkillValues, type UploadPlan } from './skills-model'
+import { checkNewSkill, isLibraryCopy, isSkillFolderFile, libraryCopyProblem, newSkillBody, planUpload, publishProblem, SKILL_CATEGORY_KEYS, skillProblem, TITLE_MAX, uploadBody, withTitle, type NewSkillField, type NewSkillValues, type UploadPlan } from './skills-model'
 
 /** Files one upload takes (the API lets one person create 30 documents an hour). */
 export const UPLOAD_MAX_FILES = 20
@@ -213,10 +213,14 @@ export function NewSkillDialog({ orgId, projectId, client, onClose, onCreated }:
 /** One file of an upload and what became of it. */
 export type UploadRow = { plan: UploadPlan; file: File | null; state: 'waiting' | 'sending' | 'created' | 'failed' | 'refused' | 'skipped'; problem?: SpecsProblem; created?: ProjectDocumentSummary }
 
+/** The text of each `SKILL.md` among the files, whose name is inside it; undefined for the others and for one that cannot be read. */
+export const skillFolderTexts = (files: readonly File[]): Promise<Array<string | undefined>> =>
+  Promise.all(files.map((file) => (isSkillFolderFile(file.name) && file.size <= SKILL_MAX_BYTES ? file.text().catch(() => undefined) : undefined)))
+
 /** The rows of the chosen files: refused before any request, or waiting (at most `UPLOAD_MAX_FILES`). */
-export function uploadRows(files: readonly File[]): UploadRow[] {
+export function uploadRows(files: readonly File[], texts: readonly (string | undefined)[] = []): UploadRow[] {
   return files.map((file, index) => {
-    const plan = planUpload(file)
+    const plan = planUpload(file, texts[index])
     if (!plan.ok) return { plan, file, state: 'refused' }
     if (index >= UPLOAD_MAX_FILES) return { plan, file, state: 'skipped' }
     return { plan, file, state: 'waiting' }
@@ -270,7 +274,7 @@ export function UploadSkillsDialog({ orgId, projectId, client, onClose, onUpload
   const [rows, setRows] = useState<UploadRow[]>([])
   const [busy, setBusy] = useState(false)
   const open = useOpen()
-  // one submitter per file name, so a retry of the same file reuses its key
+  // one submitter per file, so a retry of the same file reuses its key
   const submitters = useRef(new Map<string, Submitter<CreateProjectDocBody, ProjectDocumentSummary>>())
   const submitterFor = (fileKey: string) => {
     let submitter = submitters.current.get(fileKey)
@@ -283,8 +287,13 @@ export function UploadSkillsDialog({ orgId, projectId, client, onClose, onUpload
   const toSend = rows.filter((row) => row.state === 'waiting' || row.state === 'failed')
   const done = rows.length > 0 && toSend.length === 0
 
-  function choose(event: ChangeEvent<HTMLInputElement>) {
-    setRows(uploadRows(Array.from(event.target.files ?? [])))
+  const choice = useRef(0)
+  async function choose(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? [])
+    const mine = ++choice.current
+    if (!files.some((file) => isSkillFolderFile(file.name))) return setRows(uploadRows(files))
+    const texts = await skillFolderTexts(files)
+    if (open.current && mine === choice.current) setRows(uploadRows(files, texts))
   }
 
   async function upload(event?: FormEvent) {
@@ -308,7 +317,7 @@ export function UploadSkillsDialog({ orgId, projectId, client, onClose, onUpload
         update(index, { ...row, state: 'failed', problem: { key: 'specs.skills.upload.unreadable' } })
         continue
       }
-      const outcome = await submitterFor(`${row.plan.file}:${row.file.size}:${row.file.lastModified}`).submit(uploadBody(row.plan, markdown, category))
+      const outcome = await submitterFor(`${row.plan.file}:${row.plan.name}:${row.file.size}:${row.file.lastModified}`).submit(uploadBody(row.plan, markdown, category))
       if (outcome.kind === 'done') {
         created++
         update(index, { ...row, state: 'created', created: outcome.value })

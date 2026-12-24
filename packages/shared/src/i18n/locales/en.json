@@ -24834,7 +24834,7 @@
   "specs.skills.upload.failedCount_other": "{{count}} files were not uploaded.",
   "specs.skills.upload.files": "Chosen files",
   "specs.skills.upload.hint": "Up to 256 KB each. A file's own front matter keeps its description and category.",
-  "specs.skills.upload.intro": "Each .md or .txt file becomes one skill, named after the file. Choose up to {{max}} files at a time.",
+  "specs.skills.upload.intro": "Each .md or .txt file becomes one skill, named after the file (a SKILL.md after the name inside it). Choose up to {{max}} files at a time.",
   "specs.skills.upload.noName": "A skill's name cannot be made from this file name. Rename the file with letters or digits.",
   "specs.skills.upload.open": "Open {{title}}",
   "specs.skills.upload.sending": "Uploading…",

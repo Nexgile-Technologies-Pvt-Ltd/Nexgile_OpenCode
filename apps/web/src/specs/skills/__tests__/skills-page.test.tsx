@@ -8,7 +8,7 @@ import { createElement } from 'react'
 import { PlatformApiError, SKILL_CATEGORIES, SKILL_RULE_ACTIONS, type PlatformErrorCode, type SkillSummary } from '@nexgile/platform-client'
 import { SKILL_CATEGORIES as MODEL_CATEGORIES, SKILL_ISSUES as MODEL_ISSUES, SKILL_RULE_ACTIONS as MODEL_RULE_ACTIONS } from '@nexgile/spec-model/skills'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { NEW_SKILL_DEFAULTS, NewSkillFields, UPLOAD_MAX_FILES, UploadResults, uploadCounts, uploadRows } from '../SkillDialogs'
+import { NEW_SKILL_DEFAULTS, NewSkillFields, UPLOAD_MAX_FILES, UploadResults, skillFolderTexts, uploadCounts, uploadRows } from '../SkillDialogs'
 import { SkillLists, type SkillListsProps } from '../SkillsPage'
 import { checkNewSkill, isLibraryCopy, libraryCopyProblem, newSkillBody, planUpload, publishProblem, rulesInOrder, rulesToWrite, sameRules, SKILL_CATEGORY_KEYS, SKILL_ISSUE_KEYS, SKILL_RULE_KEYS, skillProblem, uploadBody, withTitle } from '../skills-model'
 
@@ -387,6 +387,20 @@ describe('Upload skills', () => {
     expect(planUpload(fileOf('big.md', 256 * 1024 + 1))).toMatchObject({ ok: false, key: 'specs.skills.upload.tooLarge', values: { max: 256 } })
     expect(planUpload(fileOf('big.md', 256 * 1024))).toMatchObject({ ok: true })
     expect(planUpload(fileOf('🚀.md', 10))).toMatchObject({ ok: false, key: 'specs.skills.upload.noName' })
+  })
+
+  test('SKILL.md files have the names inside them: two of them are two skills', async () => {
+    const skill = (name: string, body: string) => new File([`---\nname: ${name}\ndescription: "What it is for."\n---\n\n${body}\n`], 'SKILL.md')
+    const files = [skill('release-notes', '# Notes of a release'), skill('money-rules', 'No heading'), new File(['# No front matter'], 'SKILL.md'), fileOf('triage.md', 10)]
+    const texts = await skillFolderTexts(files)
+    expect(texts.map((text) => text === undefined)).toEqual([false, false, false, true])
+    const plans = uploadRows(files, texts).map((row) => row.plan)
+    expect(plans.map((plan) => (plan.ok ? [plan.name, plan.title] : null))).toEqual([['release-notes', 'Release notes'], ['money-rules', 'Money rules'], ['skill', 'SKILL'], ['triage', 'Triage']])
+    expect(plans.map((plan, i) => (plan.ok ? uploadBody(plan, texts[i] ?? '', 'general').title : null))).toEqual(['Notes of a release', 'Money rules', 'No front matter', 'Triage'])
+    // a name inside that no skill can have leaves the one of the file
+    expect(planUpload({ name: 'Skill.MD', size: 10 }, '---\nname: 日本語\n---\n')).toMatchObject({ ok: true, name: 'skill' })
+    // the name inside any other file changes nothing
+    expect(planUpload({ name: 'triage.md', size: 10 }, '---\nname: other\n---\n')).toMatchObject({ ok: true, name: 'triage' })
   })
 
   test('the body of an uploaded file carries its text and the chosen category', () => {
