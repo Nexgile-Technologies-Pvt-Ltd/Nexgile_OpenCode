@@ -373,6 +373,8 @@ test('SPJ-2: an owner archives "Gap check" after confirming, it leaves the home 
   await orgAdmin.page.goto(specsPaths.settings(team.orgSlug, 'GC', 'general'))
   await expect(orgAdmin.page.getByRole('button', { name: en('specs.project.archive.button') })).toBeVisible()
 
+  // The others' pages stand on the project when it is archived, and ask for it once more
+  for (const person of [orgAdmin, editor, projectAdmin]) person.consoleGuard.allow(/status of 404/)
   // The owner: Archive project opens a confirmation that names the project and the date; Cancel changes nothing
   await page.goto(specsPaths.settings(team.orgSlug, 'GC', 'general'))
   const section = page.locator('[data-archive-project]')

@@ -97,6 +97,16 @@ export const FILTER_KEYS = {
   left_out: 'specs.recovery.show.leftOut',
 } as const satisfies Record<AreaFilter, string>
 
+/**
+ * A place of an area as people read it. The plan writes `src/` for a folder with everything below it, `src/*` for the files
+ * that stand in the folder itself, `*` for those at the root and `/` for the whole repository. `path`: what is a path.
+ */
+export function placeWords(path: string): { key: string | null; path: string | null } {
+  if (path === '/') return { key: 'specs.recovery.area.wholeRepository', path: null }
+  if (path === '*') return { key: 'specs.designDocs.coverage.rootFiles', path: null }
+  return path.endsWith('/*') ? { key: 'specs.recovery.area.ownFiles', path: path.slice(0, -1) } : { key: null, path }
+}
+
 /** Why files are in no area, in words: those that are no code as the code coverage names them. */
 export function leftOutWords({ reason, files }: Pick<RecoveryLeftOut, 'reason' | 'files'>): { key: string; values: Record<string, string | number> } {
   const values = { count: files, files: formatNumber(files) }

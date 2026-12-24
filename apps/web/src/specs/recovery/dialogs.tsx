@@ -15,7 +15,7 @@ import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { describedBy, Field } from '../parity/parts'
 import { amountOf, canJoin, recoveryProblem, usd, versionsSeen, wholeOf, type RecoveryProblem } from './model'
-import { useSend } from './parts'
+import { PlaceName, useSend } from './parts'
 
 export interface ProjectParams {
   orgId: string
@@ -359,7 +359,7 @@ function Split({ client, params, area, onClose, onStale, onSaved, versionOf }: A
         <legend className="text-label-sm font-medium">{t('specs.recovery.split.places')}</legend>
         {area.paths.map((p) => (
           <Tick key={p.path} checked={taken.has(p.path)} busy={busy} data-recovery-path={p.path} onChange={(on) => setTaken((now) => { const next = new Set(now); if (on) next.add(p.path); else next.delete(p.path); return next })}>
-            <span className="break-all font-mono">{p.path}</span> <span className="text-foreground/70">{t('specs.recovery.area.files', { count: p.files, files: formatNumber(p.files) })}</span>
+            <PlaceName path={p.path} /> <span className="text-foreground/70">{t('specs.recovery.area.files', { count: p.files, files: formatNumber(p.files) })}</span>
           </Tick>
         ))}
       </fieldset>

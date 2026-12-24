@@ -7,6 +7,7 @@ import { EDDIE, OLIVIA, uid } from '../../parity/__tests__/fixtures'
 import { NO_OWNER, ownersOfRun } from '../../code-owners/model'
 import { AreaList, AREAS_SHOWN } from '../AreaList'
 import { Runs } from '../RecoveryPage'
+import { PlaceName } from '../parts'
 import { LeftOut, Merges, readAreas, RunFacts, useStateText } from '../RunView'
 import { area, BANK, done, repository, run, SHOP } from './fixtures'
 
@@ -95,6 +96,11 @@ describe('the areas', () => {
     expect(textOf(html)).toContain(EVIL)
   })
 
+  test('their places are said in words where the plan has a sign', () => {
+    const said = (path: string) => textOf(render(createElement(PlaceName, { path })))
+    expect(['src/', 'src/a.ts', 'src/*', '*', '/'].map(said)).toEqual(['src/', 'src/a.ts', 'src/ (only the files in the folder itself)', 'Files at the root', 'The whole repository'])
+  })
+
   test('400 of them: a hundred at a time, and the filter counts all', () => {
     const areas = Array.from({ length: 400 }, (_, i) => (i % 4 === 0 ? done(i + 1) : area(i + 1, i % 2 ? { repository: BANK } : {})))
     const html = list(run({ repositories: [repository(), repository(BANK)] }), areas)
@@ -140,9 +146,9 @@ describe('the areas', () => {
 
 describe('the rest of the page', () => {
   test('what is in no area, with the reason and the folders of each', () => {
-    const html = render(createElement(LeftOut, { repositories: [repository({ leftOut: [{ reason: 'tests', files: 15, folders: ['tests', 'src/__tests__'] }, { reason: 'binary', files: 5, folders: [] }], truncated: true }), repository({ ...BANK, files: null, planned: null, error: 'access_refused' })] }))
+    const html = render(createElement(LeftOut, { repositories: [repository({ leftOut: [{ reason: 'tests', files: 15, folders: ['tests', 'src/__tests__'] }, { reason: 'binary', files: 5, folders: [] }, { reason: 'ignored', files: 3, folders: ['/', 'app/csd/'] }], truncated: true }), repository({ ...BANK, files: null, planned: null, error: 'access_refused' })] }))
     const text = textOf(html)
-    for (const words of ['80 of 100 files of code are in an area.', '15 tests and what belongs to them: tests, src/__tests__', '5 binary', 'was cut', 'acme/bank', 'does not work any more']) expect(text).toContain(words)
+    for (const words of ['80 of 100 files of code are in an area.', '15 tests and what belongs to them: tests, src/__tests__', '5 binary', 'Files at the root, app/csd/', 'was cut', 'acme/bank', 'does not work any more']) expect(text).toContain(words)
     expect(render(createElement(LeftOut, { repositories: [] }))).toBe('')
   })
 

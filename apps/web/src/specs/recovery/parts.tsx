@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RecoveryArea, RecoveryAreaState, RecoveryRunState } from '@nexgile/platform-client'
 import { useSendOf } from '../hooks/use-send'
-import { AREA_STATE_KEYS, recoveryProblem, RUN_STATE_KEYS, type RecoveryProblem } from './model'
+import { AREA_STATE_KEYS, placeWords, recoveryProblem, RUN_STATE_KEYS, type RecoveryProblem } from './model'
 
 const BADGE = 'inline-flex w-fit shrink-0 items-center rounded border px-1.5 py-0.5 text-label-sm'
 const LOOK = { plain: 'border-border text-foreground/80', going: 'border-info/50 bg-info-tint', good: 'border-border bg-accent-tint', bad: 'border-destructive/60 text-destructive' } as const
@@ -23,6 +23,13 @@ export function AreaBadge({ state }: { state: RecoveryAreaState }) {
 export const Boxed = ({ children, ...data }: { children: ReactNode; [data: `data-${string}`]: string | number | undefined }) => (
   <p className="rounded-md border border-info/50 bg-info-tint px-3 py-2 text-label-sm wrap-anywhere" {...data}>{children}</p>
 )
+
+/** A folder or file of an area. */
+export function PlaceName({ path }: { path: string }) {
+  const { t } = useTranslation()
+  const words = placeWords(path)
+  return <>{words.path !== null && <span className="break-all font-mono">{words.path}</span>}{words.path !== null && words.key && ' '}{words.key && t(words.key)}</>
+}
 
 /** A person by name; a deleted account has none. */
 export function usePersonName(): (person: RecoveryArea['chatOf']) => string {

@@ -16,7 +16,7 @@ import { ShellLink } from '../components/parts'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import type { AreaChange } from './dialogs'
 import { AREA_FILTERS, areaErrorKey, canChange, canReview, FILTER_KEYS, shownAreas, usd, waitsForReview, type AreaFilter, type RecoveryQuery } from './model'
-import { AreaBadge, usePersonName } from './parts'
+import { AreaBadge, PlaceName, usePersonName } from './parts'
 
 export const AREAS_SHOWN = 100
 
@@ -90,7 +90,7 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
         {open && (
           <div className="flex min-w-0 flex-col gap-3">
             <ul className="flex max-h-60 min-w-0 flex-col gap-1 overflow-y-auto" tabIndex={0} aria-label={t('specs.recovery.area.placesOf', { name: area.name })}>
-              {area.paths.map((p) => <li key={p.path} className="min-w-0"><span className="break-all font-mono">{p.path}</span> <span className="text-foreground/70">{t('specs.recovery.area.files', { count: p.files, files: formatNumber(p.files) })}{p.owners && ` · ${p.owners.map((o) => o.name).join(', ')}`}</span></li>)}
+              {area.paths.map((p) => <li key={p.path} className="min-w-0"><PlaceName path={p.path} /> <span className="text-foreground/70">{t('specs.recovery.area.files', { count: p.files, files: formatNumber(p.files) })}{p.owners && ` · ${p.owners.map((o) => o.name).join(', ')}`}</span></li>)}
             </ul>
             {(area.startedAt || area.commitSha) && (
               <p className="text-foreground/70">

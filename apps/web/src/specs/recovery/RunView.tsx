@@ -188,7 +188,7 @@ export function LeftOut({ repositories, unusedHref = null }: { repositories: rea
                           {l.files > l.named.length && <> {t('specs.recovery.leftOut.more', { count: l.files - l.named.length, files: formatNumber(l.files - l.named.length) })}</>}
                         </>
                       ) : (
-                        l.folders.length > 0 && <>{': '}<span className="break-all font-mono">{l.folders.join(', ')}</span></>
+                        l.folders.length > 0 && <>{': '}<span className="break-all font-mono">{l.folders.map((folder) => (folder === '/' ? t('specs.designDocs.coverage.rootFiles') : folder)).join(', ')}</span></>
                       )}
                       {l.reason === 'unused' && unusedHref && <> <ShellLink href={unusedHref(r.id)} className={USES_LINK} data-recovery-unused-link="">{t('specs.recovery.leftOut.unusedOpen')}</ShellLink></>}
                     </li>
