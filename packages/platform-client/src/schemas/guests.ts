@@ -281,7 +281,8 @@ export type GuestOrgs = z.infer<typeof GuestOrgs>
 /**
  * Where the approval of a guest's document stands for them, for an Approver of a document that is the text of a phase:
  * `turn`: it waits for them; `waiting`: others come first (`waitingFor`, step names); `given`: they approved it;
- * `changed`: they approved an earlier text; `approved`: the phase is approved; `later`: an earlier phase comes first.
+ * `changed`: they approved an earlier text; `approved`: the phase is approved; `later`: an earlier phase comes first,
+ * or nobody has written the document yet.
  */
 export const GUEST_APPROVAL_STATES = ['turn', 'waiting', 'given', 'changed', 'approved', 'later'] as const
 export type GuestApprovalState = (typeof GUEST_APPROVAL_STATES)[number]

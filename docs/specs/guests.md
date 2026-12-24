@@ -94,6 +94,8 @@ and the last day, which has to be named here.
 A guest approves when three things are true: they were given the phase's document, or the spec, as an **Approver**; the
 spec's rules let them; and it is their turn.
 
+- **A document nobody has written yet**, which still holds its template, is not approved by a guest: the page says that
+  it is not ready. A member can [skip](approvals.md) it.
 - **Without steps**, a guest Approver counts like any other person who may approve ([approvals.md](approvals.md)).
 - **With steps**, name the guest in a step. A step for a role never takes a guest: a guest has no role in the project.
 - **The Design phase** is approved together with the spec's API contracts, so a guest approves it only while they can read

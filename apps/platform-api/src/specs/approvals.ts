@@ -934,6 +934,7 @@ async function runApproval(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: st
         const step = before ? turn.step : null
         const { forUserId } = turn
         if (version.revision !== input.revision) throw new ApiError('stale_revision', undefined, { details: { revision: version.revision } })
+        if (input.asGuest && version.revision === 1 && (await stillStarter(tx, specId, phase))) throw new ApiError('conflict', 'Nobody has written this document yet.', { details: { reason: 'not_written' } })
         if (stepped) {
           await requireDecided(tx, spec.approvalPolicy, approving)
           await requirePointsDecided(env, tx, actor, spec)
@@ -2056,7 +2057,9 @@ export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: 
     const approved = spec.workflow.approvals[phase] !== undefined
     const current = !approved && currentPhase(spec.workflow) === phase
     const turn = !current || !may ? false : now.stepped ? turnToApprove(now.progress, now.given, { userId: actor.userId, mayApprove: belongs }, { allowSamePerson: spec.approvalPolicy.allowSamePerson }) !== null : own.length === 0
-    const state: GuestApprovalState = approved ? 'approved' : !current ? 'later' : turn ? (own.some((a) => a.outdated) ? 'changed' : 'turn') : own.some((a) => !a.outdated) ? 'given' : 'waiting'
+    // a member may skip a document nobody wrote; from a guest that would be an agreement to an empty text
+    const unwritten = turn && text.revision === 1 && (await stillStarter(tx, spec.id, phase))
+    const state: GuestApprovalState = approved ? 'approved' : !current || unwritten ? 'later' : turn ? (own.some((a) => a.outdated) ? 'changed' : 'turn') : own.some((a) => !a.outdated) ? 'given' : 'waiting'
     const outdated = new Set(approved ? [] : now.given.filter((a) => a.outdated).map((a) => a.id))
     // somebody who may no longer approve the design (a contract they cannot read) is not told of its contracts either
     const seen = phase === 'design' && may ? (contracts.get(spec.id) ?? []) : []

@@ -81,7 +81,7 @@ async function newSpec(orgId = A, by: Person = P.owner): Promise<Spec> {
         await putMember(tx, sctx, actor, project.id, P.ed.userId, 'editor')
         await putMember(tx, sctx, actor, project.id, P.com.userId, 'commenter')
       }
-      const made = await createSpec(tx, sctx, actor, project.id, { name: `Shop ${key}`, type: 'feature', flow: 'requirements-first', description: 'Pay by card', markdown: { requirements: '# Requirements\n\n## Introduction\n\nPay by card.\n' } })
+      const made = await createSpec(tx, sctx, actor, project.id, { name: `Shop ${key}`, type: 'feature', flow: 'requirements-first', description: 'Pay by card', markdown: { requirements: '# Requirements\n\n## Introduction\n\nPay by card.\n', design: '# Design\n\n## Overview\n\nThe card is read by the shop.\n' } })
       return { id: made.spec.id, projectId: project.id, key, docs: Object.fromEntries(made.documents.map((d) => [d.kind, d.id])) }
     },
     { userId: by.userId },
@@ -738,6 +738,24 @@ describe('approving', () => {
     // the next phase is theirs too, for its own document
     expect(await one(guest, s.docs.design!)).toMatchObject({ approval: 'turn' })
     expect(await one(guest, s.docs.tasks!)).toMatchObject({ approval: 'later' })
+  })
+
+  test('a document nobody has written yet, which holds its template: not ready, and not theirs to approve; written, it is', async () => {
+    const s = await newSpec()
+    const doc = s.docs.tasks!
+    const guest = await newGuest(s, { specId: s.id, role: 'approver' }, { name: 'Gina Customer' })
+    await policy(s, { required: 1 })
+    for (const kind of ['requirements', 'design']) expect((await approveAs(guest, s.docs[kind]!)).status).toBe(200)
+    expect(await one(guest, doc)).toMatchObject({ approval: 'later', signing: { state: 'later' } })
+    expect(errorOf(await approveAs(guest, doc))).toEqual({ status: 409, code: 'conflict', reason: 'not_written' })
+    expect((await approvalsOf(s)).phases.find((p: { phase: string }) => p.phase === 'tasks')).toMatchObject({ approvals: [] })
+
+    const editor = connect(P.ed, doc, 'tasks')
+    await until(() => editor.status() === 'synced', 'the editor')
+    yjsAdapter.edit(editor.doc(), 'tasks', (tr) => tr.insertText('Read the card.', 1), 'typing')
+    await until(async () => (await one(guest, doc) as GuestDocumentDetail).approval === 'turn', 'the written tasks')
+    const { signing } = (await one(guest, doc)) as GuestDocumentDetail
+    expect((await approveAs(guest, doc, { revision: signing!.revision })).body).toMatchObject({ approval: 'approved' })
   })
 
   test('without a name to sign with: 409 name_missing', async () => {

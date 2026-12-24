@@ -73,6 +73,7 @@ export interface GuestProblem extends ApprovalProblem {
 /** The sentence of a failed approval of a guest's: what a member's says, and the ones only a guest meets. */
 export function guestApprovalProblem(error: unknown): GuestProblem {
   if (codeOf(error) === 'conflict' && reasonOf(error) === 'name_missing') return { key: 'web.guest.signing.nameMissing', nameMissing: true }
+  if (codeOf(error) === 'conflict' && reasonOf(error) === 'not_written') return { key: 'web.guest.signing.later' }
   const problem = approvalProblem(error)
   // a guest writes no reasons: somebody of the organisation has to, and approves first
   if (problem.key === 'specs.contracts.approval.reasonsMissing') return { key: 'web.guest.signing.reasonsMissing', contract: true }
