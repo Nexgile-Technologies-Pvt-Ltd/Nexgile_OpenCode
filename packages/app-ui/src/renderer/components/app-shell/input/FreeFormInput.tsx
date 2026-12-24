@@ -104,7 +104,7 @@ import { ToolbarStatusSlot } from './ToolbarStatusSlot'
 import { buildPlanApprovalMessage } from '../plan-approval-message'
 import { shouldHandleScopedInputEvent, shouldRecallPromptOnArrowUp } from './input-event-guards'
 import { caretOnEdgeLine, NOT_BROWSING, sentPromptHistory, stepPromptHistory, type CaretLinePosition, type PromptHistoryState } from './prompt-history'
-import { clearPendingFocusForSession, consumePendingFocusForSession } from './focus-input-events'
+import { clearPendingFocusForSession, consumePendingFocusForSession, openDialogHasFocus } from './focus-input-events'
 import { WorkingDirectorySelector, formatPathForDisplay } from './WorkingDirectorySelector'
 import { CompactPermissionModeSelector } from './CompactPermissionModeSelector'
 import { CompactModelSelector } from './CompactModelSelector'
@@ -797,6 +797,7 @@ export function FreeFormInput({
       if (targetSessionId) {
         clearPendingFocusForSession(targetSessionId)
       }
+      if (openDialogHasFocus()) return
 
       richInputRef.current?.focus()
       // Restore caret position if saved, then clear it (one-shot)
