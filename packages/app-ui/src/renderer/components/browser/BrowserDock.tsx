@@ -166,6 +166,11 @@ function isBlankPage(url: string | undefined): boolean {
   return !url || url === 'about:blank' || url.startsWith('file:') || url.startsWith('data:')
 }
 
+/** Says why the browser did not do what the toolbar was asked ("Take over this browser to use it: …"). */
+function tellRefusal(error: unknown): void {
+  toast.error(error instanceof Error ? error.message : String(error))
+}
+
 export function BrowserDock(props: BrowserDockProps) {
   const { onClose, followPlace = false, onPageArea } = props
   const dockId = 'dockId' in props ? props.dockId : props.sessionId
@@ -426,7 +431,7 @@ export function BrowserDock(props: BrowserDockProps) {
 
   const activeUrl = activeInfo && !isBlankPage(activeInfo.url) ? activeInfo.url : null
   const runMenuAction = async (action: BrowserPanelMenuAction | null) => {
-    if (action === 'reload' && dock.active) await window.electronAPI.browserPane.reload(dock.active)
+    if (action === 'reload' && dock.active) await window.electronAPI.browserPane.reload(dock.active).catch(tellRefusal)
     if (action === 'copyLink' && activeUrl) await navigator.clipboard.writeText(activeUrl)
     if (action === 'openExternal' && activeUrl) await window.electronAPI.openUrl(activeUrl)
     if (action === 'importCookies') navigate(routes.view.settings('browser'))
@@ -1133,11 +1138,11 @@ export function BrowserDock(props: BrowserDockProps) {
                 <BrowserToolbar
                   instanceInfo={activeInfo ?? null}
                   readOnly={watchOnly}
-                  onNavigate={(url) => { if (dock.active) void window.electronAPI.browserPane.navigate(dock.active, url).catch((error: unknown) => toast.error(error instanceof Error ? error.message : String(error))) }}
-                  onGoBack={() => { if (dock.active) void window.electronAPI.browserPane.goBack(dock.active) }}
-                  onGoForward={() => { if (dock.active) void window.electronAPI.browserPane.goForward(dock.active) }}
-                  onReload={() => { if (dock.active) void window.electronAPI.browserPane.reload(dock.active) }}
-                  onStop={() => { if (dock.active) void window.electronAPI.browserPane.stop(dock.active) }}
+                  onNavigate={(url) => { if (dock.active) void window.electronAPI.browserPane.navigate(dock.active, url).catch(tellRefusal) }}
+                  onGoBack={() => { if (dock.active) void window.electronAPI.browserPane.goBack(dock.active).catch(tellRefusal) }}
+                  onGoForward={() => { if (dock.active) void window.electronAPI.browserPane.goForward(dock.active).catch(tellRefusal) }}
+                  onReload={() => { if (dock.active) void window.electronAPI.browserPane.reload(dock.active).catch(tellRefusal) }}
+                  onStop={() => { if (dock.active) void window.electronAPI.browserPane.stop(dock.active).catch(tellRefusal) }}
                 />
                 <LiveBrowserView
                   key={dock.active}

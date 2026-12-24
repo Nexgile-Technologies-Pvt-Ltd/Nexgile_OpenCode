@@ -70,4 +70,11 @@ describe('a viewer\'s Browser panel', () => {
     expect(dock).toContain('readOnly={watchOnly}')
     expect(dock).toContain("t('cloud.browser.noneOpen')")
   })
+
+  test('each button of the toolbar says why the browser refuses it: the agent has it, or a colleague does', () => {
+    const dock = readFileSync(join(import.meta.dir, '..', 'BrowserDock.tsx'), 'utf8')
+    const calls = [...dock.matchAll(/browserPane\.(navigate|goBack|goForward|reload|stop)\([^)]*\)(\.catch\(tellRefusal\))?/g)]
+    expect(new Set(calls.map(call => call[1]))).toEqual(new Set(['navigate', 'goBack', 'goForward', 'reload', 'stop']))
+    expect(calls.filter(call => !call[2]).map(call => call[0])).toEqual([])
+  })
 })
