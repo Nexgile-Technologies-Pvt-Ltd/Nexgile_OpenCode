@@ -22,8 +22,10 @@ export interface SuggestControllerDeps {
 }
 
 /** The sentence of a change that cannot be suggested. */
-export const REFUSAL_KEYS: Readonly<Record<SuggestRefusal | 'drop', string>> = {
+export const REFUSAL_KEYS: Readonly<Record<SuggestRefusal | 'formattingHere' | 'drop', string>> = {
   formatting: 'specs.suggestions.refused.formatting',
+  /** For a person who has no Editing mode in this document. */
+  formattingHere: 'specs.suggestions.refused.formattingHere',
   structure: 'specs.suggestions.refused.structure',
   code: 'specs.suggestions.refused.code',
   drop: 'specs.suggestions.refused.drop',
@@ -66,7 +68,7 @@ export function createSuggestModeController(deps: SuggestControllerDeps): Sugges
   return {
     enable(editor, ctx) {
       active.get(editor)?.()
-      const refuse = (reason: SuggestRefusal | 'drop') => ctx.notify(REFUSAL_KEYS[reason])
+      const refuse = (reason: SuggestRefusal | 'drop') => ctx.notify(REFUSAL_KEYS[reason === 'formatting' && ctx.access !== 'write' ? 'formattingHere' : reason])
       let off: () => void
       if (ctx.access === 'write') {
         const registrar = registrarFor(ctx)

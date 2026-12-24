@@ -547,6 +547,15 @@
   display: none;
 }
 
+/* Only its name is struck through: the words that say so and the buttons stay readable. */
+.spec-editor .spec-editor-content .spec-embed[data-suggestion-block="delete"] {
+  text-decoration: none;
+}
+
+.spec-editor .spec-editor-content .spec-embed[data-suggestion-block="delete"] .spec-embed__label {
+  text-decoration: line-through 2px var(--accent-solid);
+}
+
 .spec-editor .spec-editor-content .spec-embed[data-suggestion-block="delete"] .spec-embed__stage {
   opacity: 0.6;
 }

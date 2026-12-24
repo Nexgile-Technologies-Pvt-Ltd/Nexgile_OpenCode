@@ -303,6 +303,17 @@ function decorationsOf(state: EditorState, t: Translate, act: { retry(key: strin
   return DecorationSet.create(state.doc, decos)
 }
 
+/** Whether the range is in text that a suggestion can change: a code block takes no marks, and the server refuses it. */
+function takesSuggestions({ doc }: EditorState, from: number, to: number): boolean {
+  const mark = doc.type.schema.marks[N.suggestionInsert]!
+  let takes = doc.resolve(from).parent.type.allowsMarkType(mark)
+  doc.nodesBetween(from, to, (node) => {
+    if (node.isTextblock) takes &&= node.type.allowsMarkType(mark)
+    return takes && !node.isTextblock
+  })
+  return takes
+}
+
 /** Line breaks go into paragraphs only. */
 function lineBreakAt(state: EditorState): string | null {
   return state.selection.$from.parent.type.name === N.paragraph ? '\n' : null
@@ -391,6 +402,7 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
   }
 
   const act = (action: DraftAction) => {
+    if (action.type !== 'escape' && !takesSuggestions(view.state, action.from, action.to)) return options.onRefused('code')
     const edit = editDrafts(draftsOf(view.state), view.state.doc, action, newKey)
     setDrafts(edit.drafts, edit.caret)
     for (const d of edit.send) send(d)

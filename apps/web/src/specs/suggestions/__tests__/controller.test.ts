@@ -93,7 +93,8 @@ describe('createSuggestModeController', () => {
     const c = client()
     const controller = createSuggestModeController({ client: c, storage: null, target: null })
     const { editor, view } = fakeEditor(bound())
-    controller.enable(editor as never, ctx('read', []))
+    const notes: string[] = []
+    controller.enable(editor as never, ctx('read', notes))
     const doc = view.state.doc
     let from = -1
     doc.descendants((node, p) => {
@@ -105,6 +106,9 @@ describe('createSuggestModeController', () => {
     ;(plugin.props as { handleTextInput: (...a: unknown[]) => boolean }).handleTextInput(view, from, from + 10, '30 minutes')
     ;(plugin.props as { handleDOMEvents: { blur: (v: unknown) => boolean } }).handleDOMEvents.blur(view)
     await settle()
+    // there is no Editing mode to send this person to
+    view.dispatch(view.state.tr.addMark(from, from + 2, view.state.schema.marks[N.bold]!.create()))
+    expect(notes).toEqual([REFUSAL_KEYS.formattingHere])
     const create = c.calls.find((x) => x.id === 'specs.suggestions.create')!
     expect(create.input).toMatchObject({ params: { orgId: ORG, documentId: DOC }, body: { kind: 'replace', text: '30 minutes', anchor: { quote: { exact: '15 minutes' } } } })
     expect(typeof (create.opts as { idempotencyKey?: string }).idempotencyKey).toBe('string')

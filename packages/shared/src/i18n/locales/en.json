@@ -25768,6 +25768,7 @@
   "specs.suggestions.refused.code": "Code blocks can't be changed by a suggestion.",
   "specs.suggestions.refused.drop": "Dragged text can't be suggested. Paste it instead.",
   "specs.suggestions.refused.formatting": "Formatting can't be suggested. Switch to Editing to change it.",
+  "specs.suggestions.refused.formattingHere": "Formatting can't be suggested. Suggest other words, or say in a comment what should look different.",
   "specs.suggestions.refused.structure": "Only text can be suggested. Press Enter inside a paragraph to suggest a new line.",
   "specs.suggestions.review.acceptLabel": "Accept this suggestion",
   "specs.suggestions.review.accepted": "Accepted.",

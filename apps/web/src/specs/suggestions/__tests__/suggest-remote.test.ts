@@ -338,6 +338,16 @@ describe('installSuggestRemote', () => {
     expect(refused).toEqual(['drop', 'formatting', 'structure'])
   })
 
+  test('nothing is drafted in a code block, or over one: the server would refuse it, and Retry with it', () => {
+    const { view, plugin, refused, calls, timers } = setup(async () => ({ id: 'x' }))
+    const inCode = at(view.state.doc, 'minutes = 15')
+    expect(plugin.props.handleTextInput(view, inCode, inCode, 'x')).toBe(true)
+    view.state = view.state.apply(view.state.tr.setSelection(TextSelection.create(view.state.doc, at(view.state.doc, ' of inactivity'), inCode)))
+    expect(plugin.props.handleKeyDown(view, { key: 'Delete', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false })).toBe(true)
+    timers.run()
+    expect({ refused, drafts: draftsOf(view.state), calls }).toEqual({ refused: ['code', 'code'], drafts: [], calls: [] })
+  })
+
   test('an input method’s text is taken when it is done', () => {
     const { view, plugin } = setup(async () => ({ id: 'x' }))
     const p = at(view.state.doc, ' of inactivity')
