@@ -705,7 +705,7 @@ function ProposalCard({
           )}
         </p>
       ) : mayApply(proposal, testsWrite) ? (
-        <Button className="h-7 self-start px-2 text-label-sm" disabled={busy || message.status !== 'done'} onClick={press} data-proposal-apply={proposal.id}>
+        <Button className="h-7 self-start px-2 text-label-sm" disabled={busy || message.status === 'streaming'} onClick={press} data-proposal-apply={proposal.id}>
           {applyLabel(proposal, t)}
         </Button>
       ) : null}

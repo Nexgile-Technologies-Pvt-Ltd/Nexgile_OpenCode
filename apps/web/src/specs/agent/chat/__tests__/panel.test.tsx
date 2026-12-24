@@ -258,6 +258,10 @@ describe('an answer that ended', () => {
     expect(html).toMatch(/<button[^>]*data-proposal-apply="p3"[^>]*>Apply changes<\/button>/)
     // while the answer streams the button waits
     expect(view({ messages: [question, answer({ status: 'streaming', proposals: [proposal] })] })).toMatch(/<button[^>]*disabled=""[^>]*data-proposal-apply="p3"/)
+    // RPO-7.2: an area's answer that was interrupted keeps what it had proposed, and that can be created
+    const kept = view({ messages: [question, answer({ status: 'failed', errorCode: 'lost', proposals: [proposal] })] })
+    expect(kept).toContain('data-proposal-apply="p3"')
+    expect(kept).not.toMatch(/<button[^>]*disabled=""[^>]*data-proposal-apply="p3"/)
 
     const done = view({ messages: [question, answer({ proposals: [{ ...proposal, applied: { at: AT, changed: [ref(21, ''), ref(22, ''), ref(24, ''), ref(25, '')].map((r) => ({ id: r.id, key: r.key })) } }] })] })
     expect(done).not.toContain('data-proposal-apply')
