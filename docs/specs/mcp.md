@@ -2371,7 +2371,6 @@ retries; pass `organisation` when asked.
 | Measured values | `list_measurements`: 100 names; `suggest_measured_targets`: 20 targets a call |
 | Variants | `read_spec_document`: 100 missing values; `suggest_from_copy`: 100 differences a call, 1,000 characters of each text, 50 to suggest |
 | What a spec touches | `get_spec_impact`: 15 entries of each group, 200 of one; the first 50 of what it starts from |
-| Open points | `list_open_points`: 20 points a page, 50 lines of one point's history |
 | Open points | `list_open_points`: 20 a page, the newest 50 lines of a history; `propose_open_point`: 2 to 6 sides (1 to 5 against a rule), 20 things it concerns, 100 proposed points of a project that wait |
 | Terms | `list_terms`: 200 terms, 100 words the documents define; `propose_terms`: 30 terms a call, 500 a project |
 | Quality targets | `list_quality_questions`: 200 questions, 200 targets and 200 reasons of the document; `suggest_quality_targets`: 60 targets and 60 reasons a call, 200 characters an answer, 500 a reason |
@@ -2387,9 +2386,6 @@ retries; pass `organisation` when asked.
 | Searching all repositories | `search_code_all`: 300 characters, 20 named repositories; 30 passages of 5 lines, 3 a repository; a call waits at most 12 seconds and searches at most 12 |
 | Code of releases | `open_code_release` and `compare_code_releases`: 20 releases an answer, 4 open at a time in a chat; a call waits at most 20 seconds; a comparison lists 300 files or 200 folders, and shows the differences of 10 files a call |
 | Workflow state | `set_workflow_state`: 48 KB as JSON, 50 features, 15 areas (Get started), 60 areas (Reverse engineering), 20 paths each, 60 links between repositories |
-| Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit, kept for GitLab); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links each |
-| Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links and 100 rules each |
-| Workflow state | `set_workflow_state`: 16 KB as JSON, 50 features, 15 areas (Get started), 30 areas (Reverse engineering), 20 paths each |
 | Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit, kept for GitLab); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links and 100 rules each |
 
 The limits are in [limits.md](../cloud/limits.md), with the others of the platform.
