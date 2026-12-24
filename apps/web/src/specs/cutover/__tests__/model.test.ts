@@ -4,7 +4,7 @@ import { CUTOVER_ENTRIES, CUTOVER_KINDS, CUTOVER_LIMITS, CUTOVER_OUTCOMES, CUTOV
 import * as rules from '@nexgile/spec-model/cutover'
 import en from '../../../../../../packages/shared/src/i18n/locales/en.json'
 import { uid } from '../../parity/__tests__/fixtures'
-import { bothChanged, cutoverProblem, cutoverSearch, ENTRY_KEYS, findingLines, KIND_HINT_KEYS, KIND_KEYS, minutesOf, OUTCOME_KEYS, placeOf, readCutoverQuery, runNow, samePerson, STATE_KEYS, stateOf, stepNow, undoList } from '../model'
+import { cutoverProblem, cutoverSearch, ENTRY_KEYS, findingLines, KIND_HINT_KEYS, KIND_KEYS, minutesOf, OUTCOME_KEYS, placeOf, readCutoverQuery, runNow, samePerson, STATE_KEYS, stateOf, stepNow, undoList } from '../model'
 import { BEFORE, EDDIE, LEA, OLIVIA, run, S, STEPS } from './fixtures'
 
 const failed = (status: number, code: string, details?: unknown) => Object.assign(new Error(code), { status, code, details })
@@ -148,15 +148,6 @@ describe('words', () => {
   test('two people are the same by their account, or by the name somebody typed', () => {
     expect([samePerson(EDDIE, { userId: EDDIE.userId, name: 'Renamed' }), samePerson(EDDIE, OLIVIA), samePerson(LEA, { userId: null, name: 'Lea Typed' }), samePerson(LEA, { userId: null, name: 'Other' }), samePerson(null, null), samePerson(LEA, null)]).toEqual([true, false, true, false, true, false])
     expect([placeOf(STEPS, S.close), placeOf(STEPS, S.tell)]).toEqual(['', S.copy])
-  })
-
-  test('both changed the same field: only what this person sends, and only when the other made something else of it', () => {
-    const was = { version: 1, name: 'Copy', minutes: 10, waitsFor: ['a'] }
-    expect(bothChanged(was, was, { name: 'Copy all' })).toBe(false)
-    expect(bothChanged(was, { ...was, version: 2, minutes: 20 }, { name: 'Copy all' })).toBe(false)
-    expect(bothChanged(was, { ...was, version: 2, name: 'Copy it' }, { name: 'Copy all' })).toBe(true)
-    expect(bothChanged(was, { ...was, version: 2, name: 'Copy all' }, { name: 'Copy all' })).toBe(false)
-    expect(bothChanged(was, { ...was, version: 2, waitsFor: [] }, { waitsFor: ['a', 'b'], after: null })).toBe(true)
   })
 
   test('each refusal has its own sentence; one that says somebody was faster reads the page again', () => {

@@ -264,12 +264,6 @@ const LIMIT_KEYS: Readonly<Record<string, { key: string; max: number }>> = {
   cutover_entries: { key: 'specs.cutover.errors.tooManyEntries', max: CUTOVER_LIMITS.entries },
 }
 
-/** While a form was open, somebody else changed one of the fields that this person changes too (`body`), to something else. */
-export function bothChanged(was: object, live: object, body: object): boolean {
-  const at = (of: object, field: string) => JSON.stringify((of as Record<string, unknown>)[field])
-  return Object.keys(body).some((field) => field in was && at(live, field) !== at(was, field) && at(live, field) !== at(body, field))
-}
-
 export function cutoverProblem(error: unknown): CutoverProblem {
   const reason = reasonOf(error)
   if (reason && Object.hasOwn(REFUSAL_KEYS, reason)) return { key: REFUSAL_KEYS[reason as CutoverRefusal], ...(NOT_STALE.has(reason) ? {} : { stale: true }) }

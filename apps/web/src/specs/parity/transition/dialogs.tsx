@@ -12,6 +12,7 @@ import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import { nameProps } from '../../../shell/display'
 import { SpecsProblemNotice } from '../../components/parts'
 import { SPECS_FIELD } from '../../components/SpecsScreen'
+import { useEditVersion } from '../../edit-version'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { wordOf } from '../../places/model'
 import { PlaceChecks } from '../../places/parts'
@@ -84,6 +85,7 @@ export function StepDialog({ client, params, steps, step, places, onClose, onSav
   const { busy, problem, run } = useSave(onStale)
   const [key] = useState(createIdempotencyKey)
   const first = useRef(step)
+  const versionOf = useEditVersion(step)
   const others = steps.filter((s) => s.id !== step?.id)
   const [touched, setTouched] = useState(false)
   const [form, setForm] = useState({
@@ -111,7 +113,7 @@ export function StepDialog({ client, params, steps, step, places, onClose, onSav
         if (!step) {
           return onSaved(await client.call('specs.transition.addStep', { params, body: { name, plannedOn: form.plannedOn || null, entry: words('entry'), exit: words('exit'), wayBack: words('wayBack'), after: form.after || null, ...(placeIds.length > 0 ? { places: placeIds } : {}) } }, { idempotencyKey: key }))
         }
-        // what the person changed, against the step as it was when the dialog opened; the version is the one there is now
+        // what the person changed, against the step as it was when the dialog opened
         const was = first.current!
         const body = {
           ...(name !== was.name ? { name } : {}),
@@ -122,7 +124,7 @@ export function StepDialog({ client, params, steps, step, places, onClose, onSav
           ...(placeIds.length !== was.places.length || placeIds.some((p) => !was.places.includes(p)) ? { places: placeIds } : {}),
         }
         if (Object.keys(body).length === 0) return onClose()
-        onSaved(await client.call('specs.transition.updateStep', { params: { ...params, stepId: step.id }, body: { version: step.version, ...body, ...(later ? { later } : {}) } }))
+        onSaved(await client.call('specs.transition.updateStep', { params: { ...params, stepId: step.id }, body: { version: versionOf(was, step, body), ...body, ...(later ? { later } : {}) } }))
       },
       (error) => {
         const question = laterSteps(error)
@@ -275,6 +277,9 @@ export function RecordDialog({ client, params, features, record, onClose, onSave
   const id = useId()
   const { busy, problem, run } = useSave(onStale)
   const [key] = useState(createIdempotencyKey)
+  // what the person changed is told from the record as it was when the dialog opened
+  const [opened] = useState(record)
+  const versionOf = useEditVersion(record)
   const [touched, setTouched] = useState(false)
   const [name, setName] = useState(record?.name ?? '')
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(record?.features))
@@ -296,11 +301,11 @@ export function RecordDialog({ client, params, features, record, onClose, onSave
         if (tooMany) return
         void run(async () => {
           const features = [...chosen]
-          onSaved(
-            record
-              ? await client.call('specs.transition.updateRecord', { params: { ...params, recordId: record.id }, body: { version: record.version, name: text, features } })
-              : await client.call('specs.transition.addRecord', { params, body: { name: text, features } }, { idempotencyKey: key }),
-          )
+          if (!record || !opened) return onSaved(await client.call('specs.transition.addRecord', { params, body: { name: text, features } }, { idempotencyKey: key }))
+          const sameFeatures = features.length === opened.features.length && features.every((f) => opened.features.includes(f))
+          const body = { ...(text !== opened.name ? { name: text } : {}), ...(sameFeatures ? {} : { features }) }
+          if (Object.keys(body).length === 0) return onClose()
+          onSaved(await client.call('specs.transition.updateRecord', { params: { ...params, recordId: record.id }, body: { version: versionOf(opened, record, body), ...body } }))
         })
       }}
       actions={<Buttons busy={busy} disabled={tooMany} onClose={onClose} save={t(record ? 'specs.parity.form.save' : 'specs.transition.record.add')} />}

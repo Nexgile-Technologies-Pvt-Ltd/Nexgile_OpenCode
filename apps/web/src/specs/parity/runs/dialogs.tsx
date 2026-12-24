@@ -12,6 +12,7 @@ import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import { reasonOf } from '../../../shell/errors'
 import { SkeletonRows, SpecsProblemNotice } from '../../components/parts'
 import { SPECS_FIELD } from '../../components/SpecsScreen'
+import { useEditVersion, withTheirs } from '../../edit-version'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { useVersionTimes } from '../../versions/parts'
 import type { ParityProblem } from '../model'
@@ -347,11 +348,19 @@ const focusFault = (id: string, faults: Partial<Record<RuleField, Fault>>) => {
   return first !== undefined
 }
 
+/** A rule as its form sends it. */
+const ruleFields = (rule: RunRule) => {
+  const { field: _field, ...rest } = readRule(ruleForm({ ...rule, item: rule.item && { id: rule.item.id, name: '' } })).rule
+  return rest
+}
+
 export function RuleDialog({ client, params, rule, onClose, onStale, onSaved }: DialogProps & { rule?: RunRule; onSaved(runs: ParityRuns): void }) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useSave(onStale)
   const keyOf = useKey()
+  const [opened] = useState(rule)
+  const versionOf = useEditVersion(rule, ruleFields)
   const [form, setForm] = useState(() => ruleForm(rule ? { ...rule, item: rule.item && { id: rule.item.id, name: rule.item.name ?? t('specs.parityRuns.rule.itemHidden') } } : {}))
   const [touched, setTouched] = useState(false)
   const { rule: said, faults } = readRule(form)
@@ -368,12 +377,10 @@ export function RuleDialog({ client, params, rule, onClose, onStale, onSaved }: 
         setTouched(true)
         if (focusFault(id, faults)) return
         void run(async () => {
-          const { field: _field, ...body } = said
-          onSaved(
-            rule
-              ? await client.call('specs.parityRuns.changeRule', { params: { ...params, ruleId: rule.id }, body: { version: rule.version, ...body } })
-              : await client.call('specs.parityRuns.addRule', { params, body: said }, { idempotencyKey: keyOf(said) }),
-          )
+          if (!rule || !opened) return onSaved(await client.call('specs.parityRuns.addRule', { params, body: said }, { idempotencyKey: keyOf(said) }))
+          const { field: _field, ...now } = said
+          const body = withTheirs(ruleFields(opened), ruleFields(rule), now)
+          onSaved(await client.call('specs.parityRuns.changeRule', { params: { ...params, ruleId: rule.id }, body: { version: versionOf(opened, rule, body), ...body } }))
         })
       }}
       actions={<Buttons busy={busy} onClose={onClose} save={t(rule ? 'specs.parity.form.save' : 'specs.parityRuns.rule.add')} />}

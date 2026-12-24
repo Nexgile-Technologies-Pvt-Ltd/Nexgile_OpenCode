@@ -11,6 +11,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
+import { useEditVersion } from '../edit-version'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useVersionTimes } from '../versions/parts'
 import { entityLabel, nodesInside, parityProblem, refOf, type ParityProblem } from './model'
@@ -60,11 +61,17 @@ export function FolderSelect({ id, nodes, value, onChange, disabled, whole, whol
   )
 }
 
+/** A plan as its form sends it. */
+const planFields = ({ name, old, new: now }: ParityPlan) => ({ name, oldFolderId: old.folder?.id ?? null, newFolderId: now.folder?.id ?? null })
+
 export function PlanDialog({ orgId, project, client, plan, onClose, onSaved }: { orgId: string; project: { id: string; name: string }; client: SpecsClient; plan?: ParityPlan; onClose(): void; onSaved(plan: ParityPlan): void }) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useAction()
   const [key] = useState(createIdempotencyKey)
+  // what the person changed is told from the plan as it was when the dialog opened
+  const [opened] = useState(plan)
+  const versionOf = useEditVersion(plan, planFields)
   const [touched, setTouched] = useState(false)
   const [name, setName] = useState(plan?.name ?? '')
   const [oldProject, setOldProject] = useState(plan ? (plan.old.project?.id ?? '') : '')
@@ -89,16 +96,16 @@ export function PlanDialog({ orgId, project, client, plan, onClose, onSaved }: {
   const shown = touched ? faults : { name: null, old: null, oldFolder: null, newFolder: null }
 
   async function save(): Promise<ParityPlan> {
-    if (!plan) {
+    if (!plan || !opened) {
       return client.call('specs.parity.create', { params: { orgId, projectId: project.id }, body: { name: text, old: { projectId: oldProject, folderId: oldFolder || null }, new: { folderId: newFolder || null } } }, { idempotencyKey: key })
     }
     const changed = {
-      ...(text !== plan.name ? { name: text } : {}),
-      ...(mayFolders && oldFolder !== (plan.old.folder?.id ?? '') ? { oldFolderId: oldFolder || null } : {}),
-      ...(mayFolders && newFolder !== (plan.new.folder?.id ?? '') ? { newFolderId: newFolder || null } : {}),
+      ...(text !== opened.name ? { name: text } : {}),
+      ...(mayFolders && oldFolder !== (opened.old.folder?.id ?? '') ? { oldFolderId: oldFolder || null } : {}),
+      ...(mayFolders && newFolder !== (opened.new.folder?.id ?? '') ? { newFolderId: newFolder || null } : {}),
     }
     if (Object.keys(changed).length === 0) return plan
-    return client.call('specs.parity.update', { params: { orgId, projectId: project.id, planId: plan.id }, body: { version: plan.version, ...changed } })
+    return client.call('specs.parity.update', { params: { orgId, projectId: project.id, planId: plan.id }, body: { version: versionOf(opened, plan, changed), ...changed } })
   }
 
   return (

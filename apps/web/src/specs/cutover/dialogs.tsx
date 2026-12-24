@@ -11,10 +11,11 @@ import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-p
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
+import { useEditVersion } from '../edit-version'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { Members } from '../open-points/parts'
 import { describedBy, Field } from '../parity/parts'
-import { bothChanged, KIND_HINT_KEYS, KIND_KEYS, minutesOf, placeOf, samePerson } from './model'
+import { KIND_HINT_KEYS, KIND_KEYS, minutesOf, placeOf, samePerson } from './model'
 import { useSend, useStepNames } from './parts'
 
 const AREA = `${SPECS_FIELD} min-h-16 py-2`
@@ -51,19 +52,6 @@ function useTextFaults() {
 
 // ---- the plan ----
 
-/**
- * The version a form sends: the live one, so that what the person did not touch stays as somebody else made it. When both
- * changed the same field, the one the form was opened with, once: the server refuses it, and the person decides.
- */
-function useVersion(opened: { version: number } | undefined) {
-  const told = useRef(opened?.version)
-  return (was: { version: number }, live: { version: number }, body: object): number => {
-    if (told.current === live.version || !bothChanged(was, live, body)) return live.version
-    told.current = live.version
-    return was.version
-  }
-}
-
 export function PlanDialog({ client, params, plan, parityPlans, parity = null, onClose, onStale, onSaved }: DialogProps & { params: ProjectParams; plan?: CutoverPlan; parityPlans: CutoverPlanList['parityPlans']; parity?: string | null; onSaved(plan: CutoverPlan): void }) {
   const { t } = useTranslation()
   const id = useId()
@@ -72,7 +60,7 @@ export function PlanDialog({ client, params, plan, parityPlans, parity = null, o
   const [key] = useState(createIdempotencyKey)
   // what the person changed is told from the plan as it was when the dialog opened
   const first = useRef(plan)
-  const versionOf = useVersion(plan)
+  const versionOf = useEditVersion(plan)
   const [touched, setTouched] = useState(false)
   const [move, setMove] = useState(true)
   const [form, setForm] = useState({
@@ -208,7 +196,7 @@ export function StepDialog({ client, params, plan, step, members, onClose, onSta
   const faultOf = useTextFaults()
   const [key] = useState(createIdempotencyKey)
   const first = useRef(step)
-  const versionOf = useVersion(step)
+  const versionOf = useEditVersion(step)
   const names = useStepNames(plan.steps)
   const others = plan.steps.filter((s) => s.id !== step?.id)
   const [touched, setTouched] = useState(false)

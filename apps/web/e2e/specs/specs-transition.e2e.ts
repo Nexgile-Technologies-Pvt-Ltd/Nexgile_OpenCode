@@ -186,6 +186,19 @@ test('RPL-3: steps, records and cells by keyboard; the three mistakes; later day
   await save(ana)
   expect((await client.call('specs.transition.get', { params })).steps[0]).toMatchObject({ name: 'Nur noch lesen', entry: 'Der Katalog ist kopiert.' })
 
+  // both wrote into the same field (#1316): it is said once, with what was typed still there, and only saving again replaces the other's words
+  await change.click()
+  await ana.locator('[data-transition-text="exit"]').fill('Ana: eine Woche ohne Fehler.')
+  const again = (await client.call('specs.transition.get', { params })).steps[0]!
+  await client.call('specs.transition.updateStep', { params: { ...params, stepId: again.id }, body: { version: again.version, name: 'Nur lesen, überall', exit: 'Olivia: zwei Wochen ohne Fehler.' } })
+  await expect(ana.locator('[data-step-head]').first()).toContainText('Nur lesen, überall')
+  await ana.locator('[data-transition-save]').click()
+  await expect(dialog(ana)).toContainText(en('specs.transition.errors.changed'))
+  await expect(ana.locator('[data-transition-text="exit"]')).toHaveValue('Ana: eine Woche ohne Fehler.')
+  expect((await client.call('specs.transition.get', { params })).steps[0]).toMatchObject({ exit: 'Olivia: zwei Wochen ohne Fehler.' })
+  await save(ana)
+  expect((await client.call('specs.transition.get', { params })).steps[0]).toMatchObject({ name: 'Nur lesen, überall', exit: 'Ana: eine Woche ohne Fehler.' })
+
   // somebody else deleted it: the form stays with what was typed, and saving says why it cannot
   const third = (await client.call('specs.transition.addStep', { params, body: { name: 'Altes System aus', wayBack: 'Keiner mehr.' } })).steps.at(-1)!
   await ana.locator(`[data-transition-step="${third.id}"] [data-transition-change-step]`).click()

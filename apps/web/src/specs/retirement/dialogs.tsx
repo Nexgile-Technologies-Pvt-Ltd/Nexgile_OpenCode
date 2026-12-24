@@ -6,6 +6,7 @@ import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-p
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { describedBy, FIELD, Labelled, SELECT } from '../demands/parts'
+import { useEditVersion } from '../edit-version'
 import { useOneAction } from '../hooks/useOneAction'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
@@ -100,6 +101,7 @@ export function PlanDialog({ client, params, projectId, answer, onClose, onDone,
   const { busy, problem, run } = useSend(onStale)
   // what the person changed is told from the plan as it was when the dialog opened
   const [opened] = useState<RetirementPlan | null>(answer.plan)
+  const versionOf = useEditVersion(opened ?? undefined, (plan) => planBody(planForm(plan)))
   const [form, setForm] = useState(() => planForm(opened))
   const [tried, setTried] = useState(false)
   const [others, setOthers] = useState<OtherFeatures | 'failed'>([])
@@ -125,8 +127,7 @@ export function PlanDialog({ client, params, projectId, answer, onClose, onDone,
       if (opened) {
         const body = planChange(opened, form)
         if (!body) return onClose()
-        // after a conflict the page has read the plan again: the next try is about that one
-        return onDone(await client.call('specs.retirement.change', { params, body: { ...body, version: answer.plan?.version ?? opened.version } }), 'specs.retirement.said.saved')
+        return onDone(await client.call('specs.retirement.change', { params, body: { ...body, version: versionOf(opened, answer.plan ?? opened, body) } }), 'specs.retirement.said.saved')
       }
       const outcome = await make.submit(planBody(form))
       if (outcome.kind === 'failed') throw outcome.error

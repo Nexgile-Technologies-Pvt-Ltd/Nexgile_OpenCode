@@ -118,6 +118,8 @@ const PROGRAM_ORDER: ReadonlyArray<keyof ProgramForm> = ['name', 'about', 'testA
 export function ProgramDialog({ client, params, orgSlug, program, onClose, onStale, onSaved }: DialogProps & { program: LostProgram | null; onSaved(program: LostProgram): void }) {
   const { t } = useTranslation()
   const id = useId()
+  // a change of somebody else since then is refused, as for a screen: this form sends every field
+  const [opened] = useState(program)
   const [form, setForm] = useState(() => programForm(program))
   const [touched, setTouched] = useState(false)
   const [at, setAt] = useState<keyof ProgramForm | null>(null)
@@ -135,7 +137,7 @@ export function ProgramDialog({ client, params, orgSlug, program, onClose, onSta
         const body = programBody(form)
         onSaved(
           program
-            ? await client.call('specs.lostPrograms.update', { params: { ...params, programId: program.id }, body: { version: program.version, ...body } })
+            ? await client.call('specs.lostPrograms.update', { params: { ...params, programId: program.id }, body: { version: opened?.version ?? program.version, ...body } })
             : await client.call('specs.lostPrograms.create', { params, body }, { idempotencyKey: keyOf(body) }),
         )
       },

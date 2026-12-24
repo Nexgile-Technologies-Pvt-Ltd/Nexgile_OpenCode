@@ -28,6 +28,7 @@ import { DangerButton, PrimaryButton, SecondaryButton } from '../../../pages/pag
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../../components/parts'
 import { SPECS_FIELD } from '../../components/SpecsScreen'
+import { useEditVersion } from '../../edit-version'
 import { FILE_ACCEPT } from '../../comments/CommentAttachments'
 import { attachmentFailure, attachmentFailureKey, uploadAttachment } from '../../editor/attachments/upload'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
@@ -137,6 +138,12 @@ function Radios<T extends string>({ name, legend, value, busy, options, onChange
 
 const HINTS: Partial<Record<PointField, string>> = { why: 'specs.closing.point.whyHint', where: 'specs.closing.point.whereHint', readers: 'specs.closing.point.readersHint', otherSide: 'specs.closing.point.otherSideHint' }
 
+/** A point as its form sends it. */
+const pointFields = (point: ClosingPoint) => {
+  const { details, ...rest } = pointBody(pointForm(point))
+  return { ...rest, ...details }
+}
+
 export function PointDialog({ client, params, point, members, onClose, onSaved, onStale }: DialogProps & { point?: ClosingPoint; members: readonly Pick<SpecProjectMember, 'userId' | 'displayName'>[] }) {
   const { t } = useTranslation()
   const id = useId()
@@ -144,6 +151,7 @@ export function PointDialog({ client, params, point, members, onClose, onSaved, 
   const keyOf = useKey()
   // what the person changed is told from the point as it was when the dialog opened
   const [opened] = useState(point)
+  const versionOf = useEditVersion(point, pointFields)
   const [form, setForm] = useState(() => pointForm(point))
   const [touched, setTouched] = useState(false)
   const set = (field: PointField) => (value: string) => setForm((now) => ({ ...now, [field]: value }))
@@ -160,9 +168,9 @@ export function PointDialog({ client, params, point, members, onClose, onSaved, 
         const body = pointBody(form)
         return onSaved(await client.call('specs.closing.addPoint', { params, body }, { idempotencyKey: keyOf(body) }))
       }
-      const body = pointChange(opened, form, point?.version ?? opened.version)
+      const body = pointChange(opened, form, opened.version)
       if (!body) return onClose()
-      onSaved(await client.call('specs.closing.updatePoint', { params: { ...params, pointId: opened.id }, body }))
+      onSaved(await client.call('specs.closing.updatePoint', { params: { ...params, pointId: opened.id }, body: { ...body, version: versionOf(opened, point ?? opened, { ...body, ...body.details }) } }))
     })
   return (
     <SettingsDialog
@@ -202,6 +210,8 @@ export function PointDialog({ client, params, point, members, onClose, onSaved, 
 // ---- a proof ----
 
 type ProofKind = NonNullable<ClosingPoint['proof']>['kind']
+const proofFields = ({ proof }: ClosingPoint) => ({ proof: proof && { kind: proof.kind, text: proof.text } })
+
 export function ProofDialog({ client, params, point, alone, onClose, onSaved, onStale, onHalf }: DialogProps & { point: ClosingPoint; alone: boolean; onHalf(closing: Closing): void }) {
   const { t } = useTranslation()
   const id = useId()
@@ -212,8 +222,8 @@ export function ProofDialog({ client, params, point, alone, onClose, onSaved, on
   const [step, setStep] = useState<{ phase: 'uploading' | 'checking'; percent: number } | null>(null)
   const [touched, setTouched] = useState(false)
   // the point changes with each part that got through: the next try goes on from there
-  const version = useRef(point.version)
-  if (point.version > version.current) version.current = point.version
+  const known = useRef(point)
+  const versionOf = useEditVersion(point, proofFields)
   const input = useRef<HTMLInputElement>(null)
   const textFault =
     text.trim() === ''
@@ -229,8 +239,8 @@ export function ProofDialog({ client, params, point, alone, onClose, onSaved, on
   const second = needsSecondPerson(point.kind) && !alone
 
   const prove = async (proof: { kind: ProofKind; text: string } | null) => {
-    const answer = await client.call('specs.closing.prove', { params: { ...params, pointId: point.id }, body: { version: version.current, proof } })
-    version.current = answer.list?.points.find((p) => p.id === point.id)?.version ?? version.current
+    const answer = await client.call('specs.closing.prove', { params: { ...params, pointId: point.id }, body: { version: versionOf(known.current, point.version > known.current.version ? point : known.current, { proof }), proof } })
+    known.current = answer.list?.points.find((p) => p.id === point.id) ?? known.current
     return answer
   }
   const save = () =>
@@ -404,6 +414,7 @@ export function DateDialog({ client, params, date, points, now, alone, onClose, 
   const { busy, problem, run } = useSave(onStale)
   const keyOf = useKey()
   const [opened] = useState(date)
+  const versionOf = useEditVersion(date)
   const [form, setForm] = useState(() => ({ kind: (date?.kind ?? 'read_sample') as ClosingDateKind, name: date?.name ?? '', dueOn: date?.dueOn ?? '', every: date?.everyYears ? String(date.everyYears) : '', role: (date?.role ?? 'admin') as ClosingRole, pointId: date?.pointId ?? '' }))
   const [touched, setTouched] = useState(false)
   const faults = {
@@ -420,7 +431,7 @@ export function DateDialog({ client, params, date, points, now, alone, onClose, 
       // only what this person changed, so that what somebody else changed meanwhile stays
       const body = Object.fromEntries(Object.entries(said).filter(([key, value]) => value !== opened[key as keyof typeof said]))
       if (Object.keys(body).length === 0) return onClose()
-      onSaved(await client.call('specs.closing.updateDate', { params: { ...params, dateId: opened.id }, body: { version: date?.version ?? opened.version, ...body } }))
+      onSaved(await client.call('specs.closing.updateDate', { params: { ...params, dateId: opened.id }, body: { version: versionOf(opened, date ?? opened, body), ...body } }))
     })
   return (
     <SettingsDialog
