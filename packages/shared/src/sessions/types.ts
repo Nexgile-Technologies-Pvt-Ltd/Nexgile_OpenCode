@@ -73,6 +73,8 @@ export const SESSION_PERSISTENT_FIELDS = [
   'prMonitors',
   // Spec mode: the spec documents the user approved at a spec_checkpoint, as they approved them
   'specReviews',
+  // A turn is under way: a start that finds it knows the turn was cut off (unfinished-turn.ts)
+  'turnInFlight',
   // Sharing
   'sharedUrl', 'sharedId',
   // Plan execution
@@ -227,6 +229,8 @@ export interface SessionConfig {
   prMonitors?: Record<string, PrMonitorState>;
   /** Spec mode: the documents the user approved at a `spec_checkpoint`, by absolute path, as they approved them. */
   specReviews?: Record<string, SpecReviewRecord>;
+  /** A turn is under way, since `startedAt` (ms), in the process `pid`; still there after a start means it was cut off. */
+  turnInFlight?: { startedAt: number; pid: number };
   /**
    * Pending plan execution state - tracks "Accept & Compact" flow.
    * When set, indicates a plan needs to be executed after compaction completes.
@@ -402,6 +406,8 @@ export interface SessionHeader {
   prMonitors?: Record<string, PrMonitorState>;
   /** Spec mode: the documents the user approved at a `spec_checkpoint`, by absolute path, as they approved them. */
   specReviews?: Record<string, SpecReviewRecord>;
+  /** A turn is under way, since `startedAt` (ms), in the process `pid`; still there after a start means it was cut off. */
+  turnInFlight?: { startedAt: number; pid: number };
   /**
    * Pending plan execution state - tracks "Accept & Compact" flow.
    * When set, indicates a plan needs to be executed after compaction completes.
@@ -548,6 +554,8 @@ export interface SessionMetadata {
   prMonitors?: Record<string, PrMonitorState>;
   /** Spec mode: the documents the user approved at a `spec_checkpoint`, by absolute path, as they approved them. */
   specReviews?: Record<string, SpecReviewRecord>;
+  /** A turn is under way, since `startedAt` (ms), in the process `pid`; still there after a start means it was cut off. */
+  turnInFlight?: { startedAt: number; pid: number };
   /** ID of last message user has read - for unread detection */
   lastReadMessageId?: string;
   /** ID of the last final (non-intermediate) assistant message - for unread detection */

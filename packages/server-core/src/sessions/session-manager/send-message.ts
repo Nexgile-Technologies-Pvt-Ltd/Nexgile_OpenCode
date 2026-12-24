@@ -50,6 +50,7 @@ import { agentTelemetry, telemetryContext } from '../../telemetry'
 import { isWorkflowRunCommand } from '@nexgile/shared/tasks'
 import { handleWorkflowRunMessage } from './workflow-command'
 import { costLimitRefusal, translated } from './project-usage'
+import { UNFINISHED_TURN_REMINDER } from './unfinished-turn'
 import { listCustomAgentCommandIds, parseCustomAgentCommand } from '@nexgile/shared/custom-agents'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { parseComputerUseCommandArgs, parseSlashCommandText, resolveBuiltinSlashCommand, type BuiltinSlashResolution } from '@nexgile/shared/slash-commands'
@@ -806,6 +807,10 @@ export async function sendAdmittedMessage(
     if (managed.wasInterrupted && !isCompactCommand) {
       turnContext.push('<system-reminder>The previous assistant response was interrupted by the user and may be incomplete. Do not repeat or continue the interrupted response unless asked. Focus on the new message above.</system-reminder>')
       managed.wasInterrupted = false
+    }
+    if (managed.cutOffByStop && !isCompactCommand) {
+      turnContext.push(`<system-reminder>${UNFINISHED_TURN_REMINDER}</system-reminder>`)
+      managed.cutOffByStop = false
     }
     if (!isCompactCommand) {
       // The agent changed mid-conversation: its instructions travel with this turn (the system

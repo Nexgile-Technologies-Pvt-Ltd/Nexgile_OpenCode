@@ -22,7 +22,8 @@ import { findUnprintedOutput } from './output-check'
 /**
  * Centralized setter for session processing state.
  * Automatically notifies the power manager on transitions (true→false, false→true)
- * so callers don't need to remember to call onSessionStarted/onSessionStopped.
+ * so callers don't need to remember to call onSessionStarted/onSessionStopped. The session's file
+ * says it too, so that a stop in the middle of a turn is known at the next start (unfinished-turn.ts).
  */
 export function setProcessing(this: SessionManager, managed: ManagedSession, processing: boolean): void {
   const was = managed.isProcessing
@@ -30,9 +31,14 @@ export function setProcessing(this: SessionManager, managed: ManagedSession, pro
   if (!was && processing) {
     sessionRuntimeHooks.onSessionStarted()
     startTurnLimit.call(this, managed)
+    managed.turnInFlight = { startedAt: Date.now(), pid: process.pid }
+    this.persistSession(managed)
   } else if (was && !processing) {
     clearTurnLimit(managed)
     sessionRuntimeHooks.onSessionStopped()
+    // While Nexgile stops, a turn that ends otherwise than with its answer was cut off (onProcessingStopped)
+    if (!this.quitting) managed.turnInFlight = undefined
+    this.persistSession(managed)
   }
 }
 
@@ -188,7 +194,7 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
  * ignored or folded into it (process-event), and it is not the turn's final answer for completion
  * listeners (onProcessingStopped), as before.
  */
-function keepInterruptedText(this: SessionManager, managed: ManagedSession): void {
+export function keepInterruptedText(this: SessionManager, managed: ManagedSession): void {
   const text = managed.streamingText
   if (!text || !text.trim()) return
   const workspaceId = managed.workspace.id
@@ -326,6 +332,7 @@ export async function onProcessingStopped(
   // The replay starts in step 5.
   let releaseReplay = managed.messageQueue.length > 0 ? this.reserveQueueReplay(managed) : undefined
   try {
+    if (reason === 'complete') managed.turnInFlight = undefined
     this.setProcessing(managed, false)
     managed.stopRequested = false  // Reset for next turn
     // The request is over unless a source activation is about to re-send it.

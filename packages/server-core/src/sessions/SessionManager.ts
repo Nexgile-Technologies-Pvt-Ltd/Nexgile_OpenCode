@@ -207,6 +207,8 @@ export class SessionManager implements ISessionManager {
   }> = new Map()
   // Promise deduplication for lazy-loading messages (prevents race conditions)
   messageLoadingPromises: Map<string, Promise<void>> = new Map()
+  /** Set once the app or workspace begins to stop: a turn that is then still under way stays marked as such. */
+  quitting = false
   /**
    * Track which session the user is actively viewing (per workspace).
    * Map of workspaceId -> sessionId. Used to determine if a session should be
@@ -766,6 +768,7 @@ export class SessionManager implements ISessionManager {
    * (`sessionEnd.reason` `app_quit`), at most `budgetMs` in all. Call before `cleanup()`.
    */
   async endSessionsForQuit(budgetMs: number = SESSION_END_QUIT_BUDGET_MS): Promise<void> {
+    this.quitting = true
     try {
       const count = await endSessionsForQuit(Array.from(this.sessions.values(), managed => managed.agent), budgetMs)
       if (count > 0) sessionLog.info(`Ran SessionEnd hooks for ${count} open chat(s) before quitting`)
@@ -1660,6 +1663,7 @@ export class SessionManager implements ISessionManager {
    */
   cleanup(): void {
     sessionLog.info('Cleaning up resources...')
+    this.quitting = true
 
     // Stop the file hook watchers (E7-3)
     this.fileHookWatchers?.dispose()

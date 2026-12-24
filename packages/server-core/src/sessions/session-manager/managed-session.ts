@@ -20,6 +20,7 @@ import { getSourceCredentialManager, TokenRefreshManager } from '@nexgile/shared
 import { McpClientPool, McpPoolServer } from '@nexgile/shared/mcp'
 import type { Session, FileAttachment, SendMessageOptions, BoundPr, PrMonitorState } from '@nexgile/shared/protocol'
 import type { SpecReviewRecord } from '@nexgile/shared/sessions'
+import type { TurnInFlight } from './unfinished-turn'
 import type { Message, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
 import { type ThinkingLevel, normalizeThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { SuggestionTrace } from '../../decisions/suggestions'
@@ -249,6 +250,8 @@ export interface ManagedSession {
   prMonitors?: Record<string, PrMonitorState>
   // Spec mode: the documents the user approved at a spec_checkpoint, by absolute path (persisted)
   specReviews?: Record<string, SpecReviewRecord>
+  // A turn is under way, in this process or (after a start) in one that stopped in the middle of it (persisted)
+  turnInFlight?: TurnInFlight
   // Spec mode: the document the user last asked to keep refining, by absolute path, as a hash:
   // spec_checkpoint refuses it unchanged (per session object, like planKeptAt)
   specKeptForRevision?: Map<string, string>
@@ -388,6 +391,8 @@ export interface ManagedSession {
   // Whether the previous turn was interrupted (for context injection on next message).
   // Ephemeral — not persisted to disk. Cleared after one-shot injection.
   wasInterrupted?: boolean
+  // Whether the previous turn was cut off by a stop of the app or workspace (unfinished-turn.ts); told the same way.
+  cutOffByStop?: boolean
   /** Main-agent tool calls that failed in a row in this request (the profile's error limit, PRV-04). */
   consecutiveToolErrors?: number
   /**

@@ -36,6 +36,8 @@ import type { BranchParent } from '../turn-usage'
 import { sessionLog } from './runtime'
 import { METADATA_WRITE_GUARD_MS, DEFAULT_TOKEN_USAGE } from './constants'
 import { type ManagedSession, createManagedSession } from './managed-session'
+import { keepInterruptedText } from './turn-lifecycle'
+import { noteUnfinishedTurn } from './unfinished-turn'
 import type { SessionManager } from '../SessionManager'
 import { recoverProjectConnections } from '../../handlers/rpc/connection-recovery'
 
@@ -278,6 +280,8 @@ export function hydrateMessagesForColdPersist(this: SessionManager, managed: Man
       }
     }
     sessionLog.debug(`Cold-hydrated ${managed.messages.length} messages for session ${managed.id}`)
+    // The caller writes the session next
+    noteUnfinishedTurn(managed, () => this.monotonic())
   }
   managed.messagesLoaded = true
 }
@@ -317,6 +321,10 @@ export async function flushSession(this: SessionManager, sessionId: string): Pro
 
 // Flush all pending sessions (call on app quit).
 export async function flushAllSessions(this: SessionManager): Promise<void> {
+  // What the agents that still work wrote so far, which lives only in memory until their text ends
+  for (const managed of this.sessions.values()) {
+    if (managed.isProcessing) keepInterruptedText.call(this, managed)
+  }
   await sessionPersistenceQueue.flushAll()
 }
 
@@ -399,5 +407,7 @@ export async function loadMessagesFromDisk(this: SessionManager, managed: Manage
       }
     }
   }
+  const cutOff = storedSession !== null && noteUnfinishedTurn(managed, () => this.monotonic())
   managed.messagesLoaded = true
+  if (cutOff) this.persistSession(managed)
 }
