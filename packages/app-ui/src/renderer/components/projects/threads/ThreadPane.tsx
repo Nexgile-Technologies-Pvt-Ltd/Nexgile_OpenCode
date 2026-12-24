@@ -8,7 +8,7 @@
  * there goes to the thread through the runner, read at its next step while it works and carried on
  * with once it reported. Above the chat are what it waits on (its setup, asks, budget, folders, Resume) and
  * its "Done when" checklist. A thread that has not started shows its task, its checklist, and a
- * box whose words are added to its task, with its own **Profile and effort**.
+ * box whose words are added to its task, with its own **Profile and effort**; Esc does nothing there.
  *
  * ➕ OpenCode: **Open its chat** opens the thread's session in the session view.
  *
@@ -273,17 +273,12 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threadsConnection
       data-thread-id={thread.id}
       data-view={view}
       onKeyDown={(event) => {
-        if (event.key !== 'Escape' || event.defaultPrevented) return
-        // Esc closes Review changes, Steps and What went wrong? first, and never stops the thread there.
-        if (view !== 'chat') {
-          event.preventDefault()
-          setView('chat')
-          return
-        }
-        // In its chat, Esc is the window's (above); elsewhere it stops the thread.
-        if (showsChat || !stoppable) return
+        // Esc closes Review changes, Steps and What went wrong?, and never stops the thread there. In its chat
+        // it is the window's (above). A thread that has not started has nothing to interrupt: one key would
+        // take it out of the queue for good, so only its Stop button does that.
+        if (event.key !== 'Escape' || event.defaultPrevented || view === 'chat') return
         event.preventDefault()
-        onStop(thread.id)
+        setView('chat')
       }}
     >
       {/* On a phone (a compact panel), and filling a narrow page beside the editor, the title takes a row of its own: beside

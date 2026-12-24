@@ -170,6 +170,15 @@ test('a thread that waits starts from the branch it waited for; a thread at its 
   await expect(ui.getByTestId('thread-waits')).toHaveText('Waits for “Items API”')
   await expect(ui.locator('[data-thread-state]')).toHaveAttribute('data-thread-state', 'queued')
   await screenshot(window, 'thr10-1-waits-for')
+  // Esc in its pane, as after closing a menu there, leaves it in the queue: only Stop takes it out.
+  await ui.getByText('Items UI', { exact: true }).click()
+  const pane = window.getByTestId('thread-pane')
+  await pane.getByText('Task', { exact: true }).click()
+  await pane.getByRole('button', { name: 'Expand' }).focus()
+  await window.keyboard.press('Escape')
+  await expect(pane.locator('[data-thread-state]')).toHaveAttribute('data-thread-state', 'queued')
+  await pane.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(ui.locator('[data-thread-state]')).toHaveAttribute('data-thread-state', 'queued')
   releaseApi()
 
   // The API finishes; the UI starts from its branch and finishes too.
