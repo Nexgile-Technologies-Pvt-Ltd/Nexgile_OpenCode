@@ -163,9 +163,11 @@ export async function recheckJson(tx: OrgTx, recheck: RecheckRow, viewer: Rechec
     ]
   })
   const left = items.filter((i) => i.state !== null && i.state !== 'done' && features.has(i.documentId))
-  const files = sum(left, (i) => i.filesChanged)
+  // what a gone file did is read as well
+  const readFiles = (i: Pick<RecheckItemRow, 'filesChanged' | 'filesGone'>) => i.filesChanged + i.filesGone
+  const files = sum(left, readFiles)
   // a feature a person said to be right cost nothing, and says nothing about what the next one will
-  const ended = items.filter((i) => i.state === 'done' && i.agentJobId !== null).map((i) => ({ files: Math.max(1, i.filesChanged), costUsd: i.costUsd }))
+  const ended = items.filter((i) => i.state === 'done' && i.agentJobId !== null).map((i) => ({ files: Math.max(1, readFiles(i)), costUsd: i.costUsd }))
   const range = ({ lowUsd, highUsd }: ReturnType<typeof estimateOf>) => ({ lowUsd, highUsd })
   const may = viewer.enabled && viewer.mayLook
   return {

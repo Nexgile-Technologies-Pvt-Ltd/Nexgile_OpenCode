@@ -156,7 +156,8 @@ export async function compareFeature(code: FeatureCode, trees: TwoTrees, evidenc
   if (differences.changed.length === 0 && !lostSince) return { ...out, verdict: 'moved' }
   // nothing came in the place of what is gone: there is nothing the rules could be changed to
   if (files.now.length === 0 && differences.changed.every((d) => d.removed)) return { ...out, verdict: 'gone' }
-  return { ...out, verdict: 'changed', changed: differences.changed.length }
+  // a file that is gone is named as that, and not once more as a changed one
+  return { ...out, verdict: 'changed', changed: differences.changed.filter((d) => !d.removed).length }
 }
 
 // ── the project ─────────────────────────────────────────────────────────────

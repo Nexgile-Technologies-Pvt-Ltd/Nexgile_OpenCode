@@ -43,6 +43,12 @@ describe('compareFeature', () => {
     expect((await compare(targets('src'), ...files, { lost: true })).got).toMatchObject({ verdict: 'changed', changed: 0 })
   })
 
+  test('a file that is gone beside one that changed is counted once, as gone', async () => {
+    const before = { 'src/a.ts': LIMIT, 'src/b.ts': GIFT, 'src/c.ts': FEE }
+    expect((await compare(targets('src'), before, { 'src/a.ts': LIMIT.replace('500', '300'), 'src/c.ts': FEE })).got).toMatchObject({ verdict: 'changed', changed: 1, gone: 1, files: 2 })
+    expect((await compare(targets('src'), before, { 'src/a.ts': LIMIT, 'src/c.ts': FEE })).got).toMatchObject({ verdict: 'changed', changed: 0, gone: 1, pairs: [{ path: null, previousPath: 'src/b.ts' }] })
+  })
+
   test('code that went into a file of another feature: what else changed there is not this feature\'s', async () => {
     const rest = Array.from({ length: 30 }, (_, i) => `export const row${i} = ${i}`).join('\n')
     const before = { 'src/a.ts': LIMIT, 'lib/gift.ts': `${GIFT}\n${rest}` }
