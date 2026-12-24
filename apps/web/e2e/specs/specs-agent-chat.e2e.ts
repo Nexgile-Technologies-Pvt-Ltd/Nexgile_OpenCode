@@ -76,6 +76,7 @@ import type { ConsoleGuard } from '../support/guards.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
+import { holds } from '../support/waits.ts'
 import { collabStatus, editorContent, editorSpec, openDocument, seedDocument, selectText, SPEC_NAME, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -902,6 +903,12 @@ test.describe('GRN-2: the Questions card with runner containers', () => {
     await expect(card(second)).toHaveAttribute('data-questions-state', 'answered')
     await expect(chat(second).locator('[data-chat-answers]')).toHaveCount(1)
     await second.close()
+
+    // the chat began on this page, whose address got its `?chat=` then: New chat leaves it, and does not open it again
+    await chat(ana).locator('[data-chat-new]').click()
+    await expect.poll(() => new URL(ana.url()).search).toBe('')
+    await expect(chat(ana).locator('[data-chat-message]')).toHaveCount(0)
+    await holds(() => chat(ana).locator('[data-chat-message]').count(), 0, 500, 'the messages of the new chat')
     console.log(`[grn-2] scripted: tool ${toolName}, ${afterTool} model request(s) after the call's result, follow-up ${followUp.length} characters`)
   })
 

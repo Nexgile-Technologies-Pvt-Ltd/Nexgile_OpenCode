@@ -17,7 +17,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { platform } from '../../../shell/platform'
-import { useShellSearch } from '../../../shell/router'
+import { navigateShell, useShellSearch } from '../../../shell/router'
 import { ProjectFrame } from '../../components/ProjectFrame'
 import { SPECS_PANEL } from '../../components/SpecsScreen'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
@@ -64,7 +64,9 @@ function ProjectChats({ org, project, client }: { org: CurrentOrg; project: Spec
   const openChat = useSyncExternalStore(store.subscribe, () => store.snapshot().chatId)
   useEffect(() => {
     const address = addressOfChat(window.location.href, store.snapshot().chatId)
-    if (address !== null) window.history.replaceState(window.history.state, '', address)
+    // told to `useShellSearch` as well: else it reads the new address only with the next render, that of New chat, and
+    // the effect above takes it for a chat that is asked for
+    if (address !== null) navigateShell(address, { replace: true })
   }, [store, openChat])
   // ACC-2: the setup card instead of the question box while the agent has no AI connection it can use
   const readiness = useMemo(() => ({ client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id }), [client, org.orgId, org.slug, project.id])
