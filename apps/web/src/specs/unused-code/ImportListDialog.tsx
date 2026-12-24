@@ -48,6 +48,8 @@ export function ImportListDialog({ orgId, projectId, client, onImported, onClose
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [pressed, setPressed] = useState(false)
   const reading = useRef(0)
+  /** What the platform read last: the file that filled the form in. */
+  const filledBy = useRef<CheckedUsageList | null>(null)
   const submitter = useMemo(
     () => new Submitter<{ read: Read; form: ListForm }, UsageList>(({ read: { file, checked }, form: chosen }, idempotencyKey) => client.call('specs.unusedCode.importList', { params: { orgId, projectId }, body: listBodyOf(file, checked, chosen) }, { idempotencyKey })),
     [client, orgId, projectId],
@@ -76,7 +78,9 @@ export function ImportListDialog({ orgId, projectId, client, onImported, onClose
       const checked = await client.call('specs.unusedCode.checkList', { params: { orgId, projectId }, body: { file, ...(sheet === undefined ? {} : { sheet }) } })
       if (mine !== reading.current) return
       setRead({ file, checked })
-      setForm((was) => formOfFile(checked, was))
+      const before = filledBy.current
+      filledBy.current = checked
+      setForm((was) => formOfFile(checked, was, before))
     } catch (error) {
       if (mine === reading.current) setProblem(unusedProblem(error))
     }

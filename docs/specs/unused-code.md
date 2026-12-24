@@ -45,6 +45,9 @@ and the file that does need not include the one that declares it. A line that on
 A method of a Go type that begins with a capital is listed with **Other code may use it, but nothing here does**: a library can call
 it through an interface of its own.
 
+A route counts as used by the code when a script asks for it, or a page does: by a link, a form or an address in a template, also in a JSP,
+a Razor page or a Blade template (`<form action="${ctx}/orders/cancel">`). A link in a comment is none.
+
 A Go file that only some builds have (`scanner_darwin.go`, or one that begins with `//go:build`) is not listed either, since another
 build uses it.
 
@@ -92,7 +95,8 @@ awk '{ gsub(/"/, "", $6); sub(/\?.*/, "", $7); n[$6 "," $7]++ } END { for (k in 
 
 Numbers and ids inside an address may stay as they are: `/orders/1047` is a call of `/orders/:id`, and an email address in it becomes
 `{…}` too. A route of a gateway for everything below it, such as `/shop/**`, is called by each address below it. A list that was
-written behind the gateway, where the `/shop` is gone, says nothing about it. Names that look like personal data are not taken over, and the page says how many.
+written behind the gateway, where the `/shop` is gone, says nothing about it. The same goes for Istio's `prefix: /shop`, which is written
+`/shop**`, since it takes `/shops` too, and for a router that hangs at an address (`app.use('/shop', router)`). Names that look like personal data are not taken over, and the page says how many.
 
 | | At most |
 | --- | --- |

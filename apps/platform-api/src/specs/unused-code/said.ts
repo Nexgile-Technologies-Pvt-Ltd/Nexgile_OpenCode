@@ -117,8 +117,8 @@ function wordsShared(route: readonly string[], call: readonly string[]): number 
 }
 
 /** Whether a call is of something below `route`, whatever a gateway puts before it. */
-const isBelow = (route: readonly string[], call: readonly string[]): boolean =>
-  literals(route) > 0 && call.some((_, from) => from + route.length <= call.length && route.every((part, i) => part === VALUE || part === call[from + i]))
+const isBelow = ({ parts: route, open }: Address, call: readonly string[]): boolean =>
+  literals(route) > 0 && call.some((_, from) => from + route.length <= call.length && route.every((part, i) => part === VALUE || part === call[from + i] || (open && i === route.length - 1 && call[from + i]!.startsWith(part))))
 
 function ofRoutes(things: readonly Thing[], entries: readonly UsageEntry[]): Said {
   const routes = things.map((thing) => (thing.sort === 'route' ? readAddress(thing.name) : null))
@@ -149,7 +149,7 @@ function ofRoutes(things: readonly Thing[], entries: readonly UsageEntry[]): Sai
     meant.push(...whole.filter((of) => of.words === most).map((of) => of.at))
     // `/shop/orders/list` is one of `/shop/**` too: the gateway has the one, the service behind it the other
     for (const at of wide) {
-      if (!sameMethod(routes[at]!, call) || !isBelow(routes[at]!.parts, call.parts)) continue
+      if (!sameMethod(routes[at]!, call) || !isBelow(routes[at]!, call.parts)) continue
       meant.push(at)
       matchedWide = true
     }

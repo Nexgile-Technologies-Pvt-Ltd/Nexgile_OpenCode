@@ -70,13 +70,20 @@ export type ListFaults = Partial<Record<ListField, Words>>
 
 export const CALL_KINDS = USAGE_LIST_KINDS.filter((kind) => kind !== 'coverage')
 
-/** The form of a file that was just read: what the file says itself. What the person wrote already stays, but the kind goes with the file. */
-export const formOfFile = (checked: CheckedUsageList, written: ListForm): ListForm => ({
-  name: written.name,
-  kind: checked.format === 'table' ? (checked.kind ?? (written.kind === 'coverage' ? '' : written.kind)) : 'coverage',
-  from: written.from || (checked.from ?? ''),
-  to: written.to || (checked.to ?? ''),
-})
+/**
+ * The form of a file that was just read: what the file says itself. What the person wrote already stays, but the kind goes with the
+ * file. What the file `before` it had filled in is not theirs: it goes with that file.
+ */
+export function formOfFile(checked: CheckedUsageList, written: ListForm, before: CheckedUsageList | null = null): ListForm {
+  const own = (field: 'kind' | 'from' | 'to'): boolean => written[field] !== '' && written[field] !== before?.[field]
+  const kind = own('kind') && written.kind !== 'coverage' ? written.kind : ''
+  return {
+    name: written.name,
+    kind: checked.format === 'table' ? (checked.kind ?? kind) : 'coverage',
+    from: own('from') ? written.from : (checked.from ?? ''),
+    to: own('to') ? written.to : (checked.to ?? ''),
+  }
+}
 
 /** What is missing or wrong, in the order of the form. `today` where the person is. */
 export function listFaults(form: ListForm, today: string): ListFaults {

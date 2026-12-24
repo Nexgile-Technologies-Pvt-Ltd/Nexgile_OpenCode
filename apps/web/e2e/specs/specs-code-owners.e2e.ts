@@ -82,7 +82,7 @@ test('RPO-12: owners in the settings, on a recovery run and where review is aske
     await expect(setting(page).locator('[data-code-owner]')).toHaveCount(0)
     await file(page).locator('[data-code-owners-read]').click()
     await expect(file(page).locator('[data-code-owners-said]')).toHaveText('The file was read just now.')
-    await expect(file(page)).toContainText('.github/CODEOWNERS, 5 lines with a pattern. 1 line could not be used.')
+    await expect(file(page)).toContainText('.github/CODEOWNERS, 5 lines with a pattern. 1 line could not be read in full.')
     // whoever nobody is known for comes first; the address is somebody's
     expect(await listed(setting(page))).toEqual(['@acme/platform', TEAM, '@acme/legacy', EDDIE.toUpperCase()])
     await expect(owner(setting(page), EDDIE.toUpperCase())).toContainText('Eddie Editor')

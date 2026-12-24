@@ -70,6 +70,9 @@ describe('what a list of addresses says', () => {
     expect(said(gateway, 'routes', [entry('GET /mall-portal/order/list', 12), entry('POST /mall-portal/order/{…}/pay', 3)])).toEqual({ calls: [15, 0, 12, 0, N], matched: 2 })
     expect(said(gateway, 'routes', [entry('GET /order/list', 12)])).toEqual({ calls: [N, N, 12, N, N], matched: 1 })
     expect(said(gateway, 'routes', [entry('GET /shop/files/2026/logo.png', 2)]).calls).toEqual([0, 0, 0, 2, N])
+    // Istio's `prefix: /api/users` is how an address begins, and a router takes all that is asked for below its place
+    const begins = [route('ANY /api/users**'), route('ANY /api/seats**'), route('USE /office'), route('USE /depot'), route('GET /office/list')]
+    expect(said(begins, 'routes', [entry('POST /api/users/login', 9), entry('GET /api/users', 1), entry('GET /api/users-v2/{…}', 5), entry('GET /office/list', 7)]).calls).toEqual([15, 0, 7, 0, 7])
   })
 
   test('of a route without a word of its own nothing is said', () => {

@@ -27,6 +27,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { StringDecoder } = require('node:string_decoder')
 const { DATA, extensionOf, withoutComments } = require('./flags.cjs')
+const { PAGES, linksIn, routeFinder } = require('./page-links.cjs')
 const { CASELESS, isTest, plain, reader, short, what } = require('./uses.cjs')
 
 const MAX_FOUND = 2_000
@@ -336,10 +337,19 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
       if (/[-#@$]/.test(found[0])) for (const part of found[0].matchAll(/[^-#@$]+/g)) yield [part[0], found.index + part.index]
     }
   }
+  // The routes, and those that something here asks for: code by a link of the graph, a page by an address in it
+  const routes = graph.getNodesByIds(db.prepare("SELECT id FROM nodes WHERE kind = 'route' ORDER BY file_path, start_line LIMIT ?").all(MAX_STARTABLE).map(one => one.id))
+  const asked = new Set(routes.size === 0 ? [] : graph.getIncomingEdgesTo([...routes.keys()]).filter(link => !NO_USE.has(link.kind)).map(link => link.target))
+  const routesOf = asked.size < routes.size ? routeFinder([...routes.values()].filter(node => !asked.has(node.id))) : null
+
   const lookThrough = (file, known) => {
     const extension = extensionOf(file)
-    if (PROSE.has(extension)) return
-    for (const piece of piecesOf(file)) lookThroughPiece(piece, file, extension, known)
+    const isPage = routesOf !== null && PAGES.has(extension) && !isTest(file)
+    if (PROSE.has(extension) && !isPage) return
+    for (const piece of piecesOf(file)) {
+      if (isPage) for (const link of linksIn(piece.text)) for (const node of routesOf(link)) asked.add(node.id)
+      if (!PROSE.has(extension)) lookThroughPiece(piece, file, extension, known)
+    }
   }
   const lookThroughPiece = ({ text, first }, file, extension, known) => {
     const isOpen = OPEN_FILES.has(extension)
@@ -366,7 +376,7 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
   const inGraph = new Set(graph.getFiles().map(file => file.path))
   // Counted from here: a report of a large repository would use it up, and a name that stands in a file be claimed
   until = Date.now() + (Number(args.maxMs) || MAX_MS)
-  if (anyCase.size + exact.size + fileNames.size > 0) {
+  if (anyCase.size + exact.size + fileNames.size > 0 || routesOf !== null) {
     const listed = [...inGraph].filter(file => !hiddenFiles.has(file))
     if (listed.length > MAX_FILES) cut = true
     const beside = root === null ? [] : filesBeside(root, inGraph)
@@ -446,12 +456,13 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
 
   const startable = []
   for (const thing of all) if (!unused.has(thing) && !thing.test && thing.kind !== 'view') startable.push(row(thing.first, { in: thing.in, used: thing.kind !== 'job' && thing.users.length > 0, runs: null }))
-  const routes = graph.getNodesByIds(db.prepare("SELECT id FROM nodes WHERE kind = 'route' ORDER BY file_path, start_line LIMIT ?").all(MAX_STARTABLE).map(one => one.id))
   const links = routes.size === 0 ? [] : graph.getOutgoingEdgesFrom([...routes.keys()]).filter(link => !NO_USE.has(link.kind))
   const handlers = graph.getNodesByIds(links.map(link => link.target))
-  const asked = new Set(routes.size === 0 ? [] : graph.getIncomingEdgesTo([...routes.keys()]).filter(link => !NO_USE.has(link.kind)).map(link => link.target))
+  const addresses = [...routes.values()].map(node => node.name.replace(/^[A-Z]+\s+/, ''))
+  /** `app.use('/office', router)`: nobody calls it, but one of the routes that stand below it, and those are here themselves. */
+  const isMount = node => /^USE \/./.test(node.name) && addresses.some(address => address.startsWith(`${node.name.slice(4)}/`))
   for (const node of routes.values()) {
-    if (!seen(node) || isTest(node.filePath)) continue
+    if (!seen(node) || isTest(node.filePath) || isMount(node)) continue
     const handler = links.filter(link => link.source === node.id).map(link => handlers.get(link.target)).find(one => seen(one) && ['function', 'method', 'class'].includes(one.kind))
     startable.push(row(node, { used: asked.has(node.id), runs: handler ? { name: short(handler.name), file: handler.filePath, line: handler.startLine } : null }))
   }

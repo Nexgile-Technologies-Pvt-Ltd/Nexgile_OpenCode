@@ -43,8 +43,8 @@ const HOW = { writes: 'writes', publishes_to: 'writes', reads: 'reads', consumes
 const NOT_A_USE = new Set(['contains', 'depends_on', 'exports'])
 /** Links whose owner uses the thing, but whose own users do not use it by that: a type's name, an import. */
 const ENDS_HERE = new Set(['imports', 'type_of', 'returns', 'decorates', 'extends'])
-/** A proxy's route for everything below an address (`/api/v1/**`): who calls it may want any of what is behind it. */
-const isProxyRoute = node => node.kind === 'route' && /\/\*+$/.test(node.name)
+/** A proxy's route for everything below an address (`/api/v1/**`, or `/api/v1/users**`): who calls it may want any of what is behind it. */
+const isProxyRoute = node => node.kind === 'route' && node.name.endsWith('*')
 /** The links of code that names something this repository does not have. */
 const UNDECLARED = ['reads', 'writes', 'executes', 'calls', 'instantiates']
 const NOT_A_THING = new Set(['import', 'export', 'parameter', 'section', 'package'])

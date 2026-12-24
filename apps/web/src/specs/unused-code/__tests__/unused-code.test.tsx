@@ -63,6 +63,17 @@ describe('an import', () => {
     expect(formOfFile(checked({ kind: null }), coverage).kind).toBe('')
   })
 
+  test('another file does not get the period and the kind that the file before it had filled in', () => {
+    const first = checked({ kind: 'routes', from: '2026-12-16', to: '2026-12-20' })
+    const filled = formOfFile(first, { ...empty, name: 'Gateway' })
+    expect(filled).toEqual({ name: 'Gateway', kind: 'routes', from: '2026-12-16', to: '2026-12-20' })
+    // the next one names neither: the person has to say it, as for a first file
+    expect(formOfFile(checked({ kind: null, from: null, to: null }), filled, first)).toEqual({ name: 'Gateway', kind: '', from: '', to: '' })
+    expect(formOfFile(checked({ kind: 'programs', from: '2025-11-01', to: '2026-12-31' }), filled, first)).toEqual({ name: 'Gateway', kind: 'programs', from: '2025-11-01', to: '2026-12-31' })
+    // a day that the person wrote over it is theirs
+    expect(formOfFile(checked({ kind: null, from: null, to: null }), { ...filled, from: '2025-11-01' }, first)).toEqual({ name: 'Gateway', kind: '', from: '2025-11-01', to: '' })
+  })
+
   test('says what is missing or wrong, field by field', () => {
     expect(faults({})).toEqual({})
     expect(faults(empty)).toEqual({ name: 'Enter where the list is from.', kind: 'Choose what the list names.', from: 'Enter the first day that the list counts.', to: 'Enter the last day that the list counts.' })

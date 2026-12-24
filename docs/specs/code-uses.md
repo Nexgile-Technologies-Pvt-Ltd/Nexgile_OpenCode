@@ -118,6 +118,8 @@ large repository takes longer; the page says how many files are read.
   [Ask the agent](ask-the-agent.md) for those: it searches the text of the files.
 - Which code reads or sets a field of a class or a structure, or an entry of an enumeration. The page says so and does not call it
   unused; ask the agent, which searches the text of the files.
+- Which pages lead to an address by a relative link (`<a href="orders.html">`), and what a JSP, a Razor page or a Blade template asks for:
+  the graph links only what plain HTML asks for by an address that begins with a slash.
 - What another repository does with the table. Ask in each repository.
 - Java, Kotlin and C# code made of a Protobuf file: it names the package that the file asks for and not the file.
 - A data file that a job names only in its control statements (`DELETE`, `DEFINE CLUSTER`, `OUTDATASET`), a name that is made up while a

@@ -63,15 +63,18 @@ export interface Address {
   method: string | null
   /** In small letters; `VALUE` for a parameter. */
   parts: string[]
-  /** A route of everything below `parts`, as a gateway has them (`/shop/**`). */
+  /** A route of everything below `parts`, as a gateway has them (`/shop/**`), or a router that hangs there (`USE /shop`). */
   below: boolean
+  /** Its last part is only how one begins: Istio's `prefix: /shop` is `/shop**`, and takes `/shops` as well. */
+  open: boolean
 }
 /** An address of the code (`GET /orders/:id`) or of a list, in parts that can be compared. */
 export function readAddress(name: string): Address {
   const [, method, path] = /^(?:([A-Z]+)\s+)?(.*)$/s.exec(name.trim())!
-  const parts = addressParts(path!).map((part) => part.toLowerCase())
-  const below = EVERYTHING.test(/([^/]*)\/*$/.exec(path!)![1]!)
-  return { method: method && !/^(?:ANY|ALL|USE)$/.test(method) ? method : null, parts: below ? parts.slice(0, -1) : parts, below }
+  const everything = EVERYTHING.test(/([^/]*)\/*$/.exec(path!)![1]!)
+  const open = !everything && /[^/*]\*+$/.test(path!)
+  const parts = addressParts(open ? path!.replace(/\*+$/, '') : path!).map((part) => part.toLowerCase())
+  return { method: method && !/^(?:ANY|ALL|USE)$/.test(method) ? method : null, parts: everything ? parts.slice(0, -1) : parts, below: everything || open || method === 'USE', open }
 }
 
 /** Files that are run by their name. */
