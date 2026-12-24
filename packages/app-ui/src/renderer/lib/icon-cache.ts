@@ -22,6 +22,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { EMOJI_ICON_PREFIX, isEmoji } from '@nexgile/shared/utils/icon-constants'
 import type { ResolvedEntityIcon } from '@nexgile/shared/icons'
+import { forgetIconReads, readIconFile } from './icon-reads'
 import { sanitizeSvgForInline } from './icon-sanitize'
 
 // ============================================================================
@@ -116,6 +117,7 @@ export function clearIconCaches(): void {
   logoUrlCache.clear()
   colorableCache.clear()
   rawSvgCache.clear()
+  forgetIconReads()
 }
 
 /**
@@ -125,6 +127,7 @@ export function clearIconCaches(): void {
 export function clearSourceIconCaches(): void {
   sourceIconCache.clear()
   logoUrlCache.clear()
+  forgetIconReads()
   // Also clear from colorable/rawSvg caches
   for (const key of colorableCache) {
     if (key.startsWith('source:')) colorableCache.delete(key)
@@ -140,6 +143,7 @@ export function clearSourceIconCaches(): void {
  */
 export function clearSkillIconCaches(): void {
   skillIconCache.clear()
+  forgetIconReads()
   for (const key of colorableCache) {
     if (key.startsWith('skill:')) colorableCache.delete(key)
   }
@@ -260,7 +264,7 @@ export async function loadSourceIcon(
  */
 async function loadWorkspaceIcon(workspaceId: string, relativePath: string): Promise<string | null> {
   try {
-    const result = await window.electronAPI.readWorkspaceImage(workspaceId, relativePath)
+    const result = await readIconFile(workspaceId, relativePath)
     // IPC returns null for missing files (silent fallback)
     if (!result) {
       return null
@@ -673,7 +677,7 @@ async function loadIconFile(
   relativePath: string
 ): Promise<{ dataUrl: string; colorable: boolean; rawSvg?: string } | null> {
   try {
-    const content = await window.electronAPI.readWorkspaceImage(workspaceId, relativePath)
+    const content = await readIconFile(workspaceId, relativePath)
     // IPC returns null for missing files (silent fallback)
     if (!content) {
       return null
