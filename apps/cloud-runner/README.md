@@ -1114,7 +1114,7 @@ override whose channel the engine never registered.
   `#folder` context, Library copies, artifact exports to a folder and shared-artifact imports, and every settings channel
   that takes a working folder: skills, specs, steering, agents, modes, hooks, design systems, plugin commands) accept only
   paths inside the workspace's folders (its root, its working folder, its sessions' working and extra folders) or the
-  temporary folder, by real path. Anything else answers `Access denied: <path> is outside the workspace's folders` and
+  temporary folder, by real path. Anything else answers `This path is outside the workspace's folders. …` and
   logs `rpc.path_refused` (the channel only). The full list is `CONFINED_PATH_CHANNELS`. A session's, project's
   or task's working folder and the workspace's default are confined to the checkouts folder (RUN-03,
   `WORKING_FOLDER_CHANNELS`, "Working folders" above).
