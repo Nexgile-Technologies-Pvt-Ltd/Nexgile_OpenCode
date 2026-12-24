@@ -211,12 +211,13 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 describe.if(posix)('the session sandbox\'s paths for a commit', () => {
-  it('in the cloud a thread worktree gets the repository\'s git folders and the commit hooks; the desktop gets neither', () => {
+  it('in the cloud a thread worktree gets the repository\'s git folders, the commit hooks and the agent\'s guides; the desktop gets none', () => {
     const root = realpathSync(scratch)
     const repo = join(root, 'data', 'workspaces', 'w1', 'repo')
     const config = join(root, 'data', 'config')
     mkdirSync(repo, { recursive: true })
     mkdirSync(join(config, 'thread-hooks'), { recursive: true })
+    mkdirSync(join(config, 'docs'), { recursive: true })
     git(repo, 'init', '-q', '-b', 'main')
     git(repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'one')
     const worktree = join(config, 'worktrees', 't1')
@@ -230,7 +231,7 @@ describe.if(posix)('the session sandbox\'s paths for a commit', () => {
     process.env[SANDBOX_REQUIRED_ENV] = '1'
     const cloud = sandbox.pathPolicy(worktree)
     expect(cloud.writable).toEqual(expect.arrayContaining([worktree, join(repo, '.git', 'worktrees', 't1'), join(repo, '.git')]))
-    expect(cloud.readable).toEqual([join(config, 'thread-hooks')])
+    expect(cloud.readable).toEqual([join(config, 'thread-hooks'), join(config, 'docs')])
     for (const path of [...cloud.writable, ...cloud.readable]) expect(cloud.hidden).not.toContain(path)
     void sandbox.dispose()
   })

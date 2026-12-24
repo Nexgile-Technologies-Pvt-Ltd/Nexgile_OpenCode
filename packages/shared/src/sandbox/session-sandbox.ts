@@ -499,7 +499,7 @@ export class SessionSandbox {
 
   /**
    * Paths for SDK sandboxes: what to keep writable, what to hide, and what to let through inside a hidden folder
-   * (`readable`: the extra binds and, in the cloud, the thread commit hooks; writable binds are in both lists).
+   * (`readable`: the extra binds and, in the cloud, the thread commit hooks and the agent's guides; writable binds are in both lists).
    */
   pathPolicy(cwd: string): { writable: string[]; hidden: string[]; readable: string[] } {
     const writable = [resolve(cwd), ...this.additionalWritable()];
@@ -520,18 +520,19 @@ export class SessionSandbox {
   /**
    * In the cloud (RUN-16), what `git commit` needs beside the working directory: the git folders a linked worktree
    * or a subfolder of a checkout writes (`gitWriteFolders`) and the thread commit hooks in the hidden config folder
-   * (`<config>/thread-hooks`, which add the `Nexgile-Thread` trailer, THR-05). Nothing on the desktop.
+   * (`<config>/thread-hooks`, which add the `Nexgile-Thread` trailer, THR-05). With them the agent's guides
+   * (`<config>/docs`), which the agent may read with a command too. Nothing on the desktop.
    */
   private cloudGitPaths(workingDir: string): { writable: string[]; readable: string[] } {
     if (!isSandboxForced()) return { writable: [], readable: [] };
-    const hooks = join(this.options.configDir ?? CONFIG_DIR, 'thread-hooks');
+    const configDir = this.options.configDir ?? CONFIG_DIR;
     // A `.git` file and a `commondir` are the command's own to write: a folder they name that is, holds or sits in a
     // hidden folder (`gitdir: /run/nexgile`, `gitdir: <config>`) is never bound (RUN-21), or it would show the
     // runner's files to the next command
     const hidden = this.hiddenCandidates();
     return {
       writable: gitWriteFolders(workingDir).filter(path => !overlapsAny(path, hidden)),
-      readable: existsSync(hooks) ? [resolve(hooks)] : [],
+      readable: ['thread-hooks', 'docs'].map(name => resolve(configDir, name)).filter(path => existsSync(path)),
     };
   }
 
