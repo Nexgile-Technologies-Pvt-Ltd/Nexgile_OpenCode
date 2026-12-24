@@ -3,7 +3,8 @@
  * on both sides of each limit a rule names, and the text of the work item that asks for the tests.
  *
  * - **Limits** (`limitsOfRule`): the numbers that a word of comparison stands next to ("at most 10", "100 EUR or more",
- *   "between 1 and 5"); in a rule without such a word every number. Ids, dates, times, versions and codes (`HTTP 404`) are none. The step to
+ *   "between 1 and 5"); in a rule without such a word every number. Ids, dates, times, versions, codes (`HTTP 404`),
+ *   names (`5G`), hexadecimal numbers and how far a value is shifted (`seq << 5`) are none; a power (`2^28`) is its value. The step to
  *   the values beside a limit is one of its last decimal place, for an amount of money one of the currency's smallest coin.
  * - **The text** (`holdItem`) is the same for the same rules. Rules and paths are data: each is on one line, in a quote or
  *   in code marks, so none of them can pass for a part of the instructions.
@@ -43,7 +44,16 @@ const AFTER_MONTH = new RegExp(String.raw`\b(?:${MONTHS})\s(?:\d{1,2},?\s)?$`, '
 const CODES = 'AED|ARS|AUD|BRL|CAD|CHF|CLP|CNY|COP|CZK|DKK|EGP|EUR|GBP|HKD|HUF|IDR|ILS|INR|JPY|KRW|MXN|MYR|NGN|NOK|NZD|PHP|PLN|RON|SAR|SEK|SGD|THB|TRY|TWD|UAH|USD|VND|ZAR';
 /** What makes a number a part of a name or a code: a paragraph of a program (`1400-COMPUTE-FEES`), a code (`type 01`), a generation (`(+1)`). */
 const NAME_AFTER = new RegExp(String.raw`^-(?!(?:${CODES})\b)\p{Lu}[\p{Lu}\p{N}-]`, 'u');
-const isNameOrCode = (number: string, before: string, after: string): boolean => NAME_AFTER.test(after) || /^0\d/.test(number) || before.endsWith('(+');
+/** A capital letter at the number makes it a name (`5G`, `3GPP`, `3D`), but for units (`64KB`, `10M`, `5V`) and currencies. */
+const NAME_AT = new RegExp(String.raw`^(?!(?:[KMGT]i?(?:B|b|Hz|W|bit|bps|byte)s?|Hz|[KMTBVWANJCF]|${CODES})\b)\p{Lu}`, 'u');
+/** `0x10`, and the 5 of `seq << 5`: neither is an amount. */
+const isHex = (number: string, after: string): boolean => number === '0' && /^x[\da-f]/i.test(after);
+const SHIFTED = /(?:<<|>>)\s*$/;
+const isNameOrCode = (number: string, before: string, after: string): boolean =>
+  NAME_AFTER.test(after) || NAME_AT.test(after) || /^0\d/.test(number) || before.endsWith('(+') || isHex(number, after) || SHIFTED.test(before);
+
+/** What makes a number the base of a power: `2^28`, `2**28`, `2 to the power of 28`; without a number behind it, nobody knows the value. */
+const POWER = /^\s?(?:\^|\*\*|to the power of\b|hoch\b)\s?(\d{1,2}(?![\d.,]\d))?/;
 
 const MONEY = String.raw`[$€£¥₹₩₺₽₫฿₪₴₦₱]|(?:${CODES})\b|(?:euros?|dollars?|pounds?|rupees?|francs?)\b`;
 /** Currencies without a smaller coin. */
@@ -67,6 +77,7 @@ const AFTER = new RegExp(
 interface Found {
   from: number;
   to: number;
+  /** As the rule writes it; the value of a power. */
   number: string;
   isMoney: boolean;
   isWhole: boolean;
@@ -79,10 +90,18 @@ function numbersIn(text: string): Found[] {
   // "HTTP 400 … when missing, hotelId (400 …)": what was a code once is that code in the whole rule. A short one is not:
   // "exits with code 1 after 1 minute"
   const codes = new Set([...text.matchAll(NUMBERS)].filter((m) => /^\d{3,}$/.test(m[0]) && NAMED.test(text.slice(0, m.index))).map((m) => m[0]));
+  let read = 0;
   for (const m of text.matchAll(NUMBERS)) {
     const from = m.index;
-    const to = from + m[0].length;
-    if (m[0].replace(/\D/g, '').length > MAX_DIGITS) continue;
+    // the exponent of the power before it
+    if (from < read) continue;
+    const base = from + m[0].length;
+    const power = POWER.exec(text.slice(base));
+    read = base + (power?.[0].length ?? 0);
+    if (power && (power[1] === undefined || !/^\d+$/.test(m[0]))) continue;
+    const number = power ? (BigInt(m[0]) ** BigInt(power[1]!)).toString() : m[0];
+    if (number.replace(/\D/g, '').length > MAX_DIGITS) continue;
+    const to = read;
     const before = text.slice(0, from);
     const after = text.slice(to);
     if (isNameOrCode(m[0], before, after) || DAY_BEFORE_MONTH.test(after) || AFTER_MONTH.test(before)) continue;
@@ -92,7 +111,7 @@ function numbersIn(text: string): Found[] {
     if (inRange && !last.isLimit) last.isLimit = true;
     const isLimit = inRange || BEFORE.test(before) || AFTER.test(after);
     if (!isLimit && (NAMED.test(before) || codes.has(m[0]) || (/^[1-5]\d\d$/.test(m[0]) && MESSAGE_AFTER.test(after)) || (isAboutPorts && isPort(m[0], after)))) continue;
-    out.push({ from, to, number: m[0], isMoney: coin !== undefined, isWhole: coin !== undefined && WHOLE_MONEY.test(coin), isLimit });
+    out.push({ from, to, number, isMoney: coin !== undefined, isWhole: coin !== undefined && WHOLE_MONEY.test(coin), isLimit });
   }
   // "between 1 and 10 EUR": the coin is said once
   for (const [i, n] of out.entries()) {
@@ -124,6 +143,9 @@ function around({ number, isMoney, isWhole }: Found): [string, string, string] {
   return [say(value - 1n), say(value), say(value + 1n)];
 }
 
+/** What is counted, behind a number that no word of comparison follows: `10 minutes`, and not `60 and`. */
+const COUNTED = /^\s?%|^\s(?!(?:and|or|to|from|und|oder|bis)\b)\p{L}+/u;
+
 /** The limits a rule names, in its order, at most five. */
 export function limitsOfRule(rule: string): RuleLimit[] {
   const text = rule.replace(/\s+/g, ' ').trim();
@@ -133,8 +155,8 @@ export function limitsOfRule(rule: string): RuleLimit[] {
   for (const n of limits.length > 0 ? limits : numbers) {
     const values = around(n);
     const before = (BEFORE.exec(text.slice(0, n.from))?.[0] ?? MONEY_BEFORE.exec(text.slice(0, n.from))?.[0] ?? '').trimStart();
-    const after = AFTER.exec(text.slice(n.to))?.[0] ?? MONEY_AFTER.exec(text.slice(n.to))?.[0] ?? (/^\s?%|^\s\p{L}+/u.exec(text.slice(n.to))?.[0] ?? '');
-    if (!out.has(values[1])) out.set(values[1], { words: `${before}${n.number}${after}`.trim(), values });
+    const after = AFTER.exec(text.slice(n.to))?.[0] ?? MONEY_AFTER.exec(text.slice(n.to))?.[0] ?? (COUNTED.exec(text.slice(n.to))?.[0] ?? '');
+    if (!out.has(values[1])) out.set(values[1], { words: `${before}${text.slice(n.from, n.to)}${after}`.trim(), values });
   }
   return [...out.values()].slice(0, MAX_LIMITS);
 }
@@ -211,7 +233,7 @@ export function holdItem({ module, spec, rules }: HoldItemOf): HoldItemText {
   const title = cut(oneLine(`${automated.length > 0 ? 'Write tests of' : 'Write down'} how ${where} behaves today: ${names.join(', ')}${rules.length > names.length ? ` and ${rules.length - names.length} more` : ''}`), 200);
 
   const out = [
-    `The spec ${code(spec)} changes rules that no test holds. This item comes first, so that everybody can see afterwards what else changed.`,
+    `The spec ${code(spec)} ${rules.some((r) => r.isChanged) ? 'changes rules' : 'touches the code of rules'} that no test holds. This item comes first, so that everybody can see afterwards what else changed.`,
     '',
     '- Assert what the code does today, also when it looks wrong. What is right is decided elsewhere: write what looks wrong into the pull request.',
     '- Do not change the code of the product. If a test cannot be written without that, say so in the pull request instead.',

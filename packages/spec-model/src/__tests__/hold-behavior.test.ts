@@ -55,6 +55,29 @@ describe('limitsOfRule', () => {
     expect(values('Seit dem 3. März 2024 gelten 14 Tage.')).toEqual(['13 14 15']);
   });
 
+  test('names with a number in front, hexadecimal numbers and shifts are no limits; units are', () => {
+    // it said "4, 5 and 6" for each of these
+    expect(values('When enable5g_features is true the service registers both the 5G servicer and the 3GPP one.')).toEqual([]);
+    expect(values('ListSuciProfiles returns the 5G profiles of the network.')).toEqual([]);
+    expect(values('The key is derived with FC 0x6B and FC=0x10.')).toEqual([]);
+    expect(values('The number is (seq << 5) combined with the index.')).toEqual([]);
+    expect(values('It accepts only from version 0 to version 1.')).toEqual([]);
+    expect(values('A file of 64KB, a cable of 5V, a voucher of 100EUR.')).toEqual(['63 64 65', '4 5 6', '99.99 100.00 100.01']);
+    expect(values('A key of 16 bytes at a 5G station.')).toEqual(['15 16 17']);
+  });
+
+  test('a power is its value, and none without its exponent', () => {
+    expect(limitsOfRule('It is refused when the gap is at most 2^28, the UE is told.')).toEqual([{ words: 'at most 2^28', values: ['268435455', '268435456', '268435457'] }]);
+    expect(values('A gap of more than 2**10 or 10 to the power of 3 at least.')).toEqual(['1023 1024 1025', '999 1000 1001']);
+    expect(values('Subscribers are split across 10 to the power of sid_digits files, the rest goes to bucket 0.')).toEqual(['-1 0 1']);
+    expect(values('At most 9^99 of them.')).toEqual([]);
+  });
+
+  test('the words end with what is counted, not in the middle of a sentence', () => {
+    expect(limitsOfRule('Clients are reused for 60 and the sync starts.')[0]!.words).toBe('60');
+    expect(limitsOfRule('Clients are reused for 60 seconds and the sync starts.')[0]!.words).toBe('60 seconds');
+  });
+
   test('ids, dates, times, versions and places in a row are no limits', () => {
     expect(values('REQ-SHOP-003 holds since 2026-12-31 at 10:30 in version 1.2.3, for the 3rd H2O.')).toEqual([]);
     expect(values('')).toEqual([]);
@@ -89,6 +112,9 @@ describe('holdItem', () => {
   test('says what to assert, what not to touch, and for each rule its code and its values', () => {
     const { title, purpose, acceptance } = holdItem({ module: 'src/checkout', spec: 'Cheaper from 50', rules: [rule({}), rule({ ref: 'REQ-SHOP-004', text: 'A cart holds at most 10 of one product.', isChanged: false })] });
     expect(title).toBe('Write tests of how src/checkout behaves today: REQ-SHOP-003, REQ-SHOP-004');
+    expect(purpose).toStartWith('The spec `Cheaper from 50` changes rules that no test holds.');
+    // only neighbours: the spec changes none of them
+    expect(holdItem({ module: 'src/checkout', spec: 'Cheaper from 50', rules: [rule({ isChanged: false })] }).purpose).toStartWith('The spec `Cheaper from 50` touches the code of rules that no test holds.');
     expect(purpose).toContain('Assert what the code does today, also when it looks wrong.');
     expect(purpose).toContain('Do not change the code of the product.');
     expect(purpose).toContain('- Each test fails only when its own rule changes.');
