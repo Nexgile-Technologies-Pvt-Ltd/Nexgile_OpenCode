@@ -955,6 +955,19 @@ describe('an answer that ends', () => {
     expect(done!.message).toMatchObject({ status: 'failed', errorCode: 'cost_limit', proposals: [] })
     expect(done!.message.text).toContain('Half an answer')
   })
+
+  test('an answer that was canceled or failed keeps the proposals its tools had made, and they can be applied', async () => {
+    for (const status of ['canceled', 'failed'] as const) {
+      const chatId = await newChat(P.cards)
+      const s = await sent(P.cards, chatId, 'Get started')
+      const made = { id: 'p1', kind: 'work_items', summary: 'Track it', specId: null, items: [{ title: `Ask for the code (${status})` }], applied: null }
+      await w.t.admin`update spec_agent_chat_messages set proposals = ${JSON.stringify([made])}::text::jsonb where id = ${s.messageId}`
+      const done = await finishTurn(env, { orgId: A, messageId: s.messageId, status })
+      expect(done!.message.proposals).toMatchObject([{ id: 'p1', summary: 'Track it', applied: null }])
+      const applied = await api.call(P.cards, 'POST', `${chatPath(chatId)}/messages/${s.messageId}/apply`, { proposalId: 'p1' })
+      expect([applied.status, applied.body.error?.code]).toEqual([200, undefined])
+    }
+  })
 })
 
 // ── cancel and delete ───────────────────────────────────────────────────────
@@ -1148,7 +1161,7 @@ describe('AGT-2.2: applying what the tools proposed', () => {
 
   const appliedOf = async (who: Person, chatId: string, id: string) => (await detail(who, chatId)).messages[1]!.proposals.find((p) => p.id === id)!.applied
 
-  test("the tools' proposals come first and a proposals block of the text is numbered after them; a canceled or failed answer keeps none; while it streams, apply is 409", async () => {
+  test("the tools' proposals come first and a proposals block of the text is numbered after them; a canceled or failed answer keeps the ones its tools made; while it streams, apply is 409", async () => {
     const it = await item('Streamed item')
     let streaming = 0
     const { chatId, messageId, message } = await proposed(
@@ -1178,8 +1191,8 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     ])
     expect((await apply(P.editor, chatId, messageId, 'p1')).status).toBe(200)
     for (const status of ['canceled', 'failed'] as const) {
-      const ended = await proposed(P.editor, [{ kind: 'work_items', summary: 'Track', specId: null, items: [{ title: 'Never' }] }], { status })
-      expect([status, ended.message.proposals]).toEqual([status, []])
+      const ended = await proposed(P.editor, [{ kind: 'work_items', summary: 'Track', specId: null, items: [{ title: 'Made before the end' }] }], { status })
+      expect([status, ended.message.proposals.map((p) => [p.id, p.kind])]).toEqual([status, [['p1', 'work_items']]])
     }
   })
 
@@ -1287,7 +1300,7 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     // a feature document: a place in the feature tree, its title only (no lines of guidance), and the agent's sections
     // only as suggestions, so each section is in it once when they are accepted
     expect(made).toMatchObject({ kind: 'feature', title: 'Shopping list 🛒', position: expect.any(String), markdown: '# Shopping list 🛒\n' })
-    const texts = (await w.t.admin`select after_text as text from spec_suggestions where id = any(${`{${applied.suggestionIds!.join(',')}}`}::uuid[]) order by created_at`) as Array<{ text: string }>
+    const texts = (await w.t.admin`select after_text as text from spec_suggestions where id = any(${`{${applied.suggestionIds!.join(',')}}`}::uuid[]) order by created_at, id`) as Array<{ text: string }>
     expect(texts.map((t) => t.text.split('\n')[0])).toEqual(['Overview', 'Requirements'])
     expect((await auditRows('specs.agent_chat.proposal_applied', chatId)).map((r) => [r.details.target_type, r.details.target_id])).toEqual([['feature', applied.created!.id]])
     const taken = await apply(P.owner, later.chatId, later.messageId, 'p1')

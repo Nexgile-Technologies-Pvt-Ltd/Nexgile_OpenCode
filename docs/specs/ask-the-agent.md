@@ -476,7 +476,7 @@ project Editor, Admin or Owner can create these test cases", and the route answe
 - Each proposal is applied once; afterwards the chat shows what it made instead of the button. A tab that still showed
   the button (the proposal was applied in another tab) says "This proposal was already applied." and then shows what
   was made. An answer carries at
-  most 30 proposals. An answer that failed or was canceled carries none.
+  most 30 proposals. An answer that failed or was canceled keeps those it had made by then.
 - With your next question the agent is told which of its proposals you applied since your last one, with the ids of what
   they made, and which still wait. So "continue organising features" can move a feature under one you just created.
 - A proposal names each item by its title when the agent proposed it. Once a **Rename** of the answer is applied, the

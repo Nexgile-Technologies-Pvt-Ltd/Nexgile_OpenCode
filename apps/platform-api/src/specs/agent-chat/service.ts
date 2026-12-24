@@ -920,9 +920,9 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   const resolved = await resolveCitations(tx, { userId: chat.userId, projectId: chat.projectId, chatId: chat.id, messageId: message.id }, parseAgentChatCitations(text), input.commits ? { commits: input.commits } : {})
   text = fitText(removeAgentChatMarkers(text, resolved.dropped), AGENT_CHAT_LIMITS.textChars)
   const citations = resolved.citations.filter((c) => text.includes(c.marker))
-  // AGT-2.2: the proposals the turn's tools added stay first; an answer that did not finish carries none
-  // (RPO-7.2: but an area's, whose next answer goes on from them)
-  const proposals = input.status === 'done' || recovery ? [...message.proposals, ...(await checkedProposals(tx, chat, raw, message.proposals))] : []
+  // AGT-2.2: the proposals the turn's tools added stay first, also of an answer that did not finish: each was checked
+  // and whole when it was made, as the suggestions it left in the documents are
+  const proposals = [...message.proposals, ...(await checkedProposals(tx, chat, raw, message.proposals))]
   // a canceled answer has no code, except the kill switch's `feature_disabled`
   const errorCode = input.status === 'failed' ? (input.errorCode ?? 'turn_failed') : input.status === 'canceled' && input.errorCode === 'feature_disabled' ? 'feature_disabled' : null
   // RPO-5.1: with the repositories an earlier question opened and this answer read too; RPO-10: and such a release it cites
