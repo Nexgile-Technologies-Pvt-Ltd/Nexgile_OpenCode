@@ -35,6 +35,7 @@ import { EGRESS_MAX_HOSTS, OAUTH_DONE_RESULTS, type Workspace } from '@nexgile/p
 import { lastMessageRole, lastUserText, messageText, offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { rescueCutLoads } from './support/load.ts'
 import { signedInRequestContext, signInAs } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -115,6 +116,7 @@ async function personPage(browserContext: () => Promise<BrowserContext>, email: 
   const context = await browserContext()
   if (options.blockPopups) await blockPopups(context)
   const page = await context.newPage()
+  rescueCutLoads(page)
   await page.setViewportSize(WIDE)
   await signInAs(page, email, returnTo)
   return { context, page }

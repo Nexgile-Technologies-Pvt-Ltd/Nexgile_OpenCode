@@ -34,6 +34,7 @@ import type { BrowserContext, Browser, Locator, Page } from '@playwright/test'
 import { isPlatformApiError, type AiConnection, type CreateAiConnectionBody, type PlatformClient } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { rescueCutLoads } from './support/load.ts'
 import { signedInRequestContext, signInAs } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -159,6 +160,7 @@ async function createPaced(client: PlatformClient, orgId: string, body: CreateAi
 async function personPage(browser: Browser, email: string, returnTo: string): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext()
   const page = await context.newPage()
+  rescueCutLoads(page)
   await page.setViewportSize(WIDE)
   await signInAs(page, email, returnTo)
   return { context, page }

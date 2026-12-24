@@ -28,7 +28,7 @@
  *
  * Tests never write to the seeded "Acme Dev" organisation, so two workers never share data.
  */
-import { test as base, expect, type APIRequestContext } from '@playwright/test'
+import { test as base, expect, type APIRequestContext, type Page } from '@playwright/test'
 import { isPlatformApiError, type InvitableRole, type PlatformClient } from '@nexgile/platform-client'
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -448,9 +448,13 @@ export const test = base.extend<Fixtures>({
   consoleGuard: [async ({ page }, use) => {
     const guard = new ConsoleGuard().attach(page)
     // A load a runner's network change cut short loads again, however the test opened it (load.ts)
-    const stopRescue = rescueCutLoads(page, { guard })
+    const stops = [rescueCutLoads(page, { guard })]
+    // and so does a tab that the page opens
+    const onTab = (tab: Page) => { stops.push(rescueCutLoads(tab)) }
+    page.context().on('page', onTab)
     await use(guard)
-    stopRescue()
+    page.context().off('page', onTab)
+    for (const stop of stops) stop()
     guard.check()
   }, { auto: true }],
 

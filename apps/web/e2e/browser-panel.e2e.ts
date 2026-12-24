@@ -42,6 +42,7 @@ import { autoModeVerdict, lastUserText, messageText, offeredToolName } from '../
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type AddMember, type TestOrg } from './support/fixtures.ts'
 import { ConsoleGuard } from './support/guards.ts'
+import { rescueCutLoads } from './support/load.ts'
 import { routeRunnerSockets } from './support/runner-sockets.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, gate, hasTools } from './support/scripted.ts'
@@ -324,6 +325,7 @@ async function joinAs(
   const page = await context.newPage()
   const guard = new ConsoleGuard().attach(page)
   guard.allow(/WebSocket is already in CLOSING or CLOSED state/)
+  rescueCutLoads(page, { guard })
   const log = await recordLiveView(page, prefixes)
   await fixtures.signInAs(page, email, workspaceAddress(org, target.workspaceId, route))
   // The chat, with the Browser panel's button in its title bar

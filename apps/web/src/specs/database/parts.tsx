@@ -70,6 +70,14 @@ export function UploadExport({ to, client, label, name, primary = false, waiting
   const [progress, setProgress] = useState<ImportUploadProgress | null>(null)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   useEffect(() => () => running.current?.abort(), [])
+  // the pressed Stop goes with the progress: the focus goes to the button that takes its place, once it is there, and stays
+  // where a person has moved it to meanwhile
+  const stopped = useRef(false)
+  useEffect(() => {
+    if (!stopped.current || !button.current) return
+    stopped.current = false
+    if (document.activeElement === document.body) button.current.focus()
+  })
 
   async function send(file: File) {
     if (running.current) return
@@ -90,11 +98,10 @@ export function UploadExport({ to, client, label, name, primary = false, waiting
       if (!mine.signal.aborted) setProblem(error instanceof ImportPickError ? { key: IMPORT_PICK_KEYS[error.reason], values: { size: formatBytes(CODE_IMPORT_LIMITS.fileBytes) } } : importProblem(error))
     }
     running.current = null
+    stopped.current = mine.signal.aborted
     setProgress(null)
     onSending?.(null)
     onChanged()
-    // the pressed Stop is gone
-    if (mine.signal.aborted) requestAnimationFrame(() => button.current?.focus())
   }
 
   return (

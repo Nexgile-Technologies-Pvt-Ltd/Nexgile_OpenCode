@@ -188,6 +188,16 @@ describe('loadUntilShown', () => {
     expect(lines).toEqual([`[web-e2e] http://localhost:5180/w: 2 request(s) failed with ${NETWORK_CHANGED} (http://localhost:5180/cloud/agents/WorkspacePage.tsx), so it loads again`])
   })
 
+  it('tells the guard of the page that `rescueCutLoads` watches when it was given none, and only that of this page', async () => {
+    const { page: p, emitter, state, ready } = page([(_, s) => { s.shown = true }])
+    const [own, other] = [guard(), guard()]
+    const stops = [rescueCutLoads(p, { ...fast, guard: own }), rescueCutLoads(page().page, { ...fast, guard: other })]
+    await loadUntilShown(p, async () => { emitter.emit('requestfailed', cutModule('http://localhost:5180/AppRoot.tsx')) }, ready, fast)
+    for (const stop of stops) stop()
+    expect(state.reloads).toBe(1)
+    expect([own.allowed, other.allowed]).toEqual([[CUT_IMPORT], []])
+  })
+
   it('waits the whole timeout when only another request was cut, then reloads', async () => {
     const { page: p, emitter, state, ready } = page([(_, s) => { s.shown = true }])
     await loadUntilShown(p, async () => { emitter.emit('requestfailed', cutFetch('http://localhost:5180/api/v1/me')) }, ready, fast)

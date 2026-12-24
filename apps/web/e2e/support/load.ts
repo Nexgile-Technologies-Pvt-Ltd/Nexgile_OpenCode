@@ -32,6 +32,11 @@ export function holdRescue(page: Page): () => void {
   }
 }
 
+type CutImportGuard = { allow(pattern: RegExp): void }
+
+/** The console guard of each page that `rescueCutLoads` watches, for a `loadUntilShown` that was given none. */
+const guards = new WeakMap<Page, CutImportGuard>()
+
 /**
  * Whether a load failed as a whole because the network changed: its error names `net::ERR_NETWORK_CHANGED`, or it was
  * the next load, which Chromium's own error page for the load cut short interrupted ("… is interrupted by another
@@ -90,8 +95,8 @@ export async function gotoReady(page: Page, url: string, ready: () => Promise<un
 export const CUT_IMPORT = /^TypeError: Failed to fetch dynamically imported module: https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/\S+$/
 
 export interface LoadUntilShownOptions {
-  /** The test's console guard: it allows `CUT_IMPORT` once a load was cut short. */
-  guard?: { allow(pattern: RegExp): void }
+  /** The test's console guard: it allows `CUT_IMPORT` once a load was cut short (default: the page's own, `rescueCutLoads`). */
+  guard?: CutImportGuard
   /** How long a load may take to show `ready` (default 15 s). */
   timeout?: number
   /** Further loads after the first, when a load was cut short (default 4). */
@@ -147,7 +152,7 @@ export async function loadUntilShown(page: Page, load: () => Promise<unknown>, r
         throw new Error(`${page.url()}: ${String(ready)} did not show ${why}`)
       }
       log(`[web-e2e] ${page.url()}: ${cut.length} request(s) failed with ${NETWORK_CHANGED} (${cut[0]!.url}), so it loads again`)
-      options.guard?.allow(CUT_IMPORT)
+      ;(options.guard ?? guards.get(page))?.allow(CUT_IMPORT)
       cut.length = 0
       await run(() => page.reload())
     }
@@ -158,8 +163,8 @@ export async function loadUntilShown(page: Page, load: () => Promise<unknown>, r
 }
 
 export interface RescueOptions {
-  /** The page's console guard: it allows `CUT_IMPORT` once the page loads again. */
-  guard?: { allow(pattern: RegExp): void }
+  /** The page's console guard: it allows `CUT_IMPORT` once the page loads again, here or in `loadUntilShown`. */
+  guard?: CutImportGuard
   /** How long after the last module cut short the page is looked at (default 2 s). */
   settleMs?: number
   /** Loads again at most this many times in a row: a load of the test's own (a `goto`, a click to another page) starts the count again (default 4). */
@@ -189,6 +194,7 @@ export function rescueCutLoads(page: Page, options: RescueOptions = {}): () => v
   const log = options.log ?? ((line: string) => console.log(line))
   const most = options.reloads ?? 4
   let left = most
+  if (options.guard) guards.set(page, options.guard)
   /** The rescue's own reload is under way: its navigation does not start the count again. */
   let reloading = false
   let cut: string[] = []

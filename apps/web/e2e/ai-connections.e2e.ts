@@ -47,6 +47,7 @@ import type { Workspace } from '@nexgile/platform-client'
 import { startFakeAnthropicServer } from '../../electron/e2e/support/fake-anthropic-server.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type InstalledApp, type TestOrg } from './support/fixtures.ts'
+import { rescueCutLoads } from './support/load.ts'
 import { signInAs } from './support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, gate, hasTools } from './support/scripted.ts'
@@ -150,6 +151,7 @@ async function trustAndMount(page: Page): Promise<void> {
 async function personPage(browserContext: () => Promise<BrowserContext>, email: string, returnTo: string): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browserContext()
   const page = await context.newPage()
+  rescueCutLoads(page)
   await page.setViewportSize(WIDE)
   await signInAs(page, email, returnTo)
   return { context, page }
