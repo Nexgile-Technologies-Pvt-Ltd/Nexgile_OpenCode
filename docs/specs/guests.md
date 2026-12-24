@@ -56,7 +56,7 @@ it sends the invitation: **Invite anyway** or **Cancel** ([Text that rests on re
 
 The invited person gets an email with a link. It works for 7 days, once, and only for somebody signed in with the invited
 address, which has to be verified. The email names you, your organisation, the role and the last day; not the document,
-because an address may be mistyped. **Send again** makes a new link; the old one stops working.
+because an address may be mistyped. **Resend** makes a new link; the old one stops working.
 
 - Somebody who is your guest already gets the new document at once, with an email that says so. The same document again
   changes their role and their last day.

@@ -25,14 +25,22 @@ export interface DeputiesBlockProps {
   orgId: string
   me: DeputyPerson
   scope: DeputyScope
+  /** Goes up with each change of a role on the page: the list says whose role is too low, so it is read again. */
+  roleChanges?: number
 }
 
 type Open = { kind: 'set' } | { kind: 'change'; entry: SpecDeputy } | { kind: 'end'; entry: SpecDeputy } | null
 
-export function DeputiesBlock({ client, orgId, me, scope }: DeputiesBlockProps) {
+export function DeputiesBlock({ client, orgId, me, scope, roleChanges = 0 }: DeputiesBlockProps) {
   const { t } = useTranslation()
   const projectId = scope.kind === 'project' ? scope.project.id : undefined
   const { state, reload, refresh } = useLoaded(`deputies:${orgId}:${scope.kind}:${projectId ?? ''}`, async () => (await client.call('specs.deputies.list', { params: { orgId }, query: projectId ? { projectId } : {} })).items)
+  const seenChanges = useRef(roleChanges)
+  useEffect(() => {
+    if (seenChanges.current === roleChanges) return
+    seenChanges.current = roleChanges
+    refresh()
+  }, [roleChanges, refresh])
   const [open, setOpen] = useState<Open>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const form = open !== null && open.kind !== 'end'

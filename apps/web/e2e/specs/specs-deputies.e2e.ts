@@ -6,7 +6,7 @@
  *   request for a review names both and reaches both; Eddie reads for whom he approves, and the document, its history
  *   and Mia's own page say "Eddie for Mia". Mia ends it, and Eddie has no Approve on the next spec. axe and 320 px.
  * - The Owner sets a deputy for Mia on the Members page: Mia is told, it is on the project's Members settings too, and a
- *   day that is over leaves nothing behind.
+ *   day that is over leaves nothing behind. A role changed on that page says at once whose role is too low.
  */
 import type { Locator, Page } from '@playwright/test'
 import { DEFAULT_APPROVAL_POLICY, type NotificationItem } from '@nexgile/platform-client'
@@ -216,6 +216,14 @@ test('SGN-8: an Owner sets a deputy for somebody who is ill: she is told, and ea
   await expect(form).toBeHidden()
   await expect(rows(section)).toHaveCount(2)
   await expect(rows(section).filter({ hasText: en('specs.deputies.row.projects', { projects: 'Billing' }) })).toHaveCount(1)
+  // whose role is too low is said again as soon as a role changes on the page, without a reload
+  const tooLow = section.locator('[data-deputy-missing-project="BIL"]')
+  const role = owner.getByRole('combobox', { name: en('specs.members.roleOf', { name: 'Eddie Editor' }) })
+  await expect(tooLow).toHaveCount(0)
+  await role.selectOption('viewer')
+  await expect(tooLow).toHaveText(en('specs.deputies.missing.has', { project: 'Billing', has: en('specs.members.role.viewer'), needs: en('specs.members.role.editor') }))
+  await role.selectOption('editor')
+  await expect(tooLow).toHaveCount(0)
   await expectNoSeriousViolations(owner)
   await fits320(owner)
 

@@ -63,6 +63,8 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
   const left = useLeftBehind(client, org.orgId, project.id, mayPassOn)
   const [passing, setPassing] = useState<SpecProjectMember | null>(null)
   const deputies = useFlag(DEPUTIES_FLAG, org.orgId) && manage && !org.personal
+  // What a deputy may do follows from their role here, so each change of a role reads the deputies again
+  const [roleChanges, setRoleChanges] = useState(0)
 
   // The organisation's people: their organisation role (the labels) and the type-ahead
   useEffect(() => {
@@ -103,6 +105,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
     try {
       const updated = await client.call('specs.members.put', { params: { orgId: org.orgId, projectId: project.id, userId: member.userId }, body: { role } })
       memberList.update(items => items.map(m => (m.userId === updated.userId ? updated : m)))
+      setRoleChanges(count => count + 1)
       setNotice(t('specs.members.roleChanged', { name: nameOf(member), role: t(ROLE_KEYS[updated.role]) }))
       // The person's own role: the project's `allowed` changes with it
       if (member.userId === userId) onProjectChanged()
@@ -194,6 +197,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
             try {
               const added = await client.call('specs.members.put', { params: { orgId: org.orgId, projectId: project.id, userId: person.userId }, body: { role } })
               memberList.update(items => [...items.filter(m => m.userId !== added.userId), added])
+              setRoleChanges(count => count + 1)
               setNotice(t('specs.members.added', { name: personLabel(person, unnamed), role: t(ROLE_KEYS[added.role]) }))
               return true
             } catch (error) {
@@ -224,7 +228,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
         <section aria-labelledby={`${id}-deputies`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-3`} data-project-deputies="">
           <h3 id={`${id}-deputies`} className="text-label font-semibold">{t('specs.deputies.title')}</h3>
           <p className="text-label-sm text-foreground/70">{t('specs.deputies.descriptionProject')}</p>
-          <DeputiesBlock client={client} orgId={org.orgId} me={{ userId, displayName: session.user.displayName }} scope={{ kind: 'project', project }} />
+          <DeputiesBlock client={client} orgId={org.orgId} me={{ userId, displayName: session.user.displayName }} scope={{ kind: 'project', project }} roleChanges={roleChanges} />
         </section>
       )}
       {passing && (
@@ -249,6 +253,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
             const member = removing
             await client.call('specs.members.remove', { params: { orgId: org.orgId, projectId: project.id, userId: member.userId } })
             memberList.update(items => items.filter(m => m.userId !== member.userId))
+            setRoleChanges(count => count + 1)
             setProblem(null)
             setNotice(t('specs.members.removed', { name: nameOf(member) }))
             setRemoving(null)
