@@ -87,6 +87,9 @@ describe('limitsOfRule', () => {
   test('the words end with what is counted, not in the middle of a sentence', () => {
     expect(limitsOfRule('Clients are reused for 60 and the sync starts.')[0]!.words).toBe('60');
     expect(limitsOfRule('Clients are reused for 60 seconds and the sync starts.')[0]!.words).toBe('60 seconds');
+    // it said "0.01 when"
+    expect(limitsOfRule('The price per event is 0.01 when the caller does not give one.')).toEqual([{ words: '0.01', values: ['0.00', '0.01', '0.02'] }]);
+    for (const [rule, words] of [['The queue keeps 50 for each user.', '50'], ['Der Preis ist 0,01, der Rabatt 5 wenn niemand etwas sagt.', '5'], ['Le prix est de 12 si personne ne dit rien.', '12'], ['It sends 3 forms.', '3 forms'], ['It keeps 4 inboxes.', '4 inboxes']] as const) expect(limitsOfRule(rule).at(-1)!.words).toBe(words);
   });
 
   test('ids, dates, times, versions and places in a row are no limits', () => {

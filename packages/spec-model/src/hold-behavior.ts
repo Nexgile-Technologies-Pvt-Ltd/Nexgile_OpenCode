@@ -152,8 +152,15 @@ function around({ number, isMoney, isWhole }: Found): [string, string, string] {
   return [say(value - 1n), say(value), say(value + 1n)];
 }
 
-/** What is counted, behind a number that no word of comparison follows: `10 minutes`, and not `60 and`. */
-const COUNTED = /^\s?%|^\s(?!(?:and|or|to|from|und|oder|bis)\b)\p{L}+/u;
+/** What is counted, behind a number that no word of comparison follows: `10 minutes`, and not `60 and` or `0.01 when`. */
+const COUNTED = new RegExp(
+  `^\\s?%|^\\s(?!(?:${[
+    'and|or|to|from|for|when|if|while|until|unless|in|on|at|by|per|with|without|as|is|are|was|were|than|then|that|which|who|because|but|so|the|an?',
+    'und|oder|bis|von|für|wenn|falls|solange|im|am|bei|mit|ohne|pro|als|ist|sind|dann|dass|der|die|das|den|dem|weil|aber|ein|eine',
+    'et|ou|à|de|du|des|pour|quand|lorsque|si|tant|en|au|aux|dans|sur|par|avec|sans|est|sont|que|qui|le|la|les|une?|mais',
+  ].join('|')})(?!\\p{L}))\\p{L}+`,
+  'u',
+);
 
 /** The limits a rule names, in its order, at most five. */
 export function limitsOfRule(rule: string): RuleLimit[] {
