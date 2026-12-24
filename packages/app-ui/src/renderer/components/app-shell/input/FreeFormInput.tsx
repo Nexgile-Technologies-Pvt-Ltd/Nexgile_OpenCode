@@ -1651,11 +1651,16 @@ export function FreeFormInput({
 
     // Don't submit when mention menu is open AND has visible content
     if (inlineMention.isOpen) {
-      // Only intercept navigation/selection keys if menu actually shows items or is loading
-      const hasVisibleContent = inlineMention.sections.some(s => s.items.length > 0) || inlineMention.isSearching
-      if (hasVisibleContent && (e.key === 'Enter' || e.key === 'Tab' || e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      if (e.key === 'Enter' || e.key === 'Tab' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         // These keys are handled by the InlineMentionMenu component
-        return
+        if (inlineMention.hasResults) return
+        // The files are still searched: Enter neither sends half a mention nor breaks the line
+        if (inlineMention.isSearching) {
+          e.preventDefault()
+          return
+        }
+        // "No results": nothing to choose, so the keys do what they do without a menu
+        if (!e.nativeEvent.isComposing) inlineMention.close()
       }
       if (e.key === 'Escape') {
         e.preventDefault()

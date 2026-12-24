@@ -987,6 +987,21 @@ test.describe('what the web app leaves out, and the kill switches (WEB-08)', () 
     expect(await inPage<string>(page, target, id, TEST_PAGE)).toBe('ok')
     await inPage(page, target, id, `(() => { const tick = document.createElement('div'); tick.style.cssText = 'position:absolute;left:360px;top:24px;font:20px monospace'; document.body.appendChild(tick); let n = 0; setInterval(() => { tick.textContent = String(n++) }, 250); setTimeout(() => console.error(${JSON.stringify(issue)}), 0); return 'ok' })()`)
     const buttonInPage = await pagePointOf(page, target, id, '#btn')
+
+    // Annotate as the holder, whose page is laid out for the panel: a mark low on the picture is matched with the element
+    // drawn there, though the notes above the picture take room from the page
+    await inPage(page, target, id, `(() => { const low = document.createElement('p'); low.id = 'low'; low.textContent = 'Low on the page'; low.style.cssText = 'position:absolute;left:24px;margin:0;height:20px;top:' + Math.round(innerHeight * 0.8) + 'px'; document.body.appendChild(low); return 'ok' })()`)
+    const low = await pagePointOf(page, target, id, '#low')
+    await page.getByRole('button', { name: en('browser.toolbar.annotate'), exact: true }).click()
+    const picture = (await page.getByRole('img', { name: en('browser.annotate.canvas') }).boundingBox())!
+    await page.mouse.click(picture.x + low.x * (picture.width / low.w), picture.y + low.y * (picture.height / low.h))
+    await page.locator('[data-browser-annotate-bar]').getByRole('textbox').fill('Say more here')
+    await page.locator('[data-browser-annotate-bar]').getByRole('button', { name: en('browser.annotate.send') }).click()
+    await expect(composer).toContainText('1. Say more here (point')
+    await expect(composer).toContainText('- Element: `<p>` `#low`')
+    await composer.fill('')
+    await page.getByRole('button', { name: `${en('common.remove')}: browser-annotated.png` }).click()
+    await inPage(page, target, id, `document.getElementById('low').remove()`)
     await giveBack(page)
     // The issues line under the page takes room from the live view: the page is drawn smaller once it shows
     const issues = page.locator('[data-browser-issues]')

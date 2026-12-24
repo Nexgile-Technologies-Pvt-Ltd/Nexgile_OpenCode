@@ -1,4 +1,4 @@
-import { searchItems } from '@nexgile/shared/search'
+import { FILE_SEARCH_LIMIT, rankFileMatches, searchItems, searchRelevance } from '@nexgile/shared/search'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
@@ -15,6 +15,7 @@ import {
   INLINE_MENU_SECTION_LABEL,
   INLINE_MENU_SURFACE,
 } from './inline-menu-styles'
+import { isInputMethodKey, mentionTrigger } from './menu-trigger'
 
 // ============================================================================
 // Types
@@ -88,41 +89,23 @@ function getParentDir(relativePath: string): string {
   return relativePath.slice(0, lastSlash + 1)
 }
 
-/** Check if query characters appear in order within target.
- *  Returns true if all characters of query are found sequentially in target.
- *  Note: comparison is literal — pass lowercased inputs for case-insensitive matching. */
-function subsequenceMatch(target: string, query: string): boolean {
-  let qi = 0
-  for (let ti = 0; ti < target.length && qi < query.length; ti++) {
-    if (target[ti] === query[qi]) qi++
-  }
-  return qi === query.length
+/** One answer of the runner's file search, kept while the person goes on typing. */
+interface FileAnswer {
+  query: string
+  files: FileSearchResult[]
 }
 
-/** Filter cached FileSearchResults by query and convert to MentionItems.
- *  Uses substring matching first (score 2), then subsequence matching as
- *  fallback (score 1) so queries like "appav" find "app availability.md". */
-function filterCacheResults(cache: FileSearchResult[], query: string): MentionItem[] {
-  const lowerQuery = query.trimEnd().toLowerCase()
-  if (!lowerQuery) return []
+/**
+ * Whether `answer` holds every file that `query` finds, so that it can be narrowed without asking again: the query only
+ * grew, and the search was not cut off at its limit (in a large repository, one letter fits thousands of files).
+ */
+export function answersFor(answer: FileAnswer | null, query: string): boolean {
+  return answer !== null && answer.files.length < FILE_SEARCH_LIMIT && query.toLowerCase().startsWith(answer.query.toLowerCase())
+}
 
-  const scored = cache
-    .map(f => {
-      const name = f.name.toLowerCase()
-      const path = f.relativePath.toLowerCase()
-      let score = 0
-      if (name.includes(lowerQuery) || path.includes(lowerQuery)) {
-        score = 2
-      } else if (subsequenceMatch(name, lowerQuery) || subsequenceMatch(path, lowerQuery)) {
-        score = 1
-      }
-      return { f, score }
-    })
-    .filter(({ score }) => score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 20)
-
-  return scored.map(({ f }) => ({
+/** The files of an answer that fit the query, best first, as items of the menu. */
+function fileItems(files: readonly FileSearchResult[], query: string): MentionItem[] {
+  return rankFileMatches(files, query).slice(0, 20).map(f => ({
     id: f.path,
     type: f.type === 'directory' ? 'folder' as const : 'file' as const,
     label: f.name,
@@ -135,17 +118,22 @@ function filterCacheResults(cache: FileSearchResult[], query: string): MentionIt
 // Filter utilities
 // ============================================================================
 
-function filterSections(sections: MentionSection[], filter: string): MentionSection[] {
+/**
+ * The items that fit the filter: skills and sources named by it, the files (found and ranked by name already, a word in
+ * the middle of a name included), then skills and sources that only speak of it.
+ */
+export function filterSections(sections: MentionSection[], filter: string): MentionSection[] {
   if (!filter) return sections
   const lowerFilter = filter.trimEnd().toLowerCase()
   if (!lowerFilter) return sections
 
-  // Collect all matching items across sections
-  const allItems = sections.flatMap(section => section.items)
-  const matchingItems = searchItems(
-    [...allItems].sort((a, b) => a.label.localeCompare(b.label)),
+  const files = sections.filter(section => section.id === 'files').flatMap(section => section.items)
+  const others = searchItems(
+    sections.filter(section => section.id !== 'files').flatMap(section => section.items).sort((a, b) => a.label.localeCompare(b.label)),
     lowerFilter, item => [item.label, item.id, item.description],
   )
+  const named = others.filter(item => searchRelevance(lowerFilter, item.label, item.id) > 0)
+  const matchingItems = [...named, ...files, ...others.filter(item => !named.includes(item))]
 
   // Return as flat list in a single virtual section (headers hidden when filtering)
   if (matchingItems.length === 0) return []
@@ -154,30 +142,6 @@ function filterSections(sections: MentionSection[], filter: string): MentionSect
 
 function flattenItems(sections: MentionSection[]): MentionItem[] {
   return sections.flatMap(section => section.items)
-}
-
-/**
- * Check if the @ character at the given position is a valid mention trigger.
- * Valid triggers are:
- * - @ at the start of input (position 0)
- * - @ preceded by whitespace (space, tab, newline)
- * - @ preceded by opening brackets or quotes: ( " '
- *
- * Invalid triggers (returns false):
- * - @ in the middle of a word (e.g., "test@example.com")
- * - @ preceded by alphanumeric or other characters
- *
- * @param textBeforeCursor - The text from start of input to cursor position
- * @param atPosition - The position of the @ character in textBeforeCursor
- * @returns true if this @ should trigger the mention menu
- */
-export function isValidMentionTrigger(textBeforeCursor: string, atPosition: number): boolean {
-  if (atPosition < 0) return false
-  if (atPosition === 0) return true
-  const charBefore = textBeforeCursor[atPosition - 1]
-  if (charBefore === undefined) return false
-  // Allow whitespace or opening brackets/quotes before @
-  return /\s/.test(charBefore) || /[("']/.test(charBefore)
 }
 
 // ============================================================================
@@ -213,6 +177,7 @@ export function InlineMentionMenu({
     if (!open || flatItems.length === 0) return
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isInputMethodKey(e)) return
       // Shift+Tab moves up the list, as in a listbox; it never picks an item or reaches the
       // Cycle Permissions shortcut while the menu is open (NAM-01-12)
       switch (e.key === 'Tab' && e.shiftKey ? 'ArrowUp' : e.key) {
@@ -451,6 +416,8 @@ export interface UseInlineMentionReturn {
   sections: MentionSection[]
   /** Whether file search is in progress */
   isSearching: boolean
+  /** Whether the menu shows something to choose */
+  hasResults: boolean
   handleInputChange: (value: string, cursorPosition: number) => void
   close: () => void
   handleSelect: (item: MentionItem) => { value: string; cursorPosition: number }
@@ -474,10 +441,12 @@ export function useInlineMention({
   const [atStart, setAtStart] = React.useState(-1)
   const [fileResults, setFileResults] = React.useState<MentionItem[]>([])
   const fileSearchTimeout = React.useRef<ReturnType<typeof setTimeout> | null>(null)
-  // Cache of raw IPC file search results for the current menu session.
-  // Allows instant client-side filtering when user edits the query (add/delete chars)
-  // without waiting for a new IPC round-trip. Cleared when menu closes.
-  const fileCache = React.useRef<FileSearchResult[]>([])
+  const [isSearching, setIsSearching] = React.useState(false)
+  // The runner's last answer in this menu session: narrowed here while it holds every match
+  // (`answersFor`), without waiting for another round-trip. Cleared when the menu closes.
+  const fileAnswer = React.useRef<FileAnswer | null>(null)
+  // The search whose answer is awaited: an older one's answer is not shown
+  const fileSearch = React.useRef(0)
   // Store current input state for handleSelect
   const currentInputRef = React.useRef({ value: '', cursorPosition: 0 })
 
@@ -538,129 +507,109 @@ export function useInlineMention({
     return result
   }, [skills, sources, fileResults])
 
+  /** No search waits or runs any more, and no answer is kept. */
+  const dropFileSearch = React.useCallback(() => {
+    if (fileSearchTimeout.current) {
+      clearTimeout(fileSearchTimeout.current)
+      fileSearchTimeout.current = null
+    }
+    fileSearch.current++
+    fileAnswer.current = null
+    setIsSearching(false)
+    setFileResults(files => (files.length > 0 ? [] : files))
+  }, [])
+
+  const close = React.useCallback(() => {
+    setIsOpen(false)
+    setFilter('')
+    setCommittedFilter('')
+    setAtStart(-1)
+    // Stale results are not shown on the next open
+    dropFileSearch()
+  }, [dropFileSearch])
+
   const handleInputChange = React.useCallback((value: string, cursorPosition: number) => {
     // Store current state for handleSelect
     currentInputRef.current = { value, cursorPosition }
 
-    const textBeforeCursor = value.slice(0, cursorPosition)
-    // Match @ followed by up to 100 chars (word chars, hyphens, slashes, dots, and spaces).
     // Spaces are allowed so users can type filenames with spaces (e.g. @app availability.md).
     // The menu auto-closes when a space produces no matches (Slack-style behavior).
-    const atMatch = textBeforeCursor.match(/@([\w\-\/.\s]{0,100})?$/)
-
-    // Check if this is a valid @ mention trigger
-    const matchStart = atMatch ? textBeforeCursor.lastIndexOf('@') : -1
-    const isValidTrigger = atMatch && isValidMentionTrigger(textBeforeCursor, matchStart)
-
-    if (isValidTrigger) {
-      const filterText = atMatch[1] || ''
-
-      // Slack-style auto-close: if the query contains a space and the file cache is
-      // populated but produces zero matches, close the menu. This prevents the
-      // "infinite spaces" problem while still allowing multi-word queries like
-      // "app availability.md". Skills/sources rarely have spaces in names, so
-      // file cache is the authoritative signal here.
-      if (filterText.includes(' ') && fileCache.current.length > 0) {
-        const fileMatches = filterCacheResults(fileCache.current, filterText)
-        if (fileMatches.length === 0) {
-          setIsOpen(false)
-          setFilter('')
-          setCommittedFilter('')
-          setAtStart(-1)
-          if (fileSearchTimeout.current) {
-            clearTimeout(fileSearchTimeout.current)
-            fileSearchTimeout.current = null
-          }
-          setFileResults([])
-          fileCache.current = []
-          return
-        }
-      }
-
-      setAtStart(matchStart)
-      setFilter(filterText)
-
-      // Cache-first file search: if cache has entries from a previous IPC call,
-      // filter client-side instantly (no IPC, no debounce). Otherwise fire a
-      // debounced IPC to populate the cache. Cache clears when menu closes.
-      window.electronAPI.debugLog('[mention] filterText:', filterText, 'basePath:', basePath, 'cacheSize:', fileCache.current.length)
-      if (basePath && filterText.length >= 1) {
-        if (fileCache.current.length > 0) {
-          // Cache exists — filter client-side instantly, no IPC needed
-          if (fileSearchTimeout.current) {
-            clearTimeout(fileSearchTimeout.current)
-            fileSearchTimeout.current = null
-          }
-          const filtered = filterCacheResults(fileCache.current, filterText)
-          window.electronAPI.debugLog('[mention] cache hit:', filtered.length, 'items')
-          setFileResults(filtered)
-          setCommittedFilter(filterText)
-        } else {
-          // First search — fire debounced IPC to populate cache
-          if (fileSearchTimeout.current) clearTimeout(fileSearchTimeout.current)
-
-          fileSearchTimeout.current = setTimeout(async () => {
-            try {
-              window.electronAPI.debugLog('[mention] calling IPC searchFiles:', basePath, filterText)
-              const results = await window.electronAPI.searchFiles(basePath, filterText)
-              window.electronAPI.debugLog('[mention] IPC returned:', results?.length, 'results')
-              fileCache.current = results
-              const filtered = filterCacheResults(fileCache.current, filterText)
-              window.electronAPI.debugLog('[mention] after cache filter:', filtered.length, 'items')
-              setFileResults(filtered)
-              setCommittedFilter(filterText)
-            } catch (err) {
-              window.electronAPI.debugLog('[mention] IPC searchFiles error:', String(err))
-            }
-          }, 150)
-        }
-      } else {
-        window.electronAPI.debugLog('[mention] skipping file search (no basePath or empty filter)')
-        if (fileSearchTimeout.current) {
-          clearTimeout(fileSearchTimeout.current)
-          fileSearchTimeout.current = null
-        }
-        setFileResults([])
-        setCommittedFilter(filterText)
-      }
-
-      if (inputRef.current) {
-        // Try to get actual caret position from the input element
-        const caretRect = inputRef.current.getCaretRect?.()
-
-        if (caretRect && caretRect.x > 0) {
-          // Use actual caret position
-          setPosition({
-            x: caretRect.x,
-            y: caretRect.y,
-          })
-        } else {
-          // Fallback: position at input element's left edge
-          const rect = inputRef.current.getBoundingClientRect()
-          const lineHeight = 20
-          const linesBeforeCursor = textBeforeCursor.split('\n').length - 1
-          setPosition({
-            x: rect.left,
-            y: rect.top + (linesBeforeCursor + 1) * lineHeight,
-          })
-        }
-      }
-
-      setIsOpen(true)
-    } else {
-      setIsOpen(false)
-      setFilter('')
-      setCommittedFilter('')
-      setAtStart(-1)
-      // Clear file search state and cache when menu closes
-      if (fileSearchTimeout.current) {
-        clearTimeout(fileSearchTimeout.current)
-        fileSearchTimeout.current = null
-      }
-      setFileResults([])
-      fileCache.current = []
+    const textBeforeCursor = value.slice(0, cursorPosition)
+    const trigger = mentionTrigger(textBeforeCursor)
+    if (!trigger) {
+      close()
+      return
     }
-  }, [inputRef, basePath])
+
+    const filterText = trigger.query
+    /** The answer's files that fit; a query with a space that finds none ends the mention. */
+    const showFiles = (answer: FileAnswer) => {
+      const found = fileItems(answer.files, filterText)
+      if (found.length === 0 && filterText.includes(' ')) {
+        close()
+        return false
+      }
+      setFileResults(found)
+      setCommittedFilter(filterText)
+      return true
+    }
+
+    setAtStart(trigger.start)
+    setFilter(filterText)
+
+    if (fileSearchTimeout.current) {
+      clearTimeout(fileSearchTimeout.current)
+      fileSearchTimeout.current = null
+    }
+    if (basePath && filterText.length >= 1) {
+      const search = ++fileSearch.current
+      if (fileAnswer.current && answersFor(fileAnswer.current, filterText)) {
+        setIsSearching(false)
+        if (!showFiles(fileAnswer.current)) return
+      } else {
+        setIsSearching(true)
+        fileSearchTimeout.current = setTimeout(async () => {
+          let files: FileSearchResult[] = []
+          try {
+            files = await window.electronAPI.searchFiles(basePath, filterText)
+          } catch (err) {
+            window.electronAPI.debugLog('[mention] searchFiles error:', String(err))
+          }
+          if (search !== fileSearch.current) return
+          setIsSearching(false)
+          fileAnswer.current = { query: filterText, files }
+          showFiles(fileAnswer.current)
+        }, 150)
+      }
+    } else {
+      dropFileSearch()
+      setCommittedFilter(filterText)
+    }
+
+    if (inputRef.current) {
+      // Try to get actual caret position from the input element
+      const caretRect = inputRef.current.getCaretRect?.()
+
+      if (caretRect && caretRect.x > 0) {
+        // Use actual caret position
+        setPosition({
+          x: caretRect.x,
+          y: caretRect.y,
+        })
+      } else {
+        // Fallback: position at input element's left edge
+        const rect = inputRef.current.getBoundingClientRect()
+        const lineHeight = 20
+        const linesBeforeCursor = textBeforeCursor.split('\n').length - 1
+        setPosition({
+          x: rect.left,
+          y: rect.top + (linesBeforeCursor + 1) * lineHeight,
+        })
+      }
+    }
+
+    setIsOpen(true)
+  }, [inputRef, basePath, close, dropFileSearch])
 
   const handleSelect = React.useCallback((item: MentionItem): { value: string; cursorPosition: number } => {
     let result = ''
@@ -702,37 +651,20 @@ export function useInlineMention({
     onSelect(item)
     setIsOpen(false)
     setCommittedFilter('')
-    // Clear file search state and cache to prevent stale results on next open
-    if (fileSearchTimeout.current) {
-      clearTimeout(fileSearchTimeout.current)
-      fileSearchTimeout.current = null
-    }
-    setFileResults([])
-    fileCache.current = []
+    dropFileSearch()
 
     return { value: result, cursorPosition: newCursorPosition }
-  }, [onSelect, atStart, workspaceId])
+  }, [onSelect, atStart, workspaceId, dropFileSearch])
 
-  const close = React.useCallback(() => {
-    setIsOpen(false)
-    setFilter('')
-    setCommittedFilter('')
-    setAtStart(-1)
-    // Clear file search state and cache to prevent stale results on next open
-    if (fileSearchTimeout.current) {
-      clearTimeout(fileSearchTimeout.current)
-      fileSearchTimeout.current = null
-    }
-    setFileResults([])
-    fileCache.current = []
-  }, [])
+  const hasResults = React.useMemo(() => filterSections(sections, committedFilter).length > 0, [sections, committedFilter])
 
   return {
     isOpen,
     filter: committedFilter,
     position,
     sections,
-    isSearching: false,
+    isSearching,
+    hasResults,
     handleInputChange,
     close,
     handleSelect,

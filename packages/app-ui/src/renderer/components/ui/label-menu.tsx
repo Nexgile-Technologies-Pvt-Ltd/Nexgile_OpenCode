@@ -6,6 +6,7 @@ import { LabelIcon } from './label-icon'
 import { extractLabelId, flattenLabels, type LabelConfig } from '@nexgile/shared/labels'
 import { createLabelMenuItems, filterItems, segmentScore, type LabelMenuItem } from './label-menu-utils'
 import { mentionTextFor, type MentionItemType } from './mention-menu'
+import { hashTrigger, isInputMethodKey } from './menu-trigger'
 import { getStatusIconStyle, type SessionStatus } from '@/config/session-status-config'
 import {
   INLINE_MENU_ITEM,
@@ -200,6 +201,7 @@ export function InlineLabelMenu({
     if (totalItemCount === 0 && !showAddLabel) return
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isInputMethodKey(e)) return
       // Shift+Tab moves up the list, as in a listbox; it never picks an item or reaches the
       // Cycle Permissions shortcut while the menu is open (NAM-01-12)
       switch (e.key === 'Tab' && e.shiftKey ? 'ArrowUp' : e.key) {
@@ -544,15 +546,12 @@ export function useInlineLabelMenu({
     currentInputRef.current = { value, cursorPosition }
 
     const textBeforeCursor = value.slice(0, cursorPosition)
-    // Match # at start of input or after whitespace, followed by optional filter text
-    const hashMatch = textBeforeCursor.match(/(?:^|\s)#([\w\-\/]*)$/)
+    // # at start of input or after whitespace, followed by optional filter text
+    const trigger = hashTrigger(textBeforeCursor)
 
-    if (hashMatch) {
-      const filterText = hashMatch[1] || ''
-
-      const matchStart = textBeforeCursor.lastIndexOf('#')
-      setHashStart(matchStart)
-      setFilter(filterText)
+    if (trigger) {
+      setHashStart(trigger.start)
+      setFilter(trigger.query)
 
       if (inputRef.current) {
         // Try to get actual caret position

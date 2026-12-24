@@ -31,6 +31,7 @@ import {
   INLINE_MENU_SURFACE,
 } from './inline-menu-styles'
 import type { InlineContextProviderItem } from './label-menu'
+import { isInputMethodKey } from './menu-trigger'
 
 // ============================================================================
 // Context section of the # menu
@@ -242,6 +243,7 @@ export function InlineContextArgumentMenu({ open, providerId, items, position, o
   React.useEffect(() => {
     if (!open || items.length === 0) return
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isInputMethodKey(e)) return
       // Shift+Tab moves up the list, as in a listbox; it never picks an item or reaches the
       // Cycle Permissions shortcut while the menu is open (NAM-01-12)
       switch (e.key === 'Tab' && e.shiftKey ? 'ArrowUp' : e.key) {

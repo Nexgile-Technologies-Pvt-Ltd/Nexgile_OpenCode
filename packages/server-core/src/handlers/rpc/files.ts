@@ -11,6 +11,7 @@ import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { getAgentIgnoreChecker } from '@nexgile/shared/ignore'
 import { resizeImageForAPI, inspectImageBuffer, isHeicMime, isHeicBuffer, decodeHeicToJpeg } from '@nexgile/server-core/services'
 import { sanitizeFilename, validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
+import { findFiles } from '../../services/find-files'
 import { officeToMarkdown } from '../../services/office-markdown'
 import { previewOfficeFile, OfficePreviewError } from '../../services/office-preview'
 import type { RpcServer } from '@nexgile/server-core/transport'
@@ -521,22 +522,8 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
   })
 
   // Filesystem search for @ mention file selection.
-  // Parallel BFS walk that skips ignored directories BEFORE entering them,
-  // avoiding reading node_modules/etc. contents entirely. Uses withFileTypes
-  // to get entry types without separate stat calls.
   server.handle(RPC_CHANNELS.fs.SEARCH, async (_ctx, basePath: string, query: string) => {
     deps.platform.logger.info('[FS_SEARCH] called:', basePath, query)
-    const MAX_RESULTS = 50
-
-    // Directories to never recurse into
-    const SKIP_DIRS = new Set([
-      'node_modules', '.git', '.svn', '.hg', 'dist', 'build',
-      '.next', '.nuxt', '.cache', '__pycache__', 'vendor',
-      '.idea', '.vscode', 'coverage', '.nyc_output', '.turbo', 'out',
-    ])
-
-    const lowerQuery = query.toLowerCase()
-    const results: Array<{ name: string; path: string; type: 'file' | 'directory'; relativePath: string }> = []
 
     // Agent ignore files (E6-4): files the agent may not use are not offered for @ mentions.
     // The search folder is the session's working directory, i.e. the project root.
@@ -549,68 +536,7 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
     }
 
     try {
-      // BFS queue: each entry is a relative path prefix ('' for root)
-      let queue = ['']
-
-      while (queue.length > 0 && results.length < MAX_RESULTS) {
-        // Process current level: read all directories in parallel
-        const nextQueue: string[] = []
-
-        const dirResults = await Promise.all(
-          queue.map(async (relDir) => {
-            const absDir = relDir ? join(basePath, relDir) : basePath
-            try {
-              return { relDir, entries: await readdir(absDir, { withFileTypes: true }) }
-            } catch {
-              // Skip dirs we can't read (permissions, broken symlinks, etc.)
-              return { relDir, entries: [] as import('fs').Dirent[] }
-            }
-          })
-        )
-
-        for (const { relDir, entries } of dirResults) {
-          if (results.length >= MAX_RESULTS) break
-
-          for (const entry of entries) {
-            if (results.length >= MAX_RESULTS) break
-
-            const name = entry.name
-            // Skip hidden files/dirs and ignored directories
-            if (name.startsWith('.') || SKIP_DIRS.has(name)) continue
-
-            const relativePath = relDir ? `${relDir}/${name}` : name
-            const isDir = entry.isDirectory()
-            // Excluded by the agent ignore files: neither offered nor searched
-            if (ignoreChecker?.isIgnored(join(basePath, relativePath), { isDir })) continue
-
-            // Queue subdirectories for next BFS level
-            if (isDir) {
-              nextQueue.push(relativePath)
-            }
-
-            // Check if name or path matches the query
-            const lowerName = name.toLowerCase()
-            const lowerRelative = relativePath.toLowerCase()
-            if (lowerName.includes(lowerQuery) || lowerRelative.includes(lowerQuery)) {
-              results.push({
-                name,
-                path: join(basePath, relativePath),
-                type: isDir ? 'directory' : 'file',
-                relativePath,
-              })
-            }
-          }
-        }
-
-        queue = nextQueue
-      }
-
-      // Sort: directories first, then by name length (shorter = better match)
-      results.sort((a, b) => {
-        if (a.type !== b.type) return a.type === 'directory' ? -1 : 1
-        return a.name.length - b.name.length
-      })
-
+      const results = await findFiles(basePath, query, (path, isDir) => ignoreChecker?.isIgnored(path, { isDir }) ?? false)
       deps.platform.logger.info('[FS_SEARCH] returning', results.length, 'results')
       return results
     } catch (err) {

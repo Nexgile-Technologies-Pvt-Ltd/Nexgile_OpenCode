@@ -41,6 +41,8 @@ export interface LiveBrowserViewProps {
   picking?: boolean
   /** The person has the browser (after Take over), or it is a tab of their own: the page is laid out for the view. */
   fitted: boolean
+  /** Annotate shows a picture of the page: the page keeps the layout of the picture until it closes, so a mark finds its element. */
+  held?: boolean
   /** Another member signs in: this person gets no picture (RUN-14 step 5). */
   withheld: boolean
   /** Bumped when the page moved on (a navigation): a picture is due. */
@@ -66,7 +68,7 @@ function wheelPixels(delta: number, mode: number, page: number): number {
   return mode === 1 ? delta * 16 : mode === 2 ? delta * page : delta
 }
 
-export function LiveBrowserView({ instanceId, pageName, interactive, picking = false, fitted, withheld, pageRevision, onNotHolder, onClosed, onLeave, className }: LiveBrowserViewProps) {
+export function LiveBrowserView({ instanceId, pageName, interactive, picking = false, fitted, held = false, withheld, pageRevision, onNotHolder, onClosed, onLeave, className }: LiveBrowserViewProps) {
   const { t } = useTranslation()
   // The stream lives as long as the browser shown, not as long as one `t` (a new one when translations load)
   const tRef = React.useRef(t)
@@ -188,19 +190,19 @@ export function LiveBrowserView({ instanceId, pageName, interactive, picking = f
       const size = areaSize()
       if (size.width < 1 || size.height < 1) return
       streamRef.current?.resize(watchBox(size, window.devicePixelRatio))
-      if (fitted) void window.electronAPI.browserPane.setViewSize(instanceId, size).catch(() => {})
+      if (fitted && !held) void window.electronAPI.browserPane.setViewSize(instanceId, size).catch(() => {})
     }
     const observer = new ResizeObserver(() => {
       if (timer) clearTimeout(timer)
       timer = setTimeout(settle, RESIZE_SETTLE_MS)
     })
     observer.observe(area)
-    if (fitted) settle()
+    if (fitted && !held) settle()
     return () => {
       observer.disconnect()
       if (timer) clearTimeout(timer)
     }
-  }, [instanceId, fitted])
+  }, [instanceId, fitted, held])
 
   const sendPointer = (event: BrowserPanelInput) => {
     if (pointerRef.current) inputRef.current?.push(event)

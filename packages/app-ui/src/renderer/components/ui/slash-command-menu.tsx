@@ -15,6 +15,7 @@ import {
   INLINE_MENU_SURFACE,
 } from './inline-menu-styles'
 import { Kbd, KbdGroup } from './kbd'
+import { isInputMethodKey, slashTrigger } from './menu-trigger'
 import { DEFAULT_PERMISSION_MODES, PERMISSION_MODE_CONFIG, PERMISSION_MODE_ORDER, isPermissionMode, type PermissionMode } from '@nexgile/shared/agent/modes'
 import { permissionLevelLabelKey } from '../../lib/permission-labels'
 import { EDITOR_SLASH_COMMANDS, PROMPT_SLASH_COMMANDS, isCommandNameSteeringCannotTake, type EditorCommandId, type PromptCommandId } from '@nexgile/shared/slash-commands'
@@ -568,6 +569,7 @@ export function InlineSlashCommand({
     if (!open || flatItems.length === 0) return
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isInputMethodKey(e)) return
       // Shift+Tab moves up the list, as in a listbox; it never picks an item or reaches the
       // Cycle Permissions shortcut while the menu is open (NAM-01-12)
       switch (e.key === 'Tab' && e.shiftKey ? 'ArrowUp' : e.key) {
@@ -1073,14 +1075,13 @@ export function useInlineSlashCommand({
     currentInputRef.current = { value, cursorPosition }
 
     const textBeforeCursor = value.slice(0, cursorPosition)
-    // `/name`, `/plugin:command`, `/name.with.dots`
-    const slashMatch = textBeforeCursor.match(/(?:^|\s)\/([\w:.-]*)$/)
+    const trigger = slashTrigger(textBeforeCursor)
 
     // Only show menu if we have sections with items
     const hasItems = sections.some(s => s.items.length > 0)
 
-    if (slashMatch && hasItems) {
-      const filterText = slashMatch[1] || ''
+    if (trigger && hasItems) {
+      const filterText = trigger.query
       // Check if there are any filtered results before opening menu
       // This ensures Enter key works normally when no matches exist
       const filteredSections = filterSections(sections, filterText)
@@ -1095,8 +1096,7 @@ export function useInlineSlashCommand({
         return
       }
 
-      const matchStart = textBeforeCursor.lastIndexOf('/')
-      setSlashStart(matchStart)
+      setSlashStart(trigger.start)
       setFilter(filterText)
 
       if (inputRef.current) {

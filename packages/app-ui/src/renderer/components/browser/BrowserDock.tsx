@@ -1151,6 +1151,7 @@ export function BrowserDock(props: BrowserDockProps) {
                   interactive={live.interactive && !annotate}
                   picking={picking === dock.active && !annotate}
                   fitted={live.fitted}
+                  held={!!annotate}
                   withheld={live.withheld}
                   pageRevision={pageRevision}
                   onNotHolder={() => setRefusedInput(takeoverKey)}
