@@ -366,8 +366,8 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
   return (
     <StepFormLayout
       iconElement={<CraftAgentsSymbol className="h-7 text-accent" />}
-      title={t("onboarding.providerForm.title")}
-      description={inline ? undefined : t("onboarding.providerForm.description")}
+      title={t(readOnly ? "onboarding.providerForm.titleReadOnly" : "onboarding.providerForm.title")}
+      description={inline || readOnly ? undefined : t("onboarding.providerForm.description")}
       fitWindow={selection?.kind === 'key'}
       actions={actions}
     >

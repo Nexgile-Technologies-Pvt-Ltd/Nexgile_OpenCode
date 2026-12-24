@@ -288,6 +288,10 @@ describe('the provider list in the cloud', () => {
       expect(html, access).toContain('data-testid="ai-owner-manages"')
       expect(html, access).toContain(text('cloud.ai.ownerManages'))
       expect(html, access).toContain(text('cloud.ai.continueWithout'))
+      // #1116: the page of somebody who may not choose does not ask them to
+      expect(html, access).toContain(text('onboarding.providerForm.titleReadOnly'))
+      expect(html, access).not.toContain(text('onboarding.providerForm.title'))
+      expect(html, access).not.toContain(text('onboarding.providerForm.description'))
       expect(html, access).not.toContain('data-testid="api-provider"')
       expect(html, access).not.toContain('data-testid="desktop-only-group"')
     }
