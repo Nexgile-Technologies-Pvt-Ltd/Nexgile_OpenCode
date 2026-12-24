@@ -152,8 +152,8 @@ export interface ConnectionFunction {
 
 /** Each thing with the scopes of which its token needs one (the first is the one to ask for), and whether it needs the webhook or is only faster with it. */
 const GITLAB_FUNCTIONS: ReadonlyArray<{ key: string; scopes: readonly string[]; webhook?: 'needed' | 'faster' }> = [
-  { key: 'web.settings.git.functions.clone', scopes: ['read_repository', 'write_repository', 'api'] },
-  { key: 'web.settings.git.functions.push', scopes: ['write_repository', 'api'] },
+  { key: 'web.settings.git.functions.clone', scopes: ['read_repository'] },
+  { key: 'web.settings.git.functions.push', scopes: ['write_repository'] },
   { key: 'web.settings.git.functions.code', scopes: ['read_api', 'api'] },
   { key: 'web.settings.git.functions.pushes', scopes: ['read_api', 'api'], webhook: 'faster' },
   { key: 'web.settings.git.functions.export', scopes: ['api'] },

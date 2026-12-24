@@ -118,7 +118,8 @@ describe('RPO-2.1: what works with a GitLab connection', () => {
   test('each function by the scopes of the token and the webhook, naming the scope that is missing', () => {
     expect(states({})).toEqual({ clone: 'works', push: 'scope write_repository', code: 'works', pushes: 'later', export: 'scope api', drift: 'both api' })
     expect(states({ scopes: ['api', 'read_repository', 'write_repository'], webhook: true })).toEqual({ clone: 'works', push: 'works', code: 'works', pushes: 'works', export: 'works', drift: 'works' })
-    expect(states({ scopes: ['api'] })).toEqual({ clone: 'works', push: 'works', code: 'works', pushes: 'later', export: 'works', drift: 'webhook' })
+    // of a project or a group, `api` alone opens no push (docs.gitlab.com, access token scopes), and the row above says "Can only read"
+    expect(states({ scopes: ['api', 'read_repository'] })).toEqual({ clone: 'works', push: 'scope write_repository', code: 'works', pushes: 'later', export: 'works', drift: 'webhook' })
     expect(states({ scopes: ['read_repository'], webhook: true })).toEqual({ clone: 'works', push: 'scope write_repository', code: 'scope read_api', pushes: 'scope read_api', export: 'scope api', drift: 'scope api' })
     // no list of scopes from an old GitLab: nothing is claimed to work
     expect(Object.values(states({ scopes: [] }))).not.toContain('works')
