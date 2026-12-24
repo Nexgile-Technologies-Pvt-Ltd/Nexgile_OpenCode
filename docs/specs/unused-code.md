@@ -42,7 +42,8 @@ together while the code runs, or that is only in the data of the real database, 
 
 Triggers, tables and paragraphs of a COBOL program are never listed. A look takes seconds for a small repository and a minute or two for
 one of thousands of files; the page waits for it and shows what it found. A repository with more than 50,000 files, or one whose files
-take longer than a minute to search, is looked at in part, and the page says so.
+take longer than a minute to search, is looked at in part, and the page says so. Files of any size are searched, the
+largest last; pictures and programs are not.
 
 ## Say what production called
 

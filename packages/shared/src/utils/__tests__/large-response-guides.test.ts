@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { GUIDE_TOKEN_LIMIT, guardLargeResult, isGuideRead, isSpecsKnowledgeRead, resultTokenLimit, tokenLimitFor, TOKEN_LIMIT } from '../large-response.ts'
+import { GUIDE_TOKEN_LIMIT, guardLargeResult, isGuideRead, isSpecsKnowledgeRead, isSpecsSkillRead, resultTokenLimit, tokenLimitFor, TOKEN_LIMIT } from '../large-response.ts'
 
 /** The app's guides are read whole: a summary of the design guide drops the rules it was read for. */
 describe('isGuideRead', () => {
@@ -103,5 +103,33 @@ describe('a page of a Specs knowledge file (KB-1.2)', () => {
     // 32k window: a quarter is 8,000 tokens, under the page's ~12,500
     const small = await guardLargeResult(page, { sessionPath, toolName: JOB, input: { fileId: 'f' }, summarize: async () => 'ok', contextWindow: 32_000 })
     expect(small).toContain('Full data saved to')
+  })
+})
+
+/**
+ * A skill of a Specs project says which steps the agent takes. The built-in Reverse engineering skill has 65,000
+ * characters: over the usual cap, so a chat that read it again went on from a summary of it.
+ */
+describe('a skill of a Specs project', () => {
+  const CHAT = 'mcp__specs-chat-9f8e7d6c5b4a__read_skill'
+  const JOB = 'mcp__specs-job-0a1b2c3d4e5f__read_skill'
+  const skill = `${'Step 4: show the person the area and the features, and wait for an answer before you write. '.repeat(720).slice(0, 65_000)}\n\nNever accept a suggestion for the person.`
+  let sessionPath = ''
+  beforeEach(() => { sessionPath = mkdtempSync(join(tmpdir(), 'skill-large-')) })
+  afterEach(() => rmSync(sessionPath, { recursive: true, force: true }))
+
+  it('is a skill read only through a Specs source of a chat or a job', () => {
+    for (const name of [CHAT, JOB]) expect(isSpecsSkillRead(name)).toBe(true)
+    for (const name of ['read_skill', 'mcp__acme-docs__read_skill', 'mcp__specs-chat-9f8e7d6c5b4a__list_skills', 'mcp__specs-chat-9f8e7d6c5b4a__read_skill_v2', undefined]) {
+      expect(isSpecsSkillRead(name), String(name)).toBe(false)
+    }
+  })
+
+  it('is read whole, by the pool that knows no window and on a model with 131,072 tokens; elsewhere it is summarized', async () => {
+    const summarize = async () => 'ok'
+    const input = { project: 'NEX', skill: 'reverse-engineering' }
+    expect(await guardLargeResult(skill, { sessionPath, toolName: CHAT, input, summarize })).toBeNull()
+    expect(await guardLargeResult(skill, { sessionPath, toolName: CHAT, input, summarize, contextWindow: 131_072 })).toBeNull()
+    expect(await guardLargeResult(skill, { sessionPath, toolName: 'mcp__acme-docs__read_skill', input, summarize })).toContain('summarized')
   })
 })

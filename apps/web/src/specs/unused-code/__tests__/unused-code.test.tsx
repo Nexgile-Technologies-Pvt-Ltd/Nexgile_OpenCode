@@ -110,6 +110,14 @@ describe('the lists', () => {
     for (const kind of USAGE_LIST_KINDS) expect(wordsOf(lists({ lists: [list({ kind })] }))).toContain(en(LIST_KIND_KEYS[kind]))
   })
 
+  test('of a coverage file say how much is of unused code: what the code uses is not known here, so it is not called missing', () => {
+    const some = wordsOf(lists({ lists: [list({ kind: 'coverage', matched: 5 })] }))
+    expect(some).toContain('5 are of code that nothing here uses.')
+    const none = wordsOf(lists({ lists: [list({ kind: 'coverage', matched: 0 })] }))
+    expect(none).toContain('None is of code that nothing here uses.')
+    for (const text of [some, none]) expect(text).not.toContain('in this repository')
+  })
+
   test('warn of a short period, and say when a list is of another system', () => {
     const text = wordsOf(lists({ lists: [list({ from: '2026-06-01', short: true, matched: 0 })] }))
     expect(text).toContain('This is less than 13 months: what runs once a year may not be in it.')

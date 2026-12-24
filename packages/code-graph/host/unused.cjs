@@ -20,6 +20,7 @@
 
 const fs = require('node:fs')
 const path = require('node:path')
+const { StringDecoder } = require('node:string_decoder')
 const { DATA, extensionOf, withoutComments } = require('./flags.cjs')
 const { CASELESS, isTest, plain, reader, short, what } = require('./uses.cjs')
 
@@ -30,7 +31,8 @@ const MAX_NAMED = 100
 const MAX_THINGS = 20_000
 const MAX_FILES = 50_000
 const MAX_BESIDE = 20_000
-const MAX_FILE_BYTES = 1024 * 1024
+/** A larger file, such as the dump of a database, is read in pieces of this size, after all the others. */
+const PIECE_BYTES = 1024 * 1024
 /** For reading the files, once the engine's reports are made: those take half a minute for 6,000 files. */
 const MAX_MS = 60_000
 const MAX_LINE_CHARS = 4_000
@@ -48,6 +50,14 @@ const KEPT_BY = /^\s*(?:drop|alter|grant|revoke|show\s+err\w*|comment\s+on|promp
 const END_OF = /^\s*end\s+["\w$#.]+\s*;/i
 const QUOTED = /(["'`])((?:\\.|(?!\1)[^\\\n]){1,300})\1/g
 const WORD = /[A-Za-z_$#@\u0080-\uffff][\w$#@\u0080-\uffff-]*/g
+/** Something that can be the path of a file. */
+const PATH_LIKE = /[^\s"'`(),;=:<>|&*[\]]+/g
+/** What a file of a compiled language may be called where it runs. */
+const COMPILED = { ts: ['js'], tsx: ['js', 'jsx'], mts: ['mjs'], cts: ['cjs'] }
+/** Files that no code names, because a tool or the compiler finds them: settings in `.storybook/`, and declarations of types. */
+const FOUND_BY_A_TOOL = /(?:^|\/)\.[^/]+\/|\.d\.[cm]?ts$/
+/** `function name(` that is a statement. Elsewhere it is a value, used where it stands: `return function name(`. */
+const DECLARED = /^\s*(?:export\s+(?:default\s+)?)?(?:async\s+)?function\b/
 /** Words that start what comes after them. */
 const RUNS = /\b(?:call|exec|execute|begin|perform|run|submit|start)\s+(?:["\w$#]+\.)*"?$/i
 
@@ -62,16 +72,46 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
   let until = Infinity
   let cut = false
   const root = (() => { try { return fs.realpathSync(view) } catch { return null } })()
-  const textOf = file => {
-    if (root === null || Date.now() > until) { cut = true; return null }
+  /** The file on the disk, and null for one outside of the folder or gone since the graph was built. */
+  const onDisk = file => {
+    if (root === null) { cut = true; return null }
     try {
       const at = fs.realpathSync(path.join(root, file))
-      if (path.relative(root, at).startsWith('..')) return null
-      if (fs.statSync(at).size > MAX_FILE_BYTES) { cut = true; return null }
-      const text = fs.readFileSync(at, 'utf8')
-      return text.slice(0, 1_000).includes('\0') ? null : text
+      return path.relative(root, at).startsWith('..') ? null : { at, size: fs.statSync(at).size }
     } catch {
-      return null // gone since the graph was built
+      return null
+    }
+  }
+  /** The text of a file in pieces of whole lines, each with the number of its first line. Nothing for a picture or a program. */
+  const piecesOf = function* (file) {
+    const disk = onDisk(file)
+    if (disk === null) return
+    let open = null
+    try {
+      open = fs.openSync(disk.at, 'r')
+      const buffer = Buffer.alloc(Math.max(1, Math.min(PIECE_BYTES, disk.size)))
+      const decoder = new StringDecoder('utf8')
+      let rest = ''
+      let first = 1
+      for (let read = 0, started = false; ; started = true) {
+        if (Date.now() > until) { cut = true; return }
+        read = fs.readSync(open, buffer, 0, buffer.length, null)
+        if (read === 0) break
+        const text = decoder.write(buffer.subarray(0, read))
+        if (!started && text.slice(0, 1_000).includes('\0')) return
+        const end = text.lastIndexOf('\n')
+        // Of a line that is longer than anybody reads, the start is enough: it is passed over
+        if (end < 0) { if (rest.length <= MAX_LINE_CHARS) rest += text; continue }
+        const piece = rest + text.slice(0, end)
+        yield { text: piece, first }
+        first += piece.split('\n').length
+        rest = text.slice(end + 1)
+      }
+      if (rest !== '') yield { text: rest, first }
+    } catch {
+      // gone since the graph was built
+    } finally {
+      if (open !== null) fs.closeSync(open)
     }
   }
 
@@ -143,13 +183,20 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
   // What the engine claims of the other languages
 
   const isOurs = node => CASELESS.has(node.language)
-  const files = buildUnreachedFilesReport(graph).files.filter(file => file.category === 'unreferenced' && !hiddenFiles.has(file.filePath) && !isTest(file.filePath) && !CASELESS.has(file.language) && !lines.has(file.filePath))
+  const files = buildUnreachedFilesReport(graph).files.filter(file => file.category === 'unreferenced' && !hiddenFiles.has(file.filePath) && !isTest(file.filePath) && !CASELESS.has(file.language) && !lines.has(file.filePath) && !FOUND_BY_A_TOOL.test(file.filePath))
   const alone = new Set(files.map(file => file.filePath))
   const report = buildDeadCodeReport(graph, { includeExported: true, limit: MAX_FOUND * 2 })
   if (report.bounded || report.total > report.entries.length) cut = true
+  const linesOf = new Map()
+  const isValue = node => {
+    if (node.kind !== 'function') return false
+    if (!linesOf.has(node.filePath)) linesOf.set(node.filePath, [...piecesOf(node.filePath)].flatMap(piece => piece.text.split('\n')))
+    const line = linesOf.get(node.filePath)[node.startLine - 1] ?? ''
+    return /\bfunction\b/.test(line) && !DECLARED.test(line)
+  }
   const claimed = [
     ...files.map(file => ({ file: file.filePath, names: file.symbols.map(symbol => symbol.name), node: null, why: 'file_alone' })),
-    ...report.entries.filter(({ node }) => seen(node) && !isOurs(node) && !isTest(node.filePath) && !alone.has(node.filePath))
+    ...report.entries.filter(({ node }) => seen(node) && !isOurs(node) && !isTest(node.filePath) && !alone.has(node.filePath) && !isValue(node))
       .map(({ node, reason }) => ({ file: node.filePath, names: [node.name], node, why: reason ? 'never_sent' : node.isExported ? 'open_unused' : 'nothing_uses' })),
   ]
 
@@ -162,6 +209,15 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
   /** Names of the other languages as they are written → the claims about them. */
   const exact = new Map()
   for (const one of claimed) for (const name of one.names) exact.set(name, [...(exact.get(name) ?? []), one])
+  /** Names that a file may have where it is named → the claims about files. */
+  const fileNames = new Map()
+  for (const one of claimed) {
+    if (one.node !== null) continue
+    const base = path.posix.basename(one.file)
+    const extension = path.posix.extname(base)
+    const stem = base.slice(0, base.length - extension.length)
+    for (const name of [base, stem, ...(COMPILED[extension.slice(1)] ?? []).map(other => `${stem}.${other}`)]) fileNames.set(name, [...(fileNames.get(name) ?? []), one])
+  }
   /** Lines that declare something of a name, whoever's it is: no use of it. */
   const declares = new Set()
   for (const node of nodes) if (anyCase.has(lower(node.name))) declares.add(`${node.filePath}\0${node.startLine}\0${lower(node.name)}`)
@@ -197,6 +253,16 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
       if (isTelling(token) || /(?:\.|::|#|->)$/.test(before)) one.at = known ? { file, line } : { file: null, line: null }
     }
   }
+  /** `tsx src/extract.ts` in a script, `filename: 'worker.ts'` in the settings of a build. */
+  const lookForFiles = (line, file, at, known) => {
+    for (const [written] of line.matchAll(PATH_LIKE)) {
+      const base = written.slice(written.lastIndexOf('/') + 1)
+      for (const one of fileNames.get(base) ?? []) {
+        if (one.at || one.file === file || !namesFile(written, base, one.file, file)) continue
+        one.at = known ? { file, line: at } : { file: null, line: null }
+      }
+    }
+  }
   const wordsOf = function* (text) {
     for (const found of text.matchAll(WORD)) {
       yield [found[0], found.index]
@@ -207,19 +273,21 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
   const lookThrough = (file, known) => {
     const extension = extensionOf(file)
     if (PROSE.has(extension)) return
-    const text = textOf(file)
-    if (text === null) return
+    for (const piece of piecesOf(file)) lookThroughPiece(piece, file, extension, known)
+  }
+  const lookThroughPiece = ({ text, first }, file, extension, known) => {
     const isOpen = OPEN_FILES.has(extension)
     const isData = DATA.has(extension) || !known
     // `//` begins a line of a job, and a comment elsewhere
     const all = extension === 'jcl' || extension === 'proc' ? text.split('\n').map(line => (line.startsWith('//*') ? '' : line)) : isData || extension === 'csv' || extension === 'txt' ? text.split('\n') : withoutComments(text, extension)
     all.forEach((line, index) => {
       if (line.length > MAX_LINE_CHARS || (isOpen && (KEPT_BY.test(line) || END_OF.test(line)))) return
-      const at = index + 1
+      const at = first + index
       for (const [word, from] of wordsOf(line)) {
         lookFor(word, line.slice(Math.max(0, from - 80), from), file, at, isOpen, known)
         if (isData && exact.has(word)) lookForExact(word, line.slice(Math.max(0, from - 2), from), file, at, known)
       }
+      if (fileNames.size > 0) lookForFiles(line, file, at, known)
       if (isData) return
       for (const found of line.matchAll(QUOTED)) {
         if (/\s/.test(found[2])) continue
@@ -230,14 +298,18 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
   const inGraph = new Set(graph.getFiles().map(file => file.path))
   // Counted from here: a report of a large repository would use it up, and a name that stands in a file be claimed
   until = Date.now() + (Number(args.maxMs) || MAX_MS)
-  if (anyCase.size + exact.size > 0) {
+  if (anyCase.size + exact.size + fileNames.size > 0) {
     const listed = [...inGraph].filter(file => !hiddenFiles.has(file))
     if (listed.length > MAX_FILES) cut = true
-    for (const file of listed.slice(0, MAX_FILES)) lookThrough(file, true)
     const beside = root === null ? [] : filesBeside(root, inGraph)
     if (beside.length > MAX_BESIDE) cut = true
     // The reader's rules for hidden files know the graph's files only, so one beside it is not named
-    for (const file of beside.slice(0, MAX_BESIDE)) lookThrough(file, false)
+    const files = [...listed.slice(0, MAX_FILES).map(file => [file, true]), ...beside.slice(0, MAX_BESIDE).map(file => [file, false])]
+    // The largest last: when the time is over, it was enough for all the others
+    const large = files.filter(([file]) => (onDisk(file)?.size ?? 0) > PIECE_BYTES)
+    const later = new Set(large)
+    for (const one of files) if (!later.has(one)) lookThrough(...one)
+    for (const one of large) lookThrough(...one)
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -329,9 +401,26 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
   }
 
   function linesOfFile(file) {
-    const text = textOf(file)
-    return text === null ? 1 : Math.max(1, text.replace(/\n$/, '').split('\n').length)
+    let lines = 1
+    for (const { text, first } of piecesOf(file)) lines = first + text.split('\n').length - 1
+    return lines
   }
+}
+
+/**
+ * Whether `written` in the file `from` means the file `file`. A path means it from where it stands (`./worker`), or, with its
+ * ending, from some folder above (`src/worker.ts`). A plain `worker.ts` can be anybody's: it has to be a telling name, or stand
+ * beside the file.
+ */
+function namesFile(written, base, file, from) {
+  const hasEnding = base.includes('.') && base !== path.posix.basename(file, path.posix.extname(file))
+  const withoutEnding = name => name.slice(0, name.length - (hasEnding ? path.posix.extname(base).length : 0))
+  const target = file.slice(0, file.length - path.posix.extname(file).length)
+  if (written.startsWith('.') && path.posix.join(path.posix.dirname(from), withoutEnding(written)) === target) return true
+  if (!hasEnding) return false
+  const parts = withoutEnding(written).split('/').filter(part => part !== '' && part !== '.' && part !== '..')
+  if (parts.length > 1) return `/${target}`.endsWith(`/${parts.join('/')}`)
+  return isTelling(parts[0] ?? '') || path.posix.dirname(from) === path.posix.dirname(file)
 }
 
 /** Files of the folder that the graph does not have: lists of data and jobs that no parser reads. */

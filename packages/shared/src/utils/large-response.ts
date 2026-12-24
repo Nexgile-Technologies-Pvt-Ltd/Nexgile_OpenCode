@@ -187,12 +187,23 @@ export function isSpecsKnowledgeRead(toolName: string | undefined): boolean {
 }
 
 /**
+ * A skill of a Specs project, read through the same source. Its text is the steps the agent has to follow, so it is a guide
+ * as those above are: the built-in Reverse engineering skill has 65,000 characters, and a summary of it leaves out steps.
+ */
+const SPECS_SKILL_READ = /^mcp__specs-(?:chat|job)-[a-z0-9]{12}__read_skill$/;
+
+/** Whether a tool call reads a skill of a Specs project (see {@link SPECS_SKILL_READ}). */
+export function isSpecsSkillRead(toolName: string | undefined): boolean {
+  return typeof toolName === 'string' && SPECS_SKILL_READ.test(toolName);
+}
+
+/**
  * The summarization threshold for one tool result: {@link tokenLimitFor}, raised to the guide cap
- * when the call reads one of the app's guides or a page of a Specs knowledge file.
+ * when the call reads one of the app's guides, a skill of a Specs project or a page of a Specs knowledge file.
  */
 export function resultTokenLimit(contextWindow: number | undefined, toolName?: string, input?: Record<string, unknown>): number {
   const usual = tokenLimitFor(contextWindow);
-  if (!isGuideRead(toolName, input) && !isSpecsKnowledgeRead(toolName)) return usual;
+  if (!isGuideRead(toolName, input) && !isSpecsKnowledgeRead(toolName) && !isSpecsSkillRead(toolName)) return usual;
   const guide = contextWindow && contextWindow > 0 ? Math.min(GUIDE_TOKEN_LIMIT, Math.floor(contextWindow * GUIDE_CONTEXT_FRACTION)) : GUIDE_TOKEN_LIMIT;
   return Math.max(usual, guide);
 }

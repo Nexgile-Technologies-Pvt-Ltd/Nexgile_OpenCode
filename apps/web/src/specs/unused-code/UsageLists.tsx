@@ -16,6 +16,15 @@ export interface UsageListsProps {
   onRemove(list: UsageList): void
 }
 
+/**
+ * How much of a list is about this repository. Of a coverage file only what names unused code is counted: the page does not
+ * know of the rest whether it is in the repository.
+ */
+function matchedWords(t: ReturnType<typeof useTranslation>['t'], kind: UsageList['kind'], matched: number): string {
+  if (kind === 'coverage') return matched === 0 ? t('specs.unusedCode.lists.noUnused') : t('specs.unusedCode.lists.unused', { count: matched, names: formatNumber(matched) })
+  return matched === 0 ? t('specs.unusedCode.lists.noMatch') : t('specs.unusedCode.lists.matched', { count: matched, names: formatNumber(matched) })
+}
+
 export function UsageLists({ lists, mayImport, said, onImport, onRemove }: UsageListsProps) {
   const { t } = useTranslation()
   return (
@@ -42,7 +51,7 @@ export function UsageLists({ lists, mayImport, said, onImport, onRemove }: Usage
                 {list.short && <p className="font-medium">{t('specs.unusedCode.lists.short', { months: UNUSED_CODE_LIMITS.wholeYearMonths })}</p>}
                 <p className="text-foreground/70">
                   {t('specs.unusedCode.lists.names', { count: list.entries, names: formatNumber(list.entries), called: formatNumber(list.seen) })}
-                  {list.matched !== null && <span data-usage-matched={list.matched}> {list.matched === 0 ? t('specs.unusedCode.lists.noMatch') : t('specs.unusedCode.lists.matched', { count: list.matched, names: formatNumber(list.matched) })}</span>}
+                  {list.matched !== null && <span data-usage-matched={list.matched}> {matchedWords(t, list.kind, list.matched)}</span>}
                 </p>
                 <p className="text-foreground/70">{list.importedBy?.name ? t('specs.unusedCode.lists.importedBy', { when: formatDateTime(list.importedAt), name: list.importedBy.name }) : t('specs.unusedCode.lists.importedAt', { when: formatDateTime(list.importedAt) })}</p>
               </div>

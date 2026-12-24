@@ -91,6 +91,23 @@ describe.if(hasNode)('code that nothing uses', () => {
     expect(names(without.found).some(name => name.startsWith('OLD_API'))).toBe(false)
   })
 
+  it('a dump and a picture of several megabytes are no reason to say that the code was looked at in part, and what the dump names is not claimed', async () => {
+    const dump = `CREATE TABLE notes (body text);\n${`INSERT INTO notes VALUES ('nothing to see in this line');\n`.repeat(40_000)}CALL clean_up();\n${`INSERT INTO notes VALUES ('nor in this one');\n`.repeat(20_000)}`
+    const beside = [['dumps/notes.dump', dump], ['assets/photo.png', Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0]), Buffer.alloc(2 * 1024 * 1024, 7)])]] as const
+    for (const [file, content] of beside) {
+      mkdirSync(dirname(join(root, file)), { recursive: true })
+      writeFileSync(join(root, file), content)
+    }
+    try {
+      expect(dump.length).toBeGreaterThan(2 * 1024 * 1024)
+      const large = await question({ hidden: [files.indexOf('secret/run.sql')] })
+      expect(large.cut).toBe(false)
+      expect(names(large.found)).toEqual(names(answer.found).filter(name => name !== 'CLEAN_UP'))
+    } finally {
+      for (const [file] of beside) rmSync(join(root, file))
+    }
+  })
+
   it('says when it had no time to look through everything', async () => {
     expect((await question({ maxMs: -1 })).cut).toBe(true)
   })
@@ -112,4 +129,42 @@ describe.if(hasNode)('code that nothing uses', () => {
     expect(late.cut).toBe(false)
     expect(late.found.map(one => one.name.toLowerCase())).not.toContain('from_the_loader')
   }, 30_000)
+})
+
+describe.if(hasNode)('files of a web application that nothing imports', () => {
+  const web = join(temp, 'web')
+  const SYSTEM: Record<string, string> = {
+    'package.json': '{ "name": "web", "scripts": { "start": "node src/server.ts", "texts": "bash texts.sh" } }\n',
+    'src/server.ts': `import { sorterOf } from './sort'\nconsole.log(sorterOf(['a'])('name'))\n`,
+    // The inner function is what the outer one gives back, so it is used where it stands
+    'src/sort.ts': `export function sorterOf(columns: string[]) {\n  return function handleSort(column: string) { return columns.includes(column) }\n}\n`,
+    // Named by its path in a script, by its name in the settings of the build, and by its path from there
+    'texts.sh': '#!/bin/bash\nset -e\nnpx tsx src/extract-texts.ts "$1"\n# npx tsx src/old-texts.ts\n',
+    'src/extract-texts.ts': `export function texts() { return 1 }\n`,
+    'src/old-texts.ts': `export function oldTexts() { return 1 }\n`,
+    'build.config.ts': `export default { worker: { srcDir: 'src', filename: 'sync-worker.ts' }, entry: { login: './src/login/entry.ts' }, other: 'leftover.ts' }\n`,
+    'src/sync-worker.ts': `export function sync() { return 2 }\n`,
+    'src/login/entry.ts': `export function enter() { return 3 }\n`,
+    // A plain name that somebody else's file may have too
+    'src/leftover.ts': `export function leftover() { return 4 }\n`,
+    // Found by a tool and by the compiler
+    '.preview/main.ts': `export const preview = () => 5\n`,
+    'src/window.d.ts': `interface Window { shop: string }\n`,
+  }
+
+  it('one that a script or the settings of a build name is not claimed, nor what a function gives back, a tool finds or the compiler reads', async () => {
+    for (const [file, text] of Object.entries(SYSTEM)) {
+      mkdirSync(dirname(join(web, file)), { recursive: true })
+      writeFileSync(join(web, file), text)
+    }
+    const webStore = join(temp, 'web-store')
+    expect(build({ root: web, store: webStore }).last.type).toBe('done')
+    const answer = JSON.parse((await ask(webStore, web, [['unused', {}]]))[0]!) as UnusedCode
+    expect(answer.found.map(one => one.name)).toEqual(['leftover.ts', 'old-texts.ts'])
+    expect(answer.named.map(one => [one.name, one.at])).toEqual([
+      ['extract-texts.ts', { file: 'texts.sh', line: 3 }],
+      ['sync-worker.ts', { file: 'build.config.ts', line: 1 }],
+      ['entry.ts', { file: 'build.config.ts', line: 1 }],
+    ])
+  }, 60_000)
 })
