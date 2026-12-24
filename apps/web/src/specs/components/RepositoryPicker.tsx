@@ -16,7 +16,7 @@
  */
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AGENT_WORKSPACE_REPOSITORIES, SpecRepositoryRoot, type AgentReads, type Repository, type SpecProjectDetail, type SpecProjectRepository } from '@nexgile/platform-client'
+import { AGENT_WORKSPACE_REPOSITORIES, DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT, SpecRepositoryRoot, steeringInSpecs, type AgentReads, type Repository, type SpecProjectDetail, type SpecProjectRepository } from '@nexgile/platform-client'
 import { FolderGit2 } from 'lucide-react'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -42,8 +42,6 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from './parts'
 import { ProjectEmpty } from './ProjectEmpty'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from './ProjectSettingsParts'
 
-export const DEFAULT_SPECS_ROOT = '.nexgile/specs'
-export const DEFAULT_STEERING_ROOT = '.nexgile/steering'
 /** 100 a page. */
 export const REPOSITORY_PAGES_MAX = 10
 /** The note on shared repositories reads the other projects' connections only up to this many projects. */
@@ -72,6 +70,11 @@ export function repositoryChoices<R extends Pick<Repository, 'id' | 'host' | 'fu
   const hosts = new Map<string, number>()
   for (const r of byPlace.values()) hosts.set(r.fullName.toLowerCase(), (hosts.get(r.fullName.toLowerCase()) ?? 0) + 1)
   return [...byPlace.values()].map(r => ({ ...r, name: hosts.get(r.fullName.toLowerCase())! > 1 ? `${r.fullName} (${r.host})` : r.fullName }))
+}
+
+/** The steering folder as SPC-01 takes it beside this specs folder, or the words of why not. */
+export function steeringRootFault(specsRoot: string, steeringRoot: string): string | null {
+  return rootFault(steeringRoot) ?? (steeringInSpecs(specsRoot.trim(), steeringRoot.trim()) ? 'specs.project.repositories.steeringInSpecs' : null)
 }
 
 type Choices =
@@ -334,13 +337,13 @@ export function RepositoryPicker({ org, project, client, repositories, connected
   const chosen = offered.find(r => r.id === repositoryId)
   const sharedWith = chosen ? elsewhere.get(chosen.id) ?? [] : []
   const specsFault = touched ? rootFault(specsRoot) : null
-  const steeringFault = touched ? rootFault(steeringRoot) : null
+  const steeringFault = touched ? steeringRootFault(specsRoot, steeringRoot) : null
 
   async function submit(event?: FormEvent) {
     event?.preventDefault()
     if (submitter.busy) return
     setTouched(true)
-    if (!chosen || rootFault(specsRoot) || rootFault(steeringRoot)) return
+    if (!chosen || rootFault(specsRoot) || steeringRootFault(specsRoot, steeringRoot)) return
     setBusy(true)
     setProblem(null)
     const outcome = await submitter.submit({ gitRepositoryId: chosen.id, specsRoot: specsRoot.trim(), steeringRoot: steeringRoot.trim() })

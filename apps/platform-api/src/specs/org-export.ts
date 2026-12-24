@@ -10,9 +10,9 @@
  * only. Everything that is not a file of its own (versions, suggestions, comments, work items, approvals, …) is in
  * `tables/<table>.jsonl` (privacy/export-spec-tables.ts).
  */
+import { DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { registerExportPart, safeSegment, type ExportPartContext } from '../privacy/index.ts'
-import { DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT } from './repo-sync/archive.ts'
 import { projectDocumentPath, projectDocumentText, specFiles, type LayoutDocument, type SpecType } from './repo-sync/layout.ts'
 
 export const SPECS_EXPORT_PART = 'specs'

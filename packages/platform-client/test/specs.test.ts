@@ -8,6 +8,7 @@ import {
   CopySpecProjectBody,
   PROJECT_COPY_PARTS,
   ProjectCopy,
+  ConnectRepositoryCreationBody,
   ConnectSpecRepositoryBody,
   createPlatformClient,
   HANDOFF_ROUTES,
@@ -215,14 +216,20 @@ describe('specs bodies', () => {
     expect(UpdateSpecProjectBody.safeParse({ description: 'x'.repeat(2001) }).success).toBe(false)
   })
 
-  test('repository roots are relative POSIX paths without "..", "." or ".git" segments, at most 200 characters', () => {
-    for (const ok of ['.nexgile/specs', 'docs/specs', 'a', 'a/b-c/d_e.f', '.github/specs', 'x'.repeat(200)]) {
+  test('repository roots are relative POSIX paths without "..", "." or ".git" segments, at most 200 characters, and not where a host keeps its own files', () => {
+    for (const ok of ['.nexgile/specs', 'docs/specs', 'a', 'a/b-c/d_e.f', 'docs/.github/specs', '.github-specs', 'x'.repeat(200)]) {
       expect({ ok, valid: SpecRepositoryRoot.safeParse(ok).success }).toEqual({ ok, valid: true })
     }
-    for (const bad of ['../x', '/etc', 'a/.git/b', '.git', 'a/.GIT', 'a/..', '..', '.', 'a/./b', 'a//b', 'x/', 'a\\b', 'a b', '', 'x'.repeat(201)]) {
+    for (const bad of ['../x', '/etc', 'a/.git/b', '.git', 'a/.GIT', 'a/..', '..', '.', 'a/./b', 'a//b', 'x/', 'a\\b', 'a b', '', 'x'.repeat(201), '.github', '.github/specs', '.GitLab/specs']) {
       expect({ bad, valid: SpecRepositoryRoot.safeParse(bad).success }).toEqual({ bad, valid: false })
     }
     expect(ConnectSpecRepositoryBody.safeParse({ gitRepositoryId: PROJECT, steeringRoot: '../up' }).success).toBe(false)
+  })
+
+  test('the steering folder is not the specs folder and does not lie in it, also when one of them is the default', () => {
+    const roots = (body: object) => [ConnectSpecRepositoryBody.safeParse({ gitRepositoryId: PROJECT, ...body }).success, ConnectRepositoryCreationBody.safeParse(body).success]
+    for (const ok of [{}, { specsRoot: 'docs/specs', steeringRoot: 'docs' }, { specsRoot: 'docs', steeringRoot: 'docs-steering' }, { specsRoot: '.nexgile/specs/web' }]) expect({ ok, valid: roots(ok) }).toEqual({ ok, valid: [true, true] })
+    for (const bad of [{ specsRoot: 'docs', steeringRoot: 'docs' }, { specsRoot: 'docs', steeringRoot: 'docs/steering' }, { specsRoot: '.nexgile' }, { steeringRoot: '.nexgile/specs' }]) expect({ bad, valid: roots(bad) }).toEqual({ bad, valid: [false, false] })
   })
 
   test('a new spec: a name up to 400 characters (the title limit is the server’s), a type, an optional flow and design level', () => {

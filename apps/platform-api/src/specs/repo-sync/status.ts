@@ -8,7 +8,9 @@
  * - `changedHere`: documents whose text is not the last sync's (a document never synced counts);
  * - `lastExport`: the newest export that took the spec;
  * - `changedThere`: the spec's paths that the newest import preview (still waiting) found changed in the repository,
- *   or that the newest export refused with `repository_changed`, whichever is newer and newer than the last sync.
+ *   or that the newest export refused with `repository_changed`, whichever is newer and newer than the last sync; after
+ *   an applied import, the documents it left out, whose text in the repository is another one than here. `sync` is then
+ *   where those stand, not the commit of that import.
  */
 import type { OrgTx } from '@nexgile/db'
 import { REPO_SYNC_LIMITS, type GitProvider, type SpecExportStatus, type SpecRepoStatus, type SpecRepoStatusList } from '@nexgile/platform-client'
@@ -16,6 +18,8 @@ import { ApiError } from '../../http/errors.ts'
 
 /** Import results that change the spec's document or add one (`unchanged` and `refused` do not). */
 const CHANGING = ['new', 'fast_forward', 'tasks_status_only', 'merged', 'conflict']
+/** Why an import leaves out a document that is another one in the repository: the two sides then do not agree at its commit. */
+const LEFT_OUT = ['document_locked', 'too_large', 'not_a_file', 'invalid_text', 'type_changed']
 
 export async function specRepoStatus(tx: OrgTx, specId: string): Promise<SpecRepoStatusList & { projectId: string }> {
   const specs = await tx.named('specs.repo_sync.status.spec')<{ projectId: string; slug: string }>`
@@ -60,9 +64,9 @@ export async function specRepoStatus(tx: OrgTx, specId: string): Promise<SpecRep
     where org_id = ${tx.orgId} and project_id = ${spec.projectId} and status = 'merged' and ${specId}::uuid = any(spec_ids)
     order by repository_id, updated_at desc, id desc`
   // the newest import of each repository, with only the spec's files' paths and results (never the plan's text)
-  const imports = await tx.named('specs.repo_sync.status.imports')<{ id: string; repositoryId: string; ref: string; commitSha: string | null; status: string; files: Array<{ path: string; status: string }>; at: Date }>`
+  const imports = await tx.named('specs.repo_sync.status.imports')<{ id: string; repositoryId: string; ref: string; commitSha: string | null; status: string; files: Array<{ path: string; status: string; reason: string | null }>; at: Date }>`
     select distinct on (i.repository_id) i.id, i.repository_id as "repositoryId", i.ref, i.commit_sha as "commitSha", i.status, i.created_at as at,
-           (select coalesce(jsonb_agg(jsonb_build_object('path', f ->> 'path', 'status', f ->> 'status')), '[]'::jsonb)
+           (select coalesce(jsonb_agg(jsonb_build_object('path', f ->> 'path', 'status', f ->> 'status', 'reason', f ->> 'reason')), '[]'::jsonb)
               from jsonb_array_elements(i.plan) f where f ->> 'spec' = ${spec.slug}) as files
     from spec_imports i
     where i.org_id = ${tx.orgId} and i.project_id = ${spec.projectId} and i.status <> 'discarded'
@@ -75,14 +79,19 @@ export async function specRepoStatus(tx: OrgTx, specId: string): Promise<SpecRep
 
   const repositories = repos.map((repo): SpecRepoStatus => {
     const mine = states.filter((s) => s.repositoryId === repo.id)
-    const newest = mine.reduce<(typeof mine)[number] | null>((a, s) => (!a || s.at > a.at ? s : a), null)
-    const ref = newest ? (appliedRefs.find((a) => a.repositoryId === repo.id && a.commitSha === newest.commitSha)?.ref ?? merged.find((m) => m.repositoryId === repo.id)?.baseBranch ?? null) : null
+    const newestOf = (of: typeof mine) => of.reduce<(typeof mine)[number] | null>((a, s) => (!a || s.at > a.at ? s : a), null)
+    const synced = newestOf(mine)
     const exp = exports.find((e) => e.repositoryId === repo.id) ?? null
     const imp = imports.find((i) => i.repositoryId === repo.id) ?? null
     const prefix = `${repo.specsRoot}/${spec.slug}/`
-    const syncedAt = newest?.at.getTime() ?? 0
+    const syncedAt = synced?.at.getTime() ?? 0
+    // an applied import stands until something else is agreed on: a newer import, or an export of ours that was merged
+    const stands = imp !== null && imp.status === 'applied' && (synced === null || synced.commitSha === imp.commitSha || imp.at.getTime() > syncedAt)
+    const leftOut = stands ? imp.files.filter((f) => f.status === 'refused' && f.reason !== null && LEFT_OUT.includes(f.reason)).map((f) => f.path) : []
+    const newest = leftOut.length > 0 ? (newestOf(mine.filter((s) => s.commitSha !== imp?.commitSha)) ?? synced) : synced
+    const ref = newest ? (appliedRefs.find((a) => a.repositoryId === repo.id && a.commitSha === newest.commitSha)?.ref ?? merged.find((m) => m.repositoryId === repo.id)?.baseBranch ?? null) : null
     // what the repository changed: the newer of the waiting preview and the refused export, if newer than the sync
-    let changedThere: string[] = []
+    let changedThere = leftOut
     let changedAt = 0
     if (imp && (imp.status === 'previewed' || imp.status === 'failed') && imp.at.getTime() > syncedAt) {
       changedThere = imp.files.filter((f) => CHANGING.includes(f.status)).map((f) => f.path)

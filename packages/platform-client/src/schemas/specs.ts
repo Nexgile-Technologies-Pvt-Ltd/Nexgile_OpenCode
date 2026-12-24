@@ -106,15 +106,28 @@ const descriptionText = (max: number) => z.string().max(max).regex(MULTI_LINE, {
 
 /**
  * A folder of a connected repository: a relative POSIX path of at most 200 characters, with no leading `/`, no
- * backslash, no empty segment and no `.`, `..` or `.git` segment.
+ * backslash, no empty segment and no `.`, `..` or `.git` segment. Not `.github` or `.gitlab` or a folder in them: an export
+ * writes nothing there (platform-api's `repo-sync/paths.ts`), so a project with its specs there could never export.
  */
 export const SpecRepositoryRoot = z
   .string()
   .min(1)
   .max(200)
-  .regex(/^(?!.*(?:^|\/)\.{1,2}(?:\/|$))(?!.*(?:^|\/)\.git(?:\/|$))[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/i, {
-    message: 'must be a relative path without "..", "." or ".git" segments',
+  .regex(/^(?!\.git(?:hub|lab)(?:\/|$))(?!.*(?:^|\/)\.{1,2}(?:\/|$))(?!.*(?:^|\/)\.git(?:\/|$))[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/i, {
+    message: 'must be a relative path without "..", "." or ".git" segments, and not in ".github" or ".gitlab"',
   })
+
+/** The two folders of a connection that names none. */
+export const DEFAULT_SPECS_ROOT = '.nexgile/specs'
+export const DEFAULT_STEERING_ROOT = '.nexgile/steering'
+
+/** Whether the steering folder is the specs folder or lies in it. Its files would then be read as those of a spec, and an export could not write them. */
+export const steeringInSpecs = (specsRoot: string, steeringRoot: string): boolean => `${steeringRoot}/`.startsWith(`${specsRoot}/`)
+
+/** For the bodies that connect a repository: the two folders, each the default when left out, are apart. */
+export function rootsApart(body: { specsRoot?: string | undefined; steeringRoot?: string | undefined }, ctx: { addIssue(issue: { code: 'custom'; path: string[]; message: string }): void }): void {
+  if (steeringInSpecs(body.specsRoot ?? DEFAULT_SPECS_ROOT, body.steeringRoot ?? DEFAULT_STEERING_ROOT)) ctx.addIssue({ code: 'custom', path: ['steeringRoot'], message: 'must not be the specs folder or lie in it' })
+}
 
 // ---- projects ----
 
@@ -332,13 +345,15 @@ export const SpecProjectRepository = z.strictObject({
 
 export const SpecProjectRepositoriesPage = Page(SpecProjectRepository)
 
-export const ConnectSpecRepositoryBody = z.strictObject({
-  gitRepositoryId: Id,
-  /** `.nexgile/specs` when left out. */
-  specsRoot: SpecRepositoryRoot.optional(),
-  /** `.nexgile/steering` when left out. */
-  steeringRoot: SpecRepositoryRoot.optional(),
-})
+export const ConnectSpecRepositoryBody = z
+  .strictObject({
+    gitRepositoryId: Id,
+    /** `.nexgile/specs` when left out. */
+    specsRoot: SpecRepositoryRoot.optional(),
+    /** `.nexgile/steering` when left out. */
+    steeringRoot: SpecRepositoryRoot.optional(),
+  })
+  .superRefine(rootsApart)
 
 /** RPO-5.1: what a project admin may change of a connected repository. */
 export const UpdateSpecRepositoryBody = z.strictObject({ agentReads: AgentReads })

@@ -334,6 +334,28 @@ describe('export, merge and import through the fake GitHub', () => {
     expect(status.sync).toMatchObject({ ref: 'main', commitSha: shaOf('main') })
     expect([status.changedHere, status.changedThere, status.pendingImport]).toEqual([0, [], null])
   })
+
+  test('an import that leaves out an approved document does not say in sync: the file is named until the two sides agree again', async () => {
+    const before = shaOf('main')!
+    const [requirements, design] = [await markdownOf('requirements'), await markdownOf('design')]
+    await w.t.admin`update spec_documents set lock = 'approved' where id = ${ids.docs.requirements!}`
+    w.clock.now += 1_000
+    await personCommits('main', { '.nexgile/specs/demo/requirements.md': `${requirements}\nChanged there.\n`, '.nexgile/specs/demo/design.md': `${design}\nChanged there.\n` })
+    const plan = await preview({ paths: ['.nexgile/specs/demo'] })
+    expect(byPath(plan)).toMatchObject({ 'demo/requirements.md': 'refused:document_locked', 'demo/design.md': 'fast_forward' })
+    expect((await apply(plan.id)).status).toBe('applied')
+    const left = await repoStatus()
+    expect([left.changedHere, left.changedThere, left.pendingImport]).toEqual([0, ['.nexgile/specs/demo/requirements.md'], null])
+    expect(left.sync).toMatchObject({ ref: 'main', commitSha: before })
+
+    // reopened, and imported again: the two sides agree
+    await w.t.admin`update spec_documents set lock = 'none' where id = ${ids.docs.requirements!}`
+    w.clock.now += 1_000
+    expect((await apply((await preview({ paths: ['.nexgile/specs/demo'] })).id)).status).toBe('applied')
+    const agreed = await repoStatus()
+    expect(agreed.changedThere).toEqual([])
+    expect(agreed.sync).toMatchObject({ ref: 'main', commitSha: shaOf('main') })
+  })
 })
 
 describe('at the same moment, twice, and with a token that expires', () => {

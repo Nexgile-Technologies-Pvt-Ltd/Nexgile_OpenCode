@@ -16,7 +16,7 @@ import { renderedTemplateBytes, specTemplateType } from '@nexgile/spec-model/tem
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { nextFreeSpecName, slugifySpecName } from '@nexgile/spec-model/spec-names'
 import type { SpecDocumentRow, SpecProjectKind, SpecProjectMemberRow, SpecProjectRepositoryRow, SpecProjectRow, SpecRow } from '@nexgile/db'
-import { AGENT_WORKSPACE_REPOSITORIES, PROGRAMME_LIMITS, PROJECT_REPOSITORIES_MAX, DEFAULT_APPROVAL_POLICY, SPEC_PROJECT_KEY_PATTERN, type AgentReads } from '@nexgile/platform-client'
+import { AGENT_WORKSPACE_REPOSITORIES, PROGRAMME_LIMITS, PROJECT_REPOSITORIES_MAX, DEFAULT_APPROVAL_POLICY, DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT, SPEC_PROJECT_KEY_PATTERN, type AgentReads } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
 import { AuthzRefusal } from '../authz/authorize.ts'
 import { ApiError } from '../http/errors.ts'
@@ -844,8 +844,7 @@ export async function restoreProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
 
 // ---- connected repositories ----
 
-export const DEFAULT_SPECS_ROOT = '.nexgile/specs'
-export const DEFAULT_STEERING_ROOT = '.nexgile/steering'
+export { DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT }
 
 export interface ConnectRepositoryInput {
   gitRepositoryId: string

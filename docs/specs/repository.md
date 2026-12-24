@@ -11,7 +11,8 @@ pull request the team reviews; downloads give the same files without a repositor
 ## The layout
 
 The roots are the connected repository's **Specs folder** and **Steering folder** (SPC-01; `.nexgile/specs` and
-`.nexgile/steering` unless changed when the repository was connected).
+`.nexgile/steering` unless changed when the repository was connected). Neither can be `.github` or `.gitlab` or a folder in them,
+where an export writes nothing, and the steering folder cannot be the specs folder or lie in it, where its files would be read as specs.
 
 | Document | File |
 |---|---|
@@ -318,7 +319,7 @@ files can be for one country, customer or edition.
 | "2 documents changed here since the sync at abc1234" | Edited in the browser since; the next export sends them |
 | "Export PR #12 open" | The last export opened or updated that pull request (with a link), which is not merged yet |
 | "Exporting…" or "Last export failed: <reason>" | An export runs, or the last one stopped (a changed repository is shown as the next line instead) |
-| "Repository changed 3 files since last sync: Import" | An import preview or a refused export found files someone changed in the repository; **Import** opens that preview |
+| "Repository changed 3 files since last sync: Import" | An import preview or a refused export found files someone changed in the repository; **Import** opens that preview. Also after an import that left out a document of the spec, for example an approved one: the file is counted here until an import takes it or an export writes over it |
 | "Removed from GitHub", "Removed from the GitLab connection" | The repository is no longer reachable through the organisation's installation or connection |
 
 Beside it, **Export** (Editors, Admins and Owners) and **Import** (Admins and Owners) open the dialogs for this spec,

@@ -19,7 +19,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { isRepositoryName, REPOSITORY_NAME_LIMITS, repositoryNameRuleFault } from '../repository-name-rule.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
-import { SpecProjectRepository, SpecRepositoryRoot } from './specs.ts'
+import { rootsApart, SpecProjectRepository, SpecRepositoryRoot } from './specs.ts'
 
 /** The limits of the templates and of the repositories started from them. */
 export const REPOSITORY_TEMPLATE_LIMITS = {
@@ -158,7 +158,7 @@ export const RepositoryCreation = z.strictObject({
 export type RepositoryCreation = z.infer<typeof RepositoryCreation>
 export const RepositoryCreationList = z.strictObject({ items: z.array(RepositoryCreation).max(REPOSITORY_TEMPLATE_LIMITS.openPerProject) })
 
-export const ConnectRepositoryCreationBody = z.strictObject({ specsRoot: SpecRepositoryRoot.optional(), steeringRoot: SpecRepositoryRoot.optional() })
+export const ConnectRepositoryCreationBody = z.strictObject({ specsRoot: SpecRepositoryRoot.optional(), steeringRoot: SpecRepositoryRoot.optional() }).superRefine(rootsApart)
 /** What became of the pull request with the product and steering documents. */
 export const RepositoryCreationExport = z.discriminatedUnion('state', [
   z.strictObject({ state: z.literal('started'), exportId: Id }),

@@ -12,7 +12,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import { importsLastSql } from '../design-docs/link-repository.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
-import { REPO_SYNC_LIMITS } from '@nexgile/platform-client'
+import { DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT, REPO_SYNC_LIMITS } from '@nexgile/platform-client'
 import { zipSync, type Zippable } from 'fflate'
 import { ApiError } from '../../http/errors.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
@@ -23,8 +23,6 @@ import type { LayoutFile } from './layout.ts'
 import type { SourcesFileEnv } from './sources-file.ts'
 import { loadSelection } from './store.ts'
 
-export const DEFAULT_SPECS_ROOT = '.nexgile/specs'
-export const DEFAULT_STEERING_ROOT = '.nexgile/steering'
 /** 1980-01-01, the earliest time a zip entry holds: every entry gets it, so the bytes depend on the files only. */
 const ZIP_TIME = new Date(1980, 0, 1)
 
