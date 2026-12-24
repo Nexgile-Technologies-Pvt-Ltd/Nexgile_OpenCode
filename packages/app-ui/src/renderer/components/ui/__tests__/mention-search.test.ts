@@ -1,13 +1,7 @@
-import { describe, expect, mock, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { FILE_SEARCH_LIMIT } from '@nexgile/shared/search'
 import type { MentionSection } from '../mention-menu'
-
-// mention-menu.tsx transitively imports pdfjs-dist via renderer component chain.
-// mock-module-hygiene: no module answers Vite's '?url' import under bun test
-mock.module('pdfjs-dist/build/pdf.worker.min.mjs?url', () => ({ default: '' }))
-// mock-module-hygiene: the real pdfjs-dist cannot load under bun test (it builds a DOMMatrix when it loads)
-mock.module('pdfjs-dist', () => ({ GlobalWorkerOptions: { workerSrc: '' }, getDocument: () => ({}) }))
-const { answersFor, filterSections } = await import('../mention-menu')
+import { answersFor, filterSections } from '../mention-search'
 
 const files = (count: number) => Array.from({ length: count }, (_, i) => ({ name: `o${i}`, path: `/r/o${i}`, relativePath: `o${i}`, type: 'file' as const }))
 const labels = (sections: MentionSection[]) => sections.flatMap(section => section.items.map(item => item.label))

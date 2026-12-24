@@ -118,6 +118,15 @@ starts no new chat, thread or upload until less than 90% is used. Chats that are
 what takes the room, or look in the terminal (`du -sh /data/* | sort -h`), and delete it: build output and the caches of
 package managers are often the largest. For more room for good, make a new workspace with a larger size.
 
+## Mentioning a file, a skill or a source
+
+Type `@` in the message box and go on typing: the menu lists the skills and sources of that name, and the files and
+folders of the chat's folder. A word inside a name is enough (`@OrderController` finds
+`OmsPortalOrderController.java`), names in every script are found (`@订单`), and after a Chinese or Japanese character
+no space is needed before the `@`. Files that the agent may not use ("Agent ignore files" in the settings), hidden files and what
+a build made (`node_modules`, `dist`, Maven's `target`) are not offered. When the menu says "No results", Enter sends
+the message as it is.
+
 ## Several tabs and several people
 
 Open the same workspace in as many tabs as you like, on one computer or several. Every tab can send; each shows what the
