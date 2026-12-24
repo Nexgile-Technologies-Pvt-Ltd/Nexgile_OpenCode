@@ -1445,6 +1445,8 @@ export interface CreateProjectScheduleInput {
   runMode?: 'inside_thread' | 'new_thread'
   /** THR-20: a GitHub event that also starts a run; null removes it on an edit, absent keeps it */
   githubTrigger?: import('@nexgile/shared/threads/github-events').GitHubTrigger | null
+  /** A workspace task (no `projectId`): its runs read and report (`safe`, Plan, the default) or change files (`guarded`, Auto) */
+  permissionMode?: 'safe' | 'guarded'
 }
 
 /** PRJ-06 Edit: the task (by automations.json id) and its new name, prompt and schedule. */

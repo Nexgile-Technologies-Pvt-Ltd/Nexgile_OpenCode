@@ -65,6 +65,16 @@ describe('buildScheduleMatcher (COW-02)', () => {
     expect(AutomationMatcherSchema.safeParse(matcher).success).toBe(true)
   })
 
+  it('keeps Auto when it was picked, and refuses a mode that would ask or that checks nothing', () => {
+    const matcher = buildScheduleMatcher({ prompt: 'x', cron: '0 9 * * *', permissionMode: 'guarded' }, 'ws0002')
+    expect(matcher.permissionMode).toBe('guarded')
+    expect(AutomationMatcherSchema.safeParse(matcher).success).toBe(true)
+    expect(buildScheduleMatcher({ prompt: 'x', cron: '0 9 * * *', permissionMode: 'safe' }, 'ws0003')).not.toHaveProperty('permissionMode')
+    for (const mode of ['ask', 'accept-edits', 'allow-all', 7]) {
+      expect(() => buildScheduleMatcher({ prompt: 'x', cron: '0 9 * * *', permissionMode: mode as never }, 'bad')).toThrow('Plan or in Auto')
+    }
+  })
+
   it('keeps the project when one is given and still validates the schedule', () => {
     expect(buildScheduleMatcher({ projectId: 'proj_1', prompt: 'x', cron: '0 9 * * *' }, 'p1').projectId).toBe('proj_1')
     expect(() => buildScheduleMatcher({ prompt: 'x', cron: '61 9 * * *' }, 'bad')).toThrow('Invalid schedule')

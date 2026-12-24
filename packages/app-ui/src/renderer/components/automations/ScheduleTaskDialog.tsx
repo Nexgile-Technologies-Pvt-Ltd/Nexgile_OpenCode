@@ -46,19 +46,47 @@ export interface ScheduleTaskDialogProps {
   workspaceId: string
   /** The conversation's project: the task belongs to it. */
   project?: { id: string; name: string }
+  /** Whether Auto can be picked here, so that a run may change files. Without it, runs are in Plan. */
+  mayUseAuto: boolean
 }
 
-export function ScheduleTaskDialog({ draft, onClose, workspaceId, project }: ScheduleTaskDialogProps) {
+/** Two or more choices beside each other, one of them picked. */
+function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: ReadonlyArray<{ value: T; label: string }>; onChange: (value: T) => void }) {
+  return (
+    <div>
+      <div className="mb-1.5 text-label font-medium text-foreground">{label}</div>
+      <div className="flex h-control w-fit items-center gap-0.5 rounded-md bg-fill-hover p-0.5" role="radiogroup" aria-label={label}>
+        {options.map(option => (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={value === option.value}
+            onClick={() => onChange(option.value)}
+            className={cn(
+              'inline-flex h-control-sm items-center rounded-sm px-2.5 text-label-sm font-medium',
+              value === option.value ? 'bg-floating text-foreground shadow-elev-1' : 'text-secondary hover:text-foreground',
+            )}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export function ScheduleTaskDialog({ draft, onClose, workspaceId, project, mayUseAuto }: ScheduleTaskDialogProps) {
   const open = draft !== null
   useRegisterModal(open, onClose)
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
-      {draft && <ScheduleTaskForm draft={draft} onClose={onClose} workspaceId={workspaceId} project={project} />}
+      {draft && <ScheduleTaskForm draft={draft} onClose={onClose} workspaceId={workspaceId} project={project} mayUseAuto={mayUseAuto} />}
     </Dialog>
   )
 }
 
-function ScheduleTaskForm({ draft, onClose, workspaceId, project }: Omit<ScheduleTaskDialogProps, 'draft'> & { draft: ScheduleDraft }) {
+function ScheduleTaskForm({ draft, onClose, workspaceId, project, mayUseAuto }: Omit<ScheduleTaskDialogProps, 'draft'> & { draft: ScheduleDraft }) {
   const { t } = useTranslation()
   const [name, setName] = React.useState(draft.name)
   const [prompt, setPrompt] = React.useState(draft.prompt)
@@ -66,6 +94,7 @@ function ScheduleTaskForm({ draft, onClose, workspaceId, project }: Omit<Schedul
   // `/schedule tomorrow at 5pm …` opens on Once at that time; the toggle is the project form's
   const [repeat, setRepeat] = React.useState<'repeat' | 'once'>(draft.runAt ? 'once' : 'repeat')
   const [onceAt, setOnceAt] = React.useState(draft.runAt ? toLocalInputValue(draft.runAt) : defaultOnceValue())
+  const [access, setAccess] = React.useState<'safe' | 'guarded'>('safe')
   const [saving, setSaving] = React.useState(false)
   // Schedules made here run on this computer's clock
   const timezone = React.useMemo(() => localTimeZone() ?? undefined, [])
@@ -87,6 +116,7 @@ function ScheduleTaskForm({ draft, onClose, workspaceId, project }: Omit<Schedul
         cron: repeat === 'once' ? '' : cron.trim(),
         timezone,
         ...(runAt ? { runAt } : {}),
+        ...(project ? {} : { permissionMode: access }),
       })
       toast.success(t('scheduleCommand.created'), {
         action: {
@@ -142,26 +172,12 @@ function ScheduleTaskForm({ draft, onClose, workspaceId, project }: Omit<Schedul
           </p>
         )}
 
-        <div>
-          <div className="mb-1.5 text-label font-medium text-foreground">{t('projectSchedules.scheduleLabel')}</div>
-          <div className="flex h-control w-fit items-center gap-0.5 rounded-md bg-fill-hover p-0.5" role="radiogroup" aria-label={t('projectSchedules.scheduleLabel')}>
-            {(['repeat', 'once'] as const).map(kind => (
-              <button
-                key={kind}
-                type="button"
-                role="radio"
-                aria-checked={repeat === kind}
-                onClick={() => setRepeat(kind)}
-                className={cn(
-                  'inline-flex h-control-sm items-center rounded-sm px-2.5 text-label-sm font-medium',
-                  repeat === kind ? 'bg-floating text-foreground shadow-elev-1' : 'text-secondary hover:text-foreground',
-                )}
-              >
-                {kind === 'repeat' ? t('projectSchedules.repeats') : t('projectSchedules.once')}
-              </button>
-            ))}
-          </div>
-        </div>
+        <Choice
+          label={t('projectSchedules.scheduleLabel')}
+          value={repeat}
+          options={[{ value: 'repeat', label: t('projectSchedules.repeats') }, { value: 'once', label: t('projectSchedules.once') }]}
+          onChange={setRepeat}
+        />
 
         {repeat === 'repeat' ? (
           <CronBuilder value={cron} onChange={setCron} timezone={timezone} />
@@ -171,6 +187,23 @@ function ScheduleTaskForm({ draft, onClose, workspaceId, project }: Omit<Schedul
             <Input type="datetime-local" value={onceAt} onChange={(e) => setOnceAt(e.target.value)} className="w-64" data-testid="schedule-once-at" />
             <div className="mt-1 text-label-sm text-tertiary">{t('projectSchedules.onceHint')}</div>
           </label>
+        )}
+
+        {/* A project's run is a thread, which has the project's own permission */}
+        {!project && (
+          <div>
+            {mayUseAuto && (
+              <Choice
+                label={t('automations.labelAccessLevel')}
+                value={access}
+                options={[{ value: 'safe', label: t('mode.safe') }, { value: 'guarded', label: t('mode.guarded') }]}
+                onChange={setAccess}
+              />
+            )}
+            <div className="mt-1 text-label-sm text-tertiary" data-testid="schedule-access-note">
+              {access === 'guarded' ? t('scheduleCommand.accessAuto') : t('scheduleCommand.accessPlan')}
+            </div>
+          </div>
         )}
         </DialogBody>
 

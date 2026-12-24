@@ -333,6 +333,8 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
         // THR-20: how each run goes and a GitHub event trigger belong to a project's task.
         ...(project && input.runMode ? { runMode: input.runMode } : {}),
         ...(project && input.githubTrigger ? { githubTrigger: input.githubTrigger } : {}),
+        // A project's run is a thread, which has the project's own permission.
+        ...(!project && input.permissionMode !== undefined ? { permissionMode: input.permissionMode } : {}),
       }, generateShortId(), Date.now())
       scheduled.push(matcher as unknown as Record<string, unknown>)
       await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8')

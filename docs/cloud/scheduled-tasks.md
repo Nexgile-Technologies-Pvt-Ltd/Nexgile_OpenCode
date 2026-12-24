@@ -13,6 +13,14 @@ only the owner is offered `/schedule` in a chat, which opens the form for a new 
 `/schedule` shows the workstream's tasks, to everybody. An **editor** can press **Run now**. A **viewer** reads the tasks,
 their next run and their history.
 
+## What a run may do
+
+A workstream's task runs as a thread, with the workstream's permission. A task made with `/schedule` in a chat outside a
+workstream runs as a chat of its own, and the form asks for its **Access Level**: **Plan** (at first) reads and reports and
+changes nothing, **Auto** edits files and runs commands, and a reviewer model checks what it does and blocks unsafe
+actions. No other mode can be picked, because nobody is there to answer a question. Where the workspace does not offer Auto, the
+form says that runs are in Plan. The task's page in **Toolkit > Automations** shows the level.
+
 ## The workspace's time zone
 
 Every cloud workspace has a time zone, an IANA name such as `Europe/Berlin` or `Asia/Kolkata`. PLT-07 keeps it in

@@ -2392,6 +2392,7 @@ export function FreeFormInput({
               onClose={() => setScheduleDraft(null)}
               workspaceId={workspaceId}
               project={scheduleProject}
+              mayUseAuto={enabledModes.includes('guarded')}
             />
           )}
 

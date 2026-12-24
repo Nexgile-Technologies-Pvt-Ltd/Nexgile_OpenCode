@@ -18,7 +18,8 @@ happens in the cloud: it goes on while your tab is closed.
 - **On the Tasks board.** A task on the board runs when you start it, and shows its runs.
 - **On a schedule.** Ask for it ("every weekday at 9, check the open issues and summarise them"), or use `/schedule`.
   Scheduled tasks run in the cloud with nobody connected, in the workspace's time zone, which starts as the time zone
-  of the browser that made the workspace.
+  of the browser that made the workspace. The form that `/schedule` opens in a plain chat asks for an **Access Level**: a
+  run in **Plan** only reads and reports, a run in **Auto** changes files.
 
 ## Following the work
 

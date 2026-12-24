@@ -72,6 +72,13 @@ describe('automations:createSchedule from /schedule (COW-02)', () => {
     ])
   })
 
+  it('keeps what a workspace task may do, and refuses full access', async () => {
+    await harness()({ workspaceId: WORKSPACE_ID, prompt: 'update the dependencies', cron: '0 2 * * *', permissionMode: 'guarded' })
+    expect(scheduled()[0]).toMatchObject({ permissionMode: 'guarded' })
+    await expect(harness()({ workspaceId: WORKSPACE_ID, prompt: 'x', cron: '0 2 * * *', permissionMode: 'allow-all' })).rejects.toThrow('Plan or in Auto')
+    expect(scheduled()).toHaveLength(1)
+  })
+
   it('binds the task to the project when one is given', async () => {
     const project = createProject(root, { name: 'Release' })
     await harness()({ workspaceId: WORKSPACE_ID, projectId: project.id, name: 'Digest', prompt: 'x', cron: '0 9 * * *' })

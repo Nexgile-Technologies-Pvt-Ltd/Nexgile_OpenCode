@@ -4679,6 +4679,8 @@
   "rtkUpdate.stillOutdated": "Still rtk {{version}}. Restart the terminal or check which rtk is first on your PATH.",
   "rtkUpdate.title": "Update rtk",
   "rtkUpdate.updated": "rtk {{version}} found. Token Optimization is back on.",
+  "scheduleCommand.accessAuto": "Each run edits files and runs commands with nobody there to ask. A reviewer checks what it does and blocks unsafe actions.",
+  "scheduleCommand.accessPlan": "Each run is in Plan: it reads and reports, and changes nothing.",
   "scheduleCommand.created": "Scheduled task created",
   "scheduleCommand.defaultSchedule": "No schedule was read after /schedule, so it starts on every weekday at 09:00. Change it below.",
   "scheduleCommand.title": "New scheduled task",

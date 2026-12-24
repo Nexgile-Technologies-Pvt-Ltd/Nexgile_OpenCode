@@ -28,6 +28,8 @@ export interface ProjectScheduleInput {
   runMode?: 'inside_thread' | 'new_thread';
   /** THR-20: a GitHub event that also starts a run; null removes it on an edit, absent keeps it. */
   githubTrigger?: GitHubTrigger | null;
+  /** What a workspace task's runs may do: Plan (`safe`, the default) reads and reports, Auto (`guarded`) changes files. */
+  permissionMode?: 'safe' | 'guarded';
 }
 
 /** A scheduled task's name: longer ones are cut, and the forms take no more. */
@@ -80,6 +82,8 @@ export function validateScheduleInput(input: ScheduleInput, now?: number): void 
   }
   if (input.runMode !== undefined && input.runMode !== 'inside_thread' && input.runMode !== 'new_thread') throw new Error('Each run continues one thread or starts a new thread');
   if (input.githubTrigger) parseGitHubTrigger(input.githubTrigger);
+  // Nobody is there to answer a question, so a run is never in a mode that asks, nor in one without any check
+  if (input.permissionMode !== undefined && input.permissionMode !== 'safe' && input.permissionMode !== 'guarded') throw new Error('A scheduled task runs in Plan or in Auto');
   if (input.runAt !== undefined && input.runAt !== '') {
     if (typeof input.runAt !== 'string') throw new Error('Invalid date and time');
     parseRunAt(input.runAt, now);
@@ -154,6 +158,7 @@ export function buildScheduleMatcher(input: ScheduleInput, id: string, now?: num
     ...(input.projectId ? { projectId: input.projectId } : {}),
     ...(input.runMode === 'inside_thread' ? { runMode: 'inside_thread' as const } : {}),
     ...(input.githubTrigger ? { githubTrigger: parseGitHubTrigger(input.githubTrigger), githubTriggerSince: new Date(now ?? Date.now()).toISOString() } : {}),
+    ...(input.permissionMode === 'guarded' ? { permissionMode: 'guarded' as const } : {}),
     actions: [action],
   };
 }
