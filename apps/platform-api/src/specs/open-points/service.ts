@@ -702,7 +702,7 @@ export async function decidePoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceR
       requireDue(dueOn, env.now())
       const reliedOnBy = body.reliedOnBy === undefined ? before.reliedOnBy : body.reliedOnBy && body.reliedOnBy !== before.reliedOnBy ? await enforceText(tx, body.reliedOnBy, L.reliedOnByChars) : body.reliedOnBy
       if (before.reliedOnBy && before.reliedOnBy !== reliedOnBy) lines.push({ event: 'edited', body: before.reliedOnBy })
-      const decided = before.kind === 'oddity' ? await decideOddity(tx, env, actor, { ...before, reliedOnBy }, body, reason!, now) : await decideRule(tx, env, actor, before, body, reason!, now)
+      const decided = await (before.kind === 'oddity' ? decideOddity : decideRule)(tx, env, actor, { ...before, reliedOnBy }, body, reason!, now)
       lines.push(...decided.map((line) => (line.event === body.outcome ? { ...line, dueOn } : line)))
       await tx.named('specs.open_points.rule_decided')`
         update open_points set relied_on_by = ${reliedOnBy}, due_on = ${dueOn}::date, ${nextUpdate(tx, now)} where org_id = ${tx.orgId} and id = ${before.id}`

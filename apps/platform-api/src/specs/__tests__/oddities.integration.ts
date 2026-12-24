@@ -382,6 +382,14 @@ describe('the decision', () => {
     expect((await ok(decide(P.editor, p, other, { outcome: 'keep', reason: 'So' }))).dueOn).toBeNull()
   })
 
+  test('a rule that is to be fixed: its bug says too that somebody relies on it, as the decision says it, and never who', async () => {
+    const { point } = await aRulePoint(p, 'src/billing/relied.ts')
+    const done = await ok(decide(P.editor, p, point, { outcome: 'fix', rule: point.rule!.text, right: 'Amounts are rounded to the nearest cent', reason: 'The law', reliedOnBy: SECRET.who }))
+    const [bug] = (await w.t.admin`select description from test_bugs where id = ${done.fix!.bug!.id}`) as Array<{ description: string }>
+    expect(bug!.description).toContain(`**Somebody relies on how it is today.** [${point.key}](`)
+    expect(bug!.description).not.toContain('wombat')
+  })
+
   test('to be fixed: a bug that names the file and never who relies on it; done once the bug is resolved', async () => {
     const point = await added(p, { title: 'Totals `floor` *down*', note: 'Cents are lost', reliedOnBy: SECRET.who, code: [{ path: 'src/billing/rounding.ts', lineFrom: 1 }, { path: 'src/other.ts' }] })
     const done = await ok(decide(P.editor, p, point, { outcome: 'fix', right: 'Totals are rounded to the nearest cent', reason: 'The law', dueOn: day(30) }))

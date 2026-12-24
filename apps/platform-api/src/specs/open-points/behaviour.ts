@@ -178,13 +178,18 @@ export async function projectAddress(tx: OrgTx, projectId: string): Promise<stri
 
 export const cutBug = (title: string, lines: readonly string[]): BugText => ({ title: cut(title.replace(/\s+/g, ' '), TEST_BUG_LIMITS.titleChars).trim(), description: cut(lines.join('\n'), TEST_BUG_LIMITS.descriptionChars) })
 
-export async function bugText(tx: OrgTx, point: DecidedFix, rule: RuleWithCode): Promise<BugText> {
+/** What a bug says when somebody relies on how it is today: never who, a bug can go to a tracker outside. `link` leads to the point. */
+export const reliedLines = (reliedOnBy: string | null, link: string): string[] => (reliedOnBy ? ['', `**Somebody relies on how it is today.** ${link} says who: tell them before it changes.`] : [])
+
+export async function bugText(tx: OrgTx, point: DecidedFix & Pick<OpenPointRow, 'reliedOnBy'>, rule: RuleWithCode): Promise<BugText> {
   const base = await projectAddress(tx, point.projectId)
   const document = (await pointDocuments(tx, [rule.documentId])).get(rule.documentId)
   const key = openPointKey(point.number)
   const feature = document?.name ? `[${plain(document.title)}](${base}/features/${encodeURIComponent(document.name)})` : plain(document?.title ?? '')
+  const link = `[${key}](${base}/open-points/${key})`
   const parts = [
-    `Decided in [${key}](${base}/open-points/${key}): a rule of the feature ${feature} is not as it should be.`,
+    `Decided in ${link}: a rule of the feature ${feature} is not as it should be.`,
+    ...reliedLines(point.reliedOnBy, link),
     '',
     '## What the product does today',
     '',

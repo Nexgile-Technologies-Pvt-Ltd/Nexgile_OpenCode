@@ -33,7 +33,7 @@ import { checkCodeSources, codeRepositories, type CodeCheckEnv, type CodeRefusal
 import { storedLines } from '../rule-evidence/rows.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
-import { bugOfFix, cutBug, plain, placeLine, projectAddress, ruleWithCode, type BugText, type DecidedFix, type RuleDecisionBody, type RuleDecisionsEnv } from './behaviour.ts'
+import { bugOfFix, cutBug, plain, placeLine, projectAddress, reliedLines, ruleWithCode, type BugText, type DecidedFix, type RuleDecisionBody, type RuleDecisionsEnv } from './behaviour.ts'
 import { linesNamed, placeJson, placesOfPoints, testsOfPoints, type OddityPlace } from './oddity-rows.ts'
 import { insertEvent, type NewEvent, type OpenPointRow } from './store.ts'
 
@@ -161,14 +161,14 @@ export async function decideOddity(tx: OrgTx, env: RuleDecisionsEnv, actor: Spec
   return lines
 }
 
-/** The bug of an oddity. It says that somebody relies on it, never who: a bug can go to a tracker outside. */
+/** The bug of an oddity. */
 export async function oddityBugText(tx: OrgTx, point: DecidedFix & Pick<OpenPointRow, 'id' | 'title' | 'note' | 'reliedOnBy'>): Promise<BugText> {
   const key = openPointKey(point.number)
   const link = `[${key}](${await projectAddress(tx, point.projectId)}/open-points/${key})`
   const places = ((await placesOfPoints(tx, [point.id])).get(point.id) ?? []).map((p) => placeLine(placeJson(p)))
   return cutBug(`${key} should be: ${point.decision ?? ''}`, [
     `Decided in ${link}: this looks wrong and is to be fixed.`,
-    ...(point.reliedOnBy ? ['', `**Somebody relies on how it is today.** ${link} says who: tell them before it changes.`] : []),
+    ...reliedLines(point.reliedOnBy, link),
     '',
     '## What the product does today',
     '',
