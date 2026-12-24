@@ -302,6 +302,15 @@ test('Replace sign-in: a wrong token changes nothing, and a new one takes its pl
   await expect(repositoriesOf(page, own.workspace)).toHaveCount(3)
   await expectNoSeriousViolations(page)
   await page.screenshot({ path: test.info().outputPath('bitbucket-ends-soon.png'), fullPage: true })
+
+  // one that reads a single project takes the repository of the other away, and says so
+  await mine.locator('[data-replace-sign-in]').click()
+  await field(page, 'token').fill(await own.token({ kind: 'project', target: `${own.workspace}/SHOP` }))
+  await field(page, 'ends').fill(dayIn(90))
+  await save(page).click()
+  await expect(form).toHaveCount(0)
+  await expect(saved(page)).toHaveText(`${words('replaced_other', { account: own.workspace, number: 2 })} ${en('web.settings.git.lost_one', { number: 1 })}`)
+  await expect(repositoriesOf(page, own.workspace)).toHaveCount(2)
 })
 
 test('Webhook: what works says that it is missing; a secret is made and shown once; its events are taken, others are not; a new one replaces it', async ({ page, org, context, browserName }) => {

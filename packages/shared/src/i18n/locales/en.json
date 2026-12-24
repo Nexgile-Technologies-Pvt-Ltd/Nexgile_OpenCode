@@ -32569,6 +32569,8 @@
   "web.settings.git.host.problem.tooManyRequests": "The server asked Nexgile to wait. Try again in a few minutes.",
   "web.settings.git.host.problem.unreachable": "The server did not answer. Try again in a few minutes.",
   "web.settings.git.installAnother": "Install on another account",
+  "web.settings.git.lost_one": "{{number}} repository that was here before left the list, because the new sign-in cannot read it. Its workspaces stop, and specs can no longer read its code.",
+  "web.settings.git.lost_other": "{{number}} repositories that were here before left the list, because the new sign-in cannot read them. Their workspaces stop, and specs can no longer read their code.",
   "web.settings.git.noRepositories": "No repositories are available from this account yet.",
   "web.settings.git.noRepositoriesHint": "Choose repositories on GitHub, then refresh the list.",
   "web.settings.git.personAccess.help": "When off, the Specs agent can read every connected repository. When on, chats, agent jobs and test runs can read public GitHub repositories and private ones the person’s linked GitHub account can access. GitLab and other hosts are excluded. Answers list any skipped repositories. GitHub is asked again at most every 10 minutes.",

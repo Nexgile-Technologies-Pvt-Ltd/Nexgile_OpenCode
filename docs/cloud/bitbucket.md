@@ -210,6 +210,9 @@ Nexgile knows the day that you entered. The Owners and Admins in Nexgile get a m
 the token no longer works. To replace it, make a new token in Bitbucket and choose **Replace sign-in** under **Settings**,
 **Git** in Nexgile. The old one stays in use until the new one works. Then revoke the old one in Bitbucket.
 
+Give the new token the same reach as the old one. The repositories that it cannot read leave the list, and Nexgile says how
+many: their workspaces stop, and specs can no longer read their code. They come back with a token that reads them.
+
 ## What Nexgile keeps, and for how long
 
 - **The token.** Encrypted with a key of your organisation. The app never shows it again; the service uses it only to sign in.

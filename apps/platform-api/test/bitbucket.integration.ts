@@ -290,6 +290,25 @@ describe('a new token', () => {
     ])
   })
 
+  test('one that reads less says how many repositories left the list and stops their workspaces; one that reads as much says nothing', async () => {
+    const s = await setup()
+    s.contoso.repository('tools')
+    const made = await create(s, { baseUrl: WORKSPACE })
+    const id = made.body.installation.id as string
+    expect(made.body).not.toHaveProperty('repositoriesRemoved')
+    const all = names(made.body.repositories)
+    expect(all).toContain('contoso/tools')
+    const less = await rotate(s, id, { token: newToken(s.fake, WRITES, { kind: 'project', target: 'contoso/SHOP' }) })
+    expect([less.status, names(less.body.repositories), less.body.repositoriesRemoved]).toEqual([200, ['contoso/web'], all.length - 1])
+    const again = await rotate(s, id, { token: s.token })
+    expect(names(again.body.repositories)).toEqual(all)
+    expect(again.body).not.toHaveProperty('repositoriesRemoved')
+    expect((await audits(s, 'git.connection.token_rotated')).map((a) => a.details.repositories_removed)).toEqual([all.length - 1, undefined])
+    // the workspaces that use one of them are told, as after a sync
+    const jobs = await w.t.admin<Array<{ payload: Record<string, unknown> }>>`select payload from jobs where kind = 'git.repositories.removed' and org_id = ${s.org.id}`
+    expect(jobs.map((j) => j.payload)).toEqual([{ installation_id: id, reason: 'sync', removed_at: expect.any(String) }])
+  })
+
   test('what belongs to another host is refused: a user name, a sign-in, clone addresses, a signing key', async () => {
     const s = await setup()
     const id = (await create(s)).body.installation.id as string

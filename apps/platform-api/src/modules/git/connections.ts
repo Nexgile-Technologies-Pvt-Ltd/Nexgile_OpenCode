@@ -167,6 +167,8 @@ export interface ConnectionResult {
   installationId: string
   repositoryIds: string[]
   warnings: ConnectionWarning[]
+  /** A new token: how many repositories of the old one it cannot read, which left the list. */
+  repositoriesRemoved?: number
   /** The host has more to say about these repositories than a request waits for: its sync goes on with it. */
   unfinished?: boolean
 }
@@ -508,7 +510,7 @@ async function storeConnection(
         ...(checked.signIn ? { signIn: checked.signIn } : {}),
         ...(relay ? { relay } : {}),
       })
-      const ids = await storeRepositories(tx, installationId, provider, checked, base, at, warnings)
+      const { ids } = await storeRepositories(tx, installationId, provider, checked, base, at, warnings)
       await deps.auditSink.record(
         {
           action: 'git.connection.created',
@@ -549,15 +551,15 @@ async function storePushRights(tx: OrgTx, installationId: string, provider: Toke
 }
 
 /** Upserts the checked repositories of a connection; a host that lists them itself also marks the ones no longer listed removed. */
-async function storeRepositories(tx: OrgTx, installationId: string, provider: TokenProvider, checked: Checked, base: NormalisedBase, at: Date, warnings: Set<ConnectionWarning>, opts: { removeMissing?: boolean } = {}): Promise<string[]> {
+async function storeRepositories(tx: OrgTx, installationId: string, provider: TokenProvider, checked: Checked, base: NormalisedBase, at: Date, warnings: Set<ConnectionWarning>, opts: { removeMissing?: boolean } = {}): Promise<{ ids: string[]; removed: number }> {
   if (checked.relayed) {
     const { relayed } = checked
     if (relayed.limitReached) warnings.add('project_limit_reached')
     const repos = relayed.repositories.map((r) => relayedRepo(r, relayed, installationId))
     const { ids } = await upsertRepositories(tx, installationId, provider, repos, at)
     await storePushRights(tx, installationId, provider, repos)
-    if (opts.removeMissing) await removeMissingRepositories(tx, installationId, repos.map((r) => r.externalId), at)
-    return ids
+    const removed = opts.removeMissing ? await removeMissingRepositories(tx, installationId, repos.map((r) => r.externalId), at) : []
+    return { ids, removed: removed.length }
   }
   if (provider === 'gitlab') {
     const list = checked.gitlabProjects!
@@ -569,8 +571,8 @@ async function storeRepositories(tx: OrgTx, installationId: string, provider: To
       else warnings.add('clone_url_skipped')
     }
     const { ids } = await upsertRepositories(tx, installationId, 'gitlab', repos, at)
-    if (opts.removeMissing) await removeMissingRepositories(tx, installationId, repos.map((r) => r.externalId), at)
-    return ids
+    const removed = opts.removeMissing ? await removeMissingRepositories(tx, installationId, repos.map((r) => r.externalId), at) : []
+    return { ids, removed: removed.length }
   }
   if (provider === 'azure_devops') {
     const { repositories, limitReached } = checked.azure!
@@ -580,8 +582,8 @@ async function storeRepositories(tx: OrgTx, installationId: string, provider: To
     // the list shows the newest push first and then the newest id; Azure DevOps tells no push, so the first name gets the last id
     const { ids } = await upsertRepositories(tx, installationId, 'azure_devops', [...repos].reverse(), at)
     await storePushRights(tx, installationId, 'azure_devops', repos)
-    if (opts.removeMissing) await removeMissingRepositories(tx, installationId, repos.map((r) => r.externalId), at)
-    return ids
+    const removed = opts.removeMissing ? await removeMissingRepositories(tx, installationId, repos.map((r) => r.externalId), at) : []
+    return { ids, removed: removed.length }
   }
   if (provider === 'bitbucket') {
     const { repositories, limitReached } = checked.bitbucket!
@@ -592,15 +594,15 @@ async function storeRepositories(tx: OrgTx, installationId: string, provider: To
     let free = known ? BITBUCKET_REPOSITORIES_MAX - known.size : 0
     const repos = known ? listed.filter((r) => known.has(r.externalId.split('@')[0]!) || free-- > 0) : listed
     const { ids } = await upsertRepositories(tx, installationId, 'bitbucket', repos, at)
-    if (opts.removeMissing && !limitReached) await removeMissingRepositories(tx, installationId, repos.map((r) => r.externalId), at)
-    return ids
+    const removed = opts.removeMissing && !limitReached ? await removeMissingRepositories(tx, installationId, repos.map((r) => r.externalId), at) : []
+    return { ids, removed: removed.length }
   }
   const repos = checked.generic!.map((g) => genericRepo(g.cloneUrl, g.path, g.probe, installationId, base))
   const { ids } = await upsertRepositories(tx, installationId, 'generic', repos, at)
   for (const r of repos) {
     await tx.named('git_tokens.repository_push')`update repositories set can_push = ${r.canPush} where installation_id = ${installationId} and provider = 'generic' and external_id = ${r.externalId}`
   }
-  return ids
+  return { ids, removed: 0 }
 }
 
 /** A token connection of `tx`'s organisation (404 for GitHub installations and removed ones). */
@@ -613,7 +615,7 @@ export async function connectionOf(tx: OrgTx, installationId: string, opts: { lo
 }
 
 /** A new token in place of the old one, validated first: a refused one answers 400 and the old token stays. */
-export async function rotateToken(deps: GitTokenDeps, caller: Caller, installationId: string, body: { token?: string | undefined; username?: string | undefined; expiresAt?: string | null | undefined; signIn?: AzureDevOpsSignIn | undefined; relay?: { connectionId: string; source: string } | undefined }): Promise<ConnectionResult> {
+export async function rotateToken(deps: GitTokenDeps, caller: Caller, installationId: string, body: { token?: string | undefined; username?: string | undefined; expiresAt?: string | null | undefined; signIn?: AzureDevOpsSignIn | undefined; relay?: { connectionId: string; source: string } | undefined }, opts: { onRemoved?(tx: OrgTx, removedAt: Date): Promise<void> } = {}): Promise<ConnectionResult> {
   const { installation, credential, cloneUrls, known, atBitbucket } = await deps.db.withOrg(
     caller.orgId,
     async (tx) => {
@@ -658,7 +660,7 @@ export async function rotateToken(deps: GitTokenDeps, caller: Caller, installati
   const at = new Date(deps.now())
   const warnings = new Set<ConnectionWarning>()
   if (!checked.canPush) warnings.add('cannot_push')
-  const repositoryIds = await deps.db.withOrg(
+  const stored = await deps.db.withOrg(
     caller.orgId,
     async (tx) => {
       await connectionOf(tx, installationId, { lock: true })
@@ -668,7 +670,9 @@ export async function rotateToken(deps: GitTokenDeps, caller: Caller, installati
         await setRelay(tx, installationId, body.relay)
       }
       await replaceToken(tx, installationId, { tokenEncrypted: await encryptToken(tx, deps.encryptForOrg, installationId, checked.secretText), username: checked.username, scopes: checked.scopes, canPush: checked.canPush, tokenExpiresAt: checked.tokenExpiresAt, validatedAt: at, ...(checked.signIn ? { signIn: checked.signIn } : {}) })
-      const ids = await storeRepositories(tx, installationId, provider, checked, base, at, warnings, { removeMissing: listsItself(provider) || checked.relayed !== undefined })
+      const done = await storeRepositories(tx, installationId, provider, checked, base, at, warnings, { removeMissing: listsItself(provider) || checked.relayed !== undefined })
+      // what a sync does with them: a workspace of one is stopped
+      if (done.removed > 0) await opts.onRemoved?.(tx, at)
       await deps.auditSink.record(
         {
           action: 'git.connection.token_rotated',
@@ -676,17 +680,17 @@ export async function rotateToken(deps: GitTokenDeps, caller: Caller, installati
           actor: { type: 'user', id: caller.userId },
           target: { type: 'git_installation', id: installationId },
           outcome: 'success',
-          details: { provider, host: credential.host, scopes: checked.scopes, expires_at: checked.tokenExpiresAt ? checked.tokenExpiresAt.toISOString() : null, ...(checked.signIn ? { sign_in: checked.signIn.signIn } : {}) },
+          details: { provider, host: credential.host, scopes: checked.scopes, expires_at: checked.tokenExpiresAt ? checked.tokenExpiresAt.toISOString() : null, ...(checked.signIn ? { sign_in: checked.signIn.signIn } : {}), ...(done.removed > 0 ? { repositories_removed: done.removed } : {}) },
           ip: caller.ip,
           requestId: caller.requestId,
         },
         tx,
       )
-      return ids
+      return done
     },
     { name: 'git_tokens.rotate' },
   )
-  return { installationId, repositoryIds, warnings: [...warnings], unfinished: Boolean(checked.bitbucket?.branchesLeft) }
+  return { installationId, repositoryIds: stored.ids, repositoriesRemoved: stored.removed, warnings: [...warnings], unfinished: Boolean(checked.bitbucket?.branchesLeft) }
 }
 
 const notGeneric = (provider: string) =>
@@ -737,7 +741,7 @@ export async function addRepositories(deps: GitTokenDeps, caller: Caller, instal
       const checked = { generic: probes } as Checked
       const before = new Set((await tx.named('git_tokens.live_ids')<{ id: string }>`select id from repositories where installation_id = ${installationId} and removed_at is null`).map((r) => r.id))
       // one that the connection has already is read again, and is no new one
-      const repositoryIds = (await storeRepositories(tx, installationId, 'generic', checked, base, at, warnings)).filter((id) => !before.has(id))
+      const repositoryIds = (await storeRepositories(tx, installationId, 'generic', checked, base, at, warnings)).ids.filter((id) => !before.has(id))
       await deps.auditSink.record(
         { action: 'git.connection.repositories_changed', orgId: tx.orgId, actor: { type: 'user', id: caller.userId }, target: { type: 'git_installation', id: installationId }, outcome: 'success', details: { added: repositoryIds.length, removed: 0 }, ip: caller.ip, requestId: caller.requestId },
         tx,
@@ -826,7 +830,7 @@ export async function syncConnection(
     orgId,
     async (tx) => {
       const before = new Set((await tx.named('git_tokens.live_ids')<{ id: string }>`select id from repositories where installation_id = ${installationId} and removed_at is null`).map((r) => r.id))
-      const ids = await storeRepositories(tx, installationId, provider, checked, base, at, new Set(), { removeMissing: listsItself(provider) || checked.relayed !== undefined })
+      const { ids } = await storeRepositories(tx, installationId, provider, checked, base, at, new Set(), { removeMissing: listsItself(provider) || checked.relayed !== undefined })
       // somebody gave it the right to push, or took it, since the last check
       const canPush = pushRightRead(checked)
       if (canPush !== undefined && canPush !== read.credential.canPush) await storePushRight(tx, installationId, canPush, read.credential.rotatedAt)

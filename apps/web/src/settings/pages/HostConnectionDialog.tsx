@@ -24,6 +24,8 @@ import { relayAdvice, type HostRefusal } from './host-connection-model'
 export interface HostConnected {
   installation: GitInstallation
   repositories: number
+  /** Those that the credential before could read and this one cannot. */
+  lost?: number
   warnings: readonly string[]
 }
 
@@ -62,7 +64,7 @@ export function HostConnectionDialog<F extends Record<K, string>, K extends stri
       const answer = replacing
         ? await platform.call('git.connections.rotate', { params: { orgId: org.orgId, installationId: replacing.id }, body: body.rotate(typed) })
         : await platform.call('git.connections.create', { params: { orgId: org.orgId }, body: body.create(typed) }, { idempotencyKey: createIdempotencyKey() })
-      onSaved({ installation: answer.installation, repositories: answer.repositories.length, warnings: answer.warnings })
+      onSaved({ installation: answer.installation, repositories: answer.repositories.length, lost: answer.repositoriesRemoved, warnings: answer.warnings })
     },
     describe(error, typed) {
       const found = relayAdvice(form.describe(error, typed), flagsStore.isSetOn(org.orgId, 'cloud.git_relay'))

@@ -357,7 +357,9 @@ server's answer per repository.
 `PUT …/git/connections/:installationId/token` validates the new token exactly as on create, then replaces the old
 one in one transaction and sets `rotated_at`. A new token that fails validation answers 400 and the old one stays in
 use; a GitLab token of another project or group than the connection's is refused (`the new token reaches another
-project than this connection's`). A generic connection keeps its user name unless `username` is given.
+project than this connection's`). A generic connection keeps its user name unless `username` is given. Where a new
+token reads less than the old one, the repositories it cannot read leave the list, and the answer says how many in
+`repositoriesRemoved`.
 
 Detaching (`git.installations.detach`) deletes the credential with the connection, and so does deleting the
 organisation. Revoke the token on the host as well: Nexgile no longer has it, but the host still accepts it until it

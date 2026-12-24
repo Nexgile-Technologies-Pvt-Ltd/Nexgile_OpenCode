@@ -94,7 +94,7 @@ export function gitConnectionHandlers(deps: AppDeps): {
         if (!installation || !credential) throw new ApiError('not_found')
         const context = await repositoryContext(tx, deps.git.github.webUrl, deps.now())
         const repositories = (await repositoriesByIds(tx, result.repositoryIds)).filter((r) => !r.removedAt).sort((a, b) => (a.fullName < b.fullName ? -1 : a.fullName > b.fullName ? 1 : 0))
-        return { installation: installationJson(installation, credential, deps.now()), repositories: repositories.map((r) => repositoryJson(r, context)), warnings: result.warnings }
+        return { installation: installationJson(installation, credential, deps.now()), repositories: repositories.map((r) => repositoryJson(r, context)), warnings: result.warnings, ...(result.repositoriesRemoved ? { repositoriesRemoved: result.repositoriesRemoved } : {}) }
       },
       { name: 'git_tokens.answer' },
     )
@@ -162,7 +162,9 @@ export function gitConnectionHandlers(deps: AppDeps): {
       async handle(ctx, { params, body }) {
         const caller = callerOf(ctx, params.orgId)
         await quota('git.connections.rotate', params.orgId, TOKEN_ROTATIONS_PER_ORG_HOUR)
-        const result = await rotateToken(deps.gitTokens, caller, params.installationId, body)
+        const result = await rotateToken(deps.gitTokens, caller, params.installationId, body, {
+          onRemoved: (tx, removedAt) => enqueueRepositoriesRemoved(deps.git, tx, params.installationId, removedAt, 'sync'),
+        })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return answer(params.orgId, result)
       },

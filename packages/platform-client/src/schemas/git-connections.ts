@@ -209,6 +209,8 @@ export const ConnectionAnswer = z.strictObject({
   installation: GitInstallation,
   repositories: z.array(Repository).max(2000),
   warnings: z.array(z.enum(GIT_CONNECTION_WARNINGS)).max(10),
+  /** A new token cannot read this many repositories that the old one could: they left the list. */
+  repositoriesRemoved: z.number().int().min(1).optional(),
 })
 
 /** RPO-9: the relays of the organisation with the Git servers that their files name, for choosing one to connect. */

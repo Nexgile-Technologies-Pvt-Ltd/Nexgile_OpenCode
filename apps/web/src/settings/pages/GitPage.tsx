@@ -186,6 +186,7 @@ export default function GitPage() {
         <Notice tone="info">
           <span data-host-saved={saved.installation.accountLogin}>
             {t(HOSTS[saved.host].words[saved.replaced ? 'replaced' : 'connected'], { account: saved.installation.accountLogin, count: saved.repositories, number: formatNumber(saved.repositories) })}
+            {saved.lost !== undefined && <> {t('web.settings.git.lost', { count: saved.lost, number: formatNumber(saved.lost) })}</>}
             {saved.warnings.includes('project_limit_reached') && <> {t(HOSTS[saved.host].words.limitReached, { number: formatNumber(saved.repositories) })}</>}
             {saved.warnings.includes('cannot_push') && <> {t(HOSTS[saved.host].words.cannotPush)}</>}
           </span>

@@ -879,8 +879,8 @@ export const AUDIT_ACTIONS = {
   },
   'git.connection.token_rotated': {
     targetType: 'git_installation',
-    details: z.strictObject({ provider: TokenGitProvider, host: GitHost, scopes: z.array(GitScope).max(50), expires_at: z.iso.datetime({ offset: true }).nullable(), sign_in: GitSignInKind.optional() }),
-    description: "An admin replaced a connection's token with a new one that was validated first (PLT-06).",
+    details: z.strictObject({ provider: TokenGitProvider, host: GitHost, scopes: z.array(GitScope).max(50), expires_at: z.iso.datetime({ offset: true }).nullable(), sign_in: GitSignInKind.optional(), repositories_removed: Count.optional() }),
+    description: "An admin replaced a connection's token with a new one that was validated first (PLT-06). `repositories_removed` counts those that the new one cannot read.",
     sample: { provider: 'gitlab', host: 'gitlab.com', scopes: ['read_api', 'read_repository'], expires_at: null },
   },
   'git.connection.validation_failed': {
