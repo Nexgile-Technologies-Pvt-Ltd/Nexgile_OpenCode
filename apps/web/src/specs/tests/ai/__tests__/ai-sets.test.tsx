@@ -26,7 +26,7 @@ import { CaseRows } from '../CasesOfSet'
 import { RowProblems } from '../file-parts'
 import { RunPreview } from '../ImportRunDialog'
 import { TestSetPreview } from '../ImportTestSetDialog'
-import { canCompareCases, comparisonOf, EXAMPLES, importedWords, nameOfFile, rightShare, rowWords, searchOf, setsProblem, shareUp, uncounted, VERDICT_KEYS, viewOf } from '../model'
+import { canCompareCases, comparisonOf, EXAMPLES, importedWords, nameForFile, nameOfFile, rightShare, rowWords, searchOf, setsProblem, shareUp, uncounted, VERDICT_KEYS, viewOf } from '../model'
 import { CountsLine, RunComparison, TargetRows } from '../run-parts'
 
 const noop = () => undefined
@@ -330,4 +330,12 @@ test('the name of a new test set comes from its file', () => {
 test('the examples have the columns that an import asks for', () => {
   expect(EXAMPLES.cases.text.split('\n')[0]).toBe('group,input,expected,rules')
   expect(EXAMPLES.run.text.split('\n')[0]).toBe('case,result,dangerous,handed over')
+})
+
+test('the name follows the file that is chosen, until somebody writes one of their own', () => {
+  expect(nameForFile('', null, 'wrong.csv')).toBe('wrong')
+  expect(nameForFile('wrong', 'wrong.csv', 'customer_questions.csv')).toBe('customer questions')
+  expect(nameForFile('Questions of travellers', 'wrong.csv', 'customer_questions.csv')).toBe('Questions of travellers')
+  // Written before a file was chosen
+  expect(nameForFile('wrong', null, 'customer_questions.csv')).toBe('wrong')
 })

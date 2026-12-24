@@ -194,6 +194,10 @@ export const rowWords = ({ problem, column, max }: AiRowProblem): Words => ({ ke
 /** The name that a new test set gets from its file: `customer_questions v2.csv` is `customer questions v2`. */
 export const nameOfFile = (fileName: string): string => Array.from(fileName.replace(/\.[a-z0-9]{1,5}$/i, '').replace(/[_\s]+/g, ' ').trim()).slice(0, L.nameChars).join('')
 
+/** The name once another file is chosen: it follows the file until somebody wrote a name of their own. */
+export const nameForFile = (name: string, before: string | null, chosen: string): string =>
+  name.trim() === '' || (before !== null && name === nameOfFile(before)) ? nameOfFile(chosen) : name
+
 export const EXAMPLES = {
   cases: {
     fileName: 'test-set.csv',

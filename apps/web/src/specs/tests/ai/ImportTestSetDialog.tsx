@@ -12,7 +12,7 @@ import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { LABEL, TestsProblemNotice } from '../parts'
 import { FileField, HINT, RowProblems, useFileLook } from './file-parts'
-import { EXAMPLES, nameOfFile } from './model'
+import { EXAMPLES, nameForFile } from './model'
 
 const L = AI_TEST_LIMITS
 
@@ -85,7 +85,7 @@ export function ImportTestSetDialog({ orgId, projectId, client, set, name: wante
         sheet={seen?.sheet ?? null}
         onSheet={(sheet) => file && void look(file, { sheet })}
         onChoose={(picked) => {
-          if (name.trim() === '') setName(nameOfFile(picked.name))
+          setName(nameForFile(name, file?.name ?? null, picked.name))
           void choose(picked, {})
         }}
       />
