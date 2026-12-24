@@ -152,7 +152,16 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
           </>
         }
       >
-        {result.result === 'invited' && <InvitationLinkField acceptUrl={result.acceptUrl} />}
+        {result.result === 'invited' ? (
+          <InvitationLinkField acceptUrl={result.acceptUrl} />
+        ) : (
+          message.trim() !== '' && (
+            <div className="flex flex-col gap-1 text-label-sm" data-guest-message-unsent="">
+              <p>{t('specs.guests.invite.addedMessage')}</p>
+              <blockquote className="whitespace-pre-wrap break-words border-s-2 border-border ps-3">{message.trim()}</blockquote>
+            </div>
+          )
+        )}
       </SettingsDialog>
     )
   }

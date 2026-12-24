@@ -15105,6 +15105,7 @@
   "specs.guests.home.projects": "Projects you work in",
   "specs.guests.invite.action": "Invite a guest",
   "specs.guests.invite.added": "{{email}} is a guest already, so they need no new link. They get an email about it.",
+  "specs.guests.invite.addedMessage": "They did not get your message, because it belongs to an invitation. Send it to them another way, or write it as a comment on the document:",
   "specs.guests.invite.addedTitle": "They can see it now",
   "specs.guests.invite.allowedDomains": "Guests can come from {{domains}}.",
   "specs.guests.invite.another": "Invite another guest",

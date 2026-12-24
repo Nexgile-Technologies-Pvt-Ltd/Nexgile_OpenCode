@@ -316,9 +316,18 @@ test('a guest of two organisations finds each apart; a guest asked again sees th
   await fits320(page, page.locator('[data-guest-signing]'), page.locator('[data-guest-access]'))
   await expectNoSeriousViolations(page)
 
-  // another document of the same organisation: no new invitation, and it shows on the guest's page
-  const more = await clientOf(team).call('specs.guests.invite', { params: { orgId: team.orgId, projectId: target.project.id }, body: { email: guest.email, documentIds: [target.documents.design!], role: 'viewer' } })
-  expect(more.result).toBe('added')
+  // another document of the same organisation: no new invitation, so no message either, which the dialog says; and it
+  // shows on the guest's page
+  await openDocument(owner, team, target, 'design')
+  await owner.locator('[data-document-action="shares.share"]').click()
+  await dialogOf(owner, 'share-document').locator('[data-invite-guest]').click()
+  const asked = dialogOf(owner, 'invite-guest')
+  await asked.locator('[data-guest-email]').fill(guest.email)
+  await asked.locator('[data-guest-role-option="viewer"]').check()
+  await asked.locator('[data-guest-message]').fill('The second chapter, please')
+  await asked.locator('[data-invite-guest-send]').click()
+  await expect(asked.locator('[data-guest-message-unsent]')).toContainText('The second chapter, please')
+  await asked.locator('[data-invite-guest-done]').click()
 
   // the second organisation, of the same owner
   const hex = randomBytes(4).toString('hex')
