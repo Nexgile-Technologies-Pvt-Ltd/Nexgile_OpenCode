@@ -9,7 +9,7 @@ import { platformClient } from '../../apps/web/e2e/support/platform.ts'
 import { loadIntoGitHub } from './code.ts'
 import { readJson, writeJson } from './coverage.ts'
 import { MODELS } from './recorder.ts'
-import { assignmentOf } from './repositories.ts'
+import { assignmentOf, projectKeys } from './repositories.ts'
 
 const OWNER = 'owner@acme.test'
 /** The stack's fake model as a runner container reaches it. */
@@ -66,7 +66,7 @@ export async function startPlace(o: { dataDir: string; dev: string; say: (line: 
 
     const projects = {} as Place['projects']
     for (const side of ['main', 'old'] as const) {
-      const key = side === 'main' ? assignment.key : `${assignment.key}OLD`
+      const key = projectKeys(assignment)[side]
       const project = await api.call('specs.projects.create', { params, body: { name: side === 'main' ? assignment.main.name : `${assignment.old.name} (old)`, key, visibility: 'organisation', description: null } })
       await api.call('specs.repositories.connect', { params: { ...params, projectId: project.id }, body: { gitRepositoryId: ids[side] } })
       projects[side] = { id: project.id, key, repository: names[side] }

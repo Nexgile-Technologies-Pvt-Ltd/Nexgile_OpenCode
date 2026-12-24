@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { CLOUD_CHANNELS } from '../../packages/protocol/src/cloud-availability.ts'
 import { ROUTES } from '../../packages/platform-client/src/routes.ts'
+import { SPEC_PROJECT_KEY_PATTERN } from '../../packages/platform-client/src/schemas/specs.ts'
 import { countLine, coverageByGroup, emptyCoverage, personChannels, personRoutes, readJson, troubleIn } from '../oss-harness/coverage.ts'
 import { FEATURE_GROUPS, groupOfChannel, groupOfRoute, OPERATOR_PAGES, pageFile, pagesFor } from '../oss-harness/features.ts'
 import { addUsage, MODELS, modelServer, newLines, upstreamBody, usageIn, type Spent } from '../oss-harness/recorder.ts'
-import { ASSIGNMENTS, assignmentOf, DEVS } from '../oss-harness/repositories.ts'
+import { ASSIGNMENTS, assignmentOf, DEVS, projectKeys } from '../oss-harness/repositories.ts'
 import { allCoverage, readResults, recordPage, recordUnreachable, remaining, report, RESULTS_DIR, withCoverage, type Results } from '../oss-harness/results.ts'
 import { parseArguments } from '../oss-harness.ts'
 
@@ -58,6 +59,15 @@ describe('the assignments', () => {
     expect(twice(ASSIGNMENTS.map(a => a.key))).toEqual([])
     expect(ASSIGNMENTS.map(a => a.deep).sort()).toEqual(FEATURE_GROUPS.map(g => g.id).sort())
     for (const r of ASSIGNMENTS.flatMap(a => [a.main, a.old])) expect(r.commit).toMatch(/^[0-9a-f]{40}$/)
+  })
+
+  it('names both projects of each with a key that the product takes', () => {
+    for (const a of ASSIGNMENTS) {
+      const { main, old } = projectKeys(a)
+      expect(main, a.dev).toMatch(SPEC_PROJECT_KEY_PATTERN)
+      expect(old, a.dev).toMatch(SPEC_PROJECT_KEY_PATTERN)
+      expect(old).not.toBe(main)
+    }
   })
 
   it('leaves the pages for operators to one person', () => {

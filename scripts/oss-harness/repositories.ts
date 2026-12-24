@@ -19,7 +19,7 @@ export interface OssRepository {
 
 export interface Assignment {
   dev: string
-  /** The Specs project's key and name */
+  /** The key of the Specs project of `main`; the one of `old` is `projectKeys` */
   key: string
   company: string
   main: OssRepository
@@ -102,6 +102,9 @@ export const ASSIGNMENTS: readonly Assignment[] = [
 ]
 
 export const DEVS: readonly string[] = ASSIGNMENTS.map(a => a.dev)
+
+/** The keys of both projects. The product takes 6 characters at most, so a key of 4 gives one up: RAIL and RAIOLD. */
+export const projectKeys = (assignment: Pick<Assignment, 'key'>): Record<'main' | 'old', string> => ({ main: assignment.key, old: `${assignment.key.slice(0, 3)}OLD` })
 
 export function assignmentOf(dev: string): Assignment {
   const found = ASSIGNMENTS.find(a => a.dev === dev)
