@@ -205,6 +205,22 @@ describe('the Browser panel\'s host in the cloud (RUN-14 step 7)', () => {
     }
   })
 
+  test('a GIF a person recorded in their own tab, which has no chat, opens from the workspace\'s folder', async () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'browser-host-panel-ws-'))
+    const { manager, configDir } = setup({ workspaceRoot: workspace, sessionPath: null })
+    try {
+      const id = manager.createInstance(undefined, {}, A)
+      const kept = join(configDir, 'browser', 'artifacts', 'form.gif')
+      mkdirSync(join(configDir, 'browser', 'artifacts'), { recursive: true })
+      writeFileSync(kept, 'gif')
+      manager.inspect(id)!.steps.note('Recorded a GIF', { artifact: { kind: 'recording', path: kept } })
+      expect(await manager.openStepArtifact(id, kept)).toEqual({ path: 'browser-steps/form.gif' })
+      expect(readFileSync(join(workspace, 'browser-steps', 'form.gif'), 'utf8')).toBe('gif')
+    } finally {
+      rmSync(workspace, { recursive: true, force: true })
+    }
+  })
+
   test('a step\'s file is refused when the session folder is outside the workspace, or there is no workspace folder', async () => {
     const workspace = mkdtempSync(join(tmpdir(), 'browser-host-panel-ws-'))
     const elsewhere = mkdtempSync(join(tmpdir(), 'browser-host-panel-elsewhere-'))

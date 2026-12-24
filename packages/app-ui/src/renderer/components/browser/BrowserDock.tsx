@@ -960,7 +960,7 @@ export function BrowserDock(props: BrowserDockProps) {
                 <StyledDropdownMenuItem key={item.action} data-panel-menu-item={item.action} disabled={!item.enabled} onSelect={() => chooseMenuItem(item.action)}>
                   <span className="flex min-w-0 flex-col">
                     <span>{item.action === 'openExternal' ? t('cloud.browser.openInNewTab') : t(`browser.${item.action}`)}</span>
-                    {item.insideWorkspace && <span className="text-label-sm text-tertiary">{t('cloud.browser.openInNewTabInside')}</span>}
+                    {item.insideWorkspace && <span className="whitespace-normal text-label-sm text-tertiary">{t('cloud.browser.openInNewTabInside')}</span>}
                   </span>
                 </StyledDropdownMenuItem>
               ))}

@@ -2140,7 +2140,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   /**
    * A file one of the browser's steps made, for the panel to open (WEB-09): its place in the
    * workspace's folder, with forward slashes. A step file the runner keeps outside it is copied into
-   * the session folder first. Any other file is refused.
+   * the session folder first; one of a person's own tab, which has no chat, into the workspace's own
+   * `browser-steps`. Any other file is refused.
    */
   async openStepArtifact(id: string, filePath: string): Promise<BrowserStepArtifactOpened> {
     const instance = this.instances.get(id)
@@ -2154,7 +2155,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     const realRoot = await realpath(root).catch(() => root)
     let inWorkspace = isInside(realRoot, real) ? real : null
     if (!inWorkspace) {
-      const sessionPath = this.sessionPathResolver?.(instance.ownerSessionId) ?? null
+      const sessionPath = instance.ownerType === 'manual' ? realRoot : this.sessionPathResolver?.(instance.ownerSessionId) ?? null
       const realSession = sessionPath ? await realpath(sessionPath).catch(() => null) : null
       if (!realSession || !isInside(realRoot, realSession)) throw new Error('This step’s file is kept outside the workspace, so the panel cannot open it.')
       const dir = join(realSession, 'browser-steps')
