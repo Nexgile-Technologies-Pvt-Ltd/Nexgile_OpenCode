@@ -3,7 +3,7 @@
  *
  * The runner keeps the workspace's clock (RUN-08 step 9 sets its `TZ` to the workspace's time zone), so the times the
  * agent uses (its `schedule_task` tool, the date and time in its prompt) follow that clock unless the preferences name
- * a zone. When they name none, the page offers the browser's zone once per workspace:
+ * a zone. When they name none and that clock is not in the browser's zone, the page offers it once per workspace:
  *
  * - **Use it** writes `timezone` to the preferences (`writePreferences`), keeping every other field. The prompt then
  *   gives the agent the person's zone.
@@ -32,10 +32,13 @@ export function preferencesObject(content: string): Record<string, unknown> | nu
   }
 }
 
-/** Whether the notice offers `zone` for these preferences: they parse, name no zone, and the browser has one. */
-export function offersTimeZone(content: string, zone: string | null | undefined): zone is string {
+/**
+ * Whether the notice offers `zone` for these preferences: they parse, name no zone, and the browser has one that is not
+ * the workspace's clock already (`clock`, the workspace's time zone).
+ */
+export function offersTimeZone(content: string, zone: string | null | undefined, clock?: string | null): zone is string {
   const prefs = preferencesObject(content)
-  if (!prefs || !zone) return false
+  if (!prefs || !zone || zone === clock) return false
   return typeof prefs.timezone !== 'string' || prefs.timezone.trim() === ''
 }
 
